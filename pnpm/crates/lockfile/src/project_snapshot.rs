@@ -94,9 +94,11 @@ impl ProjectSnapshot {
             .flatten()
     }
 
-    /// Every direct dependency, with whether it is optional: an
-    /// `optionalDependencies` entry, or one [`Self::dependencies_meta`]
-    /// marks `optional`.
+    /// Every direct dependency, with whether an install may skip it when the
+    /// host cannot install it: an `optionalDependencies` entry, or one
+    /// [`Self::dependencies_meta`] marks `optional`. Unlike
+    /// [`crate::SnapshotEntry::optional`], this does not make
+    /// `--no-optional` leave the dependency out.
     pub fn dependencies_with_optional(
         &self,
     ) -> impl Iterator<Item = (&'_ PkgName, &'_ ResolvedDependencySpec, bool)> {
@@ -137,8 +139,12 @@ impl ProjectSnapshot {
                         .and_then(serde_json::Value::as_bool)
                         .unwrap_or(false)
                 };
-                crate::next_format::recorded_meta_entry(flag("injected"), flag("optional"))
-                    .map(|entry| (alias, entry))
+                crate::next_format::RecordedMetaFlags {
+                    injected: flag("injected"),
+                    optional: flag("optional"),
+                }
+                .entry()
+                .map(|entry| (alias, entry))
             })
             .collect();
         (!recorded.is_empty()).then_some(serde_json::Value::Object(recorded))

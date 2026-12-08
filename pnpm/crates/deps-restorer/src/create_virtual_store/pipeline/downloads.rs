@@ -173,12 +173,16 @@ impl<'a> CreateVirtualStore<'a> {
             return Ok(());
         }
         let mut downloads = Vec::new();
-        for key in wanted.snapshots
-            .keys()
-            .filter(|key| {
-                key.suffix.registry_tool().is_some() && !self.selection.skipped.contains(key)
-            })
-        {
+        let skipped = self.selection.skipped;
+        // A tool this host cannot install still has archives for the
+        // platforms `supportedArchitectures` lists.
+        let fetches_variants_of = |key: &&PackageKey| {
+            key.suffix.registry_tool().is_some()
+                && (!skipped.contains(key)
+                    || skipped.contains_installability(key)
+                        && !skipped.contains_optional_excluded(key))
+        };
+        for key in wanted.snapshots.keys().filter(fetches_variants_of) {
             let Some(metadata) = wanted.packages.get(&key.without_peer()) else { continue };
             let pnpm_lockfile::LockfileResolution::Variations(variants) = &metadata.resolution
             else {

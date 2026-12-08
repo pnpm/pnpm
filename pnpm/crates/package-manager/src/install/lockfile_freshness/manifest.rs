@@ -77,7 +77,9 @@ pub(crate) fn check_importer_satisfies(
     // from the perspective of every consumer downstream of the
     // resolver.
     let normalized_manifest = normalized_freshness_manifest(check, importer);
-    let manifest_for_freshness = normalized_manifest.as_ref();
+    let (manifest_for_freshness, unresolved_meta_optional) =
+        without_unresolved_meta_optional(check, normalized_manifest, importer);
+    let manifest_for_freshness = manifest_for_freshness.as_ref();
 
     // Build the `ignoredOptionalDependencies` filter set: iterate
     // `manifest.optionalDependencies` and delete matches from BOTH the
@@ -87,8 +89,9 @@ pub(crate) fn check_importer_satisfies(
     // optionalDependencies AND matched") rather than pure pattern
     // matching. `devDependencies` is untouched on purpose; the group
     // gate inside `satisfies_package_manifest` enforces that.
-    let (ignored_set, unresolved) =
+    let (ignored_set, mut unresolved) =
         excluded_optional_dependency_names(check, manifest_for_freshness, importer);
+    unresolved.extend(unresolved_meta_optional);
     let is_ignored_optional: &dyn Fn(&str) -> bool = &|name: &str| ignored_set.contains(name);
 
     satisfies_package_manifest(
@@ -134,6 +137,70 @@ fn excluded_optional_dependency_names(
         }
     }
     (names, unresolved)
+}
+
+/// `manifest` without the `dependencies` and `devDependencies` entries that
+/// `dependenciesMeta` marks `optional` and the importer lacks, with those
+/// entries as `(alias, specifier)`. A resolving install leaves such a
+/// dependency out when it fails to resolve, so a frozen install accepts its
+/// absence, as it does an unresolved `optionalDependencies` entry.
+fn without_unresolved_meta_optional<'a>(
+    check: &ImporterSatisfactionCheck<'_>,
+    manifest: std::borrow::Cow<'a, PackageManifest>,
+    importer: &pnpm_lockfile::ProjectSnapshot,
+) -> (std::borrow::Cow<'a, PackageManifest>, Vec<(String, String)>) {
+    if !check.optional_exclusions.frozen_lockfile {
+        return (manifest, Vec::new());
+    }
+    let unresolved = unresolved_meta_optional_dependencies_of(&manifest, importer);
+    if unresolved.is_empty() {
+        return (manifest, Vec::new());
+    }
+    let mut owned = manifest.into_owned();
+    for group in [DependencyGroup::Prod, DependencyGroup::Dev] {
+        let field: &str = group.into();
+        if let Some(entries) = owned
+            .value_mut()
+            .get_mut(field)
+            .and_then(|deps| deps.as_object_mut())
+        {
+            for (name, _) in &unresolved {
+                entries.remove(name);
+            }
+        }
+    }
+    (std::borrow::Cow::Owned(owned), unresolved)
+}
+
+/// The `dependencies` and `devDependencies` entries of `manifest` that
+/// `dependenciesMeta` marks `optional` and `importer` lacks. An
+/// `optionalDependencies` entry is left to
+/// [`unresolved_optional_dependencies_of`].
+fn unresolved_meta_optional_dependencies_of(
+    manifest: &PackageManifest,
+    importer: &pnpm_lockfile::ProjectSnapshot,
+) -> Vec<(String, String)> {
+    let meta_optional: std::collections::HashSet<&str> =
+        pnpm_package_manifest::meta_optional_dependencies(manifest.value().get("dependenciesMeta"))
+            .collect();
+    if meta_optional.is_empty() {
+        return Vec::new();
+    }
+    let declared_optional: std::collections::HashSet<&str> = manifest
+        .dependencies([DependencyGroup::Optional])
+        .map(|(name, _)| name)
+        .collect();
+    manifest
+        .dependencies([DependencyGroup::Prod, DependencyGroup::Dev])
+        .filter(|(name, _)| {
+            meta_optional.contains(name)
+                && !declared_optional.contains(name)
+                && !crate::snapshot_has_alias(importer, name)
+        })
+        .map(|(name, specifier)| (name.to_string(), specifier.to_string()))
+        .collect::<std::collections::BTreeMap<_, _>>()
+        .into_iter()
+        .collect()
 }
 
 fn unresolved_optional_dependencies_of<'m>(

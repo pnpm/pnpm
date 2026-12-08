@@ -269,39 +269,53 @@ impl NextImporter {
             .groups()
             .flat_map(HashMap::iter)
             .filter_map(|(alias, dep)| {
-                let (injected, optional) = dep.meta_flags();
-                recorded_meta_entry(injected, optional).map(|entry| (alias.to_string(), entry))
+                RecordedMetaFlags { injected: dep.injected(), optional: dep.optional() }
+                    .entry()
+                    .map(|entry| (alias.to_string(), entry))
             })
             .collect();
         (!meta.is_empty()).then_some(serde_json::Value::Object(meta))
     }
 }
 
-/// The `dependenciesMeta` entry of a dependency with the given `injected` and
-/// `optional` flags, or `None` when it sets neither.
-pub(crate) fn recorded_meta_entry(injected: bool, optional: bool) -> Option<serde_json::Value> {
-    let mut entry = serde_json::Map::new();
-    if injected {
-        entry.insert("injected".to_string(), serde_json::Value::Bool(true));
+/// The `dependenciesMeta` flags the next format records on a dependency.
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct RecordedMetaFlags {
+    pub(crate) injected: bool,
+    pub(crate) optional: bool,
+}
+
+impl RecordedMetaFlags {
+    /// The `dependenciesMeta` entry these flags stand for, or `None` when
+    /// none is set.
+    pub(crate) fn entry(self) -> Option<serde_json::Value> {
+        let mut entry = serde_json::Map::new();
+        if self.injected {
+            entry.insert("injected".to_string(), serde_json::Value::Bool(true));
+        }
+        if self.optional {
+            entry.insert("optional".to_string(), serde_json::Value::Bool(true));
+        }
+        (!entry.is_empty()).then_some(serde_json::Value::Object(entry))
     }
-    if optional {
-        entry.insert("optional".to_string(), serde_json::Value::Bool(true));
-    }
-    (!entry.is_empty()).then_some(serde_json::Value::Object(entry))
 }
 
 impl NextImporterDep {
     #[must_use]
     pub fn injected(&self) -> bool {
-        self.meta_flags().0
+        match self {
+            NextImporterDep::Specifier(_) => false,
+            NextImporterDep::Named(dep) => dep.injected,
+            NextImporterDep::Resolved(dep) => dep.injected,
+        }
     }
 
-    /// The dependency's `injected` and `optional` flags.
-    fn meta_flags(&self) -> (bool, bool) {
+    #[must_use]
+    pub fn optional(&self) -> bool {
         match self {
-            NextImporterDep::Specifier(_) => (false, false),
-            NextImporterDep::Named(dep) => (dep.injected, dep.optional),
-            NextImporterDep::Resolved(dep) => (dep.injected, dep.optional),
+            NextImporterDep::Specifier(_) => false,
+            NextImporterDep::Named(dep) => dep.optional,
+            NextImporterDep::Resolved(dep) => dep.optional,
         }
     }
 }

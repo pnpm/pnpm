@@ -500,8 +500,6 @@ async fn drops_the_optional_dependency_above_an_unresolvable_regular_dependency(
     assert!(skipped[0].details.contains("missing"), "{}", skipped[0].details);
 }
 
-/// `dependenciesMeta` makes a direct dependency optional, so a failure below
-/// it drops it as it would an `optionalDependencies` entry.
 #[tokio::test]
 async fn drops_a_direct_dependency_that_dependencies_meta_marks_optional() {
     let mut skipped = SkippedLog::default();

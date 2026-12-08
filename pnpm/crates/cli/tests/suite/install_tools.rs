@@ -674,6 +674,17 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
 /// `dependenciesMeta`.
 fn write_foreign_tool_project(workspace: &Path, meta: Option<&serde_json::Value>) {
     let foreign_os = if host_platform() == "aix" { "sunos" } else { "aix" };
+    write_tool_project_for(workspace, meta, (foreign_os, "ppc64"), "https://example.invalid/tool");
+}
+
+/// [`write_foreign_tool_project`] with the archive for `(os, cpu)` served at
+/// `url`.
+fn write_tool_project_for(
+    workspace: &Path,
+    meta: Option<&serde_json::Value>,
+    (os, cpu): (&str, &str),
+    url: &str,
+) {
     let mut manifest = json!({ "devDependencies": { "tool": "aqua:acme/tool@^1.2.0" } });
     let mut importer = json!({
         "devDependencies": {
@@ -697,11 +708,11 @@ fn write_foreign_tool_project(workspace: &Path, meta: Option<&serde_json::Value>
                 "resolution": {
                     "type": "variations",
                     "variants": [{
-                        "targets": [{ "os": foreign_os, "cpu": "ppc64" }],
+                        "targets": [{ "os": os, "cpu": cpu }],
                         "resolution": {
                             "type": "binary",
                             "archive": "file",
-                            "url": "https://example.invalid/tool",
+                            "url": url,
                             "integrity": integrity_of(SCRIPT.as_bytes()),
                             "bin": { "tool": "tool" },
                         },
@@ -744,4 +755,38 @@ fn a_dev_tool_with_no_archive_for_the_host_fails_the_install() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("NO_MATCHING_PLATFORM_VARIANT"), "{stderr}");
+}
+
+#[test]
+fn fetch_caches_the_listed_platform_archive_of_an_optional_tool_the_host_cannot_install() {
+    let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(
+        &root,
+        &format!("supportedArchitectures:\n  fetch: [current, {foreign_os}-x64]\n"),
+    );
+    let mut server = mockito::Server::new();
+    let foreign = server
+        .mock("GET", "/foreign")
+        .with_body(SCRIPT)
+        .expect(1)
+        .create();
+    write_tool_project_for(
+        &workspace,
+        Some(&json!({ "tool": { "optional": true } })),
+        (foreign_os, "x64"),
+        &format!("{}/foreign", server.url()),
+    );
+
+    command(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+    foreign.assert();
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile", "--offline"])
+        .assert()
+        .success();
+    assert!(!workspace.join("node_modules/tool").exists());
 }

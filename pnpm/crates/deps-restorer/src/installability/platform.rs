@@ -267,7 +267,12 @@ pub(super) fn metadata_has_meaningful_constraint(
     metadata_key: &PackageKey,
     metadata: &PackageMetadata,
 ) -> bool {
-    if registry_tool_variations(metadata_key, metadata).is_some() {
+    if registry_tool_variations(metadata_key, metadata)
+        .is_some_and(|variations| {
+            select_platform_variant(&variations.variants, &crate::host_platform_selector())
+                .is_none()
+        })
+    {
         return true;
     }
     let engines_meaningful = metadata.engines
@@ -306,11 +311,23 @@ pub(super) fn manifest_from_metadata(
     }
 }
 
+/// [`check_installability`] of `manifest`, the installability manifest of
+/// `metadata`, followed by [`registry_tool_platform_error`].
+pub(super) fn check_metadata_installability(
+    metadata_key: &PackageKey,
+    metadata: &PackageMetadata,
+    manifest: &PackageInstallabilityManifest,
+    options: &InstallabilityOptions<'_>,
+) -> Result<Option<InstallabilityError>, Box<InstallabilityError>> {
+    Ok(check_installability(&metadata_key.to_string(), manifest, options)?
+        .or_else(|| registry_tool_platform_error(metadata_key, metadata, options)))
+}
+
 /// The platform error for a registry tool (`aqua:`, `gh-release:`) that has
 /// no archive for the platform an install fetches it for, the one
 /// [`crate::runtime_platform_selector`] picks. `wanted` lists every os, cpu,
 /// and libc the tool's archives target.
-pub(super) fn registry_tool_platform_error(
+fn registry_tool_platform_error(
     metadata_key: &PackageKey,
     metadata: &PackageMetadata,
     options: &InstallabilityOptions<'_>,

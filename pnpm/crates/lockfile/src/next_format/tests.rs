@@ -1706,8 +1706,6 @@ fn importer_dependencies_meta_becomes_injected_flags() {
     );
 }
 
-/// The `optional` flags of `dependenciesMeta` are written on the
-/// dependencies they mark, beside `injected`.
 #[test]
 fn importer_dependencies_meta_becomes_optional_flags() {
     let mut lockfile = parse(text_block_macros::text_block! {
