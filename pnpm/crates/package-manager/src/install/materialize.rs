@@ -78,11 +78,16 @@ pub(super) struct MaterializationImporters<'a> {
 }
 
 impl MaterializationImporters<'_> {
-    /// `lockfile` narrowed by [`Self::direct_dependency_filter`]. `None`
-    /// without a filter.
-    fn narrow(&self, lockfile: &Lockfile) -> Result<Option<Lockfile>, InstallError> {
+    /// `lockfile`, whose importer ids are relative to `lockfile_root`,
+    /// narrowed by [`Self::direct_dependency_filter`]. `None` without a
+    /// filter.
+    fn narrow(
+        &self,
+        lockfile: &Lockfile,
+        lockfile_root: &Path,
+    ) -> Result<Option<Lockfile>, InstallError> {
         self.direct_dependency_filter
-            .map(|filter| filter.narrow(lockfile))
+            .map(|filter| filter.narrow(lockfile, lockfile_root))
             .transpose()
             .map_err(InstallError::UnmatchedDependencySelector)
     }
@@ -187,6 +192,9 @@ pub(super) struct Materialized {
     /// The frozen path's peer classification of the wanted lockfile, which
     /// the current lockfile is filtered with. `None` on the fresh path.
     pub(super) groups: Option<crate::GroupSelection>,
+    /// See [`FrozenScope::narrowed`]. The current lockfile records this
+    /// graph, which is what the install materialized.
+    pub(super) narrowed_lockfile: Option<Box<Lockfile>>,
 }
 
 pub(super) struct MaterializationOutput {
@@ -221,6 +229,9 @@ struct FrozenScope<'a> {
     /// already applied `--no-optional` to the selected importers while
     /// keeping prior optional snapshots on unselected ones.
     installer_groups: crate::GroupSelection,
+    /// The wanted lockfile narrowed by
+    /// [`MaterializationImporters::direct_dependency_filter`].
+    narrowed: Option<Lockfile>,
 }
 
 impl FrozenScope<'_> {
@@ -501,6 +512,7 @@ fn fresh_materialization_output(
             peer_issues: fresh_result.peer_issues,
             fresh_lockfile: fresh_result.wanted_lockfile,
             groups: None,
+            narrowed_lockfile: None,
         },
         store_index_teardown: fresh_result.store_index_teardown,
     }

@@ -12,7 +12,10 @@ use super::{
         quiet_loglevel_arg,
     },
 };
-use crate::process::Command;
+use crate::{
+    cli_args::dependency_selector::split_dependency_selector,
+    process::Command,
+};
 use derive_more::{
     Display,
     Error,
@@ -33,6 +36,7 @@ use pnpm_package_manager::{
     check_deps_status_before_run_at,
     deps_install_root,
 };
+use pnpm_workspace_projects_filter::rebase_project_selector;
 use std::{
     collections::HashSet,
     io::{
@@ -114,25 +118,20 @@ fn verify_deps_before_run_in(
     else {
         return Ok(());
     };
-    let (issue, mut install_args) = match status {
+    let (issue, install_args) = match status {
         RunDepsStatus::UpToDate => return Ok(()),
-        RunDepsStatus::SkippedPnp => {
-            warn(
-                matches!(reporter, ReporterType::Silent),
-                "verify-deps-before-run does not work with node-linker=pnp",
-            );
-            return Ok(());
-        }
-        RunDepsStatus::Outdated { issue, install_args } => {
+        RunDepsStatus::SkippedPnp => return warn_skipped_pnp(reporter),
+        RunDepsStatus::Outdated {
+            issue,
+            install_args,
+            dependency_filters,
+        } => {
             if let Some(workspace) = workspace {
                 workspace.forget_projects();
             }
-            (issue, install_args)
+            (issue, gate_install_args(install_args, &dependency_filters, dir, config))
         }
     };
-    // A filtered `run` or `exec` only selected some of the workspace's
-    // projects, so its install has to select the same ones.
-    install_args.extend(install_selection_args(config));
     match config.verify_deps_before_run {
         VerifyDepsBeforeRun::Install => {
             locked_install(dir, selected_project_dirs, config, &install_args, reporter)
@@ -245,10 +244,9 @@ fn locked_install(
     });
     let install_args = if waited {
         match check_deps_status_before_run_at(dir, config, selected_project_dirs, None) {
-            Some(RunDepsStatus::Outdated { mut install_args, .. }) => {
-                install_args.extend(install_selection_args(config));
-                install_args
-            }
+            Some(RunDepsStatus::Outdated {
+                install_args, dependency_filters, ..
+            }) => gate_install_args(install_args, &dependency_filters, dir, config),
             _ => return Ok(()),
         }
     } else {
@@ -412,6 +410,43 @@ fn prompt_install(
 /// per-project lockfiles the gate installs inside each selected project
 /// directory instead, where the command's selectors need not select the
 /// project, and such an install already covers the project.
+fn warn_skipped_pnp(reporter: ReporterType) -> miette::Result<()> {
+    warn(
+        matches!(reporter, ReporterType::Silent),
+        "verify-deps-before-run does not work with node-linker=pnp",
+    );
+    Ok(())
+}
+
+/// The arguments of the install the gate spawns in `dir`: `install_args`
+/// and the project selection. A recorded dependency-filtered install is
+/// repeated with its own selectors, rebased from the workspace root to `dir`.
+/// Otherwise the gated command's selection applies, since a filtered `run`
+/// or `exec` only selected some of the workspace's projects.
+fn gate_install_args(
+    mut install_args: Vec<String>,
+    dependency_filters: &[String],
+    dir: &Path,
+    config: &Config,
+) -> Vec<String> {
+    if dependency_filters.is_empty() {
+        install_args.extend(install_selection_args(config));
+        return install_args;
+    }
+    let workspace_root = deps_install_root(dir, config);
+    install_args.extend(
+        dependency_filters
+            .iter()
+            .filter_map(|selector| {
+                let split = split_dependency_selector(selector).ok()?;
+                let dependency_part = &selector[split.project.len()..];
+                let project = rebase_project_selector(split.project, &workspace_root, dir);
+                Some(format!("--filter={project}{dependency_part}"))
+            }),
+    );
+    install_args
+}
+
 fn install_selection_args(config: &Config) -> Vec<String> {
     if config.shares_one_lockfile() {
         filter_selector_args(&config.filter, &config.filter_prod, &config.filter_order)

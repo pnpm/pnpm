@@ -1,11 +1,16 @@
 //! The `--filter` selectors that name dependencies, split off the project
 //! selection when the config is built.
 
-use super::Config;
+use super::{
+    Config,
+    Path,
+};
 use crate::cli_args::dependency_selector::{
     InvalidDependencySelector,
     split_dependency_selector,
 };
+use pnpm_config::DependencyFilter;
+use pnpm_workspace_projects_filter::rebase_project_selector;
 
 /// A `<project>><dependency>` selector given to a command other than
 /// `install`.
@@ -23,35 +28,59 @@ pub(super) fn check_dependency_filters(
     cfg: &Config,
     npm_command: &str,
 ) -> Result<(), DependencySelectorUnsupported> {
-    match cfg.dependency_filters.first() {
+    match cfg.dependency_selector() {
         Some(selector) if npm_command != "install" => {
-            Err(DependencySelectorUnsupported { selector: selector.clone() })
+            Err(DependencySelectorUnsupported { selector: selector.to_string() })
         }
         _ => Ok(()),
     }
 }
 
-/// The project part of each of `selectors`, with the selectors that name
-/// dependencies appended to `dependency_filters`. `None` rejects them, as
-/// `--filter-prod` does.
+/// The directories a command's selectors are relative to.
+pub(super) struct SelectorBase<'a> {
+    /// Where the command runs.
+    pub(super) prefix: &'a Path,
+    pub(super) workspace_root: &'a Path,
+}
+
+/// The project part of each of `selectors`. With `dependency_filters`, every
+/// selector is also appended there, and the list is cleared when none of them
+/// names dependencies. Without it, a selector that names dependencies is
+/// rejected, as `--filter-prod` does.
 pub(super) fn project_parts(
     selectors: &[String],
-    mut dependency_filters: Option<&mut Vec<String>>,
+    mut dependency_filters: Option<&mut Vec<DependencyFilter>>,
+    base: &SelectorBase<'_>,
 ) -> Result<Vec<String>, InvalidDependencySelector> {
-    selectors
-        .iter()
-        .map(|selector| {
-            let split = split_dependency_selector(selector)?;
-            if split.dependencies.is_some() {
-                let Some(dependency_filters) = dependency_filters.as_deref_mut() else {
-                    return Err(InvalidDependencySelector {
-                        selector: selector.clone(),
-                        reason: "only --filter selects dependencies",
-                    });
-                };
-                dependency_filters.push(selector.clone());
+    let mut project_parts = Vec::with_capacity(selectors.len());
+    for selector in selectors {
+        let split = split_dependency_selector(selector)?;
+        let names_dependencies = split.dependencies.is_some();
+        match dependency_filters.as_deref_mut() {
+            Some(dependency_filters) => {
+                let dependency_part = &selector[split.project.len()..];
+                let project =
+                    rebase_project_selector(split.project, base.prefix, base.workspace_root);
+                dependency_filters.push(DependencyFilter {
+                    selector: selector.clone(),
+                    from_workspace_root: format!("{project}{dependency_part}"),
+                    names_dependencies,
+                });
             }
-            Ok(split.project.to_string())
-        })
-        .collect()
+            None if names_dependencies => {
+                return Err(InvalidDependencySelector {
+                    selector: selector.clone(),
+                    reason: "only --filter selects dependencies",
+                });
+            }
+            None => {}
+        }
+        project_parts.push(split.project.to_string());
+    }
+    if let Some(dependency_filters) = dependency_filters
+        && !dependency_filters.iter().any(|filter| filter.names_dependencies)
+    {
+        dependency_filters.clear();
+    }
+    Ok(project_parts)
 }

@@ -426,12 +426,19 @@ fn recorded_allow_builds(
     })
 }
 
+fn recorded_dependency_filters(config: &Config) -> Option<Vec<String>> {
+    (!config.dependency_filters.is_empty()).then(|| {
+        config.dependency_filters
+            .iter()
+            .map(|filter| filter.from_workspace_root.clone())
+            .collect()
+    })
+}
+
 fn current_policy_settings(config: &Config) -> WorkspaceStateSettings {
     WorkspaceStateSettings {
         block_exotic_subdeps: Some(config.block_exotic_subdeps),
-        dependency_filters: (!config.dependency_filters.is_empty()).then(|| {
-            config.dependency_filters.clone()
-        }),
+        dependency_filters: recorded_dependency_filters(config),
         lockfile_format: (config.lockfile_format == pnpm_lockfile::LockfileFormat::V13).then(
             || "v13".to_string(),
         ),

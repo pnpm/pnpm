@@ -166,7 +166,7 @@ pub(super) fn select_install_family<Reporter: self::Reporter>(
     );
     let plan = if cfg.shares_one_lockfile() {
         InstallFamilyPlan::Shared(Box::new(selection))
-    } else if let Some(selector) = cfg.dependency_filters.first() {
+    } else if let Some(selector) = cfg.dependency_selector() {
         miette::bail!(
             code = "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT",
             r#"The "{selector}" selector cannot be combined with sharedWorkspaceLockfile: false"#,
@@ -361,7 +361,7 @@ fn install_targets(
     let direct_dependency_filter = (!cfg.dependency_filters.is_empty())
         .then(|| {
             direct_dependency_filter(
-                &NarrowedInstall { projects, workspace_root, install_dirs: &dirs },
+                &NarrowedInstall { projects, install_dirs: &dirs },
                 cfg,
                 prefix,
             )

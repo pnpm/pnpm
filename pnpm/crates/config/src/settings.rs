@@ -9,6 +9,7 @@ use super::{
     CatalogMode,
     ColorMode,
     ConfigDependency,
+    DependencyFilter,
     Ecosystem,
     EnvVar,
     FilterSource,
@@ -1488,10 +1489,10 @@ pub struct Config {
     /// them.
     pub filter_order: Vec<FilterSource>,
 
-    /// The `--filter` selectors that name direct dependencies
-    /// (`<project>><dependency>`), as written. [`Self::filter`] holds their
-    /// project parts.
-    pub dependency_filters: Vec<String>,
+    /// Every `--filter` selector, in order, when at least one names direct
+    /// dependencies. Empty otherwise. [`Self::filter`] holds their project
+    /// parts.
+    pub dependency_filters: Vec<DependencyFilter>,
 
     /// `--workspace-root` / `-w`: run the command on the root workspace
     /// project. CLI-only, like [`Self::filter`].

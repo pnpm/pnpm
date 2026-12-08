@@ -59,6 +59,9 @@ pub enum RunDepsStatus {
         /// the workspace state recorded (`--prod` / `--dev` /
         /// `--no-optional`), for the `install` and `prompt` actions.
         install_args: Vec<String>,
+        /// The dependency selectors the workspace state recorded, relative
+        /// to the workspace root, for the install to repeat.
+        dependency_filters: Vec<String>,
     },
 }
 
@@ -85,8 +88,11 @@ pub fn check_deps_status_before_run(
     selected_project_dirs: &[&Path],
 ) -> RunDepsStatus {
     let install_args = install_args_from_state(state);
-    let outdated =
-        |issue: String| RunDepsStatus::Outdated { issue, install_args: install_args.clone() };
+    let outdated = |issue: String| RunDepsStatus::Outdated {
+        issue,
+        install_args: install_args.clone(),
+        dependency_filters: state.settings.dependency_filters.clone().unwrap_or_default(),
+    };
 
     if check.layout.node_linker == NodeLinker::Pnp {
         return RunDepsStatus::SkippedPnp;
@@ -228,9 +234,6 @@ pub(crate) fn install_args_from_state(state: &WorkspaceState) -> Vec<String> {
     }
     if !settings.optional.unwrap_or(false) {
         args.push("--no-optional".to_string());
-    }
-    for selector in settings.dependency_filters.iter().flatten() {
-        args.extend(["--filter".to_string(), selector.clone()]);
     }
     args
 }

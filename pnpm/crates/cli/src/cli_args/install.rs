@@ -281,13 +281,17 @@ impl InstallArgs {
     /// Reject the flags that would resolve or skip the install a
     /// [`pnpm_config::Config::dependency_filters`] selector narrows.
     fn check_dependency_filters(&self, config: &pnpm_config::Config) -> miette::Result<()> {
-        let Some(selector) = config.dependency_filters.first() else { return Ok(()) };
+        let Some(selector) = config.dependency_selector() else { return Ok(()) };
         let conflict = if self.lockfile.fix {
             Some("--fix-lockfile")
         } else if self.lockfile.only {
             Some("--lockfile-only")
         } else if !self.frozen_lockfile_flag().unwrap_or(true) {
             Some("--no-frozen-lockfile")
+        } else if self.materialization.dry_run {
+            Some("--dry-run")
+        } else if !config.enable_modules_dir && !config.enable_global_virtual_store {
+            Some("enableModulesDir: false")
         } else if config.pnpr_server.is_some() {
             Some("a pnpr server")
         } else {
@@ -295,7 +299,7 @@ impl InstallArgs {
         };
         match conflict {
             Some(conflict) => {
-                Err(DependencySelectorConflict { selector: selector.clone(), conflict }.into())
+                Err(DependencySelectorConflict { selector: selector.to_string(), conflict }.into())
             }
             None => Ok(()),
         }

@@ -79,7 +79,9 @@ fn select_apply_state<'a>(inputs: &'a ApplyMaterializationInputs<'_, '_>) -> Mat
     select_materialized_state(&SelectMaterializedStateInputs {
         lockfiles: crate::install::state_options::SelectedLockfiles {
             fresh: inputs.materialized.fresh_lockfile.as_ref(),
-            wanted: inputs.resolution.loaded,
+            wanted: inputs.materialized.narrowed_lockfile
+                .as_deref()
+                .or(inputs.resolution.loaded),
             current: inputs.prior.lockfile.as_ref(),
         },
         projects: inputs.projects.importers,

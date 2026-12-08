@@ -1,18 +1,15 @@
 //! The `<project>><dependency>` form of a `--filter` selector, which narrows
 //! an install of the selected projects to some of their direct
-//! dependencies. The grammar is the `parent>child` form and the `:prod` /
-//! `:optional` pseudo-selectors of `overrides`, with `:dev` added and the
-//! dependency name optional when a pseudo-selector is given.
+//! dependencies. The grammar follows the `parent>child` form and the
+//! `:prod` / `:optional` pseudo-selectors of `overrides`, with `:dev` added
+//! and the dependency name optional when a pseudo-selector is given.
 
 use derive_more::{
     Display,
     Error,
 };
 use miette::Diagnostic;
-use pnpm_config_parse_overrides::{
-    split_parent_selector,
-    strip_pseudo_selector,
-};
+use pnpm_config_parse_overrides::strip_pseudo_selector;
 
 /// The dependency group a `:prod`, `:dev`, or `:optional` pseudo-selector
 /// names.
@@ -56,17 +53,19 @@ pub(crate) struct InvalidDependencySelector {
     pub(crate) reason: &'static str,
 }
 
-/// Split `raw` at its `>`. A selector without one has no dependency part.
+/// Split `raw` at its first `>` outside a `{<dir>}` or `[<since>]` group. A
+/// selector without one has no dependency part.
 pub(crate) fn split_dependency_selector(
     raw: &str,
 ) -> Result<SplitSelector<'_>, InvalidDependencySelector> {
     let invalid = |reason| InvalidDependencySelector { selector: raw.to_string(), reason };
-    if raw.starts_with('>') {
-        return Err(invalid("it names no project"));
-    }
-    let Some((project, dependency)) = split_parent_selector(raw) else {
+    let Some(delimiter) = dependency_delimiter(raw) else {
         return Ok(SplitSelector { project: raw, dependencies: None });
     };
+    let (project, dependency) = (&raw[..delimiter], &raw[delimiter + 1..]);
+    if project.is_empty() {
+        return Err(invalid("it names no project"));
+    }
     if project.starts_with('!') {
         return Err(invalid("an excluding selector cannot select dependencies"));
     }
@@ -92,6 +91,21 @@ pub(crate) fn split_dependency_selector(
             group,
         }),
     })
+}
+
+/// The byte offset of the first `>` that no `{...}` or `[...]` group
+/// encloses.
+fn dependency_delimiter(raw: &str) -> Option<usize> {
+    let mut depth = 0_usize;
+    for (offset, byte) in raw.bytes().enumerate() {
+        match byte {
+            b'{' | b'[' => depth += 1,
+            b'}' | b']' => depth = depth.saturating_sub(1),
+            b'>' if depth == 0 => return Some(offset),
+            _ => {}
+        }
+    }
+    None
 }
 
 #[cfg(test)]

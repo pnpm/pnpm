@@ -4,7 +4,12 @@ use crate::direct_dependency_filter::{
 };
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::DependencyGroup;
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+};
+
+const ROOT: &str = "/workspace";
 
 const LOCKFILE: &str = "\
 lockfileVersion: '9.0'
@@ -54,8 +59,10 @@ fn rule(name_pattern: Option<&str>, group: Option<DependencyGroup>) -> DirectDep
 fn narrow(rules: Vec<DirectDependencyRule>) -> Lockfile {
     let lockfile = serde_saphyr::from_str::<Lockfile>(LOCKFILE).unwrap();
     let mut filter = DirectDependencyFilter::default();
-    filter.restrict(".".to_string(), rules);
-    filter.narrow(&lockfile).expect("every rule matches")
+    filter.restrict(Path::new(ROOT).to_path_buf(), rules);
+    filter
+        .narrow(&lockfile, Path::new(ROOT))
+        .expect("every rule matches")
 }
 
 #[test]
@@ -78,7 +85,7 @@ fn a_rule_that_matches_nothing_is_an_error() {
     let lockfile = serde_saphyr::from_str::<Lockfile>(LOCKFILE).unwrap();
     let mut filter = DirectDependencyFilter::default();
     filter.restrict(
-        ".".to_string(),
+        Path::new(ROOT).to_path_buf(),
         vec![
             rule(Some("eslint"), None),
             DirectDependencyRule::new(
@@ -88,7 +95,7 @@ fn a_rule_that_matches_nothing_is_an_error() {
             ),
         ],
     );
-    let Err(error) = filter.narrow(&lockfile) else { panic!("expected an error") };
+    let Err(error) = filter.narrow(&lockfile, Path::new(ROOT)) else { panic!("expected an error") };
     assert_eq!(error.selector, ".>eslint:prod");
 }
 
@@ -97,4 +104,25 @@ fn an_importer_without_rules_keeps_everything() {
     let narrowed = narrow(vec![]);
     assert!(direct_dependencies(&narrowed, ".").is_empty());
     assert_eq!(direct_dependencies(&narrowed, "packages/app"), ["left-pad"]);
+}
+
+#[test]
+fn a_rule_is_checked_even_where_everything_is_kept() {
+    let lockfile = serde_saphyr::from_str::<Lockfile>(LOCKFILE).unwrap();
+    let mut filter = DirectDependencyFilter::default();
+    filter.restrict(
+        Path::new(ROOT).to_path_buf(),
+        vec![rule(Some("left-pad"), None), DirectDependencyRule::every()],
+    );
+    let narrowed = filter
+        .narrow(&lockfile, Path::new(ROOT))
+        .expect("left-pad matches");
+    assert_eq!(
+        direct_dependencies(&narrowed, "."),
+        ["@types/node", "eslint", "fsevents", "left-pad"],
+    );
+
+    filter.restrict(Path::new(ROOT).to_path_buf(), vec![rule(Some("missing"), None)]);
+    let Err(error) = filter.narrow(&lockfile, Path::new(ROOT)) else { panic!("expected an error") };
+    assert_eq!(error.selector, ".>missing");
 }

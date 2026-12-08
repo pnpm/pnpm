@@ -12,8 +12,6 @@ const HELLO: &str = "@pnpm.e2e/hello-world-js-bin";
 const NO_DEPS: &str = "@foo/no-deps";
 const PARENT: &str = "@pnpm.e2e/pkg-with-1-dep";
 
-/// A workspace whose root has a prod and a dev dependency and whose `app`
-/// project has one prod dependency, with a lockfile and no `node_modules`.
 fn locked_workspace() -> (WorkspaceFixture, std::path::PathBuf) {
     let fixture = WorkspaceFixture::new();
     fixture.write_root_manifest(
@@ -68,6 +66,10 @@ fn installs_only_the_named_dependency() {
     assert_links(&fixture.workspace, &[HELLO], &[PARENT]);
     assert!(!app.join("node_modules").exists(), "app must not be materialized");
     assert!(!fixture.slot(PARENT, "100.0.0").exists(), "the dev dependency must not be fetched");
+    assert!(
+        !has_snapshot(&fixture.current(), PARENT, "100.0.0"),
+        "the current lockfile must not record the dependency left out",
+    );
     assert_eq!(
         std::fs::read(fixture.workspace.join("pnpm-lock.yaml")).expect("read lockfile"),
         wanted,
@@ -160,6 +162,19 @@ fn a_selector_that_matches_no_dependency_fails() {
 }
 
 #[test]
+fn a_selector_that_matches_no_dependency_fails_beside_a_plain_selector() {
+    let (fixture, _) = locked_workspace();
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", ".>left-pad", "--filter", ".", "install"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_NO_MATCHING_DEPENDENCY");
+}
+
+#[test]
 fn fails_when_the_lockfile_is_out_of_date() {
     let (fixture, _) = locked_workspace();
     fixture.write_root_manifest(
@@ -244,4 +259,110 @@ fn verify_deps_before_run_repeats_the_dependency_filters() {
         "the outdated lockfile must make the run install first",
     );
     assert_links(&fixture.workspace, &[HELLO], &[PARENT, NO_DEPS]);
+}
+
+#[test]
+fn verify_deps_before_run_repeats_the_dependency_filters_from_a_project_directory() {
+    let (fixture, app) = locked_workspace();
+    fixture.append_workspace_yaml("verifyDepsBeforeRun: install\n");
+    write_project_manifest(
+        &app,
+        "app",
+        ManifestDeps { prod: &[(NO_DEPS, "1.0.0")], ..Default::default() },
+    );
+    let manifest_path = app.join("package.json");
+    let mut manifest: Value =
+        serde_json::from_str(&std::fs::read_to_string(&manifest_path).expect("read package.json"))
+            .expect("parse package.json");
+    manifest["scripts"] = serde_json::json!({ "hello": "echo hello" });
+    std::fs::write(&manifest_path, manifest.to_string()).expect("write package.json");
+    fixture.run(["install", "--lockfile-only"]);
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps {
+            prod: &[(HELLO, "1.0.0"), (NO_DEPS, "1.0.0")],
+            dev: &[(PARENT, "100.0.0")],
+            ..Default::default()
+        },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+
+    let output = fixture.command_at(&app, ["run", "hello"]);
+
+    assert_success(&output);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("The install that runs before scripts failed"),
+        "the install the run starts must succeed:\n{stderr}",
+    );
+    assert!(
+        ndjson_records(&output)
+            .iter()
+            .any(|record| record["name"] == "pnpm:stage"),
+        "the outdated lockfile must make the run install first",
+    );
+    assert_links(&fixture.workspace, &[HELLO], &[PARENT, NO_DEPS]);
+}
+
+#[test]
+fn installs_only_the_named_dependency_with_a_lockfile_in_another_directory() {
+    let fixture = WorkspaceFixture::new();
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps {
+            prod: &[(HELLO, "1.0.0")],
+            dev: &[(PARENT, "100.0.0")],
+            ..Default::default()
+        },
+    );
+    fixture.append_workspace_yaml("lockfileDir: ..\n");
+    fixture.run(["install", "--lockfile-only"]);
+
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+
+    assert_links(&fixture.workspace, &[HELLO], &[PARENT]);
+}
+
+#[test]
+fn a_selector_whose_project_matches_nothing_fails() {
+    let (fixture, _) = locked_workspace();
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", "missing-project>eslint", "--filter", &format!(".>{HELLO}"), "install"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_NO_MATCHING_DEPENDENCY");
+}
+
+#[test]
+fn a_dry_run_rejects_a_dependency_selector() {
+    let (fixture, _) = locked_workspace();
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", &format!(".>{HELLO}"), "install", "--dry-run"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT");
+}
+
+#[test]
+fn the_workspace_state_records_every_selector_of_the_install() {
+    let (fixture, app) = locked_workspace();
+
+    fixture.run_at(
+        &app,
+        ["--filter", &format!(".>{NO_DEPS}"), "--filter", "workspace-root", "install"],
+    );
+
+    assert_eq!(
+        fixture.state().settings.dependency_filters,
+        Some(vec![format!("./packages/app>{NO_DEPS}"), "workspace-root".to_string()]),
+    );
+    assert_links(&app, &[NO_DEPS], &[]);
+    assert_links(&fixture.workspace, &[HELLO, PARENT], &[]);
 }

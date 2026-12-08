@@ -440,6 +440,7 @@ impl CliArgs {
                 filter_order: &self.workspace.selection.filter_order,
                 workspace_root: self.workspace.selection.workspace_root,
             },
+            anchor,
         )?;
         apply_run_output_config(self, &mut cfg);
         let reporter = self.effective_reporter_with_config(cfg.loglevel, cfg.reporter);

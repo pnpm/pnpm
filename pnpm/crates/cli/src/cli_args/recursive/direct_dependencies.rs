@@ -12,7 +12,6 @@ use super::{
         build_filter_graphs,
         selector_filter_options,
     },
-    importer_id_from_root_dir,
     parse_project_selector,
 };
 use crate::cli_args::dependency_selector::{
@@ -40,14 +39,14 @@ use std::{
 /// The projects an install narrows to some direct dependencies.
 pub(crate) struct NarrowedInstall<'a> {
     pub(crate) projects: &'a [Project],
-    pub(crate) workspace_root: &'a Path,
     pub(crate) install_dirs: &'a HashSet<PathBuf>,
 }
 
 /// The direct dependencies each project of `install.install_dirs` keeps.
 ///
 /// - A project a selector without a dependency part selects keeps every
-///   direct dependency.
+///   direct dependency. The dependency selectors that select it still have to
+///   match one of them.
 /// - Any other project keeps the direct dependencies that a dependency
 ///   selector selecting it names, and none if no such selector selects it.
 pub(crate) fn direct_dependency_filter(
@@ -57,7 +56,7 @@ pub(crate) fn direct_dependency_filter(
 ) -> miette::Result<DirectDependencyFilter> {
     let graphs = build_filter_graphs(install.projects, config, prefix)?;
     let rules = dependency_rules(config, prefix)?;
-    let whole_selectors = whole_project_selectors(config, &config.dependency_filters, prefix);
+    let whole_selectors = whole_project_selectors(config, prefix);
     let every_selector: Vec<ProjectSelector> = whole_selectors
         .iter()
         .chain(rules.iter().map(|(selector, _)| selector))
@@ -65,32 +64,38 @@ pub(crate) fn direct_dependency_filter(
         .collect();
     let walk_opts = selector_filter_options(&graphs.all, &every_selector, config, prefix)?;
     let keeps_everything = whole_project_dirs(&graphs, &whole_selectors, &walk_opts)?;
-    let mut rules_by_dir = rules_by_dir(&graphs, rules, &walk_opts)?;
     let mut filter = DirectDependencyFilter::default();
-    for dir in install.install_dirs
-        .iter()
-        .filter(|dir| !keeps_everything.contains(*dir))
-    {
-        filter.restrict(
-            importer_id_from_root_dir(install.workspace_root, dir),
-            rules_by_dir.remove(dir).unwrap_or_default(),
-        );
+    for (_, rule) in &rules {
+        filter.require(rule);
+    }
+    let mut rules_by_dir = rules_by_dir(&graphs, rules, &walk_opts)?;
+    for dir in install.install_dirs {
+        let mut rules = rules_by_dir.remove(dir).unwrap_or_default();
+        if keeps_everything.contains(dir) {
+            if rules.is_empty() {
+                continue;
+            }
+            rules.push(DirectDependencyRule::every());
+        }
+        filter.restrict(dir.clone(), rules);
     }
     Ok(filter)
 }
 
-/// Each of [`Config::dependency_filters`] as its project selector and the
-/// rule it applies to the projects that selector selects.
+/// Each of [`Config::dependency_filters`] that names dependencies, as its
+/// project selector and the rule it applies to the projects that selector
+/// selects.
 fn dependency_rules(
     config: &Config,
     prefix: &Path,
 ) -> miette::Result<Vec<(ProjectSelector, DirectDependencyRule)>> {
     let mut rules = Vec::with_capacity(config.dependency_filters.len());
-    for raw in &config.dependency_filters {
+    for filter in config.dependency_filters.iter().filter(|filter| filter.names_dependencies) {
+        let raw = filter.selector.as_str();
         let split = split_dependency_selector(raw)?;
         let dependencies = split.dependencies.expect("only dependency selectors are recorded");
         let rule = DirectDependencyRule::new(
-            Arc::from(raw.as_str()),
+            Arc::from(raw),
             dependencies.name_pattern.as_deref(),
             dependencies.group.map(dependency_group),
         );
@@ -133,31 +138,17 @@ fn rules_by_dir(
     Ok(by_dir)
 }
 
-/// The `--filter` / `--filter-prod` selectors that name no dependencies.
-/// The project parts of `dependency_filters` are the `--filter` entries
-/// left out, one entry each.
-fn whole_project_selectors(
-    config: &Config,
-    dependency_filters: &[String],
-    prefix: &Path,
-) -> Vec<ProjectSelector> {
-    let mut project_parts: Vec<&str> = dependency_filters
-        .iter()
-        .map(|raw| split_dependency_selector(raw))
-        .filter_map(Result::ok)
-        .map(|split| split.project)
-        .collect();
+/// The `--filter` / `--filter-prod` selectors that name no dependencies, in
+/// evaluation order. The `--filter` entries line up with
+/// [`Config::dependency_filters`].
+fn whole_project_selectors(config: &Config, prefix: &Path) -> Vec<ProjectSelector> {
+    let mut filters = config.dependency_filters.iter();
     config
         .ordered_filters()
         .into_iter()
-        .filter(|(source, filter)| {
-            let is_project_part = *source == FilterSource::Filter
-                && project_parts
-                    .iter()
-                    .position(|part| part == filter)
-                    .map(|index| project_parts.swap_remove(index))
-                    .is_some();
-            !is_project_part
+        .filter(|(source, _)| {
+            *source == FilterSource::FilterProd
+                || filters.next().is_none_or(|filter| !filter.names_dependencies)
         })
         .map(|(source, filter)| {
             let mut selector = parse_project_selector(filter, prefix);

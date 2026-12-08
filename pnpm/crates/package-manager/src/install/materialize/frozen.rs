@@ -160,7 +160,7 @@ impl<'a> MaterializationInputs<'a, '_> {
             // than nesting it under `FrozenLockfile`, the concurrent gate
             // is the same gate, run alongside the fetch.
             .map_err(map_frozen_lockfile_error)?;
-        Ok(MaterializationOutput::from_frozen(frozen_result, scope.groups))
+        Ok(MaterializationOutput::from_frozen(frozen_result, (scope.groups, scope.narrowed)))
     }
 }
 
@@ -179,7 +179,7 @@ impl<'a> MaterializationWorkspace<'a> {
         ignore_manifest_check: bool,
     ) -> Result<FrozenScope<'a>, InstallError> {
         let skipped = crate::SkippedSnapshots::new();
-        let narrowed = self.importers.narrow(lockfile)?;
+        let narrowed = self.importers.narrow(lockfile, self.workspace_root)?;
         let lockfile = narrowed.as_ref().unwrap_or(lockfile);
         let closure = if let Some(selected) = self.importers.requested_ids {
             crate::selected_materialization_closure(
@@ -215,14 +215,14 @@ impl<'a> MaterializationWorkspace<'a> {
         } else {
             groups.clone()
         };
-        Ok(FrozenScope { closure, project_manifests, groups, installer_groups })
+        Ok(FrozenScope { closure, project_manifests, groups, installer_groups, narrowed })
     }
 }
 
 impl MaterializationOutput {
     fn from_frozen(
         frozen_result: pnpm_deps_restorer::InstallFrozenLockfileOutput,
-        groups: crate::GroupSelection,
+        (groups, narrowed_lockfile): (crate::GroupSelection, Option<Lockfile>),
     ) -> Self {
         MaterializationOutput {
             materialized: Materialized {
@@ -234,6 +234,7 @@ impl MaterializationOutput {
                 peer_issues: crate::ResolvedPeerIssues::default(),
                 fresh_lockfile: None,
                 groups: Some(groups),
+                narrowed_lockfile: narrowed_lockfile.map(Box::new),
             },
             store_index_teardown: frozen_result.store_index_teardown,
         }

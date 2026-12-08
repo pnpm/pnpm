@@ -118,7 +118,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("dedupe_injected_deps", Recorded { key: "dedupeInjectedDeps", change: |config| config.dedupe_injected_deps = !config.dedupe_injected_deps }),
     ("dedupe_peer_dependents", Recorded { key: "dedupePeerDependents", change: |config| config.dedupe_peer_dependents = !config.dedupe_peer_dependents }),
     ("dedupe_peers", Recorded { key: "dedupePeers", change: |config| config.dedupe_peers = !config.dedupe_peers }),
-    ("dependency_filters", Recorded { key: "dependencyFilters", change: |config| config.dependency_filters.push(".>left-pad".to_string()) }),
+    ("dependency_filters", Recorded { key: "dependencyFilters", change: |config| config.dependency_filters.push(pnpm_config::DependencyFilter { selector: ".>left-pad".to_string(), from_workspace_root: ".>left-pad".to_string(), names_dependencies: true }) }),
     ("deploy_all_files", NotAnInput(OTHER_COMMAND)),
     ("disallow_workspace_cycles", NotAnInput("whether a cycle fails the install")),
     ("dir", Through("the modules directory and project selection the checks run in")),

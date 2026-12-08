@@ -25,7 +25,15 @@ fn selector<'raw>(
 
 #[test]
 fn a_selector_without_a_dependency_part_is_left_whole() {
-    for raw in ["app", "app...", "{./packages/app}", "!app", "[origin/main]"] {
+    for raw in [
+        "app",
+        "app...",
+        "{./packages/app}",
+        "{./packages/a>b}",
+        "[origin/a>b]",
+        "!app",
+        "[origin/main]",
+    ] {
         assert_eq!(split(raw), SplitSelector { project: raw, dependencies: None });
     }
 }
@@ -36,6 +44,7 @@ fn a_dependency_is_selected_by_name() {
     assert_eq!(split("@scope/app>@types/*"), selector("@scope/app", Some("@types/*"), None));
     assert_eq!(split(".>vale"), selector(".", Some("vale"), None));
     assert_eq!(split("{./tools}...>vale"), selector("{./tools}...", Some("vale"), None));
+    assert_eq!(split("{./packages/a>b}>vale"), selector("{./packages/a>b}", Some("vale"), None));
 }
 
 #[test]

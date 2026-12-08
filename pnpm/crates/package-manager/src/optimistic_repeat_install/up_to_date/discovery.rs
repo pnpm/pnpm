@@ -232,6 +232,7 @@ pub(super) fn cannot_check_deps() -> Option<crate::RunDepsStatus> {
     Some(crate::RunDepsStatus::Outdated {
         issue: "Cannot check whether dependencies are outdated".to_string(),
         install_args: Vec::new(),
+        dependency_filters: Vec::new(),
     })
 }
 pub(super) fn check_discovered_deps(

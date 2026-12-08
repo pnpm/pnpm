@@ -909,6 +909,7 @@ fn install_and_run_refuse_missing_branch_lockfile_even_when_current_lockfile_exi
         RunDepsStatus::Outdated {
             issue: format!("Cannot find a lockfile in {}", dir.path().display()),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
 

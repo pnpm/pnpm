@@ -66,7 +66,11 @@ fn a_pending_dedupe_baseline_is_not_drift_when_the_install_would_run_frozen() {
         let expected = if ci && lockfile {
             RunDepsStatus::UpToDate
         } else {
-            RunDepsStatus::Outdated { issue: DRIFT.to_string(), install_args: Vec::new() }
+            RunDepsStatus::Outdated {
+                issue: DRIFT.to_string(),
+                install_args: Vec::new(),
+                dependency_filters: Vec::new(),
+            }
         };
         assert_eq!(status, expected);
     }
