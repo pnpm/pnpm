@@ -515,6 +515,7 @@ async fn synthesized_projection_reuses_only_a_matching_legacy_row_offline() {
             append_manifest: Some(crate::SynthesizedManifest {
                 bytes: manifest,
                 archive: pnpm_lockfile::BinaryArchive::File,
+                links: crate::ArchiveLinks::Skip,
             }),
         },
         ..ingest(manifest)

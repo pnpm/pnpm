@@ -146,7 +146,7 @@ impl ArchiveIngestion<'_> {
                     self.package.integrity_kind,
                 ),
                 unpacked_size,
-                tar_limits: self.fetching.tar_limits,
+                tar_limits: self.extraction_limits(),
             },
             self.package.url,
             &self.store.dir,
@@ -174,7 +174,7 @@ impl ArchiveIngestion<'_> {
             package_url: self.package.url.to_string(),
             layout: layout.into(),
             ignore_file_pattern: self.ignore_file_pattern.clone(),
-            limits: self.fetching.tar_limits,
+            limits: self.extraction_limits(),
         }
         .run(&self.store.dir)
         .await?;
@@ -215,6 +215,10 @@ impl ArchiveIngestion<'_> {
             }
         }
         Ok(None)
+    }
+
+    fn extraction_limits(&self) -> crate::TarLimits {
+        self.store_projection.extraction_limits(self.fetching.tar_limits)
     }
 
     fn cache_key(&self) -> Option<String> {
@@ -262,7 +266,7 @@ impl ArchiveIngestion<'_> {
             path,
             &ArchiveVerification::new(self.package.integrity, self.package.integrity_kind),
             self.package.unpacked_size,
-            self.fetching.tar_limits,
+            self.extraction_limits(),
             self.package.url,
             self.package.id,
             &self.store.dir,
@@ -343,7 +347,7 @@ impl ArchiveIngestion<'_> {
                     self.package.url,
                     &ArchiveVerification::new(self.package.integrity, kind),
                     unpacked_size,
-                    self.fetching.tar_limits,
+                    self.extraction_limits(),
                     download_priority(unpacked_size, file_count),
                     self.package.id,
                     self.requester,
@@ -382,7 +386,7 @@ impl ArchiveIngestion<'_> {
             layout,
             self.ignore_file_pattern.clone(),
             max_bytes,
-            self.fetching.tar_limits,
+            self.extraction_limits(),
         )
         .await?;
         Ok((integrity.integrity().clone(), paths, index))

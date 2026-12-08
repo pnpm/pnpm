@@ -117,6 +117,8 @@ Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 suc
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason.
 
+A link in a tool's archive is installed as a copy of the file or directory it points to. pnpm leaves out a link that points outside the archive or to nothing in it.
+
 ### Tools from GitHub releases
 
 The `gh-release:` protocol installs a command-line tool from the assets of a GitHub repository's releases, when the aqua registry has no entry for it.

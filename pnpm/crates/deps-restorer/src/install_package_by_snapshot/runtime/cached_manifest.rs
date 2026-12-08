@@ -31,7 +31,7 @@ pub(super) fn upgrade(
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     let Some(index) = &store.index else { return Ok(None) };
     let package_id = key.pkg_id();
-    let target = super::binary_manifest_index_key(manifest, binary, &package_id);
+    let target = super::binary_manifest_index_key(manifest, binary, key);
     let row_at = |key: &str| {
         StoreIndex::get_shared(index, key)
             .inspect_err(|error| tracing::debug!(%error, "runtime cache row unavailable"))

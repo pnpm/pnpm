@@ -24,6 +24,8 @@ pub(crate) use limits::{
     clean_archive_entry_path,
     oversized_manifest_error,
 };
+pub use links::ArchiveLinks;
+pub(crate) use links::LinkEntries;
 pub(crate) use manifest::{
     PLACEHOLDER_PACKAGE_JSON,
     apply_append_manifest,
@@ -261,6 +263,7 @@ impl TarEnd {
 /// The regular files of a buffered tar, read and not yet written.
 pub(crate) struct PendingTar<'a> {
     files: Vec<PendingFile<'a>>,
+    links: LinkEntries,
     manifest: Option<serde_json::Value>,
     requires_build: bool,
     pub(crate) end: TarEnd,
@@ -275,13 +278,15 @@ pub(crate) fn write_pending_tar<Side>(
 ) -> Result<(ExtractedEntries, Side), TarballError> {
     let PendingTar {
         files,
+        links,
         manifest,
         requires_build,
         end: _,
     } = pending;
     let bins = resolve_pending_bins(manifest.as_ref(), &files);
     let (written, side) = write_pending_files_alongside(store_dir, &files, side);
-    let (files, index) = assemble_extract_output(written?, manifest, requires_build);
+    let (mut files, mut index) = assemble_extract_output(written?, manifest, requires_build);
+    links.copy_into(&mut files, &mut index.files)?;
     Ok(((files, index, bins), side))
 }
 
@@ -294,13 +299,16 @@ pub(crate) fn collect_pending_tar_entries<'a>(
     let mut archive = Archive::new(Cursor::new(tar_data));
     archive.set_max_metadata_size(Some(crate::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
+    let mut links = limits.link_entries();
     let entries = archive
         .entries_with_seek()
         .map_err(TarballError::ReadTarballEntries)?
         // `Err` entries pass the filter so the `?` below propagates
         // them rather than silently dropping a malformed archive.
         .filter(|entry| match entry {
-            Ok(entry) => entry.header().entry_type().is_file(),
+            Ok(entry) => limits
+                .links()
+                .keeps(entry.header().entry_type()),
             Err(_) => true,
         });
 
@@ -311,6 +319,9 @@ pub(crate) fn collect_pending_tar_entries<'a>(
 
     for entry in entries {
         let entry = entry.map_err(TarballError::ReadTarballEntries)?;
+        if links.record_tar_entry(&entry, ignore_file_pattern)? {
+            continue;
+        }
         budget.announce_file(entry.size())?;
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
@@ -331,7 +342,13 @@ pub(crate) fn collect_pending_tar_entries<'a>(
     }
     let end = TarEnd::of(&archive);
     budget.check_buffered_end(archive.into_inner().position())?;
-    Ok(PendingTar { files: pending, manifest, requires_build: triggers.requires_build(), end })
+    Ok(PendingTar {
+        files: pending,
+        links,
+        manifest,
+        requires_build: triggers.requires_build(),
+        end,
+    })
 }
 
 fn resolve_pending_bins(
@@ -444,8 +461,9 @@ fn assemble_extract_output(
 }
 
 impl<'a> StreamingExtract<'a> {
-    fn new(store_dir: &'a StoreDir) -> Self {
+    fn new(store_dir: &'a StoreDir, links: LinkEntries) -> Self {
         StreamingExtract {
+            links,
             store_dir,
             written: Vec::new(),
             batch: Vec::new(),
@@ -551,8 +569,9 @@ impl<'a> StreamingExtract<'a> {
 
     fn finish(mut self) -> Result<ExtractedEntries, TarballError> {
         self.flush()?;
-        let (files, index) =
+        let (mut files, mut index) =
             assemble_extract_output(self.written, self.manifest, self.triggers.requires_build());
+        self.links.copy_into(&mut files, &mut index.files)?;
         let bins = index.manifest
             .as_ref()
             .and_then(|parsed| {
@@ -568,6 +587,7 @@ impl<'a> StreamingExtract<'a> {
 }
 
 mod limits;
+mod links;
 use limits::{
     TAR_BLOCK,
     check_trailer,

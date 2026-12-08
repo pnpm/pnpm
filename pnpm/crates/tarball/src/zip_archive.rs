@@ -72,6 +72,7 @@ pub(crate) fn extract_zip_entries(
     let entry_count = archive.len();
     let mut extracted = ExtractedEntries::with_capacity(entry_count);
     let budget = crate::extract::TarBudget::new(limits);
+    let mut links = budget.link_entries();
 
     // Build the `{prefix}/` slice once. Treat `Some("")` as `None`,
     // keeping entry paths verbatim when there is no prefix. The
@@ -93,11 +94,23 @@ pub(crate) fn extract_zip_entries(
         else {
             continue;
         };
+        let unix_mode = entry.unix_mode();
+        if links
+            .record_zip_entry(&mut entry, unix_mode, cleaned.clone())
+            .map_err(|source| TarballError::ReadZipEntries {
+                url: package_url.to_string(),
+                entry_path: cleaned.clone(),
+                source,
+            })?
+        {
+            continue;
+        }
         budget.announce_file(entry.size())?;
         let stored = store_zip_entry(&mut entry, package_url, &cleaned, store_dir)?;
         extracted.insert(cleaned, stored);
     }
 
+    links.copy_into(&mut extracted.cas_paths, &mut extracted.files_index.files)?;
     Ok((extracted.cas_paths, extracted.files_index))
 }
 

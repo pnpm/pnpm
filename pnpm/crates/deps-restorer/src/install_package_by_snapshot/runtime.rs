@@ -25,6 +25,7 @@ use pnpm_package_is_installable::{
 };
 use pnpm_reporter::Reporter;
 use pnpm_tarball::{
+    ArchiveLinks,
     IgnoreEntryFilter,
     IngestTarballToStore,
     IngestZipArchiveToStore,
@@ -265,10 +266,17 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     // carries `name`, `version`, and `bin`, the three fields pacquet's
     // bin linking and `dlx` look at.
     let manifest_bytes = synthesize_runtime_manifest_bytes(package_key, binary)?;
-    if let Some(paths) = crate::block_in_place_if_multi_thread(|| {
-        cached_manifest::upgrade(&download.store, package_key, (binary, integrity), &manifest_bytes)
-    })
-    .map_err(InstallPackageBySnapshotError::DownloadTarball)?
+    let links = archive_links(package_key, binary);
+    if links == ArchiveLinks::Skip
+        && let Some(paths) = crate::block_in_place_if_multi_thread(|| {
+            cached_manifest::upgrade(
+                &download.store,
+                package_key,
+                (binary, integrity),
+                &manifest_bytes,
+            )
+        })
+        .map_err(InstallPackageBySnapshotError::DownloadTarball)?
     {
         return Ok(paths);
     }
@@ -281,6 +289,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
         package_id: &package_id,
         ignore_file_pattern,
         manifest_bytes: &manifest_bytes,
+        links,
         cached_bytes,
     };
     match binary.archive {
@@ -299,6 +308,7 @@ pub(super) struct BinaryArchiveFetch<'a> {
     package_id: &'a str,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
     manifest_bytes: &'a [u8],
+    links: ArchiveLinks,
     cached_bytes: Option<Vec<u8>>,
 }
 impl BinaryArchiveFetch<'_> {
@@ -325,7 +335,7 @@ impl BinaryArchiveFetch<'_> {
             // Cold-batch self.binary tarball download: emits `fetched`
             // directly, so no network-fetched tracking is needed.
             progress_reported: None,
-            store_projection: store_projection(self.manifest_bytes, self.binary),
+            store_projection: store_projection(self.manifest_bytes, self.binary, self.links),
         };
         match self.cached_bytes {
             Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
@@ -352,7 +362,7 @@ impl BinaryArchiveFetch<'_> {
             archive_prefix: self.binary.prefix.as_deref(),
             ignore_file_pattern: self.ignore_file_pattern,
 
-            store_projection: store_projection(self.manifest_bytes, self.binary),
+            store_projection: store_projection(self.manifest_bytes, self.binary, self.links),
         };
         match self.cached_bytes {
             Some(bytes) => ingest.run_with_buffer::<Reporter>(bytes).await,
@@ -368,7 +378,7 @@ pub fn binary_store_index_key(
     binary: &BinaryResolution,
 ) -> Result<String, InstallPackageBySnapshotError> {
     let manifest = synthesize_runtime_manifest_bytes(package_key, binary)?;
-    Ok(binary_manifest_index_key(&manifest, binary, &package_key.pkg_id()))
+    Ok(binary_manifest_index_key(&manifest, binary, package_key))
 }
 
 /// Each store index key the install of a project may have written the row
@@ -381,7 +391,7 @@ pub fn installed_binary_store_index_keys(
     let manifest = synthesize_runtime_manifest_bytes(package_key, binary)?;
     let (integrity, package_id) = (binary.integrity.to_string(), package_key.pkg_id());
     Ok([
-        binary_manifest_index_key(&manifest, binary, &package_id),
+        binary_manifest_index_key(&manifest, binary, package_key),
         pnpm_tarball::store_index_key_without_layout(&manifest, &integrity, &package_id),
     ])
 }
@@ -391,9 +401,10 @@ pub fn installed_binary_store_index_keys(
 fn binary_manifest_index_key(
     manifest: &[u8],
     binary: &BinaryResolution,
-    package_id: &str,
+    package_key: &PackageKey,
 ) -> String {
-    store_projection(manifest, binary).store_index_key(&binary.integrity.to_string(), package_id)
+    store_projection(manifest, binary, archive_links(package_key, binary))
+        .store_index_key(&binary.integrity.to_string(), &package_key.pkg_id())
 }
 
 /// How the download of `binary` is projected into the store: as a package
@@ -401,13 +412,28 @@ fn binary_manifest_index_key(
 fn store_projection<'a>(
     manifest: &'a [u8],
     binary: &BinaryResolution,
+    links: ArchiveLinks,
 ) -> pnpm_tarball::ArchiveStoreProjection<'a> {
     pnpm_tarball::ArchiveStoreProjection::Package {
         append_manifest: Some(pnpm_tarball::SynthesizedManifest {
             bytes: manifest,
             archive: binary.archive,
+            links,
         }),
     }
+}
+
+/// What the install of `package_key` does with the links in `binary`. The
+/// archive of a tool from its publisher keeps them. A runtime is stored as
+/// earlier pnpm versions stored it.
+fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
+    let is_tool =
+        matches!(package_key.without_peer().suffix.prefix(), Prefix::Aqua | Prefix::GhRelease);
+    let is_archive = matches!(
+        binary.archive,
+        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz
+    );
+    if is_tool && is_archive { ArchiveLinks::Copy } else { ArchiveLinks::Skip }
 }
 /// Serialize the synthesized runtime `package.json` to bytes.
 pub(super) fn synthesize_runtime_manifest_bytes(
