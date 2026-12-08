@@ -40,6 +40,7 @@ ssri = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+mimalloc = { workspace = true }
 pretty_assertions = { workspace = true }
 tempfile = { workspace = true }
 text-block-macros = { workspace = true }
@@ -50,3 +51,6 @@ pnpm-fs = { workspace = true, features = ["test"] }
 [lints]
 workspace = true
 
+[[bench]]
+name = "parse"
+harness = false

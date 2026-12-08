@@ -6173,6 +6173,7 @@ dependencies = [
  "derive_more",
  "indexmap 2.14.2",
  "miette 7.6.0",
+ "mimalloc",
  "node-semver",
  "pipe-trait",
  "pnpm-catalogs-types",
