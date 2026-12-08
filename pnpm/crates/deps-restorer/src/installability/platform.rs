@@ -267,12 +267,7 @@ pub(super) fn metadata_has_meaningful_constraint(
     metadata_key: &PackageKey,
     metadata: &PackageMetadata,
 ) -> bool {
-    if registry_tool_variations(metadata_key, metadata)
-        .is_some_and(|variations| {
-            select_platform_variant(&variations.variants, &crate::host_platform_selector())
-                .is_none()
-        })
-    {
+    if registry_tool_variations(metadata_key, metadata).is_some() {
         return true;
     }
     let engines_meaningful = metadata.engines
@@ -312,7 +307,9 @@ pub(super) fn manifest_from_metadata(
 }
 
 /// [`check_installability`] of `manifest`, the installability manifest of
-/// `metadata`, followed by [`registry_tool_platform_error`].
+/// `metadata`, followed by [`registry_tool_platform_error`] when the check is
+/// for an optional dependency. A required tool without an archive for the
+/// host fails when the install fetches it.
 pub(super) fn check_metadata_installability(
     metadata_key: &PackageKey,
     metadata: &PackageMetadata,
@@ -320,7 +317,11 @@ pub(super) fn check_metadata_installability(
     options: &InstallabilityOptions<'_>,
 ) -> Result<Option<InstallabilityError>, Box<InstallabilityError>> {
     Ok(check_installability(&metadata_key.to_string(), manifest, options)?
-        .or_else(|| registry_tool_platform_error(metadata_key, metadata, options)))
+        .or_else(|| {
+            options.optional
+                .then(|| registry_tool_platform_error(metadata_key, metadata, options))
+                .flatten()
+        }))
 }
 
 /// The platform error for a registry tool (`aqua:`, `gh-release:`) that has

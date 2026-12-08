@@ -232,33 +232,44 @@ importers:
 
 #[test]
 fn unresolved_meta_optional_dev_dependency_is_satisfied_only_when_allowed() {
-    let root = tempdir().expect("create fixture directory");
-    let meta = json!({ "tool": { "optional": true } });
-    let lockfile: Lockfile = serde_saphyr::from_str(&format!(
-        "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      kept:\n        specifier: 1.0.0\n        version: 1.0.0\n    dependenciesMeta: {meta}\n",
-    ))
-    .expect("parse lockfile");
-    let config = Config::new();
-    let ignored = pnpm_matcher::create_matcher(&[]);
-    let fixture = (&lockfile, root.path(), &config);
-    let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
-        super::check_importer_satisfies(&importer_check(
-            fixture,
-            manifest,
-            (&ignored, frozen_lockfile),
-        ))
-    };
+    for format in [pnpm_lockfile::LockfileFormat::V9, pnpm_lockfile::LockfileFormat::V13] {
+        let root = tempdir().expect("create fixture directory");
+        let meta = json!({ "tool": { "optional": true } });
+        let mut lockfile: Lockfile = serde_saphyr::from_str(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      kept:\n        specifier: 1.0.0\n        version: 1.0.0\n",
+        )
+        .expect("parse lockfile");
+        lockfile.lockfile_version = format.version();
+        if format == pnpm_lockfile::LockfileFormat::V9 {
+            lockfile.importers.get_mut(".").unwrap().dependencies_meta = Some(meta.clone());
+        }
+        let config = Config::new();
+        let ignored = pnpm_matcher::create_matcher(&[]);
+        let fixture = (&lockfile, root.path(), &config);
+        let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
+            super::check_importer_satisfies(&importer_check(
+                fixture,
+                manifest,
+                (&ignored, frozen_lockfile),
+            ))
+        };
 
-    let manifest_json = json!({
-        "devDependencies": { "kept": "1.0.0", "tool": "^2.0.0" },
-        "dependenciesMeta": meta,
-    });
-    fs::write(root.path().join("package.json"), manifest_json.to_string()).expect("write manifest");
-    let manifest =
-        PackageManifest::from_path(root.path().join("package.json")).expect("read manifest");
-    check(&manifest, false).expect_err("a resolving install retries the optional");
-    let skipped = check(&manifest, true).expect("a frozen install skips the optional again");
-    assert_eq!(skipped, vec![("tool".to_string(), "^2.0.0".to_string())]);
+        let manifest_json = json!({
+            "devDependencies": { "kept": "1.0.0", "tool": "^2.0.0" },
+            "peerDependencies": { "tool": "^2.0.0" },
+            "dependenciesMeta": meta,
+        });
+        fs::write(root.path().join("package.json"), manifest_json.to_string())
+            .expect("write manifest");
+        let manifest =
+            PackageManifest::from_path(root.path().join("package.json")).expect("read manifest");
+        check(&manifest, false).expect_err("a resolving install retries the optional");
+        let skipped = check(&manifest, true)
+            .unwrap_or_else(|error| {
+                panic!("{format:?}: a frozen install skips it again: {error:?}")
+            });
+        assert_eq!(skipped, vec![("tool".to_string(), "^2.0.0".to_string())]);
+    }
 }
 
 const OVERRIDDEN_LOCKFILE: &str = r"

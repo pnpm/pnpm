@@ -140,8 +140,8 @@ fn excluded_optional_dependency_names(
 }
 
 /// `manifest` without the `dependencies` and `devDependencies` entries that
-/// `dependenciesMeta` marks `optional` and the importer lacks, with those
-/// entries as `(alias, specifier)`. A resolving install leaves such a
+/// `dependenciesMeta` marks `optional` and the importer lacks, nor their
+/// `peerDependencies` entries, with those entries as `(alias, specifier)`. A resolving install leaves such a
 /// dependency out when it fails to resolve, so a frozen install accepts its
 /// absence, as it does an unresolved `optionalDependencies` entry.
 fn without_unresolved_meta_optional<'a>(
@@ -152,12 +152,15 @@ fn without_unresolved_meta_optional<'a>(
     if !check.optional_exclusions.frozen_lockfile {
         return (manifest, Vec::new());
     }
-    let unresolved = unresolved_meta_optional_dependencies_of(&manifest, importer);
+    // The declared `dependenciesMeta`: a v13 lockfile's normalized manifest
+    // keeps the entries of recorded dependencies only.
+    let declared_meta = check.manifest.value().get("dependenciesMeta");
+    let unresolved = unresolved_meta_optional_dependencies_of(&manifest, declared_meta, importer);
     if unresolved.is_empty() {
         return (manifest, Vec::new());
     }
     let mut owned = manifest.into_owned();
-    for group in [DependencyGroup::Prod, DependencyGroup::Dev] {
+    for group in [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Peer] {
         let field: &str = group.into();
         if let Some(entries) = owned
             .value_mut()
@@ -173,16 +176,16 @@ fn without_unresolved_meta_optional<'a>(
 }
 
 /// The `dependencies` and `devDependencies` entries of `manifest` that
-/// `dependenciesMeta` marks `optional` and `importer` lacks. An
+/// `dependencies_meta` marks `optional` and `importer` lacks. An
 /// `optionalDependencies` entry is left to
 /// [`unresolved_optional_dependencies_of`].
 fn unresolved_meta_optional_dependencies_of(
     manifest: &PackageManifest,
+    dependencies_meta: Option<&serde_json::Value>,
     importer: &pnpm_lockfile::ProjectSnapshot,
 ) -> Vec<(String, String)> {
     let meta_optional: std::collections::HashSet<&str> =
-        pnpm_package_manifest::meta_optional_dependencies(manifest.value().get("dependenciesMeta"))
-            .collect();
+        pnpm_package_manifest::meta_optional_dependencies(dependencies_meta).collect();
     if meta_optional.is_empty() {
         return Vec::new();
     }
@@ -190,8 +193,10 @@ fn unresolved_meta_optional_dependencies_of(
         .dependencies([DependencyGroup::Optional])
         .map(|(name, _)| name)
         .collect();
+    // A later group's specifier replaces an earlier one's, as the resolver
+    // reads them.
     manifest
-        .dependencies([DependencyGroup::Prod, DependencyGroup::Dev])
+        .dependencies([DependencyGroup::Dev, DependencyGroup::Prod])
         .filter(|(name, _)| {
             meta_optional.contains(name)
                 && !declared_optional.contains(name)

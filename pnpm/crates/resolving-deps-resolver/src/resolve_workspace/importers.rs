@@ -145,7 +145,7 @@ fn optional_direct_by_importer(
                 meta_optional_dependencies(manifest.value().get("dependenciesMeta"))
                     .collect::<std::collections::HashSet<_>>();
             manifest
-                .dependencies([DependencyGroup::Prod, DependencyGroup::Dev])
+                .dependencies([DependencyGroup::Dev, DependencyGroup::Prod])
                 .filter(|(alias, _)| meta_optional.contains(alias))
                 .chain(manifest.dependencies([DependencyGroup::Optional]))
                 .map(|(alias, specifier)| (alias.to_string(), specifier.to_string()))

@@ -172,28 +172,25 @@ impl<'a> CreateVirtualStore<'a> {
         if foreign.is_empty() {
             return Ok(());
         }
-        let mut downloads = Vec::new();
-        let skipped = self.selection.skipped;
-        // A tool this host cannot install still has archives for the
-        // platforms `supportedArchitectures` lists.
-        let fetches_variants_of = |key: &&PackageKey| {
-            key.suffix.registry_tool().is_some()
-                && (!skipped.contains(key)
-                    || skipped.contains_installability(key)
-                        && !skipped.contains_optional_excluded(key))
-        };
-        for key in wanted.snapshots.keys().filter(fetches_variants_of) {
-            let Some(metadata) = wanted.packages.get(&key.without_peer()) else { continue };
-            let pnpm_lockfile::LockfileResolution::Variations(variants) = &metadata.resolution
-            else {
-                continue;
-            };
-            for binary in foreign_binaries(variants, materialized, &foreign) {
-                downloads.push(installer.fetch_binary::<Reporter>(binary, key));
-            }
-        }
-        futures_util::future::try_join_all(downloads).await
-            .map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
+        let [kept, host_skipped] =
+            tool_variant_downloads(wanted, self.selection.skipped, (materialized, &foreign));
+        let kept = kept
+            .into_iter()
+            .map(|(key, binary)| installer.fetch_binary::<Reporter>(binary, key));
+        let host_skipped = host_skipped
+            .into_iter()
+            .map(|(key, binary)| {
+                installer
+                    .fetch_binary::<Reporter>(binary, key)
+                    .map(move |result| (key, result))
+            });
+        let (fetched, skipped_results) = futures_util::future::join(
+            futures_util::future::try_join_all(kept),
+            futures_util::future::join_all(host_skipped),
+        )
+        .await;
+        report_skipped_tool_failures::<Reporter, _>(skipped_results, installer.ctx.requester);
+        fetched.map_err(CreateVirtualStoreError::InstallPackageBySnapshot)?;
         Ok(())
     }
 
@@ -228,6 +225,77 @@ impl<'a> CreateVirtualStore<'a> {
             link_concurrency_probe: self.link_concurrency_probe,
         }
     }
+}
+
+/// Report each failed archive fetch of a tool the install skips, which leaves
+/// the install going.
+fn report_skipped_tool_failures<Reporter: self::Reporter, Fetched>(
+    results: Vec<(&PackageKey, Result<Fetched, crate::InstallPackageBySnapshotError>)>,
+    prefix: &str,
+) {
+    for (key, error) in results
+        .into_iter()
+        .filter_map(|(key, result)| result.err().map(|error| (key, error)))
+    {
+        super::super::cold::report_optional_fetch_failure::<Reporter>(key, &error, prefix);
+    }
+}
+
+/// A tool archive to fetch, with the tool it belongs to.
+type ToolDownload<'w> = (&'w PackageKey, &'w pnpm_lockfile::BinaryResolution);
+
+/// The foreign archives of the registry tools in `wanted`: those of the tools
+/// the install keeps, then those of the tools it skips because the host
+/// cannot install them. A tool the host cannot install still has archives for
+/// the platforms `supportedArchitectures` lists, and failing to fetch them
+/// leaves it out, as the install already does.
+fn tool_variant_downloads<'w>(
+    wanted: super::WantedEntries<'w>,
+    skipped: &crate::SkippedSnapshots,
+    (materialized, foreign): (Option<&PlatformSelector>, &[&PlatformSelector]),
+) -> [Vec<ToolDownload<'w>>; 2] {
+    let mut kept = Vec::new();
+    let mut host_skipped = Vec::new();
+    for key in wanted.snapshots
+        .keys()
+        .filter(|key| key.suffix.registry_tool().is_some())
+    {
+        let Some(install) = tool_install(skipped, key) else { continue };
+        let Some(metadata) = wanted.packages.get(&key.without_peer()) else { continue };
+        let pnpm_lockfile::LockfileResolution::Variations(variants) = &metadata.resolution else {
+            continue;
+        };
+        let downloads = match install {
+            ToolInstall::Kept => &mut kept,
+            ToolInstall::HostSkipped => &mut host_skipped,
+        };
+        downloads.extend(
+            foreign_binaries(variants, materialized, foreign)
+                .into_iter()
+                .map(|binary| (key, binary)),
+        );
+    }
+    [kept, host_skipped]
+}
+
+/// What the install does with a registry tool whose foreign archives it
+/// fetches.
+enum ToolInstall {
+    Kept,
+    /// Skipped because the host cannot install it.
+    HostSkipped,
+}
+
+/// What the install does with the tool `key`, or `None` when it skips the
+/// tool for another reason, such as `--no-optional`, and fetches none of its
+/// archives.
+fn tool_install(skipped: &crate::SkippedSnapshots, key: &PackageKey) -> Option<ToolInstall> {
+    if !skipped.contains(key) {
+        return Some(ToolInstall::Kept);
+    }
+    (skipped.contains_installability(key) && !skipped.contains_optional_excluded(key)).then_some(
+        ToolInstall::HostSkipped,
+    )
 }
 
 fn foreign_binaries<'a>(

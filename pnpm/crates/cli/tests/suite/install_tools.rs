@@ -790,3 +790,33 @@ fn fetch_caches_the_listed_platform_archive_of_an_optional_tool_the_host_cannot_
         .success();
     assert!(!workspace.join("node_modules/tool").exists());
 }
+
+#[test]
+fn a_listed_platform_archive_that_fails_to_download_leaves_a_skipped_optional_tool_out() {
+    let foreign_os = if host_platform() == "darwin" { "linux" } else { "darwin" };
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(
+        &root,
+        &format!(
+            "fetchRetries: 0\nsupportedArchitectures:\n  fetch: [current, {foreign_os}-x64]\n",
+        ),
+    );
+    let mut server = mockito::Server::new();
+    let foreign = server
+        .mock("GET", "/foreign")
+        .with_status(500)
+        .create();
+    write_tool_project_for(
+        &workspace,
+        Some(&json!({ "tool": { "optional": true } })),
+        (foreign_os, "x64"),
+        &format!("{}/foreign", server.url()),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    foreign.assert();
+    assert!(!workspace.join("node_modules/tool").exists());
+}
