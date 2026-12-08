@@ -32,14 +32,16 @@ use std::{
         BTreeSet,
     },
     fs,
-    os::unix::fs::MetadataExt,
     path::{
         Path,
         PathBuf,
     },
     process::Command,
 };
-use walkdir::WalkDir;
+use walkdir::{
+    WalkDir,
+    os::unix::MetadataExt,
+};
 
 /// The inode and the mtime and ctime timestamps of every entry under a
 /// root, symlinks included, which together show any write an install makes.

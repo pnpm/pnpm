@@ -258,12 +258,7 @@ fn installs_hardlink_from_a_world_writable_store_under_umask_000() {
         .into_iter()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_file())
-        .map(|entry| {
-            entry
-                .metadata()
-                .expect("stat a store entry")
-                .ino()
-        })
+        .map(|entry| walkdir::os::unix::DirEntryExt::ino(&entry))
         .collect();
     for (rel, mode) in [(EXEC_FILE_REL, 0o775), (PLAIN_FILE_REL, 0o664)] {
         let installed = workspace.join(rel);
