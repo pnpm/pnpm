@@ -11,6 +11,7 @@
 name = "foundation"
 description = "Runtime and OS access, hashing, diagnostics, text and pattern utilities. Knows nothing about packages."
 crates = [
+  "pnpm-checkable-integrity",
   "pnpm-config-dir",
   "pnpm-creusot-models",
   "pnpm-crypto-hash",
@@ -102,7 +103,7 @@ crates = [
 [[layer]]
 name = "service"
 description = "One capability each: resolve, fetch, link, patch, run scripts, talk to a registry. Takes its settings as values and never reads the configuration."
-max_transitive_dependencies = 47
+max_transitive_dependencies = 48
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
@@ -221,6 +222,7 @@ crates = [
   # pnpm crates that pnpr depends on.
   "pnpm-cargo-resolver",
   "pnpm-catalogs-types",
+  "pnpm-checkable-integrity",
   "pnpm-config",
   "pnpm-config-dir",
   "pnpm-crypto-hash",
@@ -305,7 +307,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 85
+pnpm-cli = 86
 pnpm-cmd-shim = 4
 pnpm-config = 21
 pnpm-config-parse-overrides = 3
@@ -315,7 +317,7 @@ pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
 pnpm-deps-inspection-peers = 12
 pnpm-deps-path = 3
-pnpm-deps-restorer = 36
+pnpm-deps-restorer = 37
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
 pnpm-engine-pm-yarn-resolver = 7
@@ -323,7 +325,7 @@ pnpm-engine-runtime-bun-resolver = 8
 pnpm-engine-runtime-deno-resolver = 7
 pnpm-engine-runtime-node-resolver = 7
 pnpm-engine-size-probe = 7
-pnpm-env-installer = 16
+pnpm-env-installer = 17
 pnpm-env-replace = 1
 pnpm-executor = 9
 pnpm-exportable-manifest = 6
@@ -343,21 +345,21 @@ pnpm-injected-deps-syncer = 7
 pnpm-install-coordinator = 3
 pnpm-integrated-benchmark = 6
 pnpm-local-spec = 3
-pnpm-lockfile = 13
+pnpm-lockfile = 14
 pnpm-lockfile-import = 2
 pnpm-lockfile-preferred-versions = 6
 pnpm-lockfile-verification = 9
 pnpm-matcher = 1
-pnpm-micro-benchmark = 14
+pnpm-micro-benchmark = 15
 pnpm-modules-yaml = 2
 pnpm-napi = 30
 pnpm-network = 3
 pnpm-network-web-auth = 6
 pnpm-network-web-auth-testing = 3
-pnpm-pack = 13
+pnpm-pack = 14
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 64
+pnpm-package-manager = 65
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5
@@ -365,8 +367,8 @@ pnpm-patching-config = 1
 pnpm-pnpr-client = 10
 pnpm-process = 2
 pnpm-publish = 11
-pnpm-python-installer = 19
-pnpm-python-resolver = 1
+pnpm-python-installer = 20
+pnpm-python-resolver = 2
 pnpm-real-hoist = 2
 pnpm-registry = 4
 pnpm-registry-mock = 2
@@ -374,7 +376,7 @@ pnpm-release-notes = 1
 pnpm-release-record = 2
 pnpm-reporter = 1
 pnpm-resolving-default-resolver = 13
-pnpm-resolving-deps-resolver = 21
+pnpm-resolving-deps-resolver = 22
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
 pnpm-resolving-local-resolver = 7
@@ -382,9 +384,9 @@ pnpm-resolving-npm-resolver = 16
 pnpm-resolving-parse-wanted-dependency = 2
 pnpm-resolving-resolver-base = 6
 pnpm-resolving-tarball-resolver = 9
-pnpm-rust-toolchain = 9
+pnpm-rust-toolchain = 10
 pnpm-store-dir = 9
-pnpm-tarball = 9
+pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
 pnpm-tool-registry-resolver = 9
 pnpm-version-policy = 2
@@ -399,7 +401,7 @@ pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 42
+pnpr = 43
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 9
@@ -416,8 +418,8 @@ pnpr-route = 5
 pnpr-search = 3
 pnpr-shared-artifacts = 3
 pnpr-sql = 3
-pnpr-storage = 11
-pnpr-upstream = 7
+pnpr-storage = 12
+pnpr-upstream = 8
 
 # The accepted number of workspace crates whose items each crate names in its
 # public signatures without re-exporting them. A caller that uses such an item
@@ -435,7 +437,7 @@ pnpm-crypto-shasums-file = 2
 pnpm-default-reporter = 2
 pnpm-deps-inspection = 3
 pnpm-deps-inspection-peers = 5
-pnpm-deps-restorer = 21
+pnpm-deps-restorer = 22
 pnpm-directory-fetcher = 2
 pnpm-engine-pm-yarn-resolver = 2
 pnpm-engine-runtime-bun-resolver = 3
@@ -450,14 +452,14 @@ pnpm-github-releases = 2
 pnpm-global = 2
 pnpm-hooks = 1
 pnpm-injected-deps-syncer = 5
-pnpm-lockfile = 4
+pnpm-lockfile = 5
 pnpm-lockfile-import = 1
 pnpm-lockfile-preferred-versions = 4
 pnpm-lockfile-verification = 3
 pnpm-network = 1
 pnpm-network-web-auth = 2
 pnpm-network-web-auth-testing = 1
-pnpm-pack = 5
+pnpm-pack = 6
 pnpm-package-extensions = 1
 pnpm-package-is-installable = 1
 pnpm-package-manager = 31
@@ -466,6 +468,7 @@ pnpm-patching = 2
 pnpm-pnpr-client = 7
 pnpm-publish = 3
 pnpm-python-installer = 5
+pnpm-python-resolver = 1
 pnpm-real-hoist = 1
 pnpm-registry = 3
 pnpm-release-record = 1
@@ -478,7 +481,7 @@ pnpm-resolving-resolver-base = 3
 pnpm-resolving-tarball-resolver = 4
 pnpm-rust-toolchain = 5
 pnpm-store-dir = 2
-pnpm-tarball = 6
+pnpm-tarball = 7
 pnpm-testing-utils-registry = 1
 pnpm-tool-registry-resolver = 3
 pnpm-versioning = 1
@@ -499,4 +502,4 @@ pnpr-route = 2
 pnpr-search = 2
 pnpr-shared-artifacts = 3
 pnpr-storage = 6
-pnpr-upstream = 5
+pnpr-upstream = 6

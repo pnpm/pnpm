@@ -40,6 +40,7 @@ use futures_util::{
     StreamExt,
     stream,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use serde_json::Value;
 
 /// A computed integrity and an optional downloaded blob awaiting publication.
@@ -282,7 +283,7 @@ impl PackumentIntegrityResolver<'_> {
         let download = streaming::download_computing_sha512(
             response,
             write,
-            candidate.expected_shasum.as_ref(),
+            candidate.expected_shasum.as_ref().map(OwnedCheckableIntegrity::integrity),
             self.state.max_tarball_bytes(),
         )
         .await;
@@ -326,7 +327,8 @@ fn pin_still_applies(
             && current.url == pinned.url
             && current.route == pinned.route
             && current.filename == pinned.filename
-            && current.expected_shasum == pinned.expected_shasum,
+            && current.expected_shasum.as_ref().map(OwnedCheckableIntegrity::integrity)
+                == pinned.expected_shasum.as_ref().map(OwnedCheckableIntegrity::integrity),
     )
 }
 

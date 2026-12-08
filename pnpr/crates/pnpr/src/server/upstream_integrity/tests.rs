@@ -31,7 +31,10 @@ fn pinned(version: &str, shasum_of: Option<&[u8]>) -> MissingIntegrityTarball {
         route: pnpr_upstream::UpstreamTarballRoute::Url(url.clone()),
         url,
         needs_integrity: true,
-        expected_shasum: shasum_of.map(|bytes| digest(Algorithm::Sha1, bytes)),
+        expected_shasum: shasum_of.map(|bytes| {
+            pnpm_checkable_integrity::OwnedCheckableIntegrity::new(digest(Algorithm::Sha1, bytes))
+                .expect("a digest holds a hash")
+        }),
     }
 }
 

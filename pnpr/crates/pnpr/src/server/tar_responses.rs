@@ -42,6 +42,7 @@ use negotiation::{
     TarCoding,
     preferred_coding,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpr_storage::{
     Storage,
     streaming,
@@ -144,12 +145,13 @@ pub(super) fn stored_tar_response(
 
 impl TarSource {
     /// The integrity the served bytes still have to be checked against.
-    fn check(&self) -> Option<Integrity> {
+    fn check(&self) -> Option<OwnedCheckableIntegrity> {
         match self.trust {
             TgzTrust::Cached(_) => self.tgz_integrity
                 .as_deref()?
-                .parse()
-                .ok(),
+                .parse::<Integrity>()
+                .ok()
+                .and_then(OwnedCheckableIntegrity::new),
             TgzTrust::Verified => None,
         }
     }

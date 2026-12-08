@@ -1,5 +1,6 @@
 use super::{
     build_zip,
+    checkable,
     fast_retry_opts,
     gzipped_tar,
     store_paths,
@@ -460,7 +461,7 @@ async fn formats_share_projection_offline_replay_and_missing_blob_validation() {
                 },
                 package: crate::TarballPackage {
                     integrity_kind: crate::IntegrityKind::Resource,
-                    integrity: Some(&integrity),
+                    integrity: Some(checkable(&integrity)),
                     unpacked_size: None,
                     file_count: None,
                     url: &url,
@@ -540,7 +541,7 @@ async fn formats_share_retry_classification_and_never_publish_failed_integrity()
                 },
                 package: crate::TarballPackage {
                     integrity_kind: crate::IntegrityKind::Resource,
-                    integrity: Some(&integrity),
+                    integrity: Some(checkable(&integrity)),
                     unpacked_size: None,
                     file_count: None,
                     url: &url,
@@ -604,7 +605,7 @@ async fn zip_download_limits_cover_content_lengths_and_chunked_bodies() {
         let error = crate::zip_archive::fetch_and_extract_zip_once::<SilentReporter>(
             &ThrottledClient::default(),
             &format!("{}/oversized", server.url()),
-            &integrity,
+            checkable(&integrity),
             "fixture",
             0,
             store,

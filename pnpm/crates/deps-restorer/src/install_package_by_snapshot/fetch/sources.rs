@@ -54,7 +54,10 @@ fn custom_fetch_options(
         "lockfileDir": workspace_root,
         "readManifest": true,
         "filesIndexFile": pnpm_store_dir::pick_store_index_key(
-            metadata.resolution.checkable_integrity().map(ToString::to_string).as_deref(),
+            metadata.resolution
+                .checkable_integrity()
+                .map(|integrity| integrity.integrity().to_string())
+                .as_deref(),
             matches!(&metadata.resolution, LockfileResolution::Tarball(tarball) if tarball.is_git_hosted()),
             package_id,
             !config.ignore_scripts,

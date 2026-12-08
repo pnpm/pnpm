@@ -72,6 +72,7 @@ pnpr-shared-artifacts = { workspace = true }
 pnpr-upstream = { workspace = true }
 pnpm-cargo-resolver = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-config-dir = { workspace = true }
 pnpm-crypto-hash = { workspace = true }

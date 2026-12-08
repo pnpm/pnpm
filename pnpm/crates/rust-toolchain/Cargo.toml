@@ -11,6 +11,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+pnpm-checkable-integrity = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-crypto-shasums-file = { workspace = true }
 pnpm-detect-libc = { workspace = true }

@@ -47,7 +47,7 @@ impl BinaryArchiveFetch<'_> {
             fetching: download.fetching,
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: None,
-                integrity: &self.binary.integrity,
+                integrity: self.integrity,
                 url: &self.binary.url,
                 id: self.package_id,
             },

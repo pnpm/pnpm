@@ -15,6 +15,7 @@ use super::{
     UNPRIORITIZED,
     assert_eq,
     build_zip,
+    checkable,
     download_priority,
     extract_tarball_entries,
     extract_zip_entries,
@@ -100,7 +101,7 @@ async fn fetching_progress_and_fetched_events_fire_during_download() {
         &client,
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pkg_integrity),
+            Some(checkable(&pkg_integrity)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -659,7 +660,7 @@ async fn streaming_download_extracts_a_big_pinned_tarball() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pinned),
+            Some(checkable(&pinned)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -739,7 +740,7 @@ async fn chunked_download_extracts_a_body_past_the_buffering_threshold() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pinned),
+            Some(checkable(&pinned)),
             crate::IntegrityKind::Resource,
         ),
         None,
@@ -786,7 +787,7 @@ async fn streaming_download_corrupt_archive_retries_and_fails() {
         &ThrottledClient::default(),
         &url,
         &crate::archive_integrity::ArchiveVerification::new(
-            Some(&pinned),
+            Some(checkable(&pinned)),
             crate::IntegrityKind::Resource,
         ),
         None,

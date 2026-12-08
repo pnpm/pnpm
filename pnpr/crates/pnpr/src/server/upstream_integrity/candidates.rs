@@ -1,12 +1,12 @@
 use super::{
     CanonicalPackageName,
-    Integrity,
     RegistryError,
     UpstreamTarballRoute,
     is_osv_vulnerable_packument_version,
     tarball_cache_name,
     tarball_integrity_error,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use serde_json::Value;
 use std::collections::HashSet;
 
@@ -16,7 +16,7 @@ pub(super) struct MissingIntegrityTarball {
     pub(super) url: String,
     pub(super) route: UpstreamTarballRoute,
     pub(super) needs_integrity: bool,
-    pub(super) expected_shasum: Option<Integrity>,
+    pub(super) expected_shasum: Option<OwnedCheckableIntegrity>,
 }
 
 /// A version whose dist pnpr cannot classify, or whose tarball basename another
@@ -153,17 +153,19 @@ fn legacy_shasum_integrity(
     name: &CanonicalPackageName,
     filename: &str,
     version: &str,
-) -> Result<Option<Integrity>, RegistryError> {
+) -> Result<Option<OwnedCheckableIntegrity>, RegistryError> {
     match dist.get("shasum") {
-        Some(Value::String(shasum)) => Integrity::from_hex(shasum, ssri::Algorithm::Sha1)
-            .map(Some)
-            .map_err(|err| {
-                tarball_integrity_error(
-                    name.as_str().to_owned(),
-                    filename.to_owned(),
-                    format!("malformed dist.shasum for version {version:?}: {err}"),
-                )
-            }),
+        Some(Value::String(shasum)) => {
+            OwnedCheckableIntegrity::from_hex(shasum, ssri::Algorithm::Sha1)
+                .map(Some)
+                .map_err(|err| {
+                    tarball_integrity_error(
+                        name.as_str().to_owned(),
+                        filename.to_owned(),
+                        format!("malformed dist.shasum for version {version:?}: {err}"),
+                    )
+                })
+        }
         Some(Value::Null) | None => Ok(None),
         Some(_) => Err(tarball_integrity_error(
             name.as_str().to_owned(),

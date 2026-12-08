@@ -1,5 +1,9 @@
 use axum::body::to_bytes;
 use miette::IntoDiagnostic as _;
+use pnpm_checkable_integrity::{
+    CheckableIntegrity,
+    OwnedCheckableIntegrity,
+};
 use pnpr_config::Config;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
@@ -313,17 +317,25 @@ fn filename_from_url(url: &str) -> Option<&str> {
     safe_filename(segment)
 }
 
+/// An integrity that holds no hash verifies no blob.
 fn verify_blob_integrity(bytes: &[u8], integrity_str: &str) -> bool {
     integrity_str
         .parse::<ssri::Integrity>()
-        .map(|expected| expected.check(bytes))
-        .is_ok_and(|bytes| bytes.is_ok())
+        .is_ok_and(|expected| {
+            CheckableIntegrity::new(&expected)
+                .map(|expected| expected.check(bytes))
+                .is_some_and(|checked| checked.is_ok())
+        })
 }
 
 fn verify_blob_shasum(bytes: &[u8], expected_hex: &str) -> bool {
-    ssri::Integrity::from_hex(expected_hex, ssri::Algorithm::Sha1)
-        .map(|expected| expected.check(bytes))
-        .is_ok_and(|bytes| bytes.is_ok())
+    OwnedCheckableIntegrity::from_hex(expected_hex, ssri::Algorithm::Sha1)
+        .is_ok_and(|expected| {
+            expected
+                .as_checkable()
+                .check(bytes)
+                .is_ok()
+        })
 }
 
 #[must_use]

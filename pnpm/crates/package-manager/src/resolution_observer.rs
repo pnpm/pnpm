@@ -161,7 +161,7 @@ impl ObservingResolver {
         };
         if !self.seen.insert(pnpm_tarball::package_mem_cache_key(
             tarball_url,
-            Some(&integrity),
+            Some(integrity.integrity()),
             revision.is_some(),
         )) {
             return;
@@ -169,7 +169,7 @@ impl ObservingResolver {
         let id = name_ver.to_string();
         let name = name_ver.name.to_string();
         let version = name_ver.suffix.to_string();
-        let integrity = integrity.to_string();
+        let integrity = integrity.integrity().to_string();
         self.observer.on_resolved(ResolvedPackageHint {
             integrity: &integrity,
             tarball_url,

@@ -1,5 +1,6 @@
 use super::InstallPackageBySnapshotError;
 use pipe_trait::Pipe;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
@@ -58,7 +59,7 @@ pub fn tarball_url_and_integrity<'a>(
     resolution: &'a LockfileResolution,
     package_key: &PackageKey,
     config: &'a Config,
-) -> Result<(Cow<'a, str>, Option<&'a ssri::Integrity>), InstallPackageBySnapshotError> {
+) -> Result<(Cow<'a, str>, Option<CheckableIntegrity<'a>>), InstallPackageBySnapshotError> {
     match resolution {
         LockfileResolution::Tarball(tarball_resolution) => {
             tarball_resolution_url(resolution, tarball_resolution, package_key, config)
@@ -83,7 +84,7 @@ pub(super) fn tarball_resolution_url<'a>(
     tarball_resolution: &'a pnpm_lockfile::TarballResolution,
     package_key: &PackageKey,
     config: &Config,
-) -> Result<(Cow<'a, str>, Option<&'a ssri::Integrity>), InstallPackageBySnapshotError> {
+) -> Result<(Cow<'a, str>, Option<CheckableIntegrity<'a>>), InstallPackageBySnapshotError> {
     let tarball_url = tarball_resolution.tarball.as_str();
     let integrity = resolution.checkable_integrity();
     if tarball_resolution.revision.is_some() {
@@ -101,7 +102,7 @@ pub(super) fn tarball_resolution_url<'a>(
 /// sha512 integrity.
 pub(super) fn check_tarball_revision(
     tarball_url: &str,
-    integrity: Option<&ssri::Integrity>,
+    integrity: Option<CheckableIntegrity<'_>>,
     tarball_resolution: &pnpm_lockfile::TarballResolution,
     package_key: &PackageKey,
     config: &Config,
@@ -109,7 +110,7 @@ pub(super) fn check_tarball_revision(
     if tarball_url.starts_with("file:") || tarball_resolution.is_git_hosted() {
         return Err(invalid_tarball_revision(package_key, "does not identify a registry tarball"));
     }
-    if !integrity.is_some_and(has_complete_sha512_digest) {
+    if !integrity.is_some_and(|integrity| has_complete_sha512_digest(integrity.integrity())) {
         return Err(invalid_tarball_revision(package_key, "has invalid or missing integrity"));
     }
     let Some(revision) = tarball_resolution.revision else {
@@ -132,7 +133,7 @@ pub(super) fn registry_resolution_url<'a>(
     registry_resolution: &pnpm_lockfile::RegistryResolution,
     package_key: &PackageKey,
     config: &Config,
-) -> Result<(Cow<'a, str>, Option<&'a ssri::Integrity>), InstallPackageBySnapshotError> {
+) -> Result<(Cow<'a, str>, Option<CheckableIntegrity<'a>>), InstallPackageBySnapshotError> {
     let Some(integrity) = resolution.checkable_integrity() else {
         if registry_resolution.revision.is_some() {
             return Err(invalid_tarball_revision(package_key, "has invalid or missing integrity"));
@@ -145,7 +146,7 @@ pub(super) fn registry_resolution_url<'a>(
     let name = package_key.name.to_string();
     let tarball_url = match registry_resolution.revision {
         Some(revision) => {
-            if !has_complete_sha512_digest(integrity) {
+            if !has_complete_sha512_digest(integrity.integrity()) {
                 return Err(invalid_tarball_revision(
                     package_key,
                     "has invalid or missing integrity",

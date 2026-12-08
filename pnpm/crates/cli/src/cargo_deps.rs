@@ -101,10 +101,7 @@ use sparse_registry::{
     fetch_sparse_index,
     registry_download_config,
 };
-use ssri::{
-    Algorithm,
-    Integrity,
-};
+use ssri::Algorithm;
 use std::{
     collections::{
         BTreeMap,

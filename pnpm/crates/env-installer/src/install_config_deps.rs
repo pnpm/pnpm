@@ -13,6 +13,7 @@ use crate::{
     options::ConfigDepsInstallOptions,
     verify_env_lockfile::verify_env_lockfile,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_graph_hasher::{
     calc_global_virtual_store_path_with_subdeps,
     calc_leaf_global_virtual_store_path,
@@ -285,6 +286,9 @@ async fn materialize<Reporter: self::Reporter>(
     tarball: &str,
     dir: &Path,
 ) -> Result<(), ConfigDepError> {
+    let Some(integrity) = CheckableIntegrity::new(integrity) else {
+        return Err(ConfigDepError::NoIntegrity { name: name.to_string() });
+    };
     let package_id = format!("{name}@{version}");
     let cas_paths = IngestTarballToStore {
         fetching: opts.fetching,

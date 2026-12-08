@@ -49,6 +49,7 @@ use axum::{
     body::Body,
     response::IntoResponse,
 };
+use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_crypto_hash::has_complete_sha512_digest;
 use pnpm_lockfile::TarballRevision;
 use tokio::io::{
@@ -136,8 +137,15 @@ async fn serve_upstream_revision_tarball(
             Ok(None) => return not_found(),
             Err(response) => return response,
         };
-    let cache_filename =
-        format!("revision-{}.bin", super::ecosystem::sha256_hex(integrity.to_string().as_bytes()));
+    let cache_filename = format!(
+        "revision-{}.bin",
+        super::ecosystem::sha256_hex(
+            integrity
+                .integrity()
+                .to_string()
+                .as_bytes()
+        ),
+    );
     let request = UpstreamRevision {
         state,
         headers,
@@ -158,7 +166,7 @@ async fn load_upstream_revision_target(
     name: &CanonicalPackageName,
     version: &str,
     revision: TarballRevision,
-) -> Result<Option<(Upstream, Integrity)>, Response> {
+) -> Result<Option<(Upstream, OwnedCheckableIntegrity)>, Response> {
     let resolved = RegistrySource::Upstream(source.to_string());
     if let Err(err) = authorize(state, identity, &resolved, name.as_str(), Action::Read) {
         return Err(err.into_response());
@@ -206,7 +214,7 @@ struct UpstreamRevision<'a> {
 }
 
 impl UpstreamRevision<'_> {
-    async fn serve(&self, integrity: &Integrity) -> Response {
+    async fn serve(&self, integrity: &OwnedCheckableIntegrity) -> Response {
         let namespace = upstream_cache_namespace(self.state, self.source);
         if self.upstream.caches()
             && let Some(response) = self.cached(&namespace).await
@@ -247,7 +255,7 @@ impl UpstreamRevision<'_> {
         &self,
         namespace: &str,
         response: pnpm_network::ThrottledResponse,
-        integrity: &Integrity,
+        integrity: &OwnedCheckableIntegrity,
     ) -> Result<FetchedRevision, RegistryError> {
         let gzip =
             is_gzip_encoded(response.headers()).map_err(|reason| self.integrity_error(reason))?;
@@ -263,7 +271,7 @@ impl UpstreamRevision<'_> {
         let expected = integrity.clone();
         let checked = write.check(move |file| {
             tar_resource_integrity(std::io::BufReader::new(file), gzip)
-                .map(|tar| tar.matches(&expected))
+                .map(|tar| expected.as_checkable().matched_by(&tar))
                 .is_some_and(|expected| expected.is_some())
         })
         .await;

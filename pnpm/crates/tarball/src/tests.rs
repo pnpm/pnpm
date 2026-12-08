@@ -61,6 +61,7 @@ use super::{
     },
 };
 use pipe_trait::Pipe;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_network::{
     AuthHeaders,
     MAX_THROUGHPUT_PRIORITY,
@@ -112,6 +113,10 @@ fn store_paths(files: &pnpm_fs::CasPaths) -> HashMap<&str, &Path> {
 
 fn integrity(integrity_str: &str) -> Integrity {
     integrity_str.parse().expect("parse integrity string")
+}
+
+fn checkable(integrity: &Integrity) -> CheckableIntegrity<'_> {
+    CheckableIntegrity::new(integrity).expect("the integrity holds a hash")
 }
 
 fn extract_tarball_entries(

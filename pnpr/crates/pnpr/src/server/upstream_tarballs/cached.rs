@@ -11,6 +11,7 @@ use crate::server::{
     upstream_integrity::cached::hash_cached_file,
     upstream_packuments::lock_upstream_package,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use tokio::io::AsyncSeekExt;
 
 pub(super) async fn bound_cached_tarball(
@@ -27,7 +28,10 @@ pub(super) async fn bound_cached_tarball(
     else {
         return Ok(None);
     };
-    let (_, checker) = hash_cached_file(&mut file, Some(tarball.integrity)).await?;
+    let Some(integrity) = CheckableIntegrity::new(tarball.integrity) else {
+        return Ok(None);
+    };
+    let (_, checker) = hash_cached_file(&mut file, Some(integrity)).await?;
     if checker.unwrap().result().is_err() {
         drop(file);
         state.inner.storage.remove_upstream_blob(namespace, name, filename).await?;

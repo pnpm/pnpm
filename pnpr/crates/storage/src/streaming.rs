@@ -22,6 +22,7 @@ use futures_util::{
     StreamExt,
     stream,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_network::ThrottledResponse;
 use ssri::{
     Algorithm,
@@ -51,18 +52,17 @@ pub fn parse_integrity(value: &str) -> Result<Integrity, ssri::Error> {
     Ok(integrity)
 }
 
-fn ensure_supported_hash(integrity: &Integrity) -> Result<(), ssri::Error> {
-    if integrity.hashes.is_empty() {
-        return Err(ssri::Error::ParseIntegrityError(
-            "integrity string contains no supported hashes".to_string(),
-        ));
-    }
-    Ok(())
+fn ensure_supported_hash(integrity: &Integrity) -> Result<CheckableIntegrity<'_>, ssri::Error> {
+    CheckableIntegrity::new(integrity)
+        .ok_or_else(|| {
+            ssri::Error::ParseIntegrityError(
+                "integrity string contains no supported hashes".to_string(),
+            )
+        })
 }
 
 pub fn integrity_checker(integrity: &Integrity) -> Result<IntegrityChecker, ssri::Error> {
-    ensure_supported_hash(integrity)?;
-    Ok(IntegrityChecker::new(integrity.clone()))
+    Ok(ensure_supported_hash(integrity)?.checker())
 }
 
 #[derive(Debug)]

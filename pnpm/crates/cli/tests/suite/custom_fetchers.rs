@@ -566,6 +566,7 @@ module.exports = { fetchers: [{
                     resolution
                         .checkable_integrity()
                         .unwrap()
+                        .integrity()
                         .to_string(),
                     integrity,
                 );

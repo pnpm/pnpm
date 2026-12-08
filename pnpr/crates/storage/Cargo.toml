@@ -23,6 +23,7 @@ pnpr-config = { workspace = true }
 pnpr-error = { workspace = true, features = ["server"] }
 pnpr-package-name = { workspace = true }
 pnpr-registry = { workspace = true }
+pnpm-checkable-integrity = { workspace = true }
 pnpm-crypto-hash = { workspace = true }
 pnpm-package-manifest = { workspace = true }
 pnpm-release-record = { workspace = true }

@@ -20,6 +20,7 @@ use super::{
     apply_append_manifest,
     apply_placeholder_manifest,
     assert_eq,
+    checkable,
     extract_tarball_entries,
     fast_fail_client,
     fast_retry_opts,
@@ -340,7 +341,7 @@ async fn store_index_partitions_synthesized_package_manifests_by_content() {
             },
             package: crate::TarballPackage {
                 integrity_kind: crate::IntegrityKind::Resource,
-                integrity: Some(&package_integrity),
+                integrity: Some(checkable(&package_integrity)),
                 unpacked_size: None,
                 file_count: None,
                 url: &package_url,
@@ -385,7 +386,7 @@ async fn store_index_partitions_synthesized_package_manifests_by_content() {
             },
             package: crate::TarballPackage {
                 integrity_kind: crate::IntegrityKind::Resource,
-                integrity: Some(&package_integrity),
+                integrity: Some(checkable(&package_integrity)),
                 unpacked_size: None,
                 file_count: None,
                 url: &package_url,

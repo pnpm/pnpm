@@ -2,6 +2,7 @@ mod cached_manifest;
 mod download;
 
 use super::InstallPackageBySnapshotError;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_graph_hasher::{
     host_arch,
     host_libc,
@@ -247,6 +248,12 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     mem_cache: Option<&pnpm_tarball::MemCache>,
 ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
     let package_id = package_key.pkg_id();
+    // A binary has no unverified fetch.
+    let Some(integrity) = CheckableIntegrity::new(&binary.integrity) else {
+        return Err(InstallPackageBySnapshotError::MissingTarballIntegrity {
+            package_key: package_key.to_string(),
+        });
+    };
 
     // Synthesize the `package.json` runtime archives (Node.js / Bun /
     // Deno) don't ship, and hand it to the fetcher as `append_manifest`.
@@ -259,7 +266,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     // bin linking and `dlx` look at.
     let manifest_bytes = synthesize_runtime_manifest_bytes(package_key, binary)?;
     if let Some(paths) = crate::block_in_place_if_multi_thread(|| {
-        cached_manifest::upgrade(&download.store, package_key, binary, &manifest_bytes)
+        cached_manifest::upgrade(&download.store, package_key, (binary, integrity), &manifest_bytes)
     })
     .map_err(InstallPackageBySnapshotError::DownloadTarball)?
     {
@@ -269,6 +276,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
         mem_cache.and_then(|cache| cache.take_binary_download(&binary.url, &binary.integrity));
     let fetch = BinaryArchiveFetch {
         binary,
+        integrity,
         download,
         package_id: &package_id,
         ignore_file_pattern,
@@ -286,6 +294,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
 }
 pub(super) struct BinaryArchiveFetch<'a> {
     binary: &'a BinaryResolution,
+    integrity: CheckableIntegrity<'a>,
     download: &'a IngestTarballToStore<'a>,
     package_id: &'a str,
     ignore_file_pattern: Option<Arc<IgnoreEntryFilter>>,
@@ -301,7 +310,7 @@ impl BinaryArchiveFetch<'_> {
             fetching: download.fetching,
             package: pnpm_tarball::TarballPackage {
                 integrity_kind: pnpm_tarball::IntegrityKind::Resource,
-                integrity: Some(&self.binary.integrity),
+                integrity: Some(self.integrity),
                 unpacked_size: None,
                 file_count: None,
                 url: &self.binary.url,
@@ -332,7 +341,7 @@ impl BinaryArchiveFetch<'_> {
             fetching: download.fetching,
             package: pnpm_tarball::ZipArchivePackage {
                 max_bytes: None,
-                integrity: &self.binary.integrity,
+                integrity: self.integrity,
                 url: &self.binary.url,
                 id: self.package_id,
             },

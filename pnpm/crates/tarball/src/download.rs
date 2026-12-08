@@ -62,6 +62,7 @@ use futures_util::{
     Stream,
     StreamExt,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_lockfile::BinaryArchive;
 use pnpm_network::{
     AuthHeaders,
@@ -251,13 +252,13 @@ pub fn store_index_key_without_layout(
 #[must_use]
 pub fn row_fits_layout(
     files: &pnpm_fs::CasPaths,
-    integrity: &Integrity,
+    integrity: CheckableIntegrity<'_>,
     archive: BinaryArchive,
 ) -> bool {
     is_the_download(files, integrity) == (archive == BinaryArchive::File)
 }
 
-fn is_the_download(files: &pnpm_fs::CasPaths, integrity: &Integrity) -> bool {
+fn is_the_download(files: &pnpm_fs::CasPaths, integrity: CheckableIntegrity<'_>) -> bool {
     let mut others = files
         .iter()
         .filter(|(name, _)| name.as_str() != "package.json");
@@ -324,7 +325,7 @@ pub struct IngestTarballToStore<'a> {
 
 pub(crate) fn verify_tarball_integrity(
     buffer: &[u8],
-    expected_integrity: Option<Integrity>,
+    expected_integrity: Option<CheckableIntegrity<'_>>,
     package_url: String,
 ) -> Result<Integrity, TarballError> {
     if let Some(expected) = expected_integrity {
@@ -333,7 +334,7 @@ pub(crate) fn verify_tarball_integrity(
             .map_err(|error| {
                 TarballError::Checksum(VerifyChecksumError { url: package_url, error })
             })?;
-        return Ok(expected);
+        return Ok(expected.integrity().clone());
     }
 
     let mut opts = IntegrityOpts::new().algorithm(Algorithm::Sha512);

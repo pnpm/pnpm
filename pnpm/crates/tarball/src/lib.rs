@@ -129,6 +129,7 @@ use std::{
 };
 
 use dashmap::DashSet;
+use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_manifest::PackageBin;
 use pnpm_reporter::Reporter;
 use rayon::prelude::*;
@@ -324,13 +325,14 @@ impl<'a> IngestTarballToStore<'a> {
         mem_cache: &'a MemCache,
         revision_addressed: bool,
     ) -> Result<Arc<CachedTarball>, TarballError> {
+        let package_integrity = self.package.integrity.map(CheckableIntegrity::integrity);
         let mem_cache_key = self.store_projection.mem_cache_key(
             self.package.url,
-            self.package.integrity,
+            package_integrity,
             revision_addressed,
         );
         let cache_key =
-            store_index_cache_key(self.package.integrity, self.package.id, self.store_projection);
+            store_index_cache_key(package_integrity, self.package.id, self.store_projection);
         let progress_key = self.progress_reported.as_ref().zip(cache_key.as_deref());
 
         if let Some(prefetched) = self.store.prefetched_cas_paths

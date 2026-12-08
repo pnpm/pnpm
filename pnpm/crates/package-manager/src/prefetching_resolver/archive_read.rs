@@ -261,7 +261,9 @@ impl<Reporter: self::Reporter + 'static> PrefetchingResolver<Reporter> {
                 // A resolution that already pins a hash is only read here
                 // for its manifest, and an unchecked archive would put
                 // attacker content in charge of the dependency walk.
-                integrity: tarball.integrity.as_ref(),
+                integrity: tarball.integrity
+                    .as_ref()
+                    .and_then(pnpm_checkable_integrity::CheckableIntegrity::new),
                 unpacked_size: None,
                 file_count: None,
                 url: package_url,

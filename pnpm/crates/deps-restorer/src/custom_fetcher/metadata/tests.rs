@@ -68,7 +68,7 @@ fn ingest<'a>(
     http_client: &'a pnpm_network::ThrottledClient,
     url: &'a str,
     id: &'a str,
-    integrity: Option<&'a ssri::Integrity>,
+    integrity: Option<pnpm_checkable_integrity::CheckableIntegrity<'a>>,
 ) -> IngestTarballToStore<'a> {
     IngestTarballToStore {
         fetching: ArchiveFetchOptions {
@@ -155,7 +155,13 @@ async fn resolve_time_custom_fetch_is_reused_by_the_install_pass() {
     let locked: ssri::Integrity = integrity.parse().unwrap();
     let outcome = session
         .fetch::<pnpm_reporter::SilentReporter>(
-            ingest(config, &http_client, resolve_url, "foo@1.0.0", Some(&locked)),
+            ingest(
+                config,
+                &http_client,
+                resolve_url,
+                "foo@1.0.0",
+                pnpm_checkable_integrity::CheckableIntegrity::new(&locked),
+            ),
             &metadata.resolution,
             serde_json::json!({}),
         )

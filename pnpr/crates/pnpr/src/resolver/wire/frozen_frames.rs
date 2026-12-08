@@ -129,7 +129,7 @@ fn frozen_package_frame(
     let stats = frozen_dist_stats(inputs, &name, &bare_version);
     let frame = routed_package_frame(
         &ResolvedPackageHint {
-            integrity: &integrity.to_string(),
+            integrity: &integrity.integrity().to_string(),
             tarball_url: &tarball_url,
             unpacked_size: stats.unpacked_size,
             file_count: stats.file_count,

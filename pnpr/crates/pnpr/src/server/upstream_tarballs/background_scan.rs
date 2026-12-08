@@ -7,6 +7,7 @@ use crate::server::{
     tar_decode_limit,
     tar_integrity_within,
 };
+use pnpm_checkable_integrity::CheckableIntegrity;
 use std::{
     collections::HashSet,
     io::{
@@ -331,14 +332,12 @@ impl<Reader: Read> Read for VerifiedTgzReader<Reader> {
 
 fn verified_tar_integrity_within(
     cached_path: &Path,
-    tgz_integrity: Integrity,
+    tgz_integrity: &Integrity,
     decode_limit: u64,
 ) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
+    let checker = CheckableIntegrity::new(tgz_integrity)?.checker();
     let file = std::fs::File::open(cached_path).ok()?;
-    let mut verified = VerifiedTgzReader {
-        inner: BufReader::new(file),
-        checker: ssri::IntegrityChecker::new(tgz_integrity),
-    };
+    let mut verified = VerifiedTgzReader { inner: BufReader::new(file), checker };
     let derived = tar_integrity_within(&mut verified, decode_limit)?;
     let mut tail = [0u8; 8 * 1024];
     loop {
@@ -374,7 +373,7 @@ async fn record_cached_tgz_tar_integrity(
         return;
     }
     let derived = tokio::task::spawn_blocking(move || {
-        verified_tar_integrity_within(&cached_path, tgz_integrity, decode_limit)
+        verified_tar_integrity_within(&cached_path, &tgz_integrity, decode_limit)
     })
     .await
     .ok()
