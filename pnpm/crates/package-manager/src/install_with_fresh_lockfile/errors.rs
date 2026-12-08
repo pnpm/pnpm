@@ -261,7 +261,7 @@ pub enum InstallWithFreshLockfileError {
 impl From<pnpm_deps_restorer::EnrichLocalPolicyError> for InstallWithFreshLockfileError {
     fn from(err: pnpm_deps_restorer::EnrichLocalPolicyError) -> Self {
         match err {
-            pnpm_deps_restorer::EnrichLocalPolicyError::ReadPackageHook(err) => {
+            pnpm_deps_restorer::EnrichLocalPolicyError::PnpmfileHook(err) => {
                 Self::PnpmfileHook(err)
             }
             pnpm_deps_restorer::EnrichLocalPolicyError::InvalidPackageExtensionSelector(err) => {

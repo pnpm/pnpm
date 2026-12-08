@@ -1,3 +1,5 @@
+pub use pnpm_resolving_resolver_base::WantedDependency;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -19,7 +21,6 @@ use pnpm_resolving_resolver_base::{
     ResolveResult,
     Resolver,
     VersionSelectorEntry,
-    WantedDependency,
 };
 
 use crate::CustomResolver;
@@ -45,7 +46,9 @@ impl CustomResolverAdapter {
         )
     }
 
-    fn wanted_to_value(wanted: &WantedDependency) -> Value {
+    /// The `wanted` argument a custom resolver's hooks receive.
+    #[must_use]
+    pub fn wanted_to_value(wanted: &WantedDependency) -> Value {
         serde_json::json!({
             "alias": wanted.alias,
             "bareSpecifier": wanted.bare_specifier,
