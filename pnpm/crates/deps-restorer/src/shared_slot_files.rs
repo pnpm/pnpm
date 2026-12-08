@@ -1,8 +1,10 @@
 //! The marker of a project-local virtual store slot whose package files may
 //! be hard links shared outside the package: its build was denied when they
-//! were imported, or they were restored from the side-effects cache. A later
-//! build of the slot detaches those files first; a build of an unmarked slot
-//! skips that walk, since its files were imported private.
+//! were imported, or they were restored from the side-effects cache. Every
+//! later build of the slot detaches those files first; a build of an unmarked
+//! slot skips that walk, since its files were imported private. The mark stays
+//! until the slot is removed, so a concurrent import that publishes shared
+//! files after a walk cannot be left unmarked.
 
 use crate::VirtualStoreLayout;
 use pnpm_config::PackageImportMethod;
@@ -49,14 +51,6 @@ pub(crate) fn is_marked(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Re
         Ok(_) => Ok(true),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(error),
-    }
-}
-
-/// Remove the mark once the slot's shared files are detached.
-pub(crate) fn unmark(layout: &VirtualStoreLayout, key: &PackageKey) -> io::Result<()> {
-    match fs::remove_file(marker_path(layout, key)) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
     }
 }
 

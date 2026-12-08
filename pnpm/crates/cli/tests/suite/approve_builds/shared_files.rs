@@ -132,7 +132,7 @@ fn rebuild(project: &Path) {
 }
 
 #[test]
-fn build_detaches_files_only_once_after_a_denied_import() {
+fn build_detaches_files_only_in_slots_imported_with_a_denied_build() {
     let root = tempfile::tempdir().unwrap();
     write_fixture(root.path());
 
@@ -148,7 +148,7 @@ fn build_detaches_files_only_once_after_a_denied_import() {
     assert!(!same_file::is_same_file(&outside, &inside).unwrap());
     let (outside, inside) = link_outside_file(root.path(), &denied, "linked-later.txt");
     rebuild(&denied);
-    assert!(same_file::is_same_file(&outside, &inside).unwrap());
+    assert!(!same_file::is_same_file(&outside, &inside).unwrap());
 }
 
 #[test]

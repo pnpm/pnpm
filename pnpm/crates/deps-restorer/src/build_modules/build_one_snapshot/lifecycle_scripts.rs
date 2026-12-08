@@ -121,8 +121,7 @@ fn prepare_build_files(
     {
         return Ok(());
     }
-    pnpm_fs::detach_external_hardlinks(layout.package_store_dir(), pkg_dir).map_err(error)?;
-    crate::shared_slot_files::unmark(layout, snapshot_key).map_err(error)
+    pnpm_fs::detach_external_hardlinks(layout.package_store_dir(), pkg_dir).map_err(error)
 }
 
 /// Whether `context` builds packages in project-local virtual store slots.
