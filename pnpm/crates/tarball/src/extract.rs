@@ -335,7 +335,7 @@ pub(crate) fn collect_pending_tar_entries<'a>(
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
         };
-        links.record_tar_file(&entry, &meta.cleaned_path)?;
+        links.replace_with_file(&meta.cleaned_path);
         let file = PendingFile::borrowed(tar_data, &entry, meta)?;
         triggers.add_file(&file.cleaned_path);
         if file.cleaned_path == "package.json" {

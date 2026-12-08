@@ -4,6 +4,7 @@ use super::{
     ArchiveLimit,
     CafsFileInfo,
     HashMap,
+    IgnoreEntryFilter,
     LinkTarget,
     TarballError,
 };
@@ -36,6 +37,7 @@ pub(super) struct LinkCopies<'a> {
     budget: CopyBudget,
     /// The directories being listed, outermost first.
     listing: Vec<String>,
+    ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
     /// Each `(copy, source)` row the links add.
     rows: Vec<(String, String)>,
 }
@@ -71,13 +73,20 @@ impl<'a> LinkCopies<'a> {
                 max_payload,
             },
             listing: Vec::new(),
+            ignore_file_pattern: None,
             rows: Vec::new(),
         }
     }
 
     /// Each `(copy, source)` row the links add, `source` being a regular
     /// file of the archive.
-    pub(super) fn collect(mut self) -> Result<Vec<(String, String)>, TarballError> {
+    /// A copy whose path `ignore_file_pattern` matches is left out before
+    /// it counts toward the limits.
+    pub(super) fn collect(
+        mut self,
+        ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
+    ) -> Result<Vec<(String, String)>, TarballError> {
+        self.ignore_file_pattern = ignore_file_pattern;
         for link in std::mem::take(&mut self.link_paths) {
             self.copy(link.to_string(), link)?;
         }
@@ -91,9 +100,7 @@ impl<'a> LinkCopies<'a> {
             return Ok(());
         };
         if let Some(info) = self.files.get(target.as_str()) {
-            self.budget.take_row(info)?;
-            self.rows.push((copy, target));
-            return Ok(());
+            return self.add_row(copy, target, info);
         }
         let nested_too_deep = self.listing.len() >= MAX_LINK_HOPS;
         if nested_too_deep || self.listing.iter().any(|listed| is_within(listed, &target)) {
@@ -113,17 +120,37 @@ impl<'a> LinkCopies<'a> {
             .copied()
             .collect();
         self.listing.push(directory);
+        // What lies under a link is where the link leads, not the entries
+        // the archive also put under its path.
+        let mut expanded_link: Option<&str> = None;
         for entry in inside {
             self.budget.take_step()?;
+            if expanded_link.is_some_and(|link| is_within(entry, link)) {
+                continue;
+            }
             let entry_copy = format!("{copy}/{}", &entry[prefix.len()..]);
             if self.links.is_link(entry) {
                 self.copy(entry_copy, entry)?;
+                expanded_link = Some(entry);
             } else if let Some(info) = self.files.get(entry) {
-                self.budget.take_row(info)?;
-                self.rows.push((entry_copy, entry.to_string()));
+                self.add_row(entry_copy, entry.to_string(), info)?;
             }
         }
         self.listing.pop();
+        Ok(())
+    }
+
+    fn add_row(
+        &mut self,
+        copy: String,
+        source: String,
+        info: &CafsFileInfo,
+    ) -> Result<(), TarballError> {
+        if self.ignore_file_pattern.is_some_and(|filter| filter(&copy)) {
+            return Ok(());
+        }
+        self.budget.take_row(info)?;
+        self.rows.push((copy, source));
         Ok(())
     }
 
@@ -143,24 +170,33 @@ impl<'a> LinkCopies<'a> {
     /// the way leaves the archive, ends at its root, or passes more than
     /// [`MAX_LINK_HOPS`] links.
     fn real_path(&mut self, link: &'a str) -> Result<Option<String>, TarballError> {
-        let mut way = Way::at_parent_of(&self.links, link);
+        let mut way = Way::root();
         let mut segments: VecDeque<&'a str> = VecDeque::new();
-        let mut next_link = Some(link);
-        for _ in 0..=MAX_LINK_HOPS {
-            if let Some(link) = next_link.take() {
-                match self.links.target(link) {
-                    Some(LinkTarget::Symbolic(target)) => Way::prepend(&mut segments, target),
-                    Some(LinkTarget::Hard(target)) => {
-                        way = Way::root();
-                        Way::prepend(&mut segments, target);
-                    }
-                    Some(LinkTarget::Outside) | None => return Ok(None),
+        match self.links.target(link) {
+            // Walked from the root, the link's directory has its links
+            // followed too.
+            Some(LinkTarget::Symbolic(target)) => {
+                Way::prepend(&mut segments, target);
+                if let Some((directory, _)) = link.rsplit_once('/') {
+                    Way::prepend(&mut segments, directory);
                 }
             }
-            match way.walk(&self.links, &mut segments, &mut self.budget)? {
+            Some(LinkTarget::Hard(target)) => Way::prepend(&mut segments, target),
+            Some(LinkTarget::Outside) | None => return Ok(None),
+        }
+        for _ in 0..MAX_LINK_HOPS {
+            let link = match way.walk(&self.links, &mut segments, &mut self.budget)? {
                 Walked::Done => return Ok(way.into_path()),
                 Walked::Outside => return Ok(None),
-                Walked::AtLink(link) => next_link = Some(link),
+                Walked::AtLink(link) => link,
+            };
+            match self.links.target(link) {
+                Some(LinkTarget::Symbolic(target)) => Way::prepend(&mut segments, target),
+                Some(LinkTarget::Hard(target)) => {
+                    way = Way::root();
+                    Way::prepend(&mut segments, target);
+                }
+                Some(LinkTarget::Outside) | None => return Ok(None),
             }
         }
         Ok(None)
@@ -186,17 +222,6 @@ enum Walked<'a> {
 impl<'a> Way<'a> {
     fn root() -> Self {
         Self { segments: Vec::new(), nodes: vec![Some(LinkTrie::ROOT)] }
-    }
-
-    /// The way to the directory that holds `link`.
-    fn at_parent_of(links: &LinkTrie<'a>, link: &'a str) -> Self {
-        let mut way = Self::root();
-        if let Some((directory, _)) = link.rsplit_once('/') {
-            for segment in directory.split('/') {
-                way.push(links, segment);
-            }
-        }
-        way
     }
 
     fn push(&mut self, links: &LinkTrie<'a>, segment: &'a str) {

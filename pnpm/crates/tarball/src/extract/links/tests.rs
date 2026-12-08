@@ -364,27 +364,95 @@ fn copies_whose_paths_are_ignored_are_left_out() {
     assert_eq!(keys(&files_of(&paths, &index)), ["lib/current/keep", "lib/v1/drop", "lib/v1/keep"]);
 }
 
-/// A hard link names a member the way the archive spelled it, which need
-/// not be the way its stored path is cleaned.
+/// tar spells a hard link's target as it spelled the member, so both are
+/// cleaned alike, here with the leading `.` that stands for the stripped
+/// directory.
 #[test]
 fn a_hard_link_reaches_a_member_spelled_with_a_leading_dot() {
     let mut builder = tar::Builder::new(Vec::new());
-    let mut header = tar::Header::new_gnu();
-    header.set_size(4);
-    header.set_mode(0o755);
-    // Written raw: `set_path` would drop the leading `./`.
-    let name = b"./sdk/bin/real";
-    header.as_old_mut().name[..name.len()].copy_from_slice(name);
-    header.set_cksum();
-    builder
-        .append(&header, &b"real"[..])
-        .unwrap();
-    let mut link = tar::Header::new_gnu();
-    link.set_entry_type(tar::EntryType::Link);
-    link.set_size(0);
-    builder.append_link(&mut link, "sdk/bin/alias", "sdk/bin/real").unwrap();
+    let mut append_raw = |name: &[u8], entry_type, target: &[u8]| {
+        let mut header = tar::Header::new_gnu();
+        header.set_entry_type(entry_type);
+        let data: &[u8] = if target.is_empty() { b"real" } else { b"" };
+        header.set_size(data.len() as u64);
+        header.set_mode(0o755);
+        // Written raw: `set_path` and `set_link_name` drop a leading `./`.
+        header.as_old_mut().name[..name.len()].copy_from_slice(name);
+        header.as_old_mut().linkname[..target.len()].copy_from_slice(target);
+        header.set_cksum();
+        builder.append(&header, data).unwrap();
+    };
+    append_raw(b"./sdk/bin/real", tar::EntryType::Regular, b"");
+    append_raw(b"./sdk/bin/alias", tar::EntryType::Link, b"./sdk/bin/real");
     let files = extract(&builder.into_inner().unwrap(), copying_links()).unwrap();
-    assert_eq!(keys(&files), ["bin/alias", "sdk/bin/real"]);
+    assert_eq!(keys(&files), ["sdk/bin/alias", "sdk/bin/real"]);
+}
+
+#[test]
+fn a_hard_link_whose_target_a_later_entry_replaces_is_left_out() {
+    let archive = tar(&[
+        Entry::File("sdk/bin/tool", b"first", 0o755),
+        Entry::HardLink("sdk/bin/alias", "sdk/bin/tool"),
+        Entry::File("sdk/bin/tool", b"second", 0o644),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(keys(&files), ["bin/tool"]);
+}
+
+#[test]
+fn a_link_that_reaches_nothing_still_replaces_an_earlier_file() {
+    let archive = tar(&[
+        Entry::File("sdk/bin/tool", b"tool", 0o755),
+        Entry::Symlink("sdk/bin/tool", "missing"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert_eq!(keys(&files), Vec::<&str>::new());
+}
+
+#[test]
+fn ignored_copies_do_not_count_toward_the_limits() {
+    let archive = tar(&[
+        Entry::File("sdk/d/1", b"1", 0o644),
+        Entry::File("sdk/d/2", b"2", 0o644),
+        Entry::File("sdk/d/3", b"3", 0o644),
+        Entry::Symlink("sdk/e", "d"),
+        Entry::Symlink("sdk/f", "d"),
+    ]);
+    let directory = tempdir().unwrap();
+    let store_dir = StoreDir::from(directory.path().to_path_buf());
+    let ignore =
+        |path: &str| (path.starts_with("e/") || path.starts_with("f/")) && !path.ends_with('1');
+    let (paths, index, _) =
+        extract_tarball_entries_with_bins(&archive, copying_links(), &store_dir, Some(&ignore))
+            .unwrap();
+    assert_eq!(keys(&files_of(&paths, &index)), ["d/1", "d/2", "d/3", "e/1", "f/1"]);
+}
+
+#[test]
+fn entries_under_a_link_are_where_the_link_leads() {
+    let archive = tar(&[
+        Entry::File("sdk/d/x/a", b"old", 0o644),
+        Entry::File("sdk/d/y/a", b"new", 0o644),
+        Entry::Symlink("sdk/d/x", "y"),
+        Entry::Symlink("sdk/a", "d"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    let copy = files
+        .iter()
+        .find(|(path, ..)| path == "a/x/a")
+        .unwrap();
+    assert_eq!(copy.1, b"new");
+}
+
+#[test]
+fn a_link_in_a_linked_directory_is_followed_from_where_that_directory_leads() {
+    let archive = tar(&[
+        Entry::File("sdk/lib/y", b"y", 0o644),
+        Entry::Symlink("sdk/lib64", "lib"),
+        Entry::Symlink("sdk/lib64/x", "y"),
+    ]);
+    let files = extract(&archive, copying_links()).unwrap();
+    assert!(keys(&files).contains(&"lib64/x"), "{:?}", keys(&files));
 }
 
 #[test]

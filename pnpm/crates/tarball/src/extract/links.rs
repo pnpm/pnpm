@@ -62,8 +62,7 @@ const FILE_TYPE_MASK: u32 = 0o170_000;
 pub(crate) enum LinkTarget {
     /// A symbolic link's target, relative to the link's directory.
     Symbolic(String),
-    /// A hard link's target, the name of an earlier member of the archive,
-    /// as [`member_name`] spells it.
+    /// A hard link's target, the path an earlier member is stored at.
     Hard(String),
     /// A target that cannot be inside the archive.
     Outside,
@@ -82,9 +81,10 @@ impl LinkTarget {
 /// an earlier one, as it does when tar extracts the archive.
 pub(crate) struct LinkEntries<'a> {
     links: Option<HashMap<String, LinkTarget>>,
-    /// The path each member is stored under, by its [`member_name`], for
-    /// the hard links that name it.
-    members: HashMap<String, String>,
+    /// The hard links that name each path. A hard link shares the bytes its
+    /// target had when tar met it, so a later entry at that path leaves the
+    /// link out.
+    hard_links_to: HashMap<String, Vec<String>>,
     max_payload: u64,
     ignore_file_pattern: Option<&'a IgnoreEntryFilter>,
 }
@@ -102,40 +102,27 @@ impl<'a> LinkEntries<'a> {
             ArchiveLinks::Skip => None,
             ArchiveLinks::Copy => Some(HashMap::new()),
         };
-        Self { links, members: HashMap::new(), max_payload, ignore_file_pattern }
+        Self { links, hard_links_to: HashMap::new(), max_payload, ignore_file_pattern }
     }
 
     /// Forget the link at `path`, which a later regular file replaces.
     pub(crate) fn replace_with_file(&mut self, path: &str) {
-        if let Some(links) = &mut self.links {
-            links.remove(path);
-        }
+        let Some(links) = &mut self.links else { return };
+        links.remove(path);
+        self.detach_hard_links_to(path);
     }
 
-    /// [`Self::replace_with_file`] for the regular file `entry`, stored at
-    /// `path`, which a later hard link may name.
-    pub(crate) fn record_tar_file<Source: Read>(
-        &mut self,
-        entry: &tar::Entry<'_, Source>,
-        path: &str,
-    ) -> Result<(), TarballError> {
-        if self.links.is_none() {
-            return Ok(());
+    /// Leave out the hard links to `path`, whose entry a later one replaces.
+    fn detach_hard_links_to(&mut self, path: &str) {
+        let (Some(links), Some(hard_links)) = (&mut self.links, self.hard_links_to.remove(path))
+        else {
+            return;
+        };
+        for hard_link in hard_links {
+            if links.get(&hard_link) == Some(&LinkTarget::Hard(path.to_string())) {
+                links.insert(hard_link, LinkTarget::Outside);
+            }
         }
-        self.replace_with_file(path);
-        self.record_member(entry, path)
-    }
-
-    fn record_member<Source: Read>(
-        &mut self,
-        entry: &tar::Entry<'_, Source>,
-        path: &str,
-    ) -> Result<(), TarballError> {
-        let name = entry.path().map_err(TarballError::ReadTarballEntries)?;
-        if let Some(name) = member_name(&name.to_string_lossy()) {
-            self.members.insert(name, path.to_string());
-        }
-        Ok(())
     }
 
     /// Record `entry` when it is a link this walk keeps. `false` for any
@@ -166,12 +153,22 @@ impl<'a> LinkEntries<'a> {
                     symbolic_target(&target)
                 }
             });
-        self.record_member(entry, &path)?;
+        self.insert(path, target);
+        Ok(true)
+    }
+
+    fn insert(&mut self, path: String, target: LinkTarget) {
+        self.detach_hard_links_to(&path);
+        if let LinkTarget::Hard(target) = &target {
+            self.hard_links_to
+                .entry(target.clone())
+                .or_default()
+                .push(path.clone());
+        }
         self.links
             .as_mut()
-            .expect("checked above")
+            .expect("only called while links are recorded")
             .insert(path, target);
-        Ok(true)
     }
 
     /// Record the zip entry at `path` when it is a symbolic link this walk
@@ -182,15 +179,16 @@ impl<'a> LinkEntries<'a> {
         unix_mode: Option<u32>,
         path: String,
     ) -> Result<bool, std::io::Error> {
-        let Some(links) = &mut self.links else { return Ok(false) };
-        if unix_mode.is_none_or(|mode| mode & FILE_TYPE_MASK != SYMLINK_FILE_TYPE) {
+        if self.links.is_none()
+            || unix_mode.is_none_or(|mode| mode & FILE_TYPE_MASK != SYMLINK_FILE_TYPE)
+        {
             return Ok(false);
         }
         let mut target = Vec::new();
         entry
             .take(MAX_LINK_TARGET_BYTES as u64 + 1)
             .read_to_end(&mut target)?;
-        links.insert(path, symbolic_target(&String::from_utf8_lossy(&target)));
+        self.insert(path, symbolic_target(&String::from_utf8_lossy(&target)));
         Ok(true)
     }
 
@@ -209,15 +207,15 @@ impl<'a> LinkEntries<'a> {
         files: &mut HashMap<String, CafsFileInfo>,
     ) -> Result<(), TarballError> {
         let Some(links) = self.links.filter(|links| !links.is_empty()) else { return Ok(()) };
-        let links = links
-            .into_iter()
-            .map(|(path, target)| (path, stored_target(target, &self.members)))
-            .collect();
-        let rows = LinkCopies::new(&links, files, self.max_payload).collect()?;
+        let rows =
+            LinkCopies::new(&links, files, self.max_payload).collect(self.ignore_file_pattern)?;
+        // A link replaces the file an earlier entry left at its path, even
+        // when it reaches nothing.
+        for path in links.keys() {
+            cas_paths.remove(path);
+            files.remove(path);
+        }
         for (copy, source) in rows {
-            if self.ignore_file_pattern.is_some_and(|filter| filter(&copy)) {
-                continue;
-            }
             let (file, info) = (cas_paths[&source].clone(), files[&source].clone());
             cas_paths.insert(copy.clone(), file);
             files.insert(copy, info);
@@ -227,34 +225,13 @@ impl<'a> LinkEntries<'a> {
 }
 
 /// The target of a hard link named `target`, an earlier member of the
-/// archive. An absolute target is outside it.
+/// archive, cleaned as that member's path was. An absolute target is
+/// outside the archive.
 fn hard_target(target: &str) -> LinkTarget {
-    let name = (!target.starts_with('/') && target.len() <= MAX_LINK_TARGET_BYTES)
-        .then(|| member_name(target))
-        .flatten();
-    name.map_or(LinkTarget::Outside, LinkTarget::Hard)
-}
-
-/// The name of an archive member as hard links name it: its segments
-/// without empty and `.` ones. `None` for a name with a `..` segment.
-fn member_name(raw: &str) -> Option<String> {
-    let segments: Vec<&str> = raw
-        .split('/')
-        .filter(|segment| !matches!(*segment, "" | "."))
-        .collect();
-    (!segments.contains(&"..") && !segments.is_empty()).then(|| segments.join("/"))
-}
-
-/// `target` with a hard link's member name replaced by the path that
-/// member is stored at.
-fn stored_target(target: LinkTarget, members: &HashMap<String, String>) -> LinkTarget {
-    match target {
-        LinkTarget::Hard(name) => members
-            .get(&name)
-            .cloned()
-            .map_or(LinkTarget::Outside, LinkTarget::Hard),
-        other => other,
+    if target.starts_with('/') || target.len() > MAX_LINK_TARGET_BYTES {
+        return LinkTarget::Outside;
     }
+    clean_archive_entry_path(target).map_or(LinkTarget::Outside, LinkTarget::Hard)
 }
 
 /// The target of a symbolic link that names `target`. An absolute target,
