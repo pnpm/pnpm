@@ -8,7 +8,6 @@
 //! derivation plus children-link wiring from `SnapshotEntry.dependencies`
 //! + `optional_dependencies`.
 
-use crate::install_package_by_snapshot::archive_links;
 use indexmap::IndexMap;
 use pnpm_graph_hasher::{
     DepsGraphNode,
@@ -142,7 +141,7 @@ fn full_pkg_id_for(
     {
         return match &variant.resolution {
             LockfileResolution::Binary(binary)
-                if archive_links(pkg_key, binary) == ArchiveLinks::Copy =>
+                if crate::archive_links::archive_links(pkg_key, binary) == ArchiveLinks::Copy =>
             {
                 format!("{pkg_id}:{integrity}:links")
             }

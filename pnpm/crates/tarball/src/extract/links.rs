@@ -202,7 +202,7 @@ impl<'a> LinkEntries<'a> {
     /// unless they lead back to a directory being listed. The copies may
     /// add at most as many rows as the archive has entries, and the rows
     /// may total at most the archive's payload limit. Following the links
-    /// may take a number of steps proportional to the archive's entries.
+    /// takes steps in proportion to the archive's entries.
     pub(crate) fn copy_into(
         self,
         cas_paths: &mut pnpm_fs::CasPaths,

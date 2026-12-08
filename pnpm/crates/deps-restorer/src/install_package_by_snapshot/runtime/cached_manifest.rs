@@ -31,7 +31,7 @@ pub(super) fn upgrade(
     manifest: &[u8],
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
     // No earlier pnpm stored the links of an archive.
-    if super::archive_links(key, binary) == ArchiveLinks::Copy {
+    if crate::archive_links::archive_links(key, binary) == ArchiveLinks::Copy {
         return Ok(None);
     }
     let Some(index) = &store.index else { return Ok(None) };

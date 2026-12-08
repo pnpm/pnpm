@@ -282,7 +282,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
         package_id: &package_id,
         ignore_file_pattern,
         manifest_bytes: &manifest_bytes,
-        links: archive_links(package_key, binary),
+        links: crate::archive_links::archive_links(package_key, binary),
         cached_bytes,
     };
     match binary.archive {
@@ -396,7 +396,7 @@ fn binary_manifest_index_key(
     binary: &BinaryResolution,
     package_key: &PackageKey,
 ) -> String {
-    store_projection(manifest, binary, archive_links(package_key, binary))
+    store_projection(manifest, binary, crate::archive_links::archive_links(package_key, binary))
         .store_index_key(&binary.integrity.to_string(), &package_key.pkg_id())
 }
 
@@ -416,18 +416,6 @@ fn store_projection<'a>(
     }
 }
 
-/// What the install of `package_key` does with the links in `binary`. The
-/// archive of a tool from its publisher keeps them. A runtime is stored as
-/// earlier pnpm versions stored it.
-pub(crate) fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
-    let is_tool =
-        matches!(package_key.without_peer().suffix.prefix(), Prefix::Aqua | Prefix::GhRelease);
-    let is_archive = matches!(
-        binary.archive,
-        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz,
-    );
-    if is_tool && is_archive { ArchiveLinks::Copy } else { ArchiveLinks::Skip }
-}
 /// Serialize the synthesized runtime `package.json` to bytes.
 pub(super) fn synthesize_runtime_manifest_bytes(
     package_key: &PackageKey,
