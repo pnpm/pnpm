@@ -12,9 +12,10 @@ use super::{
     ShimTarget,
     native_shim::{
         install_native_shim_from,
+        native_shim_target as read_native_shim_target,
         remove_native_shim,
     },
-    run_program::run_in_place,
+    run_program::run_pnpm_in_place,
 };
 use pnpm_cmd_shim::{
     CmdShimBatch,
@@ -35,17 +36,20 @@ use std::{
     },
 };
 
-/// The names pnpm's own shims are published under.
 pub(crate) const PNPM_SHIM_NAMES: [&str; 4] = ["pnpm", "pn", "pnpx", "pnx"];
 
-/// Publish every name in [`PNPM_SHIM_NAMES`] as a shim of the pnpm
-/// executable `engine`, replacing whatever held those slots.
+/// Publish each of `names`, a subset of [`PNPM_SHIM_NAMES`], as a shim of
+/// the pnpm executable `engine`, replacing whatever held those slots.
 ///
 /// On Windows each shim also gets a `.cmd` sibling, for programs that start
 /// `pnpm.cmd` by name. Command lookup prefers the `.exe`.
-pub(crate) fn link_pnpm_shims(bin_dir: &Path, engine: &Path) -> io::Result<()> {
+pub(crate) fn link_pnpm_shims<'name>(
+    bin_dir: &Path,
+    engine: &Path,
+    names: impl IntoIterator<Item = &'name str>,
+) -> io::Result<()> {
     let target = ShimTarget::Installed(engine.to_path_buf());
-    for name in PNPM_SHIM_NAMES {
+    for name in names {
         let cmd_shim = cfg!(windows).then(|| cmd_shim(bin_dir, name, engine));
         install_native_shim_from(engine, bin_dir, name, &target)?;
         if let Some((path, body)) = cmd_shim {
@@ -76,20 +80,17 @@ fn cmd_shim(bin_dir: &Path, name: &str, engine: &Path) -> (PathBuf, String) {
     (path, body)
 }
 
-/// The native pnpm executable at the root of `package_dir`, the way
-/// `pnpm setup` installs it. `None` for a package whose `pnpm` is a script.
-pub(crate) fn native_pnpm_executable(package_dir: &Path) -> Option<PathBuf> {
-    let executable = package_dir.join(if cfg!(windows) { "pnpm.exe" } else { "pnpm" });
+/// Whether the file at `path` is an ELF, PE, or Mach-O executable rather
+/// than a script.
+pub(crate) fn is_native_executable(path: &Path) -> bool {
     let mut magic = [0; 4];
-    fs::File::open(&executable)
-        .ok()?
-        .read_exact(&mut magic)
-        .ok()?;
-    is_native_executable(magic).then_some(executable)
+    fs::File::open(path)
+        .and_then(|mut file| file.read_exact(&mut magic))
+        .is_ok_and(|()| has_executable_magic(magic))
 }
 
 /// Whether a file starting with `magic` is an ELF, PE, or Mach-O executable.
-fn is_native_executable(magic: [u8; 4]) -> bool {
+fn has_executable_magic(magic: [u8; 4]) -> bool {
     const MACH_O: [[u8; 4]; 5] = [
         [0xfe, 0xed, 0xfa, 0xce],
         [0xfe, 0xed, 0xfa, 0xcf],
@@ -100,17 +101,31 @@ fn is_native_executable(magic: [u8; 4]) -> bool {
     magic == *b"\x7fELF" || magic.starts_with(b"MZ") || MACH_O.contains(&magic)
 }
 
-/// Remove pnpm's own shims, for an installed pnpm that cannot serve them.
+/// Remove pnpm's own shims, for an installed pnpm that cannot serve them. A
+/// shim of another package under one of those names stays.
 pub(crate) fn remove_pnpm_shims(bin_dir: &Path) -> io::Result<()> {
     for name in PNPM_SHIM_NAMES {
-        remove_native_shim(bin_dir, name)?;
+        if read_native_shim_target(bin_dir, name)?.as_ref().is_some_and(targets_pnpm) {
+            remove_native_shim(bin_dir, name)?;
+        }
     }
     Ok(())
 }
 
+/// Whether `target` is a pnpm executable, which only pnpm's own shims record.
+fn targets_pnpm(target: &ShimTarget) -> bool {
+    let ShimTarget::Installed(engine) = target else {
+        return false;
+    };
+    engine
+        .file_stem()
+        .is_some_and(|stem| stem.eq_ignore_ascii_case("pnpm"))
+}
+
 /// The pnpm executable behind the shim `name`, when it is one of pnpm's
-/// own. The target has to be a pnpm executable, so a global package that
-/// provides a `pn` command keeps its ordinary dispatch.
+/// own. The target has to be a native pnpm executable, so a global package
+/// that provides a `pn` command, or a script named `pnpm`, keeps its
+/// ordinary dispatch.
 pub(super) fn pnpm_shim_engine<'target>(
     name: &str,
     target: &'target ShimTarget,
@@ -118,10 +133,8 @@ pub(super) fn pnpm_shim_engine<'target>(
     let ShimTarget::Installed(engine) = target else {
         return None;
     };
-    let is_pnpm = engine
-        .file_stem()
-        .is_some_and(|stem| stem.eq_ignore_ascii_case("pnpm"));
-    (is_pnpm && PNPM_SHIM_NAMES.contains(&name)).then_some(engine.as_path())
+    (PNPM_SHIM_NAMES.contains(&name) && targets_pnpm(target) && is_native_executable(engine))
+        .then_some(engine.as_path())
 }
 
 /// Hand the command line to the installed pnpm, as `pnpm dlx` for the
@@ -132,7 +145,7 @@ pub(super) fn run_pnpm_shim(shim: &ShimInvocation<'_>, engine: &Path, args: &[Os
         forwarded.push(OsString::from("dlx"));
     }
     forwarded.extend_from_slice(args);
-    run_in_place(engine, &[], &forwarded, Vec::new())
+    run_pnpm_in_place(engine, &forwarded)
 }
 
 #[cfg(test)]

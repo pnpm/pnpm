@@ -25,7 +25,7 @@ use crate::{
         EventFilter,
     },
     process::Command,
-    shim_dispatch::hand_over,
+    shim_dispatch::hand_over_to_pnpm,
 };
 use miette::IntoDiagnostic as _;
 
@@ -102,7 +102,7 @@ async fn execute_switch(plan: SwitchPlan, child_argv: &[OsString]) -> miette::Re
     let mut command = Command::new(&program);
     command.args(child_argv);
     let InstalledEngine { private_install, .. } = engine;
-    let error = hand_over(command, private_install.into_iter().collect());
+    let error = hand_over_to_pnpm(command, private_install.into_iter().collect());
     Err(error)
         .into_diagnostic()
         .wrap_err_with(|| format!("run pnpm v{version} at {}", program.display()))

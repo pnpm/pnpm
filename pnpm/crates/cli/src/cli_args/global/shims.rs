@@ -11,6 +11,7 @@ use super::{
     HashSet,
     IntoDiagnostic,
     LinkBinsOptions,
+    PNPM_SHIM_NAMES,
     PackageBinSource,
     Path,
     ShimTarget,
@@ -18,10 +19,10 @@ use super::{
     get_installed_bin_names,
     install::group_install_state_dir,
     install_native_shim,
+    is_native_executable,
     link_bins_of_packages_with_excludes,
     link_pnpm_shims,
     migrate_legacy_shims,
-    native_pnpm_executable,
     read_installed_packages,
     record_package_manager_shims,
     remove_native_shim,
@@ -30,7 +31,10 @@ use super::{
     virtual_shim_owner,
     virtual_shim_restoration_owners,
 };
-use pnpm_cmd_shim::FsEnsureExecutableBits;
+use pnpm_cmd_shim::{
+    FsEnsureExecutableBits,
+    get_bins_from_package_manifest,
+};
 use pnpm_deps_restorer::hoisted_node_paths;
 use pnpm_tool_protocol::{
     RegistryToolRequest,
@@ -62,7 +66,7 @@ pub(super) fn link_global_bins(
     let newly_enabled = record_package_manager_shims(config, names)?;
 
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
-    let pkgs = link_pnpm_cli(pkgs, global_bin_dir)?;
+    let pkgs = link_pnpm_cli(pkgs, global_bin_dir, bins_to_skip)?;
     let (tool_bins, packages) =
         link_registry_tool_commands(&pkgs, dependencies, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
@@ -99,23 +103,46 @@ pub(super) fn link_global_bins(
 }
 
 /// Link pnpm's own commands as shims of the pnpm executable that `pnpm
-/// setup` installs, and return the other packages of `pkgs`. A package named
-/// `pnpm` without that executable links its bins like any other.
+/// setup` installs, and return the other packages of `pkgs`. A command gets
+/// a shim when the package declares it and it wins the bin selection. A
+/// package named `pnpm` whose `pnpm` bin is a script links its bins like any
+/// other.
 fn link_pnpm_cli(
     pkgs: &[PackageBinSource],
     global_bin_dir: &Path,
+    bins_to_skip: &HashSet<String>,
 ) -> miette::Result<Vec<PackageBinSource>> {
+    let chosen = choose_bins::<CmdShimHost>(pkgs, bins_to_skip);
     let mut others = Vec::with_capacity(pkgs.len());
     for pkg in pkgs {
-        let is_pnpm = pkg.manifest.get("name").and_then(serde_json::Value::as_str) == Some("pnpm");
-        match native_pnpm_executable(&pkg.location).filter(|_| is_pnpm) {
-            Some(executable) => link_pnpm_shims(global_bin_dir, &executable)
-                .into_diagnostic()
-                .wrap_err("link the pnpm shims")?,
-            None => others.push(pkg.clone()),
-        }
+        let Some(executable) = pnpm_cli_executable(pkg) else {
+            others.push(pkg.clone());
+            continue;
+        };
+        let names = chosen
+            .iter()
+            .filter(|(command, owner)| {
+                owner.location == pkg.location && PNPM_SHIM_NAMES.contains(&command.name.as_str())
+            })
+            .map(|(command, _)| command.name.as_str());
+        link_pnpm_shims(global_bin_dir, &executable, names)
+            .into_diagnostic()
+            .wrap_err("link the pnpm shims")?;
     }
     Ok(others)
+}
+
+/// The native executable behind the `pnpm` bin of `pkg`, when `pkg` is the
+/// pnpm CLI.
+fn pnpm_cli_executable(pkg: &PackageBinSource) -> Option<PathBuf> {
+    if pkg.manifest.get("name").and_then(serde_json::Value::as_str) != Some("pnpm") {
+        return None;
+    }
+    get_bins_from_package_manifest::<CmdShimHost>(&pkg.manifest, &pkg.location)
+        .into_iter()
+        .find(|bin| bin.name == "pnpm")
+        .map(|bin| bin.path)
+        .filter(|path| is_native_executable(path))
 }
 
 /// Whether `pkg`'s bins dispatch to the version a project pins: a package

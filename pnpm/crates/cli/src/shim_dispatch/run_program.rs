@@ -170,13 +170,45 @@ pub(super) fn run_in_place(
     args: &[OsString],
     held: Vec<PrivateInstall>,
 ) -> i32 {
-    let command = match program_command(program, args, bin_dirs) {
-        Ok(command) => command,
-        Err(code) => return code,
-    };
-    let error = hand_over(command, held);
+    match program_command(program, args, bin_dirs) {
+        Ok(command) => report_failed_start(program, &hand_over(command, held)),
+        Err(code) => code,
+    }
+}
+
+/// [`run_in_place`] for a pnpm, through [`hand_over_to_pnpm`].
+pub(super) fn run_pnpm_in_place(program: &Path, args: &[OsString]) -> i32 {
+    match program_command(program, args, &[]) {
+        Ok(command) => report_failed_start(program, &hand_over_to_pnpm(command, Vec::new())),
+        Err(code) => code,
+    }
+}
+
+/// Report that `program` could not start, and return the exit code for it.
+fn report_failed_start(program: &Path, error: &std::io::Error) -> i32 {
     pnpm_diagnostics::eprintln!("pnpm: failed to run {}: {error}", program.display());
     if error.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 }
+}
+
+/// [`hand_over`] for a program that is another pnpm. A native one handles
+/// the console's interrupts itself, so on Windows this process leaves them
+/// to it (see `pnpm_executor::leave_interrupts_to_children`). A `.cmd` one
+/// keeps the relay, which ends a cmd.exe stuck on its batch prompt.
+pub(crate) fn hand_over_to_pnpm(command: Command, held: Vec<PrivateInstall>) -> std::io::Error {
+    #[cfg(windows)]
+    let command = leave_interrupts_to_a_native_program(command);
+    hand_over(command, held)
+}
+
+#[cfg(windows)]
+fn leave_interrupts_to_a_native_program(mut command: Command) -> Command {
+    if Path::new(command.as_std_mut().get_program())
+        .extension()
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("exe"))
+    {
+        pnpm_executor::leave_interrupts_to_children();
+    }
+    command
 }
 
 /// Run `command` in this process's place and end the way it ended. Returns
@@ -188,7 +220,7 @@ pub(super) fn run_in_place(
 /// stay locked until the child exits: an `exec` would drop them with the
 /// process image and let a concurrent `pnpm store prune` remove the
 /// running copy.
-pub(crate) fn hand_over(mut command: Command, held: Vec<PrivateInstall>) -> std::io::Error {
+fn hand_over(mut command: Command, held: Vec<PrivateInstall>) -> std::io::Error {
     #[cfg(unix)]
     if held.is_empty() {
         return command.exec();

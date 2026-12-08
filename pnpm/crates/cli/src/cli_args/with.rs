@@ -25,7 +25,7 @@ use crate::{
         set_command_path,
     },
     process::Command,
-    shim_dispatch::hand_over,
+    shim_dispatch::hand_over_to_pnpm,
 };
 
 use clap::Args;
@@ -93,7 +93,7 @@ impl WithArgs {
         command.args(args);
         configure_pnpm_environment(&mut command, &engine.bin_dirs)?;
         let program = engine.program.display().to_string();
-        let error = hand_over(command, engine.private_installs);
+        let error = hand_over_to_pnpm(command, engine.private_installs);
         Err(error)
             .into_diagnostic()
             .wrap_err_with(|| format!("run the requested pnpm version at {program}"))

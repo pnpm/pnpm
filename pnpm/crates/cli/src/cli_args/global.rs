@@ -79,11 +79,12 @@ use crate::{
     },
     package_specifier::CrateGroup,
     shim_dispatch::{
+        PNPM_SHIM_NAMES,
         ShimTarget,
         install_native_shim,
+        is_native_executable,
         link_pnpm_shims,
         migrate_legacy_shims,
-        native_pnpm_executable,
         remove_native_shim,
     },
 };

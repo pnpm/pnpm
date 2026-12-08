@@ -1,12 +1,11 @@
 use super::{
     externally_managed::homebrew_formula,
     global_bin::{
-        PnpmShim,
         finish_retirement,
         link_into_global_bin,
         link_into_legacy_home_dir,
         refresh_global_shims,
-        retire_standalone_executable,
+        retire_executables,
     },
     handler,
     install_pnpm,
@@ -22,6 +21,7 @@ use crate::{
         update_version_constraint,
     },
     shim_dispatch::{
+        PNPM_SHIM_NAMES,
         ShimTarget,
         native_shim::install_native_shim_from,
         native_shim_target,
@@ -213,8 +213,6 @@ fn engine_at(global_dir: &Path, version: &str) -> install_pnpm::InstallPnpmResul
     }
 }
 
-const PNPM_SHIM_NAMES: [&str; 4] = ["pnpm", "pn", "pnpx", "pnx"];
-
 #[test]
 fn self_update_links_pnpm_shims_of_a_pnpm_that_serves_them() {
     let root = tempfile::tempdir().unwrap();
@@ -284,12 +282,47 @@ fn self_update_retires_a_standalone_executable() {
     fs::write(bin_dir.join("pnpm.exe"), b"old standalone pnpm").unwrap();
     fs::write(bin_dir.join(".pnpm.exe.1.retired"), b"retired by an earlier update").unwrap();
 
-    let retired = retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap();
-    assert!(retired.is_some());
+    let retired = retire_executables(&bin_dir, &["pnpm"]).unwrap();
+    assert_eq!(retired.len(), 1);
     finish_retirement(retired, Ok(())).unwrap();
 
     assert_eq!(fs::read_dir(&bin_dir).unwrap().count(), 0);
-    assert!(retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap().is_none());
+    assert!(retire_executables(&bin_dir, &["pnpm"]).unwrap().is_empty());
+}
+
+/// An update may run from any of pnpm's shims, as one waiting for the engine,
+/// and Windows refuses to replace a running executable.
+#[test]
+fn self_update_retires_every_pnpm_shim_executable() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    for name in PNPM_SHIM_NAMES {
+        fs::write(bin_dir.join(format!("{name}.exe")), b"running shim").unwrap();
+    }
+    fs::write(bin_dir.join("node.exe"), b"another shim").unwrap();
+
+    let retired = retire_executables(&bin_dir, &PNPM_SHIM_NAMES).unwrap();
+
+    assert_eq!(retired.len(), PNPM_SHIM_NAMES.len());
+    for name in PNPM_SHIM_NAMES {
+        assert!(
+            !bin_dir
+                .join(format!("{name}.exe"))
+                .exists(),
+            "{name}.exe",
+        );
+    }
+    assert!(bin_dir.join("node.exe").is_file());
+    finish_retirement(retired, Err(miette::miette!("link failed"))).unwrap_err();
+    for name in PNPM_SHIM_NAMES {
+        assert!(
+            bin_dir
+                .join(format!("{name}.exe"))
+                .is_file(),
+            "{name}.exe is restored",
+        );
+    }
 }
 
 /// pnpm/pnpm#9094
@@ -300,7 +333,7 @@ fn self_update_restores_a_standalone_executable_when_linking_fails() {
     fs::create_dir_all(&bin_dir).unwrap();
     fs::write(bin_dir.join("pnpm.exe"), b"old standalone pnpm").unwrap();
 
-    let retired = retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap();
+    let retired = retire_executables(&bin_dir, &["pnpm"]).unwrap();
     assert!(!bin_dir.join("pnpm.exe").exists());
     let error = finish_retirement(retired, Err(miette::miette!("link failed"))).unwrap_err();
 

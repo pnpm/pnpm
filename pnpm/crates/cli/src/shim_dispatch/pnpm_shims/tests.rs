@@ -1,4 +1,13 @@
-use super::cmd_shim;
+use super::{
+    ShimTarget,
+    cmd_shim,
+    pnpm_shim_engine,
+    remove_pnpm_shims,
+};
+use pnpm_cmd_shim::{
+    read_native_shim_target,
+    write_native_shim_target,
+};
 use std::fs;
 
 #[test]
@@ -34,4 +43,39 @@ fn the_cmd_sibling_ends_the_batch_of_the_cmd_it_replaces() {
 
     assert!(body.starts_with("@GOTO :pnpm\r\n"), "{body}");
     assert!(body.contains("@EXIT /B %ERRORLEVEL%\r\n:pnpm\r\n"), "{body}");
+}
+
+#[test]
+fn removing_the_pnpm_shims_keeps_a_shim_of_another_package() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin_dir = dir.path().join("bin");
+    let engine = dir.path().join("engine").join("pnpm");
+    let other = dir.path().join("other").join("cli.js");
+    write_native_shim_target(&bin_dir, "pnpm", &ShimTarget::Installed(engine)).unwrap();
+    write_native_shim_target(&bin_dir, "pn", &ShimTarget::Installed(other.clone())).unwrap();
+
+    remove_pnpm_shims(&bin_dir).unwrap();
+
+    assert_eq!(read_native_shim_target(&bin_dir, "pnpm").unwrap(), None);
+    assert_eq!(
+        read_native_shim_target(&bin_dir, "pn").unwrap(),
+        Some(ShimTarget::Installed(other)),
+    );
+}
+
+#[test]
+fn only_a_native_pnpm_takes_the_pnpm_shim_shortcut() {
+    let dir = tempfile::tempdir().unwrap();
+    let script = dir.path().join("script").join("pnpm");
+    fs::create_dir_all(script.parent().unwrap()).unwrap();
+    fs::write(&script, "#!/bin/sh\n").unwrap();
+    let native = dir.path().join("native").join("pnpm");
+    fs::create_dir_all(native.parent().unwrap()).unwrap();
+    fs::write(&native, b"\x7fELF and the rest").unwrap();
+
+    let script_target = ShimTarget::Installed(script);
+    let native_target = ShimTarget::Installed(native.clone());
+    assert_eq!(pnpm_shim_engine("pnpm", &script_target), None);
+    assert_eq!(pnpm_shim_engine("pnx", &native_target), Some(native.as_path()));
+    assert_eq!(pnpm_shim_engine("tsc", &native_target), None);
 }

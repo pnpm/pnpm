@@ -35,6 +35,16 @@ pub(crate) fn install_handler() {
     });
 }
 
+/// See [`super::leave_interrupts_to_children`].
+pub(crate) fn leave_interrupts_to_children() {
+    install_handler();
+    pnpm_ffi_signal::on_console_event(keep_waiting);
+}
+
+fn keep_waiting(_interrupt: Interrupt) -> Handled {
+    Handled::Yes
+}
+
 /// Release the process-tree cleanup when the console goes away, because the
 /// operating system ends the processes attached to it itself, and the rest,
 /// such as a browser a script opened, keep running as they would without

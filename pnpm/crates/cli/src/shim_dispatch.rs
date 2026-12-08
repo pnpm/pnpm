@@ -38,11 +38,12 @@ pub(crate) use native_shim::{
     remove_native_shim,
 };
 pub(crate) use pnpm_shims::{
+    PNPM_SHIM_NAMES,
+    is_native_executable,
     link_pnpm_shims,
-    native_pnpm_executable,
     remove_pnpm_shims,
 };
-pub(crate) use run_program::hand_over;
+pub(crate) use run_program::hand_over_to_pnpm;
 pub(crate) use runtime_env::{
     MaterializedRuntime,
     materialize_runtime,

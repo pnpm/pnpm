@@ -75,6 +75,19 @@ static SPAWNING_CHILDREN: AtomicUsize = AtomicUsize::new(0);
 /// child in the relay does, so spawning cannot hold the terminal.
 static SPAWNING_INTERRUPTS: AtomicUsize = AtomicUsize::new(0);
 
+/// Leave every console interrupt from now on to the running children.
+///
+/// For a process that only waits for one child that handles the console's
+/// events itself, such as another pnpm. The console delivers each event to
+/// that child too, so this process reports it handled and goes on waiting.
+/// The relay then never ends the child: a pnpm ended from outside would skip
+/// releasing its process-tree cleanup, which would end what its command left
+/// running. A kill of this process still ends the child through the job.
+#[cfg(windows)]
+pub fn leave_interrupts_to_children() {
+    windows::leave_interrupts_to_children();
+}
+
 /// How many interrupts and terminations have reached pnpm so far: signals
 /// pnpm handles, or console control events on Windows. `pnpm run` reads
 /// it before and after a script, so it can tell a script the user ended

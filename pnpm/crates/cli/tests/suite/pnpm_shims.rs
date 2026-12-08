@@ -38,72 +38,53 @@ fn isolated(shim: &Path, root: &TempDir) -> Command {
         .with_env("XDG_CONFIG_HOME", root.path().join("config"))
 }
 
-/// A stand-in for the installed pnpm that prints the arguments it got, one
-/// per line.
-#[cfg(unix)]
-fn argument_printing_engine(root: &TempDir) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
-    let engine = root.path().join("engine").join("pnpm");
-    fs::create_dir_all(engine.parent().unwrap()).unwrap();
-    fs::write(&engine, "#!/bin/sh\nfor arg in \"$@\"; do echo \"$arg\"; done\n").unwrap();
-    fs::set_permissions(&engine, fs::Permissions::from_mode(0o755)).unwrap();
-    engine
-}
-
-#[cfg(unix)]
-#[test]
-fn the_pnpm_shim_hands_the_arguments_to_the_installed_pnpm_unchanged() {
-    let root = TempDir::new().unwrap();
-    let engine = argument_printing_engine(&root);
-    let bin_dir = root.path().join("bin");
-
-    for name in ["pnpm", "pn"] {
-        let output = isolated(&install_pnpm_shim(&bin_dir, name, &engine), &root)
-            .with_args(["--filter", "@scope/a^...", "run", "build"])
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{name}: {output:?}");
-        assert_eq!(String::from_utf8_lossy(&output.stdout), "--filter\n@scope/a^...\nrun\nbuild\n");
-    }
-}
-
-#[cfg(unix)]
-#[test]
-fn the_pnx_shim_runs_the_installed_pnpm_as_dlx() {
-    let root = TempDir::new().unwrap();
-    let engine = argument_printing_engine(&root);
-    let bin_dir = root.path().join("bin");
-
-    for name in ["pnpx", "pnx"] {
-        let output = isolated(&install_pnpm_shim(&bin_dir, name, &engine), &root)
-            .with_args(["cowsay", "hi"])
-            .output()
-            .unwrap();
-        assert!(output.status.success(), "{name}: {output:?}");
-        assert_eq!(String::from_utf8_lossy(&output.stdout), "dlx\ncowsay\nhi\n");
-    }
-}
-
-#[test]
-fn the_pnx_shim_of_a_real_pnpm_prints_the_dlx_help() {
-    let root = TempDir::new().unwrap();
+/// A copy of the pnpm under test, as the installed pnpm the shims run.
+fn installed_pnpm(root: &TempDir) -> PathBuf {
     let engine = root
         .path()
         .join("engine")
         .join(format!("pnpm{EXE_SUFFIX}"));
     fs::create_dir_all(engine.parent().unwrap()).unwrap();
     fs::copy(assert_cmd::cargo::cargo_bin("pnpm"), &engine).unwrap();
-    let pnx = install_pnpm_shim(&root.path().join("bin"), "pnx", &engine);
+    engine
+}
 
-    let via_shim = isolated(&pnx, &root)
-        .with_arg("--help")
+#[test]
+fn the_pnpm_and_pn_shims_run_the_installed_pnpm() {
+    let root = TempDir::new().unwrap();
+    let engine = installed_pnpm(&root);
+    let expected = isolated(&engine, &root)
+        .with_arg("--version")
         .output()
         .unwrap();
+
+    for name in ["pnpm", "pn"] {
+        let shim = install_pnpm_shim(&root.path().join("bin"), name, &engine);
+        let output = isolated(&shim, &root)
+            .with_arg("--version")
+            .output()
+            .unwrap();
+        assert!(output.status.success(), "{name}: {output:?}");
+        assert_eq!(output.stdout, expected.stdout, "{name}");
+    }
+}
+
+#[test]
+fn the_pnx_shims_run_the_installed_pnpm_as_dlx() {
+    let root = TempDir::new().unwrap();
+    let engine = installed_pnpm(&root);
     let via_dlx = isolated(&engine, &root)
         .with_args(["dlx", "--help"])
         .output()
         .unwrap();
 
-    assert!(via_shim.status.success(), "{via_shim:?}");
-    assert_eq!(via_shim.stdout, via_dlx.stdout);
+    for name in ["pnpx", "pnx"] {
+        let shim = install_pnpm_shim(&root.path().join("bin"), name, &engine);
+        let via_shim = isolated(&shim, &root)
+            .with_arg("--help")
+            .output()
+            .unwrap();
+        assert!(via_shim.status.success(), "{name}: {via_shim:?}");
+        assert_eq!(via_shim.stdout, via_dlx.stdout, "{name}");
+    }
 }

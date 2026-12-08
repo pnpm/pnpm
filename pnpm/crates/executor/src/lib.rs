@@ -9,6 +9,8 @@ pub use exit::{
     exit,
 };
 pub use extend_path::extend_path;
+#[cfg(windows)]
+pub use interrupt::leave_interrupts_to_children;
 pub use interrupt::{
     exit_like,
     interrupt_count,
