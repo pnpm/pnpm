@@ -81,7 +81,9 @@ use crate::{
     shim_dispatch::{
         ShimTarget,
         install_native_shim,
+        link_pnpm_shims,
         migrate_legacy_shims,
+        native_pnpm_executable,
         remove_native_shim,
     },
 };

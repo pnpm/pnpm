@@ -50,7 +50,7 @@ pub(crate) struct ProvisionedEngine {
     /// were installed into when their shared slots were held. They are
     /// removed when dropped, so they live for as long as the engine may
     /// run.
-    pub(crate) _private_installs: Vec<PrivateInstall>,
+    pub(crate) private_installs: Vec<PrivateInstall>,
 }
 
 impl ProvisionedEngine {
@@ -129,7 +129,7 @@ async fn provision_binary(
     Ok(ProvisionedEngine {
         program: runtime.bin,
         bin_dirs,
-        _private_installs: runtime.private_install.into_iter().collect(),
+        private_installs: runtime.private_install.into_iter().collect(),
     })
 }
 
@@ -167,7 +167,7 @@ async fn provision_from_registry<Reporter: self::Reporter + 'static>(
         bin_dirs.extend(node.bin.parent().map(Path::to_path_buf));
         private_installs.extend(node.private_install);
     }
-    Ok(ProvisionedEngine { program, bin_dirs, _private_installs: private_installs })
+    Ok(ProvisionedEngine { program, bin_dirs, private_installs })
 }
 
 /// A `node` for a JavaScript engine to run on, or `None` when the engine

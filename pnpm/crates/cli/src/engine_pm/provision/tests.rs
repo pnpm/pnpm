@@ -27,7 +27,7 @@ fn the_main_command_runs_the_native_program_instead_of_its_bin() {
     let engine = ProvisionedEngine {
         program: program.clone(),
         bin_dirs: vec![bin_dir],
-        _private_installs: vec![],
+        private_installs: vec![],
     };
 
     assert_eq!(engine.command("pnpm"), program);

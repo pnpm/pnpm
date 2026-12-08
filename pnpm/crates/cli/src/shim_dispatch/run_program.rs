@@ -1,6 +1,5 @@
 //! Running the program a dispatch resolved to: by replacing this process
-//! with it, or, for a program that runs from a private install, in a
-//! child this process waits for.
+//! with it, or in a child this process waits for.
 
 use super::{
     ShimInvocation,
@@ -163,29 +162,43 @@ pub(super) fn exec_program(program: &Path, args: &[OsString]) -> i32 {
     exec_program_with_bin_dirs(program, &[], args)
 }
 
-/// Run `program` in a child and wait for it, for a program that runs
-/// from the private installs in `held`: their in-use markers stay locked
-/// until it exits, and are released before this process ends the way the
-/// child did. An `exec` would drop the markers with the process image
-/// and let a concurrent `pnpm store prune` remove the running copy.
-pub(super) fn run_held_program(
+/// Run `program` in this process's place and end the way it ended. See
+/// [`hand_over`] for how.
+pub(super) fn run_in_place(
     program: &Path,
     bin_dirs: &[PathBuf],
     args: &[OsString],
     held: Vec<PrivateInstall>,
 ) -> i32 {
-    let mut command = match program_command(program, args, bin_dirs) {
+    let command = match program_command(program, args, bin_dirs) {
         Ok(command) => command,
         Err(code) => return code,
     };
-    let status = pnpm_executor::spawn_child(&mut command, None).and_then(|mut child| child.wait());
-    drop(held);
-    match status {
-        Ok(status) => pnpm_executor::exit_like(pnpm_executor::ScriptExit::Process(status)),
-        Err(error) => {
-            pnpm_diagnostics::eprintln!("pnpm: failed to run {}: {error}", program.display());
-            if error.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 }
+    let error = hand_over(command, held);
+    pnpm_diagnostics::eprintln!("pnpm: failed to run {}: {error}", program.display());
+    if error.kind() == std::io::ErrorKind::NotFound { 127 } else { 126 }
+}
+
+/// Run `command` in this process's place and end the way it ended. Returns
+/// only the error that kept it from starting.
+///
+/// On Unix, with nothing in `held`, `command` replaces this process.
+/// Otherwise it runs in a child under the interrupt relay, which this
+/// process waits for. The in-use markers of the private installs in `held`
+/// stay locked until the child exits: an `exec` would drop them with the
+/// process image and let a concurrent `pnpm store prune` remove the
+/// running copy.
+pub(crate) fn hand_over(mut command: Command, held: Vec<PrivateInstall>) -> std::io::Error {
+    #[cfg(unix)]
+    if held.is_empty() {
+        return command.exec();
+    }
+    match pnpm_executor::spawn_child(&mut command, None).and_then(|mut child| child.wait()) {
+        Ok(status) => {
+            drop(held);
+            pnpm_executor::exit_like(pnpm_executor::ScriptExit::Process(status))
         }
+        Err(error) => error,
     }
 }
 

@@ -172,6 +172,7 @@ mod pipeline_watch;
 mod pkg_recursive;
 mod pnpm_cli_cmd_shim;
 mod pnpm_compatibility;
+mod pnpm_shims;
 mod pnpr_install;
 mod pnpx_alias;
 mod pre_resolution_hook;

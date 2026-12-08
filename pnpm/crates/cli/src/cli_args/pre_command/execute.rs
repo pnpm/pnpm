@@ -6,7 +6,6 @@ use super::{
     OsString,
     PNPM_VERSION,
     PackageManager,
-    PackageManagerCheck,
     Path,
     PreCommandPlan,
     SwitchPlan,
@@ -19,54 +18,40 @@ use super::{
     global_warn,
     install_engine_from_env,
     install_engine_to_store,
-    slice,
-    spawn_pnpm,
 };
-use crate::cli_args::{
-    dlx::exit_unless_success,
-    reporter::{
+use crate::{
+    cli_args::reporter::{
         CliReporter,
         EventFilter,
     },
+    process::Command,
+    shim_dispatch::hand_over,
 };
+use miette::IntoDiagnostic as _;
 
-pub(crate) enum PlanExecution {
-    Switched,
-    Continue(Box<Option<Config>>),
-}
-
-/// Carry out what the pre-command checks planned. Returns whether the command
-/// has already been run by a delegated pnpm, or the already-loaded full
-/// [`Config`] to reuse when continuing.
+/// Carry out what the pre-command checks planned. A switch hands this
+/// process over to the pinned pnpm and does not return. Otherwise returns the
+/// already-loaded full [`Config`] to reuse, if any.
 pub(crate) async fn execute_plan_reusing_config(
     plan: PreCommandPlan,
     child_argv: &[OsString],
-) -> miette::Result<PlanExecution> {
+) -> miette::Result<Option<Config>> {
     match plan {
         PreCommandPlan::Switch(plan) => {
-            if execute_switch(plan, child_argv).await? {
-                Ok(PlanExecution::Switched)
-            } else {
-                Ok(PlanExecution::Continue(Box::new(None)))
-            }
+            execute_switch(plan, child_argv).await?;
+            Ok(None)
         }
-        PreCommandPlan::SyncEnvLockfile(sync) => {
-            let config = Box::pin(sync_env_lockfile(sync)).await?;
-            Ok(PlanExecution::Continue(Box::new(Some(config))))
-        }
+        PreCommandPlan::SyncEnvLockfile(sync) => Ok(Some(Box::pin(sync_env_lockfile(sync)).await?)),
     }
 }
 
-/// Carry out what the pre-command checks planned. Returns whether the command
-/// has already been run by a delegated pnpm, in which case the caller is done.
+/// [`execute_plan_reusing_config`], for a caller with no use for the config.
 pub(crate) async fn execute_plan(
     plan: PreCommandPlan,
     child_argv: &[OsString],
-) -> miette::Result<bool> {
-    Ok(matches!(
-        Box::pin(execute_plan_reusing_config(plan, child_argv)).await?,
-        PlanExecution::Switched,
-    ))
+) -> miette::Result<()> {
+    Box::pin(execute_plan_reusing_config(plan, child_argv)).await?;
+    Ok(())
 }
 
 /// A frozen lockfile records nothing new, so the maturity lookup is skipped
@@ -101,30 +86,26 @@ async fn sync_env_lockfile(sync: EnvLockfileSync) -> miette::Result<Config> {
     Ok(config)
 }
 
-async fn execute_switch(plan: SwitchPlan, child_argv: &[OsString]) -> miette::Result<bool> {
+/// Hand this process over to the pinned pnpm, the way a global shim hands
+/// over to the program it resolved. Returns only when the running pnpm already
+/// is the pinned one.
+async fn execute_switch(plan: SwitchPlan, child_argv: &[OsString]) -> miette::Result<()> {
     let SwitchPlan { config, target } = plan;
     let SwitchTarget { spec, source } = target;
     let config = Config::leak(config);
     let Some((version, engine)) = install_switch_target(config, &spec, source).await? else {
-        return Ok(false);
+        return Ok(());
     };
-
-    let status = engine
+    let program = engine
         .program(PackageManager::Pnpm)
-        .and_then(|program| {
-            spawn_pnpm(
-                &program,
-                slice::from_ref(&engine.bin_dir),
-                child_argv.iter(),
-                PackageManagerCheck::Enabled,
-            )
-        })
         .wrap_err_with(|| format!("switch pnpm to v{version}"))?;
-    drop(engine);
-    // End the way the delegated pnpm did: with its exit code, or with its
-    // signal when a signal killed it.
-    exit_unless_success(status);
-    Ok(true)
+    let mut command = Command::new(&program);
+    command.args(child_argv);
+    let InstalledEngine { private_install, .. } = engine;
+    let error = hand_over(command, private_install.into_iter().collect());
+    Err(error)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("run pnpm v{version} at {}", program.display()))
 }
 
 /// `None` when the lookup fails: nothing is recorded, and the command keeps

@@ -1,6 +1,7 @@
 use super::{
     externally_managed::homebrew_formula,
     global_bin::{
+        PnpmShim,
         finish_retirement,
         link_into_global_bin,
         link_into_legacy_home_dir,
@@ -204,6 +205,64 @@ fn self_update_replaces_the_engine_installed_under_the_other_alias() {
     );
 }
 
+fn engine_at(global_dir: &Path, version: &str) -> install_pnpm::InstallPnpmResult {
+    install_pnpm::InstallPnpmResult {
+        install_dir: seed_engine_install_dir(global_dir, "pnpm", version, true),
+        package_name: "pnpm",
+        already_existed: false,
+    }
+}
+
+const PNPM_SHIM_NAMES: [&str; 4] = ["pnpm", "pn", "pnpx", "pnx"];
+
+#[test]
+fn self_update_links_pnpm_shims_of_a_pnpm_that_serves_them() {
+    let root = tempfile::tempdir().unwrap();
+    let global_dir = root.path().join("global");
+    let global_bin = root.path().join("bin");
+    fs::create_dir_all(&global_bin).unwrap();
+    let installed = engine_at(&global_dir, "13.0.0");
+    let config = Config {
+        global_bin: Some(global_bin.clone()),
+        global_pkg_dir: Some(global_dir),
+        ..Config::default()
+    };
+
+    link_into_global_bin(&config, &installed, "13.0.0").unwrap();
+
+    let executable = install_pnpm::pnpm_executable_path(&installed.install_dir, "pnpm");
+    for name in PNPM_SHIM_NAMES {
+        assert_eq!(
+            native_shim_target(&global_bin, name).unwrap(),
+            Some(ShimTarget::Installed(executable.clone())),
+            "{name}",
+        );
+    }
+    assert!(!global_bin.join("pnpm.cmd").exists());
+}
+
+#[test]
+fn self_update_to_a_pnpm_that_cannot_serve_its_shims_replaces_them_with_bins() {
+    let root = tempfile::tempdir().unwrap();
+    let global_dir = root.path().join("global");
+    let global_bin = root.path().join("bin");
+    fs::create_dir_all(&global_bin).unwrap();
+    let config = Config {
+        global_bin: Some(global_bin.clone()),
+        global_pkg_dir: Some(global_dir.clone()),
+        ..Config::default()
+    };
+    link_into_global_bin(&config, &engine_at(&global_dir, "13.0.0"), "13.0.0").unwrap();
+
+    let older = seed_new_engine_with_bin(&root.path().join("older"));
+    link_into_global_bin(&config, &older, "12.4.0").unwrap();
+
+    for name in PNPM_SHIM_NAMES {
+        assert_eq!(native_shim_target(&global_bin, name).unwrap(), None, "{name}");
+    }
+    assert!(global_bin.join("pnpm").is_file());
+}
+
 fn seed_new_engine_with_bin(root: &Path) -> install_pnpm::InstallPnpmResult {
     let install_dir = seed_engine_install_dir(root, "pnpm", "12.4.0", true);
     fs::write(
@@ -224,12 +283,12 @@ fn self_update_retires_a_standalone_executable() {
     fs::write(bin_dir.join("pnpm.exe"), b"old standalone pnpm").unwrap();
     fs::write(bin_dir.join(".pnpm.exe.1.retired"), b"retired by an earlier update").unwrap();
 
-    let retired = retire_standalone_executable(&bin_dir).unwrap();
+    let retired = retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap();
     assert!(retired.is_some());
     finish_retirement(retired, Ok(())).unwrap();
 
     assert_eq!(fs::read_dir(&bin_dir).unwrap().count(), 0);
-    assert!(retire_standalone_executable(&bin_dir).unwrap().is_none());
+    assert!(retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap().is_none());
 }
 
 /// pnpm/pnpm#9094
@@ -240,7 +299,7 @@ fn self_update_restores_a_standalone_executable_when_linking_fails() {
     fs::create_dir_all(&bin_dir).unwrap();
     fs::write(bin_dir.join("pnpm.exe"), b"old standalone pnpm").unwrap();
 
-    let retired = retire_standalone_executable(&bin_dir).unwrap();
+    let retired = retire_standalone_executable(&bin_dir, PnpmShim::Keep).unwrap();
     assert!(!bin_dir.join("pnpm.exe").exists());
     let error = finish_retirement(retired, Err(miette::miette!("link failed"))).unwrap_err();
 

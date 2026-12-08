@@ -19,7 +19,9 @@ use super::{
     install::group_install_state_dir,
     install_native_shim,
     link_bins_of_packages_with_excludes,
+    link_pnpm_shims,
     migrate_legacy_shims,
+    native_pnpm_executable,
     read_installed_packages,
     record_package_manager_shims,
     remove_native_shim,
@@ -60,8 +62,9 @@ pub(super) fn link_global_bins(
     let newly_enabled = record_package_manager_shims(config, names)?;
 
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
+    let pkgs = link_pnpm_cli(pkgs, global_bin_dir)?;
     let (tool_bins, packages) =
-        link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
+        link_registry_tool_commands(&pkgs, dependencies, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
         .union(&tool_bins)
         .cloned()
@@ -93,6 +96,26 @@ pub(super) fn link_global_bins(
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
     }
     Ok(())
+}
+
+/// Link pnpm's own commands as shims of the pnpm executable that `pnpm
+/// setup` installs, and return the other packages of `pkgs`. A package named
+/// `pnpm` without that executable links its bins like any other.
+fn link_pnpm_cli(
+    pkgs: &[PackageBinSource],
+    global_bin_dir: &Path,
+) -> miette::Result<Vec<PackageBinSource>> {
+    let mut others = Vec::with_capacity(pkgs.len());
+    for pkg in pkgs {
+        let is_pnpm = pkg.manifest.get("name").and_then(serde_json::Value::as_str) == Some("pnpm");
+        match native_pnpm_executable(&pkg.location).filter(|_| is_pnpm) {
+            Some(executable) => link_pnpm_shims(global_bin_dir, &executable)
+                .into_diagnostic()
+                .wrap_err("link the pnpm shims")?,
+            None => others.push(pkg.clone()),
+        }
+    }
+    Ok(others)
 }
 
 /// Whether `pkg`'s bins dispatch to the version a project pins: a package

@@ -238,13 +238,13 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     let mut invocation = Invocation::from_argv(&argv, EntryPoint::Command);
     invocation.paths = args.paths.clone();
     let mut preloaded_config = None;
-    if pinned_dispatch::dispatched_to_pinned_pnpm(
+    pinned_dispatch::hand_over_to_pinned_pnpm(
         &invocation,
         &config_overrides,
         &child_argv,
         &mut preloaded_config,
-    )? || args.run_completion_if_requested()?
-    {
+    )?;
+    if args.run_completion_if_requested()? {
         return Ok(());
     }
     configure_rayon_pool();
@@ -254,9 +254,9 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     run_cli_command(args, &invocation, &config_overrides, builtin_command_forced, preloaded_config)
 }
 
-/// Parse argv into a command to run, or `None` when the command line was
-/// already answered without one: the version was printed, or the pnpm the
-/// project pins took a command line clap rejected.
+/// Parse argv into a command to run, or `None` when the version was printed
+/// instead. A command line clap rejects goes to the pnpm the project pins,
+/// when it pins one to switch to.
 fn parse_or_answer(
     command: clap::Command,
     argv: &[OsString],
@@ -269,13 +269,7 @@ fn parse_or_answer(
             print_version(argv, child_argv, config_overrides).map(|()| None)
         }
         Err(err) if err.kind() == clap::error::ErrorKind::UnknownArgument => {
-            if pinned_dispatch::dispatched_unparsed_to_pinned_pnpm(
-                argv,
-                child_argv,
-                config_overrides,
-            )? {
-                return Ok(None);
-            }
+            pinned_dispatch::hand_unparsed_to_pinned_pnpm(argv, child_argv, config_overrides)?;
             err.exit()
         }
         Err(err) => err.exit(),
@@ -318,9 +312,7 @@ fn print_version(
     // The version is the command's output, so every warning the checks
     // below raise belongs on stderr, leaving stdout a bare version string.
     pnpm_default_reporter::use_stderr();
-    if pinned_dispatch::pinned_pnpm_printed_the_version(argv, child_argv, config_overrides)? {
-        return Ok(());
-    }
+    pinned_dispatch::hand_version_flag_to_pinned_pnpm(argv, child_argv, config_overrides)?;
     pnpm_diagnostics::println!("{}", pnpm_config::PNPM_VERSION);
     Ok(())
 }

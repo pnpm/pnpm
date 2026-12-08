@@ -51,9 +51,11 @@ pub(super) fn link_into_global_bin(
     let global_pkg_dir = config.global_pkg_dir.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let _global_bin_lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(&global_bin)?;
 
-    let retired = if cfg!(windows) { retire_standalone_executable(&global_bin)? } else { None };
+    let pnpm_shim = if serves_pnpm_shims(version) { PnpmShim::Keep } else { PnpmShim::Retire };
+    let retired =
+        if cfg!(windows) { retire_standalone_executable(&global_bin, pnpm_shim)? } else { None };
     let linked = refresh_global_shims(&global_bin, installed, version)
-        .and_then(|()| link_pnpm_bins(installed, &global_bin));
+        .and_then(|()| link_pnpm_commands(installed, &global_bin, version));
     finish_retirement(retired, linked)?;
 
     let aliases = vec![installed.package_name.to_string()];
@@ -83,7 +85,7 @@ pub(super) fn link_into_legacy_home_dir(
         return Ok(false);
     }
     let _lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(pnpm_home_dir)?;
-    let retired = retire_standalone_executable(pnpm_home_dir)?;
+    let retired = retire_standalone_executable(pnpm_home_dir, PnpmShim::Keep)?;
     if retired.is_none() && !has_legacy_home_dir_shim(pnpm_home_dir) {
         return Ok(false);
     }
@@ -112,6 +114,33 @@ fn has_legacy_home_dir_shim(pnpm_home_dir: &Path) -> bool {
     }
 }
 
+/// Link the commands of the pnpm in `installed` into the global bin
+/// directory: native shims for a pnpm that serves them, the package's own
+/// bins for an older one.
+fn link_pnpm_commands(
+    installed: &install_pnpm::InstallPnpmResult,
+    global_bin: &Path,
+    version: &str,
+) -> miette::Result<()> {
+    if serves_pnpm_shims(version) {
+        let executable =
+            install_pnpm::pnpm_executable_path(&installed.install_dir, installed.package_name);
+        return crate::shim_dispatch::link_pnpm_shims(global_bin, &executable)
+            .into_diagnostic()
+            .wrap_err("link the pnpm shims");
+    }
+    crate::shim_dispatch::remove_pnpm_shims(global_bin)
+        .into_diagnostic()
+        .wrap_err("remove the pnpm shims")?;
+    link_pnpm_bins(installed, global_bin)
+}
+
+/// Whether pnpm `version` handles a launch through its own shims, which
+/// first shipped in pnpm 13.
+fn serves_pnpm_shims(version: &str) -> bool {
+    node_semver::Version::parse(version).is_ok_and(|version| version.major >= 13)
+}
+
 fn link_pnpm_bins(
     installed: &install_pnpm::InstallPnpmResult,
     bin_dir: &Path,
@@ -136,18 +165,31 @@ pub(super) struct RetiredExecutable {
     retired: PathBuf,
 }
 
+/// What [`retire_standalone_executable`] does with a [`STANDALONE_EXECUTABLE`]
+/// that is a native shim.
+#[derive(Clone, Copy)]
+pub(super) enum PnpmShim {
+    /// Leave it to be republished in place.
+    Keep,
+    /// Move it aside like a standalone executable, for an installed pnpm
+    /// that cannot serve it. It may be the running executable, which Windows
+    /// refuses to delete.
+    Retire,
+}
+
 /// Move a [`STANDALONE_EXECUTABLE`] in `dir` out of the way, first removing
-/// the ones earlier updates retired. A native shim named `pnpm` is left to
-/// [`refresh_global_shims`].
+/// the ones earlier updates retired.
 pub(super) fn retire_standalone_executable(
     dir: &Path,
+    pnpm_shim: PnpmShim,
 ) -> miette::Result<Option<RetiredExecutable>> {
     remove_retired_executables(dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("remove retired pnpm executables from {}", dir.display()))?;
     let executable = dir.join(STANDALONE_EXECUTABLE);
     if !executable.is_file()
-        || crate::shim_dispatch::native_shim_target(dir, "pnpm").into_diagnostic()?.is_some()
+        || (matches!(pnpm_shim, PnpmShim::Keep)
+            && crate::shim_dispatch::native_shim_target(dir, "pnpm").into_diagnostic()?.is_some())
     {
         return Ok(None);
     }

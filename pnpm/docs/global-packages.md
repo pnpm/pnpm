@@ -252,6 +252,14 @@ Directories inside the pnpm home are skipped, since global installs are not proj
 
 If the project provides nothing, or the lookup is declined, the globally installed version runs. Commands never fail merely because dispatch did not apply.
 
+### pnpm itself
+
+Added in: v13.0.0
+
+`pnpm`, `pn`, `pnpx`, and `pnx` in the global bin directory are shims too, written by [`pnpm setup`](./cli/setup.md) and [`pnpm self-update`](./cli/self-update.md). On Windows, they are `.exe` files, so PowerShell and `cmd.exe` pass arguments to pnpm unchanged. A `^` in a [filter](./filtering.md) such as `--filter "@scope/app^..."` reaches pnpm as typed.
+
+Inside a project that pins another pnpm version in `packageManager` or [`devEngines.packageManager`](./package_json.md#devenginespackagemanager), pnpm downloads that version and runs the command with it. Unlike the other shims, the project decides whether pnpm switches. [`pmOnFail`](./settings/cli.md#pmonfail) and the pin's `onFail` control it, and `globalShims` has no effect on pnpm.
+
 ### Runtime download mirrors
 
 Project-aware global runtime commands download their pinned versions using the [global configuration file](./cli/config.md) and environment settings. They do not automatically load the project's `pnpm-workspace.yaml`. A project's mirror settings still apply to runtime dependencies installed by `pnpm install`.
