@@ -176,6 +176,22 @@ pub(crate) struct PendingFile<'a> {
     mode: u32,
 }
 
+impl<'a> PendingFile<'a> {
+    /// The file `entry` of the buffered `tar_data`, borrowing its payload.
+    fn borrowed(
+        tar_data: &'a [u8],
+        entry: &tar::Entry<'_, Cursor<&'a [u8]>>,
+        meta: EntryMeta,
+    ) -> Result<Self, TarballError> {
+        Ok(PendingFile {
+            data: Cow::Borrowed(tar_entry_payload(tar_data, entry)?),
+            cleaned_path: meta.cleaned_path,
+            executable: meta.executable,
+            mode: meta.mode,
+        })
+    }
+}
+
 /// Hash one [`PendingFile`] into the content-addressed store and build
 /// its [`CafsFileInfo`] index row. Pure given the inputs and the store
 /// dir's content-addressed layout, so it is safe to run concurrently
@@ -303,14 +319,7 @@ pub(crate) fn collect_pending_tar_entries<'a>(
     let entries = archive
         .entries_with_seek()
         .map_err(TarballError::ReadTarballEntries)?
-        // `Err` entries pass the filter so the `?` below propagates
-        // them rather than silently dropping a malformed archive.
-        .filter(|entry| match entry {
-            Ok(entry) => limits
-                .links()
-                .keeps(entry.header().entry_type()),
-            Err(_) => true,
-        });
+        .filter(|entry| limits.links().keeps_read(entry));
 
     let ((_, Some(capacity)) | (capacity, None)) = entries.size_hint();
     let mut pending: Vec<PendingFile<'_>> = Vec::with_capacity(capacity);
@@ -326,19 +335,12 @@ pub(crate) fn collect_pending_tar_entries<'a>(
         let Some(meta) = entry_meta(&entry, ignore_file_pattern)? else {
             continue;
         };
-        let entry_data = tar_entry_payload(tar_data, &entry)?;
-
-        triggers.add_file(&meta.cleaned_path);
-        if meta.cleaned_path == "package.json" {
-            manifest = capture_bundled_manifest(entry_data, &mut triggers);
+        let file = PendingFile::borrowed(tar_data, &entry, meta)?;
+        triggers.add_file(&file.cleaned_path);
+        if file.cleaned_path == "package.json" {
+            manifest = capture_bundled_manifest(&file.data, &mut triggers);
         }
-
-        pending.push(PendingFile {
-            cleaned_path: meta.cleaned_path,
-            data: Cow::Borrowed(entry_data),
-            executable: meta.executable,
-            mode: meta.mode,
-        });
+        pending.push(file);
     }
     let end = TarEnd::of(&archive);
     budget.check_buffered_end(archive.into_inner().position())?;

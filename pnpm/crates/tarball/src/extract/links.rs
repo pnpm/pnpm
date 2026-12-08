@@ -20,7 +20,7 @@ use pnpm_relative_path::{
 use pnpm_store_dir::CafsFileInfo;
 
 /// What pnpm does with the symbolic and hard links of an archive.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum ArchiveLinks {
     /// Leave them out, as npm does with the links of a package.
     #[default]
@@ -36,6 +36,18 @@ impl ArchiveLinks {
     pub(crate) fn keeps(self, entry_type: tar::EntryType) -> bool {
         entry_type.is_file()
             || (self == Self::Copy && (entry_type.is_symlink() || entry_type.is_hard_link()))
+    }
+
+    /// [`Self::keeps`] for an entry as the tar reader yields it. An `Err`
+    /// is kept, so the walk reports a malformed archive rather than
+    /// skipping it.
+    pub(crate) fn keeps_read<Source: Read>(
+        self,
+        entry: &std::io::Result<tar::Entry<'_, Source>>,
+    ) -> bool {
+        entry
+            .as_ref()
+            .map_or(true, |entry| self.keeps(entry.header().entry_type()))
     }
 }
 

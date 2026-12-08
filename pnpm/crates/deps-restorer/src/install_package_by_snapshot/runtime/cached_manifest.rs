@@ -8,6 +8,7 @@ use pnpm_store_dir::{
     StoreIndex,
 };
 use pnpm_tarball::{
+    ArchiveLinks,
     ArchiveStoreContext,
     TarballError,
 };
@@ -29,6 +30,10 @@ pub(super) fn upgrade(
     (binary, integrity): (&BinaryResolution, CheckableIntegrity<'_>),
     manifest: &[u8],
 ) -> Result<Option<pnpm_fs::CasPaths>, TarballError> {
+    // No earlier pnpm stored the links of an archive.
+    if super::archive_links(key, binary) == ArchiveLinks::Copy {
+        return Ok(None);
+    }
     let Some(index) = &store.index else { return Ok(None) };
     let package_id = key.pkg_id();
     let target = super::binary_manifest_index_key(manifest, binary, key);

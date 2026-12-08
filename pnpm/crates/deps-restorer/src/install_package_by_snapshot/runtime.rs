@@ -266,17 +266,10 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     // carries `name`, `version`, and `bin`, the three fields pacquet's
     // bin linking and `dlx` look at.
     let manifest_bytes = synthesize_runtime_manifest_bytes(package_key, binary)?;
-    let links = archive_links(package_key, binary);
-    if links == ArchiveLinks::Skip
-        && let Some(paths) = crate::block_in_place_if_multi_thread(|| {
-            cached_manifest::upgrade(
-                &download.store,
-                package_key,
-                (binary, integrity),
-                &manifest_bytes,
-            )
-        })
-        .map_err(InstallPackageBySnapshotError::DownloadTarball)?
+    if let Some(paths) = crate::block_in_place_if_multi_thread(|| {
+        cached_manifest::upgrade(&download.store, package_key, (binary, integrity), &manifest_bytes)
+    })
+    .map_err(InstallPackageBySnapshotError::DownloadTarball)?
     {
         return Ok(paths);
     }
@@ -289,7 +282,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
         package_id: &package_id,
         ignore_file_pattern,
         manifest_bytes: &manifest_bytes,
-        links,
+        links: archive_links(package_key, binary),
         cached_bytes,
     };
     match binary.archive {
@@ -426,12 +419,12 @@ fn store_projection<'a>(
 /// What the install of `package_key` does with the links in `binary`. The
 /// archive of a tool from its publisher keeps them. A runtime is stored as
 /// earlier pnpm versions stored it.
-fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
+pub(super) fn archive_links(package_key: &PackageKey, binary: &BinaryResolution) -> ArchiveLinks {
     let is_tool =
         matches!(package_key.without_peer().suffix.prefix(), Prefix::Aqua | Prefix::GhRelease);
     let is_archive = matches!(
         binary.archive,
-        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz
+        BinaryArchive::Tarball | BinaryArchive::Zip | BinaryArchive::TarXz,
     );
     if is_tool && is_archive { ArchiveLinks::Copy } else { ArchiveLinks::Skip }
 }
