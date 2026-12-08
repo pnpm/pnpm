@@ -1,4 +1,5 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
     sync::Arc,
 };
@@ -26,6 +27,8 @@ use pnpm_version_policy::create_package_version_policy;
 use pretty_assertions::assert_eq;
 
 use super::{
+    DistTagCandidates,
+    DistTagReach,
     PickPackageFromMetaError,
     PickPackageFromMetaOptions,
     PickVersionByVersionRangeOptions,
@@ -1277,6 +1280,43 @@ fn filter_tag_rewrite_breaks_a_tie_lexically() {
     let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
     let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
     assert_eq!(filtered.dist_tag("latest"), Some("1.5.0+a"));
+}
+
+/// [`DistTagCandidates::new`], which a registry builds from the versions it
+/// serves, applies the rule the publish-date filter applies: deprecation
+/// outranks the tier, and the tier outranks the version. Equal versions rank
+/// in the order they were listed, so `1.5.0+b` wins here where the filter,
+/// which lists versions lexically, would take `1.5.0+a`.
+#[test]
+fn listed_dist_tag_candidates_apply_the_filter_rule() {
+    let listed = ["1.5.0+b", "1.5.0+a", "2.0.0-rc.1", "not-semver"];
+    let candidates = DistTagCandidates::new(listed);
+    let pick = candidates.repoint("latest", "2.0.0", DistTagReach::UpToTarget, |version| {
+        version == "2.0.0-rc.1"
+    });
+    assert_eq!(pick, Some("1.5.0+b"));
+
+    let candidates = DistTagCandidates::new(listed);
+    let pick = candidates.repoint("latest", "2.0.0", DistTagReach::UpToTarget, |_| true);
+    assert_eq!(pick, Some("2.0.0-rc.1"));
+}
+
+/// [`DistTagCandidates::repoint`] asks about deprecation only until it meets
+/// a candidate that is not deprecated, and asks about each candidate once per
+/// instance however many tags move.
+#[test]
+fn dist_tag_candidates_ask_about_deprecation_once_per_candidate() {
+    let candidates = DistTagCandidates::new(["1.0.0", "1.1.0", "1.2.0"]);
+    let asked = Cell::new(0);
+    let is_deprecated = |_: &str| {
+        asked.set(asked.get() + 1);
+        false
+    };
+    for tag in ["latest", "next"] {
+        let pick = candidates.repoint(tag, "1.3.0", DistTagReach::UpToTarget, is_deprecated);
+        assert_eq!(pick, Some("1.2.0"));
+    }
+    assert_eq!(asked.get(), 1);
 }
 
 /// The repopulation tie-break must read deprecation from the raw
