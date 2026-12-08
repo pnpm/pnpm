@@ -52,11 +52,11 @@
     "eslint-plugin-regexp": "catalog:",
     "typescript": "catalog:"
   },
-  "packageManager": "pnpm@12.27.0",
+  "packageManager": "pnpm@12.28.0",
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.27.0",
+      "version": "12.28.0",
       "onFail": "download"
     },
     "runtime": {

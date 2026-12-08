@@ -21,7 +21,7 @@ init:
 # own. A copy in Cargo's bin directory would shadow them, so remove it.
 _install-crates:
   -cargo uninstall cargo-fixit cargo-dylint dylint-link 2>/dev/null
-  pnpm add -g crate:cargo-fixit@0.1.15 crate:cargo-dylint@6.3.0,rustup crate:dylint-link@6.3.0
+  pnpm add -g crate:cargo-fixit@0.1.15 crate:cargo-dylint@6.4.0,rustup crate:dylint-link@6.4.0
 
 # When ready, run the same CI commands
 ready:
