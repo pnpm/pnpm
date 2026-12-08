@@ -24,6 +24,7 @@ use pnpm_workspace_task_scheduler::TaskNode;
 use std::{
     collections::HashMap,
     fs,
+    io,
     path::Path,
 };
 
@@ -128,6 +129,17 @@ fn output_globs_naming_missing_paths_match_no_files() {
         "missing-file".to_string(),
     ];
     assert_eq!(collect_output_files(project.path(), &outputs).unwrap(), ["out/result"]);
+}
+
+/// Only `NotFound` matches no files: a regular file where the glob expects
+/// a directory fails the walk for a reason no privilege level can bypass,
+/// so the fixture holds even when the tests run as root.
+#[test]
+fn output_globs_report_walk_failures_other_than_not_found() {
+    let project = tempfile::tempdir().unwrap();
+    fs::write(project.path().join("out"), "not a directory").unwrap();
+    let error = collect_output_files(project.path(), &["out/sub/**".to_string()]).unwrap_err();
+    assert_ne!(error.kind(), io::ErrorKind::NotFound, "{error}");
 }
 
 #[test]
