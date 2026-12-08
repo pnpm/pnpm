@@ -145,6 +145,7 @@ fn a_binary_archive_is_written_by_its_format_name() {
         (BinaryArchive::File, "file"),
         (BinaryArchive::Gz, "gz"),
         (BinaryArchive::TarXz, "tar.xz"),
+        (BinaryArchive::TarZst, "tar.zst"),
     ] {
         assert_eq!(serde_json::to_value(archive).unwrap(), name);
         assert_eq!(serde_json::from_value::<BinaryArchive>(name.into()).unwrap(), archive);

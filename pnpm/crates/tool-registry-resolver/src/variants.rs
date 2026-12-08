@@ -176,6 +176,7 @@ pub(crate) fn archive_of(format: Format) -> BinaryArchive {
         Format::File => BinaryArchive::File,
         Format::Gz => BinaryArchive::Gz,
         Format::TarXz => BinaryArchive::TarXz,
+        Format::TarZst => BinaryArchive::TarZst,
     }
 }
 

@@ -134,6 +134,8 @@ impl SynthesizedManifest<'_> {
             (BinaryArchive::Zip, ArchiveLinks::Copy) => "zip+links",
             (BinaryArchive::TarXz, ArchiveLinks::Skip) => "tar.xz",
             (BinaryArchive::TarXz, ArchiveLinks::Copy) => "tar.xz+links",
+            (BinaryArchive::TarZst, ArchiveLinks::Skip) => "tar.zst",
+            (BinaryArchive::TarZst, ArchiveLinks::Copy) => "tar.zst+links",
             // A download that is the program holds no links.
             (BinaryArchive::File, _) => "file",
             (BinaryArchive::Gz, _) => "gz",

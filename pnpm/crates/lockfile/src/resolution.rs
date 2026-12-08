@@ -222,6 +222,10 @@ pub enum BinaryArchive {
     /// archive's top-level directory.
     #[serde(rename = "tar.xz")]
     TarXz,
+    /// A tar archive compressed with zstd. Its entries are stored without the
+    /// archive's top-level directory.
+    #[serde(rename = "tar.zst")]
+    TarZst,
 }
 
 /// For a downloaded binary archive (a JavaScript runtime: Node, Deno,

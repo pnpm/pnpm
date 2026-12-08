@@ -234,8 +234,8 @@ pub(crate) fn archive_filter_for(package_key: &PackageKey) -> Option<Arc<IgnoreE
 /// - [`BinaryArchive::Tarball`] uses [`IngestTarballToStore`]
 ///   with `package_unpacked_size: None` (binary archives don't
 ///   carry that hint).
-/// - [`BinaryArchive::File`], [`BinaryArchive::Gz`], and
-///   [`BinaryArchive::TarXz`] use [`pnpm_tarball::IngestDownloadToStore`].
+/// - [`BinaryArchive::File`], [`BinaryArchive::Gz`], [`BinaryArchive::TarXz`],
+///   and [`BinaryArchive::TarZst`] use [`pnpm_tarball::IngestDownloadToStore`].
 /// - [`BinaryArchive::Zip`] uses [`IngestZipArchiveToStore`]
 ///   with `archive_prefix: binary.prefix.as_deref()` so the runtime
 ///   archive's top-level wrapper (e.g.
@@ -288,7 +288,7 @@ pub(crate) async fn fetch_binary_resolution_to_cas<Reporter: self::Reporter>(
     match binary.archive {
         BinaryArchive::Tarball => fetch.tarball::<Reporter>().await,
         BinaryArchive::Zip => fetch.zip::<Reporter>().await,
-        BinaryArchive::File | BinaryArchive::Gz | BinaryArchive::TarXz => {
+        BinaryArchive::File | BinaryArchive::Gz | BinaryArchive::TarXz | BinaryArchive::TarZst => {
             let layout = download::layout(binary).expect("the archive is a buffered download");
             fetch.download::<Reporter>(layout).await
         }

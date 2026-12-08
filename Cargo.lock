@@ -5141,6 +5141,7 @@ dependencies = [
  "which 8.0.7",
  "windows-sys 0.101.0",
  "zip",
+ "zstd",
 ]
 
 [[package]]
@@ -7373,6 +7374,7 @@ dependencies = [
  "text-block-macros",
  "tokio",
  "zip",
+ "zstd",
 ]
 
 [[package]]
