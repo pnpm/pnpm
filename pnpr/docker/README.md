@@ -8,7 +8,9 @@ ghcr.io/pnpm/pnpr
 ```
 
 Based on `debian:stable-slim` with the standalone `pnpr` binary (static musl
-build, the same artifact published to npm). The container runs as a
+build, the same artifact published to npm) and the web UI from
+`@pnpm/pnpr-ui` in `/usr/local/share/pnpr/ui`, which `PNPR_UI_DIR` points
+pnpr at. The container runs as a
 non-root `pnpr` user and listens on port `7677`.
 
 ## Tags
@@ -50,8 +52,9 @@ pnpm config set registry http://localhost:7677/npm/
 ## Build locally
 
 The build context expects the binary for each target architecture, staged as
-`pnpr-amd64` / `pnpr-arm64`. Build one with `cross` (or `cargo` for the host
-arch) and drop it in:
+`pnpr-amd64` / `pnpr-arm64`, and the built web UI, staged as `ui/`. Build the
+binary with `cross` (or `cargo` for the host arch) and the UI with
+[`pnpr/ui`](../ui/README.md), and drop both in:
 
 The build verifies the binary against a SHA256 checksum before trusting it,
 so pass the checksum for the architecture you're building:
@@ -60,6 +63,10 @@ so pass the checksum for the architecture you're building:
 VERSION=0.2.3
 cross build -p pnpr --bin pnpr --release --target x86_64-unknown-linux-musl
 cp target/x86_64-unknown-linux-musl/release/pnpr pnpr/docker/pnpr-amd64
+pnpm --dir pnpr/ui install --frozen-lockfile
+pnpm --dir pnpr/ui build
+rm -rf pnpr/docker/ui
+cp -R pnpr/npm/pnpr-ui/dist pnpr/docker/ui
 docker buildx build \
   --build-arg PNPR_VERSION=${VERSION} \
   --build-arg PNPR_SHA256_AMD64=$(shasum -a 256 pnpr/docker/pnpr-amd64 | awk '{print $1}') \
