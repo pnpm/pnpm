@@ -238,7 +238,8 @@ fn self_update_links_pnpm_shims_of_a_pnpm_that_serves_them() {
             "{name}",
         );
     }
-    assert!(!global_bin.join("pnpm.cmd").exists());
+    // A `.cmd` sibling is kept for programs that start `pnpm.cmd` by name.
+    assert_eq!(global_bin.join("pnpm.cmd").is_file(), cfg!(windows));
 }
 
 #[test]
