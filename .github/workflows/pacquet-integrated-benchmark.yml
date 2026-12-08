@@ -838,14 +838,20 @@ jobs:
           echo "$OUTCOME" > bench-work-env/peer-heavy-outcome.txt
 
       - name: Tag the scenario diagnostics
-        # The report job merges each scenario's peak-RSS numbers into the
-        # Bencher-shaped file, keyed by the same tag the BENCHMARK_REPORT
-        # copies use. Best-effort: a scenario that failed before writing its
-        # diagnostics still uploads whatever reports it produced.
+        # Derive the tag from the BENCHMARK_REPORT copies the scenario step
+        # just wrote, so the diagnostics file always carries the same tag the
+        # Bencher build reads. Re-deriving it from the scenario name here
+        # would be a second conversion that can drift (e.g. `-linker.`).
+        # Best-effort: a scenario that failed before writing its diagnostics
+        # still uploads whatever reports it produced.
         shell: bash
         run: |
-          tag=$(echo "${{ matrix.scenario }}" | tr 'a-z.-' 'A-Z__')
-          cp bench-work-env/BENCHMARK_DIAGNOSTICS.json "bench-work-env/BENCHMARK_DIAGNOSTICS_${tag}.json" || true
+          shopt -s nullglob
+          for report in bench-work-env/BENCHMARK_REPORT_*.json; do
+            tag=$(basename "$report" .json)
+            tag=${tag#BENCHMARK_REPORT_}
+            cp bench-work-env/BENCHMARK_DIAGNOSTICS.json "bench-work-env/BENCHMARK_DIAGNOSTICS_${tag}.json" || true
+          done
 
       - name: Upload scenario results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -132,6 +132,13 @@ test('comparison and Bencher uploads cover every matrix scenario', async () => {
     .replace('-linker.', '_').replaceAll(/[.-]/g, '_').toUpperCase())
   assert.deepEqual([...new Set(tags)].sort(), [...matrixTags].sort())
   assert.deepEqual([...scenarios].sort(), [...matrixTags].sort())
+  // Every Bencher tag must also be the tag of a BENCHMARK_REPORT copy, since
+  // the diagnostics tag is derived from those filenames: otherwise the
+  // report job's peak_rss lookup silently finds no file.
+  const reportTags = [...workflow.matchAll(/BENCHMARK_REPORT_([A-Z_]+)\.json/g)].map(match => match[1])
+  for (const tag of new Set(tags)) {
+    assert.ok(reportTags.includes(tag), `no BENCHMARK_REPORT copy for Bencher tag ${tag}`)
+  }
 })
 
 test('hyperfine command names identify targets when commands are shell scripts', () => {
