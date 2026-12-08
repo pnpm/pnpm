@@ -292,6 +292,7 @@ impl InstallArgs {
                 "enableModulesDir: false",
             ),
             (config.virtual_store_only, "virtualStoreOnly"),
+            (config.exclude_links_from_lockfile, "excludeLinksFromLockfile"),
             (config.pnpr_server.is_some(), "a pnpr server"),
         ]
         .into_iter()

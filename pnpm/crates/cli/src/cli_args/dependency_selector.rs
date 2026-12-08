@@ -99,6 +99,8 @@ pub(crate) fn protect_dependency_delimiter(project: &str) -> String {
     if dependency_delimiter(project).is_none() {
         return project.to_string();
     }
+    let exclude = if project.starts_with('!') { "!" } else { "" };
+    let project = &project[exclude.len()..];
     let leading = ["...^", "..."]
         .into_iter()
         .find(|modifier| project.starts_with(modifier))
@@ -109,7 +111,7 @@ pub(crate) fn protect_dependency_delimiter(project: &str) -> String {
         .find(|modifier| rest.ends_with(modifier))
         .unwrap_or_default();
     let location = &rest[..rest.len() - trailing.len()];
-    format!("{leading}{{{location}}}{trailing}")
+    format!("{exclude}{leading}{{{location}}}{trailing}")
 }
 
 /// The byte offset of the first `>` that no `{...}` or `[...]` group

@@ -217,8 +217,9 @@ date, or if a selector matches no direct dependency.
 Quote the selector, because `>` redirects output in a shell. Only `--filter`
 accepts this form, and only `pnpm install` runs it. It cannot be combined with
 `--filter-prod`, `--lockfile-only`, `--fix-lockfile`, `--no-frozen-lockfile`,
-`--dry-run`, `enableModulesDir: false`, `virtualStoreOnly`, or
-`sharedWorkspaceLockfile: false`.
+`--dry-run`, `virtualStoreOnly`, `excludeLinksFromLockfile`,
+`sharedWorkspaceLockfile: false`, or `enableModulesDir: false` without the
+global virtual store.
 
 ## Excluding
 

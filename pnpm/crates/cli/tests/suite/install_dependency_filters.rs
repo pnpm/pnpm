@@ -407,3 +407,15 @@ fn virtual_store_only_rejects_a_dependency_selector() {
     assert_failure(&output);
     assert_eq!(error_code(&output), "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT");
 }
+
+#[test]
+fn exclude_links_from_lockfile_rejects_a_dependency_selector() {
+    let (fixture, _) = locked_workspace();
+    fixture.append_workspace_yaml("excludeLinksFromLockfile: true\n");
+
+    let output =
+        fixture.command_at(&fixture.workspace, ["--filter", &format!(".>{HELLO}"), "install"]);
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT");
+}
