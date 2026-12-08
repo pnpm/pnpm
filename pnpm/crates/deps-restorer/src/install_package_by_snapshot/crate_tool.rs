@@ -7,6 +7,7 @@ use super::{
     fetch::{
         ExtractedPackageMetadata,
         FetchedCasPaths,
+        SnapshotFetch,
         walk_directory,
     },
 };
@@ -15,41 +16,32 @@ use pnpm_crate_tool::{
     MANIFEST_FILE,
 };
 use pnpm_directory_fetcher::CopyFiles;
-use pnpm_lockfile::{
-    CrateResolution,
-    PackageKey,
+use pnpm_lockfile::CrateResolution;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
-use std::sync::Arc;
 
 impl InstallPackageBySnapshot<'_> {
     pub(super) async fn fetch_crate_tool(
         &self,
-        package_key: &PackageKey,
+        fetch: &SnapshotFetch<'_>,
         resolution: &CrateResolution,
     ) -> Result<FetchedCasPaths, InstallPackageBySnapshotError> {
-        let package_key_text = package_key.to_string();
         let build_failed = |message: String| InstallPackageBySnapshotError::CrateBuild {
-            package_key: package_key_text.clone(),
+            package_key: fetch.package_key.to_string(),
             message,
         };
-        let suffix = &package_key.without_peer().suffix;
-        let Some((name, version)) = suffix.crate_tool() else {
+        let Some((name, version)) = fetch.package_key.suffix.crate_tool() else {
             return Err(build_failed("the lockfile key names no crate".to_string()));
         };
         self.check_crate_build_approval(name, version)?;
-        let builder = pnpm_crate_tool::builder().map_err(|error| build_failed(error.to_string()))?;
-        let built = builder
-            .build(LockedCrateTool { name, version, resolution })
-            .await
-            .map_err(|report| build_failed(render_report(&report)))?;
-        let manifest_path = built.join(MANIFEST_FILE);
-        let manifest = std::fs::read(&manifest_path)
-            .map_err(|error| format!("read {}: {error}", manifest_path.display()))
-            .and_then(|manifest| {
-                serde_json::from_slice::<serde_json::Value>(&manifest)
-                    .map_err(|error| format!("parse {}: {error}", manifest_path.display()))
-            })
-            .map_err(build_failed)?;
+        let built =
+            build(LockedCrateTool { name, version, resolution }).await.map_err(build_failed)?;
+        let manifest = read_manifest(&built).map_err(build_failed)?;
         let output = walk_directory(built, CopyFiles::AllFiles)
             .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
         let extracted = ExtractedPackageMetadata {
@@ -75,6 +67,20 @@ impl InstallPackageBySnapshot<'_> {
             }),
         }
     }
+}
+
+/// The directory of the build of `tool`.
+async fn build(tool: LockedCrateTool<'_>) -> Result<PathBuf, String> {
+    let builder = pnpm_crate_tool::builder().map_err(|error| error.to_string())?;
+    builder.build(tool).await.map_err(|report| render_report(&report))
+}
+
+/// The [`MANIFEST_FILE`] of the build in `built`.
+fn read_manifest(built: &Path) -> Result<serde_json::Value, String> {
+    let path = built.join(MANIFEST_FILE);
+    let manifest =
+        std::fs::read(&path).map_err(|error| format!("read {}: {error}", path.display()))?;
+    serde_json::from_slice(&manifest).map_err(|error| format!("parse {}: {error}", path.display()))
 }
 
 /// `report` and its causes, on one line.

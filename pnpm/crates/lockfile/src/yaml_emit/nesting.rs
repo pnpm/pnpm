@@ -31,7 +31,7 @@ pub(super) fn is_single_line_map(
         Some(key) if is_single_line_key(key) => true,
         Some("resolution") => !matches!(
             map.get("type").and_then(super::Value::as_str),
-            Some("variations" | "binary" | "crate")
+            Some("variations" | "binary" | "crate"),
         ),
         _ => false,
     }

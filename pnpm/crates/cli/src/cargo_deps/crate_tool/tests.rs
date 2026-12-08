@@ -55,7 +55,7 @@ fn a_pinned_cargo_lock_lists_every_locked_crate_from_the_index() {
 #[test]
 fn a_crate_that_could_inject_toml_is_refused() {
     for locked in
-        ["fake\"dep@0.4.0", "fake-dep@0.4.0\"\nsource = \"git", "fake-dep", "fake-dep@latest"]
+        [r#"fake"dep@0.4.0"#, "fake-dep@0.4.0\"\nsource = \"git", "fake-dep", "fake-dep@latest"]
     {
         let error = pinned_cargo_lock(
             &release(),
