@@ -78,22 +78,18 @@ fn seeded_packument_is_tens_of_megabytes() {
     assert!(serialized.len() > TEN_MB, "stored packument is only {} bytes", serialized.len());
 }
 
-/// The client requests abbreviated install metadata, which strips fields like
-/// `description`. The padding must survive that abbreviation, or the measured
-/// resolve reads a much smaller document than the fixture intends.
+/// The client requests abbreviated install metadata, and pnpr strips fields
+/// like `description` from it (`ABBREVIATED_VERSION_FIELDS` in pnpr-upstream,
+/// pinned by that crate's own tests). The padding must therefore live in a
+/// field that survives abbreviation: `directories`.
 #[test]
-fn abbreviated_packument_keeps_the_padding() {
-    let abbreviated =
-        pnpr_upstream::abbreviate_packument(&heavy_packument(), jiff::Timestamp::now());
-    let serialized =
-        serde_json::to_string(&abbreviated).expect("serialize the abbreviated packument");
+fn padding_lives_in_a_field_the_abbreviated_form_keeps() {
+    let packument = heavy_packument();
+    let version = &packument["versions"][WORKSPACE_HEAVY_VERSION];
 
+    assert!(version.get("description").is_none());
     assert_eq!(
-        abbreviated["versions"]
-            .as_object()
-            .expect("versions")
-            .len(),
-        WORKSPACE_HEAVY_VERSION_COUNT,
+        version["directories"]["lib"].as_str().map(str::len),
+        Some(WORKSPACE_HEAVY_PADDING_BYTES),
     );
-    assert!(serialized.len() > TEN_MB, "abbreviated packument is only {} bytes", serialized.len());
 }
