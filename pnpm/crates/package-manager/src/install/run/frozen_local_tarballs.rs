@@ -113,15 +113,14 @@ async fn verify_frozen_tarballs(
 ) -> Result<(), InstallError> {
     let wanted =
         settled.lockfiles.wanted.get().expect("frozen dispatch verified lockfile is present");
-    let narrowed = direct_dependency_filter
-        .map(|filter| filter.narrow(wanted, &settled.projects.workspace.dirs.workspace_root))
-        .transpose()
-        .map_err(InstallError::UnmatchedDependencySelector)?;
-    let lockfile = narrowed.as_ref().unwrap_or(wanted);
-    if !has_local_tarball(lockfile) {
+    if !has_local_tarball(wanted) {
         return Ok(());
     }
-    let importer_ids = installed_importer_ids(settled, lockfile);
+    let importer_ids = installed_importer_ids(settled, wanted);
+    let selected = direct_dependency_filter
+        .map(|filter| selected_closure(settled, filter, wanted, &importer_ids))
+        .transpose()?;
+    let lockfile = selected.as_ref().unwrap_or(wanted);
     let (skipped, groups) =
         compute_frozen_skip_set(&settled, (wanted, lockfile), &importer_ids).await?;
 
@@ -136,6 +135,33 @@ async fn verify_frozen_tarballs(
     );
 
     verify_integrity(targets, lockfile.integrity_target().into()).await
+}
+
+/// The part of `wanted` that `filter` keeps, so the installability scan and
+/// the tarball check cover only what the install materializes. Peer edges are
+/// classified from the whole `wanted`, as the materialization classifies them.
+fn selected_closure(
+    settled: Settled<'_, '_>,
+    filter: &crate::DirectDependencyFilter,
+    wanted: &pnpm_lockfile::Lockfile,
+    importer_ids: &HashSet<String>,
+) -> Result<pnpm_lockfile::Lockfile, InstallError> {
+    let workspace_root = &settled.projects.workspace.dirs.workspace_root;
+    let narrowed =
+        filter.narrow(wanted, workspace_root).map_err(InstallError::UnmatchedDependencySelector)?;
+    let groups = crate::GroupSelection::classify(
+        wanted,
+        settled.mode.included,
+        settled.install.context.config.peer_edge_options(),
+    );
+    let closure = crate::materialization_closure(
+        &narrowed,
+        workspace_root,
+        importer_ids,
+        &groups,
+        &crate::SkippedSnapshots::new(),
+    );
+    Ok(closure.lockfile)
 }
 
 /// Whether a local tarball a project reaches was replaced since the

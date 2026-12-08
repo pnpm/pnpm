@@ -419,3 +419,46 @@ fn exclude_links_from_lockfile_rejects_a_dependency_selector() {
     assert_failure(&output);
     assert_eq!(error_code(&output), "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT");
 }
+
+/// A workspace whose root depends on `HELLO` and on a local tarball that
+/// requires a Node.js version no host has, with `engineStrict` set after the
+/// lockfile was written.
+fn workspace_with_an_incompatible_local_tarball() -> WorkspaceFixture {
+    let fixture = WorkspaceFixture::new();
+    std::fs::write(
+        fixture.workspace.join("incompatible.tgz"),
+        gzipped_tarball(&[(
+            "package/package.json",
+            r#"{"name":"incompatible","version":"1.0.0","engines":{"node":">=999"}}"#,
+        )]),
+    )
+    .expect("write the local tarball");
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps {
+            prod: &[(HELLO, "1.0.0"), ("incompatible", "file:./incompatible.tgz")],
+            ..Default::default()
+        },
+    );
+    fixture.run(["install", "--lockfile-only"]);
+    fixture.append_workspace_yaml("engineStrict: true\n");
+    fixture
+}
+
+#[test]
+fn an_incompatible_local_tarball_the_selector_leaves_out_does_not_fail_the_install() {
+    let fixture = workspace_with_an_incompatible_local_tarball();
+
+    fixture.run(["--filter", &format!(".>{HELLO}"), "install"]);
+
+    assert_links(&fixture.workspace, &[HELLO], &["incompatible"]);
+}
+
+#[test]
+fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
+    let fixture = workspace_with_an_incompatible_local_tarball();
+
+    let output = fixture.command_at(&fixture.workspace, ["--filter", ".>incompatible", "install"]);
+
+    assert_failure(&output);
+}
