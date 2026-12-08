@@ -4,4 +4,4 @@
 
 pnpm is no longer published as `@pnpm/exe`. Install the `pnpm` package. It is the same native executable and needs no Node.js.
 
-To switch a project pinned to this version, pnpm 11 must be at least v11.20.0. Earlier v11 releases look for `@pnpm/exe` and fail.
+A globally installed pnpm older than v11.20.0 fails to switch to a project that pins this version, because it looks for `@pnpm/exe`. Update it to v11.20.0 or newer.
