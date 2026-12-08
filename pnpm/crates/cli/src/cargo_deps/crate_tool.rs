@@ -213,7 +213,8 @@ fn build_platform() -> String {
         None => "",
     };
     let cargo_config = user_cargo_config()
-        .and_then(|path| fs::read(path).ok())
+        .map(fs::read)
+        .and_then(Result::ok)
         .unwrap_or_default();
     format!(
         "{}\0{}\0{libc}\0{}",
