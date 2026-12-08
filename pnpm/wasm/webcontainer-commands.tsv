@@ -56,7 +56,6 @@ stop	partial	available
 restart	partial	available
 find-hash	complete	available
 runtime	routed	host-limited
-env	routed	host-limited
 shim	routed	available
 bin	complete	available
 clean	partial	available

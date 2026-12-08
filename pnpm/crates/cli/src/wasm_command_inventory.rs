@@ -54,7 +54,7 @@ fn every_clap_command_has_a_webcontainer_classification() {
         ("implementation-gap", BTreeSet::from(["self-update", "setup", "with"])),
         (
             "host-limited",
-            BTreeSet::from(["bugs", "docs", "env", "login", "patch-commit", "repo", "runtime"]),
+            BTreeSet::from(["bugs", "docs", "login", "patch-commit", "repo", "runtime"]),
         ),
     ] {
         assert_eq!(

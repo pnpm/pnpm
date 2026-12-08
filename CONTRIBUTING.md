@@ -77,7 +77,7 @@ In a vertical chain, keep the first method attached when the first line would ot
 
 Leading field accesses stay with their receiver while the prefix fits within `chain_head_width = 80` columns, including indentation and preceding code such as `let value =`. An intermediate access that exceeds that limit starts a new line. A final access uses the normal 100-column limit. Fields after a vertically wrapped method each start a new line. `.await` follows the same layout rules as ordinary fields. `?` stays attached to the preceding expression.
 
-Destructuring uses `struct_pattern_width = 35`, keeping short patterns such as `EnvSubcommand::Use { package_name }` inline.
+Destructuring uses `struct_pattern_width = 35`, keeping short patterns such as `Shape::Circle { radius }` inline.
 
 Ordinary `cargo fmt` uses the toolchain's upstream formatter and does not apply this rule. The task runner, CI, and the git hooks all use the wrapper.
 

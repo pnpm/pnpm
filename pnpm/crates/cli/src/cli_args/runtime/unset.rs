@@ -5,17 +5,17 @@ use super::{
 use crate::{
     State,
     cli_args::{
-        env::{
-            cleanup_bin_links_for_removed_targets,
-            cleanup_pnpm_home_without_stale_current,
-            remove_global_node_install,
-        },
         global::{
             GlobalError,
             remove_global_package_groups_locked,
         },
         global_bin_lock::acquire_global_bin_lock,
     },
+};
+use legacy_node::{
+    remove_bin_links_to,
+    remove_global_node_install,
+    remove_legacy_node_installs,
 };
 use miette::IntoDiagnostic;
 use pnpm_config::Config;
@@ -64,22 +64,14 @@ fn cleanup_legacy_runtime_artifacts(
         return Ok(false);
     }
     let pnpm_home = pnpm_config::default_pnpm_home_dir::<pnpm_config::Host>();
-    let mut removed = cleanup_pnpm_home_without_stale_current(
-        pnpm_home.as_deref(),
-        &|_: &str| true,
-        removed_names,
-    )
-    .into_diagnostic()?;
+    let mut removed =
+        remove_legacy_node_installs(pnpm_home.as_deref(), removed_names).into_diagnostic()?;
     if removed
         && !removed_names.is_empty()
         && let Some(global_bin_dir) = global_bin_dir
     {
-        removed |= cleanup_bin_links_for_removed_targets(
-            global_bin_dir,
-            &["node", "npm", "npx"],
-            removed_names,
-        )
-        .into_diagnostic()?;
+        removed |= remove_bin_links_to(global_bin_dir, &["node", "npm", "npx"], removed_names)
+            .into_diagnostic()?;
     }
     Ok(removed)
 }
@@ -190,6 +182,8 @@ fn is_runtime_dependency(pkg: &GlobalPackageInfo, runtime_name: &str) -> bool {
         .iter()
         .any(|(alias, specifier)| alias == runtime_name && is_tool_specifier(specifier))
 }
+
+mod legacy_node;
 
 #[cfg(test)]
 mod tests;

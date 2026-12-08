@@ -16,7 +16,10 @@ use super::{
     script_shortcut::ScriptShortcutArgs,
     set_script::SetScriptArgs,
 };
-use crate::cli_args::reporter::selected_reporter;
+use crate::cli_args::{
+    removed_command::reject_removed_command,
+    reporter::selected_reporter,
+};
 use miette::Context;
 use pnpm_config::{
     Config,
@@ -140,6 +143,7 @@ pub(super) fn fallback<'a>(
     ctx: &RunCtx<'a>,
     command: Vec<String>,
 ) -> miette::Result<CommandFuture<'a>> {
+    reject_removed_command(&command)?;
     let args = RunArgs {
         script: command,
         if_present: false,
