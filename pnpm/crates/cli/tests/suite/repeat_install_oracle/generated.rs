@@ -48,6 +48,10 @@ enum Op {
     FilteredInstall(usize),
     /// Edit the manifest of `project` to dependency set `set`.
     EditManifest(usize, usize),
+    /// Edit the manifest of `project`, then a filtered install of
+    /// `filter_project` with no full install in between, so the filtered
+    /// install faces the edited manifest's stale dependencies.
+    EditThenFilteredInstall(usize, usize, usize),
     /// Delete the lockfile that records `project`, then install. The gates'
     /// designed answer to a missing wanted lockfile, accepting the current
     /// one as a stand-in and restoring the wanted one, is pinned by
@@ -82,6 +86,10 @@ impl Op {
                 }
                 scenario.set_dependencies(project, &dependencies);
             }
+            Op::EditThenFilteredInstall(project, set, filter_project) => {
+                Op::EditManifest(*project, *set).apply(scenario);
+                scenario.install(&["--filter", PROJECTS[*filter_project]]);
+            }
             Op::DeleteLockfileThenInstall(project) => {
                 let lockfile = scenario.lockfile_of(PROJECTS[*project]);
                 if lockfile.exists() {
@@ -108,11 +116,16 @@ fn generated_sequence(layout: Layout, steps: usize) {
     scenario.check_gates();
     let mut rng = Rng(seed);
     for step in 0..steps {
-        let op = match rng.below(4) {
+        let op = match rng.below(5) {
             0 => Op::FullInstall,
             1 => Op::FilteredInstall(rng.below(PROJECTS.len())),
             2 => Op::EditManifest(rng.below(PROJECTS.len()), rng.below(DEP_SETS.len())),
-            _ => Op::DeleteLockfileThenInstall(rng.below(PROJECTS.len())),
+            3 => Op::DeleteLockfileThenInstall(rng.below(PROJECTS.len())),
+            _ => Op::EditThenFilteredInstall(
+                rng.below(PROJECTS.len()),
+                rng.below(DEP_SETS.len()),
+                rng.below(PROJECTS.len()),
+            ),
         };
         eprintln!("generated sequence {seed:#x} step {step}: {op:?}");
         op.apply(&scenario);
@@ -121,15 +134,13 @@ fn generated_sequence(layout: Layout, steps: usize) {
         // a clean install changes nothing in `c`'s own view: the documented
         // refusal the oracle allows (pnpm/tasks#219).
         let allowed = match op {
-            Op::EditManifest(0, _) => AllowedRefusal::Run,
+            Op::EditManifest(0, _) | Op::EditThenFilteredInstall(0, _, _) => AllowedRefusal::Run,
             _ => AllowedRefusal::None,
         };
         scenario.check_gates_allowing(allowed);
     }
 }
 
-/// The layouts the generated sequences run on: both lockfile modes, both
-/// linkers.
 const GENERATED_LAYOUTS: [(Layout, u64); 4] = [
     (
         Layout { hoisted: false, shared_lockfile: true, inject_workspace_packages: false },
