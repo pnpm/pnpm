@@ -39,7 +39,7 @@ pub async fn approve_global_builds<Reporter: self::Reporter + 'static>(
         return Ok(());
     };
 
-    global_approval_store(base_config, global_pkg_dir)?.write_decision(&decision)?;
+    global_approval_store(base_config)?.write_decision(&decision)?;
     let mut rebuild_groups = Vec::new();
     for (install_dir, scan) in groups {
         let build_packages: Vec<String> = decision.build_packages
@@ -56,7 +56,7 @@ pub async fn approve_global_builds<Reporter: self::Reporter + 'static>(
             rebuild_groups.push((install_dir, build_packages));
         }
     }
-    rebuild_approved_groups::<Reporter>(base_config, global_pkg_dir, rebuild_groups).await
+    rebuild_approved_groups::<Reporter>(base_config, rebuild_groups).await
 }
 
 /// Each global group's install dir with its ignored builds.
@@ -105,7 +105,6 @@ fn scan_global_ignored_builds(
         let config = global_group_config(
             base_config,
             &package.install_dir,
-            global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
         let mut scan = get_automatically_ignored_builds(&config)?;
@@ -120,15 +119,13 @@ fn scan_global_ignored_builds(
 
 async fn rebuild_approved_groups<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
-    global_pkg_dir: &Path,
     rebuild_groups: Vec<(PathBuf, Vec<String>)>,
 ) -> miette::Result<()> {
-    let store = global_approval_store(base_config, global_pkg_dir)?;
+    let store = global_approval_store(base_config)?;
     for (install_dir, build_packages) in rebuild_groups {
         let group_config = global_group_config(
             base_config,
             &install_dir,
-            global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
         let config = store.config_with_approvals(&group_config)?;

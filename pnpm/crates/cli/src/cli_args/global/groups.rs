@@ -103,7 +103,6 @@ impl GlobalInstallTarget<'_> {
             .wrap_err("create global install dir")?;
         let config = Box::pin(run_group_install::<Reporter>(GroupInstall {
             base_config: self.base_config,
-            global_pkg_dir: self.global_pkg_dir,
             install_dir: &install_dir,
             selectors: group,
             range_spec_style,

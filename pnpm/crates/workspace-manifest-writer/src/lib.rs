@@ -25,7 +25,6 @@ pub use field_updates::{
     EditManifestFieldError,
     ManifestEdit,
     edit_manifest_field,
-    is_owned_by_config_dependency,
     update_manifest_field,
     update_private_manifest_field,
     update_workspace_setting,

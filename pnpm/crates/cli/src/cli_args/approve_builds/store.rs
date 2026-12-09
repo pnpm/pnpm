@@ -15,11 +15,9 @@ use pnpm_config::{
 };
 use pnpm_workspace_manifest_writer::{
     PermissionValue,
-    is_owned_by_config_dependency,
     set_allow_builds,
     set_global_packages_permissions,
     set_permissions,
-    update_workspace_setting,
 };
 use std::{
     collections::BTreeMap,
@@ -39,22 +37,18 @@ pub(crate) enum ApprovalStore<'a> {
     GlobalPackages(GlobalPackagesStore<'a>),
 }
 
-/// The files that hold the build decisions of the global packages.
+/// The file that holds the build decisions of the global packages.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct GlobalPackagesStore<'a> {
     /// The directory of the global `config.yaml`.
     pub(crate) config_dir: &'a Path,
-    /// The global packages directory, whose `pnpm-workspace.yaml` is still
-    /// read for build decisions, deprecated in favor of
-    /// `globalPackagesConfig`.
-    pub(crate) global_pkg_dir: &'a Path,
 }
 
 impl<'a> GlobalPackagesStore<'a> {
     /// The store of `config`'s global `config.yaml`.
-    pub(crate) fn of(config: &'a Config, global_pkg_dir: &'a Path) -> Result<Self, ConfigError> {
+    pub(crate) fn of(config: &'a Config) -> Result<Self, ConfigError> {
         let config_dir = config.config_dir.as_deref().ok_or(ConfigError::NoGlobalConfigDir)?;
-        Ok(Self { config_dir, global_pkg_dir })
+        Ok(Self { config_dir })
     }
 }
 
@@ -141,10 +135,7 @@ impl ApprovalStore<'_> {
 }
 
 impl GlobalPackagesStore<'_> {
-    /// Write `entries` to `globalPackagesConfig.permissions`, moving the
-    /// decisions the global packages directory's `pnpm-workspace.yaml` still
-    /// holds along with them. A decision already in `globalPackagesConfig`
-    /// outranks the one it would move.
+    /// Write `entries` to `globalPackagesConfig.permissions`.
     fn write<'entry>(
         self,
         entries: impl IntoIterator<Item = (&'entry str, bool)>,
@@ -156,22 +147,18 @@ impl GlobalPackagesStore<'_> {
         )
     }
 
-    /// Write capability decisions and migrate editable legacy global settings.
+    /// Write capability decisions to `globalPackagesConfig.permissions`.
     fn write_permissions<'entry>(
         self,
         entries: impl IntoIterator<Item = (&'entry str, PermissionValue)>,
     ) -> miette::Result<()> {
-        let movable = self.movable_legacy_settings()?;
-        let recorded = self.load_global_packages()?;
-        let mut decisions = legacy_permission_decisions(movable.as_ref());
-        apply_recorded_permissions(&mut decisions, recorded.as_ref());
+        let mut decisions = BTreeMap::new();
         apply_permission_entries(&mut decisions, entries);
         set_global_packages_permissions(
             &self.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME),
             &decisions,
         )
-        .into_diagnostic()?;
-        remove_moved_legacy_settings(self.global_pkg_dir, movable.as_ref())
+        .into_diagnostic()
     }
 
     /// Write `globalPackagesConfig.skills.dirs` to the global config.
@@ -181,22 +168,6 @@ impl GlobalPackagesStore<'_> {
             dirs,
         )
         .into_diagnostic()
-    }
-
-    /// The legacy settings whose build decisions may move. A config
-    /// dependency that owns them keeps them: pnpm never edits an installed
-    /// package, and a copy above them would outlive the package's own
-    /// changes. They stay the lowest layer of the build policy instead.
-    fn movable_legacy_settings(self) -> miette::Result<Option<WorkspaceSettings>> {
-        let Some((_, settings)) = load_legacy_global_settings(self.global_pkg_dir)? else {
-            return Ok(None);
-        };
-        for key in ["allowBuilds", "permissions"] {
-            if is_owned_by_config_dependency(self.global_pkg_dir, key).into_diagnostic()? {
-                return Ok(None);
-            }
-        }
-        Ok(Some(settings))
     }
 
     fn load_global_packages(self) -> miette::Result<Option<WorkspaceSettings>> {
@@ -216,56 +187,15 @@ pub(crate) fn load_global_packages_config(
         .map(|settings| *settings))
 }
 
-/// The `pnpm-workspace.yaml` of the global packages directory, still read
-/// for build decisions, deprecated in favor of `globalPackagesConfig`.
+/// The `pnpm-workspace.yaml` of the global packages directory, which no
+/// command applies. It is read only to warn about the settings it holds.
 pub(crate) fn load_legacy_global_settings(
     global_pkg_dir: &Path,
 ) -> miette::Result<Option<(PathBuf, WorkspaceSettings)>> {
     Ok(WorkspaceSettings::load_at(global_pkg_dir)
         .map_err(miette::Report::new)
-        .wrap_err("load the build decisions of the global packages directory")?
+        .wrap_err("load the settings of the global packages directory")?
         .map(|settings| (global_pkg_dir.join(WORKSPACE_MANIFEST_FILENAME), settings)))
-}
-
-/// The decisions the global packages directory's `pnpm-workspace.yaml`
-/// still holds, keyed by package. Its `permissions` outranks its
-/// `allowBuilds` for the same package.
-fn legacy_permission_decisions(
-    movable: Option<&WorkspaceSettings>,
-) -> BTreeMap<String, pnpm_config::PackagePermissions> {
-    let Some(settings) = movable else { return BTreeMap::new() };
-    let mut decisions = settings.permissions
-        .clone()
-        .map(pnpm_workspace::map_settings::Rules::into_rules)
-        .map(BTreeMap::from_iter)
-        .unwrap_or_default();
-    for (pkg, allowed) in settings.decided_build_approvals().unwrap_or_default() {
-        decisions.entry(pkg).or_default().build = Some(pnpm_config::AllowBuild::Decided(allowed));
-    }
-    decisions
-}
-
-/// Overlay recorded decisions on the legacy policy.
-fn apply_recorded_permissions(
-    decisions: &mut BTreeMap<String, pnpm_config::PackagePermissions>,
-    recorded: Option<&WorkspaceSettings>,
-) {
-    let Some(recorded) = recorded.and_then(|settings| settings.permissions.as_ref()) else {
-        return;
-    };
-    for (pkg, recorded) in recorded.rules() {
-        let entry = decisions.entry(pkg.clone()).or_default();
-        if recorded.build
-            .as_ref()
-            .and_then(pnpm_config::AllowBuild::decided)
-            .is_some()
-        {
-            entry.build.clone_from(&recorded.build);
-        }
-        if recorded.skills.is_some() {
-            entry.skills.clone_from(&recorded.skills);
-        }
-    }
 }
 
 /// Overlay the decisions being written on `decisions`.
@@ -284,20 +214,4 @@ fn apply_permission_entries<'entry>(
             }
         }
     }
-}
-
-/// Delete the legacy settings that moved into `globalPackagesConfig`.
-fn remove_moved_legacy_settings(
-    global_pkg_dir: &std::path::Path,
-    movable: Option<&WorkspaceSettings>,
-) -> miette::Result<()> {
-    let Some(settings) = movable else { return Ok(()) };
-    let moved = [
-        ("allowBuilds", settings.allow_builds.is_some()),
-        ("permissions", settings.permissions.is_some()),
-    ];
-    for (key, _) in moved.into_iter().filter(|(_, set)| *set) {
-        update_workspace_setting(global_pkg_dir, key, &serde_json::Value::Null).into_diagnostic()?;
-    }
-    Ok(())
 }

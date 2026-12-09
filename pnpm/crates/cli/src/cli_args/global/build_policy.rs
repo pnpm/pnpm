@@ -1,6 +1,5 @@
 //! The build policy of the global packages: `globalPackagesConfig` in the
-//! global `config.yaml`, laid over the decisions the global packages
-//! directory's `pnpm-workspace.yaml` still holds.
+//! global `config.yaml`.
 
 use super::{
     ApprovalStore,
@@ -19,43 +18,26 @@ use pnpm_config::{
 use pnpm_reporter::emit_global_warning;
 
 /// Where the build decisions of the global packages are recorded.
-pub(crate) fn global_approval_store<'a>(
-    config: &'a Config,
-    global_pkg_dir: &'a Path,
-) -> miette::Result<ApprovalStore<'a>> {
-    Ok(ApprovalStore::GlobalPackages(GlobalPackagesStore::of(config, global_pkg_dir)?))
+pub(crate) fn global_approval_store(config: &Config) -> miette::Result<ApprovalStore<'_>> {
+    Ok(ApprovalStore::GlobalPackages(GlobalPackagesStore::of(config)?))
 }
 
 /// Complete `cfg`'s build policy for a global group. The loader already
 /// applied the top level of `config.yaml`, `globalPackagesConfig`, the
 /// environment, and the command line, in that order, and dropped the policy
-/// of the workspace layer. Beneath those
-/// come the decisions this command recorded since `cfg` was loaded, which an
-/// earlier group may have moved there, then the legacy decisions of the
-/// global packages directory's `pnpm-workspace.yaml`.
-pub(crate) fn apply_global_build_policy(
-    cfg: &mut Config,
-    global_pkg_dir: &Path,
-) -> miette::Result<()> {
+/// of the workspace layer. Beneath those come the decisions this command
+/// recorded since `cfg` was loaded.
+pub(crate) fn apply_global_build_policy(cfg: &mut Config) -> miette::Result<()> {
     if let Some(config_dir) = cfg.config_dir.clone()
         && let Some(settings) = load_global_packages_config(&config_dir)?
     {
         fill_build_policy(cfg, &settings);
     }
-    if let Some((_, settings)) = load_legacy_global_settings(global_pkg_dir)? {
-        fill_build_policy(cfg, &settings);
-    }
     Ok(())
 }
 
-/// The settings of the global packages directory's `pnpm-workspace.yaml`
-/// that the global packages still apply, deprecated in favor of
-/// `globalPackagesConfig`.
-const LEGACY_BUILD_KEYS: &[&str] = &["allowBuilds", "dangerouslyAllowAllBuilds", "permissions"];
-
 /// Warn about the settings the global packages directory's
-/// `pnpm-workspace.yaml` holds: the build settings still apply and are
-/// deprecated, and every other setting there is ignored.
+/// `pnpm-workspace.yaml` holds. None of them apply.
 pub(crate) fn warn_about_legacy_global_settings<Reporter: self::Reporter>(
     config: &Config,
     global_pkg_dir: &Path,
@@ -95,17 +77,9 @@ fn legacy_settings_warnings(path: &str, global_config: &str, keys: &[&str]) -> V
             .collect::<Vec<_>>()
             .join(", ")
     };
-    let build = of_kind(|key| LEGACY_BUILD_KEYS.contains(&key));
     let unsupported = of_kind(|key| GLOBAL_PACKAGES_UNSUPPORTED_KEYS.contains(&key));
-    let movable = of_kind(|key| {
-        !LEGACY_BUILD_KEYS.contains(&key) && !GLOBAL_PACKAGES_UNSUPPORTED_KEYS.contains(&key)
-    });
+    let movable = of_kind(|key| !GLOBAL_PACKAGES_UNSUPPORTED_KEYS.contains(&key));
     [
-        (!build.is_empty()).then(|| {
-            format!(
-                "The build settings in {path} are deprecated. Move them under globalPackagesConfig in {global_config}.",
-            )
-        }),
         (!movable.is_empty()).then(|| {
             format!(
                 "These settings in {path} do not apply to global packages: {movable}. Set them under globalPackagesConfig in {global_config}.",
