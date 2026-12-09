@@ -13,7 +13,6 @@ use crate::dotenv::{
 use pnpm_reporter::SilentReporter;
 use serde_json::Value;
 
-/// The packed paths the pack error lists, in order.
 fn rejected_files(error: PackError) -> Vec<String> {
     let PackError::UnlistedDotenvFiles { files, .. } = error else {
         panic!("expected UnlistedDotenvFiles, got {error:?}");
