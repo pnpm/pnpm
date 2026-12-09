@@ -152,9 +152,7 @@ impl GlobalPackagesStore<'_> {
         self,
         entries: impl IntoIterator<Item = (&'entry str, PermissionValue)>,
     ) -> miette::Result<()> {
-        let recorded = self.load_global_packages()?;
         let mut decisions = BTreeMap::new();
-        apply_recorded_permissions(&mut decisions, recorded.as_ref());
         apply_permission_entries(&mut decisions, entries);
         set_global_packages_permissions(
             &self.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME),
@@ -198,29 +196,6 @@ pub(crate) fn load_legacy_global_settings(
         .map_err(miette::Report::new)
         .wrap_err("load the settings of the global packages directory")?
         .map(|settings| (global_pkg_dir.join(WORKSPACE_MANIFEST_FILENAME), settings)))
-}
-
-/// Overlay the recorded decisions on `decisions`.
-fn apply_recorded_permissions(
-    decisions: &mut BTreeMap<String, pnpm_config::PackagePermissions>,
-    recorded: Option<&WorkspaceSettings>,
-) {
-    let Some(recorded) = recorded.and_then(|settings| settings.permissions.as_ref()) else {
-        return;
-    };
-    for (pkg, recorded) in recorded.rules() {
-        let entry = decisions.entry(pkg.clone()).or_default();
-        if recorded.build
-            .as_ref()
-            .and_then(pnpm_config::AllowBuild::decided)
-            .is_some()
-        {
-            entry.build.clone_from(&recorded.build);
-        }
-        if recorded.skills.is_some() {
-            entry.skills.clone_from(&recorded.skills);
-        }
-    }
 }
 
 /// Overlay the decisions being written on `decisions`.
