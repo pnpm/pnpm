@@ -149,7 +149,7 @@ impl MovedLinkContext<'_> {
         let reconciled_target = self.moved_targets.get(resolved.as_str())?;
         let relative = pathdiff::diff_paths(reconciled_target, self.importer_id)?;
         let relative = relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
-        (!relative.is_empty()).then(|| ImporterDepVersion::Link(relative))
+        (!relative.is_empty()).then_some(ImporterDepVersion::Link(relative))
     }
 
     fn is_moved_link(&self, merged: &ImporterDepVersion, pre: &ImporterDepVersion) -> bool {
