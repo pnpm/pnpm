@@ -256,14 +256,8 @@ impl GlobalInstallTarget<'_> {
         };
         let specifier = RegistryPackageSpecifier { name: name.clone(), version_spec };
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
-        let installed_version = semver::Version::parse(version).ok();
-        let release = update_release::<Reporter>(
-            self.base_config,
-            &specifier,
-            installed_version.as_ref(),
-            &http_client,
-        )
-        .await?;
+        let release =
+            update_release::<Reporter>(self.base_config, &specifier, version, &http_client).await?;
         let newest = release.version.to_string();
         // The rustup the crate was added with, installed again when the
         // store no longer has all of it.

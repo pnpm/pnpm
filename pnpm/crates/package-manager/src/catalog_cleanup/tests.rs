@@ -89,7 +89,7 @@ fn registers_a_crate_tool_under_its_crate_name_and_its_bare_name() {
     );
     // The bare name keeps an undecided `demo@crate:1.0.0` allowBuilds entry.
     // It carries no version, so it confirms no npm release of `demo`.
-    assert_eq!(resolved.get("demo").map(|versions| versions.is_empty()), Some(true));
+    assert!(resolved["demo"].is_empty());
 }
 
 /// With `sharedWorkspaceLockfile: false` the install anchors the wanted

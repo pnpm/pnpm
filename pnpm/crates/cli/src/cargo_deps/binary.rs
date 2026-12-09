@@ -89,15 +89,16 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
 pub(crate) async fn update_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
-    installed: Option<&semver::Version>,
+    installed: &str,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
     let name = &specifier.name;
+    let installed = semver::Version::parse(installed).ok();
     let index_file = crate_index_file(config, name, http_client).await?;
     let releases = matching_releases(specifier, &index_file)?;
     let newest = releases.first().map(|release| release.version.clone());
     let picked = pick_release::<Reporter>(config, name, releases)?;
-    let release = match (picked, installed) {
+    let release = match (picked, &installed) {
         (Some(picked), Some(installed))
             if picked.version < *installed && newest.as_ref() != Some(&picked.version) =>
         {
