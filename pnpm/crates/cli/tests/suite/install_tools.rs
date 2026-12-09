@@ -217,7 +217,7 @@ fn a_package_json_in_a_release_archive_does_not_replace_the_tool_manifest() {
         tar.append_data(&mut header, path, contents).unwrap();
     };
     append("kit-cli", 0o755, SCRIPT.as_bytes());
-    append("docs/package.json", 0o644, br#"{"scripts":{"postinstall":"exit 1"}}"#);
+    append("docs/package.json", 0o644, br#"{"bin":{"docs-cli":"kit-cli"}}"#);
     let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
     archive
         .write_all(&tar.into_inner().unwrap())
@@ -249,6 +249,7 @@ fn a_package_json_in_a_release_archive_does_not_replace_the_tool_manifest() {
 
     let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+    assert!(!workspace.join("node_modules/.bin/docs-cli").exists());
     let manifest: serde_json::Value = serde_json::from_str(
         &fs::read_to_string(workspace.join("node_modules/kit-cli/package.json")).unwrap(),
     )

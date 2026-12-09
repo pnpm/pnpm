@@ -312,6 +312,69 @@ async fn mem_cache_partitions_synthesized_package_manifests_by_content() {
     drop((store_dir, local_dir));
 }
 
+/// Bins read from an archive's own `package.json` during extraction do not
+/// apply once the synthesized manifest replaces it.
+#[tokio::test]
+async fn a_synthesized_manifest_discards_bins_of_the_archive_manifest() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("tool.tgz");
+    std::fs::write(
+        &tarball_path,
+        gzipped_tar(&[
+            ("tool", b"#!/bin/sh\n"),
+            ("docs/package.json", br#"{"bin":{"docs-cli":"tool"}}"#),
+        ]),
+    )
+    .unwrap();
+    let package_url = format!("file:{}", tarball_path.display());
+    let (store_dir, store_path) = tempdir_with_leaked_path();
+    let client = fast_fail_client();
+    let auth_headers = AuthHeaders::default();
+    let manifest_bytes = br#"{"name":"tool","version":"1.0.0","bin":{"tool":"tool"}}"#;
+
+    let fetched = IngestTarballToStore {
+        fetching: crate::ArchiveFetchOptions {
+            http_client: &client,
+            auth_headers: &auth_headers,
+            retry_opts: test_retry_opts(),
+            offline: true,
+            tar_limits: crate::TarLimits::default(),
+        },
+        package: crate::TarballPackage {
+            integrity_kind: crate::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: &package_url,
+            id: "tool@1.0.0",
+        },
+        store: crate::ArchiveStoreContext {
+            dir: std::borrow::Cow::Borrowed(store_path),
+            index: None,
+            index_writer: None,
+            verify_integrity: true,
+            strict_pkg_content_check: true,
+            verified_files_cache: SharedVerifiedFilesCache::default(),
+            prefetched_cas_paths: None,
+        },
+        requester: "",
+        ignore_file_pattern: None,
+        progress_reported: None,
+        store_projection: ArchiveStoreProjection::Package {
+            append_manifest: Some(super::tarball_manifest(manifest_bytes)),
+        },
+    }
+    .run_cached_without_mem_cache::<SilentReporter>(false)
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read(&fetched.files["package.json"]).unwrap(), manifest_bytes);
+    assert!(fetched.bins.is_none(), "got {:?}", fetched.bins);
+    let manifest = fetched.manifest.expect("the synthesized manifest is bundled");
+    assert_eq!(manifest.get("bin"), Some(&serde_json::json!({ "tool": "tool" })));
+    drop((store_dir, local_dir));
+}
+
 #[tokio::test]
 async fn store_index_partitions_synthesized_package_manifests_by_content() {
     let local_dir = tempdir().unwrap();

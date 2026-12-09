@@ -9,6 +9,7 @@ use pnpm_package_manifest::{
     manifest_declares_bins,
     normalize_bundled_manifest,
     parse_shebang_from_bytes,
+    requires_build_from_files,
     resolve_package_bins_with,
 };
 
@@ -70,14 +71,8 @@ pub(crate) fn apply_append_manifest(
     let parsed = serde_json::from_slice::<serde_json::Value>(manifest_bytes).ok();
     pkg_files_idx.manifest = parsed.as_ref().and_then(normalize_bundled_manifest);
     if replaces_archive_manifest {
-        let mut triggers = BuildTriggers::default();
-        for path in pkg_files_idx.files.keys() {
-            triggers.add_file(path);
-        }
-        if let Some(parsed) = &parsed {
-            triggers.read_manifest(parsed);
-        }
-        pkg_files_idx.requires_build = Some(triggers.requires_build());
+        pkg_files_idx.requires_build =
+            Some(requires_build_from_files(parsed.as_ref(), pkg_files_idx.files.keys()));
     }
     Ok(())
 }
