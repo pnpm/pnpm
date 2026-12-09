@@ -64,7 +64,6 @@ impl GlobalInstallTarget<'_> {
         let target_selectors = self.target_selectors::<Reporter>(pkg, mode).await?;
         let downgrade_check = Box::pin(pins_for_downgrades::<Reporter>(
             self.base_config,
-            self.global_pkg_dir,
             install_dir,
             pkg,
             (mode, &target_selectors),
@@ -159,7 +158,6 @@ impl GlobalInstallTarget<'_> {
     ) -> miette::Result<()> {
         Box::pin(run_group_install::<Reporter>(GroupInstall {
             base_config: self.base_config,
-            global_pkg_dir: self.global_pkg_dir,
             install_dir,
             selectors,
             range_spec_style,
@@ -202,7 +200,6 @@ pub(super) struct GroupActivation<'a> {
 /// a different package from the default registry.
 pub(super) async fn pins_for_downgrades<Reporter: self::Reporter + 'static>(
     base_config: &'static Config,
-    global_pkg_dir: &Path,
     install_dir: &Path,
     pkg: &GlobalPackageInfo,
     (mode, target_selectors): (GlobalUpdateMode<'_>, &[String]),
@@ -224,7 +221,6 @@ pub(super) async fn pins_for_downgrades<Reporter: self::Reporter + 'static>(
     }
     Box::pin(run_group_install::<Reporter>(GroupInstall {
         base_config,
-        global_pkg_dir,
         install_dir,
         selectors: target_selectors,
         range_spec_style,
@@ -277,7 +273,6 @@ pub(super) fn resolved_direct_versions(install_dir: &Path) -> HashMap<String, Ve
 /// [`run_group_install`].
 pub(super) struct GroupInstall<'a> {
     pub(super) base_config: &'a Config,
-    pub(super) global_pkg_dir: &'a Path,
     /// The group's own directory, created by the caller.
     pub(super) install_dir: &'a Path,
     pub(super) selectors: &'a [String],
@@ -299,14 +294,9 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
     let mut cfg = global_group_config(
         install.base_config,
         install.install_dir,
-        install.global_pkg_dir,
         install.supported_architectures.clone(),
     )?;
-    apply_allow_build(
-        &mut cfg,
-        install.allow_build,
-        global_approval_store(install.base_config, install.global_pkg_dir)?,
-    )?;
+    apply_allow_build(&mut cfg, install.allow_build, global_approval_store(install.base_config)?)?;
 
     let config: &'static Config = Config::leak(cfg);
 
@@ -346,7 +336,7 @@ async fn approve_install_permissions<Reporter: self::Reporter + 'static>(
     prompt_approve_install_permissions::<Reporter>(
         config,
         install.install_dir,
-        global_approval_store(install.base_config, install.global_pkg_dir)?,
+        global_approval_store(install.base_config)?,
     )
     .await
 }
@@ -360,7 +350,6 @@ pub(super) fn group_install_state_dir(install_dir: &Path) -> PathBuf {
 pub(crate) fn global_group_config(
     base_config: &Config,
     install_dir: &Path,
-    global_pkg_dir: &Path,
     supported_architectures: Option<SupportedArchitectures>,
 ) -> miette::Result<Config> {
     let mut cfg = base_config.clone();
@@ -410,7 +399,7 @@ pub(crate) fn global_group_config(
     cfg.agent_skills_target_root = Some(
         Host::home_dir().ok_or_else(|| miette::miette!("unable to determine home directory"))?,
     );
-    apply_global_build_policy(&mut cfg, global_pkg_dir)?;
+    apply_global_build_policy(&mut cfg)?;
     // Don't fail the install when a dependency's build is ignored; the
     // global approval prompt (run after the install) records the ignored
     // builds and prompts rather than erroring under `strictDepBuilds`.

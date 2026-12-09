@@ -82,15 +82,14 @@ impl ApproveArgs {
             return Ok(());
         }
         let home_dir = home_dir()?;
-        let approval_config =
-            global_approval_config(base_config, global_pkg_dir, home_dir.clone())?;
+        let approval_config = global_approval_config(base_config, home_dir.clone())?;
         let Some(approval) = self.decide_global::<Reporter>(&by_package, &approval_config, || {
-            global_skill_approval_options(base_config, &groups, global_pkg_dir, &home_dir)
+            global_skill_approval_options(base_config, &groups, &home_dir)
         })?
         else {
             return Ok(());
         };
-        let store = global_approval_store(base_config, global_pkg_dir)?;
+        let store = global_approval_store(base_config)?;
         store.write_permission_decisions(&approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
             store.write_skills_dirs(&approval.skills_dirs)?;
@@ -113,14 +112,10 @@ fn home_dir() -> miette::Result<PathBuf> {
 
 /// `base_config` with the global build policy applied and agent skills
 /// targeting the user's home directory, as the approval prompts read it.
-fn global_approval_config(
-    base_config: &Config,
-    global_pkg_dir: &Path,
-    home_dir: PathBuf,
-) -> miette::Result<Config> {
+fn global_approval_config(base_config: &Config, home_dir: PathBuf) -> miette::Result<Config> {
     let mut config = base_config.clone();
     config.agent_skills_target_root = Some(home_dir);
-    apply_global_build_policy(&mut config, global_pkg_dir)?;
+    apply_global_build_policy(&mut config)?;
     Ok(config)
 }
 
@@ -143,7 +138,6 @@ async fn rebuild_approved_global_groups<Reporter: self::Reporter + 'static>(
         let config = global_group_config(
             base_config,
             &install_dir,
-            global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
         let config = store.config_with_approvals(&config)?;
@@ -244,7 +238,6 @@ fn scan_global_pending_permissions(
         let config = global_group_config(
             base_config,
             &package.install_dir,
-            global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
         let pending = if automatic {
@@ -286,7 +279,6 @@ fn pending_for_automatic_approval(
 fn global_skill_approval_options(
     base_config: &Config,
     groups: &[PathBuf],
-    global_pkg_dir: &Path,
     home_dir: &Path,
 ) -> miette::Result<pnpm_package_manager::SkillApprovalOptions> {
     let mut skills_by_key: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -294,7 +286,6 @@ fn global_skill_approval_options(
         let config = global_group_config(
             base_config,
             install_dir,
-            global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
         let options = skill_approval_options(&config, install_dir)

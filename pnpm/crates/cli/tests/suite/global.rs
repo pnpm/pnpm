@@ -261,18 +261,11 @@ fn global_approve_denies_and_prunes_skill() {
 
 #[cfg(unix)]
 #[test]
-fn global_permissions_migrate_effective_policy_and_keep_both_capabilities() {
+fn global_permissions_keep_recorded_decisions_and_both_capabilities() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let pnpm_home = root.path().join("pnpm-home");
     prepare_global_home(&pnpm_home, &npmrc_info);
-    let global_pkg_dir = pnpm_home.join("global").join("v11");
-    fs::create_dir_all(&global_pkg_dir).expect("create global packages directory");
-    fs::write(
-        global_pkg_dir.join("pnpm-workspace.yaml"),
-        "allowBuilds:\n  undecided-build: false\npermissions:\n  undecided-build: {build: 'set this to true or false'}\n  denied: {build: true, skills: true}\n",
-    )
-    .expect("write legacy policy");
     append_global_config(
         &pnpm_home,
         "globalPackagesConfig:\n  permissions:\n    denied: {build: false, skills: false}\n",
@@ -290,7 +283,6 @@ fn global_permissions_migrate_effective_policy_and_keep_both_capabilities() {
     let config: serde_json::Value = serde_saphyr::from_str(&config).expect("read global policy");
     let permissions = &config["globalPackagesConfig"]["permissions"];
     assert_eq!(permissions["denied"], serde_json::json!({"build": false, "skills": false}));
-    assert_eq!(permissions["undecided-build"]["build"], false);
     assert_eq!(permissions["future-package"], serde_json::json!({"build": true, "skills": true}));
 }
 
@@ -1217,23 +1209,22 @@ fn approve_builds_global_approves_every_install_group() {
     drop(root);
 }
 
-/// A denial recorded after the install, here in the global packages
-/// directory's `pnpm-workspace.yaml`, survives `--all` although the stale
+/// A denial recorded after the install survives `--all` although the stale
 /// `ignoredBuilds` still lists the package.
 #[cfg(unix)]
 #[test]
-fn approve_builds_global_all_keeps_a_legacy_denial() {
-    global_all_keeps_a_legacy_denial("approve-builds");
+fn approve_builds_global_all_keeps_a_later_denial() {
+    global_all_keeps_a_later_denial("approve-builds");
 }
 
 #[cfg(unix)]
 #[test]
-fn approve_global_all_keeps_a_legacy_denial() {
-    global_all_keeps_a_legacy_denial("approve");
+fn approve_global_all_keeps_a_later_denial() {
+    global_all_keeps_a_later_denial("approve");
 }
 
 #[cfg(unix)]
-fn global_all_keeps_a_legacy_denial(command: &str) {
+fn global_all_keeps_a_later_denial(command: &str) {
     use assert_cmd::assert::OutputAssertExt;
 
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -1251,11 +1242,10 @@ fn global_all_keeps_a_legacy_denial(command: &str) {
             .assert()
             .success();
     }
-    fs::write(
-        global_pkg_dir.join("pnpm-workspace.yaml"),
-        "allowBuilds:\n  '@pnpm.e2e/pre-and-postinstall-scripts-example': false\n",
-    )
-    .expect("write the legacy denial");
+    append_global_config(
+        &pnpm_home,
+        "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/pre-and-postinstall-scripts-example':\n      build: false\n",
+    );
 
     global_command(&workspace, &pnpm_home)
         .with_args([command, "-g", "--all"])
@@ -1322,13 +1312,12 @@ fn global_add_runs_the_builds_global_packages_allows() {
     drop(root);
 }
 
-/// The build decisions in the global packages directory's
-/// `pnpm-workspace.yaml` still apply, with a deprecation warning, and the
-/// next approval moves them into the global `config.yaml`. Its other
-/// settings are reported as ignored and stay.
+/// The build settings in the global packages directory's
+/// `pnpm-workspace.yaml` do not apply. They are reported with the other
+/// settings there, and an approval leaves the file alone.
 #[cfg(unix)]
 #[test]
-fn approve_builds_global_moves_the_decisions_of_the_global_packages_dir() {
+fn global_packages_dir_build_settings_are_ignored() {
     use assert_cmd::assert::OutputAssertExt;
 
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -1338,11 +1327,8 @@ fn approve_builds_global_moves_the_decisions_of_the_global_packages_dir() {
     prepare_global_home(&pnpm_home, &npmrc_info);
     fs::create_dir_all(&global_pkg_dir).expect("create the global packages dir");
     let legacy_yaml = global_pkg_dir.join("pnpm-workspace.yaml");
-    fs::write(
-        &legacy_yaml,
-        "allowBuilds:\n  '@pnpm.e2e/legacy-decision': false\ntrustPolicyExclude:\n  - vercel\n",
-    )
-    .expect("write the legacy settings");
+    let legacy_settings = "allowBuilds:\n  '@pnpm.e2e/install-script-example': true\ntrustPolicyExclude:\n  - vercel\n";
+    fs::write(&legacy_yaml, legacy_settings).expect("write the legacy settings");
 
     let output = global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", "@pnpm.e2e/install-script-example@1.0.0"])
@@ -1355,13 +1341,16 @@ fn approve_builds_global_moves_the_decisions_of_the_global_packages_dir() {
         String::from_utf8_lossy(&output.stderr),
     );
     assert!(
-        printed.contains("The build settings in") && printed.contains("are deprecated"),
-        "the legacy decisions should be reported: {printed}",
+        printed.contains("do not apply to global packages: allowBuilds, trustPolicyExclude"),
+        "the ignored legacy settings should be reported: {printed}",
     );
-    assert!(
-        printed.contains("do not apply to global packages: trustPolicyExclude"),
-        "the ignored legacy setting should be reported: {printed}",
-    );
+    let generated =
+        pnpm_global::find_global_package(&global_pkg_dir, "@pnpm.e2e/install-script-example")
+            .expect("scan global packages")
+            .expect("find install-script group")
+            .install_dir
+            .join("node_modules/@pnpm.e2e/install-script-example/generated-by-install.js");
+    assert!(!generated.exists(), "the legacy allowBuilds entry must not allow the build");
 
     global_command(&workspace, &pnpm_home)
         .with_args(["approve-builds", "-g", "--all"])
@@ -1373,13 +1362,13 @@ fn approve_builds_global_moves_the_decisions_of_the_global_packages_dir() {
         format!(
             "{}{}",
             global_store_settings(&npmrc_info),
-            "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n    '@pnpm.e2e/legacy-decision':\n      build: false\n"
+            "globalPackagesConfig:\n  permissions:\n    '@pnpm.e2e/install-script-example':\n      build: true\n"
         ),
     );
     assert_eq!(
         fs::read_to_string(&legacy_yaml).expect("read the legacy file"),
-        "trustPolicyExclude:\n  - vercel\n",
-        "the moved decisions should leave the legacy file",
+        legacy_settings,
+        "an approval must not edit the legacy file",
     );
 
     drop(npmrc_info);

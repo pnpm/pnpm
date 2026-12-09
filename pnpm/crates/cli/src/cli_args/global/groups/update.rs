@@ -167,13 +167,12 @@ impl GlobalInstallTarget<'_> {
         let active_config = Config::leak(global_group_config(
             self.base_config,
             &pkg.install_dir,
-            self.global_pkg_dir,
             supported_architectures,
         )?);
         let active_config = prompt_approve_install_permissions::<Reporter>(
             active_config,
             &pkg.install_dir,
-            global_approval_store(self.base_config, self.global_pkg_dir)?,
+            global_approval_store(self.base_config)?,
         )
         .await?;
         let _lock = acquire_global_bin_lock(self.global_bin_dir)?;
@@ -201,7 +200,6 @@ impl GlobalInstallTarget<'_> {
         let filter = EventFilter::GlobalUpdateMaterialization.apply();
         let config = Box::pin(run_group_install::<Reporter>(GroupInstall {
             base_config: self.base_config,
-            global_pkg_dir: self.global_pkg_dir,
             install_dir,
             selectors,
             range_spec_style,

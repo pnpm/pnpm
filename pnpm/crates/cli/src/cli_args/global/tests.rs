@@ -705,8 +705,7 @@ fn a_group_config_carries_the_persisted_minimum_release_age_excludes() {
     let mut base = Config::new();
     base.minimum_release_age_exclude = Some(vec!["bar@1.0.0".to_string()]);
 
-    let config =
-        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+    let config = global_group_config(&base, dir.path(), None).expect("build the group config");
 
     assert_eq!(
         config.minimum_release_age_exclude,
@@ -714,9 +713,9 @@ fn a_group_config_carries_the_persisted_minimum_release_age_excludes() {
     );
 }
 
-/// A group installed after an earlier group of the same command moved the
-/// legacy decisions into the global `config.yaml` still sees them, although
-/// the base config was loaded before the move.
+/// A group installed after an earlier group of the same command recorded a
+/// decision in the global `config.yaml` still sees it, although the base
+/// config was loaded before the decision was written.
 #[test]
 fn a_group_config_reads_the_decisions_recorded_after_the_base_config_loaded() {
     let config_dir = TempDir::new().expect("config dir");
@@ -729,34 +728,28 @@ fn a_group_config_reads_the_decisions_recorded_after_the_base_config_loaded() {
     let mut base = Config::new();
     base.config_dir = Some(config_dir.path().to_path_buf());
 
-    let config = global_group_config(&base, global_pkg_dir.path(), global_pkg_dir.path(), None)
-        .expect("build the group config");
+    let config =
+        global_group_config(&base, global_pkg_dir.path(), None).expect("build the group config");
 
     assert_eq!(config.allow_builds.get("esbuild"), Some(&true));
 }
 
-/// The legacy decisions sit below every layer the loader applied, so they
-/// cannot turn on what the environment turned off.
+/// The build settings in the global packages directory's
+/// `pnpm-workspace.yaml` do not apply.
 #[test]
-fn a_group_config_keeps_an_explicit_build_policy_over_the_legacy_one() {
+fn a_group_config_ignores_the_build_policy_of_the_global_packages_dir() {
     let global_pkg_dir = TempDir::new().expect("global packages dir");
     fs::write(
         global_pkg_dir.path().join("pnpm-workspace.yaml"),
         "dangerouslyAllowAllBuilds: true\nallowBuilds:\n  esbuild: true\n",
     )
     .expect("write the legacy settings");
-    let mut base = Config::new();
-    base.allow_builds.insert("esbuild".to_string(), false);
-    base.explicit_settings.insert(
-        "dangerouslyAllowAllBuilds".to_string(),
-        serde_json::Value::Bool(false),
-    );
 
-    let config = global_group_config(&base, global_pkg_dir.path(), global_pkg_dir.path(), None)
+    let config = global_group_config(&Config::new(), global_pkg_dir.path(), None)
         .expect("build the group config");
 
     assert!(!config.dangerously_allow_all_builds);
-    assert_eq!(config.allow_builds.get("esbuild"), Some(&false));
+    assert_eq!(config.allow_builds.get("esbuild"), None);
 }
 
 #[test]
@@ -765,8 +758,7 @@ fn a_group_config_resolves_hoisted_dependencies_from_its_own_install_dir() {
     let mut base = Config::new();
     base.extra_env.insert("NODE_PATH".to_string(), "/caller/node_modules".to_string());
 
-    let config =
-        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+    let config = global_group_config(&base, dir.path(), None).expect("build the group config");
 
     assert!(config.enable_global_virtual_store);
     assert_eq!(config.global_virtual_store_dir, base.store_dir.links());
@@ -864,8 +856,7 @@ fn a_loaded_group_config_uses_the_global_virtual_store_under_an_explicit_project
     base.node_linker = pnpm_config::NodeLinker::Loaded;
     base.explicit_settings.insert("virtualStoreType".to_string(), serde_json::json!("project"));
 
-    let config =
-        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+    let config = global_group_config(&base, dir.path(), None).expect("build the group config");
 
     assert!(config.enable_global_virtual_store);
 }
@@ -876,8 +867,7 @@ fn an_explicit_project_store_keeps_a_group_off_the_global_virtual_store() {
     let mut base = Config::new();
     base.explicit_settings.insert("virtualStoreType".to_string(), serde_json::json!("project"));
 
-    let config =
-        global_group_config(&base, dir.path(), dir.path(), None).expect("build the group config");
+    let config = global_group_config(&base, dir.path(), None).expect("build the group config");
 
     assert!(!config.enable_global_virtual_store);
 }
