@@ -345,6 +345,12 @@ impl<Index: Ordered, Value: Ordered, Payload> Ranking<Index, Value, Payload> {
             && result@[kept].index == self@[at].index
             && *result@[kept].value == self@[at].value
             && keep.postcondition((&self@[at],), Some(result@[kept].payload))))]
+    #[cfg_attr(creusot, ensures(forall<at> 0 <= at && at < self@.len()
+        ==> keep.postcondition((&self@[at],), None)
+            || exists<kept> 0 <= kept && kept < result@.len()
+                && result@[kept].index == self@[at].index
+                && *result@[kept].value == self@[at].value
+                && keep.postcondition((&self@[at],), Some(result@[kept].payload))))]
     #[must_use]
     pub fn select<Kept>(
         &self,
@@ -365,6 +371,12 @@ impl<Index: Ordered, Value: Ordered, Payload> Ranking<Index, Value, Payload> {
                 && kept@[done].index == self@[earlier].index
                 && *kept@[done].value == self@[earlier].value
                 && keep.postcondition((&self@[earlier],), Some(kept@[done].payload))))]
+        #[cfg_attr(creusot, invariant(forall<earlier> 0 <= earlier && earlier < at@
+            ==> keep.postcondition((&self@[earlier],), None)
+                || exists<done> 0 <= done && done < kept@.len()
+                    && kept@[done].index == self@[earlier].index
+                    && *kept@[done].value == self@[earlier].value
+                    && keep.postcondition((&self@[earlier],), Some(kept@[done].payload))))]
         while at < self.rows.len() {
             let row = &self.rows[at];
             if let Some(payload) = keep(row) {
