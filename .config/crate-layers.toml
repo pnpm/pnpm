@@ -37,11 +37,13 @@ crates = [
   "pnpm-http-date",
   "pnpm-install-coordinator",
   "pnpm-intervals",
+  "pnpm-iso-timestamp",
   "pnpm-matcher",
   "pnpm-network",
   "pnpm-network-web-auth",
   "pnpm-platform-tags",
   "pnpm-process",
+  "pnpm-ranking",
   "pnpm-reachability",
   "pnpm-reporter",
   "pnpm-semver-include-prerelease",
@@ -108,7 +110,7 @@ crates = [
 [[layer]]
 name = "service"
 description = "One capability each: resolve, fetch, link, patch, run scripts, talk to a registry. Takes its settings as values and never reads the configuration."
-max_transitive_dependencies = 50
+max_transitive_dependencies = 52
 crates = [
   "pnpm-cargo-resolver",
   "pnpm-cmd-shim",
@@ -380,7 +382,7 @@ pnpm-publish = 11
 pnpm-python-installer = 20
 pnpm-python-resolver = 2
 pnpm-real-hoist = 2
-pnpm-registry = 4
+pnpm-registry = 5
 pnpm-registry-mock = 2
 pnpm-release-notes = 1
 pnpm-release-record = 2
@@ -399,7 +401,7 @@ pnpm-store-dir = 9
 pnpm-tarball = 10
 pnpm-testing-utils-registry = 5
 pnpm-tile-path = 1
-pnpm-time = 1
+pnpm-time = 2
 pnpm-tool-registry-resolver = 9
 pnpm-transparency-log = 2
 pnpm-version-policy = 2

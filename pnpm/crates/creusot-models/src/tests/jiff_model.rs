@@ -30,12 +30,12 @@ fn is_timestamp_nanos(nanos: i128) -> bool {
     (MIN_TIMESTAMP_NANOS..=MAX_TIMESTAMP_NANOS).contains(&nanos)
 }
 
-/// `jiff_model::is_leap_year`.
+/// `calendar::is_leap_year`.
 fn is_leap_year(year: i128) -> bool {
     year % 4 == 0 && (year % 100 != 0 || year % 400 == 0)
 }
 
-/// `jiff_model::days_in_month`.
+/// `calendar::days_in_month`.
 fn days_in_month(year: i128, month: i128) -> i128 {
     match month {
         2 if is_leap_year(year) => 29,

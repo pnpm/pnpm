@@ -6147,6 +6147,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-iso-timestamp"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "jiff 1.1.1",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "pnpm-local-spec"
 version = "0.0.1"
 dependencies = [
@@ -6847,6 +6857,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-ranking"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "pnpm-reachability"
 version = "0.0.1"
 dependencies = [
@@ -6881,6 +6900,7 @@ dependencies = [
  "pnpm-http",
  "pnpm-network",
  "pnpm-package-manifest",
+ "pnpm-ranking",
  "pretty_assertions",
  "reqwest",
  "serde",
@@ -7432,7 +7452,10 @@ dependencies = [
 name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
+ "creusot-std",
  "jiff 1.1.1",
+ "pnpm-creusot-models",
+ "pnpm-iso-timestamp",
  "pnpm-time-arithmetic",
 ]
 

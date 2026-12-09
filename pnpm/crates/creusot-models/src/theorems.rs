@@ -1,10 +1,10 @@
 //! Verified callers of the contracts.
 
 use crate::{
+    calendar::is_leap_year,
     jiff_model::{
         date_exists,
         duration_nanos,
-        is_leap_year,
         is_timestamp_nanos,
         timestamp_nanos,
     },
@@ -151,6 +151,11 @@ pub fn is_drive_letter(letter: char) -> bool {
     letter.is_ascii_alphabetic()
 }
 
+#[ensures(result == (48 <= byte@ && byte@ <= 57))]
+pub fn is_digit(byte: u8) -> bool {
+    byte.is_ascii_digit()
+}
+
 #[ensures(result == exists<at: Int> occurs_at(text@, part@, at))]
 pub fn holds_text(text: &str, part: &str) -> bool {
     text.find(part).is_some()
@@ -170,6 +175,14 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
         }
         None => None,
     }
+}
+
+#[ensures(result@.permutation_of(values@))]
+#[ensures(forall<earlier, later> 0 <= earlier && earlier <= later && later < result@.len()
+    ==> result@[earlier]@ <= result@[later]@)]
+pub fn sorted(mut values: Vec<u32>) -> Vec<u32> {
+    values.sort();
+    values
 }
 
 #[ensures(duration_nanos(result) == 300_000_000_000)]
@@ -209,6 +222,17 @@ pub fn has_leap_day(year: i16) -> bool {
 pub fn month_of(date: Date) -> i8 {
     proof_assert! { date_exists(date); true };
     date.month()
+}
+
+#[ensures(match input {
+    Ok(value) => result == Ok(value),
+    Err(error) => match result {
+        Ok(_) => false,
+        Err(widened) => widened@ == error@,
+    },
+})]
+pub fn widened_error(input: Result<u32, u32>) -> Result<u32, u64> {
+    input.map_err(u64::from)
 }
 
 #[ensures(result == (version.pre_release@.len() == 0))]

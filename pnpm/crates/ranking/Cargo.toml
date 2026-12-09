@@ -1,0 +1,21 @@
+[package]
+name = "pnpm-ranking"
+version = "0.0.1"
+publish = false
+authors.workspace = true
+description = "Values ranked from the highest to the lowest, and the picks that walk them"
+edition.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std = { workspace = true }
+pnpm-creusot-models = { workspace = true }
+
+[dev-dependencies]
+pretty_assertions = { workspace = true }
+
+[lints]
+workspace = true

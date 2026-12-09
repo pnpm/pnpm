@@ -1,10 +1,29 @@
 //! Timestamp formats shared by pnpm and pnpr.
+//!
+//! Creusot proves, see `pnpm/VERIFICATION.md`, that [`parse_rfc3339`] and
+//! [`parse_rfc3339_millis`] return the time that
+//! `pnpm_iso_timestamp::unix_millis` reads from their input whenever it
+//! reads one, as it does for the publish times the npm registry records.
+//! [`parse_rfc3339`] returns an error for such a time only when a jiff
+//! `Timestamp` cannot hold it.
+//!
+//! The functions that call jiff's parsers and printers are `#[trusted]` with
+//! no contract. Creusot checks nothing in them, and no proof relies on what
+//! they return.
+
+#[cfg(creusot)]
+pub mod logic;
 
 pub use pnpm_time_arithmetic::{
     release_cutoff,
     unix_millis,
 };
 
+#[cfg(creusot)]
+use creusot_std::macros::{
+    ensures,
+    trusted,
+};
 use jiff::{
     Timestamp,
     civil::{
@@ -16,19 +35,46 @@ use jiff::{
         DateTimePrinter,
     },
 };
+#[cfg(creusot)]
+use logic::{
+    is_iso_timestamp,
+    iso_timestamp_millis,
+};
+#[cfg(creusot)]
+use pnpm_creusot_models::jiff_model::{
+    is_timestamp_nanos,
+    timestamp_nanos,
+};
 
 /// Parse an RFC 3339 timestamp, requiring seconds and an explicit offset.
+#[cfg_attr(creusot, ensures(is_iso_timestamp(input@) ==> match result {
+    Ok(timestamp) => timestamp_nanos(timestamp) == iso_timestamp_millis(input@) * 1_000_000,
+    Err(_) => !is_timestamp_nanos(iso_timestamp_millis(input@) * 1_000_000),
+}))]
 pub fn parse_rfc3339(input: &str) -> Result<Timestamp, &'static str> {
     Timestamp::from_nanosecond(parse_rfc3339_nanos(input)?).map_err(|_| "timestamp out of range")
 }
 
 /// Parse RFC 3339 into Unix milliseconds, including the entire year 9999.
+#[cfg_attr(creusot, ensures(is_iso_timestamp(input@) ==> match result {
+    Ok(millis) => millis@ == iso_timestamp_millis(input@),
+    Err(_) => false,
+}))]
 pub fn parse_rfc3339_millis(input: &str) -> Result<i64, &'static str> {
     i64::try_from(parse_rfc3339_nanos(input)?.div_euclid(1_000_000))
         .map_err(|_| "timestamp out of range")
 }
 
+#[cfg_attr(creusot, ensures(is_iso_timestamp(input@) ==> match result {
+    Ok(nanos) => nanos@ == iso_timestamp_millis(input@) * 1_000_000,
+    Err(_) => false,
+}))]
 fn parse_rfc3339_nanos(input: &str) -> Result<i128, &'static str> {
+    utc_millis_nanos(input).map(Ok).unwrap_or_else(|| any_rfc3339_nanos(input))
+}
+
+#[cfg_attr(creusot, trusted)]
+fn any_rfc3339_nanos(input: &str) -> Result<i128, &'static str> {
     if input.len() < 20 || input.as_bytes().get(16) != Some(&b':') {
         return Err("invalid RFC 3339 timestamp");
     }
@@ -65,6 +111,18 @@ fn parse_rfc3339_nanos(input: &str) -> Result<i128, &'static str> {
     Ok(nanos + i128::from(input.get(17..19) == Some("60")) * 1_000_000_000)
 }
 
+/// Unix nanoseconds of `input` when [`pnpm_iso_timestamp::unix_millis`]
+/// reads it, which covers the spelling the npm registry records publish
+/// times in. `None` leaves `input` to [`any_rfc3339_nanos`].
+#[cfg_attr(creusot, ensures(match result {
+    None => !is_iso_timestamp(input@),
+    Some(nanos) => is_iso_timestamp(input@) && nanos@ == iso_timestamp_millis(input@) * 1_000_000,
+}))]
+fn utc_millis_nanos(input: &str) -> Option<i128> {
+    pnpm_iso_timestamp::unix_millis(input.as_bytes()).map(|millis| i128::from(millis) * 1_000_000)
+}
+
+#[cfg_attr(creusot, trusted)]
 fn is_rfc3339_offset(offset: &str) -> bool {
     let bytes = offset.as_bytes();
     matches!(offset, "Z" | "z")
@@ -75,6 +133,7 @@ fn is_rfc3339_offset(offset: &str) -> bool {
 }
 
 /// Parse registry timestamps, including UTC minute and date precision.
+#[cfg_attr(creusot, trusted)]
 #[must_use]
 pub fn parse_packument_timestamp(input: &str) -> Option<Timestamp> {
     if let Ok(timestamp) = parse_rfc3339(input) {
@@ -94,6 +153,7 @@ pub fn parse_packument_timestamp(input: &str) -> Option<Timestamp> {
 }
 
 /// Format UTC with millisecond precision, as JavaScript's `Date#toISOString`.
+#[cfg_attr(creusot, trusted)]
 #[must_use]
 pub fn format_millis(timestamp: Timestamp) -> String {
     DateTimePrinter::new()
@@ -102,6 +162,7 @@ pub fn format_millis(timestamp: Timestamp) -> String {
 }
 
 /// Format UTC with whole-second precision.
+#[cfg_attr(creusot, trusted)]
 #[must_use]
 pub fn format_seconds(timestamp: Timestamp) -> String {
     DateTimePrinter::new()
@@ -110,6 +171,7 @@ pub fn format_seconds(timestamp: Timestamp) -> String {
 }
 
 /// Format UTC with a numeric offset and fractional precision in groups of three.
+#[cfg_attr(creusot, trusted)]
 #[must_use]
 pub fn format_rfc3339(timestamp: Timestamp) -> String {
     let nanos = timestamp.subsec_nanosecond();

@@ -17,6 +17,8 @@
 //!
 //! A logic axiom such as `str_model::str_size_bound` describes no function,
 //! so neither check applies to it, and its documentation gives its source.
+//! A module of logic definitions such as `calendar` states nothing to check.
+//! The checks of the contracts that use its definitions test them.
 //!
 //! Everything but the tests is compiled only by `cargo creusot`. A verified
 //! crate depends on this one under `[target.'cfg(creusot)'.dependencies]`
@@ -25,6 +27,8 @@
 
 #![cfg_attr(creusot, feature(pattern))]
 
+#[cfg(creusot)]
+pub mod calendar;
 #[cfg(creusot)]
 pub mod httpdate_model;
 #[cfg(creusot)]
@@ -43,6 +47,8 @@ pub mod tlog_tiles_model;
 pub mod utf8;
 
 #[cfg(creusot)]
+mod byte_model;
+#[cfg(creusot)]
 mod first_char_model;
 #[cfg(creusot)]
 mod int_model;
@@ -50,6 +56,8 @@ mod int_model;
 mod num_cpus_model;
 #[cfg(creusot)]
 mod pipe_model;
+#[cfg(creusot)]
+mod result_model;
 #[cfg(creusot)]
 mod slice_model;
 

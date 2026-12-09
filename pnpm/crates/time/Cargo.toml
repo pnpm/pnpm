@@ -12,7 +12,12 @@ repository.workspace = true
 
 [dependencies]
 jiff = { workspace = true }
+pnpm-iso-timestamp = { workspace = true }
 pnpm-time-arithmetic = { workspace = true }
+
+[target.'cfg(creusot)'.dependencies]
+creusot-std = { workspace = true }
+pnpm-creusot-models = { workspace = true }
 
 [lints]
 workspace = true

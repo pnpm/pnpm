@@ -32,7 +32,9 @@ Before pushing a new or changed proof, prove the Coma files it changed as CI doe
 
 ## How a crate is verified
 
-- **The whole crate is translated.** Creusot proves every function of the crate it is pointed at, and a `PartialEq` impl, a `serde` derive, or an `async fn` there each needs Creusot support of its own. So verified code lives in a small crate with no I/O, which the crates that do I/O depend on.
+- **Every item of the crate is translated unless it opts out.** Creusot proves every function of the crate it is pointed at. An item leaves the proof only when `#[cfg(not(creusot))]` compiles it out, or when it is a function or a module marked `#[trusted]`, whose contracts Creusot then assumes. `#[trusted]` on an impl block exempts none of its methods.
+  - Under Creusot, an `async fn`, a `serde` derive, and a `PartialEq` derive on a type without a `DeepModel` fail to compile, and a call to a function without a contract fails its caller's proof.
+  - In a crate that does I/O, opting each of those out spreads proof attributes through code that no proof covers. So verified code lives in a small crate with no I/O, which the crates that do I/O depend on.
 - **Ordinary builds compile no Creusot.** `creusot-std` is LGPL-2.1-or-later, and `.config/deny.toml` allows it only because no shipped build compiles it. A crate takes it, and `pnpm-creusot-models`, under `[target.'cfg(creusot)'.dependencies]`. Every contract is a `#[cfg_attr(creusot, requires(...))]`, and every item that exists for the proof is `#[cfg(creusot)]`.
 - **What exists for the proof** sits in three `#[cfg(creusot)]` modules:
   - `logic`: the logic functions and predicates the contracts are stated in, and the `View` and `Invariant` impls. It is `pub`, for verified callers in other crates.

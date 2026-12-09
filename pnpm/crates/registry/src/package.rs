@@ -271,21 +271,13 @@ impl Package {
     #[must_use]
     pub fn pinned_version(&self, version_range: &str) -> Option<Arc<PackageVersion>> {
         let range: node_semver::Range = version_range.parse().ok()?;
-        // Match on the version *strings* so only winning manifests
+        // Match on the parsed versions so only winning manifests
         // hydrate from their raw fragments.
-        let mut satisfying = self.versions
-            .keys()
-            .filter_map(|key| {
-                key.parse::<node_semver::Version>()
-                    .ok()
-                    .filter(|version| version.satisfies(&range))
-                    .map(|version| (version, key))
-            })
-            .collect::<Vec<_>>();
-        satisfying.sort_by(|(left, _), (right, _)| right.partial_cmp(left).unwrap());
-        satisfying
-            .into_iter()
-            .find_map(|(_, key)| self.versions.get(key))
+        self.versions
+            .semver_order()
+            .descending()
+            .filter(|(_, version)| version.satisfies(&range))
+            .find_map(|(index, _)| self.versions.get(self.versions.key(index)))
     }
 
     /// Manifest under `dist-tags.latest`, or `None`, registry-served

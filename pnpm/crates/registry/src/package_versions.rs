@@ -29,6 +29,10 @@ pub use mirror::{
     MirrorFile,
     read_exact_at,
 };
+pub use semver_order::{
+    SemverOrder,
+    VersionIndex,
+};
 
 use std::{
     borrow::Cow,
@@ -43,6 +47,7 @@ use std::{
     },
 };
 
+use pipe_trait::Pipe;
 use serde::{
     Deserialize,
     Deserializer,
@@ -72,6 +77,10 @@ struct DeprecatedProbe {
 #[derive(Debug, Default, Clone)]
 pub struct PackageVersions {
     slots: Vec<(String, VersionSlot)>,
+    /// Built on the first [`PackageVersions::semver_order`] call. A clone
+    /// lists the same versions, so it shares the order; a filtered view
+    /// builds its own.
+    semver_order: OnceLock<Arc<SemverOrder>>,
     /// Shared with every clone and filtered view, so corruption stays
     /// visible through whichever handle the resolver ends up holding.
     corrupt_mirror_fragment: Arc<AtomicBool>,
@@ -348,7 +357,15 @@ impl PackageVersions {
     /// dominated warm-resolve CPU.
     #[must_use]
     pub fn is_deprecated(&self, version: &str) -> bool {
-        let Some(slot) = self.slot(version) else { return false };
+        self.index_of(version)
+            .is_some_and(|index| self.is_deprecated_at(index))
+    }
+
+    /// [`Self::is_deprecated`] for the version at `index`, without
+    /// searching for its string.
+    #[must_use]
+    pub fn is_deprecated_at(&self, index: VersionIndex) -> bool {
+        let (version, slot) = &self.slots[index.position()];
         if let Some(parsed) = slot.parsed.get() {
             return parsed.as_ref().is_some_and(|manifest| manifest.deprecated.is_some());
         }
@@ -374,6 +391,29 @@ impl PackageVersions {
     /// Version strings in lexical order. Never hydrates.
     pub fn keys(&self) -> impl Iterator<Item = &String> {
         self.slots.iter().map(|(version, _)| version)
+    }
+
+    /// The versions that parse as semver, from the highest to the lowest,
+    /// parsed on the first call and kept. Never hydrates.
+    #[must_use]
+    pub fn semver_order(&self) -> &SemverOrder {
+        self.semver_order.get_or_init(|| SemverOrder::new(self).pipe(Arc::new))
+    }
+
+    /// Where `version` sits in this packument, or `None` when it is not
+    /// listed.
+    #[must_use]
+    pub fn index_of(&self, version: &str) -> Option<VersionIndex> {
+        self.slots
+            .binary_search_by(|(candidate, _)| candidate.as_str().cmp(version))
+            .ok()
+            .map(VersionIndex::from_position)
+    }
+
+    /// The version string at `index`.
+    #[must_use]
+    pub fn key(&self, index: VersionIndex) -> &str {
+        &self.slots[index.position()].0
     }
 
     #[must_use]
@@ -424,22 +464,25 @@ impl PackageVersions {
                 .filter(|(version, _)| keep(version))
                 .map(|(version, slot)| (version.clone(), slot.clone()))
                 .collect(),
+            semver_order: OnceLock::new(),
             corrupt_mirror_fragment: Arc::clone(&self.corrupt_mirror_fragment),
         }
     }
 
     fn slot(&self, version: &str) -> Option<&VersionSlot> {
-        let index = self.slots
-            .binary_search_by(|(candidate, _)| candidate.as_str().cmp(version))
-            .ok()?;
-        Some(&self.slots[index].1)
+        let index = self.index_of(version)?;
+        Some(&self.slots[index.position()].1)
     }
 
     fn from_slots(mut slots: Vec<(String, VersionSlot)>) -> Self {
         if !slots.is_sorted_by(|left, right| left.0 <= right.0) {
             slots.sort_unstable_by(|left, right| left.0.cmp(&right.0));
         }
-        PackageVersions { slots, corrupt_mirror_fragment: Arc::default() }
+        PackageVersions {
+            slots,
+            semver_order: OnceLock::new(),
+            corrupt_mirror_fragment: Arc::default(),
+        }
     }
 }
 
@@ -520,6 +563,7 @@ impl Serialize for PackageVersions {
 }
 
 mod mirror;
+mod semver_order;
 
 #[cfg(test)]
 mod tests;

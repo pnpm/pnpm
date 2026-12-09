@@ -43,25 +43,21 @@ pub use release_age::{
 };
 
 use semver_range::{
+    cached_range,
     max_satisfying,
-    max_version,
     min_satisfying,
     min_version,
     semver_satisfies_loose,
 };
 
 mod preferred_versions;
-use preferred_versions::prioritize_preferred_versions;
+use preferred_versions::PreferenceTable;
 
 mod release_age;
 
-use std::{
-    cell::OnceCell,
-    collections::BTreeMap,
-    sync::{
-        Arc,
-        LazyLock,
-    },
+use std::sync::{
+    Arc,
+    LazyLock,
 };
 
 use dashmap::DashMap;
@@ -74,11 +70,13 @@ use node_semver::{
     Range,
     Version,
 };
+use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
     Package,
     PackageVersion,
     PackageVersions,
+    VersionIndex,
 };
 use pnpm_resolving_resolver_base::{
     VersionSelectorEntry,
@@ -392,6 +390,7 @@ pub struct PickVersionByVersionRangeOptions<'a> {
 /// `version_range`. Honors the `preferred_version_selectors` bias
 /// when supplied, and falls back to a non-deprecated retry when the
 /// top pick is deprecated and other versions are available.
+#[must_use]
 pub fn pick_version_by_version_range(
     opts: &PickVersionByVersionRangeOptions<'_>,
 ) -> Option<String> {
@@ -401,123 +400,112 @@ pub fn pick_version_by_version_range(
         return Some(pick);
     }
 
+    let versions = &opts.meta.versions;
     if let Some(latest) = latest
         && (opts.version_range == "*" || semver_satisfies_loose(latest, opts.version_range))
     {
-        if !opts.meta.versions.is_deprecated(latest) {
+        if !versions.is_deprecated(latest) {
             return Some(latest.to_string());
         }
-        return Some(
-            non_deprecated_pick(opts, opts.meta.versions.keys().map(String::as_str), latest)
-                .unwrap_or_else(|| latest.to_string()),
-        );
+        return non_deprecated_pick(opts, latest).unwrap_or_else(|| latest.to_string()).pipe(Some);
     }
 
-    let max_pick =
-        max_satisfying(opts.meta.versions.keys().map(String::as_str), opts.version_range)?;
-    non_deprecated_pick(opts, opts.meta.versions.keys().map(String::as_str), &max_pick)
-        .or(Some(max_pick))
+    let max_pick = versions.key(max_satisfying(versions, opts.version_range)?);
+    non_deprecated_pick(opts, max_pick).or_else(|| Some(max_pick.to_string()))
 }
 
-/// The highest satisfying version of the first preference group that has
-/// one, with `latest` winning inside its own group. A deprecated winner
-/// falls back within its own group, so a group that is a single pinned
-/// version keeps that version.
+/// The highest satisfying version of the heaviest preference group, with
+/// `latest` winning inside its own group. A deprecated winner falls back
+/// within its own group, so a group that is a single pinned version keeps
+/// that version.
 fn preferred_max_pick(
     opts: &PickVersionByVersionRangeOptions<'_>,
     latest: Option<&str>,
 ) -> Option<String> {
     let selectors = opts.preferred_version_selectors.filter(|selectors| !selectors.is_empty())?;
-    let groups = prioritize_preferred_versions(opts.meta, opts.version_range, Some(selectors));
-    for group in groups {
-        let pick = if let Some(latest) = latest
-            && group
-                .iter()
-                .any(|version| version == latest)
-            && semver_satisfies_loose(latest, opts.version_range)
-        {
-            Some(latest.to_string())
-        } else {
-            max_satisfying(group.iter().map(String::as_str), opts.version_range)
-        };
-        if let Some(pick) = pick {
-            return Some(
-                non_deprecated_pick(opts, group.iter().map(String::as_str), &pick).unwrap_or(pick),
-            );
-        }
+    let table = PreferenceTable::new(opts.meta, opts.version_range, selectors)?;
+    let heaviest = table.heaviest()?;
+    let versions = &opts.meta.versions;
+    let pick = match latest {
+        Some(latest) if table.weight_of(latest) == Some(heaviest) => latest,
+        _ => table.highest(heaviest, |_| true)?.version(versions),
+    };
+    if !versions.is_deprecated(pick) {
+        return Some(pick.to_string());
     }
-    None
+    table
+        .highest(heaviest, |index| !versions.is_deprecated_at(index))
+        .map(|fallback| fallback.version(versions))
+        .unwrap_or(pick)
+        .to_string()
+        .pipe(Some)
 }
 
-fn same_release_line(version: &str, target: &node_semver::Version) -> bool {
-    node_semver::Version::parse(version)
-        .is_ok_and(|parsed| {
-            parsed.major == target.major
-                && parsed.minor == target.minor
-                && parsed.patch == target.patch
-        })
+fn same_release_line(version: &Version, target: &Version) -> bool {
+    version.major == target.major && version.minor == target.minor && version.patch == target.patch
 }
 
-fn same_release_non_deprecated_pick(non_deprecated: &[&str], picked: &str) -> Option<String> {
-    let picked_semver = node_semver::Version::parse(picked).ok()?;
-    let same_release_prereleases: Vec<&str> = non_deprecated
-        .iter()
-        .copied()
-        .filter(|version| same_release_line(version, &picked_semver))
-        .collect();
-    max_version(&same_release_prereleases)
-}
-
-/// A deprecated pick falls back to the highest non-deprecated version
-/// among `candidates`, when the packument carries another one at all.
-/// Scoping the retry to the candidates keeps a preference group that is
-/// one explicitly pinned version from being overridden.
-fn non_deprecated_pick<'a>(
+/// The highest non-deprecated version that satisfies the range, standing
+/// in for a deprecated `picked`. `None` when `picked` is not deprecated or
+/// no other version qualifies.
+fn non_deprecated_pick(
     opts: &PickVersionByVersionRangeOptions<'_>,
-    candidates: impl IntoIterator<Item = &'a str>,
     picked: &str,
 ) -> Option<String> {
-    if !opts.meta.versions.is_deprecated(picked) {
+    let versions = &opts.meta.versions;
+    if !versions.is_deprecated(picked) {
         return None;
     }
-    if opts.version_range == "*" && !semver_satisfies_loose(picked, opts.version_range) {
-        let non_deprecated: Vec<&str> = candidates
-            .into_iter()
-            .filter(|version| !opts.meta.versions.is_deprecated(version))
-            .collect();
-        return same_release_non_deprecated_pick(&non_deprecated, picked)
-            .or_else(|| max_satisfying(non_deprecated.iter().copied(), opts.version_range));
-    }
-    max_satisfying(
-        candidates
-            .into_iter()
-            .filter(|version| !opts.meta.versions.is_deprecated(version)),
-        opts.version_range,
-    )
+    let order = versions.semver_order();
+    let fallback =
+        if opts.version_range == "*" && !semver_satisfies_loose(picked, opts.version_range) {
+            // A prerelease `latest` stays on its own release line when it can.
+            let same_release = picked
+                .pipe(Version::parse)
+                .ok()
+                .and_then(|picked| {
+                    order.highest(|index, version| {
+                        same_release_line(version, &picked) && !versions.is_deprecated_at(index)
+                    })
+                });
+            same_release.or_else(|| non_deprecated_max_satisfying(versions, opts.version_range))
+        } else {
+            non_deprecated_max_satisfying(versions, opts.version_range)
+        };
+    fallback.map(|index| versions.key(index).to_string())
+}
+
+fn non_deprecated_max_satisfying(versions: &PackageVersions, range: &str) -> Option<VersionIndex> {
+    let range = cached_range(range)?;
+    versions
+        .semver_order()
+        .highest(|index, version| version.satisfies(&range) && !versions.is_deprecated_at(index))
 }
 
 /// Pick the **lowest** version in `meta.versions` satisfying
 /// `version_range`. Honors the `preferred_version_selectors` bias
 /// when supplied.
+#[must_use]
 pub fn pick_lowest_version_by_version_range(
     opts: &PickVersionByVersionRangeOptions<'_>,
 ) -> Option<String> {
+    let versions = &opts.meta.versions;
     if let Some(selectors) = opts.preferred_version_selectors
         && !selectors.is_empty()
+        && let Some(table) = PreferenceTable::new(opts.meta, opts.version_range, selectors)
+        && let Some(pick) = table
+            .heaviest()
+            .and_then(|heaviest| table.lowest(heaviest))
     {
-        let groups = prioritize_preferred_versions(opts.meta, opts.version_range, Some(selectors));
-        for group in groups {
-            if let Some(pick) = min_satisfying(group.iter().map(String::as_str), opts.version_range)
-            {
-                return Some(pick);
-            }
-        }
+        return Some(pick.version(versions).to_string());
     }
 
-    if opts.version_range == "*" {
-        return min_version(opts.meta.versions.keys().map(String::as_str));
-    }
-    min_satisfying(opts.meta.versions.keys().map(String::as_str), opts.version_range)
+    let lowest = if opts.version_range == "*" {
+        min_version(versions)
+    } else {
+        min_satisfying(versions, opts.version_range)
+    };
+    lowest.map(|index| versions.key(index).to_string())
 }
 
 /// Returns the cached version only when lockfile preferences prove

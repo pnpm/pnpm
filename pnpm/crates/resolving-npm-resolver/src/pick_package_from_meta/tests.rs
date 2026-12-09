@@ -1,15 +1,18 @@
 use std::{
+    cell::Cell,
     collections::HashMap,
     sync::Arc,
 };
 
 use jiff::Timestamp;
 use node_semver::Version;
+use pipe_trait::Pipe;
 use pnpm_registry::{
     DerivedPackuments,
     Package,
     PackageDistribution,
     PackageVersion,
+    PackageVersions,
 };
 use pnpm_resolving_resolver_base::{
     DIRECT_DEP_SELECTOR_WEIGHT,
@@ -24,6 +27,8 @@ use pnpm_version_policy::create_package_version_policy;
 use pretty_assertions::assert_eq;
 
 use super::{
+    DistTagCandidates,
+    DistTagReach,
     PickPackageFromMetaError,
     PickPackageFromMetaOptions,
     PickVersionByVersionRangeOptions,
@@ -43,19 +48,32 @@ fn parse_iso(input: &str) -> Timestamp {
     pnpm_time::parse_rfc3339(input).expect("rfc3339")
 }
 
+/// `PackageVersions` built from bare version strings, each with an empty
+/// manifest fragment, so a version that does not parse can be listed.
+pub(super) fn versions_listing(versions: &[&str]) -> PackageVersions {
+    versions
+        .iter()
+        .map(|version| (version.to_string(), serde_json::json!({})))
+        .collect::<serde_json::Map<_, _>>()
+        .pipe(serde_json::Value::Object)
+        .pipe(serde_json::from_value)
+        .expect("version fragments deserialize")
+}
+
 #[test]
-fn range_scans_keep_the_first_raw_version_when_precedence_ties() {
+fn range_scans_keep_the_lexically_first_version_when_precedence_ties() {
     use super::semver_range::{
         max_satisfying,
-        max_version,
         min_satisfying,
+        min_version,
     };
 
     for versions in [["v1.2.3", "1.2.3"], ["1.2.3", "v1.2.3"]] {
-        let expected = Some(versions[0].to_string());
-        assert_eq!(max_version(&versions), expected);
-        assert_eq!(max_satisfying(versions.iter().copied(), "^1"), expected);
-        assert_eq!(min_satisfying(versions.iter().copied(), "^1"), expected);
+        let listing = versions_listing(&versions);
+        let picked = |index: Option<_>| index.map(|index| listing.key(index));
+        assert_eq!(max_satisfying(&listing, "^1").pipe(picked), Some("1.2.3"));
+        assert_eq!(min_satisfying(&listing, "^1").pipe(picked), Some("1.2.3"));
+        assert_eq!(min_version(&listing).pipe(picked), Some("1.2.3"));
     }
 }
 
@@ -63,23 +81,24 @@ fn range_scans_keep_the_first_raw_version_when_precedence_ties() {
 fn range_scans_keep_prerelease_and_build_spelling() {
     use super::semver_range::{
         max_satisfying,
-        max_version,
         min_satisfying,
+        min_version,
     };
 
-    let versions = ["invalid", "1.2.3-beta.1+build.7", "1.2.3-beta.2+build.9"];
-    assert_eq!(max_version(&versions).as_deref(), Some("1.2.3-beta.2+build.9"));
+    let listing = versions_listing(&["invalid", "1.2.3-beta.1+build.7", "1.2.3-beta.2+build.9"]);
+    let picked = |index: Option<_>| index.map(|index| listing.key(index));
     assert_eq!(
-        max_satisfying(versions.iter().copied(), ">=1.2.3-beta.1").as_deref(),
+        max_satisfying(&listing, ">=1.2.3-beta.1").pipe(picked),
         Some("1.2.3-beta.2+build.9"),
     );
     assert_eq!(
-        min_satisfying(versions.iter().copied(), ">=1.2.3-beta.1").as_deref(),
+        min_satisfying(&listing, ">=1.2.3-beta.1").pipe(picked),
         Some("1.2.3-beta.1+build.7"),
     );
-    assert_eq!(max_satisfying(versions.iter().copied(), "*"), None);
-    assert_eq!(min_satisfying(versions.iter().copied(), "*"), None);
-    assert_eq!(max_version(&["invalid"]), None);
+    assert_eq!(min_version(&listing).pipe(picked), Some("1.2.3-beta.1+build.7"));
+    assert_eq!(max_satisfying(&listing, "*"), None);
+    assert_eq!(min_satisfying(&listing, "*"), None);
+    assert_eq!(versions_listing(&["invalid"]).pipe_ref(min_version), None);
 }
 
 fn make_pkg_version(name: &str, version: &str, deprecated: Option<&str>) -> PackageVersion {
@@ -489,6 +508,30 @@ fn preferred_versions_higher_weight_wins() {
         published_by: None,
     };
     assert_eq!(pick_version_by_version_range(&opts).as_deref(), Some("1.0.0"));
+}
+
+/// A dist-tag can name a version the packument does not list.
+#[test]
+fn preferred_pick_breaks_a_tie_with_an_unlisted_tag_target_lexically() {
+    let pkg = make_package(
+        "acme",
+        &[("1.0.0", None), ("1.2.3+b", None)],
+        &[("latest", "1.0.0"), ("next", "1.2.3+a")],
+    );
+    let mut selectors = VersionSelectors::new();
+    selectors.insert("next".to_string(), VersionSelectorEntry::Plain(VersionSelectorType::Tag));
+    selectors.insert(
+        "1.2.3+b".to_string(),
+        VersionSelectorEntry::Plain(VersionSelectorType::Version),
+    );
+    let opts = PickVersionByVersionRangeOptions {
+        meta: &pkg,
+        version_range: "^1.0.0",
+        preferred_version_selectors: Some(&selectors),
+        published_by: None,
+    };
+    assert_eq!(pick_version_by_version_range(&opts).as_deref(), Some("1.2.3+a"));
+    assert_eq!(pick_lowest_version_by_version_range(&opts).as_deref(), Some("1.2.3+a"));
 }
 
 #[test]
@@ -1178,6 +1221,91 @@ fn filter_tag_rewrite_prefers_non_deprecated_candidate() {
         Some("2.1.0"),
         "non-deprecated 2.1.0 must beat the higher deprecated 2.2.0",
     );
+}
+
+#[test]
+fn filter_tag_rewrite_prefers_a_lower_tier_over_a_deprecated_candidate() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0", None), ("2.0.0-rc.1", Some("use 1.x")), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0-rc.1", "2024-06-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("1.5.0"));
+}
+
+#[test]
+fn filter_tag_rewrite_falls_back_to_the_best_deprecated_candidate() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0", Some("use 2.x")), ("2.0.0-rc.1", Some("use 2.x")), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0-rc.1", "2024-06-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("2.0.0-rc.1"));
+}
+
+#[test]
+fn filter_tag_rewrite_breaks_a_tie_lexically() {
+    let mut pkg = make_package(
+        "acme",
+        &[("1.5.0+b", None), ("1.5.0+a", None), ("2.0.0", None)],
+        &[("latest", "2.0.0")],
+    );
+    pkg.time = Some(make_time_map(&[
+        ("1.5.0+a", "2024-01-01T00:00:00.000Z"),
+        ("1.5.0+b", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0", "2025-06-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    assert_eq!(filtered.dist_tag("latest"), Some("1.5.0+a"));
+}
+
+/// Equal versions rank in the order they were listed, so `1.5.0+b` wins
+/// here where the publish-date filter, which lists versions lexically,
+/// would take `1.5.0+a`.
+#[test]
+fn listed_dist_tag_candidates_apply_the_filter_rule() {
+    let listed = ["1.5.0+b", "1.5.0+a", "2.0.0-rc.1", "not-semver"];
+    let candidates = DistTagCandidates::new(listed);
+    let pick = candidates.repoint("latest", "2.0.0", DistTagReach::UpToTarget, |version| {
+        version == "2.0.0-rc.1"
+    });
+    assert_eq!(pick, Some("1.5.0+b"));
+
+    let candidates = DistTagCandidates::new(listed);
+    let pick = candidates.repoint("latest", "2.0.0", DistTagReach::UpToTarget, |_| true);
+    assert_eq!(pick, Some("2.0.0-rc.1"));
+}
+
+/// The walk stops at the first candidate that is not deprecated, and an
+/// instance keeps each answer across tags, so one question serves both.
+#[test]
+fn dist_tag_candidates_ask_about_deprecation_once_per_candidate() {
+    let candidates = DistTagCandidates::new(["1.0.0", "1.1.0", "1.2.0"]);
+    let asked = Cell::new(0);
+    let is_deprecated = |_: &str| {
+        asked.set(asked.get() + 1);
+        false
+    };
+    for tag in ["latest", "next"] {
+        let pick = candidates.repoint(tag, "1.3.0", DistTagReach::UpToTarget, is_deprecated);
+        assert_eq!(pick, Some("1.2.0"));
+    }
+    assert_eq!(asked.get(), 1);
 }
 
 /// The repopulation tie-break must read deprecation from the raw
