@@ -113,8 +113,10 @@ async fn verify_frozen_tarballs(
         return Ok(());
     }
     let importer_ids = installed_importer_ids(settled, wanted);
-    let selected = direct_dependency_filter
-        .map(|filter| selected_closure(settled, filter, wanted, &importer_ids))
+    // Walking every group of retained hoisted projects needs the selected
+    // closure too, or it reaches the selected projects' excluded groups.
+    let selected = (direct_dependency_filter.is_some() || retains_prior_hoisted_projects(settled))
+        .then(|| selected_closure(settled, direct_dependency_filter, wanted, &importer_ids))
         .transpose()?;
     let lockfile = selected.as_ref().unwrap_or(wanted);
     let (skipped, groups) =
@@ -133,18 +135,22 @@ async fn verify_frozen_tarballs(
     verify_integrity(targets, lockfile.integrity_target().into()).await
 }
 
-/// The part of `wanted` that `filter` keeps, so the installability scan and
-/// the tarball check cover only what the install materializes. Peer edges are
-/// classified from the whole `wanted`, as the materialization classifies them.
+/// The part of `wanted` the install materializes, narrowed by `filter` when
+/// one is given, so the installability scan and the tarball check cover only
+/// that. Peer edges are classified from the whole `wanted`, as the
+/// materialization classifies them.
 fn selected_closure(
     settled: Settled<'_, '_>,
-    filter: &crate::DirectDependencyFilter,
+    filter: Option<&crate::DirectDependencyFilter>,
     wanted: &pnpm_lockfile::Lockfile,
     importer_ids: &HashSet<String>,
 ) -> Result<pnpm_lockfile::Lockfile, InstallError> {
     let workspace_root = &settled.projects.workspace.dirs.workspace_root;
-    let narrowed =
-        filter.narrow(wanted, workspace_root).map_err(InstallError::UnmatchedDependencySelector)?;
+    let narrowed = filter
+        .map(|filter| filter.narrow(wanted, workspace_root))
+        .transpose()
+        .map_err(InstallError::UnmatchedDependencySelector)?;
+    let source = narrowed.as_ref().unwrap_or(wanted);
     let groups = crate::GroupSelection::classify(
         wanted,
         settled.mode.included,
@@ -156,7 +162,7 @@ fn selected_closure(
         // The materialization keeps the groups a prior hoisted install
         // gave the projects it leaves unselected, and so does this check.
         Some(selected) => crate::selected_materialization_closure(
-            &narrowed,
+            source,
             workspace_root,
             selected,
             Some(&importers.real_importer_ids),
@@ -164,13 +170,9 @@ fn selected_closure(
             &groups,
             &skipped,
         ),
-        None => crate::materialization_closure(
-            &narrowed,
-            workspace_root,
-            importer_ids,
-            &groups,
-            &skipped,
-        ),
+        None => {
+            crate::materialization_closure(source, workspace_root, importer_ids, &groups, &skipped)
+        }
     };
     Ok(closure.lockfile)
 }

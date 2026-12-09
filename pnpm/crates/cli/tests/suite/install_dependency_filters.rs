@@ -464,8 +464,9 @@ fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
     assert_eq!(error_code(&output), "ERR_PNPM_UNSUPPORTED_ENGINE");
 }
 
-#[test]
-fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_install() {
+/// A hoisted workspace, already installed, whose `app` project has a local
+/// tarball as a devDependency, and that tarball replaced since.
+fn hoisted_workspace_with_a_replaced_dev_tarball() -> WorkspaceFixture {
     let fixture = WorkspaceFixture::new();
     let tool_manifest = r#"{"name":"tool","version":"1.0.0"}"#;
     std::fs::write(
@@ -480,7 +481,11 @@ fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_inst
     fixture.project(
         "app",
         "app",
-        ManifestDeps { dev: &[("tool", "file:../../tool.tgz")], ..Default::default() },
+        ManifestDeps {
+            prod: &[(NO_DEPS, "1.0.0")],
+            dev: &[("tool", "file:../../tool.tgz")],
+            ..Default::default()
+        },
     );
     fixture.append_workspace_yaml("nodeLinker: hoisted\n");
     fixture.run(["install"]);
@@ -489,6 +494,12 @@ fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_inst
         gzipped_tarball(&[("package/package.json", tool_manifest), ("package/index.js", "1")]),
     )
     .expect("replace the local tarball");
+    fixture
+}
+
+#[test]
+fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_install() {
+    let fixture = hoisted_workspace_with_a_replaced_dev_tarball();
 
     let output = fixture.command_at(
         &fixture.workspace,
@@ -497,4 +508,11 @@ fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_inst
 
     assert_failure(&output);
     assert_eq!(error_code(&output), "ERR_PNPM_TARBALL_INTEGRITY");
+}
+
+#[test]
+fn a_production_install_of_a_hoisted_project_ignores_its_replaced_dev_tarball() {
+    let fixture = hoisted_workspace_with_a_replaced_dev_tarball();
+
+    fixture.run(["--filter", "app", "install", "--prod", "--frozen-lockfile"]);
 }
