@@ -417,6 +417,10 @@ fn package_file_sources(
     source_dir: &Path,
     manifest: &Value,
 ) -> Result<indexmap::IndexMap<String, PathBuf>, PackError> {
+    let project_dir = &source::anchor(project_dir)?;
+    let workspace_dir = workspace_dir.map(source::anchor).transpose()?;
+    let workspace_dir = workspace_dir.as_deref();
+    let source_dir = &source::anchor(source_dir)?;
     let files = packlist_with_sources(
         source_dir,
         manifest,

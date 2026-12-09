@@ -233,41 +233,59 @@ fn resolve_publish_directory(
     else {
         return Ok(project_dir.to_path_buf());
     };
-    let anchored_project_dir = anchor(project_dir)?;
-    let anchored_workspace_dir = workspace_dir
+    let project_dir = anchor(project_dir)?;
+    let lexical_project_dir = lexical_normalize(&project_dir);
+    let lexical_workspace_dir = workspace_dir
         .map(anchor)
         .transpose()?
-        .filter(|workspace_dir| anchored_project_dir.starts_with(workspace_dir));
+        .map(|dir| lexical_normalize(&dir))
+        .filter(|workspace_dir| lexical_project_dir.starts_with(workspace_dir));
     let invalid = |dir: String| PackError::InvalidPublishDirectory {
         dir,
-        root: if anchored_workspace_dir.is_some() { "workspace" } else { "package" },
+        root: if lexical_workspace_dir.is_some() { "workspace" } else { "package" },
     };
     let Some(relative) = raw_value.as_str() else {
         return Err(invalid(raw_value.to_string()));
     };
     if relative.is_empty() {
-        return Ok(project_dir.to_path_buf());
+        return Ok(project_dir);
     }
     if is_rooted_or_malformed(relative) {
         return Err(invalid(relative.to_string()));
     }
-    let relative_path = relative.replace('\\', "/");
-    let boundary = anchored_workspace_dir.as_ref().unwrap_or(&anchored_project_dir);
-    if !lexical_normalize(&anchored_project_dir.join(&relative_path)).starts_with(boundary) {
+    let dir = join_lexically(project_dir, &relative.replace('\\', "/"));
+    let boundary = lexical_workspace_dir.as_ref().unwrap_or(&lexical_project_dir);
+    if !lexical_normalize(&dir).starts_with(boundary) {
         return Err(invalid(relative.to_string()));
     }
-    // Returned in the caller's form, relative or absolute, so it stays
-    // comparable with the workspace directory the caller passes along.
-    let dir = lexical_normalize(&project_dir.join(&relative_path));
-    Ok(if dir.as_os_str().is_empty() { PathBuf::from(".") } else { dir })
+    Ok(dir)
 }
 
-/// An absolute, lexically normalized form of `dir`, so a relative root such
-/// as `.` cannot normalize to an empty path that every path starts with.
-fn anchor(dir: &Path) -> Result<PathBuf, PackError> {
+/// `dir` made absolute without resolving its own `..` segments, which the
+/// OS resolves through any symlink before them. Paths are compared in this
+/// form, so `.`, `./pkg`, and `/abs/pkg` agree on which directory contains
+/// which.
+pub(super) fn anchor(dir: &Path) -> Result<PathBuf, PackError> {
     std::path::absolute(dir)
-        .map(|dir| lexical_normalize(&dir))
         .map_err(|source| PackError::ReadFile { path: dir.display().to_string(), source })
+}
+
+/// `dir` joined with `relative`, resolving the `..` segments of `relative`
+/// lexically, as Node's `path.join` does. A `..` that meets a `..` already at
+/// the end of `dir` is kept.
+fn join_lexically(mut dir: PathBuf, relative: &str) -> PathBuf {
+    for component in Path::new(relative).components() {
+        match component {
+            Component::ParentDir => {
+                if dir.ends_with("..") || !dir.pop() {
+                    dir.push("..");
+                }
+            }
+            Component::Normal(segment) => dir.push(segment),
+            _ => {}
+        }
+    }
+    dir
 }
 
 fn is_rooted_or_malformed(raw: &str) -> bool {

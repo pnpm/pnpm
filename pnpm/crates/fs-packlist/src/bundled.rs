@@ -331,8 +331,9 @@ struct AdmittedBundle {
 /// then climb to each ancestor's `node_modules/`, stopping at `boundary`.
 /// Returns the first directory that contains a `package.json`.
 ///
-/// With `project_dir`, the walk from `from_dir` stops below the ancestors it
-/// shares with `project_dir`, and continues from `project_dir` up to `boundary`.
+/// With `project_dir`, the walk checks `from_dir`, then its ancestors below
+/// those it shares with `project_dir`, then `project_dir` and its ancestors up
+/// to `boundary`.
 fn resolve_bundled_dependency(
     name: &str,
     from_dir: &Path,
@@ -340,10 +341,20 @@ fn resolve_bundled_dependency(
     boundary: &Path,
 ) -> Option<PathBuf> {
     let project_chain = project_dir.map(|dir| search_dirs(dir, boundary)).unwrap_or_default();
-    search_dirs(from_dir, boundary)
-        .into_iter()
-        .filter(|dir| !project_chain.contains(dir))
-        .chain(project_chain.iter().copied())
+    let from_chain = search_dirs(from_dir, boundary);
+    let (own, ancestors) = from_chain.split_at(1);
+    let ancestors_first = ancestors
+        .iter()
+        .copied()
+        .filter(|dir| !project_chain.contains(dir));
+    let project_rest = project_chain
+        .iter()
+        .copied()
+        .filter(|dir| *dir != from_dir);
+    own.iter()
+        .copied()
+        .chain(ancestors_first)
+        .chain(project_rest)
         .filter(|dir| dir.file_name() != Some(OsStr::new("node_modules")))
         .map(|dir| dir.join("node_modules"))
         .map(|node_modules| node_modules.join(name))
