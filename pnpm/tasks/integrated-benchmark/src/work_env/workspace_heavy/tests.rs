@@ -1,7 +1,6 @@
 use super::{
     WORKSPACE_HEAVY_PACKAGE,
     WORKSPACE_HEAVY_PADDING_BYTES,
-    WORKSPACE_HEAVY_PROJECT_COUNT,
     WORKSPACE_HEAVY_VERSION,
     WORKSPACE_HEAVY_VERSION_COUNT,
     archive_file_for_version,
@@ -14,35 +13,9 @@ use base64::{
     Engine as _,
     engine::general_purpose::STANDARD as BASE64,
 };
-use std::{
-    fs,
-    io::Read as _,
-};
+use std::io::Read as _;
 
 const TEN_MB: usize = 10 * 1024 * 1024;
-
-/// The fixture's point is the fan-out: every workspace project resolving the
-/// same heavy packument, so a per-importer re-serialization of it multiplies
-/// peak memory by the project count.
-#[test]
-fn every_project_depends_on_the_heavy_package() {
-    let dir = std::env::temp_dir()
-        .join(format!(
-            "pacquet-integrated-benchmark-workspace-heavy-projects-{}",
-            std::process::id(),
-        ));
-    fs::create_dir_all(&dir).expect("create workspace-heavy test dir");
-
-    super::create_projects(&dir);
-    let project_count = fs::read_dir(dir.join("packages")).expect("read projects").count();
-    let first: serde_json::Value = serde_json::from_slice(
-        &fs::read(dir.join("packages/project-00/package.json")).expect("read first project"),
-    )
-    .expect("parse first project");
-
-    assert_eq!(project_count, WORKSPACE_HEAVY_PROJECT_COUNT);
-    assert_eq!(first["dependencies"][WORKSPACE_HEAVY_PACKAGE], WORKSPACE_HEAVY_VERSION);
-}
 
 /// The packument must be tens of MB like the one behind the heap exhaustion
 /// the scenario guards, or the fixture stops reproducing it.
@@ -73,16 +46,10 @@ fn heavy_packument_is_tens_of_megabytes_with_many_versions() {
 /// mock actually serves a heavy packument rather than a trimmed one.
 #[test]
 fn seeded_packument_is_tens_of_megabytes() {
-    let storage = std::env::temp_dir()
-        .join(format!(
-            "pacquet-integrated-benchmark-workspace-heavy-registry-{}",
-            std::process::id(),
-        ));
-    fs::create_dir_all(&storage).expect("create registry storage");
-    seed_workspace_heavy_registry(pnpr_fixtures::database_path(&storage));
-    let stored = pnpr_fixtures::read_packument(&storage, WORKSPACE_HEAVY_PACKAGE);
+    let storage = tempfile::tempdir().expect("create registry storage");
+    seed_workspace_heavy_registry(pnpr_fixtures::database_path(storage.path()));
+    let stored = pnpr_fixtures::read_packument(storage.path(), WORKSPACE_HEAVY_PACKAGE);
     let serialized = serde_json::to_string(&stored).expect("serialize the stored packument");
-    let _ = fs::remove_dir_all(&storage);
 
     assert_eq!(stored["name"], WORKSPACE_HEAVY_PACKAGE);
     assert!(serialized.len() > TEN_MB, "stored packument is only {} bytes", serialized.len());

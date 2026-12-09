@@ -447,11 +447,12 @@ impl WorkEnv {
                 &cleanup_command,
                 pnpr_restart::resolution_cold_servers(scenario, &mut pnpr_servers),
             );
-            // The traced runs' cleanup removed the lockfiles the parity
-            // check reads, so write them again.
-            if scenario.uses_peer_heavy_fixture() {
-                self.install_for_lockfile_comparison(&cleanup_command);
-            }
+        }
+        // The untimed passes' cleanup removed the lockfiles the parity check
+        // reads, so write them again.
+        let ran_untimed_pass = self.options.measure_memory || self.options.count_syscalls;
+        if ran_untimed_pass && scenario.uses_peer_heavy_fixture() {
+            self.install_for_lockfile_comparison(&cleanup_command);
         }
     }
 

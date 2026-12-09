@@ -109,7 +109,7 @@ pub(super) fn heavy_packument() -> Value {
     json!({
         "name": WORKSPACE_HEAVY_PACKAGE,
         "dist-tags": { "latest": WORKSPACE_HEAVY_VERSION },
-        "versions": version_manifests(),
+        "versions": version_manifests(&version_archives()),
         "time": { "created": PUBLISHED_AT, "modified": PUBLISHED_AT },
     })
 }
@@ -119,15 +119,15 @@ pub(super) fn heavy_packument() -> Value {
 /// `package.json` version against its publication slot, so every attachment
 /// carries the archive built from that same version's manifest.
 fn heavy_publish_document() -> Value {
-    let attachments: Map<String, Value> = version_ids()
-        .map(|version| {
-            let archive = version_archive(&version);
-            let file = archive_file_for_version(&version);
+    let archives = version_archives();
+    let attachments: Map<String, Value> = archives
+        .iter()
+        .map(|(version, archive)| {
             (
-                file,
+                archive_file_for_version(version),
                 json!({
                     "content_type": "application/octet-stream",
-                    "data": BASE64.encode(&archive),
+                    "data": BASE64.encode(archive),
                     "length": archive.len(),
                 }),
             )
@@ -137,25 +137,35 @@ fn heavy_publish_document() -> Value {
         "_id": WORKSPACE_HEAVY_PACKAGE,
         "name": WORKSPACE_HEAVY_PACKAGE,
         "dist-tags": { "latest": WORKSPACE_HEAVY_VERSION },
-        "versions": version_manifests(),
+        "versions": version_manifests(&archives),
         "_attachments": Value::Object(attachments),
     })
 }
 
-/// Every version's manifest, `dist` included, each pointing at its own
-/// attachment file with the integrity of that file's own archive.
-fn version_manifests() -> Map<String, Value> {
+/// Every version id paired with the archive that publishes it.
+fn version_archives() -> Vec<(String, Vec<u8>)> {
     version_ids()
         .map(|version| {
             let archive = version_archive(&version);
+            (version, archive)
+        })
+        .collect()
+}
+
+/// Every version's manifest, `dist` included, each pointing at its own
+/// attachment file with the integrity of that file's own archive.
+fn version_manifests(archives: &[(String, Vec<u8>)]) -> Map<String, Value> {
+    archives
+        .iter()
+        .map(|(version, archive)| {
             let integrity = ssri::IntegrityOpts::new()
                 .algorithm(ssri::Algorithm::Sha512)
-                .chain(&archive)
+                .chain(archive)
                 .result();
             let dist = json!({
                 "tarball": format!(
                     "http://example.test/{WORKSPACE_HEAVY_PACKAGE}/-/{}",
-                    archive_file_for_version(&version),
+                    archive_file_for_version(version),
                 ),
                 "integrity": integrity.to_string(),
             });
@@ -168,7 +178,7 @@ fn version_manifests() -> Map<String, Value> {
                 "directories": { "lib": padding() },
                 "dist": dist,
             });
-            (version, manifest)
+            (version.clone(), manifest)
         })
         .collect()
 }

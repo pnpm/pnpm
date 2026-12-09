@@ -69,11 +69,6 @@ impl WorkEnv {
         let peak_rss =
             self.measure_peak_rss(cleanup_command, resolution_cold_servers(scenario, pnpr_servers));
         self.record_peak_rss(&peak_rss);
-        // The memory runs' cleanup removed the lockfiles the parity check
-        // reads, so write them again, as after the traced runs.
-        if scenario.uses_peer_heavy_fixture() {
-            self.install_for_lockfile_comparison(cleanup_command);
-        }
     }
 
     /// One untimed install per benchmarked target under GNU `time -v`,
