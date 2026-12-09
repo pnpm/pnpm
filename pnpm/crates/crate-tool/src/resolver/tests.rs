@@ -226,6 +226,7 @@ async fn resolve_latest_and_update_latest_use_builder() {
         ("crate:cargo-nextest@1.2", "crate:cargo-nextest@^2.1.0"),
         ("crate:cargo-nextest@>=1.0.0, <3.0.0", "crate:cargo-nextest@>=1.0.0, <3.0.0"),
         ("crate:cargo-nextest@>=1.0.0, <2.0.0", "crate:cargo-nextest@^2.1.0"),
+        ("crate:cargo-nextest", "crate:cargo-nextest"),
     ] {
         let (id, specifier) = update_latest(prev).await.unwrap();
         assert_eq!(id, "cargo-nextest@crate:2.1.0", "{prev}");

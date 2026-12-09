@@ -79,16 +79,33 @@ impl ToolRegistryResolver {
 }
 
 /// Whether `selector` names a prerelease version, so it may pick a release
-/// above the newest stable one.
-fn names_prerelease(selector: &str) -> bool {
+/// above the newest stable one. A tag such as `tool2-v3.0.0-rc.1` names the
+/// version that follows its prefix.
+pub(super) fn names_prerelease(selector: &str) -> bool {
     selector
         .split(|character: char| character.is_whitespace() || matches!(character, ',' | '|'))
-        .map(|token| token.trim_start_matches(|character: char| !character.is_ascii_digit()))
-        .any(|token| {
-            token
-                .parse::<node_semver::Version>()
-                .is_ok_and(|version| !version.pre_release.is_empty())
+        .flat_map(version_starts)
+        .any(is_prerelease)
+}
+
+/// Every suffix of `token` that starts a number: `2-v3.0.0` and `3.0.0` in
+/// `tool2-v3.0.0`.
+fn version_starts(token: &str) -> impl Iterator<Item = &str> {
+    token
+        .char_indices()
+        .filter_map(move |(index, character)| {
+            let starts_number = character.is_ascii_digit()
+                && !token[..index].ends_with(|previous: char| {
+                    previous.is_ascii_digit() || previous == '.'
+                });
+            starts_number.then(|| &token[index..])
         })
+}
+
+fn is_prerelease(version: &str) -> bool {
+    version
+        .parse::<node_semver::Version>()
+        .is_ok_and(|version| !version.pre_release.is_empty())
 }
 
 fn is_higher_semver(candidate: &str, baseline: &str) -> bool {

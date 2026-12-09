@@ -23,7 +23,6 @@ use pnpm_resolving_resolver_base::{
     Resolver,
     UpdateBehavior,
     WantedDependency,
-    range_of_specifier,
 };
 use pnpm_tool_protocol::{
     CRATE_PROTOCOL,
@@ -191,7 +190,15 @@ fn calc_crate_specifier(
     request: CrateToolRequest<'_>,
     version: &str,
 ) -> String {
-    let previous = wanted_dependency.prev_specifier.as_deref().and_then(range_of_specifier);
+    let previous = wanted_dependency.prev_specifier
+        .as_deref()
+        .and_then(CrateToolRequest::parse)
+        .map(|previous| previous.requirement);
+    // An entry without a requirement already follows the newest stable
+    // release, so it stays without one.
+    if previous == Some("") {
+        return format!("{CRATE_PROTOCOL}{}", request.name);
+    }
     let requirement = match semver::Version::parse(version) {
         Ok(version) => crate_requirement(&version, previous),
         Err(_) => version.to_string(),

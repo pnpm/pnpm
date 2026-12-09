@@ -126,6 +126,10 @@ fn current_version_from_specifier(
     if resolved_specifier.starts_with("workspace:") {
         return Ok(None);
     }
+    if let Some(request) = CrateToolRequest::parse(&resolved_specifier) {
+        // A Cargo requirement separates its comparators with commas.
+        return Ok(min_version_of_spec(request.name, &request.requirement.replace(',', " ")));
+    }
     let (package_name, specifier) =
         PackageManifest::resolve_registry_dependency(alias, &resolved_specifier);
     Ok(min_version_of_spec(package_name, specifier))

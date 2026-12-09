@@ -654,3 +654,27 @@ fn outdated_offers_no_prerelease_to_a_stable_crate_tool_requirement() {
     let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
     assert!(report.get("fake-tool").is_none(), "{report}");
 }
+
+#[test]
+fn outdated_reports_a_crate_tool_that_is_not_installed() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_at("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let v2 = tool_at("2.0.0", Some(&cargo_lock_at("2.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n{}\n", v1.index_line, v2.index_line))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@>=1.0.0, <2.0.0" } }),
+        APPROVAL,
+    );
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["fake-tool"]["current"], "1.0.0");
+    assert_eq!(report["fake-tool"]["latest"], "2.0.0");
+}

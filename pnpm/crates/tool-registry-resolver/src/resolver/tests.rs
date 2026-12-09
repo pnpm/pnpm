@@ -489,6 +489,22 @@ async fn update_latest_keeps_a_declared_prerelease_above_the_stable_release() {
     assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^3.0.0-rc.2"));
 }
 
+#[test]
+fn a_prerelease_is_found_in_any_selector_that_names_one() {
+    for selector in [
+        "3.0.0-rc.1",
+        "^3.0.0-rc.1",
+        ">=1.0.0 <3.0.0-rc.1",
+        "tool2-v3.0.0-rc.1",
+        "^2.0.0||^3.0.0-beta",
+    ] {
+        assert!(super::pick::names_prerelease(selector), "{selector}");
+    }
+    for selector in ["3.0.0", "^3.0.0", "tool2-v3.0.0", "nightly", "v1.2.3"] {
+        assert!(!super::pick::names_prerelease(selector), "{selector}");
+    }
+}
+
 #[tokio::test]
 async fn update_latest_reads_a_prerelease_in_a_union_written_without_spaces() {
     let mut server = Server::new_async().await;
