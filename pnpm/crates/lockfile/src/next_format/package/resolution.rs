@@ -1,6 +1,6 @@
-//! A package's resolution as its entry writes it: without the integrity,
-//! which the entry records at its top and a variant beside its resolution,
-//! and absent where it follows from the package's key.
+//! A package's resolution as its entry writes it: without the integrity and
+//! the registry revision, which the entry records at its top and a variant
+//! beside its resolution, and absent where it follows from the package's key.
 
 use super::{
     super::NextFormatError,
@@ -19,6 +19,7 @@ use crate::{
     Prefix,
     RegistryResolution,
     TarballResolution,
+    TarballRevision,
     VariationsResolution,
 };
 use serde::{
@@ -31,12 +32,16 @@ use std::borrow::Cow;
 /// The `resolution` of a [`super::NextPackage`], and of each variant of a
 /// variations resolution: without an integrity the entry or the variant
 /// records beside it.
+///
+/// `Whole` is tried first: it rejects a binary or crate resolution without
+/// its integrity and a variant with its integrity beside its resolution,
+/// which `Tagged` reads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum NextResolution<'a> {
-    Tagged(NextTagged<'a>),
-    /// Any other resolution, and a binary one that keeps its integrity.
+    /// Any other resolution, and one that keeps its integrity.
     Whole(Cow<'a, LockfileResolution>),
+    Tagged(NextTagged<'a>),
 }
 
 /// The resolutions whose shape differs from [`LockfileResolution`]'s, tagged
@@ -46,6 +51,9 @@ pub enum NextResolution<'a> {
 pub enum NextTagged<'a> {
     Binary(BinaryWithoutIntegrity),
     Variations(NextVariations<'a>),
+    /// [`CrateResolution`] without its integrity, under a key that is not a
+    /// `crate:` one.
+    Crate,
 }
 
 /// [`VariationsResolution`] with each variant's integrity beside its
@@ -77,30 +85,53 @@ pub struct BinaryWithoutIntegrity {
     pub prefix: Option<String>,
 }
 
-/// The resolution as the entry writes it, with the integrity apart.
+/// The fields of an entry that record its resolution, as it is written.
+pub(super) struct SplitResolution<'a> {
+    pub resolution: Option<NextResolution<'a>>,
+    pub integrity: Option<&'a Integrity>,
+    pub revision: Option<TarballRevision>,
+}
+
+/// The fields of an entry that record its resolution, as it is read.
+pub(super) struct WrittenResolution {
+    pub resolution: Option<NextResolution<'static>>,
+    pub integrity: Option<Integrity>,
+    pub revision: Option<TarballRevision>,
+}
+
+/// The resolution as the entry writes it, with the integrity and the
+/// revision apart.
 pub(super) fn split_resolution<'a>(
     key: &PackageKey,
     resolution: &'a LockfileResolution,
-) -> (Option<NextResolution<'a>>, Option<&'a Integrity>) {
-    match resolution {
-        LockfileResolution::Registry(RegistryResolution { integrity, revision: None }) => {
-            (None, Some(integrity))
+) -> SplitResolution<'a> {
+    let (written, integrity, revision) = match resolution {
+        LockfileResolution::Registry(RegistryResolution { integrity, revision }) => {
+            (None, Some(integrity), *revision)
         }
         LockfileResolution::Crate(CrateResolution { integrity })
             if key.suffix.prefix() == Prefix::Crate =>
         {
-            (None, Some(integrity))
+            (None, Some(integrity), None)
         }
         LockfileResolution::Directory(DirectoryResolution { directory })
             if Some(directory) == key_directory(key) =>
         {
-            (None, None)
+            (None, None, None)
         }
+        LockfileResolution::Tarball(tarball) => (
+            Some(NextResolution::Whole(Cow::Owned(LockfileResolution::Tarball(
+                TarballResolution { integrity: None, revision: None, ..tarball.clone() },
+            )))),
+            tarball.integrity.as_ref(),
+            tarball.revision,
+        ),
         other => {
-            let (resolution, integrity) = split_integrity(other);
-            (Some(resolution), integrity)
+            let (written, integrity) = split_integrity(other);
+            (Some(written), integrity, None)
         }
-    }
+    };
+    SplitResolution { resolution: written, integrity, revision }
 }
 
 /// The resolution without an integrity it can be written without, and that
@@ -123,6 +154,9 @@ fn split_integrity(resolution: &LockfileResolution) -> (NextResolution<'_>, Opti
             })),
             Some(&binary.integrity),
         ),
+        LockfileResolution::Crate(CrateResolution { integrity }) => {
+            (NextResolution::Tagged(NextTagged::Crate), Some(integrity))
+        }
         LockfileResolution::Variations(variations) => {
             let variants = variations.variants
                 .iter()
@@ -141,54 +175,92 @@ fn split_integrity(resolution: &LockfileResolution) -> (NextResolution<'_>, Opti
     }
 }
 
-/// The resolution an entry records, from its `resolution` and `integrity`.
+/// The resolution an entry records.
 ///
 /// Fails when neither the entry nor `key` names a resolution, as a registry
-/// package without its integrity could be installed without a check, and on
-/// a binary resolution without an integrity.
+/// package without its integrity could be installed without a check, on a
+/// binary or crate resolution without an integrity, on an integrity or a
+/// revision the resolution has no place for, and on one that differs from the
+/// one the resolution records.
 pub(super) fn join_resolution(
     key: &PackageKey,
-    resolution: Option<NextResolution<'_>>,
-    integrity: Option<Integrity>,
+    written: WrittenResolution,
 ) -> Result<LockfileResolution, NextFormatError> {
-    let resolution = match (resolution, integrity) {
-        (None, Some(integrity)) if key.suffix.prefix() == Prefix::Crate => {
+    let WrittenResolution { resolution, integrity, revision } = written;
+    let Some(resolution) = resolution else {
+        return join_implied(key, integrity, revision);
+    };
+    let resolution = with_revision(key, resolution, revision)?;
+    join_integrity(key, resolution, integrity)
+}
+
+/// The resolution of an entry that writes none: a registry package or a
+/// crate tool, from its integrity, or a directory package, from its key.
+fn join_implied(
+    key: &PackageKey,
+    integrity: Option<Integrity>,
+    revision: Option<TarballRevision>,
+) -> Result<LockfileResolution, NextFormatError> {
+    let resolution = match integrity {
+        Some(integrity) if key.suffix.prefix() == Prefix::Crate => {
+            reject(key, "revision", revision.is_some())?;
             LockfileResolution::Crate(CrateResolution { integrity })
         }
-        (None, Some(integrity)) => {
-            LockfileResolution::Registry(RegistryResolution { integrity, revision: None })
-        }
-        (None, None) => {
+        Some(integrity) => LockfileResolution::Registry(RegistryResolution { integrity, revision }),
+        None => {
+            reject(key, "revision", revision.is_some())?;
             let directory = key_directory(key)
                 .ok_or_else(|| NextFormatError::MissingResolution { key: key.to_string() })?
                 .clone();
             LockfileResolution::Directory(DirectoryResolution { directory })
         }
-        (Some(resolution), integrity) => join_integrity(key, resolution, integrity)?,
     };
     Ok(resolution)
 }
 
-/// The inverse of [`split_integrity`]. Fails on a binary without an integrity.
+/// `resolution` with the entry's `revision`, which only a tarball or a
+/// registry resolution has.
+fn with_revision<'a>(
+    key: &PackageKey,
+    resolution: NextResolution<'a>,
+    revision: Option<TarballRevision>,
+) -> Result<NextResolution<'a>, NextFormatError> {
+    let Some(revision) = revision else { return Ok(resolution) };
+    let NextResolution::Whole(whole) = resolution else {
+        return Err(unexpected(key, "revision"));
+    };
+    let mut whole = whole.into_owned();
+    let (LockfileResolution::Tarball(TarballResolution { revision: nested, .. })
+    | LockfileResolution::Registry(RegistryResolution { revision: nested, .. })) = &mut whole
+    else {
+        return Err(unexpected(key, "revision"));
+    };
+    *nested =
+        merged(nested.take(), Some(revision)).map_err(|Conflict| conflicting(key, "revision"))?;
+    Ok(NextResolution::Whole(Cow::Owned(whole)))
+}
+
+/// The inverse of [`split_integrity`]. Fails as [`join_resolution`] does.
 fn join_integrity(
     key: &PackageKey,
     resolution: NextResolution<'_>,
     integrity: Option<Integrity>,
 ) -> Result<LockfileResolution, NextFormatError> {
-    let resolution = match (resolution, integrity) {
-        (NextResolution::Tagged(NextTagged::Binary(binary)), integrity) => {
-            let integrity = integrity.ok_or_else(|| NextFormatError::MissingIntegrity {
-                key: key.to_string(),
-            })?;
+    let resolution = match resolution {
+        NextResolution::Tagged(NextTagged::Binary(binary)) => {
             LockfileResolution::Binary(BinaryResolution {
                 url: binary.url,
-                integrity,
+                integrity: required(key, integrity)?,
                 bin: binary.bin,
                 archive: binary.archive,
                 prefix: binary.prefix,
             })
         }
-        (NextResolution::Tagged(NextTagged::Variations(variations)), _) => {
+        NextResolution::Tagged(NextTagged::Crate) => {
+            LockfileResolution::Crate(CrateResolution { integrity: required(key, integrity)? })
+        }
+        NextResolution::Tagged(NextTagged::Variations(variations)) => {
+            reject(key, "integrity", integrity.is_some())?;
             let variants = variations.variants
                 .into_iter()
                 .map(|variant| {
@@ -200,17 +272,65 @@ fn join_integrity(
                 .collect::<Result<_, NextFormatError>>()?;
             LockfileResolution::Variations(VariationsResolution { variants })
         }
-        (NextResolution::Whole(resolution), integrity) => {
-            match (resolution.into_owned(), integrity) {
-                (LockfileResolution::Tarball(tarball), Some(integrity)) => {
-                    LockfileResolution::Tarball(TarballResolution {
-                        integrity: Some(tarball.integrity.unwrap_or(integrity)),
-                        ..tarball
-                    })
-                }
-                (resolution, _) => resolution,
-            }
-        }
+        NextResolution::Whole(whole) => with_integrity(key, whole.into_owned(), integrity)?,
     };
     Ok(resolution)
+}
+
+/// `resolution`, read whole, with the integrity written beside it.
+fn with_integrity(
+    key: &PackageKey,
+    mut resolution: LockfileResolution,
+    integrity: Option<Integrity>,
+) -> Result<LockfileResolution, NextFormatError> {
+    let Some(integrity) = integrity else { return Ok(resolution) };
+    let nested = match &mut resolution {
+        LockfileResolution::Tarball(tarball) => {
+            tarball.integrity = merged(tarball.integrity.take(), Some(integrity))
+                .map_err(|Conflict| conflicting(key, "integrity"))?;
+            return Ok(resolution);
+        }
+        LockfileResolution::Registry(RegistryResolution { integrity, .. })
+        | LockfileResolution::Binary(BinaryResolution { integrity, .. })
+        | LockfileResolution::Crate(CrateResolution { integrity }) => integrity,
+        _ => return Err(unexpected(key, "integrity")),
+    };
+    if *nested != integrity {
+        return Err(conflicting(key, "integrity"));
+    }
+    Ok(resolution)
+}
+
+/// Two values written for one field differ.
+struct Conflict;
+
+/// The value written for a field, nested in the resolution, beside it, or
+/// both when they agree.
+fn merged<Value: PartialEq>(
+    nested: Option<Value>,
+    beside: Option<Value>,
+) -> Result<Option<Value>, Conflict> {
+    match (nested, beside) {
+        (Some(nested), Some(beside)) if nested != beside => Err(Conflict),
+        (nested, beside) => Ok(nested.or(beside)),
+    }
+}
+
+fn required(key: &PackageKey, integrity: Option<Integrity>) -> Result<Integrity, NextFormatError> {
+    integrity.ok_or_else(|| NextFormatError::MissingIntegrity { key: key.to_string() })
+}
+
+fn reject(key: &PackageKey, field: &'static str, present: bool) -> Result<(), NextFormatError> {
+    if present {
+        return Err(unexpected(key, field));
+    }
+    Ok(())
+}
+
+fn unexpected(key: &PackageKey, field: &'static str) -> NextFormatError {
+    NextFormatError::UnexpectedField { key: key.to_string(), field }
+}
+
+fn conflicting(key: &PackageKey, field: &'static str) -> NextFormatError {
+    NextFormatError::ConflictingField { key: key.to_string(), field }
 }

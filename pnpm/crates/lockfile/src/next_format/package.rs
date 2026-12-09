@@ -32,6 +32,7 @@ use crate::{
     LockfileResolution,
     PackageMetadata,
     StringOrList,
+    TarballRevision,
 };
 use dependencies::Declarations;
 use hoist::hoist;
@@ -41,6 +42,8 @@ use peers::{
 };
 use pnpm_package_manifest::DependencyGroup;
 use resolution::{
+    SplitResolution,
+    WrittenResolution,
     join_resolution,
     split_resolution,
 };
@@ -72,18 +75,19 @@ mod resolution;
     )
 )]
 pub struct NextPackage {
-    /// The resolution without its integrity, and absent where it follows
-    /// from the entry: a registry package without a revision, the common
-    /// case, and a crate tool, whose resolutions are the integrity alone,
+    /// The resolution without its integrity and revision, and absent where
+    /// it follows from the entry: a registry package, the common case, and a
+    /// crate tool, whose resolutions are the integrity and revision alone,
     /// and a directory package, whose directory is the `<path>` of its
     /// `name@file:<path>` key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolution: Option<NextResolution<'static>>,
-    /// The integrity of the package's tarball or binary, whatever its
-    /// resolution: every resolution kind with a single integrity records it
-    /// here.
+    /// The integrity of every resolution kind with a single integrity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrity: Option<Integrity>,
+    /// The registry revision of a registry or tarball resolution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<TarballRevision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(
@@ -158,6 +162,8 @@ pub struct NextPackageOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integrity: Option<&'a Integrity>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<TarballRevision>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub engines: Option<SortedMap<'a, String, String>>,
@@ -218,9 +224,9 @@ impl<'a> NextPackageOut<'a> {
         metadata: Option<&'a PackageMetadata>,
         snapshots: Vec<NextSnapshotEntry>,
     ) -> Self {
-        let (resolution, integrity) = match metadata {
+        let SplitResolution { resolution, integrity, revision } = match metadata {
             Some(metadata) => split_resolution(key, &metadata.resolution),
-            None => (None, None),
+            None => SplitResolution { resolution: None, integrity: None, revision: None },
         };
         let (shared, snapshots) = hoist(snapshots);
         let declarations = Declarations::of(
@@ -232,6 +238,7 @@ impl<'a> NextPackageOut<'a> {
         NextPackageOut {
             resolution,
             integrity,
+            revision,
             version: metadata.and_then(|metadata| metadata.version.as_ref()),
             engines: metadata.and_then(|metadata| metadata.engines.as_ref()).map(SortedMap),
             cpu: metadata.and_then(|metadata| metadata.cpu.as_ref()),
@@ -303,7 +310,14 @@ impl NextPackage {
         peer_dependencies: Option<HashMap<String, String>>,
         peer_dependencies_meta: Option<HashMap<String, crate::PeerDependencyMeta>>,
     ) -> Result<PackageMetadata, NextFormatError> {
-        let resolution = join_resolution(key, self.resolution, self.integrity)?;
+        let resolution = join_resolution(
+            key,
+            WrittenResolution {
+                resolution: self.resolution,
+                integrity: self.integrity,
+                revision: self.revision,
+            },
+        )?;
         Ok(PackageMetadata {
             specifiers: None,
             resolution,
