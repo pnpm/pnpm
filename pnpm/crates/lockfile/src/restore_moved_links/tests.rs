@@ -60,8 +60,11 @@ dependencies:
     ]
     .into_iter()
     .collect();
-    let pre_merge: HashMap<String, ProjectSnapshot> =
-        [("packages/dep".to_string(), importer("publishDirectory: dist"))].into_iter().collect();
+    let pre_merge: HashMap<String, ProjectSnapshot> = std::iter::once((
+        "packages/dep".to_string(),
+        importer("publishDirectory: dist"),
+    ))
+    .collect();
     let merged_link_targets: HashMap<String, String> = [
         ("packages/app".to_string(), "packages/app".to_string()),
         ("packages/dep".to_string(), "packages/dep/build".to_string()),
