@@ -196,6 +196,7 @@ pub fn create_configured_registry_resolver(
                 .with_platforms(resolve, required)
                 .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
         ));
+        chain.push(Box::new(pnpm_crate_tool::CrateToolResolver));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));

@@ -441,6 +441,40 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
     assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }
 
+#[tokio::test]
+async fn update_latest_with_calc_specifier_moves_tool_requirement() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v2.0.0"}, {"tag_name": "v1.3.0"}]);
+    serve(&mut server, ENTRY, releases).await;
+    let resolver = resolver(&server);
+    let opts = ResolveOptions {
+        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+            update: pnpm_resolving_resolver_base::UpdateBehavior::Latest,
+            ..Default::default()
+        },
+        specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
+            calc_specifier: true,
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    let result = resolver
+        .resolve(
+            &WantedDependency {
+                alias: Some("tool".to_string()),
+                bare_specifier: Some("aqua:acme/tool@^1.0.0".to_string()),
+                prev_specifier: Some("aqua:acme/tool@^1.0.0".to_string()),
+                ..WantedDependency::default()
+            },
+            &opts,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@2.0.0");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^2.0.0"));
+}
+
 /// `count` releases of the registry, all published after the cutoff the
 /// tests use.
 fn new_registry_releases(count: usize) -> String {

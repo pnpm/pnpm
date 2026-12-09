@@ -159,6 +159,23 @@ async fn matching_releases(
     Ok((index_file, releases))
 }
 
+/// The newest release of `name` that `requirement` accepts and that
+/// `minimumReleaseAge` allows, read from the Cargo index without
+/// downloading the `.crate` archive.
+pub(crate) async fn latest_release_version(
+    config: &Config,
+    name: &str,
+    requirement: Option<&str>,
+    http_client: &ThrottledClient,
+) -> Result<Option<semver::Version>> {
+    let specifier = RegistryPackageSpecifier {
+        name: name.to_string(),
+        version_spec: requirement.map(str::to_string),
+    };
+    let (_, releases) = matching_releases(config, &specifier, http_client).await?;
+    Ok(select_release(config, name, releases)?.release.map(|release| release.version))
+}
+
 fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
     match ReleaseAgePolicy::from_config(config)? {
         Some(policy) => policy.select(name, releases),

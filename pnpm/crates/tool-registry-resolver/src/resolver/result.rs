@@ -9,9 +9,12 @@ use pnpm_lockfile::{
     select_platform_variant,
 };
 use pnpm_resolving_resolver_base::{
+    ResolveOptions,
     ResolveResult,
     ResolvedPackageInfo,
+    UpdateBehavior,
     WantedDependency,
+    calc_version_range,
 };
 use pnpm_tool_protocol::ToolSource;
 
@@ -33,6 +36,7 @@ impl Resolved<'_> {
     pub(super) fn into_result(
         self,
         wanted_dependency: &WantedDependency,
+        opts: &pnpm_resolving_resolver_base::ResolveOptions,
         spec: &ToolSpec<'_>,
         published_at: Option<String>,
     ) -> ResolveResult {
@@ -54,7 +58,12 @@ impl Resolved<'_> {
                 ToolSource::GitHubRelease => GITHUB_RELEASE_RESOLVED_VIA,
             }
             .to_string(),
-            normalized_bare_specifier: Some(spec.with_selector(spec.selector)),
+            normalized_bare_specifier: Some(normalized_bare_specifier(
+                wanted_dependency,
+                opts,
+                spec,
+                version,
+            )),
             alias: wanted_dependency.alias.clone(),
             policy_violation: None,
             package: ResolvedPackageInfo {
@@ -64,6 +73,27 @@ impl Resolved<'_> {
             },
         }
     }
+}
+
+fn normalized_bare_specifier(
+    wanted_dependency: &WantedDependency,
+    opts: &ResolveOptions,
+    spec: &ToolSpec<'_>,
+    version: &str,
+) -> String {
+    if !(opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest) {
+        return spec.with_selector(spec.selector);
+    }
+    let selector = match version.parse::<node_semver::Version>() {
+        Ok(parsed) => calc_version_range(
+            &parsed,
+            wanted_dependency.prev_specifier.as_deref(),
+            None,
+            opts.specifier.range_spec_style.unwrap_or_default(),
+        ),
+        Err(_) => version.to_string(),
+    };
+    spec.with_selector(&selector)
 }
 
 /// The name a tool is locked and installed under. An `aqua:` tool's commands

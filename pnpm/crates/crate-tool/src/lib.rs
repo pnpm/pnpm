@@ -71,6 +71,15 @@ pub trait CrateToolBuilder: Send + Sync {
         requirement: &'a str,
     ) -> BuilderFuture<'a, ResolvedCrateTool>;
 
+    /// The newest release of the crate `name` that `requirement` accepts,
+    /// read from the Cargo index without downloading the crate's archive.
+    /// An empty `requirement` accepts the newest stable release.
+    fn latest_version<'a>(
+        &'a self,
+        name: &'a str,
+        requirement: &'a str,
+    ) -> BuilderFuture<'a, Option<String>>;
+
     /// The directory that holds the built executables of `tool` and a
     /// [`MANIFEST_FILE`] that names them. Builds the crate unless an earlier
     /// install already did.

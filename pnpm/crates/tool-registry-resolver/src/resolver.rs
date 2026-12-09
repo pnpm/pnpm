@@ -38,6 +38,7 @@ use pnpm_resolving_resolver_base::{
     ResolveOptions,
     ResolveResult,
     Resolver,
+    UpdateBehavior,
     WantedDependency,
 };
 use pnpm_tool_protocol::ToolSource;
@@ -242,19 +243,18 @@ impl ToolRegistryResolver {
                 self.check_required(&variants.variants, spec.name, version)?;
             }
             let kept = result::Resolved { version, resolution: current.resolution.clone() };
-            return Ok(Some(kept.into_result(wanted_dependency, &spec, None)));
+            return Ok(Some(kept.into_result(wanted_dependency, opts, &spec, None)));
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let release_spec = locked.map_or(spec, |(_, version)| ToolSpec {
-            selector: version
-                .rsplit('@')
-                .next()
-                .unwrap_or(version),
-            ..spec
-        });
-        let (release, version) =
-            self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
+        let (release, version) = self.pick_release(
+            spec,
+            &entry,
+            locked.map(|(_, version)| version),
+            opts.refresh.update,
+            cutoff,
+        )
+        .await?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
@@ -266,7 +266,49 @@ impl ToolRegistryResolver {
             resolution: LockfileResolution::Variations(VariationsResolution { variants }),
         };
         let published_at = release.published_at.clone();
-        Ok(Some(resolved.into_result(wanted_dependency, &spec, published_at)))
+        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, published_at)))
+    }
+
+    async fn pick_release(
+        &self,
+        spec: ToolSpec<'_>,
+        entry: &Entry,
+        locked_version: Option<&str>,
+        update: UpdateBehavior,
+        cutoff: Option<Timestamp>,
+    ) -> Result<(Release, String), ResolveError> {
+        if let Some(locked_version) = locked_version {
+            let release_spec = ToolSpec {
+                selector: locked_version
+                    .rsplit('@')
+                    .next()
+                    .unwrap_or(locked_version),
+                ..spec
+            };
+            return self.release(&release_spec, entry, cutoff).await.map_err(boxed);
+        }
+        if update == UpdateBehavior::Latest {
+            return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
+        }
+        self.release(&spec, entry, cutoff).await.map_err(boxed)
+    }
+
+    async fn latest_release(
+        &self,
+        spec: ToolSpec<'_>,
+        entry: &Entry,
+        cutoff: Option<Timestamp>,
+    ) -> Result<(Release, String), ToolResolverError> {
+        let latest_spec = ToolSpec { selector: "latest", ..spec };
+        let latest = self.release(&latest_spec, entry, cutoff).await?;
+        if !spec.selector.is_empty()
+            && spec.selector != "latest"
+            && let Ok(declared) = self.release(&spec, entry, cutoff).await
+            && is_higher_semver(&declared.1, &latest.1)
+        {
+            return Ok(declared);
+        }
+        Ok(latest)
     }
 
     /// The lockfile variants of the tool `spec` at `release`. `entry` holds
@@ -462,6 +504,15 @@ fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<En
 
 fn requested_tool(wanted_dependency: &WantedDependency) -> Option<ToolSpec<'_>> {
     ToolSpec::parse(wanted_dependency.bare_specifier.as_deref()?)
+}
+
+fn is_higher_semver(candidate: &str, baseline: &str) -> bool {
+    let (Ok(candidate), Ok(baseline)) =
+        (candidate.parse::<node_semver::Version>(), baseline.parse::<node_semver::Version>())
+    else {
+        return false;
+    };
+    candidate > baseline
 }
 
 #[cfg(test)]

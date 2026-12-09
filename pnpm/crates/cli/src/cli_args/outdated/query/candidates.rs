@@ -281,6 +281,9 @@ fn registry_version(spec: &pnpm_lockfile::ResolvedDependencySpec) -> Option<Vers
     if let Some((_, version)) = ver.registry_tool() {
         return version.parse().ok();
     }
+    if let Some(version) = ver.crate_version() {
+        return version.parse().ok();
+    }
     ver.version_semver()
         .or_else(|| ver.registry_qualified().map(|(_, version)| version))
         .cloned()
