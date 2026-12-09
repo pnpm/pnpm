@@ -238,7 +238,8 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         builtin_command_forced,
         arguments: parse_boundary::command_arguments(&argv)
             .iter()
-            .map(|argument| argument.to_string_lossy().into_owned())
+            .map(|argument| argument.to_string_lossy())
+            .map(std::borrow::Cow::into_owned)
             .collect(),
     };
     let (config_overrides, argv) = ConfigOverrides::extract(argv);

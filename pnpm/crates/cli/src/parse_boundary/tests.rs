@@ -200,7 +200,8 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
             .collect();
         let actual: Vec<String> = command_arguments(&owned)
             .iter()
-            .map(|argument| argument.to_string_lossy().into_owned())
+            .map(|argument| argument.to_string_lossy())
+            .map(std::borrow::Cow::into_owned)
             .collect();
         assert_eq!(actual, arguments, "{argv:?}");
     }
