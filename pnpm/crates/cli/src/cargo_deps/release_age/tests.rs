@@ -237,3 +237,11 @@ fn keeps_a_mature_release_without_a_warning() {
         .report::<RecordingReporter>();
     assert_eq!(take_warnings(), Vec::<String>::new());
 }
+
+#[test]
+fn an_age_past_the_earliest_instant_holds_back_every_dated_release() {
+    let policy = policy(|config| config.minimum_release_age = Some(u64::MAX));
+    recording_reporter!();
+    assert_eq!(picked_version::<RecordingReporter>(&policy, releases()), "1.0.0");
+    assert_eq!(take_warnings().len(), 1);
+}

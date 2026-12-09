@@ -537,3 +537,23 @@ fn a_crate_tool_with_only_young_releases_is_refused_under_strict_minimum_release
     assert!(output.contains("minimumReleaseAge forbids"), "{output}");
     download.assert();
 }
+
+#[test]
+fn a_malformed_crate_tool_requirement_fails_without_fetching_the_index() {
+    let mut registry = registry();
+    let url = registry.url();
+    let index = registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .expect(0)
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@not!a!range" } }),
+        APPROVAL,
+    );
+
+    let output = fail(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
+
+    assert!(output.contains("not!a!range"), "{output}");
+    index.assert();
+}

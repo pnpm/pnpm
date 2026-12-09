@@ -78,8 +78,7 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
-    let index_file = crate_index_file(config, &specifier.name, http_client).await?;
-    let releases = matching_releases(specifier, &index_file)?;
+    let (_, releases) = matching_releases(config, specifier, http_client).await?;
     let release = select_release(config, &specifier.name, releases)?.report::<Reporter>();
     crate_release(specifier, release)
 }
@@ -102,8 +101,7 @@ pub(crate) async fn update_release(
 ) -> Result<Selection<CrateRelease>> {
     let name = &specifier.name;
     let installed = semver::Version::parse(installed).ok();
-    let index_file = crate_index_file(config, name, http_client).await?;
-    let releases = matching_releases(specifier, &index_file)?;
+    let (index_file, releases) = matching_releases(config, specifier, http_client).await?;
     let Some(policy) = ReleaseAgePolicy::from_config(config)? else {
         return Selection::unwarned(releases.into_iter().next())
             .try_map(|release| crate_release(specifier, release));
@@ -141,25 +139,24 @@ fn installed_release(
     })
 }
 
-async fn crate_index_file(
+/// The crate's sparse-index entry and the releases in it that `specifier`
+/// accepts. The requirement is parsed before the index is fetched, so a
+/// malformed one fails without a request.
+async fn matching_releases(
     config: &Config,
-    name: &str,
-    http_client: &ThrottledClient,
-) -> Result<String> {
-    let auth_headers = cargo_auth_headers(config)?;
-    fetch_crate_index_file(config, &auth_headers, name, http_client).await
-}
-
-fn matching_releases(
     specifier: &RegistryPackageSpecifier,
-    index_file: &str,
-) -> Result<Vec<IndexRelease>> {
+    http_client: &ThrottledClient,
+) -> Result<(String, Vec<IndexRelease>)> {
+    let name = &specifier.name;
     let requirement = specifier.version_spec
         .as_deref()
         .map(version_requirement)
         .transpose()
         .into_diagnostic()?;
-    pnpm_cargo_resolver::matching_releases(&specifier.name, index_file, requirement.as_ref())
+    let auth_headers = cargo_auth_headers(config)?;
+    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+    Ok((index_file, releases))
 }
 
 fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
