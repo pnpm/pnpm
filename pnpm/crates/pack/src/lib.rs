@@ -222,10 +222,10 @@ pub enum PackError {
     InvalidPackageVersion { version: String },
 
     #[display(
-        "Invalid publishConfig.directory \"{dir}\": must be a relative path inside the package directory"
+        "Invalid publishConfig.directory \"{dir}\": must be a relative path inside the {root} directory"
     )]
     #[diagnostic(code(ERR_PNPM_INVALID_PUBLISH_DIRECTORY))]
-    InvalidPublishDirectory { dir: String },
+    InvalidPublishDirectory { dir: String, root: &'static str },
 
     #[display("Cannot use --pack-destination and --out together")]
     #[diagnostic(code(ERR_PNPM_INVALID_OPTION))]

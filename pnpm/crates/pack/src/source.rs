@@ -15,6 +15,7 @@ use pnpm_exportable_manifest::{
     override_publish_config,
     read_readme_file,
 };
+use pnpm_fs::lexical_normalize;
 use pnpm_package_manifest::safe_read_project_manifest_from_dir;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_reporter::Reporter;
@@ -50,7 +51,7 @@ where
 {
     let entry_manifest = read_manifest(&opts.dir)?;
     prevent_bundled_dependencies_with_pnp(opts.manifest.node_linker, &entry_manifest)?;
-    let dir = resolve_publish_directory(&opts.dir, &entry_manifest)?;
+    let dir = resolve_publish_directory(&opts.dir, opts.workspace_dir.as_deref(), &entry_manifest)?;
 
     if !opts.scripts.ignore && !opts.scripts.prepared {
         opts.scripts.run_if_present::<Reporter>(
@@ -96,7 +97,7 @@ pub fn static_pack_sources(
     {
         return Ok(None);
     }
-    let source_dir = resolve_publish_directory(project_dir, entry_manifest)?;
+    let source_dir = resolve_publish_directory(project_dir, workspace_dir, entry_manifest)?;
     if [project_dir, &source_dir]
         .into_iter()
         .map(pnpm_package_manifest::project_manifest_path)
@@ -213,13 +214,18 @@ fn read_manifest(dir: &Path) -> Result<Value, PackError> {
     }
 }
 
-/// Resolve `publishConfig.directory` to a relative path inside `project_dir`.
+/// Resolve `publishConfig.directory` against `project_dir`.
 ///
-/// Validation stays lexical so build outputs symlinked into the package keep
-/// packing (see [pnpm/pnpm#17390](https://github.com/pnpm/pnpm/issues/17390)).
-/// Root, prefix, and `..` segments are rejected so paths cannot escape
-/// `project_dir` or a symlink target.
-fn resolve_publish_directory(project_dir: &Path, manifest: &Value) -> Result<PathBuf, PackError> {
+/// The value is a relative path with `/` or `\\` separators. Its `..`
+/// segments are resolved lexically, and the result must stay inside
+/// `workspace_dir`, or inside `project_dir` when there is no workspace.
+/// Lexical resolution keeps build outputs symlinked into the package packing
+/// (see [pnpm/pnpm#17390](https://github.com/pnpm/pnpm/issues/17390)).
+fn resolve_publish_directory(
+    project_dir: &Path,
+    workspace_dir: Option<&Path>,
+    manifest: &Value,
+) -> Result<PathBuf, PackError> {
     let Some(raw_value) = manifest
         .get("publishConfig")
         .and_then(|config| config.get("directory"))
@@ -227,41 +233,49 @@ fn resolve_publish_directory(project_dir: &Path, manifest: &Value) -> Result<Pat
     else {
         return Ok(project_dir.to_path_buf());
     };
+    let project_dir = lexical_normalize(project_dir);
+    let workspace_dir = workspace_dir
+        .map(lexical_normalize)
+        .filter(|workspace_dir| project_dir.starts_with(workspace_dir));
+    let invalid = |dir: String| PackError::InvalidPublishDirectory {
+        dir,
+        root: if workspace_dir.is_some() { "workspace" } else { "package" },
+    };
     let Some(relative) = raw_value.as_str() else {
-        return Err(PackError::InvalidPublishDirectory { dir: raw_value.to_string() });
+        return Err(invalid(raw_value.to_string()));
     };
     if relative.is_empty() {
-        return Ok(project_dir.to_path_buf());
+        return Ok(project_dir);
     }
-    if is_invalid_publish_directory(relative) {
-        return Err(PackError::InvalidPublishDirectory { dir: relative.to_string() });
+    if is_rooted_or_malformed(relative) {
+        return Err(invalid(relative.to_string()));
     }
-    let mut dir = project_dir.to_path_buf();
-    for component in Path::new(relative).components() {
-        if let Component::Normal(segment) = component {
-            dir.push(segment);
-        }
+    let dir = lexical_normalize(&project_dir.join(relative.replace('\\', "/")));
+    if !dir.starts_with(workspace_dir.as_ref().unwrap_or(&project_dir)) {
+        return Err(invalid(relative.to_string()));
     }
     Ok(dir)
 }
 
-fn is_invalid_publish_directory(raw: &str) -> bool {
+fn is_rooted_or_malformed(raw: &str) -> bool {
     let path = Path::new(raw);
-    if raw.contains(['\0', ':']) || path.is_absolute() || raw.starts_with(['/', '\\']) {
-        return true;
-    }
-    path.components()
-        .any(|component| {
-            matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_))
-        })
+    raw.contains(['\0', ':'])
+        || path.is_absolute()
+        || raw.starts_with(['/', '\\'])
+        || path
+            .components()
+            .any(|component| matches!(component, Component::RootDir | Component::Prefix(_)))
         || raw
             .split(['/', '\\'])
-            .any(is_dot_traversal_segment)
+            .any(is_dot_whitespace_segment)
 }
 
-fn is_dot_traversal_segment(segment: &str) -> bool {
+/// A segment of dots and spaces other than `.` and `..`, which Windows trims
+/// to a different name.
+fn is_dot_whitespace_segment(segment: &str) -> bool {
     !segment.is_empty()
         && segment != "."
+        && segment != ".."
         && segment
             .bytes()
             .all(|byte| byte == b'.' || byte == b' ')
