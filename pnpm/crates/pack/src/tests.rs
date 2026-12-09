@@ -331,8 +331,6 @@ fn manifest_named_in_executable_files_is_packed_executable() {
     assert_eq!(mode, 0o755);
 }
 
-/// A relative package directory still matches the listed executable to its
-/// packed file, so the mode and the CRLF check apply.
 #[test]
 fn executable_files_apply_with_a_relative_package_dir() {
     let (dir, mut opts) = fixture(&json!({
