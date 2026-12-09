@@ -34,6 +34,14 @@ pub const CARGO_GIT_LINK_DIR: [&str; 3] = [".pnpm", "crates", "git"];
 /// The file name suffix of a slot's created record, which sits beside the slot.
 const CREATED_RECORD_SUFFIX: &str = ".created";
 
+/// The file in a crate tool's directory (`<store_dir>/crate-tools/<key>`) that
+/// names its current build generation.
+pub const CRATE_TOOL_CURRENT_FILE: &str = "current";
+
+/// The marker file in a crate tool's directory that records an install used it
+/// since the last `store prune`.
+pub(crate) const CRATE_TOOL_USED_FILE: &str = "used";
+
 impl StoreDir {
     /// The directory of the Cargo package slots.
     pub fn crates(&self) -> PathBuf {
@@ -70,10 +78,44 @@ pub fn record_created_crate_slot(slot: &Path) -> io::Result<()> {
     if let Some(parent) = record.parent() {
         fs::create_dir_all(parent)?;
     }
+    create_marker_file(&record)
+}
+
+/// Record that an install used the crate tool directory `tool_dir` since the
+/// last `store prune`.
+pub fn mark_crate_tool_used(tool_dir: &Path) -> io::Result<()> {
+    create_marker_file(&tool_dir.join(CRATE_TOOL_USED_FILE))
+}
+
+/// The generation directory name that [`CRATE_TOOL_CURRENT_FILE`] in `tool_dir`
+/// points to, if it is a single normal path component.
+#[must_use]
+pub fn current_crate_tool_generation(tool_dir: &Path) -> Option<OsString> {
+    read_current_crate_tool_generation(tool_dir).ok().flatten()
+}
+
+/// Read the generation directory name that [`CRATE_TOOL_CURRENT_FILE`] in
+/// `tool_dir` points to, returning `Ok(None)` when the pointer file is missing
+/// or does not name a single normal path component.
+pub(crate) fn read_current_crate_tool_generation(tool_dir: &Path) -> io::Result<Option<OsString>> {
+    let name = match fs::read_to_string(tool_dir.join(CRATE_TOOL_CURRENT_FILE)) {
+        Ok(name) => name,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
+    let mut components = Path::new(name.trim()).components();
+    let (Some(std::path::Component::Normal(name)), None) = (components.next(), components.next())
+    else {
+        return Ok(None);
+    };
+    Ok(Some(name.to_os_string()))
+}
+
+fn create_marker_file(path: &Path) -> io::Result<()> {
     match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(&record)
+        .open(path)
     {
         Ok(_) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => Ok(()),

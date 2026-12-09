@@ -5,6 +5,9 @@ pub use check_pkg_files_integrity::*;
 pub use crate_slots::{
     CARGO_GIT_LINK_DIR,
     CARGO_REGISTRY_LINK_DIR,
+    CRATE_TOOL_CURRENT_FILE,
+    current_crate_tool_generation,
+    mark_crate_tool_used,
     record_created_crate_slot,
     register_cargo_workspace,
 };

@@ -46,6 +46,7 @@ use std::{
 };
 
 mod crate_slots;
+mod crate_tools;
 mod mark;
 mod python_environments;
 
@@ -195,8 +196,8 @@ impl StoreDir {
         Ok(())
     }
 
-    /// Remove the Python environment generations and the Cargo package slots
-    /// that no registered project uses.
+    /// Remove the Python environment generations, Cargo package slots, and
+    /// crate tool builds that no project uses.
     fn prune_python_and_cargo_installs(&self) -> Result<(), PruneError> {
         report_removed(
             python_environments::remove_unused_generations(&self.python_envs())?,
@@ -208,6 +209,7 @@ impl StoreDir {
             crate_slots::remove_unlinked_slots(&self.crates(), &cargo_workspaces)?,
             "crate",
         );
+        report_removed(crate_tools::remove_unused_builds(&self.crate_tools())?, "crate tool");
         Ok(())
     }
 
@@ -415,6 +417,14 @@ fn remove_empty_dir(path: &Path) -> Result<bool, PruneError> {
         {
             Ok(false)
         }
+        Err(error) => Err(PruneError::RemoveSlot { path: path.to_path_buf(), error }),
+    }
+}
+
+fn remove_file(path: &Path) -> Result<(), PruneError> {
+    match fs::remove_file(path) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
         Err(error) => Err(PruneError::RemoveSlot { path: path.to_path_buf(), error }),
     }
 }
