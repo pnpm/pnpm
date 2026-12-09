@@ -230,7 +230,7 @@ impl GlobalInstallTarget<'_> {
         rustup: Option<&InstalledRustup>,
     ) -> miette::Result<()> {
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
-        let release = resolve_release(self.base_config, specifier, &http_client).await?;
+        let release = resolve_release::<Reporter>(self.base_config, specifier, &http_client).await?;
         let version = release.version.to_string();
         let rustup = rustup.cloned();
         let install = CrateInstall { requirement: specifier.version_spec.clone(), rustup };
@@ -255,7 +255,8 @@ impl GlobalInstallTarget<'_> {
         };
         let specifier = RegistryPackageSpecifier { name: name.clone(), version_spec };
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
-        let release = resolve_release(self.base_config, &specifier, &http_client).await?;
+        let release =
+            resolve_release::<Reporter>(self.base_config, &specifier, &http_client).await?;
         let newest = release.version.to_string();
         // The rustup the crate was added with, installed again when the
         // store no longer has all of it.

@@ -69,7 +69,7 @@ pub(crate) struct CrateRelease {
 
 /// The newest release of the crate `specifier` names that its version
 /// requirement accepts and that `minimumReleaseAge` allows.
-pub(crate) async fn resolve_release(
+pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
@@ -84,7 +84,7 @@ pub(crate) async fn resolve_release(
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
     let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
     let release = match ReleaseAgePolicy::from_config(config)? {
-        Some(policy) => policy.pick(name, releases)?,
+        Some(policy) => policy.pick::<Reporter>(name, releases)?,
         None => releases.into_iter().next(),
     };
     let release = release.ok_or_else(|| match &specifier.version_spec {

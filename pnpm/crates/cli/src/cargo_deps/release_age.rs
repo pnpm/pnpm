@@ -17,6 +17,12 @@ use pnpm_config::{
         create_package_version_policy,
     },
 };
+use pnpm_reporter::{
+    GlobalLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
 
 /// The `minimumReleaseAge` settings of a [`Config`] that has the check on.
 pub(super) struct ReleaseAgePolicy {
@@ -54,13 +60,13 @@ impl ReleaseAgePolicy {
     ///
     /// When every release is too new, non-strict mode takes the oldest of
     /// them, as it does for npm packages. Strict mode fails.
-    pub(super) fn pick(
+    pub(super) fn pick<Reporter: self::Reporter>(
         &self,
         name: &str,
         releases: Vec<IndexRelease>,
     ) -> Result<Option<IndexRelease>> {
         for release in &releases {
-            if self.is_mature(name, release)? {
+            if self.is_mature::<Reporter>(name, release)? {
                 return Ok(Some(release.clone()));
             }
         }
@@ -75,27 +81,28 @@ impl ReleaseAgePolicy {
                 self.minutes,
             ));
         }
-        tracing::warn!(
-            target: "pnpm::cargo",
+        warn::<Reporter>(format!(
             "Every matching release of crate {name} was published less than {} minutes ago (minimumReleaseAge); using {}",
-            self.minutes,
-            fallback.version,
-        );
+            self.minutes, fallback.version,
+        ));
         Ok(Some(fallback))
     }
 
-    fn is_mature(&self, name: &str, release: &IndexRelease) -> Result<bool> {
+    fn is_mature<Reporter: self::Reporter>(
+        &self,
+        name: &str,
+        release: &IndexRelease,
+    ) -> Result<bool> {
         if self.exclude.matches_version(name, &release.version.to_string()) {
             return Ok(true);
         }
         match release.pubtime {
             Some(pubtime) => Ok(pubtime <= self.cutoff),
             None if self.ignore_missing_time => {
-                tracing::warn!(
-                    target: "pnpm::cargo",
+                warn::<Reporter>(format!(
                     "The Cargo index does not record when crate {name} {} was published; skipping the minimumReleaseAge check for it",
                     release.version,
-                );
+                ));
                 Ok(true)
             }
             None => Err(miette::miette!(
@@ -105,6 +112,10 @@ impl ReleaseAgePolicy {
             )),
         }
     }
+}
+
+fn warn<Reporter: self::Reporter>(message: String) {
+    Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Warn, message }));
 }
 
 #[cfg(test)]

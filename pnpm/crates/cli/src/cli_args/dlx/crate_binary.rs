@@ -76,7 +76,7 @@ pub(super) async fn run_crate<Reporter: self::Reporter + 'static>(
     spawn: &DlxSpawn<'_>,
 ) -> miette::Result<()> {
     let http_client = State::new_http_client(config).map_err(miette::Report::new)?;
-    let release = resolve_release(config, &tool.specifier, &http_client).await?;
+    let release = resolve_release::<Reporter>(config, &tool.specifier, &http_client).await?;
     let bin_dir = built_executables::<Reporter>(config, http_client, &release).await?;
     let command = match tool.executable {
         Some(executable) => executable.to_string(),
