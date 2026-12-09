@@ -58,7 +58,7 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
 /// Whether the `files` branches that name dotenv files, negations
 /// included, match the packed path with the packlist's own `files`
 /// semantics. A branch is an entry with its brace alternatives and top-level
-/// `@(...)` groups expanded. It names dotenv files when its last segment
+/// positive extglob groups expanded. It names dotenv files when its last segment
 /// starts with `.env`, so a sibling branch such as the `.*` of
 /// `{.env.example,.*}` or a `!(...)` group never names one. A branch naming
 /// the path itself counts even after a glob exclusion, as it does for the
@@ -100,8 +100,8 @@ pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
 /// dropped, so they never name a dotenv file.
 const MAX_BRANCHES: usize = 1024;
 
-/// `entry` with its brace alternatives and top-level `@(...)` groups
-/// expanded, a leading `!` kept on every branch.
+/// `entry` with its brace alternatives and top-level positive extglob
+/// groups expanded, a leading `!` kept on every branch.
 fn branches(entry: &str) -> Vec<String> {
     let (negation, pattern) = match entry.strip_prefix('!') {
         Some(pattern) => ("!", pattern),
@@ -109,7 +109,7 @@ fn branches(entry: &str) -> Vec<String> {
     };
     let mut expanded = Vec::new();
     for braced in expand_braces(pattern.to_string()) {
-        expand_at_groups(&braced, &mut expanded);
+        expand_extglob_groups(&braced, &mut expanded);
     }
     expanded
         .into_iter()
@@ -117,36 +117,65 @@ fn branches(entry: &str) -> Vec<String> {
         .collect()
 }
 
-/// Push the branches of `pattern`'s `@(a|b)` groups to `out`, up to
-/// [`MAX_BRANCHES`] in all.
-fn expand_at_groups(pattern: &str, out: &mut Vec<String>) {
+/// Push the branches of `pattern`'s top-level positive extglob groups to
+/// `out`, up to [`MAX_BRANCHES`] in all. Replacing `@(a|b)`, `+(a|b)`,
+/// `?(a|b)`, or `*(a|b)` with one of its arms only narrows what the pattern
+/// matches, so a branch never names a file the entry does not select. A
+/// group nested in another group stays whole: within `!(...)`, an arm would
+/// widen the match.
+fn expand_extglob_groups(pattern: &str, out: &mut Vec<String>) {
     if out.len() >= MAX_BRANCHES {
         return;
     }
-    let Some((open, close, arms)) = first_at_group(pattern) else {
+    let Some(group) = first_positive_group(pattern) else {
         out.push(pattern.to_string());
         return;
     };
-    for arm in arms {
-        let branch = format!("{}{arm}{}", &pattern[..open], &pattern[close + 1..]);
-        expand_at_groups(&branch, out);
+    for arm in &group.arms {
+        let branch = format!("{}{arm}{}", &pattern[..group.start], &pattern[group.end..]);
+        expand_extglob_groups(&branch, out);
     }
 }
 
-/// The byte offsets of the first `@(` and its `)`, and the group's
-/// top-level `|` arms.
-fn first_at_group(pattern: &str) -> Option<(usize, usize, Vec<&str>)> {
-    let open = pattern.find("@(")?;
+/// A top-level extglob group: its byte range, from the operator through
+/// the closing `)`, and its top-level `|` arms.
+struct ExtglobGroup<'a> {
+    start: usize,
+    end: usize,
+    arms: Vec<&'a str>,
+}
+
+/// The first positive extglob group of `pattern` outside any other group.
+fn first_positive_group(pattern: &str) -> Option<ExtglobGroup<'_>> {
+    let bytes = pattern.as_bytes();
+    let mut index = 0;
+    while index + 1 < bytes.len() {
+        if bytes[index + 1] == b'(' && matches!(bytes[index], b'@' | b'+' | b'?' | b'*' | b'!') {
+            let (end, arms) = group_arms(pattern, index + 2)?;
+            if bytes[index] != b'!' {
+                return Some(ExtglobGroup { start: index, end, arms });
+            }
+            index = end;
+        } else {
+            index += 1;
+        }
+    }
+    None
+}
+
+/// The end of the group whose body starts at `body`, past its `)`, and the
+/// body's top-level `|` arms. `None` if the group never closes.
+fn group_arms(pattern: &str, body: usize) -> Option<(usize, Vec<&str>)> {
     let mut depth = 0usize;
-    let mut arm_start = open + 2;
+    let mut arm_start = body;
     let mut arms = Vec::new();
-    for (offset, char) in pattern[open + 2..].char_indices() {
-        let index = open + 2 + offset;
+    for (offset, char) in pattern[body..].char_indices() {
+        let index = body + offset;
         match char {
             '(' => depth += 1,
             ')' if depth == 0 => {
                 arms.push(&pattern[arm_start..index]);
-                return Some((open, index, arms));
+                return Some((index + 1, arms));
             }
             ')' => depth -= 1,
             '|' if depth == 0 => {
