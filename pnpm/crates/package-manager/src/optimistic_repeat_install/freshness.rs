@@ -12,6 +12,7 @@ use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
 use super::{
+    InstallInputs,
     LockfileConflictCheckFailure,
     OptimisticRepeatInstallCheck,
     PathBuf,
@@ -51,7 +52,7 @@ mod pruned_excludes;
 mod registry_keys;
 mod stand_in_writes;
 
-/// What a gate does differently in [`check_freshness`].
+/// What a gate does differently in [`decide`].
 pub(super) struct GatePolicy<'a> {
     /// The gate a failed state write is logged under.
     pub(super) gate: Gate,
@@ -102,7 +103,7 @@ pub(super) enum RecordedGroups {
     Kept,
 }
 
-/// Why [`check_freshness`] cannot report the tree current. Each gate words it
+/// Why [`decide`] cannot report the tree current. Each gate words it
 /// for its own audience.
 pub(crate) enum Stale {
     /// A filtered state without validation records cannot prove an unfiltered
@@ -148,15 +149,17 @@ pub(crate) enum Stale {
     Content(&'static str),
 }
 
-/// The freshness check for `state`, which `moved` marks as re-keyed by
-/// [`super::relocation::relocated_state`].
-pub(super) fn check_freshness(
-    check: &OptimisticRepeatInstallCheck<'_>,
-    state: &WorkspaceState,
-    moved: bool,
+/// The single decider every workspace-state freshness gate calls: the install
+/// fast path and the verify-deps-before-run check both build an
+/// [`InstallInputs`] and hand it here, differing only by `policy`. `scope`
+/// names the projects the gate holds. `inputs.moved` marks `inputs.state` as
+/// re-keyed by [`super::relocation::relocated_state`].
+pub(super) fn decide(
+    inputs: &InstallInputs<'_>,
     policy: &GatePolicy<'_>,
     scope: Scope<'_>,
 ) -> Result<(), Stale> {
+    let &InstallInputs { check, state, moved } = inputs;
     check_static_freshness(check, state, policy, scope)?;
     let drift = InputDrift::compute(check, state);
     let held = drift.held(check, scope, proven_projects(check, state, policy));

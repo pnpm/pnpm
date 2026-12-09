@@ -168,6 +168,20 @@ pub(crate) enum Scope<'a> {
     Command(&'a [&'a Path]),
 }
 
+/// The single input set a workspace-state freshness gate decides from: the
+/// current run's check inputs (manifests, config, catalogs, lazy lockfile)
+/// beside the records the last install wrote (`state`), and whether those
+/// records had to be re-keyed to where the tree is now (`moved`). Every
+/// gate (the install fast path and the verify-deps-before-run check)
+/// builds one of these and hands it to the single decider
+/// (`optimistic_repeat_install::freshness::decide`), so the inputs are
+/// gathered in one place and the gates differ only by their `GatePolicy`.
+pub(crate) struct InstallInputs<'a> {
+    pub(crate) check: &'a OptimisticRepeatInstallCheck<'a>,
+    pub(crate) state: &'a WorkspaceState,
+    pub(crate) moved: bool,
+}
+
 pub(crate) fn manifest_has_runtime_deps(manifest: &PackageManifest) -> bool {
     let value = manifest.value();
     [value.get("dependencies"), value.get("devDependencies"), value.get("optionalDependencies")]
