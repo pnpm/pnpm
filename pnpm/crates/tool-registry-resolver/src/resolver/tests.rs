@@ -500,7 +500,8 @@ fn a_prerelease_is_found_in_any_selector_that_names_one() {
     ] {
         assert!(super::pick::names_prerelease(selector), "{selector}");
     }
-    for selector in ["3.0.0", "^3.0.0", "tool2-v3.0.0", "nightly", "v1.2.3"] {
+    for selector in ["3.0.0", "^3.0.0", "tool2-v3.0.0", "nightly", "v1.2.3", "1.2.3+foo2.3.4-rc.1"]
+    {
         assert!(!super::pick::names_prerelease(selector), "{selector}");
     }
 }

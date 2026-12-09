@@ -84,21 +84,24 @@ impl ToolRegistryResolver {
 pub(super) fn names_prerelease(selector: &str) -> bool {
     selector
         .split(|character: char| character.is_whitespace() || matches!(character, ',' | '|'))
+        .filter_map(|token| token.split('+').next())
         .flat_map(version_starts)
         .any(is_prerelease)
 }
 
 /// Every suffix of `token` that starts a number: `2-v3.0.0` and `3.0.0` in
-/// `tool2-v3.0.0`.
+/// `tool2-v3.0.0`, and `3.0.0` in `release.3.0.0`.
 fn version_starts(token: &str) -> impl Iterator<Item = &str> {
     token
         .char_indices()
         .filter_map(move |(index, character)| {
-            let starts_number = character.is_ascii_digit()
-                && !token[..index].ends_with(|previous: char| {
-                    previous.is_ascii_digit() || previous == '.'
-                });
-            starts_number.then(|| &token[index..])
+            let before = &token[..index];
+            let continues_number = before.ends_with(|previous: char| previous.is_ascii_digit())
+                || (before.ends_with('.')
+                    && before[..before.len() - 1].ends_with(|previous: char| {
+                        previous.is_ascii_digit()
+                    }));
+            (character.is_ascii_digit() && !continues_number).then(|| &token[index..])
         })
 }
 

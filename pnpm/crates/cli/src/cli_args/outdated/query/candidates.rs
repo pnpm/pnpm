@@ -127,8 +127,7 @@ fn current_version_from_specifier(
         return Ok(None);
     }
     if let Some(request) = CrateToolRequest::parse(&resolved_specifier) {
-        // A Cargo requirement separates its comparators with commas.
-        return Ok(min_version_of_spec(request.name, &request.requirement.replace(',', " ")));
+        return Ok(super::crate_requirement::minimum_of_crate_requirement(request.requirement));
     }
     let (package_name, specifier) =
         PackageManifest::resolve_registry_dependency(alias, &resolved_specifier);
