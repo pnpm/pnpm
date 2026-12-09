@@ -60,6 +60,7 @@ use values::{
     config_key_path,
     config_list,
     is_string_only_ini_key,
+    reject_unscoped_auth_write,
     segment_to_string,
     validate_ini_config_key,
     validate_workspace_key,
@@ -462,25 +463,6 @@ fn set_auth_setting(
         return Err(ConfigError::SetAuthNonString { key, value: value.to_string() }.into());
     }
     write_ini_setting(&config_path, &key, value)
-}
-
-/// Refuse to write a per-registry setting without its registry, which would
-/// fail every later config load. Deleting one is allowed.
-fn reject_unscoped_auth_write(
-    config: &Config,
-    config_path: &Path,
-    key: &str,
-    value: &Value,
-) -> miette::Result<()> {
-    if value.is_null() || !pnpm_config::is_unscoped_auth_key(key) {
-        return Ok(());
-    }
-    let registry_uri = pnpm_network::nerf_dart(&config.registry);
-    let source = config_path.display().to_string();
-    Err(pnpm_config::LoadWorkspaceYamlError::UnscopedAuth {
-        problems: pnpm_config::describe_unscoped_auth_key(key, &source, &registry_uri),
-    }
-    .into())
 }
 
 /// Read the INI file, set or delete `key`, and write it back. A delete of an
