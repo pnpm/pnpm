@@ -1,7 +1,8 @@
 [github_app]
 # Commands run automatically when a PR is opened.
-# /improve runs the code-suggestions tool, which also evaluates auto-approval
-# (see the auto_approve_* settings under [config]).
+# /improve evaluates auto-approval (see the auto_approve_* settings under
+# [config]). Qodo marks /improve deprecated in favor of /agentic_review, but
+# /agentic_review does not approve. Keep /improve until it does.
 pr_commands = [
     "/agentic_describe",
     "/agentic_review",
