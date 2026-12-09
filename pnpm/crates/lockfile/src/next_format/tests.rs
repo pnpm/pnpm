@@ -1998,3 +1998,299 @@ fn crate_tool_entry_is_its_integrity_alone() {
     assert!(written.contains("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="), "{written}");
     assert_eq!(restored.packages, lockfile.packages);
 }
+
+const RUNTIME_INTEGRITY: &str = "sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==";
+
+fn runtime_entry_integrity() -> String {
+    ["\t\t\t", &format!(r#""integrity": "{RUNTIME_INTEGRITY}","#), "\n"].concat()
+}
+
+#[test]
+fn binary_entry_records_its_integrity_at_the_top() {
+    let lockfile = parse(RUNTIME_LOCKFILE);
+    let (written, restored) = written_and_read(&lockfile);
+    let entry_integrity = runtime_entry_integrity();
+    assert!(written.contains(&entry_integrity), "{written}");
+    assert_eq!(written.matches(RUNTIME_INTEGRITY).count(), 1, "{written}");
+    assert_eq!(restored.packages, lockfile.packages);
+}
+
+#[test]
+fn binary_with_its_integrity_in_the_resolution_is_read() {
+    let lockfile = parse(RUNTIME_LOCKFILE);
+    let (written, _) = written_and_read(&lockfile);
+    let nested = written
+        .replace(&runtime_entry_integrity(), "")
+        .replace(
+            r#""type": "binary","#,
+            &format!(r#""type": "binary", "integrity": "{RUNTIME_INTEGRITY}","#),
+        );
+    assert_ne!(nested, written);
+    assert_eq!(parse(&nested).packages, as_next(lockfile).packages);
+}
+
+/// A binary without an integrity anywhere would install without a check.
+#[test]
+fn binary_without_an_integrity_is_rejected() {
+    let (written, _) = written_and_read(&parse(RUNTIME_LOCKFILE));
+    let unpinned = written.replace(&runtime_entry_integrity(), "");
+    assert_ne!(unpinned, written);
+    let error = Lockfile::parse(&unpinned, Path::new("pnpm-lock.yaml"))
+        .expect_err("a binary without an integrity");
+    assert!(error.to_string().contains("records no integrity for node@runtime:22.0.0"), "{error}");
+}
+
+const VARIATIONS_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    devDependencies:"
+    "      node:"
+    "        specifier: runtime:^22.0.0"
+    "        version: runtime:22.0.0"
+    ""
+    "packages:"
+    ""
+    "  node@runtime:22.0.0:"
+    "    hasBin: true"
+    "    resolution:"
+    "      type: variations"
+    "      variants:"
+    "        - resolution:"
+    "            type: binary"
+    "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz"
+    "            integrity: sha512-AAAA"
+    "            bin: bin/node"
+    "            archive: tarball"
+    "          targets:"
+    "            - os: linux"
+    "              cpu: x64"
+    "        - resolution:"
+    "            type: binary"
+    "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-win-x64.zip"
+    "            integrity: sha512-BBBB"
+    "            bin: node.exe"
+    "            archive: zip"
+    "            prefix: node-v22.0.0-win-x64"
+    "          targets:"
+    "            - os: win32"
+    "              cpu: x64"
+    ""
+    "snapshots:"
+    ""
+    "  node@runtime:22.0.0: {}"
+};
+
+fn written_variants(written: &str) -> Vec<serde_json::Value> {
+    let document = crate::json_document::from_json_str::<serde_json::Value>(written)
+        .expect("parse the written lockfile");
+    let variants = &document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"];
+    variants
+        .as_array()
+        .expect("variants")
+        .clone()
+}
+
+#[test]
+fn variant_records_its_integrity_beside_its_resolution() {
+    let lockfile = parse(VARIATIONS_LOCKFILE);
+    let (written, restored) = written_and_read(&lockfile);
+    assert!(!written.contains("\n\t\t\t\"integrity\""), "{written}");
+    let integrities: Vec<_> = written_variants(&written)
+        .iter()
+        .map(|variant| {
+            assert_eq!(variant["resolution"].get("integrity"), None, "{written}");
+            variant["integrity"].clone()
+        })
+        .collect();
+    assert_eq!(integrities, ["sha512-AAAA", "sha512-BBBB"]);
+    assert_eq!(restored.packages, lockfile.packages);
+}
+
+#[test]
+fn variant_with_its_integrity_in_the_resolution_is_read() {
+    let lockfile = parse(VARIATIONS_LOCKFILE);
+    let (written, _) = written_and_read(&lockfile);
+    let mut document = crate::json_document::from_json_str::<serde_json::Value>(&written)
+        .expect("parse the written lockfile");
+    let variants = document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"]
+        .as_array_mut()
+        .expect("variants");
+    for variant in variants {
+        let variant = variant.as_object_mut().expect("a variant");
+        let integrity = variant.remove("integrity").expect("an integrity");
+        variant["resolution"]["integrity"] = integrity;
+    }
+    assert_eq!(parse(&document.to_string()).packages, as_next(lockfile).packages);
+}
+
+const REVISION_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    dependencies:"
+    "      bar:"
+    "        specifier: https://example.com/bar-1.0.0.tgz"
+    "        version: https://example.com/bar-1.0.0.tgz"
+    "      foo:"
+    "        specifier: 1.0.0"
+    "        version: 1.0.0"
+    ""
+    "packages:"
+    ""
+    "  bar@https://example.com/bar-1.0.0.tgz:"
+    "    resolution: {integrity: sha512-BBBB, revision: 3, tarball: https://example.com/bar-1.0.0.tgz}"
+    "    version: 1.0.0"
+    ""
+    "  foo@1.0.0:"
+    "    resolution: {integrity: sha512-AAAA, revision: 2}"
+    ""
+    "snapshots:"
+    ""
+    "  bar@https://example.com/bar-1.0.0.tgz: {}"
+    ""
+    "  foo@1.0.0: {}"
+};
+
+const TARBALL_KEY: &str = "bar@https://example.com/bar-1.0.0.tgz";
+
+fn written_document(lockfile: &str) -> serde_json::Value {
+    let (written, _) = written_and_read(&parse(lockfile));
+    crate::json_document::from_json_str::<serde_json::Value>(&written)
+        .expect("parse the written lockfile")
+}
+
+fn parse_error(document: &serde_json::Value) -> String {
+    Lockfile::parse(&document.to_string(), Path::new("pnpm-lock.yaml"))
+        .expect_err("an invalid entry")
+        .to_string()
+}
+
+#[test]
+fn registry_entry_records_its_revision_at_the_top() {
+    let document = written_document(REVISION_LOCKFILE);
+    assert_eq!(
+        document["packages"]["foo@1.0.0"],
+        serde_json::json!({"integrity": "sha512-AAAA", "revision": 2}),
+    );
+}
+
+#[test]
+fn tarball_entry_records_its_revision_at_the_top() {
+    let document = written_document(REVISION_LOCKFILE);
+    let entry = &document["packages"][TARBALL_KEY];
+    assert_eq!(
+        entry["resolution"],
+        serde_json::json!({"tarball": "https://example.com/bar-1.0.0.tgz"}),
+    );
+    assert_eq!(entry["integrity"], "sha512-BBBB");
+    assert_eq!(entry["revision"], 3);
+}
+
+#[test]
+fn revision_in_the_resolution_is_read() {
+    let lockfile = parse(REVISION_LOCKFILE);
+    let mut document = written_document(REVISION_LOCKFILE);
+    document["packages"]["foo@1.0.0"] =
+        serde_json::json!({"resolution": {"integrity": "sha512-AAAA", "revision": 2}});
+    let tarball = document["packages"][TARBALL_KEY].as_object_mut().expect("an entry");
+    let revision = tarball.remove("revision").expect("a revision");
+    tarball["resolution"]["revision"] = revision;
+    assert_eq!(parse(&document.to_string()).packages, as_next(lockfile).packages);
+}
+
+#[test]
+fn integrity_that_differs_from_the_resolution_is_rejected() {
+    let mut document = written_document(REVISION_LOCKFILE);
+    document["packages"][TARBALL_KEY]["resolution"]["integrity"] = "sha512-CCCC".into();
+    let error = parse_error(&document);
+    assert!(
+        error.contains(&format!("two different values of integrity for {TARBALL_KEY}")),
+        "{error}",
+    );
+}
+
+/// A revision beside a resolution that has none would be dropped.
+#[test]
+fn revision_beside_a_binary_is_rejected() {
+    let mut document = written_document(RUNTIME_LOCKFILE);
+    document["packages"]["node@runtime:22.0.0"]["revision"] = 1.into();
+    let error = parse_error(&document);
+    assert!(error.contains("records a revision for node@runtime:22.0.0"), "{error}");
+}
+
+const CRATE_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    dependencies:"
+    "      fake-tool:"
+    "        specifier: 1.0.0"
+    "        version: 1.0.0"
+    ""
+    "packages:"
+    ""
+    "  fake-tool@1.0.0:"
+    "    resolution: {integrity: sha512-AAAA, type: crate}"
+    ""
+    "snapshots:"
+    ""
+    "  fake-tool@1.0.0: {}"
+};
+
+/// A crate resolution under a key that does not say it is a crate's.
+#[test]
+fn crate_entry_records_its_integrity_at_the_top() {
+    let mut document = written_document(CRATE_LOCKFILE);
+    let entry = &mut document["packages"]["fake-tool@1.0.0"];
+    assert_eq!(
+        *entry,
+        serde_json::json!({"resolution": {"type": "crate"}, "integrity": "sha512-AAAA"}),
+    );
+    *entry = serde_json::json!({"resolution": {"type": "crate", "integrity": "sha512-AAAA"}});
+    assert_eq!(parse(&document.to_string()).packages, as_next(parse(CRATE_LOCKFILE)).packages);
+}
+
+/// A nested field of a crate resolution is read whole, never dropped.
+#[test]
+fn crate_resolution_with_an_unknown_nested_field_is_rejected() {
+    let mut document = written_document(CRATE_LOCKFILE);
+    document["packages"]["fake-tool@1.0.0"]["resolution"] =
+        serde_json::json!({"type": "crate", "integrity": "sha512-BBBB", "revision": 1});
+    Lockfile::parse(&document.to_string(), Path::new("pnpm-lock.yaml"))
+        .expect_err("a crate resolution with a revision");
+}
+
+/// A `crate:` key reads an entry without a resolution as a crate's, so a
+/// registry resolution under one keeps its resolution.
+#[test]
+fn registry_resolution_under_a_crate_key_round_trips() {
+    let lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        ""
+        "importers:"
+        ""
+        "  .:"
+        "    devDependencies:"
+        "      fake-tool:"
+        "        specifier: crate:fake-tool@1"
+        "        version: crate:1.0.0"
+        ""
+        "packages:"
+        ""
+        "  fake-tool@crate:1.0.0:"
+        "    resolution: {integrity: sha512-AAAA, revision: 2}"
+        ""
+        "snapshots:"
+        ""
+        "  fake-tool@crate:1.0.0: {}"
+    });
+    let (_, restored) = written_and_read(&lockfile);
+    assert_eq!(restored.packages, lockfile.packages);
+}

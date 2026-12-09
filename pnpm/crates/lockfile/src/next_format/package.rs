@@ -15,6 +15,14 @@ pub use peers::{
     PeerDetails,
     PeerEntry,
 };
+pub use resolution::{
+    BinaryWithoutIntegrity,
+    CrateWithoutIntegrity,
+    NextResolution,
+    NextTagged,
+    NextVariant,
+    NextVariations,
+};
 
 use super::{
     NextFormatError,
@@ -22,13 +30,10 @@ use super::{
 };
 use crate::{
     BundledDependencies,
-    CrateResolution,
-    DirectoryResolution,
     LockfileResolution,
     PackageMetadata,
-    RegistryResolution,
     StringOrList,
-    TarballResolution,
+    TarballRevision,
 };
 use dependencies::Declarations;
 use hoist::hoist;
@@ -37,6 +42,12 @@ use peers::{
     split_peer_dependencies,
 };
 use pnpm_package_manifest::DependencyGroup;
+use resolution::{
+    SplitResolution,
+    WrittenResolution,
+    join_resolution,
+    split_resolution,
+};
 use serde::{
     Deserialize,
     Serialize,
@@ -50,6 +61,7 @@ use std::collections::{
 mod dependencies;
 mod hoist;
 mod peers;
+mod resolution;
 
 /// The metadata fields mirror [`PackageMetadata`], the graph fields
 /// [`NextSnapshotEntry`]. The graph fields hold what every snapshot shares;
@@ -64,17 +76,19 @@ mod peers;
     )
 )]
 pub struct NextPackage {
-    /// The resolution without its integrity, and absent where it follows
-    /// from the entry: a registry package without a revision, the common
-    /// case, and a crate tool, whose resolutions are the integrity alone,
+    /// The resolution without its integrity and revision, and absent where
+    /// it follows from the entry: a registry package, the common case, and a
+    /// crate tool, whose resolutions are the integrity and revision alone,
     /// and a directory package, whose directory is the `<path>` of its
     /// `name@file:<path>` key.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub resolution: Option<LockfileResolution>,
-    /// The integrity of the package's tarball, whatever its resolution:
-    /// every resolution kind that has one records it here.
+    pub resolution: Option<NextResolution<'static>>,
+    /// The integrity of every resolution kind with a single integrity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub integrity: Option<Integrity>,
+    /// The registry revision of a registry or tarball resolution.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<TarballRevision>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub version: Option<String>,
     #[serde(
@@ -145,9 +159,11 @@ pub struct NextPackage {
 )]
 pub struct NextPackageOut<'a> {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub resolution: Option<std::borrow::Cow<'a, LockfileResolution>>,
+    pub resolution: Option<NextResolution<'a>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub integrity: Option<&'a Integrity>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub revision: Option<TarballRevision>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<&'a String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -209,9 +225,9 @@ impl<'a> NextPackageOut<'a> {
         metadata: Option<&'a PackageMetadata>,
         snapshots: Vec<NextSnapshotEntry>,
     ) -> Self {
-        let (resolution, integrity) = match metadata {
+        let SplitResolution { resolution, integrity, revision } = match metadata {
             Some(metadata) => split_resolution(key, &metadata.resolution),
-            None => (None, None),
+            None => SplitResolution { resolution: None, integrity: None, revision: None },
         };
         let (shared, snapshots) = hoist(snapshots);
         let declarations = Declarations::of(
@@ -223,6 +239,7 @@ impl<'a> NextPackageOut<'a> {
         NextPackageOut {
             resolution,
             integrity,
+            revision,
             version: metadata.and_then(|metadata| metadata.version.as_ref()),
             engines: metadata.and_then(|metadata| metadata.engines.as_ref()).map(SortedMap),
             cpu: metadata.and_then(|metadata| metadata.cpu.as_ref()),
@@ -287,36 +304,21 @@ impl NextPackage {
         Ok((metadata, snapshots))
     }
 
-    /// Fails when the entry records no resolution and none follows from
-    /// `key`: a registry package without its integrity could be installed
-    /// without a check.
+    /// Fails as [`join_resolution`] does.
     fn into_metadata(
         self,
         key: &crate::PackageKey,
         peer_dependencies: Option<HashMap<String, String>>,
         peer_dependencies_meta: Option<HashMap<String, crate::PeerDependencyMeta>>,
     ) -> Result<PackageMetadata, NextFormatError> {
-        let resolution = match (self.resolution, self.integrity) {
-            (None, Some(integrity)) if key.suffix.prefix() == crate::Prefix::Crate => {
-                LockfileResolution::Crate(CrateResolution { integrity })
-            }
-            (None, Some(integrity)) => {
-                LockfileResolution::Registry(RegistryResolution { integrity, revision: None })
-            }
-            (None, None) => {
-                let directory = key_directory(key)
-                    .ok_or_else(|| NextFormatError::MissingResolution { key: key.to_string() })?
-                    .clone();
-                LockfileResolution::Directory(DirectoryResolution { directory })
-            }
-            (Some(LockfileResolution::Tarball(tarball)), Some(integrity)) => {
-                LockfileResolution::Tarball(TarballResolution {
-                    integrity: Some(tarball.integrity.unwrap_or(integrity)),
-                    ..tarball
-                })
-            }
-            (Some(resolution), _) => resolution,
-        };
+        let resolution = join_resolution(
+            key,
+            WrittenResolution {
+                resolution: self.resolution,
+                integrity: self.integrity,
+                revision: self.revision,
+            },
+        )?;
         Ok(PackageMetadata {
             specifiers: None,
             resolution,
@@ -340,36 +342,6 @@ fn key_directory(key: &crate::PackageKey) -> Option<&String> {
     match key.suffix.version() {
         crate::VersionPart::File(path) => Some(path),
         _ => None,
-    }
-}
-
-/// The resolution as the entry writes it, with the integrity apart.
-fn split_resolution<'a>(
-    key: &crate::PackageKey,
-    resolution: &'a LockfileResolution,
-) -> (Option<std::borrow::Cow<'a, LockfileResolution>>, Option<&'a Integrity>) {
-    match resolution {
-        LockfileResolution::Registry(RegistryResolution { integrity, revision: None }) => {
-            (None, Some(integrity))
-        }
-        LockfileResolution::Crate(CrateResolution { integrity })
-            if key.suffix.prefix() == crate::Prefix::Crate =>
-        {
-            (None, Some(integrity))
-        }
-        LockfileResolution::Directory(DirectoryResolution { directory })
-            if Some(directory) == key_directory(key) =>
-        {
-            (None, None)
-        }
-        LockfileResolution::Tarball(tarball) if tarball.integrity.is_some() => (
-            Some(std::borrow::Cow::Owned(LockfileResolution::Tarball(TarballResolution {
-                integrity: None,
-                ..tarball.clone()
-            }))),
-            tarball.integrity.as_ref(),
-        ),
-        other => (Some(std::borrow::Cow::Borrowed(other)), None),
     }
 }
 

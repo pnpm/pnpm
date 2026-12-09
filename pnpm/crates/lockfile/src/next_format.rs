@@ -27,10 +27,16 @@ pub use importer::{
 };
 pub(crate) use linked::LinkedImporters;
 pub use package::{
+    BinaryWithoutIntegrity,
+    CrateWithoutIntegrity,
     NextPackage,
     NextPackageDep,
     NextPackageDepMap,
     NextPackageOut,
+    NextResolution,
+    NextTagged,
+    NextVariant,
+    NextVariations,
     PackageDeps,
     PeerDetails,
     PeerEntry,
@@ -284,6 +290,18 @@ pub enum NextFormatError {
     #[display("The lockfile records no resolution for {key}")]
     #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_MISSING_RESOLUTION))]
     MissingResolution { key: String },
+
+    #[display("The lockfile records no integrity for {key}")]
+    #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_MISSING_INTEGRITY))]
+    MissingIntegrity { key: String },
+
+    #[display("The lockfile records a {field} for {key}, whose resolution has none")]
+    #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_UNEXPECTED_FIELD))]
+    UnexpectedField { key: String, field: &'static str },
+
+    #[display("The lockfile records two different values of {field} for {key}")]
+    #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_CONFLICTING_FIELD))]
+    ConflictingField { key: String, field: &'static str },
 }
 
 /// Every importer with its versions written out.
