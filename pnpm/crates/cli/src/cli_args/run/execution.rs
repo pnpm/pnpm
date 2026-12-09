@@ -218,19 +218,24 @@ pub(super) fn selected_scripts(
 
 /// The environment the scripts run under, with the resolver each
 /// non-default linker needs prepended to `NODE_OPTIONS`.
-pub(super) fn script_extra_env(config: &Config, dir: &Path) -> HashMap<String, String> {
+pub(super) fn script_extra_env(
+    config: &Config,
+    dir: &Path,
+    project_name: Option<&str>,
+) -> HashMap<String, String> {
     let mut extra_env = config.extra_env_with_node_options();
-    add_project_script_env(config, dir, &mut extra_env);
+    add_project_script_env(config, dir, project_name, &mut extra_env);
     extra_env
 }
 
 pub(in crate::cli_args) fn add_project_script_env(
     config: &Config,
     dir: &Path,
+    project_name: Option<&str>,
     extra_env: &mut HashMap<String, String>,
 ) {
     config.add_cas_loader_env(dir, extra_env);
-    crate::cargo_deps::toolchain::add_rustup_home_env(config, dir, None, extra_env);
+    crate::cargo_deps::toolchain::add_rustup_home_env(config, dir, project_name, extra_env);
     if let Some(pnp_path) = pnp_path_for_execution(config, dir) {
         let node_options = extra_env.get("NODE_OPTIONS").map(String::as_str);
         extra_env.insert(

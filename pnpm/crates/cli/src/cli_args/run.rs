@@ -288,7 +288,7 @@ impl RunArgs {
         specified: Vec<String>,
         args: &[String],
     ) -> miette::Result<()> {
-        let extra_env = script_extra_env(config, dir);
+        let extra_env = script_extra_env(config, dir, manifest.value()["name"].as_str());
         let init_cwd: PathBuf = env::current_dir().unwrap_or_else(|_| dir.to_path_buf());
         let concurrency =
             script_concurrency(config, specified.len(), self.workspace.parallel, self.sequential);

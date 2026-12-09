@@ -310,7 +310,12 @@ fn execute_task_scripts(options: &RunTaskOptions<'_, '_>) -> miette::Result<Task
     let root = options.node.project.as_path();
     let manifest = &options.graph[root].package.project.manifest;
 
-    let extra_env = task_environment(options.config, root, options.environment.extra_env);
+    let extra_env = task_environment(
+        options.config,
+        root,
+        manifest.value()["name"].as_str(),
+        options.environment.extra_env,
+    );
     let capture_output = options.output_cache_key().is_some();
     let root_str = root.to_string_lossy().into_owned();
     let mut execution = TaskExecution {
@@ -441,10 +446,11 @@ pub(super) fn is_output_cacheable(settings: Option<&pnpm_config::TaskSettings>) 
 pub(super) fn task_environment(
     config: &Config,
     root: &Path,
+    project_name: Option<&str>,
     base_extra_env: &HashMap<String, String>,
 ) -> HashMap<String, String> {
     let mut extra_env = base_extra_env.clone();
-    crate::cli_args::run::add_project_script_env(config, root, &mut extra_env);
+    crate::cli_args::run::add_project_script_env(config, root, project_name, &mut extra_env);
     extra_env
 }
 

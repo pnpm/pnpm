@@ -239,7 +239,12 @@ pub(crate) struct RunProjectProcess<'a> {
 fn run_project(options: &RunProjectOptions<'_, '_>) -> miette::Result<ProjectExecution> {
     let root = options.node.project.as_path();
     let manifest = &options.graph[root].package.project.manifest;
-    let extra_env = project_extra_env(options.config, root, options.extra_env);
+    let extra_env = project_extra_env(
+        options.config,
+        root,
+        manifest.value()["name"].as_str(),
+        options.extra_env,
+    );
 
     // pnpm names the project directory as the `depPath` of a recursive
     // run's lifecycle events; the reporter renders `wd` and only groups
@@ -419,10 +424,11 @@ fn runnable_project_script(
 fn project_extra_env(
     config: &Config,
     root: &Path,
+    project_name: Option<&str>,
     extra_env: &HashMap<String, String>,
 ) -> HashMap<String, String> {
     let mut extra_env = extra_env.clone();
-    crate::cli_args::run::add_project_script_env(config, root, &mut extra_env);
+    crate::cli_args::run::add_project_script_env(config, root, project_name, &mut extra_env);
     extra_env
 }
 
