@@ -463,3 +463,38 @@ fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
     assert_failure(&output);
     assert_eq!(error_code(&output), "ERR_PNPM_UNSUPPORTED_ENGINE");
 }
+
+#[test]
+fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_install() {
+    let fixture = WorkspaceFixture::new();
+    let tool_manifest = r#"{"name":"tool","version":"1.0.0"}"#;
+    std::fs::write(
+        fixture.workspace.join("tool.tgz"),
+        gzipped_tarball(&[("package/package.json", tool_manifest)]),
+    )
+    .expect("write the local tarball");
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps { prod: &[(HELLO, "1.0.0")], ..Default::default() },
+    );
+    fixture.project(
+        "app",
+        "app",
+        ManifestDeps { dev: &[("tool", "file:../../tool.tgz")], ..Default::default() },
+    );
+    fixture.append_workspace_yaml("nodeLinker: hoisted\n");
+    fixture.run(["install"]);
+    std::fs::write(
+        fixture.workspace.join("tool.tgz"),
+        gzipped_tarball(&[("package/package.json", tool_manifest), ("package/index.js", "1")]),
+    )
+    .expect("replace the local tarball");
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", &format!(".>{HELLO}"), "install", "--prod", "--frozen-lockfile"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_TARBALL_INTEGRITY");
+}

@@ -50,11 +50,7 @@ async fn compute_frozen_skip_set(
         settled.install.context.config,
         &lockfile.importers,
     );
-    let groups = crate::GroupSelection::classify(
-        wanted,
-        settled.mode.included,
-        settled.install.context.config.peer_edge_options(),
-    );
+    let groups = walked_groups(*settled, wanted);
     let seed = if settled.install.context.config.force {
         pnpm_deps_restorer::SkippedSnapshots::default()
     } else {
@@ -266,6 +262,30 @@ fn installed_importer_ids(
         Some(&settled.projects.scope.importers.real_importer_ids),
         hoisted_prior(settled),
     )
+}
+
+/// The groups the check walks. As the materialization does, a filtered
+/// install that keeps a prior hoisted install's projects walks every group of
+/// them.
+fn walked_groups(
+    settled: Settled<'_, '_>,
+    wanted: &pnpm_lockfile::Lockfile,
+) -> crate::GroupSelection {
+    if retains_prior_hoisted_projects(settled) {
+        return crate::GroupSelection::all();
+    }
+    crate::GroupSelection::classify(
+        wanted,
+        settled.mode.included,
+        settled.install.context.config.peer_edge_options(),
+    )
+}
+
+/// Whether a filtered install keeps the projects a prior hoisted install
+/// materialized beside the ones it selects.
+fn retains_prior_hoisted_projects(settled: Settled<'_, '_>) -> bool {
+    settled.projects.scope.importers.requested_importer_ids.is_some()
+        && hoisted_prior(settled).is_some()
 }
 
 /// The current lockfile of a hoisted install, whose unselected projects a
