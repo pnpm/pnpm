@@ -58,6 +58,7 @@ impl ToolRegistryResolver {
             Ok(latest) => latest,
             Err(
                 ToolResolverError::NoMatchingVersion { .. }
+                | ToolResolverError::NoMatureMatchingVersion { .. }
                 | ToolResolverError::VersionRequired { .. },
             ) if declares_selector => return self.release(&spec, entry, cutoff).await,
             Err(error) => return Err(error),
@@ -81,7 +82,7 @@ impl ToolRegistryResolver {
 /// above the newest stable one.
 fn names_prerelease(selector: &str) -> bool {
     selector
-        .split(|character: char| character.is_whitespace() || character == ',')
+        .split(|character: char| character.is_whitespace() || matches!(character, ',' | '|'))
         .map(|token| token.trim_start_matches(|character: char| !character.is_ascii_digit()))
         .any(|token| {
             token

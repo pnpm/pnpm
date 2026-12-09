@@ -628,3 +628,29 @@ fn update_latest_moves_crate_tool_requirement() {
     assert!(lockfile.contains("version: crate:2.0.0"), "{lockfile}");
     assert!(lockfile.contains("fake-tool@crate:2.0.0:"), "{lockfile}");
 }
+
+#[test]
+fn outdated_offers_no_prerelease_to_a_stable_crate_tool_requirement() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_at("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let mut yanked_v1: serde_json::Value = serde_json::from_str(&v1.index_line).unwrap();
+    yanked_v1["yanked"] = true.into();
+    let rc = tool_at("2.0.0-rc.1", Some(&cargo_lock_at("2.0.0-rc.1", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{yanked_v1}\n{}\n", rc.index_line))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        APPROVAL,
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    let stdout = succeed(&output);
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert!(report.get("fake-tool").is_none(), "{report}");
+}

@@ -490,6 +490,44 @@ async fn update_latest_keeps_a_declared_prerelease_above_the_stable_release() {
 }
 
 #[tokio::test]
+async fn update_latest_reads_a_prerelease_in_a_union_written_without_spaces() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v3.0.0-rc.2"},
+        {"tag_name": "v2.0.0"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@^3.0.0-rc.1||^2.0.0")
+        .await
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.2");
+}
+
+#[tokio::test]
+async fn update_latest_keeps_a_mature_declared_prerelease_when_the_stable_release_is_too_new() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v3.0.0", "published_at": "2026-06-01T00:00:00Z"},
+        {"tag_name": "v3.0.0-rc.1", "published_at": "2026-01-01T00:00:00Z"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions {
+        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+            update: pnpm_resolving_resolver_base::UpdateBehavior::Latest,
+            ..Default::default()
+        },
+        specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
+            calc_specifier: true,
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "aqua:acme/tool@3.0.0-rc.1", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.1");
+}
+
+#[tokio::test]
 async fn update_latest_keeps_the_declared_release_of_a_tool_without_a_stable_one() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([{"tag_name": "v3.0.0-rc.1"}]);

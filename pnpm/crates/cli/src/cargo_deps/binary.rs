@@ -155,7 +155,7 @@ async fn matching_releases(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
     Ok((index_file, releases))
 }
 
@@ -171,8 +171,11 @@ pub(crate) async fn latest_release_versions(
 ) -> Result<Vec<Option<semver::Version>>> {
     let requirements = requirements
         .iter()
-        .map(|requirement| {
-            (!requirement.is_empty()).then(|| version_requirement(requirement)).transpose()
+        .map(|requirement| match *requirement {
+            // `*` accepts no prerelease, so a crate with only prereleases
+            // has no newest stable release.
+            "" => Ok(semver::VersionReq::STAR),
+            requirement => version_requirement(requirement),
         })
         .collect::<Result<Vec<_>, _>>()
         .into_diagnostic()?;
@@ -182,7 +185,7 @@ pub(crate) async fn latest_release_versions(
         .iter()
         .map(|requirement| {
             let releases =
-                pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+                pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
             Ok(select_release(config, name, releases)?.release.map(|release| release.version))
         })
         .collect()
