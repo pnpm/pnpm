@@ -146,7 +146,13 @@ fn push_runtime_resolvers(
             .with_mirror(config.tool_mirror(Tool::Bun)),
     ));
     chain.push(Box::new(
-        RustupResolver::new(Arc::clone(http_client)).with_mirror(config.tool_mirror(Tool::Rust)),
+        RustupResolver::new(Arc::clone(http_client))
+            .with_mirror(config.tool_mirror(Tool::Rust))
+            .with_platforms(pnpm_resolving_resolver_base::VariantPlatforms {
+                resolve: config.tool_platforms().0,
+                refresh: false,
+                offline: config.offline,
+            }),
     ));
     let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
     chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));

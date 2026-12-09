@@ -188,6 +188,7 @@ pub(super) fn program(tool: &str, dir: &Path, checkout: Option<&Path>) -> PathBu
 pub(crate) fn add_rustup_home_env(
     config: &Config,
     dir: &Path,
+    project_name: Option<&str>,
     extra_env: &mut std::collections::HashMap<String, String>,
 ) {
     if extra_env.contains_key("RUSTUP_HOME")
@@ -195,7 +196,7 @@ pub(crate) fn add_rustup_home_env(
     {
         return;
     }
-    if !has_project_rustup(config, dir) {
+    if !has_project_rustup(config, dir, project_name) {
         return;
     }
     let home = pnpm_rust_toolchain::store_rustup_home(config.store_dir.root());
@@ -208,15 +209,17 @@ pub(crate) fn add_rustup_home_env(
     extra_env.insert("RUSTUP_HOME".to_string(), home.to_string_lossy().into_owned());
 }
 
-fn has_project_rustup(config: &Config, dir: &Path) -> bool {
+fn has_project_rustup(config: &Config, dir: &Path, project_name: Option<&str>) -> bool {
     let bin_names: &[&str] =
         if cfg!(windows) { &["rustup.exe", "rustup.cmd"] } else { &["rustup"] };
     dir.ancestors()
-        .any(|ancestor| {
-            let bin_dir = config.project_modules_dir(ancestor, None).join(".bin");
+        .enumerate()
+        .any(|(depth, ancestor)| {
+            let name = if depth == 0 { project_name } else { None };
+            let bin_dir = config.project_modules_dir(ancestor, name).join(".bin");
             bin_names
                 .iter()
-                .any(|name| bin_dir.join(name).exists())
+                .any(|bin| bin_dir.join(bin).exists())
         })
 }
 

@@ -230,7 +230,7 @@ pub(in crate::cli_args) fn add_project_script_env(
     extra_env: &mut HashMap<String, String>,
 ) {
     config.add_cas_loader_env(dir, extra_env);
-    crate::cargo_deps::toolchain::add_rustup_home_env(config, dir, extra_env);
+    crate::cargo_deps::toolchain::add_rustup_home_env(config, dir, None, extra_env);
     if let Some(pnp_path) = pnp_path_for_execution(config, dir) {
         let node_options = extra_env.get("NODE_OPTIONS").map(String::as_str);
         extra_env.insert(
