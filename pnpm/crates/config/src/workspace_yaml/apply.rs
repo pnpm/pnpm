@@ -265,10 +265,6 @@ impl WorkspaceSettings {
         overlay_some(&mut config.max_sockets, self.max_sockets.take());
         overlay(&mut config.script_shell, self.script_shell.take());
         overlay(&mut config.node_options, self.node_options.take());
-        overlay(&mut config.unsafe_perm, self.unsafe_perm.take());
-        if cfg!(windows) {
-            config.unsafe_perm = true;
-        }
         if let Some(v) = self.child_concurrency.take() {
             config.child_concurrency = resolve_child_concurrency(Some(v));
         }

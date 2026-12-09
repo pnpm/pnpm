@@ -381,7 +381,6 @@ async fn git_hosted_cas_paths<Reporter: self::Reporter>(
     let GitFetchOutput { cas_paths, built: _built } = GitHostedTarballFetcher {
         scripts: pnpm_git_fetcher::PrepareScriptOptions {
             ignore: config.ignore_scripts,
-            unsafe_perm: config.unsafe_perm,
             user_agent: Some(&config.user_agent),
             shell: None,
             node_execpath: None,

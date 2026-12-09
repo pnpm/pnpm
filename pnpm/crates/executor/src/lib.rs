@@ -37,7 +37,6 @@ pub use lifecycle::{
     run_root_preinstall_hook,
 };
 pub use make_env::{
-    EnvBuild,
     EnvOptions,
     VERIFY_DEPS_BEFORE_RUN_ENV,
     build_env,

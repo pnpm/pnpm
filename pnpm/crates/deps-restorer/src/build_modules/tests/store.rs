@@ -184,7 +184,6 @@ fn materialization_failure_on_incomplete_slot_is_fatal() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -273,7 +272,6 @@ fn side_effects_cache_disabled_bypasses_the_gate() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -457,7 +455,6 @@ async fn write_path_populates_side_effects_row() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,

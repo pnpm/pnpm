@@ -99,7 +99,6 @@ pub struct ConfigOverrides {
     side_effects_cache: Option<bool>,
     skip_manifest_obfuscation: Option<bool>,
     sort: Option<bool>,
-    use_beta_cli: Option<bool>,
     registry: Option<String>,
     scope: Option<String>,
     registries: BTreeMap<String, String>,
@@ -151,7 +150,6 @@ pub struct ConfigOverrides {
     trust_policy: Option<TrustPolicy>,
     trust_policy_exclude: Option<Vec<String>>,
     trust_policy_ignore_after: Option<u64>,
-    unsafe_perm: Option<bool>,
     verify_deps_before_run: Option<VerifyDepsBeforeRun>,
     verify_store_integrity: Option<bool>,
     virtual_store_only: Option<bool>,
@@ -336,10 +334,13 @@ impl ConfigOverrides {
     }
 
     fn set(&mut self, key: &str, value: &str) {
-        self.settings.insert(key.to_owned());
         // The tables name each setting in kebab-case, so a camelCase spelling
         // gets the same handling and the same precedence.
         let name = to_kebab_case(key);
+        if IGNORED_SETTING_FLAGS.contains(&name.as_str()) {
+            return;
+        }
+        self.settings.insert(key.to_owned());
         // Every table runs: one key can be claimed by more than one, so
         // short-circuiting would hide it from the later ones.
         let claimed = self.set_boolean_install_option(&name, value)
@@ -357,6 +358,12 @@ impl ConfigOverrides {
         }
     }
 }
+
+/// Setting flags pnpm accepts and ignores, so a command line that still
+/// passes one keeps working. Vercel runs every install as
+/// `pnpm install --unsafe-perm`
+/// ([pnpm/pnpm#14346](https://github.com/pnpm/pnpm/issues/14346)).
+const IGNORED_SETTING_FLAGS: &[&str] = &["unsafe-perm"];
 
 #[cfg(test)]
 mod tests;

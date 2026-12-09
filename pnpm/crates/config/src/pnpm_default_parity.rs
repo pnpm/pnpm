@@ -64,7 +64,6 @@ const NON_LITERAL: &[&str] = &[
     "ci",                           // detected from the process environment
     "package-lock",                 // npmDefaults['package-lock']
     "registry",                     // npmDefaults.registry
-    "unsafe-perm",                  // npmDefaults['unsafe-perm']
     "userconfig",                   // npmDefaults.userconfig (home-derived path)
     "virtual-store-dir-max-length", // isWindows() ? 60 : 120
     "workspace-concurrency",        // derived from CPU count
@@ -83,6 +82,8 @@ const REJECTED: &[&str] = &[
     "node-package-map-type",
     "registry-supports-time-field",
     "scripts-prepend-node-path",
+    "unsafe-perm",
+    "use-beta-cli",
 ];
 
 /// Settings both stacks implement but deliberately default differently,
@@ -135,7 +136,6 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ("shell-emulator", Bool(cfg.shell_emulator)),
         ("skip-manifest-obfuscation", Bool(cfg.skip_manifest_obfuscation)),
         ("sort", Bool(cfg.sort)),
-        ("use-beta-cli", Bool(cfg.use_beta_cli)),
         ("auto-install-peers", Bool(cfg.auto_install_peers)),
         ("block-exotic-subdeps", Bool(cfg.block_exotic_subdeps)),
         ("dangerously-allow-all-builds", Bool(cfg.dangerously_allow_all_builds)),

@@ -27,7 +27,6 @@ pub fn git_prepare_script_options(
 ) -> pnpm_git_fetcher::PrepareScriptOptions<'_> {
     pnpm_git_fetcher::PrepareScriptOptions {
         ignore: config.ignore_scripts,
-        unsafe_perm: config.unsafe_perm,
         user_agent: Some(&config.user_agent),
         shell: None,
         node_execpath: None,

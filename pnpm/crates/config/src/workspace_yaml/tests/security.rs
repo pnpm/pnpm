@@ -5,40 +5,6 @@ use super::{
     assert_eq,
 };
 
-/// `unsafePerm: false` from yaml propagates to `Config.unsafe_perm`
-/// on POSIX. The starting `Config::new()` value depends on the runtime
-/// uid (see [`default_unsafe_perm`]), `true` for non-root, `false`
-/// for root. Either way, `apply_to` with `Some(false)` ends in
-/// `false`.
-#[test]
-fn parses_unsafe_perm_from_yaml_and_applies() {
-    // POSIX-only: the Windows force-override below would mask this
-    // test's behavior. See [`WorkspaceSettings::apply_to`].
-    if cfg!(windows) {
-        return;
-    }
-    let yaml = "unsafePerm: false\n";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    assert_eq!(settings.unsafe_perm, Some(false));
-
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("/irrelevant"));
-    assert!(!config.unsafe_perm, "yaml override wins on POSIX");
-}
-
-/// On Windows, `apply_to` ignores the yaml value and forces
-/// `unsafe_perm = true`, running lifecycle scripts under a uid/gid
-/// drop is POSIX-only.
-#[cfg(windows)]
-#[test]
-fn unsafe_perm_force_true_on_windows() {
-    let yaml = "unsafePerm: false\n";
-    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let mut config = Config::new();
-    settings.apply_to(&mut config, Path::new("C:/irrelevant"));
-    assert!(config.unsafe_perm, "Windows forces unsafe_perm true regardless of yaml");
-}
-
 #[test]
 fn keeps_bare_and_absolute_script_shell_values() {
     for script_shell in ["bash", "/usr/bin/bash"] {

@@ -30,10 +30,6 @@ pub struct PackScripts {
     /// `prepack` and `prepare` already ran on this directory, so packing
     /// runs only `postpack`.
     pub prepared: bool,
-    /// `--unsafe-perm`: run lifecycle scripts without dropping privileges.
-    /// Threaded from [`pnpm_config::Config::unsafe_perm`] so packing
-    /// honors the same policy (and `TMPDIR` isolation) as an install.
-    pub unsafe_perm: bool,
     /// `npm_config_user_agent` stamped on lifecycle scripts.
     pub user_agent: String,
     /// Extra directories prepended to `PATH` for lifecycle scripts.

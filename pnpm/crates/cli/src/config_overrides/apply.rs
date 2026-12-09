@@ -183,7 +183,6 @@ impl ConfigOverrides {
             shell_emulator => "shellEmulator",
             skip_manifest_obfuscation => "skipManifestObfuscation",
             sort => "sort",
-            use_beta_cli => "useBetaCli",
             deploy_all_files => "deployAllFiles",
             force_legacy_deploy => "forceLegacyDeploy",
         );
@@ -220,7 +219,6 @@ impl ConfigOverrides {
         record_overrides!(
             self,
             config,
-            unsafe_perm => "unsafePerm",
             dangerously_allow_all_builds => "dangerouslyAllowAllBuilds",
             engine_strict => "engineStrict",
             force_ignores_platform => "forceIgnoresPlatform",

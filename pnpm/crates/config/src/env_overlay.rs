@@ -244,7 +244,6 @@ impl WorkspaceSettings {
         json_field!(settings, reader, shell_emulator, "SHELL_EMULATOR");
         json_field!(settings, reader, skip_manifest_obfuscation, "SKIP_MANIFEST_OBFUSCATION");
         json_field!(settings, reader, sort, "SORT");
-        json_field!(settings, reader, use_beta_cli, "USE_BETA_CLI");
     }
 
     fn read_layout_env(&mut self, reader: &StringReader<'_>) {
@@ -380,7 +379,6 @@ impl WorkspaceSettings {
         json_field!(settings, reader, enable_pre_post_scripts, "ENABLE_PRE_POST_SCRIPTS");
         tri_string_field!(settings, reader, script_shell, "SCRIPT_SHELL");
         settings.node_options = reader.value_allow_empty("NODE_OPTIONS").map(Some);
-        json_field!(settings, reader, unsafe_perm, "UNSAFE_PERM");
         json_field!(settings, reader, child_concurrency, "CHILD_CONCURRENCY");
         json_field!(settings, reader, workspace_concurrency, "WORKSPACE_CONCURRENCY");
         json_field!(settings, reader, concurrency_groups, "CONCURRENCY_GROUPS");

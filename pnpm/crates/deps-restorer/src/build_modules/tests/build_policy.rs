@@ -205,7 +205,6 @@ fn build_modules_collects_ignored_builds() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -287,7 +286,6 @@ fn mutated_slots_is_false_when_every_build_is_ignored() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -369,7 +367,6 @@ fn mutated_slots_is_true_when_a_script_runs() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -450,7 +447,6 @@ fn ignore_scripts_skips_build_without_collecting_ignored() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: true,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -527,7 +523,6 @@ fn cached_requires_build_false_skips_package_dir_probe() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -619,7 +614,6 @@ fn build_modules_collects_ignored_builds_under_concurrency() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -708,7 +702,6 @@ fn build_modules_excludes_explicit_deny_from_ignored() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -888,7 +881,6 @@ fn using_side_effects_cache_skips_rebuild() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -1052,7 +1044,6 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,

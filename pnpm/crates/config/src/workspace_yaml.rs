@@ -321,7 +321,7 @@ macro_rules! identically_named_settings {
             bail, progress, update_notifier, color, embed_readme, editor, ignore_workspace_root_check,
             optional, package_lock, pending, recursive_install, reverse,
             stream, aggregate_output, use_stderr, ignore_workspace, shell_emulator,
-            skip_manifest_obfuscation, sort, use_beta_cli,
+            skip_manifest_obfuscation, sort,
             hoist, shamefully_hoist,
             symlink, package_import_method, modules_cache_max_age,
             virtual_store_dir_max_length,

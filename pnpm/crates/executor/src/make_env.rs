@@ -33,16 +33,7 @@ pub struct EnvOptions<'a> {
     pub script: &'a str,
     pub pkg_root: &'a Path,
     pub script_src_dir: &'a Path,
-    pub unsafe_perm: bool,
     pub environment: crate::ScriptEnvironment<'a>,
-}
-
-/// The product of [`build_env`]: a ready-to-spawn env map and the
-/// `TMPDIR` the caller must create when `unsafe_perm` is false (so
-/// the side effect stays out of this pure builder).
-pub struct EnvBuild {
-    pub env: HashMap<String, String>,
-    pub tmpdir: Option<PathBuf>,
 }
 
 /// Build the env for a lifecycle script spawn, given the parent
@@ -63,7 +54,7 @@ pub fn build_env(
     opts: &EnvOptions<'_>,
     manifest: &Value,
     parent_env: HashMap<String, String>,
-) -> EnvBuild {
+) -> HashMap<String, String> {
     build_env_for_platform(opts, manifest, parent_env, cfg!(windows))
 }
 
@@ -72,7 +63,7 @@ fn build_env_for_platform(
     manifest: &Value,
     parent_env: HashMap<String, String>,
     is_windows: bool,
-) -> EnvBuild {
+) -> HashMap<String, String> {
     // 1. User-defined `npm_config_*` such as `npm_config_platform_arch`
     //    are preserved. `pnpm_*` keys such as `PNPM_HOME` are
     //    intentionally NOT in the filter.
@@ -124,25 +115,11 @@ fn build_env_for_platform(
     // can't disable the guard (pnpm keeps this key authoritative).
     env.insert(VERIFY_DEPS_BEFORE_RUN_ENV.into(), "false".into());
 
-    // 5. TMPDIR under <wd>/node_modules/.tmp when !unsafe_perm.
-    let tmpdir = if opts.unsafe_perm {
-        None
-    } else {
-        let dir = opts.pkg_root.join("node_modules").join(".tmp");
-        // Windows treats differently cased spellings as one variable,
-        // so remove them before inserting the authoritative override.
-        if is_windows {
-            env.retain(|key, _| !key.eq_ignore_ascii_case("TMPDIR"));
-        }
-        env.insert("TMPDIR".into(), dir.to_string_lossy().into_owned());
-        Some(dir)
-    };
-
-    // 6. `npm_lifecycle_script` is set after `extra_env`, so the
+    // 5. `npm_lifecycle_script` is set after `extra_env`, so the
     //    caller can never clobber it.
     env.insert("npm_lifecycle_script".into(), opts.script.to_string());
 
-    EnvBuild { env, tmpdir }
+    env
 }
 
 /// Keep PATH (handled by the caller) and every key [`is_stamping_key`]
@@ -202,9 +179,8 @@ fn is_stamping_key(key: &str, is_windows: bool) -> bool {
 /// Whether pnpm sets, replaces, or removes the variable `name` for every
 /// lifecycle script, so the value a script receives is not the one in
 /// pnpm's own environment: every name [`build_env`] drops from the parent
-/// environment or stamps per call, and `TMPDIR`, which pnpm replaces unless
-/// `unsafePerm` is set. `PATH` is not one: pnpm only prepends directories
-/// to it.
+/// environment or stamps per call. `PATH` is not one: pnpm only prepends
+/// directories to it.
 ///
 /// On Windows a name matches in any case.
 #[must_use]
@@ -213,14 +189,13 @@ pub fn is_script_reserved_env_name(name: &str) -> bool {
 }
 
 fn is_script_reserved_env_name_for_platform(name: &str, is_windows: bool) -> bool {
-    const STAMPED: [&str; 9] = [
+    const STAMPED: [&str; 8] = [
         "npm_lifecycle_event",
         "npm_lifecycle_script",
         "npm_node_execpath",
         "npm_execpath",
         "npm_config_user_agent",
         VERIFY_DEPS_BEFORE_RUN_ENV,
-        "TMPDIR",
         "INIT_CWD",
         "PNPM_SCRIPT_SRC_DIR",
     ];

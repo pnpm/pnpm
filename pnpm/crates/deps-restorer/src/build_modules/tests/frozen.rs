@@ -183,7 +183,6 @@ async fn frozen_store_skips_side_effects_upload() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,

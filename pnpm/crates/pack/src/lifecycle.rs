@@ -98,8 +98,6 @@ impl PackScripts {
             pkg_root: dir,
             root_modules_dir: &root_modules_dir,
 
-            unsafe_perm: self.unsafe_perm,
-
             optional: false,
         };
         let parent_env: HashMap<String, String> = std::env::vars().collect();

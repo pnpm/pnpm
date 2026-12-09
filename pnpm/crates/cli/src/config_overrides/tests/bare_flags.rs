@@ -119,37 +119,18 @@ fn trust_lockfile_is_a_bare_flag_where_no_command_declares_it() {
 }
 
 /// Vercel runs every pnpm install as `pnpm install --unsafe-perm`
-/// ([pnpm/pnpm#14346](https://github.com/pnpm/pnpm/issues/14346)).
+/// ([pnpm/pnpm#14346](https://github.com/pnpm/pnpm/issues/14346)), so the
+/// flag is still consumed on every command, and has no effect.
 #[test]
-fn unsafe_perm_is_a_bare_flag_on_every_command() {
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "install", "--unsafe-perm"]));
-    assert_eq!(remaining, argv(["pacquet", "install"]));
-    let mut config = Config { unsafe_perm: false, ..Config::default() };
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert!(config.unsafe_perm);
-    assert_eq!(config.explicit_settings.get("unsafePerm"), Some(&serde_json::Value::Bool(true)));
-
-    let (overrides, remaining) =
-        ConfigOverrides::extract(argv(["pacquet", "rebuild", "--no-unsafe-perm"]));
-    assert_eq!(remaining, argv(["pacquet", "rebuild"]));
-    let mut config = Config { unsafe_perm: true, ..Config::default() };
-    overrides.apply(&mut config, Path::new("/workspace"));
-    assert!(!config.unsafe_perm);
-    assert_eq!(config.explicit_settings.get("unsafePerm"), Some(&serde_json::Value::Bool(false)));
-
-    for (flag, expected) in [
-        ("--unsafe-perm", true),
-        ("--unsafe-perm=true", true),
-        ("--no-unsafe-perm", false),
-        ("--unsafe-perm=false", false),
-    ] {
+fn unsafe_perm_is_accepted_and_ignored_on_every_command() {
+    for flag in ["--unsafe-perm", "--unsafe-perm=true", "--no-unsafe-perm", "--unsafe-perm=false"] {
         let (overrides, remaining) =
             ConfigOverrides::extract(argv(["pacquet", "remove", "foo", flag]));
         assert_eq!(remaining, argv(["pacquet", "remove", "foo"]), "{flag}");
-        let mut config = Config { unsafe_perm: !expected, ..Config::default() };
+        let mut config = Config::default();
         overrides.apply(&mut config, Path::new("/workspace"));
-        assert_eq!(config.unsafe_perm, expected, "{flag}");
+        assert!(config.explicit_settings.get("unsafePerm").is_none(), "{flag}");
+        assert!(overrides.unported_settings().is_empty(), "{flag}");
     }
 }
 

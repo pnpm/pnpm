@@ -16,8 +16,6 @@
 pub use core_dump::suppress_core_dump;
 #[cfg(unix)]
 pub use credentials::effective_user_id;
-#[cfg(all(unix, not(target_os = "cygwin")))]
-pub use credentials::real_user_id;
 #[cfg(target_vendor = "apple")]
 pub use descriptors::inherit_only_stdio;
 pub use environment::{

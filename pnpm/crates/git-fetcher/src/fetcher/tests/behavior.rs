@@ -48,7 +48,6 @@ async fn fetcher_rejects_option_shaped_commit() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -91,7 +90,6 @@ async fn fetcher_rejects_partial_commit_before_running_git() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -140,7 +138,6 @@ async fn fetcher_imports_package_into_cas() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -195,7 +192,6 @@ async fn fetcher_rejects_commit_mismatch() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -264,7 +260,6 @@ async fn fetcher_blocks_build_when_not_allowed() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -327,7 +322,6 @@ async fn fetcher_runs_prepare_script_when_allowed() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -385,7 +379,6 @@ async fn fetcher_surfaces_prepare_failure() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -466,7 +459,6 @@ async fn fetcher_runs_prepare_when_allow_build_returns_true() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -565,7 +557,6 @@ async fn fetcher_uses_shallow_fetch_for_allowed_hosts() {
     GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -657,7 +648,6 @@ async fn fetcher_clones_when_host_not_in_shallow_list() {
     GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,

@@ -340,8 +340,7 @@ fn configured_publish_branch<'a>(flag: Option<&'a str>, config: &'a Config) -> O
         .filter(|branch| !branch.is_empty())
 }
 
-/// Run the publish-lifecycle scripts the manifest declares, in order, with
-/// `unsafe_perm` (publish scripts are run explicitly and assumed trusted).
+/// Run the publish-lifecycle scripts the manifest declares, in order.
 fn run_publish_scripts<Reporter: self::Reporter>(
     dir: &Path,
     config: &Config,
@@ -377,8 +376,6 @@ fn run_publish_scripts<Reporter: self::Reporter>(
         dep_path: &dep_path,
         pkg_root: dir,
         root_modules_dir: &root_modules_dir,
-
-        unsafe_perm: true,
 
         optional: false,
     };

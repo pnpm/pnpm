@@ -103,7 +103,6 @@ fn pack_options(options: PackOptions) -> pnpm_pack::PackOptions {
         scripts: pnpm_pack::PackScripts {
             ignore: options.ignore_scripts.unwrap_or(false),
             prepared: false,
-            unsafe_perm: false,
             user_agent: format!("pnpm/{PNPM_VERSION} napi"),
             extra_bin_paths: options.extra_bin_paths
                 .unwrap_or_default()

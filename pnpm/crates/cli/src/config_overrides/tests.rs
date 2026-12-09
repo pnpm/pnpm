@@ -376,7 +376,6 @@ fn extract_applies_default_parity_overrides() {
         "--config.shell-emulator=true",
         "--config.skip-manifest-obfuscation=true",
         "--config.sort=false",
-        "--config.use-beta-cli=true",
         "install",
     ]));
     assert_eq!(remaining, argv(["pacquet", "install"]));
@@ -397,7 +396,6 @@ fn extract_applies_default_parity_overrides() {
     assert!(config.shell_emulator);
     assert!(config.skip_manifest_obfuscation);
     assert!(!config.sort);
-    assert!(config.use_beta_cli);
 }
 
 #[test]
@@ -771,7 +769,7 @@ fn claimed_dotted_settings_are_not_passed_on() {
 fn claimed_dotted_settings_are_recorded_as_explicitly_set() {
     use serde_json::json;
 
-    let cases: [(&str, &str, &str, serde_json::Value); 22] = [
+    let cases: [(&str, &str, &str, serde_json::Value); 21] = [
         ("bail", "true", "bail", json!(true)),
         ("ci", "true", "ci", json!(true)),
         ("color", "always", "color", json!("always")),
@@ -785,7 +783,6 @@ fn claimed_dotted_settings_are_recorded_as_explicitly_set() {
         ("shell-emulator", "true", "shellEmulator", json!(true)),
         ("skip-manifest-obfuscation", "true", "skipManifestObfuscation", json!(true)),
         ("sort", "true", "sort", json!(true)),
-        ("use-beta-cli", "true", "useBetaCli", json!(true)),
         ("deploy-all-files", "true", "deployAllFiles", json!(true)),
         ("force-legacy-deploy", "true", "forceLegacyDeploy", json!(true)),
         ("inject-workspace-packages", "true", "injectWorkspacePackages", json!(true)),

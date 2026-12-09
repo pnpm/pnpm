@@ -319,7 +319,6 @@ fn failing_fetcher<'a>(
     GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,

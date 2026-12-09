@@ -42,15 +42,6 @@ You can instead pass `--silent` to turn off all output logs.
 Selects the log reporter. See [`--reporter`](../cli/install.md#--reportername)
 for the available reporters and terminal-dependent defaults.
 
-### useBetaCli
-
-* Default: **false**
-* Type: **Boolean**
-
-Experimental option that enables beta features of the CLI. This means that you
-may get some changes to the CLI functionality that are breaking changes, or
-potentially bugs.
-
 ### recursiveInstall
 
 * Default: **true**
@@ -82,12 +73,6 @@ when the subtree it sits in hangs off an `optionalDependencies` entry. pnpm 11
 installs it and prints an install-check warning instead. A package reachable
 only through optional edges, or through a package that was itself skipped, is
 still skipped in both versions ([#13286](https://github.com/pnpm/pnpm/issues/13286)).
-
-### npmPath
-
-* Type: **path**
-
-The location of the npm binary that pnpm uses for some actions, like publishing.
 
 ### pmOnFail
 

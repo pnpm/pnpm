@@ -54,7 +54,6 @@ fn opts_with_policy<'a>(allow_builds: bool, ignore_scripts: bool) -> PreparePack
     PreparePackageOptions {
         scripts: crate::PrepareScriptOptions {
             ignore: ignore_scripts,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -74,7 +73,6 @@ fn opts_allow_registry_artifacts_only<'a>() -> PreparePackageOptions<'a> {
     PreparePackageOptions {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -97,7 +95,6 @@ fn opts_allow_dep_path<'a>(
     PreparePackageOptions {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,

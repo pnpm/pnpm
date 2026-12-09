@@ -206,7 +206,6 @@ impl WorkspaceSettings {
             node_download_mirrors: Some(config.node_download_mirrors.clone()),
             script_shell: Some(config.script_shell.clone()),
             node_options: Some(config.node_options.clone()),
-            unsafe_perm: Some(config.unsafe_perm),
             supported_architectures: config.supported_architectures.clone(),
             overrides: config.overrides.clone().map(pnpm_workspace::map_settings::Rules::Flat),
             package_extensions: config.package_extensions.clone(),

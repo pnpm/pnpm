@@ -11,7 +11,6 @@ use std::{
 #[derive(Clone, Copy)]
 pub struct PrepareScriptOptions<'a> {
     pub ignore: bool,
-    pub unsafe_perm: bool,
     pub user_agent: Option<&'a str>,
     pub shell: Option<&'a Path>,
     pub node_execpath: Option<&'a Path>,

@@ -172,8 +172,6 @@ pub(super) fn run_candidate_hooks<Reporter: self::Reporter>(
         pkg_root: pkg_dir,
         root_modules_dir: context.directories.modules_dir,
 
-        unsafe_perm: context.scripts.unsafe_perm,
-
         optional,
     })
 }

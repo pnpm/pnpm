@@ -59,7 +59,6 @@ async fn passes_through_package_without_scripts() {
     let received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -113,7 +112,6 @@ async fn filters_files_outside_files_field() {
     let received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -166,7 +164,6 @@ async fn rejects_build_when_not_allowed() {
     let err = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -214,7 +211,6 @@ async fn surfaces_prepare_script_failure() {
     let err = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -275,7 +271,6 @@ async fn path_field_packs_only_subdirectory() {
     let received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -338,7 +333,6 @@ async fn materialized_temp_dir_does_not_corrupt_cas() {
     let _ = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -390,7 +384,6 @@ async fn writes_index_row_when_writer_provided() {
     let _received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -484,7 +477,6 @@ async fn fast_path_returns_input_cas_paths_when_no_build_needed() {
     let received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -542,7 +534,6 @@ async fn fast_path_queues_synthesized_index_row() {
     let _received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -633,7 +624,6 @@ async fn sub_path_never_takes_fast_path() {
     let received = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -719,7 +709,6 @@ async fn fast_path_skipped_preparation_caches_only_explicit_denials() {
         let received = GitHostedTarballFetcher {
             scripts: crate::PrepareScriptOptions {
                 ignore,
-                unsafe_perm: true,
                 user_agent: None,
                 shell: None,
                 node_execpath: None,
@@ -775,7 +764,6 @@ async fn tarball_path_traversal_attack_is_rejected() {
     let err = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -831,7 +819,6 @@ async fn tarball_path_to_missing_subdir_is_rejected() {
     let err = GitHostedTarballFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -895,7 +882,6 @@ async fn row_requires_build_for_install_scripts_without_prepare() {
         let received = GitHostedTarballFetcher {
             scripts: crate::PrepareScriptOptions {
                 ignore: false,
-                unsafe_perm: true,
                 user_agent: None,
                 shell: None,
                 node_execpath: None,

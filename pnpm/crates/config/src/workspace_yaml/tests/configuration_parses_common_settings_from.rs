@@ -76,7 +76,6 @@ reverse: true
 shellEmulator: true
 skipManifestObfuscation: true
 sort: false
-useBetaCli: true
 ",
     )
     .unwrap();
@@ -97,7 +96,6 @@ useBetaCli: true
     assert!(config.shell_emulator);
     assert!(config.skip_manifest_obfuscation);
     assert!(!config.sort);
-    assert!(config.use_beta_cli);
 }
 
 #[test]
@@ -118,7 +116,6 @@ reverse: true
 shellEmulator: true
 skipManifestObfuscation: true
 sort: false
-useBetaCli: true
 ",
     )
     .unwrap();
@@ -131,7 +128,6 @@ useBetaCli: true
     assert_eq!(settings.optional, Some(false));
     assert_eq!(settings.package_lock, Some(false));
     assert_eq!(settings.shell_emulator, Some(true));
-    assert_eq!(settings.use_beta_cli, Some(true));
     assert_eq!(settings.embed_readme, None);
     assert_eq!(settings.ignore_workspace_root_check, None);
     assert_eq!(settings.pending, None);

@@ -286,7 +286,6 @@ fn pack_scripts(config: &Config) -> pnpm_pack::PackScripts {
     pnpm_pack::PackScripts {
         ignore: config.ignore_scripts,
         prepared: false,
-        unsafe_perm: config.unsafe_perm,
         user_agent: config.user_agent.clone(),
         extra_bin_paths: config.extra_bin_paths.clone(),
         extra_env: config.extra_env.clone(),

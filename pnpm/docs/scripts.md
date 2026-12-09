@@ -37,8 +37,6 @@ pnpm sets the following environment variables during lifecycle script execution:
 - `npm_config_user_agent`: pnpm's user agent string
 - `INIT_CWD`: the directory where pnpm was started
 - `PNPM_SCRIPT_SRC_DIR`: the directory of the package whose script runs
-- `TMPDIR`: `node_modules/.tmp` in the package, unless
-  [`unsafePerm`](./settings/build.md#unsafeperm) is `true`
 
 Packages that build native addons with `node-gyp` should declare it in their `dependencies`. This includes packages that rely on the implicit `node-gyp rebuild` install step for a `binding.gyp` file. For a third-party addon, use [`packageExtensions`](./settings/dependency-resolution.md#packageextensions) to add the missing dependency. You can also supply `node-gyp` on `PATH` or set `npm_config_node_gyp` to its entry point.
 

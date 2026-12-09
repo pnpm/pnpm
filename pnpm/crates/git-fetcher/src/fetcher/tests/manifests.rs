@@ -26,7 +26,6 @@ async fn fetcher_handles_repo_without_a_manifest() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -78,7 +77,6 @@ async fn fetcher_rejects_untrusted_manifest_identity() {
     let err = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -139,7 +137,6 @@ async fn fetcher_allows_untrusted_manifest_identity_by_dep_path() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
