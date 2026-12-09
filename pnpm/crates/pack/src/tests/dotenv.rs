@@ -101,7 +101,7 @@ fn only_an_entry_spelling_out_the_dotenv_file_lists_it() {
     assert!(!is_named_in_files("config/.env", &["config/@(.env|.env.local)"]));
     assert!(!is_named_in_files("config/.env", &["config/!(.env.local)"]));
     assert!(!is_named_in_files("config/.env", &["config/[.]env"]));
-    assert!(!is_named_in_files("config/.env", &["config/\\.env"]));
+    assert!(!is_named_in_files("config/.env", &[r"config/\.env"]));
     assert!(!is_named_in_files(".env", &[".env", "!.env"]));
     assert!(!is_named_in_files(".env", &["!.env", ".env"]));
     assert!(!is_named_in_files(".env", &[".env/"]));
