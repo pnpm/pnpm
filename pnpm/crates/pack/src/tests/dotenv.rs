@@ -120,6 +120,37 @@ fn only_entries_that_name_the_dotenv_file_count_as_listing_it() {
     assert!(is_named_in_files("config/.ENV", &["config/.env", "!**/.env"]));
     assert!(!is_named_in_files(".env", &["**", ".env/"]));
     assert!(is_named_in_files(".env", &[".env", "!.env/"]));
+    assert!(is_named_in_files("config/.env", &["config/{.env,.env.local}"]));
+    assert!(is_named_in_files("config/.env.local", &["config/@(.env|.env.local)"]));
+    assert!(!is_named_in_files("config/.env.production", &["config/{.env,.env.local}"]));
+}
+
+#[test]
+fn dotenv_files_named_by_brace_alternatives_are_packed() {
+    let (dir, opts) = fixture(&json!({
+        "name": "foo", "version": "1.0.0", "files": ["config/{.env,.env.local}"],
+    }));
+    touch(dir.path(), "config/.env", "PUBLIC=1\n");
+    touch(dir.path(), "config/.env.local", "PUBLIC=2\n");
+
+    let result = api::<SilentReporter, Host>(&opts).unwrap();
+
+    assert!(result.contents.contains(&"config/.env".to_string()));
+    assert!(result.contents.contains(&"config/.env.local".to_string()));
+}
+
+#[test]
+fn a_files_negation_excludes_a_dotenv_file_inside_a_listed_directory() {
+    let (dir, opts) = fixture(&json!({
+        "name": "foo", "version": "1.0.0", "files": ["dist", "!dist/.env"],
+    }));
+    touch(dir.path(), "dist/index.js", "");
+    touch(dir.path(), "dist/.env", "SECRET=1\n");
+
+    let result = api::<SilentReporter, Host>(&opts).unwrap();
+
+    assert!(result.contents.contains(&"dist/index.js".to_string()));
+    assert!(!result.contents.contains(&"dist/.env".to_string()));
 }
 
 #[test]

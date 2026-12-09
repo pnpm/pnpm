@@ -52,7 +52,8 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
     basename == ".env" || (basename.starts_with(".env.") && !DOTENV_TEMPLATES.contains(&basename))
 }
 
-/// Whether the `files` entries whose last segment starts with `.env`,
+/// Whether the `files` entries whose last segment mentions `.env`, brace
+/// and extglob alternatives such as `{.env,.env.local}` included,
 /// negations included, match the packed path with the packlist's own
 /// `files` semantics. An entry naming the path itself counts even after a
 /// glob exclusion, as it does for the packlist. An entry excluding that exact
@@ -65,8 +66,7 @@ pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
             entry
                 .as_str()
                 .is_some_and(|entry| {
-                    basename(entry.trim_start_matches('!').trim_end_matches('/'))
-                        .starts_with(".env")
+                    basename(entry.trim_start_matches('!').trim_end_matches('/')).contains(".env")
                 })
         })
         .cloned()
