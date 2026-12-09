@@ -5,6 +5,8 @@
 
 pub(crate) mod files_field;
 
+pub use rule::expand_braces;
+
 mod default_rules;
 mod rule;
 mod segment;

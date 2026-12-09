@@ -126,6 +126,11 @@ fn only_entries_that_name_the_dotenv_file_count_as_listing_it() {
     assert!(!is_named_in_files("config/.env", &["config/!(.env.local)"]));
     assert!(!is_named_in_files("config/.env.production", &["config/!(.env.local)"]));
     assert!(!is_named_in_files("config/.env", &["config/!(@(.env.local|x))"]));
+    assert!(!is_named_in_files("config/.env", &["config/{.env.example,.*}"]));
+    assert!(!is_named_in_files("config/.env", &["config/@(.env.example|.*)"]));
+    assert!(!is_named_in_files("config/.env", &["config/.env.example", "config/.*"]));
+    assert!(is_named_in_files("config/.env", &["{config,lib}/.env"]));
+    assert!(!is_named_in_files("config/.env", &["config/{.env,x}", "!config/{.env,y}"]));
 }
 
 #[test]

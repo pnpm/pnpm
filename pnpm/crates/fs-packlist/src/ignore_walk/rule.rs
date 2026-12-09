@@ -186,7 +186,8 @@ fn match_globstar(
 
 /// Expands brace alternatives and sequences up to
 /// [`MAX_BRACE_ALTERNATIVES`] and [`MAX_BRACE_EXPANSION_BYTES`].
-fn expand_braces(pattern: String) -> Vec<String> {
+#[must_use]
+pub fn expand_braces(pattern: String) -> Vec<String> {
     let mut pending = vec![pattern];
     let mut expanded = Vec::new();
     let mut produced_bytes = 0;

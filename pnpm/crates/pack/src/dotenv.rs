@@ -9,7 +9,10 @@ use super::{
     PathBuf,
     Value,
 };
-use pnpm_fs_packlist::build_files_matcher;
+use pnpm_fs_packlist::{
+    build_files_matcher,
+    expand_braces,
+};
 use pnpm_text_sanitize::sanitize_inline;
 
 /// Dotenv files that document variables rather than hold their values.
@@ -52,46 +55,108 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
     basename == ".env" || (basename.starts_with(".env.") && !DOTENV_TEMPLATES.contains(&basename))
 }
 
-/// Whether the `files` entries whose last segment mentions `.env` outside
-/// a negated extglob group, brace and extglob alternatives such as
-/// `{.env,.env.local}` included,
-/// negations included, match the packed path with the packlist's own
-/// `files` semantics. An entry naming the path itself counts even after a
-/// glob exclusion, as it does for the packlist. An entry excluding that exact
-/// path always wins. A directory entry such as `dist` that merely contains
-/// the file does not count, and neither does a dotenv glob rooted elsewhere.
+/// Whether the `files` branches that name dotenv files, negations
+/// included, match the packed path with the packlist's own `files`
+/// semantics. A branch is an entry with its brace alternatives and top-level
+/// `@(...)` groups expanded. It names dotenv files when its last segment
+/// starts with `.env`, so a sibling branch such as the `.*` of
+/// `{.env.example,.*}` or a `!(...)` group never names one. A branch naming
+/// the path itself counts even after a glob exclusion, as it does for the
+/// packlist. A branch excluding that exact path always wins. A directory
+/// entry such as `dist` that merely contains the file does not count, and
+/// neither does a dotenv glob rooted elsewhere.
 pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
-    let dotenv_entries: Vec<Value> = files_field
+    let dotenv_branches: Vec<String> = files_field
         .iter()
-        .filter(|entry| {
-            entry
-                .as_str()
-                .is_some_and(|entry| {
-                    without_negated_groups(basename(
-                        entry.trim_start_matches('!').trim_end_matches('/'),
-                    ))
-                    .contains(".env")
-                })
+        .filter_map(Value::as_str)
+        .flat_map(branches)
+        .filter(|branch| {
+            basename(branch.trim_start_matches('!').trim_end_matches('/')).starts_with(".env")
         })
-        .cloned()
         .collect();
-    let excluded: Vec<String> = dotenv_entries
+    let excluded: Vec<String> = dotenv_branches
         .iter()
-        .filter_map(Value::as_str)
-        .filter_map(|entry| entry.strip_prefix('!'))
+        .filter_map(|branch| branch.strip_prefix('!'))
         .map(literal_path)
         .collect();
-    let named: Vec<String> = dotenv_entries
+    let named: Vec<String> = dotenv_branches
         .iter()
-        .filter_map(Value::as_str)
-        .filter(|entry| !entry.starts_with('!'))
-        .map(literal_path)
+        .filter(|branch| !branch.starts_with('!'))
+        .map(|branch| literal_path(branch))
         .collect();
-    let matcher = build_files_matcher(&dotenv_entries);
+    let matcher = build_files_matcher(
+        &dotenv_branches
+            .into_iter()
+            .map(Value::String)
+            .collect::<Vec<_>>(),
+    );
     move |path| {
         let lowercase = path.to_lowercase();
         !excluded.contains(&lowercase) && (named.contains(&lowercase) || matcher.includes(path))
     }
+}
+
+/// The most branches one `files` entry expands to. Further branches are
+/// dropped, so they never name a dotenv file.
+const MAX_BRANCHES: usize = 1024;
+
+/// `entry` with its brace alternatives and top-level `@(...)` groups
+/// expanded, a leading `!` kept on every branch.
+fn branches(entry: &str) -> Vec<String> {
+    let (negation, pattern) = match entry.strip_prefix('!') {
+        Some(pattern) => ("!", pattern),
+        None => ("", entry),
+    };
+    let mut expanded = Vec::new();
+    for braced in expand_braces(pattern.to_string()) {
+        expand_at_groups(&braced, &mut expanded);
+    }
+    expanded
+        .into_iter()
+        .map(|branch| format!("{negation}{branch}"))
+        .collect()
+}
+
+/// Push the branches of `pattern`'s `@(a|b)` groups to `out`, up to
+/// [`MAX_BRANCHES`] in all.
+fn expand_at_groups(pattern: &str, out: &mut Vec<String>) {
+    if out.len() >= MAX_BRANCHES {
+        return;
+    }
+    let Some((open, close, arms)) = first_at_group(pattern) else {
+        out.push(pattern.to_string());
+        return;
+    };
+    for arm in arms {
+        let branch = format!("{}{arm}{}", &pattern[..open], &pattern[close + 1..]);
+        expand_at_groups(&branch, out);
+    }
+}
+
+/// The byte offsets of the first `@(` and its `)`, and the group's
+/// top-level `|` arms.
+fn first_at_group(pattern: &str) -> Option<(usize, usize, Vec<&str>)> {
+    let open = pattern.find("@(")?;
+    let mut depth = 0usize;
+    let mut arm_start = open + 2;
+    let mut arms = Vec::new();
+    for (offset, char) in pattern[open + 2..].char_indices() {
+        let index = open + 2 + offset;
+        match char {
+            '(' => depth += 1,
+            ')' if depth == 0 => {
+                arms.push(&pattern[arm_start..index]);
+                return Some((open, index, arms));
+            }
+            ')' => depth -= 1,
+            '|' if depth == 0 => {
+                arms.push(&pattern[arm_start..index]);
+                arm_start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// A `files` entry as the path it names, lowercased because the packlist
@@ -109,29 +174,6 @@ fn literal_path(entry: &str) -> String {
         path.push('/');
     }
     path
-}
-
-/// `segment` without its `!(...)` groups, which match every name except
-/// the ones they mention.
-fn without_negated_groups(segment: &str) -> String {
-    let mut kept = String::with_capacity(segment.len());
-    let mut depth = 0usize;
-    let mut chars = segment.chars().peekable();
-    while let Some(char) = chars.next() {
-        if depth == 0 && char == '!' && chars.peek() == Some(&'(') {
-            chars.next();
-            depth = 1;
-        } else if depth > 0 {
-            match char {
-                '(' => depth += 1,
-                ')' => depth -= 1,
-                _ => {}
-            }
-        } else {
-            kept.push(char);
-        }
-    }
-    kept
 }
 
 fn basename(path: &str) -> &str {
