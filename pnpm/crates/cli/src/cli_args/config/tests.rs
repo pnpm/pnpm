@@ -147,6 +147,25 @@ fn set_refuses_unscoped_auth_keys_but_deletes_them() {
         assert!(!auth_ini.exists());
     }
 
+    for key in ["Cert", "Key"] {
+        let error = config_set(
+            &config,
+            tmp.path(),
+            flags(true, None, false),
+            key.to_owned(),
+            Some("value".into()),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(
+                error.downcast_ref::<pnpm_config::LoadWorkspaceYamlError>(),
+                Some(pnpm_config::LoadWorkspaceYamlError::UnscopedAuth { .. }),
+            ),
+            "{error:?}",
+        );
+    }
+    assert!(!auth_ini.exists());
+
     std::fs::create_dir_all(&config_dir).unwrap();
     std::fs::write(&auth_ini, "_authToken=old\n").unwrap();
     config_set(&config, tmp.path(), flags(true, None, false), "_authToken".to_owned(), None)

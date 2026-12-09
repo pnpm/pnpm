@@ -56,9 +56,9 @@ The `<pnpm config>` directory is:
 Set these in one of the INI files listed in
 [Auth file locations](#auth-file-locations).
 
-Each key starts with the URL of the registry it is for. pnpm fails with
-`ERR_PNPM_UNSCOPED_AUTH` when a credential, `tokenHelper`, `cert`, or `key`
-has no registry in its key.
+A credential, `tokenHelper`, `cert`, or `key` setting starts with the URL of
+the registry it is for. pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` on one that
+does not.
 
 ### &lt;URL&gt;&#58;_authToken
 

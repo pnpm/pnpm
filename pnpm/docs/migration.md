@@ -30,7 +30,7 @@ Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only au
 pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the command line sets `_authToken`, `_auth`, `username`, `_password`, `tokenHelper`, `cert`, or `key` without a registry URL in the key. pnpm 12 sent such a setting to the registry declared in the same file, or to npmjs. Prefix each key with that registry, as the error shows:
 
 ```ini
-//registry.npmjs.org/:_authToken=${NPM_TOKEN}
+//registry.npmjs.org/:_authToken=<token>
 ```
 
 ### A relative `storeDir` in the global `config.yaml` fails
