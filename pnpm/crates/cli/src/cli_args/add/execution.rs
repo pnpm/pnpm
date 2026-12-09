@@ -362,19 +362,26 @@ impl AddArgs {
             let request = request.selector().to_string();
             return Err(AddError::PackageManagerInSelection { request }.into());
         }
+        let workspace_link =
+            workspace_link_root(self.target.workspace, config.workspace_dir.as_deref())?;
         let selectors: Vec<String> = self.package_names
             .iter()
-            .map(AddRequest::selector)
-            .map(std::string::ToString::to_string)
+            .map(|request| {
+                let selector = request.selector();
+                if workspace_link.is_none() && request.may_name_a_tool() {
+                    tool_install_selector(selector).unwrap_or_else(|| selector.to_string())
+                } else {
+                    selector.to_string()
+                }
+            })
             .collect();
-        let package_names =
-            match workspace_link_root(self.target.workspace, config.workspace_dir.as_deref())? {
-                Some(_) => workspace_selectors(
-                    &selectors,
-                    &build_workspace_packages_map(Some(&selection.projects)).unwrap_or_default(),
-                )?,
-                None => selectors,
-            };
+        let package_names = match workspace_link {
+            Some(_) => workspace_selectors(
+                &selectors,
+                &build_workspace_packages_map(Some(&selection.projects)).unwrap_or_default(),
+            )?,
+            None => selectors,
+        };
         Ok(package_names)
     }
 
