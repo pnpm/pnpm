@@ -60,10 +60,8 @@ fn highest_and_lowest_take_the_lexically_first_admitted_tie() {
     assert_eq!(key(order.lowest(|_, version| version.major > 2)), None);
 }
 
-/// `highest` and `lowest` checked against a scan of every listed version,
-/// on random listings dense with versions of equal precedence and with a
-/// random `accept`, so the walk and its tie rule are exercised beyond the
-/// hand-picked cases.
+/// The listings are dense with versions of equal precedence, so the tie
+/// rule is exercised beyond the hand-picked cases.
 #[test]
 fn highest_and_lowest_agree_with_a_scan_of_every_version() {
     const SPELLINGS: [&str; 10] = [
@@ -162,8 +160,6 @@ fn index_of_finds_listed_versions_only() {
     assert_eq!(versions.index_of("3.0.0"), None);
 }
 
-/// The canonical spellings must parse to what `Version::parse` produces,
-/// build metadata included, and every other spelling must reach it.
 #[test]
 fn parse_version_agrees_with_the_general_parser() {
     let canonical = [
@@ -233,9 +229,9 @@ fn parse_version_agrees_with_the_general_parser() {
     }
 }
 
-/// Random strings over the characters a version is spelled with, so that
-/// the boundaries between the canonical spellings and the rest are
-/// exercised beyond the hand-picked cases.
+/// The strings are drawn from the characters a version is spelled with, so
+/// they land on both sides of the boundaries between the canonical
+/// spellings and the rest.
 #[test]
 fn parse_version_agrees_with_the_general_parser_on_random_spellings() {
     const ALPHABET: &[char] = &['0', '1', '9', '.', '.', '-', '+', 'a', 'Z', 'v', ' ', '_', 'ı'];

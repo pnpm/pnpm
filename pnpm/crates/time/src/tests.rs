@@ -91,9 +91,6 @@ fn scalar_timestamps_cover_the_entire_rfc3339_year_range() {
     }
 }
 
-/// The fixed-format reading must give the general parser's answer for
-/// every string it accepts, and must leave a leap second, a date or time
-/// that does not exist, and a timestamp out of range to the general parser.
 #[test]
 fn utc_millis_spelling_agrees_with_the_general_parser() {
     let accepted = [
@@ -135,9 +132,10 @@ fn utc_millis_spelling_agrees_with_the_general_parser() {
     }
 }
 
-/// Random timestamps in the fixed spelling, most of them valid, so the
-/// calendar arithmetic is checked against the general parser across the
-/// whole four-digit year range rather than at a few hand-picked dates.
+/// Each field's bound runs past the values the field can hold, so most
+/// inputs are valid and the rest name a date or a time that does not
+/// exist, and the years cover the whole four-digit range that hand-picked
+/// dates only sample.
 #[test]
 fn utc_millis_spelling_agrees_with_the_general_parser_on_random_dates() {
     let mut state: u64 = 0x2545_F491_4F6C_DD1D;

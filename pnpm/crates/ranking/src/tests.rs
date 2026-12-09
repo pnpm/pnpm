@@ -57,8 +57,6 @@ fn scanned_lowest(rows: &[Row<usize, u64>], admitted: impl Fn(usize) -> bool) ->
         .map(|row| row.index)
 }
 
-/// A ranking runs from the highest value to the lowest, rows of equal value
-/// from the lowest index up, and holds every row it was given.
 #[test]
 fn new_ranks_every_row() {
     let mut next = xorshift(0x9E37_79B9_7F4A_7C15);
@@ -75,8 +73,6 @@ fn new_ranks_every_row() {
     }
 }
 
-/// `highest` and `lowest` pick what a scan over every row picks, for a random
-/// `accept`.
 #[test]
 fn picks_agree_with_a_scan_of_every_row() {
     let mut next = xorshift(0x2545_F491_4F6C_DD1D);
@@ -112,8 +108,6 @@ fn assert_found_exactly_when_held(
     assert_eq!(ranking.find_mut(&index, &value).map(|payload| *payload), is_held.then_some(index));
 }
 
-/// `find` and `find_mut` reach the row of every index and value the ranking
-/// holds, and no other.
 #[test]
 fn find_reaches_exactly_the_rows_held() {
     let mut next = xorshift(0x0123_4567_89AB_CDEF);
@@ -130,8 +124,6 @@ fn find_reaches_exactly_the_rows_held() {
     }
 }
 
-/// `select` keeps the rows `keep` gives a payload, in rank order, and
-/// `update_payloads` changes their payloads alone.
 #[test]
 fn select_and_update_payloads_keep_rank_order() {
     let mut next = xorshift(0xDEAD_BEEF_CAFE_F00D);

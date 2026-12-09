@@ -40,12 +40,10 @@ struct ScannedCandidate<'spelling> {
     listed: bool,
 }
 
-/// `highest`, `lowest`, `heaviest` and `weight_of` checked against a scan
-/// of every candidate, on random tables dense with versions of equal
-/// precedence and equal weight, with unlisted dist-tag targets among them
-/// and a random `accept`. The test thereby exercises the walks, their tie
-/// rule and the search for a listed version's row beyond the hand-picked
-/// cases.
+/// The tables are dense with versions of equal precedence and equal weight,
+/// and hold dist-tag targets the packument does not list, so the tie rule
+/// and the search for a listed version's row are exercised beyond the
+/// hand-picked cases.
 #[test]
 fn picks_agree_with_a_scan_of_every_candidate() {
     let range = Range::parse("*").expect("`*` parses");

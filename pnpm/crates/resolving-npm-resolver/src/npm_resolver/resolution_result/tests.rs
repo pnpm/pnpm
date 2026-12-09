@@ -56,8 +56,6 @@ fn a_pick_that_is_not_deprecated_has_no_alternative() {
     assert_eq!(found, None);
 }
 
-/// The alternative is the highest version not deprecated, wherever it sits
-/// relative to the pick, past deprecated versions above it.
 #[test]
 fn the_alternative_is_the_highest_version_not_deprecated() {
     let meta = packument(
@@ -70,8 +68,7 @@ fn the_alternative_is_the_highest_version_not_deprecated() {
     assert_eq!(found, alternative("1.1.0", true));
 }
 
-/// A version the release-age cutoff refuses is passed over for the next
-/// one down, so the warning never names a version pnpm would not install.
+/// The warning must never name a version pnpm would not install.
 #[test]
 fn the_alternative_clears_the_release_age_cutoff() {
     let meta = packument(
@@ -88,8 +85,8 @@ fn the_alternative_clears_the_release_age_cutoff() {
     assert_eq!(found, alternative("1.0.0", false));
 }
 
-/// Versions that differ only in build metadata rank equal, and the
-/// lexically first of them is named, as every pick chooses among equals.
+/// Build metadata does not count toward precedence, so these versions tie,
+/// and the warning names the version a pick would take among them.
 #[test]
 fn equal_alternatives_resolve_to_the_lexically_first() {
     let meta = packument(&[("1.0.0+b", None), ("1.0.0+a", None), ("1.1.0", Some("broken"))], &[]);

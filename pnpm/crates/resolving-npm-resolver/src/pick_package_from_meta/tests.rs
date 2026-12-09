@@ -510,9 +510,7 @@ fn preferred_versions_higher_weight_wins() {
     assert_eq!(pick_version_by_version_range(&opts).as_deref(), Some("1.0.0"));
 }
 
-/// A dist-tag can name a version the packument does not list. Where it
-/// ties a listed version on precedence and weight, both pickers take the
-/// lexically first spelling, as they do between two listed versions.
+/// A dist-tag can name a version the packument does not list.
 #[test]
 fn preferred_pick_breaks_a_tie_with_an_unlisted_tag_target_lexically() {
     let pkg = make_package(
@@ -1225,9 +1223,6 @@ fn filter_tag_rewrite_prefers_non_deprecated_candidate() {
     );
 }
 
-/// Deprecation outranks the tier: a non-deprecated version of a lower major
-/// beats a deprecated prerelease of the target's own major, which would
-/// otherwise rank above it.
 #[test]
 fn filter_tag_rewrite_prefers_a_lower_tier_over_a_deprecated_candidate() {
     let mut pkg = make_package(
@@ -1245,7 +1240,6 @@ fn filter_tag_rewrite_prefers_a_lower_tier_over_a_deprecated_candidate() {
     assert_eq!(filtered.dist_tag("latest"), Some("1.5.0"));
 }
 
-/// With every candidate deprecated, the tier and then the version decide.
 #[test]
 fn filter_tag_rewrite_falls_back_to_the_best_deprecated_candidate() {
     let mut pkg = make_package(
@@ -1263,8 +1257,6 @@ fn filter_tag_rewrite_falls_back_to_the_best_deprecated_candidate() {
     assert_eq!(filtered.dist_tag("latest"), Some("2.0.0-rc.1"));
 }
 
-/// Versions that differ only in build metadata rank equal, and the tag
-/// moves to the lexically first of them.
 #[test]
 fn filter_tag_rewrite_breaks_a_tie_lexically() {
     let mut pkg = make_package(
@@ -1282,11 +1274,9 @@ fn filter_tag_rewrite_breaks_a_tie_lexically() {
     assert_eq!(filtered.dist_tag("latest"), Some("1.5.0+a"));
 }
 
-/// [`DistTagCandidates::new`], which a registry builds from the versions it
-/// serves, applies the rule the publish-date filter applies: deprecation
-/// outranks the tier, and the tier outranks the version. Equal versions rank
-/// in the order they were listed, so `1.5.0+b` wins here where the filter,
-/// which lists versions lexically, would take `1.5.0+a`.
+/// Equal versions rank in the order they were listed, so `1.5.0+b` wins
+/// here where the publish-date filter, which lists versions lexically,
+/// would take `1.5.0+a`.
 #[test]
 fn listed_dist_tag_candidates_apply_the_filter_rule() {
     let listed = ["1.5.0+b", "1.5.0+a", "2.0.0-rc.1", "not-semver"];
@@ -1301,9 +1291,8 @@ fn listed_dist_tag_candidates_apply_the_filter_rule() {
     assert_eq!(pick, Some("2.0.0-rc.1"));
 }
 
-/// [`DistTagCandidates::repoint`] asks about deprecation only until it meets
-/// a candidate that is not deprecated, and asks about each candidate once per
-/// instance however many tags move.
+/// The walk stops at the first candidate that is not deprecated, and an
+/// instance keeps each answer across tags, so one question serves both.
 #[test]
 fn dist_tag_candidates_ask_about_deprecation_once_per_candidate() {
     let candidates = DistTagCandidates::new(["1.0.0", "1.1.0", "1.2.0"]);

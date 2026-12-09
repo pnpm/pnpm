@@ -35,9 +35,9 @@ fn unix_millis_reads_the_ends_of_the_range() {
     }
 }
 
-/// Random spellings, a few of them of a date or a time that does not exist,
-/// so the calendar arithmetic is checked across the whole four-digit year
-/// range rather than at a few hand-picked dates.
+/// Each field's bound runs past the values the field can hold, so some
+/// inputs name a date or a time that does not exist, and the years cover
+/// the whole four-digit range that hand-picked dates only sample.
 #[test]
 fn unix_millis_agrees_with_jiff_on_random_inputs() {
     let mut next = xorshift(0x2545_F491_4F6C_DD1D);
@@ -61,7 +61,6 @@ fn unix_millis_agrees_with_jiff_on_random_inputs() {
     }
 }
 
-/// A byte that is not a digit, in any field, refuses the whole input.
 #[test]
 fn unix_millis_refuses_a_non_digit_in_any_field() {
     let valid = b"2024-02-29T12:34:56.789Z";
@@ -105,9 +104,6 @@ fn is_date_agrees_with_jiff_on_every_year_month_and_day() {
     }
 }
 
-/// On every date from 0000-01-01 to 9999-12-31, the count is one more than
-/// on the date before it, and 1970-01-01 counts zero, so the count agrees
-/// with jiff's calendar on that whole range.
 #[test]
 fn days_since_unix_epoch_counts_every_date() {
     let count = |date: Date| {
