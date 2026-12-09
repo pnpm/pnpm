@@ -131,4 +131,10 @@ fn a_crate_rule_names_a_crate_alone() {
             "{error:?}",
         );
     }
+    let approvals = [("crate:fake\u{1b}[2J-tool".to_string(), false)].into();
+    let error = super::AllowBuildPolicy::from_approvals(&approvals, false).unwrap_err();
+    assert!(
+        error.to_string().contains(r#""crate:fake[2J-tool""#),
+        "the rule is printed without its control characters: {error}",
+    );
 }
