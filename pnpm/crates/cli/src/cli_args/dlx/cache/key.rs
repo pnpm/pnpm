@@ -266,8 +266,11 @@ fn trust_policy_json(trust: &TrustPolicyInput<'_>) -> Value {
 
 /// What the platforms an install prepares for contribute to its cache key.
 ///
-/// The axes are recorded one axis at a time, each named once and sorted,
-/// since rewriting them in another order asks for the same install.
+/// The axes are recorded one axis at a time, each named once and in the
+/// order the configuration wrote them. The order matters: when this
+/// machine is none of the platforms the axes name, the install takes the
+/// first value of each axis for the runtime archive, so rewriting them
+/// in another order asks for a different install.
 ///
 /// A platform list is recorded as the platforms it resolves to, in the
 /// order it named them. The order matters because which platform comes
@@ -284,7 +287,7 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
                     let values = values
                         .as_ref()
                         .filter(|values| !values.is_empty())?;
-                    Some(json!({ "supportedArchitectures": { key: sorted_once(values) } }))
+                    Some(json!({ "supportedArchitectures": { key: deduped_once(values) } }))
                 })
                 .collect()
         }
@@ -302,8 +305,24 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
     }
 }
 
+/// The values as the cache key records them: named once, in the order
+/// the configuration wrote them. The install takes the first value of
+/// each axis for the runtime archive when this machine is none of the
+/// platforms the axes name, so the order is part of the key.
+fn deduped_once(values: &[String]) -> Vec<&str> {
+    let mut deduped: Vec<&str> = Vec::new();
+    for value in values {
+        let value = value.as_str();
+        if !deduped.contains(&value) {
+            deduped.push(value);
+        }
+    }
+    deduped
+}
+
 /// The values as the cache key records them: named once, in an order
-/// rewriting the configuration cannot change.
+/// rewriting the configuration cannot change. Only for lists the
+/// install reads as a set, such as the policy exclude lists.
 fn sorted_once(values: &[String]) -> Vec<&str> {
     let mut deduped: Vec<&str> = values
         .iter()
@@ -312,4 +331,48 @@ fn sorted_once(values: &[String]) -> Vec<&str> {
     deduped.sort_unstable();
     deduped.dedup();
     deduped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        BTreeMap,
+        CacheKeyInputs,
+        CachePolicyInputs,
+        SupportedArchitectures,
+        create_cache_key,
+    };
+    use pnpm_package_is_installable::ArchitectureAxes;
+
+    fn cache_key_for(axes: SupportedArchitectures) -> String {
+        let pkgs = vec!["node@runtime:22.0.0".to_string()];
+        let registries = BTreeMap::new();
+        create_cache_key(&CacheKeyInputs {
+            pkgs: &pkgs,
+            registries: &registries,
+            allow_build: &[],
+            supported_architectures: Some(&axes),
+            engine: None,
+            release_tools: None,
+            policy: CachePolicyInputs::default(),
+        })
+    }
+
+    /// Two axis orders that pick different runtime archives must not
+    /// share a cache key: when this machine is none of the platforms
+    /// the axes name, the install takes the first value of each axis.
+    #[test]
+    fn cache_key_tells_apart_axis_orders_that_pick_different_runtime_archives() {
+        let first = cache_key_for(SupportedArchitectures::Axes(ArchitectureAxes {
+            os: Some(vec!["darwin".to_string(), "freebsd".to_string()]),
+            cpu: Some(vec!["arm64".to_string(), "ppc64".to_string()]),
+            libc: None,
+        }));
+        let reordered = cache_key_for(SupportedArchitectures::Axes(ArchitectureAxes {
+            os: Some(vec!["freebsd".to_string(), "darwin".to_string()]),
+            cpu: Some(vec!["ppc64".to_string(), "arm64".to_string()]),
+            libc: None,
+        }));
+        assert_ne!(first, reordered);
+    }
 }
