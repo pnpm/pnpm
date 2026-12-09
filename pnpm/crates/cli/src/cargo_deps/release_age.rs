@@ -74,14 +74,14 @@ impl ReleaseAgePolicy {
     /// `releases` is empty.
     ///
     /// When every dated release is too new, non-strict mode takes the
-    /// oldest of them, as it does for npm packages. Strict mode fails.
+    /// lowest version among them. Strict mode fails.
     pub(super) fn select(&self, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
-        let mut oldest_young = None;
+        let mut lowest_young = None;
         let mut first_undated = None;
         for release in releases {
             match self.maturity(name, &release) {
                 Maturity::Mature => return Ok(Selection::unwarned(Some(release))),
-                Maturity::Young => oldest_young = Some(release),
+                Maturity::Young => lowest_young = Some(release),
                 Maturity::Undated if self.ignore_missing_time => {
                     let warning = format!(
                         "The Cargo index does not record when crate {name} {} was published; skipping the minimumReleaseAge check for it",
@@ -94,7 +94,7 @@ impl ReleaseAgePolicy {
                 }
             }
         }
-        if let Some(fallback) = oldest_young {
+        if let Some(fallback) = lowest_young {
             if self.strict {
                 return Err(miette::miette!(
                     help = "Wait until the release is older, or add crate:{name} to minimumReleaseAgeExclude",
@@ -132,24 +132,31 @@ impl ReleaseAgePolicy {
 }
 
 /// The release a [`ReleaseAgePolicy`] picks, with the warning to report
-/// if the caller installs it.
+/// if pnpm installs it.
 #[derive(Debug)]
-pub(super) struct Selection {
-    pub(super) release: Option<IndexRelease>,
+pub(crate) struct Selection<Release = Option<IndexRelease>> {
+    pub(crate) release: Release,
     warning: Option<String>,
 }
 
-impl Selection {
-    pub(super) fn unwarned(release: Option<IndexRelease>) -> Self {
+impl<Release> Selection<Release> {
+    pub(super) fn unwarned(release: Release) -> Self {
         Self { release, warning: None }
     }
 
     /// The release, after reporting the warning that comes with it.
-    pub(super) fn report<Reporter: self::Reporter>(self) -> Option<IndexRelease> {
+    pub(crate) fn report<Reporter: self::Reporter>(self) -> Release {
         if let Some(message) = self.warning {
             Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Warn, message }));
         }
         self.release
+    }
+
+    pub(super) fn try_map<Mapped>(
+        self,
+        map: impl FnOnce(Release) -> Result<Mapped>,
+    ) -> Result<Selection<Mapped>> {
+        Ok(Selection { release: map(self.release)?, warning: self.warning })
     }
 }
 

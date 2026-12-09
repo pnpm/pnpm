@@ -90,14 +90,14 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
 ///   holds back a release at least as new as it and the pick is older. An
 ///   update never rolls a tool back for the age check alone, so it fails
 ///   if the index no longer lists the installed release.
-/// - Otherwise the release [`resolve_release`] picks. Its warning is
-///   reported only when the pick is not the installed release.
-pub(crate) async fn update_release<Reporter: self::Reporter>(
+/// - Otherwise the release [`resolve_release`] picks, with its warning
+///   left for the caller to report once it knows the update installs it.
+pub(crate) async fn update_release(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
     installed: &str,
     http_client: &ThrottledClient,
-) -> Result<CrateRelease> {
+) -> Result<Selection<CrateRelease>> {
     let name = &specifier.name;
     let installed = semver::Version::parse(installed).ok();
     let index_file = crate_index_file(config, name, http_client).await?;
@@ -111,14 +111,13 @@ pub(crate) async fn update_release<Reporter: self::Reporter>(
                 .as_ref()
                 .is_some_and(|newest| newest >= installed)
     };
-    let release = match &installed {
+    let selection = match &installed {
         Some(installed) if held_back_from(installed) => {
-            Some(installed_release(name, &index_file, installed)?)
+            Selection::unwarned(Some(installed_release(name, &index_file, installed)?))
         }
-        Some(installed) if picked == Some(installed) => selection.release,
-        _ => selection.report::<Reporter>(),
+        _ => selection,
     };
-    crate_release(specifier, release)
+    selection.try_map(|release| crate_release(specifier, release))
 }
 
 /// The installed release that an update keeps. An error when the index no

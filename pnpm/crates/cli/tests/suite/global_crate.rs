@@ -176,7 +176,7 @@ fn an_update_keeps_an_installed_release_that_was_yanked() {
 
 /// `pnpm update -g --latest` output for `demo` installed at `1.1.0`, with
 /// every listed release published just now.
-fn update_among_young_releases(versions: &[&str]) -> String {
+fn update_among_young_releases(versions: &[&str], before_update: impl FnOnce(&TempDir)) -> String {
     let mut registry = registry();
     let url = registry.url();
     let root = TempDir::new().unwrap();
@@ -191,6 +191,7 @@ fn update_among_young_releases(versions: &[&str]) -> String {
         .with_body(format!("{}\n", index.join("\n")))
         .create();
     succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    before_update(&root);
 
     let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
     let stdout = succeed(&update);
@@ -200,14 +201,24 @@ fn update_among_young_releases(versions: &[&str]) -> String {
 
 #[test]
 fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
-    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"]);
+    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"], |_| {});
     assert!(!output.contains("using 1.0.0"), "{output}");
 }
 
 #[test]
 fn an_update_that_picks_the_installed_release_does_not_warn() {
-    let output = update_among_young_releases(&["1.1.0", "1.2.0"]);
+    let output = update_among_young_releases(&["1.1.0", "1.2.0"], |_| {});
     assert!(!output.contains("minimumReleaseAge"), "{output}");
+}
+
+#[test]
+fn an_update_that_links_the_installed_release_again_warns_about_its_age() {
+    let output = update_among_young_releases(&["1.1.0", "1.2.0"], |root| {
+        fs::remove_file(global_bin(root).join(format!("demo{}", std::env::consts::EXE_SUFFIX)))
+            .unwrap();
+    });
+    assert!(output.contains("Linked crate:demo 1.1.0 again"), "{output}");
+    assert!(output.contains("minimumReleaseAge); using 1.1.0"), "{output}");
 }
 
 #[test]
