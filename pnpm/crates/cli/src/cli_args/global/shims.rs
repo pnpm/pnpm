@@ -32,7 +32,7 @@ use super::{
     virtual_shim_restoration_owners,
 };
 use crate::shim_dispatch::{
-    finish_retirement,
+    discard_retired,
     retire_executables,
     serves_pnpm_shims,
 };
@@ -135,13 +135,16 @@ fn link_pnpm_cli(
             .map(|(command, _)| command.name.as_str())
             .collect();
         // The command may run from one of these, as a shim waiting for the
-        // engine.
+        // engine. A running one stays retired even when publishing fails:
+        // the activation's backup restores the old shims, and a running one
+        // put back here would block that.
         let retired =
             if cfg!(windows) { retire_executables(global_bin_dir, &names)? } else { Vec::new() };
         let published = link_pnpm_shims(global_bin_dir, &executable, names.iter().copied())
             .into_diagnostic()
             .wrap_err("link the pnpm shims");
-        finish_retirement(retired, published)?;
+        discard_retired(retired)?;
+        published?;
         linked.extend(names.into_iter().map(str::to_string));
     }
     Ok(linked)

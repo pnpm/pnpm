@@ -44,6 +44,7 @@ pub(crate) use pnpm_shims::{
     pnpm_may_take_slot,
     remove_pnpm_shims,
     retire::{
+        discard_retired,
         finish_retirement,
         retire_executables,
     },

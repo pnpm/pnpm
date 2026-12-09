@@ -66,17 +66,23 @@ pub(crate) fn finish_retirement<Linked>(
 ) -> miette::Result<Linked> {
     match linked {
         Ok(linked) => {
-            for RetiredExecutable { retired, .. } in retired {
-                remove_retired_executable(&retired)
-                    .into_diagnostic()
-                    .wrap_err_with(|| {
-                        format!("remove the old pnpm executable at {}", retired.display())
-                    })?;
-            }
+            discard_retired(retired)?;
             Ok(linked)
         }
         Err(error) => Err(restore_retired(retired, error)),
     }
+}
+
+/// Remove the `retired` executables, for a caller whose own backup puts the
+/// old ones back. One that is still running stays until a later command
+/// removes it.
+pub(crate) fn discard_retired(retired: Vec<RetiredExecutable>) -> miette::Result<()> {
+    for RetiredExecutable { retired, .. } in retired {
+        remove_retired_executable(&retired)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("remove the old pnpm executable at {}", retired.display()))?;
+    }
+    Ok(())
 }
 
 /// Put the `retired` executables back after `error`, adding to it each one
