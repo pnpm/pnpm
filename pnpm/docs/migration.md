@@ -84,7 +84,7 @@ pnpm 12 ignored `onlyBuiltDependencies`, `onlyBuiltDependenciesFile`, `neverBuil
 
 pnpm 13 reports these settings as unrecognized. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete them from `pnpm-workspace.yaml`.
 
-`useBetaCli`, `enablePnp`, and `npmPath` had no effect in pnpm 12. `unsafePerm` only decided the `TMPDIR` of lifecycle scripts. When pnpm 12 ran as root, scripts got the package's `node_modules/.tmp` directory as `TMPDIR`, unless `unsafePerm` was `true`. pnpm 13 passes its own `TMPDIR` to every script, as npm does. The `--unsafe-perm` and `--no-unsafe-perm` flags are still accepted, and have no effect.
+`useBetaCli`, `enablePnp`, and `npmPath` had no effect in pnpm 12. `unsafePerm` only decided the `TMPDIR` of lifecycle scripts. When `unsafePerm` was `false`, pnpm 12 set `TMPDIR` to the package's `node_modules/.tmp` directory for the scripts of an install, `pnpm pack`, and `pnpm version`. `false` was the default when pnpm ran as root. pnpm 13 does not set `TMPDIR` for any script, as npm does not. The `--unsafe-perm` and `--no-unsafe-perm` flags are still accepted, and have no effect.
 
 ### `scriptsPrependNodePath` is no longer recognized
 
