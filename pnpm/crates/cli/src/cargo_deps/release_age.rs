@@ -25,6 +25,15 @@ use pnpm_reporter::{
 /// A rule without it applies to npm packages only.
 const CRATE_PREFIX: &str = "crate:";
 
+/// `!crate:<name>` or `crate:!<name>`.
+fn is_negated_crate_rule(rule: &str) -> bool {
+    rule.strip_prefix('!')
+        .is_some_and(|rest| rest.starts_with(CRATE_PREFIX))
+        || rule
+            .strip_prefix(CRATE_PREFIX)
+            .is_some_and(|rest| rest.starts_with('!'))
+}
+
 /// The `minimumReleaseAge` settings of a [`Config`] that has the check on.
 pub(super) struct ReleaseAgePolicy {
     minutes: u64,
@@ -50,20 +59,16 @@ impl ReleaseAgePolicy {
         else {
             return Ok(None);
         };
-        let crate_rules: Vec<&str> = config.minimum_release_age_exclude
-            .iter()
-            .flatten()
-            .filter_map(|rule| rule.strip_prefix(CRATE_PREFIX))
-            .collect();
-        if let Some(negated) = crate_rules
-            .iter()
-            .find(|rule| rule.starts_with('!'))
-        {
+        let rules = config.minimum_release_age_exclude.iter().flatten();
+        if let Some(negated) = rules.clone().find(|rule| is_negated_crate_rule(rule)) {
             return Err(miette::miette!(
                 help = "List the crates to exempt, such as crate:<name>",
-                "minimumReleaseAgeExclude cannot negate a crate: {CRATE_PREFIX}{negated}",
+                "minimumReleaseAgeExclude cannot negate a crate: {negated}",
             ));
         }
+        let crate_rules: Vec<&str> = rules
+            .filter_map(|rule| rule.strip_prefix(CRATE_PREFIX))
+            .collect();
         let exclude = if crate_rules.is_empty() {
             None
         } else {
@@ -84,23 +89,19 @@ impl ReleaseAgePolicy {
     ///
     /// When every dated release is too new, non-strict mode takes the
     /// oldest of them, as it does for npm packages. Strict mode fails.
-    pub(super) fn pick<Reporter: self::Reporter>(
-        &self,
-        name: &str,
-        releases: Vec<IndexRelease>,
-    ) -> Result<Option<IndexRelease>> {
+    pub(super) fn select(&self, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
         let mut oldest_young = None;
         let mut first_undated = None;
         for release in releases {
             match self.maturity(name, &release) {
-                Maturity::Mature => return Ok(Some(release)),
+                Maturity::Mature => return Ok(Selection::unwarned(Some(release))),
                 Maturity::Young => oldest_young = Some(release),
                 Maturity::Undated if self.ignore_missing_time => {
-                    warn::<Reporter>(format!(
+                    let warning = format!(
                         "The Cargo index does not record when crate {name} {} was published; skipping the minimumReleaseAge check for it",
                         release.version,
-                    ));
-                    return Ok(Some(release));
+                    );
+                    return Ok(Selection { release: Some(release), warning: Some(warning) });
                 }
                 Maturity::Undated => {
                     first_undated.get_or_insert(release);
@@ -115,11 +116,11 @@ impl ReleaseAgePolicy {
                     self.minutes,
                 ));
             }
-            warn::<Reporter>(format!(
+            let warning = format!(
                 "Every matching release of crate {name} was published less than {} minutes ago (minimumReleaseAge); using {}",
                 self.minutes, fallback.version,
-            ));
-            return Ok(Some(fallback));
+            );
+            return Ok(Selection { release: Some(fallback), warning: Some(warning) });
         }
         match first_undated {
             Some(undated) => Err(miette::miette!(
@@ -127,7 +128,7 @@ impl ReleaseAgePolicy {
                 "the Cargo index does not record when crate {name} {} was published, so pnpm cannot apply minimumReleaseAge",
                 undated.version,
             )),
-            None => Ok(None),
+            None => Ok(Selection::unwarned(None)),
         }
     }
 
@@ -144,8 +145,26 @@ impl ReleaseAgePolicy {
     }
 }
 
-fn warn<Reporter: self::Reporter>(message: String) {
-    Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Warn, message }));
+/// The release a [`ReleaseAgePolicy`] picks, with the warning to report
+/// if the caller installs it.
+#[derive(Debug)]
+pub(super) struct Selection {
+    pub(super) release: Option<IndexRelease>,
+    warning: Option<String>,
+}
+
+impl Selection {
+    pub(super) fn unwarned(release: Option<IndexRelease>) -> Self {
+        Self { release, warning: None }
+    }
+
+    /// The release, after reporting the warning that comes with it.
+    pub(super) fn report<Reporter: self::Reporter>(self) -> Option<IndexRelease> {
+        if let Some(message) = self.warning {
+            Reporter::emit(&LogEvent::Global(GlobalLog { level: LogLevel::Warn, message }));
+        }
+        self.release
+    }
 }
 
 #[cfg(test)]

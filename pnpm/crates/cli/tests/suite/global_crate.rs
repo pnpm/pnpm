@@ -175,6 +175,31 @@ fn an_update_keeps_an_installed_release_that_was_yanked() {
 }
 
 #[test]
+fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mut index = Vec::new();
+    for (version, downloads) in [("1.0.0", 0), ("1.1.0", 1), ("1.2.0", 0)] {
+        let release = demo(version);
+        serve(&mut registry, "demo", version, &release, downloads);
+        index.push(published_at(&release, &now()));
+    }
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{}\n", index.join("\n")))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+
+    let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
+    let stdout = succeed(&update);
+    let output = format!("{stdout}{}", String::from_utf8_lossy(&update.stderr));
+
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    assert!(!output.contains("using 1.0.0"), "{output}");
+}
+
+#[test]
 fn an_update_moves_from_a_prerelease_to_the_newest_stable_release() {
     let mut registry = registry();
     let url = registry.url();

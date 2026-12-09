@@ -66,8 +66,9 @@ fn picked_version<Reporter: pnpm_reporter::Reporter>(
     releases: Vec<IndexRelease>,
 ) -> String {
     policy
-        .pick::<Reporter>("demo", releases)
+        .select("demo", releases)
         .unwrap()
+        .report::<Reporter>()
         .expect("a release is picked")
         .version
         .to_string()
@@ -126,15 +127,17 @@ fn takes_a_crate_that_a_crate_name_pattern_excludes() {
 
 #[test]
 fn rejects_a_negated_crate_exclusion() {
-    let config = Config {
-        minimum_release_age: Some(1440),
-        minimum_release_age_exclude: Some(vec!["crate:!other".into()]),
-        ..Config::default()
-    };
-    let Err(error) = ReleaseAgePolicy::from_config(&config) else {
-        panic!("a negated crate rule is an error");
-    };
-    assert!(error.to_string().contains("crate:!other"), "{error}");
+    for rule in ["crate:!other", "!crate:demo"] {
+        let config = Config {
+            minimum_release_age: Some(1440),
+            minimum_release_age_exclude: Some(vec!["crate:*".into(), rule.into()]),
+            ..Config::default()
+        };
+        let Err(error) = ReleaseAgePolicy::from_config(&config) else {
+            panic!("{rule} is an error");
+        };
+        assert!(error.to_string().contains(rule), "{error}");
+    }
 }
 
 #[test]
@@ -157,7 +160,7 @@ fn fails_when_strict_and_every_release_is_young() {
     let policy = policy(|config| config.minimum_release_age_strict = Some(true));
     let young = vec![release("1.2.0", Some("2026-06-09T20:00:00Z"))];
     let error = policy
-        .pick::<SilentReporter>("demo", young)
+        .select("demo", young)
         .unwrap_err()
         .to_string();
     assert!(error.contains("crate demo"), "{error}");
@@ -178,7 +181,7 @@ fn takes_an_undated_release_when_missing_time_is_ignored() {
 fn fails_on_an_undated_release_when_missing_time_is_not_ignored() {
     let policy = policy(|config| config.minimum_release_age_ignore_missing_time = false);
     let error = policy
-        .pick::<SilentReporter>("demo", vec![release("1.2.0", None)])
+        .select("demo", vec![release("1.2.0", None)])
         .unwrap_err()
         .to_string();
     assert!(error.contains("does not record when crate demo 1.2.0 was published"), "{error}");
@@ -205,8 +208,9 @@ fn does_not_fall_back_to_an_undated_release_when_missing_time_is_not_ignored() {
 fn picks_nothing_from_no_releases() {
     assert!(
         policy(|_| {})
-            .pick::<SilentReporter>("demo", Vec::new())
+            .select("demo", Vec::new())
             .unwrap()
+            .release
             .is_none(),
     );
 }

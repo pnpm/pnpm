@@ -493,7 +493,7 @@ minimumReleaseAgeExclude:
 
 In this case, all dependencies must be at least a day old, except `webpack` and `react`, which are installed immediately upon release.
 
-To exempt a crate that pnpm builds, prefix its name with `crate:`, such as `crate:ripgrep`. An entry without the prefix does not apply to crates. A crate entry cannot be negated with `!`.
+To exempt a crate that pnpm builds, prefix its name with `crate:`, such as `crate:ripgrep`. An entry without the prefix does not apply to crates. A crate entry cannot be negated, as in `!crate:ripgrep`.
 
 You may also use patterns. For instance, allow all packages from your org:
 
@@ -526,7 +526,7 @@ With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full w
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks an older dated one. A release that `minimumReleaseAgeExclude` lists is not skipped. Resolution fails only if no release fits.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks an older dated one. A release that `minimumReleaseAgeExclude` lists is not skipped. If every dated release is too new, strict mode fails, and non-strict mode uses the oldest one with a warning. Resolution fails if no release has a date.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false

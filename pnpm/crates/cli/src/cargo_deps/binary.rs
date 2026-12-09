@@ -18,7 +18,10 @@ use super::{
     fetch_crate_index_file,
     prepare,
     registry_auth,
-    release_age::ReleaseAgePolicy,
+    release_age::{
+        ReleaseAgePolicy,
+        Selection,
+    },
     toolchain::{
         self,
         ToolchainLink,
@@ -77,7 +80,7 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
 ) -> Result<CrateRelease> {
     let index_file = crate_index_file(config, &specifier.name, http_client).await?;
     let releases = matching_releases(specifier, &index_file)?;
-    let release = pick_release::<Reporter>(config, &specifier.name, releases)?;
+    let release = select_release(config, &specifier.name, releases)?.report::<Reporter>();
     crate_release(specifier, release)
 }
 
@@ -97,15 +100,19 @@ pub(crate) async fn update_release<Reporter: self::Reporter>(
     let index_file = crate_index_file(config, name, http_client).await?;
     let releases = matching_releases(specifier, &index_file)?;
     let newest = releases.first().map(|release| release.version.clone());
-    let picked = pick_release::<Reporter>(config, name, releases)?;
-    let release = match (picked, &installed) {
-        (Some(picked), Some(installed))
-            if picked.version < *installed && newest.as_ref() != Some(&picked.version) =>
-        {
-            pnpm_cargo_resolver::exact_release(name, &index_file, installed)?.or(Some(picked))
-        }
-        (picked, _) => picked,
+    let selection = select_release(config, name, releases)?;
+    let held_back_below = |installed: &semver::Version| {
+        selection.release
+            .as_ref()
+            .is_some_and(|picked| {
+                picked.version < *installed && newest.as_ref() != Some(&picked.version)
+            })
     };
+    let kept = match installed.as_ref().filter(|installed| held_back_below(installed)) {
+        Some(installed) => pnpm_cargo_resolver::exact_release(name, &index_file, installed)?,
+        None => None,
+    };
+    let release = kept.or_else(|| selection.report::<Reporter>());
     crate_release(specifier, release)
 }
 
@@ -130,14 +137,10 @@ fn matching_releases(
     pnpm_cargo_resolver::matching_releases(&specifier.name, index_file, requirement.as_ref())
 }
 
-fn pick_release<Reporter: self::Reporter>(
-    config: &Config,
-    name: &str,
-    releases: Vec<IndexRelease>,
-) -> Result<Option<IndexRelease>> {
+fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
     match ReleaseAgePolicy::from_config(config)? {
-        Some(policy) => policy.pick::<Reporter>(name, releases),
-        None => Ok(releases.into_iter().next()),
+        Some(policy) => policy.select(name, releases),
+        None => Ok(Selection::unwarned(releases.into_iter().next())),
     }
 }
 
