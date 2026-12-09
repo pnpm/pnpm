@@ -68,6 +68,16 @@ pub(crate) fn passthrough_from(argv: &[OsString]) -> Option<usize> {
     }
 }
 
+/// The tokens after the invoked command's name, past any `pm`, `with
+/// current`, or `recursive` prefix. Empty when `argv` names no command.
+pub(crate) fn command_arguments(argv: &[OsString]) -> &[OsString] {
+    let resume_at = PreCommandPrefixes::scan(argv).resume_at;
+    match next_positional(argv, resume_at, union_arity()) {
+        Some(command) if argv[command] != "--" => &argv[command + 1..],
+        _ => &[],
+    }
+}
+
 /// Where a command's forwarded arguments begin, and whether that command
 /// is a script shortcut, the one shape whose arguments can *open* on a
 /// `--`, since no script name precedes them.

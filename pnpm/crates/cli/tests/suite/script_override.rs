@@ -92,6 +92,38 @@ fn tasks_script_overrides_the_builtin_and_receives_arguments() {
     drop(root);
 }
 
+/// [pnpm/pnpm#18827](https://github.com/pnpm/pnpm/issues/18827)
+#[test]
+fn overriding_scripts_receive_the_options_the_builtin_declares() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs", "rebuild": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for args in [
+        vec!["deploy", "--dry-run"],
+        vec!["deploy", "--prod", "out"],
+        vec!["rebuild", "--pending", "some-pkg"],
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{output:?}");
+        let forwarded: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(forwarded, args[1..]);
+    }
+
+    drop(root);
+}
+
 #[test]
 fn tasks_from_a_workspace_subdirectory_refuses_when_the_root_declares_the_script() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();

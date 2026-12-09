@@ -794,7 +794,7 @@ fn tasks_accepts_script_arguments_before_resolving_an_override() {
         let CliCommand::Tasks(parsed) = command(&argv) else {
             panic!("expected tasks");
         };
-        assert_eq!(parsed.script_args(), args);
+        assert_eq!(parsed.args, args);
     }
 }
 

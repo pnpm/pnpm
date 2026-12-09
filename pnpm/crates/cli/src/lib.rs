@@ -67,6 +67,7 @@ use cli_args::{
         EntryPoint,
         Invocation,
     },
+    script_override::TypedCommandLine,
 };
 use config_overrides::ConfigOverrides;
 use flag_relocation::relocate_pre_subcommand_flags;
@@ -233,6 +234,13 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         .collect();
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
+    let typed_command = TypedCommandLine {
+        builtin_command_forced,
+        arguments: parse_boundary::command_arguments(&argv)
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect(),
+    };
     let (config_overrides, argv) = ConfigOverrides::extract(argv);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
     let (command, argv) = prepare_cli_argv(argv);
@@ -256,7 +264,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     if args.finished_via_install_fast_path(&invocation, &config_overrides, &mut preloaded_config) {
         return Ok(());
     }
-    run_cli_command(args, &invocation, &config_overrides, builtin_command_forced, preloaded_config)
+    run_cli_command(args, &invocation, &config_overrides, &typed_command, preloaded_config)
 }
 
 /// Parse argv into a command to run, or `None` when the command line was
@@ -445,7 +453,7 @@ fn run_cli_command(
     args: CliArgs,
     invocation: &cli_args::pre_command::Invocation,
     config_overrides: &ConfigOverrides,
-    builtin_command_forced: bool,
+    typed_command: &TypedCommandLine,
     preloaded_config: Option<Result<pnpm_config::Config, pnpm_config::ConfigLoadFailure>>,
 ) -> miette::Result<()> {
     // Tie the processes the command starts to pnpm, so they end with it if
@@ -455,7 +463,7 @@ fn run_cli_command(
     pnpm_executor::arm_process_tree_cleanup();
     let result = block_on_runtime(
         "pacquet-main",
-        args.run(invocation, config_overrides, builtin_command_forced, preloaded_config),
+        args.run(invocation, config_overrides, typed_command, preloaded_config),
     );
     pnpm_executor::before_exit();
     result

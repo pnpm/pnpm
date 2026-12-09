@@ -33,31 +33,39 @@ struct ScriptOverrideInWorkspaceRoot {
     command: String,
 }
 
+/// The command line as typed, for a same-named script that replaces the
+/// built-in command.
+pub(crate) struct TypedCommandLine {
+    /// Whether a `pm` prefix forced the built-in command. See
+    /// [`crate::pm_prefix`].
+    pub(crate) builtin_command_forced: bool,
+    /// Every token after the command name, options included. The script
+    /// receives them verbatim, as `pnpm run <command>` would forward them.
+    pub(crate) arguments: Vec<String>,
+}
+
 /// Resolve a same-named script that replaces an overridable built-in
 /// command, returning the `pnpm run <command>` invocation to dispatch.
 /// `None` means the built-in command should run.
 ///
 /// `command_name` is the name as typed, so each alias looks up its own
 /// script: `pnpm rb` runs an `rb` script, not a `rebuild` one.
-/// `script_args` are the command's positionals, forwarded to the script,
-/// so `pnpm deploy <dir>` passes `<dir>` on to the `deploy` script.
 ///
 /// A caller that has no other use for `Config` can keep the load behind
-/// its own [`RunCtx::builtin_command_forced`] test.
+/// its own [`TypedCommandLine::builtin_command_forced`] test.
 pub(crate) fn resolve(
     ctx: &RunCtx<'_>,
     config: &Config,
     command_name: &str,
-    script_args: Vec<String>,
 ) -> miette::Result<Option<RunArgs>> {
-    if ctx.builtin_command_forced {
+    if ctx.typed_command.builtin_command_forced {
         return Ok(None);
     }
     let dir = ctx.locations.dir;
     if declares_script(safe_read_project_manifest_only(dir)?.as_ref(), command_name) {
         ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
         return Ok(Some(RunArgs {
-            script: RunArgs::script(command_name.to_owned(), script_args),
+            script: RunArgs::script(command_name.to_owned(), ctx.typed_command.arguments.clone()),
             if_present: false,
             sequential: false,
             dry_run: false,

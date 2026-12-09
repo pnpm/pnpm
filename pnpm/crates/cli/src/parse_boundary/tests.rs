@@ -1,4 +1,7 @@
-use super::passthrough_from;
+use super::{
+    command_arguments,
+    passthrough_from,
+};
 use std::ffi::OsString;
 
 /// `argv` split at the boundary: what pnpm parses, and what it forwards.
@@ -170,5 +173,35 @@ fn with_forwards_only_for_a_version_that_execs_a_child() {
     ] {
         let (_, actual) = split(argv);
         assert_eq!(actual, forwarded, "{argv:?}");
+    }
+}
+
+/// A same-named script that replaces a built-in command receives every
+/// token typed after the command name, including the options the built-in
+/// declares.
+#[test]
+fn command_arguments_are_the_tokens_after_the_command_name() {
+    for (argv, arguments) in [
+        (["deploy", "--dry-run"].as_slice(), ["--dry-run"].as_slice()),
+        (&["deploy", "--dry-run", "out"], &["--dry-run", "out"]),
+        (&["--dir", "packages/a", "deploy", "--prod"], &["--prod"]),
+        (&["-C", "packages/a", "rebuild", "--pending", "pkg"], &["--pending", "pkg"]),
+        (&["pm", "deploy", "--dry-run"], &["--dry-run"]),
+        (&["with", "current", "setup", "--force"], &["--force"]),
+        (&["recursive", "rebuild", "--pending"], &["--pending"]),
+        (&["tasks", "--", "x"], &["--", "x"]),
+        (&["clean"], &[]),
+        (&[], &[]),
+        (&["--", "deploy"], &[]),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let actual: Vec<String> = command_arguments(&owned)
+            .iter()
+            .map(|argument| argument.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(actual, arguments, "{argv:?}");
     }
 }
