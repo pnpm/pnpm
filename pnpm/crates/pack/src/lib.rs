@@ -255,7 +255,7 @@ pub enum PackError {
     #[diagnostic(
         code(ERR_PNPM_PACK_UNLISTED_DOTENV),
         help(
-            r#"Exclude them with a "!" entry in the "files" field of package.json, or with .npmignore or .gitignore if there is no "files" field. To publish them on purpose, list them in "files"."#
+            r#"Exclude them with a "!" entry in the "files" field of package.json, or with .npmignore or .gitignore if there is no "files" field. To publish them on purpose, list each one by its path in "files"."#
         )
     )]
     UnlistedDotenvFiles { dir: String, files: String },

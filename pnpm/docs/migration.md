@@ -124,7 +124,7 @@ Commands that act on [global packages](./global-packages.md), such as `pnpm add 
 
 ### `pnpm pack` and `pnpm publish` refuse unlisted `.env` files
 
-pnpm 12 warned when a tarball included a `.env` or `.env.<name>` file that no entry of the `files` field in `package.json` names. pnpm 13 fails with `ERR_PNPM_PACK_UNLISTED_DOTENV` instead. Name the file in `files` to publish it on purpose. To leave it out, add a negated entry such as `!dist/.env` to `files`, or exclude it in `.npmignore` or `.gitignore` if the package has no `files` field. See [Files included in the tarball](./cli/pack.md#files-included-in-the-tarball).
+pnpm 12 warned when a tarball included a `.env` or `.env.<name>` file that no entry of the `files` field in `package.json` names. pnpm 13 fails with `ERR_PNPM_PACK_UNLISTED_DOTENV` instead. Only an entry that spells out the file's path counts, not a glob such as `.env*`. List the file by its path in `files` to publish it on purpose. To leave it out, add a negated entry such as `!dist/.env` to `files`, or exclude it in `.npmignore` or `.gitignore` if the package has no `files` field. See [Files included in the tarball](./cli/pack.md#files-included-in-the-tarball).
 
 ### Projects use the global virtual store
 

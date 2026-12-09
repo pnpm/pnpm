@@ -86,81 +86,26 @@ fn is_named_in_files(path: &str, entries: &[&str]) -> bool {
 }
 
 #[test]
-fn only_entries_that_name_the_dotenv_file_count_as_listing_it() {
+fn only_an_entry_spelling_out_the_dotenv_file_lists_it() {
     assert!(is_named_in_files("config/.env", &["./config/.env"]));
-    assert!(is_named_in_files("config/.env", &["**/.env"]));
-    assert!(is_named_in_files("config/.env.local", &["config/.env*"]));
+    assert!(is_named_in_files("config/.env", &["config//.env"]));
+    assert!(is_named_in_files("config/.ENV", &["config/.env"]));
+    assert!(is_named_in_files(".env", &[".env", "!.env*"]));
+    assert!(is_named_in_files("config/.env", &["./config/.env", "!**/.env"]));
     assert!(!is_named_in_files("config/.env", &["config"]));
     assert!(!is_named_in_files("config/.env", &["config/**"]));
     assert!(!is_named_in_files("config/.env", &[".env"]));
-    assert!(!is_named_in_files("config/.env", &[".env", "config/.env.other"]));
-    assert!(!is_named_in_files(".env", &["dist/.env*"]));
-    assert!(!is_named_in_files("node_modules/dep/.env", &["dist/.env*"]));
-    assert!(is_named_in_files(".env.local", &[".env*", "!.env.production"]));
-    assert!(!is_named_in_files(".env.production", &[".env*", "!.env.production"]));
-    assert!(is_named_in_files(".env", &[".env", "!.env*"]));
-    assert!(is_named_in_files("config/.env", &["./config/.env", "!**/.env"]));
-    assert!(!is_named_in_files(
-        "node_modules/dep/.env",
-        &["node_modules/dep/.env", "!node_modules/dep/.env"],
-    ));
-    assert!(!is_named_in_files(
-        "node_modules/dep/.env",
-        &["node_modules/dep/.env", "!node_modules//dep/.env"],
-    ));
-    assert!(!is_named_in_files(
-        "node_modules/dep/.env",
-        &["!node_modules/dep/.env", "node_modules/dep/.env"],
-    ));
-    assert!(!is_named_in_files(
-        "node_modules/dep/.env",
-        &["node_modules/dep/.env", "!node_modules/DEP/.env"],
-    ));
-    assert!(is_named_in_files("config/.ENV", &["config/.env", "!**/.env"]));
-    assert!(!is_named_in_files(".env", &["**", ".env/"]));
-    assert!(is_named_in_files(".env", &[".env", "!.env/"]));
-    assert!(is_named_in_files("config/.env", &["config/{.env,.env.local}"]));
-    assert!(is_named_in_files("config/.env.local", &["config/@(.env|.env.local)"]));
-    assert!(!is_named_in_files("config/.env.production", &["config/{.env,.env.local}"]));
+    assert!(!is_named_in_files("config/.env", &["**/.env"]));
+    assert!(!is_named_in_files("config/.env.local", &["config/.env*"]));
+    assert!(!is_named_in_files("config/.env", &["config/{.env,.env.local}"]));
+    assert!(!is_named_in_files("config/.env", &["config/@(.env|.env.local)"]));
     assert!(!is_named_in_files("config/.env", &["config/!(.env.local)"]));
-    assert!(!is_named_in_files("config/.env.production", &["config/!(.env.local)"]));
-    assert!(!is_named_in_files("config/.env", &["config/!(@(.env.local|x))"]));
-    assert!(!is_named_in_files("config/.env", &["config/{.env.example,.*}"]));
-    assert!(!is_named_in_files("config/.env", &["config/@(.env.example|.*)"]));
-    assert!(!is_named_in_files("config/.env", &["config/.env.example", "config/.*"]));
-    assert!(is_named_in_files("config/.env", &["{config,lib}/.env"]));
-    assert!(is_named_in_files("config/.env", &["config/+(.env|.env.local)"]));
-    assert!(is_named_in_files("config/.env.local", &["config/?(.env.local|x)"]));
-    assert!(is_named_in_files("config/.env", &["config/*(.env)"]));
-    assert!(!is_named_in_files("config/private/.env", &["config/!(@(private|secret))/.env"]));
-    assert!(is_named_in_files("config/public/.env", &["config/!(@(private|secret))/.env"]));
-    assert!(!is_named_in_files("config/.env", &["config/{.env,x}", "!config/{.env,y}"]));
-}
-
-#[test]
-fn dotenv_files_named_by_brace_alternatives_are_packed() {
-    let (dir, opts) = fixture(&json!({
-        "name": "foo", "version": "1.0.0", "files": ["config/{.env,.env.local}"],
-    }));
-    touch(dir.path(), "config/.env", "PUBLIC=1\n");
-    touch(dir.path(), "config/.env.local", "PUBLIC=2\n");
-
-    let result = api::<SilentReporter, Host>(&opts).unwrap();
-
-    assert!(result.contents.contains(&"config/.env".to_string()));
-    assert!(result.contents.contains(&"config/.env.local".to_string()));
-}
-
-#[test]
-fn a_negated_extglob_does_not_name_the_dotenv_files_it_matches() {
-    let (dir, opts) = fixture(&json!({
-        "name": "foo", "version": "1.0.0", "files": ["config/!(.env.local)"],
-    }));
-    touch(dir.path(), "config/.env", "SECRET=1\n");
-
-    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
-
-    assert_eq!(rejected_files(error), ["config/.env"]);
+    assert!(!is_named_in_files("config/.env", &["config/[.]env"]));
+    assert!(!is_named_in_files("config/.env", &["config/\\.env"]));
+    assert!(!is_named_in_files(".env", &[".env", "!.env"]));
+    assert!(!is_named_in_files(".env", &["!.env", ".env"]));
+    assert!(!is_named_in_files(".env", &[".env/"]));
+    assert!(!is_named_in_files(".env", &["**", ".env/"]));
 }
 
 #[test]
@@ -187,4 +132,17 @@ fn listing_a_dotenv_directory_does_not_allow_the_files_in_it() {
     let error = api::<SilentReporter, Host>(&opts).unwrap_err();
 
     assert_eq!(rejected_files(error), ["config/.env/.env.local"]);
+}
+
+#[test]
+fn a_glob_in_files_does_not_list_the_dotenv_files_it_matches() {
+    let (dir, opts) = fixture(&json!({
+        "name": "foo", "version": "1.0.0", "files": ["config/{.env,.env.local}"],
+    }));
+    touch(dir.path(), "config/.env", "SECRET=1\n");
+    touch(dir.path(), "config/.env.local", "SECRET=2\n");
+
+    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
+
+    assert_eq!(rejected_files(error), ["config/.env", "config/.env.local"]);
 }
