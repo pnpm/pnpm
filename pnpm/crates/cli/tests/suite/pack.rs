@@ -841,41 +841,34 @@ fn init_package_with_dotenv() -> CommandTempCwd<()> {
 }
 
 #[test]
-fn pack_warns_about_an_unlisted_dotenv_file() {
+fn pack_refuses_an_unlisted_dotenv_file() {
     let CommandTempCwd { pacquet, root, workspace, .. } = init_package_with_dotenv();
 
     let output = pacquet
         .with_arg("pack")
         .output()
         .expect("run pack");
-    let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    eprintln!("status: {}; stdout:\n{stdout}\nstderr:\n{stderr}", output.status);
-    assert!(output.status.success());
-    let combined = format!("{stdout}{stderr}");
-    assert!(combined.contains("dotenv files that may contain secrets"));
-    assert!(combined.contains("  .env\n"));
-    assert!(workspace.join("pkg-with-dotenv-1.0.0.tgz").is_file());
+    assert!(!output.status.success(), "pack must fail: {stderr}");
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_PACK_UNLISTED_DOTENV");
+    assert_diagnostic_contains(&stderr, "would pack dotenv files that may contain secrets");
+    assert!(stderr.contains("  .env"), "{stderr}");
+    assert!(!workspace.join("pkg-with-dotenv-1.0.0.tgz").exists());
 
     drop(root);
 }
 
 #[test]
-fn pack_json_keeps_the_dotenv_warning_out_of_its_output() {
+fn publish_dry_run_refuses_an_unlisted_dotenv_file() {
     let CommandTempCwd { pacquet, root, .. } = init_package_with_dotenv();
 
     let output = pacquet
-        .with_args(["pack", "--json"])
+        .with_args(["publish", "--dry-run", "--no-git-checks"])
         .output()
-        .expect("run pack --json");
-    let stdout = String::from_utf8(output.stdout).expect("UTF-8 stdout");
-    let stderr = String::from_utf8(output.stderr).expect("UTF-8 stderr");
-    eprintln!("status: {}; stdout:\n{stdout}\nstderr:\n{stderr}", output.status);
-    assert!(output.status.success());
-    assert_eq!(stderr, "");
-    let result: serde_json::Value = serde_json::from_str(&stdout).expect("parse pack JSON");
-    let files = result["files"].as_array().expect("files array");
-    assert!(files.contains(&json!({ "path": ".env" })));
+        .expect("run publish --dry-run");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "publish must fail: {stderr}");
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_PACK_UNLISTED_DOTENV");
 
     drop(root);
 }

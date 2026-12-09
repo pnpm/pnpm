@@ -251,6 +251,15 @@ pub enum PackError {
     #[diagnostic(code(ERR_PNPM_PACK_BEFORE_PACKING))]
     BeforePacking { pnpmfile: String, message: String },
 
+    #[display("The package in {dir} would pack dotenv files that may contain secrets:\n  {files}")]
+    #[diagnostic(
+        code(ERR_PNPM_PACK_UNLISTED_DOTENV),
+        help(
+            r#"Exclude them with a "!" entry in the "files" field of package.json, or with .npmignore or .gitignore if there is no "files" field. To publish them on purpose, list each one by its path in "files"."#
+        )
+    )]
+    UnlistedDotenvFiles { dir: String, files: String },
+
     #[display("Failed to read {path}: {source}")]
     #[diagnostic(code(ERR_PNPM_PACK_READ_FILE))]
     ReadFile {
@@ -347,7 +356,7 @@ where
     let (tarball_name, pack_destination) =
         resolve_output(&opts.output, &source.normalized_name, &source.published_version)?;
     let files_map = packed_files_map(opts, &source)?;
-    warn_about_unlisted_dotenv_files::<Reporter>(&source.dir, &source.publish_manifest, &files_map);
+    reject_unlisted_dotenv_files(&source.dir, &source.publish_manifest, &files_map)?;
     check_packed_bins_for_crlf(&files_map, &source.bins)?;
     let manifest_json = serde_json::to_string_pretty(&source.publish_manifest)
         .expect("publish manifest serializes to JSON")
@@ -544,7 +553,7 @@ use contents::{
 };
 
 mod dotenv;
-use dotenv::warn_about_unlisted_dotenv_files;
+use dotenv::reject_unlisted_dotenv_files;
 
 mod lifecycle;
 use lifecycle::apply_before_packing;

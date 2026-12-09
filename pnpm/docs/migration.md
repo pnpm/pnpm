@@ -122,6 +122,10 @@ An `include` list no longer accepts the `catalog.unused`, `overrides.unused`, an
 
 Commands that act on [global packages](./global-packages.md), such as `pnpm add -g`, no longer read settings from a `pnpm-workspace.yaml` in the pnpm home directory. pnpm prints a warning if the file exists. Move settings for global packages under [`globalPackagesConfig`](./configuring.md#settings-for-global-packages) in the global `config.yaml`. Move machine settings, such as `storeDir` and [`globalShims`](./settings/other.md#globalshims), to the top level of that file. Then delete the `pnpm-workspace.yaml` from the pnpm home.
 
+### `pnpm pack` and `pnpm publish` refuse unlisted `.env` files
+
+pnpm 12 warned when a tarball included a `.env` or `.env.<name>` file that no entry of the `files` field in `package.json` names. pnpm 13 fails with `ERR_PNPM_PACK_UNLISTED_DOTENV` instead. Only an entry that spells out the file's path counts, not a glob such as `.env*`. List the file by its path in `files` to publish it on purpose. To leave it out, add a negated entry such as `!dist/.env` to `files`, or exclude it in `.npmignore` or `.gitignore` if the package has no `files` field. See [Files included in the tarball](./cli/pack.md#files-included-in-the-tarball).
+
 ### Projects use the global virtual store
 
 By default, pnpm links dependencies from the [global virtual store](./global-virtual-store.md) under `<store-path>/links`, unless [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) overrides that location. With this default, `node_modules/.pnpm` no longer holds the packages. Tools that read packages from `node_modules/.pnpm`, or that copy `node_modules` to another machine, can break. Set [`virtualStoreType: project`](./settings/node-modules.md#virtualstoretype) in `pnpm-workspace.yaml` to keep packages inside the project. pnpm 13 no longer reads `enableGlobalVirtualStore`, so replace `enableGlobalVirtualStore: false` with `virtualStoreType: project`.

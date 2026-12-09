@@ -1,30 +1,25 @@
-//! Warns when a tarball is about to carry dotenv files that the manifest's
-//! `files` field never named. npm-compatible file selection packs them
-//! whenever no ignore file excludes them, so they leak local secrets on
-//! publish. Naming a file in `files` is how a package ships one on purpose.
+//! Refuses to pack dotenv files that the manifest's `files` field never
+//! named. npm-compatible file selection packs them whenever no ignore file
+//! excludes them, so they leak local secrets on publish. Naming a file in
+//! `files` is how a package ships one on purpose.
 
 use super::{
-    LogEvent,
-    LogLevel,
+    PackError,
     Path,
     PathBuf,
-    Reporter,
     Value,
 };
-use pnpm_fs_packlist::build_files_matcher;
-use pnpm_reporter::PnpmLog;
 use pnpm_text_sanitize::sanitize_inline;
 
 /// Dotenv files that document variables rather than hold their values.
 const DOTENV_TEMPLATES: &[&str] = &[".env.example", ".env.sample", ".env.template"];
 
-/// Emit one warning listing every packed dotenv file that no `files`
-/// entry names.
-pub(super) fn warn_about_unlisted_dotenv_files<Reporter: self::Reporter>(
+/// Fail with every packed dotenv file that no `files` entry names.
+pub(super) fn reject_unlisted_dotenv_files(
     pkg_dir: &Path,
     publish_manifest: &Value,
     files_map: &indexmap::IndexMap<String, PathBuf>,
-) {
+) -> Result<(), PackError> {
     let files_field = publish_manifest
         .get("files")
         .and_then(Value::as_array)
@@ -38,23 +33,16 @@ pub(super) fn warn_about_unlisted_dotenv_files<Reporter: self::Reporter>(
         .filter(|path| !is_listed(path))
         .collect();
     if unlisted.is_empty() {
-        return;
+        return Ok(());
     }
-    let listing = unlisted
-        .iter()
-        .map(|path| sanitize_inline(path))
-        .collect::<Vec<_>>()
-        .join("\n  ");
-    Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-        level: LogLevel::Warn,
-        message: format!(
-            "The package tarball includes dotenv files that may contain secrets:\n  {listing}\n\
-             Exclude them in .npmignore (or .gitignore if the package has no .npmignore), \
-             or list them in the \"files\" field of package.json to publish them on purpose. \
-             pnpm 13 will refuse to pack dotenv files that \"files\" does not list.",
-        ),
-        prefix: pkg_dir.to_string_lossy().into_owned(),
-    }));
+    Err(PackError::UnlistedDotenvFiles {
+        dir: pkg_dir.display().to_string(),
+        files: unlisted
+            .iter()
+            .map(|path| sanitize_inline(path))
+            .collect::<Vec<_>>()
+            .join("\n  "),
+    })
 }
 
 /// `.env` and `.env.<suffix>` at any depth, except the committed templates.
@@ -63,46 +51,42 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
     basename == ".env" || (basename.starts_with(".env.") && !DOTENV_TEMPLATES.contains(&basename))
 }
 
-/// Whether the `files` entries whose last segment starts with `.env`,
-/// negations included, match the packed path with the packlist's own
-/// `files` semantics. An entry naming the path itself counts even after a
-/// glob exclusion, as it does for the packlist. An entry excluding that exact
-/// path always wins. A directory entry such as `dist` that merely contains
-/// the file does not count, and neither does a dotenv glob rooted elsewhere.
+/// Whether a `files` entry spells out the packed path, in the same case,
+/// and no `!` entry spells it out to exclude it, in any case. An exclusion
+/// wins, as it does in the packlist. Only an entry without glob syntax counts. A directory or a glob
+/// that happens to match the file does not, so every dotenv file that ships
+/// was typed out in `files`.
 pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
-    let dotenv_entries: Vec<Value> = files_field
+    let mut included = Vec::new();
+    let mut excluded = Vec::new();
+    for entry in files_field.iter().filter_map(Value::as_str) {
+        let (list, path) = match entry.strip_prefix('!') {
+            Some(path) => (&mut excluded, path),
+            None => (&mut included, entry),
+        };
+        if !has_glob_syntax(path) {
+            list.push(literal_path(path));
+        }
+    }
+    let excluded: Vec<String> = excluded
         .iter()
-        .filter(|entry| {
-            entry
-                .as_str()
-                .is_some_and(|entry| {
-                    basename(entry.trim_start_matches('!').trim_end_matches('/'))
-                        .starts_with(".env")
-                })
-        })
-        .cloned()
+        .map(|path| path.to_lowercase())
         .collect();
-    let excluded: Vec<String> = dotenv_entries
-        .iter()
-        .filter_map(Value::as_str)
-        .filter_map(|entry| entry.strip_prefix('!'))
-        .map(literal_path)
-        .collect();
-    let named: Vec<String> = dotenv_entries
-        .iter()
-        .filter_map(Value::as_str)
-        .filter(|entry| !entry.starts_with('!'))
-        .map(literal_path)
-        .collect();
-    let matcher = build_files_matcher(&dotenv_entries);
     move |path| {
-        let lowercase = path.to_lowercase();
-        !excluded.contains(&lowercase) && (named.contains(&lowercase) || matcher.includes(path))
+        included
+            .iter()
+            .any(|entry| entry == path)
+            && !excluded.contains(&path.to_lowercase())
     }
 }
 
-/// A `files` entry as the path it names, lowercased because the packlist
-/// matches without case sensitivity, with repeated separators collapsed.
+/// Whether the packlist could read `path` as more than the one path it
+/// spells.
+fn has_glob_syntax(path: &str) -> bool {
+    path.contains(['*', '?', '[', ']', '{', '}', '(', ')', '!', '\\'])
+}
+
+/// A `files` entry as the path it names, with repeated separators collapsed.
 /// A trailing `/` stays: the packlist never reads such an entry as a file.
 fn literal_path(entry: &str) -> String {
     let entry = entry.trim_start_matches("./");
@@ -110,8 +94,7 @@ fn literal_path(entry: &str) -> String {
         .split('/')
         .filter(|segment| !segment.is_empty())
         .collect::<Vec<_>>()
-        .join("/")
-        .to_lowercase();
+        .join("/");
     if entry.ends_with('/') {
         path.push('/');
     }

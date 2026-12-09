@@ -2,7 +2,6 @@
 
 use super::{
     IgnoreRule,
-    apply_rules,
     rule_matches,
 };
 use serde_json::Value;
@@ -37,12 +36,6 @@ struct StrictRules {
 }
 
 impl FilesMatcher {
-    /// Whether an explicit pattern matches this package-relative path.
-    #[must_use]
-    pub fn includes(&self, path: &str) -> bool {
-        apply_rules(self.rules.iter(), true, path, false, None)
-    }
-
     fn add_entry(
         &mut self,
         pkg_dir: &Path,
@@ -106,27 +99,6 @@ impl FilesMatcher {
                 .any(|rule| rule.negate && rule_matches(rule, path, false, None))
         });
     }
-}
-
-/// Match explicit listings in `files` without expanding directory entries.
-/// Positive patterns are package-relative; exclusions may match at any depth.
-pub fn build_files_matcher(entries: &[Value]) -> FilesMatcher {
-    let rules = std::iter::once(IgnoreRule::parse("*"))
-        .chain(
-            entries
-                .iter()
-                .filter_map(Value::as_str)
-                .map(|entry| {
-                    let inverse = if entry.starts_with('!') {
-                        format!("!{entry}")
-                    } else {
-                        format!("!/{}", normalize_field_path(entry))
-                    };
-                    IgnoreRule::parse(&inverse)
-                }),
-        )
-        .collect();
-    FilesMatcher { rules, named_files: BTreeSet::new() }
 }
 
 /// Compile npm-packlist's manifest patterns without implicitly rooting them.

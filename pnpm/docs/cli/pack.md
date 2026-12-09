@@ -37,6 +37,16 @@ Without `files`, pnpm reads `.npmignore`, falling back to `.gitignore`.
 Negated ignore patterns can re-include default exclusions such as `*.orig` and
 `npm-debug.log`. Root lockfiles and `.npmrc` stay excluded.
 
+pnpm fails with `ERR_PNPM_PACK_UNLISTED_DOTENV` when the tarball would include
+a `.env` or `.env.<name>` file, at any depth, that no `files` entry lists by
+its exact path, such as `.env` or `config/.env.production`.
+`.env.example`, `.env.sample`, and `.env.template` are exempt. A directory or a
+glob that matches the file, such as `config` or `config/.env*`, does not count. To leave such a
+file out, add a negated entry such as `!dist/.env` to `files`. Without `files`,
+exclude it in `.npmignore`, or in `.gitignore` if the package has no
+`.npmignore`. [`pnpm publish`](./publish.md) packs the same files and fails the
+same way.
+
 ## Private workspace dependencies
 
 A package that is not private cannot list a private workspace package in
