@@ -71,6 +71,7 @@ fn tasks_script_overrides_the_builtin_and_receives_arguments() {
         vec!["tasks", "status", "cargo"],
         vec!["tasks", "status", "--custom-flag"],
         vec!["tasks", "custom", "--flag"],
+        vec!["tasks", "custom", "--filter", "a"],
         vec!["tasks", "--custom-flag"],
     ] {
         let output = run(&workspace, &args);
@@ -143,12 +144,7 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
 
     let output = run(
         &workspace,
-        &[
-            "deploy",
-            "--config.//registry.example.test/:_authToken=placeholder-token",
-            "--registry=https://registry.example.test/",
-            "--dry-run",
-        ],
+        &["deploy", "--config.//registry.example.test/:_authToken=placeholder-token", "--dry-run"],
     );
     assert!(output.status.success(), "{output:?}");
     let forwarded: Vec<String> =

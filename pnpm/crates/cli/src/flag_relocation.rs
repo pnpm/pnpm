@@ -209,32 +209,6 @@ fn moved_option_indexes(
     moved_indexes
 }
 
-/// `tokens`, the arguments after the subcommand token, without the
-/// top-level options and their values. Everything from a `--` terminator on
-/// is kept as typed.
-pub(crate) fn without_top_level_options<'a>(
-    tokens: &'a [OsString],
-    top_level: &ArgTable,
-    subcommand_table: &ArgTable,
-) -> Vec<&'a OsString> {
-    let mut kept = Vec::with_capacity(tokens.len());
-    let mut index = 0;
-    while let Some(token) = tokens.get(index) {
-        if token == "--" {
-            kept.extend(&tokens[index..]);
-            break;
-        }
-        let scanned = scan_option(token, top_level, subcommand_table);
-        let width = scanned.as_ref().map_or(1, |scanned| scanned.width);
-        let end = (index + width).min(tokens.len());
-        if !matches!(scanned, Some(ScannedToken { owner: OptionOwner::TopLevel, .. })) {
-            kept.extend(&tokens[index..end]);
-        }
-        index = end;
-    }
-    kept
-}
-
 /// How much argv one option token covers, and whether it belongs to the
 /// subcommand's grammar rather than the top-level one.
 struct ScannedToken {

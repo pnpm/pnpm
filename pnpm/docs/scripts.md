@@ -144,7 +144,7 @@ pnpm ends what it started in two cases only:
 
 ## Built-in command and script name conflicts
 
-The following built-in commands prefer user scripts: `clean` (and its alias `purge`), `setup`, `deploy`, `rebuild` (and its alias `rb`), and `tasks`. If your `package.json` defines a script with one of these names, `pnpm <name>` will execute the script instead of the built-in command. The script receives the arguments typed after `<name>`, including options the built-in command accepts, such as `--dry-run`. Options that apply to every pnpm command, such as `--filter`, `--registry`, and `--config.<key>=<value>`, stay with pnpm and are not passed to the script. pnpm rejects an option the built-in command does not accept before the script runs. Use `pnpm run <name>` to pass such an option.
+The following built-in commands prefer user scripts: `clean` (and its alias `purge`), `setup`, `deploy`, `rebuild` (and its alias `rb`), and `tasks`. If your `package.json` defines a script with one of these names, `pnpm <name>` will execute the script instead of the built-in command. The script receives the arguments typed after `<name>`, including options the built-in command accepts, such as `--dry-run`. pnpm settings given as `--config.<key>=<value>` apply to pnpm and are not passed to the script. pnpm rejects an option the built-in command does not accept before the script runs. Use `pnpm run <name>` to pass such an option.
 
 To force the built-in command, use [`pnpm pm <name>`](./cli/pm.md).
 
