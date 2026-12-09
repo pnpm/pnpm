@@ -109,10 +109,12 @@ async fn fetch_target_variant(
     base: &str,
     version: &str,
     (os, cpu, libc, triple): (&str, &str, Option<&str>, &str),
-) -> Result<PlatformAssetResolution, ReadRustupAssetsError> {
+) -> Result<Option<PlatformAssetResolution>, ReadRustupAssetsError> {
     let exe_suffix = if os == "win32" { ".exe" } else { "" };
     let url = format!("{base}/rustup/archive/{version}/{triple}/rustup-init{exe_suffix}");
-    let integrity = fetch_integrity(client, &format!("{url}.sha256")).await?;
+    let Some(integrity) = fetch_integrity(client, &format!("{url}.sha256")).await? else {
+        return Ok(None);
+    };
     let bin_name = format!("rustup{exe_suffix}");
     let resolution = LockfileResolution::Binary(BinaryResolution {
         url,
@@ -121,23 +123,24 @@ async fn fetch_target_variant(
         archive: BinaryArchive::File,
         prefix: None,
     });
-    Ok(PlatformAssetResolution {
+    Ok(Some(PlatformAssetResolution {
         targets: vec![PlatformAssetTarget {
             os: os.to_string(),
             cpu: cpu.to_string(),
             libc: libc.map(str::to_string),
         }],
         resolution,
-    })
+    }))
 }
 
 async fn collect_variants(
-    set: &mut JoinSet<Result<PlatformAssetResolution, ReadRustupAssetsError>>,
+    set: &mut JoinSet<Result<Option<PlatformAssetResolution>, ReadRustupAssetsError>>,
 ) -> Result<Vec<PlatformAssetResolution>, ReadRustupAssetsError> {
     let mut variants = Vec::new();
     while let Some(joined) = set.join_next().await {
         match joined {
-            Ok(Ok(variant)) => variants.push(variant),
+            Ok(Ok(Some(variant))) => variants.push(variant),
+            Ok(Ok(None)) => continue,
             Ok(Err(error)) => return Err(error),
             Err(_) => continue,
         }
@@ -180,7 +183,7 @@ fn variant_url(variant: &PlatformAssetResolution) -> &str {
 async fn fetch_integrity(
     http_client: &ThrottledClient,
     sha_url: &str,
-) -> Result<Integrity, ReadRustupAssetsError> {
+) -> Result<Option<Integrity>, ReadRustupAssetsError> {
     let fetch_failed = |error| ReadRustupAssetsError::FetchFailure {
         url: sha_url.to_string(),
         error: Arc::new(error),
@@ -194,6 +197,9 @@ async fn fetch_integrity(
         .await
         .map_err(fetch_failed)?;
     let status = response.status();
+    if status.as_u16() == 404 {
+        return Ok(None);
+    }
     if !status.is_success() {
         return Err(ReadRustupAssetsError::FetchStatus {
             url: sha_url.to_string(),
@@ -201,7 +207,7 @@ async fn fetch_integrity(
         });
     }
     let body = response.text().await.map_err(fetch_failed)?;
-    parse_sha256_integrity(sha_url, &body)
+    parse_sha256_integrity(sha_url, &body).map(Some)
 }
 
 fn parse_sha256_integrity(sha_url: &str, body: &str) -> Result<Integrity, ReadRustupAssetsError> {

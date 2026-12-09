@@ -33,6 +33,7 @@ use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_node_resolver::NodeResolver;
+#[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_rustup_resolver::RustupResolver;
 use pnpm_network::{
     RetryOpts,

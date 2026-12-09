@@ -67,7 +67,7 @@ pnx node@tool:22 --version
 pnx yarn@tool:4 --version
 ```
 
-`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does. `rustup@tool:<version>` downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools), and sets `RUSTUP_HOME` to the pnpm store's `rustup/home` when run through pnpm.
+`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does. `rustup@tool:<version>` downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools), and sets `RUSTUP_HOME` to the pnpm store's `rustup/home` when running through pnpm unless `RUSTUP_HOME` is already set.
 
 `runtime:` is an alias of `tool:` and keeps working everywhere it worked before. `pnpm-lock.yaml` still records these entries with `runtime:`, such as `node@runtime:24.6.0`, so lockfiles stay readable by earlier pnpm versions.
 

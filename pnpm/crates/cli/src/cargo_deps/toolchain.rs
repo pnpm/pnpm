@@ -199,19 +199,25 @@ pub(crate) fn add_rustup_home_env(
         return;
     }
     let home = pnpm_rust_toolchain::store_rustup_home(config.store_dir.root());
-    let _ = pnpm_rust_toolchain::ensure_rustup_home(&home);
+    if let Err(error) = pnpm_rust_toolchain::ensure_rustup_home(&home) {
+        pnpm_diagnostics::eprintln!(
+            "pnpm: failed to initialize rustup home at {}: {error}",
+            home.display(),
+        );
+        return;
+    }
     extra_env.insert("RUSTUP_HOME".to_string(), home.to_string_lossy().into_owned());
 }
 
 fn has_project_rustup(config: &Config, dir: &Path) -> bool {
-    let bin_name = format!("rustup{}", std::env::consts::EXE_SUFFIX);
+    let bin_names: &[&str] =
+        if cfg!(windows) { &["rustup.exe", "rustup.cmd"] } else { &["rustup"] };
     dir.ancestors()
         .any(|ancestor| {
-            ancestor
-                .join(&config.modules_dir)
-                .join(".bin")
-                .join(&bin_name)
-                .exists()
+            let bin_dir = config.project_modules_dir(ancestor, None).join(".bin");
+            bin_names
+                .iter()
+                .any(|name| bin_dir.join(name).exists())
         })
 }
 

@@ -63,6 +63,13 @@ pub enum RustupResolverError {
     #[diagnostic(code(ERR_PNPM_RUSTUP_MANIFEST_FAILURE))]
     InvalidManifest { url: String, reason: String },
 
+    #[display("Cannot resolve rustup {spec} while offline")]
+    #[diagnostic(code(ERR_PNPM_NO_OFFLINE_RUNTIME_RESOLUTION))]
+    Offline {
+        #[error(not(source))]
+        spec: String,
+    },
+
     #[diagnostic(transparent)]
     ReadAssets(#[error(source)] ReadRustupAssetsError),
 }
@@ -72,7 +79,6 @@ struct StableRelease {
     version: String,
 }
 
-/// Rustup runtime resolver entry point.
 pub struct RustupResolver {
     pub http_client: Arc<ThrottledClient>,
     /// `tools.rust.mirror`: where Rustup releases are downloaded from.
@@ -151,6 +157,12 @@ impl RustupResolver {
                 version,
                 None,
             )));
+        }
+
+        if self.platforms.offline {
+            return Err(Box::new(RustupResolverError::Offline {
+                spec: normalized_spec.to_string(),
+            }));
         }
 
         let version = self.resolve_version(normalized_spec).await?;

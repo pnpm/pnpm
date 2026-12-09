@@ -173,3 +173,53 @@ async fn rejects_unsatisfied_range_and_resolves_latest() {
     assert_eq!(latest.latest_manifest.unwrap()["version"], "1.29.3");
     stable_mock.assert_async().await;
 }
+
+#[tokio::test]
+async fn skips_missing_404_platform_assets() {
+    let mut server = mockito::Server::new_async().await;
+    let hex_sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let linux_mock = server
+        .mock("GET", "/rustup/archive/1.24.3/x86_64-unknown-linux-gnu/rustup-init.sha256")
+        .with_status(200)
+        .with_body(format!("{hex_sha}  rustup-init\n"))
+        .create_async()
+        .await;
+    let win_arm_mock = server
+        .mock("GET", "/rustup/archive/1.24.3/aarch64-pc-windows-msvc/rustup-init.exe.sha256")
+        .with_status(404)
+        .create_async()
+        .await;
+
+    let resolver = resolver_with_mirror(
+        &server.url(),
+        vec![
+            PlatformSelector { os: "linux".to_string(), cpu: "x64".to_string(), libc: None },
+            PlatformSelector { os: "win32".to_string(), cpu: "arm64".to_string(), libc: None },
+        ],
+    );
+
+    let result = resolver
+        .resolve(&wanted("rustup", "tool:1.24.3"), &ResolveOptions::default())
+        .await
+        .unwrap()
+        .expect("resolved rustup");
+
+    linux_mock.assert_async().await;
+    win_arm_mock.assert_async().await;
+    let LockfileResolution::Variations(variations) = result.resolution else {
+        panic!("expected Variations resolution");
+    };
+    assert_eq!(variations.variants.len(), 1);
+    assert_eq!(variations.variants[0].targets[0].os, "linux");
+}
+
+#[tokio::test]
+async fn rejects_fresh_resolution_while_offline() {
+    let resolver = RustupResolver::new(Arc::new(ThrottledClient::new_for_installs()))
+        .with_platforms(VariantPlatforms { resolve: None, refresh: false, offline: true });
+    let err = resolver
+        .resolve(&wanted("rustup", "tool:1.29.3"), &ResolveOptions::default())
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("while offline"));
+}
