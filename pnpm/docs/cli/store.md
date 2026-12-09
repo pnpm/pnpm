@@ -122,8 +122,10 @@ pnpm version may still link the others. A workspace keeps every crate it has
 linked, including the crates its `Cargo.lock` no longer uses.
 
 `pnpm store prune` also removes builds of `crate:` development dependencies that
-no install used since the previous prune, along with older build generations
-that `pnpm install --force` left behind.
+no writable install used since the previous prune, along with older build
+generations that `pnpm install --force` left behind. Installs with
+`frozenStore` do not record usage, so a subsequent writable prune can remove a
+build that only frozen installs reused.
 
 `pnpm store prune` fails with `ERR_PNPM_FROZEN_STORE_WRITE` when
 [`frozenStore`](../settings/store.md#frozenstore) is enabled.
