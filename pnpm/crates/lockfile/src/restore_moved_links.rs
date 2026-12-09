@@ -33,7 +33,10 @@ fn normalize_dir(dir: &str) -> String {
 /// Reconciling `publishDirectory` or `linkDirectory` moves where links to an
 /// importer point. A dependent's `link:` reference that the fold took from the
 /// branch lockfile still points at the old target, so the `pre_merge`
-/// reference is restored when it points at the reconciled one.
+/// reference is restored when it points at the reconciled one. A reference
+/// the fold introduced whole, either in an importer the fold added or as a
+/// new edge on an importer the fold kept, has no `pre_merge` reference to
+/// restore, so its link is rewritten to the reconciled target instead.
 ///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
@@ -58,11 +61,8 @@ pub fn restore_moved_links(
     }
     let mut restored = false;
     for (importer_id, manifest) in manifests {
-        let (Some(importer), Some(pre_merge)) =
-            (importers.get_mut(importer_id), pre_merge_importers.get(importer_id))
-        else {
-            continue;
-        };
+        let Some(importer) = importers.get_mut(importer_id) else { continue };
+        let pre_merge = pre_merge_importers.get(importer_id);
         let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
         restored |= target.restore_importer(importer, pre_merge);
     }
@@ -79,7 +79,7 @@ impl MovedLinkContext<'_> {
     fn restore_importer(
         &self,
         importer: &mut ProjectSnapshot,
-        pre_merge: &ProjectSnapshot,
+        pre_merge: Option<&ProjectSnapshot>,
     ) -> bool {
         let mut restored_specifiers = Vec::new();
         for (group, field) in [
@@ -87,11 +87,8 @@ impl MovedLinkContext<'_> {
             (DependencyGroup::Dev, &mut importer.dev_dependencies),
             (DependencyGroup::Optional, &mut importer.optional_dependencies),
         ] {
-            let (Some(dependencies), Some(pre_deps)) =
-                (field.as_mut(), pre_merge.get_map_by_group(group))
-            else {
-                continue;
-            };
+            let Some(dependencies) = field.as_mut() else { continue };
+            let pre_deps = pre_merge.and_then(|pre| pre.get_map_by_group(group));
             self.restore_group(group, dependencies, pre_deps, &mut restored_specifiers);
         }
         if restored_specifiers.is_empty() {
@@ -107,14 +104,27 @@ impl MovedLinkContext<'_> {
         &self,
         group: DependencyGroup,
         dependencies: &mut ResolvedDependencyMap,
-        pre_deps: &ResolvedDependencyMap,
+        pre_deps: Option<&ResolvedDependencyMap>,
         restored_specifiers: &mut Vec<(String, String)>,
     ) {
         let declared_specs: HashMap<&str, &str> = self.manifest
             .dependencies([group])
             .collect();
         for (dep_name, merged_spec) in dependencies.iter_mut() {
-            let Some(pre_spec) = pre_deps.get(dep_name) else { continue };
+            let Some(pre_spec) = pre_deps.and_then(|pre_deps| pre_deps.get(dep_name)) else {
+                let dep_key = dep_name.to_string();
+                let expected_spec = declared_specs
+                    .get(dep_key.as_str())
+                    .copied()
+                    .unwrap_or(merged_spec.specifier.as_str());
+                if merged_spec.specifier == expected_spec
+                    && let Some(version) = self.moved_link_rewrite(&merged_spec.version)
+                {
+                    merged_spec.version = version;
+                    restored_specifiers.push((dep_key, merged_spec.specifier.clone()));
+                }
+                continue;
+            };
             let dep_key = dep_name.to_string();
             let expected_spec = declared_specs
                 .get(dep_key.as_str())
@@ -127,6 +137,19 @@ impl MovedLinkContext<'_> {
                 restored_specifiers.push((dep_key, pre_spec.specifier.clone()));
             }
         }
+    }
+
+    /// Rewrite a `link:` the fold introduced to the reconciled target it
+    /// now points at. There is no `pre_merge` resolution to restore, so
+    /// the link is re-pointed instead of left at the moved target.
+    /// `None` when the link does not point at a moved target.
+    fn moved_link_rewrite(&self, version: &ImporterDepVersion) -> Option<ImporterDepVersion> {
+        let link_path = version.as_link_target()?;
+        let resolved = self.resolve_link(link_path);
+        let reconciled_target = self.moved_targets.get(resolved.as_str())?;
+        let relative = pathdiff::diff_paths(reconciled_target, self.importer_id)?;
+        let relative = relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
+        (!relative.is_empty()).then(|| ImporterDepVersion::Link(relative))
     }
 
     fn is_moved_link(&self, merged: &ImporterDepVersion, pre: &ImporterDepVersion) -> bool {
