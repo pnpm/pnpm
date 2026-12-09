@@ -93,7 +93,7 @@ fn parse_trusted_source<Sys: EnvVar>(text: &str, dir: &Path, path: &Path) -> Npm
         .filter(|url| is_http_registry(url))
         .cloned()
         .collect();
-    auth.rescope_unscoped(&path.display().to_string());
+    auth.take_unscoped(path.display().to_string());
     auth
 }
 
@@ -242,10 +242,18 @@ fn raw_auth_config(auth: &mut NpmrcAuth) -> BTreeMap<String, Value> {
     raw
 }
 
+/// The unscoped `cert` and `key` are TLS settings, which this leaves out, so
+/// they do not fail the load.
 fn clear_dlx_untrusted_project_npmrc(auth: &mut NpmrcAuth) {
     auth.proxy = crate::npmrc_auth::NpmrcProxy::default();
     auth.tls = crate::npmrc_auth::NpmrcTls::default();
     auth.raw_ini_config.retain(|key, _| !is_dlx_stripped_npmrc_key(key));
+    if let Some(unscoped) = &mut auth.refused.unscoped_auth {
+        unscoped.keys.retain(|key| !matches!(*key, "cert" | "key"));
+        if unscoped.keys.is_empty() {
+            auth.refused.unscoped_auth = None;
+        }
+    }
 }
 
 impl Config {
@@ -269,14 +277,14 @@ impl Config {
             } else {
                 NpmrcAuth::from_project_ini::<Sys>(text, project_npmrc_dir)
             };
-            auth.rescope_unscoped(&project_npmrc_path.display().to_string());
+            auth.take_unscoped(project_npmrc_path.display().to_string());
             if is_dlx && !project_is_trusted {
                 clear_dlx_untrusted_project_npmrc(&mut auth);
             }
             auth
         });
         if let Some(key) =
-            source.as_mut().and_then(|auth| auth.unexpanded_registry.take())
+            source.as_mut().and_then(|auth| auth.refused.unexpanded_registry.take())
             && !self.settings_read.skips_unreadable()
         {
             return Err(LoadWorkspaceYamlError::RegistryEnvNotExpanded {
@@ -360,32 +368,17 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        let user_npmrc_path = self.user_npmrc_path::<Sys>(global_settings);
-
-        // Build the merge sources in priority order (high → low):
-        // project `.npmrc` > `auth.ini` > user-level `.npmrc`. Each is
-        // parsed and rescoped independently before being folded together.
-        // The rescope warning names the file it read, so each source
-        // labels itself with the path it was actually loaded from.
         let project_npmrc_dir =
             workspace_yaml.as_ref().map_or(start_dir, |(base_dir, _)| base_dir.as_path());
-        let mut project_source =
-            self.project_auth_source::<Sys>(project_npmrc_dir, user_npmrc_path.as_deref())?;
-        let mut auth_ini_source = auth_ini_source::<Sys>(global_config_dir);
-        let mut user_source = user_auth_source::<Sys>(user_npmrc_path.as_deref());
-        let mut env_scoped_source = env_scoped_auth_source::<Sys>();
-        let mut cli_source = cli_auth_source(&self.cli);
-        let env_json_source = self.keep_warnings_on_error(
-            env_json_auth_source::<Sys>(global_settings),
-            [
-                &mut user_source,
-                &mut auth_ini_source,
-                &mut project_source,
-                &mut env_scoped_source,
-                &mut cli_source,
-            ],
-        );
+        let mut sources = self.read_ini_auth_sources::<Sys>(
+            project_npmrc_dir,
+            global_settings,
+            global_config_dir,
+        )?;
+        let env_json_source =
+            self.keep_warnings_on_error(env_json_auth_source::<Sys>(global_settings), &mut sources);
         let env_json_source = self.skip_if_unreadable(env_json_source, || None)?;
+        let [user_source, auth_ini_source, project_source, env_scoped_source, cli_source] = sources;
 
         // Capture the trusted sources (everything but `project_source`) for
         // [`PackageManagerBootstrap`] before the fold below consumes them.
@@ -420,6 +413,32 @@ impl Config {
         self.trust_token_helper(npmrc_auth, trusted_auth)
     }
 
+    /// The `.npmrc`-style sources, lowest priority first, the order their
+    /// warnings are kept in: the user-level `.npmrc`, `auth.ini`, the project
+    /// `.npmrc`, the URL-scoped environment variables, and the command line.
+    /// Each is parsed independently, so the error for an unscoped setting
+    /// names the file it was read from.
+    fn read_ini_auth_sources<Sys>(
+        &mut self,
+        project_npmrc_dir: &Path,
+        global_settings: Option<&WorkspaceSettings>,
+        global_config_dir: Option<&Path>,
+    ) -> Result<[Option<NpmrcAuth>; 5], LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
+    {
+        let user_npmrc_path = self.user_npmrc_path::<Sys>(global_settings);
+        let mut sources = [
+            user_auth_source::<Sys>(user_npmrc_path.as_deref()),
+            auth_ini_source::<Sys>(global_config_dir),
+            self.project_auth_source::<Sys>(project_npmrc_dir, user_npmrc_path.as_deref())?,
+            env_scoped_auth_source::<Sys>(),
+            cli_auth_source(&self.cli),
+        ];
+        self.reject_unscoped_auth(&mut sources)?;
+        Ok(sources)
+    }
+
     /// A `tokenHelper` names an executable, so it is honored only from a
     /// trusted, non-repo source. Leaving out the unreadable leaves out the
     /// project `.npmrc` that names one, keeping the trusted sources.
@@ -438,6 +457,27 @@ impl Config {
         Ok(AuthSources { npmrc_auth, trusted_auth })
     }
 
+    /// Fail on the unscoped per-registry settings `sources` held
+    /// ([`NpmrcAuth::take_unscoped`]), or leave them out when the load skips
+    /// what this pnpm cannot read. `sources` go lowest priority first.
+    fn reject_unscoped_auth(
+        &mut self,
+        sources: &mut [Option<NpmrcAuth>; 5],
+    ) -> Result<(), LoadWorkspaceYamlError> {
+        let problems: Vec<String> = sources
+            .iter_mut()
+            .filter_map(|source| source.as_mut()?.refused.unscoped_auth.take())
+            .flat_map(|unscoped| unscoped.describe().collect::<Vec<_>>())
+            .collect();
+        if problems.is_empty() || self.settings_read.skips_unreadable() {
+            return Ok(());
+        }
+        for source in sources.iter_mut().flatten() {
+            source.move_warnings_to(self);
+        }
+        Err(LoadWorkspaceYamlError::UnscopedAuth { problems: problems.join("\n  ") })
+    }
+
     /// Move the warnings `sources` raised onto [`Config::npmrc_warnings`]
     /// when `result` failed, since the error ends the load before the
     /// sources are merged. `sources` go lowest priority first, the order
@@ -445,10 +485,10 @@ impl Config {
     fn keep_warnings_on_error(
         &mut self,
         result: Result<Option<NpmrcAuth>, LoadWorkspaceYamlError>,
-        sources: [&mut Option<NpmrcAuth>; 5],
+        sources: &mut [Option<NpmrcAuth>; 5],
     ) -> Result<Option<NpmrcAuth>, LoadWorkspaceYamlError> {
         if result.is_err() {
-            for source in sources.into_iter().flatten() {
+            for source in sources.iter_mut().flatten() {
                 source.move_warnings_to(self);
             }
         }

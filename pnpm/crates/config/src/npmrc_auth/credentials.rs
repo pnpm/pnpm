@@ -173,9 +173,9 @@ fn decode_basic_auth(raw: &RawCreds) -> Option<BasicAuth> {
     Some(BasicAuth { username, password })
 }
 
-/// The registry a file's unscoped settings pin to: the one it declares, or
-/// the npmjs default when it declares none.
-fn pinned_registry(declared: &str) -> String {
+/// The registry an unscoped setting's error suggests scoping it to: the one
+/// its source declares, or the npmjs default when it declares none.
+fn suggested_registry(declared: &str) -> String {
     if declared.is_empty() {
         return DEFAULT_REGISTRY.to_owned();
     }
@@ -207,25 +207,70 @@ fn insert_by_scope<Value>(
     }
 }
 
-/// The unscoped per-registry settings [`NpmrcAuth::rescope_unscoped`]
-/// pins, in the order pnpm reports them. `ca` / `cafile` are deliberately
-/// absent: they are trust anchors rather than credentials, and corporate
-/// MITM-proxy setups rely on them applying to every HTTPS request, so a
-/// default-registry override cannot weaponize them.
+/// The [`UNSCOPED_AUTH_KEYS`] a source set.
 fn unscoped_key_names(creds: &RawCreds, has_cert: bool, has_key: bool) -> Vec<&'static str> {
-    [
-        ("_authToken", creds.auth_token.is_some()),
-        ("_auth", creds.auth_pair_base64.is_some()),
-        ("username", creds.username.is_some()),
-        ("_password", creds.password.is_some()),
-        ("tokenHelper", creds.token_helper.is_some()),
-        ("cert", has_cert),
-        ("key", has_key),
-    ]
-    .into_iter()
-    .filter_map(|(name, is_set)| is_set.then_some(name))
-    .collect()
+    let is_set = [
+        creds.auth_token.is_some(),
+        creds.auth_pair_base64.is_some(),
+        creds.username.is_some(),
+        creds.password.is_some(),
+        creds.token_helper.is_some(),
+        has_cert,
+        has_key,
+    ];
+    UNSCOPED_AUTH_KEYS
+        .into_iter()
+        .zip(is_set)
+        .filter_map(|(name, is_set)| is_set.then_some(name))
+        .collect()
 }
+
+/// The unscoped per-registry settings one source held
+/// ([`NpmrcAuth::take_unscoped`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct UnscopedAuth {
+    /// The file the settings came from, or `the command line`.
+    pub source: String,
+    pub keys: Vec<&'static str>,
+    /// The nerf-darted registry the error suggests scoping them to. Empty
+    /// when the source's `registry` does not parse.
+    pub registry_uri: String,
+}
+
+impl UnscopedAuth {
+    /// One line per setting, saying how to write it.
+    pub(crate) fn describe(&self) -> impl Iterator<Item = String> + '_ {
+        self.keys
+            .iter()
+            .map(|key| describe_unscoped_auth_key(key, &self.source, &self.registry_uri))
+    }
+}
+
+/// The line of [`LoadWorkspaceYamlError::UnscopedAuth`] for `key` set in
+/// `source`, suggesting the nerf-darted `registry_uri`, or none when it is
+/// empty.
+#[must_use]
+pub fn describe_unscoped_auth_key(key: &str, source: &str, registry_uri: &str) -> String {
+    if registry_uri.is_empty() {
+        format!("{key} in {source} must be prefixed with the URL of its registry")
+    } else {
+        format!("{key} in {source} must be renamed to {registry_uri}:{key}")
+    }
+}
+
+/// Whether `key` is a per-registry setting written without its registry,
+/// which fails the config load.
+#[must_use]
+pub fn is_unscoped_auth_key(key: &str) -> bool {
+    UNSCOPED_AUTH_KEYS.contains(&key)
+}
+
+/// The per-registry settings [`NpmrcAuth::take_unscoped`] rejects, in the
+/// order pnpm reports them. `ca` / `cafile` are deliberately absent: they are
+/// trust anchors rather than credentials, and corporate MITM-proxy setups rely
+/// on them applying to every HTTPS request.
+const UNSCOPED_AUTH_KEYS: [&str; 7] =
+    ["_authToken", "_auth", "username", "_password", "tokenHelper", "cert", "key"];
 
 /// Convert raw .npmrc credentials into an `Authorization` header
 /// value. Returns `None` if no usable credential shape is present.
@@ -326,11 +371,10 @@ pub(super) fn apply_creds_field(creds: &mut RawCreds, field: &str, value: String
 impl NpmrcAuth {
     /// Phase 2: compute and store the final [`AuthHeaders`] map.
     ///
-    /// Every credential is keyed at the URI it was authored for:
-    /// [`Self::rescope_unscoped`] has already pinned the unscoped ones to
-    /// their own source's registry, so nothing here consults
-    /// `config.registry` and a later layer overriding it cannot move a
-    /// credential to another host.
+    /// Every credential is keyed at the URI it was authored for, and
+    /// [`Self::take_unscoped`] has already taken the unscoped ones out, so
+    /// nothing here consults `config.registry` and a later layer
+    /// overriding it cannot move a credential to another host.
     ///
     /// A `tokenHelper` credential becomes an un-executed command in the
     /// [`AuthHeaders`] (run lazily on lookup) rather than a baked header;
@@ -341,7 +385,7 @@ impl NpmrcAuth {
     pub fn build_auth_headers(self, config: &mut Config) -> Result<(), LoadWorkspaceYamlError> {
         debug_assert!(
             self.default_creds.is_empty(),
-            "rescope_unscoped must pin unscoped credentials before headers are built",
+            "take_unscoped must take unscoped credentials before headers are built",
         );
         let mut tables = AuthTables::default();
         for (uri, raw_by_scope) in self.creds_by_scope_by_uri {
@@ -363,115 +407,30 @@ impl NpmrcAuth {
         Ok(())
     }
 
-    /// Pin this source file's **unscoped** per-registry settings
-    /// ([`unscoped_key_names`]) to the registry declared in this same
-    /// file (or the npmjs default ([`DEFAULT_REGISTRY`]) when the file has
-    /// no `registry=` of its own) by nerf-darting that registry into a
-    /// per-URI key and moving the values onto
-    /// [`Self::creds_by_scope_by_uri`] / [`crate::npmrc_auth::NpmrcTls::by_uri`], plus the
-    /// matching rewrite of [`Self::raw_ini_config`] so `pnpm config get` /
-    /// `pnpm config list` report the pinned spelling.
+    /// Take this source's **unscoped** per-registry settings
+    /// ([`UNSCOPED_AUTH_KEYS`]) out of its structured and raw fields and
+    /// record them in [`super::RefusedSettings::unscoped_auth`], which fails the load
+    /// ([`LoadWorkspaceYamlError::UnscopedAuth`]). A setting whose key names
+    /// no registry is never sent anywhere.
     ///
-    /// This is a security boundary: rescoping happens per file *before*
-    /// sources are merged, so a credential can never be pulled to a
-    /// different registry that a higher-priority `.npmrc` (or
-    /// `pnpm-workspace.yaml`) later sets.
-    /// An explicitly URL-scoped value already present for the same key
-    /// is left untouched. A deprecation warning is queued (drained by
-    /// [`Self::apply_registry_and_warn`]) for each rescoped field.
-    ///
-    /// `source_label` names the file for that warning.
-    pub fn rescope_unscoped(&mut self, source_label: &str) {
+    /// `source` names the source in that error.
+    pub fn take_unscoped(&mut self, source: String) {
         let creds = std::mem::take(&mut self.default_creds);
-        let cert = self.tls.cert.take();
-        let private_key = self.tls.key.take();
-        let unscoped = unscoped_key_names(&creds, cert.is_some(), private_key.is_some());
-        if unscoped.is_empty() {
+        let has_cert = self.tls.cert.take().is_some();
+        let has_key = self.tls.key.take().is_some();
+        let keys = unscoped_key_names(&creds, has_cert, has_key);
+        if keys.is_empty() {
             return;
         }
-        let names = unscoped.join(", ");
-        let raw_values = self.take_unscoped_raw_values(&unscoped, &creds);
-
-        let declared_registry = self.routes.default
-            .as_deref()
-            .filter(|registry| !registry.is_empty())
-            .unwrap_or_default()
-            .to_owned();
-        let uri = pnpm_network::nerf_dart(&pinned_registry(&declared_registry));
-        if uri.is_empty() {
-            // Unparsable registry (e.g. an unresolved `${VAR}`). Drop
-            // the unscoped material (already taken above) rather than
-            // risk sending it to the wrong host.
-            self.warnings.push(format!(
-                "Unscoped per-registry settings ({names}) in \"{source_label}\" were ignored: \
-                 the source's \"registry\" value ({declared_registry:?}) is not a parseable URL, \
-                 so pnpm cannot pin them anywhere safe. Write them URL-scoped \
-                 (e.g. \"//registry.example.com/:_authToken=...\") to send them to a specific \
-                 registry.",
-            ));
-            return;
+        for key in &keys {
+            self.raw_ini_config.remove(*key);
         }
-
-        self.fill_scoped_credentials(&uri, creds, cert, private_key);
-
-        for (raw_key, value) in raw_values {
-            self.raw_ini_config
-                .entry(format!("{uri}:{raw_key}"))
-                .or_insert(value);
-        }
-        self.warnings.push(format!(
-            "Unscoped per-registry settings ({names}) in \"{source_label}\" are deprecated. \
-             pnpm pinned them to {uri:?} for this run, but a future release will stop supporting \
-             unscoped per-registry settings. Write them as \"{uri}:{}=...\" instead.",
-            unscoped[0],
-        ));
-    }
-
-    pub(super) fn fill_scoped_credentials(
-        &mut self,
-        uri: &str,
-        creds: RawCreds,
-        cert: Option<String>,
-        private_key: Option<String>,
-    ) {
-        // An explicitly URL-scoped value for the same key wins, so the
-        // rescoped value only fills the gaps.
-        if !creds.is_empty() {
-            self.creds_by_scope_by_uri
-                .entry(uri.to_owned())
-                .or_default()
-                .entry(DEFAULT_REGISTRY_SCOPE.to_owned())
-                .or_default()
-                .fill_from(creds);
-        }
-        if cert.is_some() || private_key.is_some() {
-            let entry = self.tls.by_uri.entry(uri.to_owned()).or_default();
-            entry.cert = entry.cert.take().or(cert);
-            entry.key = entry.key.take().or(private_key);
-        }
-    }
-
-    /// Take each setting's raw INI spelling along with its structured
-    /// value, so both move to the pinned key together. `tokenHelper` is
-    /// not an INI-readable key on its own ([`crate::config_types::is_ini_config_key`] mirrors
-    /// npm, which has no unscoped form), so the parser never captured it;
-    /// its raw value comes from the parsed credential instead.
-    pub(super) fn take_unscoped_raw_values(
-        &mut self,
-        unscoped: &[&'static str],
-        creds: &RawCreds,
-    ) -> Vec<(&'static str, String)> {
-        unscoped
-            .iter()
-            .filter_map(|key| {
-                self.raw_ini_config
-                    .remove(*key)
-                    .or_else(|| {
-                        (*key == "tokenHelper").then(|| creds.token_helper.clone()).flatten()
-                    })
-                    .map(|value| (*key, value))
-            })
-            .collect()
+        let declared_registry = self.routes.default.as_deref().unwrap_or_default();
+        self.refused.unscoped_auth = Some(UnscopedAuth {
+            source,
+            keys,
+            registry_uri: pnpm_network::nerf_dart(&suggested_registry(declared_registry)),
+        });
     }
 
     pub(super) fn apply_uri_creds_field(&mut self, uri: &str, field: &str, value: &str) {

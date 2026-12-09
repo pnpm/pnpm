@@ -143,17 +143,26 @@ fn bearer_auth_from_the_command_line_wins_over_the_project_npmrc() {
     );
 }
 
+/// An unscoped credential fails the install before any request. The error
+/// names the URL-scoped key to write, and the value never reaches the output.
 #[test]
-fn unscoped_auth_token_from_the_command_line_pins_to_the_registry_flag() {
-    assert_authenticated_install(
-        "private-pkg",
-        |_| String::new(),
-        |authority| {
-            vec![format!("--registry=http://{authority}/"), "--config._authToken=cli-token".into()]
-        },
-        "Bearer cli-token",
-        true,
-    );
+fn an_unscoped_credential_fails_the_install() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_project_config(root.path(), &workspace, "http://127.0.0.1:1", "");
+    fs::write(workspace.join("package.json"), "{}").expect("write package.json");
+    let auth_file = root.path().join("auth.npmrc");
+    fs::write(&auth_file, "_authToken=unscoped-secret\n").expect("write auth file");
+    let mut command = install_command(&workspace, root.path())
+        .with_env("PNPM_CONFIG_NPMRC_AUTH_FILE", &auth_file)
+        .with_args(["install", "--ignore-scripts"]);
+
+    let output = command.output().expect("run pnpm install");
+
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_diagnostic_contains(&stderr, "ERR_PNPM_UNSCOPED_AUTH");
+    assert_diagnostic_contains(&stderr, "must be renamed to //registry.npmjs.org/:_authToken");
+    assert!(!stderr.contains("unscoped-secret"), "{stderr}");
 }
 
 #[test]

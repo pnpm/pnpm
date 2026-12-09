@@ -250,11 +250,11 @@ impl Config {
             self.follow_modules_dir_with_install_state_dir();
         }
 
-        // Build the per-URI auth-header lookup. Credentials were already
-        // pinned to their source file's registry by `rescope_unscoped`,
-        // so this is independent of the final `config.registry` (which
-        // yaml may have overridden), the security boundary holds even
-        // when the workspace points the default registry elsewhere.
+        // Build the per-URI auth-header lookup. Every credential names its
+        // registry in its key (`take_unscoped` rejects the rest), so this
+        // is independent of the final `config.registry` (which yaml may
+        // have overridden), the security boundary holds even when the
+        // workspace points the default registry elsewhere.
         // A workspace-selected proxy must not receive the user's cleartext credentials.
         if !npmrc_auth.routes.trusted_http_registries.is_empty()
             && self.proxy != self.package_manager_bootstrap.proxy

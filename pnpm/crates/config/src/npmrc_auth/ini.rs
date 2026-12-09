@@ -145,8 +145,9 @@ impl NpmrcAuth {
     /// Read the command line's settings
     /// ([`CliLayer::npmrc_tokens`](crate::CliLayer::npmrc_tokens)) as the
     /// top `.npmrc` layer. Values are used as given: the shell has expanded them.
-    /// Unscoped credentials pin to [`CliLayer::registry`](crate::CliLayer::registry) when set, else to
-    /// the tokens' own `registry`.
+    /// The error for an unscoped credential suggests
+    /// [`CliLayer::registry`](crate::CliLayer::registry) when set, else the
+    /// tokens' own `registry`.
     pub fn from_cli_config(cli: &crate::CliLayer) -> Self {
         let mut auth = NpmrcAuth::default();
         for (key, value) in &cli.npmrc_tokens {
@@ -159,7 +160,7 @@ impl NpmrcAuth {
         if let Some(registry) = &cli.registry {
             auth.routes.default = Some(registry.clone());
         }
-        auth.rescope_unscoped("<command line>");
+        auth.take_unscoped("the command line".to_owned());
         // `Config::apply_cli_registries` applies the routes over the
         // workspace yaml, which the `.npmrc` routes rank below.
         auth.routes = NpmrcRoutes::default();
@@ -261,7 +262,7 @@ impl NpmrcAuth {
             && has_env_placeholder(raw_value)
             && is_registry_key(key)
         {
-            self.unexpanded_registry.get_or_insert_with(|| redact_npm_auth_key(key));
+            self.refused.unexpanded_registry.get_or_insert_with(|| redact_npm_auth_key(key));
             return false;
         }
         if !opts.expand_request_destination_env

@@ -32,8 +32,8 @@ pub(crate) fn enforce_token_helper_trust(
             }
         }
     }
-    // `default_creds` is normally emptied by `rescope_unscoped` before the
-    // merge; guard it too for the paths that skip rescoping.
+    // `default_creds` is normally emptied by `take_unscoped` before the
+    // merge; guard it too for the paths that skip it.
     if let Some(value) = &full.default_creds.token_helper
         && trusted.default_creds.token_helper.as_deref() != Some(value.as_str())
     {

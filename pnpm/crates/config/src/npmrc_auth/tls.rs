@@ -6,10 +6,7 @@ use super::{
 };
 
 /// Turn the `\n` escapes of an inline PEM into real newlines, so a
-/// single INI line can carry a multi-line certificate. The unscoped
-/// `cert=` / `key=` spellings go through it too: those become
-/// per-registry TLS in [`NpmrcAuth::rescope_unscoped`](crate::npmrc_auth::NpmrcAuth::rescope_unscoped), and both
-/// spellings of the same identity must produce byte-identical PEMs.
+/// single INI line can carry a multi-line certificate.
 pub(super) fn expand_inline_pem(value: &str) -> String {
     value.replace(r"\n", "\n")
 }

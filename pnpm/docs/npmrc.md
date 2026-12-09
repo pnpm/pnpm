@@ -56,6 +56,10 @@ The `<pnpm config>` directory is:
 Set these in one of the INI files listed in
 [Auth file locations](#auth-file-locations).
 
+Each key starts with the URL of the registry it is for. pnpm fails with
+`ERR_PNPM_UNSCOPED_AUTH` when a credential, `tokenHelper`, `cert`, or `key`
+has no registry in its key.
+
 ### &lt;URL&gt;&#58;_authToken
 
 The bearer token for a registry:
@@ -107,16 +111,8 @@ The path must be absolute and take no arguments. pnpm reads `tokenHelper` only
 from user-level auth files. A project `.npmrc` could otherwise make pnpm run
 any program. Environment variables cannot set it either.
 
-For the default registry:
-
 ```ini
-tokenHelper=/home/ivan/token-generator
-```
-
-For a specific registry:
-
-```ini
-//registry.corp.com:tokenHelper=/home/ivan/token-generator
+//registry.corp.com/:tokenHelper=/home/ivan/token-generator
 ```
 
 ## Settings in `config.yaml`
@@ -343,18 +339,6 @@ The path to a CA certificate file for the given registry:
 //registry.npmjs.org/:cafile=ca-cert.pem
 ```
 
-### cert
-
-* Default: **null**
-* Type: **String**
-
-The client certificate to send to the registry, in PEM format. The value is
-the certificate itself, not a path:
-
-```ini
-cert="-----BEGIN CERTIFICATE-----\nXXXX\nXXXX\n-----END CERTIFICATE-----"
-```
-
 ### &lt;URL&gt;&#58;cert
 
 The client certificate to send to the given registry:
@@ -371,18 +355,6 @@ The path to a client certificate file for the given registry:
 
 ```ini
 //registry.npmjs.org/:certfile=server-cert.pem
-```
-
-### key
-
-* Default: **null**
-* Type: **String**
-
-The client key to send to the registry, in PEM format. The value is the key
-itself, not a path. To read the key from a file, use `<URL>:keyfile`.
-
-```ini
-key="-----BEGIN PRIVATE KEY-----\nXXXX\nXXXX\n-----END PRIVATE KEY-----"
 ```
 
 ### &lt;URL&gt;&#58;key

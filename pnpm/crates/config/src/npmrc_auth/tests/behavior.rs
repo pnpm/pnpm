@@ -121,19 +121,6 @@ fn ini_section_headers_are_dropped_silently() {
 }
 
 #[test]
-fn top_level_username_password_keys_to_default_registry_basic_header() {
-    let raw_password = "hunter2";
-    let password_b64 = base64_encode(raw_password);
-    let ini = format!("username=bob\n_password={password_b64}\n");
-    let mut config = Config::new();
-    NpmrcAuth::from_ini::<NoEnv>(&ini, Path::new("")).apply_to::<NoEnv>(&mut config);
-    assert_eq!(
-        config.auth_headers.for_url("https://registry.npmjs.org/").as_deref(),
-        Some(format!("Basic {}", base64_encode("bob:hunter2")).as_str()),
-    );
-}
-
-#[test]
 fn lone_per_registry_password_produces_no_header() {
     let ini = format!("//reg.com/:_password={}\n", base64_encode("solo"));
     let mut config = Config::new();

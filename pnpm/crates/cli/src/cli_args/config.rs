@@ -455,6 +455,14 @@ fn set_auth_setting(
     }
     let config_path =
         if global { global_config_dir(config)?.join("auth.ini") } else { dir.join(".npmrc") };
+    if !value.is_null() && pnpm_config::is_unscoped_auth_key(&key) {
+        let registry_uri = pnpm_network::nerf_dart(&config.registry);
+        let source = config_path.display().to_string();
+        return Err(pnpm_config::LoadWorkspaceYamlError::UnscopedAuth {
+            problems: pnpm_config::describe_unscoped_auth_key(&key, &source, &registry_uri),
+        }
+        .into());
+    }
     if !value.is_null() && !value.is_string() && is_string_only_ini_key(&key) {
         return Err(ConfigError::SetAuthNonString { key, value: value.to_string() }.into());
     }

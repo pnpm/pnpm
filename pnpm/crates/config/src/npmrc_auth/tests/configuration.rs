@@ -33,7 +33,7 @@ fn project_ini_records_env_placeholders_in_registry_urls() {
 
         assert_eq!(auth.routes.default, None);
         assert!(auth.routes.scoped.is_empty());
-        assert_eq!(auth.unexpanded_registry.as_deref(), Some(key));
+        assert_eq!(auth.refused.unexpanded_registry.as_deref(), Some(key));
     }
 }
 
