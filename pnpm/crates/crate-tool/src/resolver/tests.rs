@@ -277,31 +277,11 @@ async fn resolve_latest_and_update_latest_use_builder() {
         "a picked release that fails its checks fails the update, not a downgrade: {error}",
     );
 
-    set_builder(FakeBuilder::with_young(&["1.5.0", "2.0.0", "3.0.0"], &[], &["2.0.0", "3.0.0"]));
-    let locked_opts = ResolveOptions {
-        refresh: ResolutionRefreshOptions {
-            update: UpdateBehavior::Latest,
-            current_pkg: Some(CurrentPkg {
-                id: "cargo-nextest@crate:2.0.0".to_string().into(),
-                name: Some("cargo-nextest".to_string()),
-                version: Some("2.0.0".to_string()),
-                resolution: LockfileResolution::Crate(locked_resolution()),
-                published_at: None,
-                manifest: None,
-            }),
-            ..Default::default()
-        },
-        ..Default::default()
-    };
-    let result = CrateToolResolver
-        .resolve(&wanted("crate:cargo-nextest@2.0.0"), &locked_opts)
-        .await
-        .unwrap()
-        .unwrap();
+    set_builder(FakeBuilder::with_young(&["1.5.0", "2.0.0"], &[], &["2.0.0"]));
+    let (id, _) = update_latest("crate:cargo-nextest@^1.0.0").await.unwrap();
     assert_eq!(
-        result.id.to_string(),
-        "cargo-nextest@crate:2.0.0",
-        "an update keeps the locked release when minimumReleaseAge holds back every newer one",
+        id, "cargo-nextest@crate:1.5.0",
+        "a release the age policy holds back is not picked",
     );
 
     set_builder(FakeBuilder::new(&["2.0.0-rc.1"], &[]));

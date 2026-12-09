@@ -98,7 +98,6 @@ async fn resolve(
     let builder = builder().map_err(|error| Box::new(error) as ResolveError)?;
     let newest = if opts.refresh.update == UpdateBehavior::Latest {
         newest_release(&*builder, request).await?
-            .map(|newest| not_below_locked(newest, &opts.refresh))
     } else {
         None
     };
@@ -126,17 +125,6 @@ async fn newest_release(
         .filter_map(|version| semver::Version::parse(&version).ok())
         .max()
         .map(|version| version.to_string()))
-}
-
-/// `newest`, or the locked release when that is newer. `minimumReleaseAge`
-/// can hold back every release from the locked one on, and an update does
-/// not roll a tool back for that.
-fn not_below_locked(newest: String, refresh: &ResolutionRefreshOptions) -> String {
-    let locked = refresh.current_pkg.as_ref().and_then(|current| current.version.as_deref());
-    match (locked.map(semver::Version::parse), semver::Version::parse(&newest)) {
-        (Some(Ok(locked)), Ok(picked)) if locked > picked => locked.to_string(),
-        _ => newest,
-    }
 }
 
 fn accepts_prereleases(requirement: &str) -> bool {
