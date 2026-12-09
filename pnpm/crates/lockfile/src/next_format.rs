@@ -33,10 +33,12 @@ pub use package::{
     NextPackageDepMap,
     NextPackageOut,
     NextResolution,
+    NextTagged,
+    NextVariant,
+    NextVariations,
     PackageDeps,
     PeerDetails,
     PeerEntry,
-    TaggedBinary,
 };
 pub use read::restore_sections;
 pub use reference::{

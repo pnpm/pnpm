@@ -18,7 +18,9 @@ pub use peers::{
 pub use resolution::{
     BinaryWithoutIntegrity,
     NextResolution,
-    TaggedBinary,
+    NextTagged,
+    NextVariant,
+    NextVariations,
 };
 
 use super::{

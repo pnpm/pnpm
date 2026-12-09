@@ -2044,55 +2044,92 @@ fn binary_without_an_integrity_is_rejected() {
     assert!(error.to_string().contains("records no integrity for node@runtime:22.0.0"), "{error}");
 }
 
-/// Variations have no single integrity, so each variant keeps its own.
+const VARIATIONS_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    devDependencies:"
+    "      node:"
+    "        specifier: runtime:^22.0.0"
+    "        version: runtime:22.0.0"
+    ""
+    "packages:"
+    ""
+    "  node@runtime:22.0.0:"
+    "    hasBin: true"
+    "    resolution:"
+    "      type: variations"
+    "      variants:"
+    "        - resolution:"
+    "            type: binary"
+    "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz"
+    "            integrity: sha512-AAAA"
+    "            bin: bin/node"
+    "            archive: tarball"
+    "          targets:"
+    "            - os: linux"
+    "              cpu: x64"
+    "        - resolution:"
+    "            type: binary"
+    "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-win-x64.zip"
+    "            integrity: sha512-BBBB"
+    "            bin: node.exe"
+    "            archive: zip"
+    "            prefix: node-v22.0.0-win-x64"
+    "          targets:"
+    "            - os: win32"
+    "              cpu: x64"
+    ""
+    "snapshots:"
+    ""
+    "  node@runtime:22.0.0: {}"
+};
+
+/// The variants of the runtime's entry in `written`.
+fn written_variants(written: &str) -> Vec<serde_json::Value> {
+    let document = crate::json_document::from_json_str::<serde_json::Value>(written)
+        .expect("parse the written lockfile");
+    let variants = &document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"];
+    variants
+        .as_array()
+        .expect("variants")
+        .clone()
+}
+
+/// Each variant of a variations resolution records its integrity beside its
+/// resolution, as an entry does.
 #[test]
-fn variations_keep_each_variant_integrity() {
-    let lockfile = parse(text_block_macros::text_block! {
-        "lockfileVersion: '9.0'"
-        ""
-        "importers:"
-        ""
-        "  .:"
-        "    devDependencies:"
-        "      node:"
-        "        specifier: runtime:^22.0.0"
-        "        version: runtime:22.0.0"
-        ""
-        "packages:"
-        ""
-        "  node@runtime:22.0.0:"
-        "    hasBin: true"
-        "    resolution:"
-        "      type: variations"
-        "      variants:"
-        "        - resolution:"
-        "            type: binary"
-        "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz"
-        "            integrity: sha512-AAAA"
-        "            bin: bin/node"
-        "            archive: tarball"
-        "          targets:"
-        "            - os: linux"
-        "              cpu: x64"
-        "        - resolution:"
-        "            type: binary"
-        "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-win-x64.zip"
-        "            integrity: sha512-BBBB"
-        "            bin: node.exe"
-        "            archive: zip"
-        "            prefix: node-v22.0.0-win-x64"
-        "          targets:"
-        "            - os: win32"
-        "              cpu: x64"
-        ""
-        "snapshots:"
-        ""
-        "  node@runtime:22.0.0: {}"
-    });
+fn variant_records_its_integrity_beside_its_resolution() {
+    let lockfile = parse(VARIATIONS_LOCKFILE);
     let (written, restored) = written_and_read(&lockfile);
     assert!(!written.contains("\n\t\t\t\"integrity\""), "{written}");
-    for integrity in ["sha512-AAAA", "sha512-BBBB"] {
-        assert!(written.contains(integrity), "{written}");
-    }
+    let integrities: Vec<_> = written_variants(&written)
+        .iter()
+        .map(|variant| {
+            assert_eq!(variant["resolution"].get("integrity"), None, "{written}");
+            variant["integrity"].clone()
+        })
+        .collect();
+    assert_eq!(integrities, ["sha512-AAAA", "sha512-BBBB"]);
     assert_eq!(restored.packages, lockfile.packages);
+}
+
+/// A variant written with its integrity inside its resolution is read.
+#[test]
+fn variant_with_its_integrity_in_the_resolution_is_read() {
+    let lockfile = parse(VARIATIONS_LOCKFILE);
+    let (written, _) = written_and_read(&lockfile);
+    let mut document = crate::json_document::from_json_str::<serde_json::Value>(&written)
+        .expect("parse the written lockfile");
+    let variants = document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"]
+        .as_array_mut()
+        .expect("variants");
+    for variant in variants {
+        let variant = variant.as_object_mut().expect("a variant");
+        let integrity = variant.remove("integrity").expect("an integrity");
+        variant["resolution"]["integrity"] = integrity;
+    }
+    assert_eq!(parse(&document.to_string()).packages, as_next(lockfile).packages);
 }

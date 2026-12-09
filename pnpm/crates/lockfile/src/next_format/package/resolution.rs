@@ -1,6 +1,6 @@
 //! A package's resolution as its entry writes it: without the integrity,
-//! which the entry records at its top, and absent where it follows from the
-//! package's key.
+//! which the entry records at its top and a variant beside its resolution,
+//! and absent where it follows from the package's key.
 
 use super::{
     super::NextFormatError,
@@ -14,9 +14,12 @@ use crate::{
     DirectoryResolution,
     LockfileResolution,
     PackageKey,
+    PlatformAssetResolution,
+    PlatformAssetTarget,
     Prefix,
     RegistryResolution,
     TarballResolution,
+    VariationsResolution,
 };
 use serde::{
     Deserialize,
@@ -25,24 +28,42 @@ use serde::{
 use ssri::Integrity;
 use std::borrow::Cow;
 
-/// The `resolution` of a [`super::NextPackage`].
-///
-/// A variations resolution has no single integrity, so each variant keeps
-/// its own.
+/// The `resolution` of a [`super::NextPackage`], and of each variant of a
+/// variations resolution: without an integrity the entry or the variant
+/// records beside it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum NextResolution<'a> {
-    Binary(TaggedBinary),
+    Tagged(NextTagged<'a>),
     /// Any other resolution, and a binary one that keeps its integrity.
     Whole(Cow<'a, LockfileResolution>),
 }
 
-/// A binary resolution tagged with its `type`, as [`LockfileResolution`]
-/// writes it.
+/// The resolutions whose shape differs from [`LockfileResolution`]'s, tagged
+/// with their `type` as it tags them.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-pub enum TaggedBinary {
+pub enum NextTagged<'a> {
     Binary(BinaryWithoutIntegrity),
+    Variations(NextVariations<'a>),
+}
+
+/// [`VariationsResolution`] with each variant's integrity beside its
+/// resolution.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NextVariations<'a> {
+    pub variants: Vec<NextVariant<'a>>,
+}
+
+/// [`PlatformAssetResolution`] with its resolution's integrity apart.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct NextVariant<'a> {
+    pub resolution: NextResolution<'a>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub integrity: Option<Integrity>,
+    pub targets: Vec<PlatformAssetTarget>,
 }
 
 /// [`BinaryResolution`] without its integrity.
@@ -75,22 +96,48 @@ pub(super) fn split_resolution<'a>(
         {
             (None, None)
         }
+        other => {
+            let (resolution, integrity) = split_integrity(other);
+            (Some(resolution), integrity)
+        }
+    }
+}
+
+/// The resolution without an integrity it can be written without, and that
+/// integrity.
+fn split_integrity(resolution: &LockfileResolution) -> (NextResolution<'_>, Option<&Integrity>) {
+    match resolution {
         LockfileResolution::Tarball(tarball) if tarball.integrity.is_some() => (
-            Some(NextResolution::Whole(Cow::Owned(LockfileResolution::Tarball(
-                TarballResolution { integrity: None, ..tarball.clone() },
-            )))),
+            NextResolution::Whole(Cow::Owned(LockfileResolution::Tarball(TarballResolution {
+                integrity: None,
+                ..tarball.clone()
+            }))),
             tarball.integrity.as_ref(),
         ),
         LockfileResolution::Binary(binary) => (
-            Some(NextResolution::Binary(TaggedBinary::Binary(BinaryWithoutIntegrity {
+            NextResolution::Tagged(NextTagged::Binary(BinaryWithoutIntegrity {
                 url: binary.url.clone(),
                 bin: binary.bin.clone(),
                 archive: binary.archive,
                 prefix: binary.prefix.clone(),
-            }))),
+            })),
             Some(&binary.integrity),
         ),
-        other => (Some(NextResolution::Whole(Cow::Borrowed(other))), None),
+        LockfileResolution::Variations(variations) => {
+            let variants = variations.variants
+                .iter()
+                .map(|variant| {
+                    let (resolution, integrity) = split_integrity(&variant.resolution);
+                    NextVariant {
+                        resolution,
+                        integrity: integrity.cloned(),
+                        targets: variant.targets.clone(),
+                    }
+                })
+                .collect();
+            (NextResolution::Tagged(NextTagged::Variations(NextVariations { variants })), None)
+        }
+        other => (NextResolution::Whole(Cow::Borrowed(other)), None),
     }
 }
 
@@ -117,7 +164,19 @@ pub(super) fn join_resolution(
                 .clone();
             LockfileResolution::Directory(DirectoryResolution { directory })
         }
-        (Some(NextResolution::Binary(TaggedBinary::Binary(binary))), integrity) => {
+        (Some(resolution), integrity) => join_integrity(key, resolution, integrity)?,
+    };
+    Ok(resolution)
+}
+
+/// The inverse of [`split_integrity`]. Fails on a binary without an integrity.
+fn join_integrity(
+    key: &PackageKey,
+    resolution: NextResolution<'_>,
+    integrity: Option<Integrity>,
+) -> Result<LockfileResolution, NextFormatError> {
+    let resolution = match (resolution, integrity) {
+        (NextResolution::Tagged(NextTagged::Binary(binary)), integrity) => {
             let integrity = integrity.ok_or_else(|| NextFormatError::MissingIntegrity {
                 key: key.to_string(),
             })?;
@@ -129,7 +188,19 @@ pub(super) fn join_resolution(
                 prefix: binary.prefix,
             })
         }
-        (Some(NextResolution::Whole(resolution)), integrity) => {
+        (NextResolution::Tagged(NextTagged::Variations(variations)), _) => {
+            let variants = variations.variants
+                .into_iter()
+                .map(|variant| {
+                    Ok(PlatformAssetResolution {
+                        resolution: join_integrity(key, variant.resolution, variant.integrity)?,
+                        targets: variant.targets,
+                    })
+                })
+                .collect::<Result<_, NextFormatError>>()?;
+            LockfileResolution::Variations(VariationsResolution { variants })
+        }
+        (NextResolution::Whole(resolution), integrity) => {
             match (resolution.into_owned(), integrity) {
                 (LockfileResolution::Tarball(tarball), Some(integrity)) => {
                     LockfileResolution::Tarball(TarballResolution {
