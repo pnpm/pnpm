@@ -233,29 +233,33 @@ fn resolve_publish_directory(
     else {
         return Ok(project_dir.to_path_buf());
     };
-    let project_dir = anchor(project_dir)?;
-    let workspace_dir = workspace_dir
+    let anchored_project_dir = anchor(project_dir)?;
+    let anchored_workspace_dir = workspace_dir
         .map(anchor)
         .transpose()?
-        .filter(|workspace_dir| project_dir.starts_with(workspace_dir));
+        .filter(|workspace_dir| anchored_project_dir.starts_with(workspace_dir));
     let invalid = |dir: String| PackError::InvalidPublishDirectory {
         dir,
-        root: if workspace_dir.is_some() { "workspace" } else { "package" },
+        root: if anchored_workspace_dir.is_some() { "workspace" } else { "package" },
     };
     let Some(relative) = raw_value.as_str() else {
         return Err(invalid(raw_value.to_string()));
     };
     if relative.is_empty() {
-        return Ok(project_dir);
+        return Ok(project_dir.to_path_buf());
     }
     if is_rooted_or_malformed(relative) {
         return Err(invalid(relative.to_string()));
     }
-    let dir = lexical_normalize(&project_dir.join(relative.replace('\\', "/")));
-    if !dir.starts_with(workspace_dir.as_ref().unwrap_or(&project_dir)) {
+    let relative_path = relative.replace('\\', "/");
+    let boundary = anchored_workspace_dir.as_ref().unwrap_or(&anchored_project_dir);
+    if !lexical_normalize(&anchored_project_dir.join(&relative_path)).starts_with(boundary) {
         return Err(invalid(relative.to_string()));
     }
-    Ok(dir)
+    // Returned in the caller's form, relative or absolute, so it stays
+    // comparable with the workspace directory the caller passes along.
+    let dir = lexical_normalize(&project_dir.join(&relative_path));
+    Ok(if dir.as_os_str().is_empty() { PathBuf::from(".") } else { dir })
 }
 
 /// An absolute, lexically normalized form of `dir`, so a relative root such

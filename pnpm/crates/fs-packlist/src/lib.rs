@@ -116,7 +116,7 @@ pub fn select_dir_package_files(pkg_dir: &Path) -> Result<SelectedPackageFiles, 
 pub struct PacklistOptions<'a> {
     pub workspace_dir: Option<&'a Path>,
     /// Project directory whose `node_modules` holds the bundled dependencies
-    /// when `pkg_dir` is a subdirectory of it, such as `publishConfig.directory`.
+    /// when `pkg_dir` is its `publishConfig.directory`, inside or outside it.
     pub bundled_dependencies_dir: Option<&'a Path>,
 }
 
@@ -170,7 +170,13 @@ pub fn select_package_files(
         PackageRules { workspace_dir, manifest, include_alternate_manifests: true },
     )?;
     let boundary = workspace_dir.or(options.bundled_dependencies_dir).unwrap_or(pkg_dir);
-    collect_bundled_files(pkg_dir, manifest, boundary, &mut selected)?;
+    collect_bundled_files(
+        pkg_dir,
+        options.bundled_dependencies_dir,
+        manifest,
+        boundary,
+        &mut selected,
+    )?;
     Ok(selected)
 }
 

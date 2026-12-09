@@ -316,3 +316,37 @@ fn rejects_escape_from_relative_package_and_workspace_dirs() {
         );
     }
 }
+
+#[test]
+fn relative_package_and_workspace_dirs_keep_workspace_ignore_rules() {
+    let workspace = tempdir().unwrap();
+    let cwd = std::env::current_dir().unwrap();
+    let relative_workspace = pathdiff::diff_paths(workspace.path(), &cwd).unwrap();
+    let relative_pkg = relative_workspace.join("packages/foo");
+    touch(workspace.path(), ".gitignore", "secret.txt\n");
+    let manifest =
+        json!({ "name": "foo", "version": "1.0.0", "publishConfig": { "directory": "dist" } });
+    touch(&workspace.path().join("packages/foo"), "package.json", &manifest.to_string());
+    let dist = workspace.path().join("packages/foo/dist");
+    touch(&dist, "package.json", &json!({ "name": "foo", "version": "1.0.0" }).to_string());
+    touch(&dist, "index.js", "module.exports = 1;\n");
+    touch(&dist, "secret.txt", "SENSITIVE_DATA=123\n");
+
+    let sources: Vec<_> = static_pack_sources(&relative_pkg, Some(&relative_workspace), &manifest)
+        .unwrap()
+        .expect("no scripts, so the sources are static")
+        .collect();
+
+    assert!(
+        sources
+            .iter()
+            .any(|source| source.ends_with("index.js")),
+        "sources: {sources:?}",
+    );
+    assert!(
+        !sources
+            .iter()
+            .any(|source| source.ends_with("secret.txt")),
+        "sources: {sources:?}",
+    );
+}
