@@ -5,6 +5,7 @@ pub use _utils::*;
 
 use crate::_utils;
 
+use pnpm_package_manifest::DependencyGroup;
 use serde_json::Value;
 use std::path::Path;
 
@@ -465,8 +466,8 @@ fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
 }
 
 /// A hoisted workspace, already installed, whose `app` project has a local
-/// tarball as a devDependency, and that tarball replaced since.
-fn hoisted_workspace_with_a_replaced_dev_tarball() -> WorkspaceFixture {
+/// tarball in `group`, and that tarball replaced since.
+fn hoisted_workspace_with_a_replaced_tarball(group: DependencyGroup) -> WorkspaceFixture {
     let fixture = WorkspaceFixture::new();
     let tool_manifest = r#"{"name":"tool","version":"1.0.0"}"#;
     std::fs::write(
@@ -478,14 +479,15 @@ fn hoisted_workspace_with_a_replaced_dev_tarball() -> WorkspaceFixture {
         "workspace-root",
         ManifestDeps { prod: &[(HELLO, "1.0.0")], ..Default::default() },
     );
+    let tool: &[(&str, &str)] = &[("tool", "file:../../tool.tgz")];
+    let (dev, optional) = match group {
+        DependencyGroup::Dev => (tool, &[][..]),
+        _ => (&[][..], tool),
+    };
     fixture.project(
         "app",
         "app",
-        ManifestDeps {
-            prod: &[(NO_DEPS, "1.0.0")],
-            dev: &[("tool", "file:../../tool.tgz")],
-            ..Default::default()
-        },
+        ManifestDeps { prod: &[(NO_DEPS, "1.0.0")], dev, optional, ..Default::default() },
     );
     fixture.append_workspace_yaml("nodeLinker: hoisted\n");
     fixture.run(["install"]);
@@ -499,7 +501,7 @@ fn hoisted_workspace_with_a_replaced_dev_tarball() -> WorkspaceFixture {
 
 #[test]
 fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_install() {
-    let fixture = hoisted_workspace_with_a_replaced_dev_tarball();
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Dev);
 
     let output = fixture.command_at(
         &fixture.workspace,
@@ -512,7 +514,27 @@ fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_inst
 
 #[test]
 fn a_production_install_of_a_hoisted_project_ignores_its_replaced_dev_tarball() {
-    let fixture = hoisted_workspace_with_a_replaced_dev_tarball();
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Dev);
 
     fixture.run(["--filter", "app", "install", "--prod", "--frozen-lockfile"]);
+}
+
+#[test]
+fn a_replaced_optional_tarball_a_retained_hoisted_project_reaches_fails_without_optional() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Optional);
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", ".", "install", "--no-optional", "--frozen-lockfile"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_TARBALL_INTEGRITY");
+}
+
+#[test]
+fn an_install_without_optional_of_a_hoisted_project_ignores_its_replaced_optional_tarball() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Optional);
+
+    fixture.run(["--filter", "app", "install", "--no-optional", "--frozen-lockfile"]);
 }

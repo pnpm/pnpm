@@ -73,7 +73,7 @@ async fn compute_frozen_skip_set(
             importers: &lockfile.importers,
             installability_host: host.as_ref(),
             seed,
-            exclude_optional: !settled.mode.included.optional_dependencies,
+            exclude_optional: !groups.included.optional_dependencies,
             skip_runtimes: settled.install.execution.skip_runtimes,
         },
     )
