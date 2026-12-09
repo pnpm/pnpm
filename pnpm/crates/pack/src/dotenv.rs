@@ -52,8 +52,9 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
     basename == ".env" || (basename.starts_with(".env.") && !DOTENV_TEMPLATES.contains(&basename))
 }
 
-/// Whether the `files` entries whose last segment mentions `.env`, brace
-/// and extglob alternatives such as `{.env,.env.local}` included,
+/// Whether the `files` entries whose last segment mentions `.env` outside
+/// a negated extglob group, brace and extglob alternatives such as
+/// `{.env,.env.local}` included,
 /// negations included, match the packed path with the packlist's own
 /// `files` semantics. An entry naming the path itself counts even after a
 /// glob exclusion, as it does for the packlist. An entry excluding that exact
@@ -66,7 +67,10 @@ pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
             entry
                 .as_str()
                 .is_some_and(|entry| {
-                    basename(entry.trim_start_matches('!').trim_end_matches('/')).contains(".env")
+                    without_negated_groups(basename(
+                        entry.trim_start_matches('!').trim_end_matches('/'),
+                    ))
+                    .contains(".env")
                 })
         })
         .cloned()
@@ -105,6 +109,29 @@ fn literal_path(entry: &str) -> String {
         path.push('/');
     }
     path
+}
+
+/// `segment` without its `!(...)` groups, which match every name except
+/// the ones they mention.
+fn without_negated_groups(segment: &str) -> String {
+    let mut kept = String::with_capacity(segment.len());
+    let mut depth = 0usize;
+    let mut chars = segment.chars().peekable();
+    while let Some(char) = chars.next() {
+        if depth == 0 && char == '!' && chars.peek() == Some(&'(') {
+            chars.next();
+            depth = 1;
+        } else if depth > 0 {
+            match char {
+                '(' => depth += 1,
+                ')' => depth -= 1,
+                _ => {}
+            }
+        } else {
+            kept.push(char);
+        }
+    }
+    kept
 }
 
 fn basename(path: &str) -> &str {

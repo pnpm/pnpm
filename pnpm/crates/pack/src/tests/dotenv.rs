@@ -123,6 +123,9 @@ fn only_entries_that_name_the_dotenv_file_count_as_listing_it() {
     assert!(is_named_in_files("config/.env", &["config/{.env,.env.local}"]));
     assert!(is_named_in_files("config/.env.local", &["config/@(.env|.env.local)"]));
     assert!(!is_named_in_files("config/.env.production", &["config/{.env,.env.local}"]));
+    assert!(!is_named_in_files("config/.env", &["config/!(.env.local)"]));
+    assert!(!is_named_in_files("config/.env.production", &["config/!(.env.local)"]));
+    assert!(!is_named_in_files("config/.env", &["config/!(@(.env.local|x))"]));
 }
 
 #[test]
@@ -137,6 +140,18 @@ fn dotenv_files_named_by_brace_alternatives_are_packed() {
 
     assert!(result.contents.contains(&"config/.env".to_string()));
     assert!(result.contents.contains(&"config/.env.local".to_string()));
+}
+
+#[test]
+fn a_negated_extglob_does_not_name_the_dotenv_files_it_matches() {
+    let (dir, opts) = fixture(&json!({
+        "name": "foo", "version": "1.0.0", "files": ["config/!(.env.local)"],
+    }));
+    touch(dir.path(), "config/.env", "SECRET=1\n");
+
+    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
+
+    assert_eq!(rejected_files(error), ["config/.env"]);
 }
 
 #[test]
