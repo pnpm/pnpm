@@ -5188,7 +5188,6 @@ dependencies = [
  "pnpm-config-dir",
  "pnpm-detect-libc",
  "pnpm-env-replace",
- "pnpm-ffi-process",
  "pnpm-fs",
  "pnpm-git-utils",
  "pnpm-lockfile",
