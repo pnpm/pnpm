@@ -575,7 +575,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "cleanupUnusedCatalogs",
     "configDependencies",
     "ignoredBuiltDependencies",
-    "minimumReleaseAgeExcludePrune",
     "namedRegistries",
     "neverBuiltDependencies",
     "onlyBuiltDependencies",
@@ -591,7 +590,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "requiredScripts",
     "skills",
     "tasks",
-    "trustPolicyExcludePrune",
     "update",
     "versioning",
 ];
