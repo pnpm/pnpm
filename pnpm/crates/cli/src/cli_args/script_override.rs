@@ -6,6 +6,7 @@ use super::{
     recursive::RecursiveExecutionArgs,
     run::RunArgs,
 };
+use crate::parse_boundary::command_arguments;
 use derive_more::{
     Display,
     Error,
@@ -15,7 +16,10 @@ use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_workspace::safe_read_project_manifest_only;
-use std::sync::atomic::Ordering;
+use std::{
+    ffi::OsString,
+    sync::atomic::Ordering,
+};
 
 /// `pnpm <command>` was invoked from a subdirectory of a workspace whose
 /// root `package.json` declares a `<command>` script. pnpm refuses to run
@@ -42,6 +46,19 @@ pub(crate) struct TypedCommandLine {
     /// Every token after the command name, options included. The script
     /// receives them verbatim, as `pnpm run <command>` would forward them.
     pub(crate) arguments: Vec<String>,
+}
+
+impl TypedCommandLine {
+    /// Read from `argv` (program name at index 0) after the `pm` prefix is
+    /// stripped and before any pass rewrites the command's own tokens.
+    pub(crate) fn of(argv: &[OsString], builtin_command_forced: bool) -> Self {
+        let arguments = command_arguments(argv)
+            .iter()
+            .map(|argument| argument.to_string_lossy())
+            .map(std::borrow::Cow::into_owned)
+            .collect();
+        Self { builtin_command_forced, arguments }
+    }
 }
 
 /// Resolve a same-named script that replaces an overridable built-in

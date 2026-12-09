@@ -234,14 +234,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
         .collect();
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
-    let typed_command = TypedCommandLine {
-        builtin_command_forced,
-        arguments: parse_boundary::command_arguments(&argv)
-            .iter()
-            .map(|argument| argument.to_string_lossy())
-            .map(std::borrow::Cow::into_owned)
-            .collect(),
-    };
+    let typed_command = TypedCommandLine::of(&argv, builtin_command_forced);
     let (config_overrides, argv) = ConfigOverrides::extract(argv);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
     let (command, argv) = prepare_cli_argv(argv);
