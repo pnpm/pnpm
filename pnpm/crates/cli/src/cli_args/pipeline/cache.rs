@@ -56,6 +56,8 @@ use std::{
 use wax::walk::{
     Entry,
     FileIterator,
+    GlobEntry,
+    WalkError,
 };
 
 /// How a task met the cache, for the run report.
@@ -449,27 +451,48 @@ fn collect_output_files(project_dir: &Path, outputs: &[String]) -> io::Result<Ve
             .not(wax::any(["**/node_modules/**", "**/.git/**"]))
             .map_err(io::Error::other)?
         {
-            let entry = entry.map_err(io::Error::other)?;
-            if !entry.file_type().is_file() {
-                continue;
+            if let Some(relative) = output_walk_entry(project_dir, &globs, entry)? {
+                files.push(relative);
             }
-            let relative = entry
-                .path()
-                .strip_prefix(project_dir)
-                .map_err(|_| io::Error::other("output glob must stay inside the project"))?
-                .to_string_lossy()
-                .replace(std::path::MAIN_SEPARATOR, "/");
-            if !globs.is_match(&relative) {
-                continue;
-            }
-            validate_relative_path(Path::new(&relative))?;
-            check_ancestors(project_dir, Path::new(&relative))?;
-            files.push(relative);
         }
     }
     files.sort();
     files.dedup();
     Ok(files)
+}
+
+fn output_walk_entry(
+    project_dir: &Path,
+    globs: &OutputGlobs<'_>,
+    entry: Result<GlobEntry, WalkError>,
+) -> io::Result<Option<String>> {
+    let entry = match entry {
+        Ok(entry) => entry,
+        Err(walk_error) => return handle_output_walk_error(walk_error),
+    };
+    if !entry.file_type().is_file() {
+        return Ok(None);
+    }
+    let relative = entry
+        .path()
+        .strip_prefix(project_dir)
+        .map_err(|_| io::Error::other("output glob must stay inside the project"))?
+        .to_string_lossy()
+        .replace(std::path::MAIN_SEPARATOR, "/");
+    if !globs.is_match(&relative) {
+        return Ok(None);
+    }
+    validate_relative_path(Path::new(&relative))?;
+    check_ancestors(project_dir, Path::new(&relative))?;
+    Ok(Some(relative))
+}
+
+fn handle_output_walk_error(walk_error: WalkError) -> io::Result<Option<String>> {
+    let io_error = io::Error::from(walk_error);
+    if io_error.kind() == io::ErrorKind::NotFound {
+        return Ok(None);
+    }
+    Err(io_error)
 }
 
 #[cfg(test)]
