@@ -88,7 +88,8 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
 /// the one [`resolve_release`] picks, or the installed one, even a yanked
 /// one, when `minimumReleaseAge` holds a newer release back and the pick is
 /// older than the installed one. An update never rolls a tool back for the
-/// age check alone.
+/// age check alone, so it fails if the index no longer lists the installed
+/// release.
 pub(crate) async fn update_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
@@ -108,12 +109,26 @@ pub(crate) async fn update_release<Reporter: self::Reporter>(
                 picked.version < *installed && newest.as_ref() != Some(&picked.version)
             })
     };
-    let kept = match installed.as_ref().filter(|installed| held_back_below(installed)) {
-        Some(installed) => pnpm_cargo_resolver::exact_release(name, &index_file, installed)?,
-        None => None,
+    let release = match installed.as_ref().filter(|installed| held_back_below(installed)) {
+        Some(installed) => Some(installed_release(name, &index_file, installed)?),
+        None => selection.report::<Reporter>(),
     };
-    let release = kept.or_else(|| selection.report::<Reporter>());
     crate_release(specifier, release)
+}
+
+/// The installed release that an update keeps. An error when the index no
+/// longer lists it, as the update would otherwise roll the tool back.
+fn installed_release(
+    name: &str,
+    index_file: &str,
+    installed: &semver::Version,
+) -> Result<IndexRelease> {
+    pnpm_cargo_resolver::exact_release(name, index_file, installed)?.ok_or_else(|| {
+        miette::miette!(
+            help = "Wait until a newer release is older, or add crate:{name} to minimumReleaseAgeExclude",
+            "the Cargo index does not list crate {name} {installed}, and every newer release is younger than minimumReleaseAge allows",
+        )
+    })
 }
 
 async fn crate_index_file(

@@ -200,6 +200,40 @@ fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
 }
 
 #[test]
+fn an_update_fails_rather_than_roll_back_when_the_index_drops_the_installed_release() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mature = demo("1.0.0");
+    let installed = demo("1.1.0");
+    let young = demo("1.2.0");
+    serve(&mut registry, "demo", "1.0.0", &mature, 0);
+    serve(&mut registry, "demo", "1.1.0", &installed, 1);
+    serve(&mut registry, "demo", "1.2.0", &young, 0);
+    let mature_line = published_at(&mature, "2020-01-01T00:00:00Z");
+    let index = registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{}\n", published_at(&installed, &now())))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+
+    index.remove();
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{}\n", published_at(&young, &now())))
+        .create();
+    let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
+
+    assert!(!update.status.success());
+    assert!(
+        String::from_utf8_lossy(&update.stderr).contains("does not list crate demo 1.1.0"),
+        "{}",
+        String::from_utf8_lossy(&update.stderr),
+    );
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+}
+
+#[test]
 fn an_update_moves_from_a_prerelease_to_the_newest_stable_release() {
     let mut registry = registry();
     let url = registry.url();
