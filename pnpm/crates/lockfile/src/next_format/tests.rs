@@ -2001,12 +2001,10 @@ fn crate_tool_entry_is_its_integrity_alone() {
 
 const RUNTIME_INTEGRITY: &str = "sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==";
 
-/// The `integrity` line of the runtime's entry in the written lockfile.
 fn runtime_entry_integrity() -> String {
     ["\t\t\t", &format!(r#""integrity": "{RUNTIME_INTEGRITY}","#), "\n"].concat()
 }
 
-/// A binary's integrity is at the top of its entry, as a tarball's is.
 #[test]
 fn binary_entry_records_its_integrity_at_the_top() {
     let lockfile = parse(RUNTIME_LOCKFILE);
@@ -2017,8 +2015,6 @@ fn binary_entry_records_its_integrity_at_the_top() {
     assert_eq!(restored.packages, lockfile.packages);
 }
 
-/// A binary written with its integrity inside `resolution` reads as one
-/// with its integrity at the top of the entry.
 #[test]
 fn binary_with_its_integrity_in_the_resolution_is_read() {
     let lockfile = parse(RUNTIME_LOCKFILE);
@@ -2087,7 +2083,6 @@ const VARIATIONS_LOCKFILE: &str = text_block_macros::text_block! {
     "  node@runtime:22.0.0: {}"
 };
 
-/// The variants of the runtime's entry in `written`.
 fn written_variants(written: &str) -> Vec<serde_json::Value> {
     let document = crate::json_document::from_json_str::<serde_json::Value>(written)
         .expect("parse the written lockfile");
@@ -2098,8 +2093,6 @@ fn written_variants(written: &str) -> Vec<serde_json::Value> {
         .clone()
 }
 
-/// Each variant of a variations resolution records its integrity beside its
-/// resolution, as an entry does.
 #[test]
 fn variant_records_its_integrity_beside_its_resolution() {
     let lockfile = parse(VARIATIONS_LOCKFILE);
@@ -2116,7 +2109,6 @@ fn variant_records_its_integrity_beside_its_resolution() {
     assert_eq!(restored.packages, lockfile.packages);
 }
 
-/// A variant written with its integrity inside its resolution is read.
 #[test]
 fn variant_with_its_integrity_in_the_resolution_is_read() {
     let lockfile = parse(VARIATIONS_LOCKFILE);
