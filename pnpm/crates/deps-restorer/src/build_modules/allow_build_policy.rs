@@ -28,6 +28,7 @@ use pnpm_config::version_policy::{
 };
 use pnpm_lockfile::Prefix;
 use pnpm_package_name::is_git_repo_dep_path;
+use pnpm_text_sanitize::sanitize_inline;
 use pnpm_tool_protocol::is_crate_name;
 
 /// Build policy derived from `allowBuilds` and
@@ -272,7 +273,8 @@ impl<'c> BuildKeys<'c> {
     fn add(&mut self, spec: &'c str) -> Result<(), VersionPolicyError> {
         if let Some(crate_name) = spec.strip_prefix(Prefix::Crate.as_str()) {
             if !is_crate_name(crate_name) {
-                return Err(VersionPolicyError::InvalidCrateRule { pattern: spec.to_owned() });
+                let pattern = sanitize_inline(spec).into_owned();
+                return Err(VersionPolicyError::InvalidCrateRule { pattern });
             }
             self.rules.crates.insert(crate_name.to_owned());
         } else if is_git_repo_allow_build_key(spec) {
