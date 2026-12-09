@@ -423,9 +423,6 @@ pub(super) fn file_matches_store_entry(target: &Path, store_path: &Path) -> bool
     if !target_meta.is_file() {
         return false;
     }
-    let Ok(store_meta) = fs::metadata(store_path) else {
-        return false;
-    };
     let same_identity = file_identity_matches((target, &target_meta), (store_path, &store_meta));
     #[cfg(unix)]
     if !file_mode_matches_store_entry(&target_meta, (store_path, &store_meta), same_identity) {
