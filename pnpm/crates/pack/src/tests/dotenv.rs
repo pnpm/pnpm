@@ -38,7 +38,7 @@ fn refuses_to_pack_unlisted_dotenv_files() {
     assert!(
         !dir.path()
             .join("foo-1.0.0.tgz")
-            .exists()
+            .exists(),
     );
 }
 
