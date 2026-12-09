@@ -444,6 +444,16 @@ fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
             .exists(),
     );
 
+    // `--no-runtime` skips JS runtimes, not `rustup@tool:*`.
+    fs::remove_dir_all(project_dir.join("node_modules")).unwrap();
+    succeed(&run_pnpm(&["install", "--frozen-lockfile", "--no-runtime"]));
+    assert!(
+        project_dir
+            .join("node_modules/.bin")
+            .join(&bin_name)
+            .exists(),
+    );
+
     let exec_out = if cfg!(windows) {
         succeed(&run_pnpm(&["exec", "cmd", "/c", "echo %RUSTUP_HOME%"]))
     } else {
