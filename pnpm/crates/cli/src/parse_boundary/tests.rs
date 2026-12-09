@@ -190,6 +190,18 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
         (&["clean"], &[]),
         (&[], &[]),
         (&["--", "deploy"], &[]),
+        // pnpm's top-level options stay with pnpm.
+        (&["deploy", "--filter", "a", "--dry-run", "out"], &["--dry-run", "out"]),
+        (&["deploy", "--https-proxy=http://proxy.test", "--dry-run"], &["--dry-run"]),
+        (&["deploy", "--https-proxy", "http://proxy.test", "--dry-run"], &["--dry-run"]),
+        (&["rebuild", "-r", "--registry=http://registry.test", "pkg"], &["pkg"]),
+        (&["deploy", "--store-dir=/store", "--silent", "--no-yes", "out"], &["out"]),
+        (&["setup", "-yf"], &["-f"]),
+        (&["setup", "-y"], &[]),
+        // Clap reads everything from a trailing var-arg on as the script's.
+        (&["tasks", "custom", "--filter", "a"], &["custom", "--filter", "a"]),
+        (&["clean", "x", "--registry=y"], &["x", "--registry=y"]),
+        (&["deploy", "--", "--filter", "a"], &["--", "--filter", "a"]),
     ] {
         let owned: Vec<OsString> = std::iter::once("pnpm")
             .chain(argv.iter().copied())

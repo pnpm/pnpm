@@ -13,6 +13,7 @@ use crate::{
     flag_relocation::{
         ArgTable,
         attached_short_option_prefix,
+        command_owned::command_owned_arguments,
         inline_long_option_name,
         short_cluster_consumes_value,
     },
@@ -69,12 +70,22 @@ pub(crate) fn passthrough_from(argv: &[OsString]) -> Option<usize> {
 }
 
 /// The tokens after the invoked command's name, past any `pm`, `with
-/// current`, or `recursive` prefix. Empty when `argv` names no command.
-pub(crate) fn command_arguments(argv: &[OsString]) -> &[OsString] {
+/// current`, or `recursive` prefix, without pnpm's top-level options; see
+/// [`command_owned_arguments`]. Empty when `argv` names no command.
+pub(crate) fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
     let resume_at = PreCommandPrefixes::scan(argv).resume_at;
-    match next_positional(argv, resume_at, union_arity()) {
-        Some(command) if argv[command] != "--" => &argv[command + 1..],
-        _ => &[],
+    let Some(position) =
+        next_positional(argv, resume_at, union_arity()).filter(|&position| argv[position] != "--")
+    else {
+        return Vec::new();
+    };
+    let tokens = &argv[position + 1..];
+    let command = grammar();
+    match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
+        Some(subcommand) => {
+            command_owned_arguments(tokens, &ArgTable::top_level(command), subcommand)
+        }
+        None => tokens.to_vec(),
     }
 }
 

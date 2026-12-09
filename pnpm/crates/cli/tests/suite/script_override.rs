@@ -125,8 +125,8 @@ fn overriding_scripts_receive_the_options_the_builtin_declares() {
     drop(root);
 }
 
-/// A `--config.<key>=<value>` may carry a registry token, and the script's
-/// command line is echoed to the output.
+/// A `--config.<key>=<value>` or a proxy URL may carry credentials, and the
+/// script's command line is echoed to the output.
 #[test]
 fn overriding_scripts_do_not_receive_pnpm_settings() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -144,7 +144,12 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
 
     let output = run(
         &workspace,
-        &["deploy", "--config.//registry.example.test/:_authToken=placeholder-token", "--dry-run"],
+        &[
+            "deploy",
+            "--config.//registry.example.test/:_authToken=placeholder-token",
+            "--https-proxy=http://user:placeholder-token@proxy.example.test",
+            "--dry-run",
+        ],
     );
     assert!(output.status.success(), "{output:?}");
     let forwarded: Vec<String> =

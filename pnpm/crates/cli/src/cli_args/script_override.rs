@@ -54,10 +54,10 @@ impl TypedCommandLine {
         Self { builtin_command_forced, argv }
     }
 
-    /// The tokens typed after the command name, as `pnpm run <command>`
-    /// forwards them, except the settings that were extracted for pnpm. A
-    /// `--config.<key>=<value>` may carry a registry token, and the
-    /// script's command line is echoed to the output.
+    /// The tokens typed after the command name that belong to the command.
+    /// pnpm's settings and top-level options stay with pnpm: a
+    /// `--config.<key>=<value>` or a proxy URL may carry credentials, and
+    /// the script's command line is echoed to the output.
     fn script_arguments(&self) -> Vec<String> {
         command_arguments(&self.argv)
             .iter()
