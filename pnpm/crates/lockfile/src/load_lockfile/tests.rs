@@ -327,6 +327,40 @@ fn fix_loader_narrows_next_format_settings_and_pins() {
     assert!(pinned.dependencies.is_none());
 }
 
+/// A binary without its integrity cannot be installed, so the repair drops
+/// its entry and keeps the other pins.
+#[test]
+fn fix_loader_drops_a_binary_without_its_integrity() {
+    let tmp = tempdir().expect("create tempdir");
+    std::fs::write(
+        tmp.path().join(Lockfile::FILE_NAME),
+        text_block! {
+            "{"
+            r#"	"lockfileVersion": "13.0","#
+            r#"	"projects": {".": {"dependencies": {"valid": "1.0.0"}, "devDependencies": {"node": "runtime:22.0.0"}}},"#
+            r#"	"packages": {"#
+            r#"		"valid@1.0.0": {"#
+            r#"			"integrity": "sha512-TIE61hcgbI/SlJh/0c1sT1SZbBlpg7WiZcs65WPJhoIZQPhH1SCpcGA7LgrVXT15lwN3HV4GQM/MJ9aKEn3Qfg==","#
+            "		},"
+            r#"		"node@runtime:22.0.0": {"#
+            r#"			"resolution": {"type": "binary", "url": "https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz", "bin": "bin/node", "archive": "tarball"},"#
+            "		},"
+            "	},"
+            "}"
+        },
+    )
+    .expect("write wanted lockfile");
+
+    let lazy = LazyLockfile::deferred(tmp.path().to_path_buf(), WantedLockfileSelection::default());
+    let lockfile = lazy
+        .get_for_fix()
+        .expect("load for repair")
+        .expect("lockfile present");
+    let packages = lockfile.packages.as_ref().expect("packages present");
+    assert!(packages.contains_key(&"valid@1.0.0".parse().expect("valid key")));
+    assert!(!packages.contains_key(&"node@runtime:22.0.0".parse().expect("binary key")));
+}
+
 #[test]
 fn fix_loader_discards_broken_and_derived_package_fields() {
     let tmp = tempdir().expect("create tempdir");
