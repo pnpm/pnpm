@@ -107,7 +107,7 @@ fn a_crate_tool_is_approved_in_every_version_by_its_crate_name() {
     assert_eq!(approvals(&[("crate:fake-tool", false), (key, true)]).check(key), Some(false));
     assert_eq!(
         approvals(&[("crate:fake-tool", true), ("fake-tool", false)]).check(key),
-        Some(false)
+        Some(false),
     );
     assert_eq!(
         approvals(&[("crate:fake-tool", true), ("fake-tool@crate:1.0.0", false)]).check(key),
