@@ -239,7 +239,6 @@ async fn fetch_git_paths(selected: &pnpm_fs_packlist::SelectedPackageFiles) -> B
     let git_output = GitFetcher {
         scripts: PrepareScriptOptions {
             ignore: true,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,

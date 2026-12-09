@@ -65,8 +65,6 @@ pub(super) fn run_project_stages(
         pkg_root: project_dir,
         root_modules_dir: &root_modules_dir,
 
-        unsafe_perm: config.unsafe_perm,
-
         optional: false,
     })
 }

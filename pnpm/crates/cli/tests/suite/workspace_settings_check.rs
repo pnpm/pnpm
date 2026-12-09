@@ -128,6 +128,8 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
             "onlyBuiltDependencies:\n  - esbuild\n",
             r#""onlyBuiltDependencies" (a pnpm v10 setting, use "allowBuilds")"#,
         ),
+        ("unsafePerm: true\n", r#""unsafePerm" (a pnpm v12 setting, remove it)"#),
+        ("useBetaCli: true\n", r#""useBetaCli" (a pnpm v12 setting, remove it)"#),
         (
             "warnUnusedOverrides: false\n",
             r#""warnUnusedOverrides" (a pnpm v12 setting, use "overrides.unused" ("warn" for true, "ignore" for false) and move the selectors under "overrides.rules")"#,

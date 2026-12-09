@@ -125,8 +125,6 @@ fn lifecycle_emits_script_stdio_and_exit_in_order() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: false,
     };
 
@@ -244,8 +242,6 @@ fn lifecycle_events_carry_optional_flag() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: true,
     };
 
@@ -322,8 +318,6 @@ fn lifecycle_emits_exit_with_nonzero_code_on_failure() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: false,
     };
 
@@ -374,8 +368,6 @@ fn lifecycle_runs_under_silent_reporter() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: false,
     };
 
@@ -407,8 +399,6 @@ fn missing_manifest_returns_false() {
         dep_path: "/missing@1.0.0",
         pkg_root,
         root_modules_dir: pkg_root,
-
-        unsafe_perm: true,
 
         optional: false,
     };
@@ -483,8 +473,6 @@ fn child_sees_stamped_npm_package_and_preserves_user_config() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: false,
     };
 
@@ -536,8 +524,6 @@ fn malformed_manifest_propagates_error() {
         dep_path: "/malformed@1.0.0",
         pkg_root,
         root_modules_dir: pkg_root,
-
-        unsafe_perm: true,
 
         optional: false,
     };
@@ -640,8 +626,6 @@ fn shell_emulator_lifecycle_emits_stdio_and_a_failing_exit() {
         dep_path: "/emulated@1.0.0",
         pkg_root,
         root_modules_dir: pkg_root,
-
-        unsafe_perm: true,
 
         optional: false,
     };
@@ -751,7 +735,6 @@ fn shell_emulator_runs_an_external_command_from_a_long_package_root() {
         dep_path: "/emulated-long-path@1.0.0",
         pkg_root: &pkg_root,
         root_modules_dir: &pkg_root,
-        unsafe_perm: true,
         optional: false,
     };
 
@@ -839,8 +822,6 @@ fn path_in_another_case_does_not_stand_in_for_path() {
         pkg_root,
         root_modules_dir: pkg_root,
 
-        unsafe_perm: true,
-
         optional: false,
     };
     let script_env = |parent_env: &[(&str, &str)]| -> (String, String) {
@@ -909,8 +890,6 @@ fn default_shell_ignores_a_dependency_bin_named_sh() {
         dep_path: "/planted-sh@1.0.0",
         pkg_root,
         root_modules_dir: pkg_root,
-
-        unsafe_perm: true,
 
         optional: false,
     };

@@ -195,23 +195,19 @@ fn child_env(opts: &RunScript<'_>) -> HashMap<String, String> {
         pkg_root: opts.pkg_root,
 
         script_src_dir: opts.pkg_root,
-
-        // Explicit `pnpm run` invocations are trusted, so the temp-dir /
-        // privilege-drop path is skipped (`unsafe_perm: true`).
-        unsafe_perm: true,
     };
     let built = build_env(&env_opts, opts.manifest, parent_env);
 
-    let original_path = path_value(&built.env).map(OsString::from);
+    let original_path = path_value(&built).map(OsString::from);
     let path_env = extend_path(
         opts.pkg_root,
         opts.execution.wd_bin_dir,
         original_path.as_ref(),
-        crate::node_gyp_shim::configured_bin(&built.env),
+        crate::node_gyp_shim::configured_bin(&built),
         opts.execution.extra_bin_paths,
     );
 
-    let mut child_env = built.env;
+    let mut child_env = built;
     child_env.retain(|key, _| !is_path_key(key));
     child_env.insert("PATH".to_string(), path_env.to_string_lossy().into_owned());
     child_env

@@ -282,10 +282,8 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [progress](./settings/cli.md#progress)
 * [loglevel](./settings/cli.md#loglevel)
 * [reporter](./settings/cli.md#reporter)
-* [useBetaCli](./settings/cli.md#usebetacli)
 * [recursiveInstall](./settings/cli.md#recursiveinstall)
 * [engineStrict](./settings/cli.md#enginestrict)
-* [npmPath](./settings/cli.md#npmpath)
 * [pmOnFail](./settings/cli.md#pmonfail)
 
 ### Node.js settings
@@ -311,7 +309,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [sideEffectsCache.key.env](./settings/build.md#sideeffectscachekeyenv)
 * [sideEffectsCache.key.excludeNodeVersion](./settings/build.md#sideeffectscachekeyexcludenodeversion)
 * [remoteCache](./settings/build.md#remotecache)
-* [unsafePerm](./settings/build.md#unsafeperm)
 * [nodeOptions](./settings/build.md#nodeoptions)
 * [verifyDepsBeforeRun](./settings/build.md#verifydepsbeforerun)
 * [strictDepBuilds](./settings/build.md#strictdepbuilds)

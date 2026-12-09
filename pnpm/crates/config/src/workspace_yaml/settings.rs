@@ -143,7 +143,6 @@ pub struct WorkspaceSettings {
     pub shell_emulator: Option<bool>,
     pub skip_manifest_obfuscation: Option<bool>,
     pub sort: Option<bool>,
-    pub use_beta_cli: Option<bool>,
     pub hoist: Option<bool>,
 
     /// Tri-state `hoistPattern`: absent, `null`, or a value.
@@ -485,10 +484,6 @@ pub struct WorkspaceSettings {
     /// See [`Config::node_options`](crate::settings::Config::node_options).
     #[serde(default, deserialize_with = "deserialize_double_option")]
     pub node_options: Option<Option<String>>,
-
-    /// `unsafePerm` from `pnpm-workspace.yaml`. Forced to `true` on
-    /// Windows in `apply_to`, matching pnpm.
-    pub unsafe_perm: Option<bool>,
 
     /// `childConcurrency` from `pnpm-workspace.yaml`. Resolved
     /// through [`crate::resolve_child_concurrency`] in `apply_to`.

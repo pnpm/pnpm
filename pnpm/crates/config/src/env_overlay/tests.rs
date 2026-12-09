@@ -76,8 +76,7 @@ fn parity_settings_read_from_the_environment() {
                 | "PNPM_CONFIG_PENDING"
                 | "PNPM_CONFIG_REVERSE"
                 | "PNPM_CONFIG_SHELL_EMULATOR"
-                | "PNPM_CONFIG_SKIP_MANIFEST_OBFUSCATION"
-                | "PNPM_CONFIG_USE_BETA_CLI" => Some("true".to_owned()),
+                | "PNPM_CONFIG_SKIP_MANIFEST_OBFUSCATION" => Some("true".to_owned()),
                 "PNPM_CONFIG_COLOR" => Some("always".to_owned()),
                 _ => None,
             }
@@ -97,7 +96,6 @@ fn parity_settings_read_from_the_environment() {
     assert_eq!(settings.shell_emulator, Some(true));
     assert_eq!(settings.skip_manifest_obfuscation, Some(true));
     assert_eq!(settings.sort, Some(false));
-    assert_eq!(settings.use_beta_cli, Some(true));
 }
 
 #[test]

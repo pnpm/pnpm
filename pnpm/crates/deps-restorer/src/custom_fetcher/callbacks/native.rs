@@ -166,7 +166,6 @@ fn prepare_script_options(
 ) -> pnpm_git_fetcher::PrepareScriptOptions<'_> {
     pnpm_git_fetcher::PrepareScriptOptions {
         ignore: settings.ignore_scripts,
-        unsafe_perm: settings.unsafe_perm,
         user_agent: Some(&settings.user_agent),
         shell: None,
         node_execpath: None,

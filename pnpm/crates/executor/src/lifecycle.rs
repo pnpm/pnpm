@@ -3,7 +3,6 @@ pub use output::StreamedScript;
 use crate::{
     extend_path::extend_path,
     make_env::{
-        EnvBuild,
         EnvOptions,
         build_env,
         is_path_key,
@@ -64,7 +63,6 @@ use std::{
     collections::HashMap,
     env,
     ffi::OsString,
-    fs,
     io::{
         self,
         BufRead,
@@ -136,12 +134,6 @@ pub struct RunPostinstallHooks<'a> {
     pub dep_path: &'a str,
     pub pkg_root: &'a Path,
     pub root_modules_dir: &'a Path,
-    /// When `false`, a per-package `node_modules/.tmp` directory is
-    /// created and exposed as `TMPDIR`, and (on POSIX) lifecycle
-    /// scripts run with a dropped uid/gid. Pacquet does not yet
-    /// surface the privilege drop, so callers currently pass
-    /// `true` everywhere.
-    pub unsafe_perm: bool,
     /// Whether the dep is reachable only through optional edges
     /// (`snapshots[<key>].optional` in the v9 lockfile).
     /// Does NOT affect failure handling. `BuildModules` consults the
@@ -380,7 +372,7 @@ pub fn run_lifecycle_hook<Reporter: self::Reporter>(
     }));
 
     let built = lifecycle_env(stage, script, opts, manifest, parent_env);
-    let path_env = prepare_lifecycle_path(opts, stage, &built)?;
+    let path_env = lifecycle_path(opts, &built);
 
     // Pick the shell before spawning. A `.bat` / `.cmd` `scriptShell`
     // is rejected here even when `shellEmulator` is set, because a
@@ -397,7 +389,7 @@ pub fn run_lifecycle_hook<Reporter: self::Reporter>(
     // Windows the spawn would see both that and the explicit `PATH`
     // we set below, and `Command::env` deduplicates them with an
     // unspecified winner.
-    let mut child_env = built.env;
+    let mut child_env = built;
     child_env.retain(|key, _| !is_path_key(key));
     child_env.insert("PATH".to_string(), path_env.to_string_lossy().into_owned());
 
@@ -446,7 +438,7 @@ fn lifecycle_env(
     opts: &RunPostinstallHooks<'_>,
     manifest: &Value,
     parent_env: &HashMap<String, String>,
-) -> EnvBuild {
+) -> HashMap<String, String> {
     let env_opts = EnvOptions {
         environment: opts.environment,
         stage,
@@ -454,41 +446,19 @@ fn lifecycle_env(
         pkg_root: opts.pkg_root,
 
         script_src_dir: opts.pkg_root,
-
-        unsafe_perm: opts.unsafe_perm,
     };
     build_env(&env_opts, manifest, parent_env.clone())
 }
 
-fn prepare_lifecycle_path(
-    opts: &RunPostinstallHooks<'_>,
-    stage: &str,
-    built: &EnvBuild,
-) -> Result<OsString, LifecycleScriptError> {
-    if let Some(tmpdir) = &built.tmpdir {
-        // `fs::create_dir_all` is idempotent for existing
-        // directories (it returns `Ok(())`), so no `EEXIST` swallow is
-        // needed. Treat any error here (including `AlreadyExists`,
-        // which signals a *file* at that path) as a real spawn failure.
-        fs::create_dir_all(tmpdir)
-            .map_err(|error| LifecycleScriptError::Spawn {
-                dep_path: opts.dep_path.to_string(),
-                stage: stage.to_string(),
-                dir: tmpdir.display().to_string(),
-                source: error,
-            })?;
-    }
-
-    let original_path = path_value(&built.env).map(OsString::from);
-    let path_env = extend_path(
+fn lifecycle_path(opts: &RunPostinstallHooks<'_>, built: &HashMap<String, String>) -> OsString {
+    let original_path = path_value(built).map(OsString::from);
+    extend_path(
         opts.pkg_root,
         opts.execution.wd_bin_dir,
         original_path.as_ref(),
-        crate::node_gyp_shim::configured_bin(&built.env),
+        crate::node_gyp_shim::configured_bin(built),
         opts.execution.extra_bin_paths,
-    );
-
-    Ok(path_env)
+    )
 }
 
 /// Start `cmd` in `pkg_root`, and retry shorter spellings when Windows
@@ -552,7 +522,7 @@ fn run_in_shell<Reporter: self::Reporter>(
     push_script_arg(&mut cmd, &script_body(shell, script), shell.windows_verbatim_args);
     // Stripping inherited env so leftover npm_* keys from a wrapping
     // invocation cannot leak in. `build_env` already folded the
-    // surviving parent keys into `built.env`.
+    // surviving parent keys into `built`.
     cmd.env_clear()
         .envs(env)
         .stdout(Stdio::piped())

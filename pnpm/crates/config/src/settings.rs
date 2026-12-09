@@ -69,7 +69,6 @@ use super::{
     default_state_dir,
     default_store_dir,
     default_tag_version_prefix,
-    default_unsafe_perm,
     default_user_agent,
     default_virtual_store_dir_max_length,
     default_workspace_concurrency,
@@ -226,9 +225,6 @@ pub struct Config {
     /// Sort recursive workspace projects topologically.
     #[default = true]
     pub sort: bool,
-
-    /// Select the beta CLI implementation when one is available.
-    pub use_beta_cli: bool,
 
     /// The problem keys of the project's own `pnpm-workspace.yaml` (see
     /// [`WorkspaceKeyIssues`]), for the CLI to report. Empty when there is no
@@ -1370,24 +1366,6 @@ pub struct Config {
     /// for the install family and commands that pack packages, making
     /// the returned environment available to their lifecycle scripts.
     pub extra_env: HashMap<String, String>,
-
-    /// `unsafePerm` from `pnpm-workspace.yaml`. When `false`,
-    /// lifecycle scripts run under a TMPDIR isolated to
-    /// `node_modules/.tmp` and uid/gid drops to a non-root user.
-    /// Pacquet honors the TMPDIR side (see
-    /// `pnpm_executor::make_env`); the uid/gid drop is a no-op in
-    /// practice because the npm-lifecycle fork never populates
-    /// `opts.user` / `opts.group`, so it just re-applies the current
-    /// process's uid/gid.
-    ///
-    /// The default is auto-detected via [`default_unsafe_perm`]:
-    /// `true` on Windows or POSIX-not-root; `false` when running
-    /// as root on POSIX. On Windows,
-    /// [`WorkspaceSettings::apply_to`](crate::WorkspaceSettings::apply_to) also force-overrides the
-    /// applied value to `true` regardless of yaml, a
-    /// `process.platform === 'win32'` gate.
-    #[default(_code = "default_unsafe_perm()")]
-    pub unsafe_perm: bool,
 
     /// `childConcurrency` from `pnpm-workspace.yaml`, the maximum
     /// number of lifecycle-script spawns that may run in parallel

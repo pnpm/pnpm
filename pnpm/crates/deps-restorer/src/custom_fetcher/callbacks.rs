@@ -47,7 +47,6 @@ use std::{
 
 pub(super) struct NativeFetcherSettings {
     ignore_scripts: bool,
-    unsafe_perm: bool,
     user_agent: String,
     pm_on_fail: Option<String>,
     git_shallow_hosts: Vec<String>,
@@ -58,7 +57,6 @@ impl NativeFetcherSettings {
     pub(super) fn from_config(config: &Config) -> Result<Self, crate::VersionPolicyError> {
         Ok(Self {
             ignore_scripts: config.ignore_scripts,
-            unsafe_perm: config.unsafe_perm,
             user_agent: config.user_agent.clone(),
             pm_on_fail: config.pm_on_fail.map(PmOnFail::as_str).map(ToString::to_string),
             git_shallow_hosts: config.git_shallow_hosts.clone(),

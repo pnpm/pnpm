@@ -396,7 +396,6 @@ const BOOLEAN_SETTINGS: &[&str] = &[
     "shellEmulator",
     "skipManifestObfuscation",
     "sort",
-    "useBetaCli",
     "hoist",
     "shamefullyHoist",
     "symlink",

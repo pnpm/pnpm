@@ -67,9 +67,7 @@ const UNDOCUMENTED_SETTINGS: &[&str] = &[
 ];
 
 /// Sections and index entries naming a setting pnpm reads from no config file.
-const SECTIONS_FOR_UNKNOWN_SETTINGS: &[&str] = &[
-    "npmPath", // settings/cli.md, a pnpm v11 setting
-];
+const SECTIONS_FOR_UNKNOWN_SETTINGS: &[&str] = &[];
 
 /// Sections in `settings/*.md` that the index in `settings.md` does not link.
 const SECTIONS_MISSING_FROM_INDEX: &[&str] = &[];

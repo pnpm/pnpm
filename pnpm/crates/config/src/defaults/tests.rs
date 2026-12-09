@@ -7,12 +7,10 @@ use super::{
     default_install_state_dir,
     default_pnpm_home_dir,
     default_store_dir,
-    default_unsafe_perm,
     default_user_agent,
     default_workspace_concurrency,
     default_workspace_concurrency_with_parallelism,
     install_command_for,
-    is_unsafe_perm_posix,
     resolve_child_concurrency,
     resolve_child_concurrency_with_parallelism,
     resolve_configured_state_dir,
@@ -418,38 +416,6 @@ fn resolve_child_concurrency_positive_amount() {
 fn resolve_child_concurrency_handles_i32_min() {
     let result = resolve_child_concurrency(Some(i32::MIN));
     assert_eq!(result, 1);
-}
-
-#[test]
-fn is_unsafe_perm_posix_truth_table() {
-    assert!(!is_unsafe_perm_posix(0), "running as root → drop perms");
-    assert!(is_unsafe_perm_posix(1), "non-root uid 1 → no drop");
-    assert!(is_unsafe_perm_posix(501), "non-root uid 501 → no drop");
-    assert!(is_unsafe_perm_posix(65534), "non-root uid 65534 → no drop");
-}
-
-#[cfg(windows)]
-#[test]
-fn default_unsafe_perm_on_windows_is_always_true() {
-    assert!(default_unsafe_perm(), "Windows default must always be true");
-}
-
-/// Test environments don't usually run as root, so the per-uid
-/// logic is pinned without needing root privileges by the
-/// [`is_unsafe_perm_posix_truth_table`] test above. Cygwin is excluded
-/// because [`default_unsafe_perm`] short-circuits to `true` on Cygwin
-/// regardless of uid.
-#[cfg(all(unix, not(target_os = "cygwin")))]
-#[test]
-fn default_unsafe_perm_on_posix_matches_runtime_uid() {
-    let uid = pnpm_ffi_process::real_user_id();
-    assert_eq!(default_unsafe_perm(), is_unsafe_perm_posix(uid));
-}
-
-#[cfg(target_os = "cygwin")]
-#[test]
-fn default_unsafe_perm_on_cygwin_is_always_true() {
-    assert!(default_unsafe_perm(), "Cygwin default must always be true (matches upstream)");
 }
 
 #[cfg(windows)]

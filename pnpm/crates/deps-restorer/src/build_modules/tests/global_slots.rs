@@ -175,7 +175,6 @@ fn a_cached_build_is_placed_and_reported() {
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,
@@ -301,7 +300,6 @@ new file mode 100644
                 path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
                 shell: None,
                 shell_emulator: false,
-                unsafe_perm: true,
                 ignore: true,
                 patched_engines: crate::PatchedEngineCheck {
                     engine_strict: false,

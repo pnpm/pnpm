@@ -81,8 +81,6 @@ impl ConfigOverrides {
                 self.skip_manifest_obfuscation = parse_bool(value);
             }
             "sort" => self.sort = parse_bool(value),
-            "unsafe-perm" => self.unsafe_perm = parse_bool(value),
-            "use-beta-cli" => self.use_beta_cli = parse_bool(value),
             _ => return false,
         }
         true

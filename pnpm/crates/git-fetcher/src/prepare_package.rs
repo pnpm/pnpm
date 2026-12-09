@@ -187,8 +187,6 @@ impl PreparePackageOptions<'_> {
             pkg_root: pkg_dir,
             root_modules_dir: pkg_dir,
 
-            unsafe_perm: self.scripts.unsafe_perm,
-
             optional: false,
         }
     }

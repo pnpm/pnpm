@@ -39,11 +39,6 @@ pub struct BuildScriptOptions<'a> {
     /// [`pnpm_executor::ScriptExecutionOptions::shell_emulator`], so build scripts run
     /// under the built-in shell wherever `pnpm run` would.
     pub shell_emulator: bool,
-    /// Mirrors `config.unsafe_perm`. When `false`, [`pnpm_executor`]
-    /// runs each lifecycle script under a per-package TMPDIR set to
-    /// `node_modules/.tmp`; when `true`, TMPDIR is left at the
-    /// inherited value. Default `true`.
-    pub unsafe_perm: bool,
 
     /// Mirrors `config.ignore_scripts`. When `true`, no lifecycle
     /// script runs and the allow-build gate is bypassed entirely, so a
@@ -96,7 +91,6 @@ impl<'a> BuildScriptOptions<'a> {
             },
             shell: config.script_shell.as_deref().map(Path::new),
             shell_emulator: config.shell_emulator,
-            unsafe_perm: config.unsafe_perm,
             ignore: config.ignore_scripts,
             patched_engines: PatchedEngineCheck {
                 engine_strict: config.effective_engine_strict(),

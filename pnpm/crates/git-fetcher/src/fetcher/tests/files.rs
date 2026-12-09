@@ -20,7 +20,6 @@ async fn fetcher_packs_subfolder_when_path_set() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: false,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,
@@ -97,7 +96,6 @@ async fn fetcher_skips_build_when_ignore_scripts() {
     let received = GitFetcher {
         scripts: crate::PrepareScriptOptions {
             ignore: true,
-            unsafe_perm: true,
             user_agent: None,
             shell: None,
             node_execpath: None,

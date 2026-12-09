@@ -151,7 +151,6 @@ fn build_with_an_empty_row(
             path: crate::ScriptPath { extra_bin_paths: &[], private_hoisting: false },
             shell: None,
             shell_emulator: false,
-            unsafe_perm: true,
             ignore: false,
             patched_engines: crate::PatchedEngineCheck {
                 engine_strict: false,

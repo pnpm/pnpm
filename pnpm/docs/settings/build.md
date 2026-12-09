@@ -391,14 +391,6 @@ could restore. Publish from the machine with the oldest system you support.
 
 A server that pnpm would send credentials to must use HTTPS or a loopback address. Otherwise the remote cache is not used.
 
-### unsafePerm
-
-* Default: **false** IF running as root, ELSE **true**
-* Type: **Boolean**
-
-When set to `false`, lifecycle scripts run with `TMPDIR` set to the
-package's `node_modules/.tmp` directory.
-
 ### nodeOptions
 
 * Default: **NULL**

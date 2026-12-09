@@ -447,48 +447,5 @@ pub fn resolve_child_concurrency_with_parallelism(option: Option<i32>, paralleli
     }
 }
 
-/// Default `unsafePerm`: `true` on Windows and Cygwin, and on POSIX
-/// whenever the process is not running as root (uid != 0).
-///
-/// Cygwin needs explicit handling because Rust's
-/// [`x86_64-pc-cygwin` target](https://doc.rust-lang.org/rustc/platform-support/x86_64-pc-cygwin.html)
-/// emits `target_os = "cygwin"` with `cfg!(unix)` set and
-/// `cfg!(windows)` *unset*, so a plain `cfg!(windows)` check would
-/// fall through to the uid logic and diverge from the unconditional-true
-/// Cygwin behavior.
-#[must_use]
-pub fn default_unsafe_perm() -> bool {
-    platform_unsafe_perm_default()
-}
-
-#[cfg(any(windows, target_os = "cygwin"))]
-fn platform_unsafe_perm_default() -> bool {
-    true
-}
-
-#[cfg(all(unix, not(target_os = "cygwin")))]
-fn platform_unsafe_perm_default() -> bool {
-    is_unsafe_perm_posix(pnpm_ffi_process::real_user_id())
-}
-
-/// Targets that are neither Windows, Cygwin, nor POSIX
-/// (`wasm32-*`, `redox`, etc.) have no `getuid()` and no privilege
-/// model to drop into. Default to `true` so lifecycle scripts
-/// behave the same as on Windows.
-#[cfg(not(any(windows, unix)))]
-fn platform_unsafe_perm_default() -> bool {
-    true
-}
-
-/// Pure-logic helper exposed for tests so the POSIX branch can be
-/// exercised under both root and non-root uids without root
-/// privileges. Mirrors the POSIX half of [`default_unsafe_perm`].
-#[must_use]
-pub fn is_unsafe_perm_posix(uid: u32) -> bool {
-    // `unsafe_perm = true` means "do NOT drop privileges". Drop
-    // only when we *are* root (uid == 0).
-    uid != 0
-}
-
 #[cfg(test)]
 mod tests;

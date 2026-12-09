@@ -57,7 +57,6 @@ fn fixture(manifest: &Value) -> (TempDir, PackOptions) {
         scripts: crate::PackScripts {
             ignore: true,
             prepared: false,
-            unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
             extra_env: HashMap::new(),
@@ -829,7 +828,6 @@ fn workspace_license_is_injected_into_a_sub_package() {
         scripts: crate::PackScripts {
             ignore: true,
             prepared: false,
-            unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
             extra_env: HashMap::new(),
@@ -894,7 +892,6 @@ fn symlinked_workspace_license_is_not_injected() {
         scripts: crate::PackScripts {
             ignore: true,
             prepared: false,
-            unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
             extra_env: HashMap::new(),
@@ -949,7 +946,6 @@ fn workspace_root_gitignore_excludes_workspace_package_files() {
         scripts: crate::PackScripts {
             ignore: true,
             prepared: false,
-            unsafe_perm: true,
             user_agent: "pacquet".to_string(),
             extra_bin_paths: Vec::new(),
             extra_env: HashMap::new(),

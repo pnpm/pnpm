@@ -429,8 +429,6 @@ fn run_version_lifecycle_hook<Reporter: pnpm_reporter::Reporter>(
         pkg_root: &change.path,
         root_modules_dir: &root_modules_dir,
 
-        unsafe_perm: config.unsafe_perm,
-
         optional: false,
     };
     let parent_env: HashMap<String, String> = std::env::vars().collect();
