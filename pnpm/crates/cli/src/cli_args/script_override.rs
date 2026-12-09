@@ -43,24 +43,27 @@ pub(crate) struct TypedCommandLine {
     /// Whether a `pm` prefix forced the built-in command. See
     /// [`crate::pm_prefix`].
     pub(crate) builtin_command_forced: bool,
+    /// `argv` (program name at index 0) after the `pm` prefix is stripped
+    /// and the settings are extracted, before the passes that rewrite the
+    /// command's own tokens.
+    argv: Vec<OsString>,
+}
+
+impl TypedCommandLine {
+    pub(crate) fn new(argv: Vec<OsString>, builtin_command_forced: bool) -> Self {
+        Self { builtin_command_forced, argv }
+    }
+
     /// The positionals and the command's own options typed after the
     /// command name. pnpm's settings and top-level options stay with pnpm:
     /// a `--config.<key>=<value>` or a proxy URL may carry credentials, and
     /// the script's command line is echoed to the output.
-    pub(crate) arguments: Vec<String>,
-}
-
-impl TypedCommandLine {
-    /// Read from `argv` (program name at index 0) after the `pm` prefix is
-    /// stripped and the settings are extracted, before the passes that
-    /// rewrite the command's own tokens.
-    pub(crate) fn of(argv: &[OsString], builtin_command_forced: bool) -> Self {
-        let arguments = command_arguments(argv)
+    fn script_arguments(&self) -> Vec<String> {
+        command_arguments(&self.argv)
             .into_iter()
             .map(|argument| argument.to_string_lossy())
             .map(std::borrow::Cow::into_owned)
-            .collect();
-        Self { builtin_command_forced, arguments }
+            .collect()
     }
 }
 
@@ -85,7 +88,7 @@ pub(crate) fn resolve(
     if declares_script(safe_read_project_manifest_only(dir)?.as_ref(), command_name) {
         ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
         return Ok(Some(RunArgs {
-            script: RunArgs::script(command_name.to_owned(), ctx.typed_command.arguments.clone()),
+            script: RunArgs::script(command_name.to_owned(), ctx.typed_command.script_arguments()),
             if_present: false,
             sequential: false,
             dry_run: false,

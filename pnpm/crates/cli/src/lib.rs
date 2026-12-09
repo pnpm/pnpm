@@ -235,7 +235,7 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
     let (config_overrides, argv) = ConfigOverrides::extract(argv);
-    let typed_command = TypedCommandLine::of(&argv, builtin_command_forced);
+    let typed_command = TypedCommandLine::new(argv.clone(), builtin_command_forced);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
     let (command, argv) = prepare_cli_argv(argv);
     let Some(mut args) = parse_or_answer(command, &argv, &child_argv, &config_overrides)? else {
