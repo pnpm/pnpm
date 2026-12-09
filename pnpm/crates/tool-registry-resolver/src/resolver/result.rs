@@ -36,7 +36,7 @@ impl Resolved<'_> {
     pub(super) fn into_result(
         self,
         wanted_dependency: &WantedDependency,
-        opts: &pnpm_resolving_resolver_base::ResolveOptions,
+        opts: &ResolveOptions,
         spec: &ToolSpec<'_>,
         published_at: Option<String>,
     ) -> ResolveResult {

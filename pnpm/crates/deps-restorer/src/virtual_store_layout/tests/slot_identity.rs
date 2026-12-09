@@ -799,11 +799,11 @@ fn a_crate_tool_slot_is_named_after_its_build_inputs() {
             Box::pin(async { unreachable!("the slot identity resolves nothing") })
         }
 
-        fn latest_version<'a>(
+        fn latest_versions<'a>(
             &'a self,
             _name: &'a str,
-            _requirement: &'a str,
-        ) -> pnpm_crate_tool::BuilderFuture<'a, Option<String>> {
+            _requirements: &'a [&'a str],
+        ) -> pnpm_crate_tool::BuilderFuture<'a, Vec<Option<String>>> {
             Box::pin(async { unreachable!("the slot identity resolves nothing") })
         }
 

@@ -1,0 +1,100 @@
+//! Choosing the release a resolution records: the locked one, the newest
+//! for an update to the latest, or the one the selector picks.
+
+use jiff::Timestamp;
+use pnpm_github_releases::Release;
+use pnpm_resolving_resolver_base::{
+    ResolveError,
+    UpdateBehavior,
+};
+
+use super::{
+    ToolRegistryResolver,
+    boxed,
+};
+use crate::{
+    entry::Entry,
+    error::ToolResolverError,
+    spec::ToolSpec,
+};
+
+impl ToolRegistryResolver {
+    pub(super) async fn pick_release(
+        &self,
+        spec: ToolSpec<'_>,
+        entry: &Entry,
+        locked_version: Option<&str>,
+        update: UpdateBehavior,
+        cutoff: Option<Timestamp>,
+    ) -> Result<(Release, String), ResolveError> {
+        if let Some(locked_version) = locked_version {
+            let release_spec = ToolSpec {
+                selector: locked_version
+                    .rsplit('@')
+                    .next()
+                    .unwrap_or(locked_version),
+                ..spec
+            };
+            return self.release(&release_spec, entry, cutoff).await.map_err(boxed);
+        }
+        if update == UpdateBehavior::Latest {
+            return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
+        }
+        self.release(&spec, entry, cutoff).await.map_err(boxed)
+    }
+
+    /// The release an update to the latest moves `spec` to: the newest
+    /// stable release, or the one the declared selector picks when the tool
+    /// has no stable release or the selector picks a higher prerelease.
+    async fn latest_release(
+        &self,
+        spec: ToolSpec<'_>,
+        entry: &Entry,
+        cutoff: Option<Timestamp>,
+    ) -> Result<(Release, String), ToolResolverError> {
+        let declares_selector = !spec.selector.is_empty() && spec.selector != "latest";
+        let latest_spec = ToolSpec { selector: "latest", ..spec };
+        let latest = match self.release(&latest_spec, entry, cutoff).await {
+            Ok(latest) => latest,
+            Err(
+                ToolResolverError::NoMatchingVersion { .. }
+                | ToolResolverError::VersionRequired { .. },
+            ) if declares_selector => return self.release(&spec, entry, cutoff).await,
+            Err(error) => return Err(error),
+        };
+        if !(declares_selector && names_prerelease(spec.selector)) {
+            return Ok(latest);
+        }
+        match self.release(&spec, entry, cutoff).await {
+            Ok(declared) if is_higher_semver(&declared.1, &latest.1) => Ok(declared),
+            Ok(_)
+            | Err(
+                ToolResolverError::NoMatchingVersion { .. }
+                | ToolResolverError::NoMatureMatchingVersion { .. },
+            ) => Ok(latest),
+            Err(error) => Err(error),
+        }
+    }
+}
+
+/// Whether `selector` names a prerelease version, so it may pick a release
+/// above the newest stable one.
+fn names_prerelease(selector: &str) -> bool {
+    selector
+        .split(|character: char| character.is_whitespace() || character == ',')
+        .map(|token| token.trim_start_matches(|character: char| !character.is_ascii_digit()))
+        .any(|token| {
+            token
+                .parse::<node_semver::Version>()
+                .is_ok_and(|version| !version.pre_release.is_empty())
+        })
+}
+
+fn is_higher_semver(candidate: &str, baseline: &str) -> bool {
+    let (Ok(candidate), Ok(baseline)) =
+        (candidate.parse::<node_semver::Version>(), baseline.parse::<node_semver::Version>())
+    else {
+        return false;
+    };
+    candidate > baseline
+}

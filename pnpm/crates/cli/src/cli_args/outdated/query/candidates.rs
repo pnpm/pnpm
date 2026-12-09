@@ -33,6 +33,7 @@ use pnpm_resolving_resolver_base::{
     VersionSelectorType,
     VersionSelectors,
 };
+use pnpm_tool_protocol::CrateToolRequest;
 use std::sync::Arc;
 
 pub(super) struct OutdatedCandidate<'a> {
@@ -173,7 +174,9 @@ pub(super) async fn outdated_dependency(
     else {
         return Ok(None);
     };
-    if query.apply_trust_policy && !is_engine {
+    // A Cargo index records no trust evidence, so asking it again finds none.
+    let has_trust_evidence = !is_engine && CrateToolRequest::parse(&bare_specifier).is_none();
+    if query.apply_trust_policy && has_trust_evidence {
         package.metadata.trust = Some(TrustChange {
             current: current_trust_evidence(run, &package, bare_specifier).await,
             target: get_manifest_trust_evidence(&target_manifest),

@@ -159,21 +159,33 @@ async fn matching_releases(
     Ok((index_file, releases))
 }
 
-/// The newest release of `name` that `requirement` accepts and that
-/// `minimumReleaseAge` allows, read from the Cargo index without
-/// downloading the `.crate` archive.
-pub(crate) async fn latest_release_version(
+/// For each of `requirements`, the newest release of `name` it accepts and
+/// that `minimumReleaseAge` allows, read from one fetch of the Cargo index
+/// without downloading a `.crate` archive. An empty requirement accepts the
+/// newest stable release.
+pub(crate) async fn latest_release_versions(
     config: &Config,
     name: &str,
-    requirement: Option<&str>,
+    requirements: &[&str],
     http_client: &ThrottledClient,
-) -> Result<Option<semver::Version>> {
-    let specifier = RegistryPackageSpecifier {
-        name: name.to_string(),
-        version_spec: requirement.map(str::to_string),
-    };
-    let (_, releases) = matching_releases(config, &specifier, http_client).await?;
-    Ok(select_release(config, name, releases)?.release.map(|release| release.version))
+) -> Result<Vec<Option<semver::Version>>> {
+    let requirements = requirements
+        .iter()
+        .map(|requirement| {
+            (!requirement.is_empty()).then(|| version_requirement(requirement)).transpose()
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .into_diagnostic()?;
+    let auth_headers = cargo_auth_headers(config)?;
+    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
+    requirements
+        .iter()
+        .map(|requirement| {
+            let releases =
+                pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+            Ok(select_release(config, name, releases)?.release.map(|release| release.version))
+        })
+        .collect()
 }
 
 fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {

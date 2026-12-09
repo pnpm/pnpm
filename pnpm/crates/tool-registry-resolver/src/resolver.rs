@@ -38,7 +38,6 @@ use pnpm_resolving_resolver_base::{
     ResolveOptions,
     ResolveResult,
     Resolver,
-    UpdateBehavior,
     WantedDependency,
 };
 use pnpm_tool_protocol::ToolSource;
@@ -61,6 +60,7 @@ use variant_refresh::VariantRefresh;
 mod entry_sources;
 mod github_release;
 mod hashing;
+mod pick;
 mod releases;
 mod result;
 mod variant_refresh;
@@ -269,48 +269,6 @@ impl ToolRegistryResolver {
         Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, published_at)))
     }
 
-    async fn pick_release(
-        &self,
-        spec: ToolSpec<'_>,
-        entry: &Entry,
-        locked_version: Option<&str>,
-        update: UpdateBehavior,
-        cutoff: Option<Timestamp>,
-    ) -> Result<(Release, String), ResolveError> {
-        if let Some(locked_version) = locked_version {
-            let release_spec = ToolSpec {
-                selector: locked_version
-                    .rsplit('@')
-                    .next()
-                    .unwrap_or(locked_version),
-                ..spec
-            };
-            return self.release(&release_spec, entry, cutoff).await.map_err(boxed);
-        }
-        if update == UpdateBehavior::Latest {
-            return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
-        }
-        self.release(&spec, entry, cutoff).await.map_err(boxed)
-    }
-
-    async fn latest_release(
-        &self,
-        spec: ToolSpec<'_>,
-        entry: &Entry,
-        cutoff: Option<Timestamp>,
-    ) -> Result<(Release, String), ToolResolverError> {
-        let latest_spec = ToolSpec { selector: "latest", ..spec };
-        let latest = self.release(&latest_spec, entry, cutoff).await?;
-        if !spec.selector.is_empty()
-            && spec.selector != "latest"
-            && let Ok(declared) = self.release(&spec, entry, cutoff).await
-            && is_higher_semver(&declared.1, &latest.1)
-        {
-            return Ok(declared);
-        }
-        Ok(latest)
-    }
-
     /// The lockfile variants of the tool `spec` at `release`. `entry` holds
     /// the fields of the release's version.
     async fn variants_of(
@@ -504,15 +462,6 @@ fn versioned(entry: &Entry, spec: &ToolSpec<'_>, release: &Release) -> Result<En
 
 fn requested_tool(wanted_dependency: &WantedDependency) -> Option<ToolSpec<'_>> {
     ToolSpec::parse(wanted_dependency.bare_specifier.as_deref()?)
-}
-
-fn is_higher_semver(candidate: &str, baseline: &str) -> bool {
-    let (Ok(candidate), Ok(baseline)) =
-        (candidate.parse::<node_semver::Version>(), baseline.parse::<node_semver::Version>())
-    else {
-        return false;
-    };
-    candidate > baseline
 }
 
 #[cfg(test)]

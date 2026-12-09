@@ -3,7 +3,6 @@
 use crate::{
     BIN_DIR,
     CrateToolBuilder,
-    ResolvedCrateTool,
     builder,
 };
 use miette::Diagnostic;
@@ -24,7 +23,7 @@ use pnpm_resolving_resolver_base::{
     Resolver,
     UpdateBehavior,
     WantedDependency,
-    calc_version_range,
+    range_of_specifier,
 };
 use pnpm_tool_protocol::{
     CRATE_PROTOCOL,
@@ -64,10 +63,17 @@ async fn resolve_latest(query: &LatestQuery) -> Result<Option<LatestInfo>, Resol
     else {
         return Ok(None);
     };
-    let requirement = if query.compatible { request.requirement } else { "" };
     let builder = builder().map_err(|error| Box::new(error) as ResolveError)?;
-    let latest =
-        builder.latest_version(request.name, requirement).await.map_err(into_resolve_error)?;
+    let latest = if query.compatible {
+        builder
+            .latest_versions(request.name, &[request.requirement])
+            .await
+            .map_err(into_resolve_error)?
+            .pop()
+            .flatten()
+    } else {
+        newest_release(&*builder, request).await?
+    };
     Ok(Some(LatestInfo {
         latest_manifest: latest.map(|version| {
             Arc::new(serde_json::json!({
@@ -91,30 +97,38 @@ async fn resolve(
         return Ok(Some(resolved(wanted_dependency, opts, request, version, resolution.clone())));
     }
     let builder = builder().map_err(|error| Box::new(error) as ResolveError)?;
-    let tool = if opts.refresh.update == UpdateBehavior::Latest {
-        resolve_latest_tool(&*builder, request).await?
+    let newest = if opts.refresh.update == UpdateBehavior::Latest {
+        newest_release(&*builder, request).await?
     } else {
-        builder.resolve(request.name, request.requirement).await.map_err(into_resolve_error)?
+        None
     };
+    // A complete version names that release alone, so only the picked
+    // release is downloaded and checked.
+    let requirement = newest.as_deref().unwrap_or(request.requirement);
+    let tool = builder.resolve(request.name, requirement).await.map_err(into_resolve_error)?;
     Ok(Some(resolved(wanted_dependency, opts, request, &tool.version, tool.resolution)))
 }
 
-async fn resolve_latest_tool(
+/// The release an update to the latest moves `request` to: the newest stable
+/// release, or the newest one the declared requirement accepts when that is
+/// a higher prerelease. Read from the Cargo index alone.
+async fn newest_release(
     builder: &dyn CrateToolBuilder,
     request: CrateToolRequest<'_>,
-) -> Result<ResolvedCrateTool, ResolveError> {
-    let latest = builder.resolve(request.name, "").await.map_err(into_resolve_error)?;
-    if !request.requirement.is_empty()
-        && requirement_may_exceed_stable(request.requirement)
-        && let Ok(declared) = builder.resolve(request.name, request.requirement).await
-        && is_higher_version(&declared.version, &latest.version)
-    {
-        return Ok(declared);
-    }
-    Ok(latest)
+) -> Result<Option<String>, ResolveError> {
+    let requirements: &[&str] =
+        if accepts_prereleases(request.requirement) { &["", request.requirement] } else { &[""] };
+    let versions =
+        builder.latest_versions(request.name, requirements).await.map_err(into_resolve_error)?;
+    Ok(versions
+        .into_iter()
+        .flatten()
+        .filter_map(|version| semver::Version::parse(&version).ok())
+        .max()
+        .map(|version| version.to_string()))
 }
 
-fn requirement_may_exceed_stable(requirement: &str) -> bool {
+fn accepts_prereleases(requirement: &str) -> bool {
     if let Ok(version) = semver::Version::parse(requirement) {
         return !version.pre.is_empty();
     }
@@ -124,15 +138,6 @@ fn requirement_may_exceed_stable(requirement: &str) -> bool {
                 .iter()
                 .any(|comp| !comp.pre.is_empty())
         })
-}
-
-fn is_higher_version(candidate: &str, baseline: &str) -> bool {
-    let (Ok(candidate), Ok(baseline)) =
-        (semver::Version::parse(candidate), semver::Version::parse(baseline))
-    else {
-        return false;
-    };
-    candidate > baseline
 }
 
 /// The locked release of the crate, which the resolver returns as it is
@@ -166,7 +171,7 @@ fn resolved(
     });
     let normalized_bare_specifier =
         if opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest {
-            Some(calc_crate_specifier(wanted_dependency, opts, request, version))
+            Some(calc_crate_specifier(wanted_dependency, request, version))
         } else {
             wanted_dependency.bare_specifier.clone()
         };
@@ -183,20 +188,38 @@ fn resolved(
 
 fn calc_crate_specifier(
     wanted_dependency: &WantedDependency,
-    opts: &ResolveOptions,
     request: CrateToolRequest<'_>,
     version: &str,
 ) -> String {
-    let range = match version.parse::<node_semver::Version>() {
-        Ok(parsed) => calc_version_range(
-            &parsed,
-            wanted_dependency.prev_specifier.as_deref(),
-            None,
-            opts.specifier.range_spec_style.unwrap_or_default(),
-        ),
+    let previous = wanted_dependency.prev_specifier.as_deref().and_then(range_of_specifier);
+    let requirement = match semver::Version::parse(version) {
+        Ok(version) => crate_requirement(&version, previous),
         Err(_) => version.to_string(),
     };
-    format!("{CRATE_PROTOCOL}{}@{range}", request.name)
+    format!("{CRATE_PROTOCOL}{}@{requirement}", request.name)
+}
+
+/// The Cargo requirement that pins `version` with the operator of
+/// `previous`, as an update of a `Cargo.toml` requirement keeps it.
+///
+/// Unlike in `Cargo.toml`, a complete bare version is an exact pin, as it is
+/// for `cargo install`. A bare partial version (`1.2`) is a caret
+/// requirement. Any other requirement (`>=1.0, <1.6`) is kept while it
+/// accepts `version`, and becomes a caret requirement otherwise.
+fn crate_requirement(version: &semver::Version, previous: Option<&str>) -> String {
+    let Some(previous) = previous.map(str::trim) else { return format!("^{version}") };
+    if semver::Version::parse(previous).is_ok() {
+        return version.to_string();
+    }
+    let Ok(req) = semver::VersionReq::parse(previous) else { return format!("^{version}") };
+    let prefix = match req.comparators.as_slice() {
+        [comparator] if comparator.op == semver::Op::Caret => "^",
+        [comparator] if comparator.op == semver::Op::Tilde => "~",
+        [comparator] if comparator.op == semver::Op::Exact => "=",
+        _ if req.matches(version) => return previous.to_string(),
+        _ => "^",
+    };
+    format!("{prefix}{version}")
 }
 
 fn into_resolve_error(report: miette::Report) -> ResolveError {
