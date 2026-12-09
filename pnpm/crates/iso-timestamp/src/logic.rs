@@ -1,4 +1,5 @@
-//! The spelling and the calendar the contracts are stated in.
+//! The spelling and the count of days that the contracts use. They take the
+//! calendar from `pnpm_creusot_models::calendar`.
 
 use creusot_std::{
     logic::{
@@ -9,6 +10,10 @@ use creusot_std::{
         logic,
         variant,
     },
+};
+use pnpm_creusot_models::calendar::{
+    days_in_month,
+    is_date,
 };
 
 /// Whether `input` has the length and the separators of
@@ -59,36 +64,6 @@ pub fn is_digit_field(input: Seq<u8>, start: Int, end: Int) -> bool {
 #[logic(open)]
 pub fn field(input: Seq<u8>, start: Int, end: Int) -> Int {
     pearlite! { decimal_value(input.subsequence(start, end)) }
-}
-
-/// Whether `year` has a 29 February in the proleptic Gregorian calendar.
-#[logic(open)]
-pub fn is_leap_year(year: Int) -> bool {
-    pearlite! { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
-}
-
-/// The number of days in `month` of `year`, or 0 for a month that does not
-/// exist.
-#[logic(open)]
-pub fn days_in_month(year: Int, month: Int) -> Int {
-    pearlite! {
-        if month == 2 {
-            if is_leap_year(year) { 29 } else { 28 }
-        } else if month == 4 || month == 6 || month == 9 || month == 11 {
-            30
-        } else if 1 <= month && month <= 12 {
-            31
-        } else {
-            0
-        }
-    }
-}
-
-/// Whether `day` of `month` exists in `year` of the proleptic Gregorian
-/// calendar.
-#[logic(open)]
-pub fn is_date(year: Int, month: Int, day: Int) -> bool {
-    pearlite! { 1 <= day && day <= days_in_month(year, month) }
 }
 
 /// The date after `day` of `month` in `year`.

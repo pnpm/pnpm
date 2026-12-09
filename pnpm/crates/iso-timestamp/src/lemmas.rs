@@ -3,7 +3,6 @@
 
 use crate::logic::{
     days_since_unix_epoch,
-    is_date,
     next_date,
 };
 use creusot_std::{
@@ -14,6 +13,7 @@ use creusot_std::{
         requires,
     },
 };
+use pnpm_creusot_models::calendar::is_date;
 
 /// 1970-01-01 is day 0.
 #[logic]

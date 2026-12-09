@@ -27,7 +27,7 @@ use logic::{
     is_digits,
 };
 #[cfg(creusot)]
-use pnpm_creusot_models as _;
+use pnpm_creusot_models::calendar;
 
 /// Milliseconds from 1970-01-01T00:00:00.000Z to the time `input` spells as
 /// `YYYY-MM-DDTHH:MM:SS.sssZ`. `None` for any other spelling, for a date or a
@@ -102,14 +102,14 @@ fn decimal(digits: &[u8]) -> Option<u32> {
 
 /// Whether `day` of `month` exists in `year` of the proleptic Gregorian
 /// calendar.
-#[cfg_attr(creusot, ensures(result == logic::is_date(year@, month@, day@)))]
+#[cfg_attr(creusot, ensures(result == calendar::is_date(year@, month@, day@)))]
 fn is_date(year: u32, month: u32, day: u32) -> bool {
     day != 0 && day <= days_in_month(year, month)
 }
 
 /// The number of days in `month` of `year`, or 0 for a month that does not
 /// exist.
-#[cfg_attr(creusot, ensures(result@ == logic::days_in_month(year@, month@)))]
+#[cfg_attr(creusot, ensures(result@ == calendar::days_in_month(year@, month@)))]
 fn days_in_month(year: u32, month: u32) -> u32 {
     match month {
         2 if year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400)) => {
@@ -129,7 +129,7 @@ const UNIX_EPOCH_DAY: i64 = 865_565;
 /// Days from 1970-01-01 to `day` of `month` in `year`. Years are counted from
 /// March, so that a leap day ends its year, and from the year -400, so that
 /// no quantity is negative.
-#[cfg_attr(creusot, requires(year@ <= 9999 && logic::is_date(year@, month@, day@)))]
+#[cfg_attr(creusot, requires(year@ <= 9999 && calendar::is_date(year@, month@, day@)))]
 #[cfg_attr(creusot, ensures(result@ == logic::days_since_unix_epoch(year@, month@, day@)))]
 // The function computes the count in a `u32`, which gives this bound. It lets
 // the overflow checks in `unix_millis` hold without the divisions of the logic

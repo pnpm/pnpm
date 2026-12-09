@@ -1,10 +1,10 @@
 //! Verified callers of the contracts.
 
 use crate::{
+    calendar::is_leap_year,
     jiff_model::{
         date_exists,
         duration_nanos,
-        is_leap_year,
         is_timestamp_nanos,
         timestamp_nanos,
     },

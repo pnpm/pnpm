@@ -4,7 +4,10 @@
 //! each type has an opaque logic function instead, such as
 //! [`timestamp_nanos`].
 
-use crate::system_time_model::system_time_nanos;
+use crate::{
+    calendar,
+    system_time_model::system_time_nanos,
+};
 use creusot_std::{
     logic::Int,
     macros::{
@@ -117,37 +120,11 @@ pub fn date_day(date: Date) -> Int {
     dead
 }
 
-/// Whether `year` has 29 February in the proleptic Gregorian calendar, which
-/// counts the year before 1 as 0.
-#[logic(open)]
-pub fn is_leap_year(year: Int) -> bool {
-    pearlite! { year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) }
-}
-
-/// The number of days in `month` of `year`, or 0 for a month that does not
-/// exist.
-#[logic(open)]
-pub fn days_in_month(year: Int, month: Int) -> Int {
-    pearlite! {
-        if month == 2 {
-            if is_leap_year(year) { 29 } else { 28 }
-        } else if month == 4 || month == 6 || month == 9 || month == 11 {
-            30
-        } else if 1 <= month && month <= 12 {
-            31
-        } else {
-            0
-        }
-    }
-}
-
 /// Whether a [`Date`] holds `day` of `month` in `year`: the date exists, and
 /// the year is from -9999 to 9999.
 #[logic(open)]
 pub fn is_date(year: Int, month: Int, day: Int) -> bool {
-    pearlite! {
-        -9999 <= year && year <= 9999 && 1 <= day && day <= days_in_month(year, month)
-    }
+    pearlite! { -9999 <= year && year <= 9999 && calendar::is_date(year, month, day) }
 }
 
 /// Every [`Date`] holds a date that [`is_date`] accepts, as jiff documents:
