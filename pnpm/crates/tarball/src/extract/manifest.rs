@@ -48,30 +48,36 @@ pub fn read_buffered_tar_entry(
 }
 
 /// Fold a synthesized `package.json` (pnpm's `appendManifest`) into a
-/// freshly extracted archive's CAFS output. Runtime archives (Node.js /
-/// Bun / Deno) carry no `package.json` of their own, so the caller
-/// supplies one, and it also becomes the store-index row's bundled
-/// `manifest`, which is what lets the warm-batch bin linker find the
-/// runtime's bin without a disk round-trip.
+/// freshly extracted archive's CAFS output. A runtime or tool archive is not
+/// an npm package, so the caller supplies the manifest, carrying the bins
+/// the lockfile records. It also becomes the store-index row's bundled
+/// `manifest`, which is what lets the warm-batch bin linker find the bin
+/// without a disk round-trip.
 ///
-/// See [`write_synthesized_package_json`] for what reaching the store
-/// entails and when the write is skipped.
+/// The synthesized manifest replaces a `package.json` the archive ships.
+/// Such a file is not the tool's manifest: a flat tar archive's
+/// `docs/package.json`, for example, lands at the root once extraction
+/// drops its first path segment. The row's build requirement is then
+/// recomputed against the synthesized manifest.
 pub(crate) fn apply_append_manifest(
     store_dir: &StoreDir,
     manifest_bytes: &[u8],
     cas_paths: &mut pnpm_fs::CasPaths,
     pkg_files_idx: &mut PackageFilesIndex,
 ) -> Result<(), TarballError> {
-    if !write_synthesized_package_json(store_dir, manifest_bytes, cas_paths, pkg_files_idx)? {
-        return Ok(());
-    }
-    // Surface the synthesized manifest as the row's bundled manifest so
-    // the warm-batch bin linker reads the bin here instead of stat-ing the
-    // slot. Only when the archive supplied none, mirroring pnpm's guard.
-    if pkg_files_idx.manifest.is_none()
-        && let Ok(parsed) = serde_json::from_slice::<serde_json::Value>(manifest_bytes)
-    {
-        pkg_files_idx.manifest = normalize_bundled_manifest(&parsed);
+    let replaces_archive_manifest = pkg_files_idx.files.remove("package.json").is_some();
+    write_synthesized_package_json(store_dir, manifest_bytes, cas_paths, pkg_files_idx)?;
+    let parsed = serde_json::from_slice::<serde_json::Value>(manifest_bytes).ok();
+    pkg_files_idx.manifest = parsed.as_ref().and_then(normalize_bundled_manifest);
+    if replaces_archive_manifest {
+        let mut triggers = BuildTriggers::default();
+        for path in pkg_files_idx.files.keys() {
+            triggers.add_file(path);
+        }
+        if let Some(parsed) = &parsed {
+            triggers.read_manifest(parsed);
+        }
+        pkg_files_idx.requires_build = Some(triggers.requires_build());
     }
     Ok(())
 }
@@ -86,7 +92,7 @@ pub(crate) fn apply_append_manifest(
 /// it for the package's identity.
 ///
 /// See [`write_synthesized_package_json`] for what reaching the store
-/// entails and when the write is skipped, a real `package.json`,
+/// entails and when the write is skipped: a real `package.json`,
 /// including one [`apply_append_manifest`] just synthesized, always
 /// takes precedence.
 pub(crate) fn apply_placeholder_manifest(
