@@ -308,19 +308,23 @@ fn registry_version_from_index(package: IndexPackage<'_>) -> Result<Option<Regis
             .or_default()
             .extend(values.into_iter().map(std::borrow::Cow::into_owned));
     }
+    // `cargo-util-schemas` parses with its own `jiff` major. A pubtime has
+    // whole seconds.
+    let pubtime = match package.pubtime {
+        Some(pubtime) => Some(
+            jiff::Timestamp::from_second(pubtime.as_second())
+                .into_diagnostic()
+                .wrap_err("convert the publish time")?,
+        ),
+        None => None,
+    };
     Ok(Some(RegistryVersion {
         version: package.vers,
         dependencies,
         features,
         checksum: package.cksum,
         yanked: package.yanked.unwrap_or(false),
-        // `cargo-util-schemas` parses with its own `jiff` major. A pubtime has
-        // whole seconds.
-        pubtime: package.pubtime
-            .map(|pubtime| jiff::Timestamp::from_second(pubtime.as_second()))
-            .transpose()
-            .into_diagnostic()
-            .wrap_err("convert the publish time")?,
+        pubtime,
     }))
 }
 

@@ -20,7 +20,7 @@ fn release(version: &str, pubtime: Option<&str>) -> IndexRelease {
     IndexRelease {
         version: version.parse().unwrap(),
         checksum: format!("checksum-{version}"),
-        pubtime: pubtime.map(|time| time.parse::<Timestamp>().unwrap()),
+        pubtime: pubtime.map(str::parse::<Timestamp>).map(Result::unwrap),
     }
 }
 
@@ -110,6 +110,6 @@ fn picks_nothing_from_no_releases() {
         policy(|_| {})
             .pick("demo", Vec::new())
             .unwrap()
-            .is_none()
+            .is_none(),
     );
 }
