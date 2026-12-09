@@ -104,8 +104,7 @@ fn make_env_preserves_user_config_and_strips_auth_and_package_leakage() {
     ] {
         assert!(
             !built.contains_key(stripped),
-            "auth config key {stripped} must be stripped: {:?}",
-            built,
+            "auth config key {stripped} must be stripped: {built:?}",
         );
     }
     assert_eq!(
@@ -238,7 +237,7 @@ fn reserved_stamps_win_over_extra_env_but_custom_keys_apply() {
     // Non-reserved stamps pnpm generates before `extra_env` stay
     // overridable, matching TS.
     assert_eq!(built.get("npm_lifecycle_event").map(String::as_str), Some("from-hook"));
-    assert_eq!(built.get("npm_config_node_gyp").map(String::as_str), Some("/from-hook/node-gyp"),);
+    assert_eq!(built.get("npm_config_node_gyp").map(String::as_str), Some("/from-hook/node-gyp"));
     assert_eq!(built.get("npm_package_name").map(String::as_str), Some("from-hook"));
     // A brand-new key from `extraEnv` also applies.
     assert_eq!(built.get("CUSTOM").map(String::as_str), Some("hello"));
