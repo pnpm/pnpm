@@ -652,6 +652,7 @@ fn prune_removes_crate_tools_not_used_since_last_prune() {
         .prune(&store_dir.root().join("cache"), &[])
         .expect("first prune");
 
+    log_entries(&store_dir.crate_tools());
     assert!(used.join("gen-1").is_dir());
     assert!(!unused.exists());
 
@@ -659,6 +660,7 @@ fn prune_removes_crate_tools_not_used_since_last_prune() {
         .prune(&store_dir.root().join("cache"), &[])
         .expect("second prune");
 
+    log_entries(&store_dir.crate_tools());
     assert!(!used.exists());
 }
 
@@ -674,6 +676,7 @@ fn prune_removes_old_crate_tool_generations_and_keeps_current() {
         .prune(&store_dir.root().join("cache"), &[])
         .expect("prune");
 
+    log_entries(&tool_dir);
     assert!(!tool_dir.join("gen-1").exists());
     assert!(!tool_dir.join("current-gen-1").exists());
     assert!(tool_dir.join("gen-2").is_dir());
@@ -692,6 +695,7 @@ fn prune_keeps_crate_tool_generations_when_current_pointer_cannot_be_read() {
 
     let result = store_dir.prune(&store_dir.root().join("cache"), &[]);
 
-    assert!(result.is_err());
+    log_entries(&tool_dir);
+    assert!(result.is_err(), "{result:?}");
     assert!(gen_dir.is_dir());
 }

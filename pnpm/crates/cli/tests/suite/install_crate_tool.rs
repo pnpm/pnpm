@@ -361,8 +361,6 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
         .collect();
     assert_eq!(generations_before.len(), 2);
 
-    // First prune keeps the tool (used during the install) and removes the
-    // superseded generation from `--force`.
     succeed(&pnpm(&root, &["store", "prune"]));
     let generations_after: Vec<_> = fs::read_dir(&key_dir)
         .unwrap()
@@ -377,13 +375,11 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
         .collect();
     assert_eq!(generations_after.len(), 1);
 
-    // A cache-hit install marks the tool as used again so the next prune keeps it.
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     succeed(&pnpm(&root, &["store", "prune"]));
     assert!(generations_after[0].is_dir());
 
-    // Without an install since the last prune, the next prune removes it.
     succeed(&pnpm(&root, &["store", "prune"]));
     assert!(!key_dir.exists());
 }
