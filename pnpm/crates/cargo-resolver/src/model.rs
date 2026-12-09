@@ -64,6 +64,7 @@ pub(crate) struct RegistryVersion {
     pub(crate) features: BTreeMap<String, Vec<String>>,
     pub(crate) checksum: String,
     pub(crate) yanked: bool,
+    pub(crate) pubtime: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone)]

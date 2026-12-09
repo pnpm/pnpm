@@ -214,53 +214,63 @@ pub fn missing_features(
         .collect())
 }
 
-/// The checksum of the `.crate` archive of version `version` of crate
-/// `name`, read from its sparse-index entry.
-pub fn version_checksum(name: &str, index_file: &str, version: &Version) -> Result<String> {
+/// One release of a crate, read from its sparse-index entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IndexRelease {
+    pub version: Version,
+    /// The checksum of the release's `.crate` archive.
+    pub checksum: String,
+    /// When the release was published. `None` when the registry does not
+    /// record it.
+    pub pubtime: Option<jiff::Timestamp>,
+}
+
+/// The non-yanked releases in a sparse-index entry that `requirement`
+/// accepts, newest first. Without a requirement, the stable releases, or
+/// every release when the crate has no stable one.
+pub fn matching_releases(
+    name: &str,
+    index_file: &str,
+    requirement: Option<&VersionReq>,
+) -> Result<Vec<IndexRelease>> {
     let registry = Registry::new(
         &BTreeMap::from([(name.to_string(), index_file.to_string())]),
         CRATES_IO_SOURCE.to_owned(),
     )?;
-    registry
+    let offered = registry
         .package(name)?
         .iter()
-        .find(|candidate| candidate.version == *version)
-        .map(|candidate| candidate.checksum.clone())
-        .ok_or_else(|| miette::miette!("crate {name} has no version {version} in its index"))
+        .rev()
+        .filter(|version| !version.yanked);
+    let accepted: Vec<&RegistryVersion> = if let Some(req) = requirement {
+        offered
+            .filter(|version| req.matches(&version.version))
+            .collect()
+    } else {
+        let (stable, prerelease): (Vec<_>, Vec<_>) =
+            offered.partition(|version| version.version.pre.is_empty());
+        if stable.is_empty() { prerelease } else { stable }
+    };
+    Ok(accepted
+        .into_iter()
+        .map(|version| IndexRelease {
+            version: version.version.clone(),
+            checksum: version.checksum.clone(),
+            pubtime: version.pubtime,
+        })
+        .collect())
 }
 
-/// Return the newest non-yanked version from a crates.io sparse-index entry
-/// matching `requirement`, or the newest stable non-yanked version when
-/// `requirement` is `None`.
+/// The newest of [`matching_releases`].
 pub fn latest_matching_version(
     name: &str,
     index_file: &str,
     requirement: Option<&VersionReq>,
 ) -> Result<Option<Version>> {
-    let registry = Registry::new(
-        &BTreeMap::from([(name.to_string(), index_file.to_string())]),
-        CRATES_IO_SOURCE.to_owned(),
-    )?;
-    let versions = registry.package(name)?;
-    let selected = match requirement {
-        Some(req) => versions
-            .iter()
-            .rev()
-            .filter(|version| !version.yanked)
-            .find(|version| req.matches(&version.version)),
-        None => versions
-            .iter()
-            .rev()
-            .filter(|version| !version.yanked)
-            .find(|version| version.version.pre.is_empty())
-            .or_else(|| {
-                versions
-                    .iter()
-                    .rev()
-                    .find(|version| !version.yanked)
-            }),
-    };
-    Ok(selected.map(|version| version.version.clone()))
+    Ok(matching_releases(name, index_file, requirement)?
+        .into_iter()
+        .next()
+        .map(|release| release.version))
 }
 
 fn parse_index_file_until(
@@ -304,6 +314,13 @@ fn registry_version_from_index(package: IndexPackage<'_>) -> Result<Option<Regis
         features,
         checksum: package.cksum,
         yanked: package.yanked.unwrap_or(false),
+        // `cargo-util-schemas` parses with its own `jiff` major. A pubtime has
+        // whole seconds.
+        pubtime: package.pubtime
+            .map(|pubtime| jiff::Timestamp::from_second(pubtime.as_second()))
+            .transpose()
+            .into_diagnostic()
+            .wrap_err("convert the publish time")?,
     }))
 }
 

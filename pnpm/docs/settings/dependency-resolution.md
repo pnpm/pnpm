@@ -463,6 +463,8 @@ To reduce the risk of installing compromised or defective packages, you can dela
 
 `minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. For Node.js in `devEngines.runtime`, pnpm counts the window from the end of the UTC release date because the Node.js mirror publishes only the day. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
 
+For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../package-sources.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
+
 For example, the following setting ensures that only packages released at least one day ago can be installed:
 
 ```yaml title="pnpm-workspace.yaml"
@@ -520,7 +522,7 @@ With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full w
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, it applies to each release whose Cargo index entry has no `pubtime`.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false

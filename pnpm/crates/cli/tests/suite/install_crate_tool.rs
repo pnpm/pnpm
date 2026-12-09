@@ -61,17 +61,22 @@ fn checksum(release: &Release) -> String {
 /// `fake-tool` 1.0.0, which depends on `fake-dep` and ships the given
 /// `Cargo.lock`.
 fn tool(cargo_lock: Option<&str>) -> Release {
+    tool_release("1.0.0", cargo_lock)
+}
+
+/// [`tool`] at `version`.
+fn tool_release(version: &str, cargo_lock: Option<&str>) -> Release {
+    let manifest = format!(
+        "[package]\nname = \"fake-tool\"\nversion = \"{version}\"\nedition = \"2021\"\n\n[dependencies]\nfake-dep = \"1\"\n",
+    );
     let mut files = vec![
-        (
-            "Cargo.toml",
-            "[package]\nname = \"fake-tool\"\nversion = \"1.0.0\"\nedition = \"2021\"\n\n[dependencies]\nfake-dep = \"1\"\n",
-        ),
+        ("Cargo.toml", manifest.as_str()),
         ("src/main.rs", "fn main() { println!(\"fake-tool says {}\", fake_dep::SAYS); }\n"),
     ];
     files.extend(cargo_lock.map(|cargo_lock| ("Cargo.lock", cargo_lock)));
     release(
         "fake-tool",
-        "1.0.0",
+        version,
         &serde_json::json!([{
             "name": "fake-dep",
             "req": "^1",
@@ -83,6 +88,18 @@ fn tool(cargo_lock: Option<&str>) -> Release {
         }]),
         &files,
     )
+}
+
+/// The index line of `release`, dated `pubtime`.
+fn published_at(release: &Release, pubtime: &str) -> String {
+    let mut line: serde_json::Value = serde_json::from_str(&release.index_line).unwrap();
+    line["pubtime"] = pubtime.into();
+    line.to_string()
+}
+
+/// The publish time of a release made just now, as the index spells it.
+fn now() -> String {
+    jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// The `Cargo.lock` of `fake-tool` that locks `fake-dep` to `pinned`.
@@ -473,4 +490,60 @@ fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
         serde_json::from_str(&fs::read_to_string(project_dir.join("package.json")).unwrap())
             .unwrap();
     assert_eq!(pkg_json["devDependencies"]["rustup"], "runtime:latest");
+}
+
+#[test]
+fn a_crate_tool_release_younger_than_minimum_release_age_is_skipped() {
+    let mut registry = registry();
+    let url = registry.url();
+    let lock = cargo_lock(&dep("1.0.0", "pinned"));
+    let mature = tool_release("1.0.0", Some(&lock));
+    let young = tool_release("1.1.0", Some(&lock));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!(
+            "{}\n{}\n",
+            published_at(&mature, "2020-01-01T00:00:00Z"),
+            published_at(&young, &now()),
+        ))
+        .create();
+    let downloads = [
+        serve(&mut registry, "fake-tool", "1.0.0", &mature, 1),
+        serve(&mut registry, "fake-tool", "1.1.0", &young, 0),
+    ];
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+
+    succeed(&pnpm(&root, &["install", "--lockfile-only"]));
+
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    for mock in &downloads {
+        mock.assert();
+    }
+}
+
+#[test]
+fn a_crate_tool_with_only_young_releases_is_refused_under_strict_minimum_release_age() {
+    let mut registry = registry();
+    let url = registry.url();
+    let young = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", published_at(&young, &now())))
+        .create();
+    let download = serve(&mut registry, "fake-tool", "1.0.0", &young, 0);
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+
+    let output = fail(&pnpm(&root, &["install", "--lockfile-only"]));
+
+    assert!(output.contains("minimumReleaseAge forbids"), "{output}");
+    download.assert();
 }

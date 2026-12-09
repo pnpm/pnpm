@@ -4937,6 +4937,7 @@ version = "0.0.1"
 dependencies = [
  "cargo-lock",
  "cargo-util-schemas",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "pubgrub",
  "semver",

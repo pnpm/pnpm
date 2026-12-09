@@ -18,6 +18,7 @@ use super::{
     fetch_crate_index_file,
     prepare,
     registry_auth,
+    release_age::ReleaseAgePolicy,
     toolchain::{
         self,
         ToolchainLink,
@@ -67,7 +68,7 @@ pub(crate) struct CrateRelease {
 }
 
 /// The newest release of the crate `specifier` names that its version
-/// requirement accepts.
+/// requirement accepts and that `minimumReleaseAge` allows.
 pub(crate) async fn resolve_release(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
@@ -81,14 +82,16 @@ pub(crate) async fn resolve_release(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let version =
-        pnpm_cargo_resolver::latest_matching_version(name, &index_file, requirement.as_ref())?
-            .ok_or_else(|| match &specifier.version_spec {
-                Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
-                None => miette::miette!("crate {name} has no version to install"),
-            })?;
-    let checksum = pnpm_cargo_resolver::version_checksum(name, &index_file, &version)?;
-    Ok(CrateRelease { name: name.clone(), version, checksum })
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+    let release = match ReleaseAgePolicy::from_config(config)? {
+        Some(policy) => policy.pick(name, releases)?,
+        None => releases.into_iter().next(),
+    };
+    let release = release.ok_or_else(|| match &specifier.version_spec {
+        Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
+        None => miette::miette!("crate {name} has no version to install"),
+    })?;
+    Ok(CrateRelease { name: name.clone(), version: release.version, checksum: release.checksum })
 }
 
 /// A complete version names that release alone, as it does for `cargo
