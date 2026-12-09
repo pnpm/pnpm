@@ -53,10 +53,24 @@ impl WorkEnv {
     }
     pub(super) fn write_benchmark_diagnostics(&self) {
         let diagnostics = self.collect_benchmark_diagnostics();
-        let json = serde_json::to_string_pretty(&diagnostics).expect("serialize diagnostics JSON");
+        self.write_benchmark_diagnostics_files(&diagnostics);
+    }
+    /// Merge the untimed peak-RSS runs' results into the already-written
+    /// diagnostics files. Runs after [`Self::write_benchmark_diagnostics`] so
+    /// the measurement installs' trace events cannot reach the phase summary.
+    pub(super) fn record_peak_rss(&self, peak_rss: &HashMap<String, u64>) {
+        let path = self.root().join(BENCHMARK_DIAGNOSTICS_JSON);
+        let mut diagnostics = read_benchmark_diagnostics(&path);
+        for target in &mut diagnostics.targets {
+            target.peak_rss_bytes = peak_rss.get(&target.id).copied();
+        }
+        self.write_benchmark_diagnostics_files(&diagnostics);
+    }
+    fn write_benchmark_diagnostics_files(&self, diagnostics: &BenchmarkDiagnostics) {
+        let json = serde_json::to_string_pretty(diagnostics).expect("serialize diagnostics JSON");
         fs::write(self.root().join(BENCHMARK_DIAGNOSTICS_JSON), json)
             .expect("write benchmark diagnostics JSON");
-        let markdown = render_diagnostics_markdown(&diagnostics, self.options.selection.scenario);
+        let markdown = render_diagnostics_markdown(diagnostics, self.options.selection.scenario);
         fs::write(self.root().join(BENCHMARK_DIAGNOSTICS_MD), &markdown)
             .expect("write benchmark diagnostics markdown");
     }
@@ -82,6 +96,7 @@ impl WorkEnv {
                     id,
                     hyperfine_mean_seconds: command.map(|command| command.mean),
                     hyperfine_min_seconds: command.map(|command| command.min),
+                    peak_rss_bytes: None,
                     phase_summary: summarize_phase_events(&phase_events),
                     phase_events,
                 }

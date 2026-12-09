@@ -32,6 +32,10 @@ use super::{
         serves_npm_under_base_path,
     },
     summarize_phase_events,
+    workspace_heavy::{
+        WORKSPACE_HEAVY_PACKAGE,
+        WORKSPACE_HEAVY_PROJECT_COUNT,
+    },
 };
 use crate::cli_args::BenchmarkScenario;
 use pnpm_lockfile::Lockfile;
@@ -244,6 +248,54 @@ fn linked_workspace_scenario_generates_a_shared_link_graph() {
     );
 }
 
+/// The whys live on the `cleanup()` arm and the `prewarm_install_args` /
+/// fixture predicates this test pins: the timed command must re-resolve the
+/// whole workspace offline from the warm mirror, with the lockfile and
+/// `node_modules` wiped per iteration and no tarball fetching in the prewarm.
+#[test]
+fn workspace_heavy_scenario_resolves_offline_from_a_generated_workspace() {
+    let scenario = BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline;
+    assert!(scenario.uses_workspace_heavy_fixture());
+    assert!(scenario.uses_generated_fixture());
+    assert!(scenario.lockfile_enabled());
+    assert!(!scenario.seeds_lockfile());
+    assert_eq!(scenario.install_args(), &["install", "--offline", "--lockfile-only"]);
+    assert_eq!(scenario.prewarm_install_args(), Some(&["install", "--lockfile-only"][..]));
+    let cleanup = scenario.cleanup();
+    assert!(cleanup.remove.contains(&"node_modules"));
+    assert!(cleanup.remove.contains(&"pnpm-lock.yaml"));
+    assert!(!cleanup.remove.contains(&"cache-dir"), "the warm mirror is the contract");
+    assert!(cleanup.restore.is_empty());
+}
+
+/// The fixture's point is the shared heavy packument every project resolves;
+/// without the `packages/*` glob and the dependency, the scenario measures
+/// nothing (pnpm/pnpm#13077).
+#[test]
+fn workspace_heavy_scenario_generates_a_shared_heavy_dependency_workspace() {
+    let scenario = BenchmarkScenario::IsolatedWorkspaceHeavyResolveHotCacheOffline;
+    let tmp = tempfile::tempdir().expect("create a temp dir");
+    let dir = tmp.path().to_path_buf();
+
+    create_package_json(&dir, None, scenario);
+    super::workspace_heavy::create_projects(&dir);
+    create_pnpm_workspace(&dir, None, "http://localhost:4873/".to_owned(), scenario);
+    create_install_script(&dir, scenario, "pnpm", BenchId::PacquetRevision("HEAD"));
+
+    let root: serde_json::Value =
+        serde_json::from_slice(&fs::read(dir.join("package.json")).expect("read root manifest"))
+            .expect("parse root manifest");
+    let workspace =
+        fs::read_to_string(dir.join("pnpm-workspace.yaml")).expect("read generated workspace");
+    let prewarm = fs::read_to_string(dir.join("prewarm.bash")).expect("read prewarm script");
+    let project_count = fs::read_dir(dir.join("packages")).expect("read projects").count();
+
+    assert!(workspace.contains("- packages/*"), "workspace = {workspace}");
+    assert_eq!(root["dependencies"][WORKSPACE_HEAVY_PACKAGE], "1.0.0");
+    assert_eq!(project_count, WORKSPACE_HEAVY_PROJECT_COUNT);
+    assert!(prewarm.ends_with("exec pnpm install --lockfile-only\n"), "prewarm = {prewarm}");
+}
+
 #[test]
 fn phase_event_parser_reads_flat_and_nested_json_trace_fields() {
     let path = std::env::temp_dir()
@@ -331,6 +383,7 @@ fn peer_heavy_diagnostics(pacquet: (f64, f64), pnpm: (f64, f64)) -> super::Bench
         id: id.to_string(),
         hyperfine_mean_seconds: Some(mean),
         hyperfine_min_seconds: Some(min),
+        peak_rss_bytes: None,
         phase_summary: super::measurements::PhaseSummary::default(),
         phase_events: vec![],
     };
@@ -486,6 +539,7 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
                 id: "pnpr@HEAD".to_string(),
                 hyperfine_mean_seconds: Some(7.5),
                 hyperfine_min_seconds: Some(7.5),
+                peak_rss_bytes: Some(1572864),
                 phase_summary: super::measurements::PhaseSummary {
                     partition: Some(super::measurements::PartitionMetric {
                         warm: 12,
@@ -506,6 +560,8 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
     assert!(markdown.contains("CreateVirtualStore mean"));
     assert!(markdown.contains("1234.0ms"));
     assert!(markdown.contains("| pnpr@HEAD |"));
+    assert!(markdown.contains("peak RSS"));
+    assert!(markdown.contains("1.5MiB"), "markdown = {markdown}");
 }
 
 #[test]
@@ -516,6 +572,7 @@ fn diagnostics_markdown_notes_fresh_install_cold_store_tarball_baseline_shift() 
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),
+                peak_rss_bytes: None,
                 phase_summary: super::measurements::PhaseSummary::default(),
                 phase_events: vec![],
             }],
@@ -537,6 +594,7 @@ fn diagnostics_markdown_omits_baseline_note_after_pnpr_main_is_instrumented() {
                 id: "pnpr@main".to_string(),
                 hyperfine_mean_seconds: Some(1.0),
                 hyperfine_min_seconds: Some(1.0),
+                peak_rss_bytes: None,
                 phase_summary: super::measurements::PhaseSummary {
                     partition: Some(super::measurements::PartitionMetric {
                         warm: 0,

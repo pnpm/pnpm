@@ -73,7 +73,7 @@ test('all scenarios and both engines are checked, and missing reports fail', asy
   try {
     for (const scenario of scenarios) {
       const input = report(stable, stable)
-      if (!scenario.includes('PEER_HEAVY') && !scenario.includes('LINKED_WORKSPACE') && !scenario.includes('INJECTED_WORKSPACE') && !scenario.includes('STORE_ONLY') && !scenario.startsWith('CARGO_')) {
+      if (!scenario.includes('PEER_HEAVY') && !scenario.includes('LINKED_WORKSPACE') && !scenario.includes('WORKSPACE_HEAVY') && !scenario.includes('INJECTED_WORKSPACE') && !scenario.includes('STORE_ONLY') && !scenario.startsWith('CARGO_')) {
         input.results.push(command('pnpr@HEAD', Array(10).fill(1.4)), command('pnpr@main', stable))
       }
       input.confirmation = { results: input.results }
@@ -83,7 +83,7 @@ test('all scenarios and both engines are checked, and missing reports fail', asy
     const result = await renderComparison(directory)
     assert.equal(result.failed, true)
     assert.equal(result.markdown.match(/\| Regression \|/g).length, 11)
-    assert.equal(result.markdown.match(/\| Within tolerance \|/g).length, 16 + 27)
+    assert.equal(result.markdown.match(/\| Within tolerance \|/g).length, 17 + 28)
     const cli = new URL('./compare-integrated-benchmarks.mjs', import.meta.url)
     const run = spawnSync(process.execPath, [fileURLToPath(cli), directory], { encoding: 'utf8' })
     assert.equal(run.status, 1)
@@ -132,6 +132,13 @@ test('comparison and Bencher uploads cover every matrix scenario', async () => {
     .replace('-linker.', '_').replaceAll(/[.-]/g, '_').toUpperCase())
   assert.deepEqual([...new Set(tags)].sort(), [...matrixTags].sort())
   assert.deepEqual([...scenarios].sort(), [...matrixTags].sort())
+  // Every Bencher tag must also be the tag of a BENCHMARK_REPORT copy, since
+  // the diagnostics tag is derived from those filenames: otherwise the
+  // report job's peak_rss lookup silently finds no file.
+  const reportTags = [...workflow.matchAll(/cp bench-work-env\/BENCHMARK_REPORT\.json bench-work-env\/BENCHMARK_REPORT_([A-Z_]+)\.json/g)].map(match => match[1])
+  for (const tag of new Set(tags)) {
+    assert.ok(reportTags.includes(tag), `no BENCHMARK_REPORT copy for Bencher tag ${tag}`)
+  }
 })
 
 test('hyperfine command names identify targets when commands are shell scripts', () => {

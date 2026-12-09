@@ -8,6 +8,10 @@ use super::{
     servers::PnprServerLogs,
     wait_for_pnpr_ready,
 };
+use crate::cli_args::{
+    BenchmarkScenario,
+    ColdPnprCache,
+};
 use std::{
     io::{
         BufRead,
@@ -128,5 +132,17 @@ struct StopOnDrop<'a>(&'a PnprRestartListener);
 impl Drop for StopOnDrop<'_> {
     fn drop(&mut self) {
         self.0.stop();
+    }
+}
+
+/// The pnpr servers a scenario restarts with an empty cache before every
+/// install it measures, in [`WorkEnv::benchmarked_ids`] order.
+pub(super) fn resolution_cold_servers(
+    scenario: BenchmarkScenario,
+    pnpr_servers: &mut [PnprResolverServer],
+) -> &mut [PnprResolverServer] {
+    match scenario.cold_pnpr_cache() {
+        Some(ColdPnprCache::Resolution) => pnpr_servers,
+        Some(ColdPnprCache::Tarballs) | None => &mut [],
     }
 }
