@@ -176,9 +176,6 @@ fn with_forwards_only_for_a_version_that_execs_a_child() {
     }
 }
 
-/// A same-named script that replaces a built-in command receives every
-/// token typed after the command name, including the options the built-in
-/// declares.
 #[test]
 fn command_arguments_are_the_tokens_after_the_command_name() {
     for (argv, arguments) in [
@@ -193,13 +190,18 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
         (&["clean"], &[]),
         (&[], &[]),
         (&["--", "deploy"], &[]),
+        // pnpm's top-level options stay with pnpm, wherever they are typed.
+        (&["deploy", "--filter", "a", "--dry-run", "out"], &["--dry-run", "out"]),
+        (&["deploy", "--https-proxy", "http://proxy.test", "--dry-run"], &["--dry-run"]),
+        (&["rebuild", "-r", "--registry=http://registry.test", "pkg"], &["pkg"]),
+        (&["deploy", "--", "--filter", "a"], &["--", "--filter", "a"]),
     ] {
         let owned: Vec<OsString> = std::iter::once("pnpm")
             .chain(argv.iter().copied())
             .map(OsString::from)
             .collect();
         let actual: Vec<String> = command_arguments(&owned)
-            .iter()
+            .into_iter()
             .map(|argument| argument.to_string_lossy())
             .map(std::borrow::Cow::into_owned)
             .collect();

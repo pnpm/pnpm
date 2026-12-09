@@ -124,6 +124,46 @@ fn overriding_scripts_receive_the_options_the_builtin_declares() {
     drop(root);
 }
 
+/// A `--config.<key>=<value>` may carry a registry token, and the script's
+/// command line is echoed to the output.
+#[test]
+fn overriding_scripts_do_not_receive_pnpm_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    let output = run(
+        &workspace,
+        &[
+            "deploy",
+            "--config.//registry.example.test/:_authToken=placeholder-token",
+            "--registry=https://registry.example.test/",
+            "--dry-run",
+        ],
+    );
+    assert!(output.status.success(), "{output:?}");
+    let forwarded: Vec<String> =
+        serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap()).unwrap();
+    assert_eq!(forwarded, ["--dry-run"]);
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(!printed.contains("placeholder-token"), "{printed}");
+
+    drop(root);
+}
+
 #[test]
 fn tasks_from_a_workspace_subdirectory_refuses_when_the_root_declares_the_script() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();

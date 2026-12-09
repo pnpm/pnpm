@@ -43,17 +43,20 @@ pub(crate) struct TypedCommandLine {
     /// Whether a `pm` prefix forced the built-in command. See
     /// [`crate::pm_prefix`].
     pub(crate) builtin_command_forced: bool,
-    /// Every token after the command name, options included. The script
-    /// receives them verbatim, as `pnpm run <command>` would forward them.
+    /// The positionals and the command's own options typed after the
+    /// command name. pnpm's settings and top-level options stay with pnpm:
+    /// a `--config.<key>=<value>` or a proxy URL may carry credentials, and
+    /// the script's command line is echoed to the output.
     pub(crate) arguments: Vec<String>,
 }
 
 impl TypedCommandLine {
     /// Read from `argv` (program name at index 0) after the `pm` prefix is
-    /// stripped and before any pass rewrites the command's own tokens.
+    /// stripped and the settings are extracted, before the passes that
+    /// rewrite the command's own tokens.
     pub(crate) fn of(argv: &[OsString], builtin_command_forced: bool) -> Self {
         let arguments = command_arguments(argv)
-            .iter()
+            .into_iter()
             .map(|argument| argument.to_string_lossy())
             .map(std::borrow::Cow::into_owned)
             .collect();

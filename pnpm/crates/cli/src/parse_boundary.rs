@@ -15,6 +15,7 @@ use crate::{
         attached_short_option_prefix,
         inline_long_option_name,
         short_cluster_consumes_value,
+        without_top_level_options,
     },
 };
 use clap::Command;
@@ -69,13 +70,27 @@ pub(crate) fn passthrough_from(argv: &[OsString]) -> Option<usize> {
 }
 
 /// The tokens after the invoked command's name, past any `pm`, `with
-/// current`, or `recursive` prefix. Empty when `argv` names no command.
-pub(crate) fn command_arguments(argv: &[OsString]) -> &[OsString] {
+/// current`, or `recursive` prefix, without pnpm's top-level options. Empty
+/// when `argv` names no command.
+pub(crate) fn command_arguments(argv: &[OsString]) -> Vec<&OsString> {
     let resume_at = PreCommandPrefixes::scan(argv).resume_at;
-    match next_positional(argv, resume_at, union_arity()) {
-        Some(command) if argv[command] != "--" => &argv[command + 1..],
-        _ => &[],
-    }
+    let Some(position) =
+        next_positional(argv, resume_at, union_arity()).filter(|&position| argv[position] != "--")
+    else {
+        return Vec::new();
+    };
+    let tokens = &argv[position + 1..];
+    let command = grammar();
+    let Some(subcommand) =
+        argv[position].to_str().and_then(|name| matching_subcommand(command, name))
+    else {
+        return tokens.iter().collect();
+    };
+    without_top_level_options(
+        tokens,
+        &ArgTable::top_level(command),
+        &ArgTable::subcommand(subcommand),
+    )
 }
 
 /// Where a command's forwarded arguments begin, and whether that command
