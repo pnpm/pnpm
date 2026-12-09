@@ -62,7 +62,7 @@ The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases
 ```sh
 pnpm add node@tool:24
 pnpm add bun@tool:1.3.0
-pnpm add -D rustup@tool:*
+pnpm add -D rustup
 pnx node@tool:22 --version
 pnx yarn@tool:4 --version
 ```
