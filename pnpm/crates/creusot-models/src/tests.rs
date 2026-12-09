@@ -262,6 +262,7 @@ proptest! {
         }
         prop_assert_eq!(sorted.len(), items.len());
     }
+
 }
 
 #[test]

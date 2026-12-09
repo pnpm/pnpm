@@ -177,6 +177,14 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
     }
 }
 
+#[ensures(result@.permutation_of(values@))]
+#[ensures(forall<earlier, later> 0 <= earlier && earlier <= later && later < result@.len()
+    ==> result@[earlier]@ <= result@[later]@)]
+pub fn sorted(mut values: Vec<u32>) -> Vec<u32> {
+    values.sort();
+    values
+}
+
 #[ensures(duration_nanos(result) == 300_000_000_000)]
 pub fn five_minutes() -> SignedDuration {
     SignedDuration::from_mins(5)
@@ -216,6 +224,17 @@ pub fn month_of(date: Date) -> i8 {
     date.month()
 }
 
+#[ensures(match input {
+    Ok(value) => result == Ok(value),
+    Err(error) => match result {
+        Ok(_) => false,
+        Err(widened) => widened@ == error@,
+    },
+})]
+pub fn widened_error(input: Result<u32, u32>) -> Result<u32, u64> {
+    input.map_err(u64::from)
+}
+
 #[ensures(result == (version.pre_release@.len() == 0))]
 pub fn admitted_by_any(version: &Version) -> bool {
     version.satisfies(&Range::any())
@@ -233,25 +252,4 @@ pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool 
 #[ensures(result ==> forall<version: Version> !(admits(*left, version) && admits(*right, version)))]
 pub fn no_intersection(left: &Range, right: &Range) -> bool {
     left.intersect(right).is_none()
-}
-
-#[ensures(result@.permutation_of(values@))]
-#[ensures(forall<earlier, later> 0 <= earlier && earlier <= later && later < result@.len()
-    ==> result@[earlier]@ <= result@[later]@)]
-pub fn sorted(mut values: Vec<u32>) -> Vec<u32> {
-    values.sort();
-    values
-}
-
-/// `map_err` passes an `Ok` through, and replaces an `Err` with what the
-/// function returns for it.
-#[ensures(match input {
-    Ok(value) => result == Ok(value),
-    Err(error) => match result {
-        Ok(_) => false,
-        Err(widened) => widened@ == error@,
-    },
-})]
-pub fn widened_error(input: Result<u32, u32>) -> Result<u32, u64> {
-    input.map_err(u64::from)
 }
