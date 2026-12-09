@@ -143,8 +143,6 @@ fn bearer_auth_from_the_command_line_wins_over_the_project_npmrc() {
     );
 }
 
-/// An unscoped credential fails the install before any request. The error
-/// names the URL-scoped key to write, and the value never reaches the output.
 #[test]
 fn an_unscoped_credential_fails_the_install() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();

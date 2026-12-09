@@ -703,8 +703,6 @@ pub fn empty_global_config_yaml_proxy_settings_mask_the_project_npmrc() {
     assert_eq!(config.proxy.no_proxy, None);
 }
 
-/// A project `.npmrc`'s own unscoped credentials fail the load too, named by
-/// the path pnpm read them from and scoped to the registry it declares.
 #[test]
 pub fn unscoped_creds_in_project_npmrc_fail_naming_that_file() {
     let auth = tempdir().expect("auth tempdir");

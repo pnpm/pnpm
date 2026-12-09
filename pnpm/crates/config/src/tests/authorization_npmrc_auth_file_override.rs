@@ -210,9 +210,6 @@ pub fn global_config_npmrc_auth_file_expands_env() {
     );
 }
 
-/// Each unscoped per-registry setting fails the load, and the error names the
-/// file and the URL-scoped key to write, under the file's own registry, never
-/// the one the project `.npmrc` declares. No value reaches the error.
 #[test]
 pub fn unscoped_user_settings_fail_naming_their_scoped_keys() {
     let auth = tempdir().expect("auth tempdir");
