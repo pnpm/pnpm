@@ -10,7 +10,7 @@ on:
         required: false
         default: ''
       main_ref:
-        description: SHA or origin/<branch> benchmarked as main (default origin/main)
+        description: SHA or origin/<branch> benchmarked as main (default origin/main, or the base a PR is merged onto)
         required: false
         default: ''
   push:
@@ -118,6 +118,7 @@ jobs:
         env:
           HEAD_REF: ${{ inputs.head_ref }}
           MAIN_REF: ${{ inputs.main_ref }}
+          EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           # On main the benchmark runs HEAD alone, so a main_ref would compare nothing.
@@ -131,7 +132,13 @@ jobs:
             echo "::error::head_ref '$HEAD_REF' is not a commit here. Pass a SHA or origin/<branch>."
             exit 1
           }
-          main_sha=$(git rev-parse --verify --quiet --end-of-options "${MAIN_REF:-origin/main}^{commit}") || {
+          # A PR's checkout is its merge commit, whose first parent is the base
+          # it was merged onto. The base branch tip may have moved on since.
+          default_main_ref=origin/main
+          if [ "$EVENT_NAME" = pull_request ]; then
+            default_main_ref=HEAD^1
+          fi
+          main_sha=$(git rev-parse --verify --quiet --end-of-options "${MAIN_REF:-$default_main_ref}^{commit}") || {
             echo "::error::main_ref '$MAIN_REF' is not a commit here. Pass a SHA or origin/<branch>."
             exit 1
           }
@@ -855,6 +862,7 @@ jobs:
           # workflow_run payload regardless.
           SHA: ${{ inputs.head_ref && needs.revisions.outputs.head_sha || github.event.pull_request.head.sha || github.sha }}
           MAIN_SHA: ${{ needs.revisions.outputs.main_sha }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           (
@@ -864,7 +872,7 @@ jobs:
             echo
             # On main the benchmark runs HEAD alone, with no main target.
             if [ "$REF_NAME" != main ]; then
-              echo "**Compared against main at:** [\`${MAIN_SHA:0:12}\`](${{ github.server_url }}/${{ github.repository }}/commit/$MAIN_SHA)"
+              echo "**Compared against ${BASE_REF} at:** [\`${MAIN_SHA:0:12}\`](${{ github.server_url }}/${{ github.repository }}/commit/$MAIN_SHA)"
               echo
             fi
             echo 'Regular scenarios report direct and pnpr installs. The peer-heavy resolver and the linked, injected, and Cargo workspace scenarios compare current Rust against main Rust. Bencher consumes pacquet@HEAD and pnpr@HEAD.'
