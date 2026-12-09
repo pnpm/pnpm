@@ -423,9 +423,6 @@ pub(super) fn file_matches_store_entry(target: &Path, store_path: &Path) -> bool
     if !target_meta.is_file() {
         return false;
     }
-    // `store_path` is not a symlink (checked above), so a following `stat`
-    // would return exactly the `lstat` already in hand. Reuse it: on the
-    // warm path this is one `stat` per file saved, per package slot.
     let same_identity = file_identity_matches((target, &target_meta), (store_path, &store_meta));
     #[cfg(unix)]
     if !file_mode_matches_store_entry(&target_meta, (store_path, &store_meta), same_identity) {
