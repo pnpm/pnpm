@@ -5,6 +5,7 @@ pub use _utils::*;
 
 use crate::_utils;
 
+use pnpm_package_manifest::DependencyGroup;
 use serde_json::Value;
 use std::path::Path;
 
@@ -421,8 +422,8 @@ fn exclude_links_from_lockfile_rejects_a_dependency_selector() {
 }
 
 /// A workspace whose root depends on `HELLO` and on a local tarball that
-/// requires a Node.js version no host has, with `engineStrict` set after the
-/// lockfile was written.
+/// requires a newer Node.js than the pinned `nodeVersion`, with
+/// `engineStrict` set after the lockfile was written.
 fn workspace_with_an_incompatible_local_tarball() -> WorkspaceFixture {
     let fixture = WorkspaceFixture::new();
     std::fs::write(
@@ -441,7 +442,7 @@ fn workspace_with_an_incompatible_local_tarball() -> WorkspaceFixture {
         },
     );
     fixture.run(["install", "--lockfile-only"]);
-    fixture.append_workspace_yaml("engineStrict: true\n");
+    fixture.append_workspace_yaml("engineStrict: true\nnodeVersion: 20.0.0\n");
     fixture
 }
 
@@ -461,4 +462,79 @@ fn an_incompatible_local_tarball_the_selector_keeps_fails_the_install() {
     let output = fixture.command_at(&fixture.workspace, ["--filter", ".>incompatible", "install"]);
 
     assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_UNSUPPORTED_ENGINE");
+}
+
+/// A hoisted workspace, already installed, whose `app` project has a local
+/// tarball in `group`, and that tarball replaced since.
+fn hoisted_workspace_with_a_replaced_tarball(group: DependencyGroup) -> WorkspaceFixture {
+    let fixture = WorkspaceFixture::new();
+    let tool_manifest = r#"{"name":"tool","version":"1.0.0"}"#;
+    std::fs::write(
+        fixture.workspace.join("tool.tgz"),
+        gzipped_tarball(&[("package/package.json", tool_manifest)]),
+    )
+    .expect("write the local tarball");
+    fixture.write_root_manifest(
+        "workspace-root",
+        ManifestDeps { prod: &[(HELLO, "1.0.0")], ..Default::default() },
+    );
+    let tool: &[(&str, &str)] = &[("tool", "file:../../tool.tgz")];
+    let (dev, optional) = match group {
+        DependencyGroup::Dev => (tool, &[][..]),
+        _ => (&[][..], tool),
+    };
+    fixture.project(
+        "app",
+        "app",
+        ManifestDeps { prod: &[(NO_DEPS, "1.0.0")], dev, optional, ..Default::default() },
+    );
+    fixture.append_workspace_yaml("nodeLinker: hoisted\n");
+    fixture.run(["install"]);
+    std::fs::write(
+        fixture.workspace.join("tool.tgz"),
+        gzipped_tarball(&[("package/package.json", tool_manifest), ("package/index.js", "1")]),
+    )
+    .expect("replace the local tarball");
+    fixture
+}
+
+#[test]
+fn a_replaced_tarball_a_retained_hoisted_project_reaches_fails_a_production_install() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Dev);
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", &format!(".>{HELLO}"), "install", "--prod", "--frozen-lockfile"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_TARBALL_INTEGRITY");
+}
+
+#[test]
+fn a_production_install_of_a_hoisted_project_ignores_its_replaced_dev_tarball() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Dev);
+
+    fixture.run(["--filter", "app", "install", "--prod", "--frozen-lockfile"]);
+}
+
+#[test]
+fn a_replaced_optional_tarball_a_retained_hoisted_project_reaches_fails_without_optional() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Optional);
+
+    let output = fixture.command_at(
+        &fixture.workspace,
+        ["--filter", ".", "install", "--no-optional", "--frozen-lockfile"],
+    );
+
+    assert_failure(&output);
+    assert_eq!(error_code(&output), "ERR_PNPM_TARBALL_INTEGRITY");
+}
+
+#[test]
+fn an_install_without_optional_of_a_hoisted_project_ignores_its_replaced_optional_tarball() {
+    let fixture = hoisted_workspace_with_a_replaced_tarball(DependencyGroup::Optional);
+
+    fixture.run(["--filter", "app", "install", "--no-optional", "--frozen-lockfile"]);
 }
