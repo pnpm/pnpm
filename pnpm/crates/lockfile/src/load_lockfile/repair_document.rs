@@ -106,8 +106,8 @@ fn reduce_next_package(key: &str, entry: &mut serde_json::Value) -> bool {
 
 /// Whether `entry` reads as the package metadata and snapshots of `key`.
 fn decodes_next_package(key: &PackageKey, entry: &serde_json::Value) -> bool {
-    serde_json::from_value::<NextPackage>(entry.clone())
-        .is_ok_and(|package| package.split(key).is_ok())
+    let Ok(package) = serde_json::from_value::<NextPackage>(entry.clone()) else { return false };
+    package.split(key).is_ok()
 }
 
 /// Whether the entry under `key` names its resolution: written out, as an
