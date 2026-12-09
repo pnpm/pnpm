@@ -24,6 +24,7 @@ pnpm-engine-pm-yarn-resolver = { workspace = true }
 pnpm-engine-runtime-bun-resolver = { workspace = true }
 pnpm-engine-runtime-deno-resolver = { workspace = true }
 pnpm-engine-runtime-node-resolver = { workspace = true }
+pnpm-engine-runtime-rustup-resolver = { workspace = true }
 pnpm-hooks = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-modules-yaml = { workspace = true }

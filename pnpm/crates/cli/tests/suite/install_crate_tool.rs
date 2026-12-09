@@ -383,3 +383,74 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
     succeed(&pnpm(&root, &["store", "prune"]));
     assert!(!key_dir.exists());
 }
+
+#[test]
+fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
+    use sha2::Digest as _;
+
+    const RUSTUP_BODY: &[u8] = b"#!/bin/sh\necho rustup-ok\n";
+    let mut server = registry();
+    let url = server.url();
+    server
+        .mock("GET", "/rustup/release-stable.toml")
+        .with_body("schema-version = '2'\nversion = '1.29.3'\n")
+        .create();
+    let rustup_pattern = r"^/rustup/archive/1\.29\.3/[^/]+/rustup-init(\.exe)?";
+    server
+        .mock("GET", mockito::Matcher::Regex(format!("{rustup_pattern}$")))
+        .with_body(RUSTUP_BODY)
+        .create();
+    server
+        .mock("GET", mockito::Matcher::Regex(format!(r"{rustup_pattern}\.sha256$")))
+        .with_body(format!("{:x}  rustup-init\n", sha2::Sha256::digest(RUSTUP_BODY)))
+        .create();
+
+    let root = TempDir::new().unwrap();
+    let project_dir = root.path().join("project");
+    fs::create_dir_all(&project_dir).unwrap();
+    fs::write(
+        project_dir.join("package.json"),
+        serde_json::json!({ "devDependencies": { "rustup": "tool:*" } }).to_string(),
+    )
+    .unwrap();
+    fs::write(project_dir.join("pnpm-workspace.yaml"), "").unwrap();
+
+    let tools_env = serde_json::json!({ "rust": { "mirror": url } }).to_string();
+    let run_pnpm = |args: &[&str]| {
+        Command::cargo_bin("pnpm")
+            .unwrap()
+            .with_current_dir(&project_dir)
+            .with_env("CARGO_HOME", root.path().join("cargo-home"))
+            .with_env("PNPM_CONFIG_CACHE_DIR", root.path().join("cache"))
+            .with_env("PNPM_CONFIG_STORE_DIR", root.path().join("store"))
+            .with_env("PNPM_CONFIG_RUNTIME_ON_FAIL", "ignore")
+            .with_env("PNPM_CONFIG_TOOLS", &tools_env)
+            .without_env("RUSTUP_HOME")
+            .with_args(args)
+            .output()
+            .unwrap()
+    };
+
+    succeed(&run_pnpm(&["install", "--no-frozen-lockfile"]));
+
+    let lockfile = fs::read_to_string(project_dir.join("pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("rustup@runtime:1.29.3:"), "{lockfile}");
+
+    let bin_name = format!("rustup{}", std::env::consts::EXE_SUFFIX);
+    assert!(
+        project_dir
+            .join("node_modules/.bin")
+            .join(&bin_name)
+            .exists(),
+    );
+
+    let exec_out = if cfg!(windows) {
+        succeed(&run_pnpm(&["exec", "cmd", "/c", "echo %RUSTUP_HOME%"]))
+    } else {
+        succeed(&run_pnpm(&["exec", "sh", "-c", r#"printf '%s' "$RUSTUP_HOME""#]))
+    };
+    let home = Path::new(exec_out.trim());
+    assert!(home.ends_with("rustup/home"), "{exec_out}");
+    let settings = fs::read_to_string(home.join("settings.toml")).unwrap();
+    assert!(settings.contains(r#"default_toolchain = "stable""#), "{settings}");
+}

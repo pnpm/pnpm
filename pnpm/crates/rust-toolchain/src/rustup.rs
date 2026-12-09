@@ -84,6 +84,18 @@ pub fn rustup_home(dir: &Path) -> PathBuf {
     dir.with_file_name("home")
 }
 
+/// The shared rustup home inside `store_root` (`<store>/rustup/home`).
+#[must_use]
+pub fn store_rustup_home(store_root: &Path) -> PathBuf {
+    store_root.join("rustup").join("home")
+}
+
+/// Ensure `home` has a `settings.toml` with `stable` as the default toolchain
+/// when none exists yet.
+pub fn ensure_rustup_home(home: &Path) -> io::Result<()> {
+    set_default_toolchain(home)
+}
+
 /// What `<server>/rustup/release-stable.toml` holds.
 #[derive(Debug, Deserialize)]
 struct StableRelease {

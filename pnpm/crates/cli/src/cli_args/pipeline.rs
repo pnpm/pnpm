@@ -76,13 +76,7 @@ use pnpm_injected_deps_syncer::{
     SyncInjectedDeps,
     sync_injected_deps,
 };
-use pnpm_package_manager::{
-    GraphPkg,
-    make_node_package_map_option,
-    make_node_require_option,
-    package_map_path_for_execution,
-    pnp_path_for_execution,
-};
+use pnpm_package_manager::GraphPkg;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,

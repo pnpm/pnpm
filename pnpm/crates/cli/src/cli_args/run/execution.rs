@@ -220,7 +220,17 @@ pub(super) fn selected_scripts(
 /// non-default linker needs prepended to `NODE_OPTIONS`.
 pub(super) fn script_extra_env(config: &Config, dir: &Path) -> HashMap<String, String> {
     let mut extra_env = config.extra_env_with_node_options();
-    config.add_cas_loader_env(dir, &mut extra_env);
+    add_project_script_env(config, dir, &mut extra_env);
+    extra_env
+}
+
+pub(in crate::cli_args) fn add_project_script_env(
+    config: &Config,
+    dir: &Path,
+    extra_env: &mut HashMap<String, String>,
+) {
+    config.add_cas_loader_env(dir, extra_env);
+    crate::cargo_deps::toolchain::add_rustup_home_env(config, dir, extra_env);
     if let Some(pnp_path) = pnp_path_for_execution(config, dir) {
         let node_options = extra_env.get("NODE_OPTIONS").map(String::as_str);
         extra_env.insert(
@@ -235,7 +245,6 @@ pub(super) fn script_extra_env(config: &Config, dir: &Path) -> HashMap<String, S
             make_node_package_map_option(&package_map_path, node_options),
         );
     }
-    extra_env
 }
 
 /// How many of the matched scripts run at once. `--parallel` runs them

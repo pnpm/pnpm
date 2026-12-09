@@ -1,4 +1,5 @@
 pub(crate) use environment::script_environment;
+pub(in crate::cli_args) use execution::add_project_script_env;
 pub(super) use execution::{
     RunContext,
     get_run_script_commands,

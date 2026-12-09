@@ -182,5 +182,38 @@ pub(super) fn program(tool: &str, dir: &Path, checkout: Option<&Path>) -> PathBu
         .unwrap_or_else(|| PathBuf::from(tool))
 }
 
+/// Point `RUSTUP_HOME` at the store's shared rustup home when `dir` (or an
+/// ancestor) has a project-installed `rustup` binary in `node_modules/.bin`
+/// and `RUSTUP_HOME` is not already set.
+pub(crate) fn add_rustup_home_env(
+    config: &Config,
+    dir: &Path,
+    extra_env: &mut std::collections::HashMap<String, String>,
+) {
+    if extra_env.contains_key("RUSTUP_HOME")
+        || std::env::var_os("RUSTUP_HOME").is_some_and(|value| !value.is_empty())
+    {
+        return;
+    }
+    if !has_project_rustup(config, dir) {
+        return;
+    }
+    let home = pnpm_rust_toolchain::store_rustup_home(config.store_dir.root());
+    let _ = pnpm_rust_toolchain::ensure_rustup_home(&home);
+    extra_env.insert("RUSTUP_HOME".to_string(), home.to_string_lossy().into_owned());
+}
+
+fn has_project_rustup(config: &Config, dir: &Path) -> bool {
+    let bin_name = format!("rustup{}", std::env::consts::EXE_SUFFIX);
+    dir.ancestors()
+        .any(|ancestor| {
+            ancestor
+                .join(&config.modules_dir)
+                .join(".bin")
+                .join(&bin_name)
+                .exists()
+        })
+}
+
 #[cfg(test)]
 mod tests;
