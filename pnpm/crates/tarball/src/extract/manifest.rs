@@ -55,11 +55,8 @@ pub fn read_buffered_tar_entry(
 /// `manifest`, which is what lets the warm-batch bin linker find the bin
 /// without a disk round-trip.
 ///
-/// The synthesized manifest replaces a `package.json` the archive ships.
-/// Such a file is not the tool's manifest: a flat tar archive's
-/// `docs/package.json`, for example, lands at the root once extraction
-/// drops its first path segment. The row's build requirement is then
-/// recomputed against the synthesized manifest.
+/// The synthesized manifest replaces a `package.json` the archive ships, and
+/// the row's build requirement is then recomputed against it.
 pub(crate) fn apply_append_manifest(
     store_dir: &StoreDir,
     manifest_bytes: &[u8],
