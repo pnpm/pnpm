@@ -46,6 +46,8 @@ pub struct AllowBuildPolicy {
     disallowed_dep_paths: HashSet<String>,
     allowed_git_repos: HashSet<String>,
     disallowed_git_repos: HashSet<String>,
+    allowed_crates: HashSet<String>,
+    disallowed_crates: HashSet<String>,
     dangerously_allow_all: bool,
     side_effects_cache_exclude: Option<PackageVersionPolicy>,
 }
@@ -68,6 +70,8 @@ impl AllowBuildPolicy {
             disallowed_dep_paths: HashSet::new(),
             allowed_git_repos: HashSet::new(),
             disallowed_git_repos: HashSet::new(),
+            allowed_crates: HashSet::new(),
+            disallowed_crates: HashSet::new(),
             dangerously_allow_all,
             side_effects_cache_exclude: None,
         }
@@ -88,6 +92,8 @@ impl AllowBuildPolicy {
             disallowed_dep_paths,
             allowed_git_repos: HashSet::new(),
             disallowed_git_repos: HashSet::new(),
+            allowed_crates: HashSet::new(),
+            disallowed_crates: HashSet::new(),
             dangerously_allow_all,
             side_effects_cache_exclude: None,
         }
@@ -126,7 +132,8 @@ impl AllowBuildPolicy {
             disallowed.dep_paths,
             dangerously_allow_all,
         )
-        .with_git_repo_rules(allowed.git_repos, disallowed.git_repos))
+        .with_git_repo_rules(allowed.git_repos, disallowed.git_repos)
+        .with_crate_rules(allowed.crates, disallowed.crates))
     }
 
     /// Add the `sideEffectsCache.exclude` rules [`Self::caches_build`]
@@ -174,6 +181,17 @@ impl AllowBuildPolicy {
         self
     }
 
+    #[must_use]
+    fn with_crate_rules(
+        mut self,
+        allowed_crates: HashSet<String>,
+        disallowed_crates: HashSet<String>,
+    ) -> Self {
+        self.allowed_crates = allowed_crates;
+        self.disallowed_crates = disallowed_crates;
+        self
+    }
+
     /// Check whether a package is allowed to run build scripts. An
     /// explicit `false` in `allowBuilds` outranks
     /// `dangerouslyAllowAllBuilds`, so the two together allow every
@@ -187,13 +205,15 @@ impl AllowBuildPolicy {
         let git_repo_key = git_repo_allow_build_key_from_dep_path(&normalized_dep_path);
         let git_repo_key = git_repo_key.as_deref();
         let (name, version) = parse_name_version_from_key(&normalized_dep_path);
+        let crate_version = version.strip_prefix(Prefix::Crate.as_str());
+        let crate_name = crate_version.map(|_| name.as_str());
         // A `name@version` denial also blocks the same version from a named
         // registry or of a crate tool. Approvals stay exact, see below.
-        let denied_version = registry_version(&version)
-            .or_else(|| version.strip_prefix(Prefix::Crate.as_str()))
-            .unwrap_or(&version);
+        let denied_version = registry_version(&version).or(crate_version).unwrap_or(&version);
         let name_at_version = format!("{name}@{}", policy_version_key(denied_version));
-        if self.denies(&normalized_dep_path, git_repo_key, (&name, &name_at_version)) {
+        if self.denies(&normalized_dep_path, git_repo_key, (&name, &name_at_version))
+            || crate_name.is_some_and(|name| self.disallowed_crates.contains(name))
+        {
             return Some(false);
         }
         if self.dangerously_allow_all {
@@ -201,6 +221,7 @@ impl AllowBuildPolicy {
         }
         if self.allowed_dep_paths.contains(&normalized_dep_path)
             || git_repo_key.is_some_and(|key| self.allowed_git_repos.contains(key))
+            || crate_name.is_some_and(|name| self.allowed_crates.contains(name))
         {
             return Some(true);
         }
@@ -226,6 +247,7 @@ impl AllowBuildPolicy {
     fn has_denials(&self) -> bool {
         !(self.disallowed_dep_paths.is_empty()
             && self.disallowed_git_repos.is_empty()
+            && self.disallowed_crates.is_empty()
             && self.expanded_disallowed.is_empty())
     }
 
@@ -298,11 +320,16 @@ struct BuildKeys<'c> {
     specs: Vec<&'c str>,
     dep_paths: HashSet<String>,
     git_repos: HashSet<String>,
+    /// Names from `crate:<name>` keys, which cover every version of a crate
+    /// tool.
+    crates: HashSet<String>,
 }
 
 impl<'c> BuildKeys<'c> {
     fn add(&mut self, spec: &'c str) {
-        if is_git_repo_allow_build_key(spec) {
+        if let Some(crate_name) = spec.strip_prefix(Prefix::Crate.as_str()) {
+            self.crates.insert(crate_name.to_owned());
+        } else if is_git_repo_allow_build_key(spec) {
             self.git_repos.insert(spec.to_owned());
         } else if is_dep_path_allow_build_key(spec) {
             self.dep_paths.insert(normalize_build_dep_path(spec));

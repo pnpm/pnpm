@@ -28,6 +28,10 @@ use tempfile::TempDir;
 /// The `allowBuilds` setting that approves the build of `fake-tool` 1.0.0.
 const APPROVAL: &str = "allowBuilds:\n  'fake-tool@crate:1.0.0': true\n";
 
+/// The `allowBuilds` setting that approves the build of every version of
+/// `fake-tool`.
+const CRATE_NAME_APPROVAL: &str = "allowBuilds:\n  'crate:fake-tool': true\n";
+
 fn dep(version: &str, says: &str) -> Release {
     release(
         "fake-dep",
@@ -275,6 +279,7 @@ fn a_crate_tool_is_not_built_with_an_approval_of_its_name() {
 
     assert!(output.contains("ERR_PNPM_CRATE_BUILD_NOT_APPROVED"), "{output}");
     assert!(output.contains("fake-tool@crate:1.0.0"), "{output}");
+    assert!(output.contains(r#""crate:fake-tool""#), "{output}");
 }
 
 #[test]
@@ -303,7 +308,7 @@ fn a_crate_tool_is_resolved_locally_with_a_pnpr_server() {
     let root = project(
         &url,
         &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
-        APPROVAL,
+        CRATE_NAME_APPROVAL,
     );
     let (pnpr_url, token) = start_pnpr(&url);
     let npmrc = root.path().join("project/.npmrc");

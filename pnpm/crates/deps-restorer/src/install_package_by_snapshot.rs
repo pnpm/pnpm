@@ -238,17 +238,19 @@ pub enum InstallPackageBySnapshotError {
     )]
     #[diagnostic(
         code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
-        help("Set \"{approval_key}\" to true in the allowBuilds setting of pnpm-workspace.yaml.")
+        help(
+            "Set \"crate:{crate_name}\" to true in the allowBuilds setting of pnpm-workspace.yaml to approve every version, or \"{approval_key}\" to approve this one."
+        )
     )]
     CrateBuildNotApproved { crate_name: String, approval_key: String },
 
     /// A rule of `allowBuilds` denies building a `crate:` tool. A denial
-    /// outranks the approval of the tool's exact key.
+    /// outranks every approval of the tool.
     #[display("Building crate \"{crate_name}\" runs its build scripts, which allowBuilds denies")]
     #[diagnostic(
         code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
         help(
-            "Remove the allowBuilds rule that sets \"{crate_name}\" or one of its versions to false, and set \"{approval_key}\" to true."
+            "Remove the allowBuilds rule that sets \"{crate_name}\", \"crate:{crate_name}\", or one of their versions to false, and set \"crate:{crate_name}\" or \"{approval_key}\" to true."
         )
     )]
     CrateBuildDenied { crate_name: String, approval_key: String },
