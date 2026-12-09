@@ -63,8 +63,8 @@ impl InstallPackageBySnapshot<'_> {
         Ok((Arc::new(pnpm_fs::cas_paths_from_paths(output.files_map)), extracted, true))
     }
 
-    /// A crate tool builds only with an approval of its exact key in
-    /// `allowBuilds`, `<name>@crate:<version>`, or under
+    /// A crate tool builds only with an approval in `allowBuilds` of
+    /// `crate:<name>` or of its exact key, `<name>@crate:<version>`, or under
     /// `dangerouslyAllowAllBuilds`. An approval of an npm package of the same
     /// name approves another artifact.
     fn check_crate_build_approval(

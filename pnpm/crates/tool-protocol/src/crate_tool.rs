@@ -20,8 +20,7 @@ pub struct CrateToolRequest<'a> {
 
 impl<'a> CrateToolRequest<'a> {
     /// `None` when `bare_specifier` is not a `crate:` specifier that names a
-    /// crate. A name starts with an ASCII letter and has ASCII letters,
-    /// digits, `-`, and `_`.
+    /// crate, by [`is_crate_name`].
     #[must_use]
     pub fn parse(bare_specifier: &'a str) -> Option<Self> {
         let request = bare_specifier.strip_prefix(CRATE_PROTOCOL)?;
@@ -32,7 +31,10 @@ impl<'a> CrateToolRequest<'a> {
     }
 }
 
-fn is_crate_name(name: &str) -> bool {
+/// Whether `name` is a crate name the crates.io index accepts: an ASCII
+/// letter, then ASCII letters, digits, `-`, and `_`.
+#[must_use]
+pub fn is_crate_name(name: &str) -> bool {
     name.len() <= MAX_NAME_LENGTH
         && name.starts_with(|character: char| character.is_ascii_alphabetic())
         && name

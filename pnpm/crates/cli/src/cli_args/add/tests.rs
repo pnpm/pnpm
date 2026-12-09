@@ -453,6 +453,31 @@ fn allow_build_splits_a_comma_separated_list_of_packages() {
 }
 
 #[test]
+fn allow_build_splits_a_list_with_crate_rules() {
+    assert_eq!(
+        parsed_allow_build(&["crate:cargo-nextest,esbuild,!crate:fake_tool,fake-tool@crate:1.0.0"]),
+        [
+            ("crate:cargo-nextest".to_string(), true),
+            ("esbuild".to_string(), true),
+            ("crate:fake_tool".to_string(), false),
+            ("fake-tool@crate:1.0.0".to_string(), true),
+        ],
+    );
+}
+
+#[test]
+fn allow_build_rejects_a_rule_that_allow_builds_rejects() {
+    for value in ["crate:fake-tool@1.0.0", "!crate:", "foo@1.0.0 || bar"] {
+        let err = parse_allow_build_selectors(&[value.to_string()])
+            .expect_err("an invalid rule is rejected before it is saved");
+        assert!(
+            matches!(err, super::allow_build::AllowBuildError::InvalidRule(_)),
+            "{value}: {err:?}",
+        );
+    }
+}
+
+#[test]
 fn allow_build_keeps_a_value_with_a_url_key_whole() {
     for value in [
         "!foo@git+https://example.com/org/repo,variant.git",
