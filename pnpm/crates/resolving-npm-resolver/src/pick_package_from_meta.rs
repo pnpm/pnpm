@@ -433,12 +433,12 @@ fn preferred_max_pick(
     if !versions.is_deprecated(pick) {
         return Some(pick.to_string());
     }
-    let fallback = table.highest(heaviest, |index| !versions.is_deprecated_at(index));
-    Some(
-        fallback
-            .map_or(pick, |fallback| fallback.version(versions))
-            .to_string(),
-    )
+    table
+        .highest(heaviest, |index| !versions.is_deprecated_at(index))
+        .map(|fallback| fallback.version(versions))
+        .unwrap_or(pick)
+        .to_string()
+        .pipe(Some)
 }
 
 fn same_release_line(version: &Version, target: &Version) -> bool {
