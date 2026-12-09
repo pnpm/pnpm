@@ -317,3 +317,73 @@ fn a_crate_tool_is_resolved_locally_with_a_pnpr_server() {
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
 }
+
+#[test]
+fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let tool = tool(Some(&cargo_lock(&pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", tool.index_line))
+        .create();
+    serve(&mut registry, "fake-tool", "1.0.0", &tool, 1);
+    serve(&mut registry, "fake-dep", "1.0.0", &pinned, 1);
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
+        APPROVAL,
+    );
+
+    succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
+    succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline", "--force"]));
+
+    let store = root.path().join("store");
+    let crate_tools_dir = build_dirs(&store).pop().unwrap();
+    let mut key_dirs: Vec<_> = fs::read_dir(&crate_tools_dir)
+        .unwrap()
+        .map(Result::unwrap)
+        .map(|entry| entry.path())
+        .collect();
+    assert_eq!(key_dirs.len(), 1);
+    let key_dir = key_dirs.pop().unwrap();
+    let generations_before: Vec<_> = fs::read_dir(&key_dir)
+        .unwrap()
+        .filter_map(|entry| {
+            let entry = entry.unwrap();
+            entry
+                .file_type()
+                .unwrap()
+                .is_dir()
+                .then(|| entry.path())
+        })
+        .collect();
+    assert_eq!(generations_before.len(), 2);
+
+    // First prune keeps the tool (used during the install) and removes the
+    // superseded generation from `--force`.
+    succeed(&pnpm(&root, &["store", "prune"]));
+    let generations_after: Vec<_> = fs::read_dir(&key_dir)
+        .unwrap()
+        .filter_map(|entry| {
+            let entry = entry.unwrap();
+            entry
+                .file_type()
+                .unwrap()
+                .is_dir()
+                .then(|| entry.path())
+        })
+        .collect();
+    assert_eq!(generations_after.len(), 1);
+
+    // A cache-hit install marks the tool as used again so the next prune keeps it.
+    fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
+    succeed(&pnpm(&root, &["store", "prune"]));
+    assert!(generations_after[0].is_dir());
+
+    // Without an install since the last prune, the next prune removes it.
+    succeed(&pnpm(&root, &["store", "prune"]));
+    assert!(!key_dir.exists());
+}

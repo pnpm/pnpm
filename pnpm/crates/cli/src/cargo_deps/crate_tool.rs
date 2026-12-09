@@ -37,6 +37,11 @@ use pnpm_crate_tool::{
     executable_path,
 };
 use pnpm_network::ThrottledClient;
+use pnpm_store_dir::{
+    CRATE_TOOL_CURRENT_FILE,
+    current_crate_tool_generation,
+    mark_crate_tool_used,
+};
 use ssri::{
     Algorithm,
     Integrity,
@@ -117,6 +122,11 @@ impl Builder {
         if !self.config.force
             && let Some(built_dir) = current_build(&tool_dir)
         {
+            if !self.config.frozen_store {
+                mark_crate_tool_used(&tool_dir)
+                    .into_diagnostic()
+                    .wrap_err_with(|| format!("mark {} as used", tool_dir.display()))?;
+            }
             return Ok(built_dir);
         }
         if self.config.frozen_store {
@@ -161,22 +171,14 @@ impl Builder {
     }
 }
 
-/// The file of a tool's directory that names its current build.
-const CURRENT_BUILD_FILE: &str = "current";
-
-/// The build of a tool's directory that [`CURRENT_BUILD_FILE`] names, if it
-/// is complete.
+/// The build of a tool's directory that [`CRATE_TOOL_CURRENT_FILE`] names, if
+/// it is complete.
 ///
 /// Each build of a tool is a directory of its own that no install changes
 /// or removes, so an install that found one can read it while `--force`
 /// publishes another.
 fn current_build(tool_dir: &Path) -> Option<PathBuf> {
-    let name = fs::read_to_string(tool_dir.join(CURRENT_BUILD_FILE)).ok()?;
-    let mut components = Path::new(name.trim()).components();
-    let (Some(std::path::Component::Normal(name)), None) = (components.next(), components.next())
-    else {
-        return None;
-    };
+    let name = current_crate_tool_generation(tool_dir)?;
     let built_dir = tool_dir.join(name);
     built_dir
         .join(MANIFEST_FILE)
@@ -200,12 +202,16 @@ fn publish_build(staging_dir: &Path, tool_dir: &Path) -> Result<PathBuf> {
     fs::rename(staging_dir, &built_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("move the build into {}", built_dir.display()))?;
-    let pointer = tool_dir.join(CURRENT_BUILD_FILE);
-    let staged_pointer = tool_dir.join(format!("{CURRENT_BUILD_FILE}-{}", name.to_string_lossy()));
+    let pointer = tool_dir.join(CRATE_TOOL_CURRENT_FILE);
+    let staged_pointer =
+        tool_dir.join(format!("{CRATE_TOOL_CURRENT_FILE}-{}", name.to_string_lossy()));
     fs::write(&staged_pointer, name.as_encoded_bytes())
         .and_then(|()| fs::rename(&staged_pointer, &pointer))
         .into_diagnostic()
         .wrap_err_with(|| format!("write {}", pointer.display()))?;
+    mark_crate_tool_used(tool_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("mark {} as used", tool_dir.display()))?;
     Ok(built_dir)
 }
 
