@@ -1,5 +1,6 @@
 use super::{
     IndexDiscovery,
+    exact_release,
     git_dependency_sources,
     latest_version,
     matching_releases,
@@ -206,6 +207,19 @@ fn lists_matching_releases_newest_first_with_their_publish_times() {
             ("1.0.0".to_string(), "aa", Some("2026-01-02T03:04:05Z".to_string())),
         ],
     );
+}
+
+#[test]
+fn finds_an_exact_release_even_when_it_is_yanked() {
+    let checksum = |version: &str| {
+        exact_release("bar", BAR_INDEX, &version.parse().unwrap())
+            .unwrap()
+            .map(|release| release.checksum)
+    };
+
+    assert_eq!(checksum("2.1.0").as_deref(), Some("d".repeat(64).as_str()));
+    assert_eq!(checksum("2.0.0").as_deref(), Some("c".repeat(64).as_str()));
+    assert_eq!(checksum("3.0.0"), None);
 }
 
 #[test]

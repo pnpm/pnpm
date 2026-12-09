@@ -19,6 +19,7 @@ pub use registry::{
     CRATES_IO_SPARSE_INDEX,
     IndexRelease,
     download_url,
+    exact_release,
     index_prefix,
     is_crates_io,
     latest_matching_version,

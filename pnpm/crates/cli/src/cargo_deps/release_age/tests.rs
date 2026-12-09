@@ -109,6 +109,22 @@ fn ignores_an_exclusion_of_an_npm_package_of_the_same_name() {
 }
 
 #[test]
+fn ignores_npm_name_patterns_that_would_match_a_crate() {
+    let policy = policy(|config| {
+        config.minimum_release_age_exclude =
+            Some(vec!["*".into(), "*demo".into(), "!other".into()]);
+    });
+    assert_eq!(picked_version::<SilentReporter>(&policy, releases()), "1.1.0");
+}
+
+#[test]
+fn takes_a_crate_that_a_crate_name_pattern_excludes() {
+    let policy =
+        policy(|config| config.minimum_release_age_exclude = Some(vec!["crate:de*".into()]));
+    assert_eq!(picked_version::<SilentReporter>(&policy, releases()), "1.2.0");
+}
+
+#[test]
 fn falls_back_to_the_oldest_young_release_when_not_strict() {
     let policy = policy(|config| config.minimum_release_age_strict = Some(false));
     let young = vec![

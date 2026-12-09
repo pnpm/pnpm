@@ -526,7 +526,7 @@ With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full w
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, it applies to each release whose Cargo index entry has no `pubtime`.
+When `true`, pnpm skips the [`minimumReleaseAge`](#minimumreleaseage) check for a package whose registry metadata does not include the `time` field (some private registries and mirrors omit it). Set to `false` to fail resolution in that case instead of installing the package. For Node.js runtimes, the setting applies to each release whose mirror entry omits its date. For a crate that pnpm builds, set to `false`, pnpm skips each release whose Cargo index entry has no `pubtime` and picks an older dated one. Resolution fails only if no dated release fits.
 
 ```yaml title="pnpm-workspace.yaml"
 minimumReleaseAgeIgnoreMissingTime: false

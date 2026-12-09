@@ -142,6 +142,36 @@ fn an_update_keeps_an_installed_release_newer_than_minimum_release_age_allows() 
 }
 
 #[test]
+fn an_update_keeps_an_installed_release_that_was_yanked() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mature = demo("1.0.0");
+    let young = demo("1.1.0");
+    serve(&mut registry, "demo", "1.0.0", &mature, 0);
+    serve(&mut registry, "demo", "1.1.0", &young, 1);
+    let mature_line = published_at(&mature, "2020-01-01T00:00:00Z");
+    let young_line = published_at(&young, &now());
+    let index = registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{young_line}\n"))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+
+    index.remove();
+    let mut yanked: serde_json::Value = serde_json::from_str(&young_line).unwrap();
+    yanked["yanked"] = true.into();
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{yanked}\n"))
+        .create();
+    succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
+
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    assert!(run_global_bin(&root, "demo", &[]).contains("demo 1.1.0"));
+}
+
+#[test]
 fn a_crate_is_added_updated_and_removed_globally() {
     let mut registry = registry();
     let url = registry.url();

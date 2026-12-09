@@ -237,13 +237,32 @@ pub fn matching_releases(
         &BTreeMap::from([(name.to_string(), index_file.to_string())]),
         CRATES_IO_SOURCE.to_owned(),
     )?;
-    Ok(accepted_versions(registry.package(name)?, requirement)
-        .map(|version| IndexRelease {
-            version: version.version.clone(),
-            checksum: version.checksum.clone(),
-            pubtime: version.pubtime,
-        })
-        .collect())
+    Ok(accepted_versions(registry.package(name)?, requirement).map(index_release).collect())
+}
+
+fn index_release(version: &RegistryVersion) -> IndexRelease {
+    IndexRelease {
+        version: version.version.clone(),
+        checksum: version.checksum.clone(),
+        pubtime: version.pubtime,
+    }
+}
+
+/// The release of crate `name` at exactly `version`, yanked or not.
+pub fn exact_release(
+    name: &str,
+    index_file: &str,
+    version: &Version,
+) -> Result<Option<IndexRelease>> {
+    let registry = Registry::new(
+        &BTreeMap::from([(name.to_string(), index_file.to_string())]),
+        CRATES_IO_SOURCE.to_owned(),
+    )?;
+    Ok(registry
+        .package(name)?
+        .iter()
+        .find(|release| release.version == *version)
+        .map(index_release))
 }
 
 /// The newest of [`matching_releases`].

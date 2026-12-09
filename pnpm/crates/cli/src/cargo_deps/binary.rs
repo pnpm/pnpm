@@ -83,20 +83,23 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     crate_release(specifier, release)
 }
 
-/// The release of crate `name` at `version`. `minimumReleaseAge` does not
-/// apply: it is for a release that is already installed.
+/// The release of crate `name` at `version`, even a yanked one.
+/// `minimumReleaseAge` does not apply: it is for a release that is already
+/// installed.
 pub(crate) async fn installed_release(
     config: &Config,
     name: &str,
     version: &semver::Version,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
+    let auth_headers = cargo_auth_headers(config)?;
+    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
     let specifier = RegistryPackageSpecifier {
         name: name.to_string(),
         version_spec: Some(version.to_string()),
     };
-    let releases = matching_releases(config, &specifier, http_client).await?;
-    crate_release(&specifier, releases.into_iter().next())
+    let release = pnpm_cargo_resolver::exact_release(name, &index_file, version)?;
+    crate_release(&specifier, release)
 }
 
 async fn matching_releases(

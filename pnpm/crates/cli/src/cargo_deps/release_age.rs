@@ -8,7 +8,10 @@ use miette::Result;
 use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::{
     Config,
-    version_policy::PackageVersionPolicy,
+    version_policy::{
+        PackageVersionPolicy,
+        create_package_version_policy,
+    },
 };
 use pnpm_package_manager::PickPolicy;
 use pnpm_reporter::{
@@ -17,6 +20,10 @@ use pnpm_reporter::{
     LogLevel,
     Reporter,
 };
+
+/// The prefix that scopes a `minimumReleaseAgeExclude` rule to crates.
+/// A rule without it applies to npm packages only.
+const CRATE_PREFIX: &str = "crate:";
 
 /// The `minimumReleaseAge` settings of a [`Config`] that has the check on.
 pub(super) struct ReleaseAgePolicy {
@@ -43,10 +50,20 @@ impl ReleaseAgePolicy {
         else {
             return Ok(None);
         };
+        let crate_rules: Vec<&str> = config.minimum_release_age_exclude
+            .iter()
+            .flatten()
+            .filter_map(|rule| rule.strip_prefix(CRATE_PREFIX))
+            .collect();
+        let exclude = if crate_rules.is_empty() {
+            None
+        } else {
+            Some(create_package_version_policy(crate_rules).map_err(miette::Report::new)?)
+        };
         Ok(Some(Self {
             minutes,
             cutoff,
-            exclude: policy.published_by_exclude,
+            exclude,
             strict: config.resolved_minimum_release_age_strict(),
             ignore_missing_time: config.minimum_release_age_ignore_missing_time,
         }))
@@ -108,9 +125,7 @@ impl ReleaseAgePolicy {
     fn maturity(&self, name: &str, release: &IndexRelease) -> Maturity {
         let excluded = self.exclude
             .as_ref()
-            .is_some_and(|exclude| {
-                exclude.matches_version(&format!("crate:{name}"), &release.version.to_string())
-            });
+            .is_some_and(|exclude| exclude.matches_version(name, &release.version.to_string()));
         match release.pubtime {
             _ if excluded => Maturity::Mature,
             Some(pubtime) if pubtime <= self.cutoff => Maturity::Mature,

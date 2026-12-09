@@ -288,8 +288,6 @@ impl GlobalInstallTarget<'_> {
         Ok(())
     }
 
-    /// Whether every executable of `installed` is in its install directory
-    /// and has its slot in the global bin directory.
     /// The release `specifier` resolves to, or the `installed` one when
     /// `minimumReleaseAge` holds the newest release back below it.
     async fn update_target<Reporter: self::Reporter>(
@@ -307,6 +305,8 @@ impl GlobalInstallTarget<'_> {
         }
     }
 
+    /// Whether every executable of `installed` is in its install directory
+    /// and has its slot in the global bin directory.
     fn is_linked(&self, installed: &InstalledCrate) -> bool {
         installed.record.bins
             .iter()
