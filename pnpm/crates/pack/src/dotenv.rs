@@ -1,30 +1,26 @@
-//! Warns when a tarball is about to carry dotenv files that the manifest's
-//! `files` field never named. npm-compatible file selection packs them
-//! whenever no ignore file excludes them, so they leak local secrets on
-//! publish. Naming a file in `files` is how a package ships one on purpose.
+//! Refuses to pack dotenv files that the manifest's `files` field never
+//! named. npm-compatible file selection packs them whenever no ignore file
+//! excludes them, so they leak local secrets on publish. Naming a file in
+//! `files` is how a package ships one on purpose.
 
 use super::{
-    LogEvent,
-    LogLevel,
+    PackError,
     Path,
     PathBuf,
-    Reporter,
     Value,
 };
 use pnpm_fs_packlist::build_files_matcher;
-use pnpm_reporter::PnpmLog;
 use pnpm_text_sanitize::sanitize_inline;
 
 /// Dotenv files that document variables rather than hold their values.
 const DOTENV_TEMPLATES: &[&str] = &[".env.example", ".env.sample", ".env.template"];
 
-/// Emit one warning listing every packed dotenv file that no `files`
-/// entry names.
-pub(super) fn warn_about_unlisted_dotenv_files<Reporter: self::Reporter>(
+/// Fail with every packed dotenv file that no `files` entry names.
+pub(super) fn reject_unlisted_dotenv_files(
     pkg_dir: &Path,
     publish_manifest: &Value,
     files_map: &indexmap::IndexMap<String, PathBuf>,
-) {
+) -> Result<(), PackError> {
     let files_field = publish_manifest
         .get("files")
         .and_then(Value::as_array)
@@ -38,23 +34,16 @@ pub(super) fn warn_about_unlisted_dotenv_files<Reporter: self::Reporter>(
         .filter(|path| !is_listed(path))
         .collect();
     if unlisted.is_empty() {
-        return;
+        return Ok(());
     }
-    let listing = unlisted
-        .iter()
-        .map(|path| sanitize_inline(path))
-        .collect::<Vec<_>>()
-        .join("\n  ");
-    Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-        level: LogLevel::Warn,
-        message: format!(
-            "The package tarball includes dotenv files that may contain secrets:\n  {listing}\n\
-             Exclude them in .npmignore (or .gitignore if the package has no .npmignore), \
-             or list them in the \"files\" field of package.json to publish them on purpose. \
-             pnpm 13 will refuse to pack dotenv files that \"files\" does not list.",
-        ),
-        prefix: pkg_dir.to_string_lossy().into_owned(),
-    }));
+    Err(PackError::UnlistedDotenvFiles {
+        dir: pkg_dir.display().to_string(),
+        files: unlisted
+            .iter()
+            .map(|path| sanitize_inline(path))
+            .collect::<Vec<_>>()
+            .join("\n  "),
+    })
 }
 
 /// `.env` and `.env.<suffix>` at any depth, except the committed templates.

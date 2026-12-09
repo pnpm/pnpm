@@ -1,5 +1,6 @@
 use super::{
     Host,
+    PackError,
     api,
     fixture,
     json,
@@ -9,90 +10,51 @@ use crate::dotenv::{
     is_dotenv_file,
     named_in_files,
 };
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    Reporter,
-};
+use pnpm_reporter::SilentReporter;
 use serde_json::Value;
-use std::sync::Mutex;
 
-fn warnings(events: &Mutex<Vec<LogEvent>>) -> Vec<String> {
-    events
-        .lock()
-        .unwrap()
-        .iter()
-        .filter_map(|event| match event {
-            LogEvent::Pnpm(log) if matches!(log.level, LogLevel::Warn) => Some(log.message.clone()),
-            _ => None,
-        })
+/// The packed paths the pack error lists, in order.
+fn rejected_files(error: PackError) -> Vec<String> {
+    let PackError::UnlistedDotenvFiles { files, .. } = error else {
+        panic!("expected UnlistedDotenvFiles, got {error:?}");
+    };
+    files
+        .split("\n  ")
+        .map(str::to_string)
         .collect()
 }
 
 #[test]
-fn warns_about_packed_dotenv_files_without_dropping_them() {
-    static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
-    struct RecordingReporter;
-    impl Reporter for RecordingReporter {
-        fn emit(event: &LogEvent) {
-            EVENTS
-                .lock()
-                .unwrap()
-                .push(event.clone());
-        }
-    }
+fn refuses_to_pack_unlisted_dotenv_files() {
     let (dir, opts) = fixture(&json!({ "name": "foo", "version": "1.0.0" }));
     touch(dir.path(), "index.js", "");
     touch(dir.path(), ".env", "SECRET=1\n");
     touch(dir.path(), "config/.env.local", "SECRET=2\n");
     touch(dir.path(), ".env.example", "SECRET=\n");
 
-    let result = api::<RecordingReporter, Host>(&opts).unwrap();
+    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
 
-    assert!(result.contents.contains(&".env".to_string()));
-    assert!(result.contents.contains(&"config/.env.local".to_string()));
-    let warnings = warnings(&EVENTS);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("\n  .env\n"), "{}", warnings[0]);
-    assert!(warnings[0].contains("\n  config/.env.local\n"), "{}", warnings[0]);
-    assert!(!warnings[0].contains(".env.example"), "{}", warnings[0]);
+    assert_eq!(rejected_files(error), [".env", "config/.env.local"]);
+    assert!(
+        !dir.path()
+            .join("foo-1.0.0.tgz")
+            .exists()
+    );
 }
 
 #[cfg(unix)]
 #[test]
-fn control_characters_in_packed_paths_are_stripped_from_the_warning() {
-    static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
-    struct RecordingReporter;
-    impl Reporter for RecordingReporter {
-        fn emit(event: &LogEvent) {
-            EVENTS
-                .lock()
-                .unwrap()
-                .push(event.clone());
-        }
-    }
+fn control_characters_in_packed_paths_are_stripped_from_the_error() {
     let (dir, opts) = fixture(&json!({ "name": "foo", "version": "1.0.0" }));
     touch(dir.path(), "a\u{1b}[2J\nWARN forged/.env", "SECRET=1\n");
 
-    api::<RecordingReporter, Host>(&opts).unwrap();
+    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
 
-    let warnings = warnings(&EVENTS);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("\n  a[2JWARN forged/.env\n"), "{:?}", warnings[0]);
+    assert_eq!(rejected_files(error), ["a[2JWARN forged/.env"]);
 }
 
 #[test]
-fn dotenv_files_named_in_files_are_packed_without_a_warning() {
-    static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
-    struct RecordingReporter;
-    impl Reporter for RecordingReporter {
-        fn emit(event: &LogEvent) {
-            EVENTS
-                .lock()
-                .unwrap()
-                .push(event.clone());
-        }
-    }
+fn dotenv_files_named_in_files_are_packed() {
     let (dir, opts) = fixture(&json!({
         "name": "foo",
         "version": "1.0.0",
@@ -101,10 +63,9 @@ fn dotenv_files_named_in_files_are_packed_without_a_warning() {
     touch(dir.path(), "index.js", "");
     touch(dir.path(), ".env", "PUBLIC=1\n");
 
-    let result = api::<RecordingReporter, Host>(&opts).unwrap();
+    let result = api::<SilentReporter, Host>(&opts).unwrap();
 
     assert!(result.contents.contains(&".env".to_string()));
-    assert_eq!(warnings(&EVENTS), Vec::<String>::new());
 }
 
 #[test]
@@ -162,26 +123,13 @@ fn only_entries_that_name_the_dotenv_file_count_as_listing_it() {
 }
 
 #[test]
-fn listing_a_dotenv_directory_does_not_suppress_nested_file_warnings() {
-    static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
-    struct RecordingReporter;
-    impl Reporter for RecordingReporter {
-        fn emit(event: &LogEvent) {
-            EVENTS
-                .lock()
-                .unwrap()
-                .push(event.clone());
-        }
-    }
+fn listing_a_dotenv_directory_does_not_allow_the_files_in_it() {
     let (dir, opts) = fixture(&json!({
         "name": "foo", "version": "1.0.0", "files": ["config/.env"],
     }));
     touch(dir.path(), "config/.env/.env.local", "SECRET=1\n");
 
-    let result = api::<RecordingReporter, Host>(&opts).unwrap();
+    let error = api::<SilentReporter, Host>(&opts).unwrap_err();
 
-    assert!(result.contents.contains(&"config/.env/.env.local".to_string()));
-    let warnings = warnings(&EVENTS);
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert!(warnings[0].contains("config/.env/.env.local"), "{}", warnings[0]);
+    assert_eq!(rejected_files(error), ["config/.env/.env.local"]);
 }
