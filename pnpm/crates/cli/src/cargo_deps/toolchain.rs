@@ -204,7 +204,6 @@ pub(crate) fn add_rustup_home_env(
             "pnpm: failed to initialize rustup home at {}: {error}",
             home.display(),
         );
-        return;
     }
     extra_env.insert("RUSTUP_HOME".to_string(), home.to_string_lossy().into_owned());
 }
