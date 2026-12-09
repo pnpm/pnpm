@@ -214,3 +214,26 @@ fn picks_nothing_from_no_releases() {
             .is_none(),
     );
 }
+
+#[test]
+fn warns_when_keeping_a_young_release() {
+    recording_reporter!();
+    policy(|_| {})
+        .keep("demo", release("1.2.0", Some("2026-06-09T20:00:00Z")))
+        .report::<RecordingReporter>();
+    let warnings = take_warnings();
+    assert_eq!(warnings.len(), 1, "{warnings:?}");
+    assert!(
+        warnings[0].starts_with("Crate demo 1.2.0 was published less than 1440 minutes ago"),
+        "{warnings:?}",
+    );
+}
+
+#[test]
+fn keeps_a_mature_release_without_a_warning() {
+    recording_reporter!();
+    policy(|_| {})
+        .keep("demo", release("1.0.0", Some("2026-05-10T00:00:00Z")))
+        .report::<RecordingReporter>();
+    assert_eq!(take_warnings(), Vec::<String>::new());
+}

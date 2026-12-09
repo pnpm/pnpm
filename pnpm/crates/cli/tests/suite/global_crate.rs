@@ -222,6 +222,17 @@ fn an_update_that_links_the_installed_release_again_warns_about_its_age() {
 }
 
 #[test]
+fn an_update_that_links_a_kept_young_release_again_warns_about_its_age() {
+    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"], |root| {
+        fs::remove_file(global_bin(root).join(format!("demo{}", std::env::consts::EXE_SUFFIX)))
+            .unwrap();
+    });
+    assert!(output.contains("Linked crate:demo 1.1.0 again"), "{output}");
+    assert!(output.contains("Crate demo 1.1.0 was published less than"), "{output}");
+    assert!(!output.contains("using 1.0.0"), "{output}");
+}
+
+#[test]
 fn an_update_fails_rather_than_roll_back_when_the_index_drops_the_installed_release() {
     let mut registry = registry();
     let url = registry.url();

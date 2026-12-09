@@ -118,6 +118,23 @@ impl ReleaseAgePolicy {
         }
     }
 
+    /// The installed `release` that an update keeps while the policy holds
+    /// back every newer release, with the warning its age calls for.
+    pub(super) fn keep(&self, name: &str, release: IndexRelease) -> Selection {
+        let warning = match self.maturity(name, &release) {
+            Maturity::Mature => None,
+            Maturity::Young => Some(format!(
+                "Crate {name} {} was published less than {} minutes ago (minimumReleaseAge); keeping the installed release",
+                release.version, self.minutes,
+            )),
+            Maturity::Undated => Some(format!(
+                "The Cargo index does not record when crate {name} {} was published; keeping the installed release",
+                release.version,
+            )),
+        };
+        Selection { release: Some(release), warning }
+    }
+
     fn maturity(&self, name: &str, release: &IndexRelease) -> Maturity {
         let excluded = self.exclude
             .as_ref()
