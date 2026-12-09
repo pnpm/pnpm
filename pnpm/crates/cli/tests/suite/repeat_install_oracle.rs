@@ -1458,6 +1458,7 @@ const fn edits_of(input: Input) -> fn(Layout) {
     }
 }
 
+mod generated;
 mod inputs;
 mod lone_project;
 
