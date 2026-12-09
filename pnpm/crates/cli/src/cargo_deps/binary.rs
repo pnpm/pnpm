@@ -155,7 +155,7 @@ async fn matching_releases(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
     Ok((index_file, releases))
 }
 
