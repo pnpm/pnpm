@@ -399,7 +399,7 @@ impl ArchiveIngestion<'_> {
     fn synthesizes_manifest(&self) -> bool {
         matches!(
             self.store_projection,
-            ArchiveStoreProjection::Package { append_manifest: Some(_) }
+            ArchiveStoreProjection::Package { append_manifest: Some(_) },
         )
     }
 
