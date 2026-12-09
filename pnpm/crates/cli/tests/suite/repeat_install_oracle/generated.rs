@@ -3,9 +3,10 @@
 //!
 //! The scenarios in [`super`] are written by hand; this module draws short
 //! sequences from a deterministic generator instead, so a failure names its
-//! seed and reproduces exactly. Every step ends in [`Scenario::check_gates`],
-//! which checks the run gate for filtered commands of every selection and the
-//! install gate, each against a clean install of the same sources.
+//! seed and reproduces exactly. Every step ends in
+//! [`Scenario::check_run_gates_allowing`], and the sequence ends in
+//! [`Scenario::check_gates_allowing`], each against a clean install of the
+//! same sources.
 //!
 //! The sequences run on v12 only: random sequences can reach states where
 //! the v11 and v12 run gates still disagree, which the peer-convergence CI
@@ -20,7 +21,6 @@ use super::{
 };
 
 use serde_json::json;
-use std::cell::Cell;
 
 /// A deterministic xorshift64* generator, so a failing sequence reproduces
 /// from its seed alone.
@@ -48,10 +48,6 @@ enum Op {
     FilteredInstall(usize),
     /// Edit the manifest of `project` to dependency set `set`.
     EditManifest(usize, usize),
-    /// Edit the manifest of `project`, then a filtered install of
-    /// `filter_project` with no full install in between, so the filtered
-    /// install faces the edited manifest's stale dependencies.
-    EditThenFilteredInstall(usize, usize, usize),
     /// Delete the lockfile that records `project`, then install. The gates'
     /// designed answer to a missing wanted lockfile, accepting the current
     /// one as a stand-in and restoring the wanted one, is pinned by
@@ -69,6 +65,15 @@ const DEP_SETS: [&str; 3] = [
 ];
 
 impl Op {
+    fn draw(rng: &mut Rng) -> Self {
+        match rng.below(4) {
+            0 => Op::FullInstall,
+            1 => Op::FilteredInstall(rng.below(PROJECTS.len())),
+            2 => Op::EditManifest(rng.below(PROJECTS.len()), rng.below(DEP_SETS.len())),
+            _ => Op::DeleteLockfileThenInstall(rng.below(PROJECTS.len())),
+        }
+    }
+
     fn apply(&self, scenario: &Scenario) {
         match self {
             Op::FullInstall => {
@@ -80,15 +85,11 @@ impl Op {
             Op::EditManifest(project, set) => {
                 let project = PROJECTS[*project];
                 let mut dependencies: serde_json::Value =
-                    serde_json::from_str(DEP_SETS[*set % DEP_SETS.len()]).expect("a dep set");
+                    serde_json::from_str(DEP_SETS[*set]).expect("a dep set");
                 if project == "c" {
                     dependencies["a"] = json!("workspace:*");
                 }
                 scenario.set_dependencies(project, &dependencies);
-            }
-            Op::EditThenFilteredInstall(project, set, filter_project) => {
-                Op::EditManifest(*project, *set).apply(scenario);
-                scenario.install(&["--filter", PROJECTS[*filter_project]]);
             }
             Op::DeleteLockfileThenInstall(project) => {
                 let lockfile = scenario.lockfile_of(PROJECTS[*project]);
@@ -99,46 +100,40 @@ impl Op {
             }
         }
     }
-}
 
-thread_local! {
-    /// The seed of the sequence `run_across_drivers` runs next, set per
-    /// sequence so a failure names it.
-    static SEED: Cell<u64> = const { Cell::new(0) };
+    /// Whether a full install brings every project up to date with the
+    /// manifests.
+    const fn installs_everything(&self) -> bool {
+        matches!(self, Op::FullInstall | Op::DeleteLockfileThenInstall(_))
+    }
 }
 
 /// One generated sequence: an install, then `steps` mutations, each followed
-/// by the oracle check of every gate.
-fn generated_sequence(layout: Layout, steps: usize) {
-    let seed = SEED.with(Cell::get);
+/// by the oracle check of every run gate, and the check of every gate at the
+/// end. Only the final check installs, so each mutation faces the edits and
+/// filtered installs the earlier ones left behind.
+fn generated_sequence(layout: Layout, seed: u64, steps: usize) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&[]);
     scenario.check_gates();
     let mut rng = Rng(seed);
+    // An edit to `a`, which `c` depends on, holds `c`'s command too until a
+    // full install, and the run gate's workspace-wide input comparison
+    // refuses it although a clean install changes nothing in `c`'s own view:
+    // the documented refusal the oracle allows (pnpm/tasks#219).
+    let mut allowed = AllowedRefusal::None;
     for step in 0..steps {
-        let op = match rng.below(5) {
-            0 => Op::FullInstall,
-            1 => Op::FilteredInstall(rng.below(PROJECTS.len())),
-            2 => Op::EditManifest(rng.below(PROJECTS.len()), rng.below(DEP_SETS.len())),
-            3 => Op::DeleteLockfileThenInstall(rng.below(PROJECTS.len())),
-            _ => Op::EditThenFilteredInstall(
-                rng.below(PROJECTS.len()),
-                rng.below(DEP_SETS.len()),
-                rng.below(PROJECTS.len()),
-            ),
-        };
+        let op = Op::draw(&mut rng);
         eprintln!("generated sequence {seed:#x} step {step}: {op:?}");
         op.apply(&scenario);
-        // An edit to `a`, which `c` depends on, holds `c`'s command too, and
-        // the run gate's workspace-wide input comparison refuses it although
-        // a clean install changes nothing in `c`'s own view: the documented
-        // refusal the oracle allows (pnpm/tasks#219).
-        let allowed = match op {
-            Op::EditManifest(0, _) | Op::EditThenFilteredInstall(0, _, _) => AllowedRefusal::Run,
-            _ => AllowedRefusal::None,
-        };
-        scenario.check_gates_allowing(allowed);
+        if op.installs_everything() {
+            allowed = AllowedRefusal::None;
+        } else if matches!(op, Op::EditManifest(0, _)) {
+            allowed = AllowedRefusal::Run;
+        }
+        scenario.check_run_gates_allowing(allowed);
     }
+    scenario.check_gates_allowing(allowed);
 }
 
 const GENERATED_LAYOUTS: [(Layout, u64); 4] = [
@@ -165,8 +160,7 @@ const GENERATED_LAYOUTS: [(Layout, u64); 4] = [
 fn generated_sequences() {
     for (layout, seed) in GENERATED_LAYOUTS {
         for sequence in 0..2u64 {
-            SEED.with(|current| current.set(seed.wrapping_add(sequence * 0x1000)));
-            generated_sequence(layout, 4);
+            generated_sequence(layout, seed.wrapping_add(sequence * 0x1000), 6);
         }
     }
 }
