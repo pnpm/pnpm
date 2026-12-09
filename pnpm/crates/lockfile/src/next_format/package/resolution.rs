@@ -124,13 +124,17 @@ pub(super) fn split_resolution<'a>(
         {
             (None, None, None)
         }
-        LockfileResolution::Tarball(tarball) => (
-            Some(NextResolution::Whole(Cow::Owned(LockfileResolution::Tarball(
-                TarballResolution { integrity: None, revision: None, ..tarball.clone() },
-            )))),
-            tarball.integrity.as_ref(),
-            tarball.revision,
-        ),
+        LockfileResolution::Tarball(tarball)
+            if tarball.integrity.is_some() || tarball.revision.is_some() =>
+        {
+            (
+                Some(NextResolution::Whole(Cow::Owned(LockfileResolution::Tarball(
+                    TarballResolution { integrity: None, revision: None, ..tarball.clone() },
+                )))),
+                tarball.integrity.as_ref(),
+                tarball.revision,
+            )
+        }
         other => {
             let (written, integrity) = split_integrity(other);
             (Some(written), integrity, None)
