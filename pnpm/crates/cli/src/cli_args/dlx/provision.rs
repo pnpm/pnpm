@@ -166,11 +166,7 @@ pub(super) async fn run_package_manager<Reporter: self::Reporter + 'static>(
         Some(bin) => engine.command(bin),
         None => engine.program.clone(),
     };
-    let ProvisionedEngine {
-        bin_dirs,
-        _private_installs: private_installs,
-        ..
-    } = engine;
+    let ProvisionedEngine { bin_dirs, private_installs, .. } = engine;
     let status = run_bin(
         DlxProgram::Provisioned { command, executable: &executable },
         args,

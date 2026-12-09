@@ -26,18 +26,14 @@ use std::{
     collections::HashSet,
     fs,
     io,
-    path::{
-        Path,
-        PathBuf,
-    },
+    path::Path,
 };
 
-/// A standalone pnpm executable copied into a directory on PATH. pnpm links
-/// itself there as `pnpm` and `pnpm.cmd` shims, and Windows prefers a
-/// `pnpm.exe` over `pnpm.cmd`, so a leftover one keeps running the old
-/// version after an update.
-const STANDALONE_EXECUTABLE: &str = "pnpm.exe";
-const RETIRED_EXECUTABLE_SUFFIX: &str = ".retired";
+use crate::shim_dispatch::{
+    finish_retirement,
+    retire_executables,
+    serves_pnpm_shims,
+};
 
 /// Link the installed engine's bins into the global bin directory and
 /// record its cache-keyed hash symlink (so `pnpm ls -g` and `store prune`
@@ -46,23 +42,59 @@ pub(super) fn link_into_global_bin(
     config: &Config,
     installed: &install_pnpm::InstallPnpmResult,
     version: &str,
-) -> miette::Result<()> {
+) -> miette::Result<Option<String>> {
     let global_bin = config.global_bin.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let global_pkg_dir = config.global_pkg_dir.clone().ok_or(SelfUpdateError::NoGlobalDir)?;
     let _global_bin_lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(&global_bin)?;
 
-    let retired = if cfg!(windows) { retire_standalone_executable(&global_bin)? } else { None };
-    let linked = refresh_global_shims(&global_bin, installed, version)
-        .and_then(|()| link_pnpm_bins(installed, &global_bin));
-    finish_retirement(retired, linked)?;
-
+    // A shim of another package under one of pnpm's names stays as it is.
+    let pnpm_slots: Vec<&str> = crate::shim_dispatch::PNPM_SHIM_NAMES
+        .into_iter()
+        .filter(|name| crate::shim_dispatch::pnpm_may_take_slot(&global_bin, name))
+        .collect();
+    // The update may run from one of these, as a shim waiting for the engine.
+    let retired =
+        if cfg!(windows) { retire_executables(&global_bin, &pnpm_slots)? } else { Vec::new() };
     let aliases = vec![installed.package_name.to_string()];
     let cache_hash = create_global_cache_key(&aliases, &registries_for_cache_key(config));
     let hash_link = get_hash_link(&global_pkg_dir, &cache_hash);
-    force_symlink_dir(&installed.install_dir, &hash_link)
+    let slot_names = pnpm_slots
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    // A failure puts pnpm's commands back on the engine the global package
+    // still links.
+    let linked = crate::cli_args::global::replace_bin_slots(&global_bin, &slot_names, || {
+        refresh_global_shims(&global_bin, installed, version)?;
+        link_pnpm_commands(installed, &global_bin, version, &pnpm_slots)?;
+        register_install_dir(&installed.install_dir, &hash_link)
+    });
+    let leftover_backup = finish_retirement(retired, linked)?;
+    unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)?;
+    Ok(leftover_backup)
+}
+
+/// Point `hash_link` at `install_dir`. Replacing a link removes it before
+/// creating the new one, so a failure puts back the install it registered.
+fn register_install_dir(install_dir: &Path, hash_link: &Path) -> miette::Result<()> {
+    let registered = fs::read_link(hash_link).ok();
+    let Err(error) = force_symlink_dir(install_dir, hash_link)
+        .map(drop)
         .into_diagnostic()
-        .wrap_err("link the global pnpm install directory")?;
-    unlink_replaced_engine_groups(&global_pkg_dir, &cache_hash)
+        .wrap_err("link the global pnpm install directory")
+    else {
+        return Ok(());
+    };
+    let Some(registered) = registered else {
+        return Err(error);
+    };
+    match force_symlink_dir(&registered, hash_link) {
+        Ok(_) => Err(error),
+        Err(restore_error) => Err(error.wrap_err(format!(
+            "the previous pnpm at {} is no longer registered as a global package: {restore_error}",
+            registered.display(),
+        ))),
+    }
 }
 
 pub(super) const LEGACY_HOME_DIR_WARNING: &str = "Detected a pnpm v10 installation layout at \
@@ -83,8 +115,11 @@ pub(super) fn link_into_legacy_home_dir(
         return Ok(false);
     }
     let _lock = crate::cli_args::global_bin_lock::acquire_global_bin_lock(pnpm_home_dir)?;
-    let retired = retire_standalone_executable(pnpm_home_dir)?;
-    if retired.is_none() && !has_legacy_home_dir_shim(pnpm_home_dir) {
+    if crate::shim_dispatch::native_shim_is_installed(pnpm_home_dir, "pnpm") {
+        return Ok(false);
+    }
+    let retired = retire_executables(pnpm_home_dir, &["pnpm"])?;
+    if retired.is_empty() && !has_legacy_home_dir_shim(pnpm_home_dir) {
         return Ok(false);
     }
     finish_retirement(retired, link_pnpm_bins(installed, pnpm_home_dir))?;
@@ -93,12 +128,8 @@ pub(super) fn link_into_legacy_home_dir(
 
 /// A `pnpm` shim whose target is gone is a leftover, not a layout PATH
 /// still uses (pnpm/pnpm#12496). Only the POSIX shim names its target, so
-/// `pnpm.cmd` counts when that one is absent. A native shim named `pnpm` is
-/// left to [`refresh_global_shims`].
+/// `pnpm.cmd` counts when that one is absent.
 fn has_legacy_home_dir_shim(pnpm_home_dir: &Path) -> bool {
-    if crate::shim_dispatch::native_shim_is_installed(pnpm_home_dir, "pnpm") {
-        return false;
-    }
     match fs::read_to_string(pnpm_home_dir.join("pnpm")) {
         Ok(content) => content
             .lines()
@@ -110,6 +141,32 @@ fn has_legacy_home_dir_shim(pnpm_home_dir: &Path) -> bool {
         }
         Err(_) => true,
     }
+}
+
+/// Link the commands of the pnpm in `installed` into the global bin
+/// directory: native shims for a pnpm that serves them, the package's own
+/// bins for an older one.
+fn link_pnpm_commands(
+    installed: &install_pnpm::InstallPnpmResult,
+    global_bin: &Path,
+    version: &str,
+    pnpm_slots: &[&str],
+) -> miette::Result<()> {
+    if serves_pnpm_shims(version) {
+        let executable =
+            install_pnpm::pnpm_executable_path(&installed.install_dir, installed.package_name);
+        return crate::shim_dispatch::link_pnpm_shims(
+            global_bin,
+            &executable,
+            pnpm_slots.iter().copied(),
+        )
+        .into_diagnostic()
+        .wrap_err("link the pnpm shims");
+    }
+    crate::shim_dispatch::remove_pnpm_shims(global_bin)
+        .into_diagnostic()
+        .wrap_err("remove the pnpm shims")?;
+    link_pnpm_bins(installed, global_bin)
 }
 
 fn link_pnpm_bins(
@@ -125,107 +182,6 @@ fn link_pnpm_bins(
     )
     .map_err(miette::Report::new)
     .wrap_err_with(|| format!("link the updated pnpm bins into {}", bin_dir.display()))
-}
-
-/// A [`STANDALONE_EXECUTABLE`] renamed out of the way of the shims being
-/// linked. Windows refuses to delete an executable while it runs but lets it
-/// be renamed.
-#[derive(Debug)]
-pub(super) struct RetiredExecutable {
-    executable: PathBuf,
-    retired: PathBuf,
-}
-
-/// Move a [`STANDALONE_EXECUTABLE`] in `dir` out of the way, first removing
-/// the ones earlier updates retired. A native shim named `pnpm` is left to
-/// [`refresh_global_shims`].
-pub(super) fn retire_standalone_executable(
-    dir: &Path,
-) -> miette::Result<Option<RetiredExecutable>> {
-    remove_retired_executables(dir)
-        .into_diagnostic()
-        .wrap_err_with(|| format!("remove retired pnpm executables from {}", dir.display()))?;
-    let executable = dir.join(STANDALONE_EXECUTABLE);
-    if !executable.is_file()
-        || crate::shim_dispatch::native_shim_target(dir, "pnpm").into_diagnostic()?.is_some()
-    {
-        return Ok(None);
-    }
-    let retired = dir.join(format!(
-        ".{STANDALONE_EXECUTABLE}.{}{RETIRED_EXECUTABLE_SUFFIX}",
-        pnpm_fs::process_id(),
-    ));
-    fs::rename(&executable, &retired)
-        .into_diagnostic()
-        .wrap_err_with(|| {
-            format!("move the old pnpm executable at {} aside", executable.display())
-        })?;
-    Ok(Some(RetiredExecutable { executable, retired }))
-}
-
-/// Remove `retired` once the shims replacing it are linked, or put it back
-/// when linking failed, so the directory keeps a working pnpm. One that is
-/// still running stays until a later update removes it.
-pub(super) fn finish_retirement(
-    retired: Option<RetiredExecutable>,
-    linked: miette::Result<()>,
-) -> miette::Result<()> {
-    let Some(RetiredExecutable { executable, retired }) = retired else {
-        return linked;
-    };
-    match linked {
-        Ok(()) => remove_retired_executable(&retired)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("remove the old pnpm executable at {}", retired.display())),
-        Err(error) => match fs::rename(&retired, &executable) {
-            Ok(()) => Err(error),
-            Err(restore_error) => Err(error.wrap_err(format!(
-                "restore the old pnpm executable at {} from {}: {restore_error}",
-                executable.display(),
-                retired.display(),
-            ))),
-        },
-    }
-}
-
-fn remove_retired_executables(dir: &Path) -> io::Result<()> {
-    let entries = match fs::read_dir(dir) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(error) => return Err(error),
-    };
-    for entry in entries {
-        let entry = entry?;
-        let is_retired = entry
-            .file_name()
-            .to_str()
-            .is_some_and(|name| {
-                name.starts_with(&format!(".{STANDALONE_EXECUTABLE}."))
-                    && name.ends_with(RETIRED_EXECUTABLE_SUFFIX)
-            });
-        if is_retired {
-            remove_retired_executable(&entry.path())?;
-        }
-    }
-    Ok(())
-}
-
-/// Windows reports a retired executable that is still running as access
-/// denied, and one another process holds open as a sharing violation.
-fn remove_retired_executable(path: &Path) -> io::Result<()> {
-    match fs::remove_file(path) {
-        Err(error)
-            if matches!(
-                error.kind(),
-                io::ErrorKind::NotFound
-                    | io::ErrorKind::PermissionDenied
-                    | io::ErrorKind::ResourceBusy,
-            ) =>
-        {
-            Ok(())
-        }
-        result => result,
-    }
 }
 
 /// Unlink every other group that holds nothing but a pnpm engine. The engine

@@ -23,6 +23,11 @@ impl Command {
         Self { inner: std::process::Command::new(program), stdio: [false; 3] }
     }
 
+    #[must_use]
+    pub fn get_program(&self) -> &OsStr {
+        self.inner.get_program()
+    }
+
     pub fn arg(&mut self, argument: impl AsRef<OsStr>) -> &mut Self {
         self.inner.arg(argument);
         self

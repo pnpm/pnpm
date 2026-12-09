@@ -1,13 +1,13 @@
-//! The `pnpm.cmd` shim a global install links for the pnpm CLI itself, run
+//! The `pnpm.exe` shim a global install links for the pnpm CLI itself, run
 //! the ways Windows users run it: from cmd.exe and from PowerShell.
 //!
-//! That shim ends its batch context before `pnpm.exe` starts, so that Ctrl+C
-//! does not leave cmd.exe asking `Terminate batch job (Y/N)?`. These tests
-//! check that the exit code, the arguments, and stdin still reach and leave
-//! `pnpm.exe` as they did through an ordinary batch file.
+//! The shim hands the command line to the installed `pnpm.exe`. These tests
+//! check that the exit code, the arguments, and stdin reach and leave the
+//! installed pnpm as they do when it runs directly, and that Ctrl+C leaves no
+//! batch job for cmd.exe to ask about.
 //!
-//! Windows-only by subject: there is no `.cmd` shim, and no batch job, anywhere
-//! else.
+//! Windows-only by subject: elsewhere the shim has no `.exe` suffix, and
+//! `pnpm_shims` covers it.
 #![cfg(windows)]
 
 use crate::_utils::console::{
@@ -16,6 +16,10 @@ use crate::_utils::console::{
 };
 use assert_cmd::cargo::CommandCargoExt;
 use command_extra::CommandExtra;
+use pnpm_cmd_shim::{
+    ShimTarget,
+    read_native_shim_target,
+};
 use pnpm_testing_utils_registry::{
     bin::CommandTempCwd,
     command_env::CommandTestExt,
@@ -69,7 +73,7 @@ impl GlobalCli {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let pnpm_home = root.path().join("pnpm-hömé");
         let package_dir = root.path().join("cli");
-        write_cli_package(&package_dir, "12.0.0");
+        write_cli_package(&package_dir, "13.0.0");
         fs::create_dir_all(pnpm_home.join("bin")).expect("create the global bin dir");
         // The per-test store and cache go in the global config of
         // `Self::isolated`.
@@ -114,7 +118,16 @@ impl GlobalCli {
     }
 
     fn shim(&self) -> PathBuf {
-        self.pnpm_home.join("bin").join("pnpm.cmd")
+        self.pnpm_home.join("bin").join("pnpm.exe")
+    }
+
+    /// The installed `pnpm.exe` the shim hands over to, as its sidecar
+    /// records it.
+    fn shim_target(&self) -> PathBuf {
+        match read_native_shim_target(&self.pnpm_home.join("bin"), "pnpm") {
+            Ok(Some(ShimTarget::Installed(target))) => target,
+            other => panic!("the pnpm shim must record the installed pnpm.exe: {other:?}"),
+        }
     }
 
     fn isolated(&self, command: Command) -> Command {
@@ -131,15 +144,20 @@ impl GlobalCli {
             .with_env("XDG_CACHE_HOME", self.root.path().join("cache-home"))
     }
 
-    /// `cmd /d /c "<pnpm.cmd>" <command line>`, the command line passed to
+    /// `cmd /d /c "<pnpm.exe>" <command line>`, the command line passed to
     /// cmd.exe as written.
     fn via_cmd(&self, command_line: &str) -> Command {
+        self.via_cmd_at(&self.shim(), command_line)
+    }
+
+    /// [`Self::via_cmd`] through the program at `program`.
+    fn via_cmd_at(&self, program: &Path, command_line: &str) -> Command {
         let mut command = self.isolated(Command::new("cmd.exe"));
-        command.raw_arg(format!(r#"/d /c ""{}" {command_line}""#, self.shim().display()));
+        command.raw_arg(format!(r#"/d /c ""{}" {command_line}""#, program.display()));
         command
     }
 
-    /// `powershell -NoProfile -Command "& '<pnpm.cmd>' <arguments>"`, ending
+    /// `powershell -NoProfile -Command "& '<pnpm.exe>' <arguments>"`, ending
     /// with the shim's `$LASTEXITCODE`.
     fn via_powershell(&self, arguments: &str) -> Command {
         let script = format!("& '{}' {arguments}; exit $LASTEXITCODE", self.shim().display());
@@ -147,7 +165,7 @@ impl GlobalCli {
             .with_args(["-NoProfile", "-NonInteractive", "-Command", &script])
     }
 
-    /// `pnpm.exe` itself, the shim's target, with `args` as given.
+    /// This build's `pnpm.exe`, run directly, with `args` as given.
     fn direct(&self, args: &[&str]) -> Command {
         self.isolated(Command::new(cargo_bin_pnpm()))
             .with_args(args)
@@ -174,13 +192,6 @@ fn write_cli_package(package_dir: &Path, version: &str) {
         .to_string(),
     )
     .expect("write the CLI package manifest");
-}
-
-/// The quoted `pnpm.exe` path on the shim's target line.
-fn quoted_target(shim: &str) -> &str {
-    let start = shim.rfind(r#""%~dp0\"#).expect("the shim quotes its target");
-    let end = shim[start..].find(r#".exe""#).expect("the target is pnpm.exe");
-    &shim[start..start + end + r#".exe""#.len()]
 }
 
 fn run(mut command: Command) -> Output {
@@ -260,13 +271,13 @@ fn arguments_reach_pnpm_as_they_do_without_the_shim() {
     assert_eq!(printed_args(&from_cmd), exec_expected);
 }
 
-/// PowerShell builds the command line for a batch file itself, and quotes an
-/// argument only when it has whitespace. The arguments here are the ones that
-/// survive that unchanged.
+/// PowerShell quotes an argument for a native program only when it has
+/// whitespace. Through a batch file, cmd.exe then stripped the `^` of a
+/// filter selector such as `@scope/app^...`.
 #[test]
 fn arguments_from_powershell_reach_pnpm() {
     let cli = GlobalCli::install();
-    let args = ["--", "--flag", "a b", "50%", "!bang!", "p & q", "héllo"];
+    let args = ["--", "--flag", "a b", "50%", "!bang!", "p & q", "x^y", "@scope/app^...", "héllo"];
     let expected = {
         let mut direct_args = vec!["run", "print-args"];
         direct_args.extend(args);
@@ -322,36 +333,37 @@ fn stdin_reaches_the_command_pnpm_runs() {
 
 /// pnpm 12.8 and older linked a `pnpm.cmd` that cmd.exe is still reading
 /// while `pnpm.exe` runs. An update of the CLI from that shim, which is what
-/// `pnpm self-update` does, replaces the file while cmd.exe is still reading
-/// it. cmd.exe then reads on in the new file from where the old one's target
-/// line ended, which must neither run a piece of the new shim nor the update
+/// `pnpm self-update` does, replaces it while cmd.exe is still reading it.
+/// cmd.exe then reads on in the new file from where the old one's target
+/// line ended, which must neither run a piece of the new file nor the update
 /// again (pnpm/pnpm#16573).
 #[test]
 fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     let cli = GlobalCli::install();
-    let shim = fs::read_to_string(cli.shim()).expect("read pnpm.cmd");
-    let target = quoted_target(&shim);
-    let batch_kept = format!("@SETLOCAL\r\n@{target}  %*\r\n");
-    fs::write(cli.shim(), &batch_kept).expect("write the batch-kept shim");
+    let batch_kept_shim = cli.pnpm_home.join("bin").join("pnpm.cmd");
+    fs::write(
+        &batch_kept_shim,
+        format!("@SETLOCAL\r\n@\"{}\"  %*\r\n", cli.shim_target().display()),
+    )
+    .expect("write the batch-kept shim");
 
     let update = cli.root.path().join("cli-update");
-    write_cli_package(&update, "12.0.1");
-    let output =
-        run(cli.via_cmd(&format!(r#"add -g --ignore-scripts "file:{}""#, update.display())));
+    write_cli_package(&update, "13.0.1");
+    let output = run(cli.via_cmd_at(
+        &batch_kept_shim,
+        &format!(r#"add -g --ignore-scripts "file:{}""#, update.display()),
+    ));
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{output:?}");
-    assert!(!stderr.contains("is not recognized"), "cmd.exe ran a line of the new shim:\n{stderr}");
+    assert!(!stderr.contains("is not recognized"), "cmd.exe ran a line of another file:\n{stderr}");
+    assert!(!stderr.contains("cannot be found"), "cmd.exe lost the file it was running:\n{stderr}");
     assert_eq!(stdout.matches("Done in ").count(), 1, "pnpm ran more than once:\n{stdout}");
+    assert!(cli.shim().is_file(), "the update must link the pnpm.exe shim");
 
-    let replaced = fs::read_to_string(cli.shim()).expect("read the replaced pnpm.cmd");
-    assert_ne!(replaced, batch_kept, "the update must replace the shim");
-    assert!(replaced.contains("@GOTO #_undefined_# 2>NUL || "), "{replaced}");
-    assert!(replaced.contains("@EXIT /B %ERRORLEVEL%\r\n"), "{replaced}");
-
-    // The replaced shim, run from its start, still ends its batch before
-    // `pnpm.exe` and passes the exit code through.
-    let from_cmd = run(cli.via_cmd("run exit-3"));
+    // The `pnpm.cmd` the update wrote, run from its start, passes the exit
+    // code through.
+    let from_cmd = run(cli.via_cmd_at(&batch_kept_shim, "run exit-3"));
     assert_eq!(from_cmd.status.code(), Some(3), "{from_cmd:?}");
     assert!(
         !String::from_utf8_lossy(&from_cmd.stderr).contains("is not recognized"),
@@ -359,9 +371,9 @@ fn updating_the_cli_from_a_batch_kept_shim_runs_pnpm_once() {
     );
 }
 
-/// Ctrl+C at the console reaches every process attached to it. With the batch
-/// context already gone, cmd.exe exits along with pnpm instead of asking about
-/// a batch job.
+/// Ctrl+C at the console reaches every process attached to it. With no batch
+/// file between cmd.exe and pnpm, cmd.exe exits along with pnpm instead of
+/// asking about a batch job.
 #[test]
 fn ctrl_c_ends_the_shim_without_asking_to_terminate_a_batch_job() {
     assert_interrupt_asks_nothing(Interrupt::CtrlC);
@@ -383,7 +395,7 @@ enum Interrupt {
     CtrlBreak,
 }
 
-/// Run `pnpm run dev` through `cmd /c` and the real `pnpm.cmd`, interrupt the
+/// Run `pnpm run dev` through `cmd /c` and the real `pnpm.exe` shim, interrupt the
 /// script once it is running, and assert that cmd.exe exits without asking
 /// `Terminate batch job (Y/N)?`. With redirected stdio cmd.exe prints that
 /// question on stdout and then waits for an answer from the console.

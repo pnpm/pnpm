@@ -1,8 +1,8 @@
 //! `pnpm setup`: make pnpm available for global use.
 //!
-//! The CLI is installed into the global packages directory, the `pn` /
-//! `pnpx` / `pnx` alias scripts are written into `$PNPM_HOME/bin`, and
-//! `PNPM_HOME` plus `$PNPM_HOME/bin` are added to the user's environment
+//! The CLI is installed into the global packages directory, which links
+//! `pnpm`, `pn`, `pnpx`, and `pnx` into `$PNPM_HOME/bin` as native shims,
+//! and `PNPM_HOME` plus `$PNPM_HOME/bin` are added to the user's environment
 //! (the shell rc file on POSIX, the registry on Windows), unless
 //! `--no-modify-path` is passed.
 
@@ -35,7 +35,6 @@ use pnpm_config::{
     default_pnpm_home_dir,
     ensure_windows_home_dir_env,
 };
-use pnpm_fs::write_atomic;
 use pnpm_reporter::{
     LogEvent,
     LogLevel,
@@ -94,7 +93,7 @@ fn handler<Reporter: self::Reporter + 'static>(
         )
     })?;
     // Validate before any side effect: an unsafe `PNPM_HOME` must not reach
-    // the self-install subprocess's `PATH` or the alias-script writes.
+    // the self-install subprocess's `PATH`.
     path_extender::validate_pnpm_home_dir(&pnpm_home_dir)?;
     let bin_dir = pnpm_home_dir.join("bin");
     if !no_modify_path {
@@ -108,12 +107,6 @@ fn handler<Reporter: self::Reporter + 'static>(
     // pnpm's single-executable branch always applies: install the CLI
     // globally and write the alias scripts.
     install_cli_globally::<Reporter>(&resolve_executable(&exec_path)?, &pnpm_home_dir, dir)?;
-    {
-        let _global_bin_lock = super::global_bin_lock::acquire_global_bin_lock(&bin_dir)?;
-        create_alias_scripts(&bin_dir)
-            .into_diagnostic()
-            .wrap_err("create the pnpm alias scripts")?;
-    }
 
     let (output, path_entry) = if no_modify_path {
         let shell = ManualSetupShell::current();
@@ -326,8 +319,8 @@ fn resolve_executable(exec_path: &Path) -> miette::Result<std::path::PathBuf> {
 /// without one, so the global install has a package to install.
 ///
 /// The package is `pnpm`, the name `pnpm self-update` installs the engine
-/// under, so both link the same shims (see `wants_powershell_shim` in the
-/// cmd-shim crate).
+/// under, and it declares every command pnpm links a shim for, so the
+/// global install records them as this package's.
 ///
 /// `type: module` matters even though nothing here is imported as a package:
 /// without it Node.js reparses the ESM files shipped alongside the executable
@@ -337,175 +330,13 @@ fn standalone_manifest(exec_name: &str) -> serde_json::Value {
         "name": "pnpm",
         "version": PNPM_VERSION,
         "type": "module",
-        "bin": { "pnpm": exec_name, "pn": exec_name },
+        "bin": { "pnpm": exec_name, "pn": exec_name, "pnpx": exec_name, "pnx": exec_name },
         "files": [exec_name, "dist/"],
     })
 }
 
-/// Write the `pn` / `pnpx` / `pnx` wrapper scripts into `$PNPM_HOME/bin`.
-///
-/// Script files are used instead of shell aliases because aliases don't work
-/// across all shells (Windows `cmd`, POSIX `sh`) or environments
-/// (non-interactive, CI), can't be located with `which` / `where`, and
-/// editing rc files is more error-prone than writing files.
-fn create_alias_scripts(target_dir: &Path) -> std::io::Result<()> {
-    fs::create_dir_all(target_dir)?;
-    create_shell_script(target_dir, "pn", "")?;
-    create_shell_script(target_dir, "pnpx", " dlx")?;
-    create_shell_script(target_dir, "pnx", " dlx")?;
-    Ok(())
-}
-
 fn exit_code_label(code: Option<i32>) -> String {
     code.map(|code| code.to_string()).unwrap_or_else(|| "unknown".to_string())
-}
-
-/// Write one alias, `subcommand` being the shell text it appends to the pnpm
-/// call (`" dlx"` for `pnpx` and `pnx`).
-///
-/// The sibling each form reaches is the bin `pnpm add -g` linked for the CLI this
-/// command just installed: a `pnpm` shim and, on Windows, its `pnpm.cmd` twin.
-/// `link_bins` writes a bare `pnpm.exe` only for the `node` bin name, so each
-/// form has exactly one sibling to name.
-fn create_shell_script(target_dir: &Path, name: &str, subcommand: &str) -> std::io::Result<()> {
-    // Windows can also run shell scripts via mingw / cygwin, so write the
-    // POSIX script unconditionally.
-    let script_path = target_dir.join(name);
-    // Replaced by a rename, never truncated: the name can already be a hardlink
-    // of the running pnpm executable, and Linux refuses that open with ETXTBSY.
-    write_atomic(&script_path, posix_alias_script(name, subcommand).as_bytes())?;
-    #[cfg(target_os = "wasi")]
-    pnpm_fs::file_mode::set_path_permissions(&script_path, pnpm_fs::FileMode::from_mode(0o755))?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&script_path, fs::Permissions::from_mode(0o755))?;
-    }
-
-    if cfg!(windows) {
-        write_windows_alias_wrapper(target_dir, name, subcommand)?;
-    }
-    Ok(())
-}
-
-/// The `sh` form of an alias, which reaches the sibling `pnpm` shim.
-#[cfg_attr(
-    dylint_lib = "perfectionist",
-    expect(perfectionist::em_dash_prose, reason = "pnpm v11 writes the same script")
-)]
-fn posix_alias_script(name: &str, subcommand: &str) -> String {
-    format!(
-        r#"#!/bin/sh
-# `{name}` hands over to the pnpm installed beside it, found relative to this
-# file: a `PATH` lookup would run whatever other pnpm comes first there, and
-# would find nothing at all when the directory holding these bins is not on it.
-{RESOLVE_SELF}
-# The walk has to end at a regular file. Running out of hops leaves $self a
-# symlink; a chain that changed under us can leave it dangling or a directory, and
-# a failed readlink leaves a trailing slash. Each case would take `pnpm` from the
-# wrong directory — the substitution this script exists to prevent.
-if [ -L "$self" ] || [ ! -f "$self" ]; then
-  echo "{name}: could not resolve $0 to a regular file within 40 symlink hops." >&2
-  exit 1
-fi
-
-exec "${{self%/*}}/pnpm"{subcommand} "$@"
-"#,
-    )
-}
-
-/// The shell that walks `$0` to the alias's own file, shared by all three
-/// aliases because nothing in it depends on which one is being written.
-const RESOLVE_SELF: &str = r#"# $0 is whatever shim or symlink the alias was launched through, so walk to the
-# file itself before looking beside it. The hop cap matches the kernel's ELOOP
-# limit, so a cycle cannot hang the script. Directories come from `${self%/*}`
-# and `readlink` runs through `command -p`, so the caller's `PATH` decides
-# nothing here.
-#
-# A helper the default path lacks, as in a Nix build sandbox, comes from PATH
-# instead, with node_modules and relative entries dropped from it.
-caller_path_set=${PATH+set}
-caller_path=${PATH-}
-helper_path=
-rest=$caller_path:
-while [ -n "$rest" ]; do
-  dir=${rest%%:*}
-  rest=${rest#*:}
-  case "$dir" in
-    */node_modules/*|*/node_modules) ;;
-    /*) helper_path=${helper_path:+$helper_path:}$dir ;;
-  esac
-done
-# An empty PATH searches the current directory.
-PATH=${helper_path:-/}
-# A helper comes from PATH only when /usr/bin and /bin lack it and PATH has it.
-# `command -p -v` cannot tell, because the bash 3.2 that macOS ships as sh
-# answers it from PATH. `[ -x ]` also fails where a sandbox denies the file.
-run_helper() {
-  if [ -x "/usr/bin/$1" ] || [ -x "/bin/$1" ] || ! command -v "$1" >/dev/null 2>&1; then command -p "$@"; else command "$@"; fi
-}
-self=$0
-# MSYS and Cygwin can launch this with a native Windows path, which has no slash
-# for `${self%/*}` to strip. Only a drive letter or a UNC prefix marks one; a
-# backslash anywhere else is an ordinary character in a Unix file name, so the
-# path is left alone. The separators are swapped in the shell rather than through
-# `echo`, which mangles a `\t` or `\b` in a path under dash.
-case $self in
-  [A-Za-z]:\\*|\\\\*)
-    while :; do
-      case $self in
-        *\\*) self=${self%%\\*}/${self#*\\} ;;
-        *) break ;;
-      esac
-    done
-    ;;
-esac
-# `${self%/*}` needs a slash to strip. A bare name came from a `PATH` lookup
-# and stands for a file in the current directory.
-case $self in
-  */*) ;;
-  *) self=./$self ;;
-esac
-hops=0
-while [ -L "$self" ] && [ "$hops" -lt 40 ]; do
-  hops=$((hops + 1))
-  link=$(run_helper readlink "$self")
-  case $link in
-    /*) self=$link ;;
-    *) self=${self%/*}/$link ;;
-  esac
-done
-if [ -n "$caller_path_set" ]; then PATH=$caller_path; else unset PATH; fi"#;
-
-/// The `cmd.exe` form of an alias, reaching the sibling `pnpm.cmd` shim.
-///
-/// No `.ps1` form is written, and one an earlier setup left is removed, because
-/// PowerShell prefers it over the `.cmd`. A `.ps1` could only call `pnpm.cmd`
-/// too, since the bin linker omits `pnpm.ps1` (see `wants_powershell_shim`), so
-/// it would add nothing but an execution-policy error on systems that block
-/// unsigned scripts, and it would drop a bare `--` from the arguments.
-fn write_windows_alias_wrapper(
-    target_dir: &Path,
-    name: &str,
-    subcommand: &str,
-) -> std::io::Result<()> {
-    // The sibling is invoked directly, the way the generated `.cmd` shims invoke
-    // theirs. Through `call` the forwarded arguments would take a second round of
-    // `%`-expansion, and the exit code is the shim's either way, since this is the
-    // last command this script runs. `%~dp0` already ends in a backslash.
-    //
-    // Run without `call`, `pnpm.cmd` also takes over this script's batch context
-    // and ends it before pnpm starts (see `CmdShimBatch::EndedBeforeTarget`), so
-    // Ctrl+C leaves no batch job behind to ask about. Ending the context here
-    // instead would keep this script's `echo off` in an interactive cmd.exe.
-    write_atomic(
-        &target_dir.join(format!("{name}.cmd")),
-        format!("@echo off\r\n\"%~dp0pnpm.cmd\"{subcommand} %*\r\n").as_bytes(),
-    )?;
-    match fs::remove_file(target_dir.join(format!("{name}.ps1"))) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
 }
 
 /// v10-layout shim names that v11 writes under `pnpm_home_dir/bin` instead.

@@ -139,7 +139,7 @@ These environment variables configure pnpm itself:
 
 * `pnpm_config_<setting>` sets a setting. See [Environment variables](./configuring.md#environment-variables).
 * `PNPM_HOME` sets the pnpm home directory, which holds global packages, their bins, and the default store.
-* `PNPM_SHIM_BYPASS=1` makes a global shim run its global target and ignore the project's pin. See [project-aware global bins](./global-packages.md#project-aware-global-bins).
+* `PNPM_SHIM_BYPASS=1` makes a global shim run its global target and ignore the project's pin. pnpm's own shims follow [`pmOnFail`](./settings/cli.md#pmonfail) instead. See [project-aware global bins](./global-packages.md#project-aware-global-bins).
 
 These environment variables may influence what directories pnpm will use for storing global information:
 

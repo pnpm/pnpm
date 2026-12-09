@@ -8,7 +8,6 @@
 //! Mirrors the block at the top of pnpm's `pnpm/src/main.ts`.
 
 pub(crate) use execute::{
-    PlanExecution,
     execute_plan,
     execute_plan_reusing_config,
 };
@@ -55,10 +54,6 @@ use super::{
     self_update::install_pnpm::{
         assert_release_is_installable,
         pnpm_package_to_install,
-    },
-    with::{
-        PackageManagerCheck,
-        spawn_pnpm,
     },
 };
 use crate::{
@@ -147,7 +142,6 @@ use std::{
         Path,
         PathBuf,
     },
-    slice,
 };
 use system_runtime_version::system_runtime_version;
 

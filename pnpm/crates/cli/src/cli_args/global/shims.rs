@@ -11,6 +11,7 @@ use super::{
     HashSet,
     IntoDiagnostic,
     LinkBinsOptions,
+    PNPM_SHIM_NAMES,
     PackageBinSource,
     Path,
     ShimTarget,
@@ -18,7 +19,9 @@ use super::{
     get_installed_bin_names,
     install::group_install_state_dir,
     install_native_shim,
+    is_native_executable,
     link_bins_of_packages_with_excludes,
+    link_pnpm_shims,
     migrate_legacy_shims,
     read_installed_packages,
     record_package_manager_shims,
@@ -28,7 +31,15 @@ use super::{
     virtual_shim_owner,
     virtual_shim_restoration_owners,
 };
-use pnpm_cmd_shim::FsEnsureExecutableBits;
+use crate::shim_dispatch::{
+    discard_retired,
+    retire_executables,
+    serves_pnpm_shims,
+};
+use pnpm_cmd_shim::{
+    FsEnsureExecutableBits,
+    get_bins_from_package_manifest,
+};
 use pnpm_deps_restorer::hoisted_node_paths;
 use pnpm_tool_protocol::{
     RegistryToolRequest,
@@ -60,6 +71,11 @@ pub(super) fn link_global_bins(
     let newly_enabled = record_package_manager_shims(config, names)?;
 
     migrate_legacy_shims(global_bin_dir).into_diagnostic().wrap_err("migrate the global shims")?;
+    let pnpm_bins = link_pnpm_cli(pkgs, global_bin_dir, bins_to_skip)?;
+    let bins_to_skip = &bins_to_skip
+        .union(&pnpm_bins)
+        .cloned()
+        .collect();
     let (tool_bins, packages) =
         link_registry_tool_commands(pkgs, dependencies, global_bin_dir, bins_to_skip)?;
     let bins_to_skip = &bins_to_skip
@@ -93,6 +109,59 @@ pub(super) fn link_global_bins(
             .wrap_err_with(|| format!("install the {} shim", command.name))?;
     }
     Ok(())
+}
+
+/// Link pnpm's own commands as shims of the pnpm executable that `pnpm
+/// setup` installs, and return the names linked, for the rest of the bin
+/// selection to leave alone. A command gets a shim when the package declares
+/// it and it wins the bin selection. A package named `pnpm` whose `pnpm` bin
+/// is a script gets none.
+fn link_pnpm_cli(
+    pkgs: &[PackageBinSource],
+    global_bin_dir: &Path,
+    bins_to_skip: &HashSet<String>,
+) -> miette::Result<HashSet<String>> {
+    let chosen = choose_bins::<CmdShimHost>(pkgs, bins_to_skip);
+    let mut linked = HashSet::new();
+    for pkg in pkgs {
+        let Some(executable) = pnpm_cli_executable(pkg) else {
+            continue;
+        };
+        let names: Vec<&str> = chosen
+            .iter()
+            .filter(|(command, owner)| {
+                owner.location == pkg.location && PNPM_SHIM_NAMES.contains(&command.name.as_str())
+            })
+            .map(|(command, _)| command.name.as_str())
+            .collect();
+        // The command may run from one of these, as a shim waiting for the
+        // engine. A running one stays retired even when publishing fails:
+        // the activation's backup restores the old shims, and a running one
+        // put back here would block that.
+        let retired =
+            if cfg!(windows) { retire_executables(global_bin_dir, &names)? } else { Vec::new() };
+        let published = link_pnpm_shims(global_bin_dir, &executable, names.iter().copied())
+            .into_diagnostic()
+            .wrap_err("link the pnpm shims");
+        discard_retired(retired)?;
+        published?;
+        linked.extend(names.into_iter().map(str::to_string));
+    }
+    Ok(linked)
+}
+
+/// The native executable behind the `pnpm` bin of `pkg`, when `pkg` is a
+/// pnpm CLI that serves its own shims.
+fn pnpm_cli_executable(pkg: &PackageBinSource) -> Option<PathBuf> {
+    let field = |name| pkg.manifest.get(name).and_then(serde_json::Value::as_str);
+    if field("name") != Some("pnpm") || !field("version").is_some_and(serves_pnpm_shims) {
+        return None;
+    }
+    get_bins_from_package_manifest::<CmdShimHost>(&pkg.manifest, &pkg.location)
+        .into_iter()
+        .find(|bin| bin.name == "pnpm")
+        .map(|bin| bin.path)
+        .filter(|path| is_native_executable(path))
 }
 
 /// Whether `pkg`'s bins dispatch to the version a project pins: a package

@@ -37,6 +37,20 @@ pub(crate) use native_shim::{
     refresh_native_shims,
     remove_native_shim,
 };
+pub(crate) use pnpm_shims::{
+    PNPM_SHIM_NAMES,
+    is_native_executable,
+    link_pnpm_shims,
+    pnpm_may_take_slot,
+    remove_pnpm_shims,
+    retire::{
+        discard_retired,
+        finish_retirement,
+        retire_executables,
+    },
+    serves_pnpm_shims,
+};
+pub(crate) use run_program::hand_over_to_pnpm;
 pub(crate) use runtime_env::{
     MaterializedRuntime,
     materialize_runtime,
@@ -94,11 +108,14 @@ use pnpm_rust_toolchain::{
     ToolchainRequest,
     rustup_settings_file,
 };
+use pnpm_shims::{
+    pnpm_shim_engine,
+    run_pnpm_shim,
+};
 use run_program::{
     exec_program,
-    exec_program_with_bin_dirs,
     run_global_target,
-    run_held_program,
+    run_in_place,
 };
 use runtime_env::{
     PACKAGE_MANAGER_ENVS_DIR_NAME,
@@ -138,6 +155,7 @@ use std::{
 use trust::is_trusted;
 
 mod identity;
+mod pnpm_shims;
 mod trust;
 
 /// Environment variable that short-circuits the dispatcher to the global
@@ -231,6 +249,9 @@ impl ShimLaunch {
             Self::Native { name, bin_dir, target } => {
                 let invocation = ShimInvocation { name, bin_dir, target };
                 let args = argv.get(1..).unwrap_or_default();
+                if let Some(engine) = pnpm_shim_engine(name, target) {
+                    return Some(run_pnpm_shim(&invocation, engine, args));
+                }
                 // Such a target needs none of the settings, and a build may
                 // start it once for each crate it links.
                 if target.belongs_to_no_package() {
@@ -545,7 +566,7 @@ fn run_runtime_from_store(
         Ok(MaterializedRuntime {
             bin,
             private_install: Some(private_install),
-        }) => run_held_program(&bin, &[], args, vec![private_install]),
+        }) => run_in_place(&bin, &[], args, vec![private_install]),
         Ok(MaterializedRuntime { bin, private_install: None }) => exec_program(&bin, args),
         Err(error) => {
             pnpm_diagnostics::eprintln!(
@@ -585,16 +606,8 @@ fn run_package_manager_from_pin(
     match result {
         Ok(engine) => {
             let program = engine.command(name);
-            let ProvisionedEngine {
-                bin_dirs,
-                _private_installs: private_installs,
-                ..
-            } = engine;
-            if private_installs.is_empty() {
-                exec_program_with_bin_dirs(&program, &bin_dirs, args)
-            } else {
-                run_held_program(&program, &bin_dirs, args, private_installs)
-            }
+            let ProvisionedEngine { bin_dirs, private_installs, .. } = engine;
+            run_in_place(&program, &bin_dirs, args, private_installs)
         }
         Err(error) => {
             pnpm_diagnostics::eprintln!(

@@ -78,8 +78,11 @@ use crate::{
     },
     package_specifier::CrateGroup,
     shim_dispatch::{
+        PNPM_SHIM_NAMES,
         ShimTarget,
         install_native_shim,
+        is_native_executable,
+        link_pnpm_shims,
         migrate_legacy_shims,
         remove_native_shim,
     },
@@ -254,6 +257,18 @@ pub enum GlobalError {
         help("Remove the global package that provides it first.")
     )]
     CrateBinConflict { name: String, bin: String },
+}
+
+/// Replace the global bin slots `bin_names` as one recoverable operation,
+/// for a command outside `pnpm add -g` and `pnpm remove -g`. Returns the
+/// warning for a backup that could not be removed.
+pub(crate) fn replace_bin_slots(
+    global_bin_dir: &Path,
+    bin_names: &HashSet<String>,
+    replace_bins: impl FnOnce() -> miette::Result<()>,
+) -> miette::Result<Option<String>> {
+    replace_global_bin_slots::<CmdShimHost>(global_bin_dir, bin_names, replace_bins)
+        .map(|leftover| leftover.map(|leftover| leftover.to_string()))
 }
 
 /// Resolve the global packages and global bin directories, erroring with

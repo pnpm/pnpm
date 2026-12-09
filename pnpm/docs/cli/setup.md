@@ -14,7 +14,7 @@ Setup does the following actions:
 * creates a home directory for the pnpm CLI
 * adds the pnpm home directory to the `PATH` by updating the shell configuration file
 * installs the running pnpm executable as a [global package](../global-packages.md)
-* writes the `pn`, `pnpx`, and `pnx` scripts to `$PNPM_HOME/bin`, the directory of globally installed binaries
+* links `pnpm`, `pn`, `pnpx`, and `pnx` into `$PNPM_HOME/bin`, the directory of globally installed binaries, as [pnpm's own shims](../global-packages.md#pnpm-itself)
 
 To make a runtime command project-aware after setup, see [`pnpm shim`](./shim.md).
 
