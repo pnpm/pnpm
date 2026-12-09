@@ -89,7 +89,9 @@ fn is_named_in_files(path: &str, entries: &[&str]) -> bool {
 fn only_an_entry_spelling_out_the_dotenv_file_lists_it() {
     assert!(is_named_in_files("config/.env", &["./config/.env"]));
     assert!(is_named_in_files("config/.env", &["config//.env"]));
-    assert!(is_named_in_files("config/.ENV", &["config/.env"]));
+    assert!(!is_named_in_files("config/.ENV", &["config/.env"]));
+    assert!(!is_named_in_files("config/.env", &["config/.ENV"]));
+    assert!(!is_named_in_files("config/.env", &["config/.env", "!config/.ENV"]));
     assert!(is_named_in_files(".env", &[".env", "!.env*"]));
     assert!(is_named_in_files("config/.env", &["./config/.env", "!**/.env"]));
     assert!(!is_named_in_files("config/.env", &["config"]));

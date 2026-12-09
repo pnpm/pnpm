@@ -51,9 +51,9 @@ pub(super) fn is_dotenv_file(path: &str) -> bool {
     basename == ".env" || (basename.starts_with(".env.") && !DOTENV_TEMPLATES.contains(&basename))
 }
 
-/// Whether a `files` entry spells out the packed path and no `!` entry
-/// spells it out to exclude it, an exclusion winning as it does in the
-/// packlist. Only an entry without glob syntax counts. A directory or a glob
+/// Whether a `files` entry spells out the packed path, in the same case,
+/// and no `!` entry spells it out to exclude it, in any case. An exclusion
+/// wins, as it does in the packlist. Only an entry without glob syntax counts. A directory or a glob
 /// that happens to match the file does not, so every dotenv file that ships
 /// was typed out in `files`.
 pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
@@ -68,9 +68,15 @@ pub(super) fn named_in_files(files_field: &[Value]) -> impl Fn(&str) -> bool {
             list.push(literal_path(path));
         }
     }
+    let excluded: Vec<String> = excluded
+        .iter()
+        .map(|path| path.to_lowercase())
+        .collect();
     move |path| {
-        let lowercase = path.to_lowercase();
-        included.contains(&lowercase) && !excluded.contains(&lowercase)
+        included
+            .iter()
+            .any(|entry| entry == path)
+            && !excluded.contains(&path.to_lowercase())
     }
 }
 
@@ -80,8 +86,7 @@ fn has_glob_syntax(path: &str) -> bool {
     path.contains(['*', '?', '[', ']', '{', '}', '(', ')', '!', '\\'])
 }
 
-/// A `files` entry as the path it names, lowercased because the packlist
-/// matches without case sensitivity, with repeated separators collapsed.
+/// A `files` entry as the path it names, with repeated separators collapsed.
 /// A trailing `/` stays: the packlist never reads such an entry as a file.
 fn literal_path(entry: &str) -> String {
     let entry = entry.trim_start_matches("./");
@@ -89,8 +94,7 @@ fn literal_path(entry: &str) -> String {
         .split('/')
         .filter(|segment| !segment.is_empty())
         .collect::<Vec<_>>()
-        .join("/")
-        .to_lowercase();
+        .join("/");
     if entry.ends_with('/') {
         path.push('/');
     }
