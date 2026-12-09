@@ -75,47 +75,69 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
-    let releases = matching_releases(config, specifier, http_client).await?;
-    let release = match ReleaseAgePolicy::from_config(config)? {
-        Some(policy) => policy.pick::<Reporter>(&specifier.name, releases)?,
-        None => releases.into_iter().next(),
+    let index_file = crate_index_file(config, &specifier.name, http_client).await?;
+    let releases = matching_releases(specifier, &index_file)?;
+    let release = pick_release::<Reporter>(config, &specifier.name, releases)?;
+    crate_release(specifier, release)
+}
+
+/// The release an update of a crate installed at `installed` moves to:
+/// the one [`resolve_release`] picks, or the installed one, even a yanked
+/// one, when `minimumReleaseAge` holds a newer release back and the pick is
+/// older than the installed one. An update never rolls a tool back for the
+/// age check alone.
+pub(crate) async fn update_release<Reporter: self::Reporter>(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    installed: Option<&semver::Version>,
+    http_client: &ThrottledClient,
+) -> Result<CrateRelease> {
+    let name = &specifier.name;
+    let index_file = crate_index_file(config, name, http_client).await?;
+    let releases = matching_releases(specifier, &index_file)?;
+    let newest = releases.first().map(|release| release.version.clone());
+    let picked = pick_release::<Reporter>(config, name, releases)?;
+    let release = match (picked, installed) {
+        (Some(picked), Some(installed))
+            if picked.version < *installed && newest.as_ref() != Some(&picked.version) =>
+        {
+            pnpm_cargo_resolver::exact_release(name, &index_file, installed)?.or(Some(picked))
+        }
+        (picked, _) => picked,
     };
     crate_release(specifier, release)
 }
 
-/// The release of crate `name` at `version`, even a yanked one.
-/// `minimumReleaseAge` does not apply: it is for a release that is already
-/// installed.
-pub(crate) async fn installed_release(
+async fn crate_index_file(
     config: &Config,
     name: &str,
-    version: &semver::Version,
     http_client: &ThrottledClient,
-) -> Result<CrateRelease> {
+) -> Result<String> {
     let auth_headers = cargo_auth_headers(config)?;
-    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let specifier = RegistryPackageSpecifier {
-        name: name.to_string(),
-        version_spec: Some(version.to_string()),
-    };
-    let release = pnpm_cargo_resolver::exact_release(name, &index_file, version)?;
-    crate_release(&specifier, release)
+    fetch_crate_index_file(config, &auth_headers, name, http_client).await
 }
 
-async fn matching_releases(
-    config: &Config,
+fn matching_releases(
     specifier: &RegistryPackageSpecifier,
-    http_client: &ThrottledClient,
+    index_file: &str,
 ) -> Result<Vec<IndexRelease>> {
-    let name = &specifier.name;
     let requirement = specifier.version_spec
         .as_deref()
         .map(version_requirement)
         .transpose()
         .into_diagnostic()?;
-    let auth_headers = cargo_auth_headers(config)?;
-    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())
+    pnpm_cargo_resolver::matching_releases(&specifier.name, index_file, requirement.as_ref())
+}
+
+fn pick_release<Reporter: self::Reporter>(
+    config: &Config,
+    name: &str,
+    releases: Vec<IndexRelease>,
+) -> Result<Option<IndexRelease>> {
+    match ReleaseAgePolicy::from_config(config)? {
+        Some(policy) => policy.pick::<Reporter>(name, releases),
+        None => Ok(releases.into_iter().next()),
+    }
 }
 
 fn crate_release(

@@ -125,6 +125,19 @@ fn takes_a_crate_that_a_crate_name_pattern_excludes() {
 }
 
 #[test]
+fn rejects_a_negated_crate_exclusion() {
+    let config = Config {
+        minimum_release_age: Some(1440),
+        minimum_release_age_exclude: Some(vec!["crate:!other".into()]),
+        ..Config::default()
+    };
+    let Err(error) = ReleaseAgePolicy::from_config(&config) else {
+        panic!("a negated crate rule is an error");
+    };
+    assert!(error.to_string().contains("crate:!other"), "{error}");
+}
+
+#[test]
 fn falls_back_to_the_oldest_young_release_when_not_strict() {
     let policy = policy(|config| config.minimum_release_age_strict = Some(false));
     let young = vec![

@@ -289,6 +289,7 @@ fn accepted_versions<'a>(
     let only_stable = requirement.is_none()
         && versions
             .iter()
+            .rev()
             .filter(offered)
             .any(|version| version.version.pre.is_empty());
     versions

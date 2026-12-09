@@ -55,6 +55,15 @@ impl ReleaseAgePolicy {
             .flatten()
             .filter_map(|rule| rule.strip_prefix(CRATE_PREFIX))
             .collect();
+        if let Some(negated) = crate_rules
+            .iter()
+            .find(|rule| rule.starts_with('!'))
+        {
+            return Err(miette::miette!(
+                help = "List the crates to exempt, such as crate:<name>",
+                "minimumReleaseAgeExclude cannot negate a crate: {CRATE_PREFIX}{negated}",
+            ));
+        }
         let exclude = if crate_rules.is_empty() {
             None
         } else {
