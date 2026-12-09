@@ -83,16 +83,26 @@ async fn the_locked_release_is_kept_without_building() {
 }
 
 /// A Cargo index of `versions` whose `.crate` archives all pass the checks
-/// but those of `broken`. Records the requirements it resolves.
+/// but those of `broken`. A latest lookup skips the `young` ones, as
+/// `minimumReleaseAge` does. Records the requirements it resolves.
 struct FakeBuilder {
     versions: &'static [&'static str],
     broken: &'static [&'static str],
+    young: &'static [&'static str],
     resolved: Mutex<Vec<String>>,
 }
 
 impl FakeBuilder {
     fn new(versions: &'static [&'static str], broken: &'static [&'static str]) -> Arc<Self> {
-        Arc::new(FakeBuilder { versions, broken, resolved: Mutex::default() })
+        Self::with_young(versions, broken, &[])
+    }
+
+    fn with_young(
+        versions: &'static [&'static str],
+        broken: &'static [&'static str],
+        young: &'static [&'static str],
+    ) -> Arc<Self> {
+        Arc::new(FakeBuilder { versions, broken, young, resolved: Mutex::default() })
     }
 
     fn newest(&self, requirement: &str) -> Option<semver::Version> {
@@ -108,6 +118,20 @@ impl FakeBuilder {
             .filter(|version| match &req {
                 Some(req) => req.matches(version),
                 None => version.pre.is_empty(),
+            })
+            .max()
+    }
+
+    fn newest_mature(&self, requirement: &str) -> Option<semver::Version> {
+        let req = semver::VersionReq::parse(if requirement.is_empty() { "*" } else { requirement });
+        self.versions
+            .iter()
+            .filter(|version| !self.young.contains(version))
+            .map(|version| semver::Version::parse(version))
+            .map(Result::unwrap)
+            .filter(|version| match &req {
+                Ok(req) if !requirement.is_empty() => req.matches(version),
+                _ => version.pre.is_empty(),
             })
             .max()
     }
@@ -144,7 +168,7 @@ impl CrateToolBuilder for FakeBuilder {
     ) -> BuilderFuture<'a, Vec<Option<String>>> {
         let versions = requirements
             .iter()
-            .map(|requirement| self.newest(requirement).map(|version| version.to_string()))
+            .map(|requirement| self.newest_mature(requirement).map(|version| version.to_string()))
             .collect();
         Box::pin(async move { Ok(versions) })
     }
@@ -251,6 +275,33 @@ async fn resolve_latest_and_update_latest_use_builder() {
     assert!(
         error.contains("2.0.0-rc.1"),
         "a picked release that fails its checks fails the update, not a downgrade: {error}",
+    );
+
+    set_builder(FakeBuilder::with_young(&["1.5.0", "2.0.0", "3.0.0"], &[], &["2.0.0", "3.0.0"]));
+    let locked_opts = ResolveOptions {
+        refresh: ResolutionRefreshOptions {
+            update: UpdateBehavior::Latest,
+            current_pkg: Some(CurrentPkg {
+                id: "cargo-nextest@crate:2.0.0".to_string().into(),
+                name: Some("cargo-nextest".to_string()),
+                version: Some("2.0.0".to_string()),
+                resolution: LockfileResolution::Crate(locked_resolution()),
+                published_at: None,
+                manifest: None,
+            }),
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let result = CrateToolResolver
+        .resolve(&wanted("crate:cargo-nextest@2.0.0"), &locked_opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        result.id.to_string(),
+        "cargo-nextest@crate:2.0.0",
+        "an update keeps the locked release when minimumReleaseAge holds back every newer one",
     );
 
     set_builder(FakeBuilder::new(&["2.0.0-rc.1"], &[]));

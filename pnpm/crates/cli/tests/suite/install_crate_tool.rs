@@ -721,3 +721,31 @@ fn outdated_and_update_latest_skip_a_crate_tool_release_younger_than_minimum_rel
         mock.assert();
     }
 }
+
+#[test]
+fn outdated_offers_a_mature_declared_prerelease_when_every_stable_release_is_young() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let rc = tool_release("3.0.0-rc.1", Some(&cargo_lock_at("3.0.0-rc.1", &pinned)));
+    let young = tool_release("3.0.0", Some(&cargo_lock_at("3.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!(
+            "{}\n{}\n",
+            published_at(&rc, "2020-01-01T00:00:00Z"),
+            published_at(&young, &now()),
+        ))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^3.0.0-rc.0" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+    assert_eq!(report["fake-tool"]["latest"], "3.0.0-rc.1", "{report}");
+}

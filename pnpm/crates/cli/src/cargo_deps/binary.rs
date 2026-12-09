@@ -181,14 +181,27 @@ pub(crate) async fn latest_release_versions(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    requirements
+    let picks: Vec<Result<Option<semver::Version>>> = requirements
         .iter()
         .map(|requirement| {
             let releases =
                 pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
             Ok(select_release(config, name, releases)?.release.map(|release| release.version))
         })
-        .collect()
+        .collect();
+    // A requirement whose releases `minimumReleaseAge` all refuses has no
+    // pick, unless no requirement has one.
+    if picks
+        .iter()
+        .any(|pick| matches!(pick, Ok(Some(_))))
+    {
+        return Ok(picks
+            .into_iter()
+            .map(Result::ok)
+            .map(Option::flatten)
+            .collect());
+    }
+    picks.into_iter().collect()
 }
 
 fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
