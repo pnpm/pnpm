@@ -73,7 +73,8 @@ fn rejects_escaping_and_rooted_publish_config_directories() {
             "directory: {directory:?}",
         );
         assert!(
-            matches!(err, PackError::InvalidPublishDirectory { ref dir, root: "package" } if dir == directory)
+            matches!(err, PackError::InvalidPublishDirectory { ref dir, root: "package" } if dir == directory),
+            "directory: {directory:?}",
         );
         assert!(
             !outside
