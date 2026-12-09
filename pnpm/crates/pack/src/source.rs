@@ -233,9 +233,10 @@ fn resolve_publish_directory(
     else {
         return Ok(project_dir.to_path_buf());
     };
-    let project_dir = lexical_normalize(project_dir);
+    let project_dir = anchor(project_dir)?;
     let workspace_dir = workspace_dir
-        .map(lexical_normalize)
+        .map(anchor)
+        .transpose()?
         .filter(|workspace_dir| project_dir.starts_with(workspace_dir));
     let invalid = |dir: String| PackError::InvalidPublishDirectory {
         dir,
@@ -255,6 +256,14 @@ fn resolve_publish_directory(
         return Err(invalid(relative.to_string()));
     }
     Ok(dir)
+}
+
+/// An absolute, lexically normalized form of `dir`, so a relative root such
+/// as `.` cannot normalize to an empty path that every path starts with.
+fn anchor(dir: &Path) -> Result<PathBuf, PackError> {
+    std::path::absolute(dir)
+        .map(|dir| lexical_normalize(&dir))
+        .map_err(|source| PackError::ReadFile { path: dir.display().to_string(), source })
 }
 
 fn is_rooted_or_malformed(raw: &str) -> bool {

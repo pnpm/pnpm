@@ -7,8 +7,10 @@ use super::{
     tarball_entry_names,
     touch,
 };
+use crate::static_pack_sources;
 use miette::Diagnostic;
 use pnpm_reporter::SilentReporter;
+use std::path::Path;
 use tempfile::tempdir;
 
 #[test]
@@ -298,5 +300,19 @@ fn rejects_publish_directory_escaping_the_workspace() {
             "directory {directory:?}: {err}",
         );
         assert!(!outside.join("outside-pkg-1.0.0.tgz").exists());
+    }
+}
+
+#[test]
+fn rejects_escape_from_relative_package_and_workspace_dirs() {
+    let manifest = json!({ "publishConfig": { "directory": "../outside" } });
+    for (workspace_dir, root) in [(None, "package"), (Some(Path::new(".")), "workspace")] {
+        let Err(err) = static_pack_sources(Path::new("."), workspace_dir, &manifest) else {
+            panic!("../outside must be rejected with workspace_dir {workspace_dir:?}");
+        };
+        assert!(
+            matches!(err, PackError::InvalidPublishDirectory { ref dir, root: actual } if dir == "../outside" && actual == root),
+            "workspace_dir {workspace_dir:?}: {err}",
+        );
     }
 }
