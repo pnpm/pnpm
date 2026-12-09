@@ -518,16 +518,6 @@ jobs:
           tar xzf node-gyp-payload/node-gyp-payload.tar.gz -C stage
           rm -f stage/dist/node-gyp-bin/node-gyp.cmd
           tar czf pnpm-${{ matrix.code-target }}.tar.gz -C stage pnpm dist
-          # macOS tar is bsdtar, which compresses xz itself and ignores XZ_OPT.
-          if tar --version | grep -q bsdtar; then
-            tar --options xz:compression-level=9 -cJf pnpm-${{ matrix.code-target }}.tar.xz -C stage pnpm dist
-          else
-            XZ_OPT=-9 tar cJf pnpm-${{ matrix.code-target }}.tar.xz -C stage pnpm dist
-          fi
-          mkdir xz-check
-          tar xJf pnpm-${{ matrix.code-target }}.tar.xz -C xz-check
-          diff -r stage xz-check
-          diff <(tar tvzf pnpm-${{ matrix.code-target }}.tar.gz) <(tar tvJf pnpm-${{ matrix.code-target }}.tar.xz)
 
       - name: Attest build provenance
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
@@ -539,11 +529,9 @@ jobs:
         with:
           if-no-files-found: error
           name: binaries-rust-${{ matrix.code-target }}
-          compression-level: 0
           path: |
             *.zip
             *.tar.gz
-            *.tar.xz
 
   build-rust-napi:
     # Deliberately not waiting on build-node-gyp-payload: the addon ships no
@@ -1290,9 +1278,9 @@ jobs:
 
       - name: Release
         # The build job's archives already carry the release layout (a `pnpm`
-        # binary at the root of `pnpm-<target>.tar.gz` / `.tar.xz` / `.zip`), so
-        # they're uploaded byte-for-byte as attested there. The Docker image and
-        # third-party installers fetch them by these exact names. Draft so a maintainer
+        # binary at the root of `pnpm-<target>.tar.gz` / `.zip`), so they're
+        # uploaded byte-for-byte as attested there — get.pnpm.io's install
+        # scripts fetch them by these exact names. Draft so a maintainer
         # publishes it deliberately. The Tag workflow (update-latest.yml) moves
         # the "Latest" badge along with the npm `latest` dist-tag.
         uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5 # zizmor: ignore[superfluous-actions]
@@ -1305,7 +1293,6 @@ jobs:
           body_path: RELEASE.md
           files: |
             pnpm-*.tar.gz
-            pnpm-*.tar.xz
             pnpm-*.zip
 
   build-pnpr:
