@@ -4623,6 +4623,11 @@
   dir: pnpr/npm/pnpr-ui
   intents:
     - pnpr-web-ui
+"@pnpm/pnpr-ui@0.1.0-alpha.23":
+  dir: pnpr/npm/pnpr-ui
+  intents:
+    - pnpr-ui-in-container-image
+    - pnpr-ui-self-hosted-font
 "@pnpm/pnpr.client@1.3.5":
   dir: pnpr/client
   intents:
@@ -4998,6 +5003,32 @@
     - remove-platform-variants
     - smaller-pnpr-binary-opt-level-s
     - staged-notes-and-approval
+"@pnpm/pnpr@0.1.0-alpha.23":
+  dir: pnpr/npm/pnpr
+  intents:
+    - concurrent-blob-uploads-on-windows
+    - delegated-scoped-exclusions
+    - faster-resolution-of-many-versions
+    - pnpr-bound-port
+    - pnpr-cache-caller-gated-records
+    - pnpr-cached-tarball-binding
+    - pnpr-empty-config-env-unset
+    - pnpr-libsql-idle-connection-race
+    - pnpr-maintenance-logs-stderr
+    - pnpr-maven-registry
+    - pnpr-publication-statements
+    - pnpr-resolution-cache-metrics
+    - pnpr-session-lifetime
+    - pnpr-stored-sessions
+    - pnpr-ui-in-container-image
+    - pnpr-ui-self-hosted-font
+    - pnpr-upstream-minimum-release-age
+    - pnpr-verify-empty-integrity
+    - serde-json-157
+    - side-effects-cache-key-pnpr
+    - strip-pnpr-binary
+    - tar-agree-with-node-tar
+    - tar-agree-with-node-tar-more-forms
 "@pnpm/pnpr@0.1.0-alpha.3":
   dir: pnpr/npm/pnpr
   intents:
@@ -10245,6 +10276,34 @@ pnpm@12.28.0:
     - wildcard-after-an-operator
     - windows-cmd-placeholder-bins
     - zoomed-prefix-sanitized
+pnpm@12.29.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - catalog-new-importer-uses-locked-version
+    - crate-tools-in-dev-dependencies
+    - crate-tools-minimum-release-age
+    - custom-resolver-link-verification
+    - empty-integrity-pins-nothing
+    - equivalent-local-override-paths
+    - exclude-prune-from-env
+    - faster-resolution-of-many-versions
+    - frozen-symlinked-workspace-project
+    - git-dep-optional-peer-update
+    - hoisted-filtered-tarball-check
+    - install-selected-dependencies
+    - interrupted-install-state
+    - optional-dev-tools
+    - pipeline-missing-output-paths
+    - pnpr-cache-caller-gated-records
+    - private-bin-targets
+    - publish-directory-inside-workspace
+    - rustup-tool-dependency
+    - share-denied-builds
+    - tool-archive-links
+    - tool-archive-package-json
+    - tools-from-tar-zst-assets
+    - update-latest-for-tools
+    - v13-binary-integrity-at-entry-top
 pnpm@12.3.0:
   dir: pnpm/npm/pnpm
   intents:
