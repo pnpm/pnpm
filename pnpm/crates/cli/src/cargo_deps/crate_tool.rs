@@ -90,7 +90,8 @@ impl Builder {
             name: name.to_string(),
             version_spec: (!requirement.is_empty()).then(|| requirement.to_string()),
         };
-        let release = resolve_release(self.config, &specifier, &self.http_client).await?;
+        let release =
+            resolve_release::<CliReporter>(self.config, &specifier, &self.http_client).await?;
         let work_dir = self.config.store_dir.unique_tmp_dir("crate-tool");
         check_shipped_lock::<CliReporter>(
             self.config,

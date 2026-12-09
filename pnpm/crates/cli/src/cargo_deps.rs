@@ -138,6 +138,7 @@ mod build_std;
 mod checksum_cache;
 mod git;
 mod registry_auth;
+mod release_age;
 mod resolution;
 mod sources;
 

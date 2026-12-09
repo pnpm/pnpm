@@ -3,6 +3,8 @@
 
 use crate::dlx_crate::{
     Release,
+    now,
+    published_at,
     registry,
     release,
     serve,
@@ -103,6 +105,194 @@ fn listed_version(root: &TempDir, index_url: &str) -> serde_json::Value {
     let listed = succeed(&pnpm(root, index_url, &["ls", "-g", "--json"]));
     let listed: serde_json::Value = serde_json::from_str(&listed).unwrap();
     listed[0]["dependencies"]["crate:demo"]["version"].clone()
+}
+
+#[test]
+fn an_update_keeps_an_installed_release_newer_than_minimum_release_age_allows() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mature = demo("1.0.0");
+    let young = demo("1.1.0");
+    let downloads = [
+        serve(&mut registry, "demo", "1.0.0", &mature, 0),
+        serve(&mut registry, "demo", "1.1.0", &young, 1),
+    ];
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!(
+            "{}\n{}\n",
+            published_at(&mature, "2020-01-01T00:00:00Z"),
+            published_at(&young, &now()),
+        ))
+        .create();
+
+    // The only release the exact version names is young, so the default,
+    // non-strict minimumReleaseAge installs it.
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+
+    succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
+
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    assert!(run_global_bin(&root, "demo", &[]).contains("demo 1.1.0"));
+    for mock in &downloads {
+        mock.assert();
+    }
+}
+
+#[test]
+fn an_update_keeps_an_installed_release_that_was_yanked() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mature = demo("1.0.0");
+    let installed = demo("1.1.0");
+    let young = demo("1.2.0");
+    serve(&mut registry, "demo", "1.0.0", &mature, 0);
+    serve(&mut registry, "demo", "1.1.0", &installed, 1);
+    serve(&mut registry, "demo", "1.2.0", &young, 0);
+    let mature_line = published_at(&mature, "2020-01-01T00:00:00Z");
+    let installed_line = published_at(&installed, &now());
+    let young_line = published_at(&young, &now());
+    let index = registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{installed_line}\n"))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+
+    index.remove();
+    let mut yanked: serde_json::Value = serde_json::from_str(&installed_line).unwrap();
+    yanked["yanked"] = true.into();
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{yanked}\n{young_line}\n"))
+        .create();
+    succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
+
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    assert!(run_global_bin(&root, "demo", &[]).contains("demo 1.1.0"));
+}
+
+/// `pnpm update -g --latest` output for `demo` installed at `1.1.0`, with
+/// every listed release published just now.
+fn update_among_young_releases(versions: &[&str], before_update: impl FnOnce(&TempDir)) -> String {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mut index = Vec::new();
+    for &version in versions {
+        let release = demo(version);
+        serve(&mut registry, "demo", version, &release, usize::from(version == "1.1.0"));
+        index.push(published_at(&release, &now()));
+    }
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{}\n", index.join("\n")))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+    before_update(&root);
+
+    let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
+    let stdout = succeed(&update);
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+    format!("{stdout}{}", String::from_utf8_lossy(&update.stderr))
+}
+
+#[test]
+fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
+    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"], |_| {});
+    assert!(!output.contains("using 1.0.0"), "{output}");
+}
+
+#[test]
+fn an_update_that_picks_the_installed_release_does_not_warn() {
+    let output = update_among_young_releases(&["1.1.0", "1.2.0"], |_| {});
+    assert!(!output.contains("minimumReleaseAge"), "{output}");
+}
+
+#[test]
+fn an_update_that_links_the_installed_release_again_warns_about_its_age() {
+    let output = update_among_young_releases(&["1.1.0", "1.2.0"], |root| {
+        fs::remove_file(global_bin(root).join(format!("demo{}", std::env::consts::EXE_SUFFIX)))
+            .unwrap();
+    });
+    assert!(output.contains("Linked crate:demo 1.1.0 again"), "{output}");
+    assert!(output.contains("minimumReleaseAge); using 1.1.0"), "{output}");
+}
+
+#[test]
+fn an_update_that_links_a_kept_young_release_again_warns_about_its_age() {
+    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"], |root| {
+        fs::remove_file(global_bin(root).join(format!("demo{}", std::env::consts::EXE_SUFFIX)))
+            .unwrap();
+    });
+    assert!(output.contains("Linked crate:demo 1.1.0 again"), "{output}");
+    assert!(output.contains("Crate demo 1.1.0 was published less than"), "{output}");
+    assert!(!output.contains("using 1.0.0"), "{output}");
+}
+
+#[test]
+fn an_update_fails_rather_than_roll_back_when_the_index_drops_the_installed_release() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let mature = demo("1.0.0");
+    let installed = demo("1.1.0");
+    let young = demo("1.2.0");
+    serve(&mut registry, "demo", "1.0.0", &mature, 0);
+    serve(&mut registry, "demo", "1.1.0", &installed, 1);
+    serve(&mut registry, "demo", "1.2.0", &young, 0);
+    let mature_line = published_at(&mature, "2020-01-01T00:00:00Z");
+    let index = registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{}\n", published_at(&installed, &now())))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@1.1.0"]));
+
+    index.remove();
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!("{mature_line}\n{}\n", published_at(&young, &now())))
+        .create();
+    let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
+
+    assert!(!update.status.success());
+    assert!(
+        String::from_utf8_lossy(&update.stderr).contains("does not list crate demo 1.1.0"),
+        "{}",
+        String::from_utf8_lossy(&update.stderr),
+    );
+    assert_eq!(listed_version(&root, &url), "1.1.0");
+}
+
+#[test]
+fn an_update_moves_from_a_prerelease_to_the_newest_stable_release() {
+    let mut registry = registry();
+    let url = registry.url();
+    let root = TempDir::new().unwrap();
+    let stable = demo("1.0.0");
+    let young_stable = demo("1.1.0");
+    let prerelease = demo("2.0.0-alpha.1");
+    serve(&mut registry, "demo", "1.0.0", &stable, 1);
+    serve(&mut registry, "demo", "1.1.0", &young_stable, 0);
+    serve(&mut registry, "demo", "2.0.0-alpha.1", &prerelease, 1);
+    // The age check holds back 1.1.0, which is older than the installed
+    // prerelease, so the update still takes the newest mature stable release.
+    registry
+        .mock("GET", "/de/mo/demo")
+        .with_body(format!(
+            "{}\n{}\n{}\n",
+            published_at(&stable, "2020-01-01T00:00:00Z"),
+            published_at(&prerelease, "2020-02-01T00:00:00Z"),
+            published_at(&young_stable, &now()),
+        ))
+        .create();
+    succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@2.0.0-alpha.1"]));
+
+    succeed(&pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]));
+
+    assert_eq!(listed_version(&root, &url), "1.0.0");
 }
 
 #[test]

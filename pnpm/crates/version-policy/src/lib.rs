@@ -55,6 +55,15 @@ pub enum VersionPolicyError {
         #[error(not(source))]
         pattern: String,
     },
+
+    /// A `crate:` rule with a leading `!`, before or after the prefix. A
+    /// negated rule matches every other name, so it would exempt them all.
+    #[display("A crate rule cannot be negated: \"{pattern}\". List the crates to exempt instead.")]
+    #[diagnostic(code(ERR_PNPM_NEGATED_CRATE_RULE))]
+    NegatedCrateRule {
+        #[error(not(source))]
+        pattern: String,
+    },
 }
 
 /// The version key for policy comparisons. Opaque dependency sources stay exact.
@@ -379,8 +388,11 @@ where
 {
     let mut rules: Vec<VersionPolicyRule> = Vec::new();
     for pattern in patterns {
-        let parsed =
-            parse_version_policy_rule(pattern.as_ref(), VersionedNames::LiteralOrScopedPattern)?;
+        let pattern = pattern.as_ref();
+        if is_negated_crate_rule(pattern) {
+            return Err(VersionPolicyError::NegatedCrateRule { pattern: pattern.to_string() });
+        }
+        let parsed = parse_version_policy_rule(pattern, VersionedNames::LiteralOrScopedPattern)?;
         // [`create_matcher`] takes a slice of patterns; we pass a single
         // entry per rule so the rule's own matcher returns true on a
         // name hit and falls through otherwise.
@@ -388,6 +400,15 @@ where
         rules.push(VersionPolicyRule { name_matcher, exact_versions: parsed.exact_versions });
     }
     Ok(PackageVersionPolicy { rules })
+}
+
+fn is_negated_crate_rule(rule: &str) -> bool {
+    const CRATE_PREFIX: &str = "crate:";
+    rule.strip_prefix('!')
+        .is_some_and(|rest| rest.starts_with(CRATE_PREFIX))
+        || rule
+            .strip_prefix(CRATE_PREFIX)
+            .is_some_and(|rest| rest.starts_with('!'))
 }
 
 #[derive(Clone, Copy)]

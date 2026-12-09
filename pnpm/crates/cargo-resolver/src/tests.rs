@@ -1,7 +1,9 @@
 use super::{
     IndexDiscovery,
+    exact_release,
     git_dependency_sources,
     latest_version,
+    matching_releases,
     missing_index_names,
     resolve_inputs,
     resolve_lockfile,
@@ -176,6 +178,65 @@ fn selects_the_latest_stable_non_yanked_version() {
 {"name":"foo","vers":"1.2.0","deps":[],"cksum":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","features":{},"yanked":true}"#;
 
     assert_eq!(latest_version("foo", index).unwrap(), "1.1.0");
+}
+
+#[test]
+fn lists_matching_releases_newest_first_with_their_publish_times() {
+    let index = r#"{"name":"foo","vers":"1.0.0","deps":[],"cksum":"aa","features":{},"yanked":false,"pubtime":"2026-01-02T03:04:05Z"}
+{"name":"foo","vers":"1.2.0","deps":[],"cksum":"cc","features":{},"yanked":true,"pubtime":"2026-03-01T00:00:00Z"}
+{"name":"foo","vers":"1.1.0","deps":[],"cksum":"bb","features":{},"yanked":false}
+{"name":"foo","vers":"2.0.0","deps":[],"cksum":"dd","features":{},"yanked":false,"pubtime":"2026-04-01T00:00:00Z"}"#;
+    let requirement = semver::VersionReq::parse("^1").unwrap();
+
+    let releases = matching_releases("foo", index, Some(&requirement)).unwrap();
+
+    let listed = releases
+        .iter()
+        .map(|release| {
+            (
+                release.version.to_string(),
+                release.checksum.as_str(),
+                release.pubtime.map(|time| time.to_string()),
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        listed,
+        [
+            ("1.1.0".to_string(), "bb", None),
+            ("1.0.0".to_string(), "aa", Some("2026-01-02T03:04:05Z".to_string())),
+        ],
+    );
+}
+
+#[test]
+fn finds_an_exact_release_even_when_it_is_yanked() {
+    let checksum = |version: &str| {
+        exact_release("bar", BAR_INDEX, &version.parse().unwrap())
+            .unwrap()
+            .map(|release| release.checksum)
+    };
+
+    assert_eq!(checksum("2.1.0").as_deref(), Some("d".repeat(64).as_str()));
+    assert_eq!(checksum("2.0.0").as_deref(), Some("c".repeat(64).as_str()));
+    assert_eq!(checksum("3.0.0"), None);
+}
+
+#[test]
+fn lists_prereleases_only_when_a_crate_has_no_stable_release() {
+    let stable_and_prerelease = r#"{"name":"foo","vers":"2.0.0-alpha.1","deps":[],"cksum":"aa","features":{},"yanked":false}
+{"name":"foo","vers":"1.1.0","deps":[],"cksum":"bb","features":{},"yanked":false}"#;
+    let prerelease_only = r#"{"name":"foo","vers":"2.0.0-alpha.1","deps":[],"cksum":"aa","features":{},"yanked":false}"#;
+    let versions = |index: &str| {
+        matching_releases("foo", index, None)
+            .unwrap()
+            .into_iter()
+            .map(|release| release.version.to_string())
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(versions(stable_and_prerelease), ["1.1.0"]);
+    assert_eq!(versions(prerelease_only), ["2.0.0-alpha.1"]);
 }
 
 #[test]

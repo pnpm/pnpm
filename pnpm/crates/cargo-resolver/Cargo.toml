@@ -13,6 +13,7 @@ repository.workspace = true
 [dependencies]
 cargo-lock.workspace = true
 cargo-util-schemas.workspace = true
+jiff.workspace = true
 miette.workspace = true
 pubgrub.workspace = true
 semver.workspace = true

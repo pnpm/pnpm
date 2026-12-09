@@ -18,6 +18,10 @@ use super::{
     fetch_crate_index_file,
     prepare,
     registry_auth,
+    release_age::{
+        ReleaseAgePolicy,
+        Selection,
+    },
     toolchain::{
         self,
         ToolchainLink,
@@ -33,6 +37,7 @@ use miette::{
     Result,
     WrapErr,
 };
+use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
@@ -67,12 +72,81 @@ pub(crate) struct CrateRelease {
 }
 
 /// The newest release of the crate `specifier` names that its version
-/// requirement accepts.
-pub(crate) async fn resolve_release(
+/// requirement accepts and that `minimumReleaseAge` allows.
+pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
+    let (_, releases) = matching_releases(config, specifier, http_client).await?;
+    let release = select_release(config, &specifier.name, releases)?.report::<Reporter>();
+    crate_release(specifier, release)
+}
+
+/// The release an update of a crate installed at `installed` moves to.
+///
+/// - The installed release, even a yanked one, when `minimumReleaseAge`
+///   holds back a release at least as new as it and the pick is older. An
+///   update never rolls a tool back for the age check alone, so it fails
+///   if the index no longer lists the installed release.
+/// - Otherwise the release [`resolve_release`] picks.
+///
+/// The selection's age warning is left for the caller to report once it
+/// knows the update installs the release.
+pub(crate) async fn update_release(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    installed: &str,
+    http_client: &ThrottledClient,
+) -> Result<Selection<CrateRelease>> {
+    let name = &specifier.name;
+    let installed = semver::Version::parse(installed).ok();
+    let (index_file, releases) = matching_releases(config, specifier, http_client).await?;
+    let Some(policy) = ReleaseAgePolicy::from_config(config)? else {
+        return Selection::unwarned(releases.into_iter().next())
+            .try_map(|release| crate_release(specifier, release));
+    };
+    let newest = releases.first().map(|release| release.version.clone());
+    let selection = policy.select(name, releases)?;
+    let picked = selection.release.as_ref().map(|release| &release.version);
+    let held_back_from = |installed: &semver::Version| {
+        picked.is_some_and(|picked| picked < installed)
+            && newest
+                .as_ref()
+                .is_some_and(|newest| newest >= installed)
+    };
+    let selection = match &installed {
+        Some(installed) if held_back_from(installed) => {
+            policy.keep(name, installed_release(name, &index_file, installed)?)
+        }
+        _ => selection,
+    };
+    selection.try_map(|release| crate_release(specifier, release))
+}
+
+/// The installed release that an update keeps. An error when the index no
+/// longer lists it, as the update would otherwise roll the tool back.
+fn installed_release(
+    name: &str,
+    index_file: &str,
+    installed: &semver::Version,
+) -> Result<IndexRelease> {
+    pnpm_cargo_resolver::exact_release(name, index_file, installed)?.ok_or_else(|| {
+        miette::miette!(
+            help = "Wait until a newer release is older, or add crate:{name} to minimumReleaseAgeExclude",
+            "the Cargo index does not list crate {name} {installed}, and every newer release is younger than minimumReleaseAge allows",
+        )
+    })
+}
+
+/// The crate's sparse-index entry and the releases in it that `specifier`
+/// accepts. The requirement is parsed before the index is fetched, so a
+/// malformed one fails without a request.
+async fn matching_releases(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    http_client: &ThrottledClient,
+) -> Result<(String, Vec<IndexRelease>)> {
     let name = &specifier.name;
     let requirement = specifier.version_spec
         .as_deref()
@@ -81,14 +155,27 @@ pub(crate) async fn resolve_release(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let version =
-        pnpm_cargo_resolver::latest_matching_version(name, &index_file, requirement.as_ref())?
-            .ok_or_else(|| match &specifier.version_spec {
-                Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
-                None => miette::miette!("crate {name} has no version to install"),
-            })?;
-    let checksum = pnpm_cargo_resolver::version_checksum(name, &index_file, &version)?;
-    Ok(CrateRelease { name: name.clone(), version, checksum })
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+    Ok((index_file, releases))
+}
+
+fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
+    match ReleaseAgePolicy::from_config(config)? {
+        Some(policy) => policy.select(name, releases),
+        None => Ok(Selection::unwarned(releases.into_iter().next())),
+    }
+}
+
+fn crate_release(
+    specifier: &RegistryPackageSpecifier,
+    release: Option<IndexRelease>,
+) -> Result<CrateRelease> {
+    let name = &specifier.name;
+    let release = release.ok_or_else(|| match &specifier.version_spec {
+        Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
+        None => miette::miette!("crate {name} has no version to install"),
+    })?;
+    Ok(CrateRelease { name: name.clone(), version: release.version, checksum: release.checksum })
 }
 
 /// A complete version names that release alone, as it does for `cargo
