@@ -441,6 +441,129 @@ async fn a_tool_is_named_after_the_end_of_its_registry_name_whatever_alias_asks_
     assert_eq!(result.package.manifest.unwrap()["name"], "tool");
 }
 
+async fn update_latest(server: &ServerGuard, specifier: &str) -> Result<ResolveResult, String> {
+    let opts = ResolveOptions {
+        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+            update: pnpm_resolving_resolver_base::UpdateBehavior::Latest,
+            ..Default::default()
+        },
+        specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
+            calc_specifier: true,
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    let wanted = WantedDependency {
+        alias: Some("tool".to_string()),
+        bare_specifier: Some(specifier.to_string()),
+        prev_specifier: Some(specifier.to_string()),
+        ..WantedDependency::default()
+    };
+    resolver(server)
+        .resolve(&wanted, &opts)
+        .await
+        .map(Option::unwrap)
+        .map_err(|error| error.to_string())
+}
+
+#[tokio::test]
+async fn update_latest_with_calc_specifier_moves_tool_requirement() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v2.0.0"}, {"tag_name": "v1.3.0"}]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@^1.0.0").await.unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@2.0.0");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^2.0.0"));
+}
+
+#[tokio::test]
+async fn update_latest_keeps_a_declared_prerelease_above_the_stable_release() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v3.0.0-rc.2"},
+        {"tag_name": "v2.0.0"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@^3.0.0-rc.1").await.unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.2");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^3.0.0-rc.2"));
+}
+
+#[test]
+fn a_prerelease_is_found_in_any_selector_that_names_one() {
+    for selector in [
+        "3.0.0-rc.1",
+        "^3.0.0-rc.1",
+        ">=1.0.0 <3.0.0-rc.1",
+        "tool2-v3.0.0-rc.1",
+        "^2.0.0||^3.0.0-beta",
+    ] {
+        assert!(super::pick::names_prerelease(selector), "{selector}");
+    }
+    for selector in ["3.0.0", "^3.0.0", "tool2-v3.0.0", "nightly", "v1.2.3", "1.2.3+foo2.3.4-rc.1"]
+    {
+        assert!(!super::pick::names_prerelease(selector), "{selector}");
+    }
+}
+
+#[tokio::test]
+async fn update_latest_reads_a_prerelease_in_a_union_written_without_spaces() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v3.0.0-rc.2"},
+        {"tag_name": "v2.0.0"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@^3.0.0-rc.1||^2.0.0")
+        .await
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.2");
+}
+
+#[tokio::test]
+async fn update_latest_keeps_a_mature_declared_prerelease_when_the_stable_release_is_too_new() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v3.0.0", "published_at": "2026-06-01T00:00:00Z"},
+        {"tag_name": "v3.0.0-rc.1", "published_at": "2026-01-01T00:00:00Z"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let mut opts = ResolveOptions {
+        refresh: pnpm_resolving_resolver_base::ResolutionRefreshOptions {
+            update: pnpm_resolving_resolver_base::UpdateBehavior::Latest,
+            ..Default::default()
+        },
+        specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
+            calc_specifier: true,
+            ..Default::default()
+        },
+        ..ResolveOptions::default()
+    };
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "aqua:acme/tool@3.0.0-rc.1", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.1");
+}
+
+#[tokio::test]
+async fn update_latest_keeps_the_declared_release_of_a_tool_without_a_stable_one() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v3.0.0-rc.1"}]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@3.0.0-rc.1").await.unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@3.0.0-rc.1");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@3.0.0-rc.1"));
+}
+
+#[tokio::test]
+async fn update_latest_keeps_the_version_of_a_tool_without_a_repository() {
+    let mut server = Server::new_async().await;
+    let entry = "packages:\n  - type: http\n    url: https://example.com/tool-{{.Version}}\n";
+    serve(&mut server, entry, serde_json::json!([])).await;
+    let result = update_latest(&server, "aqua:acme/tool@1.2.3").await.unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.3");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@1.2.3"));
+}
+
 /// `count` releases of the registry, all published after the cutoff the
 /// tests use.
 fn new_registry_releases(count: usize) -> String {

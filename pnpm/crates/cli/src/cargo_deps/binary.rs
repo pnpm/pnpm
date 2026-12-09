@@ -159,6 +159,51 @@ async fn matching_releases(
     Ok((index_file, releases))
 }
 
+/// For each of `requirements`, the newest release of `name` it accepts and
+/// that `minimumReleaseAge` allows, read from one fetch of the Cargo index
+/// without downloading a `.crate` archive. An empty requirement accepts the
+/// newest stable release.
+pub(crate) async fn latest_release_versions(
+    config: &Config,
+    name: &str,
+    requirements: &[&str],
+    http_client: &ThrottledClient,
+) -> Result<Vec<Option<semver::Version>>> {
+    let requirements = requirements
+        .iter()
+        .map(|requirement| match *requirement {
+            // `*` accepts no prerelease, so a crate with only prereleases
+            // has no newest stable release.
+            "" => Ok(semver::VersionReq::STAR),
+            requirement => version_requirement(requirement),
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .into_diagnostic()?;
+    let auth_headers = cargo_auth_headers(config)?;
+    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
+    let picks: Vec<Result<Option<semver::Version>>> = requirements
+        .iter()
+        .map(|requirement| {
+            let releases =
+                pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
+            Ok(select_release(config, name, releases)?.release.map(|release| release.version))
+        })
+        .collect();
+    // A requirement whose releases `minimumReleaseAge` all refuses has no
+    // pick, unless no requirement has one.
+    if picks
+        .iter()
+        .any(|pick| matches!(pick, Ok(Some(_))))
+    {
+        return Ok(picks
+            .into_iter()
+            .map(Result::ok)
+            .map(Option::flatten)
+            .collect());
+    }
+    picks.into_iter().collect()
+}
+
 fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
     match ReleaseAgePolicy::from_config(config)? {
         Some(policy) => policy.select(name, releases),

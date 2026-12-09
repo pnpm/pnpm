@@ -7,6 +7,7 @@ use super::{
         ShippedLock,
         build_executables,
         check_shipped_lock,
+        latest_release_versions,
         resolve_release,
         user_cargo_config,
     },
@@ -73,6 +74,21 @@ impl CrateToolBuilder for Builder {
         requirement: &'a str,
     ) -> BuilderFuture<'a, ResolvedCrateTool> {
         Box::pin(self.resolve_tool(name, requirement))
+    }
+
+    fn latest_versions<'a>(
+        &'a self,
+        name: &'a str,
+        requirements: &'a [&'a str],
+    ) -> BuilderFuture<'a, Vec<Option<String>>> {
+        Box::pin(async move {
+            let versions =
+                latest_release_versions(self.config, name, requirements, &self.http_client).await?;
+            Ok(versions
+                .into_iter()
+                .map(|version| version.map(|version| version.to_string()))
+                .collect())
+        })
     }
 
     fn build<'a>(&'a self, tool: LockedCrateTool<'a>) -> BuilderFuture<'a, PathBuf> {

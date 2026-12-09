@@ -18,9 +18,10 @@ use pnpm_registry::{
     RangeSpecGranularity,
     RangeSpecStyle,
 };
-use pnpm_resolving_resolver_base::SaveWorkspaceProtocol;
-
-use crate::infer_range_spec_style::infer_range_spec_style;
+use pnpm_resolving_resolver_base::{
+    SaveWorkspaceProtocol,
+    infer_range_spec_style,
+};
 
 /// What the dependency currently declares: the entry already in the
 /// manifest, and the specifier the user typed.

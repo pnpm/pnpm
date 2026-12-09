@@ -114,6 +114,8 @@ An install fails when the tool has no download for the platform pnpm runs on. To
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
 
+[`pnpm update --latest`](./cli/update.md#--latest--l) moves the selector to the newest stable release and keeps its range operator, such as `^1.8.2` to `^1.9.0`. A selector that names a prerelease newer than the stable release keeps it.
+
 [`pnpm add -g`](./global-packages.md#tools-from-their-publishers) installs a tool globally.
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
@@ -182,6 +184,8 @@ pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo inst
 * If a crate tool invokes `rustup` at runtime, add `"rustup": "tool:*"` (or a pinned version such as `"tool:1.29.3"`) as a sibling entry in `devDependencies`. The `,rustup` group form is only for [`pnpm add -g`](./global-packages.md#running-a-crate-with-rustup).
 
 `pnpm-lock.yaml` records the crate as `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, with the checksum of its archive. The archive holds the published `Cargo.lock`, which lists the checksum of every crate the build compiles, so the checksum in `pnpm-lock.yaml` pins them all. An install from the lockfile reads no index file and checks each archive against its checksum. It works with `--offline` once the store holds the build, or the archives and the Rust toolchain.
+
+[`pnpm outdated`](./cli/outdated.md) lists newer releases of the crate, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves its requirement to the newest stable release and keeps its operator. A complete version stays exact.
 
 pnpm keeps each build in the store, so another project that installs the same release links it without building again. `pnpm install --force` builds it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the build.
 

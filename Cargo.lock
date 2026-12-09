@@ -5263,6 +5263,7 @@ dependencies = [
  "pnpm-resolving-resolver-base",
  "pnpm-tool-protocol",
  "pretty_assertions",
+ "semver",
  "serde_json",
  "tokio",
 ]

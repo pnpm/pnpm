@@ -17,6 +17,7 @@ pnpm-tool-protocol = { workspace = true }
 
 derive_more = { workspace = true }
 miette = { workspace = true }
+semver = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]

@@ -23,7 +23,6 @@ pub mod mirror;
 pub use calc_specifier::{
     calc_prefixed_specifier,
     calc_specifier,
-    calc_version_range,
 };
 pub use calc_specifier_for_workspace_dep::{
     DeclaredSpecifiers,
@@ -66,10 +65,6 @@ pub use fetch_full_metadata::{
 pub use fetch_full_metadata_cached::{
     FetchFullMetadataCachedOptions,
     fetch_full_metadata_cached,
-};
-pub use infer_range_spec_style::{
-    infer_range_spec_style,
-    range_of_specifier,
 };
 pub use lookup_context::VerifierLookups;
 pub use mirror::{
@@ -144,6 +139,11 @@ pub use pick_package_from_meta::{
     pick_version_by_version_range,
 };
 pub use pnpm_lockfile::pick_registry_for_package;
+pub use pnpm_resolving_resolver_base::{
+    calc_version_range,
+    infer_range_spec_style,
+    range_of_specifier,
+};
 pub use preferred_overlay::preferred_selectors;
 pub use registry_url::to_registry_url;
 pub use resolve_from_workspace::{
@@ -179,7 +179,6 @@ mod errors;
 mod fetch_attestation_published_at;
 mod fetch_full_metadata;
 mod fetch_full_metadata_cached;
-mod infer_range_spec_style;
 mod lookup_context;
 mod metadata_cache_policy;
 mod named_registry;

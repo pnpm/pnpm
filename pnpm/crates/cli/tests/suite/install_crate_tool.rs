@@ -92,12 +92,17 @@ fn tool_release(version: &str, cargo_lock: Option<&str>) -> Release {
     )
 }
 
-/// The `Cargo.lock` of `fake-tool` that locks `fake-dep` to `pinned`.
-fn cargo_lock(pinned: &Release) -> String {
+/// The `Cargo.lock` of `fake-tool` at `version` that locks `fake-dep` to `pinned`.
+fn cargo_lock_at(version: &str, pinned: &Release) -> String {
     format!(
-        "version = 4\n\n[[package]]\nname = \"fake-tool\"\nversion = \"1.0.0\"\ndependencies = [\n \"fake-dep\",\n]\n\n[[package]]\nname = \"fake-dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
+        "version = 4\n\n[[package]]\nname = \"fake-tool\"\nversion = \"{version}\"\ndependencies = [\n \"fake-dep\",\n]\n\n[[package]]\nname = \"fake-dep\"\nversion = \"1.0.0\"\nsource = \"registry+https://github.com/rust-lang/crates.io-index\"\nchecksum = \"{}\"\n",
         checksum(pinned),
     )
+}
+
+/// The `Cargo.lock` of `fake-tool` that locks `fake-dep` to `pinned`.
+fn cargo_lock(pinned: &Release) -> String {
+    cargo_lock_at("1.0.0", pinned)
 }
 
 /// A project whose `package.json` lists `dependencies` and whose workspace
@@ -556,4 +561,191 @@ fn a_malformed_crate_tool_requirement_fails_without_fetching_the_index() {
 
     assert!(output.contains("not!a!range"), "{output}");
     index.assert();
+}
+
+const LOCKED_TOOL_V1: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      fake-tool:\n        specifier: crate:fake-tool@^1.0.0\n        version: crate:1.0.0\npackages:\n  fake-tool@crate:1.0.0:\n    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==, type: crate}\n    version: 1.0.0\n    hasBin: true\nsnapshots:\n  fake-tool@crate:1.0.0: {}\n";
+
+#[test]
+fn outdated_reports_newer_crate_tool_releases() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_release("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let v1_2 = tool_release("1.2.0", Some(&cargo_lock_at("1.2.0", &pinned)));
+    let v2 = tool_release("2.0.0", Some(&cargo_lock_at("2.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n{}\n{}\n", v1.index_line, v1_2.index_line, v2.index_line))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        APPROVAL,
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let latest_out = pnpm(&root, &["outdated", "--json"]);
+    assert_eq!(latest_out.status.code(), Some(1));
+    let latest_json: serde_json::Value = serde_json::from_slice(&latest_out.stdout).unwrap();
+    assert_eq!(latest_json["fake-tool"]["current"], "1.0.0");
+    assert_eq!(latest_json["fake-tool"]["latest"], "2.0.0");
+
+    let compat_out = pnpm(&root, &["outdated", "--compatible", "--json"]);
+    assert_eq!(compat_out.status.code(), Some(1));
+    let compat_json: serde_json::Value = serde_json::from_slice(&compat_out.stdout).unwrap();
+    assert_eq!(compat_json["fake-tool"]["current"], "1.0.0");
+    assert_eq!(compat_json["fake-tool"]["latest"], "1.2.0");
+}
+
+#[test]
+fn update_latest_moves_crate_tool_requirement() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_release("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let v2 = tool_release("2.0.0", Some(&cargo_lock_at("2.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n{}\n", v1.index_line, v2.index_line))
+        .create();
+    serve(&mut registry, "fake-tool", "2.0.0", &v2, 2);
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        "allowBuilds:\n  'fake-tool@crate:1.0.0': true\n  'fake-tool@crate:2.0.0': true\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    succeed(&pnpm(&root, &["update", "--latest", "--lockfile-only"]));
+
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.path().join("project/package.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^2.0.0");
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("specifier: crate:fake-tool@^2.0.0"), "{lockfile}");
+    assert!(lockfile.contains("version: crate:2.0.0"), "{lockfile}");
+    assert!(lockfile.contains("fake-tool@crate:2.0.0:"), "{lockfile}");
+}
+
+#[test]
+fn outdated_offers_no_prerelease_to_a_stable_crate_tool_requirement() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_release("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let mut yanked_v1: serde_json::Value = serde_json::from_str(&v1.index_line).unwrap();
+    yanked_v1["yanked"] = true.into();
+    let rc = tool_release("2.0.0-rc.1", Some(&cargo_lock_at("2.0.0-rc.1", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{yanked_v1}\n{}\n", rc.index_line))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        APPROVAL,
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    let stdout = succeed(&output);
+    let report: serde_json::Value = serde_json::from_str(&stdout).unwrap();
+    assert!(report.get("fake-tool").is_none(), "{report}");
+}
+
+#[test]
+fn outdated_reports_a_crate_tool_that_is_not_installed() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_release("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let v2 = tool_release("2.0.0", Some(&cargo_lock_at("2.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n{}\n", v1.index_line, v2.index_line))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@>=1.0.0, <2.0.0" } }),
+        APPROVAL,
+    );
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    assert_eq!(output.status.code(), Some(1), "{}", String::from_utf8_lossy(&output.stderr));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(report["fake-tool"]["current"], "1.0.0");
+    assert_eq!(report["fake-tool"]["latest"], "2.0.0");
+}
+
+#[test]
+fn outdated_and_update_latest_skip_a_crate_tool_release_younger_than_minimum_release_age() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let v1 = tool_release("1.0.0", Some(&cargo_lock_at("1.0.0", &pinned)));
+    let v1_5 = tool_release("1.5.0", Some(&cargo_lock_at("1.5.0", &pinned)));
+    let young = tool_release("2.0.0", Some(&cargo_lock_at("2.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!(
+            "{}\n{}\n{}\n",
+            published_at(&v1, "2020-01-01T00:00:00Z"),
+            published_at(&v1_5, "2020-02-01T00:00:00Z"),
+            published_at(&young, &now()),
+        ))
+        .create();
+    let downloads = [
+        serve(&mut registry, "fake-tool", "1.5.0", &v1_5, 1),
+        serve(&mut registry, "fake-tool", "2.0.0", &young, 0),
+    ];
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let outdated = pnpm(&root, &["outdated", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&outdated.stdout).unwrap();
+    assert_eq!(report["fake-tool"]["latest"], "1.5.0", "{report}");
+
+    succeed(&pnpm(&root, &["update", "--latest", "--lockfile-only"]));
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(root.path().join("project/package.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^1.5.0");
+    for mock in &downloads {
+        mock.assert();
+    }
+}
+
+#[test]
+fn outdated_offers_a_mature_declared_prerelease_when_every_stable_release_is_young() {
+    let mut registry = registry();
+    let url = registry.url();
+    let pinned = dep("1.0.0", "pinned");
+    let rc = tool_release("3.0.0-rc.1", Some(&cargo_lock_at("3.0.0-rc.1", &pinned)));
+    let young = tool_release("3.0.0", Some(&cargo_lock_at("3.0.0", &pinned)));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!(
+            "{}\n{}\n",
+            published_at(&rc, "2020-01-01T00:00:00Z"),
+            published_at(&young, &now()),
+        ))
+        .create();
+    let root = project(
+        &url,
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^3.0.0-rc.0" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    let output = pnpm(&root, &["outdated", "--json"]);
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout)
+        .unwrap_or_else(|_| panic!("{}", String::from_utf8_lossy(&output.stderr)));
+    assert_eq!(report["fake-tool"]["latest"], "3.0.0-rc.1", "{report}");
 }
