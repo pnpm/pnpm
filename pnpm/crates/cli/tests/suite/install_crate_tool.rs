@@ -464,7 +464,6 @@ fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
     let settings = fs::read_to_string(home.join("settings.toml")).unwrap();
     assert!(settings.contains(r#"default_toolchain = "stable""#), "{settings}");
 
-    // `pnpm add -D rustup` rewrites bare `rustup` to `rustup@runtime:latest`.
     fs::write(project_dir.join("package.json"), "{}").unwrap();
     succeed(&run_pnpm(&["add", "-D", "rustup"]));
     let pkg_json: serde_json::Value =
