@@ -332,6 +332,26 @@ fn manifest_named_in_executable_files_is_packed_executable() {
 }
 
 #[test]
+fn executable_files_apply_with_a_relative_package_dir() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "foo",
+        "version": "1.0.0",
+        "publishConfig": { "executableFiles": ["tool.sh"] },
+    }));
+    touch(dir.path(), "tool.sh", "#!/bin/sh\necho hi\n");
+    let cwd = std::env::current_dir().unwrap();
+    opts.dir = Path::new(".").join(pathdiff::diff_paths(dir.path(), &cwd).unwrap());
+
+    api::<SilentReporter, Host>(&opts).unwrap();
+    let mode = tarball_entry_mode(&dir.path().join("foo-1.0.0.tgz"), "package/tool.sh");
+    assert_eq!(mode, 0o755);
+
+    touch(dir.path(), "tool.sh", "#!/bin/sh\r\necho hi\r\n");
+    let err = api::<SilentReporter, Host>(&opts).expect_err("CRLF shebang must be rejected");
+    assert!(matches!(err, PackError::BinCrlf { .. }), "{err}");
+}
+
+#[test]
 #[cfg(unix)]
 fn on_disk_executable_file_is_packed_executable() {
     use std::os::unix::fs::PermissionsExt;

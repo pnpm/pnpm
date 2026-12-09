@@ -222,10 +222,10 @@ pub enum PackError {
     InvalidPackageVersion { version: String },
 
     #[display(
-        "Invalid publishConfig.directory \"{dir}\": must be a relative path inside the package directory"
+        "Invalid publishConfig.directory \"{dir}\": must be a relative path inside the {root} directory"
     )]
     #[diagnostic(code(ERR_PNPM_INVALID_PUBLISH_DIRECTORY))]
-    InvalidPublishDirectory { dir: String },
+    InvalidPublishDirectory { dir: String, root: &'static str },
 
     #[display("Cannot use --pack-destination and --out together")]
     #[diagnostic(code(ERR_PNPM_INVALID_OPTION))]
@@ -417,6 +417,10 @@ fn package_file_sources(
     source_dir: &Path,
     manifest: &Value,
 ) -> Result<indexmap::IndexMap<String, PathBuf>, PackError> {
+    let project_dir = &source::anchor(project_dir)?;
+    let workspace_dir = workspace_dir.map(source::anchor).transpose()?;
+    let workspace_dir = workspace_dir.as_deref();
+    let source_dir = &source::anchor(source_dir)?;
     let files = packlist_with_sources(
         source_dir,
         manifest,

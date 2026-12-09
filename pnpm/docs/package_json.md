@@ -498,6 +498,21 @@ It is expected to have a modified version of the current package in the specifie
 }
 ```
 
+The directory can be outside the package if it is inside the workspace. For example, a package in `packages/foo` can publish from a shared output directory at the workspace root:
+
+```json title="packages/foo/package.json"
+{
+  "name": "foo",
+  "version": "1.0.0",
+  "publishConfig": {
+    "directory": "../../dist/packages/foo",
+    "linkDirectory": false
+  }
+}
+```
+
+An absolute path, or a path that leads outside the workspace, fails with `ERR_PNPM_INVALID_PUBLISH_DIRECTORY`. Outside a workspace, the directory must be inside the package.
+
 ### publishConfig.linkDirectory
 
 * Default: **true**

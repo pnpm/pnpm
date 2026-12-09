@@ -44,6 +44,10 @@ struct BundleWalk<'a> {
     pkg_dir: &'a Path,
     real_pkg_dir: &'a Path,
     boundary: &'a Path,
+    /// Real directory of the project that publishes `pkg_dir`, when that
+    /// project is not an ancestor of `pkg_dir`. The packed root's own bundled
+    /// dependencies fall back to it.
+    real_project_dir: Option<PathBuf>,
     /// Names the packed root depends on without bundling them at the top.
     /// A transitive bundle is not hoisted over them.
     root_dependency_names: HashSet<String>,
@@ -68,8 +72,13 @@ struct BundleWalk<'a> {
 /// dependencies next to its real directory rather than under the link, so the
 /// resolved directory can sit anywhere under `boundary`, and the packed location
 /// is chosen separately by [`BundleWalk::packed_location`].
+///
+/// When `project_dir` publishes `pkg_dir` from outside its own tree, the packed
+/// root's dependencies that `pkg_dir` cannot resolve are looked up from
+/// `project_dir` next, as long as it is under `boundary`.
 pub(super) fn collect_bundled_files(
     pkg_dir: &Path,
+    project_dir: Option<&Path>,
     root_manifest: &Value,
     boundary: &Path,
     out: &mut SelectedPackageFiles,
@@ -80,6 +89,9 @@ pub(super) fn collect_bundled_files(
         pkg_dir,
         real_pkg_dir: &real_pkg_dir,
         boundary: &boundary,
+        real_project_dir: project_dir.and_then(|dir| {
+            fallback_project_dir(dir, &real_pkg_dir, &boundary)
+        }),
         root_dependency_names: dependency_names(root_manifest).into_iter().collect(),
         placed: vec![PlacedPackage { packed: Vec::new(), real_dir: real_pkg_dir.clone() }],
         slots: HashMap::new(),
@@ -106,7 +118,39 @@ pub(super) fn collect_bundled_files(
     Ok(())
 }
 
+/// The real `project_dir` when it is under `boundary` and not already on the
+/// walk up from `real_pkg_dir`.
+fn fallback_project_dir(
+    project_dir: &Path,
+    real_pkg_dir: &Path,
+    boundary: &Path,
+) -> Option<PathBuf> {
+    let real_project_dir = fs::canonicalize(project_dir).ok()?;
+    (real_project_dir.starts_with(boundary) && !real_pkg_dir.starts_with(&real_project_dir))
+        .then_some(real_project_dir)
+}
+
 impl BundleWalk<'_> {
+    /// The `node_modules/<name>` entry `task` resolves to, from its parent's
+    /// real directory, then from [`Self::real_project_dir`] for a dependency
+    /// of the packed root.
+    fn resolve(&self, task: &BundleTask) -> Option<PathBuf> {
+        let from_dir = &self.placed[task.parent].real_dir;
+        let project_dir = self.real_project_dir
+            .as_deref()
+            .filter(|_| task.parent == 0);
+        let dep_dir = resolve_bundled_dependency(&task.name, from_dir, project_dir, self.boundary);
+        if dep_dir.is_none() {
+            tracing::debug!(
+                target: "pnpm::fs_packlist",
+                bundle_name = %task.name,
+                from_dir = %from_dir.display(),
+                "bundleDependencies entry not resolvable under node_modules/; skipping",
+            );
+        }
+        dep_dir
+    }
+
     /// Splice the files of `dependency` into `out` at `packed`, and return its
     /// manifest.
     fn pack(
@@ -256,16 +300,7 @@ fn admitted_bundle(task: &BundleTask, walk: &BundleWalk<'_>) -> Option<AdmittedB
         );
         return None;
     }
-    let from_dir = &walk.placed[task.parent].real_dir;
-    let Some(dep_dir) = resolve_bundled_dependency(&task.name, from_dir, walk.boundary) else {
-        tracing::debug!(
-            target: "pnpm::fs_packlist",
-            bundle_name = %task.name,
-            from_dir = %from_dir.display(),
-            "bundleDependencies entry not resolvable under node_modules/; skipping",
-        );
-        return None;
-    };
+    let dep_dir = walk.resolve(task)?;
     // A dependency whose real path cannot be read cannot be proven to stay
     // inside the boundary, so it is refused.
     let real_dir = fs::canonicalize(&dep_dir)
@@ -295,20 +330,48 @@ struct AdmittedBundle {
 /// node module-resolution walk-up: check `from_dir/node_modules/name`,
 /// then climb to each ancestor's `node_modules/`, stopping at `boundary`.
 /// Returns the first directory that contains a `package.json`.
-fn resolve_bundled_dependency(name: &str, from_dir: &Path, boundary: &Path) -> Option<PathBuf> {
-    let mut current = from_dir;
-    loop {
-        if current.file_name() != Some(OsStr::new("node_modules")) {
-            let candidate = current.join("node_modules").join(name);
-            if candidate.join("package.json").is_file() {
-                return Some(candidate);
-            }
+///
+/// With `project_dir`, the walk checks `from_dir`, then its ancestors below
+/// those it shares with `project_dir`, then `project_dir` and its ancestors up
+/// to `boundary`.
+fn resolve_bundled_dependency(
+    name: &str,
+    from_dir: &Path,
+    project_dir: Option<&Path>,
+    boundary: &Path,
+) -> Option<PathBuf> {
+    let project_chain = project_dir.map(|dir| search_dirs(dir, boundary)).unwrap_or_default();
+    let from_chain = search_dirs(from_dir, boundary);
+    let (own, ancestors) = from_chain.split_at(1);
+    let ancestors_first = ancestors
+        .iter()
+        .copied()
+        .filter(|dir| !project_chain.contains(dir));
+    let project_rest = project_chain
+        .iter()
+        .copied()
+        .filter(|dir| *dir != from_dir);
+    own.iter()
+        .copied()
+        .chain(ancestors_first)
+        .chain(project_rest)
+        .filter(|dir| dir.file_name() != Some(OsStr::new("node_modules")))
+        .map(|dir| dir.join("node_modules"))
+        .map(|node_modules| node_modules.join(name))
+        .find(|candidate| candidate.join("package.json").is_file())
+}
+
+/// `from_dir` and its ancestors up to and including `boundary`. Every ancestor
+/// when `boundary` is not one of them.
+fn search_dirs<'path>(from_dir: &'path Path, boundary: &Path) -> Vec<&'path Path> {
+    let mut dirs = Vec::new();
+    for dir in from_dir.ancestors() {
+        dirs.push(dir);
+        if dir == boundary {
+            break;
         }
-        if current == boundary {
-            return None;
-        }
-        current = current.parent()?;
     }
+    dirs
 }
 
 /// True when `name` is a safe `bundleDependencies` entry, the join
