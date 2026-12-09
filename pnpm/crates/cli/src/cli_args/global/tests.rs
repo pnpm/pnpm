@@ -734,8 +734,6 @@ fn a_group_config_reads_the_decisions_recorded_after_the_base_config_loaded() {
     assert_eq!(config.allow_builds.get("esbuild"), Some(&true));
 }
 
-/// The build settings in the global packages directory's
-/// `pnpm-workspace.yaml` do not apply.
 #[test]
 fn a_group_config_ignores_the_build_policy_of_the_global_packages_dir() {
     let global_pkg_dir = TempDir::new().expect("global packages dir");
