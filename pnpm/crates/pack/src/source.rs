@@ -72,7 +72,7 @@ where
         opts.manifest.export::<Reporter>(&opts.dir, &dir, &manifest).await?;
 
     let (normalized_name, published_version) = published_identity(&mut publish_manifest)?;
-    let bins = executable_sources(&publish_manifest, &manifest, &dir);
+    let bins = executable_sources(&publish_manifest, &manifest, &anchor(&dir)?);
     Ok(PackSource {
         entry_manifest,
         dir,
