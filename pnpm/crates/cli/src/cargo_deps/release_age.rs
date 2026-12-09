@@ -25,15 +25,6 @@ use pnpm_reporter::{
 /// A rule without it applies to npm packages only.
 const CRATE_PREFIX: &str = "crate:";
 
-/// `!crate:<name>` or `crate:!<name>`.
-fn is_negated_crate_rule(rule: &str) -> bool {
-    rule.strip_prefix('!')
-        .is_some_and(|rest| rest.starts_with(CRATE_PREFIX))
-        || rule
-            .strip_prefix(CRATE_PREFIX)
-            .is_some_and(|rest| rest.starts_with('!'))
-}
-
 /// The `minimumReleaseAge` settings of a [`Config`] that has the check on.
 pub(super) struct ReleaseAgePolicy {
     minutes: u64,
@@ -59,14 +50,9 @@ impl ReleaseAgePolicy {
         else {
             return Ok(None);
         };
-        let rules = config.minimum_release_age_exclude.iter().flatten();
-        if let Some(negated) = rules.clone().find(|rule| is_negated_crate_rule(rule)) {
-            return Err(miette::miette!(
-                help = "List the crates to exempt, such as crate:<name>",
-                "minimumReleaseAgeExclude cannot negate a crate: {negated}",
-            ));
-        }
-        let crate_rules: Vec<&str> = rules
+        let crate_rules: Vec<&str> = config.minimum_release_age_exclude
+            .iter()
+            .flatten()
             .filter_map(|rule| rule.strip_prefix(CRATE_PREFIX))
             .collect();
         let exclude = if crate_rules.is_empty() {

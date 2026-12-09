@@ -174,15 +174,16 @@ fn an_update_keeps_an_installed_release_that_was_yanked() {
     assert!(run_global_bin(&root, "demo", &[]).contains("demo 1.1.0"));
 }
 
-#[test]
-fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
+/// `pnpm update -g --latest` output for `demo` installed at `1.1.0`, with
+/// every listed release published just now.
+fn update_among_young_releases(versions: &[&str]) -> String {
     let mut registry = registry();
     let url = registry.url();
     let root = TempDir::new().unwrap();
     let mut index = Vec::new();
-    for (version, downloads) in [("1.0.0", 0), ("1.1.0", 1), ("1.2.0", 0)] {
+    for &version in versions {
         let release = demo(version);
-        serve(&mut registry, "demo", version, &release, downloads);
+        serve(&mut registry, "demo", version, &release, usize::from(version == "1.1.0"));
         index.push(published_at(&release, &now()));
     }
     registry
@@ -193,10 +194,20 @@ fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
 
     let update = pnpm(&root, &url, &["update", "-g", "--latest", "crate:demo"]);
     let stdout = succeed(&update);
-    let output = format!("{stdout}{}", String::from_utf8_lossy(&update.stderr));
-
     assert_eq!(listed_version(&root, &url), "1.1.0");
+    format!("{stdout}{}", String::from_utf8_lossy(&update.stderr))
+}
+
+#[test]
+fn an_update_that_keeps_an_installed_release_does_not_warn_about_another() {
+    let output = update_among_young_releases(&["1.0.0", "1.1.0", "1.2.0"]);
     assert!(!output.contains("using 1.0.0"), "{output}");
+}
+
+#[test]
+fn an_update_that_picks_the_installed_release_does_not_warn() {
+    let output = update_among_young_releases(&["1.1.0", "1.2.0"]);
+    assert!(!output.contains("minimumReleaseAge"), "{output}");
 }
 
 #[test]
@@ -239,15 +250,20 @@ fn an_update_moves_from_a_prerelease_to_the_newest_stable_release() {
     let url = registry.url();
     let root = TempDir::new().unwrap();
     let stable = demo("1.0.0");
+    let young_stable = demo("1.1.0");
     let prerelease = demo("2.0.0-alpha.1");
     serve(&mut registry, "demo", "1.0.0", &stable, 1);
+    serve(&mut registry, "demo", "1.1.0", &young_stable, 0);
     serve(&mut registry, "demo", "2.0.0-alpha.1", &prerelease, 1);
+    // The age check holds back 1.1.0, which is older than the installed
+    // prerelease, so the update still takes the newest mature stable release.
     registry
         .mock("GET", "/de/mo/demo")
         .with_body(format!(
-            "{}\n{}\n",
+            "{}\n{}\n{}\n",
             published_at(&stable, "2020-01-01T00:00:00Z"),
             published_at(&prerelease, "2020-02-01T00:00:00Z"),
+            published_at(&young_stable, &now()),
         ))
         .create();
     succeed(&pnpm(&root, &url, &["add", "-g", "crate:demo@2.0.0-alpha.1"]));

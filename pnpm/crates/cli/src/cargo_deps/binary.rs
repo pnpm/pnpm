@@ -84,12 +84,14 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     crate_release(specifier, release)
 }
 
-/// The release an update of a crate installed at `installed` moves to:
-/// the one [`resolve_release`] picks, or the installed one, even a yanked
-/// one, when `minimumReleaseAge` holds a newer release back and the pick is
-/// older than the installed one. An update never rolls a tool back for the
-/// age check alone, so it fails if the index no longer lists the installed
-/// release.
+/// The release an update of a crate installed at `installed` moves to.
+///
+/// - The installed release, even a yanked one, when `minimumReleaseAge`
+///   holds back a release at least as new as it and the pick is older. An
+///   update never rolls a tool back for the age check alone, so it fails
+///   if the index no longer lists the installed release.
+/// - Otherwise the release [`resolve_release`] picks. Its warning is
+///   reported only when the pick is not the installed release.
 pub(crate) async fn update_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
@@ -102,16 +104,19 @@ pub(crate) async fn update_release<Reporter: self::Reporter>(
     let releases = matching_releases(specifier, &index_file)?;
     let newest = releases.first().map(|release| release.version.clone());
     let selection = select_release(config, name, releases)?;
-    let held_back_below = |installed: &semver::Version| {
-        selection.release
-            .as_ref()
-            .is_some_and(|picked| {
-                picked.version < *installed && newest.as_ref() != Some(&picked.version)
-            })
+    let picked = selection.release.as_ref().map(|release| &release.version);
+    let held_back_from = |installed: &semver::Version| {
+        picked.is_some_and(|picked| picked < installed)
+            && newest
+                .as_ref()
+                .is_some_and(|newest| newest >= installed)
     };
-    let release = match installed.as_ref().filter(|installed| held_back_below(installed)) {
-        Some(installed) => Some(installed_release(name, &index_file, installed)?),
-        None => selection.report::<Reporter>(),
+    let release = match &installed {
+        Some(installed) if held_back_from(installed) => {
+            Some(installed_release(name, &index_file, installed)?)
+        }
+        Some(installed) if picked == Some(installed) => selection.release,
+        _ => selection.report::<Reporter>(),
     };
     crate_release(specifier, release)
 }
