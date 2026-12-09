@@ -76,7 +76,6 @@ pub const SETTINGS_FORBIDDEN_TO_PACKAGES: &[&str] = &[
     "lockfileDir",
     "modulesDir",
     "npmrcAuthFile",
-    "onlyBuiltDependenciesFile",
     "packages",
     "patchedDependencies",
     "patchesDir",

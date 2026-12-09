@@ -76,6 +76,10 @@ overrides:
 }
 ```
 
+### pnpm 10 build settings are unrecognized
+
+pnpm 12 ignored `onlyBuiltDependencies`, `onlyBuiltDependenciesFile`, `neverBuiltDependencies`, and `ignoredBuiltDependencies` without a warning. pnpm 13 reports them as unrecognized settings and names [`allowBuilds`](./settings/build.md#allowbuilds) as their replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Move each package into `allowBuilds`, as shown in [Migrating from older settings](./settings/build.md#allowbuilds), and delete the old settings.
+
 ### `scriptsPrependNodePath` is no longer recognized
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.

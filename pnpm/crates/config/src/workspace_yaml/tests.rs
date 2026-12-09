@@ -72,9 +72,6 @@ const UNREPORTED_SETTINGS: &[&str] = &[
     // Shapes only a file has; the resolved form reports elsewhere.
     "registries",
     "catalog",
-    "onlyBuiltDependencies",
-    "neverBuiltDependencies",
-    "ignoredBuiltDependencies",
     // Deprecated spellings of a canonical key.
     "maxsockets",
     "noproxy",

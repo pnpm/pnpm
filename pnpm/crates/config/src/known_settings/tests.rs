@@ -2,6 +2,7 @@ mod docs_reference;
 
 use super::{
     CONFIG_ONLY_SETTING_KEYS,
+    PNPM_10_BUILD_SETTINGS,
     REMOVED_SETTINGS,
     SETTINGS_OF_OTHER_PNPM_VERSIONS,
     TYPED_WORKSPACE_MANIFEST_KEYS,
@@ -26,6 +27,17 @@ fn annotates_a_removed_setting_with_its_replacement() {
     assert_eq!(
         annotate_unknown_setting("registrySupportsTimeField"),
         r#""registrySupportsTimeField" (a pnpm v12 setting, use "supportsTimeField" in "registries")"#,
+    );
+}
+
+#[test]
+fn annotates_a_pnpm_10_build_setting_with_its_replacement() {
+    for key in PNPM_10_BUILD_SETTINGS {
+        assert!(!is_known_setting_key(key), "{key} is removed but still a known setting");
+    }
+    assert_eq!(
+        annotate_unknown_setting("only-built-dependencies"),
+        r#""only-built-dependencies" (a pnpm v10 setting, use "allowBuilds")"#,
     );
 }
 
@@ -167,6 +179,7 @@ fn mirrored_lists_and_workspace_settings_match_unknown_settings_ts() {
 
     let mut rust_untyped_and_v11: Vec<&str> = UNTYPED_WORKSPACE_SETTING_KEYS
         .iter()
+        .chain(PNPM_10_BUILD_SETTINGS)
         .copied()
         .chain(
             SETTINGS_OF_OTHER_PNPM_VERSIONS
