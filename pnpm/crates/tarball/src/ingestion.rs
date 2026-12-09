@@ -298,7 +298,9 @@ impl ArchiveIngestion<'_> {
             files_map: cas_paths,
             manifest,
             requires_build,
-            bins: bins.map(Arc::new),
+            bins: bins
+                .filter(|_| !self.synthesizes_manifest())
+                .map(Arc::new),
         };
         Ok((tarball, computed, pkg_files_idx))
     }
@@ -390,6 +392,15 @@ impl ArchiveIngestion<'_> {
         )
         .await?;
         Ok((integrity.integrity().clone(), paths, index))
+    }
+
+    /// Whether [`Self::project_files`] replaces the archive's manifest, so
+    /// bins read from that manifest during extraction do not apply.
+    fn synthesizes_manifest(&self) -> bool {
+        matches!(
+            self.store_projection,
+            ArchiveStoreProjection::Package { append_manifest: Some(_) },
+        )
     }
 
     fn project_files(
