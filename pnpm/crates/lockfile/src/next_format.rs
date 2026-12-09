@@ -27,13 +27,16 @@ pub use importer::{
 };
 pub(crate) use linked::LinkedImporters;
 pub use package::{
+    BinaryWithoutIntegrity,
     NextPackage,
     NextPackageDep,
     NextPackageDepMap,
     NextPackageOut,
+    NextResolution,
     PackageDeps,
     PeerDetails,
     PeerEntry,
+    TaggedBinary,
 };
 pub use read::restore_sections;
 pub use reference::{
@@ -284,6 +287,10 @@ pub enum NextFormatError {
     #[display("The lockfile records no resolution for {key}")]
     #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_MISSING_RESOLUTION))]
     MissingResolution { key: String },
+
+    #[display("The lockfile records no integrity for {key}")]
+    #[diagnostic(code(ERR_PNPM_NEXT_LOCKFILE_MISSING_INTEGRITY))]
+    MissingIntegrity { key: String },
 }
 
 /// Every importer with its versions written out.

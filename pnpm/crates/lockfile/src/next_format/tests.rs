@@ -1998,3 +1998,101 @@ fn crate_tool_entry_is_its_integrity_alone() {
     assert!(written.contains("sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="), "{written}");
     assert_eq!(restored.packages, lockfile.packages);
 }
+
+const RUNTIME_INTEGRITY: &str = "sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==";
+
+/// The `integrity` line of the runtime's entry in the written lockfile.
+fn runtime_entry_integrity() -> String {
+    ["\t\t\t", &format!(r#""integrity": "{RUNTIME_INTEGRITY}","#), "\n"].concat()
+}
+
+/// A binary's integrity is at the top of its entry, as a tarball's is.
+#[test]
+fn binary_entry_records_its_integrity_at_the_top() {
+    let lockfile = parse(RUNTIME_LOCKFILE);
+    let (written, restored) = written_and_read(&lockfile);
+    let entry_integrity = runtime_entry_integrity();
+    assert!(written.contains(&entry_integrity), "{written}");
+    assert_eq!(written.matches(RUNTIME_INTEGRITY).count(), 1, "{written}");
+    assert_eq!(restored.packages, lockfile.packages);
+}
+
+/// A binary written with its integrity inside `resolution` reads as one
+/// with its integrity at the top of the entry.
+#[test]
+fn binary_with_its_integrity_in_the_resolution_is_read() {
+    let lockfile = parse(RUNTIME_LOCKFILE);
+    let (written, _) = written_and_read(&lockfile);
+    let nested = written
+        .replace(&runtime_entry_integrity(), "")
+        .replace(
+            r#""type": "binary","#,
+            &format!(r#""type": "binary", "integrity": "{RUNTIME_INTEGRITY}","#),
+        );
+    assert_ne!(nested, written);
+    assert_eq!(parse(&nested).packages, as_next(lockfile).packages);
+}
+
+/// A binary without an integrity anywhere would install without a check.
+#[test]
+fn binary_without_an_integrity_is_rejected() {
+    let (written, _) = written_and_read(&parse(RUNTIME_LOCKFILE));
+    let unpinned = written.replace(&runtime_entry_integrity(), "");
+    assert_ne!(unpinned, written);
+    let error = Lockfile::parse(&unpinned, Path::new("pnpm-lock.yaml"))
+        .expect_err("a binary without an integrity");
+    assert!(error.to_string().contains("records no integrity for node@runtime:22.0.0"), "{error}");
+}
+
+/// Variations have no single integrity, so each variant keeps its own.
+#[test]
+fn variations_keep_each_variant_integrity() {
+    let lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        ""
+        "importers:"
+        ""
+        "  .:"
+        "    devDependencies:"
+        "      node:"
+        "        specifier: runtime:^22.0.0"
+        "        version: runtime:22.0.0"
+        ""
+        "packages:"
+        ""
+        "  node@runtime:22.0.0:"
+        "    hasBin: true"
+        "    resolution:"
+        "      type: variations"
+        "      variants:"
+        "        - resolution:"
+        "            type: binary"
+        "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz"
+        "            integrity: sha512-AAAA"
+        "            bin: bin/node"
+        "            archive: tarball"
+        "          targets:"
+        "            - os: linux"
+        "              cpu: x64"
+        "        - resolution:"
+        "            type: binary"
+        "            url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-win-x64.zip"
+        "            integrity: sha512-BBBB"
+        "            bin: node.exe"
+        "            archive: zip"
+        "            prefix: node-v22.0.0-win-x64"
+        "          targets:"
+        "            - os: win32"
+        "              cpu: x64"
+        ""
+        "snapshots:"
+        ""
+        "  node@runtime:22.0.0: {}"
+    });
+    let (written, restored) = written_and_read(&lockfile);
+    assert!(!written.contains("\n\t\t\t\"integrity\""), "{written}");
+    for integrity in ["sha512-AAAA", "sha512-BBBB"] {
+        assert!(written.contains(integrity), "{written}");
+    }
+    assert_eq!(restored.packages, lockfile.packages);
+}
