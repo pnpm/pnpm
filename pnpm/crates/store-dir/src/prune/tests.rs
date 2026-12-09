@@ -679,3 +679,19 @@ fn prune_removes_old_crate_tool_generations_and_keeps_current() {
     assert!(tool_dir.join("gen-2").is_dir());
     assert!(tool_dir.join(crate::CRATE_TOOL_CURRENT_FILE).is_file());
 }
+
+#[test]
+fn prune_keeps_crate_tool_generations_when_current_pointer_cannot_be_read() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let tool_dir = store_dir.crate_tools().join("tool-key");
+    let gen_dir = tool_dir.join("gen-1");
+    fs::create_dir_all(&gen_dir).unwrap();
+    fs::create_dir_all(tool_dir.join(crate::CRATE_TOOL_CURRENT_FILE)).unwrap();
+    crate::mark_crate_tool_used(&tool_dir).unwrap();
+
+    let result = store_dir.prune(&store_dir.root().join("cache"), &[]);
+
+    assert!(result.is_err());
+    assert!(gen_dir.is_dir());
+}

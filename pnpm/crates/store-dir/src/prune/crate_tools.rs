@@ -10,7 +10,7 @@ use super::{
 use crate::crate_slots::{
     CRATE_TOOL_CURRENT_FILE,
     CRATE_TOOL_USED_FILE,
-    current_crate_tool_generation,
+    read_current_crate_tool_generation,
 };
 use std::{
     fs,
@@ -29,8 +29,8 @@ pub(super) fn remove_unused_builds(crate_tools_dir: &Path) -> Result<usize, Prun
         let used_marker = tool_dir.join(CRATE_TOOL_USED_FILE);
         match fs::metadata(&used_marker) {
             Ok(_) => {
-                remove_file(&used_marker)?;
                 removed += remove_old_generations(&tool_dir)?;
+                remove_file(&used_marker)?;
             }
             Err(error) if error.kind() == ErrorKind::NotFound => {
                 remove_slot_dir(&tool_dir)?;
@@ -45,7 +45,11 @@ pub(super) fn remove_unused_builds(crate_tools_dir: &Path) -> Result<usize, Prun
 }
 
 fn remove_old_generations(tool_dir: &Path) -> Result<usize, PruneError> {
-    let current = current_crate_tool_generation(tool_dir);
+    let current = read_current_crate_tool_generation(tool_dir)
+        .map_err(|error| PruneError::ReadSweepDir {
+            path: tool_dir.join(CRATE_TOOL_CURRENT_FILE),
+            error,
+        })?;
     let mut removed = 0;
     for generation in list_subdirs(tool_dir)? {
         if current.as_ref() != Some(&generation) {

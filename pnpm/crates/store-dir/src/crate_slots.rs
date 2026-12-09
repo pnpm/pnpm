@@ -91,13 +91,24 @@ pub fn mark_crate_tool_used(tool_dir: &Path) -> io::Result<()> {
 /// points to, if it is a single normal path component.
 #[must_use]
 pub fn current_crate_tool_generation(tool_dir: &Path) -> Option<OsString> {
-    let name = fs::read_to_string(tool_dir.join(CRATE_TOOL_CURRENT_FILE)).ok()?;
+    read_current_crate_tool_generation(tool_dir).ok().flatten()
+}
+
+/// Read the generation directory name that [`CRATE_TOOL_CURRENT_FILE`] in
+/// `tool_dir` points to, returning `Ok(None)` when the pointer file is missing
+/// or does not name a single normal path component.
+pub(crate) fn read_current_crate_tool_generation(tool_dir: &Path) -> io::Result<Option<OsString>> {
+    let name = match fs::read_to_string(tool_dir.join(CRATE_TOOL_CURRENT_FILE)) {
+        Ok(name) => name,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(error),
+    };
     let mut components = Path::new(name.trim()).components();
     let (Some(std::path::Component::Normal(name)), None) = (components.next(), components.next())
     else {
-        return None;
+        return Ok(None);
     };
-    Some(name.to_os_string())
+    Ok(Some(name.to_os_string()))
 }
 
 fn create_marker_file(path: &Path) -> io::Result<()> {
