@@ -237,22 +237,7 @@ pub fn matching_releases(
         &BTreeMap::from([(name.to_string(), index_file.to_string())]),
         CRATES_IO_SOURCE.to_owned(),
     )?;
-    let offered = registry
-        .package(name)?
-        .iter()
-        .rev()
-        .filter(|version| !version.yanked);
-    let accepted: Vec<&RegistryVersion> = if let Some(req) = requirement {
-        offered
-            .filter(|version| req.matches(&version.version))
-            .collect()
-    } else {
-        let (stable, prerelease): (Vec<_>, Vec<_>) =
-            offered.partition(|version| version.version.pre.is_empty());
-        if stable.is_empty() { prerelease } else { stable }
-    };
-    Ok(accepted
-        .into_iter()
+    Ok(accepted_versions(registry.package(name)?, requirement)
         .map(|version| IndexRelease {
             version: version.version.clone(),
             checksum: version.checksum.clone(),
@@ -267,10 +252,34 @@ pub fn latest_matching_version(
     index_file: &str,
     requirement: Option<&VersionReq>,
 ) -> Result<Option<Version>> {
-    Ok(matching_releases(name, index_file, requirement)?
-        .into_iter()
+    let registry = Registry::new(
+        &BTreeMap::from([(name.to_string(), index_file.to_string())]),
+        CRATES_IO_SOURCE.to_owned(),
+    )?;
+    Ok(accepted_versions(registry.package(name)?, requirement)
         .next()
-        .map(|release| release.version))
+        .map(|version| version.version.clone()))
+}
+
+/// The versions [`matching_releases`] lists, newest first.
+fn accepted_versions<'a>(
+    versions: &'a [RegistryVersion],
+    requirement: Option<&'a VersionReq>,
+) -> impl Iterator<Item = &'a RegistryVersion> {
+    let offered = |version: &&RegistryVersion| !version.yanked;
+    let only_stable = requirement.is_none()
+        && versions
+            .iter()
+            .filter(offered)
+            .any(|version| version.version.pre.is_empty());
+    versions
+        .iter()
+        .rev()
+        .filter(offered)
+        .filter(move |version| match requirement {
+            Some(req) => req.matches(&version.version),
+            None => !only_stable || version.version.pre.is_empty(),
+        })
 }
 
 fn parse_index_file_until(

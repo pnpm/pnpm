@@ -4,6 +4,8 @@
 use crate::{
     dlx_crate::{
         Release,
+        now,
+        published_at,
         registry,
         release,
         serve,
@@ -88,18 +90,6 @@ fn tool_release(version: &str, cargo_lock: Option<&str>) -> Release {
         }]),
         &files,
     )
-}
-
-/// The index line of `release`, dated `pubtime`.
-fn published_at(release: &Release, pubtime: &str) -> String {
-    let mut line: serde_json::Value = serde_json::from_str(&release.index_line).unwrap();
-    line["pubtime"] = pubtime.into();
-    line.to_string()
-}
-
-/// The publish time of a release made just now, as the index spells it.
-fn now() -> String {
-    jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// The `Cargo.lock` of `fake-tool` that locks `fake-dep` to `pinned`.

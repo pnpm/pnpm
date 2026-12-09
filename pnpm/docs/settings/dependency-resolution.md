@@ -465,6 +465,8 @@ To reduce the risk of installing compromised or defective packages, you can dela
 
 For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../package-sources.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files, nor a crate release that `pnpm-lock.yaml` already pins. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
 
+A [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) entry exempts a crate only when it names the crate as `crate:<name>`, such as `crate:ripgrep` or `crate:ripgrep@14.1.1`. Under [`minimumReleaseAgeStrict`](#minimumreleaseagestrict), a crate with no release old enough fails the command. pnpm does not offer to add the exclusion.
+
 For example, the following setting ensures that only packages released at least one day ago can be installed:
 
 ```yaml title="pnpm-workspace.yaml"
@@ -490,6 +492,8 @@ minimumReleaseAgeExclude:
 ```
 
 In this case, all dependencies must be at least a day old, except `webpack` and `react`, which are installed immediately upon release.
+
+To exempt a crate that pnpm builds, prefix its name with `crate:`, such as `crate:ripgrep`. An entry without the prefix does not apply to crates.
 
 You may also use patterns. For instance, allow all packages from your org:
 

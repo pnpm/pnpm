@@ -88,15 +88,24 @@ fn skips_releases_younger_than_minimum_release_age() {
 
 #[test]
 fn takes_an_excluded_crate_at_its_newest_release() {
-    let policy = policy(|config| config.minimum_release_age_exclude = Some(vec!["demo".into()]));
+    let policy =
+        policy(|config| config.minimum_release_age_exclude = Some(vec!["crate:demo".into()]));
     assert_eq!(picked_version::<SilentReporter>(&policy, releases()), "1.2.0");
 }
 
 #[test]
 fn takes_an_excluded_version_however_new() {
     let policy =
-        policy(|config| config.minimum_release_age_exclude = Some(vec!["demo@1.2.0".into()]));
+        policy(|config| config.minimum_release_age_exclude = Some(vec!["crate:demo@1.2.0".into()]));
     assert_eq!(picked_version::<SilentReporter>(&policy, releases()), "1.2.0");
+}
+
+#[test]
+fn ignores_an_exclusion_of_an_npm_package_of_the_same_name() {
+    let policy = policy(|config| {
+        config.minimum_release_age_exclude = Some(vec!["demo".into(), "demo@1.2.0".into()]);
+    });
+    assert_eq!(picked_version::<SilentReporter>(&policy, releases()), "1.1.0");
 }
 
 #[test]
@@ -144,6 +153,23 @@ fn fails_on_an_undated_release_when_missing_time_is_not_ignored() {
         .unwrap_err()
         .to_string();
     assert!(error.contains("does not record when crate demo 1.2.0 was published"), "{error}");
+}
+
+#[test]
+fn passes_over_an_undated_release_for_a_mature_one_when_missing_time_is_not_ignored() {
+    let policy = policy(|config| config.minimum_release_age_ignore_missing_time = false);
+    let releases = vec![release("1.2.0", None), release("1.1.0", Some("2026-06-03T00:00:00Z"))];
+    assert_eq!(picked_version::<SilentReporter>(&policy, releases), "1.1.0");
+}
+
+#[test]
+fn does_not_fall_back_to_an_undated_release_when_missing_time_is_not_ignored() {
+    let policy = policy(|config| {
+        config.minimum_release_age_ignore_missing_time = false;
+        config.minimum_release_age_strict = Some(false);
+    });
+    let releases = vec![release("1.2.0", Some("2026-06-09T20:00:00Z")), release("1.1.0", None)];
+    assert_eq!(picked_version::<SilentReporter>(&policy, releases), "1.2.0");
 }
 
 #[test]

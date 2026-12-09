@@ -16,6 +16,7 @@ use crate::{
     State,
     cargo_deps::binary::{
         CrateRelease,
+        installed_release,
         resolve_release,
     },
     cli_args::{
@@ -255,8 +256,7 @@ impl GlobalInstallTarget<'_> {
         };
         let specifier = RegistryPackageSpecifier { name: name.clone(), version_spec };
         let http_client = State::new_http_client(self.base_config).map_err(miette::Report::new)?;
-        let release =
-            resolve_release::<Reporter>(self.base_config, &specifier, &http_client).await?;
+        let release = self.update_target::<Reporter>(&specifier, version, &http_client).await?;
         let newest = release.version.to_string();
         // The rustup the crate was added with, installed again when the
         // store no longer has all of it.
@@ -290,6 +290,23 @@ impl GlobalInstallTarget<'_> {
 
     /// Whether every executable of `installed` is in its install directory
     /// and has its slot in the global bin directory.
+    /// The release `specifier` resolves to, or the `installed` one when
+    /// `minimumReleaseAge` holds the newest release back below it.
+    async fn update_target<Reporter: self::Reporter>(
+        &self,
+        specifier: &RegistryPackageSpecifier,
+        installed: &str,
+        http_client: &ThrottledClient,
+    ) -> miette::Result<CrateRelease> {
+        let release = resolve_release::<Reporter>(self.base_config, specifier, http_client).await?;
+        match semver::Version::parse(installed) {
+            Ok(installed) if release.version < installed => {
+                installed_release(self.base_config, &specifier.name, &installed, http_client).await
+            }
+            _ => Ok(release),
+        }
+    }
+
     fn is_linked(&self, installed: &InstalledCrate) -> bool {
         installed.record.bins
             .iter()

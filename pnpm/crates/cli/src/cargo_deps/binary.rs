@@ -34,6 +34,7 @@ use miette::{
     Result,
     WrapErr,
 };
+use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
@@ -74,6 +75,35 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
+    let releases = matching_releases(config, specifier, http_client).await?;
+    let release = match ReleaseAgePolicy::from_config(config)? {
+        Some(policy) => policy.pick::<Reporter>(&specifier.name, releases)?,
+        None => releases.into_iter().next(),
+    };
+    crate_release(specifier, release)
+}
+
+/// The release of crate `name` at `version`. `minimumReleaseAge` does not
+/// apply: it is for a release that is already installed.
+pub(crate) async fn installed_release(
+    config: &Config,
+    name: &str,
+    version: &semver::Version,
+    http_client: &ThrottledClient,
+) -> Result<CrateRelease> {
+    let specifier = RegistryPackageSpecifier {
+        name: name.to_string(),
+        version_spec: Some(version.to_string()),
+    };
+    let releases = matching_releases(config, &specifier, http_client).await?;
+    crate_release(&specifier, releases.into_iter().next())
+}
+
+async fn matching_releases(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    http_client: &ThrottledClient,
+) -> Result<Vec<IndexRelease>> {
     let name = &specifier.name;
     let requirement = specifier.version_spec
         .as_deref()
@@ -82,11 +112,14 @@ pub(crate) async fn resolve_release<Reporter: self::Reporter>(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
-    let release = match ReleaseAgePolicy::from_config(config)? {
-        Some(policy) => policy.pick::<Reporter>(name, releases)?,
-        None => releases.into_iter().next(),
-    };
+    pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())
+}
+
+fn crate_release(
+    specifier: &RegistryPackageSpecifier,
+    release: Option<IndexRelease>,
+) -> Result<CrateRelease> {
+    let name = &specifier.name;
     let release = release.ok_or_else(|| match &specifier.version_spec {
         Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
         None => miette::miette!("crate {name} has no version to install"),
