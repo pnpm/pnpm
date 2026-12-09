@@ -189,7 +189,7 @@ pnpm add -g crate:cargo-dylint,rustup crate:dylint-link
 * That rustup keeps its toolchains in the pnpm store, under `rustup/home`. It does not read or change `~/.rustup`, and a rustup on `PATH` is not needed. Every crate added with `rustup` shares that home.
 * Every crate in the comma-separated group runs with rustup. Each one is still installed, updated, and removed on its own.
 * Adding the crate again without `rustup` makes it run as any other crate does. Removing the crate leaves rustup and its toolchains in the store.
-* Outside a group that holds a crate, `rustup` names the npm package.
+* Outside a group that holds a crate, `pnpm add rustup` installs rustup from the Rust distribution server. Use `rustup@npm:rustup` to install the npm package. In a project's `devDependencies`, use `"rustup": "tool:*"` (or `pnpm add -D rustup`) instead of the `,rustup` group form.
 
 :::warning
 

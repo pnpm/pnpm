@@ -118,6 +118,7 @@ crates = [
   "pnpm-engine-runtime-bun-resolver",
   "pnpm-engine-runtime-deno-resolver",
   "pnpm-engine-runtime-node-resolver",
+  "pnpm-engine-runtime-rustup-resolver",
   "pnpm-executor",
   "pnpm-git-fetcher",
   "pnpm-global",
@@ -332,6 +333,7 @@ pnpm-engine-pm-yarn-resolver = 7
 pnpm-engine-runtime-bun-resolver = 8
 pnpm-engine-runtime-deno-resolver = 7
 pnpm-engine-runtime-node-resolver = 7
+pnpm-engine-runtime-rustup-resolver = 6
 pnpm-engine-size-probe = 7
 pnpm-env-installer = 17
 pnpm-env-replace = 1
@@ -360,14 +362,14 @@ pnpm-lockfile-verification = 9
 pnpm-matcher = 1
 pnpm-micro-benchmark = 15
 pnpm-modules-yaml = 2
-pnpm-napi = 30
+pnpm-napi = 31
 pnpm-network = 3
 pnpm-network-web-auth = 6
 pnpm-network-web-auth-testing = 3
 pnpm-pack = 14
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 66
+pnpm-package-manager = 67
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5
@@ -383,7 +385,7 @@ pnpm-registry-mock = 2
 pnpm-release-notes = 1
 pnpm-release-record = 2
 pnpm-reporter = 1
-pnpm-resolving-default-resolver = 13
+pnpm-resolving-default-resolver = 14
 pnpm-resolving-deps-resolver = 22
 pnpm-resolving-git-resolver = 10
 pnpm-resolving-jsr-specifier-parser = 1
@@ -454,6 +456,7 @@ pnpm-engine-pm-yarn-resolver = 2
 pnpm-engine-runtime-bun-resolver = 3
 pnpm-engine-runtime-deno-resolver = 3
 pnpm-engine-runtime-node-resolver = 3
+pnpm-engine-runtime-rustup-resolver = 3
 pnpm-env-installer = 10
 pnpm-executor = 2
 pnpm-exportable-manifest = 4

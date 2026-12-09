@@ -55,7 +55,7 @@ pub(crate) fn node_runtime_version_spec<'a>(
 /// stores no protocol and reads back as `runtime:`, so the lockfile has to
 /// record that spelling to stay readable by earlier pnpm versions.
 pub(crate) fn runtime_save_specifier(package_name: &str, specifier: &str) -> Option<String> {
-    if !is_runtime_alias(package_name) {
+    if !is_runtime_alias(package_name) && package_name != "rustup" {
         return None;
     }
     strip_tool_protocol(specifier).map(|selector| format!("{RUNTIME_PROTOCOL}{selector}"))

@@ -17,6 +17,7 @@ runtime-provisioning = [
   "dep:pnpm-engine-runtime-bun-resolver",
   "dep:pnpm-engine-runtime-deno-resolver",
   "dep:pnpm-engine-runtime-node-resolver",
+  "dep:pnpm-engine-runtime-rustup-resolver",
   "dep:pnpm-tool-registry-resolver",
   "pnpm-resolving-default-resolver/runtime-provisioning",
 ]
@@ -51,6 +52,7 @@ pnpm-engine-pm-yarn-resolver = { workspace = true, optional = true }
 pnpm-engine-runtime-bun-resolver = { workspace = true, optional = true }
 pnpm-engine-runtime-deno-resolver = { workspace = true, optional = true }
 pnpm-engine-runtime-node-resolver = { workspace = true, optional = true }
+pnpm-engine-runtime-rustup-resolver = { workspace = true, optional = true }
 pnpm-executor = { workspace = true }
 pnpm-process = { path = "../process" }
 pnpm-fs = { workspace = true }

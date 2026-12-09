@@ -33,6 +33,8 @@ use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_node_resolver::NodeResolver;
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_engine_runtime_rustup_resolver::RustupResolver;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,
@@ -122,25 +124,42 @@ pub fn build_standalone_chain(
         Box::new(local_scheme_resolver),
     ];
     #[cfg(feature = "runtime-provisioning")]
-    {
-        chain.push(Box::new(build_node_resolver(config, http_client)));
-        chain.push(Box::new(DenoResolver::new(Arc::clone(http_client), Arc::clone(&npm_resolver))));
-        chain.push(Box::new(
-            BunResolver::new(Arc::clone(http_client), Arc::clone(&npm_resolver))
-                .with_mirror(config.tool_mirror(Tool::Bun)),
-        ));
-        let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
-        chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
-        chain.push(Box::new(
-            ToolRegistryResolver::new(Arc::clone(http_client), auth)
-                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
-        ));
-    }
+    push_runtime_resolvers(&mut chain, config, http_client, &npm_resolver);
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(crate::UnavailableToolResolver));
     chain.push(Box::new(build_named_registry_resolver(opts, retry_opts)?));
     chain.push(Box::new(local_path_resolver));
     Ok(DefaultResolver::new(chain))
+}
+
+#[cfg(feature = "runtime-provisioning")]
+fn push_runtime_resolvers(
+    chain: &mut Vec<Box<dyn Resolver>>,
+    config: &Config,
+    http_client: &Arc<ThrottledClient>,
+    npm_resolver: &Arc<dyn Resolver>,
+) {
+    chain.push(Box::new(build_node_resolver(config, http_client)));
+    chain.push(Box::new(DenoResolver::new(Arc::clone(http_client), Arc::clone(npm_resolver))));
+    chain.push(Box::new(
+        BunResolver::new(Arc::clone(http_client), Arc::clone(npm_resolver))
+            .with_mirror(config.tool_mirror(Tool::Bun)),
+    ));
+    chain.push(Box::new(
+        RustupResolver::new(Arc::clone(http_client))
+            .with_mirror(config.tool_mirror(Tool::Rust))
+            .with_platforms(pnpm_resolving_resolver_base::VariantPlatforms {
+                resolve: config.tool_platforms().0,
+                refresh: false,
+                offline: config.offline,
+            }),
+    ));
+    let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+    chain.push(Box::new(YarnResolver::new(Arc::clone(http_client), auth)));
+    chain.push(Box::new(
+        ToolRegistryResolver::new(Arc::clone(http_client), auth)
+            .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
+    ));
 }
 
 fn build_npm_resolver(

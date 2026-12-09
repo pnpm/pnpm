@@ -2,6 +2,7 @@ use super::ResolverChainInputs;
 use pnpm_engine_pm_yarn_resolver::YarnResolver;
 use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
+use pnpm_engine_runtime_rustup_resolver::RustupResolver;
 use pnpm_resolving_resolver_base::{
     Resolver,
     VariantPlatforms,
@@ -29,6 +30,11 @@ pub(super) fn runtime_resolvers(
         Box::new(
             BunResolver::new(Arc::clone(inputs.fetching.http_client), Arc::clone(npm_resolver))
                 .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Bun))
+                .with_platforms(platforms.clone()),
+        ),
+        Box::new(
+            RustupResolver::new(Arc::clone(inputs.fetching.http_client))
+                .with_mirror(inputs.config.tool_mirror(pnpm_config::Tool::Rust))
                 .with_platforms(platforms),
         ),
         Box::new(YarnResolver::new(

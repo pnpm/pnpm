@@ -23,6 +23,8 @@ use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_node_resolver::NodeResolver;
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_engine_runtime_rustup_resolver::RustupResolver;
 use pnpm_network::ThrottledClient;
 use pnpm_resolving_default_resolver::DefaultResolver;
 use pnpm_resolving_npm_resolver::{
@@ -179,6 +181,11 @@ pub fn create_configured_registry_resolver(
         chain.push(Box::new(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun))
+                .with_platforms(platforms.clone()),
+        ));
+        chain.push(Box::new(
+            RustupResolver::new(Arc::clone(&http_client))
+                .with_mirror(config.tool_mirror(Tool::Rust))
                 .with_platforms(platforms),
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);

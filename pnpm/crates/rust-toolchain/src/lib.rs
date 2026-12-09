@@ -22,9 +22,11 @@ pub(crate) use download::install_for_host;
 pub use newer_release::newer_release;
 pub use rustup::{
     InstalledRustup,
+    ensure_rustup_home,
     install_rustup,
     rustup_bin_dir,
     rustup_home,
+    store_rustup_home,
 };
 pub use rustup_settings::rustup_settings_file;
 pub use toolchain_file::{

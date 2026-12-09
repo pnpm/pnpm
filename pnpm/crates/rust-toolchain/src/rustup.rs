@@ -84,6 +84,12 @@ pub fn rustup_home(dir: &Path) -> PathBuf {
     dir.with_file_name("home")
 }
 
+/// The shared rustup home inside `store_root` (`<store>/rustup/home`).
+#[must_use]
+pub fn store_rustup_home(store_root: &Path) -> PathBuf {
+    store_root.join("rustup").join("home")
+}
+
 /// What `<server>/rustup/release-stable.toml` holds.
 #[derive(Debug, Deserialize)]
 struct StableRelease {
@@ -101,7 +107,7 @@ pub async fn install_rustup<Reporter: self::Reporter>(
     let host = host::host_triple().ok_or(RustToolchainError::UnsupportedHost)?;
     let rustup = find_or_download::<Reporter>(config, client, version, &host).await?;
     let home = rustup_home(&rustup.dir);
-    set_default_toolchain(&home)
+    ensure_rustup_home(&home)
         .map_err(|error| RustToolchainError::Install { dir: home, error: Arc::new(error) })?;
     Ok(rustup)
 }
@@ -149,14 +155,14 @@ async fn find_or_download<Reporter: self::Reporter>(
     Ok(rustup)
 }
 
-/// Make `stable` the default toolchain of the rustup home `home`, unless the
-/// home has settings.
+/// Ensure `home` has a `settings.toml` with `stable` as the default toolchain
+/// when none exists yet.
 ///
 /// rustup runs `cargo` and `rustc` with the default toolchain in a directory
 /// that no `rust-toolchain.toml` covers, and fails there without one. It
 /// downloads the toolchain the first time it is run. The name carries no
 /// host, so each host that shares the store gets the toolchain built for it.
-fn set_default_toolchain(home: &Path) -> io::Result<()> {
+pub fn ensure_rustup_home(home: &Path) -> io::Result<()> {
     let file = home.join("settings.toml");
     if file.exists() {
         return Ok(());

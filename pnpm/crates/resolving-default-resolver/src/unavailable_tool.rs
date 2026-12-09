@@ -44,7 +44,7 @@ impl Resolver for UnavailableToolResolver {
             let Some(specifier) = wanted_dependency.bare_specifier.as_deref() else {
                 return Ok(None);
             };
-            let is_built_in = matches!(alias, "node" | "deno" | "bun" | "yarn");
+            let is_built_in = matches!(alias, "node" | "deno" | "bun" | "yarn" | "rustup");
             let is_provisioned = is_built_in && is_tool_specifier(specifier);
             if !is_provisioned && RegistryToolRequest::parse(specifier).is_none() {
                 return Ok(None);

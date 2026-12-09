@@ -57,16 +57,17 @@ Such a dependency is recorded in that ecosystem's own manifest and lockfile, not
 
 Added in: v12.13.0 (pnpm v12 only)
 
-The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases instead of from npm: Node.js, Bun, Deno, and Yarn.
+The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases instead of from npm: Node.js, Bun, Deno, Yarn, and rustup.
 
 ```sh
 pnpm add node@tool:24
 pnpm add bun@tool:1.3.0
+pnpm add -D rustup
 pnx node@tool:22 --version
 pnx yarn@tool:4 --version
 ```
 
-`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does.
+`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does. `rustup@tool:<version>` downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools), and sets `RUSTUP_HOME` to the pnpm store's `rustup/home` when running through pnpm unless `RUSTUP_HOME` is already set.
 
 `runtime:` is an alias of `tool:` and keeps working everywhere it worked before. `pnpm-lock.yaml` still records these entries with `runtime:`, such as `node@runtime:24.6.0`, so lockfiles stay readable by earlier pnpm versions.
 
@@ -178,6 +179,7 @@ pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo inst
 * The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, and refuses with `ignoreScripts`. An approval of an npm package of the same name does not approve the crate. [`dangerouslyAllowAllBuilds`](./settings/build.md#dangerouslyallowallbuilds) approves every crate that no rule denies. `ignoreScripts` also refuses a build that an earlier install left in the store.
 * The crate can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
 * The build uses the stable Rust toolchain, which pnpm installs unless [`runtimeOnFail`](./settings/cli.md#runtimeonfail) leaves it to rustup.
+* If a crate tool invokes `rustup` at runtime, add `"rustup": "tool:*"` (or a pinned version such as `"tool:1.29.3"`) as a sibling entry in `devDependencies`. The `,rustup` group form is only for [`pnpm add -g`](./global-packages.md#running-a-crate-with-rustup).
 
 `pnpm-lock.yaml` records the crate as `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, with the checksum of its archive. The archive holds the published `Cargo.lock`, which lists the checksum of every crate the build compiles, so the checksum in `pnpm-lock.yaml` pins them all. An install from the lockfile reads no index file and checks each archive against its checksum. It works with `--offline` once the store holds the build, or the archives and the Rust toolchain.
 

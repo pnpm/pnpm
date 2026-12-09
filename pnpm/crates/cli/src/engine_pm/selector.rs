@@ -53,7 +53,7 @@ pub(crate) fn tool_install_selector(request: &str) -> Option<String> {
         return package_manager_selector(pm, name, version_spec);
     }
     // `bun` is both, and its package-manager channel already answered.
-    is_runtime_alias(name).then(|| runtime_selector(name, version_spec))
+    (is_runtime_alias(name) || name == "rustup").then(|| runtime_selector(name, version_spec))
 }
 
 fn package_manager_selector(pm: PackageManager, name: &str, version_spec: &str) -> Option<String> {
