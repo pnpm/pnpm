@@ -724,3 +724,18 @@ pub fn anchoring_to_a_created_workspace_matches_loading_inside_it() {
     assert_eq!(anchored.modules_dir, loaded.modules_dir);
     assert_eq!(anchored.install_state_dir, loaded.install_state_dir);
 }
+
+#[test]
+pub fn exclude_prune_settings_from_pnpm_config_env() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+
+    set_fake_env(&[
+        ("PNPM_CONFIG_MINIMUM_RELEASE_AGE_EXCLUDE_PRUNE", "true"),
+        ("pnpm_config_trust_policy_exclude_prune", "true"),
+    ]);
+    let config = load_with_fake_env(tmp.path());
+
+    assert!(config.minimum_release_age_exclude_prune);
+    assert!(config.trust_policy_exclude_prune);
+}

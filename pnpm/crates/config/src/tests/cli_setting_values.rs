@@ -198,3 +198,23 @@ fn a_cli_access_setting_is_applied_unchecked() {
 
     assert_eq!(config.access.as_deref(), Some("restrictd"));
 }
+
+#[test]
+fn cli_exclude_prune_settings_override_the_workspace_yaml() {
+    let workspace = tempdir().expect("workspace tempdir");
+    fs::write(
+        workspace.path().join("pnpm-workspace.yaml"),
+        "minimumReleaseAgeExcludePrune: false\ntrustPolicyExcludePrune: false\n",
+    )
+    .expect("write pnpm-workspace.yaml");
+
+    let config = config_with_cli_settings(&[
+        ("minimum-release-age-exclude-prune", "true"),
+        ("trustPolicyExcludePrune", "true"),
+    ])
+    .current::<HostNoHome>(workspace.path())
+    .expect("loads");
+
+    assert!(config.minimum_release_age_exclude_prune);
+    assert!(config.trust_policy_exclude_prune);
+}
