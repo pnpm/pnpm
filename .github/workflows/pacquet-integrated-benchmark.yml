@@ -1174,11 +1174,11 @@ jobs:
               dst="bench-work-env/${name}-${command}-bencher.json"
               jq --arg s "$name" --arg c "$command" --slurpfile diag "$diag" \
                 '(first(.results[] | select(.command == $c))
-                  // error("missing hyperfine result for \\($c) in \\($s)")) as $r
+                  // error("missing hyperfine result for \($c) in \($s)")) as $r
                   | ([ $diag[0].targets[]? | select(.id == $c) | .peak_rss_bytes? ][0]) as $rss
                   | {($s): (if $rss == null
                     then {latency: {value: ($r.min * 1e9)}}
-                    else {latency: {value: ($r.min * 1e9)}, peak_rss: {value: $rss, unit: "bytes"}}
+                    else {latency: {value: ($r.min * 1e9)}, peak_rss: {value: $rss}}
                     end)}' \
                 "$src" > "$dst"
               inputs+=("$dst")

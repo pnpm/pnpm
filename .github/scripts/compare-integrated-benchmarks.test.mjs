@@ -135,7 +135,7 @@ test('comparison and Bencher uploads cover every matrix scenario', async () => {
   // Every Bencher tag must also be the tag of a BENCHMARK_REPORT copy, since
   // the diagnostics tag is derived from those filenames: otherwise the
   // report job's peak_rss lookup silently finds no file.
-  const reportTags = [...workflow.matchAll(/BENCHMARK_REPORT_([A-Z_]+)\.json/g)].map(match => match[1])
+  const reportTags = [...workflow.matchAll(/cp bench-work-env\/BENCHMARK_REPORT\.json bench-work-env\/BENCHMARK_REPORT_([A-Z_]+)\.json/g)].map(match => match[1])
   for (const tag of new Set(tags)) {
     assert.ok(reportTags.includes(tag), `no BENCHMARK_REPORT copy for Bencher tag ${tag}`)
   }

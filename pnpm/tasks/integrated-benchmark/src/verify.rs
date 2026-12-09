@@ -88,7 +88,10 @@ pub fn ensure_program(program: &str) -> Command {
 pub fn gnu_time() -> &'static PathBuf {
     static TIME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
     TIME.get_or_init(|| {
-        let mut command = ensure_program("time").with_arg("-v").with_arg("true");
+        let mut command = ensure_program("time")
+            .with_env("LC_ALL", "C")
+            .with_arg("-v")
+            .with_arg("true");
         let output =
             command.output().expect("run `time -v true` to validate the GNU time interface");
         let report = format!(
