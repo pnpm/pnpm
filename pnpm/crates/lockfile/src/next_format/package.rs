@@ -17,6 +17,7 @@ pub use peers::{
 };
 pub use resolution::{
     BinaryWithoutIntegrity,
+    CrateWithoutIntegrity,
     NextResolution,
     NextTagged,
     NextVariant,

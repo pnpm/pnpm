@@ -2,6 +2,8 @@
 //! the registry revision, which the entry records at its top and a variant
 //! beside its resolution, and absent where it follows from the package's key.
 
+pub use crate_form::CrateWithoutIntegrity;
+
 use super::{
     super::NextFormatError,
     key_directory,
@@ -29,6 +31,8 @@ use serde::{
 use ssri::Integrity;
 use std::borrow::Cow;
 
+mod crate_form;
+
 /// The `resolution` of a [`super::NextPackage`], and of each variant of a
 /// variations resolution: without an integrity the entry or the variant
 /// records beside it.
@@ -51,9 +55,7 @@ pub enum NextResolution<'a> {
 pub enum NextTagged<'a> {
     Binary(BinaryWithoutIntegrity),
     Variations(NextVariations<'a>),
-    /// [`CrateResolution`] without its integrity, under a key that is not a
-    /// `crate:` one.
-    Crate,
+    Crate(CrateWithoutIntegrity),
 }
 
 /// [`VariationsResolution`] with each variant's integrity beside its
@@ -106,7 +108,10 @@ pub(super) fn split_resolution<'a>(
     resolution: &'a LockfileResolution,
 ) -> SplitResolution<'a> {
     let (written, integrity, revision) = match resolution {
-        LockfileResolution::Registry(RegistryResolution { integrity, revision }) => {
+        // A `crate:` key reads an entry without a resolution as a crate's.
+        LockfileResolution::Registry(RegistryResolution { integrity, revision })
+            if key.suffix.prefix() != Prefix::Crate =>
+        {
             (None, Some(integrity), *revision)
         }
         LockfileResolution::Crate(CrateResolution { integrity })
@@ -155,7 +160,7 @@ fn split_integrity(resolution: &LockfileResolution) -> (NextResolution<'_>, Opti
             Some(&binary.integrity),
         ),
         LockfileResolution::Crate(CrateResolution { integrity }) => {
-            (NextResolution::Tagged(NextTagged::Crate), Some(integrity))
+            (NextResolution::Tagged(NextTagged::Crate(CrateWithoutIntegrity {})), Some(integrity))
         }
         LockfileResolution::Variations(variations) => {
             let variants = variations.variants
@@ -256,7 +261,7 @@ fn join_integrity(
                 prefix: binary.prefix,
             })
         }
-        NextResolution::Tagged(NextTagged::Crate) => {
+        NextResolution::Tagged(NextTagged::Crate(CrateWithoutIntegrity {})) => {
             LockfileResolution::Crate(CrateResolution { integrity: required(key, integrity)? })
         }
         NextResolution::Tagged(NextTagged::Variations(variations)) => {

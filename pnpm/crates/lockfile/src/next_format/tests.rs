@@ -2223,35 +2223,74 @@ fn revision_beside_a_binary_is_rejected() {
     assert!(error.contains("records a revision for node@runtime:22.0.0"), "{error}");
 }
 
+const CRATE_LOCKFILE: &str = text_block_macros::text_block! {
+    "lockfileVersion: '9.0'"
+    ""
+    "importers:"
+    ""
+    "  .:"
+    "    dependencies:"
+    "      fake-tool:"
+    "        specifier: 1.0.0"
+    "        version: 1.0.0"
+    ""
+    "packages:"
+    ""
+    "  fake-tool@1.0.0:"
+    "    resolution: {integrity: sha512-AAAA, type: crate}"
+    ""
+    "snapshots:"
+    ""
+    "  fake-tool@1.0.0: {}"
+};
+
 /// A crate resolution under a key that does not say it is a crate's.
 #[test]
 fn crate_entry_records_its_integrity_at_the_top() {
-    let lockfile = text_block_macros::text_block! {
-        "lockfileVersion: '9.0'"
-        ""
-        "importers:"
-        ""
-        "  .:"
-        "    dependencies:"
-        "      fake-tool:"
-        "        specifier: 1.0.0"
-        "        version: 1.0.0"
-        ""
-        "packages:"
-        ""
-        "  fake-tool@1.0.0:"
-        "    resolution: {integrity: sha512-AAAA, type: crate}"
-        ""
-        "snapshots:"
-        ""
-        "  fake-tool@1.0.0: {}"
-    };
-    let mut document = written_document(lockfile);
+    let mut document = written_document(CRATE_LOCKFILE);
     let entry = &mut document["packages"]["fake-tool@1.0.0"];
     assert_eq!(
         *entry,
         serde_json::json!({"resolution": {"type": "crate"}, "integrity": "sha512-AAAA"}),
     );
     *entry = serde_json::json!({"resolution": {"type": "crate", "integrity": "sha512-AAAA"}});
-    assert_eq!(parse(&document.to_string()).packages, as_next(parse(lockfile)).packages);
+    assert_eq!(parse(&document.to_string()).packages, as_next(parse(CRATE_LOCKFILE)).packages);
+}
+
+/// A nested field of a crate resolution is read whole, never dropped.
+#[test]
+fn crate_resolution_with_an_unknown_nested_field_is_rejected() {
+    let mut document = written_document(CRATE_LOCKFILE);
+    document["packages"]["fake-tool@1.0.0"]["resolution"] =
+        serde_json::json!({"type": "crate", "integrity": "sha512-BBBB", "revision": 1});
+    Lockfile::parse(&document.to_string(), Path::new("pnpm-lock.yaml"))
+        .expect_err("a crate resolution with a revision");
+}
+
+/// A `crate:` key reads an entry without a resolution as a crate's, so a
+/// registry resolution under one keeps its resolution.
+#[test]
+fn registry_resolution_under_a_crate_key_round_trips() {
+    let lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        ""
+        "importers:"
+        ""
+        "  .:"
+        "    devDependencies:"
+        "      fake-tool:"
+        "        specifier: crate:fake-tool@1"
+        "        version: crate:1.0.0"
+        ""
+        "packages:"
+        ""
+        "  fake-tool@crate:1.0.0:"
+        "    resolution: {integrity: sha512-AAAA, revision: 2}"
+        ""
+        "snapshots:"
+        ""
+        "  fake-tool@crate:1.0.0: {}"
+    });
+    let (_, restored) = written_and_read(&lockfile);
+    assert_eq!(restored.packages, lockfile.packages);
 }

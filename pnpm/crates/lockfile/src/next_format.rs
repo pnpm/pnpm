@@ -28,6 +28,7 @@ pub use importer::{
 pub(crate) use linked::LinkedImporters;
 pub use package::{
     BinaryWithoutIntegrity,
+    CrateWithoutIntegrity,
     NextPackage,
     NextPackageDep,
     NextPackageDepMap,
