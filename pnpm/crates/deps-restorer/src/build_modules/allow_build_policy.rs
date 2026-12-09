@@ -28,6 +28,7 @@ use pnpm_config::version_policy::{
 };
 use pnpm_lockfile::Prefix;
 use pnpm_package_name::is_git_repo_dep_path;
+use pnpm_tool_protocol::is_crate_name;
 
 /// Build policy derived from `allowBuilds` and
 /// `dangerouslyAllowAllBuilds` in `pnpm-workspace.yaml`.
@@ -118,7 +119,7 @@ impl AllowBuildPolicy {
         let mut disallowed = BuildKeys::default();
         for (spec, &value) in approvals {
             let keys = if value { &mut allowed } else { &mut disallowed };
-            keys.add(spec);
+            keys.add(spec)?;
         }
         Ok(Self {
             allowed: allowed.into_rules()?,
@@ -268,8 +269,11 @@ struct BuildKeys<'c> {
 }
 
 impl<'c> BuildKeys<'c> {
-    fn add(&mut self, spec: &'c str) {
+    fn add(&mut self, spec: &'c str) -> Result<(), VersionPolicyError> {
         if let Some(crate_name) = spec.strip_prefix(Prefix::Crate.as_str()) {
+            if !is_crate_name(crate_name) {
+                return Err(VersionPolicyError::InvalidCrateRule { pattern: spec.to_owned() });
+            }
             self.rules.crates.insert(crate_name.to_owned());
         } else if is_git_repo_allow_build_key(spec) {
             self.rules.git_repos.insert(spec.to_owned());
@@ -278,6 +282,7 @@ impl<'c> BuildKeys<'c> {
         } else {
             self.specs.push(spec);
         }
+        Ok(())
     }
 
     fn into_rules(self) -> Result<BuildRules, VersionPolicyError> {

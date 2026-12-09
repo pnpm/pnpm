@@ -116,3 +116,19 @@ fn a_crate_tool_is_approved_in_every_version_by_its_crate_name() {
     assert_eq!(policy(&[("crate:fake-tool", false)], true).check(key), Some(false));
     assert_eq!(policy(&[("crate:other-tool", false)], true).check(key), Some(true));
 }
+
+#[test]
+fn a_crate_rule_names_a_crate_alone() {
+    for key in ["crate:fake-tool@1.0.0", "crate:", "crate:fake-tool,other-tool"] {
+        let approvals = [(key.to_string(), false)].into();
+        let error = super::AllowBuildPolicy::from_approvals(&approvals, true).unwrap_err();
+        assert!(
+            matches!(
+                &error,
+                pnpm_config::version_policy::VersionPolicyError::InvalidCrateRule { pattern }
+                    if pattern == key
+            ),
+            "{error:?}",
+        );
+    }
+}

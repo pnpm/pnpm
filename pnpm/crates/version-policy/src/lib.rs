@@ -44,6 +44,17 @@ pub enum VersionPolicyError {
         #[error(not(source))]
         pattern: String,
     },
+
+    /// A `crate:` rule whose rest is not a crate name, such as
+    /// `crate:foo@1.0.0`.
+    #[display(
+        "Invalid crate rule: \"{pattern}\". Use \"crate:<name>\" for every version of a crate, or \"<name>@crate:<version>\" for one."
+    )]
+    #[diagnostic(code(ERR_PNPM_INVALID_CRATE_RULE))]
+    InvalidCrateRule {
+        #[error(not(source))]
+        pattern: String,
+    },
 }
 
 /// The version key for policy comparisons. Opaque dependency sources stay exact.

@@ -4,6 +4,7 @@ use pnpm_deps_restorer::{
     SkillsPolicy,
     normalize_build_dep_path,
 };
+use pnpm_lockfile::Prefix;
 use pnpm_package_name::{
     git_repo_allow_build_key_from_dep_path,
     parse_dep_path_name_version,
@@ -84,8 +85,14 @@ impl<'a> PermissionRule<'a> {
     }
 }
 
+/// The package name a selector or a dep path is filed under. A
+/// `crate:<name>` rule is filed under the crate's name, which is the name in
+/// its dep path, `<name>@crate:<version>`.
 fn permission_lookup_key(selector: &str) -> &str {
-    parse_dep_path_name_version(selector).map(|(name, _)| name).unwrap_or(selector)
+    selector
+        .strip_prefix(Prefix::Crate.as_str())
+        .or_else(|| parse_dep_path_name_version(selector).map(|(name, _)| name))
+        .unwrap_or(selector)
 }
 
 fn remove_resolved_rules(

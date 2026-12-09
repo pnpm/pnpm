@@ -49,6 +49,7 @@ pnpm-reporter = { workspace = true }
 pnpm-resolving-npm-resolver = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
 pnpm-text-sanitize = { workspace = true }
+pnpm-tool-protocol = { workspace = true }
 pnpm-store-dir = { workspace = true }
 pnpm-strongly-connected-components = { workspace = true }
 pnpm-tarball = { workspace = true }

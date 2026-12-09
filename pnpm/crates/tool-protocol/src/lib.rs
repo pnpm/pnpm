@@ -9,6 +9,7 @@
 pub use crate_tool::{
     CRATE_PROTOCOL,
     CrateToolRequest,
+    is_crate_name,
 };
 pub use registry_tool::{
     AQUA_PROTOCOL,

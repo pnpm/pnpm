@@ -6,6 +6,10 @@ use derive_more::{
 use miette::Diagnostic;
 use pnpm_config::Config;
 use pnpm_package_manager::parse_allow_build_selector;
+use pnpm_tool_protocol::{
+    CRATE_PROTOCOL,
+    is_crate_name,
+};
 
 /// One parsed `--allow-build` selector (`<pkg>` allows, `!<pkg>` denies).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,7 +37,8 @@ pub(crate) fn parse_allow_build_selectors(
 }
 
 /// Split an `--allow-build` value at its commas when every part is a
-/// package selector (`[!]<name>[@<version>]`). Any other value is kept
+/// package selector (`[!]<name>[@<version>]`) or crate rule
+/// (`[!]crate:<name>`). Any other value is kept
 /// whole: git and tarball approval keys are URLs, and a URL may contain a
 /// comma.
 fn split_allow_build_value(value: &str) -> Vec<&str> {
@@ -43,6 +48,9 @@ fn split_allow_build_value(value: &str) -> Vec<&str> {
 
 fn is_package_selector(selector: &str) -> bool {
     let (spec, _) = parse_allow_build_selector(selector);
+    if let Some(crate_name) = spec.strip_prefix(CRATE_PROTOCOL) {
+        return is_crate_name(crate_name);
+    }
     let version_at = spec
         .char_indices()
         .skip(1)

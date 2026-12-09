@@ -182,14 +182,12 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let root = project(
         &url,
         &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
-        APPROVAL,
+        CRATE_NAME_APPROVAL,
     );
 
-    let output = pnpm(&root, &["install", "--no-frozen-lockfile"]);
-    succeed(&output);
+    let stdout = succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
 
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(!stderr.contains("matched no dependency"), "{stderr}");
+    assert!(!stdout.contains("matched no dependency"), "{stdout}");
     assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     for expected in [
@@ -308,7 +306,7 @@ fn a_crate_tool_is_resolved_locally_with_a_pnpr_server() {
     let root = project(
         &url,
         &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
-        CRATE_NAME_APPROVAL,
+        APPROVAL,
     );
     let (pnpr_url, token) = start_pnpr(&url);
     let npmrc = root.path().join("project/.npmrc");

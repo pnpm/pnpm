@@ -453,6 +453,18 @@ fn allow_build_splits_a_comma_separated_list_of_packages() {
 }
 
 #[test]
+fn allow_build_splits_a_list_with_crate_rules() {
+    assert_eq!(
+        parsed_allow_build(&["crate:cargo-nextest,esbuild,!crate:fake_tool"]),
+        [
+            ("crate:cargo-nextest".to_string(), true),
+            ("esbuild".to_string(), true),
+            ("crate:fake_tool".to_string(), false),
+        ],
+    );
+}
+
+#[test]
 fn allow_build_keeps_a_value_with_a_url_key_whole() {
     for value in [
         "!foo@git+https://example.com/org/repo,variant.git",
