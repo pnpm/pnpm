@@ -13,7 +13,10 @@ use crate::{
     flag_relocation::{
         ArgTable,
         attached_short_option_prefix,
-        command_owned::command_owned_arguments,
+        command_owned::{
+            ArgumentSplit,
+            split_command_arguments,
+        },
         inline_long_option_name,
         short_cluster_consumes_value,
     },
@@ -71,22 +74,38 @@ pub(crate) fn passthrough_from(argv: &[OsString]) -> Option<usize> {
 
 /// The tokens after the invoked command's name, past any `pm`, `with
 /// current`, or `recursive` prefix, without pnpm's top-level options; see
-/// [`command_owned_arguments`]. Empty when `argv` names no command.
+/// [`split_command_arguments`]. Empty when `argv` names no command.
 pub(crate) fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
+    split_command_line(argv).map_or_else(Vec::new, |(_, split)| split.command)
+}
+
+/// The invoked command's name, and `argv` up to it followed by pnpm's
+/// top-level options typed after it. `None` when `argv` names no command.
+pub(crate) fn without_command_arguments(argv: &[OsString]) -> Option<(&OsString, Vec<OsString>)> {
+    let (position, split) = split_command_line(argv)?;
+    let without = argv[..=position]
+        .iter()
+        .cloned()
+        .chain(split.pnpm)
+        .collect();
+    Some((&argv[position], without))
+}
+
+/// The position of the invoked command's name in `argv`, and the tokens
+/// after it split by owner.
+fn split_command_line(argv: &[OsString]) -> Option<(usize, ArgumentSplit)> {
     let resume_at = PreCommandPrefixes::scan(argv).resume_at;
-    let Some(position) =
-        next_positional(argv, resume_at, union_arity()).filter(|&position| argv[position] != "--")
-    else {
-        return Vec::new();
-    };
+    let position =
+        next_positional(argv, resume_at, union_arity()).filter(|&position| argv[position] != "--")?;
     let tokens = &argv[position + 1..];
     let command = grammar();
-    match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
+    let split = match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
         Some(subcommand) => {
-            command_owned_arguments(tokens, &ArgTable::top_level(command), subcommand)
+            split_command_arguments(tokens, &ArgTable::top_level(command), subcommand)
         }
-        None => tokens.to_vec(),
-    }
+        None => ArgumentSplit { command: tokens.to_vec(), pnpm: Vec::new() },
+    };
+    Some((position, split))
 }
 
 /// Where a command's forwarded arguments begin, and whether that command

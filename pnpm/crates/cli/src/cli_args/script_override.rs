@@ -6,7 +6,10 @@ use super::{
     recursive::RecursiveExecutionArgs,
     run::RunArgs,
 };
-use crate::parse_boundary::command_arguments;
+use crate::parse_boundary::{
+    command_arguments,
+    without_command_arguments,
+};
 use derive_more::{
     Display,
     Error,
@@ -37,6 +40,11 @@ struct ScriptOverrideInWorkspaceRoot {
     command: String,
 }
 
+/// The built-in commands a same-named script replaces, under every name
+/// they answer to.
+const OVERRIDABLE_COMMANDS: &[&str] =
+    &["clean", "purge", "setup", "deploy", "rebuild", "rb", "tasks"];
+
 /// The command line as typed, for a same-named script that replaces the
 /// built-in command.
 pub(crate) struct TypedCommandLine {
@@ -47,11 +55,35 @@ pub(crate) struct TypedCommandLine {
     /// and the settings are extracted, before the passes that rewrite the
     /// command's own tokens.
     argv: Vec<OsString>,
+    /// Why the built-in command rejected the command line, when only a
+    /// same-named script can run it. See [`Self::defer_rejection`].
+    rejection: Option<clap::Error>,
 }
 
 impl TypedCommandLine {
     pub(crate) fn new(argv: Vec<OsString>, builtin_command_forced: bool) -> Self {
-        Self { builtin_command_forced, argv }
+        Self { builtin_command_forced, argv, rejection: None }
+    }
+
+    /// The command line without the command's arguments, for a built-in
+    /// command a script may replace. A script receives arguments the
+    /// built-in command does not accept, so pnpm parses only its own.
+    pub(crate) fn without_command_arguments(&self) -> Option<Vec<OsString>> {
+        if self.builtin_command_forced {
+            return None;
+        }
+        without_command_arguments(&self.argv)
+            .filter(|(name, _)| {
+                name.to_str()
+                    .is_some_and(|name| OVERRIDABLE_COMMANDS.contains(&name))
+            })
+            .map(|(_, argv)| argv)
+    }
+
+    /// Keep the built-in command's rejection of the command line, which
+    /// [`resolve`] reports if no script replaces the command.
+    pub(crate) fn defer_rejection(&mut self, rejection: clap::Error) {
+        self.rejection = Some(rejection);
     }
 
     /// The tokens typed after the command name that belong to the command.
@@ -102,6 +134,9 @@ pub(crate) fn resolve(
                 parallel: false,
             },
         }));
+    }
+    if let Some(rejection) = &ctx.typed_command.rejection {
+        rejection.exit();
     }
     if let Some(workspace_dir) = config.workspace_dir.as_deref()
         && lexical_normalize(workspace_dir) != lexical_normalize(dir)

@@ -14,40 +14,40 @@ use std::ffi::{
     OsString,
 };
 
-/// `tokens`, the arguments after the `subcommand` token, without the options
-/// of the top-level grammar and their values.
+/// `tokens`, the arguments after the `subcommand` token, split between the
+/// command and pnpm's top-level options with their values.
 ///
 /// The scan follows clap where it would read a token as pnpm's:
 ///
 /// - A positional naming a nested subcommand (`tasks status`) is scanned
 ///   against that subcommand's grammar.
 /// - Once a positional of `subcommand` that takes hyphen values starts,
-///   clap reads every later token as part of it, so the rest is kept as
-///   typed. So is everything from a `--` terminator on.
-/// - A short cluster that mixes top-level and command shorts keeps only the
-///   command's, each with its value (`-fC <dir>` keeps `-f`).
+///   clap reads every later token as part of it, so the rest is the
+///   command's as typed. So is everything from a `--` terminator on.
+/// - A short cluster that mixes top-level and command shorts is split, each
+///   short with its value (`-fC <dir>` splits into `-f` and `-C<dir>`).
 /// - The `--silent` shorthand and the generated `--no-<flag>` negation of a
 ///   top-level flag are pnpm's too, though the grammar declares neither.
-pub(crate) fn command_owned_arguments(
+pub(crate) fn split_command_arguments(
     tokens: &[OsString],
     top_level: &ArgTable,
     subcommand: &Command,
-) -> Vec<OsString> {
+) -> ArgumentSplit {
     let subcommand_table = ArgTable::subcommand(subcommand);
-    let mut kept = Vec::with_capacity(tokens.len());
+    let mut split = ArgumentSplit::default();
     let mut index = 0;
     while let Some(token) = tokens.get(index) {
         let Some(scanned) = scan_option(token, top_level, &subcommand_table) else {
             if let Some(rest) = positional_rest(&tokens[index..], top_level, subcommand) {
-                kept.extend(rest);
+                split.append(rest);
                 break;
             }
-            kept.push(token.clone());
+            split.command.push(token.clone());
             index += 1;
             continue;
         };
         let end = (index + scanned.width).min(tokens.len());
-        kept.extend(command_part_of_option(
+        split.append(split_option(
             &tokens[index..end],
             scanned.owner,
             top_level,
@@ -55,31 +55,58 @@ pub(crate) fn command_owned_arguments(
         ));
         index = end;
     }
-    kept
+    split
 }
 
-/// The tokens of `option` (the option token and its separate value, if
-/// any) that stay the command's, given who owns the option.
-fn command_part_of_option(
+/// The arguments after a command name, by whom they belong to.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ArgumentSplit {
+    /// The command's options and positionals.
+    pub(crate) command: Vec<OsString>,
+    /// pnpm's top-level options and their values.
+    pub(crate) pnpm: Vec<OsString>,
+}
+
+impl ArgumentSplit {
+    fn append(&mut self, other: Self) {
+        self.command.extend(other.command);
+        self.pnpm.extend(other.pnpm);
+    }
+}
+
+/// Split `option` (the option token and its separate value, if any) given
+/// who owns the option.
+fn split_option(
     option: &[OsString],
     owner: OptionOwner,
     top_level: &ArgTable,
     subcommand_table: &ArgTable,
-) -> Vec<OsString> {
+) -> ArgumentSplit {
     let Some((token, value)) = option.split_first() else {
-        return Vec::new();
+        return ArgumentSplit::default();
     };
     match owner {
         OptionOwner::Subcommand => {
-            let split = split_cluster(token, top_level, subcommand_table);
-            let value = if split.keeps_value { value } else { &[] };
-            split.command_part
-                .into_iter()
-                .chain(value.iter().cloned())
-                .collect()
+            let cluster = split_cluster(token, top_level, subcommand_table);
+            let (command_value, pnpm_value) =
+                if cluster.value_is_the_command_s { (value, &[][..]) } else { (&[][..], value) };
+            ArgumentSplit {
+                command: cluster.command_part
+                    .into_iter()
+                    .chain(command_value.iter().cloned())
+                    .collect(),
+                pnpm: cluster.pnpm_part
+                    .into_iter()
+                    .chain(pnpm_value.iter().cloned())
+                    .collect(),
+            }
         }
-        OptionOwner::Unknown if !spells_top_level_option(token, top_level) => option.to_vec(),
-        OptionOwner::TopLevel | OptionOwner::Unknown => Vec::new(),
+        OptionOwner::Unknown if !spells_top_level_option(token, top_level) => {
+            ArgumentSplit { command: option.to_vec(), pnpm: Vec::new() }
+        }
+        OptionOwner::TopLevel | OptionOwner::Unknown => {
+            ArgumentSplit { command: Vec::new(), pnpm: option.to_vec() }
+        }
     }
 }
 
@@ -91,18 +118,18 @@ fn positional_rest(
     tokens: &[OsString],
     top_level: &ArgTable,
     subcommand: &Command,
-) -> Option<Vec<OsString>> {
+) -> Option<ArgumentSplit> {
     let token = tokens.first()?;
     if let Some(nested) = token
         .to_str()
         .and_then(|name| subcommand.find_subcommand(name))
     {
-        let mut rest = vec![token.clone()];
-        rest.extend(command_owned_arguments(&tokens[1..], top_level, nested));
+        let mut rest = ArgumentSplit { command: vec![token.clone()], pnpm: Vec::new() };
+        rest.append(split_command_arguments(&tokens[1..], top_level, nested));
         return Some(rest);
     }
     (token == "--" || subcommand.get_positionals().any(takes_hyphen_values)).then(|| {
-        tokens.to_vec()
+        ArgumentSplit { command: tokens.to_vec(), pnpm: Vec::new() }
     })
 }
 
@@ -112,14 +139,16 @@ fn takes_hyphen_values(arg: &Arg) -> bool {
     arg.is_trailing_var_arg_set() || arg.is_allow_hyphen_values_set()
 }
 
-/// The part of a command-owned option token that stays the command's.
+/// A command-owned option token, split by owner.
 struct ClusterSplit {
     /// The token, or the command's shorts of a mixed short cluster. `None`
     /// when no short of it is the command's.
     command_part: Option<OsString>,
+    /// The top-level shorts of a mixed short cluster.
+    pnpm_part: Option<OsString>,
     /// Whether the separate value token after it, if it takes one, is the
     /// command's.
-    keeps_value: bool,
+    value_is_the_command_s: bool,
 }
 
 /// Split a short cluster by owner. A short that takes a value ends the
@@ -131,30 +160,38 @@ fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTabl
         .filter(|token| !token.starts_with("--"))
         .and_then(|token| token.strip_prefix('-'))
     else {
-        return ClusterSplit { command_part: Some(token.to_owned()), keeps_value: true };
+        return ClusterSplit {
+            command_part: Some(token.to_owned()),
+            pnpm_part: None,
+            value_is_the_command_s: true,
+        };
     };
-    let mut command_shorts = String::new();
-    let mut keeps_value = false;
+    let mut owned_shorts = [String::new(), String::new()];
+    let mut value_is_the_command_s = false;
     for (offset, short) in shorts.char_indices() {
         let top_level_takes = top_level.short_consumes_value(short);
         let is_command_short = top_level_takes.is_none();
-        if is_command_short {
-            command_shorts.push(short);
-        }
+        let owned = &mut owned_shorts[usize::from(is_command_short)];
+        owned.push(short);
         if top_level_takes
             .or_else(|| subcommand_table.short_consumes_value(short))
             .unwrap_or(false)
         {
-            if is_command_short {
-                command_shorts.push_str(&shorts[offset + short.len_utf8()..]);
-            }
-            keeps_value = is_command_short;
+            owned.push_str(&shorts[offset + short.len_utf8()..]);
+            value_is_the_command_s = is_command_short;
             break;
         }
     }
-    let command_part =
-        (!command_shorts.is_empty()).then(|| OsString::from(format!("-{command_shorts}")));
-    ClusterSplit { command_part, keeps_value }
+    let [pnpm_shorts, command_shorts] = owned_shorts;
+    ClusterSplit {
+        command_part: short_cluster(&command_shorts),
+        pnpm_part: short_cluster(&pnpm_shorts),
+        value_is_the_command_s,
+    }
+}
+
+fn short_cluster(shorts: &str) -> Option<OsString> {
+    (!shorts.is_empty()).then(|| OsString::from(format!("-{shorts}")))
 }
 
 /// Whether `token` is an option of pnpm's that the grammar does not declare:

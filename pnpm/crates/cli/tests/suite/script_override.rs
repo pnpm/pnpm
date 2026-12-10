@@ -125,6 +125,62 @@ fn overriding_scripts_receive_the_options_the_builtin_declares() {
     drop(root);
 }
 
+/// pnpm parses only its own options when the built-in command rejects the
+/// command line, so the script still receives the rest.
+#[test]
+fn overriding_scripts_receive_options_the_builtin_does_not_declare() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs", "setup": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for (args, forwarded) in [
+        (vec!["deploy", "--custom", "value"], vec!["--custom", "value"]),
+        (vec!["deploy", "--custom", "--dry-run", "out"], vec!["--custom", "--dry-run", "out"]),
+        (vec!["deploy", "--custom", "--registry=http://registry.test/"], vec!["--custom"]),
+        (vec!["setup", "extra", "-fC", ".", "--custom"], vec!["extra", "-f", "--custom"]),
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let received: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(received, forwarded, "{args:?}");
+    }
+
+    drop(root);
+}
+
+/// Without a script to run, an option the built-in command does not declare
+/// is still an error.
+#[test]
+fn builtin_rejects_an_undeclared_option_without_a_script() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+
+    for args in [vec!["setup", "--custom"], vec!["pm", "deploy", "--custom"]] {
+        let output = run(&workspace, &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unexpected argument '--custom'"), "{args:?}: {stderr}");
+    }
+
+    drop(root);
+}
+
 /// A `--config.<key>=<value>` or a proxy URL may carry credentials, and the
 /// script's command line is echoed to the output.
 #[test]

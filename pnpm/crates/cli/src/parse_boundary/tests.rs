@@ -1,6 +1,7 @@
 use super::{
     command_arguments,
     passthrough_from,
+    without_command_arguments,
 };
 use std::ffi::OsString;
 
@@ -218,5 +219,39 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
             .map(std::borrow::Cow::into_owned)
             .collect();
         assert_eq!(actual, arguments, "{argv:?}");
+    }
+}
+
+#[test]
+fn without_command_arguments_keeps_pnpm_s_options_after_the_command_name() {
+    for (argv, expected) in [
+        (["deploy", "--custom"].as_slice(), Some(["deploy"].as_slice())),
+        (&["deploy", "-C", ".", "--custom"], Some(&["deploy", "-C", "."])),
+        (&["--dir", "a", "deploy", "--custom", "out"], Some(&["--dir", "a", "deploy"])),
+        (
+            &["deploy", "--custom", "--registry=http://registry.test"],
+            Some(&["deploy", "--registry=http://registry.test"]),
+        ),
+        (&["setup", "-fC", "/project"], Some(&["setup", "-C", "/project"])),
+        (&["setup", "-yf"], Some(&["setup", "-y"])),
+        (&["pm", "deploy", "--filter", "a", "--custom"], Some(&["pm", "deploy", "--filter", "a"])),
+        (&["tasks", "custom", "--filter", "a"], Some(&["tasks"])),
+        (&[], None),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Option<Vec<OsString>> = expected.map(|expected| {
+            std::iter::once("pnpm")
+                .chain(expected.iter().copied())
+                .map(OsString::from)
+                .collect()
+        });
+        assert_eq!(
+            without_command_arguments(&owned).map(|(_, without)| without),
+            expected,
+            "argv: {argv:?}",
+        );
     }
 }
