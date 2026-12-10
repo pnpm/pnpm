@@ -10,7 +10,7 @@ use super::{
     RegistryContext,
     RegistryServerType,
     TarballUrlOptions,
-    WalkContext,
+    VirtualStoreLayout,
     WantedPlatformRef,
     extract_author,
     extract_homepage,
@@ -328,7 +328,7 @@ pub(super) struct PkgMetadata {
 pub(super) fn read_pkg_metadata_from_store(
     key: &PkgNameVerPeer,
     pkg_name: &str,
-    ctx: &WalkContext<'_>,
+    layout: Option<&VirtualStoreLayout>,
 ) -> PkgMetadata {
     let empty = PkgMetadata {
         license: None,
@@ -338,7 +338,7 @@ pub(super) fn read_pkg_metadata_from_store(
         repository: None,
         bugs_url: None,
     };
-    for layout in ctx.virtual_store_layouts {
+    if let Some(layout) = layout {
         let pkg_dir = layout
             .slot_dir(key)
             .join("node_modules")

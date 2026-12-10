@@ -102,6 +102,7 @@ use std::{
 };
 use walk::{
     ImporterComponents,
+    InstalledLayouts,
     TransitiveEdges,
     WalkContext,
     WalkStores,
@@ -295,19 +296,13 @@ impl SbomArgs {
         else {
             return Ok(());
         };
-        let virtual_store_layouts = match dedicated_layouts {
+        let installed = match dedicated_layouts {
             Some(layouts) => layouts,
-            None => self.virtual_store_layouts(&state, lockfile)?,
+            None => self.shared_layout(&state, lockfile)?,
         };
 
         if self.splits_output(&importer_ids) {
-            return self.write_split_sboms(
-                &state,
-                include,
-                &authors,
-                &importer_ids,
-                &virtual_store_layouts,
-            );
+            return self.write_split_sboms(&state, include, &authors, &importer_ids, &installed);
         }
         let filter_ids: Option<Vec<&str>> =
             (selectors_narrow_the_run(state.config) || importer_ids.len() < all_count).then(|| {
@@ -322,7 +317,7 @@ impl SbomArgs {
             self.document.sbom_type,
             self.dependencies.exclude_peers,
             filter_ids.as_deref(),
-            &virtual_store_layouts,
+            &installed,
         )?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
@@ -365,10 +360,7 @@ impl SbomArgs {
     /// lockfile to walk, so a run that spans several of them merges
     /// their lockfiles first, and returns the layouts of their virtual
     /// stores alongside.
-    fn merged_state(
-        &self,
-        state: State,
-    ) -> miette::Result<(State, Option<Vec<VirtualStoreLayout>>)> {
+    fn merged_state(&self, state: State) -> miette::Result<(State, Option<InstalledLayouts>)> {
         let spans_several_projects =
             state.config.recursive || self.split || selectors_narrow_the_run(state.config);
         if state.config.shares_one_lockfile() || !spans_several_projects {
@@ -386,20 +378,22 @@ impl SbomArgs {
         }
     }
 
-    /// Where the installed packages the SBOM reads metadata from live.
-    fn virtual_store_layouts(
+    /// Where the installed packages of the one lockfile live.
+    fn shared_layout(
         &self,
         state: &State,
         lockfile: Option<&Lockfile>,
-    ) -> miette::Result<Vec<VirtualStoreLayout>> {
+    ) -> miette::Result<InstalledLayouts> {
         let Some(lockfile) = lockfile else {
-            return Ok(Vec::new());
+            return Ok(InstalledLayouts::LockfileOnly);
         };
         match self.metadata_source() {
-            MetadataSource::InstalledPackages => {
-                Ok(vec![lockfile_layout(state.config, state.lockfile_dir(), lockfile)?])
-            }
-            MetadataSource::Lockfile => Ok(Vec::new()),
+            MetadataSource::InstalledPackages => Ok(InstalledLayouts::Shared(lockfile_layout(
+                state.config,
+                state.lockfile_dir(),
+                lockfile,
+            )?)),
+            MetadataSource::Lockfile => Ok(InstalledLayouts::LockfileOnly),
         }
     }
 
@@ -446,7 +440,7 @@ impl SbomArgs {
         include: IncludeFilter,
         authors: &[String],
         importer_ids: &[String],
-        virtual_store_layouts: &[VirtualStoreLayout],
+        installed: &InstalledLayouts,
     ) -> miette::Result<()> {
         if let Some(out) = self.out.as_deref()
             && !out.contains("%s")
@@ -469,7 +463,7 @@ impl SbomArgs {
                 self.document.sbom_type,
                 self.dependencies.exclude_peers,
                 Some(&filter),
-                virtual_store_layouts,
+                installed,
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {

@@ -43,10 +43,39 @@ pub(super) struct WalkContext<'a> {
     pub(super) packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
     pub(super) dep_types: &'a HashMap<PackageKey, DepType>,
     pub(super) registries: SanitizedRegistries,
-    /// Empty under `--lockfile-only`, which reads nothing from disk.
-    pub(super) virtual_store_layouts: &'a [VirtualStoreLayout],
+    pub(super) installed: &'a InstalledLayouts,
     pub(super) transitive: TransitiveEdges<'a>,
     pub(super) installability: InstallabilityOptions<'a>,
+}
+
+/// Where the installed packages an SBOM reads metadata from live.
+pub(super) enum InstalledLayouts {
+    /// `--lockfile-only`: nothing is read from disk.
+    LockfileOnly,
+    /// The layout of the one lockfile every importer shares.
+    Shared(VirtualStoreLayout),
+    /// Dedicated lockfiles, keyed by workspace importer id. A snapshot key
+    /// names a package only within its own lockfile: `file:../lib` in two
+    /// projects is two directories, installed in two virtual stores.
+    PerImporter(HashMap<String, VirtualStoreLayout>),
+}
+
+impl InstalledLayouts {
+    /// The layout holding the packages of `importer_id`'s dependency graph.
+    pub(super) fn for_importer(&self, importer_id: &str) -> Option<&VirtualStoreLayout> {
+        match self {
+            InstalledLayouts::LockfileOnly => None,
+            InstalledLayouts::Shared(layout) => Some(layout),
+            InstalledLayouts::PerImporter(by_importer) => by_importer.get(importer_id),
+        }
+    }
+
+    fn reads_installed_packages(&self) -> bool {
+        match self {
+            InstalledLayouts::LockfileOnly => false,
+            InstalledLayouts::Shared(_) | InstalledLayouts::PerImporter(_) => true,
+        }
+    }
 }
 
 /// The snapshot entries a walk follows past the importers' direct
@@ -166,6 +195,7 @@ fn collect_importer_components(
                 &snapshot_key,
                 parent_purl.clone(),
                 inputs.ctx,
+                inputs.ctx.installed.for_importer(importer_id),
                 walk.components_map,
                 walk.relationships,
                 walk.visited,
@@ -287,6 +317,7 @@ fn walk_snapshot(
     initial_key: &PkgNameVerPeer,
     initial_parent_purl: String,
     ctx: &WalkContext<'_>,
+    layout: Option<&VirtualStoreLayout>,
     components_map: &mut BTreeMap<String, SbomComponent>,
     relationships: &mut Vec<SbomRelationship>,
     visited: &mut HashSet<PackageKey>,
@@ -323,6 +354,7 @@ fn walk_snapshot(
                     purl.clone(),
                     named_registry,
                     ctx,
+                    layout,
                 ));
             }
         }
@@ -370,14 +402,14 @@ fn enqueue_snapshot_children(
 /// Whether the package is an optional dependency this host cannot
 /// install, and so is not part of the installed set the SBOM describes.
 ///
-/// `virtual_store_layouts` is empty under `--lockfile-only`, which
-/// describes the whole lockfile graph, platform-independently.
+/// `--lockfile-only` describes the whole lockfile graph,
+/// platform-independently.
 fn skipped_optional_package(
     key: &PkgNameVerPeer,
     pkg_meta: Option<&pnpm_lockfile::PackageMetadata>,
     ctx: &WalkContext<'_>,
 ) -> bool {
-    if ctx.virtual_store_layouts.is_empty() {
+    if !ctx.installed.reads_installed_packages() {
         return false;
     }
     let optional = ctx.snapshots.is_some_and(|snapshots| {
@@ -395,9 +427,10 @@ fn snapshot_component(
     purl: String,
     named_registry: Option<&SanitizedNamedRegistry>,
     ctx: &WalkContext<'_>,
+    layout: Option<&VirtualStoreLayout>,
 ) -> SbomComponent {
     let pkg_meta = ctx.packages.and_then(|packages| packages.get(&key.without_peer()));
-    let store_meta = read_pkg_metadata_from_store(key, &name, ctx);
+    let store_meta = read_pkg_metadata_from_store(key, &name, layout);
     SbomComponent {
         purl,
         integrity: pkg_meta.and_then(|meta| integrity_string(&meta.resolution)),
