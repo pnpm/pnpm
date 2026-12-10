@@ -66,6 +66,7 @@ impl<'a> CacheKeyInputs<'a> {
             supported_architectures: None,
             engine: None,
             release_tools: None,
+            pnpmfiles: &[],
             policy: CachePolicyInputs::default(),
         }
     }
@@ -166,6 +167,28 @@ fn create_cache_key_depends_on_registry() {
     let key_default = create_cache_key(&CacheKeyInputs::new(&pkgs, &default_regs));
     let key_custom = create_cache_key(&CacheKeyInputs::new(&pkgs, &custom_regs));
     assert_ne!(key_default, key_custom, "a different registry must produce a different key");
+}
+
+#[test]
+fn create_cache_key_depends_on_pnpmfiles() {
+    let pkgs = ["cowsay".to_string()];
+    let registries = regs("https://registry.npmjs.org/");
+    let key_none = create_cache_key(&CacheKeyInputs::new(&pkgs, &registries));
+    let key_hook = create_cache_key(&CacheKeyInputs {
+        pnpmfiles: &["abc123".to_string()],
+        ..CacheKeyInputs::new(&pkgs, &registries)
+    });
+    assert_ne!(key_none, key_hook, "a pnpmfile must change the cache key");
+    let key_other_hook = create_cache_key(&CacheKeyInputs {
+        pnpmfiles: &["def456".to_string()],
+        ..CacheKeyInputs::new(&pkgs, &registries)
+    });
+    assert_ne!(key_hook, key_other_hook, "editing the pnpmfile must change the cache key");
+    let key_same_hook = create_cache_key(&CacheKeyInputs {
+        pnpmfiles: &["abc123".to_string()],
+        ..CacheKeyInputs::new(&pkgs, &registries)
+    });
+    assert_eq!(key_hook, key_same_hook, "an unchanged pnpmfile must reuse the cache");
 }
 
 #[test]
