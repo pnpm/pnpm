@@ -83,10 +83,9 @@ In particular:
   does not cause pnpm to install into that path.
 
 - **Build approval limits which packages run install scripts. It does not
-  isolate packages from each other.** An approved build script runs with the
-  installed dependencies on `PATH` and `NODE_PATH`, so it can run or load code
-  from other installed packages. Every installed package's code also runs once
-  the project uses it.
+  isolate packages from each other.** An approved build script can run or
+  load code from other installed packages, for example through their bins on
+  `PATH`. Every installed package's code also runs once the project uses it.
 
 - **Some restrictions are hardening, not boundaries.** Environment variable
   expansion in repository-controlled configuration is suppressed for request
