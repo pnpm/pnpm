@@ -434,10 +434,6 @@ fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
     }
 }
 
-/// The run gate agrees with the install fast path apart from its policy
-/// table: every recorded setting drifts the install gate, and the run gate
-/// reports drift exactly when the setting is not on the run gate's ignore
-/// list.
 #[test]
 fn run_gate_agrees_with_install_gate_apart_from_its_ignore_list() {
     use super::super::deps_status::RUN_IGNORED_SETTINGS;
