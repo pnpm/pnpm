@@ -342,6 +342,7 @@ pub(super) fn command_cache_dir(
     let resolved_architectures =
         supported_architectures.apply_to(config.supported_architectures.clone());
     let engine = detect_node_major().map(|major| engine_name(major, None, None));
+    let pnpmfiles = pnpmfile_hashes(config);
     let cache_key = create_cache_key(&CacheKeyInputs {
         pkgs,
         registries: &registries,
@@ -349,9 +350,28 @@ pub(super) fn command_cache_dir(
         supported_architectures: resolved_architectures.as_ref(),
         engine: engine.as_deref(),
         release_tools: config.gh_release_tools.as_ref(),
+        pnpmfiles: &pnpmfiles,
         policy: CachePolicyInputs::from_config(config),
     });
     dlx_command_cache_dir(config, &cache_key)
+}
+
+/// Content hashes of the pnpmfiles the throwaway install runs, in
+/// application order: the global pnpmfile first, then the configured ones.
+/// A file that is not on disk contributes nothing; the install fails on it
+/// later with the proper missing-pnpmfile error.
+fn pnpmfile_hashes(config: &Config) -> Vec<String> {
+    let mut paths: Vec<&Path> = Vec::new();
+    if let Some(global) = config.global_pnpmfile.as_deref() {
+        paths.push(global);
+    }
+    if let Some(configured) = config.pnpmfile.as_deref() {
+        paths.extend(configured.iter().map(PathBuf::as_path));
+    }
+    paths
+        .into_iter()
+        .filter_map(|path| pnpm_crypto_hash::create_hash_from_file(path).ok())
+        .collect()
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
