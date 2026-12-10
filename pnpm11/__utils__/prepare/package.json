@@ -1,6 +1,7 @@
 {
   "name": "@pnpm/prepare",
   "version": "1100.0.43",
+  "private": true,
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "type": "module",
