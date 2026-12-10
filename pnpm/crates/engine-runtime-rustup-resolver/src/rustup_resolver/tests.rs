@@ -239,5 +239,5 @@ async fn rejects_resolve_latest_while_offline() {
         )
         .await
         .unwrap_err();
-    assert!(err.to_string().contains("while offline"));
+    assert!(err.to_string().contains("while offline"), "{err}");
 }
