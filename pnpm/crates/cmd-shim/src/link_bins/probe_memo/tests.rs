@@ -7,6 +7,11 @@ use std::{
             AtomicUsize,
             Ordering,
         },
+        mpsc::{
+            self,
+            Receiver,
+            Sender,
+        },
     },
     thread,
     time::Duration,
@@ -46,8 +51,30 @@ fn failed_probe_is_retried() {
 }
 
 #[test]
-fn paths_are_probed_separately() {
-    let memo = ProbeMemo::<u32>::default();
-    assert_eq!(memo.get_or_probe(Path::new("/a"), || Ok::<_, ()>(1)), Ok(1));
-    assert_eq!(memo.get_or_probe(Path::new("/b"), || Ok::<_, ()>(2)), Ok(2));
+fn a_running_probe_does_not_block_other_paths() {
+    let memo = &ProbeMemo::<u32>::default();
+    let (started_tx, started_rx) = mpsc::channel();
+    let (release_tx, release_rx) = mpsc::channel();
+    let (done_tx, done_rx) = mpsc::channel();
+    thread::scope(|scope| {
+        scope.spawn(move || hold_probe_open(memo, &started_tx, &release_rx));
+        started_rx.recv().expect("the held probe starts");
+        scope.spawn(move || done_tx.send(memo.get_or_probe(Path::new("/b"), || Ok::<_, ()>(2))));
+        let other = done_rx.recv_timeout(Duration::from_secs(10));
+        release_tx
+            .send(())
+            .expect("the held probe is waiting");
+        assert_eq!(other, Ok(Ok(2)));
+    });
+}
+
+fn hold_probe_open(memo: &ProbeMemo<u32>, started: &Sender<()>, release: &Receiver<()>) {
+    let value = memo.get_or_probe(Path::new("/a"), || {
+        started
+            .send(())
+            .expect("the test waits for the start");
+        release.recv().expect("the test releases the probe");
+        Ok::<_, ()>(1)
+    });
+    assert_eq!(value, Ok(1));
 }
