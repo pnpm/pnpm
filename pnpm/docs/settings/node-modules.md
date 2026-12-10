@@ -380,7 +380,7 @@ The location of the [global virtual store](#virtualstoretype). It takes preceden
 * Default: **true**
 * Type: **boolean**
 
-Deprecated. Use `hoist` in the [`nodeLinker`](#nodelinker) object.
+Deprecated. Use `hoist.private` in the [`nodeLinker`](#nodelinker) object. `hoist: false` corresponds to `hoist.private: []`. In the object, `hoist: false` turns off public hoisting too.
 
 When `true`, all dependencies are hoisted to `node_modules/.pnpm/node_modules`. This makes
 unlisted dependencies accessible to all packages inside `node_modules`.
@@ -497,7 +497,7 @@ Details worth knowing:
 * Default: **false**
 * Type: **Boolean**
 
-Deprecated. Use `hoist.public: ['*']` in the [`nodeLinker`](#nodelinker) object.
+Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object. `shamefullyHoist: true` corresponds to `hoist.public: ['*']`.
 
 By default, pnpm creates a semistrict `node_modules`, meaning dependencies have
 access to undeclared dependencies but modules outside of `node_modules` do not.
