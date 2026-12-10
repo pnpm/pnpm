@@ -2,10 +2,16 @@
   "name": "@pnpm-private/dev-tools",
   "private": true,
   "devDependencies": {
+    "cargo-deny": "aqua:EmbarkStudios/cargo-deny@0.22.3",
+    "cargo-dylint": "crate:cargo-dylint@6.4.0",
+    "cargo-fixit": "crate:cargo-fixit@0.1.15",
     "cargo-insta": "gh-release:mitsuhiko/insta@1.49.0",
     "cargo-llvm-cov": "aqua:taiki-e/cargo-llvm-cov@0.9.2",
     "cargo-nextest": "aqua:nextest-rs/nextest/cargo-nextest@0.9.152",
+    "cargo-udeps": "gh-release:est31/cargo-udeps@0.1.61",
     "cargo-watch": "aqua:watchexec/cargo-watch@8.5.3",
+    "cross": "aqua:cross-rs/cross@0.2.5",
+    "dylint-link": "crate:dylint-link@6.4.0",
     "hyperfine": "aqua:sharkdp/hyperfine@1.18.0",
     "just": "aqua:casey/just@1.59.0",
     "sccache": "aqua:mozilla/sccache@0.17.0",
@@ -14,10 +20,54 @@
     "vale": "aqua:vale-cli/vale@3.24.0",
     "wasm-pack": "gh-release:wasm-bindgen/wasm-pack@0.15.1"
   },
+  "dependenciesMeta": {
+    "cargo-deny": {
+      "optional": true
+    },
+    "cargo-insta": {
+      "optional": true
+    },
+    "cargo-llvm-cov": {
+      "optional": true
+    },
+    "cargo-nextest": {
+      "optional": true
+    },
+    "cargo-udeps": {
+      "optional": true
+    },
+    "cargo-watch": {
+      "optional": true
+    },
+    "cross": {
+      "optional": true
+    },
+    "hyperfine": {
+      "optional": true
+    },
+    "just": {
+      "optional": true
+    },
+    "sccache": {
+      "optional": true
+    },
+    "taplo": {
+      "optional": true
+    },
+    "typos": {
+      "optional": true
+    },
+    "vale": {
+      "optional": true
+    },
+    "wasm-pack": {
+      "optional": true
+    }
+  },
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.28.0",
+      "version": "12.29.0",
       "onFail": "download"
     }
   }

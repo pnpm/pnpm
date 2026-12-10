@@ -1,24 +1,104 @@
 name: Dev tools
 
-description: Install the command-line tools of a tools project and put them on PATH. Run pnpm/setup first.
+description: Install some of the command-line tools of `.config/tools` and put them on PATH. Run pnpm/setup first.
 
 inputs:
-  project:
-    description: The tools project to install, `.config/tools` or `.config/ci-tools`
-    default: .config/tools
-    required: false
+  tools:
+    description: The tools to install, as their names in `.config/tools/package.json`, separated by spaces
+    required: true
 
 runs:
   using: composite
 
   steps:
+    - name: Find the crate tools to build
+      id: crates
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      # GitHub does not enforce `required` on a composite action's input, and
+      # an install without a selector would install every tool.
+      run: |
+        if [[ ! "$TOOLS" =~ [^[:space:]] ]]; then
+          echo '::error::The dev-tools action needs at least one tool.'
+          exit 1
+        fi
+        crates=$(node -e '
+          const { devDependencies } = require("./.config/tools/package.json")
+          const selected = process.env.TOOLS.split(/\s+/).filter(Boolean)
+          console.log(selected.filter((tool) => devDependencies[tool]?.startsWith("crate:")).join(" "))
+        ')
+        echo "names=${crates// /+}" >> "$GITHUB_OUTPUT"
+        echo "store=$(pnpm --dir .config/tools store path)" >> "$GITHUB_OUTPUT"
+
+    # A crate tool builds from source. A restored build skips the build and
+    # the toolchain download. pnpm names each build directory after every
+    # input of the build, so the saved key comes from those names. pnpm marks
+    # each build an install uses, so the restored builds start unmarked and
+    # the unmarked ones are dropped before the save.
+    - name: Restore the crate tool builds
+      id: restore
+      if: steps.crates.outputs.names != ''
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.crates.outputs.store }}/crate-tools
+        key: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+        restore-keys: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+
+    - name: Unmark the restored crate tool builds
+      if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        BUILDS_DIR: ${{ steps.crates.outputs.store }}/crate-tools
+      run: |
+        node -e '
+          const fs = require("node:fs")
+          const path = require("node:path")
+          const buildsDir = process.env.BUILDS_DIR
+          for (const build of fs.readdirSync(buildsDir, { withFileTypes: true })) {
+            if (build.isDirectory()) fs.rmSync(path.join(buildsDir, build.name, "used"), { force: true })
+          }
+        '
+
     - name: Install the tools
       shell: bash
       env:
-        PROJECT: ${{ inputs.project }}
+        TOOLS: ${{ inputs.tools }}
       # The PATH entry is a directory of the checkout, so it adds nothing a job
       # that runs the checked-out code cannot already do. Do not call this
       # action from a pull_request_target or workflow_run job.
       run: | # zizmor: ignore[github-env]
-        pnpm --dir "$PROJECT" install --frozen-lockfile
-        echo "$GITHUB_WORKSPACE/$PROJECT/node_modules/.bin" >> "$GITHUB_PATH"
+        filters=()
+        for tool in $TOOLS; do
+          filters+=(--filter ".>$tool")
+        done
+        pnpm --dir .config/tools install --frozen-lockfile "${filters[@]}"
+        echo "$GITHUB_WORKSPACE/.config/tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+    - name: Name the used crate tool builds
+      id: builds
+      if: steps.crates.outputs.names != ''
+      shell: bash
+      env:
+        BUILDS_DIR: ${{ steps.crates.outputs.store }}/crate-tools
+        KEY_PREFIX: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+      run: |
+        hash=$(node -e '
+          const fs = require("node:fs")
+          const path = require("node:path")
+          const buildsDir = process.env.BUILDS_DIR
+          const builds = fs.readdirSync(buildsDir, { withFileTypes: true }).filter((build) => build.isDirectory()).map((build) => build.name)
+          const used = builds.filter((build) => fs.existsSync(path.join(buildsDir, build, "used")))
+          for (const build of builds) {
+            if (!used.includes(build)) fs.rmSync(path.join(buildsDir, build), { recursive: true, force: true })
+          }
+          console.log(require("node:crypto").createHash("sha256").update(used.sort().join("\n")).digest("hex").slice(0, 16))
+        ')
+        echo "key=$KEY_PREFIX$hash" >> "$GITHUB_OUTPUT"
+
+    - name: Save the crate tool builds
+      if: steps.crates.outputs.names != '' && steps.builds.outputs.key != steps.restore.outputs.cache-matched-key
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.crates.outputs.store }}/crate-tools
+        key: ${{ steps.builds.outputs.key }}

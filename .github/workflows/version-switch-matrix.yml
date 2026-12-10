@@ -62,6 +62,8 @@ jobs:
 
       - name: Install just and cargo-nextest
         uses: $/.github/actions/dev-tools
+        with:
+          tools: just cargo-nextest
 
       - name: Install dependencies
         shell: bash

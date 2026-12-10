@@ -59,7 +59,7 @@ jobs:
         if: steps.filter.outputs.src == 'true'
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cargo-udeps
 
       - if: steps.filter.outputs.src == 'true'
         run: cargo udeps

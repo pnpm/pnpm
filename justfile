@@ -12,16 +12,8 @@ alias t := test
 
 # Initialize the project by installing all the necessary tools.
 init:
-  # Fails on a platform that a tool has no download for; the tools are optional.
-  -pnpm install:tools
-  just _install-crates
+  pnpm install:tools
   node pnpm/scripts/rustfmt.mjs --install
-
-# pnpm builds these from source and runs `cargo-dylint` with a rustup of its
-# own. A copy in Cargo's bin directory would shadow them, so remove it.
-_install-crates:
-  -cargo uninstall cargo-fixit cargo-dylint dylint-link 2>/dev/null
-  pnpm add -g crate:cargo-fixit@0.1.15 crate:cargo-dylint@6.4.0,rustup crate:dylint-link@6.4.0
 
 # When ready, run the same CI commands
 ready:
