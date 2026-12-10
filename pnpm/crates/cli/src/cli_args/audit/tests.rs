@@ -482,8 +482,8 @@ fn infer_patched_versions_excludes_every_vulnerable_branch() {
         infer_patched_versions("3.0.0 - 4.0.0 || 1.0.0 - 2.0.0"),
         Some(">=4.0.1".to_string()),
     );
-    assert_eq!(infer_patched_versions(">=2.0.0 <2.0.5 || <1.2.3"), Some(">=2.0.5".to_string()),);
-    assert_eq!(infer_patched_versions("<1.2.3 || >=2.0.0 <2.0.5"), Some(">=2.0.5".to_string()),);
+    assert_eq!(infer_patched_versions(">=2.0.0 <2.0.5 || <1.2.3"), Some(">=2.0.5".to_string()));
+    assert_eq!(infer_patched_versions("<1.2.3 || >=2.0.0 <2.0.5"), Some(">=2.0.5".to_string()));
     assert_eq!(infer_patched_versions("1.0.0 - 2.0.0 || >=3.0.0"), None);
 }
 
