@@ -381,13 +381,29 @@ fn split_sbom_reads_a_project_install_moved_by_package_configs() {
     assert_eq!(lib_licenses, mit_and_isc_lib_licenses());
 }
 
-/// Both projects lock `is-positive`, but only project-b has it installed. The
-/// walk reaches it from project-a first.
+const INTEGRITY: &str = "sha512-8ND1j3y9/HP94TOvGzr69/FgbkX2ruOldhLEsTWwcJVfo4oRjwemJmJxt7RJkKYH8tz7vYBP9JcKQY8CLuJ90Q==";
+
+/// Plants the installed copy of `name@1.0.0` in a project-local virtual
+/// store, with `license`.
+fn plant_installed_package(project_dir: &std::path::Path, name: &str, license: &str) {
+    let package_dir =
+        project_dir.join(format!("node_modules/.pnpm/{name}@1.0.0/node_modules/{name}"));
+    fs::create_dir_all(&package_dir).expect("create the installed package directory");
+    fs::write(
+        package_dir.join("package.json"),
+        serde_json::json!({ "name": name, "version": "1.0.0", "license": license }).to_string(),
+    )
+    .expect("write the installed manifest");
+}
+
+/// Both projects lock `parent`, which depends on `child`, but only project-b
+/// has them installed. The walk reaches both from project-a first.
 #[test]
-fn merged_sbom_reads_a_dependency_installed_in_a_later_project() {
-    let tmp = copy_fixture("simple-sbom");
-    let lockfile =
-        fs::read_to_string(tmp.path().join("pnpm-lock.yaml")).expect("read fixture lockfile");
+fn merged_sbom_reads_dependencies_installed_in_a_later_project() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let lockfile = format!(
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      parent:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n  parent@1.0.0:\n    resolution: {{integrity: {INTEGRITY}}}\n  child@1.0.0:\n    resolution: {{integrity: {INTEGRITY}}}\nsnapshots:\n  parent@1.0.0:\n    dependencies:\n      child: 1.0.0\n  child@1.0.0: {{}}\n",
+    );
     for name in ["project-a", "project-b"] {
         let project_dir = tmp.path().join("packages").join(name);
         fs::create_dir_all(&project_dir).expect("create project dir");
@@ -396,44 +412,83 @@ fn merged_sbom_reads_a_dependency_installed_in_a_later_project() {
             serde_json::json!({
                 "name": name,
                 "version": "1.0.0",
-                "dependencies": { "is-positive": "3.1.0" },
+                "dependencies": { "parent": "1.0.0" },
             })
             .to_string(),
         )
         .expect("write project manifest");
         fs::write(project_dir.join("pnpm-lock.yaml"), &lockfile).expect("write project lockfile");
     }
-    let installed = tmp
-        .path()
-        .join("packages/project-b/node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive");
-    fs::create_dir_all(&installed).expect("create the installed package directory");
-    fs::write(
-        installed.join("package.json"),
-        serde_json::json!({ "name": "is-positive", "version": "3.1.0", "license": "MIT" })
-            .to_string(),
-    )
-    .expect("write the installed manifest");
-    fs::remove_file(tmp.path().join("package.json")).expect("remove root manifest");
-    fs::remove_file(tmp.path().join("pnpm-lock.yaml")).expect("remove shared lockfile");
+    let project_b = tmp.path().join("packages/project-b");
+    plant_installed_package(&project_b, "parent", "MIT");
+    plant_installed_package(&project_b, "child", "ISC");
     fs::write(
         tmp.path().join("pnpm-workspace.yaml"),
         "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n",
     )
     .expect("write workspace manifest");
 
-    let output = pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--recursive"])
-        .output()
-        .expect("run merged pacquet sbom");
-    assert!(
-        output.status.success(),
-        "merged SBOM failed: {}",
-        String::from_utf8_lossy(&output.stderr),
-    );
-    let sbom: serde_json::Value = serde_json::from_slice(&output.stdout).expect("parse SBOM");
+    let sbom = run_installed_sbom(tmp.path(), &["--recursive"]);
+    dbg!(&sbom);
     assert_eq!(
-        cyclonedx_component(&sbom, "is-positive")["licenses"],
+        cyclonedx_component(&sbom, "parent")["licenses"],
         serde_json::json!([{ "license": { "id": "MIT" } }]),
     );
+    assert_eq!(
+        cyclonedx_component(&sbom, "child")["licenses"],
+        serde_json::json!([{ "license": { "id": "ISC" } }]),
+    );
+}
+
+/// The root links the workspace project `shared-lib`, and `app` depends on
+/// the registry package of the same name and version. They share a purl, and
+/// the component describes the project the walk reached first.
+#[test]
+fn sbom_keeps_a_linked_project_metadata_over_an_installed_package_of_its_purl() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let workspace = tmp.path();
+    for (dir, manifest) in [
+        (".", serde_json::json!({ "name": "root", "version": "1.0.0", "private": true })),
+        ("packages/app", serde_json::json!({ "name": "app", "version": "1.0.0" })),
+        (
+            "packages/shared-lib",
+            serde_json::json!({ "name": "shared-lib", "version": "1.0.0", "license": "MIT" }),
+        ),
+    ] {
+        fs::create_dir_all(workspace.join(dir)).expect("create project dir");
+        fs::write(workspace.join(dir).join("package.json"), manifest.to_string())
+            .expect("write project manifest");
+    }
+    fs::write(
+        workspace.join("pnpm-lock.yaml"),
+        format!(
+            "lockfileVersion: '9.0'\nimporters:\n  .:\n    dependencies:\n      shared-lib:\n        specifier: workspace:*\n        version: link:packages/shared-lib\n  packages/app:\n    dependencies:\n      shared-lib:\n        specifier: 1.0.0\n        version: 1.0.0\n  packages/shared-lib: {{}}\npackages:\n  shared-lib@1.0.0:\n    resolution: {{integrity: {INTEGRITY}}}\nsnapshots:\n  shared-lib@1.0.0: {{}}\n",
+        ),
+    )
+    .expect("write lockfile");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
+        .expect("write workspace manifest");
+    plant_installed_package(workspace, "shared-lib", "ISC");
+
+    let sbom = run_installed_sbom(workspace, &["--recursive"]);
+    dbg!(&sbom);
+    assert_eq!(
+        cyclonedx_component(&sbom, "shared-lib")["licenses"],
+        serde_json::json!([{ "license": { "id": "MIT" } }]),
+    );
+}
+
+/// The CycloneDX SBOM of the installed packages, not `--lockfile-only`.
+fn run_installed_sbom(workspace: &std::path::Path, extra_args: &[&str]) -> serde_json::Value {
+    let mut args = vec!["sbom", "--sbom-format", "cyclonedx"];
+    args.extend_from_slice(extra_args);
+    let output = pacquet(workspace, args).output().expect("run pacquet sbom");
+    assert!(
+        output.status.success(),
+        "pacquet sbom failed: {}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+    serde_json::from_slice(&output.stdout).expect("parse SBOM")
 }
 
 #[test]

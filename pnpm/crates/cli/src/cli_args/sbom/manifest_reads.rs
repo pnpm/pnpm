@@ -27,6 +27,12 @@ pub(super) struct ManifestReads {
 }
 
 impl ManifestReads {
+    /// Records that `purl`'s component already carries a manifest's
+    /// metadata, such as a linked workspace project's own.
+    pub(super) fn mark_described(&mut self, purl: String) {
+        self.described.insert(purl);
+    }
+
     /// Fills `component`'s metadata from the copy of `key` installed in
     /// `layout`, unless the component already has a manifest's metadata or
     /// that directory was read before.
@@ -63,6 +69,6 @@ impl ManifestReads {
         component.homepage = extract_homepage(&manifest);
         component.repository = extract_repository(&manifest);
         component.bugs_url = extract_bugs_url(&manifest);
-        self.described.insert(component.purl.clone());
+        self.mark_described(component.purl.clone());
     }
 }

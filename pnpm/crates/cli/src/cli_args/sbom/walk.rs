@@ -3,6 +3,7 @@ use super::{
     HashMap,
     HashSet,
     IncludeFilter,
+    Install,
     InstallabilityOptions,
     InstalledLayouts,
     ManifestReads,
@@ -16,7 +17,6 @@ use super::{
     SbomComponent,
     SbomRelationship,
     SnapshotEntry,
-    VirtualStoreLayout,
     build_purl,
     build_purl_with_encoded_registry,
     confined_importer_dir,
@@ -97,7 +97,8 @@ pub(super) struct WalkStores {
     /// Keyed by purl, so the components come out in purl order.
     pub(super) components_map: BTreeMap<String, SbomComponent>,
     pub(super) relationships: Vec<SbomRelationship>,
-    pub(super) visited: HashSet<PackageKey>,
+    /// Keyed by install as well, see [`Install::id`].
+    pub(super) visited: HashSet<(PackageKey, usize)>,
     pub(super) parent_purl_by_importer: HashMap<String, String>,
     pub(super) queue: Vec<String>,
     pub(super) visited_importers: HashSet<String>,
@@ -108,12 +109,28 @@ pub(super) struct WalkStores {
 struct ImporterWalk<'a> {
     components_map: &'a mut BTreeMap<String, SbomComponent>,
     relationships: &'a mut Vec<SbomRelationship>,
-    visited: &'a mut HashSet<PackageKey>,
+    visited: &'a mut HashSet<(PackageKey, usize)>,
     /// The parent purl for each importer: the root for selected importers,
     /// its workspace component for importers reached only through links.
     parent_purl_by_importer: &'a mut HashMap<String, String>,
     queue: &'a mut Vec<String>,
     manifests: &'a mut ManifestReads,
+}
+
+impl ImporterWalk<'_> {
+    /// Adds a linked workspace project's component, described by the
+    /// project's own manifest. A sibling already recorded keeps its
+    /// component, which becomes production when reached as production.
+    fn record_workspace_component(&mut self, component: SbomComponent) {
+        if let Some(existing) = self.components_map.get_mut(&component.purl) {
+            if component.dep_type == DepType::ProdOnly && existing.dep_type == DepType::DevOnly {
+                existing.dep_type = DepType::ProdOnly;
+            }
+            return;
+        }
+        self.manifests.mark_described(component.purl.clone());
+        self.components_map.insert(component.purl.clone(), component);
+    }
 }
 
 /// The inputs every importer's collection reads.
@@ -233,19 +250,10 @@ fn collect_linked_workspace_component(
         .and_then(|value| value.as_str())
         .unwrap_or("0.0.0")
         .to_string();
-    let ws_purl = build_purl(&ws_name, &ws_version);
+    let component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
+    let ws_purl = component.purl.clone();
     walk.relationships.push(SbomRelationship { from: parent_purl.to_owned(), to: ws_purl.clone() });
-    // A sibling reached both ways is a production dependency.
-    if let Some(existing) = walk.components_map.get_mut(&ws_purl) {
-        if !dev_only && existing.dep_type == DepType::DevOnly {
-            existing.dep_type = DepType::ProdOnly;
-        }
-    } else {
-        walk.components_map.insert(
-            ws_purl.clone(),
-            workspace_component(&ws_manifest, ws_name, ws_version, dev_only),
-        );
-    }
+    walk.record_workspace_component(component);
     walk.parent_purl_by_importer.entry(target_id.clone()).or_insert(ws_purl);
     walk.queue.push(target_id);
     Ok(true)
@@ -284,9 +292,11 @@ fn walk_snapshot(
     initial_key: &PkgNameVerPeer,
     initial_parent_purl: String,
     ctx: &WalkContext<'_>,
-    layout: Option<&VirtualStoreLayout>,
+    install: Option<Install<'_>>,
     walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<()> {
+    let install_id = install.map(|install| install.id).unwrap_or_default();
+    let layout = install.map(|install| install.layout);
     let mut queue: Vec<(PkgNameVerPeer, String)> = vec![(initial_key.clone(), initial_parent_purl)];
 
     while let Some((key, parent_purl)) = queue.pop() {
@@ -297,7 +307,7 @@ fn walk_snapshot(
         let locked = snapshot_component(&key, pkg_meta, ctx)?;
         let purl = locked.purl.clone();
         walk.relationships.push(SbomRelationship { from: parent_purl, to: purl.clone() });
-        let first_visit = walk.visited.insert(key.clone());
+        let first_visit = walk.visited.insert((key.clone(), install_id));
         let component = walk.components_map.entry(purl.clone()).or_insert(locked);
         walk.manifests.describe(component, &key, layout);
         if !first_visit {

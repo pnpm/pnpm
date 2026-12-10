@@ -28,7 +28,11 @@ use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,
 };
-use installed_layouts::InstalledLayouts;
+use installed_layouts::{
+    DedicatedLayouts,
+    Install,
+    InstalledLayouts,
+};
 use license::classify_license;
 use manifest_reads::ManifestReads;
 use metadata::{

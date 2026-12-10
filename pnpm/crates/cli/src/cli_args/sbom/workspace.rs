@@ -1,6 +1,7 @@
 use super::{
     AutoExcludeRoot,
     Config,
+    DedicatedLayouts,
     Display,
     Entry,
     Hash,
@@ -184,8 +185,8 @@ pub(super) fn merged_dedicated_lockfile_state(
         .iter()
         .map(|project_dir| pnpm_workspace::importer_id_from_root_dir(workspace_root, project_dir))
         .collect();
-    let mut layouts_by_importer = match metadata_source {
-        MetadataSource::InstalledPackages => Some(HashMap::new()),
+    let mut dedicated_layouts = match metadata_source {
+        MetadataSource::InstalledPackages => Some(DedicatedLayouts::default()),
         MetadataSource::Lockfile => None,
     };
     let workspace = DedicatedWorkspace {
@@ -193,7 +194,7 @@ pub(super) fn merged_dedicated_lockfile_state(
         root: workspace_root,
         project_names: project_names(state.config, &projects),
     };
-    let merged = workspace.merge_lockfiles(&project_dirs, layouts_by_importer.as_mut())?;
+    let merged = workspace.merge_lockfiles(&project_dirs, dedicated_layouts.as_mut())?;
 
     assert_required_importers(merged.as_ref(), &required_importer_ids)?;
 
@@ -202,7 +203,7 @@ pub(super) fn merged_dedicated_lockfile_state(
     config.lockfile_dir = Some(workspace_root.to_path_buf());
     state.config = Config::leak(config);
     state.lockfile = LazyLockfile::preloaded(merged);
-    let installed = layouts_by_importer
+    let installed = dedicated_layouts
         .map(InstalledLayouts::PerImporter)
         .unwrap_or(InstalledLayouts::LockfileOnly);
     Ok((state, installed))
@@ -222,12 +223,12 @@ impl DedicatedWorkspace<'_> {
     fn merge_lockfiles(
         &self,
         project_dirs: &[PathBuf],
-        mut layouts_by_importer: Option<&mut HashMap<String, VirtualStoreLayout>>,
+        mut dedicated_layouts: Option<&mut DedicatedLayouts>,
     ) -> miette::Result<Option<Lockfile>> {
         let mut merged: Option<Lockfile> = None;
         for project_dir in project_dirs {
             let Some(lockfile) =
-                self.load_rekeyed_lockfile(project_dir, layouts_by_importer.as_deref_mut())?
+                self.load_rekeyed_lockfile(project_dir, dedicated_layouts.as_deref_mut())?
             else {
                 continue;
             };
@@ -241,12 +242,12 @@ impl DedicatedWorkspace<'_> {
     }
 
     /// The project's dedicated lockfile, with its importers re-keyed to the
-    /// workspace root. Maps each of those importers in `layouts_by_importer`
-    /// to the virtual store layout the lockfile was installed with.
+    /// workspace root. Adds the virtual store layout the lockfile was
+    /// installed with to `dedicated_layouts`.
     fn load_rekeyed_lockfile(
         &self,
         project_dir: &Path,
-        layouts_by_importer: Option<&mut HashMap<String, VirtualStoreLayout>>,
+        dedicated_layouts: Option<&mut DedicatedLayouts>,
     ) -> miette::Result<Option<Lockfile>> {
         let Some(mut lockfile) =
             Lockfile::load_wanted(project_dir, &self.config.wanted_lockfile_selection())
@@ -254,15 +255,13 @@ impl DedicatedWorkspace<'_> {
         else {
             return Ok(None);
         };
-        let layout = layouts_by_importer
+        let layout = dedicated_layouts
             .is_some()
             .then(|| self.installed_layout(project_dir, &lockfile))
             .transpose()?;
         rekey_importers(&mut lockfile, project_dir, self.root)?;
-        if let (Some(layout), Some(by_importer)) = (layout, layouts_by_importer) {
-            for importer_id in lockfile.importers.keys() {
-                by_importer.entry(importer_id.clone()).or_insert_with(|| layout.clone());
-            }
+        if let (Some(layout), Some(dedicated_layouts)) = (layout, dedicated_layouts) {
+            dedicated_layouts.add(layout, lockfile.importers.keys());
         }
         Ok(Some(lockfile))
     }
