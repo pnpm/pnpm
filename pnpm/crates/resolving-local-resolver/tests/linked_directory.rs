@@ -17,9 +17,8 @@ fn links_a_link_specifier_and_an_uninjected_directory_path() {
     }
 }
 
-/// A colon is a plain file name character on Unix.
-#[cfg(unix)]
 #[test]
+#[cfg_attr(not(unix), ignore = "a colon is a plain file name character only on Unix")]
 fn links_a_directory_path_with_an_unclaimed_colon_prefix() {
     let expected = Some(Path::new("/workspace/packages/a/ab:c/d").to_path_buf());
     for specifier in ["ab:c/d", "./ab:c/d"] {
