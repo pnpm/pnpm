@@ -67,7 +67,8 @@ fn value_width(option: &[OsString], width: usize) -> usize {
     let value_is_an_option = option
         .get(1)
         .and_then(|value| value.to_str())
-        .is_some_and(|value| value.starts_with('-') && value != "-");
+        .filter(|value| value.starts_with('-'))
+        .is_some_and(|value| value != "-");
     if width == 2 && value_is_an_option { 1 } else { width }
 }
 

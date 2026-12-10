@@ -265,7 +265,8 @@ fn no_option_of_an_overridable_command_takes_hyphen_values() {
     for command in std::iter::once(grammar).chain(overridable) {
         let hyphen_valued: Vec<_> = command
             .get_arguments()
-            .filter(|arg| !arg.is_positional() && arg.is_allow_hyphen_values_set())
+            .filter(|arg| !arg.is_positional())
+            .filter(|arg| arg.is_allow_hyphen_values_set())
             .map(clap::Arg::get_id)
             .collect();
         assert!(hyphen_valued.is_empty(), "{}: {hyphen_valued:?}", command.get_name());
