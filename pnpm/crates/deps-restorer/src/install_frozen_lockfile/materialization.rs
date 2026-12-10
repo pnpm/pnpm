@@ -383,6 +383,7 @@ fn compute_frozen_skip_set<Reporter: self::Reporter>(
             // qualification here.
             exclude_optional: !groups.included.optional_dependencies,
             skip_runtimes: inputs.platform.skip_runtimes,
+            ignore_local_packages: inputs.platform.ignore_local_packages,
         },
     )
     .map_err(InstallFrozenLockfileError::Installability)

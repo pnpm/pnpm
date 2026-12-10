@@ -23,10 +23,22 @@ use crate::{
     },
 };
 use pnpm_config::Config;
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    LockfileEntries,
+    LockfileResolution,
+    PackageKey,
+    PackageMetadata,
+    ProjectSnapshot,
+    SnapshotEntry,
+};
 use pnpm_package_is_installable::{
     InstallabilityError,
     SupportedArchitectures,
+};
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
 };
 use std::{
     collections::HashMap,
@@ -285,12 +297,14 @@ pub struct SkipSetInputs<'a> {
     /// distinction visible where the reason for it lives.
     pub exclude_optional: bool,
     pub skip_runtimes: bool,
+    /// See [`crate::FrozenPlatformOptions::ignore_local_packages`].
+    pub ignore_local_packages: bool,
 }
 
 /// Compute the snapshots this install must not materialize: the
 /// installability skips, the `--no-optional` exclusions, the
-/// `--no-runtime` direct-runtime skips, and the reachability closure
-/// over all of them.
+/// `--no-runtime` direct-runtime skips, the reachability closure
+/// over all of them, and the local directory skips of `pnpm fetch`.
 ///
 /// The closure runs last and is not optional: every downstream consumer
 /// (`CreateVirtualStore`, the hoist pass, the symlink and bin passes)
@@ -345,7 +359,46 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
         inputs.closure.groups,
     );
 
+    if inputs.ignore_local_packages
+        && let LockfileEntries {
+            snapshots: Some(snapshots),
+            packages: Some(packages),
+        } = inputs.entries
+    {
+        add_local_directory_skips::<Reporter>(&mut skipped, snapshots, packages, inputs.requester);
+    }
+
     Ok(skipped)
+}
+
+/// Skip every snapshot with a `directory` resolution, see
+/// [`SkippedSnapshots::add_local_directory`].
+fn add_local_directory_skips<Reporter: pnpm_reporter::Reporter>(
+    skipped: &mut SkippedSnapshots,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+    packages: &HashMap<PackageKey, PackageMetadata>,
+    lockfile_dir: &str,
+) {
+    let mut keys = snapshots
+        .keys()
+        .filter(|key| {
+            !skipped.contains(key)
+                && packages
+                    .get(&key.without_peer())
+                    .is_some_and(|metadata| {
+                        matches!(metadata.resolution, LockfileResolution::Directory(_))
+                    })
+        })
+        .collect::<Vec<_>>();
+    keys.sort_by_cached_key(ToString::to_string);
+    for key in keys {
+        Reporter::emit(&LogEvent::Pnpm(PnpmLog {
+            level: LogLevel::Info,
+            message: format!("Skipping local dependency {} (file: protocol)", key.without_peer()),
+            prefix: lockfile_dir.to_owned(),
+        }));
+        skipped.add_local_directory(key.clone());
+    }
 }
 
 /// `host` with its Node.js version set by [`TargetNodeUse::Compatibility`].

@@ -214,6 +214,7 @@ pub(super) fn compute_fresh_skip_set<Reporter: self::Reporter + 'static>(
             exclude_optional: install.projects.selected_ids.is_none()
                 && !scope.include_transitive_optional_dependencies,
             skip_runtimes: install.execution.skip_runtimes,
+            ignore_local_packages: false,
         },
     )
     .map_err(InstallWithFreshLockfileError::Installability)

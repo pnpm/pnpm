@@ -75,6 +75,8 @@ async fn compute_frozen_skip_set(
             seed,
             exclude_optional: !groups.included.optional_dependencies,
             skip_runtimes: settled.install.execution.skip_runtimes,
+            ignore_local_packages: settled.install.execution.mutation
+                == crate::ProjectMutation::Fetch,
         },
     )
     .map(|skipped| (skipped, groups))

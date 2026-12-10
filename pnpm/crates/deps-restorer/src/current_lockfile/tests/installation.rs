@@ -55,6 +55,30 @@ fn transitive_under_skipped_snapshot_is_pruned() {
     );
 }
 #[test]
+fn local_directory_skip_keeps_its_dependencies() {
+    let mut importers = HashMap::new();
+    importers.insert(
+        ".".to_string(),
+        ProjectSnapshot {
+            dependencies: Some(importer_map(&[("local", "1.0.0")])),
+            ..Default::default()
+        },
+    );
+    let mut snapshots = HashMap::new();
+    snapshots.insert(key("local", "1.0.0"), snapshot_with_deps(&[("child", "1.0.0")]));
+    snapshots.insert(key("child", "1.0.0"), SnapshotEntry::default());
+    let lockfile = Lockfile { importers, snapshots: Some(snapshots), ..empty_lockfile() };
+    let mut skipped = SkippedSnapshots::new();
+    skipped.add_local_directory(key("local", "1.0.0"));
+
+    let filtered = super::super::filter_lockfile_for_current(&lockfile, &include_all(), &skipped);
+
+    let snapshots = filtered.snapshots.as_ref().unwrap();
+    assert!(!snapshots.contains_key(&key("local", "1.0.0")));
+    assert!(snapshots.contains_key(&key("child", "1.0.0")));
+    assert_eq!(filtered.importers["."].dependencies, Some(HashMap::new()));
+}
+#[test]
 fn snapshot_reachable_via_kept_path_survives() {
     let mut importers = HashMap::new();
     importers.insert(

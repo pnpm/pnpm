@@ -32,6 +32,12 @@ use std::collections::{
 ///   directly rather than a pre-pruned graph, so a separate filter
 ///   is needed here.
 ///
+/// - **Local directory skips** (`local_directory`), snapshots with a
+///   `directory` resolution that `pnpm fetch` leaves out because their
+///   source may not exist yet. **Not** persisted. Unlike the other
+///   subsets, the skip does not cut the snapshot's own dependencies,
+///   which are still fetched.
+///
 /// All subsets contribute to [`contains`] and [`iter`],
 /// downstream walkers treat skipped-for-any-reason uniformly. Only
 /// the `installability` subset survives [`iter_installability`],
@@ -46,6 +52,7 @@ pub struct SkippedSnapshots {
     installability: HashSet<PackageKey>,
     fetch_failed: HashSet<PackageKey>,
     optional_excluded: HashSet<PackageKey>,
+    local_directory: HashSet<PackageKey>,
 }
 
 impl SkippedSnapshots {
@@ -98,7 +105,7 @@ impl SkippedSnapshots {
     /// [`contains`]: SkippedSnapshots::contains
     /// [`add_optional_excluded`]: SkippedSnapshots::add_optional_excluded
     pub fn add_fetch_failed(&mut self, key: PackageKey) {
-        if self.installability.contains(&key) || self.optional_excluded.contains(&key) {
+        if self.contains(&key) {
             return;
         }
         self.fetch_failed.insert(key);
@@ -131,7 +138,7 @@ impl SkippedSnapshots {
     /// [`iter`]: SkippedSnapshots::iter
     /// [`contains`]: SkippedSnapshots::contains
     pub fn add_optional_excluded(&mut self, key: PackageKey) {
-        if self.installability.contains(&key) || self.fetch_failed.contains(&key) {
+        if self.contains(&key) {
             return;
         }
         self.optional_excluded.insert(key);
@@ -146,6 +153,22 @@ impl SkippedSnapshots {
         self.installability.contains(key)
             || self.fetch_failed.contains(key)
             || self.optional_excluded.contains(key)
+            || self.local_directory.contains(key)
+    }
+
+    /// Record a snapshot with a `directory` resolution that this install
+    /// leaves out. A snapshot already skipped for another reason stays in
+    /// that subset.
+    pub fn add_local_directory(&mut self, key: PackageKey) {
+        if self.contains(&key) {
+            return;
+        }
+        self.local_directory.insert(key);
+    }
+
+    #[must_use]
+    pub fn contains_local_directory(&self, key: &PackageKey) -> bool {
+        self.local_directory.contains(key)
     }
 
     #[must_use]
@@ -154,13 +177,15 @@ impl SkippedSnapshots {
     }
 
     /// Whether [`Self::contains`] and [`Self::contains_optional_excluded`]
-    /// answer alike for every key, which they do exactly when neither the
-    /// installability nor the fetch-failure subset holds anything. A caller
+    /// answer alike for every key, which they do exactly when only the
+    /// optional-exclusion subset holds anything. A caller
     /// that would otherwise walk the graph once per predicate can then walk
     /// it once.
     #[must_use]
     pub fn optional_exclusions_are_the_only_skips(&self) -> bool {
-        self.installability.is_empty() && self.fetch_failed.is_empty()
+        self.installability.is_empty()
+            && self.fetch_failed.is_empty()
+            && self.local_directory.is_empty()
     }
 
     /// The same set with the `installability` subset dropped, the
@@ -181,6 +206,7 @@ impl SkippedSnapshots {
             installability: HashSet::new(),
             fetch_failed: self.fetch_failed.clone(),
             optional_excluded: self.optional_excluded.clone(),
+            local_directory: self.local_directory.clone(),
         }
     }
 
@@ -192,6 +218,7 @@ impl SkippedSnapshots {
             installability: self.installability.clone(),
             fetch_failed: self.fetch_failed.clone(),
             optional_excluded: HashSet::new(),
+            local_directory: self.local_directory.clone(),
         }
     }
 
@@ -209,6 +236,7 @@ impl SkippedSnapshots {
         self.installability.len()
             + self.fetch_failed.len()
             + self.optional_excluded.len()
+            + self.local_directory.len()
     }
 
     #[must_use]
@@ -216,6 +244,7 @@ impl SkippedSnapshots {
         self.installability.is_empty()
             && self.fetch_failed.is_empty()
             && self.optional_excluded.is_empty()
+            && self.local_directory.is_empty()
     }
 
     /// Insert into the installability set, the persisted subset
@@ -223,6 +252,7 @@ impl SkippedSnapshots {
     pub fn insert_installability(&mut self, key: PackageKey) {
         self.fetch_failed.remove(&key);
         self.optional_excluded.remove(&key);
+        self.local_directory.remove(&key);
         self.installability.insert(key);
     }
 
@@ -255,5 +285,6 @@ impl SkippedSnapshots {
             .iter()
             .chain(self.fetch_failed.iter())
             .chain(self.optional_excluded.iter())
+            .chain(self.local_directory.iter())
     }
 }

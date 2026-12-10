@@ -79,10 +79,12 @@ pub fn materialization_closure(
     groups: &GroupSelection,
     skipped: &SkippedSnapshots,
 ) -> MaterializationClosure {
-    let reachable =
+    // A local directory skip leaves out the snapshot but not its dependencies.
+    let mut reachable =
         collect_reachable(lockfile, workspace_root, initial_importer_ids, groups, |key| {
-            skipped.contains(key)
+            skipped.contains(key) && !skipped.contains_local_directory(key)
         });
+    reachable.snapshot_keys.retain(|key| !skipped.contains_local_directory(key));
     // Package metadata survives an installability skip and a failed fetch but
     // not an optional exclusion, so it needs its own reachability walk,
     // unless those two subsets are empty, in which case the second walk would
@@ -97,13 +99,17 @@ pub fn materialization_closure(
         .unwrap_or(&reachable)
         .snapshot_keys
         .iter()
+        .filter(|key| !skipped.contains_local_directory(key))
         .map(PackageKey::without_peer)
         .collect::<HashSet<_>>();
     let importers = lockfile.importers
         .iter()
         .filter(|(id, _)| reachable.importer_ids.contains(*id))
         .map(|(id, importer)| {
-            (id.clone(), filter_importer(importer, groups.included, &reachable.snapshot_keys))
+            (
+                id.clone(),
+                filter_importer(importer, groups.included, &reachable.snapshot_keys, skipped),
+            )
         })
         .collect();
     let snapshots = retained_snapshots(lockfile, &reachable.snapshot_keys, groups);
@@ -346,7 +352,9 @@ fn restore_skipped_package_metadata(
         return;
     };
     for skipped_key in skipped.iter() {
-        if skipped.contains_optional_excluded(skipped_key) {
+        if skipped.contains_optional_excluded(skipped_key)
+            || skipped.contains_local_directory(skipped_key)
+        {
             continue;
         }
         let metadata_key = skipped_key.without_peer();
@@ -467,11 +475,13 @@ pub fn filter_lockfile_for_current(
     .lockfile
 }
 
-/// Drop excluded dependency groups and unreachable optional or runtime entries.
+/// Drop excluded dependency groups, skipped entries, and unreachable
+/// optional or runtime entries.
 fn filter_importer(
     importer: &ProjectSnapshot,
     included: IncludedDependencies,
     reachable: &HashSet<PackageKey>,
+    skipped: &SkippedSnapshots,
 ) -> ProjectSnapshot {
     let mut out = importer.clone();
     for (dependencies, include, retain_non_runtime) in [
@@ -482,30 +492,30 @@ fn filter_importer(
         if !include {
             *dependencies = None;
         } else if let Some(dependencies) = dependencies {
-            retain_reachable(dependencies, reachable, retain_non_runtime);
+            retain_reachable(dependencies, reachable, skipped, retain_non_runtime);
         }
     }
     out
 }
 
 /// Required non-runtime entries survive even when their snapshots are missing,
-/// so downstream validation can report a broken lockfile. Workspace links have
-/// no snapshot and always survive.
+/// so downstream validation can report a broken lockfile, unless the install
+/// skipped them. Workspace links have no snapshot and always survive.
 fn retain_reachable(
     map: &mut ResolvedDependencyMap,
     reachable: &HashSet<PackageKey>,
+    skipped: &SkippedSnapshots,
     retain_non_runtime: bool,
 ) {
     map.retain(|name, spec| {
-        if retain_non_runtime
-            && spec.version
-                .ver_peer()
-                .is_none_or(|version| !version.prefix().is_tool())
-        {
-            return true;
-        }
         let Some(key) = spec.version.resolved_key(name) else { return true };
-        reachable.contains(&key)
+        if skipped.contains(&key) {
+            return false;
+        }
+        let is_tool = spec.version
+            .ver_peer()
+            .is_some_and(|version| version.prefix().is_tool());
+        (retain_non_runtime && !is_tool) || reachable.contains(&key)
     });
 }
 
