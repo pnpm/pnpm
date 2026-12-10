@@ -45,6 +45,8 @@ use miette::Diagnostic;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,
+    PkgVerPeer,
+    Prefix,
     ProjectSnapshot,
     ResolvedDependencyMap,
 };
@@ -515,7 +517,8 @@ fn retain_reachable(
         }
         let is_tool = spec.version
             .ver_peer()
-            .is_some_and(|version| version.prefix().is_tool());
+            .map(PkgVerPeer::prefix)
+            .is_some_and(Prefix::is_tool);
         (retain_non_runtime && !is_tool) || reachable.contains(&key)
     });
 }

@@ -7,7 +7,7 @@
 //! producing it differently would be a correctness bug rather than a
 //! stylistic difference. The two places they legitimately differ are
 //! parameters: [`SkipSetInputs::seed`] and
-//! [`SkipSetInputs::exclude_optional`].
+//! [`RequestedSkips::exclude_optional`].
 
 use crate::{
     InstallabilityHost,
@@ -25,20 +25,11 @@ use crate::{
 use pnpm_config::Config;
 use pnpm_lockfile::{
     LockfileEntries,
-    LockfileResolution,
-    PackageKey,
-    PackageMetadata,
     ProjectSnapshot,
-    SnapshotEntry,
 };
 use pnpm_package_is_installable::{
     InstallabilityError,
     SupportedArchitectures,
-};
-use pnpm_reporter::{
-    LogEvent,
-    LogLevel,
-    PnpmLog,
 };
 use std::{
     collections::HashMap,
@@ -288,6 +279,13 @@ pub struct SkipSetInputs<'a> {
     /// it has just re-resolved the graph and cannot assume the previous
     /// run's verdicts still apply.
     pub seed: SkippedSnapshots,
+    pub requested: RequestedSkips,
+}
+
+/// Snapshots an install leaves out because the command asks it to, not
+/// because they cannot be installed on this host.
+#[derive(Clone, Copy)]
+pub struct RequestedSkips {
     /// Whether to drop every `optional: true` snapshot.
     ///
     /// Both paths mean `--no-optional` by this, but they qualify it
@@ -306,10 +304,12 @@ pub struct SkipSetInputs<'a> {
 /// `--no-runtime` direct-runtime skips, the reachability closure
 /// over all of them, and the local directory skips of `pnpm fetch`.
 ///
-/// The closure runs last and is not optional: every downstream consumer
+/// The closure is not optional: every downstream consumer
 /// (`CreateVirtualStore`, the hoist pass, the symlink and bin passes)
 /// reads the finished set, and a skip that is not closed over leaves
-/// dangling links to a package that was never placed.
+/// dangling links to a package that was never placed. The local
+/// directory skips come after it, since their dependencies are still
+/// materialized.
 pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
     inputs: SkipSetInputs<'_>,
 ) -> Result<SkippedSnapshots, Box<InstallabilityError>> {
@@ -329,28 +329,7 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
             _ => inputs.seed,
         };
 
-    // The lockfile's `optional` flag is set only when a snapshot is
-    // reachable *exclusively* through optional edges, so a dependency
-    // that is both optional and required still survives this filter.
-    // These land in the transient `optional_excluded` subset: excluded
-    // from materialization, but kept out of `.modules.yaml.skipped` so a
-    // later install without the flag brings them back.
-    if inputs.exclude_optional
-        && let Some(snapshots) = inputs.entries.snapshots
-    {
-        for (key, snapshot) in snapshots {
-            if snapshot.optional {
-                skipped.add_optional_excluded(key.clone());
-            }
-        }
-    }
-
-    if inputs.skip_runtimes
-        && let Some(packages) = inputs.entries.packages
-    {
-        add_direct_runtime_skips(&mut skipped, inputs.importers, packages);
-    }
-
+    add_excluded_groups(&mut skipped, inputs.requested, inputs.entries, inputs.importers);
     extend_skipped_with_dependency_closure(
         &mut skipped,
         inputs.closure.lockfile,
@@ -359,45 +338,40 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
         inputs.closure.groups,
     );
 
-    if inputs.ignore_local_packages
-        && let LockfileEntries {
-            snapshots: Some(snapshots),
-            packages: Some(packages),
-        } = inputs.entries
-    {
-        add_local_directory_skips::<Reporter>(&mut skipped, snapshots, packages, inputs.requester);
+    if inputs.requested.ignore_local_packages {
+        local_directory_skips::add::<Reporter>(&mut skipped, inputs.entries, inputs.requester);
     }
 
     Ok(skipped)
 }
 
-/// Skip every snapshot with a `directory` resolution, see
-/// [`SkippedSnapshots::add_local_directory`].
-fn add_local_directory_skips<Reporter: pnpm_reporter::Reporter>(
+/// The `--no-optional` and `--no-runtime` skips, which the dependency
+/// closure then extends.
+fn add_excluded_groups(
     skipped: &mut SkippedSnapshots,
-    snapshots: &HashMap<PackageKey, SnapshotEntry>,
-    packages: &HashMap<PackageKey, PackageMetadata>,
-    lockfile_dir: &str,
+    requested: RequestedSkips,
+    entries: LockfileEntries<'_>,
+    importers: &HashMap<String, ProjectSnapshot>,
 ) {
-    let mut keys = snapshots
-        .keys()
-        .filter(|key| {
-            !skipped.contains(key)
-                && packages
-                    .get(&key.without_peer())
-                    .is_some_and(|metadata| {
-                        matches!(metadata.resolution, LockfileResolution::Directory(_))
-                    })
-        })
-        .collect::<Vec<_>>();
-    keys.sort_by_cached_key(ToString::to_string);
-    for key in keys {
-        Reporter::emit(&LogEvent::Pnpm(PnpmLog {
-            level: LogLevel::Info,
-            message: format!("Skipping local dependency {} (file: protocol)", key.without_peer()),
-            prefix: lockfile_dir.to_owned(),
-        }));
-        skipped.add_local_directory(key.clone());
+    // The lockfile's `optional` flag is set only when a snapshot is
+    // reachable *exclusively* through optional edges, so a dependency
+    // that is both optional and required still survives this filter.
+    // These land in the transient `optional_excluded` subset: excluded
+    // from materialization, but kept out of `.modules.yaml.skipped` so a
+    // later install without the flag brings them back.
+    if requested.exclude_optional
+        && let Some(snapshots) = entries.snapshots
+    {
+        for (key, snapshot) in snapshots {
+            if snapshot.optional {
+                skipped.add_optional_excluded(key.clone());
+            }
+        }
+    }
+    if requested.skip_runtimes
+        && let Some(packages) = entries.packages
+    {
+        add_direct_runtime_skips(skipped, importers, packages);
     }
 }
 
@@ -651,6 +625,8 @@ pub fn needs_deferred_engine_probe(
                         .unwrap_or(false))
         })
 }
+
+mod local_directory_skips;
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests;

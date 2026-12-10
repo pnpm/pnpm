@@ -378,12 +378,14 @@ fn compute_frozen_skip_set<Reporter: self::Reporter>(
 
             installability_host,
             seed: seed_skip_set(inputs.drivers.config, seed_skipped),
-            // The frozen path always installs the groups it was
-            // given, so `--no-optional` needs no further
-            // qualification here.
-            exclude_optional: !groups.included.optional_dependencies,
-            skip_runtimes: inputs.platform.skip_runtimes,
-            ignore_local_packages: inputs.platform.ignore_local_packages,
+            requested: crate::materialization_plan::RequestedSkips {
+                // The frozen path always installs the groups it was
+                // given, so `--no-optional` needs no further
+                // qualification here.
+                exclude_optional: !groups.included.optional_dependencies,
+                skip_runtimes: inputs.platform.skip_runtimes,
+                ignore_local_packages: inputs.platform.ignore_local_packages,
+            },
         },
     )
     .map_err(InstallFrozenLockfileError::Installability)
