@@ -204,12 +204,20 @@ impl ReuseSource {
         if !matches!(self, ReuseSource::HoistedPeer) {
             return prior_key.cloned();
         }
-        locked_peer_binding_key(
-            ctx.workspace.reuse.lockfile.as_ref()?,
-            wanted.alias.as_deref()?,
-            wanted.bare_specifier.as_deref()?,
+        let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
+        let request = (wanted.alias.clone()?, wanted.bare_specifier.clone()?);
+        let cache = &ctx.workspace.cache.lockfile_reuse.peer_binding_keys;
+        if let Some(key) = lock_recoverable(cache).get(&request) {
+            return key.clone();
+        }
+        let key = locked_peer_binding_key(
+            lockfile,
+            &request.0,
+            &request.1,
             &ctx.workspace.cache.registry_context,
-        )
+        );
+        lock_recoverable(cache).insert(request, key.clone());
+        key
     }
 
     /// Whether this edge may reuse the prior lockfile's subtree.
