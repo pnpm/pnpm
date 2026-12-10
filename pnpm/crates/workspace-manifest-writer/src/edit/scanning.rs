@@ -183,11 +183,15 @@ pub(super) fn lines(text: &str) -> Vec<Line<'_>> {
 }
 
 /// Indentation of a structural line, or `None` for blank and comment lines
-/// (which don't terminate a block and aren't entries).
+/// (which don't terminate a block and aren't entries). Only YAML whitespace
+/// counts as blank: a non-breaking space is text.
 pub(super) fn structural_indent(content: &str) -> Option<usize> {
-    let indent = content.len() - content.trim_start().len();
+    let indent = content.len()
+        - content
+            .trim_start_matches([' ', '\t'])
+            .len();
     let rest = &content[indent..];
-    if rest.is_empty() || rest.starts_with('#') {
+    if rest.trim_end_matches('\r').is_empty() || rest.starts_with('#') {
         return None;
     }
     Some(indent)

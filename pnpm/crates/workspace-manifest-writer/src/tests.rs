@@ -588,6 +588,24 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn removing_an_entry_takes_its_non_breaking_space_continuation_line() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "  drop: link:../drop\n",
+            "    \u{00a0}\n",
+            "  other: 2.0.0\n",
+        );
+        let before: serde_json::Value = serde_saphyr::from_str(original).expect("valid yaml");
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        assert_eq!(parsed["overrides"]["keep"], before["overrides"]["keep"]);
+        assert_eq!(out, "overrides:\n  keep: |+\n    link:../keep\n  other: 2.0.0\n");
+    }
+
+    #[test]
     fn prune_of_the_last_entry_keeps_a_non_breaking_space_line_above_it() {
         let consumer = project(serde_json::json!({ "dependencies": { "kept": "catalog:" } }));
         let original = "catalog:\n  kept: first\n    \u{00a0}\n  unused: 2.0.0\n\n";
