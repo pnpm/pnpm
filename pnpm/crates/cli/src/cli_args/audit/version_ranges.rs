@@ -69,6 +69,12 @@ pub(crate) fn last_upper_bound(input: &str) -> Option<(&str, &str)> {
     if let Some(version) = last.strip_prefix('<') {
         return Some(("<", version.trim()));
     }
+    // A hyphen range ends in its inclusive upper bound: `1.0.0 - 2.0.0`
+    // is vulnerable through 2.0.0, so the first fixed version is the next
+    // patch, the same inference the `<=` arm makes.
+    if parts.last() == Some(&"-") {
+        return Some(("<=", last));
+    }
     let operator = parts.pop()?;
     matches!(operator, "<" | "<=").then_some((operator, last))
 }
