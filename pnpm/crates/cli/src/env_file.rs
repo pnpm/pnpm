@@ -206,37 +206,7 @@ fn claim_env_file(
 /// Strip `--env-file=` from `token`, preserving non-UTF-8 path bytes the
 /// way clap does when splitting `--<name>=<value>`.
 fn strip_env_file_prefix(token: &OsStr) -> Option<PathBuf> {
-    if let Some(text) = token.to_str() {
-        return text.strip_prefix("--env-file=").map(PathBuf::from);
-    }
-    #[cfg(any(unix, target_os = "wasi"))]
-    {
-        #[cfg(unix)]
-        use std::os::unix::ffi::OsStrExt as _;
-        #[cfg(target_os = "wasi")]
-        use std::os::wasi::ffi::OsStrExt as _;
-        token
-            .as_bytes()
-            .strip_prefix(b"--env-file=")
-            .map(OsStr::from_bytes)
-            .map(PathBuf::from)
-    }
-    #[cfg(windows)]
-    {
-        use std::os::windows::ffi::{
-            OsStrExt as _,
-            OsStringExt as _,
-        };
-        let wide: Vec<u16> = token.encode_wide().collect();
-        let prefix: Vec<u16> = "--env-file=".encode_utf16().collect();
-        wide.strip_prefix(prefix.as_slice())
-            .map(OsString::from_wide)
-            .map(PathBuf::from)
-    }
-    #[cfg(not(any(unix, target_os = "wasi", windows)))]
-    {
-        None
-    }
+    crate::os_str_prefix::strip_prefix(token, "--env-file=").map(PathBuf::from)
 }
 
 /// Whether `next` can be a bare `--env-file` value: anything but another

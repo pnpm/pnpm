@@ -37,6 +37,7 @@ mod help_all;
 mod install_as_add;
 mod invocation_environment;
 mod leading_separator;
+mod os_str_prefix;
 mod package_specifier;
 mod parse_boundary;
 mod path_env;
@@ -67,6 +68,7 @@ use cli_args::{
         EntryPoint,
         Invocation,
     },
+    script_override::TypedCommandLine,
 };
 use config_overrides::ConfigOverrides;
 use flag_relocation::relocate_pre_subcommand_flags;
@@ -234,9 +236,11 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     let (argv, builtin_command_forced) = pm_prefix::strip_prefix(argv);
     let argv = with_current::rewrite(argv)?;
     let (config_overrides, argv) = ConfigOverrides::extract(argv);
+    let mut typed_command = TypedCommandLine::new(argv.clone(), builtin_command_forced);
     pnpm_default_reporter::set_package_version(pnpm_config::PNPM_VERSION);
-    let (command, argv) = prepare_cli_argv(argv);
-    let Some(mut args) = parse_or_answer(command, &argv, &child_argv, &config_overrides)? else {
+    let Some((mut args, argv)) =
+        parse_or_answer(argv, &child_argv, &config_overrides, &mut typed_command)?
+    else {
         return Ok(());
     };
     configure_cli_args(&mut args)?;
@@ -256,35 +260,70 @@ fn run_cli(launch: &shim_dispatch::ShimLaunch, argv: Vec<OsString>) -> miette::R
     if args.finished_via_install_fast_path(&invocation, &config_overrides, &mut preloaded_config) {
         return Ok(());
     }
-    run_cli_command(args, &invocation, &config_overrides, builtin_command_forced, preloaded_config)
+    run_cli_command(args, &invocation, &config_overrides, &typed_command, preloaded_config)
 }
 
-/// Parse argv into a command to run, or `None` when the command line was
-/// already answered without one: the version was printed, or the pnpm the
-/// project pins took a command line clap rejected.
+/// Parse argv into a command to run and the argv clap parsed, or `None`
+/// when the command line was already answered without one: the version
+/// was printed, or the pnpm the project pins took a command line clap
+/// rejected.
 fn parse_or_answer(
-    command: clap::Command,
-    argv: &[OsString],
+    argv: Vec<OsString>,
     child_argv: &[OsString],
     config_overrides: &ConfigOverrides,
-) -> miette::Result<Option<CliArgs>> {
-    match parse_cli_args(command, argv) {
-        Ok(args) => Ok(Some(args)),
-        Err(err) if err.kind() == clap::error::ErrorKind::DisplayVersion => {
-            print_version(argv, child_argv, config_overrides).map(|()| None)
+    typed_command: &mut TypedCommandLine,
+) -> miette::Result<Option<(CliArgs, Vec<OsString>)>> {
+    let (command, argv) = prepare_cli_argv(argv);
+    let err = match parse_cli_args(command, &argv) {
+        Ok(args) => return Ok(Some((args, argv))),
+        Err(err) => err,
+    };
+    match err.kind() {
+        clap::error::ErrorKind::DisplayVersion => {
+            print_version(&argv, child_argv, config_overrides).map(|()| None)
         }
-        Err(err) if err.kind() == clap::error::ErrorKind::UnknownArgument => {
-            if pinned_dispatch::dispatched_unparsed_to_pinned_pnpm(
-                argv,
-                child_argv,
-                config_overrides,
-            )? {
-                return Ok(None);
+        clap::error::ErrorKind::DisplayHelp
+        | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => err.exit(),
+        kind => match parse_for_script(typed_command, err) {
+            Ok(parsed) => Ok(Some(parsed)),
+            Err(err) if kind == clap::error::ErrorKind::UnknownArgument => {
+                if pinned_dispatch::dispatched_unparsed_to_pinned_pnpm(
+                    &argv,
+                    child_argv,
+                    config_overrides,
+                )? {
+                    return Ok(None);
+                }
+                err.exit()
             }
-            err.exit()
-        }
-        Err(err) => err.exit(),
+            Err(err) => err.exit(),
+        },
     }
+}
+
+/// Parse a command line the built-in command rejected without the
+/// command's arguments, for a same-named script that may replace the
+/// command, and return it with the argv the checks ahead of the command
+/// read; see [`ScriptRetry`]. The rejection is deferred to
+/// [`script_override::resolve`] in case no script does; it is returned as
+/// is for any other command.
+///
+/// [`ScriptRetry`]: cli_args::script_override::ScriptRetry
+/// [`script_override::resolve`]: cli_args::script_override::resolve
+fn parse_for_script(
+    typed_command: &mut TypedCommandLine,
+    rejection: clap::Error,
+) -> Result<(CliArgs, Vec<OsString>), clap::Error> {
+    let Some(retry) = typed_command.retry_for_script() else {
+        return Err(rejection);
+    };
+    let (command, argv) = prepare_cli_argv(retry.parsed);
+    let Ok(args) = parse_cli_args(command, &argv) else {
+        return Err(rejection);
+    };
+    typed_command.defer_rejection(rejection);
+    let (_, scanned) = prepare_cli_argv(retry.scanned);
+    Ok((args, scanned))
 }
 
 /// Parse argv, recording whether `--dir` or `-r` came from the command line
@@ -445,7 +484,7 @@ fn run_cli_command(
     args: CliArgs,
     invocation: &cli_args::pre_command::Invocation,
     config_overrides: &ConfigOverrides,
-    builtin_command_forced: bool,
+    typed_command: &TypedCommandLine,
     preloaded_config: Option<Result<pnpm_config::Config, pnpm_config::ConfigLoadFailure>>,
 ) -> miette::Result<()> {
     // Tie the processes the command starts to pnpm, so they end with it if
@@ -455,7 +494,7 @@ fn run_cli_command(
     pnpm_executor::arm_process_tree_cleanup();
     let result = block_on_runtime(
         "pacquet-main",
-        args.run(invocation, config_overrides, builtin_command_forced, preloaded_config),
+        args.run(invocation, config_overrides, typed_command, preloaded_config),
     );
     pnpm_executor::before_exit();
     result

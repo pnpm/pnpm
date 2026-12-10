@@ -71,6 +71,7 @@ fn tasks_script_overrides_the_builtin_and_receives_arguments() {
         vec!["tasks", "status", "cargo"],
         vec!["tasks", "status", "--custom-flag"],
         vec!["tasks", "custom", "--flag"],
+        vec!["tasks", "custom", "--filter", "a"],
         vec!["tasks", "--custom-flag"],
     ] {
         let output = run(&workspace, &args);
@@ -88,6 +89,158 @@ fn tasks_script_overrides_the_builtin_and_receives_arguments() {
     let forwarded: Vec<String> =
         serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap()).unwrap();
     assert_eq!(forwarded, ["--custom-flag"]);
+
+    drop(root);
+}
+
+/// [pnpm/pnpm#18827](https://github.com/pnpm/pnpm/issues/18827)
+#[test]
+fn overriding_scripts_receive_the_options_the_builtin_declares() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs", "rebuild": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for args in [
+        vec!["deploy", "--dry-run"],
+        vec!["deploy", "--prod", "out"],
+        vec!["rebuild", "--pending", "some-pkg"],
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{output:?}");
+        let forwarded: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(forwarded, args[1..]);
+    }
+
+    drop(root);
+}
+
+#[test]
+fn overriding_scripts_receive_options_the_builtin_does_not_declare() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs", "setup": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for (args, forwarded) in [
+        (vec!["deploy", "--custom", "value"], vec!["--custom", "value"]),
+        (vec!["deploy", "--custom", "--dry-run", "out"], vec!["--custom", "--dry-run", "out"]),
+        (vec!["deploy", "--custom", "--registry=http://registry.test/"], vec!["--custom"]),
+        (vec!["setup", "extra", "-fC", ".", "--custom"], vec!["extra", "-f", "--custom"]),
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let received: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(received, forwarded, "{args:?}");
+    }
+
+    drop(root);
+}
+
+#[test]
+fn a_rejected_command_line_runs_no_script() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for args in [
+        vec!["setup", "--custom"],
+        vec!["pm", "deploy", "--custom"],
+        // pnpm's `-C` in a cluster with an undeclared short.
+        vec!["deploy", "-ZC", "."],
+        // A setting with a value it does not take stays an error, script or not.
+        vec!["deploy", "--custom", "--config.trust-policy=bogus"],
+        vec!["deploy", "--custom", "--trust-policy=bogus"],
+    ] {
+        let output = run(&workspace, &args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("unexpected argument"), "{args:?}: {stderr}");
+        assert!(!workspace.join("args.json").exists(), "{args:?}: the script ran");
+    }
+
+    drop(root);
+}
+
+/// A `--config.<key>=<value>` or a proxy URL may carry credentials, and the
+/// script's command line is echoed to the output.
+#[test]
+fn overriding_scripts_do_not_receive_pnpm_settings() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(
+        &workspace,
+        "override-project",
+        &serde_json::json!({ "deploy": "node args.cjs" }),
+    );
+    write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
+
+    for (args, expected) in [
+        (
+            vec![
+                "deploy",
+                "--config.//registry.example.test/:_authToken=placeholder-token",
+                "--https-proxy=http://user:placeholder-token@proxy.example.test",
+                "--dry-run",
+            ],
+            vec!["--dry-run"],
+        ),
+        // clap reads an option-shaped token as an option, not as a value.
+        (
+            vec![
+                "deploy",
+                "--node-linker",
+                "--https-proxy=http://user:placeholder-token@proxy.example.test",
+            ],
+            vec!["--node-linker"],
+        ),
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let forwarded: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(forwarded, expected);
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(!printed.contains("placeholder-token"), "{printed}");
+    }
 
     drop(root);
 }
