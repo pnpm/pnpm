@@ -739,3 +739,32 @@ pub fn exclude_prune_settings_from_pnpm_config_env() {
     assert!(config.minimum_release_age_exclude_prune);
     assert!(config.trust_policy_exclude_prune);
 }
+
+#[test]
+pub fn catalog_prune_settings_from_pnpm_config_env() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+
+    set_fake_env(&[
+        ("PNPM_CONFIG_CATALOG_PRUNE", "true"),
+        ("pnpm_config_cleanup_unused_catalogs", "true"),
+    ]);
+    let config = load_with_fake_env(tmp.path());
+
+    assert!(config.catalog_prune);
+}
+
+/// The canonical name wins, whichever order the two appear in.
+#[test]
+pub fn catalog_prune_from_pnpm_config_env_overrides_its_former_name() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+
+    set_fake_env(&[
+        ("PNPM_CONFIG_CLEANUP_UNUSED_CATALOGS", "true"),
+        ("pnpm_config_catalog_prune", "false"),
+    ]);
+    let config = load_with_fake_env(tmp.path());
+
+    assert!(!config.catalog_prune);
+}
