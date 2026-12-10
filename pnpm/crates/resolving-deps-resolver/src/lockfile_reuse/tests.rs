@@ -1328,7 +1328,7 @@ fn locked_peer_binding_key_reads_the_key_dependents_bind_the_peer_to() {
     );
     assert_eq!(
         locked_peer_binding(&lockfile, "app", "^1.0.0").as_deref(),
-        Some("peer@1.0.0(dep@1.0.0)")
+        Some("peer@1.0.0(dep@1.0.0)"),
     );
     assert_eq!(locked_peer_binding(&lockfile, "app", "^2.0.0"), None);
     assert_eq!(locked_peer_binding(&lockfile, "missing", "^1.0.0"), None);
@@ -1345,7 +1345,7 @@ fn locked_peer_binding_key_accepts_peer_variants_of_one_package() {
     );
     assert_eq!(
         locked_peer_binding(&lockfile, "app", "1.0.0").as_deref(),
-        Some("peer@1.0.0(dep@1.0.0)")
+        Some("peer@1.0.0(dep@1.0.0)"),
     );
 }
 
@@ -1364,6 +1364,6 @@ fn locked_peer_binding_key_is_none_when_reachable_dependents_disagree() {
     );
     assert_eq!(
         locked_peer_binding(&lockfile, "app", "^1.0.0").as_deref(),
-        Some("peer@1.0.0(dep@1.0.0)")
+        Some("peer@1.0.0(dep@1.0.0)"),
     );
 }
