@@ -1,5 +1,12 @@
 # @pnpm/jest-config
 
+## 1100.0.35
+
+### Patch Changes
+
+- Updated dependencies:
+  - @pnpm/worker@1100.4.17
+
 ## 1100.0.34
 
 ### Patch Changes

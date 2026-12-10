@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/fetching.binary-fetcher",
-  "version": "1102.0.26",
+  "version": "1102.0.27",
   "description": "A fetcher for binary archives",
   "keywords": [
     "pnpm",

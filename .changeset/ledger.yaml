@@ -313,6 +313,10 @@
   intents:
     - gvs-lock-free-builds
     - tidy-shims-find
+"@pnpm/building.during-install@1102.2.16":
+  dir: pnpm11/building/during-install
+  intents:
+    - builds-wait-through-shared-dependencies
 "@pnpm/building.during-install@1102.2.4":
   dir: pnpm11/building/during-install
   intents:
@@ -1387,6 +1391,10 @@
   intents:
     - cached-finder-manifests
     - why-exclude-peer-dependents
+"@pnpm/deps.inspection.list@1101.1.7":
+  dir: pnpm11/deps/inspection/list
+  intents:
+    - safe-list-long-terminal
 "@pnpm/deps.inspection.outdated@1100.1.20":
   dir: pnpm11/deps/inspection/outdated
   intents:
@@ -1869,6 +1877,10 @@
   dir: pnpm11/__utils__/eslint-config
   intents:
     - pnpm-update-5e8f2d8e
+"@pnpm/eslint-config@1100.0.4":
+  dir: pnpm11/__utils__/eslint-config
+  intents:
+    - eslint-config-jest-dependency
 "@pnpm/esm-loader@0.1.0":
   dir: pnpm/esm-loader
   intents:
@@ -2458,6 +2470,10 @@
   dir: pnpm11/fs/indexed-pkg-importer
   intents:
     - importer-probe-shared-slot-skip
+"@pnpm/fs.indexed-pkg-importer@1100.0.42":
+  dir: pnpm11/fs/indexed-pkg-importer
+  intents:
+    - replace-link-without-following
 "@pnpm/fs.is-empty-dir-or-nothing@1100.0.1":
   dir: pnpm11/fs/is-empty-dir-or-nothing
   intents:
@@ -5792,6 +5808,10 @@
   intents:
     - good-beans-drive
     - gvs-lock-free-builds
+"@pnpm/store.cafs@1100.3.13":
+  dir: pnpm11/store/cafs
+  intents:
+    - tar-directory-size-node-tar
 "@pnpm/store.cafs@1100.3.4":
   dir: pnpm11/store/cafs
   intents:
@@ -6394,6 +6414,10 @@
   intents:
     - projects-graph-follows-overrides
     - since-filter-follows-catalog-overrides
+"@pnpm/workspace.projects-filter@1100.0.57":
+  dir: pnpm11/workspace/projects-filter
+  intents:
+    - projects-filter-publishes-pnpm-types
 "@pnpm/workspace.projects-graph@1100.0.28":
   dir: pnpm11/workspace/projects-graph
   intents:
@@ -10886,3 +10910,12 @@ pnpm@11.29.0:
     - warn-modules-purge-reason
     - why-exclude-peer-dependents
     - windows-cmd-shim-path
+pnpm@11.29.1:
+  dir: pnpm11/pnpm
+  intents:
+    - builds-wait-through-shared-dependencies
+    - minimatch-proto-key-cache
+    - quiet-audit-dependencies
+    - replace-link-without-following
+    - safe-list-long-terminal
+    - tar-directory-size-node-tar

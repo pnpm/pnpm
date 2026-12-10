@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/installing.client",
-  "version": "1100.3.23",
+  "version": "1100.3.24",
   "description": "Creates the package resolve and fetch functions",
   "keywords": [
     "pnpm",

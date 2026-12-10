@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/releasing.commands",
-  "version": "1101.2.16",
+  "version": "1101.2.17",
   "description": "Commands for deploy, pack, and publish",
   "keywords": [
     "pnpm",
