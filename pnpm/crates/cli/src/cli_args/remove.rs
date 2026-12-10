@@ -207,7 +207,7 @@ impl RemoveArgs {
                 project_dependencies: &selection.project_dependencies,
                 ordered_dirs: &selection.ordered_dirs,
                 selected_dirs: selection.selected_dirs.as_ref(),
-                install_dirs: selection.install_dirs.as_ref(),
+                install_dirs: selection.install.dirs.as_ref(),
                 active_manifest_is_standin: selection.active_manifest_is_standin,
             })
             .await

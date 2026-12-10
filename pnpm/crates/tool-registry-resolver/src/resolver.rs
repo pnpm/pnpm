@@ -60,6 +60,7 @@ use variant_refresh::VariantRefresh;
 mod entry_sources;
 mod github_release;
 mod hashing;
+mod pick;
 mod releases;
 mod result;
 mod variant_refresh;
@@ -242,19 +243,18 @@ impl ToolRegistryResolver {
                 self.check_required(&variants.variants, spec.name, version)?;
             }
             let kept = result::Resolved { version, resolution: current.resolution.clone() };
-            return Ok(Some(kept.into_result(wanted_dependency, &spec, None)));
+            return Ok(Some(kept.into_result(wanted_dependency, opts, &spec, None)));
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let release_spec = locked.map_or(spec, |(_, version)| ToolSpec {
-            selector: version
-                .rsplit('@')
-                .next()
-                .unwrap_or(version),
-            ..spec
-        });
-        let (release, version) =
-            self.release(&release_spec, &entry, cutoff).await.map_err(boxed)?;
+        let (release, version) = self.pick_release(
+            spec,
+            &entry,
+            locked.map(|(_, version)| version),
+            opts.refresh.update,
+            cutoff,
+        )
+        .await?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
@@ -266,7 +266,7 @@ impl ToolRegistryResolver {
             resolution: LockfileResolution::Variations(VariationsResolution { variants }),
         };
         let published_at = release.published_at.clone();
-        Ok(Some(resolved.into_result(wanted_dependency, &spec, published_at)))
+        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, published_at)))
     }
 
     /// The lockfile variants of the tool `spec` at `release`. `entry` holds

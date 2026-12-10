@@ -52,6 +52,7 @@ use pnpm_config::TrustPolicy;
 use pnpm_resolving_npm_resolver::TrustEvidence;
 
 mod candidates;
+mod crate_requirement;
 
 /// State shared by every importer inspected in one `outdated` (or
 /// `update --interactive`) run: one resolver and metadata cache, so a

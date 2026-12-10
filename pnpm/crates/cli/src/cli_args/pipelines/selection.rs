@@ -5,6 +5,7 @@ use super::{
     DedicatedProjects,
     InstallFamilyPlan,
     InstallFamilySelection,
+    InstallFamilyTargets,
     configuration,
     nested_workspace_manifests::report_nested_workspace_manifests,
     precomputed_workspace_cycles,
@@ -19,8 +20,10 @@ use crate::{
         },
         recursive::{
             AutoExcludeRoot,
+            NarrowedInstall,
             RecursiveSelection,
             UnmatchedFilters,
+            direct_dependency_filter,
             discover_workspace_projects,
             select_recursive_projects_deferring_no_match,
         },
@@ -163,6 +166,11 @@ pub(super) fn select_install_family<Reporter: self::Reporter>(
     );
     let plan = if cfg.shares_one_lockfile() {
         InstallFamilyPlan::Shared(Box::new(selection))
+    } else if let Some(selector) = cfg.dependency_selector() {
+        miette::bail!(
+            code = "ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT",
+            r#"The "{selector}" selector cannot be combined with sharedWorkspaceLockfile: false"#,
+        );
     } else {
         InstallFamilyPlan::PerProject(Box::new(DedicatedProjects::new(cfg, selection)))
     };
@@ -274,7 +282,8 @@ fn select_workspace_projects_with_cycles(
     let active_dir = manifest_path.parent().expect("manifest path always has a parent dir");
     let active_manifest_is_standin =
         configuration::active_manifest_is_standin(active_dir, &projects)?;
-    let install_dirs = install_dirs(&resolved.selected_dirs, &projects, &workspace_root, cfg);
+    let install =
+        install_targets(&resolved.selected_dirs, &projects, &workspace_root, (cfg, prefix))?;
 
     Ok(Some(NarrowedWorkspace {
         selection: InstallFamilySelection {
@@ -283,7 +292,7 @@ fn select_workspace_projects_with_cycles(
             project_dependencies: resolved.project_dependencies,
             ordered_dirs: resolved.ordered_dirs,
             selected_dirs: resolved.selected_dirs,
-            install_dirs: Arc::new(install_dirs),
+            install,
             active_manifest_is_standin,
             workspace_cycles: resolved.workspace_cycles,
         },
@@ -338,6 +347,27 @@ fn selected_project_dirs(selection: &RecursiveSelection<'_>) -> Arc<HashSet<Path
             .cloned()
             .collect(),
     )
+}
+
+/// The projects an install materializes, per [`install_dirs`], and the
+/// direct dependencies of them it keeps.
+fn install_targets(
+    selected_dirs: &HashSet<PathBuf>,
+    projects: &[pnpm_workspace::Project],
+    workspace_root: &Path,
+    (cfg, prefix): (&Config, &Path),
+) -> miette::Result<InstallFamilyTargets> {
+    let dirs = install_dirs(selected_dirs, projects, workspace_root, cfg);
+    let direct_dependency_filter = (!cfg.dependency_filters.is_empty())
+        .then(|| {
+            direct_dependency_filter(
+                &NarrowedInstall { projects, install_dirs: &dirs },
+                cfg,
+                prefix,
+            )
+        })
+        .transpose()?;
+    Ok(InstallFamilyTargets { dirs: Arc::new(dirs), direct_dependency_filter })
 }
 
 /// The selected projects plus the workspace root project, when the

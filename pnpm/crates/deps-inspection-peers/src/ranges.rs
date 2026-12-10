@@ -6,6 +6,7 @@ use pnpm_intervals::{
     merge_overlapping_intervals,
     min_upper,
 };
+use pnpm_semver_increment::ParsedVersion;
 
 use super::{
     Version,
@@ -132,10 +133,6 @@ fn version_specificity(version_raw: &str) -> usize {
     specificity
 }
 
-pub(super) fn at(major: u64, minor: u64, patch: u64) -> Version {
-    Version { major, minor, patch, build: Vec::new(), pre_release: Vec::new() }
-}
-
 /// An upper bound npm derived rather than the user writing it out:
 /// `^1.2.3` desugars to `<2.0.0-0`, not `<2.0.0`, so that no prerelease
 /// of 2.0.0 slips in. A bound the user spelled in full (`<2.0.0`) keeps
@@ -148,12 +145,8 @@ fn derived_upper(version: Version) -> Version {
 /// The exclusive upper bound of the level `specificity` leaves
 /// unpinned: the next major for a bare major, the next minor for
 /// `major.minor`.
-fn next_unpinned(version: &Version, specificity: usize) -> Version {
-    let next = if specificity >= 2 {
-        at(version.major, version.minor + 1, 0)
-    } else {
-        at(version.major + 1, 0, 0)
-    };
+fn next_unpinned(version: &ParsedVersion, specificity: usize) -> Version {
+    let next = if specificity >= 2 { version.next_minor() } else { version.next_major() };
     derived_upper(next)
 }
 
@@ -170,54 +163,44 @@ fn parse_comparator(comparator: &str) -> Option<Interval> {
     if specificity == 0 {
         return Some(Interval { lower: Bound::Unbounded, upper: Bound::Unbounded });
     }
-    let version = Version::parse(normalize_version_str(version_str)).ok()?;
+    let version = ParsedVersion::parse(&normalize_version_str(version_str)).ok()?;
 
     comparator_interval(operator, version, specificity)
 }
 
-fn comparator_interval(operator: &str, version: Version, specificity: usize) -> Option<Interval> {
-    match operator {
-        "=" if specificity == 3 => Some(Interval {
-            lower: Bound::Inclusive(version.clone()),
-            upper: Bound::Inclusive(version),
-        }),
+fn comparator_interval(
+    operator: &str,
+    version: ParsedVersion,
+    specificity: usize,
+) -> Option<Interval> {
+    let (lower, upper) = match operator {
+        "=" if specificity == 3 => {
+            let version = version.into_version();
+            (Bound::Inclusive(version.clone()), Bound::Inclusive(version))
+        }
         // A partial bare version is npm's implicit range: `1.2` is
         // every 1.2.x, not the single version 1.2.0.
-        "=" | "~" => Some(Interval {
-            upper: Bound::Exclusive(next_unpinned(&version, specificity)),
-            lower: Bound::Inclusive(version),
-        }),
-        "=>" => Some(Interval { lower: Bound::Inclusive(version), upper: Bound::Unbounded }),
-        ">" if specificity == 3 => {
-            Some(Interval { lower: Bound::Exclusive(version), upper: Bound::Unbounded })
+        "=" | "~" => {
+            let upper = next_unpinned(&version, specificity);
+            (Bound::Inclusive(version.into_version()), Bound::Exclusive(upper))
         }
+        "=>" => (Bound::Inclusive(version.into_version()), Bound::Unbounded),
+        ">" if specificity == 3 => (Bound::Exclusive(version.into_version()), Bound::Unbounded),
         // `>1.2` excludes all of 1.2.x, so it starts at 1.3.0.
-        ">" => Some(Interval {
-            lower: Bound::Inclusive(next_unpinned(&version, specificity)),
-            upper: Bound::Unbounded,
-        }),
-        "<=" if specificity == 3 => {
-            Some(Interval { lower: Bound::Unbounded, upper: Bound::Inclusive(version) })
-        }
+        ">" => (Bound::Inclusive(next_unpinned(&version, specificity)), Bound::Unbounded),
+        "<=" if specificity == 3 => (Bound::Unbounded, Bound::Inclusive(version.into_version())),
         // `<=1.2` admits all of 1.2.x.
-        "<=" => Some(Interval {
-            lower: Bound::Unbounded,
-            upper: Bound::Exclusive(next_unpinned(&version, specificity)),
-        }),
-        "<" if specificity == 3 => {
-            Some(Interval { lower: Bound::Unbounded, upper: Bound::Exclusive(version) })
-        }
+        "<=" => (Bound::Unbounded, Bound::Exclusive(next_unpinned(&version, specificity))),
+        "<" if specificity == 3 => (Bound::Unbounded, Bound::Exclusive(version.into_version())),
         // `<1.2` excludes all of 1.2.x, prereleases included.
-        "<" => Some(Interval {
-            lower: Bound::Unbounded,
-            upper: Bound::Exclusive(derived_upper(version)),
-        }),
-        "^" => Some(Interval {
-            upper: Bound::Exclusive(caret_upper(&version, specificity)),
-            lower: Bound::Inclusive(version),
-        }),
-        _ => None,
-    }
+        "<" => (Bound::Unbounded, Bound::Exclusive(derived_upper(version.into_version()))),
+        "^" => {
+            let upper = caret_upper(&version, specificity);
+            (Bound::Inclusive(version.into_version()), Bound::Exclusive(upper))
+        }
+        _ => return None,
+    };
+    Some(Interval { lower, upper })
 }
 
 /// The comparator's operator and the version text after it. A version with
@@ -235,13 +218,14 @@ fn split_operator(comparator: &str) -> (&str, &str) {
 
 /// The exclusive upper bound of `^`: the next level up from the leftmost
 /// non-zero component, or from the level the range leaves unpinned.
-fn caret_upper(version: &Version, specificity: usize) -> Version {
-    let upper = if specificity == 1 || version.major > 0 {
-        at(version.major + 1, 0, 0)
-    } else if specificity == 2 || version.minor > 0 {
-        at(0, version.minor + 1, 0)
+fn caret_upper(version: &ParsedVersion, specificity: usize) -> Version {
+    let numbers = version.version();
+    let upper = if specificity == 1 || numbers.major > 0 {
+        version.next_major()
+    } else if specificity == 2 || numbers.minor > 0 {
+        version.next_minor()
     } else {
-        at(0, 0, version.patch + 1)
+        version.next_patch()
     };
     derived_upper(upper)
 }

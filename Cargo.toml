@@ -15,6 +15,7 @@ repository = "https://github.com/pnpm/pnpm"
 [workspace.dependencies]
 # Crates
 pnpm-time = { path = "pnpm/crates/time" }
+pnpm-time-arithmetic = { path = "pnpm/crates/time-arithmetic" }
 pnpm-github-actions = { path = "pnpm/crates/github-actions" }
 pnpm-github-releases = { path = "pnpm/crates/github-releases" }
 pnpm-matcher = { path = "pnpm/crates/matcher" }
@@ -31,12 +32,14 @@ pnpm-catalogs-resolver = { path = "pnpm/crates/catalogs-resolver" }
 pnpm-catalogs-types = { path = "pnpm/crates/catalogs-types" }
 pnpm-cmd-shim = { path = "pnpm/crates/cmd-shim" }
 pnpm-creusot-models = { path = "pnpm/crates/creusot-models" }
+pnpm-crate-tool = { path = "pnpm/crates/crate-tool" }
 pnpm-crypto-hash = { path = "pnpm/crates/crypto-hash" }
 pnpm-crypto-shasums-file = { path = "pnpm/crates/crypto-shasums-file" }
 pnpm-engine-pm-yarn-resolver = { path = "pnpm/crates/engine-pm-yarn-resolver" }
 pnpm-engine-runtime-bun-resolver = { path = "pnpm/crates/engine-runtime-bun-resolver" }
 pnpm-engine-runtime-deno-resolver = { path = "pnpm/crates/engine-runtime-deno-resolver" }
 pnpm-engine-runtime-node-resolver = { path = "pnpm/crates/engine-runtime-node-resolver" }
+pnpm-engine-runtime-rustup-resolver = { path = "pnpm/crates/engine-runtime-rustup-resolver" }
 pnpm-env-installer = { path = "pnpm/crates/env-installer" }
 pnpm-env-placeholders = { path = "pnpm/crates/env-placeholders" }
 pnpm-env-replace = { path = "pnpm/crates/env-replace" }
@@ -103,17 +106,22 @@ pnpm-deps-restorer = { path = "pnpm/crates/deps-restorer", default-features = fa
 pnpm-detect-libc = { path = "pnpm/crates/detect-libc" }
 pnpm-diagnostics = { path = "pnpm/crates/diagnostics" }
 pnpm-graph-hasher = { path = "pnpm/crates/graph-hasher" }
+pnpm-hash-tiles = { path = "pnpm/crates/hash-tiles" }
+pnpm-tile-path = { path = "pnpm/crates/tile-path" }
 pnpm-hooks = { path = "pnpm/crates/hooks" }
 pnpm-http = { path = "pnpm/crates/http" }
+pnpm-http-date = { path = "pnpm/crates/http-date" }
 pnpm-checkable-integrity = { path = "pnpm/crates/checkable-integrity" }
 pnpm-which = { path = "pnpm/crates/which" }
 pnpm-injected-deps-syncer = { path = "pnpm/crates/injected-deps-syncer" }
 pnpm-install-coordinator = { path = "pnpm/crates/install-coordinator" }
 pnpm-intervals = { path = "pnpm/crates/intervals" }
+pnpm-iso-timestamp = { path = "pnpm/crates/iso-timestamp" }
 pnpm-reachability = { path = "pnpm/crates/reachability" }
 pnpm-store-dir = { path = "pnpm/crates/store-dir" }
 pnpm-reporter = { path = "pnpm/crates/reporter" }
 pnpm-patching = { path = "pnpm/crates/patching" }
+pnpm-ranking = { path = "pnpm/crates/ranking" }
 pnpm-real-hoist = { path = "pnpm/crates/real-hoist" }
 pnpm-resolving-default-resolver = { path = "pnpm/crates/resolving-default-resolver", default-features = false }
 pnpm-resolving-deps-resolver = { path = "pnpm/crates/resolving-deps-resolver" }
@@ -125,6 +133,7 @@ pnpm-resolving-parse-wanted-dependency = { path = "pnpm/crates/resolving-parse-w
 pnpm-resolving-resolver-base = { path = "pnpm/crates/resolving-resolver-base" }
 pnpm-resolving-tarball-resolver = { path = "pnpm/crates/resolving-tarball-resolver" }
 pnpm-semver-include-prerelease = { path = "pnpm/crates/semver-include-prerelease" }
+pnpm-semver-increment = { path = "pnpm/crates/semver-increment" }
 pnpm-tool-protocol = { path = "pnpm/crates/tool-protocol" }
 pnpm-tool-registry-resolver = { path = "pnpm/crates/tool-registry-resolver" }
 pnpm-versioning = { path = "pnpm/crates/versioning" }
@@ -184,7 +193,7 @@ bytes = { version = "1.12.2" }
 cap-primitives = { version = "4.0.3" }
 cargo-lock = { version = "11.1.0" }
 cargo-util-schemas = { version = "0.15.0" }
-jiff = { version = "1.1.0" }
+jiff = { version = "1.1.1" }
 console = { version = "0.16.8" }
 core-foundation = { version = "0.10.1" }
 # Declared only under `[target.'cfg(creusot)'.dependencies]`. See `pnpm/VERIFICATION.md`.
@@ -237,7 +246,7 @@ napi = { version = "3.17.0", default-features = false, features = [
 napi-build = { version = "2.7.0" }
 napi-derive = { version = "3.8.0" }
 num_cpus = { version = "1.17.0" }
-object = { version = "0.41.0", default-features = false, features = ["read", "std"] }
+object = { version = "0.41.1", default-features = false, features = ["read", "std"] }
 object_store = { version = "0.14.2", features = ["aws"] }
 open = { version = "5.4.5" }
 os_display = { version = "0.1.4" }
@@ -278,7 +287,7 @@ rusqlite = { version = "0.43.0" }
 same-file = { version = "1.0.6" }
 security-framework = { version = "3.7.0" }
 security-framework-sys = { version = "2.17.0" }
-serde = { version = "1.0.229", features = ["derive"] }
+serde = { version = "1.0.230", features = ["derive"] }
 serde_json = { version = "1.0.157", features = ["preserve_order", "raw_value"] }
 json5 = { version = "=1.3.8" }
 jsonc-parser = { version = "0.34.2", features = ["cst"] }
@@ -319,7 +328,7 @@ tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
 unicode-security = "0.1.3"
 url = { version = "2.5.9" }
-walkdir = { version = "3.0.0" }
+walkdir = { version = "3.1.0" }
 webpki-root-certs = { version = "1.0.12" }
 windows-sys = { version = "0.101.0", features = [
   "Win32_Foundation",

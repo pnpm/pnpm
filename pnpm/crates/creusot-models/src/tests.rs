@@ -1,5 +1,13 @@
-//! Each test runs the real function and checks the postcondition its model
-//! states, written as Rust.
+//! Each test runs the real function on inputs its model's precondition
+//! admits and checks the postcondition the model states, written as Rust.
+//! The tests of a third-party crate's model are in a submodule named after
+//! the model.
+
+mod httpdate_model;
+mod jiff_model;
+mod node_semver_model;
+mod ssri_model;
+mod tlog_tiles_model;
 
 use pipe_trait::Pipe;
 use proptest::{
@@ -8,6 +16,10 @@ use proptest::{
     test_runner::RngSeed,
 };
 use split_first_char::SplitFirstChar;
+use std::time::{
+    SystemTime,
+    UNIX_EPOCH,
+};
 
 fn config() -> ProptestConfig {
     let from_env = ProptestConfig::default();
@@ -17,6 +29,15 @@ fn config() -> ProptestConfig {
         seed @ RngSeed::Fixed(_) => seed,
     };
     ProptestConfig { cases, rng_seed, failure_persistence: None, ..from_env }
+}
+
+/// `system_time_model::system_time_nanos`: the nanoseconds from
+/// 1970-01-01T00:00:00Z to `time`, negative before it.
+fn system_time_nanos(time: SystemTime) -> i128 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(after) => i128::try_from(after.as_nanos()).unwrap(),
+        Err(before) => -i128::try_from(before.duration().as_nanos()).unwrap(),
+    }
 }
 
 /// `utf8::is_boundary(text@, offset)`: some count of `text`'s first
@@ -89,6 +110,15 @@ proptest! {
         let passed = text.pipe_deref(|param: &str| (param.as_ptr(), param.len()));
         let dereferenced: &str = &text;
         prop_assert_eq!(passed, (dereferenced.as_ptr(), dereferenced.len()));
+    }
+
+    #[test]
+    fn result_map_err_matches_model(result in any::<Result<u32, u32>>()) {
+        let expected: Result<u32, u64> = match result {
+            Ok(value) => Ok(value),
+            Err(error) => Err(u64::from(error)),
+        };
+        prop_assert_eq!(result.map_err(u64::from), expected);
     }
 
     #[test]
@@ -216,6 +246,23 @@ proptest! {
         let found_at_an_index = (0..items.len()).any(|index| items[index] == item);
         prop_assert_eq!(items.contains(&item), found_at_an_index);
     }
+
+    #[test]
+    fn slice_sort_matches_model(items in vec((0_u8..4, "[ab]?"), 0..24)) {
+        let mut sorted = items.clone();
+        sorted.sort();
+        for later in 0..sorted.len() {
+            for earlier in 0..=later {
+                prop_assert!(sorted[earlier] <= sorted[later]);
+            }
+        }
+        for item in &items {
+            let count_in = |list: &[(u8, String)]| list.iter().filter(|listed| *listed == item).count();
+            prop_assert_eq!(count_in(&sorted), count_in(&items));
+        }
+        prop_assert_eq!(sorted.len(), items.len());
+    }
+
 }
 
 #[test]
@@ -236,6 +283,13 @@ fn is_ascii_alphabetic_matches_model_for_every_char() {
         let code = u32::from(character);
         let letter = (65..=90).contains(&code) || (97..=122).contains(&code);
         assert_eq!(character.is_ascii_alphabetic(), letter, "{character:?}");
+    }
+}
+
+#[test]
+fn is_ascii_digit_matches_model_for_every_byte() {
+    for byte in 0..=u8::MAX {
+        assert_eq!(byte.is_ascii_digit(), (48..=57).contains(&byte), "{byte}");
     }
 }
 

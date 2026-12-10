@@ -33,6 +33,7 @@ use pnpm_resolving_resolver_base::{
     VersionSelectorType,
     VersionSelectors,
 };
+use pnpm_tool_protocol::CrateToolRequest;
 use std::sync::Arc;
 
 pub(super) struct OutdatedCandidate<'a> {
@@ -125,6 +126,9 @@ fn current_version_from_specifier(
     if resolved_specifier.starts_with("workspace:") {
         return Ok(None);
     }
+    if let Some(request) = CrateToolRequest::parse(&resolved_specifier) {
+        return Ok(super::crate_requirement::minimum_of_crate_requirement(request.requirement));
+    }
     let (package_name, specifier) =
         PackageManifest::resolve_registry_dependency(alias, &resolved_specifier);
     Ok(min_version_of_spec(package_name, specifier))
@@ -173,7 +177,9 @@ pub(super) async fn outdated_dependency(
     else {
         return Ok(None);
     };
-    if query.apply_trust_policy && !is_engine {
+    // A Cargo index records no trust evidence, so asking it again finds none.
+    let has_trust_evidence = !is_engine && CrateToolRequest::parse(&bare_specifier).is_none();
+    if query.apply_trust_policy && has_trust_evidence {
         package.metadata.trust = Some(TrustChange {
             current: current_trust_evidence(run, &package, bare_specifier).await,
             target: get_manifest_trust_evidence(&target_manifest),
@@ -279,6 +285,9 @@ fn registry_version(spec: &pnpm_lockfile::ResolvedDependencySpec) -> Option<Vers
     let ver = spec.version.ver_peer()?;
     // A registry tool's version part names the tool before its version.
     if let Some((_, version)) = ver.registry_tool() {
+        return version.parse().ok();
+    }
+    if let Some(version) = ver.crate_version() {
         return version.parse().ok();
     }
     ver.version_semver()

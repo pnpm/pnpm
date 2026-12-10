@@ -41,8 +41,24 @@ use std::{
         Path,
         PathBuf,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        OnceLock,
+    },
 };
+
+/// What runs for each [`State`] a command builds, with its configuration
+/// and HTTP client.
+pub(crate) type InitHook = fn(&'static Config, Arc<ThrottledClient>);
+
+/// Set once by the crate root, so this module does not depend on the
+/// modules the hook reaches.
+static INIT_HOOK: OnceLock<InitHook> = OnceLock::new();
+
+/// Make `hook` run for each [`State`] built from now on.
+pub(crate) fn set_init_hook(hook: InitHook) {
+    let _ = INIT_HOOK.set(hook);
+}
 
 type DedicatedWorkspaceStates =
     Vec<(&'static Config, pnpm_package_manager::InstalledWorkspaceState)>;
@@ -244,6 +260,9 @@ impl State {
         http_client: Arc<ThrottledClient>,
     ) -> Result<Self, InitStateError> {
         let manifest = load_or_create_manifest(manifest_path, config)?;
+        if let Some(hook) = INIT_HOOK.get() {
+            hook(config, Arc::clone(&http_client));
+        }
         Ok(State {
             config,
             manifest,

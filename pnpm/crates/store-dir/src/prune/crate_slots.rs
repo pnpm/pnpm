@@ -5,6 +5,7 @@ use super::{
     PruneError,
     list_subdirs,
     remove_empty_dir,
+    remove_file,
     remove_slot_dir,
 };
 use crate::crate_slots::{
@@ -135,12 +136,4 @@ fn created_records(version_dir: &Path) -> Result<Vec<PathBuf>, PruneError> {
         }
     }
     Ok(records)
-}
-
-fn remove_file(path: &Path) -> Result<(), PruneError> {
-    match fs::remove_file(path) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(error) => Err(PruneError::RemoveSlot { path: path.to_path_buf(), error }),
-    }
 }

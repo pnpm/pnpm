@@ -22,6 +22,7 @@ use crate::{
     cargo_deps::binary::{
         BIN_DIR,
         CrateRelease,
+        ShippedLock,
         build_executables,
         resolve_release,
     },
@@ -75,7 +76,7 @@ pub(super) async fn run_crate<Reporter: self::Reporter + 'static>(
     spawn: &DlxSpawn<'_>,
 ) -> miette::Result<()> {
     let http_client = State::new_http_client(config).map_err(miette::Report::new)?;
-    let release = resolve_release(config, &tool.specifier, &http_client).await?;
+    let release = resolve_release::<Reporter>(config, &tool.specifier, &http_client).await?;
     let bin_dir = built_executables::<Reporter>(config, http_client, &release).await?;
     let command = match tool.executable {
         Some(executable) => executable.to_string(),
@@ -106,7 +107,8 @@ pub(crate) async fn built_executables<Reporter: self::Reporter + 'static>(
     let built = match cached_build(config, release)? {
         Ok(built) => built,
         Err(prepare_dir) => {
-            let built = build_executables::<Reporter>(config, http_client, release, &prepare_dir)
+            let out = (prepare_dir.as_path(), ShippedLock::Optional);
+            let built = build_executables::<Reporter>(config, http_client, release, out)
                 .await
                 .and_then(|_| publish_build(config, release, &prepare_dir));
             if built.is_err() {

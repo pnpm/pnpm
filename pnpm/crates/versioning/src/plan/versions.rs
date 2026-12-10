@@ -1,4 +1,5 @@
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
+use pnpm_semver_increment::ParsedVersion;
 
 use super::{
     BTreeMap,
@@ -43,34 +44,29 @@ pub(super) fn compute_new_version(
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
 ) -> String {
-    let current_version = Version::parse(current).expect("participants have valid versions");
+    let parsed = ParsedVersion::parse(current).expect("participants have valid versions");
     let Some(lane_tag) = lane_tag else {
-        return stable_release_version(
-            current,
-            &current_version,
-            bump_type,
-            cumulative_bump,
-            first_release,
-        );
+        return stable_release_version(current, &parsed, bump_type, cumulative_bump, first_release);
     };
+    let current_version = parsed.version();
     if first_release {
         // A manifest prerelease already on this lane is published verbatim; a
         // stable (or off-lane) seed debuts at the lane's first prerelease.
-        return if is_prerelease_on_lane(&current_version, lane_tag) {
+        return if is_prerelease_on_lane(current_version, lane_tag) {
             current.to_string()
         } else {
-            format!("{}-{lane_tag}.0", stable_part(&current_version))
+            format!("{}-{lane_tag}.0", stable_part(current_version))
         };
     }
-    let target = stable_target(&current_version, cumulative_bump);
-    let next_n = next_prerelease_number(&current_version, &target, lane_tag);
+    let target = stable_target(&parsed, cumulative_bump);
+    let next_n = next_prerelease_number(current_version, &target, lane_tag);
     format!("{target}-{lane_tag}.{next_n}")
 }
 
 /// The version a package off every lane releases at.
 fn stable_release_version(
     current: &str,
-    current_version: &Version,
+    current_version: &ParsedVersion,
     bump_type: ReleaseBumpType,
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
@@ -78,21 +74,21 @@ fn stable_release_version(
     if first_release {
         return current.to_string();
     }
-    if current_version.pre_release.is_empty() {
+    if current_version.version().pre_release.is_empty() {
         return inc_stable(current_version, bump_type);
     }
     // Graduation: the accumulated stable version the lane was building
     // toward.
-    escalate_stable_target(&stable_part(current_version), cumulative_bump)
+    escalate_stable_target(&stable_part(current_version.version()), cumulative_bump)
 }
 
 /// The stable version `bump_type` lands on, whether it bumps a stable
 /// version or escalates the target a prerelease was building toward.
-fn stable_target(current_version: &Version, bump_type: ReleaseBumpType) -> String {
-    if current_version.pre_release.is_empty() {
+fn stable_target(current_version: &ParsedVersion, bump_type: ReleaseBumpType) -> String {
+    if current_version.version().pre_release.is_empty() {
         inc_stable(current_version, bump_type)
     } else {
-        escalate_stable_target(&stable_part(current_version), bump_type)
+        escalate_stable_target(&stable_part(current_version.version()), bump_type)
     }
 }
 
@@ -106,14 +102,13 @@ fn is_prerelease_on_lane(version: &Version, lane_tag: &str) -> bool {
     }
 }
 
-fn inc_stable(version: &Version, bump_type: ReleaseBumpType) -> String {
+fn inc_stable(version: &ParsedVersion, bump_type: ReleaseBumpType) -> String {
     match bump_type {
-        ReleaseBumpType::Major => format!("{}.0.0", version.major + 1),
-        ReleaseBumpType::Minor => format!("{}.{}.0", version.major, version.minor + 1),
-        ReleaseBumpType::Patch => {
-            format!("{}.{}.{}", version.major, version.minor, version.patch + 1)
-        }
+        ReleaseBumpType::Major => version.next_major(),
+        ReleaseBumpType::Minor => version.next_minor(),
+        ReleaseBumpType::Patch => version.next_patch(),
     }
+    .to_string()
 }
 
 /// Re-derives the stable version a lane is building toward when the
@@ -121,20 +116,21 @@ fn inc_stable(version: &Version, bump_type: ReleaseBumpType) -> String {
 /// prerelease already reflects the previous cumulative bump applied to the
 /// version the lane started from, so only an escalation changes it.
 fn escalate_stable_target(target: &str, cumulative_bump: ReleaseBumpType) -> String {
-    let target_version = Version::parse(target).expect("stable parts are valid versions");
+    let target_version = ParsedVersion::parse(target).expect("stable parts are valid versions");
+    let numbers = target_version.version();
     match cumulative_bump {
         ReleaseBumpType::Major => {
-            if target_version.minor == 0 && target_version.patch == 0 {
+            if numbers.minor == 0 && numbers.patch == 0 {
                 target.to_string()
             } else {
-                format!("{}.0.0", target_version.major + 1)
+                target_version.next_major().to_string()
             }
         }
         ReleaseBumpType::Minor => {
-            if target_version.patch == 0 {
+            if numbers.patch == 0 {
                 target.to_string()
             } else {
-                format!("{}.{}.0", target_version.major, target_version.minor + 1)
+                target_version.next_minor().to_string()
             }
         }
         ReleaseBumpType::Patch => target.to_string(),
@@ -207,10 +203,13 @@ fn shared_group_version(
     lanes_by_dir: &BTreeMap<String, String>,
 ) -> Option<String> {
     let current_of = |dir: &String| {
-        Version::parse(participants[dir.as_str()].current_version)
+        ParsedVersion::parse(participants[dir.as_str()].current_version)
             .expect("participants have valid versions")
     };
-    let highest_current = group.iter().map(current_of).max()?;
+    let highest_current = group
+        .iter()
+        .map(current_of)
+        .max_by(|left, right| left.version().cmp(right.version()))?;
     let target = stable_target(&highest_current, group_bump);
 
     let Some(lane_tag) = group
@@ -221,7 +220,7 @@ fn shared_group_version(
     };
     let next_n = group
         .iter()
-        .map(|dir| next_prerelease_number(&current_of(dir), &target, lane_tag))
+        .map(|dir| next_prerelease_number(current_of(dir).version(), &target, lane_tag))
         .max()
         .unwrap_or(0);
     Some(format!("{target}-{lane_tag}.{next_n}"))

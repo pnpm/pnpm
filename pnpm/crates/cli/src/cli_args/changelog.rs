@@ -19,6 +19,7 @@ use crate::cli_args::{
         ComposedNotes,
         notes_registry_of_manifest,
         registry_holds_notes,
+        registry_notes_contain,
     },
 };
 use flate2::read::GzDecoder;
@@ -50,6 +51,13 @@ use std::{
     path::Path,
 };
 use tar::Archive;
+
+mod unparked;
+
+use unparked::{
+    UnparkedRelease,
+    unparked_releases_of_pending_intents,
+};
 
 const CHANGELOG_ENTRY: &str = "package/CHANGELOG.md";
 
@@ -100,7 +108,12 @@ pub async fn compose_registry_changelog(
     let Some(section) = read_pending_changelog(workspace_dir, name, version)? else {
         return Ok(None);
     };
-    let previous = fetch_changelog(config, published, VersionPick::PreviousTo(version)).await;
+    let previous = match build_registry_client(config) {
+        Ok(client) => {
+            fetch_changelog((&client, config), published, VersionPick::PreviousTo(version)).await
+        }
+        Err(_) => None,
+    };
     Ok(Some(render_changelog(previous.as_deref(), published, &section).into_bytes()))
 }
 
@@ -114,11 +127,14 @@ pub async fn compose_registry_changelog(
 ///   ledger entry. A release bound for a registry that stores release notes,
 ///   a key of `notes_registries`, is confirmed by its notes instead of its
 ///   tarball.
-/// - A ledger entry with no parked section is confirmed when its version is
-///   published: its section was collected on an earlier confirmation, or
-///   committed under `repository` storage. Only entries naming an intent file
-///   that still exists are probed, so the cost is bounded by the pending
-///   intents, not by history.
+/// - A ledger entry with no parked section is confirmed when the registry
+///   holds the changelog entries of the intent files it names that still
+///   exist, or, when none has a summary, when its version is published.
+///   Its section was collected on an earlier confirmation, committed
+///   under `repository` storage, or lost before publication; only the last
+///   leaves the entries missing, and then the intents are kept. Only entries
+///   naming an existing intent file are probed, so the cost is bounded by the
+///   pending intents, not by history.
 pub async fn confirmed_published_versions(
     config: &Config,
     workspace_dir: &Path,
@@ -144,7 +160,7 @@ pub async fn confirmed_published_versions(
         .map(|(name, version)| probe.confirm(name, version));
     let unparked_checks = unparked
         .into_iter()
-        .map(|(name, version)| probe.confirm_published(name, version));
+        .map(|release| probe.confirm_unparked(release));
     let (parked_confirmed, unparked_confirmed) = futures_util::future::join(
         futures_util::future::join_all(parked_checks),
         futures_util::future::join_all(unparked_checks),
@@ -155,40 +171,6 @@ pub async fn confirmed_published_versions(
         .chain(unparked_confirmed)
         .flatten()
         .collect())
-}
-
-/// The `(name, version)` of every ledger entry that has no parked section and
-/// names an intent file that still exists.
-fn unparked_releases_of_pending_intents(
-    workspace_dir: &Path,
-    ledger: &pnpm_versioning::Ledger,
-    parked: &[(String, String)],
-) -> miette::Result<Vec<(String, String)>> {
-    let pending_ids: HashSet<String> = pnpm_versioning::read_change_intents(workspace_dir)?
-        .into_iter()
-        .map(|intent| intent.id)
-        .collect();
-    let parked_keys: HashSet<String> = parked
-        .iter()
-        .map(|(name, version)| format!("{name}@{version}"))
-        .collect();
-    Ok(ledger
-        .iter()
-        .filter(|(key, _)| !parked_keys.contains(key.as_str()))
-        .filter(|(_, entry)| {
-            entry
-                .intent_ids()
-                .iter()
-                .any(|id| pending_ids.contains(id))
-        })
-        .filter_map(|(key, _)| split_release_key(key))
-        .collect())
-}
-
-/// Splits `name@version` on its last `@`, so a scoped name keeps its own.
-fn split_release_key(key: &str) -> Option<(String, String)> {
-    let (name, version) = key.rsplit_once('@')?;
-    (!name.is_empty() && !version.is_empty()).then(|| (name.to_owned(), version.to_owned()))
 }
 
 /// What [`confirmed_published_versions`] checks each parked release with.
@@ -236,14 +218,37 @@ impl ReleaseProbe<'_> {
         }
     }
 
-    /// `name@version` when the registry has the version published. A failed
-    /// probe reads as unconfirmed, which keeps the intents.
-    async fn confirm_published(&self, name: String, version: String) -> Option<String> {
+    /// `name@version` when the registry holds every one of `release.entries`
+    /// as a list item of this release: in its notes on a registry that
+    /// stores them, else in its version's section of its tarball's
+    /// changelog. With no entries there is no prose to lose, and the
+    /// version needs only to be published on the registry it targets.
+    async fn confirm_unparked(&self, release: UnparkedRelease) -> Option<String> {
+        let UnparkedRelease { name, version, entries } = release;
         let key = format!("{name}@{version}");
-        let (probe, _) = self.release_target(&name, &key);
-        is_version_published(&self.client, self.config, &probe, &version).await
-            .is_ok_and(|published| published)
-            .then_some(key)
+        let (probe, registry) = self.release_target(&name, &key);
+        let held = if entries.is_empty() {
+            let registry = registry.unwrap_or_else(|| registry_for(self.config, &probe));
+            is_version_published(&self.client, self.config, (&registry, &probe, &version))
+                .await
+                .unwrap_or(false)
+        } else if let Some(registry) = registry {
+            registry_notes_contain(
+                &self.client,
+                self.config,
+                (&registry, &probe, &version),
+                (&key, &entries),
+            )
+            .await
+        } else {
+            let changelog =
+                fetch_changelog((&self.client, self.config), &probe, VersionPick::Exact(&version))
+                    .await?;
+            let changelog = pnpm_release_notes::normalize_line_endings(&changelog);
+            let section = pnpm_versioning::composed_changelog_section(&changelog, &version)?;
+            entries.iter().all(|entry| pnpm_versioning::holds_list_item(section, entry))
+        };
+        held.then_some(key)
     }
 
     /// `name@version` when the registry holds its parked section: in its
@@ -263,9 +268,11 @@ impl ReleaseProbe<'_> {
                 notes_confirmed(&self.client, self.config, (&registry, probe, &version), &composed)
                     .await
             }
-            None => fetch_changelog(self.config, probe, VersionPick::Exact(&version))
-                .await?
-                .contains(section.trim()),
+            None => {
+                fetch_changelog((&self.client, self.config), probe, VersionPick::Exact(&version))
+                    .await?
+                    .contains(section.trim())
+            }
         };
         confirmed.then_some(key)
     }
@@ -284,7 +291,7 @@ async fn notes_confirmed(
     if has_notes {
         return registry_holds_notes(client, config, (registry, name, version), composed).await;
     }
-    is_version_published(client, config, name, version).await.unwrap_or(false)
+    is_version_published(client, config, (registry, name, version)).await.unwrap_or(false)
 }
 
 /// Manifest name → the registry that stores release notes it publishes to,
@@ -367,9 +374,13 @@ pub async fn unpublished_release_dirs(
                 .map(String::as_str)
                 .unwrap_or(release.name.as_str());
             async move {
-                let published =
-                    is_version_published(client, options.config, probe, &release.version.current)
-                        .await?;
+                let registry = registry_for(options.config, probe);
+                let published = is_version_published(
+                    client,
+                    options.config,
+                    (&registry, probe, &release.version.current),
+                )
+                .await?;
                 Ok::<_, miette::Report>((release.dir.clone(), published))
             }
         });
@@ -380,16 +391,14 @@ pub async fn unpublished_release_dirs(
         .collect())
 }
 
-/// Whether `name@version` is published. A 404 reads as unpublished; any other
-/// failure errors.
+/// Whether `registry` has `name@version` published. A 404 reads as
+/// unpublished; any other failure errors.
 async fn is_version_published(
     client: &ThrottledClient,
     config: &Config,
-    name: &str,
-    version: &str,
+    (registry, name, version): (&str, &str, &str),
 ) -> miette::Result<bool> {
-    let registry = registry_for(config, name);
-    let url = package_endpoint_url(&registry, name).unwrap_or_else(|_| format!("{registry}{name}"));
+    let url = package_endpoint_url(registry, name).unwrap_or_else(|_| format!("{registry}{name}"));
     let guard = client.acquire_for_url(&url).await.into_diagnostic()?;
     let request = guard
         .get(&url)
@@ -423,10 +432,13 @@ enum VersionPick<'a> {
 /// package or version is not published or its tarball carried no changelog.
 /// Errors resolve to `None`: for the previous-version prepend that just starts
 /// a fresh changelog, and for the publication check that keeps the intent.
-async fn fetch_changelog(config: &Config, name: &str, pick: VersionPick<'_>) -> Option<String> {
-    let client = build_registry_client(config).ok()?;
+async fn fetch_changelog(
+    (client, config): (&ThrottledClient, &Config),
+    name: &str,
+    pick: VersionPick<'_>,
+) -> Option<String> {
     let registry = registry_for(config, name);
-    let package = Package::fetch_from_registry(name, &client, &registry, &config.auth_headers)
+    let package = Package::fetch_from_registry(name, client, &registry, &config.auth_headers)
         .await
         .ok()?;
     let version = match pick {
@@ -445,7 +457,7 @@ async fn fetch_changelog(config: &Config, name: &str, pick: VersionPick<'_>) -> 
         method: reqwest::Method::GET,
         priority: pnpm_network::UNPRIORITIZED,
     }
-    .send_once(&client)
+    .send_once(client)
     .await
     .inspect_err(|error| {
         if error.is_builder() {

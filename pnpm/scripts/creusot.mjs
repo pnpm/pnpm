@@ -26,11 +26,37 @@ const exe = process.platform === 'win32' ? '.exe' : ''
 // Flags with which a run proves nothing by design.
 const NO_PROOF_FLAGS = ['--dry-run-why3find', '--ide-always', '--help', '-h']
 
+// The verified members, each after every verified member it reaches through
+// normal dependencies, and otherwise in name order. `cargo creusot -p` writes
+// the Coma of the member it runs on and of no dependency, so a run on a member
+// that an earlier run built as a dependency finds it fresh and writes none.
 export function verifiedPackages (metadata) {
-  return metadata.packages
+  const pending = new Set(metadata.packages
     .filter((pkg) => pkg.dependencies.some((dependency) => dependency.name === 'creusot-std' && dependency.target === 'cfg(creusot)'))
     .map((pkg) => pkg.name)
-    .sort()
+    .sort())
+  const dependencies = new Map(metadata.packages.map((pkg) => [
+    pkg.name,
+    pkg.dependencies.filter((dependency) => dependency.kind == null).map((dependency) => dependency.name),
+  ]))
+  const reached = new Map([...pending].map((name) => [name, reachedMembers(name, dependencies)]))
+  const order = []
+  while (pending.size > 0) {
+    const next = [...pending].find((name) => [...reached.get(name)].every((dependency) => !pending.has(dependency)))
+    if (next == null) throw new Error(`the verified members ${[...pending].join(', ')} depend on each other`)
+    order.push(next)
+    pending.delete(next)
+  }
+  return order
+}
+
+function reachedMembers (name, dependencies, reached = new Set()) {
+  for (const dependency of dependencies.get(name) ?? []) {
+    if (reached.has(dependency)) continue
+    reached.add(dependency)
+    reachedMembers(dependency, dependencies, reached)
+  }
+  return reached
 }
 
 export function provedFileCount (output) {

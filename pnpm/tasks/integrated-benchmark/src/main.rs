@@ -54,6 +54,8 @@ async fn main() {
         args.selection.with_pnpm,
         args.network.registry,
         args.count_syscalls,
+        // A build-only run never measures, so it needs no `time`.
+        args.measure_memory && !args.build.build_only,
     );
 
     let build_only = args.build.build_only;
@@ -225,6 +227,7 @@ fn verify_prerequisites(
     with_pnpm: bool,
     registry_mode: RegistryMode,
     count_syscalls: bool,
+    measure_memory: bool,
 ) {
     let has_pacquet_target = targets
         .iter()
@@ -252,6 +255,11 @@ fn verify_prerequisites(
     if count_syscalls {
         verify::ensure_program("strace");
     }
+    // The benchmarks run on Linux, where GNU time lives; on other platforms
+    // `--measure-memory` records nothing rather than failing.
+    if measure_memory && cfg!(target_os = "linux") {
+        verify::gnu_time();
+    }
     if needs_pacquet_repo {
         verify::ensure_program("cargo");
     }
@@ -278,18 +286,26 @@ fn seed_scenario_fixture(
     scenario: Option<cli_args::BenchmarkScenario>,
     registry_mode: RegistryMode,
 ) {
-    if !scenario.is_some_and(cli_args::BenchmarkScenario::uses_peer_heavy_fixture) {
+    let Some(scenario) = scenario else { return };
+    let seeds_packages =
+        scenario.uses_peer_heavy_fixture() || scenario.uses_workspace_heavy_fixture();
+    if !seeds_packages {
         return;
     }
     assert!(
         matches!(registry_mode, RegistryMode::Verdaccio),
-        "the peer-heavy benchmark requires --registry=verdaccio",
+        "the generated-fixture benchmarks require --registry=verdaccio",
     );
     // Seed the fixtures first, so the scenario's packages go into the
     // database the shared mock serves.
     pnpm_registry_mock::seed_runtime_storage()
         .unwrap_or_else(|err| panic!("seed registry-mock fixtures into runtime storage: {err}"));
-    work_env::seed_peer_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    if scenario.uses_peer_heavy_fixture() {
+        work_env::seed_peer_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    }
+    if scenario.uses_workspace_heavy_fixture() {
+        work_env::seed_workspace_heavy_registry(pnpm_registry_mock::runtime_metadata_path());
+    }
 }
 
 fn prepared_work_env(work_env: &std::path::Path) -> std::path::PathBuf {

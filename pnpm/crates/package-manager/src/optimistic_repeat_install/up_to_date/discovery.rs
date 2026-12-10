@@ -167,7 +167,7 @@ fn deps_status_from_state(
     inputs: &GateInputs<'_>,
     selected_project_dirs: &[&Path],
 ) -> Option<crate::RunDepsStatus> {
-    if inputs.config.node_linker == pnpm_config::NodeLinker::Loaded
+    let loader_files_missing = inputs.config.node_linker == pnpm_config::NodeLinker::Loaded
         && [pnpm_config::CAS_MANIFEST_FILENAME, pnpm_config::CAS_LOADER_FILENAME]
             .iter()
             .any(|filename| {
@@ -175,13 +175,14 @@ fn deps_status_from_state(
                     .store_loader_dir(inputs.lockfile_root)
                     .join(filename)
                     .is_file()
-            })
-    {
-        return cannot_check_deps();
-    }
+            });
     match pnpm_workspace_state::load_workspace_state_in_modules(
         &inputs.config.workspace_state_modules_dir(inputs.lockfile_root),
     ) {
+        Ok(Some(workspace_state)) if loader_files_missing => {
+            cannot_check_recorded_deps(&workspace_state)
+        }
+        _ if loader_files_missing => cannot_check_deps(),
         Ok(Some(workspace_state)) => {
             check_discovered_deps(inputs, &workspace_state, selected_project_dirs)
         }
@@ -228,10 +229,32 @@ fn gate_config<'a>(
     }
     Cow::Owned(project_config)
 }
+/// [`cannot_check_deps`], keeping the dependency groups and selectors
+/// `workspace_state` recorded for the install to repeat.
+fn cannot_check_recorded_deps(
+    workspace_state: &pnpm_workspace_state::WorkspaceState,
+) -> Option<crate::RunDepsStatus> {
+    let mut status = cannot_check_deps();
+    if let Some(crate::RunDepsStatus::Outdated {
+        install_args, dependency_filters, ..
+    }) = &mut status
+    {
+        *install_args =
+            crate::optimistic_repeat_install::deps_status::install_args_from_state(workspace_state);
+        dependency_filters.clone_from(
+            workspace_state.settings.dependency_filters
+                .as_ref()
+                .unwrap_or(&Vec::new()),
+        );
+    }
+    status
+}
+
 pub(super) fn cannot_check_deps() -> Option<crate::RunDepsStatus> {
     Some(crate::RunDepsStatus::Outdated {
         issue: "Cannot check whether dependencies are outdated".to_string(),
         install_args: Vec::new(),
+        dependency_filters: Vec::new(),
     })
 }
 pub(super) fn check_discovered_deps(
@@ -248,7 +271,7 @@ pub(super) fn check_discovered_deps(
         ..
     } = inputs;
     let Some(catalogs) = configured_catalogs(config, workspace_manifest) else {
-        return cannot_check_deps();
+        return cannot_check_recorded_deps(workspace_state);
     };
     let gate = GateCheck {
         config,
@@ -264,7 +287,7 @@ pub(super) fn check_discovered_deps(
     };
     let mut loaded = None;
     let Ok(workspace_projects) = gate_workspace_projects(inputs, listed, &mut loaded) else {
-        return cannot_check_deps();
+        return cannot_check_recorded_deps(workspace_state);
     };
     let (project_manifests, bin_projects) = gated_projects(config, manifest, workspace_projects);
     Some(run_gate(

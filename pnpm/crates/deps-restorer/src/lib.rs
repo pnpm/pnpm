@@ -133,6 +133,7 @@ pub use phase_options::{
     PruneTreeOptions,
 };
 pub use pnp::*;
+pub use pnpm_crate_tool::FrozenStoreNeedsBuildError;
 pub use pnpm_workspace_task_scheduler::{
     GraphSequencerResult,
     PathNode,

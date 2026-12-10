@@ -14,6 +14,7 @@ use super::{
     read_lockfile,
     write_dependencies,
 };
+use crate::_utils::with_pnpm_preparing_git_deps;
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_config::VirtualStoreType;
 
@@ -871,30 +872,11 @@ fn a_git_dependency_is_prepared_when_its_own_dependencies_have_unapproved_builds
     write_dependencies(&workspace, &[("has-unapproved-build", &spec)]);
     allow_builds(&workspace, &[&format!("has-unapproved-build@{spec}")]);
 
-    let pnpm_dir = assert_cmd::cargo::cargo_bin("pnpm")
-        .parent()
-        .expect("the pnpm binary has a parent directory")
-        .to_path_buf();
-    let path = std::env::join_paths(
-        std::iter::once(pnpm_dir)
-            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
-    )
-    .expect("join PATH");
-
-    let output = pacquet
-        .with_args(["install"])
-        .with_env("PATH", path)
-        .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
-        .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
-        .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
-        .with_env("PNPM_CONFIG_FROZEN_LOCKFILE", "false")
-        .with_env("PNPM_CONFIG_STRICT_DEP_BUILDS", "true")
-        .with_env("PNPM_HOME", root.path().join("pnpm-home"))
-        .with_env("XDG_DATA_HOME", root.path().join("data"))
-        .with_env("XDG_STATE_HOME", root.path().join("state"))
-        .with_env("XDG_CACHE_HOME", root.path().join("cache-home"))
-        .output()
-        .expect("run pnpm install");
+    let output =
+        with_pnpm_preparing_git_deps(pacquet.with_arg("install"), root.path(), &npmrc_info)
+            .with_env("PNPM_CONFIG_STRICT_DEP_BUILDS", "true")
+            .output()
+            .expect("run pnpm install");
     dbg!(&output);
     assert_success(&output);
 
@@ -903,6 +885,81 @@ fn a_git_dependency_is_prepared_when_its_own_dependencies_have_unapproved_builds
     ))
     .expect("the dependency should have been prepared");
     assert_eq!(dependency_was_built, "false", "the unapproved build must stay skipped");
+
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
+    assert_git_dependency_keeps_its_bundled_dependencies(&[]);
+}
+
+/// The preparation links its bundled dependencies inside the checkout even
+/// when the user's settings place the virtual store elsewhere.
+#[test]
+fn a_git_dependency_keeps_its_bundled_dependencies_with_a_global_virtual_store() {
+    assert_git_dependency_keeps_its_bundled_dependencies(&[(
+        "PNPM_CONFIG_VIRTUAL_STORE_TYPE",
+        "global",
+    )]);
+}
+
+#[test]
+fn a_git_dependency_keeps_its_bundled_dependencies_with_a_virtual_store_dir_outside_the_project() {
+    let shared = tempfile::tempdir().unwrap();
+    let shared = shared
+        .path()
+        .to_str()
+        .expect("UTF-8 temp path");
+    assert_git_dependency_keeps_its_bundled_dependencies(&[
+        ("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "global"),
+        ("PNPM_CONFIG_VIRTUAL_STORE_DIR", shared),
+    ]);
+}
+
+fn assert_git_dependency_keeps_its_bundled_dependencies(store_settings: &[(&str, &str)]) {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "bundles-a-dep");
+    repo.write_file(
+        "package.json",
+        &json!({
+            "name": "bundles-a-dep",
+            "version": "1.0.0",
+            "scripts": { "prepare": "node --version" },
+            "dependencies": { "is-positive": "1.0.0" },
+            "bundleDependencies": ["is-positive"],
+        })
+        .to_string(),
+    );
+    repo.write_file("pnpm-lock.yaml", "");
+    let commit = repo.commit("init");
+    let spec = repo.git_url_at(&commit);
+
+    write_dependencies(&workspace, &[("bundles-a-dep", &spec)]);
+    allow_builds(&workspace, &[&format!("bundles-a-dep@{spec}")]);
+
+    let output =
+        with_pnpm_preparing_git_deps(pacquet.with_arg("install"), root.path(), &npmrc_info)
+            .with_envs(store_settings.iter().copied())
+            .output()
+            .expect("run pnpm install");
+    dbg!(&output);
+    assert_success(&output);
+
+    let bundled: Value = serde_json::from_str(
+        &fs::read_to_string(workspace.join(
+            "node_modules/bundles-a-dep/node_modules/is-positive/package.json",
+        ))
+        .expect("the bundled dependency is installed inside the git dependency"),
+    )
+    .expect("parse the bundled manifest");
+    assert_eq!(bundled["version"], "1.0.0");
 
     drop((root, npmrc_info));
 }

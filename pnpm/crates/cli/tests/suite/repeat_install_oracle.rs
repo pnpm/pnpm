@@ -565,10 +565,7 @@ impl Scenario {
 
     #[track_caller]
     fn check_gates_allowing(&mut self, allowed: AllowedRefusal) {
-        let oracle = self.oracle_workspace();
-        for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {
-            self.assert_run_gate(&oracle, selection, allowed);
-        }
+        let oracle = self.check_run_gates_allowing(allowed);
         self.assert_install_gate(Some(oracle.as_path()), allowed);
         for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {
             assert!(
@@ -578,6 +575,17 @@ impl Scenario {
                 self.driver,
             );
         }
+    }
+
+    /// The run gate of every selection against a clean install, leaving the
+    /// workspace as it was. Returns the clean-installed copy.
+    #[track_caller]
+    fn check_run_gates_allowing(&mut self, allowed: AllowedRefusal) -> PathBuf {
+        let oracle = self.oracle_workspace();
+        for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {
+            self.assert_run_gate(&oracle, selection, allowed);
+        }
+        oracle
     }
 
     /// `exec` under the `install` action, then the properties that action
@@ -1365,6 +1373,7 @@ const fn edits_of(input: Input) -> fn(Layout) {
     }
 }
 
+mod generated;
 mod inputs;
 mod lone_project;
 

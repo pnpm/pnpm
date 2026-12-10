@@ -56,6 +56,15 @@ fn name_with_wildcard_alone_is_kept_verbatim() {
 }
 
 #[test]
+fn negated_crate_rule_errors() {
+    for rule in ["!crate:demo", "crate:!demo"] {
+        let err = create_package_version_policy(["crate:*", rule]).expect_err("must reject");
+        assert!(matches!(err, VersionPolicyError::NegatedCrateRule { .. }), "got: {err:?}");
+    }
+    assert!(create_package_version_policy(["!demo", "crate:demo"]).is_ok());
+}
+
+#[test]
 fn wildcard_name_with_version_errors() {
     let err = expand_package_version_specs(["foo*@1.0.0"]).expect_err("must reject");
     assert!(matches!(err, VersionPolicyError::NamePatternInVersionUnion { .. }), "got: {err:?}");

@@ -48,6 +48,47 @@ pub(crate) async fn registry_holds_notes(
     }
 }
 
+/// Whether the notes of `name@version` hold every one of `entries` as a list
+/// item of the release `key`: its version note has the item, or its
+/// publication note has it listing `key` among its packages. The
+/// publication note is fetched only for entries the version note lacks.
+/// Failures read as "not held".
+pub(crate) async fn registry_notes_contain(
+    client: &ThrottledClient,
+    config: &Config,
+    (registry, name, version): (&str, &str, &str),
+    (key, entries): (&str, &[String]),
+) -> bool {
+    let http = NotesHttp { client, config };
+    let Ok(Some(response)) = http.version_note(registry, name, version).await else {
+        return false;
+    };
+    let version_note = response.text
+        .as_deref()
+        .map(normalize_line_endings)
+        .unwrap_or_default();
+    let missing: Vec<&String> = entries
+        .iter()
+        .filter(|entry| !pnpm_versioning::holds_list_item(&version_note, entry))
+        .collect();
+    if missing.is_empty() {
+        return true;
+    }
+    let Some(link) = response.publication else {
+        return false;
+    };
+    let Ok(Some((publication, _))) = http.publication_note(&link.url, name).await else {
+        return false;
+    };
+    let publication = normalize_line_endings(&publication);
+    missing
+        .iter()
+        .all(|entry| {
+            pnpm_versioning::list_item_continuations(&publication, entry)
+                .any(|continuation| pnpm_versioning::publication_entry_lists(continuation, key))
+        })
+}
+
 async fn publication_holds(
     http: &NotesHttp<'_>,
     link: &PublicationLink,

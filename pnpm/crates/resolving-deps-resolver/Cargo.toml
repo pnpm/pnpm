@@ -44,6 +44,7 @@ pnpm-resolving-jsr-specifier-parser = { workspace = true }
 pnpm-tool-protocol = { workspace = true }
 pathdiff = { workspace = true }
 pipe-trait = { workspace = true }
+semver = { workspace = true }
 serde_json = { workspace = true }
 smart-default = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }

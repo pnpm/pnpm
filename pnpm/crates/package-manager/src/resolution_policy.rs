@@ -23,6 +23,8 @@ use pnpm_engine_runtime_bun_resolver::BunResolver;
 use pnpm_engine_runtime_deno_resolver::DenoResolver;
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_engine_runtime_node_resolver::NodeResolver;
+#[cfg(feature = "runtime-provisioning")]
+use pnpm_engine_runtime_rustup_resolver::RustupResolver;
 use pnpm_network::ThrottledClient;
 use pnpm_resolving_default_resolver::DefaultResolver;
 use pnpm_resolving_npm_resolver::{
@@ -127,10 +129,7 @@ impl PickPolicy {
         // than silently producing a cutoff in the wrong direction.
         let published_by = config
             .resolved_minimum_release_age()
-            .and_then(|minutes| {
-                let duration = pnpm_time::duration_minutes(i64::try_from(minutes).ok()?)?;
-                now.checked_sub(duration).ok()
-            });
+            .and_then(|minutes| pnpm_time::release_cutoff(now, minutes));
         let published_by_exclude = config.minimum_release_age_exclude
             .as_deref()
             .filter(|patterns| !patterns.is_empty())
@@ -182,6 +181,11 @@ pub fn create_configured_registry_resolver(
         chain.push(Box::new(
             BunResolver::new(Arc::clone(&http_client), Arc::clone(&registry_resolver))
                 .with_mirror(config.tool_mirror(Tool::Bun))
+                .with_platforms(platforms.clone()),
+        ));
+        chain.push(Box::new(
+            RustupResolver::new(Arc::clone(&http_client))
+                .with_mirror(config.tool_mirror(Tool::Rust))
                 .with_platforms(platforms),
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
@@ -192,6 +196,7 @@ pub fn create_configured_registry_resolver(
                 .with_platforms(resolve, required)
                 .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
         ));
+        chain.push(Box::new(pnpm_crate_tool::CrateToolResolver));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));

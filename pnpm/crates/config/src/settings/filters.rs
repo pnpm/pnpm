@@ -4,6 +4,15 @@ use super::{
 };
 
 impl Config {
+    /// The first `--filter` selector that names direct dependencies.
+    #[must_use]
+    pub fn dependency_selector(&self) -> Option<&str> {
+        self.dependency_filters
+            .iter()
+            .find(|filter| filter.names_dependencies)
+            .map(|filter| filter.selector.as_str())
+    }
+
     /// [`Self::filter`] and [`Self::filter_prod`] paired with their source in
     /// evaluation order; see [`ordered_filter_entries`].
     #[must_use]

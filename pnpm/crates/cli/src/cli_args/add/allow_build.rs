@@ -4,8 +4,18 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_config::Config;
-use pnpm_package_manager::parse_allow_build_selector;
+use pnpm_config::{
+    Config,
+    version_policy::VersionPolicyError,
+};
+use pnpm_package_manager::{
+    AllowBuildPolicy,
+    parse_allow_build_selector,
+};
+use pnpm_tool_protocol::{
+    CRATE_PROTOCOL,
+    is_crate_name,
+};
 
 /// One parsed `--allow-build` selector (`<pkg>` allows, `!<pkg>` denies).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -15,7 +25,8 @@ pub(crate) struct AllowBuildSelector<'a> {
 }
 
 /// Parse and validate `--allow-build` selectors (`<pkg>` or `!<pkg>`),
-/// rejecting empty package names. A value may hold a comma-separated list
+/// rejecting empty package names and any rule `allowBuilds` rejects, so a
+/// rejected rule is never saved. A value may hold a comma-separated list
 /// of package selectors.
 pub(crate) fn parse_allow_build_selectors(
     allow_build: &[String],
@@ -25,15 +36,19 @@ pub(crate) fn parse_allow_build_selectors(
         .flat_map(|value| split_allow_build_value(value))
         .map(|selector| {
             let (name, allowed) = parse_allow_build_selector(selector);
-            (!name.is_empty())
-                .then_some(AllowBuildSelector { name, allowed })
-                .ok_or(AllowBuildError::MissingPackage)
+            if name.is_empty() {
+                return Err(AllowBuildError::MissingPackage);
+            }
+            AllowBuildPolicy::from_approvals(&[(name.to_owned(), allowed)].into(), false)
+                .map_err(AllowBuildError::InvalidRule)?;
+            Ok(AllowBuildSelector { name, allowed })
         })
         .collect()
 }
 
 /// Split an `--allow-build` value at its commas when every part is a
-/// package selector (`[!]<name>[@<version>]`). Any other value is kept
+/// package selector (`[!]<name>[@<version>]`) or crate rule
+/// (`[!]crate:<name>`, `[!]<name>@crate:<version>`). Any other value is kept
 /// whole: git and tarball approval keys are URLs, and a URL may contain a
 /// comma.
 fn split_allow_build_value(value: &str) -> Vec<&str> {
@@ -43,6 +58,9 @@ fn split_allow_build_value(value: &str) -> Vec<&str> {
 
 fn is_package_selector(selector: &str) -> bool {
     let (spec, _) = parse_allow_build_selector(selector);
+    if let Some(crate_name) = spec.strip_prefix(CRATE_PROTOCOL) {
+        return is_crate_name(crate_name);
+    }
     let version_at = spec
         .char_indices()
         .skip(1)
@@ -52,7 +70,9 @@ fn is_package_selector(selector: &str) -> bool {
         .unwrap_or((spec, ""));
     let name_slashes = name.matches('/').count();
     let name_is_plain = if name.starts_with('@') { name_slashes == 1 } else { name_slashes == 0 };
-    name_is_plain && !spec.contains([':', '#']) && !version.contains('/')
+    let version = version.strip_prefix('@').unwrap_or(version);
+    let version = version.strip_prefix(CRATE_PROTOCOL).unwrap_or(version);
+    name_is_plain && !name.contains([':', '#']) && !version.contains([':', '#', '/'])
 }
 
 /// Honor `--allow-build`: reject any package the root project explicitly
@@ -117,4 +137,7 @@ pub enum AllowBuildError {
     )]
     #[diagnostic(code(ERR_PNPM_ALLOW_BUILD_MISSING_PACKAGE))]
     MissingPackage,
+
+    #[diagnostic(transparent)]
+    InvalidRule(#[error(source)] VersionPolicyError),
 }

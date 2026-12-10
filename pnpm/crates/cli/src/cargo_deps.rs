@@ -1,5 +1,6 @@
 pub(crate) mod add;
 pub(crate) mod binary;
+pub(crate) mod crate_tool;
 pub(crate) mod toolchain;
 
 pub(crate) use lockfile::{
@@ -137,6 +138,7 @@ mod build_std;
 mod checksum_cache;
 mod git;
 mod registry_auth;
+mod release_age;
 mod resolution;
 mod sources;
 

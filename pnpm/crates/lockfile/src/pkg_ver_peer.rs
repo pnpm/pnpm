@@ -112,6 +112,9 @@ pub enum Prefix {
     /// `gh-release:`: a tool installed from a repository's GitHub release
     /// assets (`cargo-insta@gh-release:mitsuhiko/insta@1.49.0`).
     GhRelease,
+    /// `crate:`: a tool built from the sources of a crate
+    /// (`cargo-nextest@crate:0.9.100`).
+    Crate,
 }
 
 impl Prefix {
@@ -124,14 +127,15 @@ impl Prefix {
             Prefix::Runtime => "runtime:",
             Prefix::Aqua => "aqua:",
             Prefix::GhRelease => "gh-release:",
+            Prefix::Crate => "crate:",
         }
     }
 
-    /// Whether pnpm downloads the package from its publisher's releases and
-    /// not from a package registry.
+    /// Whether the package is a tool pnpm provisions and not an npm
+    /// package.
     #[must_use]
     pub const fn is_tool(self) -> bool {
-        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease)
+        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
     }
 }
 
@@ -160,6 +164,17 @@ impl PkgVerPeer {
         };
         let (name, version) = text.rsplit_once('@')?;
         matches!(self.prefix, Prefix::Aqua | Prefix::GhRelease).then_some((name, version))
+    }
+
+    /// The version of a `crate:` tool: `crate:0.9.100`. The key's name is
+    /// the crate's. It is kept as Cargo spells it, which node-semver does
+    /// not always round-trip, so it is no npm version.
+    #[must_use]
+    pub fn crate_version(&self) -> Option<&'_ str> {
+        let VersionPart::NonSemver(version) = &self.version else {
+            return None;
+        };
+        (self.prefix == Prefix::Crate).then_some(version.as_str())
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -280,6 +295,16 @@ pub enum ParsePkgVerPeerError {
     ConflictingSchemes,
 }
 
+fn parse_prefixed_version_part(
+    prefix: Prefix,
+    input: &str,
+) -> Result<VersionPart, ParsePkgVerPeerError> {
+    if prefix == Prefix::Crate && !input.is_empty() {
+        return Ok(VersionPart::NonSemver(input.to_string()));
+    }
+    parse_version_part(input)
+}
+
 fn parse_version_part(input: &str) -> Result<VersionPart, ParsePkgVerPeerError> {
     if let Some(path) = input.strip_prefix("file:") {
         if path.is_empty() {
@@ -319,6 +344,7 @@ impl FromStr for PkgVerPeer {
             (Prefix::Runtime, pnpm_tool_protocol::TOOL_PROTOCOL),
             (Prefix::Aqua, Prefix::Aqua.as_str()),
             (Prefix::GhRelease, Prefix::GhRelease.as_str()),
+            (Prefix::Crate, Prefix::Crate.as_str()),
         ]
         .into_iter()
         .find_map(|(prefix, spelling)| Some((prefix, value.strip_prefix(spelling)?)));
@@ -342,13 +368,13 @@ impl FromStr for PkgVerPeer {
                 return Err(ParsePkgVerPeerError::MismatchParenthesis);
             }
 
-            let version = parse_version_part(body)?;
+            let version = parse_prefixed_version_part(prefix, body)?;
             return Ok(PkgVerPeer { prefix, version, peer: String::new() });
         }
 
         let opening_parenthesis =
             body.find('(').ok_or(ParsePkgVerPeerError::MismatchParenthesis)?;
-        let version = parse_version_part(&body[..opening_parenthesis])?;
+        let version = parse_prefixed_version_part(prefix, &body[..opening_parenthesis])?;
         let peer = body[opening_parenthesis..].to_string();
         Ok(PkgVerPeer { prefix, version, peer })
     }

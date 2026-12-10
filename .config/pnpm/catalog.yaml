@@ -6,7 +6,7 @@ catalog:
     '@emnapi/wasi-threads': 2.3.0
     '@pnpm/eslint-config': 1100.0.3
     '@pnpm/meta-updater': 2.0.6
-    '@tybys/wasm-util': 0.10.5
+    '@tybys/wasm-util': 0.11.0
     # Kept on 22.x to match pnpm's minimum supported Node.js version (>=22.13);
     # newer majors would type APIs that don't exist on the supported floor.
     '@types/node': ^22.19.19
@@ -63,8 +63,6 @@ catalogs:
 # TypeScript 7.0 API yet.
 # pnpm-v11 is the published pnpm v11 that the Rust tests compare against; bump
 # it to the newest v11 release by hand.
-# The rusqlite crate is held on 0.39: from 0.41 its bundled SQLite collides
-# with libsql-ffi's copy when both link into one binary.
 # The creusot-std crate moves only with the Creusot release
 # `pnpm/scripts/install-creusot.mjs` installs.
 # The serde-saphyr crate is held on 2.x: 3.0 rejects quoted numbers and
@@ -80,7 +78,6 @@ update:
     - node-gyp
     - npm-packlist
     - pnpm-v11
-    - rusqlite
     - serde-saphyr
     - typescript
     - undici

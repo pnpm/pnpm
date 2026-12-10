@@ -44,15 +44,6 @@ pub struct TasksArgs {
 }
 
 impl TasksArgs {
-    pub(crate) fn script_args(&self) -> Vec<String> {
-        match &self.command {
-            Some(TasksCommand::Status(args)) => std::iter::once("status".to_string())
-                .chain(args.groups.iter().cloned())
-                .collect(),
-            None => self.args.clone(),
-        }
-    }
-
     pub fn run(self, config: &Config) -> miette::Result<()> {
         match self.command {
             Some(TasksCommand::Status(args)) => args.run(config),

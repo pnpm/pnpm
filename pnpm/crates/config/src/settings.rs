@@ -9,6 +9,7 @@ use super::{
     CatalogMode,
     ColorMode,
     ConfigDependency,
+    DependencyFilter,
     Ecosystem,
     EnvVar,
     FilterSource,
@@ -1440,6 +1441,11 @@ pub struct Config {
     /// recursive-by-default install when `recursiveInstall` is off, not a
     /// selector the user or an `updateConfig` hook named.
     pub filter_is_implicit: bool,
+
+    /// Every `--filter` selector, in order, when at least one names direct
+    /// dependencies. Empty otherwise. [`Self::filter`] holds their project
+    /// parts.
+    pub dependency_filters: Vec<DependencyFilter>,
 
     /// `--workspace-root` / `-w`: run the command on the root workspace
     /// project. CLI-only, like [`Self::filter`].

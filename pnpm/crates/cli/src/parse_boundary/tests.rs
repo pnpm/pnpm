@@ -1,5 +1,22 @@
-use super::passthrough_from;
+use super::{
+    CommandLineSplit,
+    passthrough_from,
+};
+use crate::config_overrides::names_setting;
 use std::ffi::OsString;
+
+fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
+    CommandLineSplit::of(argv, names_setting)
+        .map_or_else(Vec::new, |split| split.script_arguments())
+}
+
+fn pnpm_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
+    CommandLineSplit::of(argv, names_setting).map(|split| split.with_pnpm_arguments_only())
+}
+
+fn declared_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
+    CommandLineSplit::of(argv, names_setting).map(|split| split.with_declared_arguments_only())
+}
 
 /// `argv` split at the boundary: what pnpm parses, and what it forwards.
 fn split(argv: &[&str]) -> (Vec<String>, Vec<String>) {
@@ -171,4 +188,216 @@ fn with_forwards_only_for_a_version_that_execs_a_child() {
         let (_, actual) = split(argv);
         assert_eq!(actual, forwarded, "{argv:?}");
     }
+}
+
+#[test]
+fn command_arguments_are_the_tokens_after_the_command_name() {
+    for (argv, arguments) in [
+        (["deploy", "--dry-run"].as_slice(), ["--dry-run"].as_slice()),
+        (&["deploy", "--dry-run", "out"], &["--dry-run", "out"]),
+        (&["--dir", "packages/a", "deploy", "--prod"], &["--prod"]),
+        (&["-C", "packages/a", "rebuild", "--pending", "pkg"], &["--pending", "pkg"]),
+        (&["pm", "deploy", "--dry-run"], &["--dry-run"]),
+        (&["with", "current", "setup", "--force"], &["--force"]),
+        (&["recursive", "rebuild", "--pending"], &["--pending"]),
+        (&["tasks", "--", "x"], &["--", "x"]),
+        (&["clean"], &[]),
+        (&[], &[]),
+        (&["--", "deploy"], &[]),
+        // pnpm's top-level options stay with pnpm.
+        (&["deploy", "--filter", "a", "--dry-run", "out"], &["--dry-run", "out"]),
+        (&["deploy", "--https-proxy=http://proxy.test", "--dry-run"], &["--dry-run"]),
+        (&["deploy", "--https-proxy", "http://proxy.test", "--dry-run"], &["--dry-run"]),
+        (&["rebuild", "-r", "--registry=http://registry.test", "pkg"], &["pkg"]),
+        (&["deploy", "--store-dir=/store", "--silent", "--no-yes", "out"], &["out"]),
+        (&["setup", "-yf"], &["-f"]),
+        (&["setup", "-y"], &[]),
+        (&["setup", "-fC", "/project"], &["-f"]),
+        (&["setup", "-fC/project"], &["-f"]),
+        (&["setup", "--no-yes=false", "-f"], &["-f"]),
+        (&["tasks", "status", "--https-proxy=http://proxy.test", "group"], &["status", "group"]),
+        (&["tasks", "status", "group", "--https-proxy=x"], &["status", "group", "--https-proxy=x"]),
+        // Clap reads everything from a trailing var-arg on as the script's.
+        (&["tasks", "custom", "--filter", "a"], &["custom", "--filter", "a"]),
+        (&["clean", "x", "--registry=y"], &["x", "--registry=y"]),
+        (&["deploy", "--", "--filter", "a"], &["--", "--filter", "a"]),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let actual: Vec<String> = command_arguments(&owned)
+            .iter()
+            .map(|argument| argument.to_string_lossy())
+            .map(std::borrow::Cow::into_owned)
+            .collect();
+        assert_eq!(actual, arguments, "{argv:?}");
+    }
+}
+
+#[test]
+fn without_command_arguments_keeps_pnpm_s_options_after_the_command_name() {
+    for (argv, expected) in [
+        (["deploy", "--custom"].as_slice(), Some(["deploy"].as_slice())),
+        (&["deploy", "-C", ".", "--custom"], Some(&["deploy", "-C", "."])),
+        (&["--dir", "a", "deploy", "--custom", "out"], Some(&["--dir", "a", "deploy"])),
+        (
+            &["deploy", "--custom", "--registry=http://registry.test"],
+            Some(&["deploy", "--registry=http://registry.test"]),
+        ),
+        (&["setup", "-fC", "/project"], Some(&["setup", "-C", "/project"])),
+        (&["setup", "-yf"], Some(&["setup", "-y"])),
+        (&["deploy", "-ZC", "other"], Some(&["deploy", "-ZC", "other"])),
+        (&["deploy", "-ZCother"], Some(&["deploy", "-ZCother"])),
+        (&["deploy", "-Zx"], Some(&["deploy"])),
+        (&["pm", "deploy", "--filter", "a", "--custom"], Some(&["pm", "deploy", "--filter", "a"])),
+        (&["tasks", "custom", "--filter", "a"], Some(&["tasks"])),
+        (&[], None),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Option<Vec<OsString>> = expected.map(|expected| {
+            std::iter::once("pnpm")
+                .chain(expected.iter().copied())
+                .map(OsString::from)
+                .collect()
+        });
+        assert_eq!(pnpm_command_line(&owned), expected, "argv: {argv:?}");
+    }
+}
+
+#[test]
+fn no_option_of_an_overridable_command_takes_hyphen_values() {
+    let grammar = crate::cli_args::grammar();
+    let overridable = crate::cli_args::script_override::OVERRIDABLE_COMMANDS
+        .iter()
+        .map(|name| grammar.find_subcommand(name).expect("overridable command exists"));
+    for command in std::iter::once(grammar).chain(overridable) {
+        let hyphen_valued: Vec<_> = command
+            .get_arguments()
+            .filter(|arg| !arg.is_positional())
+            .filter(|arg| arg.is_allow_hyphen_values_set())
+            .map(clap::Arg::get_id)
+            .collect();
+        assert!(hyphen_valued.is_empty(), "{}: {hyphen_valued:?}", command.get_name());
+    }
+}
+
+#[test]
+fn split_keeps_pnpm_s_settings_and_option_shaped_values_with_pnpm() {
+    for (argv, expected) in [
+        (
+            ["deploy", "--custom", "--config.trust-policy=bogus"].as_slice(),
+            ["deploy", "--config.trust-policy=bogus"].as_slice(),
+        ),
+        (&["deploy", "--custom", "--trust-policy=bogus"], &["deploy", "--trust-policy=bogus"]),
+        (
+            &["deploy", "--node-linker", "--https-proxy=http://proxy.test"],
+            &["deploy", "--https-proxy=http://proxy.test"],
+        ),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Vec<OsString> = std::iter::once("pnpm")
+            .chain(expected.iter().copied())
+            .map(OsString::from)
+            .collect();
+        assert_eq!(pnpm_command_line(&owned), Some(expected), "argv: {argv:?}");
+    }
+    assert_eq!(
+        command_arguments(
+            &["pnpm", "deploy", "--node-linker", "--https-proxy=http://proxy.test"].map(
+                OsString::from
+            )
+        ),
+        ["--node-linker"].map(OsString::from),
+    );
+}
+
+#[test]
+fn the_pre_command_checks_read_what_the_grammar_declares() {
+    for (argv, expected) in [
+        (
+            ["deploy", "--offline", "--custom", "value"].as_slice(),
+            ["deploy", "--offline", "value"].as_slice(),
+        ),
+        (&["deploy", "--custom", "--global"], &["deploy"]),
+        (&["deploy", "--node-linker", "--offline"], &["deploy", "--offline"]),
+        (&["deploy", "--filter", "a", "--custom"], &["deploy", "--filter", "a"]),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Vec<OsString> = std::iter::once("pnpm")
+            .chain(expected.iter().copied())
+            .map(OsString::from)
+            .collect();
+        assert_eq!(declared_command_line(&owned), Some(expected), "argv: {argv:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_value_that_is_not_utf8_does_not_hide_pnpm_s_options() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let with_bytes = |prefix: &str| {
+        let mut bytes = prefix.as_bytes().to_vec();
+        bytes.extend([0xff, b'x']);
+        OsString::from_vec(bytes)
+    };
+    let mut invalid_before_c = b"-Z".to_vec();
+    invalid_before_c.extend([0xff, b'C', b'x']);
+    for token in
+        [with_bytes("-ZC"), with_bytes("--trust-policy="), OsString::from_vec(invalid_before_c)]
+    {
+        let argv = [OsString::from("pnpm"), OsString::from("deploy"), token.clone()];
+        assert_eq!(
+            pnpm_command_line(&argv),
+            Some(vec![OsString::from("pnpm"), OsString::from("deploy"), token.clone()]),
+            "{token:?}",
+        );
+        assert!(command_arguments(&argv).is_empty(), "{token:?}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cluster_with_a_value_that_is_not_utf8_is_split_by_owner() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let with_bytes = |prefix: &str| {
+        let mut bytes = prefix.as_bytes().to_vec();
+        bytes.extend([0xff, b'x']);
+        OsString::from_vec(bytes)
+    };
+    let argv = [OsString::from("pnpm"), OsString::from("setup"), with_bytes("-fC")];
+    assert_eq!(
+        pnpm_command_line(&argv),
+        Some(vec![OsString::from("pnpm"), OsString::from("setup"), with_bytes("-C")]),
+    );
+    assert_eq!(command_arguments(&argv), [OsString::from("-f")]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_option_shaped_value_that_is_not_utf8_stays_an_option() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let mut proxy = b"--https-proxy=http://proxy.test/".to_vec();
+    proxy.push(0xff);
+    let proxy = OsString::from_vec(proxy);
+    let argv = [
+        OsString::from("pnpm"),
+        OsString::from("deploy"),
+        OsString::from("--node-linker"),
+        proxy.clone(),
+    ];
+    assert_eq!(command_arguments(&argv), [OsString::from("--node-linker")]);
+    assert_eq!(
+        pnpm_command_line(&argv),
+        Some(vec![OsString::from("pnpm"), OsString::from("deploy"), proxy]),
+    );
 }

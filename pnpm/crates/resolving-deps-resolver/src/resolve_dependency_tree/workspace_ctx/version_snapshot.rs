@@ -196,47 +196,6 @@ impl WorkspaceTreeCtx {
         versions
     }
 
-    /// Peer ranges which bind to the importer's provider. A dependency that
-    /// provides the same alias for its children starts a separate peer scope.
-    pub(crate) fn importer_provider_ranges(
-        &self,
-        direct: &[DirectDep],
-        provider: &str,
-    ) -> std::collections::BTreeSet<String> {
-        let mut pending: Vec<_> = direct
-            .iter()
-            .filter(|dep| dep.alias != provider)
-            .map(|dep| Arc::clone(&dep.id))
-            .collect();
-        let mut seen = HashSet::default();
-        let children = lock_recoverable(&self.children.by_id);
-        while let Some(id) = pending.pop() {
-            if !seen.insert(Arc::clone(&id)) {
-                continue;
-            }
-            let Some(recorded) = children.get(&*id) else { continue };
-            if recorded.edges
-                .iter()
-                .any(|child| child.alias == provider)
-            {
-                continue;
-            }
-            pending.extend(recorded.edges.iter().map(|child| Arc::clone(&child.pkg_id)));
-        }
-        drop(children);
-        let packages = lock_recoverable(&self.tree.packages);
-        seen.into_iter()
-            .filter_map(|id| {
-                packages
-                    .get(&id)?
-                    .peer_set
-                    .taken()
-                    .get(provider)
-                    .map(|peer| peer.version.clone())
-            })
-            .collect()
-    }
-
     /// The name and version of each of `pkg_ids`. A workspace package
     /// without a `name_ver` is identified by its recorded manifest
     /// identity.

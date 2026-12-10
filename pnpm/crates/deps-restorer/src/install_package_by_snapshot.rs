@@ -38,6 +38,7 @@ pub fn git_prepare_script_options(
     }
 }
 
+mod crate_tool;
 mod fetch;
 
 mod runtime;
@@ -227,6 +228,42 @@ pub enum InstallPackageBySnapshotError {
     )]
     #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_VARIANT_HAS_NON_BINARY_RESOLUTION))]
     VariantHasNonBinaryResolution { package_key: String, inner_kind: &'static str },
+
+    /// `allowBuilds` does not approve building a `crate:` tool, which runs
+    /// the build scripts and procedural macros of the crate and of its
+    /// dependencies.
+    #[display(
+        "Building crate \"{crate_name}\" runs its build scripts, which allowBuilds does not approve"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
+        help(
+            "Set \"crate:{crate_name}\" to true in the allowBuilds setting of pnpm-workspace.yaml to approve every version, or \"{approval_key}\" to approve this one."
+        )
+    )]
+    CrateBuildNotApproved { crate_name: String, approval_key: String },
+
+    /// A rule of `allowBuilds` denies building a `crate:` tool. A denial
+    /// outranks every approval of the tool.
+    #[display("Building crate \"{crate_name}\" runs its build scripts, which allowBuilds denies")]
+    #[diagnostic(
+        code(ERR_PNPM_CRATE_BUILD_NOT_APPROVED),
+        help(
+            "Remove the allowBuilds rule that sets \"{crate_name}\", \"crate:{crate_name}\", or one of their versions to false, and set \"crate:{crate_name}\" or \"{approval_key}\" to true."
+        )
+    )]
+    CrateBuildDenied { crate_name: String, approval_key: String },
+
+    #[diagnostic(transparent)]
+    CrateFrozenStore(#[error(source)] pnpm_crate_tool::FrozenStoreNeedsBuildError),
+
+    #[display("Failed to build crate tool \"{package_key}\": {message}")]
+    #[diagnostic(code(ERR_PNPM_CRATE_BUILD_FAILED))]
+    CrateBuild {
+        package_key: String,
+        #[error(not(source))]
+        message: String,
+    },
 
     /// Serializing the synthesized runtime `package.json` failed.
     /// The manifest is a small fixed-shape JSON object (`name`,

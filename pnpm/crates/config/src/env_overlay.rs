@@ -411,6 +411,12 @@ impl WorkspaceSettings {
         json_field!(
             settings,
             reader,
+            minimum_release_age_exclude_prune,
+            "MINIMUM_RELEASE_AGE_EXCLUDE_PRUNE"
+        );
+        json_field!(
+            settings,
+            reader,
             minimum_release_age_ignore_missing_time,
             "MINIMUM_RELEASE_AGE_IGNORE_MISSING_TIME"
         );
@@ -457,6 +463,7 @@ impl WorkspaceSettings {
             settings.audit.get_or_insert_default().level = Some(level);
         }
         json_field!(settings, reader, trust_policy_exclude, "TRUST_POLICY_EXCLUDE");
+        json_field!(settings, reader, trust_policy_exclude_prune, "TRUST_POLICY_EXCLUDE_PRUNE");
         json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);
         enum_field!(settings, reader, catalog_mode, "CATALOG_MODE", CatalogMode);

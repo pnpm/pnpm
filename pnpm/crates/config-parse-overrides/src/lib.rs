@@ -313,19 +313,36 @@ fn parse_target_selector(selector: &str) -> Result<PackageSelector, ParseOverrid
 }
 
 fn strip_dep_type(selector: &str) -> (&str, Option<OverrideDependencyType>) {
-    for (suffix, dep_type) in [
-        (":prod", OverrideDependencyType::Prod),
-        (":optional", OverrideDependencyType::Optional),
-        (":peer", OverrideDependencyType::Peer),
-    ] {
-        if let Some(rest) = selector.strip_suffix(suffix)
-            && !rest.is_empty()
-            && !rest.ends_with('@')
-        {
-            return (rest, Some(dep_type));
-        }
+    match strip_pseudo_selector(
+        selector,
+        &[
+            (":prod", OverrideDependencyType::Prod),
+            (":optional", OverrideDependencyType::Optional),
+            (":peer", OverrideDependencyType::Peer),
+        ],
+    ) {
+        (rest, Some(dep_type)) if !rest.is_empty() => (rest, Some(dep_type)),
+        _ => (selector, None),
     }
-    (selector, None)
+}
+
+/// Split a trailing pseudo-selector, one of the `(suffix, value)` pairs in
+/// `pseudo_selectors`, off `selector`. A suffix that follows an `@` belongs
+/// to a version range, so it is not split off.
+#[must_use]
+pub fn strip_pseudo_selector<'selector, Value: Copy>(
+    selector: &'selector str,
+    pseudo_selectors: &[(&str, Value)],
+) -> (&'selector str, Option<Value>) {
+    pseudo_selectors
+        .iter()
+        .find_map(|(suffix, value)| {
+            selector
+                .strip_suffix(suffix)
+                .filter(|rest| !rest.ends_with('@'))
+                .map(|rest| (rest, Some(*value)))
+        })
+        .unwrap_or((selector, None))
 }
 
 /// Run the override value through the catalog resolver.

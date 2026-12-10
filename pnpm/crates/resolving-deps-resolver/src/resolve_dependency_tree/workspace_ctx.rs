@@ -43,6 +43,7 @@ use reachable_nodes::{
     walk_reachable_nodes,
 };
 
+mod peer_scope;
 mod version_snapshot;
 
 mod tree_sync;

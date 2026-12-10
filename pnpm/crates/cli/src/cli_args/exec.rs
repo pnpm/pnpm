@@ -354,6 +354,7 @@ fn project_extra_env(
         project,
         &config.project_modules_dir(project, project_name),
     );
+    crate::cargo_deps::toolchain::add_rustup_home_env(config, project, project_name, &mut env);
     env
 }
 

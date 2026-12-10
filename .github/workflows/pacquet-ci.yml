@@ -108,7 +108,6 @@ jobs:
               - '.github/actions/rustup/**'
               - '.github/actions/dev-tools/**'
               - '.config/tools/**'
-              - '.config/ci-tools/**'
               - '.github/actions/install-crates/**'
               - '.github/actions/remote-cache/**'
               - '.github/scripts/measure-command.mjs'
@@ -118,15 +117,21 @@ jobs:
             # What the Creusot proofs read: every crate `pnpm/scripts/creusot.mjs`
             # proves, the models they rely on, and the pinned toolchain.
             creusot:
+              - 'pnpm/crates/checkable-integrity/**'
               - 'pnpm/crates/creusot-models/**'
               - 'pnpm/crates/env-placeholders/**'
+              - 'pnpm/crates/hash-tiles/**'
+              - 'pnpm/crates/http-date/**'
               - 'pnpm/crates/intervals/**'
               - 'pnpm/crates/pkg-name-split/**'
               - 'pnpm/crates/reachability/**'
               - 'pnpm/crates/relative-path/**'
+              - 'pnpm/crates/semver-increment/**'
               - 'pnpm/crates/shell-quote/**'
               - 'pnpm/crates/star-glob/**'
               - 'pnpm/crates/strongly-connected-components/**'
+              - 'pnpm/crates/tile-path/**'
+              - 'pnpm/crates/time-arithmetic/**'
               - 'pnpm/scripts/creusot.mjs'
               - 'pnpm/scripts/install-creusot.mjs'
               - 'pnpr/crates/package-pattern/**'
@@ -281,6 +286,8 @@ jobs:
 
       - name: Install dev tools
         uses: $/.github/actions/dev-tools
+        with:
+          tools: just cargo-nextest sccache
 
       # `pnpm pipeline` installs before it runs anything, but the install has to
       # happen here: the test steps are wrapped in a timing wrapper whose result
@@ -538,6 +545,8 @@ jobs:
           install: false
       - run: pnpm runtime set node 22 --global
       - uses: $/.github/actions/dev-tools
+        with:
+          tools: just cargo-nextest
       - name: Install dependencies
         run: |
           unset PNPM_HOME XDG_DATA_HOME
@@ -595,6 +604,8 @@ jobs:
 
       - name: Install dev tools
         uses: $/.github/actions/dev-tools
+        with:
+          tools: just cargo-nextest
 
       - name: Install dependencies
         run: |
@@ -858,7 +869,7 @@ jobs:
         if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cargo-deny
 
       - if: github.event_name == 'merge_group' || steps.filter.outputs.src == 'true'
         run: pnpm pipeline rust-deny --include-workspace-root --full --no-cache
@@ -936,6 +947,8 @@ jobs:
 
       - name: Install Taplo CLI
         uses: $/.github/actions/dev-tools
+        with:
+          tools: taplo
 
       - name: Cache the pinned formatter
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -1035,13 +1048,13 @@ jobs:
         with:
           install: false
 
-      # `.config/ci-tools` pins cargo-dylint and dylint-link at a release
+      # `.config/tools` pins cargo-dylint and dylint-link at a release
       # that builds the pinned perfectionist revision's `dylint_linting`
       # (6.0.4) and clones rust-clippy's `main` branch for a driver build.
       - name: Install cargo-dylint and dylint-link
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cargo-dylint dylint-link
 
       - name: Run dylint
         # `-D warnings` must come in via `RUSTFLAGS`, not as a trailing

@@ -433,7 +433,10 @@ fn add_runtime_skips_from(
         // is `(alias, version)`; for aliased deps it's the alias's own
         // (name, suffix). `link:` deps are skipped.
         let Some(key) = spec.version.resolved_key(alias) else { continue };
-        if key.suffix.prefix() != Prefix::Runtime {
+        if key.suffix.prefix() != Prefix::Runtime
+            || key.name.scope.is_some()
+            || !pnpm_package_manifest::is_runtime_alias(key.name.bare.as_str())
+        {
             continue;
         }
         if let Some(meta) = packages.get(&key)

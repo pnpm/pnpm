@@ -7,7 +7,10 @@
 //! The other buckets carry the reason, which the test cannot check.
 
 use super::{
-    super::config_blocks_fast_path,
+    super::{
+        config_blocks_fast_path,
+        deps_status::RUN_IGNORED_SETTINGS,
+    },
     current_settings,
     isolated_included,
 };
@@ -116,6 +119,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("dangerously_allow_all_builds", Recorded { key: "dangerouslyAllowAllBuilds", change: |config| config.dangerously_allow_all_builds = !config.dangerously_allow_all_builds }),
     ("dedupe_direct_deps", Recorded { key: "dedupeDirectDeps", change: |config| config.dedupe_direct_deps = !config.dedupe_direct_deps }),
     ("dedupe_injected_deps", Recorded { key: "dedupeInjectedDeps", change: |config| config.dedupe_injected_deps = !config.dedupe_injected_deps }),
+    ("dependency_filters", Recorded { key: "dependencyFilters", change: |config| config.dependency_filters.push(pnpm_config::DependencyFilter { selector: ".>left-pad".to_string(), from_workspace_root: ".>left-pad".to_string(), names_dependencies: true }) }),
     ("deploy_all_files", NotAnInput(OTHER_COMMAND)),
     ("deployed_manifests", NotAnInput(OTHER_COMMAND)),
     ("disallow_workspace_cycles", NotAnInput("whether a cycle fails the install")),
@@ -392,8 +396,27 @@ fn every_recorded_field_is_compared() {
         let mut config = base.clone();
         change(&mut config);
         assert_eq!(install_gate_drift(&state, &config), Some(*key), "changing `{name}`");
+        let run_drift = run_gate_drift(&state, &config);
+        if RUN_GATE_IGNORES.contains(key) {
+            assert_eq!(run_drift, None, "the run gate ignores `{name}` ({key})");
+        } else {
+            assert_eq!(run_drift, Some(*key), "the run gate sees `{name}` ({key})");
+        }
     }
 }
+
+/// The recorded keys `pnpm run` accepts a change to. Kept apart from
+/// `RUN_IGNORED_SETTINGS` so that a key added to that list fails this test.
+const RUN_GATE_IGNORES: &[&str] = &[
+    "dependencyFilters",
+    "globalVirtualStoreDir",
+    "registryPrefixes",
+    "runtime",
+    "runtimeOnFail",
+    "storeDir",
+    "trustLockfile",
+    "virtualStoreDirMaxLength",
+];
 
 #[test]
 fn every_blocking_field_blocks_the_fast_path() {
@@ -415,17 +438,19 @@ fn recorded_state(config: &Config) -> WorkspaceState {
 }
 
 fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
-    first_setting_drift(
-        state,
-        config,
-        &|| None,
-        crate::RepeatInstallLayout {
-            node_linker: NodeLinker::Isolated,
-            included: isolated_included(),
-            supported_architectures: None,
-        },
-        &[],
-    )
+    first_setting_drift(state, config, &|| None, repeat_layout(), &[])
+}
+
+fn run_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
+    first_setting_drift(state, config, &|| None, repeat_layout(), RUN_IGNORED_SETTINGS)
+}
+
+fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
+    crate::RepeatInstallLayout {
+        node_linker: NodeLinker::Isolated,
+        included: isolated_included(),
+        supported_architectures: None,
+    }
 }
 
 #[test]

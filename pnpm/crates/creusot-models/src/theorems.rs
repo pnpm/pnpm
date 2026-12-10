@@ -1,6 +1,16 @@
 //! Verified callers of the contracts.
 
-use crate::str_model::occurs_at;
+use crate::{
+    calendar::is_leap_year,
+    jiff_model::{
+        date_exists,
+        duration_nanos,
+        is_timestamp_nanos,
+        timestamp_nanos,
+    },
+    node_semver_model::admits,
+    str_model::occurs_at,
+};
 use creusot_std::{
     logic::{
         Int,
@@ -11,6 +21,15 @@ use creusot_std::{
         proof_assert,
         requires,
     },
+};
+use jiff::{
+    SignedDuration,
+    Timestamp,
+    civil::Date,
+};
+use node_semver::{
+    Range,
+    Version,
 };
 use pipe_trait::Pipe;
 use split_first_char::SplitFirstChar;
@@ -132,6 +151,11 @@ pub fn is_drive_letter(letter: char) -> bool {
     letter.is_ascii_alphabetic()
 }
 
+#[ensures(result == (48 <= byte@ && byte@ <= 57))]
+pub fn is_digit(byte: u8) -> bool {
+    byte.is_ascii_digit()
+}
+
 #[ensures(result == exists<at: Int> occurs_at(text@, part@, at))]
 pub fn holds_text(text: &str, part: &str) -> bool {
     text.find(part).is_some()
@@ -151,4 +175,81 @@ pub fn between<'text>(text: &'text str, prefix: &str, suffix: &str) -> Option<&'
         }
         None => None,
     }
+}
+
+#[ensures(result@.permutation_of(values@))]
+#[ensures(forall<earlier, later> 0 <= earlier && earlier <= later && later < result@.len()
+    ==> result@[earlier]@ <= result@[later]@)]
+pub fn sorted(mut values: Vec<u32>) -> Vec<u32> {
+    values.sort();
+    values
+}
+
+#[ensures(duration_nanos(result) == 300_000_000_000)]
+pub fn five_minutes() -> SignedDuration {
+    SignedDuration::from_mins(5)
+}
+
+#[ensures(match result {
+    None => !is_timestamp_nanos(millis@ * 1_000_000),
+    Some(read_back) => read_back == millis,
+})]
+pub fn millisecond_round_trip(millis: i64) -> Option<i64> {
+    match Timestamp::from_millisecond(millis) {
+        Ok(timestamp) => Some(timestamp.as_millisecond()),
+        Err(_) => None,
+    }
+}
+
+#[ensures(match result {
+    None => !is_timestamp_nanos(timestamp_nanos(now) - duration_nanos(age)),
+    Some((earlier, elapsed)) => timestamp_nanos(earlier) == timestamp_nanos(now) - duration_nanos(age)
+        && duration_nanos(elapsed) == duration_nanos(age),
+})]
+pub fn age_round_trip(now: Timestamp, age: SignedDuration) -> Option<(Timestamp, SignedDuration)> {
+    match now.checked_sub(age) {
+        Ok(earlier) => Some((earlier, now.duration_since(earlier))),
+        Err(_) => None,
+    }
+}
+
+#[ensures(result == (-9999 <= year@ && year@ <= 9999 && is_leap_year(year@)))]
+pub fn has_leap_day(year: i16) -> bool {
+    Date::new(year, 2, 29).is_ok()
+}
+
+#[ensures(1 <= result@ && result@ <= 12)]
+pub fn month_of(date: Date) -> i8 {
+    proof_assert! { date_exists(date); true };
+    date.month()
+}
+
+#[ensures(match input {
+    Ok(value) => result == Ok(value),
+    Err(error) => match result {
+        Ok(_) => false,
+        Err(widened) => widened@ == error@,
+    },
+})]
+pub fn widened_error(input: Result<u32, u32>) -> Result<u32, u64> {
+    input.map_err(u64::from)
+}
+
+#[ensures(result == (version.pre_release@.len() == 0))]
+pub fn admitted_by_any(version: &Version) -> bool {
+    version.satisfies(&Range::any())
+}
+
+#[requires(version.pre_release@.len() == 0)]
+#[ensures(result == (admits(*left, *version) && admits(*right, *version)))]
+pub fn admitted_by_both(left: &Range, right: &Range, version: &Version) -> bool {
+    match left.intersect(right) {
+        Some(both) => both.satisfies(version),
+        None => false,
+    }
+}
+
+#[ensures(result ==> forall<version: Version> !(admits(*left, version) && admits(*right, version)))]
+pub fn no_intersection(left: &Range, right: &Range) -> bool {
+    left.intersect(right).is_none()
 }

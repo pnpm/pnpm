@@ -268,8 +268,40 @@ impl InstallArgs {
         self.configured_frozen_lockfile(config).unwrap_or(false)
     }
 
+    /// A `--filter` selector that names dependencies installs only from the
+    /// lockfile, so it makes the install frozen.
     fn configured_frozen_lockfile(&self, config: &pnpm_config::Config) -> Option<bool> {
+        if !config.dependency_filters.is_empty() {
+            return Some(true);
+        }
         self.frozen_lockfile_flag().or(config.frozen_lockfile)
+    }
+
+    /// Reject the flags that would resolve or skip the install a
+    /// [`pnpm_config::Config::dependency_filters`] selector narrows.
+    fn check_dependency_filters(&self, config: &pnpm_config::Config) -> miette::Result<()> {
+        let Some(selector) = config.dependency_selector() else { return Ok(()) };
+        let conflict = [
+            (self.lockfile.fix, "--fix-lockfile"),
+            (self.lockfile.only, "--lockfile-only"),
+            (!self.frozen_lockfile_flag().unwrap_or(true), "--no-frozen-lockfile"),
+            (self.materialization.dry_run, "--dry-run"),
+            (
+                !config.enable_modules_dir && !config.enable_global_virtual_store,
+                "enableModulesDir: false",
+            ),
+            (config.virtual_store_only, "virtualStoreOnly"),
+            (config.exclude_links_from_lockfile, "excludeLinksFromLockfile"),
+            (config.pnpr_server.is_some(), "a pnpr server"),
+        ]
+        .into_iter()
+        .find_map(|(conflicts, setting)| conflicts.then_some(setting));
+        match conflict {
+            Some(conflict) => {
+                Err(DependencySelectorConflict { selector: selector.to_string(), conflict }.into())
+            }
+            None => Ok(()),
+        }
     }
 
     /// `--frozen-lockfile` / `--no-frozen-lockfile` as typed on the command
@@ -311,6 +343,7 @@ impl InstallArgs {
         prepared: Option<pnpm_package_manager::PreparedFrozenInstall>,
     ) -> miette::Result<()> {
         state.http_client.set_warning_handler(pnpm_reporter::emit_global_warning::<Reporter>);
+        self.check_dependency_filters(state.config)?;
         let frozen_lockfile = self.resolve_frozen_lockfile(&state)?;
         let lockfile_path = state.lockfile_path();
         let link = self.resolve_link_options(state.config, &lockfile_path, frozen_lockfile);
@@ -410,7 +443,8 @@ impl InstallArgs {
         // an install whose flag overrides the setting. `pnpm ci` cleans
         // before installing, so it never takes the repeat check either.
         base_install.lockfile_policy.disable_optimistic_repeat =
-            self.materialization.entry_mode.is_clean_install()
+            !state.config.dependency_filters.is_empty()
+                || self.materialization.entry_mode.is_clean_install()
                 || self.materialization.verify_deps_before_run_install
                 || link.lockfile.trust != state.config.trust_lockfile;
         base_install.execution.skip_runtimes = link.skip_runtimes;
@@ -483,7 +517,7 @@ pub(crate) fn workspace_install_selection(
         ordered_dirs: &selection.ordered_dirs,
         selected_dirs: selection.selected_dirs.as_ref(),
         edited_dirs: None,
-        install_dirs: selection.install_dirs.as_ref(),
+        install: selection.install.as_install_targets(),
         active_manifest_is_standin: selection.active_manifest_is_standin,
         workspace_cycles: selection.workspace_cycles
             .as_ref()
@@ -493,6 +527,21 @@ pub(crate) fn workspace_install_selection(
                 )
             }),
     }
+}
+
+/// A `--filter` selector that names dependencies, combined with a flag or
+/// setting that does not install from the lockfile as it is.
+#[derive(Debug, Display, Error, Diagnostic)]
+#[display(r#"The "{selector}" selector cannot be combined with {conflict}"#)]
+#[diagnostic(
+    code(ERR_PNPM_DEPENDENCY_SELECTOR_CONFLICT),
+    help("A --filter selector that names dependencies installs them from the lockfile as it is")
+)]
+struct DependencySelectorConflict {
+    #[error(not(source))]
+    selector: String,
+    #[error(not(source))]
+    conflict: &'static str,
 }
 
 /// `--prefer-frozen-lockfile` / `--no-prefer-frozen-lockfile` map to

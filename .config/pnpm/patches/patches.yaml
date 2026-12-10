@@ -1,6 +1,6 @@
 # yaml-language-server: $schema=https://json.schemastore.org/pnpm-workspace.json
 patchedDependencies:
-  '@tybys/wasm-util@0.10.5': '@tybys__wasm-util@0.10.5.patch'
+  '@tybys/wasm-util@0.11.0': '@tybys__wasm-util@0.11.0.patch'
   '@yarnpkg/pnp@4.1.8': '@yarnpkg__pnp@4.1.8.patch'
   graceful-fs@^4.2.11: graceful-fs.patch
   minimatch@10.2.6: minimatch@10.2.6.patch

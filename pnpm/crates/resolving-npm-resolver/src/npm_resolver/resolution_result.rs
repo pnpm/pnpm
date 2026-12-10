@@ -304,15 +304,21 @@ fn find_non_deprecated_alternative(
     if !meta.versions.is_deprecated(picked_version) {
         return None;
     }
-    let newest = meta.versions
-        .keys()
-        .filter(|version| !meta.versions.is_deprecated(version))
-        .filter(|version| {
-            installable_under_policy(meta, version, published_by, published_by_exclude)
-        })
-        .map(Version::parse)
-        .filter_map(Result::ok)
-        .max()?;
+    // Walked from the highest version down, so deprecation and the policy
+    // are checked only until the first version that clears both. Among
+    // equal versions the lexically first wins, as in every other pick.
+    let (_, newest) = meta.versions
+        .semver_order()
+        .descending()
+        .find(|&(index, _)| {
+            !meta.versions.is_deprecated_at(index)
+                && installable_under_policy(
+                    meta,
+                    meta.versions.key(index),
+                    published_by,
+                    published_by_exclude,
+                )
+        })?;
     let version = newest.to_string();
     // A tag says nothing about which versions are acceptable, so there is no
     // range for the alternative to fall outside of.
@@ -500,3 +506,6 @@ impl<'a> ResolvedSpecifier<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

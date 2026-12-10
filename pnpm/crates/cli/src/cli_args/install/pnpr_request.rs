@@ -398,6 +398,7 @@ pub(super) fn rewrite_resolution_registry(
         LockfileResolution::Directory(_)
         | LockfileResolution::Git(_)
         | LockfileResolution::Registry(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => {}
     }
 }

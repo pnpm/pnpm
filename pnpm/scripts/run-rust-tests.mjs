@@ -16,8 +16,8 @@ const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
 /**
  * Run `cargo nextest run` with `args` in an environment that reads no npm or
  * pnpm configuration of the user's and writes nothing to the user's pnpm
- * cache: each run gets its own config and cache directories, removed after
- * it. The tools `pnpm install:tools` installs, cargo-nextest among them, come
+ * cache: each run gets its own config, cache, and runtime directories,
+ * removed after it. The tools `pnpm install:tools` installs, cargo-nextest among them, come
  * first on `PATH`. Returns the exit code.
  *
  * pnpm reads the proxy variables as configuration, so the tests run without
@@ -27,11 +27,24 @@ const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
  * so an offline cargo fails it with a cache that holds what the tests build,
  * and a crate the tests need but could not download fails them too. With
  * `--offline` or `--frozen` it would download nothing, so it does not run.
+ *
+ * On Unix, pnpm and pnpr keep their cross-process locks in the runtime
+ * directory. With the user's own, any pnpm process of the user, such as a
+ * hung test of another run, can hold a store lock that `pnpm store prune`
+ * waits on until the test times out.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
-  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
-  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-cache-'))
+  const tempDirs = []
+  // Absolute: pnpm ignores a relative XDG_RUNTIME_DIR.
+  const makeTempDir = (prefix) => {
+    const dir = fs.mkdtempSync(path.resolve(os.tmpdir(), prefix))
+    tempDirs.push(dir)
+    return dir
+  }
   try {
+    const configDir = makeTempDir('pnpm-test-config-')
+    const cacheDir = makeTempDir('pnpm-test-cache-')
+    const runtimeDir = makeTempDir('pnpm-test-runtime-')
     const env = Object.fromEntries(Object.entries(parentEnv).filter(([name]) => {
       const lowerName = name.toLowerCase()
       return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_') && !PROXY_VARIABLES.has(lowerName)
@@ -50,6 +63,7 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
       PNPM_TEST_NPMRC_AUTH_FILE: npmrcPath,
       XDG_CACHE_HOME: cacheDir,
       XDG_CONFIG_HOME: configDir,
+      XDG_RUNTIME_DIR: runtimeDir,
     })
     prependToPath(env, TOOLS_BIN_DIR)
 
@@ -69,8 +83,9 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     if (result.error != null) throw result.error
     return result.status ?? 1
   } finally {
-    fs.rmSync(configDir, { recursive: true, force: true })
-    fs.rmSync(cacheDir, { recursive: true, force: true })
+    for (const dir of tempDirs) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   }
 }
 

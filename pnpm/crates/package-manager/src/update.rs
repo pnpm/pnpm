@@ -497,7 +497,10 @@ impl SelectedProjects<'_> {
             ordered_dirs: self.ordered_dirs,
             selected_dirs: self.selected_dirs,
             edited_dirs: None,
-            install_dirs: self.install_dirs,
+            install: crate::InstallTargets {
+                dirs: self.install_dirs,
+                direct_dependency_filter: None,
+            },
             active_manifest_is_standin: self.active_manifest_is_standin,
             workspace_cycles: crate::PrecomputedWorkspaceCycles::Unknown,
         }

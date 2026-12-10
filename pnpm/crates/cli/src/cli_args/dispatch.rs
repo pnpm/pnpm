@@ -40,6 +40,7 @@ use super::{
         configure_max_log_level,
         reporter_emit,
     },
+    script_override::TypedCommandLine,
 };
 use crate::{
     cli_args::reporter::{
@@ -61,6 +62,7 @@ use configuration::{
     warn_fast_path_config,
 };
 use context::take_preloaded_config;
+use dependency_filters::check_dependency_filters;
 use miette::{
     Context,
     IntoDiagnostic,
@@ -260,14 +262,12 @@ impl CliArgs {
     /// tokens already stripped from argv by [`ConfigOverrides::extract`];
     /// they're layered on top of `.npmrc` / `pnpm-workspace.yaml` whenever
     /// `Config` is loaded, mirroring pnpm 11's
-    /// "CLI > yaml > .npmrc > defaults" precedence. `builtin_command_forced`
-    /// carries the `pm` prefix stripped from argv by
-    /// [`crate::pm_prefix::strip_prefix`].
+    /// "CLI > yaml > .npmrc > defaults" precedence.
     pub(crate) async fn run(
         mut self,
         invocation: &Invocation,
         config_overrides: &ConfigOverrides,
-        builtin_command_forced: bool,
+        typed_command: &TypedCommandLine,
         preloaded_config: Option<Result<Config, ConfigLoadFailure>>,
     ) -> miette::Result<()> {
         if self.run_completion_if_requested()? {
@@ -285,7 +285,7 @@ impl CliArgs {
             command,
             invocation,
             config_overrides,
-            builtin_command_forced,
+            typed_command,
             &setup,
             &anchors,
             preloaded_config,
@@ -312,7 +312,7 @@ impl CliArgs {
         command: CliCommand,
         invocation: &Invocation,
         config_overrides: &ConfigOverrides,
-        builtin_command_forced: bool,
+        typed_command: &TypedCommandLine,
         setup: &RunSetup,
         anchors: &RunAnchors,
         preloaded_config: Option<Result<Config, ConfigLoadFailure>>,
@@ -340,7 +340,7 @@ impl CliArgs {
         let builtin_replaced_by_script = AtomicBool::new(false);
         let ctx = RunCtx {
             reporter_flags: self.reporter_flags(),
-            builtin_command_forced,
+            typed_command,
             builtin_replaced_by_script: &builtin_replaced_by_script,
             locations: CommandLocations::from(anchors),
             workspace: WorkspaceInvocation::from(&self.workspace),
@@ -402,6 +402,7 @@ impl CliArgs {
         // whichever CLI runs them. This map is what every script-spawning site
         // reads.
         config.extra_env.insert("npm_command".to_string(), npm_command.to_string());
+        check_dependency_filters(config, npm_command)?;
         Ok(config)
     }
 
@@ -438,7 +439,8 @@ impl CliArgs {
                 filter_order: &self.workspace.selection.filter_order,
                 workspace_root: self.workspace.selection.workspace_root,
             },
-        );
+            anchor,
+        )?;
         apply_run_output_config(self, &mut cfg);
         let reporter = self.effective_reporter_with_config(cfg.loglevel, cfg.reporter);
         select_reporter(reporter);
@@ -453,6 +455,8 @@ mod tests;
 mod routing;
 
 mod configuration;
+
+mod dependency_filters;
 
 mod config_scope;
 

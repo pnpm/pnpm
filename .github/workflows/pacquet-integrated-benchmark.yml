@@ -10,7 +10,7 @@ on:
         required: false
         default: ''
       main_ref:
-        description: SHA or origin/<branch> benchmarked as main (default origin/main)
+        description: SHA or origin/<branch> benchmarked as main (default origin/main, or the base a PR is merged onto)
         required: false
         default: ''
   push:
@@ -118,6 +118,7 @@ jobs:
         env:
           HEAD_REF: ${{ inputs.head_ref }}
           MAIN_REF: ${{ inputs.main_ref }}
+          EVENT_NAME: ${{ github.event_name }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           # On main the benchmark runs HEAD alone, so a main_ref would compare nothing.
@@ -131,7 +132,13 @@ jobs:
             echo "::error::head_ref '$HEAD_REF' is not a commit here. Pass a SHA or origin/<branch>."
             exit 1
           }
-          main_sha=$(git rev-parse --verify --quiet --end-of-options "${MAIN_REF:-origin/main}^{commit}") || {
+          # A PR's checkout is its merge commit, whose first parent is the base
+          # it was merged onto. The base branch tip may have moved on since.
+          default_main_ref=origin/main
+          if [ "$EVENT_NAME" = pull_request ]; then
+            default_main_ref=HEAD^1
+          fi
+          main_sha=$(git rev-parse --verify --quiet --end-of-options "${MAIN_REF:-$default_main_ref}^{commit}") || {
             echo "::error::main_ref '$MAIN_REF' is not a commit here. Pass a SHA or origin/<branch>."
             exit 1
           }
@@ -335,6 +342,7 @@ jobs:
           - isolated-linker.fresh-resolve.hot-cache.offline
           - isolated-linker.peer-heavy-resolve.hot-cache.offline
           - isolated-linker.linked-workspace-resolve.hot-cache.offline
+          - isolated-linker.workspace-heavy-resolve.hot-cache.offline
           - isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store
           - isolated-linker.fresh-restore.cold-cache.cold-store.cold-pnpr
           - gvs-linker.fresh-restore.hot-cache.hot-store
@@ -404,11 +412,12 @@ jobs:
 
       - name: Cache pnpm-registry storage
         # The generated fixtures never populate the npm proxy cache: peer-heavy
-        # is seeded into hosted storage, while the workspace fixtures name
-        # no registry package.
+        # and workspace-heavy are seeded into hosted storage, while the other
+        # workspace fixtures name no registry package.
         if: >-
           matrix.scenario != 'isolated-linker.peer-heavy-resolve.hot-cache.offline' &&
           matrix.scenario != 'isolated-linker.linked-workspace-resolve.hot-cache.offline' &&
+          matrix.scenario != 'isolated-linker.workspace-heavy-resolve.hot-cache.offline' &&
           matrix.scenario != 'isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store' &&
           matrix.scenario != 'cargo.repeat-install.hot-cache.hot-store'
         # Persists pnpm-registry's `--storage` dir across CI runs so
@@ -471,10 +480,13 @@ jobs:
 
       - name: Install hyperfine and just
         uses: $/.github/actions/dev-tools
+        with:
+          tools: hyperfine just
 
-      # Every comparison also counts each install's syscalls under strace.
-      - name: Install strace
-        run: sudo apt-get update && sudo apt-get install --yes strace
+      # Every comparison also counts each install's syscalls under strace,
+      # and records peak RSS under GNU time (the `--measure-memory` pass).
+      - name: Install strace and time
+        run: sudo apt-get update && sudo apt-get install --yes strace time
 
       - name: Prepare benchmark targets
         shell: bash
@@ -662,6 +674,24 @@ jobs:
           cp bench-work-env/BENCHMARK_REPORT.md bench-work-env/BENCHMARK_REPORT_ISOLATED_LINKED_WORKSPACE_RESOLVE_HOT_CACHE_OFFLINE.md
           cp bench-work-env/BENCHMARK_REPORT.json bench-work-env/BENCHMARK_REPORT_ISOLATED_LINKED_WORKSPACE_RESOLVE_HOT_CACHE_OFFLINE.json
 
+      - name: 'Benchmark: Isolated linker: workspace-heavy resolve, hot cache, offline'
+        if: matrix.scenario == 'isolated-linker.workspace-heavy-resolve.hot-cache.offline'
+        shell: bash
+        # A generated workspace of 26 importers (the root plus 25 projects)
+        # that all resolve one seeded registry package whose packument is
+        # ~33 MB, the shape of pnpm/pnpm#13077, where concurrent importers
+        # each re-serialized the same packument and exhausted the heap. The
+        # timed command resolves offline with no lockfile and no linking, so
+        # re-reading the heavy packument once per importer is the only
+        # variable cost, and the harness's `--measure-memory` pass records
+        # the peak RSS that fan-out produces. Direct targets only: a pnpr
+        # server would take over the resolution being measured.
+        timeout-minutes: 40
+        run: |
+          node .github/scripts/run-integrated-benchmark.mjs --reuse-prebuilt-binaries --scenario=isolated-linker.workspace-heavy-resolve.hot-cache.offline --registry=verdaccio --registry-latency-ms=${REGISTRY_LATENCY_MS} --registry-bandwidth-mbps=${REGISTRY_BANDWIDTH_MBPS} $WORKSPACE_BENCHMARK_TARGETS
+          cp bench-work-env/BENCHMARK_REPORT.md bench-work-env/BENCHMARK_REPORT_ISOLATED_WORKSPACE_HEAVY_RESOLVE_HOT_CACHE_OFFLINE.md
+          cp bench-work-env/BENCHMARK_REPORT.json bench-work-env/BENCHMARK_REPORT_ISOLATED_WORKSPACE_HEAVY_RESOLVE_HOT_CACHE_OFFLINE.json
+
       - name: 'Benchmark: Isolated linker: injected workspace repeat install, hot cache + hot store'
         if: matrix.scenario == 'isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store'
         shell: bash
@@ -809,6 +839,22 @@ jobs:
           mkdir -p bench-work-env
           echo "$OUTCOME" > bench-work-env/peer-heavy-outcome.txt
 
+      - name: Tag the scenario diagnostics
+        # Derive the tag from the BENCHMARK_REPORT copies the scenario step
+        # just wrote, so the diagnostics file always carries the same tag the
+        # Bencher build reads. Re-deriving it from the scenario name here
+        # would be a second conversion that can drift (e.g. `-linker.`).
+        # Best-effort: a scenario that failed before writing its diagnostics
+        # still uploads whatever reports it produced.
+        shell: bash
+        run: |
+          shopt -s nullglob
+          for report in bench-work-env/BENCHMARK_REPORT_*.json; do
+            tag=$(basename "$report" .json)
+            tag=${tag#BENCHMARK_REPORT_}
+            cp bench-work-env/BENCHMARK_DIAGNOSTICS.json "bench-work-env/BENCHMARK_DIAGNOSTICS_${tag}.json" || true
+          done
+
       - name: Upload scenario results
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -817,6 +863,7 @@ jobs:
           path: |
             bench-work-env/BENCHMARK_REPORT_*.md
             bench-work-env/BENCHMARK_REPORT_*.json
+            bench-work-env/BENCHMARK_DIAGNOSTICS_*.json
             bench-work-env/peer-heavy-outcome.txt
           if-no-files-found: error
           retention-days: 1
@@ -855,6 +902,7 @@ jobs:
           # workflow_run payload regardless.
           SHA: ${{ inputs.head_ref && needs.revisions.outputs.head_sha || github.event.pull_request.head.sha || github.sha }}
           MAIN_SHA: ${{ needs.revisions.outputs.main_sha }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           (
@@ -864,7 +912,7 @@ jobs:
             echo
             # On main the benchmark runs HEAD alone, with no main target.
             if [ "$REF_NAME" != main ]; then
-              echo "**Compared against main at:** [\`${MAIN_SHA:0:12}\`](${{ github.server_url }}/${{ github.repository }}/commit/$MAIN_SHA)"
+              echo "**Compared against ${BASE_REF} at:** [\`${MAIN_SHA:0:12}\`](${{ github.server_url }}/${{ github.repository }}/commit/$MAIN_SHA)"
               echo
             fi
             echo 'Regular scenarios report direct and pnpr installs. The peer-heavy resolver and the linked, injected, and Cargo workspace scenarios compare current Rust against main Rust. Bencher consumes pacquet@HEAD and pnpr@HEAD.'
@@ -1003,6 +1051,20 @@ jobs:
             echo
             echo '</details>'
             echo
+            echo '### Scenario: Isolated linker: workspace-heavy resolve, hot cache, offline'
+            echo
+            echo 'A generated workspace of 26 importers all resolving one seeded ~33 MB packument, the shape of pnpm/pnpm#13077. Every scenario run also records peak RSS per target (`--measure-memory`); Bencher tracks it as the `peak_rss` measure alongside `latency`. Record-only for now: no threshold gates on it yet.'
+            echo
+            cat bench-work-env/BENCHMARK_REPORT_ISOLATED_WORKSPACE_HEAVY_RESOLVE_HOT_CACHE_OFFLINE.md
+            echo
+            echo '<details><summary>BENCHMARK_REPORT.json</summary>'
+            echo
+            echo '```json'
+            jq 'del(.results[].exit_codes, .results[].times, .confirmation.results[]?.exit_codes, .confirmation.results[]?.times, .syscalls)' bench-work-env/BENCHMARK_REPORT_ISOLATED_WORKSPACE_HEAVY_RESOLVE_HOT_CACHE_OFFLINE.json
+            echo '```'
+            echo
+            echo '</details>'
+            echo
             echo '### Scenario: Isolated linker: injected workspace repeat install, hot cache + hot store'
             echo
             cat bench-work-env/BENCHMARK_REPORT_ISOLATED_INJECTED_WORKSPACE_REPEAT_INSTALL_HOT_CACHE_HOT_STORE.md
@@ -1087,6 +1149,11 @@ jobs:
         # `shell_hyperfine` adapter established for the `latency` measure, so
         # the existing baseline stays comparable. The uploads that consume
         # these files therefore use `--adapter json`.
+        #
+        # Alongside `latency`, each scenario's diagnostics contribute a
+        # `peak_rss` measure in bytes (peak RSS of one untimed install under
+        # GNU `time -v`, recorded by the harness's `--measure-memory` pass).
+        # Record-only: no threshold gates on it yet.
         shell: bash
         run: |
           # Build one BMF bencher-results file: $1 = output path, $2 = the
@@ -1096,16 +1163,25 @@ jobs:
             local out=$1 command=$2
             shift 2
             local inputs=()
-            local entry file_tag name src dst
+            local entry file_tag name src diag dst
             for entry in "$@"; do
               file_tag="${entry%%:*}"
               name="${entry#*:}"
               src="bench-work-env/BENCHMARK_REPORT_${file_tag}.json"
+              # A scenario that failed before writing its diagnostics
+              # contributes latency only: the /dev/null slurp yields an
+              # empty array, so no peak_rss key is emitted.
+              diag="bench-work-env/BENCHMARK_DIAGNOSTICS_${file_tag}.json"
+              [ -f "$diag" ] || diag=/dev/null
               dst="bench-work-env/${name}-${command}-bencher.json"
-              jq --arg s "$name" --arg c "$command" \
+              jq --arg s "$name" --arg c "$command" --slurpfile diag "$diag" \
                 '(first(.results[] | select(.command == $c))
-                  // error("missing hyperfine result for \($c) in \($s)"))
-                  | {($s): {latency: {value: (.min * 1e9)}}}' \
+                  // error("missing hyperfine result for \($c) in \($s)")) as $r
+                  | ([ $diag[0].targets[]? | select(.id == $c) | .peak_rss_bytes? ][0]) as $rss
+                  | {($s): (if $rss == null
+                    then {latency: {value: ($r.min * 1e9)}}
+                    else {latency: {value: ($r.min * 1e9)}, peak_rss: {value: $rss}}
+                    end)}' \
                 "$src" > "$dst"
               inputs+=("$dst")
             done
@@ -1124,6 +1200,7 @@ jobs:
             'ISOLATED_FRESH_RESOLVE_HOT_CACHE_OFFLINE:isolated-linker.fresh-resolve.hot-cache.offline' \
             'ISOLATED_PEER_HEAVY_RESOLVE_HOT_CACHE_OFFLINE:isolated-linker.peer-heavy-resolve.hot-cache.offline' \
             'ISOLATED_LINKED_WORKSPACE_RESOLVE_HOT_CACHE_OFFLINE:isolated-linker.linked-workspace-resolve.hot-cache.offline' \
+            'ISOLATED_WORKSPACE_HEAVY_RESOLVE_HOT_CACHE_OFFLINE:isolated-linker.workspace-heavy-resolve.hot-cache.offline' \
             'ISOLATED_INJECTED_WORKSPACE_REPEAT_INSTALL_HOT_CACHE_HOT_STORE:isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store' \
             'ISOLATED_FRESH_RESTORE_COLD_CACHE_COLD_STORE_COLD_PNPR:isolated-linker.fresh-restore.cold-cache.cold-store.cold-pnpr' \
             'GVS_FRESH_RESTORE_HOT_CACHE_HOT_STORE:gvs-linker.fresh-restore.hot-cache.hot-store' \

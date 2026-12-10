@@ -36,6 +36,8 @@ jobs:
           install: false
       - name: Install Vale
         uses: $/.github/actions/dev-tools
+        with:
+          tools: vale
       - name: Test the prose lint script
         run: node --test .github/scripts/lint-prose.test.mjs
       - name: Fetch the base commit

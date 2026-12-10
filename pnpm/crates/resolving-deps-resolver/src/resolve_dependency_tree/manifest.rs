@@ -9,7 +9,7 @@ use pnpm_package_manifest::{
     is_truthy,
 };
 use pnpm_patching::get_patch_info;
-use pnpm_tool_protocol::RegistryToolRequest;
+use pnpm_tool_protocol::is_project_tool_specifier;
 use rustc_hash::{
     FxHashMap as HashMap,
     FxHashSet as HashSet,
@@ -309,7 +309,7 @@ fn collect_deps(
         if bundled.contains(name.as_str()) {
             continue;
         }
-        if RegistryToolRequest::parse(range_str).is_some() {
+        if is_project_tool_specifier(range_str) {
             return Err(ResolveDependencyTreeError::RegistryToolInDependency {
                 parent: parent.to_string(),
                 alias: name.clone(),
@@ -370,9 +370,7 @@ pub(super) fn reject_registry_tools<'a>(
     result: &pnpm_resolving_resolver_base::ResolveResult,
     wanted: impl IntoIterator<Item = (&'a str, &'a str)>,
 ) -> Result<(), ResolveDependencyTreeError> {
-    let tool = wanted
-        .into_iter()
-        .find(|(_, specifier)| RegistryToolRequest::parse(specifier).is_some());
+    let tool = wanted.into_iter().find(|(_, specifier)| is_project_tool_specifier(specifier));
     match tool {
         Some((alias, specifier)) => Err(ResolveDependencyTreeError::RegistryToolInDependency {
             parent: render_parent(result),

@@ -22,11 +22,16 @@
 //! [`TrustPolicy`] and [`NetworkPolicy`]. The configuration loads them and
 //! re-exports them.
 
+pub use calc_version_range::calc_version_range;
 pub use errors::{
     GitResolveError,
     NoMatchingVersionError,
     RegistryResponseError,
     RegistryResponseErrorOptions,
+};
+pub use infer_range_spec_style::{
+    infer_range_spec_style,
+    range_of_specifier,
 };
 pub use network_policy::NetworkPolicy;
 pub use package_extension::{
@@ -133,7 +138,9 @@ pub use verifier::{
     VerifyFuture,
 };
 
+mod calc_version_range;
 mod errors;
+mod infer_range_spec_style;
 mod network_policy;
 mod package_extension;
 mod peer_range;

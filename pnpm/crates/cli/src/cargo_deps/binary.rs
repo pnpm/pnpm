@@ -18,6 +18,10 @@ use super::{
     fetch_crate_index_file,
     prepare,
     registry_auth,
+    release_age::{
+        ReleaseAgePolicy,
+        Selection,
+    },
     toolchain::{
         self,
         ToolchainLink,
@@ -33,6 +37,7 @@ use miette::{
     Result,
     WrapErr,
 };
+use pnpm_cargo_resolver::IndexRelease;
 use pnpm_config::Config;
 use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
@@ -67,12 +72,81 @@ pub(crate) struct CrateRelease {
 }
 
 /// The newest release of the crate `specifier` names that its version
-/// requirement accepts.
-pub(crate) async fn resolve_release(
+/// requirement accepts and that `minimumReleaseAge` allows.
+pub(crate) async fn resolve_release<Reporter: self::Reporter>(
     config: &Config,
     specifier: &RegistryPackageSpecifier,
     http_client: &ThrottledClient,
 ) -> Result<CrateRelease> {
+    let (_, releases) = matching_releases(config, specifier, http_client).await?;
+    let release = select_release(config, &specifier.name, releases)?.report::<Reporter>();
+    crate_release(specifier, release)
+}
+
+/// The release an update of a crate installed at `installed` moves to.
+///
+/// - The installed release, even a yanked one, when `minimumReleaseAge`
+///   holds back a release at least as new as it and the pick is older. An
+///   update never rolls a tool back for the age check alone, so it fails
+///   if the index no longer lists the installed release.
+/// - Otherwise the release [`resolve_release`] picks.
+///
+/// The selection's age warning is left for the caller to report once it
+/// knows the update installs the release.
+pub(crate) async fn update_release(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    installed: &str,
+    http_client: &ThrottledClient,
+) -> Result<Selection<CrateRelease>> {
+    let name = &specifier.name;
+    let installed = semver::Version::parse(installed).ok();
+    let (index_file, releases) = matching_releases(config, specifier, http_client).await?;
+    let Some(policy) = ReleaseAgePolicy::from_config(config)? else {
+        return Selection::unwarned(releases.into_iter().next())
+            .try_map(|release| crate_release(specifier, release));
+    };
+    let newest = releases.first().map(|release| release.version.clone());
+    let selection = policy.select(name, releases)?;
+    let picked = selection.release.as_ref().map(|release| &release.version);
+    let held_back_from = |installed: &semver::Version| {
+        picked.is_some_and(|picked| picked < installed)
+            && newest
+                .as_ref()
+                .is_some_and(|newest| newest >= installed)
+    };
+    let selection = match &installed {
+        Some(installed) if held_back_from(installed) => {
+            policy.keep(name, installed_release(name, &index_file, installed)?)
+        }
+        _ => selection,
+    };
+    selection.try_map(|release| crate_release(specifier, release))
+}
+
+/// The installed release that an update keeps. An error when the index no
+/// longer lists it, as the update would otherwise roll the tool back.
+fn installed_release(
+    name: &str,
+    index_file: &str,
+    installed: &semver::Version,
+) -> Result<IndexRelease> {
+    pnpm_cargo_resolver::exact_release(name, index_file, installed)?.ok_or_else(|| {
+        miette::miette!(
+            help = "Wait until a newer release is older, or add crate:{name} to minimumReleaseAgeExclude",
+            "the Cargo index does not list crate {name} {installed}, and every newer release is younger than minimumReleaseAge allows",
+        )
+    })
+}
+
+/// The crate's sparse-index entry and the releases in it that `specifier`
+/// accepts. The requirement is parsed before the index is fetched, so a
+/// malformed one fails without a request.
+async fn matching_releases(
+    config: &Config,
+    specifier: &RegistryPackageSpecifier,
+    http_client: &ThrottledClient,
+) -> Result<(String, Vec<IndexRelease>)> {
     let name = &specifier.name;
     let requirement = specifier.version_spec
         .as_deref()
@@ -81,14 +155,72 @@ pub(crate) async fn resolve_release(
         .into_diagnostic()?;
     let auth_headers = cargo_auth_headers(config)?;
     let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
-    let version =
-        pnpm_cargo_resolver::latest_matching_version(name, &index_file, requirement.as_ref())?
-            .ok_or_else(|| match &specifier.version_spec {
-                Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
-                None => miette::miette!("crate {name} has no version to install"),
-            })?;
-    let checksum = pnpm_cargo_resolver::version_checksum(name, &index_file, &version)?;
-    Ok(CrateRelease { name: name.clone(), version, checksum })
+    let releases = pnpm_cargo_resolver::matching_releases(name, &index_file, requirement.as_ref())?;
+    Ok((index_file, releases))
+}
+
+/// For each of `requirements`, the newest release of `name` it accepts and
+/// that `minimumReleaseAge` allows, read from one fetch of the Cargo index
+/// without downloading a `.crate` archive. An empty requirement accepts the
+/// newest stable release.
+pub(crate) async fn latest_release_versions(
+    config: &Config,
+    name: &str,
+    requirements: &[&str],
+    http_client: &ThrottledClient,
+) -> Result<Vec<Option<semver::Version>>> {
+    let requirements = requirements
+        .iter()
+        .map(|requirement| match *requirement {
+            // `*` accepts no prerelease, so a crate with only prereleases
+            // has no newest stable release.
+            "" => Ok(semver::VersionReq::STAR),
+            requirement => version_requirement(requirement),
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .into_diagnostic()?;
+    let auth_headers = cargo_auth_headers(config)?;
+    let index_file = fetch_crate_index_file(config, &auth_headers, name, http_client).await?;
+    let picks: Vec<Result<Option<semver::Version>>> = requirements
+        .iter()
+        .map(|requirement| {
+            let releases =
+                pnpm_cargo_resolver::matching_releases(name, &index_file, Some(requirement))?;
+            Ok(select_release(config, name, releases)?.release.map(|release| release.version))
+        })
+        .collect();
+    // A requirement whose releases `minimumReleaseAge` all refuses has no
+    // pick, unless no requirement has one.
+    if picks
+        .iter()
+        .any(|pick| matches!(pick, Ok(Some(_))))
+    {
+        return Ok(picks
+            .into_iter()
+            .map(Result::ok)
+            .map(Option::flatten)
+            .collect());
+    }
+    picks.into_iter().collect()
+}
+
+fn select_release(config: &Config, name: &str, releases: Vec<IndexRelease>) -> Result<Selection> {
+    match ReleaseAgePolicy::from_config(config)? {
+        Some(policy) => policy.select(name, releases),
+        None => Ok(Selection::unwarned(releases.into_iter().next())),
+    }
+}
+
+fn crate_release(
+    specifier: &RegistryPackageSpecifier,
+    release: Option<IndexRelease>,
+) -> Result<CrateRelease> {
+    let name = &specifier.name;
+    let release = release.ok_or_else(|| match &specifier.version_spec {
+        Some(version_spec) => miette::miette!("crate {name} has no version {version_spec}"),
+        None => miette::miette!("crate {name} has no version to install"),
+    })?;
+    Ok(CrateRelease { name: name.clone(), version: release.version, checksum: release.checksum })
 }
 
 /// A complete version names that release alone, as it does for `cargo
@@ -100,6 +232,15 @@ fn version_requirement(version_spec: &str) -> Result<semver::VersionReq, semver:
     }
 }
 
+/// Whether a crate must ship the `Cargo.lock` its build compiles against.
+/// A build uses the shipped one, as `cargo install --locked` does. Without
+/// one, the crate's dependencies are resolved when it is built.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShippedLock {
+    Optional,
+    Required,
+}
+
 /// Build `release` and put its executables into [`BIN_DIR`] of `out_dir`.
 /// Returns their names, without the executable suffix.
 ///
@@ -108,7 +249,7 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    out_dir: &Path,
+    (out_dir, lock): (&Path, ShippedLock),
 ) -> Result<Vec<String>> {
     if config.ignore_scripts {
         return Err(miette::miette!(
@@ -117,9 +258,14 @@ pub(crate) async fn build_executables<Reporter: self::Reporter + 'static>(
         ));
     }
     let build_dir = out_dir.join("build");
-    let built =
-        build_in::<Reporter>(config, http_client, release, &build_dir, &out_dir.join(BIN_DIR))
-            .await;
+    let built = build_in::<Reporter>(
+        config,
+        http_client,
+        release,
+        (&build_dir, lock),
+        &out_dir.join(BIN_DIR),
+    )
+    .await;
     // The target directory of a build is far larger than what it produces.
     let _ = fs::remove_dir_all(&build_dir);
     built
@@ -129,13 +275,17 @@ async fn build_in<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     http_client: Arc<ThrottledClient>,
     release: &CrateRelease,
-    build_dir: &Path,
+    (build_dir, lock): (&Path, ShippedLock),
     bin_dir: &Path,
 ) -> Result<Vec<String>> {
     unpack_sources::<Reporter>(config, Arc::clone(&http_client), release, build_dir).await?;
     let build_dir = dunce::canonicalize(build_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve {}", build_dir.display()))?;
+    match lock {
+        ShippedLock::Optional => {}
+        ShippedLock::Required => require_shipped_lock(&build_dir, release)?,
+    }
     let manifest = build_dir.join("Cargo.toml");
     install_dependencies::<Reporter>(config, http_client, &build_dir, &manifest).await?;
     let cargo = toolchain::program("cargo", &build_dir, Some(&build_dir));
@@ -151,6 +301,34 @@ async fn build_in<Reporter: self::Reporter + 'static>(
         return Err(miette::miette!("crate {} has no executables", release.name));
     }
     collect_executables(&executables, bin_dir)
+}
+
+/// Check that `release` ships the `Cargo.lock` a build with
+/// [`ShippedLock::Required`] needs. Works in `work_dir`, which is removed
+/// afterwards. The download stays in the store for the build.
+pub(crate) async fn check_shipped_lock<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    http_client: Arc<ThrottledClient>,
+    release: &CrateRelease,
+    work_dir: &Path,
+) -> Result<()> {
+    let build_dir = work_dir.join("build");
+    let checked = unpack_sources::<Reporter>(config, http_client, release, &build_dir)
+        .await
+        .and_then(|()| require_shipped_lock(&build_dir, release));
+    let _ = fs::remove_dir_all(work_dir);
+    checked
+}
+
+fn require_shipped_lock(build_dir: &Path, release: &CrateRelease) -> Result<()> {
+    if build_dir.join("Cargo.lock").is_file() {
+        return Ok(());
+    }
+    Err(miette::miette!(
+        "crate {} {} is published without a Cargo.lock, so pnpm cannot lock the crates its build compiles",
+        release.name,
+        release.version,
+    ))
 }
 
 /// Install the toolchain the build directory names and the dependencies of
@@ -322,7 +500,7 @@ fn compile(cargo: &Path, build_dir: &Path, crate_name: &str) -> Result<String> {
 /// The configuration file in the user's Cargo home, if there is one: the
 /// one Cargo reads where both names exist. The path is absolute, since
 /// Cargo runs in the build directory.
-fn user_cargo_config() -> Option<PathBuf> {
+pub(super) fn user_cargo_config() -> Option<PathBuf> {
     let cargo_home = registry_auth::cargo_home::<pnpm_config::Host>()?;
     let cargo_home = std::path::absolute(cargo_home).ok()?;
     ["config", "config.toml"]

@@ -70,6 +70,28 @@ fn registers_the_version_of_a_registry_qualified_key() {
     );
 }
 
+#[test]
+fn registers_a_crate_tool_under_its_crate_name_and_its_bare_name() {
+    let lockfile = Lockfile::parse(
+        "lockfileVersion: '9.0'\nsnapshots:\n  demo@crate:1.0.0: {}\n",
+        Path::new("pnpm-lock.yaml"),
+    )
+    .expect("lockfile parses")
+    .expect("lockfile is non-empty");
+
+    let resolved = resolved_package_versions(&lockfile);
+
+    assert_eq!(
+        resolved
+            .get("crate:demo")
+            .map(|versions| versions.contains("1.0.0")),
+        Some(true),
+    );
+    // The bare name keeps an undecided `demo@crate:1.0.0` allowBuilds entry.
+    // It carries no version, so it confirms no npm release of `demo`.
+    assert!(resolved["demo"].is_empty());
+}
+
 /// With `sharedWorkspaceLockfile: false` the install anchors the wanted
 /// lockfile at the active project, so it records that project's
 /// dependencies only, while `minimumReleaseAgeExclude` in

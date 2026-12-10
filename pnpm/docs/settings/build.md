@@ -484,6 +484,8 @@ Denials by package name are not restricted this way: `foo: false` blocks `foo` w
 
 During install, dependencies with ignored builds that are not yet listed in `permissions` or `allowBuilds` are automatically added to `allowBuilds` with a placeholder value. This legacy entry can be moved under `permissions.<package>.build` after you decide whether to allow or deny it. The [`--allow-build`](../cli/add.md#--allow-build) flag on `pnpm add` and `pnpm approve-builds` write decisions to `permissions`.
 
+**Crates:** since v12.29.0, a [`crate:` development dependency](../package-sources.md#tools-built-from-crates) is built only when `crate:<name>` or `<name>@crate:<version>` is set to `true`. `crate:cargo-nextest: true` approves every version of the crate, and `cargo-nextest@crate:0.9.100: true` approves that version alone. A rule by the bare name approves only the npm package of that name, while a denial by name or by `<name>@<version>` also denies the crate. `crate:<name>: false` denies every version of the crate. [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds) approves crates too, except denied ones. Without that approval, the install fails with `ERR_PNPM_CRATE_BUILD_NOT_APPROVED`, whatever `strictDepBuilds` says. The key is not added to `allowBuilds` for you.
+
 **Patched packages:** since v12.4.0, a [patch](../cli/patch.md) that adds an install script or a `binding.gyp` makes the package buildable, and the build goes through the same approval. When `strictDepBuilds` is `false`, an unapproved package appears under "Packages awaiting approval". When `strictDepBuilds` is `true`, the install fails with `ERR_PNPM_IGNORED_BUILDS`.
 
 :::info Migrating from older settings

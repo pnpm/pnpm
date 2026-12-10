@@ -312,6 +312,69 @@ async fn mem_cache_partitions_synthesized_package_manifests_by_content() {
     drop((store_dir, local_dir));
 }
 
+/// Bins read from an archive's own `package.json` during extraction do not
+/// apply once the synthesized manifest replaces it.
+#[tokio::test]
+async fn a_synthesized_manifest_discards_bins_of_the_archive_manifest() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("tool.tgz");
+    std::fs::write(
+        &tarball_path,
+        gzipped_tar(&[
+            ("tool", b"#!/bin/sh\n"),
+            ("docs/package.json", br#"{"bin":{"docs-cli":"tool"}}"#),
+        ]),
+    )
+    .unwrap();
+    let package_url = format!("file:{}", tarball_path.display());
+    let (store_dir, store_path) = tempdir_with_leaked_path();
+    let client = fast_fail_client();
+    let auth_headers = AuthHeaders::default();
+    let manifest_bytes = br#"{"name":"tool","version":"1.0.0","bin":{"tool":"tool"}}"#;
+
+    let fetched = IngestTarballToStore {
+        fetching: crate::ArchiveFetchOptions {
+            http_client: &client,
+            auth_headers: &auth_headers,
+            retry_opts: test_retry_opts(),
+            offline: true,
+            tar_limits: crate::TarLimits::default(),
+        },
+        package: crate::TarballPackage {
+            integrity_kind: crate::IntegrityKind::Resource,
+            integrity: None,
+            unpacked_size: None,
+            file_count: None,
+            url: &package_url,
+            id: "tool@1.0.0",
+        },
+        store: crate::ArchiveStoreContext {
+            dir: std::borrow::Cow::Borrowed(store_path),
+            index: None,
+            index_writer: None,
+            verify_integrity: true,
+            strict_pkg_content_check: true,
+            verified_files_cache: SharedVerifiedFilesCache::default(),
+            prefetched_cas_paths: None,
+        },
+        requester: "",
+        ignore_file_pattern: None,
+        progress_reported: None,
+        store_projection: ArchiveStoreProjection::Package {
+            append_manifest: Some(super::tarball_manifest(manifest_bytes)),
+        },
+    }
+    .run_cached_without_mem_cache::<SilentReporter>(false)
+    .await
+    .unwrap();
+
+    assert_eq!(std::fs::read(&fetched.files["package.json"]).unwrap(), manifest_bytes);
+    assert!(fetched.bins.is_none(), "got {:?}", fetched.bins);
+    let manifest = fetched.manifest.expect("the synthesized manifest is bundled");
+    assert_eq!(manifest.get("bin"), Some(&serde_json::json!({ "tool": "tool" })));
+    drop((store_dir, local_dir));
+}
+
 #[tokio::test]
 async fn store_index_partitions_synthesized_package_manifests_by_content() {
     let local_dir = tempdir().unwrap();
@@ -604,25 +667,41 @@ fn apply_append_manifest_folds_the_synthesized_manifest_into_the_row() {
     assert_eq!(manifest.get("bin"), Some(&serde_json::json!({ "node": "bin/node" })));
 }
 
-/// An ordinary npm tarball already carries its own `package.json`;
-/// `apply_append_manifest` must leave it untouched (pnpm's `manifest ==
-/// null` guard) rather than displacing the real manifest with a
-/// synthesized one.
+/// A tool archive's own `package.json` is not the tool's manifest. A flat
+/// tar archive's `docs/package.json`, for example, lands at the root once
+/// extraction drops the first path segment, see
+/// <https://github.com/pnpm/pnpm/issues/18810>. The synthesized manifest
+/// replaces it, and the build requirement read from it no longer applies.
 #[test]
-fn apply_append_manifest_is_a_noop_when_the_archive_ships_a_package_json() {
+fn apply_append_manifest_replaces_a_package_json_the_archive_ships() {
     let (_keep, store_path) = tempdir_with_leaked_path();
-    let existing =
-        CafsFileInfo { digest: "kept".to_string(), mode: 0o644, size: 3, checked_at: None };
-    let mut idx = PackageFilesIndex { algo: "sha512".to_string(), ..Default::default() };
-    idx.files.insert("package.json".to_string(), existing);
+    let archive_file = |digest: &str| CafsFileInfo {
+        digest: digest.to_string(),
+        mode: 0o644,
+        size: 3,
+        checked_at: None,
+    };
+    let mut idx = PackageFilesIndex {
+        algo: "sha512".to_string(),
+        manifest: Some(serde_json::json!({ "scripts": { "postinstall": "build-docs" } })),
+        requires_build: Some(true),
+        ..Default::default()
+    };
+    idx.files.insert("package.json".to_string(), archive_file("docs"));
+    idx.files.insert("tool".to_string(), archive_file("tool"));
     let mut cas_paths = HashMap::new();
+    let manifest_bytes = br#"{"name":"tool","version":"1.0.0","bin":{"tool":"tool"}}"#;
 
-    apply_append_manifest(store_path, br#"{"name":"node"}"#, &mut cas_paths, &mut idx)
-        .expect("a no-op still returns Ok");
+    apply_append_manifest(store_path, manifest_bytes, &mut cas_paths, &mut idx)
+        .expect("write the synthesized manifest into the CAS");
 
-    assert!(cas_paths.is_empty(), "the real package.json is not overwritten in cas_paths");
-    assert_eq!(idx.files["package.json"].digest, "kept", "the row's real file entry is kept");
-    assert!(idx.manifest.is_none(), "the archive's manifest handling is left alone");
+    let written = std::fs::read(&cas_paths["package.json"]).expect("read the synthesized manifest");
+    assert_eq!(written, manifest_bytes);
+    assert_ne!(idx.files["package.json"].digest, "docs");
+    assert!(idx.files.contains_key("tool"));
+    let manifest = idx.manifest.expect("row records the bundled manifest");
+    assert_eq!(manifest.get("bin"), Some(&serde_json::json!({ "tool": "tool" })));
+    assert_eq!(idx.requires_build, Some(false));
 }
 
 /// The placeholder is a completion marker, not the package's identity,

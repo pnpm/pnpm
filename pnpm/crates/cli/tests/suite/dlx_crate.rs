@@ -55,6 +55,18 @@ pub(crate) fn release(
     Release { index_line, archive }
 }
 
+/// The index line of `release`, dated `pubtime`.
+pub(crate) fn published_at(release: &Release, pubtime: &str) -> String {
+    let mut line: serde_json::Value = serde_json::from_str(&release.index_line).unwrap();
+    line["pubtime"] = pubtime.into();
+    line.to_string()
+}
+
+/// The publish time of a release made just now, as the index spells it.
+pub(crate) fn now() -> String {
+    jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
+}
+
 /// Serve the archive of `release` at most `downloads` times.
 pub(crate) fn serve(
     registry: &mut mockito::ServerGuard,

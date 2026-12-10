@@ -451,6 +451,13 @@ pub(super) fn create_full_pkg_id(
         let layout = serde_json::json!([binary.archive, binary.prefix, binary.bin]);
         return format!("{pkg_id_with_patch_hash}:{}:{layout}", binary.integrity);
     }
+    // A crate tool's build depends on more than its archive, and a warm slot
+    // is linked without building it again.
+    if let Some(LockfileResolution::Crate(crate_tool)) = resolution {
+        let build_inputs =
+            pnpm_crate_tool::builder().map(|builder| builder.build_inputs()).unwrap_or_default();
+        return format!("{pkg_id_with_patch_hash}:{}:{build_inputs}", crate_tool.integrity);
+    }
     if let Some(integrity) = resolution.and_then(LockfileResolution::integrity) {
         return format!("{pkg_id_with_patch_hash}:{integrity}");
     }

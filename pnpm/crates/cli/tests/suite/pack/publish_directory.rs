@@ -87,3 +87,42 @@ fn pack_allows_relative_publish_config_directory() {
 
     drop(root);
 }
+
+#[test]
+fn pack_allows_publish_config_directory_inside_the_workspace() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
+        .expect("write pnpm-workspace.yaml");
+    let pkg_dir = workspace.join("packages/my-pkg");
+    let out_dir = workspace.join("dist/packages/my-pkg");
+    fs::create_dir_all(&pkg_dir).expect("create pkg dir");
+    fs::create_dir_all(&out_dir).expect("create out dir");
+    fs::write(
+        pkg_dir.join("package.json"),
+        json!({
+            "name": "my-pkg",
+            "version": "1.0.0",
+            "publishConfig": {
+                "directory": "../../dist/packages/my-pkg",
+                "linkDirectory": false,
+            },
+        })
+        .to_string(),
+    )
+    .expect("write pkg package.json");
+    fs::write(
+        out_dir.join("package.json"),
+        json!({ "name": "my-pkg-dist", "version": "1.0.0" }).to_string(),
+    )
+    .expect("write dist package.json");
+
+    pacquet
+        .with_args(["--dir", pkg_dir.to_str().expect("utf8 pkg"), "pack", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    let manifest = read_manifest_from_tarball(&out_dir.join("my-pkg-dist-1.0.0.tgz"));
+    assert_eq!(manifest["name"], "my-pkg-dist");
+
+    drop(root);
+}

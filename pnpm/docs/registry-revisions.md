@@ -103,6 +103,8 @@ packages:
       revision: 1
 ```
 
+With [`lockfile.format: v13`](./settings/store.md#lockfileformat), `integrity` and `revision` are fields of the package entry, not of its `resolution`.
+
 The `revision` line is what tells pnpm to fetch `<name>@<version>+r<revision>`
 instead of `<name>@<version>`. It also makes the diff readable: a change from
 `revision: 1` to `revision: 2` beside a changed integrity says *why* the

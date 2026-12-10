@@ -368,3 +368,75 @@ fn reads_node_modules_from_original_dir_when_publishing_from_custom_directory() 
     // the project root's node_modules (not `dist/node_modules`).
     assert_eq!(result.published_manifest["dependencies"]["local"], json!("1.0.0"));
 }
+
+#[test]
+fn bundles_dependency_from_the_project_when_publishing_from_a_shared_output_directory() {
+    let workspace = tempfile::tempdir().unwrap();
+    let pkg_dir = workspace.path().join("packages/app");
+    let out_dir = workspace.path().join("dist/packages/app");
+    fs::create_dir_all(&pkg_dir).unwrap();
+    fs::create_dir_all(&out_dir).unwrap();
+    fs::write(
+        pkg_dir.join("package.json"),
+        r#"{"name":"app","version":"0.0.0","publishConfig":{"directory":"../../dist/packages/app"}}"#,
+    )
+    .unwrap();
+    fs::write(
+        out_dir.join("package.json"),
+        r#"{"name":"app","version":"0.0.0","bundleDependencies":["from-project","from-output"]}"#,
+    )
+    .unwrap();
+    install_module(&pkg_dir, "from-project", "1.0.0", &[("index.js", "from project")]);
+    install_module(workspace.path(), "from-project", "1.0.0", &[("index.js", "from workspace")]);
+    install_module(&out_dir, "from-output", "1.0.0", &[("index.js", "from output")]);
+    install_module(&pkg_dir, "from-output", "1.0.0", &[("index.js", "from project")]);
+
+    let (_unused, mut opts) = fixture(&json!({ "name": "placeholder", "version": "0.0.0" }));
+    opts.dir = pkg_dir;
+    opts.workspace_dir = Some(workspace.path().to_path_buf());
+    let result = api::<SilentReporter, Host>(&opts).unwrap();
+
+    let tarball = opts.dir.join(result.tarball_path);
+    assert_eq!(
+        tarball_entry_content(&tarball, "package/node_modules/from-project/index.js").as_deref(),
+        Some("from project"),
+    );
+    assert_eq!(
+        tarball_entry_content(&tarball, "package/node_modules/from-output/index.js").as_deref(),
+        Some("from output"),
+    );
+}
+
+#[test]
+fn bundles_dependency_from_a_publish_directory_that_contains_the_project() {
+    let workspace = tempfile::tempdir().unwrap();
+    let out_dir = workspace.path().join("packages");
+    let pkg_dir = out_dir.join("app");
+    fs::create_dir_all(&pkg_dir).unwrap();
+    fs::write(
+        pkg_dir.join("package.json"),
+        r#"{"name":"app","version":"0.0.0","publishConfig":{"directory":".."}}"#,
+    )
+    .unwrap();
+    fs::write(
+        out_dir.join("package.json"),
+        r#"{"name":"app","version":"0.0.0","bundleDependencies":["dep"]}"#,
+    )
+    .unwrap();
+    install_module(&out_dir, "dep", "1.0.0", &[("index.js", "from output")]);
+    install_module(&pkg_dir, "dep", "1.0.0", &[("index.js", "from project")]);
+
+    let (_unused, mut opts) = fixture(&json!({ "name": "placeholder", "version": "0.0.0" }));
+    opts.dir = pkg_dir;
+    opts.workspace_dir = Some(workspace.path().to_path_buf());
+    let result = api::<SilentReporter, Host>(&opts).unwrap();
+
+    assert_eq!(
+        tarball_entry_content(
+            &opts.dir.join(result.tarball_path),
+            "package/node_modules/dep/index.js"
+        )
+        .as_deref(),
+        Some("from output"),
+    );
+}

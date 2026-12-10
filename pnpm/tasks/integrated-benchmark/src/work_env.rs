@@ -1,5 +1,6 @@
 #![allow(clippy::disallowed_methods, reason = "a development tool runs its own commands")]
 pub(crate) use peer_heavy::seed_peer_heavy_registry;
+pub(crate) use workspace_heavy::seed_workspace_heavy_registry;
 
 use command_extra::CommandExtra;
 
@@ -15,6 +16,7 @@ use scripts::{
 
 mod fixtures;
 mod peer_heavy;
+mod workspace_heavy;
 
 use fixtures::{
     create_generated_projects,
@@ -66,6 +68,8 @@ use measurements::{
 
 mod diagnostics;
 
+mod memory;
+
 mod mock_home;
 mod pnpr_restart;
 use pnpr_restart::PnprRestartListener;
@@ -76,7 +80,6 @@ mod build;
 use crate::{
     cli_args::{
         BenchmarkScenario,
-        ColdPnprCache,
         RegistryMode,
         TargetKind,
         TargetSpec,
@@ -433,19 +436,23 @@ impl WorkEnv {
             self.install_for_lockfile_comparison(&cleanup_command);
         }
         self.write_benchmark_diagnostics();
+        if self.options.measure_memory {
+            self.run_peak_rss_measurement(scenario, &cleanup_command, &mut pnpr_servers);
+        }
         // After the diagnostics are written: the traced runs append their
         // events to `BENCHMARK_OUTPUT.ndjson` like the timed runs, and only
         // the timed runs' events may reach the diagnostics.
         if self.options.count_syscalls {
             self.count_syscalls(
                 &cleanup_command,
-                resolution_cold_servers(scenario, &mut pnpr_servers),
+                pnpr_restart::resolution_cold_servers(scenario, &mut pnpr_servers),
             );
-            // The traced runs' cleanup removed the lockfiles the parity
-            // check reads, so write them again.
-            if scenario.uses_peer_heavy_fixture() {
-                self.install_for_lockfile_comparison(&cleanup_command);
-            }
+        }
+        // The untimed passes' cleanup removed the lockfiles the parity check
+        // reads, so write them again.
+        let ran_untimed_pass = self.options.measure_memory || self.options.count_syscalls;
+        if ran_untimed_pass && scenario.uses_peer_heavy_fixture() {
+            self.install_for_lockfile_comparison(&cleanup_command);
         }
     }
 
@@ -457,7 +464,7 @@ impl WorkEnv {
         cleanup_command: &str,
         pnpr_servers: &mut [PnprResolverServer],
     ) {
-        let cold_servers = resolution_cold_servers(scenario, pnpr_servers);
+        let cold_servers = pnpr_restart::resolution_cold_servers(scenario, pnpr_servers);
         if cold_servers.is_empty() {
             self.run_hyperfine(&[cleanup_command.to_string()]);
         } else {
@@ -644,15 +651,3 @@ impl WorkEnv {
 
 #[cfg(test)]
 mod tests;
-
-/// The pnpr servers a scenario restarts with an empty cache before every
-/// install it measures, in [`WorkEnv::benchmarked_ids`] order.
-fn resolution_cold_servers(
-    scenario: BenchmarkScenario,
-    pnpr_servers: &mut [PnprResolverServer],
-) -> &mut [PnprResolverServer] {
-    match scenario.cold_pnpr_cache() {
-        Some(ColdPnprCache::Resolution) => pnpr_servers,
-        Some(ColdPnprCache::Tarballs) | None => &mut [],
-    }
-}

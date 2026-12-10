@@ -182,5 +182,46 @@ pub(super) fn program(tool: &str, dir: &Path, checkout: Option<&Path>) -> PathBu
         .unwrap_or_else(|| PathBuf::from(tool))
 }
 
+/// Point `RUSTUP_HOME` at the store's shared rustup home when `dir` (or an
+/// ancestor) has a project-installed `rustup` binary in `node_modules/.bin`
+/// and `RUSTUP_HOME` is not already set.
+pub(crate) fn add_rustup_home_env(
+    config: &Config,
+    dir: &Path,
+    project_name: Option<&str>,
+    extra_env: &mut std::collections::HashMap<String, String>,
+) {
+    if extra_env.contains_key("RUSTUP_HOME")
+        || std::env::var_os("RUSTUP_HOME").is_some_and(|value| !value.is_empty())
+    {
+        return;
+    }
+    if !has_project_rustup(config, dir, project_name) {
+        return;
+    }
+    let home = pnpm_rust_toolchain::store_rustup_home(config.store_dir.root());
+    if let Err(error) = pnpm_rust_toolchain::ensure_rustup_home(&home) {
+        pnpm_diagnostics::eprintln!(
+            "pnpm: failed to initialize rustup home at {}: {error}",
+            home.display(),
+        );
+    }
+    extra_env.insert("RUSTUP_HOME".to_string(), home.to_string_lossy().into_owned());
+}
+
+fn has_project_rustup(config: &Config, dir: &Path, project_name: Option<&str>) -> bool {
+    let bin_names: &[&str] =
+        if cfg!(windows) { &["rustup.exe", "rustup.cmd"] } else { &["rustup"] };
+    dir.ancestors()
+        .enumerate()
+        .any(|(depth, ancestor)| {
+            let name = if depth == 0 { project_name } else { None };
+            let bin_dir = config.project_modules_dir(ancestor, name).join(".bin");
+            bin_names
+                .iter()
+                .any(|bin| bin_dir.join(bin).exists())
+        })
+}
+
 #[cfg(test)]
 mod tests;

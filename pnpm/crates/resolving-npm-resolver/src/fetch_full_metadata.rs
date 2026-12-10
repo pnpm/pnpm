@@ -424,13 +424,9 @@ fn to_http_date(value: &str) -> Option<String> {
             .ok()?
             .timestamp()
     } else {
-        return httpdate::parse_http_date(value).ok().map(httpdate::fmt_http_date);
+        return pnpm_http_date::normalize_http_date(value);
     };
-    // `fmt_http_date` panics outside that range.
-    if time < jiff::Timestamp::UNIX_EPOCH {
-        return None;
-    }
-    std::time::SystemTime::try_from(time).ok().map(httpdate::fmt_http_date)
+    pnpm_http_date::http_date(time)
 }
 
 /// Fetch the registry metadata document for `pkg_name`. The

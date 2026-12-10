@@ -34,6 +34,26 @@ test('copies generated docs, removes stale files and preserves website and Git f
   assert.equal(readFileSync(path.join(f.destination, '.git/config'), 'utf8'), 'trusted config')
 })
 
+test('copies the 13.x docs when the artifact has them', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'versioned_docs/version-13.x/removed.md', 'old')
+  f.write(f.source, 'versioned_docs/version-13.x/index.md', 'generated')
+  f.write(f.source, 'versioned_sidebars/version-13.x-sidebars.json', 'generated')
+  copyDocsArtifact(f.source, f.destination)
+  assert.equal(readFileSync(path.join(f.destination, 'versioned_docs/version-13.x/index.md'), 'utf8'), 'generated')
+  assert.equal(readFileSync(path.join(f.destination, 'versioned_sidebars/version-13.x-sidebars.json'), 'utf8'), 'generated')
+  assert.equal(existsSync(path.join(f.destination, 'versioned_docs/version-13.x/removed.md')), false)
+})
+
+test('keeps the 13.x docs when the artifact lacks them', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'versioned_docs/version-13.x/index.md', 'published')
+  f.write(f.destination, 'versioned_sidebars/version-13.x-sidebars.json', 'published')
+  copyDocsArtifact(f.source, f.destination)
+  assert.equal(readFileSync(path.join(f.destination, 'versioned_docs/version-13.x/index.md'), 'utf8'), 'published')
+  assert.equal(readFileSync(path.join(f.destination, 'versioned_sidebars/version-13.x-sidebars.json'), 'utf8'), 'published')
+})
+
 test('adds release pages without removing the existing ones', t => {
   const f = fixture(t)
   f.write(f.source, 'blog/releases/12.9.0.md', 'generated')

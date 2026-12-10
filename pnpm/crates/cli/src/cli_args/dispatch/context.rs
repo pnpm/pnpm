@@ -10,7 +10,10 @@ use super::{
 };
 use crate::{
     State,
-    cli_args::reporter::ReporterFlags,
+    cli_args::{
+        reporter::ReporterFlags,
+        script_override::TypedCommandLine,
+    },
     config_overrides::ConfigOverrides,
 };
 use miette::Context;
@@ -40,10 +43,7 @@ pub(crate) type CommandFuture<'a, Output = ()> =
 /// The closures are built in [`CliArgs::run`](crate::cli_args::cli_command::CliArgs::run).
 pub(crate) struct RunCtx<'a> {
     pub(crate) reporter_flags: ReporterFlags,
-    /// Whether a `pm` prefix (`pnpm pm clean`) forced the built-in
-    /// command, so a `package.json` script of the same name must not
-    /// override it. See [`crate::pm_prefix`].
-    pub(crate) builtin_command_forced: bool,
+    pub(crate) typed_command: &'a TypedCommandLine,
     /// Set by [`crate::cli_args::script_override::resolve`] when a same-named
     /// `package.json` script replaces the built-in command. The run then
     /// prints what `pnpm run` prints, so the install-family `Done in ...`

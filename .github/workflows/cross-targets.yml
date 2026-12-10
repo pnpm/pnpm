@@ -1,0 +1,88 @@
+name: Cross-target check
+
+# The release cross-builds targets that no other workflow compiles, and only a
+# release tag runs that job. This type-checks the CLI and the NAPI addon for
+# those targets after each merge, so a platform-specific compile error shows up
+# on main before a release is tagged. It runs `cross check`, not `cross build`:
+# a type or `cfg` mistake needs no codegen or linking to surface.
+#
+# Rust CI builds linux-x64, win32-x64 and darwin-arm64 natively, and
+# netbsd-vm.yml builds netbsd-x64.
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/actions/install-crates/**
+      - .github/actions/dev-tools/**
+      - .github/workflows/cross-targets.yml
+      - .config/tools/**
+      - Cargo.lock
+      - Cargo.toml
+      - Cross.toml
+      - .cargo/**
+      - pnpm/**
+      - rust-toolchain.toml
+      - vendor/**
+  # Pull requests run it only when they change how it runs.
+  pull_request:
+    paths:
+      - .github/actions/install-crates/**
+      - .github/actions/dev-tools/**
+      - .github/workflows/cross-targets.yml
+      - .config/tools/**
+      - Cross.toml
+      - rust-toolchain.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read # to fetch code (actions/checkout)
+
+# A newer commit on the same ref checks everything the older one did.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check ${{ matrix.target }}
+    runs-on: blacksmith-8vcpu-ubuntu-2404
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - aarch64-unknown-linux-gnu
+          - x86_64-unknown-linux-musl
+          - aarch64-unknown-linux-musl
+          - riscv64gc-unknown-linux-gnu
+          - powerpc64le-unknown-linux-gnu
+          - s390x-unknown-linux-gnu
+          - loongarch64-unknown-linux-gnu
+          - x86_64-unknown-freebsd
+          - aarch64-linux-android
+          - x86_64-linux-android
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Add Rust Target
+        env:
+          TARGET: ${{ matrix.target }}
+        run: rustup target add "$TARGET"
+
+      - name: Install crates
+        uses: $/.github/actions/install-crates
+        with:
+          container-build: 'true'
+
+      - name: Install cross
+        uses: $/.github/actions/dev-tools
+        with:
+          tools: cross
+
+      - name: Check with cross
+        env:
+          TARGET: ${{ matrix.target }}
+        run: cross check --locked -p pnpm-cli -p pnpm-napi --target="$TARGET"

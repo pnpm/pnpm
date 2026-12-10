@@ -6,6 +6,11 @@
 //! next lockfile major, because `engines.runtime` / `devEngines.runtime`
 //! store no protocol and read back as `runtime:`.
 
+pub use crate_tool::{
+    CRATE_PROTOCOL,
+    CrateToolRequest,
+    is_crate_name,
+};
 pub use registry_tool::{
     AQUA_PROTOCOL,
     GH_RELEASE_PROTOCOL,
@@ -13,6 +18,7 @@ pub use registry_tool::{
     ToolSource,
 };
 
+mod crate_tool;
 mod registry_tool;
 
 /// The protocol of a provisioned tool.
@@ -45,6 +51,13 @@ pub fn tool_specifiers_equal(left: &str, right: &str) -> bool {
         (strip_tool_protocol(left), strip_tool_protocol(right)),
         (Some(left), Some(right)) if left == right,
     )
+}
+
+/// `true` when `specifier` names a tool that only a project's
+/// `devDependencies` may list: an `aqua:`, `gh-release:`, or `crate:` tool.
+#[must_use]
+pub fn is_project_tool_specifier(specifier: &str) -> bool {
+    RegistryToolRequest::parse(specifier).is_some() || CrateToolRequest::parse(specifier).is_some()
 }
 
 #[cfg(test)]

@@ -73,7 +73,7 @@ use crate::{
         DependencySpec,
         TreeCtx,
         WorkspaceTreeCtx,
-        extend_tree,
+        extend_tree_with_hoisted_peers,
         record_changed_direct_deps,
         resolve_direct_dependency_detached,
         walk_direct_dependencies,

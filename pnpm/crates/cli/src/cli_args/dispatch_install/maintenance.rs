@@ -44,12 +44,7 @@ pub(in super::super) fn deploy<'a>(
     let cfg = (ctx.loaders.config)()?;
     // Ahead of the target validation, so a project with a `deploy` script
     // never has to name a target it does not deploy to.
-    let script_args = args.target_dirs
-        .iter()
-        .map(|target| target.to_string_lossy())
-        .map(std::borrow::Cow::into_owned)
-        .collect();
-    if let Some(run_args) = script_override::resolve(ctx, cfg, "deploy", script_args)? {
+    if let Some(run_args) = script_override::resolve(ctx, cfg, "deploy")? {
         return dispatch_script::run(ctx, run_args);
     }
     apply_install_cli_config(cfg, &args.install_args);
@@ -195,8 +190,7 @@ pub(in super::super) fn rebuild<'a>(
     let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
     let cfg = (ctx.loaders.config)()?;
-    if let Some(run_args) = script_override::resolve(ctx, cfg, command_name, args.packages.clone())?
-    {
+    if let Some(run_args) = script_override::resolve(ctx, cfg, command_name)? {
         return dispatch_script::run(ctx, run_args);
     }
     Ok(Box::pin(async move {

@@ -218,6 +218,61 @@ fn a_github_release_archive_installs_from_the_lockfile_and_runs() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
 }
 
+/// A flat archive's `docs/package.json` lands at the package root once
+/// extraction drops its first path segment. The manifest pnpm writes for the
+/// tool still decides the commands: <https://github.com/pnpm/pnpm/issues/18810>.
+#[cfg(unix)]
+#[test]
+fn a_package_json_in_a_release_archive_does_not_replace_the_tool_manifest() {
+    use std::io::Write;
+    let mut tar = tar::Builder::new(Vec::new());
+    let mut append = |path: &str, mode: u32, contents: &[u8]| {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(contents.len() as u64);
+        header.set_mode(mode);
+        tar.append_data(&mut header, path, contents).unwrap();
+    };
+    append("kit-cli", 0o755, SCRIPT.as_bytes());
+    append("docs/package.json", 0o644, br#"{"bin":{"docs-cli":"kit-cli"}}"#);
+    let mut archive = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    archive
+        .write_all(&tar.into_inner().unwrap())
+        .unwrap();
+    let archive = archive.finish().unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    server
+        .mock("GET", "/kit.tar.gz")
+        .with_body(&archive)
+        .expect(1)
+        .create();
+    write_release_tool_project(
+        &workspace,
+        &json!({
+            "type": "binary",
+            "archive": "tarball",
+            "url": format!("{}/kit.tar.gz", server.url()),
+            "integrity": integrity_of(&archive),
+            "bin": { "kit-cli": "kit-cli" },
+        }),
+    );
+
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = Command::new(workspace.join("node_modules/.bin/kit-cli")).output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
+    assert!(!workspace.join("node_modules/.bin/docs-cli").exists());
+    let manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(workspace.join("node_modules/kit-cli/package.json")).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(manifest["bin"], json!({ "kit-cli": "kit-cli" }));
+}
+
 #[cfg(unix)]
 #[test]
 fn a_command_that_the_archive_links_to_its_program_runs() {
@@ -652,7 +707,7 @@ fn a_tool_outside_dev_dependencies_fails_the_install() {
         assert!(!output.status.success(), "{field}");
         let stderr = String::from_utf8_lossy(&output.stderr);
         let expected = format!(
-            "The {field} field named 'tool' of package 'app' asks for an aqua: or gh-release: tool",
+            "The {field} field named 'tool' of package 'app' asks for an aqua:, gh-release:, or crate: tool",
         );
         assert!(stderr.contains(&expected), "stderr was:\n{stderr}");
         assert!(stderr.contains("devDependencies"), "stderr was:\n{stderr}");
@@ -698,7 +753,7 @@ fn a_catalog_does_not_take_a_tool_out_of_dev_dependencies() {
 
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua: or gh-release: tool";
+    let expected = "The dependencies field named 'tool' of package 'app' asks for an aqua:, gh-release:, or crate: tool";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
 }
 
@@ -728,7 +783,7 @@ fn a_tool_in_the_manifest_of_a_dependency_fails_the_install() {
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             stderr.contains(
-                "depends on an aqua: or gh-release: tool: 'tool@aqua:acme/tool@^1.2.0'"
+                "depends on an aqua:, gh-release:, or crate: tool: 'tool@aqua:acme/tool@^1.2.0'"
             ),
             "{field}: stderr was:\n{stderr}",
         );

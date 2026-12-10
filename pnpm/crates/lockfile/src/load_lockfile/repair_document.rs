@@ -79,27 +79,35 @@ fn reduce_next_settings(root: &mut serde_json::Map<String, serde_json::Value>) {
 
 /// Keep a next-format `packages` entry that decodes and names a
 /// resolution, or narrow it to what names and pins the package: its
-/// resolution and integrity, with its dependency edges when they decode
+/// resolution, integrity, and revision, with its dependency edges when they decode
 /// too. An entry whose resolution neither is written nor follows from its
-/// key names nothing and is dropped.
+/// key names nothing and is dropped, as is one whose resolution is
+/// incomplete, such as a binary without its integrity.
 fn reduce_next_package(key: &str, entry: &mut serde_json::Value) -> bool {
     if !names_resolution(key, entry) {
         return false;
     }
-    if serde_json::from_value::<NextPackage>(entry.clone()).is_ok() {
+    let Ok(key) = key.parse::<PackageKey>() else { return false };
+    if decodes_next_package(&key, entry) {
         return true;
     }
-    const PIN: [&str; 2] = ["resolution", "integrity"];
-    const PIN_WITH_EDGES: [&str; 4] =
-        ["resolution", "integrity", "dependencies", "optionalDependencies"];
+    const PIN: [&str; 3] = ["resolution", "integrity", "revision"];
+    const PIN_WITH_EDGES: [&str; 5] =
+        ["resolution", "integrity", "revision", "dependencies", "optionalDependencies"];
     for keys in [&PIN_WITH_EDGES[..], &PIN[..]] {
         let candidate = retained_fields(entry, keys);
-        if serde_json::from_value::<NextPackage>(candidate.clone()).is_ok() {
+        if decodes_next_package(&key, &candidate) {
             *entry = candidate;
             return true;
         }
     }
     false
+}
+
+/// Whether `entry` reads as the package metadata and snapshots of `key`.
+fn decodes_next_package(key: &PackageKey, entry: &serde_json::Value) -> bool {
+    let Ok(package) = serde_json::from_value::<NextPackage>(entry.clone()) else { return false };
+    package.split(key).is_ok()
 }
 
 /// Whether the entry under `key` names its resolution: written out, as an

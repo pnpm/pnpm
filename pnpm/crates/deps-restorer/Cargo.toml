@@ -24,6 +24,7 @@ rustc-hash = { workspace = true }
 pnpm-checkable-integrity = { workspace = true }
 pnpm-cmd-shim = { workspace = true }
 pnpm-config = { workspace = true }
+pnpm-crate-tool = { workspace = true }
 pnpm-deps-path = { workspace = true }
 pnpm-detect-libc = { workspace = true }
 pnpm-directory-fetcher = { workspace = true }
@@ -48,6 +49,7 @@ pnpm-reporter = { workspace = true }
 pnpm-resolving-npm-resolver = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
 pnpm-text-sanitize = { workspace = true }
+pnpm-tool-protocol = { workspace = true }
 pnpm-store-dir = { workspace = true }
 pnpm-strongly-connected-components = { workspace = true }
 pnpm-tarball = { workspace = true }

@@ -57,16 +57,17 @@ Such a dependency is recorded in that ecosystem's own manifest and lockfile, not
 
 Added in: v12.13.0 (pnpm v12 only)
 
-The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases instead of from npm: Node.js, Bun, Deno, and Yarn.
+The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases instead of from npm: Node.js, Bun, Deno, Yarn, and rustup.
 
 ```sh
 pnpm add node@tool:24
 pnpm add bun@tool:1.3.0
+pnpm add -D rustup
 pnx node@tool:22 --version
 pnx yarn@tool:4 --version
 ```
 
-`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does.
+`yarn@tool:<version>` picks Yarn from wherever that line is published, like `yarn@<version>` does. `rustup@tool:<version>` downloads rustup from the Rust distribution server, or from [`tools.rust.mirror`](./settings/cli.md#tools), and sets `RUSTUP_HOME` to the pnpm store's `rustup/home` when running through pnpm unless `RUSTUP_HOME` is already set.
 
 `runtime:` is an alias of `tool:` and keeps working everywhere it worked before. `pnpm-lock.yaml` still records these entries with `runtime:`, such as `node@runtime:24.6.0`, so lockfiles stay readable by earlier pnpm versions.
 
@@ -113,6 +114,8 @@ An install fails when the tool has no download for the platform pnpm runs on. To
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
 
+[`pnpm update --latest`](./cli/update.md#--latest--l) moves the selector to the newest stable release and keeps its range operator, such as `^1.8.2` to `^1.9.0`. A selector that names a prerelease newer than the stable release keeps it.
+
 [`pnpm add -g`](./global-packages.md#tools-from-their-publishers) installs a tool globally.
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
@@ -156,6 +159,35 @@ When pnpm picks the wrong asset or command, or cannot pick one, name them in [`g
 Everything else works as for `aqua:`. The tool can only be a development dependency, and `pnpm-lock.yaml` records each platform's download URL, checksum, and program path, such as under `cargo-insta@gh-release:mitsuhiko/insta@1.49.0`. pnpm checks each download against the checksum GitHub reports for it. When GitHub reports none, pnpm records the checksum of its first download.
 
 Added in: v12.27.0
+
+### Tools built from crates
+
+Added in: v12.29.0 (pnpm v12 only)
+
+A `crate:` entry of `devDependencies` builds the executables of a crate from its sources and links them into `node_modules/.bin`:
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "cargo-nextest": "crate:cargo-nextest@0.9.100"
+  }
+}
+```
+
+The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>` is a Cargo version requirement. A complete version, such as `0.9.100`, selects that release alone, as `cargo install` does. Without a requirement, pnpm takes the newest stable release. pnpm skips releases younger than [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage). The crate is not added to `Cargo.toml`, and `cargo.enabled` does not need to be set. [`pnpm add crate:<name>`](./cargo.md#adding-a-crate) adds a crate to `Cargo.toml`, so write the entry into `package.json` yourself.
+
+pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo install --locked` does. A crate published without a `Cargo.lock` fails the install.
+
+* The build runs the build scripts and procedural macros of the crate and of everything it depends on. pnpm builds the crate only when [`allowBuilds`](./settings/build.md#allowbuilds) approves `crate:<name>` for every version, such as `crate:cargo-nextest`, or `<name>@crate:<version>` for one, such as `cargo-nextest@crate:0.9.100`, and refuses with `ignoreScripts`. An approval of an npm package of the same name does not approve the crate. [`dangerouslyAllowAllBuilds`](./settings/build.md#dangerouslyallowallbuilds) approves every crate that no rule denies. `ignoreScripts` also refuses a build that an earlier install left in the store.
+* The crate can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
+* The build uses the stable Rust toolchain, which pnpm installs unless [`runtimeOnFail`](./settings/cli.md#runtimeonfail) leaves it to rustup.
+* If a crate tool invokes `rustup` at runtime, add `"rustup": "tool:*"` (or a pinned version such as `"tool:1.29.3"`) as a sibling entry in `devDependencies`. The `,rustup` group form is only for [`pnpm add -g`](./global-packages.md#running-a-crate-with-rustup).
+
+`pnpm-lock.yaml` records the crate as `<name>@crate:<version>`, such as `cargo-nextest@crate:0.9.100`, with the checksum of its archive. The archive holds the published `Cargo.lock`, which lists the checksum of every crate the build compiles, so the checksum in `pnpm-lock.yaml` pins them all. An install from the lockfile reads no index file and checks each archive against its checksum. It works with `--offline` once the store holds the build, or the archives and the Rust toolchain.
+
+[`pnpm outdated`](./cli/outdated.md) lists newer releases of the crate, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves its requirement to the newest stable release and keeps its operator. A complete version stays exact.
+
+pnpm keeps each build in the store, so another project that installs the same release links it without building again. `pnpm install --force` builds it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the build.
 
 ### Named registries
 

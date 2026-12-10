@@ -30,6 +30,8 @@
 //! external commands (`pnpm <script>`) keep their argv untouched, as does
 //! everything after a `--` terminator.
 
+pub(crate) mod command_owned;
+
 use clap::{
     Arg,
     Command,

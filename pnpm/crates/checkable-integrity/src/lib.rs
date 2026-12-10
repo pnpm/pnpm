@@ -2,12 +2,22 @@
 //!
 //! ssri parses an empty string into an [`Integrity`] that holds no hash, and
 //! the methods that check bytes against an integrity read its first hash, so
-//! they panic on that one. Each type here wraps only an integrity that holds
-//! a hash.
+//! they panic on that one. Creusot proves, see `pnpm/VERIFICATION.md`, that
+//! no method here panics.
 //!
 //! `.config/clippy.toml` forbids the panicking methods on [`Integrity`]
 //! itself, and names the method here to call instead.
 
+#[cfg(creusot)]
+pub mod logic;
+
+#[cfg(creusot)]
+use creusot_std::macros::{
+    ensures,
+    requires,
+};
+#[cfg(creusot)]
+use pnpm_creusot_models::ssri_model::has_hash;
 use ssri::{
     Algorithm,
     Error,
@@ -21,6 +31,10 @@ pub struct CheckableIntegrity<'integrity>(&'integrity Integrity);
 
 impl<'integrity> CheckableIntegrity<'integrity> {
     /// `integrity`, or `None` when it holds no hash, which pins no bytes.
+    #[cfg_attr(creusot, ensures(match result {
+        None => !has_hash(*integrity),
+        Some(checkable) => checkable@ == *integrity,
+    }))]
     #[must_use]
     pub fn new(integrity: &'integrity Integrity) -> Option<Self> {
         if integrity.hashes.is_empty() {
@@ -29,6 +43,7 @@ impl<'integrity> CheckableIntegrity<'integrity> {
         Some(CheckableIntegrity(integrity))
     }
 
+    #[cfg_attr(creusot, ensures(*result == self@))]
     #[must_use]
     pub fn integrity(self) -> &'integrity Integrity {
         self.0
@@ -50,9 +65,10 @@ impl<'integrity> CheckableIntegrity<'integrity> {
     }
 
     /// The integrity, owned.
+    #[cfg_attr(creusot, ensures(result@ == self@))]
     #[must_use]
     pub fn into_owned(self) -> OwnedCheckableIntegrity {
-        OwnedCheckableIntegrity(self.0.clone())
+        OwnedCheckableIntegrity::wrap(self.0.clone())
     }
 
     /// A checker that takes the bytes in chunks.
@@ -77,32 +93,50 @@ impl<'integrity> CheckableIntegrity<'integrity> {
 pub struct OwnedCheckableIntegrity(Integrity);
 
 impl OwnedCheckableIntegrity {
+    /// The only constructor, private for the reason `pnpm/VERIFICATION.md`
+    /// gives.
+    #[cfg_attr(creusot, requires(has_hash(integrity)))]
+    #[cfg_attr(creusot, ensures(result@ == integrity))]
+    fn wrap(integrity: Integrity) -> Self {
+        OwnedCheckableIntegrity(integrity)
+    }
+
     /// `integrity`, or `None` when it holds no hash.
+    #[cfg_attr(creusot, ensures(match result {
+        None => !has_hash(integrity),
+        Some(checkable) => checkable@ == integrity,
+    }))]
     #[must_use]
     pub fn new(integrity: Integrity) -> Option<Self> {
         if integrity.hashes.is_empty() {
             return None;
         }
-        Some(OwnedCheckableIntegrity(integrity))
+        Some(Self::wrap(integrity))
     }
 
     /// The integrity whose one hash is `algorithm` with the digest that
     /// `hex` spells.
     pub fn from_hex(hex: &str, algorithm: Algorithm) -> Result<Self, Error> {
-        Integrity::from_hex(hex, algorithm).map(OwnedCheckableIntegrity)
+        match Integrity::from_hex(hex, algorithm) {
+            Ok(integrity) => Ok(Self::wrap(integrity)),
+            Err(error) => Err(error),
+        }
     }
 
     /// The integrity, borrowed.
+    #[cfg_attr(creusot, ensures(result@ == self@))]
     #[must_use]
     pub fn as_checkable(&self) -> CheckableIntegrity<'_> {
         CheckableIntegrity(&self.0)
     }
 
+    #[cfg_attr(creusot, ensures(*result == self@))]
     #[must_use]
     pub fn integrity(&self) -> &Integrity {
         &self.0
     }
 
+    #[cfg_attr(creusot, ensures(result == self@))]
     #[must_use]
     pub fn into_integrity(self) -> Integrity {
         self.0

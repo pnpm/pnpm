@@ -28,6 +28,10 @@ fn archive_published_tools_go_through_the_runtime_protocol() {
     assert_eq!(tool_install_selector("bun@1.3.0").as_deref(), Some("bun@runtime:1.3.0"));
     assert_eq!(tool_install_selector("node@22").as_deref(), Some("node@runtime:22"));
     assert_eq!(tool_install_selector("deno").as_deref(), Some("deno@runtime:latest"));
+    assert_eq!(tool_install_selector("rustup").as_deref(), Some("rustup@runtime:latest"));
+    assert_eq!(tool_install_selector("rustup@1.29.3").as_deref(), Some("rustup@runtime:1.29.3"));
+    assert_eq!(tool_install_selector("rustup@tool:*"), None);
+    assert_eq!(tool_install_selector("rustup@npm:rustup"), None);
 }
 
 /// `yarn@tool:<range>` names a Yarn line the way `yarn@<range>` does,

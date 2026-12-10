@@ -37,9 +37,12 @@ fn read_skipped_seed(modules_dir: &Path) -> pnpm_deps_restorer::SkippedSnapshots
         .unwrap_or_default()
 }
 
+/// `lockfile` is the graph walked, which a dependency selector may have
+/// narrowed. `wanted` is the lockfile peer-satisfaction edges are classified
+/// from, as the materialization classifies them.
 async fn compute_frozen_skip_set(
     settled: &Settled<'_, '_>,
-    lockfile: &pnpm_lockfile::Lockfile,
+    (wanted, lockfile): (&pnpm_lockfile::Lockfile, &pnpm_lockfile::Lockfile),
     importer_ids: &HashSet<String>,
 ) -> Result<(pnpm_deps_restorer::SkippedSnapshots, crate::GroupSelection), InstallError> {
     let host = pnpm_deps_restorer::materialization_plan::with_locked_runtime_node(
@@ -47,11 +50,7 @@ async fn compute_frozen_skip_set(
         settled.install.context.config,
         &lockfile.importers,
     );
-    let groups = crate::GroupSelection::classify(
-        lockfile,
-        settled.mode.included,
-        settled.install.context.config.peer_edge_options(),
-    );
+    let groups = walked_groups(*settled, wanted);
     let seed = if settled.install.context.config.force {
         pnpm_deps_restorer::SkippedSnapshots::default()
     } else {
@@ -74,7 +73,7 @@ async fn compute_frozen_skip_set(
             importers: &lockfile.importers,
             installability_host: host.as_ref(),
             seed,
-            exclude_optional: !settled.mode.included.optional_dependencies,
+            exclude_optional: !groups.included.optional_dependencies,
             skip_runtimes: settled.install.execution.skip_runtimes,
         },
     )
@@ -88,26 +87,40 @@ async fn compute_frozen_skip_set(
 /// freshness check cannot see it. `--frozen-lockfile` fails on such a
 /// tarball, and any other install leaves the frozen path so that a fresh
 /// resolve re-reads the tarball and records its new version and integrity.
+///
+/// A `direct_dependency_filter` narrows the lockfile first, so a tarball the
+/// install leaves out is not checked.
 pub(super) async fn local_tarballs_keep_frozen_path(
     settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
 ) -> Result<bool, InstallError> {
     if !settled.install.lockfile_policy.frozen {
         return Ok(!local_tarballs_changed(settled).await);
     }
     if !settled.mode.lockfile_only {
-        verify_frozen_tarballs(settled).await?;
+        verify_frozen_tarballs(settled, direct_dependency_filter).await?;
     }
     Ok(true)
 }
 
-async fn verify_frozen_tarballs(settled: Settled<'_, '_>) -> Result<(), InstallError> {
-    let lockfile =
+async fn verify_frozen_tarballs(
+    settled: Settled<'_, '_>,
+    direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
+) -> Result<(), InstallError> {
+    let wanted =
         settled.lockfiles.wanted.get().expect("frozen dispatch verified lockfile is present");
-    if !has_local_tarball(lockfile) {
+    if !has_local_tarball(wanted) {
         return Ok(());
     }
-    let importer_ids = installed_importer_ids(settled, lockfile);
-    let (skipped, groups) = compute_frozen_skip_set(&settled, lockfile, &importer_ids).await?;
+    let importer_ids = installed_importer_ids(settled, wanted);
+    // Walking every group of retained hoisted projects needs the selected
+    // closure too, or it reaches the selected projects' excluded groups.
+    let selected = (direct_dependency_filter.is_some() || retains_prior_hoisted_projects(settled))
+        .then(|| selected_closure(settled, direct_dependency_filter, wanted, &importer_ids))
+        .transpose()?;
+    let lockfile = selected.as_ref().unwrap_or(wanted);
+    let (skipped, groups) =
+        compute_frozen_skip_set(&settled, (wanted, lockfile), &importer_ids).await?;
 
     let targets = crate::install_state::frozen_local_tarballs_to_verify(
         &crate::install_state::FrozenLocalTarballCheck {
@@ -120,6 +133,48 @@ async fn verify_frozen_tarballs(settled: Settled<'_, '_>) -> Result<(), InstallE
     );
 
     verify_integrity(targets, lockfile.integrity_target().into()).await
+}
+
+/// The part of `wanted` the install materializes, narrowed by `filter` when
+/// one is given, so the installability scan and the tarball check cover only
+/// that. Peer edges are classified from the whole `wanted`, as the
+/// materialization classifies them.
+fn selected_closure(
+    settled: Settled<'_, '_>,
+    filter: Option<&crate::DirectDependencyFilter>,
+    wanted: &pnpm_lockfile::Lockfile,
+    importer_ids: &HashSet<String>,
+) -> Result<pnpm_lockfile::Lockfile, InstallError> {
+    let workspace_root = &settled.projects.workspace.dirs.workspace_root;
+    let narrowed = filter
+        .map(|filter| filter.narrow(wanted, workspace_root))
+        .transpose()
+        .map_err(InstallError::UnmatchedDependencySelector)?;
+    let source = narrowed.as_ref().unwrap_or(wanted);
+    let groups = crate::GroupSelection::classify(
+        wanted,
+        settled.mode.included,
+        settled.install.context.config.peer_edge_options(),
+    );
+    let skipped = crate::SkippedSnapshots::new();
+    let importers = &settled.projects.scope.importers;
+    let closure = match importers.requested_importer_ids.as_ref() {
+        // The materialization keeps the groups a prior hoisted install
+        // gave the projects it leaves unselected, and so does this check.
+        Some(selected) => crate::selected_materialization_closure(
+            source,
+            workspace_root,
+            selected,
+            Some(&importers.real_importer_ids),
+            hoisted_prior(settled),
+            &groups,
+            &skipped,
+        ),
+        None => {
+            crate::materialization_closure(source, workspace_root, importer_ids, &groups, &skipped)
+        }
+    };
+    Ok(closure.lockfile)
 }
 
 /// Whether a local tarball a project reaches was replaced since the
@@ -203,15 +258,44 @@ fn installed_importer_ids(
                 &settled.projects.scope.importers.real_importer_ids,
             )
         });
-    let hoisted_prior = settled.loaded.current
-        .as_ref()
-        .filter(|_| settled.install.execution.node_linker == pnpm_config::NodeLinker::Hoisted);
     crate::install::materialize::initial_materialization_ids(
         lockfile,
         requested,
         Some(&settled.projects.scope.importers.real_importer_ids),
-        hoisted_prior,
+        hoisted_prior(settled),
     )
+}
+
+/// The groups the check walks. As the materialization does, a filtered
+/// install that keeps a prior hoisted install's projects walks every group of
+/// them.
+fn walked_groups(
+    settled: Settled<'_, '_>,
+    wanted: &pnpm_lockfile::Lockfile,
+) -> crate::GroupSelection {
+    if retains_prior_hoisted_projects(settled) {
+        return crate::GroupSelection::all();
+    }
+    crate::GroupSelection::classify(
+        wanted,
+        settled.mode.included,
+        settled.install.context.config.peer_edge_options(),
+    )
+}
+
+/// Whether a filtered install keeps the projects a prior hoisted install
+/// materialized beside the ones it selects.
+fn retains_prior_hoisted_projects(settled: Settled<'_, '_>) -> bool {
+    settled.projects.scope.importers.requested_importer_ids.is_some()
+        && hoisted_prior(settled).is_some()
+}
+
+/// The current lockfile of a hoisted install, whose unselected projects a
+/// filtered install keeps.
+fn hoisted_prior<'r>(settled: Settled<'r, '_>) -> Option<&'r pnpm_lockfile::Lockfile> {
+    settled.loaded.current
+        .as_ref()
+        .filter(|_| settled.install.execution.node_linker == pnpm_config::NodeLinker::Hoisted)
 }
 
 /// Whether any package resolves to a tarball on the local filesystem, the

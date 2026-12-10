@@ -303,8 +303,20 @@ pub struct VariationsResolution {
     pub variants: Vec<PlatformAssetResolution>,
 }
 
+/// A tool built from the sources of a crate in the Cargo index. The name
+/// and the version of the crate are in the package's key.
+///
+/// The build compiles the crates that the `Cargo.lock` in the crate's
+/// archive locks, so `integrity` pins them too.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct CrateResolution {
+    /// The checksum of the crate's `.crate` archive.
+    pub integrity: Integrity,
+}
+
 /// The `type` tag of a [`CustomResolution`]. Any tag other than the
-/// built-in kinds (`directory`, `git`, `binary`, `variations`) is
+/// built-in kinds (`directory`, `git`, `binary`, `variations`, `crate`) is
 /// custom, matching `classifyResolution` in
 /// [`pnpm11/resolving/resolver-base/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/resolving/resolver-base/src/index.ts), which routes every
 /// unrecognized `type` to the custom fetch path. Rejecting the built-in
@@ -327,7 +339,7 @@ impl TryFrom<String> for CustomResolutionType {
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         match value.as_str() {
-            "directory" | "git" | "binary" | "variations" => {
+            "directory" | "git" | "binary" | "variations" | "crate" => {
                 Err(format!("`{value}` is a built-in resolution type, not a custom one"))
             }
             _ => Ok(Self(value)),
@@ -367,6 +379,7 @@ pub enum LockfileResolution {
     Git(GitResolution),
     Binary(BinaryResolution),
     Variations(VariationsResolution),
+    Crate(CrateResolution),
     Custom(CustomResolution),
 }
 
@@ -388,6 +401,7 @@ impl LockfileResolution {
             LockfileResolution::Tarball(resolution) => resolution.integrity.as_ref(),
             LockfileResolution::Registry(resolution) => Some(&resolution.integrity),
             LockfileResolution::Binary(resolution) => Some(&resolution.integrity),
+            LockfileResolution::Crate(resolution) => Some(&resolution.integrity),
             // Directory resolutions have no integrity, and a git
             // resolution's recorded one is never a checkable hash; it is
             // accepted and dropped (see [`GitResolution::integrity`]).
@@ -546,6 +560,7 @@ enum TaggedResolution {
     Git(GitResolution),
     Binary(BinaryResolution),
     Variations(VariationsResolution),
+    Crate(CrateResolution),
 }
 
 /// Intermediate helper type for serde.
@@ -587,6 +602,7 @@ impl From<ResolutionSerde> for LockfileResolution {
             }
             ResolutionSerde::Tagged(TaggedResolution::Binary(resolution)) => resolution.into(),
             ResolutionSerde::Tagged(TaggedResolution::Variations(resolution)) => resolution.into(),
+            ResolutionSerde::Tagged(TaggedResolution::Crate(resolution)) => resolution.into(),
             ResolutionSerde::Custom(resolution) => resolution.into(),
         }
     }
@@ -607,6 +623,7 @@ impl From<LockfileResolution> for ResolutionSerde {
             LockfileResolution::Variations(resolution) => {
                 resolution.pipe(TaggedResolution::from).into()
             }
+            LockfileResolution::Crate(resolution) => resolution.pipe(TaggedResolution::from).into(),
             LockfileResolution::Custom(resolution) => resolution.into(),
         }
     }

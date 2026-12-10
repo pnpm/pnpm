@@ -421,3 +421,22 @@ fn a_numeric_setting_claims_a_negative_value() {
         );
     }
 }
+
+/// The config crate reads these through `setting_values`.
+#[test]
+fn dotted_exclude_prune_settings_reach_setting_values() {
+    let (overrides, remaining) = ConfigOverrides::extract(argv([
+        "pacquet",
+        "install",
+        "--config.minimum-release-age-exclude-prune=true",
+        "--config.trustPolicyExcludePrune=true",
+    ]));
+    assert_eq!(remaining, argv(["pacquet", "install"]));
+
+    let setting_values = overrides.cli_layer(None).setting_values;
+    assert_eq!(
+        setting_values.get("minimum-release-age-exclude-prune").map(String::as_str),
+        Some("true"),
+    );
+    assert_eq!(setting_values.get("trust-policy-exclude-prune").map(String::as_str), Some("true"));
+}

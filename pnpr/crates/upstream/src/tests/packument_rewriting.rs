@@ -694,3 +694,28 @@ fn revision_route_tarball_version_recognizes_clean_canonical_revisions() {
         assert_eq!(revision_route_tarball_version(invalid, &unscoped), None, "{invalid}");
     }
 }
+
+/// The abbreviated install form must keep `directories` verbatim and strip
+/// `description`: benchmark fixtures pad packuments through the former, and
+/// anything in the latter never reaches the client.
+#[test]
+fn abbreviation_keeps_directories_and_strips_description() {
+    let doc = json!({
+        "name": "foo",
+        "versions": {
+            "1.0.0": {
+                "name": "foo",
+                "version": "1.0.0",
+                "description": "stripped",
+                "directories": { "lib": "x".repeat(1400) },
+                "dist": { "tarball": "https://registry.npmjs.org/foo/-/foo-1.0.0.tgz" }
+            }
+        }
+    });
+
+    let out = abbreviate_packument(&doc, now());
+    let version = &out["versions"]["1.0.0"];
+
+    assert!(version.get("description").is_none());
+    assert_eq!(version["directories"]["lib"].as_str().map(str::len), Some(1400));
+}

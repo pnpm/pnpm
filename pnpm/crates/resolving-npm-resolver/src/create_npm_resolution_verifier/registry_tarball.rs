@@ -38,6 +38,7 @@ pub(super) fn npm_registry_tarball(resolution: &LockfileResolution) -> Option<Op
         | LockfileResolution::Git(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => None,
     }
 }

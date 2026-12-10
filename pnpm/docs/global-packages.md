@@ -163,7 +163,7 @@ pnpm remove -g crate:ripgrep
 
 * `pnpm list -g` lists the crate as `crate:<name>`.
 * Each command is an executable in the global bin directory, `<name>.exe` on Windows. Cargo can run it as a subcommand and rustc as a linker.
-* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release. If the crate was added with a requirement, that release becomes the new one.
+* `pnpm update -g` stays inside the version requirement the crate was added with. `--latest` moves it to the newest stable release. If the crate was added with a requirement, that release becomes the new one. If [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) holds back every release newer than the installed one, the crate keeps its installed release.
 * A crate fails with `ERR_PNPM_GLOBAL_BIN_CONFLICT` when the global bin directory already has a command named like one of its executables, unless the command is the crate's own from an earlier install. So does a package that brings a bin a crate holds.
 * `pnpm outdated -g` does not check crates.
 
@@ -189,7 +189,7 @@ pnpm add -g crate:cargo-dylint,rustup crate:dylint-link
 * That rustup keeps its toolchains in the pnpm store, under `rustup/home`. It does not read or change `~/.rustup`, and a rustup on `PATH` is not needed. Every crate added with `rustup` shares that home.
 * Every crate in the comma-separated group runs with rustup. Each one is still installed, updated, and removed on its own.
 * Adding the crate again without `rustup` makes it run as any other crate does. Removing the crate leaves rustup and its toolchains in the store.
-* Outside a group that holds a crate, `rustup` names the npm package.
+* Outside a group that holds a crate, `pnpm add rustup` installs rustup from the Rust distribution server. Use `rustup@npm:rustup` to install the npm package. In a project's `devDependencies`, use `"rustup": "tool:*"` (or `pnpm add -D rustup`) instead of the `,rustup` group form.
 
 :::warning
 

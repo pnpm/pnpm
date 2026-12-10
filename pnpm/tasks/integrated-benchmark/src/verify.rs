@@ -1,6 +1,10 @@
 #![allow(clippy::disallowed_methods, reason = "a development tool runs its own commands")]
+use command_extra::CommandExtra;
 use std::{
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
     process::{
         Command,
         Stdio,
@@ -74,6 +78,33 @@ pub fn ensure_program(program: &str) -> Command {
         Err(which::Error::CannotFindBinaryPath) => panic!("Cannot find {program} in $PATH"),
         Err(error) => panic!("{error}"),
     }
+}
+
+/// The GNU `time` executable, verified to support `-v` and to report
+/// `Maximum resident set size` (the peak-RSS pass parses that line), so a
+/// non-GNU `time` on PATH fails here instead of after the timed runs.
+/// Resolved once and shared with the measurement, so both use the same
+/// executable.
+pub fn gnu_time() -> &'static PathBuf {
+    static TIME: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+    TIME.get_or_init(|| {
+        let mut command = ensure_program("time")
+            .with_env("LC_ALL", "C")
+            .with_arg("-v")
+            .with_arg("true");
+        let output =
+            command.output().expect("run `time -v true` to validate the GNU time interface");
+        let report = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(
+            output.status.success() && report.contains("Maximum resident set size (kbytes)"),
+            "`time -v` did not report Maximum resident set size; the peak-RSS pass needs GNU time",
+        );
+        PathBuf::from(command.get_program())
+    })
 }
 
 pub fn validate_revision_list<List>(list: List)

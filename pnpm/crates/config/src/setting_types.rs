@@ -56,6 +56,21 @@ pub enum FilterSource {
     FilterProd,
 }
 
+/// One `--filter` selector of an install that some selector narrows to
+/// direct dependencies (`<project>><dependency>`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DependencyFilter {
+    /// The selector as written, relative to the directory the command runs
+    /// in.
+    pub selector: String,
+    /// The selector with its project part relative to the workspace root,
+    /// which the workspace state records.
+    pub from_workspace_root: String,
+    /// Whether the selector names dependencies, rather than selecting whole
+    /// projects.
+    pub names_dependencies: bool,
+}
+
 impl<'de> Deserialize<'de> for ColorMode {
     fn deserialize<Deserializer>(deserializer: Deserializer) -> Result<Self, Deserializer::Error>
     where

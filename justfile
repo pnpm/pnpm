@@ -12,16 +12,8 @@ alias t := test
 
 # Initialize the project by installing all the necessary tools.
 init:
-  # Fails on a platform that a tool has no download for; the tools are optional.
-  -pnpm install:tools
-  just _install-crates
+  pnpm install:tools
   node pnpm/scripts/rustfmt.mjs --install
-
-# pnpm builds these from source and runs `cargo-dylint` with a rustup of its
-# own. A copy in Cargo's bin directory would shadow them, so remove it.
-_install-crates:
-  -cargo uninstall cargo-fixit cargo-dylint dylint-link 2>/dev/null
-  pnpm add -g crate:cargo-fixit@0.1.15 crate:cargo-dylint@6.4.0,rustup crate:dylint-link@6.4.0
 
 # When ready, run the same CI commands
 ready:
@@ -113,7 +105,7 @@ test-pnpr:
   # one alone would build it bare and silently skip its backend tests.
   # `pnpm-registry-mock` rides along because its tests spawn a real `pnpr`
   # child, and this is the selection that puts that binary in `target/`.
-  cargo nextest run {{ if shared_test_build == "1" { "--workspace -E '" + pnpr_tests + "'" } else { "-p pnpm-registry-mock -p pnpr -p pnpr-auth -p pnpr-cargo -p pnpr-config -p pnpr-error -p pnpr-fixtures -p pnpr-libsql -p pnpr-maven -p pnpr-oci -p pnpr-osv -p pnpr-package-name -p pnpr-pipeline-runs -p pnpr-policy -p pnpr-pypi -p pnpr-registry -p pnpr-route -p pnpr-search -p pnpr-shared-artifacts -p pnpr-storage -p pnpr-upstream" } }}
+  node pnpm/scripts/run-rust-tests.mjs {{ if shared_test_build == "1" { "--workspace -E '" + pnpr_tests + "'" } else { "-p pnpm-registry-mock -p pnpr -p pnpr-auth -p pnpr-cargo -p pnpr-config -p pnpr-error -p pnpr-fixtures -p pnpr-libsql -p pnpr-maven -p pnpr-oci -p pnpr-osv -p pnpr-package-name -p pnpr-pipeline-runs -p pnpr-policy -p pnpr-pypi -p pnpr-registry -p pnpr-route -p pnpr-search -p pnpr-shared-artifacts -p pnpr-storage -p pnpr-upstream" } }}
 
 # List expected-failing test ports. The build runs on its own line so a
 # workspace that doesn't compile fails the recipe with cargo's diagnostics;

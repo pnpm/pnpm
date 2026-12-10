@@ -344,6 +344,9 @@ pub enum InstallError {
         error: std::io::Error,
     },
 
+    #[diagnostic(transparent)]
+    UnmatchedDependencySelector(#[error(source)] crate::UnmatchedDependencySelector),
+
     /// An entry could not be removed while the install was clearing the
     /// modules directory. `path` is that entry: the file or directory
     /// the user has to act on.

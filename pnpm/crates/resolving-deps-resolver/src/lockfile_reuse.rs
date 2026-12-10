@@ -3,6 +3,12 @@
 //! resolution + subtree instead of re-resolving from the registry.
 //! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`.
 
+pub(crate) use peer_binding::{
+    LinkedImporters,
+    importer_closure,
+    locked_peer_binding_key,
+    snapshot_children,
+};
 pub use registry_range::locked_child_admits;
 pub(crate) use registry_range::{
     any_locked_key_admits,
@@ -10,6 +16,7 @@ pub(crate) use registry_range::{
 };
 
 mod locked_version;
+mod peer_binding;
 mod registry_range;
 mod synthesized_manifest;
 
@@ -66,6 +73,7 @@ pub(crate) fn current_pkg_from_lockfile(
     let version = metadata.version
         .clone()
         .or_else(|| metadata_key.suffix.version_semver().map(ToString::to_string))
+        .or_else(|| metadata_key.suffix.crate_version().map(ToString::to_string))
         .or_else(|| registry_qualified.map(|(_, version)| version.to_string()));
     let resolution = current_resolution(metadata, &metadata_key, registry_context)?;
     let mut manifest_val = synthesize_manifest(&metadata_key.name, version.as_deref(), metadata);
@@ -434,6 +442,7 @@ fn reusable_resolution(resolution: &LockfileResolution) -> Option<ReusableResolu
         | LockfileResolution::Directory(_)
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
+        | LockfileResolution::Crate(_)
         | LockfileResolution::Custom(_) => return None,
     };
     Some(reusable)

@@ -112,7 +112,7 @@ pub fn select_dir_package_files(pkg_dir: &Path) -> Result<SelectedPackageFiles, 
 pub struct PacklistOptions<'a> {
     pub workspace_dir: Option<&'a Path>,
     /// Project directory whose `node_modules` holds the bundled dependencies
-    /// when `pkg_dir` is a subdirectory of it, such as `publishConfig.directory`.
+    /// when `pkg_dir` is its `publishConfig.directory`, inside or outside it.
     pub bundled_dependencies_dir: Option<&'a Path>,
     /// Trusted roots outside `pkg_dir` that a package-local symlink chain
     /// may resolve into (such as the global virtual store during deploy).
@@ -172,7 +172,14 @@ pub fn select_package_files(
         &extra_symlink_roots,
     )?;
     let boundary = workspace_dir.or(options.bundled_dependencies_dir).unwrap_or(pkg_dir);
-    collect_bundled_files(pkg_dir, manifest, boundary, &extra_symlink_roots, &mut selected)?;
+    collect_bundled_files(
+        pkg_dir,
+        options.bundled_dependencies_dir,
+        manifest,
+        boundary,
+        &extra_symlink_roots,
+        &mut selected,
+    )?;
     Ok(selected)
 }
 

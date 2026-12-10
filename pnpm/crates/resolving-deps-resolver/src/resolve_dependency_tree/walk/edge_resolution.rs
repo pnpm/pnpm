@@ -114,7 +114,9 @@ where
     let mut wanted = wanted;
     pin_locked_version(ctx, &mut wanted, prior_key.as_ref(), edge.depth);
 
-    let Some(result) = resolve_edge(ctx, resolver, &mut wanted, &edge, prior_key.as_ref()).await?
+    let current_pkg_key = edge.reuse.current_pkg_key(ctx, &wanted, prior_key.as_ref());
+    let Some(result) =
+        resolve_edge(ctx, resolver, &mut wanted, &edge, current_pkg_key.as_ref()).await?
     else {
         return Ok(NodeSeed::Done(None));
     };

@@ -570,7 +570,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "catalog",
     "catalogs",
     "configDependencies",
-    "minimumReleaseAgeExcludePrune",
     "packageConfigs",
     "packages",
     "permissions",
@@ -583,7 +582,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "requiredScripts",
     "skills",
     "tasks",
-    "trustPolicyExcludePrune",
     "update",
     "versioning",
 ];

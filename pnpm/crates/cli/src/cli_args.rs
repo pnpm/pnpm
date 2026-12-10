@@ -20,6 +20,7 @@ pub mod config;
 pub(crate) mod config_warnings;
 pub mod create;
 pub mod dedupe;
+pub(crate) mod dependency_selector;
 pub mod deploy;
 pub mod deprecate;
 pub(crate) mod deps_tree_finders;

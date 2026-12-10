@@ -385,12 +385,19 @@ pub(crate) fn installed_prune_versions(
 /// names. Packages resolved from a non-semver source (git, tarball,
 /// `file:`) register only their name: their presence can still be
 /// confirmed (a bare-name exclude entry survives), but no exact version
-/// can (a versioned entry is pruned).
+/// can (a versioned entry is pruned). A `crate:` tool also registers its
+/// version under `crate:<name>`, the name its exclude entries use.
 fn record_resolved_package_versions<'a>(
     keys: impl IntoIterator<Item = &'a PackageKey>,
     resolved: &mut ResolvedPackageVersions,
 ) {
     for key in keys {
+        if let Some(version) = key.suffix.crate_version() {
+            resolved
+                .entry(format!("crate:{}", key.name))
+                .or_default()
+                .insert(version.to_string());
+        }
         let versions = resolved.entry(key.name.to_string()).or_default();
         let version = key.suffix
             .version_semver()

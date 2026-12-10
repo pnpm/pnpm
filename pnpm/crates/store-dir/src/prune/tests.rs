@@ -628,3 +628,74 @@ fn prune_removes_a_created_record_whose_slot_never_appeared() {
     log_entries(&store_dir.crates());
     assert!(!store_dir.crates().join("demo").exists());
 }
+
+fn crate_tool_dir(store_dir: &StoreDir, key: &str, generations: &[&str], current: &str) -> PathBuf {
+    let tool_dir = store_dir.crate_tools().join(key);
+    for generation in generations {
+        let gen_dir = tool_dir.join(generation);
+        fs::create_dir_all(&gen_dir).unwrap();
+        fs::write(gen_dir.join("package.json"), b"{}").unwrap();
+    }
+    fs::write(tool_dir.join(crate::CRATE_TOOL_CURRENT_FILE), current).unwrap();
+    tool_dir
+}
+
+#[test]
+fn prune_removes_crate_tools_not_used_since_last_prune() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let used = crate_tool_dir(&store_dir, "used-key", &["gen-1"], "gen-1");
+    crate::mark_crate_tool_used(&used).unwrap();
+    let unused = crate_tool_dir(&store_dir, "unused-key", &["gen-1"], "gen-1");
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("first prune");
+
+    log_entries(&store_dir.crate_tools());
+    assert!(used.join("gen-1").is_dir());
+    assert!(!unused.exists());
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("second prune");
+
+    log_entries(&store_dir.crate_tools());
+    assert!(!used.exists());
+}
+
+#[test]
+fn prune_removes_old_crate_tool_generations_and_keeps_current() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let tool_dir = crate_tool_dir(&store_dir, "tool-key", &["gen-1", "gen-2"], "gen-2");
+    fs::write(tool_dir.join("current-gen-1"), b"gen-1").unwrap();
+    crate::mark_crate_tool_used(&tool_dir).unwrap();
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+
+    log_entries(&tool_dir);
+    assert!(!tool_dir.join("gen-1").exists());
+    assert!(!tool_dir.join("current-gen-1").exists());
+    assert!(tool_dir.join("gen-2").is_dir());
+    assert!(tool_dir.join(crate::CRATE_TOOL_CURRENT_FILE).is_file());
+}
+
+#[test]
+fn prune_keeps_crate_tool_generations_when_current_pointer_cannot_be_read() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let tool_dir = store_dir.crate_tools().join("tool-key");
+    let gen_dir = tool_dir.join("gen-1");
+    fs::create_dir_all(&gen_dir).unwrap();
+    fs::create_dir_all(tool_dir.join(crate::CRATE_TOOL_CURRENT_FILE)).unwrap();
+    crate::mark_crate_tool_used(&tool_dir).unwrap();
+
+    let result = store_dir.prune(&store_dir.root().join("cache"), &[]);
+
+    log_entries(&tool_dir);
+    assert!(result.is_err(), "{result:?}");
+    assert!(gen_dir.is_dir());
+}

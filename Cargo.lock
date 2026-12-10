@@ -1058,9 +1058,9 @@ dependencies = [
 
 [[package]]
 name = "combine"
-version = "4.6.9"
+version = "4.6.10"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4356eba6976435498d05a311ee9fc486da3bc81c200d3f0d7dd9703b41913f92"
+checksum = "4975c25ba6a0c525b83d1595ce81a38c8fdfe494c9d54a16d4b5509c57f8dc22"
 dependencies = [
  "bytes",
  "memchr",
@@ -3271,12 +3271,12 @@ dependencies = [
 
 [[package]]
 name = "jiff"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "379ed44bd4e16d3926160e2b3a78b79ca0952ef5c037f124f554842ba272ef92"
+checksum = "9d5393684dfd5427b4d4082e58d89fcbf1d7ed781ccb099fa4abd2274a77c2ec"
 dependencies = [
- "jiff-core 1.1.0",
- "jiff-static 1.1.0",
+ "jiff-core 1.1.1",
+ "jiff-static 1.1.1",
  "jiff-tzdb-platform 1.0.0",
  "log",
  "portable-atomic",
@@ -3296,9 +3296,9 @@ dependencies = [
 
 [[package]]
 name = "jiff-core"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0df46fc314b4f458aee614afcd8676ed6cb3637413aa359d47d2646cbc038b79"
+checksum = "b1f918f02a7e79250969f68b51dd20caaf737427f9d48d66067690338cbce62c"
 dependencies = [
  "log",
 ]
@@ -3317,11 +3317,11 @@ dependencies = [
 
 [[package]]
 name = "jiff-static"
-version = "1.1.0"
+version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "27b729c549d3efb5855b3c80b0ee8ee1850d56330a127382fe2760965741c1f3"
+checksum = "b59343d353d716f83000dd6cb7aad197cdb44001e4ada78d71f93d4e57bb851b"
 dependencies = [
- "jiff-core 1.1.0",
+ "jiff-core 1.1.1",
  "proc-macro2",
  "quote",
  "syn 3.0.10",
@@ -4291,9 +4291,9 @@ dependencies = [
 
 [[package]]
 name = "object"
-version = "0.41.0"
+version = "0.41.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11dbdb66876026054e4ffc8d757d862bdf5df5aebd5c0b95a41f17832a94f7d2"
+checksum = "61d294bc254b94d6535104c15fed6c315463ff2fd097f2c8ee4786c70431001b"
 dependencies = [
  "memchr",
 ]
@@ -4937,6 +4937,7 @@ version = "0.0.1"
 dependencies = [
  "cargo-lock",
  "cargo-util-schemas",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "pubgrub",
  "semver",
@@ -4980,6 +4981,8 @@ version = "0.0.1"
 name = "pnpm-checkable-integrity"
 version = "0.0.1"
 dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
  "ssri",
 ]
 
@@ -5003,7 +5006,7 @@ dependencies = [
  "home",
  "indexmap 2.14.2",
  "insta",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "libc",
  "libsqlite3-sys",
  "miette 7.6.0",
@@ -5026,6 +5029,7 @@ dependencies = [
  "pnpm-cmd-shim",
  "pnpm-config",
  "pnpm-config-parse-overrides",
+ "pnpm-crate-tool",
  "pnpm-crypto-hash",
  "pnpm-default-reporter",
  "pnpm-deps-inspection",
@@ -5089,6 +5093,7 @@ dependencies = [
  "pnpm-resolving-tarball-resolver",
  "pnpm-rust-toolchain",
  "pnpm-semver-include-prerelease",
+ "pnpm-semver-increment",
  "pnpm-store-dir",
  "pnpm-strongly-connected-components",
  "pnpm-tarball",
@@ -5137,7 +5142,7 @@ dependencies = [
  "toml",
  "tracing",
  "url",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
  "wax",
  "which 8.0.7",
  "windows-sys 0.101.0",
@@ -5166,7 +5171,7 @@ dependencies = [
  "shell-words",
  "tempfile",
  "tracing",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
 ]
 
 [[package]]
@@ -5179,7 +5184,7 @@ dependencies = [
  "dunce",
  "home",
  "indexmap 2.14.2",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "libc",
  "miette 7.6.0",
  "node-semver",
@@ -5249,14 +5254,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-crate-tool"
+version = "0.0.1"
+dependencies = [
+ "derive_more",
+ "miette 7.6.0",
+ "pnpm-lockfile",
+ "pnpm-resolving-resolver-base",
+ "pnpm-tool-protocol",
+ "pretty_assertions",
+ "semver",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "pnpm-creusot-models"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
+ "httpdate",
+ "jiff 1.1.1",
+ "node-semver",
  "num_cpus",
  "pipe-trait",
  "proptest",
  "split-first-char",
+ "ssri",
+ "tlog_tiles",
 ]
 
 [[package]]
@@ -5295,7 +5320,7 @@ version = "0.0.1"
 dependencies = [
  "console",
  "insta",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "node-semver",
  "owo-colors",
  "pnpm-config",
@@ -5349,6 +5374,7 @@ dependencies = [
  "pnpm-lockfile",
  "pnpm-package-manifest",
  "pnpm-resolving-resolver-base",
+ "pnpm-semver-increment",
  "pnpm-text-sanitize",
  "pnpm-workspace",
  "serde",
@@ -5392,6 +5418,7 @@ dependencies = [
  "pnpm-checkable-integrity",
  "pnpm-cmd-shim",
  "pnpm-config",
+ "pnpm-crate-tool",
  "pnpm-deps-path",
  "pnpm-detect-libc",
  "pnpm-directory-fetcher",
@@ -5425,6 +5452,7 @@ dependencies = [
  "pnpm-testing-utils",
  "pnpm-testing-utils-registry",
  "pnpm-text-sanitize",
+ "pnpm-tool-protocol",
  "pnpm-workspace",
  "pnpm-workspace-task-scheduler",
  "pretty_assertions",
@@ -5444,7 +5472,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
  "windows-sys 0.101.0",
 ]
 
@@ -5498,7 +5526,7 @@ name = "pnpm-engine-pm-yarn-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "node-semver",
  "pnpm-crypto-shasums-file",
@@ -5565,7 +5593,7 @@ name = "pnpm-engine-runtime-node-resolver"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -5587,18 +5615,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-engine-runtime-rustup-resolver"
+version = "0.0.1"
+dependencies = [
+ "base64 0.23.1",
+ "derive_more",
+ "miette 7.6.0",
+ "mockito",
+ "node-semver",
+ "pnpm-detect-libc",
+ "pnpm-http",
+ "pnpm-lockfile",
+ "pnpm-network",
+ "pnpm-resolving-resolver-base",
+ "pnpm-tool-protocol",
+ "pretty_assertions",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "ssri",
+ "tokio",
+ "toml",
+]
+
+[[package]]
 name = "pnpm-engine-size"
 version = "0.0.0"
 dependencies = [
  "clap",
  "command-extra",
- "object 0.41.0",
+ "object 0.41.1",
  "pretty_assertions",
  "rustc-demangle",
  "serde",
  "serde_json",
  "tempfile",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
 ]
 
 [[package]]
@@ -5891,7 +5943,7 @@ version = "0.0.1"
 dependencies = [
  "command-extra",
  "futures-util",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "node-semver",
  "pnpm-config",
@@ -5915,7 +5967,7 @@ name = "pnpm-github-releases"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "mockito",
  "pnpm-env-replace",
  "pnpm-http",
@@ -5961,6 +6013,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-hash-tiles"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+ "tlog_tiles",
+]
+
+[[package]]
 name = "pnpm-hooks"
 version = "0.0.1"
 dependencies = [
@@ -5993,6 +6055,16 @@ dependencies = [
  "serde",
  "serde_json",
  "url",
+]
+
+[[package]]
+name = "pnpm-http-date"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "httpdate",
+ "jiff 1.1.1",
+ "pnpm-creusot-models",
 ]
 
 [[package]]
@@ -6066,6 +6138,16 @@ name = "pnpm-intervals"
 version = "0.0.1"
 dependencies = [
  "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+]
+
+[[package]]
+name = "pnpm-iso-timestamp"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "jiff 1.1.1",
  "pnpm-creusot-models",
  "pretty_assertions",
 ]
@@ -6152,7 +6234,7 @@ dependencies = [
  "derive_more",
  "futures-util",
  "insta",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "node-semver",
  "pnpm-config-parse-overrides",
@@ -6224,7 +6306,7 @@ dependencies = [
  "derive_more",
  "httpdate",
  "indexmap 2.14.2",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "pathdiff",
  "pipe-trait",
  "pnpm-diagnostics",
@@ -6261,6 +6343,7 @@ dependencies = [
  "pnpm-engine-runtime-bun-resolver",
  "pnpm-engine-runtime-deno-resolver",
  "pnpm-engine-runtime-node-resolver",
+ "pnpm-engine-runtime-rustup-resolver",
  "pnpm-ffi-terminal",
  "pnpm-hooks",
  "pnpm-lockfile",
@@ -6435,7 +6518,7 @@ dependencies = [
  "httpdate",
  "indexmap 2.14.2",
  "insta",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -6449,6 +6532,7 @@ dependencies = [
  "pnpm-cmd-shim",
  "pnpm-config",
  "pnpm-config-parse-overrides",
+ "pnpm-crate-tool",
  "pnpm-crypto-hash",
  "pnpm-deps-inspection-peers",
  "pnpm-deps-path",
@@ -6458,6 +6542,7 @@ dependencies = [
  "pnpm-engine-runtime-bun-resolver",
  "pnpm-engine-runtime-deno-resolver",
  "pnpm-engine-runtime-node-resolver",
+ "pnpm-engine-runtime-rustup-resolver",
  "pnpm-executor",
  "pnpm-ffi-fs",
  "pnpm-fs",
@@ -6522,7 +6607,7 @@ dependencies = [
  "text-block-macros",
  "tokio",
  "tracing",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
  "windows-sys 0.101.0",
 ]
 
@@ -6768,6 +6853,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-ranking"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pretty_assertions",
+]
+
+[[package]]
 name = "pnpm-reachability"
 version = "0.0.1"
 dependencies = [
@@ -6802,6 +6896,7 @@ dependencies = [
  "pnpm-http",
  "pnpm-network",
  "pnpm-package-manifest",
+ "pnpm-ranking",
  "pretty_assertions",
  "reqwest",
  "serde",
@@ -6829,7 +6924,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
 ]
 
 [[package]]
@@ -6864,7 +6959,7 @@ dependencies = [
  "base64 0.23.1",
  "derive_more",
  "ed25519-dalek 2.2.0",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "percent-encoding",
  "pnpm-time",
  "pnpm-transparency-log",
@@ -6899,6 +6994,7 @@ dependencies = [
  "pnpm-engine-runtime-bun-resolver",
  "pnpm-engine-runtime-deno-resolver",
  "pnpm-engine-runtime-node-resolver",
+ "pnpm-engine-runtime-rustup-resolver",
  "pnpm-lockfile",
  "pnpm-network",
  "pnpm-resolving-git-resolver",
@@ -6920,7 +7016,7 @@ dependencies = [
  "async-trait",
  "derive_more",
  "futures-util",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "node-semver",
  "pathdiff",
@@ -6949,6 +7045,7 @@ dependencies = [
  "pnpm-workspace-spec",
  "pretty_assertions",
  "rustc-hash 2.1.4",
+ "semver",
  "serde_json",
  "smart-default",
  "tempfile",
@@ -7022,7 +7119,7 @@ dependencies = [
  "futures-util",
  "httpdate",
  "indexmap 2.14.2",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "libc",
  "miette 7.6.0",
  "mockito",
@@ -7032,6 +7129,7 @@ dependencies = [
  "pnpm-deps-path",
  "pnpm-ffi-process",
  "pnpm-http",
+ "pnpm-http-date",
  "pnpm-lockfile",
  "pnpm-network",
  "pnpm-package-manifest",
@@ -7073,7 +7171,7 @@ name = "pnpm-resolving-resolver-base"
 version = "0.0.1"
 dependencies = [
  "derive_more",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "node-semver",
  "pnpm-lockfile",
@@ -7148,6 +7246,15 @@ name = "pnpm-semver-include-prerelease"
 version = "0.0.1"
 dependencies = [
  "node-semver",
+]
+
+[[package]]
+name = "pnpm-semver-increment"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "node-semver",
+ "pnpm-creusot-models",
 ]
 
 [[package]]
@@ -7314,7 +7421,7 @@ dependencies = [
  "tempfile",
  "text-block-macros",
  "tokio",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
  "which 8.0.7",
 ]
 
@@ -7327,10 +7434,35 @@ name = "pnpm-text-section"
 version = "0.0.1"
 
 [[package]]
+name = "pnpm-tile-path"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "pnpm-creusot-models",
+ "pnpm-hash-tiles",
+ "pretty_assertions",
+ "split-first-char",
+ "tlog_tiles",
+]
+
+[[package]]
 name = "pnpm-time"
 version = "0.0.1"
 dependencies = [
- "jiff 1.1.0",
+ "creusot-std",
+ "jiff 1.1.1",
+ "pnpm-creusot-models",
+ "pnpm-iso-timestamp",
+ "pnpm-time-arithmetic",
+]
+
+[[package]]
+name = "pnpm-time-arithmetic"
+version = "0.0.1"
+dependencies = [
+ "creusot-std",
+ "jiff 1.1.1",
+ "pnpm-creusot-models",
 ]
 
 [[package]]
@@ -7347,7 +7479,7 @@ dependencies = [
  "derive_more",
  "flate2",
  "futures-util",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "miette 7.6.0",
  "mockito",
  "node-semver",
@@ -7381,6 +7513,8 @@ dependencies = [
  "base64 0.23.1",
  "derive_more",
  "ed25519-dalek 2.2.0",
+ "pnpm-hash-tiles",
+ "pnpm-tile-path",
  "pretty_assertions",
  "serde",
  "serde_json",
@@ -7427,6 +7561,7 @@ dependencies = [
  "pnpm-matcher",
  "pnpm-package-manifest",
  "pnpm-semver-include-prerelease",
+ "pnpm-semver-increment",
  "pretty_assertions",
  "serde",
  "serde-saphyr",
@@ -7610,7 +7745,7 @@ dependencies = [
 
 [[package]]
 name = "pnpr"
-version = "0.1.0-alpha.22"
+version = "0.1.0-alpha.23"
 dependencies = [
  "async-trait",
  "axum 0.8.9",
@@ -7627,7 +7762,7 @@ dependencies = [
  "home",
  "hyper 1.13.1",
  "indexmap 2.14.2",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "libc",
  "libsql",
  "libsqlite3-sys",
@@ -7704,7 +7839,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
  "wax",
  "zip",
  "zstd",
@@ -7721,7 +7856,7 @@ dependencies = [
  "futures-util",
  "getrandom 0.4.4",
  "icu_normalizer",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "libsql",
  "libsqlite3-sys",
  "openidconnect",
@@ -7838,7 +7973,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
- "walkdir 3.0.0",
+ "walkdir 3.1.0",
 ]
 
 [[package]]
@@ -8088,7 +8223,7 @@ name = "pnpr-upstream"
 version = "0.0.1"
 dependencies = [
  "futures-util",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "mockito",
  "pnpm-checkable-integrity",
  "pnpm-lockfile",
@@ -8979,12 +9114,9 @@ dependencies = [
 
 [[package]]
 name = "schannel"
-version = "0.1.30"
+version = "0.1.31"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cb23c424d8ee841bb4d813677ca237e2a610067d594fec130f87d6093495ab5"
-dependencies = [
- "windows-sys 0.61.2",
-]
+checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
 name = "schemars"
@@ -9095,9 +9227,9 @@ dependencies = [
 
 [[package]]
 name = "serde"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4148590afebada386688f18773da617792bf2ef03ffc1e4cbd2b1d45b023e0ba"
+checksum = "8437a8b4601ee770ce0c773480d21c760ee62f8fd64acfa662c4ab70a984f7a9"
 dependencies = [
  "serde_core",
  "serde_derive",
@@ -9144,18 +9276,18 @@ dependencies = [
 
 [[package]]
 name = "serde_core"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "67dca2c9c51e58a4791a4b1ed58308b39c64224d349a935ab5039aa360942a48"
+checksum = "10d1b8f4d9b0d838d1d99669695e4f1624eee663c864b8082bf19e9ee97d9d28"
 dependencies = [
  "serde_derive",
 ]
 
 [[package]]
 name = "serde_derive"
-version = "1.0.229"
+version = "1.0.230"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+checksum = "b0ae7ca74a3d1f19b1f0505dd53c9be96d8f4b54175516764124da7422cfb85e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -9242,7 +9374,7 @@ dependencies = [
  "indexmap 1.9.3",
  "indexmap 2.14.2",
  "jiff 0.2.46",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "schemars 0.9.0",
  "schemars 1.2.3",
  "serde_core",
@@ -9477,7 +9609,7 @@ version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f566bcfd6630cfa42b19ad511d8cfe81ce91eed1811c38606219c8c9456ed80"
 dependencies = [
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "sigstore-types",
  "thiserror 2.0.21",
 ]
@@ -9493,7 +9625,7 @@ dependencies = [
  "curve25519-dalek 5.1.0",
  "der 0.7.10",
  "futures-io",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "rustls-pki-types",
  "sigstore-types",
  "spki 0.7.3",
@@ -9524,7 +9656,7 @@ checksum = "cd2b58832cf3bbdd2bcabebf3f3eeadd3ad7ea09fbd8e24a1764058a1bb4b65b"
 dependencies = [
  "ambient-id",
  "base64 0.23.1",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "open",
  "rand 0.10.4",
  "reqwest",
@@ -9546,7 +9678,7 @@ checksum = "0dfe4061268da46a96463bd43082ec2bc42c90b0ab9b9fac1fff6486b866ce4d"
 dependencies = [
  "base64 0.23.1",
  "hex",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "reqwest",
  "serde",
  "serde_json",
@@ -9580,7 +9712,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c32b0a309a9ed243ca413958d4086fcbec948a99f66b1b8be7192fae67cb7102"
 dependencies = [
  "directories",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "serde",
  "serde_json",
  "sigstore-crypto",
@@ -9600,7 +9732,7 @@ dependencies = [
  "const-oid 0.9.6",
  "der 0.7.10",
  "hex",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "rand 0.10.4",
  "reqwest",
  "rustls-pki-types",
@@ -9620,7 +9752,7 @@ checksum = "b1e2fce219f35114652eb3a78e3a9727e22e36da16cc59787f7f834fb219cbde"
 dependencies = [
  "glob",
  "hex",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "reqwest",
  "serde",
  "serde_json",
@@ -9640,7 +9772,7 @@ checksum = "caca510dea05b62c4f5a974cde221ed724e72ec8831a47111dba2fe79263153d"
 dependencies = [
  "base64 0.23.1",
  "hex",
- "jiff 1.1.0",
+ "jiff 1.1.1",
  "pem",
  "serde",
  "serde_json",
@@ -10887,9 +11019,9 @@ dependencies = [
 
 [[package]]
 name = "unicode-segmentation"
-version = "1.13.3"
+version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c6f5d3c3b1bf09027a88a6bc961fc00497d651009560b5463668dc81b0fa87a8"
+checksum = "8d309bcbf7a8c8c9b320728bfe9b8c49c0f177e26fd5bff47528db4cb7df8ddc"
 
 [[package]]
 name = "unicode-width"
@@ -11056,9 +11188,9 @@ dependencies = [
 
 [[package]]
 name = "walkdir"
-version = "3.0.0"
+version = "3.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "05d7cdb816457d06cd03c1acc71e66b07779ebd36f79365ba39d11f67e2f4886"
+checksum = "6897e18abc193f58aec41069822e567ed64bd0a906f9fcf8165cc6e64c0f4ed7"
 dependencies = [
  "cc",
  "libc",

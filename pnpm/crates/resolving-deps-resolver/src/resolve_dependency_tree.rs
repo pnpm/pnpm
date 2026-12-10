@@ -461,8 +461,7 @@ pub(crate) fn wanted_from_spec(spec: DependencySpec) -> WantedDependency {
 /// may still return `None` for any spec the cycle break gated out;
 /// those are filtered here.
 ///
-/// `reuse_importer_id` reads manifest dependencies from that importer. Pass `None`
-/// for hoisted peers, which must not inherit a removed direct dependency's resolution.
+/// `reuse_importer_id` reads manifest dependencies from that importer.
 ///
 /// [`ResolvedPackage`]: crate::ResolvedPackage
 pub async fn extend_tree<Chain>(
@@ -482,6 +481,30 @@ where
     Ok(direct)
 }
 
+/// [`fn@extend_tree`] for peers hoisted to the importer. A hoisted peer
+/// reuses no prior resolution. The resolver receives the snapshot that the
+/// prior lockfile's dependents bind the peer to as `currentPkg`.
+pub(crate) async fn extend_tree_with_hoisted_peers<Chain>(
+    ctx: &TreeCtx,
+    resolver: &Chain,
+    wanted: Vec<DependencySpec>,
+    parent_pkg_aliases: &Arc<ParentPkgAliases>,
+) -> Result<Vec<DirectDep>, ResolveDependencyTreeError>
+where
+    Chain: Resolver + ?Sized,
+{
+    let direct = walk_direct_dependencies_with_reuse(
+        ctx,
+        resolver,
+        wanted,
+        ReuseSource::HoistedPeer,
+        parent_pkg_aliases,
+    )
+    .await?;
+    ctx.publish_direct_dependencies(&direct);
+    Ok(direct)
+}
+
 impl TreeCtx {
     pub(crate) fn publish_direct_dependencies(&self, direct: &[DirectDep]) {
         self.workspace.versions.record_preferred_version_roots(direct.iter().map(|dep| &*dep.id));
@@ -497,11 +520,21 @@ pub(crate) async fn walk_direct_dependencies<Chain: Resolver + ?Sized>(
     reuse_importer_id: Option<&str>,
     parent_pkg_aliases: &Arc<ParentPkgAliases>,
 ) -> Result<Vec<DirectDep>, ResolveDependencyTreeError> {
-    ctx.workspace.tree.bump_revision();
     let reuse = match reuse_importer_id.filter(|_| ctx.workspace.reuse.lockfile.is_some()) {
         Some(importer_id) => ReuseSource::Importer { importer_id: importer_id.to_string() },
         None => ReuseSource::Off,
     };
+    walk_direct_dependencies_with_reuse(ctx, resolver, wanted, reuse, parent_pkg_aliases).await
+}
+
+async fn walk_direct_dependencies_with_reuse<Chain: Resolver + ?Sized>(
+    ctx: &TreeCtx,
+    resolver: &Chain,
+    wanted: Vec<DependencySpec>,
+    reuse: ReuseSource,
+    parent_pkg_aliases: &Arc<ParentPkgAliases>,
+) -> Result<Vec<DirectDep>, ResolveDependencyTreeError> {
+    ctx.workspace.tree.bump_revision();
     // Phase 1: resolve every direct dep before any subtree walk, so
     // the level's resolved versions seed the children's
     // preferred-versions overlay (a per-level fold; the direct deps

@@ -408,7 +408,7 @@ jobs:
         if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cross
 
       - name: Build with cross
         if: matrix.vm != 'netbsd'
@@ -600,7 +600,7 @@ jobs:
         if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cross
 
       - name: Build NAPI addon with cross
         # musl targets enable `crt-static` by default, but a `cdylib` (the
@@ -1340,7 +1340,7 @@ jobs:
         if: runner.os != 'macOS'
         uses: $/.github/actions/dev-tools
         with:
-          project: .config/ci-tools
+          tools: cross
 
       - name: Build with cross
         shell: bash

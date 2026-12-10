@@ -255,6 +255,7 @@ fn create_config(
         filter_prod: Vec::new(),
         filter_order: Vec::new(),
         filter_is_implicit: false,
+        dependency_filters: Vec::new(),
         workspace_root: false,
         fail_if_no_match: false,
         test_pattern: Vec::new(),

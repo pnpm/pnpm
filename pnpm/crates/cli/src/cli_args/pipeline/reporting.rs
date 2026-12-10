@@ -226,7 +226,12 @@ fn compute_single_task_plan(
         script_bodies: &script_bodies,
         sibling_outputs: &ctx.sibling_outputs[&node.project],
         environment: cache::TaskKeyEnvironment {
-            variables: &task_environment(ctx.config, &node.project, &ctx.base_extra_env),
+            variables: &task_environment(
+                ctx.config,
+                &node.project,
+                manifest.get("name").and_then(Value::as_str),
+                &ctx.base_extra_env,
+            ),
             shell_emulator: ctx.config.shell_emulator,
             script_shell: ctx.config.script_shell.as_deref(),
         },

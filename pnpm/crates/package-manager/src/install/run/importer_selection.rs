@@ -42,7 +42,7 @@ impl ImporterSelection {
                 .map(|selection| {
                     importer_ids(
                         workspace_root,
-                        selection.install_dirs.iter().map(PathBuf::as_path),
+                        selection.install.dirs.iter().map(PathBuf::as_path),
                     )
                 }),
             real_importer_ids,

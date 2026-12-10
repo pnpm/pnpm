@@ -553,6 +553,34 @@ fn run_gate_passes_on_unverified_registry_prefixes() {
         Decision::Skipped { reason } if reason.contains("settings"),
     ));
 }
+#[test]
+fn both_gates_agree_through_decide_apart_from_the_policy_table() {
+    let (dir, config, manifest) =
+        setup_fresh_install(pnpm_config::NodeLinker::Isolated, "root", "1.0.0", "");
+    let project_manifests = [(dir.path().to_path_buf(), &manifest)];
+
+    assert_eq!(
+        check(dir.path(), config, pnpm_config::NodeLinker::Isolated, &project_manifests),
+        Decision::UpToDate,
+    );
+    assert_eq!(
+        super::single_project_deps_status(&dir, config, &project_manifests),
+        super::RunDepsStatus::UpToDate,
+    );
+
+    let mut drifted = config.clone();
+    drifted.virtual_store_dir_max_length += 1;
+    let drifted = drifted.leak();
+
+    assert!(matches!(
+        check(dir.path(), drifted, pnpm_config::NodeLinker::Isolated, &project_manifests),
+        Decision::Skipped { reason } if reason.contains("settings"),
+    ));
+    assert_eq!(
+        super::single_project_deps_status(&dir, drifted, &project_manifests),
+        super::RunDepsStatus::UpToDate,
+    );
+}
 /// A scope routed to another registry leaves the lockfile's plain keys from
 /// the old one, so the state recorded under the old routing calls for the
 /// install that resolves them again, whether or not the registry declares a
@@ -621,6 +649,7 @@ fn run_checks_registry_routes_when_its_install_can_resolve_the_whole_lockfile() 
             super::RunDepsStatus::Outdated {
                 issue: "The value of the registryRoutes setting has changed".into(),
                 install_args: Vec::new(),
+                dependency_filters: Vec::new(),
             }
         } else {
             super::RunDepsStatus::UpToDate
@@ -756,6 +785,7 @@ fn install_and_run_refuse_drifted_config_dependencies() {
         super::RunDepsStatus::Outdated {
             issue: "Configuration dependencies are not up to date".to_string(),
             install_args: Vec::new(),
+            dependency_filters: Vec::new(),
         },
     );
 }
