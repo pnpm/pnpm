@@ -461,8 +461,7 @@ pub(crate) fn wanted_from_spec(spec: DependencySpec) -> WantedDependency {
 /// may still return `None` for any spec the cycle break gated out;
 /// those are filtered here.
 ///
-/// `reuse_importer_id` reads manifest dependencies from that importer. Hoisted
-/// peers go through [`fn@extend_tree_with_hoisted_peers`] instead.
+/// `reuse_importer_id` reads manifest dependencies from that importer.
 ///
 /// [`ResolvedPackage`]: crate::ResolvedPackage
 pub async fn extend_tree<Chain>(

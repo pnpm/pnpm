@@ -1294,7 +1294,7 @@ fn peer_bindings_lockfile(snapshots: &str) -> Lockfile {
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
          \x20 dep@2.0.0:\n\
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
-         snapshots:\n{snapshots}"
+         snapshots:\n{snapshots}",
     );
     Lockfile::parse(&content, std::path::Path::new("pnpm-lock.yaml"))
         .expect("parse lockfile")
