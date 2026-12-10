@@ -381,3 +381,23 @@ fn a_cluster_with_a_value_that_is_not_utf8_is_split_by_owner() {
     );
     assert_eq!(command_arguments(&argv), [OsString::from("-f")]);
 }
+
+#[cfg(unix)]
+#[test]
+fn an_option_shaped_value_that_is_not_utf8_stays_an_option() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let mut proxy = b"--https-proxy=http://proxy.test/".to_vec();
+    proxy.push(0xff);
+    let proxy = OsString::from_vec(proxy);
+    let argv = [
+        OsString::from("pnpm"),
+        OsString::from("deploy"),
+        OsString::from("--node-linker"),
+        proxy.clone(),
+    ];
+    assert_eq!(command_arguments(&argv), [OsString::from("--node-linker")]);
+    assert_eq!(
+        pnpm_command_line(&argv),
+        Some(vec![OsString::from("pnpm"), OsString::from("deploy"), proxy]),
+    );
+}

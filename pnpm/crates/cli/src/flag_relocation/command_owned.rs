@@ -165,11 +165,12 @@ impl ScannedOption<'_> {
 /// of its own, since no option of a command a script replaces takes
 /// hyphen values.
 fn value_width(option: &[OsString], width: usize) -> usize {
+    // The rest of the token need not be UTF-8.
     let value_is_an_option = option
         .get(1)
-        .and_then(|value| value.to_str())
-        .filter(|value| value.starts_with('-'))
-        .is_some_and(|value| value != "-");
+        .map(|value| value.as_encoded_bytes())
+        .filter(|value| value.starts_with(b"-"))
+        .is_some_and(|value| value != b"-");
     if width == 2 && value_is_an_option { 1 } else { width }
 }
 

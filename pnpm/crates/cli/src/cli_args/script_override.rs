@@ -159,7 +159,10 @@ pub(crate) fn resolve(
         }));
     }
     if let Some(rejection) = &ctx.typed_command.rejection {
-        rejection.exit();
+        // A diagnostic that cannot be printed still ends the command with
+        // its code, as clap's own `exit` does.
+        let _ = rejection.print();
+        pnpm_executor::exit(rejection.exit_code());
     }
     if let Some(workspace_dir) = config.workspace_dir.as_deref()
         && lexical_normalize(workspace_dir) != lexical_normalize(dir)
