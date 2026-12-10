@@ -364,10 +364,14 @@ fn global_build_approval_links_the_skills_the_build_creates() {
         "const fs = require('node:fs'); fs.mkdirSync('skills/guide', {recursive: true}); fs.writeFileSync('skills/guide/SKILL.md', '# guide')",
     )
     .expect("write fixture build script");
-    global_command(&workspace, &pnpm_home)
+    let add = global_command(&workspace, &pnpm_home)
         .with_args(["add", "-g", &format!("file:{}", source.display())])
         .assert()
         .success();
+    let add = add.get_output();
+    let notice =
+        format!("{}{}", String::from_utf8_lossy(&add.stdout), String::from_utf8_lossy(&add.stderr));
+    assert!(notice.contains(r#"Run "pnpm approve -g""#), "{notice}");
     let link = pnpm_home.join(".claude/skills/guide");
     assert!(link.symlink_metadata().is_err(), "the blocked build has not created the skill");
 
