@@ -6,9 +6,9 @@ use super::{
     recursive::RecursiveExecutionArgs,
     run::RunArgs,
 };
-use crate::parse_boundary::{
-    command_arguments,
-    without_command_arguments,
+use crate::{
+    config_overrides::names_setting,
+    parse_boundary::CommandLineSplit,
 };
 use derive_more::{
     Display,
@@ -65,19 +65,30 @@ impl TypedCommandLine {
         Self { builtin_command_forced, argv, rejection: None }
     }
 
-    /// The command line without the command's arguments, for a built-in
-    /// command a script may replace. A script receives arguments the
-    /// built-in command does not accept, so pnpm parses only its own.
-    pub(crate) fn without_command_arguments(&self) -> Option<Vec<OsString>> {
+    /// The command lines to parse and scan instead of one the built-in
+    /// command rejected, for a built-in command a script may replace. A
+    /// script takes arguments the built-in command does not accept, so pnpm
+    /// parses only its own.
+    pub(crate) fn retry_for_script(&self) -> Option<ScriptRetry> {
         if self.builtin_command_forced {
             return None;
         }
-        without_command_arguments(&self.argv)
-            .filter(|(name, _)| {
-                name.to_str()
+        let split = self
+            .split()
+            .filter(|split| {
+                split
+                    .command_name()
+                    .to_str()
                     .is_some_and(|name| OVERRIDABLE_COMMANDS.contains(&name))
-            })
-            .map(|(_, argv)| argv)
+            })?;
+        Some(ScriptRetry {
+            parsed: split.with_pnpm_arguments_only(),
+            scanned: split.with_declared_arguments_only(),
+        })
+    }
+
+    fn split(&self) -> Option<CommandLineSplit<'_>> {
+        CommandLineSplit::of(&self.argv, names_setting)
     }
 
     /// Keep the built-in command's rejection of the command line, which
@@ -91,12 +102,24 @@ impl TypedCommandLine {
     /// `--config.<key>=<value>` or a proxy URL may carry credentials, and
     /// the script's command line is echoed to the output.
     fn script_arguments(&self) -> Vec<String> {
-        command_arguments(&self.argv)
+        self.split()
+            .map(|split| split.script_arguments())
+            .unwrap_or_default()
             .iter()
             .map(|argument| argument.to_string_lossy())
             .map(std::borrow::Cow::into_owned)
             .collect()
     }
+}
+
+/// A command line the built-in command rejected, without the arguments
+/// pnpm does not read.
+pub(crate) struct ScriptRetry {
+    /// Only pnpm's options: what clap parses.
+    pub(crate) parsed: Vec<OsString>,
+    /// Without what only a script takes: what the checks ahead of the
+    /// command read, as they read a command line clap accepts.
+    pub(crate) scanned: Vec<OsString>,
 }
 
 /// Resolve a same-named script that replaces an overridable built-in

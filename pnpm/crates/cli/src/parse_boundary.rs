@@ -15,6 +15,7 @@ use crate::{
         attached_short_option_prefix,
         command_owned::{
             ArgumentSplit,
+            SplitGrammar,
             split_command_arguments,
         },
         inline_long_option_name,
@@ -72,40 +73,62 @@ pub(crate) fn passthrough_from(argv: &[OsString]) -> Option<usize> {
     }
 }
 
-/// The tokens after the invoked command's name, past any `pm`, `with
-/// current`, or `recursive` prefix, without pnpm's top-level options; see
-/// [`split_command_arguments`]. Empty when `argv` names no command.
-pub(crate) fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
-    split_command_line(argv).map_or_else(Vec::new, |(_, split)| split.command)
+/// `argv` (program name at index 0) split at the invoked command's name,
+/// past any `pm`, `with current`, or `recursive` prefix, with the
+/// arguments after it split by owner; see [`split_command_arguments`].
+pub(crate) struct CommandLineSplit<'a> {
+    /// `argv` up to and including the command name.
+    head: &'a [OsString],
+    arguments: ArgumentSplit,
 }
 
-/// The invoked command's name, and `argv` up to it followed by pnpm's
-/// top-level options typed after it. `None` when `argv` names no command.
-pub(crate) fn without_command_arguments(argv: &[OsString]) -> Option<(&OsString, Vec<OsString>)> {
-    let (position, split) = split_command_line(argv)?;
-    let without = argv[..=position]
-        .iter()
-        .cloned()
-        .chain(split.pnpm)
-        .collect();
-    Some((&argv[position], without))
-}
+impl<'a> CommandLineSplit<'a> {
+    /// `None` when `argv` names no command. `names_setting` tells whether
+    /// `--<name>` spells a pnpm setting.
+    pub(crate) fn of(argv: &'a [OsString], names_setting: fn(&str) -> bool) -> Option<Self> {
+        let resume_at = PreCommandPrefixes::scan(argv).resume_at;
+        let position = next_positional(argv, resume_at, union_arity())
+            .filter(|&position| argv[position] != "--")?;
+        let tokens = &argv[position + 1..];
+        let command = grammar();
+        let top_level = ArgTable::top_level(command);
+        let arguments =
+            match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
+                Some(subcommand) => {
+                    let split_grammar = SplitGrammar { top_level: &top_level, names_setting };
+                    split_command_arguments(tokens, &split_grammar, subcommand)
+                }
+                None => ArgumentSplit::all_command_s(tokens),
+            };
+        Some(Self { head: &argv[..=position], arguments })
+    }
 
-/// The position of the invoked command's name in `argv`, and the tokens
-/// after it split by owner.
-fn split_command_line(argv: &[OsString]) -> Option<(usize, ArgumentSplit)> {
-    let resume_at = PreCommandPrefixes::scan(argv).resume_at;
-    let position =
-        next_positional(argv, resume_at, union_arity()).filter(|&position| argv[position] != "--")?;
-    let tokens = &argv[position + 1..];
-    let command = grammar();
-    let split = match argv[position].to_str().and_then(|name| matching_subcommand(command, name)) {
-        Some(subcommand) => {
-            split_command_arguments(tokens, &ArgTable::top_level(command), subcommand)
-        }
-        None => ArgumentSplit { command: tokens.to_vec(), pnpm: Vec::new() },
-    };
-    Some((position, split))
+    pub(crate) fn command_name(&self) -> &'a OsString {
+        self.head.last().expect("the head ends at the command name")
+    }
+
+    /// The arguments after the command name, without pnpm's options.
+    pub(crate) fn script_arguments(&self) -> Vec<OsString> {
+        self.arguments.script_arguments()
+    }
+
+    /// `argv` without the arguments that are not pnpm's.
+    pub(crate) fn with_pnpm_arguments_only(&self) -> Vec<OsString> {
+        self.with_arguments(self.arguments.pnpm_arguments())
+    }
+
+    /// `argv` without the arguments only a script can take.
+    pub(crate) fn with_declared_arguments_only(&self) -> Vec<OsString> {
+        self.with_arguments(self.arguments.declared_arguments())
+    }
+
+    fn with_arguments(&self, arguments: Vec<OsString>) -> Vec<OsString> {
+        self.head
+            .iter()
+            .cloned()
+            .chain(arguments)
+            .collect()
+    }
 }
 
 /// Where a command's forwarded arguments begin, and whether that command

@@ -284,7 +284,7 @@ fn parse_or_answer(
         clap::error::ErrorKind::DisplayHelp
         | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => err.exit(),
         kind => match parse_for_script(typed_command, err) {
-            Ok(args) => Ok(Some((args, argv))),
+            Ok(parsed) => Ok(Some(parsed)),
             Err(err) if kind == clap::error::ErrorKind::UnknownArgument => {
                 if pinned_dispatch::dispatched_unparsed_to_pinned_pnpm(
                     &argv,
@@ -302,26 +302,27 @@ fn parse_or_answer(
 
 /// Parse a command line the built-in command rejected without the
 /// command's arguments, for a same-named script that may replace the
-/// command. The rejection is deferred to [`script_override::resolve`] in
-/// case no script does; it is returned as is for any other command.
+/// command, and return it with the argv the checks ahead of the command
+/// read; see [`ScriptRetry`]. The rejection is deferred to
+/// [`script_override::resolve`] in case no script does; it is returned as
+/// is for any other command.
 ///
-/// The checks ahead of the command still read the command line as typed,
-/// so an option of the command such as `--offline` applies to them.
-///
+/// [`ScriptRetry`]: cli_args::script_override::ScriptRetry
 /// [`script_override::resolve`]: cli_args::script_override::resolve
 fn parse_for_script(
     typed_command: &mut TypedCommandLine,
     rejection: clap::Error,
-) -> Result<CliArgs, clap::Error> {
-    let Some(argv) = typed_command.without_command_arguments() else {
+) -> Result<(CliArgs, Vec<OsString>), clap::Error> {
+    let Some(retry) = typed_command.retry_for_script() else {
         return Err(rejection);
     };
-    let (command, argv) = prepare_cli_argv(argv);
+    let (command, argv) = prepare_cli_argv(retry.parsed);
     let Ok(args) = parse_cli_args(command, &argv) else {
         return Err(rejection);
     };
     typed_command.defer_rejection(rejection);
-    Ok(args)
+    let (_, scanned) = prepare_cli_argv(retry.scanned);
+    Ok((args, scanned))
 }
 
 /// Parse argv, recording whether `--dir` or `-r` came from the command line

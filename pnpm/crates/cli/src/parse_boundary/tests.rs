@@ -1,9 +1,22 @@
 use super::{
-    command_arguments,
+    CommandLineSplit,
     passthrough_from,
-    without_command_arguments,
 };
+use crate::config_overrides::names_setting;
 use std::ffi::OsString;
+
+fn command_arguments(argv: &[OsString]) -> Vec<OsString> {
+    CommandLineSplit::of(argv, names_setting)
+        .map_or_else(Vec::new, |split| split.script_arguments())
+}
+
+fn pnpm_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
+    CommandLineSplit::of(argv, names_setting).map(|split| split.with_pnpm_arguments_only())
+}
+
+fn declared_command_line(argv: &[OsString]) -> Option<Vec<OsString>> {
+    CommandLineSplit::of(argv, names_setting).map(|split| split.with_declared_arguments_only())
+}
 
 /// `argv` split at the boundary: what pnpm parses, and what it forwards.
 fn split(argv: &[&str]) -> (Vec<String>, Vec<String>) {
@@ -248,11 +261,7 @@ fn without_command_arguments_keeps_pnpm_s_options_after_the_command_name() {
                 .map(OsString::from)
                 .collect()
         });
-        assert_eq!(
-            without_command_arguments(&owned).map(|(_, without)| without),
-            expected,
-            "argv: {argv:?}",
-        );
+        assert_eq!(pnpm_command_line(&owned), expected, "argv: {argv:?}",);
     }
 }
 
@@ -294,11 +303,7 @@ fn split_keeps_pnpm_s_settings_and_option_shaped_values_with_pnpm() {
             .chain(expected.iter().copied())
             .map(OsString::from)
             .collect();
-        assert_eq!(
-            without_command_arguments(&owned).map(|(_, without)| without),
-            Some(expected),
-            "argv: {argv:?}",
-        );
+        assert_eq!(pnpm_command_line(&owned), Some(expected), "argv: {argv:?}",);
     }
     assert_eq!(
         command_arguments(
@@ -308,4 +313,27 @@ fn split_keeps_pnpm_s_settings_and_option_shaped_values_with_pnpm() {
         ),
         ["--node-linker"].map(OsString::from),
     );
+}
+
+#[test]
+fn the_pre_command_checks_read_what_the_grammar_declares() {
+    for (argv, expected) in [
+        (
+            ["deploy", "--offline", "--custom", "value"].as_slice(),
+            ["deploy", "--offline", "value"].as_slice(),
+        ),
+        (&["deploy", "--custom", "--global"], &["deploy"]),
+        (&["deploy", "--node-linker", "--offline"], &["deploy", "--offline"]),
+        (&["deploy", "--filter", "a", "--custom"], &["deploy", "--filter", "a"]),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Vec<OsString> = std::iter::once("pnpm")
+            .chain(expected.iter().copied())
+            .map(OsString::from)
+            .collect();
+        assert_eq!(declared_command_line(&owned), Some(expected), "argv: {argv:?}");
+    }
 }
