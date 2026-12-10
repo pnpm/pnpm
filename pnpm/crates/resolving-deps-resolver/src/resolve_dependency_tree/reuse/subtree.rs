@@ -105,6 +105,8 @@ pub(crate) struct LockfileReuseCache {
     /// [`crate::lockfile_reuse::importer_closure`] per importer, shared by
     /// every peer that importer hoists.
     pub(crate) importer_closures: Mutex<HashMap<String, Arc<HashSet<PkgNameVerPeer>>>>,
+    /// The index every [`Self::importer_closures`] entry follows links by.
+    pub(crate) linked_importers: std::sync::OnceLock<crate::lockfile_reuse::LinkedImporters>,
 }
 
 /// `snapshot`'s children: the snapshot key of each entry in

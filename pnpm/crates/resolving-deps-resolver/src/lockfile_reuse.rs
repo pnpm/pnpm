@@ -4,6 +4,7 @@
 //! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`.
 
 pub(crate) use peer_binding::{
+    LinkedImporters,
     importer_closure,
     locked_peer_binding_key,
 };

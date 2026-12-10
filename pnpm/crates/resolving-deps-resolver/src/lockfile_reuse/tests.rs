@@ -1309,7 +1309,8 @@ fn peer_bindings_lockfile(importers: &str, snapshots: &str) -> Lockfile {
 
 fn locked_peer_binding(lockfile: &Lockfile, importer_id: &str, range: &str) -> Option<String> {
     let registries = pnpm_lockfile::RegistryContext::default();
-    let reached = super::importer_closure(lockfile, importer_id.to_owned());
+    let linked_importers = super::LinkedImporters::of(lockfile, &workspace_dir());
+    let reached = super::importer_closure(lockfile, &linked_importers, importer_id.to_owned());
     super::locked_peer_binding_key(lockfile, &reached, ("peer", range), &registries)
         .map(|key| key.to_string())
 }
@@ -1377,6 +1378,30 @@ fn locked_peer_binding_key_follows_workspace_links() {
          \x20 packages/lib:\n    dependencies:\n\
          \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n",
         "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n",
+    );
+    assert_eq!(
+        locked_peer_binding(&lockfile, "packages/app", "^1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)"),
+    );
+}
+
+fn workspace_dir() -> std::path::PathBuf {
+    std::env::temp_dir().join("ws")
+}
+
+#[test]
+fn locked_peer_binding_key_follows_absolute_snapshot_links() {
+    let lib_dir = workspace_dir().join("packages").join("lib");
+    let lockfile = peer_bindings_lockfile(
+        "  packages/app:\n    dependencies:\n\
+         \x20     plain:\n        specifier: 1.0.0\n        version: 1.0.0\n\
+         \x20 packages/lib:\n    dependencies:\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n",
+        &format!(
+            "  plain@1.0.0:\n    dependencies:\n      lib: 'link:{}'\n\
+             \x20 host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n",
+            lib_dir.display(),
+        ),
     );
     assert_eq!(
         locked_peer_binding(&lockfile, "packages/app", "^1.0.0").as_deref(),

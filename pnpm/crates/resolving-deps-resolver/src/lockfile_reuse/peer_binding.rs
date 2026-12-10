@@ -1,7 +1,7 @@
 //! The prior lockfile's binding of a peer hoisted to an importer.
 
 use super::prior_child_key;
-use pnpm_fs::lexical_normalize_posix;
+use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
     LockfileEntries,
@@ -12,9 +12,15 @@ use pnpm_lockfile::{
     importer_link_target,
 };
 use pnpm_package_manifest::DependencyGroup;
-use std::collections::{
-    HashMap,
-    HashSet,
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// The snapshot key the prior lockfile binds peer `alias` to, for a peer
@@ -58,20 +64,53 @@ fn same_package(left: &PkgNameVerPeer, right: &PkgNameVerPeer) -> bool {
         && left.suffix.patch_group() == right.suffix.patch_group()
 }
 
+/// Importer id by the absolute directory a `link:` to that importer
+/// resolves to, see [`importer_link_target`].
+pub(crate) struct LinkedImporters {
+    lockfile_dir: PathBuf,
+    by_dir: HashMap<PathBuf, String>,
+}
+
+impl LinkedImporters {
+    pub(crate) fn of(lockfile: &Lockfile, lockfile_dir: &Path) -> Self {
+        let by_dir = lockfile.importers
+            .iter()
+            .map(|(id, importer)| {
+                (
+                    lexical_normalize(&lockfile_dir.join(importer_link_target(id, importer))),
+                    id.clone(),
+                )
+            })
+            .collect();
+        Self { lockfile_dir: lockfile_dir.to_path_buf(), by_dir }
+    }
+
+    /// The importer `target` names. A relative target is resolved against
+    /// `base`, which is relative to the lockfile directory.
+    fn resolve(&self, base: &str, target: &str) -> Option<&String> {
+        let target = Path::new(target);
+        let directory = if target.is_absolute() {
+            lexical_normalize(target)
+        } else {
+            lexical_normalize(&self.lockfile_dir.join(base).join(target))
+        };
+        self.by_dir.get(&directory)
+    }
+}
+
 /// The snapshot keys importer `importer_id` reaches through its dependencies
 /// and their snapshots' `dependencies` and `optionalDependencies`. A `link:`
-/// edge continues into the importer it points at: an importer's link is
-/// relative to that importer, a snapshot's to the lockfile directory.
+/// edge continues into the importer it points at: an importer's relative
+/// link is resolved against that importer, a snapshot's against the lockfile
+/// directory.
 pub(crate) fn importer_closure(
     lockfile: &Lockfile,
+    linked_importers: &LinkedImporters,
     importer_id: String,
 ) -> HashSet<PkgNameVerPeer> {
     let mut walk = ClosureWalk {
         lockfile,
-        linked_importers: lockfile.importers
-            .iter()
-            .map(|(id, importer)| (importer_link_target(id, importer), id.as_str()))
-            .collect(),
+        linked_importers,
         importer_queue: vec![importer_id],
         visited_importers: HashSet::new(),
         snapshot_queue: Vec::new(),
@@ -88,8 +127,7 @@ pub(crate) fn importer_closure(
 
 struct ClosureWalk<'a> {
     lockfile: &'a Lockfile,
-    /// Importer id by the lockfile-relative directory a `link:` to it names.
-    linked_importers: HashMap<String, &'a str>,
+    linked_importers: &'a LinkedImporters,
     importer_queue: Vec<String>,
     visited_importers: HashSet<String>,
     snapshot_queue: Vec<PkgNameVerPeer>,
@@ -133,11 +171,8 @@ impl ClosureWalk<'_> {
     }
 
     fn enqueue_link(&mut self, base: &str, target: &str) {
-        let joined = if base == "." { target.to_owned() } else { format!("{base}/{target}") };
-        let normalized = lexical_normalize_posix(&joined);
-        let directory = normalized.strip_suffix('/').unwrap_or(&normalized);
-        if let Some(id) = self.linked_importers.get(directory) {
-            self.importer_queue.push((*id).to_owned());
+        if let Some(id) = self.linked_importers.resolve(base, target) {
+            self.importer_queue.push(id.clone());
         }
     }
 }
