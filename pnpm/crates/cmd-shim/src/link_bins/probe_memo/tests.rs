@@ -20,20 +20,20 @@ fn concurrent_callers_share_one_probe() {
     let start = Barrier::new(CALLERS);
     thread::scope(|scope| {
         for _ in 0..CALLERS {
-            scope.spawn(|| {
-                start.wait();
-                let value = memo.get_or_probe(Path::new("/bin/target"), || slow_probe(&probes));
-                assert_eq!(value, Ok(7));
-            });
+            scope.spawn(|| probe_after(&start, &memo, &probes));
         }
     });
     assert_eq!(probes.load(Ordering::SeqCst), 1);
 }
 
-fn slow_probe(probes: &AtomicUsize) -> Result<u32, ()> {
-    probes.fetch_add(1, Ordering::SeqCst);
-    thread::sleep(Duration::from_millis(50));
-    Ok(7)
+fn probe_after(start: &Barrier, memo: &ProbeMemo<u32>, probes: &AtomicUsize) {
+    start.wait();
+    let value = memo.get_or_probe(Path::new("/bin/target"), || {
+        probes.fetch_add(1, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(50));
+        Ok::<_, ()>(7)
+    });
+    assert_eq!(value, Ok(7));
 }
 
 #[test]
