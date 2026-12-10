@@ -195,3 +195,26 @@ fn an_injected_bare_path_dependency_is_not_held() {
         );
     }
 }
+
+/// A dev `link:` alias of a copied project does not make the copy's
+/// production edge to the same project a link.
+#[test]
+fn a_dev_link_alias_beside_a_copied_dependency_is_not_held() {
+    for layout in [DEDICATED_LOCKFILES, SHARED_LOCKFILE] {
+        assert_gate_after_installing_foo(
+            layout,
+            [
+                ("foo", json!({ "dependencies": { "bar": "workspace:*" } })),
+                (
+                    "bar",
+                    json!({
+                        "dependencies": { "baz": "workspace:*" },
+                        "devDependencies": { "baz-source": "link:../baz" },
+                    }),
+                ),
+                ("baz", json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } })),
+            ],
+            Baz::Unlinked,
+        );
+    }
+}

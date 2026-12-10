@@ -117,7 +117,7 @@ impl<'a> LinkedEdges<'a, '_> {
         if deps.is_empty() {
             return Vec::new();
         }
-        let linked = self.linked_dependency_dirs(parent_dir, pkg);
+        let linked = self.linked_dependency_dirs(parent_dir, parent_reach, pkg);
         deps.iter()
             .map(|dep_dir| {
                 let reach = if linked.contains(&lexical_normalize(dep_dir)) {
@@ -130,9 +130,13 @@ impl<'a> LinkedEdges<'a, '_> {
             .collect()
     }
 
+    /// The directories the project at `parent_dir` links in place. A copy
+    /// declares no dev dependencies, so a dev `link:` alias cannot mark one
+    /// of its other edges as linked.
     fn linked_dependency_dirs(
         &self,
         parent_dir: &Path,
+        parent_reach: Reach,
         pkg: GraphPkg<'_>,
     ) -> rustc_hash::FxHashSet<PathBuf> {
         let mut groups = pkg.dependency_groups(false);
@@ -140,6 +144,7 @@ impl<'a> LinkedEdges<'a, '_> {
             rewriter.rewrite_dependencies(&pkg, &mut groups);
         }
         let DependencyGroups { peer, dev, optional, prod } = groups;
+        let dev = dev.filter(|_| parent_reach == Reach::Linked);
         [peer, dev.unwrap_or_default(), optional, prod]
             .into_iter()
             .flatten()

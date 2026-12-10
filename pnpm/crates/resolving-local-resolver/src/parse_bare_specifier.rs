@@ -151,10 +151,27 @@ pub fn linked_directory(wanted: &WantedLocalDependency, project_dir: &Path) -> O
     if bare.starts_with("workspace:") || bare.starts_with("path:") {
         return None;
     }
-    let kind = scheme_kind(bare).or_else(|| path_kind(bare))?;
+    let kind = scheme_kind(bare)
+        .or_else(|| {
+            // Another resolver claims a specifier with its own protocol, such as
+            // `npm:@scope/pkg@1` or `github:owner/repo`, before the local one.
+            (!has_other_protocol(bare)).then(|| path_kind(bare)).flatten()
+        })?;
     (local_protocol(bare, kind, wanted.injected) == "link:").then(|| {
         local_spec_path(bare, project_dir)
     })
+}
+
+/// Whether `bare` starts with a `<protocol>:` other than a one-letter
+/// Windows drive.
+fn has_other_protocol(bare: &str) -> bool {
+    bare.split_once(':')
+        .is_some_and(|(protocol, _)| {
+            protocol.len() > 1
+                && protocol
+                    .chars()
+                    .all(|char| char.is_ascii_alphanumeric() || matches!(char, '+' | '-' | '.'))
+        })
 }
 
 /// Build the final [`LocalPackageSpec`] from a wanted dep that has

@@ -26,6 +26,9 @@ fn copies_or_declines_everything_else() {
         ("workspace:../b", false),
         ("workspace:*", false),
         ("^1.0.0", false),
+        ("npm:@scope/b@^1.0.0", false),
+        ("github:owner/b", false),
+        ("git+https://example.com/owner/b.git", false),
     ] {
         assert_eq!(linked(specifier, injected), None, "{specifier}, injected: {injected}");
     }
