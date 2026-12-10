@@ -23,6 +23,26 @@ fn the_ignored_builds_instruction_defaults_to_the_pnpm_command() {
     assert!(frame.contains(r#"Run "pnpm approve""#), "frame: {frame}");
 }
 
+/// `pnpm approve` without `-g` reads the project in the current directory,
+/// which holds none of the global packages.
+#[test]
+fn the_approval_notice_of_a_global_install_names_the_global_command() {
+    let mut reporter = state_with_options(ReporterOptions {
+        scope: pnpm_default_reporter::state::ScopeOptions {
+            is_global: true,
+            ..ReporterOptions::default().scope
+        },
+        ..ReporterOptions::default()
+    });
+
+    let frame = render(&mut reporter, vec![ignored_scripts(&["esbuild"])]);
+
+    assert!(
+        frame.contains(r#"Run "pnpm approve -g" to review the packages awaiting approval."#),
+        "frame: {frame}",
+    );
+}
+
 /// An embedder whose users approve builds through its own configuration
 /// replaces the instruction line; the list of blocked packages above it
 /// is unchanged.

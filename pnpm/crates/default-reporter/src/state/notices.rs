@@ -90,7 +90,11 @@ impl ReporterState {
             return;
         }
         let list = format_pending_approval_packages(&packages);
-        let approve = r#"Run "pnpm approve" to review the packages awaiting approval."#;
+        let approve = if self.options.scope.is_global {
+            r#"Run "pnpm approve -g" to review the packages awaiting approval."#
+        } else {
+            r#"Run "pnpm approve" to review the packages awaiting approval."#
+        };
         let build_instruction = self.options.ignored_builds_instruction_text
             .as_deref()
             .filter(|_| !self.notices.approvals.builds.is_empty());
