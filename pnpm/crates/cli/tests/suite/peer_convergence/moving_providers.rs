@@ -241,7 +241,7 @@ fn a_child_unmet_only_in_another_project_upgrades_the_direct_provider() {
 }
 
 #[test]
-fn a_changed_dependency_keeps_a_childs_peer_that_was_already_unmet() {
+fn a_changed_dependency_keeps_a_peer_its_child_already_left_unmet() {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
