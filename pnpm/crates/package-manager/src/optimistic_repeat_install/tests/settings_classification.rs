@@ -423,15 +423,38 @@ fn recorded_state(config: &Config) -> WorkspaceState {
 }
 
 fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
-    first_setting_drift(
-        state,
-        config,
-        &|| None,
-        crate::RepeatInstallLayout {
-            node_linker: NodeLinker::Isolated,
-            included: isolated_included(),
-            supported_architectures: None,
-        },
-        &[],
-    )
+    first_setting_drift(state, config, &|| None, repeat_layout(), &[])
+}
+
+fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
+    crate::RepeatInstallLayout {
+        node_linker: NodeLinker::Isolated,
+        included: isolated_included(),
+        supported_architectures: None,
+    }
+}
+
+/// The run gate agrees with the install fast path apart from its policy
+/// table: every recorded setting drifts the install gate, and the run gate
+/// reports drift exactly when the setting is not on the run gate's ignore
+/// list.
+#[test]
+fn run_gate_agrees_with_install_gate_apart_from_its_ignore_list() {
+    use super::super::deps_status::RUN_IGNORED_SETTINGS;
+    let base = Config::default();
+    let state = recorded_state(&base);
+    assert_eq!(install_gate_drift(&state, &base), None);
+    for (name, reach) in CLASSIFICATION {
+        let Recorded { key, change } = reach else { continue };
+        let mut config = base.clone();
+        change(&mut config);
+        assert_eq!(install_gate_drift(&state, &config), Some(*key), "install gate sees `{name}`");
+        let run_drift =
+            first_setting_drift(&state, &config, &|| None, repeat_layout(), RUN_IGNORED_SETTINGS);
+        if RUN_IGNORED_SETTINGS.contains(key) {
+            assert_eq!(run_drift, None, "run gate ignores `{name}` ({key})");
+        } else {
+            assert_eq!(run_drift, Some(*key), "run gate sees `{name}` ({key})");
+        }
+    }
 }
