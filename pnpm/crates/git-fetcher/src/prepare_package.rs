@@ -37,7 +37,6 @@ use pnpm_reporter::{
 use serde_json::Value;
 use std::{
     collections::HashMap,
-    fs,
     path::{
         Path,
         PathBuf,
@@ -156,7 +155,6 @@ pub fn prepare_package<Reporter: self::Reporter>(
     let run_opts = opts.lifecycle_options(&dep_path, &pkg_dir, &extra_bin_paths, &extra_env);
 
     run_package_prepare::<Reporter>(pm, &run_opts, &pkg_dir, &manifest)?;
-    remove_install_node_modules(&pkg_dir)?;
 
     Ok(PreparedPackage { pkg_dir, should_be_built: true, ignored_build: false })
 }
@@ -196,13 +194,25 @@ impl PreparePackageOptions<'_> {
     }
 }
 
-/// The environment the prepare scripts run with: the caller's `extra_env`
-/// with `strictDepBuilds` turned off and the install's `pmOnFail` passed on.
+/// Settings the install that prepares a git package runs with, whatever the
+/// user's configuration says.
 ///
-/// The install that prepares the package runs in a temporary checkout,
-/// where nobody can approve the build scripts of the package's own
-/// dependencies. Those builds are skipped there, as they are without
-/// `strictDepBuilds`, rather than failing the outer install.
+/// - `strictDepBuilds`: the install runs in a temporary checkout, where
+///   nobody can approve the build scripts of the package's own dependencies.
+///   Those builds are skipped there rather than failing the outer install.
+/// - The virtual store: the package's bundled dependencies are packed from
+///   that checkout, so they must be linked inside it. A pnpm that predates
+///   `virtualStoreType` reads `enableGlobalVirtualStore` instead, and a
+///   configured `virtualStoreDir` would point outside the checkout.
+const PREPARE_SETTINGS: &[(&str, &str)] = &[
+    ("strict_dep_builds", "false"),
+    ("virtual_store_type", "project"),
+    ("enable_global_virtual_store", "false"),
+    ("virtual_store_dir", "node_modules/.pnpm"),
+];
+
+/// The environment the prepare scripts run with: the caller's `extra_env`
+/// with [`PREPARE_SETTINGS`] applied and the install's `pmOnFail` passed on.
 ///
 /// That install also reads the package manager the dependency pins, and a
 /// `pmOnFail` given on the command line would not otherwise reach it.
@@ -213,8 +223,12 @@ fn prepare_env(
     let mut env = extra_env.clone();
     // Both spellings: pnpm reads either, and a user's own variable in the
     // other one must not win.
-    for key in ["pnpm_config_strict_dep_builds", "PNPM_CONFIG_STRICT_DEP_BUILDS"] {
-        env.insert(key.to_string(), "false".to_string());
+    for (setting, value) in PREPARE_SETTINGS {
+        for key in
+            [format!("pnpm_config_{setting}"), format!("PNPM_CONFIG_{}", setting.to_uppercase())]
+        {
+            env.insert(key, (*value).to_string());
+        }
     }
     if let Some(pm_on_fail) = pm_on_fail {
         for key in ["pnpm_config_pm_on_fail", "PNPM_CONFIG_PM_ON_FAIL"] {
@@ -287,18 +301,6 @@ fn finish_package_prepare(
     match preparation {
         Err(error) => Err(error),
         Ok(()) => cleanup,
-    }
-}
-
-/// Remove the install-time `node_modules` so the deps don't leak
-/// into the CAS. Ignore `NotFound` (the script may not have
-/// populated `node_modules` at all).
-fn remove_install_node_modules(pkg_dir: &Path) -> Result<(), PreparePackageError> {
-    match fs::remove_dir_all(pkg_dir.join("node_modules")) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(PreparePackageError::Io(error))
-        }
-        _ => Ok(()),
     }
 }
 

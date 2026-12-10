@@ -333,6 +333,46 @@ fn packs_a_git_spec() {
 }
 
 #[test]
+fn a_git_spec_packs_the_dependencies_its_preparation_bundles() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init(root.path(), "bundles-a-dep");
+    repo.write_file(
+        "package.json",
+        &json!({
+            "name": "bundles-a-dep",
+            "version": "1.0.0",
+            "scripts": { "prepare": "node --version" },
+            "dependencies": { "is-positive": "1.0.0" },
+            "bundleDependencies": ["is-positive"],
+        })
+        .to_string(),
+    );
+    repo.write_file("pnpm-lock.yaml", "");
+    let commit = repo.commit("init");
+
+    crate::_utils::with_pnpm_preparing_git_deps(
+        pacquet.with_args(["pack", &repo.git_url_at(&commit)]),
+        root.path(),
+        &npmrc_info,
+    )
+    .assert()
+    .success();
+
+    let entries = tarball_entry_names(&workspace.join("bundles-a-dep-1.0.0.tgz"));
+    assert!(
+        entries.contains(&"package/node_modules/is-positive/package.json".to_string()),
+        "{entries:?}",
+    );
+    drop((root, npmrc_info));
+}
+
+#[test]
 fn packs_a_git_spec_subdirectory() {
     let CommandTempCwd { pacquet, root, workspace, .. } =
         CommandTempCwd::init().add_mocked_registry();
