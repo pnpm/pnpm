@@ -7,7 +7,10 @@
 //! The other buckets carry the reason, which the test cannot check.
 
 use super::{
-    super::config_blocks_fast_path,
+    super::{
+        config_blocks_fast_path,
+        deps_status::RUN_IGNORED_SETTINGS,
+    },
     current_settings,
     isolated_included,
 };
@@ -400,8 +403,27 @@ fn every_recorded_field_is_compared() {
         let mut config = base.clone();
         change(&mut config);
         assert_eq!(install_gate_drift(&state, &config), Some(*key), "changing `{name}`");
+        let run_drift = run_gate_drift(&state, &config);
+        if RUN_GATE_IGNORES.contains(key) {
+            assert_eq!(run_drift, None, "the run gate ignores `{name}` ({key})");
+        } else {
+            assert_eq!(run_drift, Some(*key), "the run gate sees `{name}` ({key})");
+        }
     }
 }
+
+/// The recorded keys `pnpm run` accepts a change to. Kept apart from
+/// `RUN_IGNORED_SETTINGS` so that a key added to that list fails this test.
+const RUN_GATE_IGNORES: &[&str] = &[
+    "dependencyFilters",
+    "globalVirtualStoreDir",
+    "registryPrefixes",
+    "runtime",
+    "runtimeOnFail",
+    "storeDir",
+    "trustLockfile",
+    "virtualStoreDirMaxLength",
+];
 
 #[test]
 fn every_blocking_field_blocks_the_fast_path() {
@@ -426,31 +448,14 @@ fn install_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'stati
     first_setting_drift(state, config, &|| None, repeat_layout(), &[])
 }
 
+fn run_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static str> {
+    first_setting_drift(state, config, &|| None, repeat_layout(), RUN_IGNORED_SETTINGS)
+}
+
 fn repeat_layout() -> crate::RepeatInstallLayout<'static> {
     crate::RepeatInstallLayout {
         node_linker: NodeLinker::Isolated,
         included: isolated_included(),
         supported_architectures: None,
-    }
-}
-
-#[test]
-fn run_gate_agrees_with_install_gate_apart_from_its_ignore_list() {
-    use super::super::deps_status::RUN_IGNORED_SETTINGS;
-    let base = Config::default();
-    let state = recorded_state(&base);
-    assert_eq!(install_gate_drift(&state, &base), None);
-    for (name, reach) in CLASSIFICATION {
-        let Recorded { key, change } = reach else { continue };
-        let mut config = base.clone();
-        change(&mut config);
-        assert_eq!(install_gate_drift(&state, &config), Some(*key), "install gate sees `{name}`");
-        let run_drift =
-            first_setting_drift(&state, &config, &|| None, repeat_layout(), RUN_IGNORED_SETTINGS);
-        if RUN_IGNORED_SETTINGS.contains(key) {
-            assert_eq!(run_drift, None, "run gate ignores `{name}` ({key})");
-        } else {
-            assert_eq!(run_drift, Some(*key), "run gate sees `{name}` ({key})");
-        }
     }
 }
