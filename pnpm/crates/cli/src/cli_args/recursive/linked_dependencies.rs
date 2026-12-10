@@ -1,7 +1,11 @@
-//! The workspace dependency edges that stay symlinks when every project has
-//! its own lockfile and `injectWorkspacePackages` copies the rest.
+//! The workspace dependency edges that stay symlinks when
+//! `injectWorkspacePackages` copies the rest
+//! ([`Config::injects_workspace_copies`]).
 
-use super::filter_graphs::configured_overrides_rewriter;
+use super::{
+    dependencies::Reach,
+    filter_graphs::configured_overrides_rewriter,
+};
 use crate::cli_args::catalogs::{
     configured_catalogs,
     workspace_catalogs,
@@ -15,6 +19,7 @@ use pnpm_catalogs_resolver::{
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
+use pnpm_local_spec::LocalSpec;
 use pnpm_package_manager::{
     GraphPkg,
     VersionsOverrider,
@@ -52,29 +57,36 @@ impl LinkedEdgesConfig {
     }
 }
 
-/// Keeps the edges whose specifier is `link:` once `overrides` and
-/// `catalog:` are applied, the way the project's install reads it.
+/// Tells the edges that link a directory in place from the copies, reading
+/// each specifier once `overrides` and `catalog:` are applied, the way the
+/// project's install reads it.
 pub(super) struct LinkedEdges<'a> {
     catalogs: Option<WorkspaceCatalogs<'a>>,
     rewriter: Option<&'a VersionsOverrider>,
 }
 
 impl LinkedEdges<'_> {
-    /// The members of `deps`, the graph edges of the project at `parent_dir`,
-    /// that the project links to.
-    pub(super) fn retain<'graph>(
+    /// `deps`, the graph edges of the project at `parent_dir`, each with how
+    /// the project reaches it.
+    pub(super) fn reach<'graph>(
         &self,
         parent_dir: &Path,
         pkg: GraphPkg<'_>,
         deps: &'graph [PathBuf],
-    ) -> Vec<&'graph Path> {
+    ) -> Vec<(&'graph Path, Reach)> {
         if deps.is_empty() {
             return Vec::new();
         }
         let linked = self.linked_dependency_dirs(parent_dir, pkg);
         deps.iter()
-            .map(PathBuf::as_path)
-            .filter(|dep_dir| linked.contains(&lexical_normalize(dep_dir)))
+            .map(|dep_dir| {
+                let reach = if linked.contains(&lexical_normalize(dep_dir)) {
+                    Reach::Linked
+                } else {
+                    Reach::Copied
+                };
+                (dep_dir.as_path(), reach)
+            })
             .collect()
     }
 
@@ -93,11 +105,11 @@ impl LinkedEdges<'_> {
             .flatten()
             .filter_map(|(dep_name, spec)| {
                 let resolved = resolve_catalog_spec(parent_dir, dep_name, &spec, self.catalogs);
-                let rel = resolved
-                    .as_deref()
-                    .unwrap_or(&spec)
-                    .strip_prefix("link:")?;
-                Some(lexical_normalize(&parent_dir.join(rel.replace('\\', "/"))))
+                let linked = LocalSpec::parse_linked_directory(
+                    resolved.as_deref().unwrap_or(&spec),
+                    parent_dir,
+                )?;
+                Some(lexical_normalize(linked.absolute_path()))
             })
             .collect()
     }
