@@ -17,7 +17,10 @@ use serde_json::{
     Value,
     json,
 };
-use std::collections::BTreeMap;
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
 /// Inputs that determine which cached `dlx` install directory an invocation
 /// may reuse.
@@ -264,10 +267,19 @@ fn trust_policy_json(trust: &TrustPolicyInput<'_>) -> Value {
     json!({ "trustPolicy": entry })
 }
 
+/// Format of the axes arm in the cache key. Entries without a marker are
+/// format 1, which sorted each axis; format 2 records the axes in the
+/// order the configuration wrote them. The marker keeps a format 2 key
+/// from reusing a format 1 entry for already-sorted axes.
+const AXES_KEY_FORMAT: u32 = 2;
+
 /// What the platforms an install prepares for contribute to its cache key.
 ///
-/// The axes are recorded one axis at a time, each named once and sorted,
-/// since rewriting them in another order asks for the same install.
+/// The axes are recorded one axis at a time, each named once and in the
+/// order the configuration wrote them. The order matters: a nonempty axis
+/// takes the host value when its list names it or includes `current`,
+/// and the first value otherwise, so reordering an axis can ask for a
+/// different install.
 ///
 /// A platform list is recorded as the platforms it resolves to, in the
 /// order it named them. The order matters because which platform comes
@@ -284,7 +296,7 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
                     let values = values
                         .as_ref()
                         .filter(|values| !values.is_empty())?;
-                    Some(json!({ "supportedArchitectures": { key: sorted_once(values) } }))
+                    Some(json!({ "supportedArchitectures": { key: deduped_once(values), "format": AXES_KEY_FORMAT } }))
                 })
                 .collect()
         }
@@ -302,8 +314,23 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
     }
 }
 
+/// The values as the cache key records them: named once, in the order
+/// the configuration wrote them.
+fn deduped_once(values: &[String]) -> Vec<&str> {
+    let mut seen: HashSet<&str> = HashSet::new();
+    let mut deduped: Vec<&str> = Vec::new();
+    for value in values {
+        let value = value.as_str();
+        if seen.insert(value) {
+            deduped.push(value);
+        }
+    }
+    deduped
+}
+
 /// The values as the cache key records them: named once, in an order
-/// rewriting the configuration cannot change.
+/// rewriting the configuration cannot change. Only for lists the
+/// install reads as a set, such as the policy exclude lists.
 fn sorted_once(values: &[String]) -> Vec<&str> {
     let mut deduped: Vec<&str> = values
         .iter()
@@ -313,3 +340,6 @@ fn sorted_once(values: &[String]) -> Vec<&str> {
     deduped.dedup();
     deduped
 }
+
+#[cfg(test)]
+mod tests;
