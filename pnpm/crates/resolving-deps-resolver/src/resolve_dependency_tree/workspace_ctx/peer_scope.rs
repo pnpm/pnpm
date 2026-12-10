@@ -6,6 +6,7 @@ use super::{
     lock_recoverable,
 };
 use crate::resolved_tree::ChildEdge;
+use pnpm_lockfile::PkgNameVerPeer;
 use std::collections::BTreeSet;
 
 impl WorkspaceTreeCtx {
@@ -26,17 +27,15 @@ impl WorkspaceTreeCtx {
     }
 
     /// The packages reachable from `roots` whose `provider` peer binds to the
-    /// importer's provider, each with the range it takes. A dependency that
-    /// provides the same alias for its children starts a separate peer scope.
+    /// importer's provider, each with the range it takes. A dependency with a
+    /// child that supplies `provider` starts a separate peer scope.
     pub(crate) fn importer_scope_peer_takers(
         &self,
         roots: impl IntoIterator<Item = Arc<str>>,
         provider: &str,
     ) -> Vec<(Arc<str>, String)> {
         let scope = self.reachable_pkg_ids(roots, |edges| {
-            edges
-                .iter()
-                .any(|child| child.alias == provider)
+            edges.iter().any(|child| supplies(child, provider))
         });
         let packages = lock_recoverable(&self.tree.packages);
         scope
@@ -86,4 +85,14 @@ impl WorkspaceTreeCtx {
         }
         seen
     }
+}
+
+/// Whether `child` supplies peer `provider` to its siblings, by its install
+/// alias or by the real name in its registry package id, as peer resolution
+/// matches either.
+fn supplies(child: &ChildEdge, provider: &str) -> bool {
+    child.alias == provider
+        || child.pkg_id
+            .parse::<PkgNameVerPeer>()
+            .is_ok_and(|key| key.name.to_string() == provider)
 }

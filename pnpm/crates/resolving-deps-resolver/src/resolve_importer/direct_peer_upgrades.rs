@@ -25,7 +25,10 @@ use pnpm_resolving_resolver_base::parse_strict_semver_range;
 use rustc_hash::FxHashSet as HashSet;
 use std::{
     collections::BTreeMap,
-    sync::Arc,
+    sync::{
+        Arc,
+        OnceLock,
+    },
 };
 
 /// The state of one importer's upgrade pass.
@@ -37,6 +40,9 @@ struct UpgradePass<'lock> {
     /// Aliases already moved above their locked versions. Their new peer
     /// ranges are checked like those of a changed dependency.
     upgraded: HashSet<String>,
+    /// The prior lockfile closure of this importer, read only when a
+    /// descendant takes a peer.
+    prior_closure: OnceLock<Option<Arc<std::collections::HashSet<PkgNameVerPeer>>>>,
 }
 
 impl SeededImporter {
@@ -64,6 +70,7 @@ impl SeededImporter {
             parents: ParentPkgAliases::root(self.seeds.parent_pkg_aliases.clone()),
             wanted: self.seeds.initial_wanted.clone(),
             upgraded: HashSet::default(),
+            prior_closure: OnceLock::new(),
         };
         while let Some((index, spec)) = self.next_upgrade(resolver, &pass, direct).await? {
             pass.upgraded.insert(spec.alias.clone());
@@ -177,20 +184,69 @@ impl SeededImporter {
                     .is_ok_and(|name| self.retained.contains(&name))
             });
         for peer in retained_peers {
-            let takers = workspace.importer_scope_peer_takers([Arc::clone(&consumer.id)], &peer);
-            for (id, required) in takers {
-                let previous = if id == consumer.id {
-                    locked_consumer_metadata(pass, alias)
-                } else {
-                    locked_package_metadata(pass, workspace, &id)
-                };
+            for (id, required) in
+                workspace.importer_scope_peer_takers([Arc::clone(&consumer.id)], &peer)
+            {
+                let was_unmet =
+                    |locked: &Version| self.was_unmet(pass, consumer, alias, &id, &peer, locked);
                 if let Some(locked) =
-                    self.newly_excluded_pin(pass.prior, &peer, &required, previous)
+                    self.newly_excluded_pin(pass.prior, &peer, &required, was_unmet)
                 {
                     candidates.insert(peer.clone(), locked.clone());
                 }
             }
         }
+    }
+
+    /// Whether the package `taker` under `consumer` left its `peer` unmet by
+    /// the `locked` version before this install.
+    fn was_unmet(
+        &self,
+        pass: &UpgradePass<'_>,
+        consumer: &DirectDep,
+        alias: &PkgName,
+        taker: &str,
+        peer: &str,
+        locked: &Version,
+    ) -> bool {
+        if *consumer.id == *taker {
+            rejected_by_locked_consumer(pass, alias, peer, locked)
+        } else {
+            self.was_bound_to(pass, taker, peer, locked)
+        }
+    }
+
+    /// Whether a prior snapshot of the package `pkg_id` that this importer
+    /// reached bound `peer` to the `locked` version.
+    fn was_bound_to(
+        &self,
+        pass: &UpgradePass<'_>,
+        pkg_id: &str,
+        peer: &str,
+        locked: &Version,
+    ) -> bool {
+        let (Ok(package), Ok(peer)) = (pkg_id.parse::<PkgNameVerPeer>(), peer.parse::<PkgName>())
+        else {
+            return false;
+        };
+        let package = package.without_peer();
+        let Some(reached) = pass.prior_closure.get_or_init(|| self.ctx.prior_importer_closure())
+        else {
+            return false;
+        };
+        let snapshots = pass.lockfile.snapshots.as_ref();
+        reached
+            .iter()
+            .filter(|key| key.without_peer() == package)
+            .filter_map(|key| {
+                snapshots?
+                    .get(key)?
+                    .dependencies
+                    .as_ref()?
+                    .get(&peer)?
+                    .resolve(&peer)
+            })
+            .any(|bound| bound.suffix.registry_version() == Some(locked))
     }
 
     fn is_changed_consumer(&self, pass: &UpgradePass<'_>, alias: &PkgName, raw: &str) -> bool {
@@ -200,31 +256,40 @@ impl SeededImporter {
     }
 
     /// The locked version of the direct dependency `peer` when `required`
-    /// excludes it and the consumer's locked entry, if any, accepted it.
+    /// excludes it and `was_unmet` does not hold for it.
     fn newly_excluded_pin<'lock>(
         &self,
         prior: &'lock ProjectSnapshot,
         peer: &str,
         required: &str,
-        previous: Option<&PackageMetadata>,
+        was_unmet: impl FnOnce(&Version) -> bool,
     ) -> Option<&'lock Version> {
         let name = peer.parse().ok()?;
         if !self.retained.contains(&name) {
             return None;
         }
         let locked = importer_dep(prior, &name)?.version.ver_peer()?.registry_version()?;
-        if parse_strict_semver_range(required)?.satisfies(locked) {
+        if parse_strict_semver_range(required)?.satisfies(locked) || was_unmet(locked) {
             return None;
         }
-        let previous_range = previous
-            .and_then(|metadata| metadata.peer_dependencies.as_ref())
-            .and_then(|peers| peers.get(peer));
-        previous_range
-            .is_none_or(|old| {
-                parse_strict_semver_range(old).is_some_and(|range| range.satisfies(locked))
-            })
-            .then_some(locked)
+        Some(locked)
     }
+}
+
+/// Whether the locked entry of the direct dependency `alias` declared a
+/// `peer` range that `locked` failed.
+fn rejected_by_locked_consumer(
+    pass: &UpgradePass<'_>,
+    alias: &PkgName,
+    peer: &str,
+    locked: &Version,
+) -> bool {
+    locked_consumer_metadata(pass, alias)
+        .and_then(|metadata| metadata.peer_dependencies.as_ref())
+        .and_then(|peers| peers.get(peer))
+        .is_some_and(|old| {
+            !parse_strict_semver_range(old).is_some_and(|range| range.satisfies(locked))
+        })
 }
 
 fn locked_consumer_metadata<'lock>(
@@ -235,18 +300,6 @@ fn locked_consumer_metadata<'lock>(
     pass.lockfile.packages
         .as_ref()?
         .get(&key.without_peer())
-}
-
-/// The lockfile entry of the same name and version as the package `pkg_id`.
-fn locked_package_metadata<'lock>(
-    pass: &UpgradePass<'lock>,
-    workspace: &WorkspaceTreeCtx,
-    pkg_id: &str,
-) -> Option<&'lock PackageMetadata> {
-    let key =
-        workspace.inspect_package(pkg_id, |package| package.result().package.name_ver.clone())??;
-    let key = PkgNameVerPeer::new(key.name, key.suffix.to_string().parse().ok()?);
-    pass.lockfile.packages.as_ref()?.get(&key)
 }
 
 fn upgrade_range(

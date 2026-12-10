@@ -185,6 +185,92 @@ fn a_child_bound_to_its_parents_own_provider_keeps_the_direct_provider() {
     assert_direct_versions(manifests, &installs, &[("provider", "1.0.0")]);
 }
 
+#[test]
+fn a_child_bound_to_its_parents_aliased_provider_keeps_the_direct_provider() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({
+            "name": "wrapper",
+            "version": "1.1.0",
+            "dependencies": {"child": "1.0.0", "local-provider": "npm:provider@1.1.0"},
+        }),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.0.0")]);
+}
+
+#[test]
+fn a_child_unmet_only_in_another_project_upgrades_the_direct_provider() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+            json!({"name": "wrapper", "version": "1.0.0"}),
+            json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+        ],
+    );
+    fixture.project(
+        "other",
+        "other",
+        ManifestDeps { prod: &[("provider", "1.0.0"), ("child", "1.0.0")], ..Default::default() },
+    );
+    for (provider, wrapper) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("wrapper", wrapper)],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.1.0");
+}
+
+#[test]
+fn a_changed_dependency_keeps_a_childs_peer_that_was_already_unmet() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+            json!({"name": "wrapper", "version": "1.0.0", "dependencies": {"child": "1.0.0"}}),
+            json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+        ],
+    );
+    for (provider, wrapper) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("wrapper", wrapper)],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.0.0");
+    let wrapper = direct[&"wrapper".parse().unwrap()].version.to_string();
+    assert_eq!(wrapper.split('(').next(), Some("1.1.0"));
+}
+
 fn assert_direct_versions(
     manifests: impl IntoIterator<Item = Value>,
     installs: &[&[(&str, &str)]],
