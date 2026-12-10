@@ -162,16 +162,25 @@ pub fn linked_directory(wanted: &WantedLocalDependency, project_dir: &Path) -> O
     })
 }
 
-/// Whether `bare` starts with a `<protocol>:` other than a one-letter
-/// Windows drive.
+/// Whether `bare` starts with a protocol that the npm, JSR, catalog, git,
+/// or tarball resolver claims before the local one. Another `<word>:`
+/// prefix, such as `ab:c/d`, stays a local path, as it does for the install.
 fn has_other_protocol(bare: &str) -> bool {
+    const CLAIMED: &[&str] = &[
+        "npm",
+        "jsr",
+        "catalog",
+        "github",
+        "gitlab",
+        "bitbucket",
+        "gist",
+        "git",
+        "ssh",
+        "http",
+        "https",
+    ];
     bare.split_once(':')
-        .is_some_and(|(protocol, _)| {
-            protocol.len() > 1
-                && protocol
-                    .chars()
-                    .all(|char| char.is_ascii_alphanumeric() || matches!(char, '+' | '-' | '.'))
-        })
+        .is_some_and(|(protocol, _)| CLAIMED.contains(&protocol) || protocol.starts_with("git+"))
 }
 
 /// Build the final [`LocalPackageSpec`] from a wanted dep that has
