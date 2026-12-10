@@ -60,6 +60,7 @@ use pnpm_testing_utils_registry::{
     registry::TestRegistry,
 };
 use serde_json::{
+    Map,
     Value,
     json,
 };
@@ -141,6 +142,11 @@ struct Snapshot {
     tree: BTreeMap<String, String>,
     bins: BTreeMap<String, Vec<String>>,
     dependency_files: BTreeMap<String, BTreeMap<String, String>>,
+    /// The files of every injected workspace package copy held in
+    /// `node_modules`, keyed `<importer>/<name>`. A re-import rewrites these,
+    /// so the snapshot records them to catch a copy a skipped install left
+    /// stale.
+    injected_files: BTreeMap<String, BTreeMap<String, String>>,
     lockfiles: BTreeMap<String, String>,
     modules: BTreeMap<String, pnpm_modules_yaml::Modules>,
 }
@@ -423,6 +429,7 @@ impl Scenario {
             tree: Self::tree(self.workspace(), &PROJECTS, DependencyGroups::All),
             bins: workspace_bins(self.workspace()),
             dependency_files: dependency_files(self.workspace()),
+            injected_files: injected_dependency_files(self.workspace()),
             lockfiles: workspace_lockfiles(self.workspace()),
             modules: workspace_modules_manifests(self.workspace()),
         }
@@ -794,26 +801,67 @@ fn dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, Strin
         })
         .map(|(key, dir)| {
             let real = fs::canonicalize(&dir).expect("canonicalize a dependency");
-            let files = walkdir::WalkDir::new(&real)
-                .into_iter()
-                .filter_entry(|entry| entry.file_name() != "node_modules")
-                .map(|entry| entry.expect("walk a dependency"))
-                .filter(|entry| entry.file_type().is_file())
-                .map(|entry| {
-                    let relative = entry
-                        .path()
-                        .strip_prefix(&real)
-                        .expect("under the dependency")
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    let text = String::from_utf8_lossy(
-                        &fs::read(entry.path()).expect("read a dependency file"),
-                    )
+            (key, dir_files(&real))
+        })
+        .collect()
+}
+
+/// Every file under `root` as `relative/path` to its text, skipping any nested
+/// `node_modules`.
+fn dir_files(root: &Path) -> BTreeMap<String, String> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|entry| entry.file_name() != "node_modules")
+        .map(|entry| entry.expect("walk a dependency"))
+        .filter(|entry| entry.file_type().is_file())
+        .map(|entry| {
+            let relative = entry
+                .path()
+                .strip_prefix(root)
+                .expect("under the dependency")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text =
+                String::from_utf8_lossy(&fs::read(entry.path()).expect("read a dependency file"))
                     .into_owned();
-                    (relative, text)
+            (relative, text)
+        })
+        .collect()
+}
+
+/// The files of every injected workspace package copy an importer holds in
+/// `node_modules`, keyed `<importer>/<name>`. A linked workspace dependency
+/// resolves to a symlink and is left out; an injected one resolves to a real
+/// directory inside `node_modules`, whose contents a re-import rewrites.
+fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, String>> {
+    importer_dirs()
+        .flat_map(|importer| {
+            let project_dir = workspace.join(&importer);
+            let manifest: Value = fs::read_to_string(project_dir.join("package.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or(Value::Null);
+            ["dependencies", "optionalDependencies", "devDependencies"]
+                .iter()
+                .filter_map(|group| manifest[*group].as_object())
+                .map(Map::keys)
+                .flat_map(std::iter::Iterator::cloned)
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter_map(move |name| {
+                    let dir = _utils::resolve_node_modules_package(&project_dir, &name)?;
+                    let meta = fs::symlink_metadata(&dir).ok()?;
+                    if meta.file_type().is_symlink() || !meta.is_dir() {
+                        return None;
+                    }
+                    if !dir
+                        .components()
+                        .any(|part| part.as_os_str() == "node_modules")
+                    {
+                        return None;
+                    }
+                    Some((format!("{importer}/{name}"), dir_files(&dir)))
                 })
-                .collect();
-            (key, files)
         })
         .collect()
 }
