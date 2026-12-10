@@ -370,7 +370,8 @@ fn pnpmfile_hashes(config: &Config) -> Vec<String> {
     }
     paths
         .into_iter()
-        .map(pnpm_crypto_hash::create_hash_from_file).filter_map(Result::ok)
+        .map(pnpm_crypto_hash::create_hash_from_file)
+        .filter_map(Result::ok)
         .collect()
 }
 
