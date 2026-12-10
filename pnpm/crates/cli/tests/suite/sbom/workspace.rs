@@ -478,7 +478,7 @@ fn sbom_keeps_a_linked_project_metadata_over_an_installed_package_of_its_purl() 
     );
 }
 
-/// The CycloneDX SBOM of the installed packages, not `--lockfile-only`.
+/// The `CycloneDX` SBOM of the installed packages, not `--lockfile-only`.
 fn run_installed_sbom(workspace: &std::path::Path, extra_args: &[&str]) -> serde_json::Value {
     let mut args = vec!["sbom", "--sbom-format", "cyclonedx"];
     args.extend_from_slice(extra_args);
