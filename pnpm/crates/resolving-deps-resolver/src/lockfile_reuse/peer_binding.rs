@@ -182,7 +182,8 @@ impl ClosureWalk<'_> {
     }
 }
 
-fn snapshot_children(
+/// The `dependencies` and `optionalDependencies` of `snapshot`.
+pub(crate) fn snapshot_children(
     snapshot: &SnapshotEntry,
 ) -> impl Iterator<Item = (&PkgName, &pnpm_lockfile::SnapshotDepRef)> {
     [snapshot.dependencies.as_ref(), snapshot.optional_dependencies.as_ref()]

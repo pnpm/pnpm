@@ -7,6 +7,7 @@ pub(crate) use peer_binding::{
     LinkedImporters,
     importer_closure,
     locked_peer_binding_key,
+    snapshot_children,
 };
 pub use registry_range::locked_child_admits;
 pub(crate) use registry_range::{

@@ -213,17 +213,7 @@ impl ReuseSource {
         if let Some(key) = lock_recoverable(cache).get(&request) {
             return key.clone();
         }
-        let reuse_cache = &ctx.workspace.cache.lockfile_reuse;
-        let linked_importers = reuse_cache.linked_importers.get_or_init(|| {
-            LinkedImporters::of(lockfile, &ctx.importer.lockfile_dir)
-        });
-        let reached = Arc::clone(
-            lock_recoverable(&reuse_cache.importer_closures)
-                .entry(request.0.clone())
-                .or_insert_with(|| {
-                    Arc::new(importer_closure(lockfile, linked_importers, request.0.clone()))
-                }),
-        );
+        let reached = ctx.prior_importer_closure()?;
         let key = locked_peer_binding_key(
             lockfile,
             &reached,
@@ -492,3 +482,24 @@ fn register_reused_package(
 
 #[cfg(test)]
 mod tests;
+
+impl TreeCtx {
+    /// The snapshot keys this importer reaches in the prior lockfile, see
+    /// [`importer_closure`]. Computed once per importer.
+    pub(crate) fn prior_importer_closure(
+        &self,
+    ) -> Option<Arc<std::collections::HashSet<PkgNameVerPeer>>> {
+        let lockfile = self.workspace.reuse.lockfile.as_ref()?;
+        let reuse_cache = &self.workspace.cache.lockfile_reuse;
+        let linked_importers = reuse_cache.linked_importers.get_or_init(|| {
+            LinkedImporters::of(lockfile, &self.importer.lockfile_dir)
+        });
+        let mut closures = lock_recoverable(&reuse_cache.importer_closures);
+        let reached = closures
+            .entry(self.importer.id.clone())
+            .or_insert_with(|| {
+                Arc::new(importer_closure(lockfile, linked_importers, self.importer.id.clone()))
+            });
+        Some(Arc::clone(reached))
+    }
+}

@@ -147,6 +147,187 @@ fn a_direct_peer_upgrade_upgrades_the_provider_its_new_version_requires() {
     assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
 }
 
+#[test]
+fn a_changed_dependency_upgrades_the_direct_provider_its_child_requires() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.1.0")]);
+}
+
+#[test]
+fn a_child_bound_to_its_parents_own_provider_keeps_the_direct_provider() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({
+            "name": "wrapper",
+            "version": "1.1.0",
+            "dependencies": {"child": "1.0.0", "provider": "1.1.0"},
+        }),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.0.0")]);
+}
+
+#[test]
+fn a_child_bound_to_its_parents_aliased_provider_keeps_the_direct_provider() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({
+            "name": "wrapper",
+            "version": "1.1.0",
+            "dependencies": {"child": "1.0.0", "local-provider": "npm:provider@1.1.0"},
+        }),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.0.0")]);
+}
+
+#[test]
+fn a_child_unmet_only_in_another_project_upgrades_the_direct_provider() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+            json!({"name": "wrapper", "version": "1.0.0"}),
+            json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+        ],
+    );
+    fixture.project(
+        "other",
+        "other",
+        ManifestDeps { prod: &[("provider", "1.0.0"), ("child", "1.0.0")], ..Default::default() },
+    );
+    for (provider, wrapper) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("wrapper", wrapper)],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.1.0");
+}
+
+#[test]
+fn a_changed_dependency_keeps_a_peer_its_child_already_left_unmet() {
+    check_kept_unmet_child_peer(&json!({"provider": "^1.1.0"}), &json!({}));
+}
+
+#[test]
+fn a_changed_dependency_keeps_an_optional_peer_its_child_already_left_unmet() {
+    check_kept_unmet_child_peer(
+        &json!({"provider": "^1.1.0"}),
+        &json!({"provider": {"optional": true}}),
+    );
+}
+
+#[test]
+fn an_own_dependency_elsewhere_does_not_hide_a_new_peer() {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({
+                "name": "child",
+                "version": "1.0.0",
+                "dependencies": {"provider": "1.0.0"},
+                "peerDependencies": {"provider": "^1.1.0"},
+                "peerDependenciesMeta": {"provider": {"optional": true}},
+            }),
+            json!({"name": "wrapper", "version": "1.0.0"}),
+            json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+        ],
+    );
+    fixture.project(
+        "linked",
+        "linked",
+        ManifestDeps { prod: &[("child", "1.0.0")], ..Default::default() },
+    );
+    for (provider, wrapper) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("wrapper", wrapper), ("linked", "workspace:*")],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.1.0");
+}
+
+fn check_kept_unmet_child_peer(peers: &Value, peers_meta: &Value) {
+    let registry_dir = tempfile::tempdir().unwrap();
+    let mut fixture = WorkspaceFixture::new();
+    fixture.registry.mock_instance = registry_from_manifests(
+        registry_dir.path(),
+        [
+            json!({"name": "provider", "version": "1.0.0"}),
+            json!({"name": "provider", "version": "1.1.0"}),
+            json!({
+                "name": "child",
+                "version": "1.0.0",
+                "peerDependencies": peers,
+                "peerDependenciesMeta": peers_meta,
+            }),
+            json!({"name": "wrapper", "version": "1.0.0", "dependencies": {"child": "1.0.0"}}),
+            json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+        ],
+    );
+    for (provider, wrapper) in [("1.0.0", "1.0.0"), ("^1.0.0", "1.0.0"), ("^1.0.0", "1.1.0")] {
+        fixture.write_root_manifest(
+            "root",
+            ManifestDeps {
+                prod: &[("provider", provider), ("wrapper", wrapper)],
+                ..Default::default()
+            },
+        );
+        assert_success(&fixture.command_at(&fixture.workspace, ["install"]));
+    }
+    let lockfile = fixture.wanted();
+    let direct = lockfile.importers["."].dependencies.as_ref().unwrap();
+    assert_eq!(direct[&"provider".parse().unwrap()].version.to_string(), "1.0.0");
+    let wrapper = direct[&"wrapper".parse().unwrap()].version.to_string();
+    assert_eq!(wrapper.split('(').next(), Some("1.1.0"));
+}
+
 fn assert_direct_versions(
     manifests: impl IntoIterator<Item = Value>,
     installs: &[&[(&str, &str)]],
