@@ -22,27 +22,63 @@ pub fn find_changelog_section(changelog: &str, version: &str) -> Option<String> 
     (!body.trim().is_empty()).then(|| format!("{body}\n"))
 }
 
-/// `(line index, level)` of every ATX heading outside fenced code blocks.
+/// `(line index, level)` of every ATX heading outside fenced code blocks
+/// and list items.
 fn markdown_headings(lines: &[&str]) -> Vec<(usize, usize)> {
-    let mut headings = Vec::new();
-    let mut fence: Option<&str> = None;
-    for (index, line) in lines.iter().enumerate() {
+    let mut scanner = BlockScanner::default();
+    lines
+        .iter()
+        .enumerate()
+        .filter_map(|(index, line)| Some((index, scanner.heading_of(line)?)))
+        .collect()
+}
+
+/// The fenced code block and the list item the scanned line is in.
+#[derive(Default)]
+struct BlockScanner<'line> {
+    fence: Option<&'line str>,
+    in_list_item: bool,
+}
+
+impl<'line> BlockScanner<'line> {
+    /// The level of `line`, the next line, when it is a heading outside a
+    /// fenced code block and a list item.
+    fn heading_of(&mut self, line: &'line str) -> Option<usize> {
         let trimmed = line.trim_start();
+        let indented = trimmed.len() < line.len();
+        if self.fence.is_none() && !indented && !trimmed.is_empty() {
+            self.in_list_item = starts_list_item(trimmed);
+        }
         if let Some(marker) = fence_marker(trimmed) {
-            fence = match fence {
-                Some(open) if closes_fence(open, marker, trimmed) => None,
-                Some(open) => Some(open),
-                None => Some(marker),
-            };
-            continue;
+            self.toggle_fence(marker, trimmed);
+            return None;
         }
-        if fence.is_none()
-            && let Some(level) = heading_level(trimmed)
-        {
-            headings.push((index, level));
-        }
+        let in_block = self.fence.is_some() || (self.in_list_item && indented);
+        if in_block { None } else { heading_level(trimmed) }
     }
-    headings
+
+    fn toggle_fence(&mut self, marker: &'line str, line: &str) {
+        self.fence = match self.fence {
+            Some(open) if closes_fence(open, marker, line) => None,
+            Some(open) => Some(open),
+            None => Some(marker),
+        };
+    }
+}
+
+/// Whether `line` opens a list item, whose indented lines, headings among
+/// them, belong to the item.
+fn starts_list_item(line: &str) -> bool {
+    let after_marker = line
+        .strip_prefix(['-', '*', '+'])
+        .or_else(|| {
+            let digits = line.len()
+                - line.trim_start_matches(|character: char| character.is_ascii_digit()).len();
+            (digits > 0)
+                .then(|| line[digits..].strip_prefix(['.', ')']))
+                .flatten()
+        });
+    after_marker.is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
 }
 
 /// The run of backticks or tildes a fence line starts with: three or more.

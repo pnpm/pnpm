@@ -200,22 +200,22 @@ fn publication_entry(intent: &ChangeIntent, applies_to: &[&PlannedRelease]) -> S
 const PACKAGES_PREFIX: &str = "\n\n  Packages: ";
 
 /// Whether `continuation`, the rest of a publication note item after its
-/// entry (see [`crate::list_item_continuations`]), lists the release `key`
-/// (`name@version`) among the packages the entry applies to.
+/// entry (see [`crate::list_item_continuations`]), is exactly the packages
+/// line a publication note entry ends with, and lists the release `key`
+/// (`name@version`).
 #[must_use]
 pub fn publication_entry_lists(continuation: &str, key: &str) -> bool {
-    continuation
+    let Some(packages) = continuation
         .strip_prefix(PACKAGES_PREFIX)
-        .is_some_and(|packages| {
-            packages
-                .split(", ")
-                .any(|package| {
-                    package
-                        .strip_prefix('`')
-                        .and_then(|package| package.strip_suffix('`'))
-                        == Some(key)
-                })
-        })
+        .filter(|packages| !packages.contains('\n'))
+    else {
+        return false;
+    };
+    let names: Option<Vec<&str>> = packages
+        .split(", ")
+        .map(|package| package.strip_prefix('`')?.strip_suffix('`'))
+        .collect();
+    names.is_some_and(|names| names.contains(&key))
 }
 
 fn render_by_bump(entries: &[(ReleaseBumpType, String)]) -> String {

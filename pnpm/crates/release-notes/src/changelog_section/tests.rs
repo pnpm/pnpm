@@ -82,3 +82,12 @@ fn a_shorter_fence_does_not_close_a_longer_one() {
         Some("````md\n```\n## 1.3.0\n```\n````\n\n- Added.\n"),
     );
 }
+
+#[test]
+fn a_heading_inside_a_list_item_belongs_to_the_item() {
+    let changelog = "## 1.4.0\n\n- Fixed.\n\n  ## Details\n\n  More.\n\n## 1.3.0\n\n- Older.\n";
+    assert_eq!(
+        find_changelog_section(changelog, "1.4.0").as_deref(),
+        Some("- Fixed.\n\n  ## Details\n\n  More.\n"),
+    );
+}

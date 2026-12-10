@@ -38,3 +38,13 @@ fn a_publication_item_lists_its_packages() {
     assert!(!publication_entry_lists(continuations[0], "c@1.0.0"));
     assert!(!publication_entry_lists(continuations[0], "a@1.0.0"));
 }
+
+#[test]
+fn a_publication_item_with_more_than_its_packages_line_lists_nothing() {
+    let entry = format_list_item("Shared fix.");
+    let note = "- Shared fix.\n\n  Packages: `a@1.0.1`, `b@1.0.1`\n  Extra details.\n";
+    let continuations: Vec<&str> = list_item_continuations(note, &entry).collect();
+    assert_eq!(continuations.len(), 1);
+    assert!(!publication_entry_lists(continuations[0], "a@1.0.1"));
+    assert!(!publication_entry_lists("\n\n  Packages: `a@1.0.1`, b@1.0.1", "a@1.0.1"));
+}

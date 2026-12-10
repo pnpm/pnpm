@@ -116,10 +116,8 @@ fn mock_publication_note(
     [version_note, publication]
 }
 
-/// The packument of `a@1.1.0` and its tarball, which carries `changelog`.
-fn mock_published_a(server: &mut mockito::Server, changelog: &str) -> [mockito::Mock; 2] {
-    let tarball_url = format!("{}/a/-/a-1.1.0.tgz", server.url());
-    let packument = server
+fn mock_packument_of_a(server: &mut mockito::Server, tarball_url: &str) -> mockito::Mock {
+    server
         .mock("GET", "/a")
         .with_header("content-type", "application/json")
         .with_body(
@@ -132,7 +130,13 @@ fn mock_published_a(server: &mut mockito::Server, changelog: &str) -> [mockito::
             })
             .to_string(),
         )
-        .create();
+        .create()
+}
+
+/// The packument of `a@1.1.0` and its tarball, which carries `changelog`.
+fn mock_published_a(server: &mut mockito::Server, changelog: &str) -> [mockito::Mock; 2] {
+    let tarball_url = format!("{}/a/-/a-1.1.0.tgz", server.url());
+    let packument = mock_packument_of_a(server, &tarball_url);
     let tarball = server
         .mock("GET", "/a/-/a-1.1.0.tgz")
         .with_body(tarball_with_changelog(changelog))
@@ -255,4 +259,54 @@ fn an_entry_without_a_summary_is_kept_while_its_version_is_unpublished() {
         .with_status(404)
         .create();
     assert!(on_npm(&server, ""), "the intent was deleted");
+}
+
+#[test]
+fn collected_when_its_entry_has_a_heading() {
+    let mut server = mockito::Server::new();
+    let _a = mock_published_a(
+        &mut server,
+        "# a\n\n## 1.1.0\n\n### Minor Changes\n\n- Shared change.\n\n  ## Details\n\n  More.\n\n## 1.0.0\n\n- Initial.\n",
+    );
+    assert!(!on_npm(&server, "Shared change.\n\n## Details\n\nMore.\n"), "the intent was kept");
+}
+
+/// `a` publishes to a separate pnpr registry. Returns whether the intent of
+/// an entry without a summary was kept, when `a@1.1.0` is published only on
+/// that registry (`on_notes_registry`) or only on the default one.
+fn release_without_a_summary_to_a_separate_notes_registry(on_notes_registry: bool) -> bool {
+    let mut default_registry = mockito::Server::new();
+    let mut notes_server = mockito::Server::new();
+    let (published, unpublished) = if on_notes_registry {
+        (&mut notes_server, &mut default_registry)
+    } else {
+        (&mut default_registry, &mut notes_server)
+    };
+    let _packument = mock_packument_of_a(published, "http://localhost/a-1.1.0.tgz");
+    let _missing = unpublished
+        .mock("GET", "/a")
+        .with_status(404)
+        .create();
+    let registry = format!("{}/", default_registry.url());
+    let notes_registry = format!("{}/", notes_server.url());
+    SharedIntent {
+        registry: &registry,
+        pnpr: false,
+        notes_registry: Some(&notes_registry),
+        summary: "",
+    }
+    .release_the_rest()
+}
+
+#[test]
+fn an_entry_without_a_summary_is_collected_once_published_on_its_notes_registry() {
+    assert!(!release_without_a_summary_to_a_separate_notes_registry(true), "the intent was kept");
+}
+
+#[test]
+fn an_entry_without_a_summary_is_kept_while_published_only_on_another_registry() {
+    assert!(
+        release_without_a_summary_to_a_separate_notes_registry(false),
+        "the intent was deleted",
+    );
 }
