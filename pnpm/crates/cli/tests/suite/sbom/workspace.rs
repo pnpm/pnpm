@@ -310,7 +310,7 @@ fn split_sbom_reads_each_dependency_from_its_own_project_install() {
     assert!(
         install.status.success(),
         "install failed: {}",
-        String::from_utf8_lossy(&install.stderr)
+        String::from_utf8_lossy(&install.stderr),
     );
 
     let output = pacquet(workspace, ["sbom", "--sbom-format", "cyclonedx", "--split"])
@@ -319,7 +319,7 @@ fn split_sbom_reads_each_dependency_from_its_own_project_install() {
     assert!(
         output.status.success(),
         "split SBOM failed: {}",
-        String::from_utf8_lossy(&output.stderr)
+        String::from_utf8_lossy(&output.stderr),
     );
     let mut lib_licenses: Vec<(String, serde_json::Value)> =
         String::from_utf8_lossy(&output.stdout)

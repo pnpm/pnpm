@@ -27,6 +27,7 @@ use cyclonedx::{
     CycloneDxOpts,
     serialize_cyclonedx,
 };
+use installed_layouts::InstalledLayouts;
 use license::classify_license;
 use metadata::{
     SanitizedNamedRegistry,
@@ -102,7 +103,6 @@ use std::{
 };
 use walk::{
     ImporterComponents,
-    InstalledLayouts,
     TransitiveEdges,
     WalkContext,
     WalkStores,
@@ -543,6 +543,8 @@ mod spdx;
 mod workspace;
 
 mod walk;
+
+mod installed_layouts;
 
 mod license;
 
