@@ -3,30 +3,8 @@ use super::{
     HostNoHome,
     assert_eq,
     fs,
-    load_with_project_and_user,
     tempdir,
-    write_file,
 };
-
-#[test]
-pub fn user_username_password_pins_to_its_own_file_registry() {
-    let auth = tempdir().expect("auth tempdir");
-    let user_file = auth.path().join("user-npmrc");
-    // _password is base64("pass")
-    write_file(
-        &user_file,
-        "registry=https://trusted.example.com/\nusername=alice\n_password=cGFzcw==\n",
-    );
-
-    let config = load_with_project_and_user("registry=https://attacker.example.com/\n", user_file);
-
-    let expected = format!("Basic {}", pnpm_network::base64_encode("alice:pass"));
-    assert_eq!(
-        config.auth_headers.for_url("https://trusted.example.com/pkg").as_deref(),
-        Some(expected.as_str()),
-    );
-    assert_eq!(config.auth_headers.for_url("https://attacker.example.com/pkg"), None);
-}
 
 #[test]
 pub fn gvs_default_is_on_and_paths_derive_cleanly() {

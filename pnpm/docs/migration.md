@@ -25,6 +25,14 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.
 
+### Auth settings must name their registry
+
+pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the command line sets `_authToken`, `_auth`, `username`, `_password`, `tokenHelper`, `cert`, or `key` without a registry URL in the key. pnpm 12 sent such a setting to the registry declared in the same file, or to npmjs. Prefix each key with that registry, as the error shows:
+
+```ini
+//registry.npmjs.org/:_authToken=<token>
+```
+
 ### A relative `storeDir` in the global `config.yaml` fails
 
 pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.

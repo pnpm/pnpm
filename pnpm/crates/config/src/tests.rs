@@ -38,10 +38,13 @@ use super::{
     PackageImportMethod,
     TrustPolicy,
 };
-use crate::defaults::{
-    GLOBAL_LAYOUT_VERSION,
-    default_state_dir,
-    default_store_dir,
+use crate::{
+    SettingsRead,
+    defaults::{
+        GLOBAL_LAYOUT_VERSION,
+        default_state_dir,
+        default_store_dir,
+    },
 };
 
 /// Capture all tracing WARN messages emitted during a closure, each followed
@@ -276,7 +279,9 @@ host_current_dir!(HostNoHome);
 /// `_authToken`, so the token pins to that registry, the shape the
 /// precedence assertions check the winning file by.
 fn write_registry_auth_file(path: &Path, registry: &str, token: &str) {
-    fs::write(path, format!("registry={registry}\n_authToken={token}\n")).expect("write auth file");
+    let uri = pnpm_network::nerf_dart(registry);
+    fs::write(path, format!("registry={registry}\n{uri}:_authToken={token}\n"))
+        .expect("write auth file");
 }
 
 fn write_file(path: &Path, contents: &str) {
@@ -285,14 +290,32 @@ fn write_file(path: &Path, contents: &str) {
 
 /// Load `Config` with a project `.npmrc` in `start_dir` plus a
 /// user-level file pointed at by `npmrcAuthFile`. Home resolves to
-/// `None` ([`HostNoHome`]) so only these two files participate,
-/// the multi-file merge + per-file rescoping under test.
+/// `None` ([`HostNoHome`]) so only these two files participate.
 fn load_with_project_and_user(project_npmrc: &str, user_file: PathBuf) -> Config {
+    try_load_with_project_and_user(project_npmrc, user_file, SettingsRead::All)
+        .expect("load config")
+}
+
+fn try_load_with_project_and_user(
+    project_npmrc: &str,
+    user_file: PathBuf,
+    settings_read: SettingsRead,
+) -> Result<Config, LoadWorkspaceYamlError> {
     let project = tempdir().expect("project tempdir");
     write_file(&project.path().join(".npmrc"), project_npmrc);
-    Config { npmrc_auth_file: Some(user_file), ..Config::default() }
+    Config { npmrc_auth_file: Some(user_file), settings_read, ..Config::default() }
         .current::<HostNoHome>(project.path())
-        .expect("load config")
+}
+
+/// The lines of a [`LoadWorkspaceYamlError::UnscopedAuth`].
+fn unscoped_auth_problems(result: Result<Config, LoadWorkspaceYamlError>) -> Vec<String> {
+    match result {
+        Err(LoadWorkspaceYamlError::UnscopedAuth { problems }) => problems
+            .split("\n  ")
+            .map(str::to_owned)
+            .collect(),
+        other => panic!("expected ERR_PNPM_UNSCOPED_AUTH, got {other:?}"),
+    }
 }
 
 /// Load a config from a workspace whose `pnpm-workspace.yaml` holds `yaml`.

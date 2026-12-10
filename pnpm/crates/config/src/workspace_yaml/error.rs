@@ -180,6 +180,17 @@ pub enum LoadWorkspaceYamlError {
         )
     )]
     RegistryEnvNotExpanded { setting: String, file: String },
+    /// A `.npmrc` or the command line held a per-registry setting whose
+    /// key names no registry. `problems` lists one per line and holds no
+    /// value.
+    #[display("Per-registry settings must name the registry they are for:\n  {problems}")]
+    #[diagnostic(
+        code(ERR_PNPM_UNSCOPED_AUTH),
+        help(
+            "Prefix each setting with the URL of its registry, without the protocol, as in //registry.npmjs.org/:_authToken=<token>."
+        )
+    )]
+    UnscopedAuth { problems: String },
     /// An `_auth` or `_password` credential did not decode as base64. Both
     /// exist to carry a base64-encoded value, so a value that cannot be
     /// decoded would otherwise reach the registry as a credential nobody

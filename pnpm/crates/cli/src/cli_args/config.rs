@@ -60,6 +60,7 @@ use values::{
     config_key_path,
     config_list,
     is_string_only_ini_key,
+    reject_unscoped_auth_write,
     segment_to_string,
     validate_ini_config_key,
     validate_workspace_key,
@@ -355,7 +356,9 @@ fn config_set(
             // INI file reached via `getConfigFileInfo` (auth/scoped/registry key
             // whose kebab-case form is an INI key). Validate against `types`.
             key = validate_ini_config_key(&key)?;
-            write_ini_setting(&config_dir.join(config_file_name), &key, &value)?;
+            let config_path = config_dir.join(config_file_name);
+            reject_unscoped_auth_write(config, &config_path, &key, &value)?;
+            write_ini_setting(&config_path, &key, &value)?;
         }
     }
     Ok(())
@@ -455,6 +458,7 @@ fn set_auth_setting(
     }
     let config_path =
         if global { global_config_dir(config)?.join("auth.ini") } else { dir.join(".npmrc") };
+    reject_unscoped_auth_write(config, &config_path, &key, value)?;
     if !value.is_null() && !value.is_string() && is_string_only_ini_key(&key) {
         return Err(ConfigError::SetAuthNonString { key, value: value.to_string() }.into());
     }

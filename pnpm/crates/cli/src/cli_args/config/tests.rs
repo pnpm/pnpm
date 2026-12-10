@@ -95,30 +95,82 @@ fn token_helper_can_only_be_written_to_global_auth_config() {
     let tmp = TempDir::new().unwrap();
     let config_dir = tmp.path().join("global-config");
     let config = config_with_dir(&config_dir);
-    for key in ["tokenHelper", "//registry.example/:tokenHelper"] {
-        config_set(
+    let key = "//registry.example/:tokenHelper";
+    config_set(
+        &config,
+        tmp.path(),
+        flags(true, None, false),
+        key.to_owned(),
+        Some("helper".into()),
+    )
+    .unwrap();
+    assert_eq!(read_ini(&config_dir.join("auth.ini")).get(key).map(String::as_str), Some("helper"));
+    let error = config_set(
+        &config,
+        tmp.path(),
+        flags(false, Some(ConfigLocation::Project), false),
+        key.to_owned(),
+        Some("helper".into()),
+    )
+    .unwrap_err();
+    assert!(error.to_string().contains("tokenHelper must not be configured"));
+    assert!(!tmp.path().join(".npmrc").exists());
+}
+
+#[test]
+fn set_refuses_unscoped_auth_keys_but_deletes_them() {
+    let tmp = TempDir::new().unwrap();
+    let config_dir = tmp.path().join("global-config");
+    let config = config_with_dir(&config_dir);
+    let auth_ini = config_dir.join("auth.ini");
+    for key in ["_authToken", "_auth", "username", "_password", "tokenHelper", "cert", "key"] {
+        let error = config_set(
             &config,
             tmp.path(),
             flags(true, None, false),
             key.to_owned(),
-            Some("helper".into()),
+            Some("value".into()),
         )
-        .unwrap();
-        assert_eq!(
-            read_ini(&config_dir.join("auth.ini")).get(key).map(String::as_str),
-            Some("helper"),
+        .unwrap_err();
+        let expected = format!(
+            "{key} in {} must be renamed to //registry.npmjs.org/:{key}",
+            auth_ini.display(),
         );
+        assert!(
+            matches!(
+                error.downcast_ref::<pnpm_config::LoadWorkspaceYamlError>(),
+                Some(pnpm_config::LoadWorkspaceYamlError::UnscopedAuth { problems })
+                    if *problems == expected,
+            ),
+            "{error:?}",
+        );
+        assert!(!auth_ini.exists());
+    }
+
+    for key in ["Cert", "Key"] {
         let error = config_set(
             &config,
             tmp.path(),
-            flags(false, Some(ConfigLocation::Project), false),
+            flags(true, None, false),
             key.to_owned(),
-            Some("helper".into()),
+            Some("value".into()),
         )
         .unwrap_err();
-        assert!(error.to_string().contains("tokenHelper must not be configured"));
-        assert!(!tmp.path().join(".npmrc").exists());
+        assert!(
+            matches!(
+                error.downcast_ref::<pnpm_config::LoadWorkspaceYamlError>(),
+                Some(pnpm_config::LoadWorkspaceYamlError::UnscopedAuth { .. }),
+            ),
+            "{error:?}",
+        );
     }
+    assert!(!auth_ini.exists());
+
+    std::fs::create_dir_all(&config_dir).unwrap();
+    std::fs::write(&auth_ini, "_authToken=old\n").unwrap();
+    config_set(&config, tmp.path(), flags(true, None, false), "_authToken".to_owned(), None)
+        .unwrap();
+    assert_eq!(read_ini(&auth_ini).get("_authToken"), None);
 }
 
 #[test]

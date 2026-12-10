@@ -82,23 +82,6 @@ pub fn json_env_env_scoped_wins_over_workspace_yaml_scoped() {
     );
 }
 
-/// A workspace `.npmrc`'s own unscoped credential pins to the
-/// workspace registry (the project file is the highest-priority
-/// source, and its creds scope to its own registry).
-#[test]
-pub fn workspace_unscoped_creds_pin_to_workspace_registry() {
-    let project = tempdir().expect("project tempdir");
-    write_file(
-        &project.path().join(".npmrc"),
-        "registry=https://workspace.example.com/\n_authToken=workspace-token\n",
-    );
-    let config = Config::default().current::<HostNoHome>(project.path()).expect("load config");
-    assert_eq!(
-        config.auth_headers.for_url("https://workspace.example.com/pkg").as_deref(),
-        Some("Bearer workspace-token"),
-    );
-}
-
 #[test]
 pub fn workspace_yaml_proxy_is_not_trusted_for_package_manager_bootstrap() {
     fake_env!(load_with_fake_env);

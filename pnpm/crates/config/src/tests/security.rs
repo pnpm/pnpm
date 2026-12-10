@@ -14,24 +14,22 @@ use std::{
 };
 
 /// A `\n`-escaped inline PEM (the only way to fit a certificate on one
-/// INI line) expands to real newlines whichever spelling declared it,
-/// so rescoping an unscoped `cert`/`key` yields the same bytes as
-/// writing the URL-scoped key by hand.
+/// INI line) expands to real newlines.
 #[test]
-pub fn unscoped_inline_pem_escapes_expand_like_the_url_scoped_spelling() {
+pub fn inline_pem_escapes_expand_to_newlines() {
     let cert = r"-----BEGIN CERTIFICATE-----\ncertbody\n-----END CERTIFICATE-----";
     let key = r"-----BEGIN PRIVATE KEY-----\nkeybody\n-----END PRIVATE KEY-----";
     let auth = tempdir().expect("auth tempdir");
     let user_file = auth.path().join("user-npmrc");
     write_file(
         &user_file,
-        &format!("registry=https://trusted.example.com/\ncert={cert}\nkey={key}\n"),
+        &format!("//trusted.example.com/:cert={cert}\n//trusted.example.com/:key={key}\n"),
     );
 
     let config = load_with_project_and_user("", user_file);
 
     let scoped =
-        config.tls_by_uri.get("//trusted.example.com/").expect("cert/key pinned to trusted");
+        config.tls_by_uri.get("//trusted.example.com/").expect("cert/key scoped to trusted");
     assert_eq!(scoped.cert.as_deref(), Some(cert.replace(r"\n", "\n").as_str()));
     assert_eq!(scoped.key.as_deref(), Some(key.replace(r"\n", "\n").as_str()));
 }

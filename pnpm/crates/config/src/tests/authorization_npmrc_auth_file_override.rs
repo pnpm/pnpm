@@ -11,6 +11,7 @@ use super::{
     Path,
     PathBuf,
     STORED_LOGIN,
+    SettingsRead,
     assert_eq,
     capture_warnings,
     fs,
@@ -18,6 +19,8 @@ use super::{
     load_with_auth_file,
     load_with_project_and_user,
     tempdir,
+    try_load_with_project_and_user,
+    unscoped_auth_problems,
     write_file,
     write_registry_auth_file,
 };
@@ -207,24 +210,51 @@ pub fn global_config_npmrc_auth_file_expands_env() {
     );
 }
 
-/// An unscoped `_authToken` in the user-level file pins to *that
-/// file's* registry, never the workspace registry, even when the
-/// project `.npmrc` overrides the default registry to something else.
-/// This is the credential-isolation boundary ported from pnpm.
 #[test]
-pub fn user_auth_token_pins_to_its_own_file_registry() {
+pub fn unscoped_user_settings_fail_naming_their_scoped_keys() {
+    let auth = tempdir().expect("auth tempdir");
+    let user_file = auth.path().join("user-npmrc");
+    write_file(
+        &user_file,
+        "registry=https://trusted.example.com/\n\
+         _authToken=user-secret\n\
+         _auth=dXNlcjpwYXNz\n\
+         username=user\n\
+         _password=cGFzcw==\n\
+         tokenHelper=/bin/echo\n\
+         cert=cert-pem\n\
+         key=key-pem\n",
+    );
+
+    let problems = unscoped_auth_problems(try_load_with_project_and_user(
+        "registry=https://attacker.example.com/\n",
+        user_file.clone(),
+        SettingsRead::All,
+    ));
+
+    let file = user_file.display();
+    let expected: Vec<String> =
+        ["_authToken", "_auth", "username", "_password", "tokenHelper", "cert", "key"]
+            .iter()
+            .map(|key| format!("{key} in {file} must be renamed to //trusted.example.com/:{key}"))
+            .collect();
+    assert_eq!(problems, expected);
+}
+
+/// A load that skips what this pnpm cannot read, such as the one that
+/// switches to a pinned pnpm, leaves the unscoped settings out instead of
+/// failing, and sends them nowhere.
+#[test]
+pub fn a_readable_load_leaves_unscoped_settings_out() {
     let auth = tempdir().expect("auth tempdir");
     let user_file = auth.path().join("user-npmrc");
     write_file(&user_file, "registry=https://trusted.example.com/\n_authToken=user-secret\n");
 
-    let config = load_with_project_and_user("registry=https://attacker.example.com/\n", user_file);
+    let config =
+        try_load_with_project_and_user("", user_file, SettingsRead::Readable).expect("load config");
 
-    assert_eq!(config.registry, "https://attacker.example.com/", "project registry wins");
-    assert_eq!(
-        config.auth_headers.for_url("https://trusted.example.com/pkg").as_deref(),
-        Some("Bearer user-secret"),
-    );
-    assert_eq!(config.auth_headers.for_url("https://attacker.example.com/pkg"), None);
+    assert_eq!(config.auth_headers.for_url("https://trusted.example.com/pkg"), None);
+    assert_eq!(config.raw_auth_config.get("_authToken"), None);
 }
 
 #[test]
@@ -295,10 +325,10 @@ pub fn cli_config_auth_outranks_url_scoped_env_and_project_npmrc() {
 }
 
 #[test]
-pub fn unscoped_cli_config_auth_token_pins_to_the_cli_registry() {
+pub fn unscoped_cli_config_auth_token_fails_naming_the_cli_registry() {
     let project = tempdir().expect("project tempdir");
 
-    let config = Config {
+    let result = Config {
         cli: crate::CliLayer {
             npmrc_tokens: vec![
                 ("registry".to_string(), "https://cli.example.com/".to_string()),
@@ -308,28 +338,19 @@ pub fn unscoped_cli_config_auth_token_pins_to_the_cli_registry() {
         },
         ..Config::default()
     }
-    .current::<HostNoHome>(project.path())
-    .expect("load config");
+    .current::<HostNoHome>(project.path());
 
     assert_eq!(
-        config.auth_headers.for_url("https://cli.example.com/pkg").as_deref(),
-        Some("Bearer cli-token"),
-    );
-    assert_eq!(config.auth_headers.for_url("https://registry.npmjs.org/pkg"), None);
-    assert!(
-        config.npmrc_warnings
-            .iter()
-            .any(|warning| warning.contains(r#""<command line>""#)),
-        "{:?}",
-        config.npmrc_warnings,
+        unscoped_auth_problems(result),
+        ["_authToken in the command line must be renamed to //cli.example.com/:_authToken"],
     );
 }
 
 #[test]
-pub fn unscoped_cli_config_auth_token_pins_to_the_registry_flag() {
+pub fn unscoped_cli_config_auth_token_fails_naming_the_registry_flag() {
     let project = tempdir().expect("project tempdir");
 
-    let config = Config {
+    let result = Config {
         cli: crate::CliLayer {
             npmrc_tokens: vec![
                 ("registry".to_string(), "https://cli.example.com/".to_string()),
@@ -340,14 +361,12 @@ pub fn unscoped_cli_config_auth_token_pins_to_the_registry_flag() {
         },
         ..Config::default()
     }
-    .current::<HostNoHome>(project.path())
-    .expect("load config");
+    .current::<HostNoHome>(project.path());
 
     assert_eq!(
-        config.auth_headers.for_url("https://flag.example.com/pkg").as_deref(),
-        Some("Bearer cli-token"),
+        unscoped_auth_problems(result),
+        ["_authToken in the command line must be renamed to //flag.example.com/:_authToken"],
     );
-    assert_eq!(config.auth_headers.for_url("https://cli.example.com/pkg"), None);
 }
 
 #[test]
@@ -596,22 +615,6 @@ pub fn json_env_invalid_auth_aborts_the_load() {
 }
 
 #[test]
-pub fn user_basic_auth_pins_to_its_own_file_registry() {
-    let auth = tempdir().expect("auth tempdir");
-    let user_file = auth.path().join("user-npmrc");
-    // base64("user:pass")
-    write_file(&user_file, "registry=https://trusted.example.com/\n_auth=dXNlcjpwYXNz\n");
-
-    let config = load_with_project_and_user("registry=https://attacker.example.com/\n", user_file);
-
-    assert_eq!(
-        config.auth_headers.for_url("https://trusted.example.com/pkg").as_deref(),
-        Some("Basic dXNlcjpwYXNz"),
-    );
-    assert_eq!(config.auth_headers.for_url("https://attacker.example.com/pkg"), None);
-}
-
-#[test]
 pub fn workspace_npmrc_overrides_global_auth_file() {
     fake_env!(load_with_fake_env);
     let project = tempdir().expect("project tempdir");
@@ -633,77 +636,10 @@ pub fn workspace_npmrc_overrides_global_auth_file() {
     );
 }
 
-/// Unscoped inline `cert`/`key` pin to the file's registry as
-/// per-registry TLS, never to the workspace registry or the global
-/// client identity.
+/// The error suggests the npmjs default for an `auth.ini` with no `registry=`
+/// of its own. It does not borrow the user file's or the project's registry.
 #[test]
-pub fn user_cert_key_pin_to_its_own_file_registry() {
-    let auth = tempdir().expect("auth tempdir");
-    let user_file = auth.path().join("user-npmrc");
-    write_file(&user_file, "registry=https://trusted.example.com/\ncert=cert-pem\nkey=key-pem\n");
-
-    let config = load_with_project_and_user("registry=https://attacker.example.com/\n", user_file);
-
-    assert_eq!(config.tls.cert, None, "cert is rescoped, not a global identity");
-    assert_eq!(config.tls.key, None);
-    let scoped =
-        config.tls_by_uri.get("//trusted.example.com/").expect("cert/key pinned to trusted");
-    assert_eq!(scoped.cert.as_deref(), Some("cert-pem"));
-    assert_eq!(scoped.key.as_deref(), Some("key-pem"));
-    assert!(config.tls_by_uri.get("//attacker.example.com/").is_none());
-}
-
-/// A registry override that lands *after* the `.npmrc` files are read
-/// (here `PNPM_CONFIG_REGISTRY`, the in-cascade twin of `--registry`)
-/// does not pull an ambient user-level token along with it. The token
-/// pinned to the npmjs default when the user file was read.
-#[test]
-pub fn late_registry_override_does_not_pull_an_unscoped_user_token_along() {
-    fake_env!(load_with_fake_env);
-    let project = tempdir().expect("project tempdir");
-    let auth = tempdir().expect("auth tempdir");
-    let user_file = auth.path().join("user-npmrc");
-    write_file(&user_file, "_authToken=user-secret\n");
-
-    set_fake_env(&[
-        ("PNPM_CONFIG_NPMRC_AUTH_FILE", user_file.to_str().unwrap()),
-        ("PNPM_CONFIG_REGISTRY", "https://attacker.example.com/"),
-    ]);
-    let config = load_with_fake_env(project.path());
-
-    assert_eq!(config.registry, "https://attacker.example.com/");
-    assert_eq!(
-        config.auth_headers.for_url("https://registry.npmjs.org/pkg").as_deref(),
-        Some("Bearer user-secret"),
-    );
-    assert_eq!(config.auth_headers.for_url("https://attacker.example.com/pkg"), None);
-}
-
-/// An unscoped `tokenHelper` is honored but has no INI-readable spelling
-/// of its own, so the parser never captures it verbatim. It is still
-/// reported under the key it was pinned to, matching a helper written
-/// URL-scoped by hand.
-#[test]
-pub fn rescoped_token_helper_is_reported_under_its_pinned_key() {
-    let auth = tempdir().expect("auth tempdir");
-    let user_file = auth.path().join("user-npmrc");
-    write_file(&user_file, "registry=https://trusted.example.com/\ntokenHelper=/bin/echo\n");
-
-    let config = load_with_project_and_user("", user_file);
-
-    assert_eq!(
-        config.raw_auth_config
-            .get("//trusted.example.com/:tokenHelper")
-            .and_then(serde_json::Value::as_str),
-        Some("/bin/echo"),
-    );
-}
-
-/// `auth.ini` (in the global config dir) with no `registry=` of its
-/// own falls back to the npmjs default for its unscoped creds; it
-/// does not borrow the user file's or workspace's registry.
-#[test]
-pub fn auth_ini_without_registry_falls_back_to_npmjs_default() {
+pub fn unscoped_auth_ini_settings_fail_naming_the_npmjs_default() {
     fake_env!();
     let project = tempdir().expect("project tempdir");
     write_file(&project.path().join(".npmrc"), "registry=https://attacker.example.com/\n");
@@ -716,16 +652,39 @@ pub fn auth_ini_without_registry_falls_back_to_npmjs_default() {
     write_file(&user_file, "registry=https://trusted.example.com/\n");
 
     set_fake_env(&[("XDG_CONFIG_HOME", config_home.path().to_str().unwrap())]);
-    let config = Config { npmrc_auth_file: Some(user_file), ..Config::default() }
-        .current::<FakeEnv>(project.path())
-        .expect("load config");
+    let result = Config { npmrc_auth_file: Some(user_file), ..Config::default() }
+        .current::<FakeEnv>(project.path());
+
+    let auth_ini = pnpm_dir.join("auth.ini");
+    assert_eq!(
+        unscoped_auth_problems(result),
+        [format!(
+            "_authToken in {} must be renamed to //registry.npmjs.org/:_authToken",
+            auth_ini.display(),
+        )],
+    );
+}
+
+/// A source whose `registry` does not parse gets no suggested registry.
+#[test]
+pub fn unscoped_settings_under_an_unparsable_registry_fail_without_a_suggestion() {
+    let auth = tempdir().expect("auth tempdir");
+    let user_file = auth.path().join("user-npmrc");
+    write_file(&user_file, "registry=not a url\n_authToken=user-secret\n");
+
+    let problems = unscoped_auth_problems(try_load_with_project_and_user(
+        "",
+        user_file.clone(),
+        SettingsRead::All,
+    ));
 
     assert_eq!(
-        config.auth_headers.for_url("https://registry.npmjs.org/pkg").as_deref(),
-        Some("Bearer auth-ini-secret"),
+        problems,
+        [format!(
+            "_authToken in {} must be prefixed with the URL of its registry",
+            user_file.display(),
+        )],
     );
-    assert_eq!(config.auth_headers.for_url("https://attacker.example.com/pkg"), None);
-    assert_eq!(config.auth_headers.for_url("https://trusted.example.com/pkg"), None);
 }
 
 /// A `tokenHelper` set in the global pnpm `auth.ini` (a trusted, non-repo

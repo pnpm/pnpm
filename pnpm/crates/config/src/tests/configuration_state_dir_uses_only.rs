@@ -12,7 +12,6 @@ use super::{
     Path,
     PathBuf,
     assert_eq,
-    capture_warnings,
     default_store_dir,
     display_store_dir,
     fs,
@@ -704,35 +703,22 @@ pub fn empty_global_config_yaml_proxy_settings_mask_the_project_npmrc() {
     assert_eq!(config.proxy.no_proxy, None);
 }
 
-/// A project `.npmrc`'s own unscoped credentials warn too, named by the
-/// path pnpm read them from.
 #[test]
-pub fn unscoped_creds_in_project_npmrc_warn_naming_that_file() {
+pub fn unscoped_creds_in_project_npmrc_fail_naming_that_file() {
     let auth = tempdir().expect("auth tempdir");
     let project = tempdir().expect("project tempdir");
     write_file(&project.path().join(".npmrc"), "registry=https://ws.example.com/\n_authToken=t\n");
 
-    let warnings = capture_warnings(|| {
-        drop(
-            Config { npmrc_auth_file: Some(auth.path().join("user-npmrc")), ..Config::default() }
-                .current::<HostNoHome>(project.path())
-                .expect("load config"),
-        );
-    });
+    let result =
+        Config { npmrc_auth_file: Some(auth.path().join("user-npmrc")), ..Config::default() }
+            .current::<HostNoHome>(project.path());
 
-    let warning = warnings
-        .iter()
-        .find(|warning| warning.contains("Unscoped per-registry settings"))
-        .expect("deprecation warning");
-    assert!(
-        warning.contains(
-            &project
-                .path()
-                .join(".npmrc")
-                .display()
-                .to_string()
-        ),
-        "{warning:?} should name the project .npmrc",
+    assert_eq!(
+        super::unscoped_auth_problems(result),
+        [format!(
+            "_authToken in {} must be renamed to //ws.example.com/:_authToken",
+            project.path().join(".npmrc").display(),
+        )],
     );
 }
 

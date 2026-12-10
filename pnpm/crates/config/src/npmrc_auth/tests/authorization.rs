@@ -7,6 +7,7 @@ use super::{
     NoEnv,
     NpmrcAuth,
     Path,
+    RawCreds,
     RegistryCreds,
     TEST_CA_PEM,
     assert_eq,
@@ -119,21 +120,32 @@ fn package_scope_auth_from_npmrc_wins_over_registry_auth() {
 }
 
 #[test]
-fn parses_default_auth_token_and_keys_to_registry() {
-    let ini = "_authToken=top-secret\n";
-    let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(auth.default_creds.auth_token.as_deref(), Some("top-secret"));
+fn take_unscoped_records_each_key_and_sends_none() {
+    let ini = "_authToken=top-secret\n\
+               _auth=Ym9iOmh1bnRlcjI=\n\
+               username=bob\n\
+               _password=aHVudGVyMg==\n\
+               cert=cert-pem\n\
+               key=key-pem\n";
+    let mut auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
 
+    auth.take_unscoped("user-npmrc".to_owned());
+
+    assert_eq!(
+        auth.refused.unscoped_auth,
+        Some(crate::npmrc_auth::UnscopedAuth {
+            source: "user-npmrc".to_owned(),
+            keys: vec!["_authToken", "_auth", "username", "_password", "cert", "key"],
+            registry_uri: "//registry.npmjs.org/".to_owned(),
+        }),
+    );
+    assert_eq!(auth.default_creds, RawCreds::default());
+    assert_eq!(auth.raw_ini_config.get("_authToken"), None);
     let mut config = Config::new();
     auth.apply_to::<NoEnv>(&mut config);
-    assert_eq!(
-        config.auth_headers.for_url("https://registry.npmjs.org/foo/-/foo-1.0.0.tgz").as_deref(),
-        Some("Bearer top-secret"),
-    );
-    assert_eq!(
-        config.auth_tokens_by_uri.get("//registry.npmjs.org/").map(String::as_str),
-        Some("top-secret"),
-    );
+    assert_eq!(config.auth_headers.for_url("https://registry.npmjs.org/"), None);
+    assert_eq!(config.tls.cert, None);
+    assert!(config.tls_by_uri.is_empty());
 }
 
 #[test]
@@ -345,18 +357,6 @@ fn auth_pair_base64_without_a_colon_is_rejected() {
 }
 
 #[test]
-fn top_level_auth_pair_keys_to_default_registry_basic_header() {
-    let pair = base64_encode("bob:hunter2");
-    let ini = format!("_auth={pair}\n");
-    let mut config = Config::new();
-    NpmrcAuth::from_ini::<NoEnv>(&ini, Path::new("")).apply_to::<NoEnv>(&mut config);
-    assert_eq!(
-        config.auth_headers.for_url("https://registry.npmjs.org/").as_deref(),
-        Some(format!("Basic {pair}").as_str()),
-    );
-}
-
-#[test]
 fn per_registry_username_password_apply_through_build_auth_headers() {
     let raw_password = "hunter2";
     let password_b64 = base64_encode(raw_password);
@@ -461,31 +461,6 @@ fn parses_cert_and_key_from_ini() {
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
     assert_eq!(auth.tls.cert.as_deref(), Some("cert-pem"));
     assert_eq!(auth.tls.key.as_deref(), Some("key-pem"));
-}
-
-/// Rescoping pins client identity per registry rather than sending it
-/// to every host.
-#[test]
-fn applies_strict_ssl_to_config_and_rescopes_cert_key() {
-    let auth = NpmrcAuth {
-        tls: crate::npmrc_auth::NpmrcTls {
-            strict_ssl: Some(false),
-            cert: Some("cert-pem".to_string()),
-            key: Some("key-pem".to_string()),
-            ..Default::default()
-        },
-        ..NpmrcAuth::default()
-    };
-    let mut config = Config::new();
-    auth.apply_to::<NoEnv>(&mut config);
-    assert_eq!(config.tls.strict_ssl, Some(false));
-    assert_eq!(config.tls.cert, None, "unscoped cert is rescoped, not kept top-level");
-    assert_eq!(config.tls.key, None);
-    let scoped = config.tls_by_uri
-        .get("//registry.npmjs.org/")
-        .expect("cert/key rescoped to the npmjs default registry");
-    assert_eq!(scoped.cert.as_deref(), Some("cert-pem"));
-    assert_eq!(scoped.key.as_deref(), Some("key-pem"));
 }
 
 #[test]

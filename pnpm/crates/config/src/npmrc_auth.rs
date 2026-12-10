@@ -1,8 +1,13 @@
 pub(crate) use credential_keys::enforce_token_helper_trust;
-pub(crate) use credentials::RawCreds;
 pub use credentials::{
     BasicAuth,
     RegistryCreds,
+    describe_unscoped_auth_key,
+    is_unscoped_auth_key,
+};
+pub(crate) use credentials::{
+    RawCreds,
+    UnscopedAuth,
 };
 pub use json::{
     DeclaredRegistries,
@@ -70,19 +75,17 @@ use std::{
 pub(crate) struct NpmrcAuth {
     /// Unscoped creds (i.e. `_auth=…`, `_authToken=…`, `username=…` /
     /// `_password=…` without a leading `//host/`), as written. Emptied by
-    /// [`NpmrcAuth::rescope_unscoped`], which pins them to the registry
-    /// this same source declared; nothing downstream reads them.
+    /// [`NpmrcAuth::take_unscoped`]; nothing downstream reads them.
     pub default_creds: RawCreds,
+
     /// Per-registry creds keyed as `[registry_uri][scope]`. The `@`
     /// scope stores registry-wide credentials.
     pub creds_by_scope_by_uri: HashMap<String, HashMap<String, RawCreds>>,
     /// `${VAR}` placeholders that could not be resolved while parsing.
     /// Surfaced as warnings.
     pub warnings: Vec<String>,
-    /// The first `registry` or `@scope:registry` key whose URL held a
-    /// `${VAR}` placeholder this source may not expand. Loading the project
-    /// `.npmrc` fails on it.
-    pub unexpanded_registry: Option<String>,
+    /// What this source sets that fails the load.
+    pub refused: RefusedSettings,
     /// Raw INI config keys (those for which
     /// [`crate::config_types::is_ini_config_key`] holds), post-`${VAR}`
     /// substitution, captured verbatim for `pnpm config get` / `list`. This
@@ -92,6 +95,17 @@ pub(crate) struct NpmrcAuth {
     pub proxy: NpmrcProxy,
     pub tls: NpmrcTls,
     pub routes: NpmrcRoutes,
+}
+
+/// The settings of one source that fail the load.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct RefusedSettings {
+    /// The first `registry` or `@scope:registry` key whose URL held a
+    /// `${VAR}` placeholder this source may not expand. Loading the project
+    /// `.npmrc` fails on it.
+    pub unexpanded_registry: Option<String>,
+    /// The per-registry settings this source set without their registry.
+    pub unscoped_auth: Option<UnscopedAuth>,
 }
 
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -251,8 +265,7 @@ impl NpmrcAuth {
     /// overwrites the keys an earlier one set.
     ///
     /// Both sources must already have been through
-    /// [`Self::rescope_unscoped`] so their unscoped credentials are
-    /// pinned to the right registry before they are combined.
+    /// [`Self::take_unscoped`], so no unscoped credential is combined.
     pub fn merge_under(&mut self, lower: NpmrcAuth) {
         self.routes.merge_under(lower.routes);
         for (key, value) in lower.raw_ini_config {
@@ -285,7 +298,7 @@ impl NpmrcAuth {
     /// [`build_auth_headers`]: NpmrcAuth::build_auth_headers
     #[cfg(test)]
     pub fn apply_to<Sys: EnvVar>(mut self, config: &mut Config) {
-        self.rescope_unscoped("<.npmrc>");
+        self.take_unscoped("<.npmrc>".to_owned());
         self.apply_registry_and_warn(config, &mut DeclaredRegistries::default());
         self.proxy.apply_proxy_cascade::<Sys>(config);
         self.tls.apply_tls_and_local_address(config);
