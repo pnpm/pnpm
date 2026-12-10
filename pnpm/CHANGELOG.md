@@ -2,16 +2,18 @@
 
 ## 10.34.10
 
+This release fixes a Windows command injection through `cross-spawn` and strips terminal control characters from package metadata output. A lockfile that relies on very large YAML merges must be regenerated.
+
 ### Patch Changes
 
-- 7fa4802: Updated `cross-spawn` to 7.1.2. On Windows, a crafted argument passed to a batch file such as `npm.cmd` could run arbitrary commands [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
-- cfd6190: Fixed `pnpm add` failing with "Cannot read properties of undefined (reading 'manifest')" in a workspace on Windows when the current directory has a lowercase drive letter [#18175](https://github.com/pnpm/pnpm/issues/18175).
-- b31b2aa: Preserve the `integrity` field of remote and git-hosted tarball dependencies in `pnpm-lock.yaml` when updating or re-resolving with a warm store [#14351](https://github.com/pnpm/pnpm/issues/14351).
 - ae1139e: pnpm now limits YAML merge work when reading lockfiles and uses a parser with a fix for ordered maps. A lockfile that exceeds 10,000 combined merge sources and merged keys per document must be regenerated [#18246](https://github.com/pnpm/pnpm/issues/18246).
-- 0ab8757: `pnpm licenses`, `pnpm list --long`, and `pnpm why --long` now remove terminal control characters from package metadata before printing it.
-- 36c94a9: pnpm now reads a directory entry in a package tarball as having no content, as npm does. A tarball whose directory entry declared a nonzero size could install different files with pnpm than with npm. A regular file entry whose path ends in `/` is now also read as a directory, as npm reads it.
-- e9c1c1f: Fixed `pnpm install` hanging when a tarball download stops receiving data. The download now times out after `fetch-timeout` milliseconds of inactivity and retries according to `fetch-retries` [#18540](https://github.com/pnpm/pnpm/issues/18540).
 - d5933c6: pnpm no longer expands environment variables in the `userAgent` setting of `pnpm-workspace.yaml`. A `userAgent` value that contains a `${...}` placeholder is ignored.
+- 7fa4802: Updated `cross-spawn` to 7.1.2. On Windows, a crafted argument passed to a batch file such as `npm.cmd` could run arbitrary commands [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
+- 0ab8757: `pnpm licenses`, `pnpm list --long`, and `pnpm why --long` now remove terminal control characters from package metadata before printing it.
+- e9c1c1f: Fixed `pnpm install` hanging when a tarball download stops receiving data. The download now times out after `fetch-timeout` milliseconds of inactivity and retries according to `fetch-retries` [#18540](https://github.com/pnpm/pnpm/issues/18540).
+- cfd6190: Fixed `pnpm add` failing with "Cannot read properties of undefined (reading 'manifest')" in a workspace on Windows when the current directory has a lowercase drive letter [#18175](https://github.com/pnpm/pnpm/issues/18175).
+- 36c94a9: pnpm now reads a directory entry in a package tarball as having no content, as npm does. A tarball whose directory entry declared a nonzero size could install different files with pnpm than with npm. A regular file entry whose path ends in `/` is now also read as a directory, as npm reads it.
+- b31b2aa: pnpm now keeps the `integrity` field of remote and git-hosted tarball dependencies in `pnpm-lock.yaml` when updating or re-resolving with a warm store [#14351](https://github.com/pnpm/pnpm/issues/14351).
 
 ## 10.34.9
 
