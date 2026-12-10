@@ -46,6 +46,11 @@ auditConfig:
     # fires. The fix ships in glob 13.0.7 and 14.0.2, and is patched locally into
     # glob 11 via .config/pnpm/patches/glob@11.1.0.patch.
     - GHSA-3g3m-2fjr-6pw4
+    # GHSA-c6wh-w8c3-cv3g: glob drops an absolute ignore pattern when the root
+    # path contains braces. The vulnerable root handling exists only in glob 14,
+    # which is at the patched 14.0.6. glob 7, 8, and 11 build ignore matchers from
+    # the ignore patterns alone.
+    - GHSA-c6wh-w8c3-cv3g
 
 minimumReleaseAge: 1440 # At least a day
 
@@ -116,7 +121,7 @@ overrides:
   cross-spawn@<7.1.2: '>=7.1.2'
   debug@<3.1.0: '>=3.1.0'
   diff@<8.0.3: '^8.0.3'
-  eslint-plugin-import-x>minimatch: '^11.0.9'
+  eslint-plugin-import-x>minimatch: '^11.0.10'
   express@<4.22.1: ^4.22.1
   follow-redirects@<=1.15.5: '>=1.15.6'
   glob-parent@<5.1.2: '>=5.1.2'
@@ -135,7 +140,8 @@ overrides:
   lodash@>=4.0.0 <=4.17.23: '>=4.18.0'
   minimatch@>=7.0.0 <7.4.7: '^7.4.7'
   minimatch@>=9.0.0 <10.0.0: '^10.2.4'
-  minimatch@>=10.0.0 <11.0.0: '^11.0.9'
+  minimatch@>=10.0.0 <11.0.0: '^11.0.10'
+  minimatch@>=11.0.6 <=11.0.9: '^11.0.10'
   # CVE-2026-84947: no undici 6 release has the fix. node-gyp 12 only uses
   # undici's EnvHttpProxyAgent, which undici 7 keeps. undici 7 needs a global
   # File, which .config/pnpm/patches/node-gyp@12.3.0.patch adds on Node.js 18.
