@@ -500,7 +500,8 @@ fn filter_importer(
 
 /// Required non-runtime entries survive even when their snapshots are missing,
 /// so downstream validation can report a broken lockfile, unless the install
-/// skipped them. Workspace links have no snapshot and always survive.
+/// skipped them as a local directory. Workspace links have no snapshot and
+/// always survive.
 fn retain_reachable(
     map: &mut ResolvedDependencyMap,
     reachable: &HashSet<PackageKey>,
@@ -509,7 +510,7 @@ fn retain_reachable(
 ) {
     map.retain(|name, spec| {
         let Some(key) = spec.version.resolved_key(name) else { return true };
-        if skipped.contains(&key) {
+        if skipped.contains_local_directory(&key) {
             return false;
         }
         let is_tool = spec.version
