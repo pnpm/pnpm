@@ -320,9 +320,6 @@ snapshots:
     assert!(pruned.snapshots.as_ref().is_none_or(HashMap::is_empty));
 }
 
-/// A project the fold added has no `pre_merge` entry, so
-/// `restore_moved_links` skips it: its `link:` still points at the
-/// publish directory the fold reinstated, not the reconciled one.
 #[test]
 fn restores_a_link_in_a_fold_added_importer_to_the_reconciled_publish_directory() {
     let merged = lockfile(
