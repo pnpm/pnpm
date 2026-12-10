@@ -1,4 +1,7 @@
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
 
 use node_semver::Version;
 use pretty_assertions::assert_eq;
@@ -492,10 +495,10 @@ fn published_at_skips_reserved_unpublished_object() {
 #[test]
 fn drop_incomplete_publish_times_discards_a_partial_map() {
     let mut pkg = package_with_versions("acme", &["1.0.0", "1.1.0"], "1.1.0");
-    pkg.time = Some(HashMap::from([(
+    pkg.time = Some(Arc::new(HashMap::from([(
         "1.1.0".to_string(),
         serde_json::Value::String("2025-01-10T08:30:00.000Z".to_string()),
-    )]));
+    )])));
 
     pkg.drop_incomplete_publish_times();
 
@@ -505,11 +508,11 @@ fn drop_incomplete_publish_times_discards_a_partial_map() {
 #[test]
 fn drop_incomplete_publish_times_keeps_a_complete_map() {
     let mut pkg = package_with_versions("acme", &["1.0.0", "1.1.0"], "1.1.0");
-    pkg.time = Some(HashMap::from([
+    pkg.time = Some(Arc::new(HashMap::from([
         ("1.0.0".to_string(), serde_json::Value::String("2025-01-01T08:30:00.000Z".to_string())),
         ("1.1.0".to_string(), serde_json::Value::String("2025-01-10T08:30:00.000Z".to_string())),
         ("created".to_string(), serde_json::Value::String("2024-12-01T00:00:00.000Z".to_string())),
-    ]));
+    ])));
 
     pkg.drop_incomplete_publish_times();
 
@@ -520,8 +523,10 @@ fn drop_incomplete_publish_times_keeps_a_complete_map() {
 #[test]
 fn drop_incomplete_publish_times_discards_an_empty_timestamp() {
     let mut pkg = package_with_versions("acme", &["1.0.0"], "1.0.0");
-    pkg.time =
-        Some(HashMap::from([("1.0.0".to_string(), serde_json::Value::String(String::new()))]));
+    pkg.time = Some(Arc::new(HashMap::from([(
+        "1.0.0".to_string(),
+        serde_json::Value::String(String::new()),
+    )])));
 
     pkg.drop_incomplete_publish_times();
 
