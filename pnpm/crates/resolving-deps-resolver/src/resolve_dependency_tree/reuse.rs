@@ -205,7 +205,8 @@ impl ReuseSource {
             return prior_key.cloned();
         }
         let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
-        let request = (wanted.alias.clone()?, wanted.bare_specifier.clone()?);
+        let request =
+            (ctx.importer.id.clone(), wanted.alias.clone()?, wanted.bare_specifier.clone()?);
         let cache = &ctx.workspace.cache.lockfile_reuse.peer_binding_keys;
         if let Some(key) = lock_recoverable(cache).get(&request) {
             return key.clone();
@@ -213,7 +214,7 @@ impl ReuseSource {
         let key = locked_peer_binding_key(
             lockfile,
             &request.0,
-            &request.1,
+            (&request.1, &request.2),
             &ctx.workspace.cache.registry_context,
         );
         lock_recoverable(cache).insert(request, key.clone());

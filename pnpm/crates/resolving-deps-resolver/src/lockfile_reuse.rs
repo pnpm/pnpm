@@ -38,6 +38,7 @@ use pnpm_lockfile::{
     registry_server_type,
     revision_registry_tarball_url,
 };
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_parse_wanted_dependency::git_specifiers_are_equivalent;
 use pnpm_resolving_resolver_base::{
     CurrentPkg,
@@ -47,7 +48,10 @@ use pnpm_resolving_resolver_base::{
 };
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     sync::Arc,
 };
 use synthesized_manifest::synthesize_manifest;
@@ -128,34 +132,74 @@ pub(crate) fn prior_child_key(
 }
 
 /// The snapshot key the prior lockfile binds peer `alias` to, for a peer
-/// hoisted to an importer at `bare_specifier`. `None` unless every locked
-/// snapshot that binds `alias` as its own peer, at a version admitting
-/// `bare_specifier`, binds the same key.
+/// hoisted to importer `importer_id` at `bare_specifier`. Only snapshots the
+/// importer reaches count. `None` unless every one of them that binds
+/// `alias` as its own peer, at a version admitting `bare_specifier`, binds
+/// the same package. Variants of that package that differ only in their own
+/// peers agree, and the least key is returned.
 pub(crate) fn locked_peer_binding_key(
     lockfile: &Lockfile,
-    alias: &str,
-    bare_specifier: &str,
+    importer_id: &str,
+    (alias, bare_specifier): (&str, &str),
     registries: &RegistryContext,
 ) -> Option<PkgNameVerPeer> {
     let name: PkgName = alias.parse().ok()?;
+    let snapshots = lockfile.snapshots.as_ref()?;
     let entries = LockfileEntries::from(lockfile);
-    let mut bound = None;
-    for (key, snapshot) in lockfile.snapshots.iter().flatten() {
+    let mut bound: Option<PkgNameVerPeer> = None;
+    for key in importer_closure(lockfile, importer_id)? {
         let Some(child) =
-            prior_child_key(Some(lockfile), snapshot, alias, bare_specifier, registries)
+            prior_child_key(Some(lockfile), &snapshots[&key], alias, bare_specifier, registries)
         else {
             continue;
         };
-        if !entries.own_peer_bindings(key).binds(&name) {
+        if !entries.own_peer_bindings(&key).binds(&name) {
             continue;
         }
-        match &bound {
-            None => bound = Some(child),
-            Some(existing) if *existing == child => {}
-            Some(_) => return None,
-        }
+        bound = match bound {
+            None => Some(child),
+            Some(existing) if !same_package(&existing, &child) => return None,
+            Some(existing) => Some(std::cmp::min_by_key(existing, child, ToString::to_string)),
+        };
     }
     bound
+}
+
+/// Whether two snapshot keys name the same package artifact: one version,
+/// registry, and patch, whatever peers each variant binds.
+fn same_package(left: &PkgNameVerPeer, right: &PkgNameVerPeer) -> bool {
+    left.without_peer() == right.without_peer()
+        && left.suffix.patch_group() == right.suffix.patch_group()
+}
+
+/// The snapshot keys importer `importer_id` reaches through its dependencies
+/// and their snapshots' `dependencies` and `optionalDependencies`.
+fn importer_closure(lockfile: &Lockfile, importer_id: &str) -> Option<HashSet<PkgNameVerPeer>> {
+    let snapshots = lockfile.snapshots.as_ref()?;
+    let importer = lockfile.importers.get(importer_id)?;
+    let mut queue: Vec<PkgNameVerPeer> = importer
+        .dependencies_by_groups([
+            DependencyGroup::Prod,
+            DependencyGroup::Optional,
+            DependencyGroup::Dev,
+        ])
+        .filter_map(|(alias, spec)| spec.version.resolved_key(alias))
+        .collect();
+    let mut reached = HashSet::new();
+    while let Some(key) = queue.pop() {
+        let Some(snapshot) = snapshots.get(&key) else { continue };
+        if !reached.insert(key) {
+            continue;
+        }
+        queue.extend(
+            [snapshot.dependencies.as_ref(), snapshot.optional_dependencies.as_ref()]
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|(child, reference)| reference.resolve(child)),
+        );
+    }
+    Some(reached)
 }
 
 /// The snapshot key (`snapshots:` / `packages:` map key) the prior

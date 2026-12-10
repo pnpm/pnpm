@@ -95,10 +95,10 @@ pub(crate) struct LockfileReuseCache {
     pub(crate) reusable: Mutex<HashMap<PkgNameVerPeer, bool>>,
     /// [`TargetDistances`] per update scope, computed on first use.
     pub(crate) target_distances: Mutex<HashMap<UpdateReuseScope, Arc<TargetDistances>>>,
-    /// [`crate::lockfile_reuse::locked_peer_binding_key`] per hoisted
-    /// `(alias, bare_specifier)`, which every importer that hoists the peer
-    /// asks again.
-    pub(crate) peer_binding_keys: Mutex<HashMap<(String, String), Option<PkgNameVerPeer>>>,
+    /// [`crate::lockfile_reuse::locked_peer_binding_key`] per
+    /// `(importer_id, alias, bare_specifier)`, asked again on every hoist
+    /// round.
+    pub(crate) peer_binding_keys: Mutex<HashMap<(String, String, String), Option<PkgNameVerPeer>>>,
 }
 
 /// `snapshot`'s children: the snapshot key of each entry in

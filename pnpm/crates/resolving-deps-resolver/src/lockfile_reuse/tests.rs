@@ -1271,10 +1271,10 @@ fn catalog_key_is_absent_for_another_catalog() {
     assert_eq!(key, None);
 }
 
-fn peer_bindings_lockfile(snapshots: &str) -> Lockfile {
+fn peer_bindings_lockfile(importers: &str, snapshots: &str) -> Lockfile {
     let content = format!(
         "lockfileVersion: '9.0'\n\
-         importers:\n  .: {{}}\n\
+         importers:\n{importers}\
          packages:\n\
          \x20 host@1.0.0:\n\
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
@@ -1290,41 +1290,80 @@ fn peer_bindings_lockfile(snapshots: &str) -> Lockfile {
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
          \x20   peerDependencies:\n\
          \x20     dep: '*'\n\
+         \x20 peer@1.1.0:\n\
+         \x20   resolution: {{integrity: sha512-AAAA}}\n\
          \x20 dep@1.0.0:\n\
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
          \x20 dep@2.0.0:\n\
          \x20   resolution: {{integrity: sha512-AAAA}}\n\
-         snapshots:\n{snapshots}",
+         snapshots:\n{snapshots}\
+         \x20 peer@1.0.0(dep@1.0.0):\n    dependencies:\n      dep: 1.0.0\n\
+         \x20 peer@1.0.0(dep@2.0.0):\n    dependencies:\n      dep: 2.0.0\n\
+         \x20 peer@1.1.0: {{}}\n\
+         \x20 dep@1.0.0: {{}}\n  dep@2.0.0: {{}}\n",
     );
     Lockfile::parse(&content, std::path::Path::new("pnpm-lock.yaml"))
         .expect("parse lockfile")
         .expect("lockfile content")
 }
 
+fn locked_peer_binding(lockfile: &Lockfile, importer_id: &str, range: &str) -> Option<String> {
+    let registries = pnpm_lockfile::RegistryContext::default();
+    super::locked_peer_binding_key(lockfile, importer_id, ("peer", range), &registries)
+        .map(|key| key.to_string())
+}
+
+const BOTH_HOSTS_IN_APP: &str = "  app:\n    dependencies:\n\
+    \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n\
+    \x20     other-host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.1.0)\n";
+
 #[test]
 fn locked_peer_binding_key_reads_the_key_dependents_bind_the_peer_to() {
     let lockfile = peer_bindings_lockfile(
+        "  app:\n    dependencies:\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n\
+         \x20     plain:\n        specifier: 1.0.0\n        version: 1.0.0\n",
         "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n\
-         \x20 plain@1.0.0:\n    dependencies:\n      peer: 1.0.0(dep@2.0.0)\n\
-         \x20 peer@1.0.0(dep@1.0.0):\n    dependencies:\n      dep: 1.0.0\n\
-         \x20 peer@1.0.0(dep@2.0.0):\n    dependencies:\n      dep: 2.0.0\n\
-         \x20 dep@1.0.0: {}\n  dep@2.0.0: {}\n",
+         \x20 plain@1.0.0:\n    dependencies:\n      peer: 1.1.0\n",
     );
-    let registries = pnpm_lockfile::RegistryContext::default();
-    let key = super::locked_peer_binding_key(&lockfile, "peer", "1.0.0", &registries);
-    assert_eq!(key.map(|key| key.to_string()).as_deref(), Some("peer@1.0.0(dep@1.0.0)"));
-    assert_eq!(super::locked_peer_binding_key(&lockfile, "peer", "^2.0.0", &registries), None);
+    assert_eq!(
+        locked_peer_binding(&lockfile, "app", "^1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)")
+    );
+    assert_eq!(locked_peer_binding(&lockfile, "app", "^2.0.0"), None);
+    assert_eq!(locked_peer_binding(&lockfile, "missing", "^1.0.0"), None);
 }
 
 #[test]
-fn locked_peer_binding_key_is_none_when_dependents_disagree() {
+fn locked_peer_binding_key_accepts_peer_variants_of_one_package() {
     let lockfile = peer_bindings_lockfile(
-        "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n\
-         \x20 other-host@1.0.0(peer@1.0.0(dep@2.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@2.0.0)\n\
-         \x20 peer@1.0.0(dep@1.0.0):\n    dependencies:\n      dep: 1.0.0\n\
-         \x20 peer@1.0.0(dep@2.0.0):\n    dependencies:\n      dep: 2.0.0\n\
-         \x20 dep@1.0.0: {}\n  dep@2.0.0: {}\n",
+        "  app:\n    dependencies:\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@2.0.0))\n\
+         \x20     other-host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n",
+        "  host@1.0.0(peer@1.0.0(dep@2.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@2.0.0)\n\
+         \x20 other-host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n",
     );
-    let registries = pnpm_lockfile::RegistryContext::default();
-    assert_eq!(super::locked_peer_binding_key(&lockfile, "peer", "1.0.0", &registries), None);
+    assert_eq!(
+        locked_peer_binding(&lockfile, "app", "1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)")
+    );
+}
+
+#[test]
+fn locked_peer_binding_key_is_none_when_reachable_dependents_disagree() {
+    let snapshots = "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n\
+         \x20 other-host@1.0.0(peer@1.1.0):\n    dependencies:\n      peer: 1.1.0\n";
+    let lockfile = peer_bindings_lockfile(BOTH_HOSTS_IN_APP, snapshots);
+    assert_eq!(locked_peer_binding(&lockfile, "app", "^1.0.0"), None);
+    let lockfile = peer_bindings_lockfile(
+        "  app:\n    dependencies:\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n\
+         \x20 other:\n    dependencies:\n\
+         \x20     other-host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.1.0)\n",
+        snapshots,
+    );
+    assert_eq!(
+        locked_peer_binding(&lockfile, "app", "^1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)")
+    );
 }
