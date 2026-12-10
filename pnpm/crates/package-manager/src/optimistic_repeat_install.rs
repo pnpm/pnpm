@@ -41,6 +41,7 @@ pub use up_to_date::{
 
 use crate::install_state::{
     Decision,
+    InstallInputs,
     LocalFileDependencyStatus,
     OptimisticRepeatInstallCheck,
     Scope,
@@ -77,7 +78,6 @@ use freshness::{
     NewerPatch,
     RecordedGroups,
     Stale,
-    check_freshness,
 };
 use modules_dirs::{
     SelectedReach,
@@ -186,7 +186,8 @@ pub(crate) fn check_optimistic_repeat_install_with_state(
         newer_patch: NewerPatch::Refuse,
         recorded_groups: RecordedGroups::Current,
     };
-    match check_freshness(check, state, moved, &policy, scope) {
+    let inputs = InstallInputs { check, state, moved };
+    match freshness::decide(&inputs, &policy, scope) {
         Ok(()) => Decision::UpToDate,
         Err(stale) => Decision::Skipped { reason: skip_reason(&stale) },
     }

@@ -168,6 +168,15 @@ pub(crate) enum Scope<'a> {
     Command(&'a [&'a Path]),
 }
 
+/// The input set a freshness gate decides from, gathered in one place so the
+/// gates differ only by their policy: the run's check inputs, the records the
+/// last install wrote (`state`), and whether they were re-keyed (`moved`).
+pub(crate) struct InstallInputs<'a> {
+    pub(crate) check: &'a OptimisticRepeatInstallCheck<'a>,
+    pub(crate) state: &'a WorkspaceState,
+    pub(crate) moved: bool,
+}
+
 pub(crate) fn manifest_has_runtime_deps(manifest: &PackageManifest) -> bool {
     let value = manifest.value();
     [value.get("dependencies"), value.get("devDependencies"), value.get("optionalDependencies")]

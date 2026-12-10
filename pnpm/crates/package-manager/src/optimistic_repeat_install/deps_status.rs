@@ -2,6 +2,7 @@
 
 use super::{
     Config,
+    InstallInputs,
     LockfileConflictCheckFailure,
     NodeLinker,
     OptimisticRepeatInstallCheck,
@@ -15,7 +16,7 @@ use super::{
         NewerPatch,
         RecordedGroups,
         Stale,
-        check_freshness,
+        decide,
     },
     relocation::relocated_state,
     wanted_lockfile_file_has_content,
@@ -28,7 +29,7 @@ use crate::install_state::settings::GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY;
 /// whichever store and virtual store `node_modules` was linked from, and
 /// whatever keys the lockfile records. Only an install acts on store location
 /// changes, re-keys the lockfile, or applies a change to lockfile verification.
-const RUN_IGNORED_SETTINGS: &[&str] = &[
+pub(super) const RUN_IGNORED_SETTINGS: &[&str] = &[
     "dependencyFilters",
     "dev",
     "optional",
@@ -122,7 +123,8 @@ pub fn check_deps_status_before_run(
         newer_patch: NewerPatch::CompareHash,
         recorded_groups: RecordedGroups::Kept,
     };
-    match check_freshness(check, state, moved, &policy, scope) {
+    let inputs = InstallInputs { check, state, moved };
+    match decide(&inputs, &policy, scope) {
         Ok(()) => RunDepsStatus::UpToDate,
         Err(stale) => outdated(stale_issue(check, stale)),
     }
