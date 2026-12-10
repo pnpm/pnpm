@@ -61,6 +61,30 @@ fn allow_unused_patches_reads_from_the_environment() {
 }
 
 #[test]
+fn catalog_unused_prune_reads_from_the_environment() {
+    struct EnvCatalogUnusedPrune;
+    impl EnvVar for EnvCatalogUnusedPrune {
+        fn var(name: &str) -> Option<String> {
+            (name == "PNPM_CONFIG_CATALOG_UNUSED").then(|| "prune".to_owned())
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvCatalogUnusedPrune>().settings;
+    assert_eq!(settings.catalog_prune, Some(true));
+}
+
+#[test]
+fn catalog_unused_ignore_reads_from_the_environment() {
+    struct EnvCatalogUnusedIgnore;
+    impl EnvVar for EnvCatalogUnusedIgnore {
+        fn var(name: &str) -> Option<String> {
+            (name == "pnpm_config_catalog_unused").then(|| "ignore".to_owned())
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvCatalogUnusedIgnore>().settings;
+    assert_eq!(settings.catalog_prune, Some(false));
+}
+
+#[test]
 fn parity_settings_read_from_the_environment() {
     struct EnvParity;
     impl EnvVar for EnvParity {
@@ -570,7 +594,10 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "bootConfig",
     "cargo",
     "catalog",
+    // Deprecated spellings of `catalog.unused`; pnpm 13 does not read them.
+    "catalogPrune",
     "catalogs",
+    "cleanupUnusedCatalogs",
     "configDependencies",
     "ignoredBuiltDependencies",
     "namedRegistries",
