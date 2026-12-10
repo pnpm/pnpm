@@ -350,7 +350,11 @@ fn a_value_that_is_not_utf8_does_not_hide_pnpm_s_options() {
         bytes.extend([0xff, b'x']);
         OsString::from_vec(bytes)
     };
-    for token in [with_bytes("-ZC"), with_bytes("-fC"), with_bytes("--trust-policy=")] {
+    let mut invalid_before_c = b"-Z".to_vec();
+    invalid_before_c.extend([0xff, b'C', b'x']);
+    for token in
+        [with_bytes("-ZC"), with_bytes("--trust-policy="), OsString::from_vec(invalid_before_c)]
+    {
         let argv = [OsString::from("pnpm"), OsString::from("deploy"), token.clone()];
         assert_eq!(
             pnpm_command_line(&argv),
@@ -359,4 +363,21 @@ fn a_value_that_is_not_utf8_does_not_hide_pnpm_s_options() {
         );
         assert!(command_arguments(&argv).is_empty(), "{token:?}");
     }
+}
+
+#[cfg(unix)]
+#[test]
+fn a_cluster_with_a_value_that_is_not_utf8_is_split_by_owner() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let with_bytes = |prefix: &str| {
+        let mut bytes = prefix.as_bytes().to_vec();
+        bytes.extend([0xff, b'x']);
+        OsString::from_vec(bytes)
+    };
+    let argv = [OsString::from("pnpm"), OsString::from("setup"), with_bytes("-fC")];
+    assert_eq!(
+        pnpm_command_line(&argv),
+        Some(vec![OsString::from("pnpm"), OsString::from("setup"), with_bytes("-C")]),
+    );
+    assert_eq!(command_arguments(&argv), [OsString::from("-f")]);
 }

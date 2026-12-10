@@ -37,6 +37,7 @@ mod help_all;
 mod install_as_add;
 mod invocation_environment;
 mod leading_separator;
+mod os_str_prefix;
 mod package_specifier;
 mod parse_boundary;
 mod path_env;

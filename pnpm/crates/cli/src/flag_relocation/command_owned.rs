@@ -3,8 +3,10 @@
 use super::{
     ArgTable,
     OptionOwner,
+    attached_short_option_prefix,
     scan_option,
 };
+use crate::os_str_prefix;
 use clap::{
     Arg,
     Command,
@@ -119,7 +121,7 @@ pub(crate) fn split_command_arguments(
                 split.append(rest);
                 break;
             }
-            split.push(token.clone(), Owner::Command);
+            split.push(token.clone(), unscanned_owner(token, grammar.top_level));
             index += 1;
             continue;
         };
@@ -130,6 +132,19 @@ pub(crate) fn split_command_arguments(
         index = end;
     }
     split
+}
+
+/// The owner of a token the option scan cannot read. One shaped like a
+/// short cluster but not UTF-8 before a value (`-Z<byte>C<dir>`) is pnpm's
+/// if a short of pnpm's is in it, so the command line stays an error, and
+/// only a script's otherwise. Any other is a positional of the command.
+fn unscanned_owner(token: &OsStr, top_level: &ArgTable) -> Owner {
+    let looks_like_an_option = token.as_encoded_bytes().starts_with(b"-") && token != "-";
+    match (looks_like_an_option, stacks_a_top_level_short(token, top_level)) {
+        (false, _) => Owner::Command,
+        (true, true) => Owner::Pnpm,
+        (true, false) => Owner::Script,
+    }
 }
 
 /// An option token and its separate value, if it has one.
@@ -239,40 +254,58 @@ struct ClusterSplit {
 /// cluster: the rest of the token, or else the next one, is its value and
 /// goes with it. Any other option is the command's whole.
 fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTable) -> ClusterSplit {
-    let Some(shorts) = token
-        .to_str()
-        .filter(|token| !token.starts_with("--"))
-        .and_then(|token| token.strip_prefix('-'))
-    else {
+    let arity = |short| {
+        top_level
+            .short_consumes_value(short)
+            .or_else(|| subcommand_table.short_consumes_value(short))
+    };
+    let Some((shorts, attached)) = cluster_parts(token, arity) else {
         return whole_token_split(token, top_level);
     };
     let mut owned_shorts = [String::new(), String::new()];
     let mut value_is_the_command_s = false;
-    for (offset, short) in shorts.char_indices() {
-        let top_level_takes = top_level.short_consumes_value(short);
-        let is_command_short = top_level_takes.is_none();
-        let owned = &mut owned_shorts[usize::from(is_command_short)];
-        owned.push(short);
-        if top_level_takes
-            .or_else(|| subcommand_table.short_consumes_value(short))
-            .unwrap_or(false)
-        {
-            owned.push_str(&shorts[offset + short.len_utf8()..]);
-            value_is_the_command_s = is_command_short;
-            break;
-        }
+    for short in shorts.chars() {
+        value_is_the_command_s = top_level.short_consumes_value(short).is_none();
+        owned_shorts[usize::from(value_is_the_command_s)].push(short);
     }
     let [pnpm_shorts, command_shorts] = owned_shorts;
+    let (pnpm_value, command_value) =
+        if value_is_the_command_s { (None, attached) } else { (attached, None) };
     ClusterSplit {
-        command_part: short_cluster(&command_shorts),
-        pnpm_part: short_cluster(&pnpm_shorts),
+        command_part: short_cluster(&command_shorts, command_value),
+        pnpm_part: short_cluster(&pnpm_shorts, pnpm_value),
         value_is_the_command_s,
     }
 }
 
-/// A long option, or a short cluster that is not UTF-8, which cannot be
-/// split without its value: pnpm's whole if a short of pnpm's is in it, so
-/// the command line stays an error, and the command's whole otherwise.
+/// The shorts of a cluster up to its first value-taking one, and the value
+/// attached to that one, kept as typed. `None` for a long option, or for a
+/// cluster that is not UTF-8 before its value.
+fn cluster_parts(
+    token: &OsStr,
+    mut arity: impl FnMut(char) -> Option<bool>,
+) -> Option<(String, Option<OsString>)> {
+    let Some(text) = token.to_str() else {
+        let shorts = attached_short_option_prefix(token, arity)?;
+        let attached = os_str_prefix::strip_prefix(token, &format!("-{shorts}"))?;
+        return Some((shorts.to_owned(), Some(attached)));
+    };
+    let shorts = text
+        .strip_prefix('-')
+        .filter(|shorts| !shorts.starts_with('-'))?;
+    let end = shorts
+        .char_indices()
+        .find(|&(_, short)| arity(short).unwrap_or(false))
+        .map_or(shorts.len(), |(offset, short)| offset + short.len_utf8());
+    let attached = Some(&shorts[end..])
+        .filter(|rest| !rest.is_empty())
+        .map(OsString::from);
+    Some((shorts[..end].to_owned(), attached))
+}
+
+/// A long option, or a short cluster [`cluster_parts`] cannot read: pnpm's
+/// whole if a short of pnpm's is in it, so the command line stays an
+/// error, and the command's whole otherwise.
 fn whole_token_split(token: &OsStr, top_level: &ArgTable) -> ClusterSplit {
     let is_pnpm_s = stacks_a_top_level_short(token, top_level);
     let (command_part, pnpm_part) =
@@ -280,8 +313,13 @@ fn whole_token_split(token: &OsStr, top_level: &ArgTable) -> ClusterSplit {
     ClusterSplit { command_part, pnpm_part, value_is_the_command_s: !is_pnpm_s }
 }
 
-fn short_cluster(shorts: &str) -> Option<OsString> {
-    (!shorts.is_empty()).then(|| OsString::from(format!("-{shorts}")))
+fn short_cluster(shorts: &str, attached: Option<OsString>) -> Option<OsString> {
+    if shorts.is_empty() {
+        return None;
+    }
+    let mut cluster = OsString::from(format!("-{shorts}"));
+    cluster.extend(attached);
+    Some(cluster)
 }
 
 /// Whether an option the grammar does not declare is for a script, and
