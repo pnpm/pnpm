@@ -261,7 +261,7 @@ fn without_command_arguments_keeps_pnpm_s_options_after_the_command_name() {
                 .map(OsString::from)
                 .collect()
         });
-        assert_eq!(pnpm_command_line(&owned), expected, "argv: {argv:?}",);
+        assert_eq!(pnpm_command_line(&owned), expected, "argv: {argv:?}");
     }
 }
 
@@ -303,7 +303,7 @@ fn split_keeps_pnpm_s_settings_and_option_shaped_values_with_pnpm() {
             .chain(expected.iter().copied())
             .map(OsString::from)
             .collect();
-        assert_eq!(pnpm_command_line(&owned), Some(expected), "argv: {argv:?}",);
+        assert_eq!(pnpm_command_line(&owned), Some(expected), "argv: {argv:?}");
     }
     assert_eq!(
         command_arguments(
