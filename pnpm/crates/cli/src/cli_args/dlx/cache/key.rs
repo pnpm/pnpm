@@ -17,7 +17,7 @@ use serde_json::{
     Value,
     json,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 /// Inputs that determine which cached `dlx` install directory an invocation
 /// may reuse.
@@ -273,10 +273,10 @@ const AXES_KEY_FORMAT: u32 = 2;
 /// What the platforms an install prepares for contribute to its cache key.
 ///
 /// The axes are recorded one axis at a time, each named once and in the
-/// order the configuration wrote them. The order matters: when this
-/// machine is none of the platforms the axes name, the install takes the
-/// first value of each axis for the runtime archive, so rewriting them
-/// in another order asks for a different install.
+/// order the configuration wrote them. The order matters: a nonempty axis
+/// takes the host value when its list names it or includes `current`,
+/// and the first value otherwise, so reordering an axis can ask for a
+/// different install.
 ///
 /// A platform list is recorded as the platforms it resolves to, in the
 /// order it named them. The order matters because which platform comes
@@ -314,10 +314,11 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
 /// The values as the cache key records them: named once, in the order
 /// the configuration wrote them.
 fn deduped_once(values: &[String]) -> Vec<&str> {
+    let mut seen: HashSet<&str> = HashSet::new();
     let mut deduped: Vec<&str> = Vec::new();
     for value in values {
         let value = value.as_str();
-        if !deduped.contains(&value) {
+        if seen.insert(value) {
             deduped.push(value);
         }
     }

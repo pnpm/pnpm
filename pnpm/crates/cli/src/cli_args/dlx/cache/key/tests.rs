@@ -24,8 +24,9 @@ fn cache_key_for(axes: &SupportedArchitectures) -> String {
 }
 
 /// Two axis orders that pick different runtime archives must not
-/// share a cache key: when this machine is none of the platforms
-/// the axes name, the install takes the first value of each axis.
+/// share a cache key: an axis takes the first value it names when
+/// its list names neither the host nor `current`, so the first value
+/// of an axis can decide the runtime archive.
 #[test]
 fn cache_key_tells_apart_axis_orders_that_pick_different_runtime_archives() {
     let first = cache_key_for(&SupportedArchitectures::Axes(ArchitectureAxes {
