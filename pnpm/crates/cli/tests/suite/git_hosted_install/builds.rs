@@ -891,17 +891,33 @@ fn a_git_dependency_is_prepared_when_its_own_dependencies_have_unapproved_builds
 
 #[test]
 fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
-    assert_git_dependency_keeps_its_bundled_dependencies("project");
+    assert_git_dependency_keeps_its_bundled_dependencies(&[]);
 }
 
 /// The preparation links its bundled dependencies inside the checkout even
-/// when the user's settings select the global virtual store.
+/// when the user's settings place the virtual store elsewhere.
 #[test]
 fn a_git_dependency_keeps_its_bundled_dependencies_with_a_global_virtual_store() {
-    assert_git_dependency_keeps_its_bundled_dependencies("global");
+    assert_git_dependency_keeps_its_bundled_dependencies(&[(
+        "PNPM_CONFIG_VIRTUAL_STORE_TYPE",
+        "global",
+    )]);
 }
 
-fn assert_git_dependency_keeps_its_bundled_dependencies(virtual_store_type: &str) {
+#[test]
+fn a_git_dependency_keeps_its_bundled_dependencies_with_a_virtual_store_dir_outside_the_project() {
+    let shared = tempfile::tempdir().unwrap();
+    let shared = shared
+        .path()
+        .to_str()
+        .expect("UTF-8 temp path");
+    assert_git_dependency_keeps_its_bundled_dependencies(&[
+        ("PNPM_CONFIG_VIRTUAL_STORE_TYPE", "global"),
+        ("PNPM_CONFIG_VIRTUAL_STORE_DIR", shared),
+    ]);
+}
+
+fn assert_git_dependency_keeps_its_bundled_dependencies(store_settings: &[(&str, &str)]) {
     let CommandTempCwd {
         pacquet,
         root,
@@ -930,7 +946,7 @@ fn assert_git_dependency_keeps_its_bundled_dependencies(virtual_store_type: &str
 
     let output =
         with_pnpm_preparing_git_deps(pacquet.with_arg("install"), root.path(), &npmrc_info)
-            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", virtual_store_type)
+            .with_envs(store_settings.iter().copied())
             .output()
             .expect("run pnpm install");
     dbg!(&output);
