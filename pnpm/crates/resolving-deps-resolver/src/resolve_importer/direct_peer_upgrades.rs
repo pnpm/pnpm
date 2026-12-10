@@ -11,7 +11,10 @@ use super::{
 };
 use crate::{
     WorkspaceTreeCtx,
-    lockfile_reuse::importer_dep,
+    lockfile_reuse::{
+        importer_dep,
+        snapshot_children,
+    },
 };
 use node_semver::Version;
 use pnpm_lockfile::{
@@ -225,13 +228,7 @@ impl SeededImporter {
         peer: &str,
         locked: &Version,
     ) -> bool {
-        let workspace = self.ctx.workspace();
-        let Some(name) = workspace.inspect_package(pkg_id, |package| package.name().to_string())
-        else {
-            return false;
-        };
-        let (Some(package), Ok(peer)) = (package_key(pkg_id, &name), peer.parse::<PkgName>())
-        else {
+        let (Some(package), Ok(peer)) = (package_key(pkg_id), peer.parse::<PkgName>()) else {
             return false;
         };
         let Some(reached) = pass.prior_closure.get_or_init(|| self.ctx.prior_importer_closure())
@@ -242,14 +239,10 @@ impl SeededImporter {
         reached
             .iter()
             .filter(|key| key.without_peer() == package)
-            .filter_map(|key| {
-                snapshots?
-                    .get(key)?
-                    .dependencies
-                    .as_ref()?
-                    .get(&peer)?
-                    .resolve(&peer)
-            })
+            .filter_map(|key| snapshots?.get(key))
+            .flat_map(snapshot_children)
+            .filter(|(child, _)| **child == peer)
+            .filter_map(|(child, reference)| reference.resolve(child))
             .any(|bound| bound.suffix.registry_version() == Some(locked))
     }
 
@@ -306,16 +299,15 @@ fn locked_consumer_metadata<'lock>(
         .get(&key.without_peer())
 }
 
-/// The lockfile package key, without peers, of the package `pkg_id` named
-/// `name`. A registry package id is already `name@version`. A tarball id is
-/// its URL, which the lockfile keys as `name@<url>`.
-fn package_key(pkg_id: &str, name: &str) -> Option<PkgNameVerPeer> {
-    let key = pkg_id
-        .parse::<PkgNameVerPeer>()
-        .ok()
-        .filter(|key| key.name.to_string() == name)
-        .or_else(|| format!("{name}@{pkg_id}").parse().ok())?;
-    Some(key.without_peer())
+/// The lockfile package key, without peers, of the package `pkg_id`. A tree
+/// package id already carries the package name, so it parses as the key.
+fn package_key(pkg_id: &str) -> Option<PkgNameVerPeer> {
+    Some(
+        pkg_id
+            .parse::<PkgNameVerPeer>()
+            .ok()?
+            .without_peer(),
+    )
 }
 
 fn upgrade_range(

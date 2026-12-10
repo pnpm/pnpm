@@ -242,6 +242,18 @@ fn a_child_unmet_only_in_another_project_upgrades_the_direct_provider() {
 
 #[test]
 fn a_changed_dependency_keeps_a_peer_its_child_already_left_unmet() {
+    check_kept_unmet_child_peer(&json!({"provider": "^1.1.0"}), &json!({}));
+}
+
+#[test]
+fn a_changed_dependency_keeps_an_optional_peer_its_child_already_left_unmet() {
+    check_kept_unmet_child_peer(
+        &json!({"provider": "^1.1.0"}),
+        &json!({"provider": {"optional": true}}),
+    );
+}
+
+fn check_kept_unmet_child_peer(peers: &Value, peers_meta: &Value) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -249,7 +261,12 @@ fn a_changed_dependency_keeps_a_peer_its_child_already_left_unmet() {
         [
             json!({"name": "provider", "version": "1.0.0"}),
             json!({"name": "provider", "version": "1.1.0"}),
-            json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+            json!({
+                "name": "child",
+                "version": "1.0.0",
+                "peerDependencies": peers,
+                "peerDependenciesMeta": peers_meta,
+            }),
             json!({"name": "wrapper", "version": "1.0.0", "dependencies": {"child": "1.0.0"}}),
             json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
         ],
