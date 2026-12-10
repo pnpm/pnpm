@@ -148,10 +148,9 @@ fn sorted_dependencies<Pkg>(
 /// date too. With one shared lockfile, the install the gate spawns selects the
 /// dependencies of the selected projects, and a negated selector reaches it
 /// unchanged, so a dependency it excludes is not required; `project_dirs`
-/// themselves always are. With a lockfile per project the gate checks and
-/// installs each project on its own, and a workspace dependency the project
-/// injects is part of that project's own install. `prefix` is where the
-/// command's path selectors resolve.
+/// themselves always are. A workspace dependency the project injects as a copy
+/// ([`Config::injects_workspace_copies`]) is part of that project's own
+/// install. `prefix` is where the command's path selectors resolve.
 pub fn projects_to_verify<'dirs>(
     project_dirs: impl IntoIterator<Item = &'dirs Path>,
     selection: &RecursiveSelection<'_>,
@@ -162,10 +161,9 @@ pub fn projects_to_verify<'dirs>(
         return Ok(Vec::new());
     }
     let project_dirs: Vec<&Path> = project_dirs.into_iter().collect();
-    // An injected workspace dependency is a copy inside the project that
-    // depends on it, which that project's own install covers; explicit `link:`
-    // dependencies remain symlinks and still need their target project installed.
-    let only_linked = !config.shares_one_lockfile() && config.inject_workspace_packages;
+    // Explicit `link:` dependencies remain symlinks and still need their
+    // target project installed.
+    let only_linked = config.injects_workspace_copies();
     let linked_edges_config =
         only_linked.then(|| LinkedEdgesConfig::load(config, prefix)).transpose()?;
     let linked_edges = linked_edges_config

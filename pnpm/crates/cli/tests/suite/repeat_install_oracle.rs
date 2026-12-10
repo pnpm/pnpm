@@ -135,6 +135,10 @@ struct Scenario {
     local_file_dependency: bool,
     /// A project depends on a local directory that is no workspace project.
     local_directory_dependency: bool,
+    /// A filtered install left a workspace project uninstalled that a selected
+    /// project holds an injected copy of. v11's run gate still requires that
+    /// project's modules directory.
+    uninstalled_injected_project: bool,
 }
 
 /// What an install leaves behind that a user can observe: where every
@@ -183,6 +187,7 @@ impl Scenario {
             oracle_runs: 0,
             local_file_dependency: false,
             local_directory_dependency: false,
+            uninstalled_injected_project: false,
         };
         scenario.set_dependencies("a", &json!({ "@pnpm.e2e/foo": "100.0.0" }));
         scenario.write_manifest(
@@ -355,6 +360,10 @@ impl Scenario {
             let second_err = String::from_utf8_lossy(&second_out.stderr).into_owned();
             let second_std = String::from_utf8_lossy(&second_out.stdout).into_owned();
             let second = check_output(second_out);
+            if self.uninstalled_injected_project {
+                // The CLIs disagree here; the oracle holds v12's verdict.
+                return if first_v11 { second } else { first };
+            }
             assert_eq!(
                 first, second,
                 "{:?}: v11 and v12 run gates disagreed for {selection:?} (first_v11={first_v11})\nfirst stdout: {first_std}\nfirst stderr: {first_err}\nsecond stdout: {second_std}\nsecond stderr: {second_err}",
@@ -524,8 +533,10 @@ impl Scenario {
             self.layout,
             self.driver,
         );
+        let v11_holds_injected_project =
+            self.uninstalled_injected_project && matches!(self.driver, Driver::V11(_));
         assert!(
-            passed || !current || allowed == AllowedRefusal::Run,
+            passed || !current || allowed == AllowedRefusal::Run || v11_holds_injected_project,
             "{:?} ({:?}): the run gate for {selection:?} refused, but a clean install changes nothing \
              for it",
             self.layout,
@@ -1041,6 +1052,8 @@ fn a_filtered_install_an_edit_then_a_deleted_lockfile(layout: Layout) {
 fn a_filtered_install_reaching_a_workspace_dependency(layout: Layout) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&["--filter", "c"]);
+    scenario.uninstalled_injected_project =
+        layout.inject_workspace_packages && layout.shared_lockfile;
     assert!(
         scenario.install_takes_fast_path(&["--filter", "c"]),
         "{layout:?}: a repeat of the same filtered install must take the fast path",

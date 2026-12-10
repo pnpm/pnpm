@@ -67,8 +67,7 @@ impl<'a> WorkspaceProjectIndex<'a> {
             by_dir,
             by_name,
             link_workspace_packages: check.config.link_workspace_packages.enabled_at_depth(0),
-            only_link_deps: !check.config.shares_one_lockfile()
-                && check.config.inject_workspace_packages,
+            only_link_deps: check.config.injects_workspace_copies(),
             catalogs: check.catalogs,
         }
     }
