@@ -370,3 +370,10 @@ mod global_conflicts;
 mod tables;
 
 mod tokens;
+
+/// Whether `--<name>` spells a pnpm setting: a `--config.<key>` or one of
+/// the [`BARE_SETTING_FLAGS`](tokens::BARE_SETTING_FLAGS). [`ConfigOverrides::extract`]
+/// leaves one with a value it does not take for clap to reject.
+pub(crate) fn names_setting(name: &str) -> bool {
+    name.starts_with("config.") || tokens::names_bare_setting_flag(name)
+}

@@ -284,7 +284,7 @@ fn parse_or_answer(
         clap::error::ErrorKind::DisplayHelp
         | clap::error::ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => err.exit(),
         kind => match parse_for_script(typed_command, err) {
-            Ok(parsed) => Ok(Some(parsed)),
+            Ok(args) => Ok(Some((args, argv))),
             Err(err) if kind == clap::error::ErrorKind::UnknownArgument => {
                 if pinned_dispatch::dispatched_unparsed_to_pinned_pnpm(
                     &argv,
@@ -305,11 +305,14 @@ fn parse_or_answer(
 /// command. The rejection is deferred to [`script_override::resolve`] in
 /// case no script does; it is returned as is for any other command.
 ///
+/// The checks ahead of the command still read the command line as typed,
+/// so an option of the command such as `--offline` applies to them.
+///
 /// [`script_override::resolve`]: cli_args::script_override::resolve
 fn parse_for_script(
     typed_command: &mut TypedCommandLine,
     rejection: clap::Error,
-) -> Result<(CliArgs, Vec<OsString>), clap::Error> {
+) -> Result<CliArgs, clap::Error> {
     let Some(argv) = typed_command.without_command_arguments() else {
         return Err(rejection);
     };
@@ -318,7 +321,7 @@ fn parse_for_script(
         return Err(rejection);
     };
     typed_command.defer_rejection(rejection);
-    Ok((args, argv))
+    Ok(args)
 }
 
 /// Parse argv, recording whether `--dir` or `-r` came from the command line

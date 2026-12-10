@@ -42,7 +42,7 @@ struct ScriptOverrideInWorkspaceRoot {
 
 /// The built-in commands a same-named script replaces, under every name
 /// they answer to.
-const OVERRIDABLE_COMMANDS: &[&str] =
+pub(crate) const OVERRIDABLE_COMMANDS: &[&str] =
     &["clean", "purge", "setup", "deploy", "rebuild", "rb", "tasks"];
 
 /// The command line as typed, for a same-named script that replaces the

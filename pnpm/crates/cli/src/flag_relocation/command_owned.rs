@@ -5,6 +5,7 @@ use super::{
     OptionOwner,
     scan_option,
 };
+use crate::config_overrides::names_setting;
 use clap::{
     Arg,
     Command,
@@ -46,7 +47,7 @@ pub(crate) fn split_command_arguments(
             index += 1;
             continue;
         };
-        let end = (index + scanned.width).min(tokens.len());
+        let end = (index + value_width(&tokens[index..], scanned.width)).min(tokens.len());
         split.append(split_option(
             &tokens[index..end],
             scanned.owner,
@@ -56,6 +57,18 @@ pub(crate) fn split_command_arguments(
         index = end;
     }
     split
+}
+
+/// `width`, the tokens an option spans, less the separate value when that
+/// token is shaped like an option. clap reads such a token as an option
+/// of its own, since no option of a command a script replaces takes
+/// hyphen values.
+fn value_width(option: &[OsString], width: usize) -> usize {
+    let value_is_an_option = option
+        .get(1)
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.starts_with('-') && value != "-");
+    if width == 2 && value_is_an_option { 1 } else { width }
 }
 
 /// The arguments after a command name, by whom they belong to.
@@ -195,8 +208,8 @@ fn short_cluster(shorts: &str) -> Option<OsString> {
 }
 
 /// Whether `token` is an option of pnpm's that the grammar does not declare:
-/// the `--silent` shorthand, or the `--no-<flag>` negation of a top-level
-/// flag, with or without an inline value.
+/// the `--silent` shorthand, the `--no-<flag>` negation of a top-level
+/// flag, or a setting, with or without an inline value.
 fn spells_top_level_option(token: &OsStr, top_level: &ArgTable) -> bool {
     let Some(long) = token
         .to_str()
@@ -206,6 +219,7 @@ fn spells_top_level_option(token: &OsStr, top_level: &ArgTable) -> bool {
     };
     let name = long.split_once('=').map_or(long, |(name, _)| name);
     name == "silent"
+        || names_setting(name)
         || name
             .strip_prefix("no-")
             .is_some_and(|flag| !top_level.long_consumes_value(flag).unwrap_or(true))

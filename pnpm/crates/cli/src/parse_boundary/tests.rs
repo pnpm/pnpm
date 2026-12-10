@@ -255,3 +255,56 @@ fn without_command_arguments_keeps_pnpm_s_options_after_the_command_name() {
         );
     }
 }
+
+#[test]
+fn no_option_of_an_overridable_command_takes_hyphen_values() {
+    let grammar = crate::cli_args::grammar();
+    let overridable = crate::cli_args::script_override::OVERRIDABLE_COMMANDS
+        .iter()
+        .map(|name| grammar.find_subcommand(name).expect("overridable command exists"));
+    for command in std::iter::once(grammar).chain(overridable) {
+        let hyphen_valued: Vec<_> = command
+            .get_arguments()
+            .filter(|arg| !arg.is_positional() && arg.is_allow_hyphen_values_set())
+            .map(clap::Arg::get_id)
+            .collect();
+        assert!(hyphen_valued.is_empty(), "{}: {hyphen_valued:?}", command.get_name());
+    }
+}
+
+#[test]
+fn split_keeps_pnpm_s_settings_and_option_shaped_values_with_pnpm() {
+    for (argv, expected) in [
+        (
+            ["deploy", "--custom", "--config.trust-policy=bogus"].as_slice(),
+            ["deploy", "--config.trust-policy=bogus"].as_slice(),
+        ),
+        (&["deploy", "--custom", "--trust-policy=bogus"], &["deploy", "--trust-policy=bogus"]),
+        (
+            &["deploy", "--node-linker", "--https-proxy=http://proxy.test"],
+            &["deploy", "--https-proxy=http://proxy.test"],
+        ),
+    ] {
+        let owned: Vec<OsString> = std::iter::once("pnpm")
+            .chain(argv.iter().copied())
+            .map(OsString::from)
+            .collect();
+        let expected: Vec<OsString> = std::iter::once("pnpm")
+            .chain(expected.iter().copied())
+            .map(OsString::from)
+            .collect();
+        assert_eq!(
+            without_command_arguments(&owned).map(|(_, without)| without),
+            Some(expected),
+            "argv: {argv:?}",
+        );
+    }
+    assert_eq!(
+        command_arguments(
+            &["pnpm", "deploy", "--node-linker", "--https-proxy=http://proxy.test"].map(
+                OsString::from
+            )
+        ),
+        ["--node-linker"].map(OsString::from),
+    );
+}

@@ -125,8 +125,6 @@ fn overriding_scripts_receive_the_options_the_builtin_declares() {
     drop(root);
 }
 
-/// pnpm parses only its own options when the built-in command rejects the
-/// command line, so the script still receives the rest.
 #[test]
 fn overriding_scripts_receive_options_the_builtin_does_not_declare() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -159,10 +157,8 @@ fn overriding_scripts_receive_options_the_builtin_does_not_declare() {
     drop(root);
 }
 
-/// Without a script to run, an option the built-in command does not declare
-/// is still an error.
 #[test]
-fn builtin_rejects_an_undeclared_option_without_a_script() {
+fn a_rejected_command_line_runs_no_script() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     write_manifest(
         &workspace,
@@ -170,12 +166,24 @@ fn builtin_rejects_an_undeclared_option_without_a_script() {
         &serde_json::json!({ "deploy": "node args.cjs" }),
     );
     write_workspace_yaml(&workspace);
+    fs::write(
+        workspace.join("args.cjs"),
+        "require('fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
+    )
+    .unwrap();
 
-    for args in [vec!["setup", "--custom"], vec!["pm", "deploy", "--custom"]] {
+    for args in [
+        vec!["setup", "--custom"],
+        vec!["pm", "deploy", "--custom"],
+        // A setting with a value it does not take stays an error, script or not.
+        vec!["deploy", "--custom", "--config.trust-policy=bogus"],
+        vec!["deploy", "--custom", "--trust-policy=bogus"],
+    ] {
         let output = run(&workspace, &args);
         assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
         let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("unexpected argument '--custom'"), "{args:?}: {stderr}");
+        assert!(stderr.contains("unexpected argument"), "{args:?}: {stderr}");
+        assert!(!workspace.join("args.json").exists(), "{args:?}: the script ran");
     }
 
     drop(root);
@@ -198,25 +206,39 @@ fn overriding_scripts_do_not_receive_pnpm_settings() {
     )
     .unwrap();
 
-    let output = run(
-        &workspace,
-        &[
-            "deploy",
-            "--config.//registry.example.test/:_authToken=placeholder-token",
-            "--https-proxy=http://user:placeholder-token@proxy.example.test",
-            "--dry-run",
-        ],
-    );
-    assert!(output.status.success(), "{output:?}");
-    let forwarded: Vec<String> =
-        serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap()).unwrap();
-    assert_eq!(forwarded, ["--dry-run"]);
-    let printed = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-    assert!(!printed.contains("placeholder-token"), "{printed}");
+    for (args, expected) in [
+        (
+            vec![
+                "deploy",
+                "--config.//registry.example.test/:_authToken=placeholder-token",
+                "--https-proxy=http://user:placeholder-token@proxy.example.test",
+                "--dry-run",
+            ],
+            vec!["--dry-run"],
+        ),
+        // clap reads an option-shaped token as an option, not as a value.
+        (
+            vec![
+                "deploy",
+                "--node-linker",
+                "--https-proxy=http://user:placeholder-token@proxy.example.test",
+            ],
+            vec!["--node-linker"],
+        ),
+    ] {
+        let output = run(&workspace, &args);
+        assert!(output.status.success(), "{args:?}: {output:?}");
+        let forwarded: Vec<String> =
+            serde_json::from_str(&fs::read_to_string(workspace.join("args.json")).unwrap())
+                .unwrap();
+        assert_eq!(forwarded, expected);
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr),
+        );
+        assert!(!printed.contains("placeholder-token"), "{printed}");
+    }
 
     drop(root);
 }
