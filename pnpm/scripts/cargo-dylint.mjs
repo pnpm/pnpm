@@ -6,11 +6,13 @@
 //
 // The tools `pnpm install:tools` installs go ahead of the proxies, so the
 // pinned cargo-dylint and dylint-link win over older copies in Cargo's bin
-// directory. Cargo keeps the `PATH` position of that directory.
+// directory. Cargo searches that directory first unless it is on `PATH`, so
+// it goes last on `PATH` when the caller's `PATH` lacks it.
 //
 // Without rustup on `PATH`, `cargo-dylint` runs directly.
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -23,10 +25,12 @@ const callerPath = process.env[pathKey] ?? ''
 const proxies = callerPath
   .split(path.delimiter)
   .find((dir) => path.isAbsolute(dir) && ['rustup', 'cargo'].every((name) => fs.existsSync(path.join(dir, name + exe))))
+const cargoHomeBin = path.join(process.env.CARGO_HOME ?? path.join(os.homedir(), '.cargo'), 'bin')
 const searchPath = [
   ...(fs.existsSync(TOOLS_BIN_DIR) ? [TOOLS_BIN_DIR] : []),
   ...(proxies == null ? [] : [proxies]),
   callerPath,
+  ...(callerPath.split(path.delimiter).includes(cargoHomeBin) ? [] : [cargoHomeBin]),
 ].join(path.delimiter)
 const env = { ...process.env, [pathKey]: searchPath }
 const args = ['dylint', ...process.argv.slice(2)]

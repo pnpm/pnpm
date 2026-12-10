@@ -19,7 +19,7 @@ runs:
       # GitHub does not enforce `required` on a composite action's input, and
       # an install without a selector would install every tool.
       run: |
-        if [ -z "${TOOLS// }" ]; then
+        if [[ ! "$TOOLS" =~ [^[:space:]] ]]; then
           echo '::error::The dev-tools action needs at least one tool.'
           exit 1
         fi
@@ -31,14 +31,17 @@ runs:
         echo "names=${crates// /+}" >> "$GITHUB_OUTPUT"
         echo "store=$(pnpm --dir .config/tools store path)" >> "$GITHUB_OUTPUT"
 
-    # A crate tool builds from source. A cached build of the same locked
-    # release skips the build and the toolchain download.
-    - name: Cache the crate tool builds
+    # A crate tool builds from source. A restored build skips the build and
+    # the toolchain download. pnpm names each build directory after every
+    # input of the build, so the saved key comes from those names.
+    - name: Restore the crate tool builds
+      id: restore
       if: steps.crates.outputs.names != ''
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.crates.outputs.store }}/crate-tools
-        key: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/tools/pnpm-lock.yaml') }}-${{ steps.crates.outputs.names }}
+        key: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+        restore-keys: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
 
     - name: Install the tools
       shell: bash
@@ -54,3 +57,24 @@ runs:
         done
         pnpm --dir .config/tools install --frozen-lockfile "${filters[@]}"
         echo "$GITHUB_WORKSPACE/.config/tools/node_modules/.bin" >> "$GITHUB_PATH"
+
+    - name: Name the crate tool builds
+      id: builds
+      if: steps.crates.outputs.names != ''
+      shell: bash
+      env:
+        BUILDS_DIR: ${{ steps.crates.outputs.store }}/crate-tools
+        KEY_PREFIX: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+      run: |
+        hash=$(ls "$BUILDS_DIR" | sort | node -e '
+          const input = require("node:fs").readFileSync(0)
+          console.log(require("node:crypto").createHash("sha256").update(input).digest("hex").slice(0, 16))
+        ')
+        echo "key=$KEY_PREFIX$hash" >> "$GITHUB_OUTPUT"
+
+    - name: Save the crate tool builds
+      if: steps.crates.outputs.names != '' && steps.builds.outputs.key != steps.restore.outputs.cache-matched-key
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.crates.outputs.store }}/crate-tools
+        key: ${{ steps.builds.outputs.key }}

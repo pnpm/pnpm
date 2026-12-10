@@ -31,10 +31,14 @@ function stubDirs (context, layout) {
   return { dirs, record, script }
 }
 
-function runHelper (script, searchPath) {
+function runHelper (script, searchPath, env = {}) {
   return spawnSync(process.execPath, [script, '--all'], {
     encoding: 'utf8',
-    env: { PATH: [...searchPath, '/usr/bin', '/bin'].join(path.delimiter) },
+    env: {
+      PATH: [...searchPath, '/usr/bin', '/bin'].join(path.delimiter),
+      CARGO_HOME: path.resolve(script, '../../../no-cargo-home'),
+      ...env,
+    },
   })
 }
 
@@ -107,4 +111,21 @@ test('finds cargo-dylint among the checkout tools when it is not on PATH', { ski
   assert.equal(result.status, 0, result.stderr)
   const [invocation] = fs.readFileSync(record, 'utf8').trim().split('\n')
   assert.ok(invocation.startsWith('tools/cargo-dylint dylint --all PATH='), invocation)
+})
+
+test('puts the Cargo home bin directory after the checkout tools when PATH lacks it', { skip: process.platform === 'win32' }, (context) => {
+  const { dirs, record, script } = stubDirs(context, {
+    tools: ['cargo-dylint'],
+    proxies: ['rustup', 'cargo'],
+    cargoHome: [],
+  })
+  const cargoHomeBin = path.join(dirs.cargoHome, 'bin')
+
+  const result = runHelper(script, [dirs.proxies], { CARGO_HOME: dirs.cargoHome })
+
+  assert.equal(result.status, 0, result.stderr)
+  const [invocation] = fs.readFileSync(record, 'utf8').trim().split('\n')
+  const searchPath = invocation.split('PATH=')[1].split(path.delimiter)
+  assert.equal(searchPath[0], dirs.tools)
+  assert.equal(searchPath.at(-1), cargoHomeBin)
 })
