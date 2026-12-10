@@ -182,10 +182,10 @@ pub(super) fn lines(text: &str) -> Vec<Line<'_>> {
 
 /// The whitespace YAML separates tokens with. Other Unicode whitespace, such
 /// as a non-breaking space, is text in a key or a value.
-const YAML_WHITESPACE: [char; 2] = [' ', '\t'];
+pub(super) const YAML_WHITESPACE: [char; 2] = [' ', '\t'];
 
 /// `content` without its leading [`YAML_WHITESPACE`].
-fn strip_yaml_indent(content: &str) -> &str {
+pub(super) fn strip_yaml_indent(content: &str) -> &str {
     content.trim_start_matches(YAML_WHITESPACE)
 }
 

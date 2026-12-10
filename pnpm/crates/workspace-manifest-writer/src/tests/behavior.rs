@@ -514,6 +514,14 @@ fn remove_overrides_keeps_block_when_only_non_string_entry_remains() {
 }
 
 #[test]
+fn allow_builds_update_keeps_a_trailing_non_breaking_space_in_the_key() {
+    let original = "allowBuilds:\n  esbuild\u{00a0}: false\n  esbuild: false\n";
+    let out = run_allow_builds(Some(original), &[("esbuild\u{00a0}", true)]).expect("file kept");
+    eprintln!("MANIFEST:\n{out}\n");
+    assert_eq!(out, "allowBuilds:\n  esbuild\u{00a0}: true\n  esbuild: false\n");
+}
+
+#[test]
 fn allow_builds_clearing_legacy_drops_every_legacy_key_in_the_same_write() {
     let original = "packages:\n  - '*'\nonlyBuiltDependencies:\n  - esbuild\nonlyBuiltDependenciesFile: allowed.json\nneverBuiltDependencies:\n  - fsevents\nignoredBuiltDependencies:\n  - foo\n";
     let out =

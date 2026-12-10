@@ -10,6 +10,7 @@ use super::{
     Op,
     Patch,
     Route,
+    YAML_WHITESPACE,
     comment_start,
     flow,
     insert_top_level_block,
@@ -18,6 +19,7 @@ use super::{
     nested::write_chain_at,
     render,
     splice,
+    strip_yaml_indent,
     structural_colon_index,
 };
 
@@ -318,7 +320,7 @@ pub(super) fn replace_value_text_at(
         .expect("entry exists");
     let line = &text[entry.line_start..entry.line_end];
     let content = line.strip_suffix('\n').unwrap_or(line);
-    let indent_len = content.len() - content.trim_start().len();
+    let indent_len = content.len() - strip_yaml_indent(content).len();
     let colon = indent_len
         + structural_colon_index(&content[indent_len..]).expect("entry line has a delimiter");
     let new_line = format_replaced_line(content, colon, value_text);
@@ -337,13 +339,13 @@ pub(super) fn replace_value_text_at(
 /// Key and replacement value formatted into a line, keeping any trailing
 /// comment on the original entry.
 fn format_replaced_line(content: &str, colon: usize, value_text: &str) -> String {
-    let key_text = content[..colon].trim_end();
+    let key_text = content[..colon].trim_end_matches(YAML_WHITESPACE);
     // Preserve any trailing comment, and replace the whole value.
     // Ending the value at its first whitespace would truncate a
     // multi-word plain scalar and leave the tail behind as garbage,
     // `allowBuilds` entries carry exactly such a value while they still
     // hold pnpm's `set this to true or false` placeholder.
-    let after = content[colon + 1..].trim_start();
+    let after = strip_yaml_indent(&content[colon + 1..]);
     let trailing = match comment_start(after) {
         Some(idx) => format!(" {}", &after[idx..]),
         None => String::new(),
