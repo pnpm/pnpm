@@ -830,9 +830,10 @@ fn dir_files(root: &Path) -> BTreeMap<String, String> {
 }
 
 /// The files of every injected workspace package copy an importer holds in
-/// `node_modules`, keyed `<importer>/<name>`. A linked workspace dependency
-/// resolves to a symlink and is left out; an injected one resolves to a real
-/// directory inside `node_modules`, whose contents a re-import rewrites.
+/// `node_modules`, keyed `<importer>/<name>`. The resolved link is canonicalized
+/// first: a linked workspace dependency resolves to its source outside
+/// `node_modules` and is left out, an injected one to a real directory inside
+/// the virtual store, whose contents a re-import rewrites.
 fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, String>> {
     importer_dirs()
         .flat_map(|importer| {
@@ -850,17 +851,18 @@ fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<Stri
                 .into_iter()
                 .filter_map(move |name| {
                     let dir = _utils::resolve_node_modules_package(&project_dir, &name)?;
-                    let meta = fs::symlink_metadata(&dir).ok()?;
-                    if meta.file_type().is_symlink() || !meta.is_dir() {
-                        return None;
-                    }
-                    if !dir
-                        .components()
-                        .any(|part| part.as_os_str() == "node_modules")
+                    // Resolve the link first: an injected copy resolves to a real
+                    // directory inside the virtual store under node_modules, while
+                    // a linked workspace package resolves to its source outside it.
+                    let real = fs::canonicalize(&dir).ok()?;
+                    if !real.is_dir()
+                        || !real
+                            .components()
+                            .any(|part| part.as_os_str() == "node_modules")
                     {
                         return None;
                     }
-                    Some((format!("{importer}/{name}"), dir_files(&dir)))
+                    Some((format!("{importer}/{name}"), dir_files(&real)))
                 })
         })
         .collect()
