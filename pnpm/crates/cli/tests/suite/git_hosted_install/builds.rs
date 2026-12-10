@@ -902,7 +902,7 @@ fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
         &json!({
             "name": "bundles-a-dep",
             "version": "1.0.0",
-            "scripts": { "prepare": "node -e \"\"" },
+            "scripts": { "prepare": "node --version" },
             "dependencies": { "is-positive": "1.0.0" },
             "bundleDependencies": ["is-positive"],
         })
