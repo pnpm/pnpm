@@ -17,7 +17,10 @@ use serde_json::{
     Value,
     json,
 };
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
 /// Inputs that determine which cached `dlx` install directory an invocation
 /// may reuse.
