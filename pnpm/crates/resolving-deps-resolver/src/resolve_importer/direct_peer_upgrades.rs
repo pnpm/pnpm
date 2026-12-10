@@ -18,6 +18,7 @@ use pnpm_lockfile::{
     Lockfile,
     PackageMetadata,
     PkgName,
+    PkgNameVerPeer,
     ProjectSnapshot,
 };
 use pnpm_resolving_resolver_base::parse_strict_semver_range;
@@ -151,30 +152,45 @@ impl SeededImporter {
         let mut candidates = BTreeMap::new();
         for consumer in direct {
             let Ok(alias) = consumer.alias.parse() else { continue };
-            if !self.is_changed_consumer(pass, &alias, &consumer.alias) {
-                continue;
+            if self.is_changed_consumer(pass, &alias, &consumer.alias) {
+                self.collect_unmet_peers_under(pass, consumer, &alias, &mut candidates);
             }
-            let previous = locked_consumer_metadata(pass, &alias);
-            self.ctx
-                .workspace()
-                .inspect_package(&consumer.id, |package| {
-                    candidates.extend(
-                        package.peer_set
-                            .taken()
-                            .iter()
-                            .filter_map(|(peer, requirement)| {
-                                let version = self.newly_excluded_pin(
-                                    pass.prior,
-                                    peer,
-                                    &requirement.version,
-                                    previous,
-                                )?;
-                                Some((peer.clone(), version.clone()))
-                            }),
-                    );
-                });
         }
         candidates
+    }
+
+    /// Adds the peers of `consumer` and of its descendants that bind to the
+    /// importer's provider and newly exclude its locked version.
+    fn collect_unmet_peers_under(
+        &self,
+        pass: &UpgradePass<'_>,
+        consumer: &DirectDep,
+        alias: &PkgName,
+        candidates: &mut BTreeMap<String, Version>,
+    ) {
+        let workspace = self.ctx.workspace();
+        let retained_peers = workspace
+            .peers_taken_under(&consumer.id)
+            .into_iter()
+            .filter(|peer| {
+                peer.parse()
+                    .is_ok_and(|name| self.retained.contains(&name))
+            });
+        for peer in retained_peers {
+            let takers = workspace.importer_scope_peer_takers([Arc::clone(&consumer.id)], &peer);
+            for (id, required) in takers {
+                let previous = if id == consumer.id {
+                    locked_consumer_metadata(pass, alias)
+                } else {
+                    locked_package_metadata(pass, workspace, &id)
+                };
+                if let Some(locked) =
+                    self.newly_excluded_pin(pass.prior, &peer, &required, previous)
+                {
+                    candidates.insert(peer.clone(), locked.clone());
+                }
+            }
+        }
     }
 
     fn is_changed_consumer(&self, pass: &UpgradePass<'_>, alias: &PkgName, raw: &str) -> bool {
@@ -219,6 +235,18 @@ fn locked_consumer_metadata<'lock>(
     pass.lockfile.packages
         .as_ref()?
         .get(&key.without_peer())
+}
+
+/// The lockfile entry of the same name and version as the package `pkg_id`.
+fn locked_package_metadata<'lock>(
+    pass: &UpgradePass<'lock>,
+    workspace: &WorkspaceTreeCtx,
+    pkg_id: &str,
+) -> Option<&'lock PackageMetadata> {
+    let key =
+        workspace.inspect_package(pkg_id, |package| package.result().package.name_ver.clone())??;
+    let key = PkgNameVerPeer::new(key.name, key.suffix.to_string().parse().ok()?);
+    pass.lockfile.packages.as_ref()?.get(&key)
 }
 
 fn upgrade_range(

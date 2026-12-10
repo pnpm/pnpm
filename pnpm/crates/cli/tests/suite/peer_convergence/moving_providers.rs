@@ -147,6 +147,44 @@ fn a_direct_peer_upgrade_upgrades_the_provider_its_new_version_requires() {
     assert_direct_versions(manifests, &installs, &[("a", "1.1.0"), ("b", "1.1.0")]);
 }
 
+#[test]
+fn a_changed_dependency_upgrades_the_direct_provider_its_child_requires() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({"name": "wrapper", "version": "1.1.0", "dependencies": {"child": "1.0.0"}}),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.1.0")]);
+}
+
+#[test]
+fn a_child_bound_to_its_parents_own_provider_keeps_the_direct_provider() {
+    let manifests = [
+        json!({"name": "provider", "version": "1.0.0"}),
+        json!({"name": "provider", "version": "1.1.0"}),
+        json!({"name": "child", "version": "1.0.0", "peerDependencies": {"provider": "^1.1.0"}}),
+        json!({"name": "wrapper", "version": "1.0.0"}),
+        json!({
+            "name": "wrapper",
+            "version": "1.1.0",
+            "dependencies": {"child": "1.0.0", "provider": "1.1.0"},
+        }),
+    ];
+    let installs: [&[(&str, &str)]; 3] = [
+        &[("provider", "1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.0.0")],
+        &[("provider", "^1.0.0"), ("wrapper", "1.1.0")],
+    ];
+    assert_direct_versions(manifests, &installs, &[("provider", "1.0.0")]);
+}
+
 fn assert_direct_versions(
     manifests: impl IntoIterator<Item = Value>,
     installs: &[&[(&str, &str)]],
