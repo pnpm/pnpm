@@ -82,6 +82,11 @@ In particular:
   workspace — an importer entry for a path that no declared pattern matches
   does not cause pnpm to install into that path.
 
+- **Build approval limits which packages run install scripts. It does not
+  isolate packages from each other.** An approved build script can run or
+  load code from other installed packages, for example through their bins on
+  `PATH`. Every installed package's code also runs once the project uses it.
+
 - **Some restrictions are hardening, not boundaries.** Environment variable
   expansion in repository-controlled configuration is suppressed for request
   destinations (`registry`, `proxy`, `pnprServer`), `userAgent`, and auth
@@ -120,6 +125,8 @@ The following are examples of reports we consider **out of scope**:
 - Changes to a package's own `package.json`, or to files it points at, that
   alter what `pnpm pack` or `pnpm publish` produces, such as `files`,
   `publishConfig.directory`, or a symlink that setting resolves through.
+- Code from an installed package running inside an approved dependency build,
+  for example through a bin named after a tool the build calls.
 
 If you believe a report falls outside these assumptions — for example, a way to
 bypass a trust boundary that pnpm *does* enforce — include the exact
