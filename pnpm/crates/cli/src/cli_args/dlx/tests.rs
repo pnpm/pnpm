@@ -26,6 +26,7 @@ use crate::cli_args::{
                 MinimumReleaseAgeInput,
                 TrustPolicyInput,
             },
+            pnpmfile_hashes,
         },
         clean::clean_expired_dlx_cache,
     },
@@ -189,6 +190,32 @@ fn create_cache_key_depends_on_pnpmfiles() {
         ..CacheKeyInputs::new(&pkgs, &registries)
     });
     assert_eq!(key_hook, key_same_hook, "an unchanged pnpmfile must reuse the cache");
+}
+
+#[test]
+fn pnpmfile_hashes_follow_pnpmfile_contents() {
+    let dir = tempdir().expect("temp dir");
+    let global = dir.path().join("global.cjs");
+    let configured = dir.path().join("configured.cjs");
+    fs::write(&global, "module.exports = {}").expect("write global pnpmfile");
+    fs::write(&configured, "module.exports = { hooks: {} }").expect("write configured pnpmfile");
+    let mut config = Config {
+        global_pnpmfile: Some(global.clone()),
+        pnpmfile: Some(vec![configured.clone(), dir.path().join("missing.cjs")]),
+        ..Config::default()
+    };
+    let before = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_eq!(before.len(), 2, "a missing pnpmfile contributes no hash");
+    assert_eq!(before, pnpmfile_hashes(&config).expect("hash pnpmfiles"));
+
+    fs::write(&configured, "module.exports = { hooks: { readPackage: (pkg) => pkg } }")
+        .expect("edit configured pnpmfile");
+    let after = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_eq!(before[0], after[0], "the unchanged global pnpmfile keeps its hash");
+    assert_ne!(before[1], after[1], "editing the configured pnpmfile changes its hash");
+
+    config.ignore_pnpmfile = true;
+    assert!(pnpmfile_hashes(&config).expect("hash pnpmfiles").is_empty());
 }
 
 #[test]
