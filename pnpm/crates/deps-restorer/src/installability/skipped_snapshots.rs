@@ -36,7 +36,10 @@ use std::collections::{
 ///   `directory` resolution that `pnpm fetch` leaves out because their
 ///   source may not exist yet. **Not** persisted. Unlike the other
 ///   subsets, the skip does not cut the snapshot's own dependencies,
-///   which are still fetched.
+///   which are still fetched, and the current lockfile records the
+///   snapshot as installed, as pnpm v11 does. That is safe because an
+///   install never reuses a directory package's slot; see
+///   [`SkippedSnapshots::cuts_reachability`].
 ///
 /// All subsets contribute to [`contains`] and [`iter`],
 /// downstream walkers treat skipped-for-any-reason uniformly. Only
@@ -167,30 +170,27 @@ impl SkippedSnapshots {
     }
 
     #[must_use]
-    pub fn has_local_directories(&self) -> bool {
-        !self.local_directory.is_empty()
-    }
-
-    #[must_use]
-    pub fn contains_local_directory(&self, key: &PackageKey) -> bool {
-        self.local_directory.contains(key)
-    }
-
-    #[must_use]
     pub fn contains_optional_excluded(&self, key: &PackageKey) -> bool {
         self.optional_excluded.contains(key)
     }
 
-    /// Whether [`Self::contains`] and [`Self::contains_optional_excluded`]
-    /// answer alike for every key, which they do exactly when only the
-    /// optional-exclusion subset holds anything. A caller
-    /// that would otherwise walk the graph once per predicate can then walk
-    /// it once.
+    /// Whether a walk of what the install placed stops at `key`: every
+    /// skip except a local directory one, whose dependencies are installed.
+    #[must_use]
+    pub fn cuts_reachability(&self, key: &PackageKey) -> bool {
+        self.installability.contains(key)
+            || self.fetch_failed.contains(key)
+            || self.optional_excluded.contains(key)
+    }
+
+    /// Whether [`Self::cuts_reachability`] and
+    /// [`Self::contains_optional_excluded`] answer alike for every key,
+    /// which they do exactly when neither the installability nor the
+    /// fetch-failure subset holds anything. A caller that would otherwise
+    /// walk the graph once per predicate can then walk it once.
     #[must_use]
     pub fn optional_exclusions_are_the_only_skips(&self) -> bool {
-        self.installability.is_empty()
-            && self.fetch_failed.is_empty()
-            && self.local_directory.is_empty()
+        self.installability.is_empty() && self.fetch_failed.is_empty()
     }
 
     /// The same set with the `installability` subset dropped, the

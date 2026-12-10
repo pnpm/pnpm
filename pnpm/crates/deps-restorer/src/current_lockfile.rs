@@ -25,7 +25,6 @@ pub use reachability::{
 };
 pub use runtime_dependencies::runtime_dependency_alias;
 
-mod local_directory;
 mod missing_projects;
 mod reachability;
 mod runtime_dependencies;
@@ -46,8 +45,6 @@ use miette::Diagnostic;
 use pnpm_lockfile::{
     Lockfile,
     PackageKey,
-    PkgVerPeer,
-    Prefix,
     ProjectSnapshot,
     ResolvedDependencyMap,
 };
@@ -73,7 +70,8 @@ pub enum MergeFilteredWantedLockfileError {
 /// The part of `lockfile` that `initial_importer_ids` materialize under
 /// `groups` and `skipped`. Each retained snapshot loses the peer-satisfaction
 /// entries whose target the closure drops, so nothing links a package that is
-/// not installed.
+/// not installed. A local directory skip is kept; see
+/// [`SkippedSnapshots::cuts_reachability`].
 #[must_use]
 pub fn materialization_closure(
     lockfile: &Lockfile,
@@ -82,12 +80,10 @@ pub fn materialization_closure(
     groups: &GroupSelection,
     skipped: &SkippedSnapshots,
 ) -> MaterializationClosure {
-    // A local directory skip leaves out the snapshot but not its dependencies.
-    let mut reachable =
+    let reachable =
         collect_reachable(lockfile, workspace_root, initial_importer_ids, groups, |key| {
-            skipped.contains(key) && !skipped.contains_local_directory(key)
+            skipped.cuts_reachability(key)
         });
-    reachable.snapshot_keys.retain(|key| !skipped.contains_local_directory(key));
     // Package metadata survives an installability skip and a failed fetch but
     // not an optional exclusion, so it needs its own reachability walk,
     // unless those two subsets are empty, in which case the second walk would
@@ -102,23 +98,16 @@ pub fn materialization_closure(
         .unwrap_or(&reachable)
         .snapshot_keys
         .iter()
-        .filter(|key| !skipped.contains_local_directory(key))
         .map(PackageKey::without_peer)
         .collect::<HashSet<_>>();
     let importers = lockfile.importers
         .iter()
         .filter(|(id, _)| reachable.importer_ids.contains(*id))
         .map(|(id, importer)| {
-            (
-                id.clone(),
-                filter_importer(importer, groups.included, &reachable.snapshot_keys, skipped),
-            )
+            (id.clone(), filter_importer(importer, groups.included, &reachable.snapshot_keys))
         })
         .collect();
-    let mut snapshots = retained_snapshots(lockfile, &reachable.snapshot_keys, groups);
-    if let Some(snapshots) = snapshots.as_mut() {
-        local_directory::drop_edges_to_skipped(snapshots, skipped);
-    }
+    let snapshots = retained_snapshots(lockfile, &reachable.snapshot_keys, groups);
     let packages = reachable_package_metadata(lockfile, &reachable_metadata);
 
     MaterializationClosure {
@@ -271,13 +260,11 @@ pub fn merge_filtered_current_lockfile(
     };
     let retained = retained_closure(previous_current, &selected.importer_ids, workspace_root);
     let selected_packages = selected.lockfile.packages.clone();
-    let selected_snapshots = selected.lockfile.snapshots.clone();
     let merged = overlay_lockfiles(wanted, previous_current, retained, selected.lockfile);
     let mut final_lockfile = full_closure(&merged, workspace_root);
     if let Some(selected_packages) = selected_packages {
         final_lockfile.packages.get_or_insert_default().extend(selected_packages);
     }
-    local_directory::keep_selected_snapshots(&mut final_lockfile, selected_snapshots);
     restore_skipped_package_metadata(&mut final_lockfile, &merged, skipped);
     final_lockfile
 }
@@ -360,9 +347,7 @@ fn restore_skipped_package_metadata(
         return;
     };
     for skipped_key in skipped.iter() {
-        if skipped.contains_optional_excluded(skipped_key)
-            || skipped.contains_local_directory(skipped_key)
-        {
+        if skipped.contains_optional_excluded(skipped_key) {
             continue;
         }
         let metadata_key = skipped_key.without_peer();
@@ -483,13 +468,11 @@ pub fn filter_lockfile_for_current(
     .lockfile
 }
 
-/// Drop excluded dependency groups, skipped entries, and unreachable
-/// optional or runtime entries.
+/// Drop excluded dependency groups and unreachable optional or runtime entries.
 fn filter_importer(
     importer: &ProjectSnapshot,
     included: IncludedDependencies,
     reachable: &HashSet<PackageKey>,
-    skipped: &SkippedSnapshots,
 ) -> ProjectSnapshot {
     let mut out = importer.clone();
     for (dependencies, include, retain_non_runtime) in [
@@ -500,32 +483,30 @@ fn filter_importer(
         if !include {
             *dependencies = None;
         } else if let Some(dependencies) = dependencies {
-            retain_reachable(dependencies, reachable, skipped, retain_non_runtime);
+            retain_reachable(dependencies, reachable, retain_non_runtime);
         }
     }
     out
 }
 
 /// Required non-runtime entries survive even when their snapshots are missing,
-/// so downstream validation can report a broken lockfile, unless the install
-/// skipped them as a local directory. Workspace links have no snapshot and
-/// always survive.
+/// so downstream validation can report a broken lockfile. Workspace links have
+/// no snapshot and always survive.
 fn retain_reachable(
     map: &mut ResolvedDependencyMap,
     reachable: &HashSet<PackageKey>,
-    skipped: &SkippedSnapshots,
     retain_non_runtime: bool,
 ) {
     map.retain(|name, spec| {
-        let Some(key) = spec.version.resolved_key(name) else { return true };
-        if skipped.contains_local_directory(&key) {
-            return false;
+        if retain_non_runtime
+            && spec.version
+                .ver_peer()
+                .is_none_or(|version| !version.prefix().is_tool())
+        {
+            return true;
         }
-        let is_tool = spec.version
-            .ver_peer()
-            .map(PkgVerPeer::prefix)
-            .is_some_and(Prefix::is_tool);
-        (retain_non_runtime && !is_tool) || reachable.contains(&key)
+        let Some(key) = spec.version.resolved_key(name) else { return true };
+        reachable.contains(&key)
     });
 }
 

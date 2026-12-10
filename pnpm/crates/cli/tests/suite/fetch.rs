@@ -908,36 +908,22 @@ fn fetch_skips_a_local_directory_dependency_whose_source_is_absent() {
 }
 
 /// A filtered fetch merges its result into the current lockfile of an
-/// earlier install. The merge keeps the dependencies of the skipped local
-/// directory, so their fetched slots survive.
+/// earlier fetch. The dependencies of every project's skipped local
+/// directory stay recorded, the selected project's and the others'.
 #[test]
-fn filtered_fetch_keeps_the_dependencies_of_a_skipped_local_directory() {
+fn alternating_filtered_fetches_keep_the_dependencies_of_skipped_local_directories() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
     append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
     fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
-    let project = workspace.join("packages/a");
-    fs::create_dir_all(project.join("local")).unwrap();
-    fs::write(
-        project.join("package.json"),
-        serde_json::json!({
-            "name": "a",
-            "dependencies": { "local": "file:local", DEV_DEP: "100.0.0" },
-        })
-        .to_string(),
-    )
-    .unwrap();
-    fs::write(
-        project.join("local/package.json"),
-        serde_json::json!({
-            "name": "local",
-            "version": "1.0.0",
-            "dependencies": { PROD_DEP: "100.0.0" },
-        })
-        .to_string(),
-    )
-    .unwrap();
+    for (name, dependency) in [("a", PROD_DEP), ("b", DEV_DEP)] {
+        write_project_with_local_directory(
+            &workspace.join("packages").join(name),
+            name,
+            dependency,
+        );
+    }
     pnpm_at(&workspace)
         .with_args(["install", "--lockfile-only"])
         .assert()
@@ -947,17 +933,49 @@ fn filtered_fetch_keeps_the_dependencies_of_a_skipped_local_directory() {
         .assert()
         .success();
 
-    pnpm_at(&workspace)
-        .with_args(["--filter", "a", "fetch"])
-        .assert()
-        .success();
-
-    assert!(virtual_dep(&workspace, PROD_DEP).exists(), "the fetched dependency must stay");
-    let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml")).unwrap();
-    let snapshots = current
-        .split("\nsnapshots:")
-        .nth(1)
-        .expect("a snapshots section");
-    assert!(snapshots.contains(&format!("'{PROD_DEP}@100.0.0':")), "{current}");
+    for project in ["a", "b", "a"] {
+        pnpm_at(&workspace)
+            .with_args(["--filter", project, "fetch"])
+            .assert()
+            .success();
+        let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml")).unwrap();
+        let snapshots = current
+            .split("\nsnapshots:")
+            .nth(1)
+            .expect("a snapshots section");
+        for dependency in [PROD_DEP, DEV_DEP] {
+            assert!(
+                snapshots.contains(&format!("'{dependency}@100.0.0':")),
+                "after fetching {project}:\n{current}",
+            );
+            assert!(virtual_dep(&workspace, dependency).exists());
+        }
+    }
     drop((root, mock_instance));
+}
+
+/// A project depending on `<name>-local`, a local directory that depends
+/// on `dependency`, and on a registry package of its own.
+fn write_project_with_local_directory(project: &Path, name: &str, dependency: &str) {
+    fs::create_dir_all(project.join("local")).unwrap();
+    let local = format!("{name}-local");
+    fs::write(
+        project.join("package.json"),
+        serde_json::json!({
+            "name": name,
+            "dependencies": { local.as_str(): "file:local", OPTIONAL_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        project.join("local/package.json"),
+        serde_json::json!({
+            "name": local,
+            "version": "1.0.0",
+            "dependencies": { dependency: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
 }

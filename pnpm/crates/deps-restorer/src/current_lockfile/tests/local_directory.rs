@@ -20,93 +20,73 @@ use std::{
     path::Path,
 };
 
-/// `importer -> parent -> local -> child`, with `local` skipped as a local
-/// directory.
-fn lockfile_through_a_local_directory(importer_id: &str) -> (Lockfile, SkippedSnapshots) {
-    let importer = ProjectSnapshot {
-        dependencies: Some(importer_map(&[("parent", "1.0.0")])),
-        ..Default::default()
-    };
-    let lockfile = Lockfile {
-        importers: HashMap::from([(importer_id.to_string(), importer)]),
-        snapshots: Some(HashMap::from([
-            (key("parent", "1.0.0"), snapshot_with_deps(&[("local", "1.0.0")])),
-            (key("local", "1.0.0"), snapshot_with_deps(&[("child", "1.0.0")])),
-            (key("child", "1.0.0"), SnapshotEntry::default()),
-        ])),
-        packages: Some(HashMap::from([
-            (key("parent", "1.0.0"), package_metadata("parent")),
-            (key("local", "1.0.0"), package_metadata("local")),
-            (key("child", "1.0.0"), package_metadata("child")),
-        ])),
+/// Each project depends on `parent-<id>`, which depends on the local
+/// directory `local-<id>`, which depends on `child-<id>`. Every local
+/// directory is skipped.
+fn lockfile_through_local_directories(projects: &[&str]) -> (Lockfile, SkippedSnapshots) {
+    let mut lockfile = Lockfile {
+        snapshots: Some(HashMap::new()),
+        packages: Some(HashMap::new()),
         ..empty_lockfile()
     };
     let mut skipped = SkippedSnapshots::new();
-    skipped.add_local_directory(key("local", "1.0.0"));
+    for project in projects {
+        let [parent, local, child] =
+            ["parent", "local", "child"].map(|name| format!("{name}-{project}"));
+        lockfile.importers.insert(
+            format!("packages/{project}"),
+            ProjectSnapshot {
+                dependencies: Some(importer_map(&[(&parent, "1.0.0")])),
+                ..Default::default()
+            },
+        );
+        let snapshots = lockfile.snapshots.as_mut().unwrap();
+        snapshots.insert(key(&parent, "1.0.0"), snapshot_with_deps(&[(&local, "1.0.0")]));
+        snapshots.insert(key(&local, "1.0.0"), snapshot_with_deps(&[(&child, "1.0.0")]));
+        snapshots.insert(key(&child, "1.0.0"), SnapshotEntry::default());
+        let packages = lockfile.packages.as_mut().unwrap();
+        for name in [&parent, &local, &child] {
+            packages.insert(key(name, "1.0.0"), package_metadata(name));
+        }
+        skipped.add_local_directory(key(&local, "1.0.0"));
+    }
     (lockfile, skipped)
 }
 
-fn assert_local_directory_left_out(lockfile: &Lockfile) {
-    let snapshots = lockfile.snapshots.as_ref().unwrap();
-    assert!(!snapshots.contains_key(&key("local", "1.0.0")));
-    assert!(snapshots.contains_key(&key("child", "1.0.0")));
-    let parent = &snapshots[&key("parent", "1.0.0")];
-    assert!(
-        parent.dependencies.as_ref().is_none_or(HashMap::is_empty),
-        "a kept snapshot must not depend on a skipped local directory: {parent:?}",
-    );
-    let packages = lockfile.packages.as_ref().unwrap();
-    assert!(!packages.contains_key(&key("local", "1.0.0")));
-    assert!(packages.contains_key(&key("child", "1.0.0")));
+/// The current lockfile records a skipped local directory as installed,
+/// as pnpm v11 does, so its edges and its dependencies stay rooted.
+fn assert_recorded_as_installed(current: &Lockfile, wanted: &Lockfile) {
+    assert_eq!(current.snapshots, wanted.snapshots);
+    assert_eq!(current.packages, wanted.packages);
+    assert_eq!(current.importers, wanted.importers);
 }
 
 #[test]
-fn local_directory_skip_keeps_its_dependencies() {
-    let mut importers = HashMap::new();
-    importers.insert(
-        ".".to_string(),
-        ProjectSnapshot {
-            dependencies: Some(importer_map(&[("local", "1.0.0")])),
-            ..Default::default()
-        },
-    );
-    let mut snapshots = HashMap::new();
-    snapshots.insert(key("local", "1.0.0"), snapshot_with_deps(&[("child", "1.0.0")]));
-    snapshots.insert(key("child", "1.0.0"), SnapshotEntry::default());
-    let lockfile = Lockfile { importers, snapshots: Some(snapshots), ..empty_lockfile() };
-    let mut skipped = SkippedSnapshots::new();
-    skipped.add_local_directory(key("local", "1.0.0"));
+fn current_lockfile_records_a_skipped_local_directory_as_installed() {
+    let (wanted, skipped) = lockfile_through_local_directories(&["a"]);
 
-    let filtered = super::super::filter_lockfile_for_current(&lockfile, &include_all(), &skipped);
+    let current = super::super::filter_lockfile_for_current(&wanted, &include_all(), &skipped);
 
-    let snapshots = filtered.snapshots.as_ref().unwrap();
-    assert!(!snapshots.contains_key(&key("local", "1.0.0")));
-    assert!(snapshots.contains_key(&key("child", "1.0.0")));
-    assert_eq!(filtered.importers["."].dependencies, Some(HashMap::new()));
+    assert_recorded_as_installed(&current, &wanted);
 }
 
+/// An earlier fetch of both projects recorded both. A filtered fetch of one
+/// keeps the other's entries.
 #[test]
-fn current_lockfile_drops_edges_to_a_skipped_local_directory() {
-    let (lockfile, skipped) = lockfile_through_a_local_directory(".");
+fn filtered_merge_keeps_every_project_through_skipped_local_directories() {
+    let (wanted, skipped) = lockfile_through_local_directories(&["a", "b"]);
+    let previous = super::super::filter_lockfile_for_current(&wanted, &include_all(), &skipped);
 
-    let filtered = super::super::filter_lockfile_for_current(&lockfile, &include_all(), &skipped);
+    for selected in ["a", "b"] {
+        let current = super::super::merge_filtered_current_lockfile(
+            Some(&previous),
+            &wanted,
+            &HashSet::from([format!("packages/{selected}")]),
+            &include_all(),
+            &skipped,
+            Path::new("/workspace"),
+        );
 
-    assert_local_directory_left_out(&filtered);
-}
-
-#[test]
-fn filtered_merge_keeps_the_dependencies_of_a_skipped_local_directory() {
-    let selected_id = "packages/selected";
-    let (wanted, skipped) = lockfile_through_a_local_directory(selected_id);
-
-    let merged = super::super::merge_filtered_current_lockfile(
-        Some(&wanted),
-        &wanted,
-        &HashSet::from([selected_id.to_string()]),
-        &include_all(),
-        &skipped,
-        Path::new("/workspace"),
-    );
-
-    assert_local_directory_left_out(&merged);
+        assert_recorded_as_installed(&current, &wanted);
+    }
 }
