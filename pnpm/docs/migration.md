@@ -25,6 +25,18 @@ pnpm 13 reads the same `pnpm-lock.yaml`, `pnpm-workspace.yaml`, and store as pnp
 
 Tokens under [`_auth`](./npmrc.md#_auth) in the global `config.yaml` now only authenticate. A `"@"` token no longer makes its registry the default, and an `"@org"` token no longer routes `@org/*` packages. Declare those routes under [`registries`](./registries.md) in the same file. The `pnpm_config__auth` environment variable still routes packages.
 
+### The flat hoisting settings are deprecated
+
+pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. Move them into the [`nodeLinker`](./settings/node-modules.md#nodelinker) object, which pnpm 12.23.0 and newer read:
+
+```yaml title="pnpm-workspace.yaml"
+nodeLinker:
+  type: isolated
+  hoist:
+    public: ['*'] # shamefullyHoist: true
+    private: [] # hoist: false
+```
+
 ### A relative `storeDir` in the global `config.yaml` fails
 
 pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.

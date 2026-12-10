@@ -26,7 +26,7 @@ project uses a directory named after its last part, such as `vendor` for
 
 Defines what linker should be used for installing Node packages. Scalar values remain supported. Object values select a linker with `type` and group linker-specific options with it.
 
-Configuration sources replace the selected linker. Options provided by a higher-priority object override the same options from lower-priority sources. Flat settings such as `hoistPattern`, `publicHoistPattern`, and `hoistingLimits` remain supported as aliases. When a source sets both a flat setting and its object form, the object form wins. The environment variable `PNPM_CONFIG_NODE_LINKER` and `--config.node-linker` accept the object as JSON.
+Configuration sources replace the selected linker. Options provided by a higher-priority object override the same options from lower-priority sources. The flat settings `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` are deprecated aliases of the object form. When a source sets both a flat setting and its object form, the object form wins, except for `shamefullyHoist`. The environment variable `PNPM_CONFIG_NODE_LINKER` and `--config.node-linker` accept the object as JSON.
 
 An omitted or `null` `hoist`, `public`, `private`, or `hoistingLimits` keeps the value from lower-priority sources. An explicit `shamefullyHoist` replaces the public patterns, whichever source sets it. An empty pattern list disables hoisting to that destination. If both `public` and `private` patterns match a package, the public pattern takes precedence.
 
@@ -380,6 +380,8 @@ The location of the [global virtual store](#virtualstoretype). It takes preceden
 * Default: **true**
 * Type: **boolean**
 
+Deprecated. Use `hoist.private` in the [`nodeLinker`](#nodelinker) object. `hoist: false` corresponds to `hoist.private: []`. In the object, `hoist: false` turns off public hoisting too.
+
 When `true`, all dependencies are hoisted to `node_modules/.pnpm/node_modules`. This makes
 unlisted dependencies accessible to all packages inside `node_modules`.
 
@@ -387,6 +389,8 @@ unlisted dependencies accessible to all packages inside `node_modules`.
 
 * Default: **['\*']**
 * Type: **string[]**
+
+Deprecated. Use `hoist.private` in the [`nodeLinker`](#nodelinker) object.
 
 Tells pnpm which packages should be hoisted to `node_modules/.pnpm/node_modules`. By
 default, all packages are hoisted - however, if you know that only some flawed
@@ -419,6 +423,8 @@ In a workspace, the pattern is matched against the names of the workspace projec
 
 * Default: **[]**
 * Type: **string[]**
+
+Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object.
 
 Unlike `hoistPattern`, which hoists dependencies to a hidden modules directory
 inside the virtual store, `publicHoistPattern` hoists dependencies matching
@@ -469,8 +475,11 @@ Because `hoistPattern` defaults to `['*']` and `publicHoistPattern` to `[]`, the
 This is how a tool that resolves packages by name from the workspace root finds a project of the workspace. The usual case is ESLint loading a plugin that is developed in the same monorepo:
 
 ```yaml title="pnpm-workspace.yaml"
-publicHoistPattern:
-  - "*eslint*"
+nodeLinker:
+  type: isolated
+  hoist:
+    public:
+      - "*eslint*"
 ```
 
 With that setting, a workspace project named `eslint-plugin-acme` appears at `<workspace_root>/node_modules/eslint-plugin-acme`, even if no `package.json` lists it as a dependency.
@@ -488,6 +497,8 @@ Details worth knowing:
 * Default: **false**
 * Type: **Boolean**
 
+Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object. `shamefullyHoist: true` corresponds to `hoist.public: ['*']`, and `false` to `hoist.public: []`.
+
 By default, pnpm creates a semistrict `node_modules`, meaning dependencies have
 access to undeclared dependencies but modules outside of `node_modules` do not.
 With this layout, most of the packages in the ecosystem work with no issues.
@@ -498,6 +509,8 @@ root of `node_modules`, you can set this to `true` to hoist them for you.
 
 * Default: **none**
 * Type: **none**, **projects**, **dependencies**
+
+Deprecated. Use `hoistingLimits` in the [`nodeLinker`](#nodelinker) object.
 
 Controls how far dependencies are hoisted when using `nodeLinker: hoisted`. This setting mirrors Yarn's `nmHoistingLimits`.
 
