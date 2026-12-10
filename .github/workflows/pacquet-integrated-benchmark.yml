@@ -480,6 +480,8 @@ jobs:
 
       - name: Install hyperfine and just
         uses: $/.github/actions/dev-tools
+        with:
+          tools: hyperfine just
 
       # Every comparison also counts each install's syscalls under strace,
       # and records peak RSS under GNU time (the `--measure-memory` pass).

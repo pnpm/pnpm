@@ -1,3 +1,8 @@
+allowBuilds:
+  crate:cargo-dylint: true
+  crate:cargo-fixit: true
+  crate:dylint-link: true
+
 lockfile:
   format: v13
   includeResolutionSettings: true

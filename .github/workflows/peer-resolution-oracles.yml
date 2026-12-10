@@ -39,6 +39,8 @@ jobs:
 
       - name: Install test tools
         uses: $/.github/actions/dev-tools
+        with:
+          tools: cargo-nextest
 
       - name: Test generated peer workspaces
         shell: bash
