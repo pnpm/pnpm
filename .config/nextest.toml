@@ -29,7 +29,7 @@ console-events = { max-threads = 1 }
 # it had sent one itself (zkochan/pnpm-tasks#278).
 [[profile.default.overrides]]
 platform = 'cfg(windows)'
-filter = 'binary_id(pnpm-cli::suite) & (test(/^interrupt_windows::/) | test(/^pnpm_cli_cmd_shim::/) | test(/^process_lifetime::interrupt::/))'
+filter = 'binary_id(pnpm-cli::suite) & (test(/^interrupt_windows::/) | test(/^pnpm_cli_cmd_shim::/) | test(/^process_lifetime::interrupt::/)) | binary_id(pnpm-fs::survived_console_interrupt)'
 test-group = 'console-events'
 
 # One end-to-end test per area of CLI behavior, for a run that finishes in

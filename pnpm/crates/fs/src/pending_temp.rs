@@ -24,12 +24,18 @@
 //! A signal is handled on whichever thread it lands on while writes go on
 //! running on the others, so the cleanup that ends the process first closes
 //! a gate that every write passes before it creates a temp file. A write
-//! that finds the gate closed blocks until the process has ended. The
-//! cleanup then waits for the writes already past the gate, so that each
-//! has created and registered its temp file before the walk unlinks it.
+//! that finds the gate closed waits for the process to end. The cleanup
+//! then waits for the writes already past the gate, so that each has
+//! created and registered its temp file before the walk unlinks it.
 //! Without the gate, a write could create its temp file after the walk had
 //! unlinked the path, or register it in a slot the walk had already passed,
 //! and the file stayed behind.
+//!
+//! On Windows the cleanup cannot know whether the process ends: a console
+//! handler registered before pnpm's may stop the event. Node.js does that
+//! for a host with a `SIGINT` listener when pnpm runs as its addon. So a
+//! write that is still waiting after [`REOPEN_AFTER`] takes the process to
+//! have survived, opens the gate again and goes on.
 
 #![cfg_attr(
     not(unix),
@@ -44,7 +50,6 @@ use std::{
     io,
     path::Path,
     sync::atomic::{
-        AtomicBool,
         AtomicUsize,
         Ordering,
     },
@@ -62,7 +67,7 @@ type StoredPath = std::ffi::CString;
 #[cfg(not(unix))]
 type StoredPath = std::path::PathBuf;
 
-static PENDING: PendingTempFiles = PendingTempFiles::new(EXIT_WAIT_LIMIT);
+static PENDING: PendingTempFiles = PendingTempFiles::new(EXIT_WAIT_LIMIT, REOPEN_AFTER);
 
 /// How long the cleanup that ends the process waits for the writes past the
 /// gate. A creation is one `open`, so the wait normally ends within
@@ -77,26 +82,40 @@ const EXIT_WAIT_LIMIT: Duration = Duration::from_millis(100);
 /// gate.
 const EXIT_WAIT_STEP: Duration = Duration::from_millis(1);
 
+/// How long a write that found the gate closed waits for the process to
+/// end. A process that ends does so within milliseconds of the cleanup, so
+/// one still running after this survived the interrupt.
+const REOPEN_AFTER: Duration = Duration::from_secs(1);
+
 /// The temp files of in-flight atomic writes, and the gate that stops new
 /// ones once the process is ending.
 struct PendingTempFiles {
     registry: SignalRegistry<StoredPath>,
-    /// Closed by the cleanup that ends the process. No write creates a temp
-    /// file once it is closed.
-    exiting: AtomicBool,
+    /// Even while open, odd once the cleanup that ends the process closed
+    /// it. No write creates a temp file while it is closed. Each closure
+    /// takes a value of its own, so a write that waited one out reopens only
+    /// that one.
+    gate: AtomicUsize,
+    /// The latest closure whose cleanup has unlinked the pending temp files.
+    /// The gate stays closed until then, so no write registers a temp file
+    /// the walk could still reach.
+    cleaned: AtomicUsize,
     /// How many writes have passed the gate and not yet finished creating
     /// their temp file.
     creating: AtomicUsize,
     exit_wait_limit: Duration,
+    reopen_after: Duration,
 }
 
 impl PendingTempFiles {
-    const fn new(exit_wait_limit: Duration) -> Self {
+    const fn new(exit_wait_limit: Duration, reopen_after: Duration) -> Self {
         Self {
             registry: SignalRegistry::new(),
-            exiting: AtomicBool::new(false),
+            gate: AtomicUsize::new(0),
+            cleaned: AtomicUsize::new(0),
             creating: AtomicUsize::new(0),
             exit_wait_limit,
+            reopen_after,
         }
     }
 
@@ -113,37 +132,61 @@ impl PendingTempFiles {
         // registration before `creating`, so the cleanup, which waits for
         // `creating`, cannot unlink a file that belongs to someone else.
         let created = create()?;
-        if self.exiting.load(Ordering::SeqCst) {
-            // The cleanup stops waiting at its limit, so it may have walked
-            // before this create finished.
+        let gate = self.gate.load(Ordering::SeqCst);
+        if gate != creating.admitted {
+            // A cleanup ran during the create. It stops waiting at its limit,
+            // so it may have walked before this create finished. Another
+            // write may also have reopened the gate since.
             drop(created);
             let _ = std::fs::remove_file(path);
             drop(registration);
             drop(creating);
-            block_until_exit();
+            if is_closed(gate) {
+                self.outlast_closure(gate);
+            }
+            return Err(io::Error::new(
+                io::ErrorKind::Interrupted,
+                format!("an interrupt stopped the write of {}", path.display()),
+            ));
         }
         Ok((PendingTempFile { _registration: registration }, created))
     }
 
-    /// Count this write among those creating a temp file, or block until
-    /// the process ends if the gate is closed.
+    /// Count this write among those creating a temp file, waiting out a
+    /// closed gate first.
     ///
-    /// The increment comes before the load, and the cleanup's store comes
+    /// The increment comes before the load, and the cleanup's update comes
     /// before its own load, all in `SeqCst`. Of the two loads, at least one
     /// sees the other side's write: either this write sees the gate closed,
     /// or the cleanup sees this write counted and waits for it.
     fn pass_gate(&self) -> Creating<'_> {
-        self.creating.fetch_add(1, Ordering::SeqCst);
-        if self.exiting.load(Ordering::SeqCst) {
+        loop {
+            self.creating.fetch_add(1, Ordering::SeqCst);
+            let gate = self.gate.load(Ordering::SeqCst);
+            if !is_closed(gate) {
+                return Creating { count: &self.creating, admitted: gate };
+            }
             self.creating.fetch_sub(1, Ordering::SeqCst);
-            block_until_exit();
+            self.outlast_closure(gate);
         }
-        Creating { count: &self.creating }
+    }
+
+    /// Wait for the process to end after the closure `gate`, and open the
+    /// gate again if the process is still running, as it survived the
+    /// interrupt. The wait starts once that closure's cleanup is done, as the
+    /// process ends only after it.
+    fn outlast_closure(&self, gate: usize) {
+        while self.cleaned.load(Ordering::SeqCst) < gate {
+            std::thread::sleep(EXIT_WAIT_STEP);
+        }
+        std::thread::sleep(self.reopen_after);
+        let _ = self.gate.compare_exchange(gate, gate + 1, Ordering::SeqCst, Ordering::SeqCst);
     }
 
     /// Close the gate, wait up to the limit for the writes past it, then
-    /// unlink every registered temp file. For the path that ends the
-    /// process, since no temp file is created afterwards.
+    /// unlink every registered temp file and mark the closure cleaned. For
+    /// the path that ends the process, since no temp file is created
+    /// afterwards.
     ///
     /// Async-signal-safe: the wait reads an atomic and the monotonic clock
     /// and sleeps, and `std::thread::sleep` is a `nanosleep` loop on Unix.
@@ -152,12 +195,17 @@ impl PendingTempFiles {
         expect(dead_code, reason = "only the Unix and Windows interrupt handlers end the process")
     )]
     fn remove_before_exit(&self) {
-        self.exiting.store(true, Ordering::SeqCst);
+        // The update always returns `Some`, so it cannot fail.
+        let previous = self.gate
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |gate| Some(next_closure(gate)))
+            .unwrap_or_else(|previous| previous);
+        let closure = next_closure(previous);
         let deadline = Instant::now() + self.exit_wait_limit;
         while self.creating.load(Ordering::SeqCst) != 0 && Instant::now() < deadline {
             std::thread::sleep(EXIT_WAIT_STEP);
         }
         self.remove_all();
+        self.cleaned.fetch_max(closure, Ordering::SeqCst);
     }
 
     fn remove_all(&self) {
@@ -165,17 +213,22 @@ impl PendingTempFiles {
     }
 }
 
-/// Block the calling thread for the moment the process takes to end.
-fn block_until_exit() -> ! {
-    loop {
-        std::thread::park();
-    }
+const fn is_closed(gate: usize) -> bool {
+    gate % 2 == 1
+}
+
+/// The gate value of a new closure: odd, and different from any closure
+/// still in force.
+const fn next_closure(gate: usize) -> usize {
+    if is_closed(gate) { gate + 2 } else { gate + 1 }
 }
 
 /// A write's place in the count of writes past the gate, given up when it
 /// is dropped.
 struct Creating<'files> {
     count: &'files AtomicUsize,
+    /// The gate value this write passed.
+    admitted: usize,
 }
 
 impl Drop for Creating<'_> {
@@ -195,8 +248,11 @@ pub struct PendingTempFile {
 /// guard is dropped. A failed `create` releases it at once, since the path
 /// then belongs to whoever created it.
 ///
-/// Once an interrupt has started ending the process, this blocks until the
-/// process has ended rather than create a temp file the cleanup would miss.
+/// Once an interrupt has started ending the process, this waits for the
+/// process to end rather than create a temp file the cleanup would miss. In
+/// a process that survives the interrupt, the write goes on. It fails with
+/// [`io::ErrorKind::Interrupted`] if it created its temp file while the
+/// cleanup ran.
 pub fn track_temp_file<Created>(
     path: &Path,
     create: impl FnOnce() -> io::Result<Created>,
@@ -317,7 +373,8 @@ pub fn install_temp_file_cleanup() {
 /// Stop writes from creating temp files and remove the pending ones, then
 /// pass the event on to the default termination. `pnpm-executor`'s relay,
 /// registered after this handler, sees the event first and stops it there
-/// while children are running.
+/// while children are running. A handler registered before this one may
+/// stop it too, and the gate reopens for that case.
 #[cfg(windows)]
 fn clean_temp_files(_interrupt: pnpm_ffi_signal::Interrupt) -> pnpm_ffi_signal::Handled {
     PENDING.remove_before_exit();
