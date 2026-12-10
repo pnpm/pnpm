@@ -3,9 +3,11 @@ use super::{
     CacheKeyInputs,
     CachePolicyInputs,
     SupportedArchitectures,
+    architecture_key_inputs,
     create_cache_key,
 };
 use pnpm_package_is_installable::ArchitectureAxes;
+use serde_json::json;
 
 fn cache_key_for(axes: &SupportedArchitectures) -> String {
     let pkgs = vec!["node@runtime:22.0.0".to_string()];
@@ -37,4 +39,18 @@ fn cache_key_tells_apart_axis_orders_that_pick_different_runtime_archives() {
         libc: None,
     }));
     assert_ne!(first, reordered);
+}
+
+/// The axes arm carries a format marker, so a key the order-preserving
+/// format writes for already-sorted axes never matches an entry the
+/// sorted-axes format wrote for the same axes.
+#[test]
+fn axes_arm_carries_a_format_marker() {
+    let inputs = architecture_key_inputs(Some(&SupportedArchitectures::Axes(ArchitectureAxes {
+        os: Some(vec!["darwin".to_string(), "freebsd".to_string()]),
+        cpu: None,
+        libc: None,
+    })));
+    assert_eq!(inputs.len(), 1);
+    assert_ne!(inputs[0], json!({ "supportedArchitectures": { "os": ["darwin", "freebsd"] } }));
 }
