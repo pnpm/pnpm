@@ -198,14 +198,14 @@ jobs:
           test "$("$upgraded" --version)" = "$VERSION"
 
           # Hand the rest of the gate to the release itself, so what is gated is
-          # what ships rather than a reproduction of it maintained here. The
-          # command postdates the older lines this workflow can still tag, so
-          # skip it where it does not exist rather than fail a v10 promotion on
-          # a v11 command.
-          if "$upgraded" doctor --help >/dev/null 2>&1; then
+          # what ships rather than a reproduction of it maintained here. Older
+          # lines this workflow can still tag ship an earlier `pnpm doctor`
+          # that rejects `--offline`, so probe for the flag, not the command,
+          # and skip where it is missing rather than fail a v10 promotion.
+          if "$upgraded" doctor --help 2>/dev/null | grep -q -- '--offline'; then
             "$upgraded" doctor --offline
           else
-            echo "SKIP: ${package}@${VERSION} predates \`pnpm doctor\`; ran --version only"
+            echo "SKIP: ${package}@${VERSION} has no \`pnpm doctor --offline\`; ran --version only"
           fi
           echo "OK: ${package}@${FROM} self-updated to v${VERSION}"
         done
