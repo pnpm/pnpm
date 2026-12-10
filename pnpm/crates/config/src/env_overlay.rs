@@ -483,12 +483,7 @@ impl WorkspaceSettings {
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);
         enum_field!(settings, reader, catalog_mode, "CATALOG_MODE", CatalogMode);
         json_field!(settings, reader, catalog_prune, "CATALOG_PRUNE");
-        json_field!(
-            settings,
-            reader,
-            cleanup_unused_catalogs,
-            "CLEANUP_UNUSED_CATALOGS"
-        );
+        json_field!(settings, reader, cleanup_unused_catalogs, "CLEANUP_UNUSED_CATALOGS");
         string_field!(settings, reader, save_catalog_name, "SAVE_CATALOG_NAME");
         string_field!(settings, reader, tag, "TAG");
         if let Some(save_prefix) = reader.value_allow_empty("SAVE_PREFIX") {
