@@ -190,7 +190,7 @@ snapshots:
 				"@emnapi/wasi-threads": "2.3.0",
 				"@pnpm/eslint-config": "1100.0.3",
 				"@pnpm/meta-updater": "2.0.6",
-				"@tybys/wasm-util": "0.10.5",
+				"@tybys/wasm-util": "0.11.0",
 				"@types/node": {
 					"specifier": "^22.19.19",
 					"version": "22.19.19",
@@ -275,7 +275,7 @@ snapshots:
 			"tmp@<=0.2.3": ">=0.2.4",
 		},
 		"patchedDependencies": {
-			"@tybys/wasm-util@0.10.5": "b4720f25df1fb0342d181651d5be567d5239215aaca02dd8bbedf8d541d5bb4e",
+			"@tybys/wasm-util@0.11.0": "d26081c983b5b7eec4ae749ce4f944f96e2f45233f90f5b7f7cfb0a187c016ef",
 			"@yarnpkg/pnp@4.1.8": "5679b75f737d6a035d80ca67056cd14f6c4e45a200f902fe8a992128702605a2",
 			"graceful-fs@^4.2.11": "68ebc232025360cb3dcd3081f4067f4e9fc022ab6b6f71a3230e86c7a5b337d1",
 			"minimatch@10.2.6": "931dada362da5b2adb6b28071d6452a1597f89c79c46ad1cfc82359bea17d8f2",
@@ -3256,11 +3256,8 @@ snapshots:
 			},
 		},
 
-		"@tybys/wasm-util@0.10.5": {
-			"integrity": "sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==",
-			"dependencies": {
-				"tslib": "2.9.1",
-			},
+		"@tybys/wasm-util@0.11.0": {
+			"integrity": "sha512-oZBODGcCWOTG/dwGvFD4g64CORqLPRFHqVNvBDUo6dtA5mXvdEdj58FxHhgxlGBuuRXmcYoL1qTlx0+HyVS+2w==",
 		},
 
 		"@types/braces@3.0.5": {
@@ -6113,12 +6110,12 @@ snapshots:
 				"type": "variations",
 				"variants": [
 					{
+						"integrity": "sha256-8NQvATQyemyC6UgLqm1JM41enBR+So4UAeQm/P9LbwE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-8NQvATQyemyC6UgLqm1JM41enBR+So4UAeQm/P9LbwE=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-aix-ppc64.tar.gz",
 						},
@@ -6130,12 +6127,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-HGWqp9TxqG40SPCcU26kX24j4u9HI5Du4IDpqN65of4=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-HGWqp9TxqG40SPCcU26kX24j4u9HI5Du4IDpqN65of4=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-darwin-arm64.tar.gz",
 						},
@@ -6147,12 +6144,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-vrg3AtorF87wOptxTs53bM3EzEJMIdZAPk9dEtmnTOg=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-vrg3AtorF87wOptxTs53bM3EzEJMIdZAPk9dEtmnTOg=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-darwin-x64.tar.gz",
 						},
@@ -6164,12 +6161,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-IGEhZyMnZjuLQdc6OnK9QS9OXTNqrVXL2zq+SvBnh8c=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-IGEhZyMnZjuLQdc6OnK9QS9OXTNqrVXL2zq+SvBnh8c=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-arm64.tar.gz",
 						},
@@ -6181,12 +6178,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-2KC3GOH+2ZXX1mxcDkaK+b7IPL+gOtZYkkKNcLN2cek=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-2KC3GOH+2ZXX1mxcDkaK+b7IPL+gOtZYkkKNcLN2cek=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-ppc64le.tar.gz",
 						},
@@ -6198,12 +6195,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-0VRJrq5qgF5TWZG856gz3Od7GacYovBJYm6kSrp5C3A=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-0VRJrq5qgF5TWZG856gz3Od7GacYovBJYm6kSrp5C3A=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-s390x.tar.gz",
 						},
@@ -6215,12 +6212,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-qiNipwYNONaOQu7JK2BEEXpEexQ1BT0NenMlhFIPx18=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-qiNipwYNONaOQu7JK2BEEXpEexQ1BT0NenMlhFIPx18=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64-musl.tar.gz",
 						},
@@ -6233,12 +6230,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-p/qSBMPyGGneDj5mWK2PvRGa3pneNz1XkcO3Kn80NBw=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-p/qSBMPyGGneDj5mWK2PvRGa3pneNz1XkcO3Kn80NBw=",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64.tar.gz",
 						},
@@ -6250,12 +6247,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-CsBksEH+ASyo+V7pfwIfHZU4uwG4kdBpomoYdNGhfCA=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"node": "node.exe",
 							},
-							"integrity": "sha256-CsBksEH+ASyo+V7pfwIfHZU4uwG4kdBpomoYdNGhfCA=",
 							"prefix": "node-v26.14.0-win-arm64",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-win-arm64.zip",
@@ -6268,12 +6265,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-OobiXN2/jWaSifkRMMWbprDUoPRyalodhfJupQgGkgw=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"node": "node.exe",
 							},
-							"integrity": "sha256-OobiXN2/jWaSifkRMMWbprDUoPRyalodhfJupQgGkgw=",
 							"prefix": "node-v26.14.0-win-x64",
 							"type": "binary",
 							"url": "https://nodejs.org/download/release/v26.14.0/node-v26.14.0-win-x64.zip",
@@ -6286,12 +6283,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-MQLjPCOBZj/+n8pWJ9Pe0ZTju3qvKMojQmFVSRuqHWk=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-MQLjPCOBZj/+n8pWJ9Pe0ZTju3qvKMojQmFVSRuqHWk=",
 							"type": "binary",
 							"url": "https://unofficial-builds.nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-arm64-musl.tar.gz",
 						},
@@ -6304,12 +6301,12 @@ snapshots:
 						],
 					},
 					{
+						"integrity": "sha256-/J3B/lA9AWc4QVRI6FFNFjottjK6EKlhhb/GGPQBUgw=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"node": "bin/node",
 							},
-							"integrity": "sha256-/J3B/lA9AWc4QVRI6FFNFjottjK6EKlhhb/GGPQBUgw=",
 							"type": "binary",
 							"url": "https://unofficial-builds.nodejs.org/download/release/v26.14.0/node-v26.14.0-linux-x64-musl.tar.gz",
 						},
