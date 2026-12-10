@@ -183,7 +183,10 @@ fn split_option(
                 if cluster.value_is_the_command_s { Owner::Command } else { Owner::Pnpm };
             split.extend(value.iter().cloned(), value_owner);
         }
-        OptionOwner::Unknown if !spells_top_level_option(token, grammar) => {
+        OptionOwner::Unknown
+            if !spells_top_level_option(token, grammar)
+                && !stacks_a_top_level_short(token, grammar.top_level) =>
+        {
             split.extend(option.tokens.iter().cloned(), Owner::Script);
         }
         OptionOwner::TopLevel | OptionOwner::Unknown => {
@@ -276,6 +279,21 @@ fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTabl
 
 fn short_cluster(shorts: &str) -> Option<OsString> {
     (!shorts.is_empty()).then(|| OsString::from(format!("-{shorts}")))
+}
+
+/// Whether `token` is a short cluster with one of pnpm's shorts in it.
+/// Which of its letters a script means is unknown once one is undeclared,
+/// so it stays pnpm's and the command line an error (`-ZC <dir>`).
+fn stacks_a_top_level_short(token: &OsStr, top_level: &ArgTable) -> bool {
+    token
+        .to_str()
+        .filter(|token| !token.starts_with("--"))
+        .and_then(|token| token.strip_prefix('-'))
+        .is_some_and(|shorts| {
+            shorts
+                .chars()
+                .any(|short| top_level.short_consumes_value(short).is_some())
+        })
 }
 
 /// Whether `token` is an option of pnpm's that the grammar does not declare:

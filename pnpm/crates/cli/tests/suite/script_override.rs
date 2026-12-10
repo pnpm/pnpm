@@ -175,6 +175,8 @@ fn a_rejected_command_line_runs_no_script() {
     for args in [
         vec!["setup", "--custom"],
         vec!["pm", "deploy", "--custom"],
+        // pnpm's `-C` in a cluster with an undeclared short.
+        vec!["deploy", "-ZC", "."],
         // A setting with a value it does not take stays an error, script or not.
         vec!["deploy", "--custom", "--config.trust-policy=bogus"],
         vec!["deploy", "--custom", "--trust-policy=bogus"],
