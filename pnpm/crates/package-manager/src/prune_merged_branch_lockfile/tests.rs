@@ -472,8 +472,7 @@ snapshots:
     };
     assert_eq!(snapshot_ref("dep"), "link:packages/dep/dist");
     assert_eq!(snapshot_ref("types"), "link:<root>/typings");
-    let optional_ref = app_snapshot
-        .optional_dependencies
+    let optional_ref = app_snapshot.optional_dependencies
         .as_ref()
         .expect("app snapshot optional dependencies")[&"dep-opt".parse().expect("package name")]
         .to_string();
