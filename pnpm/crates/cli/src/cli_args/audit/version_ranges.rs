@@ -52,12 +52,18 @@ pub(crate) fn comparator_operator_and_version(comparator: &str) -> (&str, &str) 
 
 /// The lowest `>=V` range that excludes every `||` branch of
 /// `vulnerable_range`, or `None` if any branch has no upper bound.
+///
+/// The token scan is checked against the parsed range, which audit matches
+/// with: the parser keeps adjacent comparators that do not intersect as
+/// separate alternatives, so `<1.0.0 >=2.0.0 <4.0.0` still matches 2.x.
 pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
     let highest = vulnerable_range
         .split("||")
         .map(first_version_above_branch)
         .try_fold(None, |highest, fixed| Some(highest.max(Some(fixed?))))??;
-    Some(format!(">={highest}"))
+    let patched = format!(">={highest}");
+    let vulnerable = vulnerable_range.parse::<Range>().ok()?;
+    (!vulnerable.allows_any(&patched.parse::<Range>().ok()?)).then_some(patched)
 }
 
 /// The first version above everything `branch` matches: the tightest of

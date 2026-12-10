@@ -496,6 +496,12 @@ fn infer_patched_versions_uses_the_tightest_upper_bound_of_a_branch() {
 }
 
 #[test]
+fn infer_patched_versions_declines_a_range_the_parser_reads_as_disjoint_alternatives() {
+    assert!(satisfies_safe("2.0.0", "<1.0.0 >=2.0.0 <4.0.0"));
+    assert_eq!(infer_patched_versions("<1.0.0 >=2.0.0 <4.0.0"), None);
+}
+
+#[test]
 fn bulk_response_to_audit_report_infers_the_patched_version_of_a_hyphen_range() {
     let lockfile = parse_lockfile(
         "
