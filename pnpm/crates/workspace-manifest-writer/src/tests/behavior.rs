@@ -589,6 +589,17 @@ fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank() {
 }
 
 #[test]
+fn delete_last_field_keeps_whitespace_content_of_a_stripped_block_scalar() {
+    let original = "notes: |-\n  foo\n    \nvirtualStoreDir: .pnpm\n";
+    let out = run_update_field(Some(original), "virtualStoreDir", &serde_json::Value::Null)
+        .expect("file kept");
+    eprintln!("{out}");
+    let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+    assert_eq!(parsed["notes"], "foo\n  ");
+    assert_eq!(out, "notes: |-\n  foo\n    \n");
+}
+
+#[test]
 fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank_with_crlf() {
     let original = "notes: |+\r\n  foo\r\n\r\nvirtualStoreDir: .pnpm\r\n";
     let out = run_update_field(Some(original), "virtualStoreDir", &serde_json::Value::Null)

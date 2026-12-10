@@ -11,7 +11,7 @@ use super::{
 /// keep-chomped block scalar rather than a separator. Such a scalar keeps
 /// the blank lines that follow it *as its value*, so dropping them would
 /// rewrite a setting the caller never asked to touch.
-pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> bool {
+fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> bool {
     let all = lines(&text[..line_start]);
     enclosing_block_scalar(&all).is_some_and(|idx| is_kept_chomping_header(all[idx].content))
 }
@@ -19,7 +19,7 @@ pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> boo
 /// Start of the separator run of blank lines that ends at `line_start`: the
 /// blank run minus any line an enclosing block scalar holds as content, such
 /// as a whitespace line indented past the scalar's body.
-fn separator_run_start(text: &str, line_start: usize) -> usize {
+pub(super) fn separator_run_start(text: &str, line_start: usize) -> usize {
     let run_start = blank_run_start(text, line_start);
     let all = lines(&text[..line_start]);
     let Some(header_idx) = enclosing_block_scalar(&all) else {
