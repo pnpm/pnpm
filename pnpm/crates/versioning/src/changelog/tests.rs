@@ -1,4 +1,5 @@
 use super::{
+    composed_changelog_section,
     format_list_item,
     holds_list_item,
     list_item_continuations,
@@ -47,4 +48,19 @@ fn a_publication_item_with_more_than_its_packages_line_lists_nothing() {
     assert_eq!(continuations.len(), 1);
     assert!(!publication_entry_lists(continuations[0], "a@1.0.1"));
     assert!(!publication_entry_lists("\n\n  Packages: `a@1.0.1`, b@1.0.1", "a@1.0.1"));
+}
+
+const CHANGELOG: &str = "# a\n\n## 1.1.0\n\n### Minor Changes\n\n- Fixed.\n\n  ## Details\n\n  More.\n\n ## 1.0.0\n\n- Initial.\n";
+
+#[test]
+fn a_composed_section_keeps_its_entry_headings_and_ends_at_the_next_version() {
+    assert_eq!(
+        composed_changelog_section(CHANGELOG, "1.1.0"),
+        Some("\n### Minor Changes\n\n- Fixed.\n\n  ## Details\n\n  More.\n\n"),
+    );
+}
+
+#[test]
+fn a_composed_section_is_none_without_its_heading() {
+    assert_eq!(composed_changelog_section(CHANGELOG, "0.9.0"), None);
 }

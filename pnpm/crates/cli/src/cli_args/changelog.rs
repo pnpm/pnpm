@@ -244,11 +244,9 @@ impl ReleaseProbe<'_> {
             let changelog =
                 fetch_changelog((&self.client, self.config), &probe, VersionPick::Exact(&version))
                     .await?;
-            let section = pnpm_release_notes::find_changelog_section(
-                &pnpm_release_notes::normalize_line_endings(&changelog),
-                &version,
-            )?;
-            entries.iter().all(|entry| pnpm_versioning::holds_list_item(&section, entry))
+            let changelog = pnpm_release_notes::normalize_line_endings(&changelog);
+            let section = pnpm_versioning::composed_changelog_section(&changelog, &version)?;
+            entries.iter().all(|entry| pnpm_versioning::holds_list_item(section, entry))
         };
         held.then_some(key)
     }

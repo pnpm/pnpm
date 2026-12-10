@@ -166,6 +166,38 @@ pub fn render_changelog(existing: Option<&str>, pkg_name: &str, section: &str) -
     }
 }
 
+/// The body of the section [`compose_changelog_section`] wrote for `version`
+/// into a CHANGELOG.md that [`render_changelog`] maintains: the lines after
+/// its `## <version>` heading, up to the next version or title heading.
+/// `None` without that heading.
+///
+/// A heading indented by two spaces or more is inside an entry, since
+/// [`format_list_item`] indents every continuation line by two.
+#[must_use]
+pub fn composed_changelog_section<'changelog>(
+    changelog: &'changelog str,
+    version: &str,
+) -> Option<&'changelog str> {
+    let heading = format!("## {version}");
+    let mut offset = 0;
+    let mut body_start = None;
+    for line in changelog.split_inclusive('\n') {
+        let content = line.trim_end_matches(['\n', '\r']);
+        match body_start {
+            Some(start) if is_section_boundary(content) => return Some(&changelog[start..offset]),
+            None if content == heading => body_start = Some(offset + line.len()),
+            _ => {}
+        }
+        offset += line.len();
+    }
+    body_start.map(|start| &changelog[start..])
+}
+
+fn is_section_boundary(line: &str) -> bool {
+    let unindented = line.strip_prefix(' ').unwrap_or(line);
+    unindented.starts_with("# ") || unindented.starts_with("## ")
+}
+
 /// Inserts `section` at the top of the package's CHANGELOG.md, under the
 /// `# <name>` title (which is created for a new file).
 pub fn prepend_changelog_section(
