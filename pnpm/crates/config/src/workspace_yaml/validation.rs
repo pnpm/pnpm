@@ -310,11 +310,17 @@ impl WorkspaceSettings {
         if !Self::may_have_key_issues(text) {
             return issues;
         }
-        let Some(keys) = parse_present_top_level_keys(text) else {
+        let Some(keys) = parse_top_level_keys(text) else {
             return issues;
         };
-        for key in keys {
-            if key == SCHEMA_DIRECTIVE_KEY {
+        for (key, has_value) in keys {
+            // A `null` sets nothing, except for a deprecated hoisting
+            // pattern, where it clears the pattern.
+            if deprecated_setting_advice(&key).is_some() {
+                issues.deprecated.push(key);
+                continue;
+            }
+            if key == SCHEMA_DIRECTIVE_KEY || !has_value {
                 continue;
             }
             if is_refused_by_a_project_manifest(&key) {
@@ -323,8 +329,6 @@ impl WorkspaceSettings {
                 issues.unrecognized.push(key);
             } else if !is_camel_case(&key) {
                 issues.non_camel_case.push(key);
-            } else if deprecated_setting_advice(&key).is_some() {
-                issues.deprecated.push(key);
             }
         }
         issues
@@ -422,12 +426,12 @@ fn is_windows_device_name(stem: &str) -> bool {
             && stem.ends_with(|char: char| char.is_ascii_digit() && char != '0'))
 }
 
-fn parse_present_top_level_keys(text: &str) -> Option<Vec<String>> {
+fn parse_top_level_keys(text: &str) -> Option<Vec<(String, bool)>> {
     if let Ok(document) = serde_saphyr::from_str::<IndexMap<String, Option<IgnoredAny>>>(text) {
         return Some(
             document
                 .into_iter()
-                .filter_map(|(key, value)| value.map(|_| key))
+                .map(|(key, value)| (key, value.is_some()))
                 .collect(),
         );
     }
@@ -439,9 +443,7 @@ fn parse_present_top_level_keys(text: &str) -> Option<Vec<String>> {
         if !sentinels.try_restore_in_place(text, &mut key) {
             return None;
         }
-        if value.is_some() {
-            keys.push(key);
-        }
+        keys.push((key, value.is_some()));
     }
     Some(keys)
 }

@@ -35,14 +35,14 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 
 ### The flat hoisting settings are deprecated
 
-pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. Move them into the [`nodeLinker`](./settings/node-modules.md#nodelinker) object:
+pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. Move them into the [`nodeLinker`](./settings/node-modules.md#nodelinker) object, which pnpm 12.23.0 and newer read:
 
 ```yaml title="pnpm-workspace.yaml"
 nodeLinker:
   type: isolated
   hoist:
     public: ['*'] # shamefullyHoist: true
-    private: ['*'] # hoistPattern
+    private: [] # hoist: false
 ```
 
 ### A relative `storeDir` in the global `config.yaml` fails

@@ -124,11 +124,11 @@ const PNPM_10_BUILD_SETTINGS: &[&str] = &[
 /// instead. When the reading code goes, the entry moves to
 /// [`REMOVED_SETTINGS`].
 const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
-    ("hoist", r#"use "hoist" in the "nodeLinker" object"#),
+    ("hoist", r#"use "hoist.private" in the "nodeLinker" object"#),
     ("hoistPattern", r#"use "hoist.private" in the "nodeLinker" object"#),
     ("hoistingLimits", r#"use "hoistingLimits" in the "nodeLinker" object"#),
     ("publicHoistPattern", r#"use "hoist.public" in the "nodeLinker" object"#),
-    ("shamefullyHoist", r#"use "hoist.public: ['*']" in the "nodeLinker" object"#),
+    ("shamefullyHoist", r#"use "hoist.public" in the "nodeLinker" object"#),
 ];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.

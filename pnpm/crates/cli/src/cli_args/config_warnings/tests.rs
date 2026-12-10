@@ -216,7 +216,7 @@ mod workspace_key_issues {
         assert_eq!(
             deprecated_workspace_keys_warning(&["shamefullyHoist".to_string()]),
             "The following settings in pnpm-workspace.yaml are deprecated: \
-             \"shamefullyHoist\" (use \"hoist.public: ['*']\" in the \"nodeLinker\" object).",
+             \"shamefullyHoist\" (use \"hoist.public\" in the \"nodeLinker\" object).",
         );
     }
 
