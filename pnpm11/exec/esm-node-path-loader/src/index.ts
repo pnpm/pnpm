@@ -23,7 +23,12 @@
  * such an entry point as CommonJS, which hands it back to the CommonJS
  * loader, as Node.js does without `--import`. Entry points ending in `.js`
  * or without an extension are left alone, because Node.js may detect module
- * syntax in them. A `require()` from a module without a filename also has no
+ * syntax in them. So are entry points in a package whose nearest
+ * `package.json` has `"type": "module"`, because Node.js runs those through
+ * the ESM loader without `--import` too, where an ESM loader such as
+ * `ts-node/esm` handles them. Like Node.js, the hook stops the search for
+ * that `package.json` at a `node_modules` directory. A `require()` from a
+ * module without a filename also has no
  * `parentURL`. Unless the user adds `--conditions=import`, only the entry
  * point resolves with the `import` condition, so the hook leaves such a
  * `require()` to `require.extensions`. Some Node.js versions pass the
@@ -36,7 +41,17 @@
 const RESOLVE_HELPERS = `\
 const nodePaths = (process.env.NODE_PATH ?? '').split(delimiter).filter(Boolean)
 const isBareSpecifier = (specifier) => !specifier.startsWith('.') && !specifier.startsWith('/') && !specifier.startsWith('#') && !specifier.includes(':')
-const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname))
+const isEntryPointUnknownToEsm = (resolved, context) => context.parentURL === undefined && [...(context.conditions ?? ['import'])].includes('import') && resolved.format == null && resolved.url.startsWith('file:') && !['', '.js'].includes(extname(new URL(resolved.url).pathname)) && !isInModulePackage(fileURLToPath(resolved.url))
+const isInModulePackage = (path) => {
+  for (let dir = dirname(path); basename(dir) !== 'node_modules'; dir = dirname(dir)) {
+    try {
+      return JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8').replace(/^\\uFEFF/, '')).type === 'module'
+    } catch (error) {
+      if (error?.code !== 'ENOENT' || dirname(dir) === dir) return false
+    }
+  }
+  return false
+}
 const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnknownToEsm(resolved, context) ? { ...resolved, format: 'commonjs' } : resolved
 `
 
@@ -48,8 +63,9 @@ const markUnknownEntryPointAsCommonJs = (resolved, context) => isEntryPointUnkno
  * natively there.
  */
 const ASYNC_LOADER_SOURCE = `\
-import { delimiter, extname } from 'node:path'
-import { pathToFileURL } from 'node:url'
+import { readFileSync } from 'node:fs'
+import { basename, delimiter, dirname, extname, join } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 ${RESOLVE_HELPERS}
 export async function resolve (specifier, context, nextResolve) {
   try {
@@ -76,8 +92,9 @@ export async function resolve (specifier, context, nextResolve) {
 const REGISTRATION_SOURCE = `\
 const { register, registerHooks } = await import('node:module')
 if (registerHooks) {
-  const { delimiter, extname } = await import('node:path')
-  const { pathToFileURL } = await import('node:url')
+  const { readFileSync } = await import('node:fs')
+  const { basename, delimiter, dirname, extname, join } = await import('node:path')
+  const { fileURLToPath, pathToFileURL } = await import('node:url')
   ${RESOLVE_HELPERS.replaceAll('\n', '\n  ').trimEnd()}
   registerHooks({
     resolve (specifier, context, nextResolve) {
@@ -102,7 +119,7 @@ if (registerHooks) {
     },
   })
 } else if (register) {
-  register(${JSON.stringify(`data:text/javascript,${strictUriEncode(ASYNC_LOADER_SOURCE)}`)})
+  register(${JSON.stringify(`data:text/javascript;base64,${Buffer.from(ASYNC_LOADER_SOURCE).toString('base64')}`)})
 }
 `
 
@@ -122,7 +139,9 @@ function strictUriEncode (text: string): string {
  * Node.js process to load it, and it stays valid no matter which project or
  * pnpm version spawned the child. The hook is installed even when NODE_PATH
  * is empty, because the flag alone already sends the entry point through
- * the ESM loader.
+ * the ESM loader. The nested hooks module is base64-encoded: percent-encoding
+ * it a second time would push the flag past the 8191 characters cmd.exe
+ * accepts in a command line or an expanded variable.
  */
 export const esmNodePathLoaderImportFlag = `--import=data:text/javascript,${strictUriEncode(REGISTRATION_SOURCE)}`
 
