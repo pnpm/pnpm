@@ -223,3 +223,21 @@ async fn rejects_fresh_resolution_while_offline() {
         .unwrap_err();
     assert!(err.to_string().contains("while offline"));
 }
+
+#[tokio::test]
+async fn rejects_resolve_latest_while_offline() {
+    let resolver = RustupResolver::new(Arc::new(ThrottledClient::new_for_installs()))
+        .with_platforms(VariantPlatforms { resolve: None, refresh: false, offline: true });
+    let err = resolver
+        .resolve_latest(
+            &LatestQuery {
+                wanted_dependency: wanted("rustup", "tool:1.29.3"),
+                compatible: false,
+                current_version: None,
+            },
+            &ResolveOptions::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("while offline"), "{err}");
+}

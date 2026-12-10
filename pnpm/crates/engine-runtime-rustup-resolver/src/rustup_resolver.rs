@@ -273,6 +273,9 @@ impl RustupResolver {
         let Some(manifest_spec) = bare_runtime_spec(&query.wanted_dependency) else {
             return Ok(None);
         };
+        if self.platforms.offline {
+            return Err(Box::new(RustupResolverError::Offline { spec: manifest_spec.to_string() }));
+        }
         let normalized_spec = normalize_runtime_spec(manifest_spec);
         let version = if query.compatible {
             self.resolve_version(normalized_spec).await?
