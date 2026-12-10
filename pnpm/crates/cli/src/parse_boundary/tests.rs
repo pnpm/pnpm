@@ -198,6 +198,10 @@ fn command_arguments_are_the_tokens_after_the_command_name() {
         (&["deploy", "--store-dir=/store", "--silent", "--no-yes", "out"], &["out"]),
         (&["setup", "-yf"], &["-f"]),
         (&["setup", "-y"], &[]),
+        (&["setup", "-fC", "/project"], &["-f"]),
+        (&["setup", "-fC/project"], &["-f"]),
+        (&["setup", "--no-yes=false", "-f"], &["-f"]),
+        (&["tasks", "status", "--https-proxy=http://proxy.test", "group"], &["status", "group"]),
         // Clap reads everything from a trailing var-arg on as the script's.
         (&["tasks", "custom", "--filter", "a"], &["custom", "--filter", "a"]),
         (&["clean", "x", "--registry=y"], &["x", "--registry=y"]),
