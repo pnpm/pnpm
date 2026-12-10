@@ -82,7 +82,9 @@ pub(crate) fn release_bump_for(
     None
 }
 
-pub(crate) fn format_list_item(summary: &str) -> String {
+/// The changelog entry an intent's `summary` becomes.
+#[must_use]
+pub fn format_list_item(summary: &str) -> String {
     let mut lines = summary.split('\n');
     let first_line = lines.next().unwrap_or_default();
     let mut item = format!("- {first_line}");
@@ -94,6 +96,50 @@ pub(crate) fn format_list_item(summary: &str) -> String {
         }
     }
     item
+}
+
+/// Whether `text` has a list item that is exactly `entry`, a
+/// [`format_list_item`] result.
+#[must_use]
+pub fn holds_list_item(text: &str, entry: &str) -> bool {
+    list_item_continuations(text, entry).any(str::is_empty)
+}
+
+/// The continuation of every list item in `text` that starts with the whole
+/// lines of `entry`: the blank and indented lines after them, up to the end
+/// of the item. Empty when `entry` is the whole item.
+pub fn list_item_continuations<'text>(
+    text: &'text str,
+    entry: &'text str,
+) -> impl Iterator<Item = &'text str> {
+    let entry = entry.trim_end();
+    text.match_indices(entry)
+        .filter(|(at, _)| *at == 0 || text[..*at].ends_with('\n'))
+        .map(move |(at, _)| &text[at + entry.len()..])
+        .filter(|rest| rest.is_empty() || rest.starts_with('\n'))
+        .map(|rest| &rest[..continuation_len(rest)])
+}
+
+/// The length of the continuation `rest` starts with: lines that are blank
+/// or indented by two spaces, without the blank lines after the last
+/// indented one.
+fn continuation_len(rest: &str) -> usize {
+    let Some(lines) = rest.strip_prefix('\n') else {
+        return 0;
+    };
+    let mut consumed = 0;
+    let mut end = 0;
+    for line in lines.split_inclusive('\n') {
+        let content = line.trim_end_matches('\n');
+        if !content.is_empty() && !content.starts_with("  ") {
+            break;
+        }
+        consumed += line.len();
+        if !content.is_empty() {
+            end = consumed - (line.len() - content.len());
+        }
+    }
+    if end == 0 { 0 } else { 1 + end }
 }
 
 /// Places `section` at the top of a package's changelog: under the existing
@@ -120,6 +166,38 @@ pub fn render_changelog(existing: Option<&str>, pkg_name: &str, section: &str) -
     }
 }
 
+/// The body of the section [`compose_changelog_section`] wrote for `version`
+/// into a CHANGELOG.md that [`render_changelog`] maintains: the lines after
+/// its `## <version>` heading, up to the next version or title heading.
+/// `None` without that heading.
+///
+/// A heading indented by two spaces or more is inside an entry, since
+/// [`format_list_item`] indents every continuation line by two.
+#[must_use]
+pub fn composed_changelog_section<'changelog>(
+    changelog: &'changelog str,
+    version: &str,
+) -> Option<&'changelog str> {
+    let heading = format!("## {version}");
+    let mut offset = 0;
+    let mut body_start = None;
+    for line in changelog.split_inclusive('\n') {
+        let content = line.trim_end_matches(['\n', '\r']);
+        match body_start {
+            Some(start) if is_section_boundary(content) => return Some(&changelog[start..offset]),
+            None if content == heading => body_start = Some(offset + line.len()),
+            _ => {}
+        }
+        offset += line.len();
+    }
+    body_start.map(|start| &changelog[start..])
+}
+
+fn is_section_boundary(line: &str) -> bool {
+    let unindented = line.strip_prefix(' ').unwrap_or(line);
+    unindented.starts_with("# ") || unindented.starts_with("## ")
+}
+
 /// Inserts `section` at the top of the package's CHANGELOG.md, under the
 /// `# <name>` title (which is created for a new file).
 pub fn prepend_changelog_section(
@@ -139,3 +217,6 @@ pub fn prepend_changelog_section(
     fs::write(&changelog_path, content)
         .map_err(|source| VersioningError::Write { path: changelog_path, source })
 }
+
+#[cfg(test)]
+mod tests;

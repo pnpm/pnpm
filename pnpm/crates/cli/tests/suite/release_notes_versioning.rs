@@ -750,3 +750,5 @@ fn archives_staged(server: &mut mockito::Server) -> mockito::Mock {
         .with_status(200)
         .create()
 }
+
+mod shared_intent;
