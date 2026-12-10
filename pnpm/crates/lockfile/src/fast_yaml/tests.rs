@@ -28,6 +28,36 @@ fn the_big_fixture_matches_saphyr_end_to_end() {
 }
 
 #[test]
+fn supported_yaml_lockfile_versions_match_saphyr() {
+    let version_12 = BIG_LOCKFILE.replacen("'9.0'", "'12.0'", 1);
+    assert_matches_saphyr(&version_12);
+    assert_lockfile_matches_saphyr(&version_12);
+}
+
+#[test]
+fn next_yaml_lockfile_matches_saphyr() {
+    let text = text_block_macros::text_block! {
+        "lockfileVersion: '13.0'"
+        ""
+        "projects:"
+        "  .:"
+        "    dependencies:"
+        "      a: 1.0.0"
+        ""
+        "packages:"
+        "  a@1.0.0:"
+        "    integrity: sha512-AAAA"
+        "    snapshots: []"
+    };
+    let parsed = crate::Lockfile::parse(text, Path::new("pnpm-lock.yaml"))
+        .expect("parse the lockfile")
+        .expect("the lockfile has content");
+    let next: crate::NextLockfile = serde_saphyr::from_str(text).expect("saphyr parses it");
+    let saphyr = crate::Lockfile::from_next(next).expect("convert the next-format lockfile");
+    assert_eq!(parsed, saphyr);
+}
+
+#[test]
 fn the_big_fixture_sections_match_saphyr() {
     for marker in ["\nimporters:\n", "\npackages:\n", "\nsnapshots:\n"] {
         let start = BIG_LOCKFILE.find(marker).unwrap() + 1;
