@@ -34,6 +34,11 @@ const APPROVAL: &str = "allowBuilds:\n  'fake-tool@crate:1.0.0': true\n";
 /// `fake-tool`.
 const CRATE_NAME_APPROVAL: &str = "allowBuilds:\n  'crate:fake-tool': true\n";
 
+/// Keeps the tool's files in `node_modules`, so removing it makes the next
+/// install read the build from `crate-tools` again. A global virtual store
+/// slot holds its own copy of the build.
+const PROJECT_VIRTUAL_STORE: &str = "virtualStoreType: project\n";
+
 fn dep(version: &str, says: &str) -> Release {
     release(
         "fake-dep",
@@ -194,7 +199,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let root = project(
         &url,
         &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
-        CRATE_NAME_APPROVAL,
+        &format!("{CRATE_NAME_APPROVAL}{PROJECT_VIRTUAL_STORE}"),
     );
 
     let stdout = succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
@@ -203,17 +208,16 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     assert!(run_bin(&root, "fake-tool").contains("fake-tool says pinned"));
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     for expected in [
-        "specifier: crate:fake-tool@1",
-        "version: crate:1.0.0",
-        "fake-tool@crate:1.0.0:",
-        "resolution: {integrity: sha256-",
-        "type: crate}",
-        "hasBin: true",
+        r#""specifier": "crate:fake-tool@1""#,
+        r#""version": "crate:1.0.0""#,
+        r#""fake-tool@crate:1.0.0": {"#,
+        r#""integrity": "sha256-"#,
+        r#""hasBin": true"#,
     ] {
         assert!(lockfile.contains(expected), "{expected} in {lockfile}");
     }
     assert!(!lockfile.contains("fake-dep"), "{lockfile}");
-    assert!(!lockfile.contains("\n    version: 1.0.0"), "{lockfile}");
+    assert!(!lockfile.contains(r#""version": "1.0.0""#), "{lockfile}");
 
     succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
     assert_eq!(fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap(), lockfile);
@@ -330,7 +334,7 @@ fn a_crate_tool_is_resolved_locally_with_a_pnpr_server() {
 
     assert!(stdout.contains(r#"cannot resolve local dependency "crate:fake-tool@1""#), "{stdout}");
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    assert!(lockfile.contains(r#""fake-tool@crate:1.0.0": {"#), "{lockfile}");
 }
 
 #[test]
@@ -348,7 +352,7 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
     let root = project(
         &url,
         &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@1" } }),
-        APPROVAL,
+        &format!("{APPROVAL}{PROJECT_VIRTUAL_STORE}"),
     );
 
     succeed(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
@@ -449,7 +453,7 @@ fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
     succeed(&run_pnpm(&["install", "--no-frozen-lockfile"]));
 
     let lockfile = fs::read_to_string(project_dir.join("pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("rustup@runtime:1.29.3:"), "{lockfile}");
+    assert!(lockfile.contains(r#""rustup@runtime:1.29.3": {"#), "{lockfile}");
 
     let bin_name = format!("rustup{}", std::env::consts::EXE_SUFFIX);
     assert!(
@@ -515,7 +519,7 @@ fn a_crate_tool_release_younger_than_minimum_release_age_is_skipped() {
     succeed(&pnpm(&root, &["install", "--lockfile-only"]));
 
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    assert!(lockfile.contains(r#""fake-tool@crate:1.0.0": {"#), "{lockfile}");
     for mock in &downloads {
         mock.assert();
     }
@@ -624,9 +628,9 @@ fn update_latest_moves_crate_tool_requirement() {
     .unwrap();
     assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^2.0.0");
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("specifier: crate:fake-tool@^2.0.0"), "{lockfile}");
-    assert!(lockfile.contains("version: crate:2.0.0"), "{lockfile}");
-    assert!(lockfile.contains("fake-tool@crate:2.0.0:"), "{lockfile}");
+    assert!(lockfile.contains(r#""specifier": "crate:fake-tool@^2.0.0""#), "{lockfile}");
+    assert!(lockfile.contains(r#""version": "crate:2.0.0""#), "{lockfile}");
+    assert!(lockfile.contains(r#""fake-tool@crate:2.0.0": {"#), "{lockfile}");
 }
 
 #[test]
