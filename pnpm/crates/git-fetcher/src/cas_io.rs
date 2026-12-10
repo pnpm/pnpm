@@ -14,7 +14,10 @@ use pnpm_store_dir::{
     StoreDir,
 };
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     fs,
     io,
     path::{
@@ -98,7 +101,8 @@ pub(crate) fn materialize_into(
     Ok(())
 }
 
-/// Write each file in `files` (relative to `pkg_dir`) into the CAS,
+/// Write each file in `files`, a packed path mapped to the file it is read
+/// from, into the CAS,
 /// returning both the install-dispatcher map and the
 /// [`pnpm_store_dir::PackageFilesIndex::files`] payload the fetcher
 /// queues to `index.db` so a future install's warm prefetch can skip
@@ -107,15 +111,15 @@ pub(crate) fn materialize_into(
 pub(crate) fn import_into_cas(
     store_dir: &StoreDir,
     pkg_dir: &Path,
-    files: &[String],
+    files: &BTreeMap<String, PathBuf>,
 ) -> Result<ImportedFiles, GitFetcherError> {
     let mut cas_paths = HashMap::with_capacity(files.len());
     let mut files_index = HashMap::with_capacity(files.len());
-    for rel in files {
+    for (rel, source) in files {
         // See the matching note in `materialize_into`: `join_checked`
         // accepts forward-slash relative paths verbatim on every host.
-        let source = join_checked(pkg_dir.to_path_buf(), rel)?;
-        let metadata = match fs::metadata(&source) {
+        join_checked(pkg_dir.to_path_buf(), rel)?;
+        let metadata = match fs::metadata(source) {
             Ok(metadata) if metadata.is_file() => metadata,
             Ok(_) => continue,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => continue,
@@ -127,7 +131,7 @@ pub(crate) fn import_into_cas(
         // that so a git-hosted snapshot's `PackageFilesIndex.files`
         // round-trips through pacquet's read side at
         // `cas_file_path_by_mode` exactly like a tarball entry would.
-        let bytes = fs::read(&source).map_err(GitFetcherError::Io)?;
+        let bytes = fs::read(source).map_err(GitFetcherError::Io)?;
         let written = store_dir
             .write_cas_file(&bytes, is_executable(mode))
             .map_err(map_write_cas)?;

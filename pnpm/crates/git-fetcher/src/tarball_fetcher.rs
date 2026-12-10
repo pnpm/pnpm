@@ -40,6 +40,10 @@ use crate::{
     },
 };
 use pnpm_reporter::Reporter;
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+};
 
 /// One-shot fetcher for a single git-hosted tarball resolution.
 ///
@@ -98,7 +102,7 @@ impl GitHostedTarballFetcher<'_> {
         // checkout (build artifacts, source maps, test fixtures);
         // applying the packlist filter on the way back into CAS
         // matches the file set the package would publish.
-        let files = packlist_of(&prepared.pkg_dir)?;
+        let files = packlist_of(&prepared.pkg_dir, temp_location)?;
 
         // Fast path, when nothing got filtered out AND
         // prepare didn't mutate the tree (no build needed, or scripts
@@ -142,7 +146,7 @@ impl GitHostedTarballFetcher<'_> {
     fn store_prepared(
         &self,
         prepared: &PreparedPackage,
-        files: &[String],
+        files: &BTreeMap<String, PathBuf>,
     ) -> Result<GitFetchOutput, GitFetcherError> {
         let ImportedFiles { cas_paths, files_index } =
             import_into_cas(self.store.dir, &prepared.pkg_dir, files)?;

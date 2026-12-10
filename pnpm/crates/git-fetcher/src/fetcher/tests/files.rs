@@ -154,8 +154,8 @@ fn packlist_applies_the_files_field_of_a_package_yaml_manifest() {
     fs::create_dir_all(dir.path().join("src")).unwrap();
     fs::write(dir.path().join("src/index.ts"), "").unwrap();
 
-    let files = crate::fetcher::packlist_of(dir.path()).unwrap();
-    assert_eq!(files, vec!["dist/index.js".to_string(), "package.yaml".into()]);
+    let files = crate::fetcher::packlist_of(dir.path(), dir.path()).unwrap();
+    assert_eq!(files.into_keys().collect::<Vec<_>>(), ["dist/index.js", "package.yaml"]);
 }
 
 #[test]
@@ -163,6 +163,6 @@ fn packlist_rejects_an_invalid_package_yaml_manifest() {
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("package.yaml"), "name: [unclosed\n").unwrap();
 
-    let err = crate::fetcher::packlist_of(dir.path()).unwrap_err();
+    let err = crate::fetcher::packlist_of(dir.path(), dir.path()).unwrap_err();
     assert!(matches!(err, crate::GitFetcherError::ReadManifest(_)), "{err:?}");
 }

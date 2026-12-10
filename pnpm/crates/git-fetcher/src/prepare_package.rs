@@ -37,7 +37,6 @@ use pnpm_reporter::{
 use serde_json::Value;
 use std::{
     collections::HashMap,
-    fs,
     path::{
         Path,
         PathBuf,
@@ -156,7 +155,6 @@ pub fn prepare_package<Reporter: self::Reporter>(
     let run_opts = opts.lifecycle_options(&dep_path, &pkg_dir, &extra_bin_paths, &extra_env);
 
     run_package_prepare::<Reporter>(pm, &run_opts, &pkg_dir, &manifest)?;
-    remove_install_node_modules(&pkg_dir)?;
 
     Ok(PreparedPackage { pkg_dir, should_be_built: true, ignored_build: false })
 }
@@ -287,18 +285,6 @@ fn finish_package_prepare(
     match preparation {
         Err(error) => Err(error),
         Ok(()) => cleanup,
-    }
-}
-
-/// Remove the install-time `node_modules` so the deps don't leak
-/// into the CAS. Ignore `NotFound` (the script may not have
-/// populated `node_modules` at all).
-fn remove_install_node_modules(pkg_dir: &Path) -> Result<(), PreparePackageError> {
-    match fs::remove_dir_all(pkg_dir.join("node_modules")) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
-            Err(PreparePackageError::Io(error))
-        }
-        _ => Ok(()),
     }
 }
 

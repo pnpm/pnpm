@@ -1,5 +1,5 @@
 //! Shell out to the system `git` binary, check out the pinned commit,
-//! run [`crate::prepare_package()`], delete `.git`, run [`pnpm_fs_packlist::packlist()`],
+//! run [`crate::prepare_package()`], delete `.git`, run [`pnpm_fs_packlist::packlist_with_sources()`],
 //! and import the resulting file set into the CAS.
 //!
 //! `git` operations are sync (no async git client lives in the workspace),
@@ -52,7 +52,10 @@ use crate::{
     },
 };
 
-use pnpm_fs_packlist::packlist;
+use pnpm_fs_packlist::{
+    PacklistOptions,
+    packlist_with_sources,
+};
 use pnpm_network::{
     redact_and_sanitize,
     redact_and_sanitize_multiline,
@@ -71,10 +74,16 @@ use pnpm_store_dir::{
 };
 use serde_json::Value;
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     env,
     fs,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::{
         Arc,
         LazyLock,
@@ -148,7 +157,7 @@ impl GitFetcher<'_> {
             return Err(GitFetcherError::Io(err));
         }
 
-        let files = packlist_of(&prepared.pkg_dir)?;
+        let files = packlist_of(&prepared.pkg_dir, checkout.path())?;
         let ImportedFiles { cas_paths, files_index } =
             import_into_cas(self.store.dir, &prepared.pkg_dir, &files)?;
 
@@ -259,12 +268,20 @@ impl PrepareGitCheckout<'_> {
 pub(crate) static NO_EXTRA_ENV: LazyLock<HashMap<String, String>> = LazyLock::new(HashMap::new);
 
 /// The files the package would publish, per its manifest (a missing
-/// manifest counts as empty; an unreadable or invalid one is an error).
-pub(crate) fn packlist_of(pkg_dir: &Path) -> Result<Vec<String>, GitFetcherError> {
+/// manifest counts as empty; an unreadable or invalid one is an error),
+/// each mapped to the file it is read from.
+///
+/// The bundled dependencies come from the `node_modules` the prepare step
+/// installed, anywhere under `root_dir`.
+pub(crate) fn packlist_of(
+    pkg_dir: &Path,
+    root_dir: &Path,
+) -> Result<BTreeMap<String, PathBuf>, GitFetcherError> {
     let manifest = safe_read_project_manifest_from_dir(pkg_dir)
         .map_err(GitFetcherError::ReadManifest)?
         .unwrap_or_else(|| Value::Object(serde_json::Map::new()));
-    packlist(pkg_dir, &manifest).map_err(GitFetcherError::Packlist)
+    let options = PacklistOptions { workspace_dir: None, bundled_dependencies_dir: Some(root_dir) };
+    packlist_with_sources(pkg_dir, &manifest, options).map_err(GitFetcherError::Packlist)
 }
 
 /// Queue a `PackageFilesIndex` row so a future install's warm prefetch
