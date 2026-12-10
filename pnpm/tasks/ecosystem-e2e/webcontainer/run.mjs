@@ -346,12 +346,7 @@ function addDependencies (files, directory, packages) {
   const manifest = JSON.parse(fs.readFileSync(path.join(directory, 'package.json'), 'utf8'))
   const require = createRequire(path.join(directory, 'package.json'))
   for (const name of Object.keys(manifest.dependencies ?? {})) {
-    let dependency = path.dirname(require.resolve(name))
-    while (!fs.existsSync(path.join(dependency, 'package.json'))) {
-      const parent = path.dirname(dependency)
-      if (parent === dependency) throw new Error(`Cannot locate package.json for ${name}`)
-      dependency = parent
-    }
+    const dependency = locatePackageDirectory(require, name)
     if (packages.has(name)) {
       if (packages.get(name) !== dependency) throw new Error(`Runtime fixture needs conflicting versions of ${name}`)
       continue
@@ -360,6 +355,18 @@ function addDependencies (files, directory, packages) {
     addDirectory(files, dependency, `runtime/node_modules/${name}`)
     addDependencies(files, dependency, packages)
   }
+}
+
+/**
+ * Searches the `node_modules` lookup paths, not `require.resolve(name)`,
+ * which fails for a package that only exports an `import` condition.
+ */
+function locatePackageDirectory (require, name) {
+  for (const lookupPath of require.resolve.paths(name) ?? []) {
+    const candidate = path.join(lookupPath, name)
+    if (fs.existsSync(path.join(candidate, 'package.json'))) return fs.realpathSync(candidate)
+  }
+  throw new Error(`Cannot locate package.json for ${name}`)
 }
 
 function pnpmPackageFiles (pnpmDirOption) {
