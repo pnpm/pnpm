@@ -47,6 +47,7 @@ use parse::{
     parse_json_or_string,
     parse_tri_array,
 };
+use pnpm_workspace::map_settings::CatalogCleanup;
 use std::collections::BTreeMap;
 use string_reader::{
     StringReader,
@@ -482,8 +483,11 @@ impl WorkspaceSettings {
         json_field!(settings, reader, trust_policy_ignore_after, "TRUST_POLICY_IGNORE_AFTER");
         enum_field!(settings, reader, resolution_mode, "RESOLUTION_MODE", ResolutionMode);
         enum_field!(settings, reader, catalog_mode, "CATALOG_MODE", CatalogMode);
-        json_field!(settings, reader, catalog_prune, "CATALOG_PRUNE");
-        json_field!(settings, reader, cleanup_unused_catalogs, "CLEANUP_UNUSED_CATALOGS");
+        if let Some(s) = reader.value("CATALOG_UNUSED")
+            && let Some(v) = parse_json_or_string::<CatalogCleanup>(&s)
+        {
+            settings.catalog_prune = Some(v == CatalogCleanup::Prune);
+        }
         string_field!(settings, reader, save_catalog_name, "SAVE_CATALOG_NAME");
         string_field!(settings, reader, tag, "TAG");
         if let Some(save_prefix) = reader.value_allow_empty("SAVE_PREFIX") {
