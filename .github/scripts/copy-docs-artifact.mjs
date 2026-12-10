@@ -2,8 +2,13 @@ import { copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const directories = ['docs', 'pnpr-docs', 'versioned_docs/version-11.x', 'static/docs-assets']
-const files = ['sidebars.json', 'sidebars-pnpr.json', 'versioned_sidebars/version-11.x-sidebars.json', 'docs-sync.json']
+const requiredDirectories = ['docs', 'pnpr-docs', 'versioned_docs/version-11.x']
+const requiredFiles = ['sidebars.json', 'sidebars-pnpr.json', 'versioned_sidebars/version-11.x-sidebars.json', 'docs-sync.json']
+// The 13.x copies exist only once the website lists 13.x. An artifact without
+// them leaves the published copies in place.
+const optionalPaths = ['versioned_docs/version-13.x', 'versioned_sidebars/version-13.x-sidebars.json']
+const directories = [...requiredDirectories, 'versioned_docs/version-13.x', 'static/docs-assets']
+const files = [...requiredFiles, 'versioned_sidebars/version-13.x-sidebars.json']
 // Release pages are added next to the hand-written ones, so this directory is never cleared.
 const releasePages = /^blog\/releases\/[^/]+\.md$/
 
@@ -25,13 +30,17 @@ export function copyDocsArtifact (source, destination) {
     }
   }
   visit()
-  for (const file of files) {
+  for (const file of requiredFiles) {
     if (!entries.includes(file.split('/').join(path.sep))) throw new Error(`Missing documentation artifact: ${file}`)
   }
-  for (const dir of directories.slice(0, 3)) {
+  for (const dir of requiredDirectories) {
     if (!entries.some(file => file.startsWith(`${dir.split('/').join(path.sep)}${path.sep}`))) throw new Error(`Missing documentation artifact: ${dir}`)
   }
-  for (const entry of [...directories, ...files]) rmSync(path.join(destination, entry), { recursive: true, force: true })
+  for (const entry of [...directories, ...files]) {
+    const native = entry.split('/').join(path.sep)
+    const shipped = entries.some(file => file === native || file.startsWith(`${native}${path.sep}`))
+    if (shipped || !optionalPaths.includes(entry)) rmSync(path.join(destination, entry), { recursive: true, force: true })
+  }
   for (const relative of entries) {
     const target = path.join(destination, relative)
     mkdirSync(path.dirname(target), { recursive: true })

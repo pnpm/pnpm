@@ -12,8 +12,8 @@ export function prepareDocsSync ({ githubRef, releaseTag: tag, docsRef: correcti
   const match = /^(v|pnpr@)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/.exec(tag ?? '')
   if (!match) throw new Error('Expected a pnpm or pnpr release tag such as v12.8.2 or pnpr@0.1.0-alpha.15')
   const [, prefix, version] = match
-  if (prefix === 'v' && !['11', '12'].includes(version.split('.')[0])) {
-    throw new Error('Only pnpm v11 and v12 documentation is maintained here')
+  if (prefix === 'v' && !['11', '12', '13'].includes(version.split('.')[0])) {
+    throw new Error('Only pnpm v11, v12, and v13 documentation is maintained here')
   }
   if (prefix === 'v' && version.includes('-')) return undefined
   const releaseCommit = git('rev-parse', '--verify', `refs/tags/${tag}^{commit}`)
