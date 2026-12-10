@@ -1367,14 +1367,15 @@ fn a_workspace_bin_renamed(layout: Layout) {
             }),
         );
     };
+    // The hoisted linker places a dependency it hoists to the root, with its
+    // commands in the root's `.bin`, which is on the PATH of `c`'s scripts.
     let links = |scenario: &Scenario, command: &str| {
-        workspace_bins(scenario.workspace())
-            .get("packages/c")
-            .is_some_and(|names| {
-                names
-                    .iter()
-                    .any(|name| name.starts_with(command))
-            })
+        let bins = workspace_bins(scenario.workspace());
+        ["packages/c", "."]
+            .iter()
+            .filter_map(|importer| bins.get(*importer))
+            .flatten()
+            .any(|name| name.starts_with(command))
     };
     declare_command(&scenario, "a-tool");
     scenario.install(&[]);
