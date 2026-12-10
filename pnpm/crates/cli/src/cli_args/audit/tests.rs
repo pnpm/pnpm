@@ -468,7 +468,8 @@ fn satisfies_safe_includes_prerelease_versions_for_audit_ranges() {
 #[test]
 fn infer_patched_versions_handles_hyphen_ranges() {
     assert_eq!(infer_patched_versions("1.0.0 - 2.0.0"), Some(">=2.0.1".to_string()));
-    assert_eq!(infer_patched_versions("1.0.0 - 2.0.0-rc.1"), Some(">=2.0.1".to_string()));
+    assert_eq!(infer_patched_versions("1.0.0 - 2.0.0-rc.1"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<=2.0.0-rc.1"), Some(">=2.0.0".to_string()));
     assert_eq!(infer_patched_versions(">=1.0.0 <2.0.0"), Some(">=2.0.0".to_string()));
     assert_eq!(infer_patched_versions("<=2.0.0"), Some(">=2.0.1".to_string()));
     assert_eq!(infer_patched_versions("1.0.0 - 2.0"), None);
