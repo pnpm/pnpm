@@ -264,6 +264,12 @@ fn trust_policy_json(trust: &TrustPolicyInput<'_>) -> Value {
     json!({ "trustPolicy": entry })
 }
 
+/// Format of the axes arm in the cache key. Entries without a marker are
+/// format 1, which sorted each axis; format 2 records the axes in the
+/// order the configuration wrote them. The marker keeps a format 2 key
+/// from reusing a format 1 entry for already-sorted axes.
+const AXES_KEY_FORMAT: u32 = 2;
+
 /// What the platforms an install prepares for contribute to its cache key.
 ///
 /// The axes are recorded one axis at a time, each named once and in the
@@ -287,7 +293,7 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
                     let values = values
                         .as_ref()
                         .filter(|values| !values.is_empty())?;
-                    Some(json!({ "supportedArchitectures": { key: deduped_once(values) } }))
+                    Some(json!({ "supportedArchitectures": { key: deduped_once(values), "format": AXES_KEY_FORMAT } }))
                 })
                 .collect()
         }
@@ -306,9 +312,7 @@ fn architecture_key_inputs(supported: Option<&SupportedArchitectures>) -> Vec<Va
 }
 
 /// The values as the cache key records them: named once, in the order
-/// the configuration wrote them. The install takes the first value of
-/// each axis for the runtime archive when this machine is none of the
-/// platforms the axes name, so the order is part of the key.
+/// the configuration wrote them.
 fn deduped_once(values: &[String]) -> Vec<&str> {
     let mut deduped: Vec<&str> = Vec::new();
     for value in values {
