@@ -271,16 +271,21 @@ fn collected_when_its_entry_has_a_heading() {
     assert!(!on_npm(&server, "Shared change.\n\n## Details\n\nMore.\n"), "the intent was kept");
 }
 
+/// The one registry `a@1.1.0` is published on.
+#[derive(Clone, Copy)]
+enum PublishedOn {
+    NotesRegistry,
+    DefaultRegistry,
+}
+
 /// `a` publishes to a separate pnpr registry. Returns whether the intent of
-/// an entry without a summary was kept, when `a@1.1.0` is published only on
-/// that registry (`on_notes_registry`) or only on the default one.
-fn release_without_a_summary_to_a_separate_notes_registry(on_notes_registry: bool) -> bool {
+/// an entry without a summary was kept.
+fn release_without_a_summary_to_a_separate_notes_registry(published_on: PublishedOn) -> bool {
     let mut default_registry = mockito::Server::new();
     let mut notes_server = mockito::Server::new();
-    let (published, unpublished) = if on_notes_registry {
-        (&mut notes_server, &mut default_registry)
-    } else {
-        (&mut default_registry, &mut notes_server)
+    let (published, unpublished) = match published_on {
+        PublishedOn::NotesRegistry => (&mut notes_server, &mut default_registry),
+        PublishedOn::DefaultRegistry => (&mut default_registry, &mut notes_server),
     };
     let _packument = mock_packument_of_a(published, "http://localhost/a-1.1.0.tgz");
     let _missing = unpublished
@@ -300,13 +305,26 @@ fn release_without_a_summary_to_a_separate_notes_registry(on_notes_registry: boo
 
 #[test]
 fn an_entry_without_a_summary_is_collected_once_published_on_its_notes_registry() {
-    assert!(!release_without_a_summary_to_a_separate_notes_registry(true), "the intent was kept");
+    assert!(
+        !release_without_a_summary_to_a_separate_notes_registry(PublishedOn::NotesRegistry),
+        "the intent was kept",
+    );
 }
 
 #[test]
 fn an_entry_without_a_summary_is_kept_while_published_only_on_another_registry() {
     assert!(
-        release_without_a_summary_to_a_separate_notes_registry(false),
+        release_without_a_summary_to_a_separate_notes_registry(PublishedOn::DefaultRegistry),
         "the intent was deleted",
     );
+}
+
+#[test]
+fn kept_while_the_entry_is_only_under_an_older_heading_indented_by_one_space() {
+    let mut server = mockito::Server::new();
+    let _a = mock_published_a(
+        &mut server,
+        "# a\n\n## 1.1.0\n\n- Other.\n\n ## 1.0.0\n\n- Shared change.\n",
+    );
+    assert!(on_npm(&server, SUMMARY), "the intent was deleted");
 }

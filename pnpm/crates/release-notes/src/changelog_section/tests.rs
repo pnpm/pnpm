@@ -91,3 +91,10 @@ fn a_heading_inside_a_list_item_belongs_to_the_item() {
         Some("- Fixed.\n\n  ## Details\n\n  More.\n"),
     );
 }
+
+#[test]
+fn a_heading_indented_less_than_the_item_content_ends_the_item() {
+    let changelog = "## 1.1.0\n\n- Other.\n\n ## 1.0.0\n\n- Shared change.\n";
+    assert_eq!(find_changelog_section(changelog, "1.1.0").as_deref(), Some("- Other.\n"));
+    assert_eq!(find_changelog_section(changelog, "1.0.0").as_deref(), Some("- Shared change.\n"));
+}

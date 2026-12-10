@@ -37,7 +37,9 @@ fn markdown_headings(lines: &[&str]) -> Vec<(usize, usize)> {
 #[derive(Default)]
 struct BlockScanner<'line> {
     fence: Option<&'line str>,
-    in_list_item: bool,
+    /// The indentation of the open list item's content. A line indented at
+    /// least this far belongs to the item.
+    item_indent: Option<usize>,
 }
 
 impl<'line> BlockScanner<'line> {
@@ -45,16 +47,16 @@ impl<'line> BlockScanner<'line> {
     /// fenced code block and a list item.
     fn heading_of(&mut self, line: &'line str) -> Option<usize> {
         let trimmed = line.trim_start();
-        let indented = trimmed.len() < line.len();
-        if self.fence.is_none() && !indented && !trimmed.is_empty() {
-            self.in_list_item = starts_list_item(trimmed);
+        let indent = line.len() - trimmed.len();
+        let in_item = self.item_indent.is_some_and(|item_indent| indent >= item_indent);
+        if self.fence.is_none() && !trimmed.is_empty() && !in_item {
+            self.item_indent = list_item_content_indent(trimmed).map(|content| indent + content);
         }
         if let Some(marker) = fence_marker(trimmed) {
             self.toggle_fence(marker, trimmed);
             return None;
         }
-        let in_block = self.fence.is_some() || (self.in_list_item && indented);
-        if in_block { None } else { heading_level(trimmed) }
+        if self.fence.is_some() || in_item { None } else { heading_level(trimmed) }
     }
 
     fn toggle_fence(&mut self, marker: &'line str, line: &str) {
@@ -66,19 +68,23 @@ impl<'line> BlockScanner<'line> {
     }
 }
 
-/// Whether `line` opens a list item, whose indented lines, headings among
-/// them, belong to the item.
-fn starts_list_item(line: &str) -> bool {
-    let after_marker = line
-        .strip_prefix(['-', '*', '+'])
-        .or_else(|| {
-            let digits = line.len()
-                - line.trim_start_matches(|character: char| character.is_ascii_digit()).len();
-            (digits > 0)
-                .then(|| line[digits..].strip_prefix(['.', ')']))
-                .flatten()
-        });
-    after_marker.is_some_and(|rest| rest.is_empty() || rest.starts_with([' ', '\t']))
+/// The indentation of the content of the list item `line` opens, relative
+/// to its marker: the marker and the spaces after it. `None` when `line`
+/// opens no list item.
+fn list_item_content_indent(line: &str) -> Option<usize> {
+    let digits =
+        line.len() - line.trim_start_matches(|character: char| character.is_ascii_digit()).len();
+    let after_marker = if digits > 0 {
+        line[digits..].strip_prefix(['.', ')'])?
+    } else {
+        line.strip_prefix(['-', '*', '+'])?
+    };
+    let marker = line.len() - after_marker.len();
+    if after_marker.is_empty() {
+        return Some(marker + 1);
+    }
+    let spaces = after_marker.len() - after_marker.trim_start_matches(' ').len();
+    (spaces > 0).then_some(marker + spaces)
 }
 
 /// The run of backticks or tildes a fence line starts with: three or more.
