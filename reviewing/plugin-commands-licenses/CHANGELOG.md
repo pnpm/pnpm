@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- 0ab8757: `pnpm licenses`, `pnpm list --long`, and `pnpm why --long` now remove terminal control characters from package metadata before printing it.
+- 0ab8757: `pnpm licenses` now removes terminal control characters from the package name, license, author, description, and homepage it prints in its table. `pnpm list --long` and `pnpm why --long` do the same for each dependency's description, repository, and homepage. JSON output is unchanged.
 - Updated dependencies [ae1139e]
 - Updated dependencies [d5933c6]
   - @pnpm/lockfile.fs@1001.1.36
