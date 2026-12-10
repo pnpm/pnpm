@@ -76,7 +76,7 @@ fn make_package() -> Package {
             .into_iter()
             .map(|version| (version.to_string(), make_pkg_version("foo", version)))
             .collect(),
-        time: Some(HashMap::from([
+        time: Some(Arc::new(HashMap::from([
             (
                 "2.1.3".to_string(),
                 serde_json::Value::String("2026-01-01T00:00:00.000Z".to_string()),
@@ -85,7 +85,7 @@ fn make_package() -> Package {
                 "2.1.4".to_string(),
                 serde_json::Value::String("2026-07-14T12:00:00.000Z".to_string()),
             ),
-        ])),
+        ]))),
         modified: None,
         etag: None,
         homepage: None,
