@@ -574,6 +574,32 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn removing_an_entry_keeps_whitespace_below_it_out_of_the_scalar_above() {
+        for body in ["    link:../keep\n", "    example: |+\n      text\n"] {
+            let original =
+                format!("overrides:\n  keep: |-\n{body}  drop: 1.0.0\n      \n  other: 2.0.0\n");
+            let before: serde_json::Value = serde_saphyr::from_str(&original).expect("valid yaml");
+            let out = super::run_remove_overrides(Some(&original), &["drop"]).expect("file kept");
+            eprintln!("{out}");
+            let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+            assert_eq!(parsed["overrides"]["keep"], before["overrides"]["keep"]);
+            assert_eq!(out, format!("overrides:\n  keep: |-\n{body}  other: 2.0.0\n"));
+        }
+    }
+
+    #[test]
+    fn prune_of_the_last_entry_keeps_a_non_breaking_space_line_above_it() {
+        let consumer = project(serde_json::json!({ "dependencies": { "kept": "catalog:" } }));
+        let original = "catalog:\n  kept: first\n    \u{00a0}\n  unused: 2.0.0\n\n";
+        let before: serde_json::Value = serde_saphyr::from_str(original).expect("valid yaml");
+        let out = run_cleanup(Some(original), None, &[&consumer]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        assert_eq!(parsed["catalog"]["kept"], before["catalog"]["kept"]);
+        assert_eq!(out, "catalog:\n  kept: first\n    \u{00a0}\n");
+    }
+
+    #[test]
     fn removing_the_last_entry_keeps_whitespace_content_of_the_scalar_above() {
         let original = concat!(
             "overrides:\n",
