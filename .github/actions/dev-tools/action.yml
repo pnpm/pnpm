@@ -33,7 +33,9 @@ runs:
 
     # A crate tool builds from source. A restored build skips the build and
     # the toolchain download. pnpm names each build directory after every
-    # input of the build, so the saved key comes from those names.
+    # input of the build, so the saved key comes from those names. pnpm marks
+    # each build an install uses, so the restored builds start unmarked and
+    # the unmarked ones are dropped before the save.
     - name: Restore the crate tool builds
       id: restore
       if: steps.crates.outputs.names != ''
@@ -42,6 +44,19 @@ runs:
         path: ${{ steps.crates.outputs.store }}/crate-tools
         key: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
         restore-keys: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
+
+    - name: Unmark the restored crate tool builds
+      if: steps.restore.outputs.cache-matched-key != ''
+      shell: bash
+      env:
+        BUILDS_DIR: ${{ steps.crates.outputs.store }}/crate-tools
+      run: |
+        node -e '
+          const fs = require("node:fs")
+          const path = require("node:path")
+          const buildsDir = process.env.BUILDS_DIR
+          for (const build of fs.readdirSync(buildsDir)) fs.rmSync(path.join(buildsDir, build, "used"), { force: true })
+        '
 
     - name: Install the tools
       shell: bash
@@ -58,7 +73,7 @@ runs:
         pnpm --dir .config/tools install --frozen-lockfile "${filters[@]}"
         echo "$GITHUB_WORKSPACE/.config/tools/node_modules/.bin" >> "$GITHUB_PATH"
 
-    - name: Name the crate tool builds
+    - name: Name the used crate tool builds
       id: builds
       if: steps.crates.outputs.names != ''
       shell: bash
@@ -66,9 +81,16 @@ runs:
         BUILDS_DIR: ${{ steps.crates.outputs.store }}/crate-tools
         KEY_PREFIX: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ steps.crates.outputs.names }}-
       run: |
-        hash=$(ls "$BUILDS_DIR" | sort | node -e '
-          const input = require("node:fs").readFileSync(0)
-          console.log(require("node:crypto").createHash("sha256").update(input).digest("hex").slice(0, 16))
+        hash=$(node -e '
+          const fs = require("node:fs")
+          const path = require("node:path")
+          const buildsDir = process.env.BUILDS_DIR
+          const builds = fs.readdirSync(buildsDir)
+          const used = builds.filter((build) => fs.existsSync(path.join(buildsDir, build, "used")))
+          for (const build of builds) {
+            if (!used.includes(build)) fs.rmSync(path.join(buildsDir, build), { recursive: true, force: true })
+          }
+          console.log(require("node:crypto").createHash("sha256").update(used.sort().join("\n")).digest("hex").slice(0, 16))
         ')
         echo "key=$KEY_PREFIX$hash" >> "$GITHUB_OUTPUT"
 

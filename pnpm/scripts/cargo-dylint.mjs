@@ -25,7 +25,10 @@ const callerPath = process.env[pathKey] ?? ''
 const proxies = callerPath
   .split(path.delimiter)
   .find((dir) => path.isAbsolute(dir) && ['rustup', 'cargo'].every((name) => fs.existsSync(path.join(dir, name + exe))))
-const cargoHomeBin = path.join(process.env.CARGO_HOME ?? path.join(os.homedir(), '.cargo'), 'bin')
+// Cargo ignores an empty CARGO_HOME and joins a relative one to its working
+// directory without normalizing it, so the PATH entry has to match that form.
+const cargoHome = process.env.CARGO_HOME || path.join(os.homedir(), '.cargo')
+const cargoHomeBin = [...(path.isAbsolute(cargoHome) ? [] : [process.cwd()]), cargoHome, 'bin'].join(path.sep)
 const searchPath = [
   ...(fs.existsSync(TOOLS_BIN_DIR) ? [TOOLS_BIN_DIR] : []),
   ...(proxies == null ? [] : [proxies]),

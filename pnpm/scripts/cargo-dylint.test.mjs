@@ -31,8 +31,9 @@ function stubDirs (context, layout) {
   return { dirs, record, script }
 }
 
-function runHelper (script, searchPath, env = {}) {
+function runHelper (script, searchPath, { env = {}, cwd } = {}) {
   return spawnSync(process.execPath, [script, '--all'], {
+    cwd,
     encoding: 'utf8',
     env: {
       PATH: [...searchPath, '/usr/bin', '/bin'].join(path.delimiter),
@@ -121,11 +122,37 @@ test('puts the Cargo home bin directory after the checkout tools when PATH lacks
   })
   const cargoHomeBin = path.join(dirs.cargoHome, 'bin')
 
-  const result = runHelper(script, [dirs.proxies], { CARGO_HOME: dirs.cargoHome })
+  const result = runHelper(script, [dirs.proxies], { env: { CARGO_HOME: dirs.cargoHome } })
 
   assert.equal(result.status, 0, result.stderr)
   const [invocation] = fs.readFileSync(record, 'utf8').trim().split('\n')
   const searchPath = invocation.split('PATH=')[1].split(path.delimiter)
   assert.equal(searchPath[0], dirs.tools)
   assert.equal(searchPath.at(-1), cargoHomeBin)
+})
+
+test('resolves a relative CARGO_HOME against the working directory without normalizing it', { skip: process.platform === 'win32' }, (context) => {
+  const { dirs, record, script } = stubDirs(context, {
+    proxies: ['rustup', 'cargo'],
+    work: [],
+  })
+
+  const result = runHelper(script, [dirs.proxies], { env: { CARGO_HOME: 'nested/../cargo-home' }, cwd: dirs.work })
+
+  assert.equal(result.status, 0, result.stderr)
+  const [invocation] = fs.readFileSync(record, 'utf8').trim().split('\n')
+  assert.equal(invocation.split('PATH=')[1].split(path.delimiter).at(-1), `${dirs.work}/nested/../cargo-home/bin`)
+})
+
+test('treats an empty CARGO_HOME as unset', { skip: process.platform === 'win32' }, (context) => {
+  const { dirs, record, script } = stubDirs(context, {
+    proxies: ['rustup', 'cargo'],
+    home: [],
+  })
+
+  const result = runHelper(script, [dirs.proxies], { env: { CARGO_HOME: '', HOME: dirs.home } })
+
+  assert.equal(result.status, 0, result.stderr)
+  const [invocation] = fs.readFileSync(record, 'utf8').trim().split('\n')
+  assert.equal(invocation.split('PATH=')[1].split(path.delimiter).at(-1), path.join(dirs.home, '.cargo', 'bin'))
 })
