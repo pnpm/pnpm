@@ -313,8 +313,8 @@ impl WorkspaceSettings {
         let Some(keys) = parse_top_level_keys(text) else {
             return issues;
         };
-        for (key, has_value) in keys {
-            bucket_top_level_key(&mut issues, key, has_value);
+        for key in keys {
+            bucket_top_level_key(&mut issues, key);
         }
         issues
     }
@@ -411,32 +411,45 @@ fn is_windows_device_name(stem: &str) -> bool {
             && stem.ends_with(|char: char| char.is_ascii_digit() && char != '0'))
 }
 
-/// Add `key` to the bucket it is reported under, if any. A `null` sets
-/// nothing, except for a deprecated hoisting pattern, where it clears the
-/// pattern.
-fn bucket_top_level_key(issues: &mut WorkspaceKeyIssues, key: String, has_value: bool) {
-    if deprecated_setting_advice(&key).is_some() {
-        issues.deprecated.push(key);
+/// Add `key` to the bucket it is reported under, if any.
+fn bucket_top_level_key(issues: &mut WorkspaceKeyIssues, key: TopLevelKey) {
+    let TopLevelKey { name, has_value } = key;
+    if !has_value && !null_clears_hoist_pattern(&name) {
         return;
     }
-    if key == SCHEMA_DIRECTIVE_KEY || !has_value {
+    if name == SCHEMA_DIRECTIVE_KEY {
         return;
     }
-    if is_refused_by_a_project_manifest(&key) {
-        issues.refused.push(key);
-    } else if !is_known_setting_key(&key) {
-        issues.unrecognized.push(key);
-    } else if !is_camel_case(&key) {
-        issues.non_camel_case.push(key);
+    if deprecated_setting_advice(&name).is_some() {
+        issues.deprecated.push(name);
+    } else if is_refused_by_a_project_manifest(&name) {
+        issues.refused.push(name);
+    } else if !is_known_setting_key(&name) {
+        issues.unrecognized.push(name);
+    } else if !is_camel_case(&name) {
+        issues.non_camel_case.push(name);
     }
 }
 
-fn parse_top_level_keys(text: &str) -> Option<Vec<(String, bool)>> {
+/// Whether a `null` value of `key` sets something. A `null` sets nothing,
+/// except for a deprecated hoisting pattern, where it clears the pattern.
+fn null_clears_hoist_pattern(key: &str) -> bool {
+    matches!(key, "hoistPattern" | "publicHoistPattern")
+}
+
+/// A top-level key of `pnpm-workspace.yaml`.
+struct TopLevelKey {
+    name: String,
+    /// Whether the value is not `null`.
+    has_value: bool,
+}
+
+fn parse_top_level_keys(text: &str) -> Option<Vec<TopLevelKey>> {
     if let Ok(document) = serde_saphyr::from_str::<IndexMap<String, Option<IgnoredAny>>>(text) {
         return Some(
             document
                 .into_iter()
-                .map(|(key, value)| (key, value.is_some()))
+                .map(|(name, value)| TopLevelKey { name, has_value: value.is_some() })
                 .collect(),
         );
     }
@@ -448,7 +461,7 @@ fn parse_top_level_keys(text: &str) -> Option<Vec<(String, bool)>> {
         if !sentinels.try_restore_in_place(text, &mut key) {
             return None;
         }
-        keys.push((key, value.is_some()));
+        keys.push(TopLevelKey { name: key, has_value: value.is_some() });
     }
     Some(keys)
 }

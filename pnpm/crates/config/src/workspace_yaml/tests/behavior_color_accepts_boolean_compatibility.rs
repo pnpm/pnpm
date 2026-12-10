@@ -91,6 +91,22 @@ fn load_at_lists_the_flat_hoisting_settings_as_deprecated() {
 }
 
 #[test]
+fn load_at_reports_no_null_flat_hoisting_setting_that_sets_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(WORKSPACE_MANIFEST_FILENAME),
+        "hoist: null\nshamefullyHoist: null\nhoistingLimits: null\n",
+    )
+    .unwrap();
+
+    let settings = WorkspaceSettings::load_at(dir.path())
+        .expect("load pnpm-workspace.yaml")
+        .expect("pnpm-workspace.yaml is present");
+
+    assert!(settings.key_issues.deprecated.is_empty(), "{:?}", settings.key_issues.deprecated);
+}
+
+#[test]
 fn parses_and_applies_scope_from_yaml() {
     let settings: crate::MachineSettings = serde_saphyr::from_str("scope: '@my-org'\n").unwrap();
     assert_eq!(settings.scope.as_deref(), Some("@my-org"));

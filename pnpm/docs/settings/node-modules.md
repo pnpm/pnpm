@@ -26,7 +26,7 @@ project uses a directory named after its last part, such as `vendor` for
 
 Defines what linker should be used for installing Node packages. Scalar values remain supported. Object values select a linker with `type` and group linker-specific options with it.
 
-Configuration sources replace the selected linker. Options provided by a higher-priority object override the same options from lower-priority sources. The flat settings `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` are deprecated aliases of the object form. When a source sets both a flat setting and its object form, the object form wins. The environment variable `PNPM_CONFIG_NODE_LINKER` and `--config.node-linker` accept the object as JSON.
+Configuration sources replace the selected linker. Options provided by a higher-priority object override the same options from lower-priority sources. The flat settings `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` are deprecated aliases of the object form. When a source sets both a flat setting and its object form, the object form wins, except for `shamefullyHoist`. The environment variable `PNPM_CONFIG_NODE_LINKER` and `--config.node-linker` accept the object as JSON.
 
 An omitted or `null` `hoist`, `public`, `private`, or `hoistingLimits` keeps the value from lower-priority sources. An explicit `shamefullyHoist` replaces the public patterns, whichever source sets it. An empty pattern list disables hoisting to that destination. If both `public` and `private` patterns match a package, the public pattern takes precedence.
 
@@ -497,7 +497,7 @@ Details worth knowing:
 * Default: **false**
 * Type: **Boolean**
 
-Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object. `shamefullyHoist: true` corresponds to `hoist.public: ['*']`.
+Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object. `shamefullyHoist: true` corresponds to `hoist.public: ['*']`, and `false` to `hoist.public: []`.
 
 By default, pnpm creates a semistrict `node_modules`, meaning dependencies have
 access to undeclared dependencies but modules outside of `node_modules` do not.
