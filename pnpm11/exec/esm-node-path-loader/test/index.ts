@@ -26,6 +26,13 @@ test('the flag matches the golden copy shared with the Rust CLI', () => {
   expect(esmNodePathLoaderImportFlag).toBe(golden)
 })
 
+test('the flag leaves room for user options under the cmd.exe limit', () => {
+  // cmd.exe accepts at most 8191 characters in a command line or an expanded variable.
+  const cmdExeLimit = 8191
+  const roomForUserOptions = 1024
+  expect(esmNodePathLoaderImportFlag.length).toBeLessThanOrEqual(cmdExeLimit - roomForUserOptions)
+})
+
 describe('addEsmNodePathLoaderOption', () => {
   test('returns just the flag when NODE_OPTIONS is empty', () => {
     expect(addEsmNodePathLoaderOption(undefined)).toBe(esmNodePathLoaderImportFlag)
@@ -269,6 +276,63 @@ console.log(compiled.exports)
     expect(result.stderr.toString()).toBe('')
     expect(result.status).toBe(0)
     expect(result.stdout.toString().trim()).toBe(expected)
+  })
+
+  test.each([
+    ['a plain manifest', '{ "type": "module" }'],
+    ['a manifest with a byte order mark', '\uFEFF{ "type": "module" }'],
+  ])('leaves an entry point in a module package to the ESM loader that resolved it, with %s', (_name, manifest) => {
+    // Mirrors how ts-node/esm runs a .ts entry point: it resolves the entry
+    // point without a format and loads it as ESM (pnpm/pnpm#18736).
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-esm-node-path-loader-'))
+    fs.mkdirSync(path.join(tmp, 'src'))
+    fs.writeFileSync(path.join(tmp, 'package.json'), manifest)
+    fs.writeFileSync(path.join(tmp, 'src/index.ts'), 'import { greet } from \'./greet.ts\'\nconsole.log(greet())\n')
+    fs.writeFileSync(path.join(tmp, 'src/greet.ts'), 'export const greet = () => \'hello\'\n')
+    fs.writeFileSync(path.join(tmp, 'ts-loader.mjs'), `\
+import { readFileSync } from 'node:fs'
+export async function resolve (specifier, context, nextResolve) {
+  if (!specifier.endsWith('.ts')) return nextResolve(specifier, context)
+  return { url: new URL(specifier, context.parentURL ?? import.meta.url).href, shortCircuit: true }
+}
+export async function load (url, context, nextLoad) {
+  if (!url.endsWith('.ts') || context.format != null) return nextLoad(url, context)
+  return { format: 'module', source: readFileSync(new URL(url), 'utf8'), shortCircuit: true }
+}
+`)
+
+    const result = spawnSync(process.execPath, ['--no-warnings', '--experimental-loader=./ts-loader.mjs', './src/index.ts'], {
+      cwd: tmp,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: esmNodePathLoaderImportFlag,
+      },
+    })
+    expect(result.stderr.toString()).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout.toString().trim()).toBe('hello')
+  })
+
+  test('stops the module package search at node_modules', () => {
+    // Node.js stops its search for the package scope at a node_modules
+    // directory, so an entry point under node_modules without a manifest of
+    // its own is not in the outer module package.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-esm-node-path-loader-'))
+    fs.mkdirSync(path.join(tmp, 'node_modules/.cache'), { recursive: true })
+    fs.writeFileSync(path.join(tmp, 'package.json'), '{ "type": "module" }')
+    fs.writeFileSync(path.join(tmp, 'node_modules/.cache/main.custom'), 'not JavaScript')
+    fs.writeFileSync(path.join(tmp, 'hook.cjs'), 'require.extensions[\'.custom\'] = (module, filename) => module._compile(\'console.log("custom")\', filename)')
+
+    const result = spawnSync(process.execPath, ['--require', './hook.cjs', './node_modules/.cache/main.custom'], {
+      cwd: tmp,
+      env: {
+        ...process.env,
+        NODE_OPTIONS: esmNodePathLoaderImportFlag,
+      },
+    })
+    expect(result.stderr.toString()).toBe('')
+    expect(result.status).toBe(0)
+    expect(result.stdout.toString().trim()).toBe('custom')
   })
 
   test('still detects module syntax in a .js entry point outside a module package', () => {
