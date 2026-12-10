@@ -64,6 +64,33 @@ fn load_at_buckets_the_problem_keys() {
 }
 
 #[test]
+fn load_at_lists_the_flat_hoisting_settings_as_deprecated() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(
+        dir.path().join(WORKSPACE_MANIFEST_FILENAME),
+        concat!(
+            "hoist: false\n",
+            "hoistPattern: null\n",
+            "publicHoistPattern: null\n",
+            "shamefullyHoist: true\n",
+            "hoistingLimits: projects\n",
+            "minimumReleaseAge: null\n",
+        ),
+    )
+    .unwrap();
+
+    let settings = WorkspaceSettings::load_at(dir.path())
+        .expect("load pnpm-workspace.yaml")
+        .expect("pnpm-workspace.yaml is present");
+
+    assert_eq!(
+        settings.key_issues.deprecated,
+        ["hoist", "hoistPattern", "publicHoistPattern", "shamefullyHoist", "hoistingLimits"],
+    );
+    assert!(settings.key_issues.unrecognized.is_empty());
+}
+
+#[test]
 fn parses_and_applies_scope_from_yaml() {
     let settings: crate::MachineSettings = serde_saphyr::from_str("scope: '@my-org'\n").unwrap();
     assert_eq!(settings.scope.as_deref(), Some("@my-org"));
