@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/cache.commands",
-  "version": "1000.0.73",
+  "version": "1000.0.74",
   "description": "Commands for controlling the cache",
   "keywords": [
     "pnpm",

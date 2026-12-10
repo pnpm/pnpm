@@ -1,5 +1,16 @@
 # @pnpm/plugin-commands-config
 
+## 1000.3.31
+
+### Patch Changes
+
+- Updated dependencies [7fa4802]
+- Updated dependencies [d5933c6]
+  - @pnpm/run-npm@1000.1.2
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/workspace.manifest-writer@1001.3.3
+
 ## 1000.3.30
 
 ### Patch Changes

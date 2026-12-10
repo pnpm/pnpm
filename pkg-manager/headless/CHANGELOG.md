@@ -1,5 +1,21 @@
 # @pnpm/headless
 
+## 1010.1.20
+
+### Patch Changes
+
+- Updated dependencies [b31b2aa]
+- Updated dependencies [ae1139e]
+  - @pnpm/package-requester@1011.2.8
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/deps.graph-builder@1002.3.19
+  - @pnpm/lockfile-to-pnp@1001.0.39
+  - @pnpm/real-hoist@1001.0.33
+  - @pnpm/worker@1000.6.12
+  - @pnpm/build-modules@1007.0.20
+  - @pnpm/lifecycle@1001.0.39
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1010.1.19
 
 ### Patch Changes

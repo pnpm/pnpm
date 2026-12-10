@@ -1,5 +1,13 @@
 # @pnpm/tarball-fetcher
 
+## 1006.0.9
+
+### Patch Changes
+
+- e9c1c1f: Fixed `pnpm install` hanging when a tarball download stops receiving data. The download now times out after `fetch-timeout` milliseconds of inactivity and retries according to `fetch-retries` [#18540](https://github.com/pnpm/pnpm/issues/18540).
+  - @pnpm/worker@1000.6.12
+  - @pnpm/prepare-package@1001.0.9
+
 ## 1006.0.8
 
 ### Patch Changes

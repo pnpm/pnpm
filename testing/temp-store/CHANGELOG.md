@@ -1,5 +1,12 @@
 # @pnpm/testing.temp-store
 
+## 1000.0.51
+
+### Patch Changes
+
+- @pnpm/package-store@1007.1.10
+- @pnpm/client@1001.1.32
+
 ## 1000.0.50
 
 ### Patch Changes

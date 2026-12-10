@@ -1,5 +1,14 @@
 # @pnpm/package-requester
 
+## 1011.2.8
+
+### Patch Changes
+
+- b31b2aa: Preserve the `integrity` field of remote and git-hosted tarball dependencies in `pnpm-lock.yaml` when updating or re-resolving with a warm store [#14351](https://github.com/pnpm/pnpm/issues/14351).
+- Updated dependencies [36c94a9]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/worker@1000.6.12
+
 ## 1011.2.7
 
 ### Patch Changes

@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/default-resolver",
-  "version": "1002.3.15",
+  "version": "1002.3.16",
   "description": "pnpm's default package resolver",
   "keywords": [
     "pnpm",

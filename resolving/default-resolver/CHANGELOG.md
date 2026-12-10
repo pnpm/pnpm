@@ -1,5 +1,13 @@
 # @pnpm/default-resolver
 
+## 1002.3.16
+
+### Patch Changes
+
+- @pnpm/node.resolver@1001.0.31
+- @pnpm/resolving.bun-resolver@1005.0.19
+- @pnpm/resolving.deno-resolver@1005.0.19
+
 ## 1002.3.15
 
 ### Patch Changes

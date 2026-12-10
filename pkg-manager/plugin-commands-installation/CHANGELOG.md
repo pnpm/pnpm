@@ -1,5 +1,27 @@
 # @pnpm/plugin-commands-installation
 
+## 1004.10.9
+
+### Patch Changes
+
+- cfd6190: Fixed `pnpm add` failing with "Cannot read properties of undefined (reading 'manifest')" in a workspace on Windows when the current directory has a lowercase drive letter [#18175](https://github.com/pnpm/pnpm/issues/18175).
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/core@1016.4.9
+  - @pnpm/package-store@1007.1.10
+  - @pnpm/deps.status@1003.0.47
+  - @pnpm/get-context@1001.2.13
+  - @pnpm/outdated@1001.1.30
+  - @pnpm/plugin-commands-rebuild@1008.0.23
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/plugin-commands-env@1000.0.75
+  - @pnpm/store-connection-manager@1002.3.27
+  - @pnpm/workspace.state@1002.1.14
+  - @pnpm/config.deps-installer@1000.1.11
+  - @pnpm/workspace.find-packages@1000.0.74
+  - @pnpm/filter-workspace-packages@1000.1.15
+  - @pnpm/workspace.manifest-writer@1001.3.3
+
 ## 1004.10.8
 
 ### Patch Changes

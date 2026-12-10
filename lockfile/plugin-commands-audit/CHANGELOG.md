@@ -1,5 +1,16 @@
 # @pnpm/plugin-commands-audit
 
+## 1002.2.19
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/audit@1002.0.29
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1002.2.18
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @pnpm/deps.graph-builder
 
+## 1002.3.19
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1002.3.18
 
 ### Patch Changes

@@ -1,5 +1,13 @@
 # @pnpm/plugin-commands-doctor
 
+## 1000.1.73
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.1.72
 
 ### Patch Changes

@@ -1,5 +1,20 @@
 # @pnpm/plugin-commands-patching
 
+## 1000.3.57
+
+### Patch Changes
+
+- Updated dependencies [cfd6190]
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/plugin-commands-installation@1004.10.9
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/store-connection-manager@1002.3.27
+  - @pnpm/crypto.hash@1000.2.2
+  - @pnpm/patching.apply-patch@1000.0.9
+
 ## 1000.3.56
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @pnpm/config
 
+## 1004.11.8
+
+### Patch Changes
+
+- d5933c6: pnpm no longer expands environment variables in the `userAgent` setting of `pnpm-workspace.yaml`. A `userAgent` value that contains a `${...}` placeholder is ignored.
+
 ## 1004.11.7
 
 ### Patch Changes

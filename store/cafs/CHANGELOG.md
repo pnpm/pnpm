@@ -1,5 +1,11 @@
 # @pnpm/store.cafs
 
+## 1000.1.7
+
+### Patch Changes
+
+- 36c94a9: pnpm now reads a directory entry in a package tarball as having no content, as npm does. A tarball whose directory entry declared a nonzero size could install different files with pnpm than with npm. A regular file entry whose path ends in `/` is now also read as a directory, as npm reads it.
+
 ## 1000.1.6
 
 ### Patch Changes

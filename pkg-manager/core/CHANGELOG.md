@@ -1,5 +1,26 @@
 # @pnpm/core
 
+## 1016.4.9
+
+### Patch Changes
+
+- Updated dependencies [b31b2aa]
+- Updated dependencies [ae1139e]
+  - @pnpm/package-requester@1011.2.8
+  - @pnpm/resolve-dependencies@1008.8.6
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/headless@1010.1.20
+  - @pnpm/lockfile-to-pnp@1001.0.39
+  - @pnpm/get-context@1001.2.13
+  - @pnpm/plugin-commands-rebuild@1008.0.23
+  - @pnpm/worker@1000.6.12
+  - @pnpm/build-modules@1007.0.20
+  - @pnpm/lockfile.verification@1001.2.29
+  - @pnpm/lockfile.settings-checker@1001.1.5
+  - @pnpm/crypto.hash@1000.2.2
+  - @pnpm/lifecycle@1001.0.39
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1016.4.8
 
 ### Patch Changes

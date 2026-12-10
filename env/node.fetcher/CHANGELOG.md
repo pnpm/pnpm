@@ -1,5 +1,14 @@
 # @pnpm/node.fetcher
 
+## 1001.0.35
+
+### Patch Changes
+
+- Updated dependencies [e9c1c1f]
+  - @pnpm/tarball-fetcher@1006.0.9
+  - @pnpm/create-cafs-store@1000.0.36
+  - @pnpm/node.resolver@1001.0.31
+
 ## 1001.0.34
 
 ### Patch Changes

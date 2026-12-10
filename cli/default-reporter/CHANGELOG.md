@@ -1,5 +1,12 @@
 # @pnpm/default-reporter
 
+## 1002.1.23
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+
 ## 1002.1.22
 
 ### Patch Changes

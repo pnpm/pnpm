@@ -1,5 +1,13 @@
 # @pnpm/create-cafs-store
 
+## 1000.0.36
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/fs.indexed-pkg-importer@1000.1.28
+
 ## 1000.0.35
 
 ### Patch Changes

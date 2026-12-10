@@ -1,5 +1,13 @@
 # @pnpm/outdated
 
+## 1001.1.30
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/client@1001.1.32
+
 ## 1001.1.29
 
 ### Patch Changes

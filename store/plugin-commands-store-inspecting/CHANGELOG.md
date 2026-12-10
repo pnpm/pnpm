@@ -1,5 +1,15 @@
 # @pnpm/plugin-commands-store-inspecting
 
+## 1000.0.69
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+- Updated dependencies [d5933c6]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/config@1004.11.8
+  - @pnpm/client@1001.1.32
+
 ## 1000.0.68
 
 ### Patch Changes

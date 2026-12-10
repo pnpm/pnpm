@@ -1,5 +1,15 @@
 # @pnpm/plugin-commands-env
 
+## 1000.0.75
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/node.fetcher@1001.0.35
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/node.resolver@1001.0.31
+
 ## 1000.0.74
 
 ### Patch Changes

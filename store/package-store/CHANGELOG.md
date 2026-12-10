@@ -1,5 +1,17 @@
 # @pnpm/package-store
 
+## 1007.1.10
+
+### Patch Changes
+
+- Updated dependencies [b31b2aa]
+- Updated dependencies [36c94a9]
+  - @pnpm/package-requester@1011.2.8
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/create-cafs-store@1000.0.36
+  - @pnpm/worker@1000.6.12
+  - @pnpm/crypto.hash@1000.2.2
+
 ## 1007.1.9
 
 ### Patch Changes

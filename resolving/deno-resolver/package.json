@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/resolving.deno-resolver",
-  "version": "1005.0.18",
+  "version": "1005.0.19",
   "description": "Resolves the Deno runtime",
   "keywords": [
     "pnpm",

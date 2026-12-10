@@ -1,5 +1,18 @@
 # @pnpm/plugin-commands-deploy
 
+## 1002.0.50
+
+### Patch Changes
+
+- Updated dependencies [cfd6190]
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/plugin-commands-installation@1004.10.9
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/fs.indexed-pkg-importer@1000.1.28
+
 ## 1002.0.49
 
 ### Patch Changes

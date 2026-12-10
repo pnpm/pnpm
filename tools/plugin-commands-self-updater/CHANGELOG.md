@@ -1,5 +1,16 @@
 # @pnpm/tools.plugin-commands-self-updater
 
+## 1000.1.65
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/client@1001.1.32
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.1.64
 
 ### Patch Changes

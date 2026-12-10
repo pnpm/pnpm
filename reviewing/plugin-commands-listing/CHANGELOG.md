@@ -1,5 +1,15 @@
 # @pnpm/plugin-commands-listing
 
+## 1000.3.15
+
+### Patch Changes
+
+- Updated dependencies [0ab8757]
+- Updated dependencies [d5933c6]
+  - @pnpm/list@1000.3.8
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.3.14
 
 ### Patch Changes

@@ -1,5 +1,17 @@
 # @pnpm/plugin-commands-licenses
 
+## 1000.0.77
+
+### Patch Changes
+
+- 0ab8757: `pnpm licenses`, `pnpm list --long`, and `pnpm why --long` now remove terminal control characters from package metadata before printing it.
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/license-scanner@1001.0.45
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.0.76
 
 ### Patch Changes

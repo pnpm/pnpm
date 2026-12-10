@@ -1,5 +1,12 @@
 # @pnpm/node.resolver
 
+## 1001.0.31
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+
 ## 1001.0.30
 
 ### Patch Changes

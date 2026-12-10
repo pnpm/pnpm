@@ -1,5 +1,15 @@
 # @pnpm/client
 
+## 1001.1.32
+
+### Patch Changes
+
+- Updated dependencies [e9c1c1f]
+  - @pnpm/tarball-fetcher@1006.0.9
+  - @pnpm/git-fetcher@1006.0.9
+  - @pnpm/node.fetcher@1001.0.35
+  - @pnpm/default-resolver@1002.3.16
+
 ## 1001.1.31
 
 ### Patch Changes
