@@ -55,8 +55,21 @@ pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
     let version = version.parse::<ParsedVersion>().ok()?;
     match operator {
         "<" => Some(format!(">={}", version.version())),
-        "<=" => Some(format!(">={}", version.next_patch())),
+        "<=" => Some(format!(">={}", first_fixed_version(&version))),
         _ => None,
+    }
+}
+
+/// The first version outside an inclusive upper bound. A stable bound
+/// needs the next patch; a prerelease bound is already fixed by its own
+/// stable release (`1.0.0 - 2.0.0-rc.1` leaves `2.0.0` safe), so the
+/// release itself is the first fixed version, not the next patch.
+fn first_fixed_version(version: &ParsedVersion) -> Version {
+    let release = version.version();
+    if release.pre_release.is_empty() {
+        version.next_patch()
+    } else {
+        Version::new(release.major, release.minor, release.patch)
     }
 }
 
