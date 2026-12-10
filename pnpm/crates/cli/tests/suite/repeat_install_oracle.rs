@@ -99,12 +99,16 @@ struct Layout {
 }
 
 impl Layout {
+    /// An injected layout turns `dedupeInjectedDeps` off. With it on, an
+    /// injected package whose dependencies match its source is linked, and
+    /// no scenario here would hold a copy.
     fn workspace_yaml(self) -> String {
         format!(
-            "nodeLinker: {}\nsharedWorkspaceLockfile: {}\ninjectWorkspacePackages: {}\n",
+            "nodeLinker: {}\nsharedWorkspaceLockfile: {}\ninjectWorkspacePackages: {}\n{}",
             if self.hoisted { "hoisted" } else { "isolated" },
             self.shared_lockfile,
             self.inject_workspace_packages,
+            if self.inject_workspace_packages { "dedupeInjectedDeps: false\n" } else { "" },
         )
     }
 }
@@ -830,10 +834,13 @@ fn dir_files(root: &Path) -> BTreeMap<String, String> {
 }
 
 /// The files of every injected workspace package copy an importer holds in
-/// `node_modules`, keyed `<importer>/<name>`. The resolved link is canonicalized
-/// first: a linked workspace dependency resolves to its source outside
-/// `node_modules` and is left out, an injected one to a real directory inside
-/// the virtual store, whose contents a re-import rewrites.
+/// `node_modules`, keyed `<importer>/<name>`. Only dependencies named after a
+/// workspace project are considered, since registry dependencies also resolve
+/// into the virtual store and [`dependency_files`] already records them.
+/// The resolved link is canonicalized first: a linked workspace dependency
+/// resolves to its source outside `node_modules` and is left out, an injected
+/// one to a real directory inside the virtual store, whose contents a
+/// re-import rewrites.
 fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, String>> {
     importer_dirs()
         .flat_map(|importer| {
@@ -847,13 +854,11 @@ fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<Stri
                 .filter_map(|group| manifest[*group].as_object())
                 .map(Map::keys)
                 .flat_map(std::iter::Iterator::cloned)
+                .filter(|name| PROJECTS.contains(&name.as_str()))
                 .collect::<Vec<_>>()
                 .into_iter()
                 .filter_map(move |name| {
                     let dir = _utils::resolve_node_modules_package(&project_dir, &name)?;
-                    // Resolve the link first: an injected copy resolves to a real
-                    // directory inside the virtual store under node_modules, while
-                    // a linked workspace package resolves to its source outside it.
                     let real = fs::canonicalize(&dir).ok()?;
                     if !real.is_dir()
                         || !real
