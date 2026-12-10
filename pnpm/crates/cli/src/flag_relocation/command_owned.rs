@@ -244,11 +244,7 @@ fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTabl
         .filter(|token| !token.starts_with("--"))
         .and_then(|token| token.strip_prefix('-'))
     else {
-        return ClusterSplit {
-            command_part: Some(token.to_owned()),
-            pnpm_part: None,
-            value_is_the_command_s: true,
-        };
+        return whole_token_split(token, top_level);
     };
     let mut owned_shorts = [String::new(), String::new()];
     let mut value_is_the_command_s = false;
@@ -274,6 +270,16 @@ fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTabl
     }
 }
 
+/// A long option, or a short cluster that is not UTF-8, which cannot be
+/// split without its value: pnpm's whole if a short of pnpm's is in it, so
+/// the command line stays an error, and the command's whole otherwise.
+fn whole_token_split(token: &OsStr, top_level: &ArgTable) -> ClusterSplit {
+    let is_pnpm_s = stacks_a_top_level_short(token, top_level);
+    let (command_part, pnpm_part) =
+        if is_pnpm_s { (None, Some(token.to_owned())) } else { (Some(token.to_owned()), None) };
+    ClusterSplit { command_part, pnpm_part, value_is_the_command_s: !is_pnpm_s }
+}
+
 fn short_cluster(shorts: &str) -> Option<OsString> {
     (!shorts.is_empty()).then(|| OsString::from(format!("-{shorts}")))
 }
@@ -287,11 +293,12 @@ fn is_only_a_script_s(token: &OsStr, grammar: &SplitGrammar<'_>) -> bool {
 /// Whether `token` is a short cluster with one of pnpm's shorts in it.
 /// Which of its letters a script means is unknown once one is undeclared,
 /// so it stays pnpm's and the command line an error (`-ZC <dir>`).
+/// An attached value need not be UTF-8, so the token is read lossily.
 fn stacks_a_top_level_short(token: &OsStr, top_level: &ArgTable) -> bool {
+    let token = token.to_string_lossy();
     token
-        .to_str()
-        .filter(|token| !token.starts_with("--"))
-        .and_then(|token| token.strip_prefix('-'))
+        .strip_prefix('-')
+        .filter(|shorts| !shorts.starts_with('-'))
         .is_some_and(|shorts| {
             shorts
                 .chars()
@@ -303,10 +310,9 @@ fn stacks_a_top_level_short(token: &OsStr, top_level: &ArgTable) -> bool {
 /// the `--silent` shorthand, the `--no-<flag>` negation of a top-level
 /// flag, or a setting, with or without an inline value.
 fn spells_top_level_option(token: &OsStr, grammar: &SplitGrammar<'_>) -> bool {
-    let Some(long) = token
-        .to_str()
-        .and_then(|token| token.strip_prefix("--"))
-    else {
+    // An inline value need not be UTF-8; only the name is read.
+    let token = token.to_string_lossy();
+    let Some(long) = token.strip_prefix("--") else {
         return false;
     };
     let name = long.split_once('=').map_or(long, |(name, _)| name);

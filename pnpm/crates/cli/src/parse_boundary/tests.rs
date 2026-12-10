@@ -340,3 +340,23 @@ fn the_pre_command_checks_read_what_the_grammar_declares() {
         assert_eq!(declared_command_line(&owned), Some(expected), "argv: {argv:?}");
     }
 }
+
+#[cfg(unix)]
+#[test]
+fn a_value_that_is_not_utf8_does_not_hide_pnpm_s_options() {
+    use std::os::unix::ffi::OsStringExt as _;
+    let with_bytes = |prefix: &str| {
+        let mut bytes = prefix.as_bytes().to_vec();
+        bytes.extend([0xff, b'x']);
+        OsString::from_vec(bytes)
+    };
+    for token in [with_bytes("-ZC"), with_bytes("-fC"), with_bytes("--trust-policy=")] {
+        let argv = [OsString::from("pnpm"), OsString::from("deploy"), token.clone()];
+        assert_eq!(
+            pnpm_command_line(&argv),
+            Some(vec![OsString::from("pnpm"), OsString::from("deploy"), token.clone()]),
+            "{token:?}",
+        );
+        assert!(command_arguments(&argv).is_empty(), "{token:?}");
+    }
+}
