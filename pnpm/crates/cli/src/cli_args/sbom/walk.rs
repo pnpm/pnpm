@@ -3,19 +3,20 @@ use super::{
     HashMap,
     HashSet,
     IncludeFilter,
+    Install,
     InstallabilityOptions,
+    InstalledLayouts,
+    ManifestReads,
     PackageKey,
     PackageMetadata,
     Path,
     PeerSatisfactionEdges,
     PkgName,
     PkgNameVerPeer,
-    SanitizedNamedRegistry,
     SanitizedRegistries,
     SbomComponent,
     SbomRelationship,
     SnapshotEntry,
-    VirtualStoreLayout,
     build_purl,
     build_purl_with_encoded_registry,
     confined_importer_dir,
@@ -27,14 +28,10 @@ use super::{
     normalize_link_path,
     peer_names_from_manifest,
     platform_incompatible_optional,
-    read_pkg_metadata_from_store,
     safe_read_project_manifest_from_dir,
 };
 use std::{
-    collections::{
-        BTreeMap,
-        btree_map::Entry,
-    },
+    collections::BTreeMap,
     sync::OnceLock,
 };
 
@@ -43,8 +40,7 @@ pub(super) struct WalkContext<'a> {
     pub(super) packages: Option<&'a HashMap<PackageKey, PackageMetadata>>,
     pub(super) dep_types: &'a HashMap<PackageKey, DepType>,
     pub(super) registries: SanitizedRegistries,
-    /// Empty under `--lockfile-only`, which reads nothing from disk.
-    pub(super) virtual_store_layouts: &'a [VirtualStoreLayout],
+    pub(super) installed: &'a InstalledLayouts,
     pub(super) transitive: TransitiveEdges<'a>,
     pub(super) installability: InstallabilityOptions<'a>,
 }
@@ -101,21 +97,40 @@ pub(super) struct WalkStores {
     /// Keyed by purl, so the components come out in purl order.
     pub(super) components_map: BTreeMap<String, SbomComponent>,
     pub(super) relationships: Vec<SbomRelationship>,
-    pub(super) visited: HashSet<PackageKey>,
+    /// Keyed by install as well, see [`Install::id`].
+    pub(super) visited: HashSet<(PackageKey, usize)>,
     pub(super) parent_purl_by_importer: HashMap<String, String>,
     pub(super) queue: Vec<String>,
     pub(super) visited_importers: HashSet<String>,
+    pub(super) manifests: ManifestReads,
 }
 
 /// What the importer walk accumulates.
 struct ImporterWalk<'a> {
     components_map: &'a mut BTreeMap<String, SbomComponent>,
     relationships: &'a mut Vec<SbomRelationship>,
-    visited: &'a mut HashSet<PackageKey>,
+    visited: &'a mut HashSet<(PackageKey, usize)>,
     /// The parent purl for each importer: the root for selected importers,
     /// its workspace component for importers reached only through links.
     parent_purl_by_importer: &'a mut HashMap<String, String>,
     queue: &'a mut Vec<String>,
+    manifests: &'a mut ManifestReads,
+}
+
+impl ImporterWalk<'_> {
+    /// Adds a linked workspace project's component, described by the
+    /// project's own manifest. A sibling already recorded keeps its
+    /// component, which becomes production when reached as production.
+    fn record_workspace_component(&mut self, component: SbomComponent) {
+        if let Some(existing) = self.components_map.get_mut(&component.purl) {
+            if component.dep_type == DepType::ProdOnly && existing.dep_type == DepType::DevOnly {
+                existing.dep_type = DepType::ProdOnly;
+            }
+            return;
+        }
+        self.manifests.mark_described(component.purl.clone());
+        self.components_map.insert(component.purl.clone(), component);
+    }
 }
 
 /// The inputs every importer's collection reads.
@@ -166,9 +181,8 @@ fn collect_importer_components(
                 &snapshot_key,
                 parent_purl.clone(),
                 inputs.ctx,
-                walk.components_map,
-                walk.relationships,
-                walk.visited,
+                inputs.ctx.installed.for_importer(importer_id),
+                walk,
             )?;
         }
     }
@@ -236,19 +250,10 @@ fn collect_linked_workspace_component(
         .and_then(|value| value.as_str())
         .unwrap_or("0.0.0")
         .to_string();
-    let ws_purl = build_purl(&ws_name, &ws_version);
+    let component = workspace_component(&ws_manifest, ws_name, ws_version, dev_only);
+    let ws_purl = component.purl.clone();
     walk.relationships.push(SbomRelationship { from: parent_purl.to_owned(), to: ws_purl.clone() });
-    // A sibling reached both ways is a production dependency.
-    if let Some(existing) = walk.components_map.get_mut(&ws_purl) {
-        if !dev_only && existing.dep_type == DepType::DevOnly {
-            existing.dep_type = DepType::ProdOnly;
-        }
-    } else {
-        walk.components_map.insert(
-            ws_purl.clone(),
-            workspace_component(&ws_manifest, ws_name, ws_version, dev_only),
-        );
-    }
+    walk.record_workspace_component(component);
     walk.parent_purl_by_importer.entry(target_id.clone()).or_insert(ws_purl);
     walk.queue.push(target_id);
     Ok(true)
@@ -287,10 +292,11 @@ fn walk_snapshot(
     initial_key: &PkgNameVerPeer,
     initial_parent_purl: String,
     ctx: &WalkContext<'_>,
-    components_map: &mut BTreeMap<String, SbomComponent>,
-    relationships: &mut Vec<SbomRelationship>,
-    visited: &mut HashSet<PackageKey>,
+    install: Option<Install<'_>>,
+    walk: &mut ImporterWalk<'_>,
 ) -> miette::Result<()> {
+    let install_id = install.map(|install| install.id).unwrap_or_default();
+    let layout = install.map(|install| install.layout);
     let mut queue: Vec<(PkgNameVerPeer, String)> = vec![(initial_key.clone(), initial_parent_purl)];
 
     while let Some((key, parent_purl)) = queue.pop() {
@@ -298,34 +304,16 @@ fn walk_snapshot(
         if skipped_optional_package(&key, pkg_meta, ctx) {
             continue;
         }
-        let name = key.name.to_string();
-        let version = snapshot_version(&key, pkg_meta);
-        let named_registry = ctx.registries.resolve_named(&key)?;
-        let purl = build_purl_with_encoded_registry(
-            &name,
-            &version,
-            named_registry.map(|entry| entry.encoded_repository_url.as_str()),
-        );
-
-        relationships.push(SbomRelationship { from: parent_purl, to: purl.clone() });
-        if !visited.insert(key.clone()) {
+        let locked = snapshot_component(&key, pkg_meta, ctx)?;
+        let purl = locked.purl.clone();
+        walk.relationships.push(SbomRelationship { from: parent_purl, to: purl.clone() });
+        let first_visit = walk.visited.insert((key.clone(), install_id));
+        let component = walk.components_map.entry(purl.clone()).or_insert(locked);
+        walk.manifests.describe(component, &key, layout);
+        if !first_visit {
             continue;
         }
-        match components_map.entry(purl.clone()) {
-            Entry::Occupied(mut existing) => {
-                mark_production_variant(existing.get_mut(), &key, ctx);
-            }
-            Entry::Vacant(slot) => {
-                slot.insert(snapshot_component(
-                    &key,
-                    name,
-                    version,
-                    purl.clone(),
-                    named_registry,
-                    ctx,
-                ));
-            }
-        }
+        mark_production_variant(component, &key, ctx);
         enqueue_snapshot_children(&mut queue, &key, &purl, ctx);
     }
     Ok(())
@@ -370,14 +358,14 @@ fn enqueue_snapshot_children(
 /// Whether the package is an optional dependency this host cannot
 /// install, and so is not part of the installed set the SBOM describes.
 ///
-/// `virtual_store_layouts` is empty under `--lockfile-only`, which
-/// describes the whole lockfile graph, platform-independently.
+/// `--lockfile-only` describes the whole lockfile graph,
+/// platform-independently.
 fn skipped_optional_package(
     key: &PkgNameVerPeer,
     pkg_meta: Option<&pnpm_lockfile::PackageMetadata>,
     ctx: &WalkContext<'_>,
 ) -> bool {
-    if ctx.virtual_store_layouts.is_empty() {
+    if !ctx.installed.reads_installed_packages() {
         return false;
     }
     let optional = ctx.snapshots.is_some_and(|snapshots| {
@@ -386,19 +374,22 @@ fn skipped_optional_package(
     platform_incompatible_optional(&key.name.bare, optional, pkg_meta, &ctx.installability)
 }
 
-/// The SBOM component describing one installed package, with whatever
-/// metadata its store copy carries.
+/// The SBOM component describing one locked package, before
+/// [`ManifestReads::describe`] adds what its installed manifest carries.
 fn snapshot_component(
     key: &PkgNameVerPeer,
-    name: String,
-    version: String,
-    purl: String,
-    named_registry: Option<&SanitizedNamedRegistry>,
+    pkg_meta: Option<&PackageMetadata>,
     ctx: &WalkContext<'_>,
-) -> SbomComponent {
-    let pkg_meta = ctx.packages.and_then(|packages| packages.get(&key.without_peer()));
-    let store_meta = read_pkg_metadata_from_store(key, &name, ctx);
-    SbomComponent {
+) -> miette::Result<SbomComponent> {
+    let name = key.name.to_string();
+    let version = snapshot_version(key, pkg_meta);
+    let named_registry = ctx.registries.resolve_named(key)?;
+    let purl = build_purl_with_encoded_registry(
+        &name,
+        &version,
+        named_registry.map(|entry| entry.encoded_repository_url.as_str()),
+    );
+    Ok(SbomComponent {
         purl,
         integrity: pkg_meta.and_then(|meta| integrity_string(&meta.resolution)),
         tarball_url: pkg_meta.and_then(|meta| {
@@ -415,13 +406,13 @@ fn snapshot_component(
             .get(key)
             .copied()
             .unwrap_or(DepType::ProdOnly),
-        license: store_meta.license,
-        description: store_meta.description,
-        author: store_meta.author,
-        homepage: store_meta.homepage,
-        repository: store_meta.repository,
-        bugs_url: store_meta.bugs_url,
-    }
+        license: None,
+        description: None,
+        author: None,
+        homepage: None,
+        repository: None,
+        bugs_url: None,
+    })
 }
 
 pub(super) fn walk_importer_components(
@@ -437,6 +428,7 @@ pub(super) fn walk_importer_components(
         visited: &mut stores.visited,
         parent_purl_by_importer: &mut stores.parent_purl_by_importer,
         queue: &mut stores.queue,
+        manifests: &mut stores.manifests,
     };
     while let Some(importer_id) = walk.queue.pop() {
         if !stores.visited_importers.insert(importer_id.clone()) {

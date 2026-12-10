@@ -5,6 +5,7 @@ use super::{
     ImporterComponents,
     IncludeFilter,
     InstallabilityOptions,
+    InstalledLayouts,
     Lockfile,
     PackageKey,
     Path,
@@ -15,7 +16,6 @@ use super::{
     SnapshotEntry,
     State,
     TransitiveEdges,
-    VirtualStoreLayout,
     WalkContext,
     WalkStores,
     build_purl,
@@ -114,7 +114,7 @@ pub(super) fn collect_components(
     sbom_type: SbomComponentType,
     exclude_peers: bool,
     filter_importer_ids: Option<&[&str]>,
-    virtual_store_layouts: &[VirtualStoreLayout],
+    installed: &InstalledLayouts,
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
 
@@ -128,7 +128,7 @@ pub(super) fn collect_components(
         state,
         lockfile,
         &dep_types,
-        virtual_store_layouts,
+        installed,
         TransitiveEdges::walking(include, &peer_edges),
     );
 
@@ -155,7 +155,7 @@ fn component_walk_context<'a>(
     state: &'a State,
     lockfile: &'a pnpm_lockfile::Lockfile,
     dep_types: &'a HashMap<pnpm_lockfile::PackageKey, DepType>,
-    virtual_store_layouts: &'a [VirtualStoreLayout],
+    installed: &'a InstalledLayouts,
     transitive: TransitiveEdges<'a>,
 ) -> WalkContext<'a> {
     WalkContext {
@@ -163,7 +163,7 @@ fn component_walk_context<'a>(
         packages: lockfile.packages.as_ref(),
         dep_types,
         registries: SanitizedRegistries::new(state.config.registry_context()),
-        virtual_store_layouts,
+        installed,
         transitive,
         installability: InstallabilityOptions {
             supported_architectures: state.config.supported_architectures.as_ref(),
@@ -238,12 +238,17 @@ fn resolve_root_field(
     if declared { extract(manifest) } else { root_manifest.and_then(extract) }
 }
 
+/// The importers the walk starts from, in reverse order: the walk pops
+/// them from the end, and the first importer to reach a package installed in
+/// several projects decides its metadata.
 fn initial_importer_ids(lockfile: &Lockfile, filter_importer_ids: Option<&[&str]>) -> Vec<String> {
-    lockfile.importers
+    let mut importer_ids: Vec<String> = lockfile.importers
         .keys()
         .filter(|id| filter_importer_ids.is_none_or(|ids| ids.contains(&id.as_str())))
         .cloned()
-        .collect()
+        .collect();
+    importer_ids.sort_unstable_by(|left, right| right.cmp(left));
+    importer_ids
 }
 
 /// The manifest the SBOM's root component describes, and the workspace root
