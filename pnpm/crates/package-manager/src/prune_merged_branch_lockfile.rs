@@ -59,6 +59,7 @@ pub(crate) fn prune_merged_branch_lockfile(
     }
     metadata_reconciled |= restore_moved_links(
         &mut pruned.importers,
+        &mut pruned.snapshots,
         pre_merge_importers,
         &merged_link_targets,
         manifests,

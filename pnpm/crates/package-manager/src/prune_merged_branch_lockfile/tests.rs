@@ -369,3 +369,115 @@ importers:
     assert_eq!(version_of("dep"), "link:../dep/dist");
     assert_eq!(version_of("other"), "link:../moved-other");
 }
+
+#[test]
+fn restores_a_snapshot_link_to_the_reconciled_publish_directory_of_a_workspace_dependency() {
+    let merged = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      app:
+        specifier: workspace:*
+        version: file:packages/app
+    dependenciesMeta:
+      app:
+        injected: true
+  packages/app:
+    dependencies:
+      dep:
+        specifier: workspace:*
+        version: link:../dep/build
+  packages/dep:
+    publishDirectory: build/
+packages:
+  app@file:packages/app:
+    resolution:
+      type: directory
+      directory: packages/app
+  dep@file:packages/dep:
+    resolution:
+      type: directory
+      directory: packages/dep
+snapshots:
+  app@file:packages/app:
+    dependencies:
+      dep: link:packages/dep/build
+      types: link:<root>/typings
+    optionalDependencies:
+      dep-opt: link:packages/dep/build/
+  dep@file:packages/dep: {}
+",
+    );
+    let pre_merge = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      app:
+        specifier: workspace:*
+        version: file:packages/app
+    dependenciesMeta:
+      app:
+        injected: true
+  packages/app:
+    dependencies:
+      dep:
+        specifier: workspace:*
+        version: link:../dep/dist
+  packages/dep:
+    publishDirectory: dist/
+packages:
+  app@file:packages/app:
+    resolution:
+      type: directory
+      directory: packages/app
+  dep@file:packages/dep:
+    resolution:
+      type: directory
+      directory: packages/dep
+snapshots:
+  app@file:packages/app:
+    dependencies:
+      dep: link:packages/dep/dist
+      types: link:<root>/typings
+    optionalDependencies:
+      dep-opt: link:packages/dep/dist
+  dep@file:packages/dep: {}
+",
+    );
+    let root = manifest(json!({ "dependencies": { "app": "workspace:*" } }));
+    let app = manifest(json!({ "dependencies": { "dep": "workspace:*" } }));
+    let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist/" } }));
+    let manifests = [
+        (".".to_string(), &root),
+        ("packages/app".to_string(), &app),
+        ("packages/dep".to_string(), &dep),
+    ];
+
+    let pruned = prune_merged_branch_lockfile(&merged, &pre_merge.importers, &manifests, true)
+        .expect("reconciled lockfile");
+
+    assert_eq!(pruned.importers["packages/dep"].publish_directory.as_deref(), Some("dist/"));
+    let snapshots = pruned.snapshots.as_ref().expect("snapshots");
+    let app_snapshot = snapshots
+        .get(&"app@file:packages/app".parse().expect("snapshot key"))
+        .expect("app snapshot");
+    let snapshot_ref = |name: &str| {
+        app_snapshot
+            .dependencies
+            .as_ref()
+            .expect("app snapshot dependencies")[&name.parse().expect("package name")]
+            .to_string()
+    };
+    assert_eq!(snapshot_ref("dep"), "link:packages/dep/dist");
+    assert_eq!(snapshot_ref("types"), "link:<root>/typings");
+    let optional_ref = app_snapshot
+        .optional_dependencies
+        .as_ref()
+        .expect("app snapshot optional dependencies")[&"dep-opt".parse().expect("package name")]
+        .to_string();
+    assert_eq!(optional_ref, "link:packages/dep/dist");
+}

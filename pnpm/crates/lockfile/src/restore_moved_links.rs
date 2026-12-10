@@ -1,7 +1,11 @@
 use crate::{
     ImporterDepVersion,
+    PackageKey,
     ProjectSnapshot,
     ResolvedDependencyMap,
+    SnapshotDepRef,
+    SnapshotEntry,
+    package_root_link_target,
 };
 use pnpm_fs::lexical_normalize_posix;
 use pnpm_package_manifest::{
@@ -35,10 +39,18 @@ fn normalize_dir(dir: &str) -> String {
 /// branch lockfile still points at the old target, so the `pre_merge`
 /// reference is restored when it points at the reconciled one.
 ///
+/// The same staleness reaches package snapshots: an injected workspace
+/// package's snapshot records its workspace siblings as root-relative
+/// `link:` references, and the fold took those from the branch lockfile
+/// too. The freshness check does not compare link targets anywhere, so a
+/// stale snapshot link survives to a frozen install the same way a stale
+/// importer link did. Snapshots are rewritten alongside the importers.
+///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
 pub fn restore_moved_links(
     importers: &mut HashMap<String, ProjectSnapshot>,
+    snapshots: &mut Option<HashMap<PackageKey, SnapshotEntry>>,
     pre_merge_importers: &HashMap<String, ProjectSnapshot>,
     merged_link_targets: &HashMap<String, String>,
     manifests: &[(String, &PackageManifest)],
@@ -65,6 +77,38 @@ pub fn restore_moved_links(
         };
         let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
         restored |= target.restore_importer(importer, pre_merge);
+    }
+    if let Some(snapshots) = snapshots.as_mut() {
+        for snapshot in snapshots.values_mut() {
+            restored |= restore_snapshot_links(snapshot, &moved_targets);
+        }
+    }
+    restored
+}
+
+/// Rewrite the `link:` references of one snapshot that point at a target
+/// the reconciliation moved. Snapshot links are root-relative, so a
+/// reference naming a moved target is re-pointed at the reconciled one.
+/// A `link:<root>/...` reference points inside the declaring package
+/// itself and never names a workspace target, so it is left alone.
+fn restore_snapshot_links(
+    snapshot: &mut SnapshotEntry,
+    moved_targets: &HashMap<&str, String>,
+) -> bool {
+    let mut restored = false;
+    for field in [&mut snapshot.dependencies, &mut snapshot.optional_dependencies] {
+        let Some(dependencies) = field.as_mut() else { continue };
+        for reference in dependencies.values_mut() {
+            let SnapshotDepRef::Link(target) = reference else { continue };
+            if package_root_link_target(target).is_some() {
+                continue;
+            }
+            let Some(reconciled) = moved_targets.get(normalize_dir(target).as_str()) else {
+                continue;
+            };
+            *reference = SnapshotDepRef::Link(reconciled.clone());
+            restored = true;
+        }
     }
     restored
 }
