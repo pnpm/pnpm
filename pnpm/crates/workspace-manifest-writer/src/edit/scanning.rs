@@ -63,7 +63,8 @@ pub(super) fn unsupported_nested_map(text: &str, path: &[&str]) -> bool {
 pub(crate) fn document_root_is_inline(text: &str) -> bool {
     text.lines()
         .find(|line| structural_indent(line).is_some())
-        .is_some_and(|line| strip_yaml_indent(line).starts_with(['{', '[']))
+        .map(strip_yaml_indent)
+        .is_some_and(|line| line.starts_with(['{', '[']))
 }
 
 /// The keys of the mapping at `path`, whether it is written in block or
