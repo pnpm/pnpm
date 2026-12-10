@@ -57,8 +57,6 @@ fn returns_skipped_when_a_pnpmfile_is_modified() {
     ));
 }
 
-/// A pnpmfile edit is not on any gate's ignore list, so the run gate and the
-/// install fast path agree: both refuse, through the same `decide()`.
 #[test]
 fn run_gate_and_install_gate_agree_on_a_pnpmfile_edit() {
     let (dir, config, manifest) =
