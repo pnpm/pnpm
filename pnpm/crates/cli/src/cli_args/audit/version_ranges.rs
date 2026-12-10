@@ -53,24 +53,44 @@ pub(crate) fn comparator_operator_and_version(comparator: &str) -> (&str, &str) 
 /// The lowest `>=V` range that excludes every `||` branch of
 /// `vulnerable_range`, or `None` if any branch has no upper bound.
 pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
-    let fixed = vulnerable_range
+    let highest = vulnerable_range
         .split("||")
         .map(first_version_above_branch)
-        .collect::<Option<Vec<_>>>()?;
-    fixed
-        .into_iter()
-        .max()
-        .map(|version| format!(">={version}"))
+        .try_fold(None, |highest, fixed| Some(highest.max(Some(fixed?))))??;
+    Some(format!(">={highest}"))
 }
 
+/// The first version above everything `branch` matches: the tightest of
+/// its upper bounds, or `None` if it has none.
 fn first_version_above_branch(branch: &str) -> Option<Version> {
-    let (operator, version) = last_upper_bound(branch.trim())?;
+    let tokens = branch.split_whitespace().collect::<Vec<_>>();
+    tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, token)| {
+            first_version_above_bound(token, tokens.get(index + 1).copied())
+        })
+        .min()
+}
+
+/// The first version above the upper bound that `token` starts, if any.
+/// `next` is the token after it, which holds the version of a spaced
+/// operator and of a hyphen range's inclusive upper end.
+fn first_version_above_bound(token: &str, next: Option<&str>) -> Option<Version> {
+    let (inclusive, version) = match token {
+        "-" | "<=" => (true, next?),
+        "<" => (false, next?),
+        _ => match token.strip_prefix("<=") {
+            Some(version) => (true, version),
+            None => (false, token.strip_prefix('<')?),
+        },
+    };
     let version = version.parse::<ParsedVersion>().ok()?;
-    match operator {
-        "<" => Some(version.version().clone()),
-        "<=" => Some(first_version_above_inclusive_bound(&version)),
-        _ => None,
-    }
+    Some(if inclusive {
+        first_version_above_inclusive_bound(&version)
+    } else {
+        version.version().clone()
+    })
 }
 
 /// A prerelease bound excludes its own stable release, so that release
@@ -82,23 +102,6 @@ fn first_version_above_inclusive_bound(version: &ParsedVersion) -> Version {
     } else {
         Version::new(release.major, release.minor, release.patch)
     }
-}
-
-pub(crate) fn last_upper_bound(input: &str) -> Option<(&str, &str)> {
-    let mut parts = input.split_whitespace().collect::<Vec<_>>();
-    let last = parts.pop()?;
-    if let Some(version) = last.strip_prefix("<=") {
-        return Some(("<=", version.trim()));
-    }
-    if let Some(version) = last.strip_prefix('<') {
-        return Some(("<", version.trim()));
-    }
-    // A hyphen range ends in its inclusive upper bound.
-    if parts.last() == Some(&"-") {
-        return Some(("<=", last));
-    }
-    let operator = parts.pop()?;
-    matches!(operator, "<" | "<=").then_some((operator, last))
 }
 
 /// The minimum patched version saved with the operator of `style`, mirroring

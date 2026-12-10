@@ -488,6 +488,14 @@ fn infer_patched_versions_excludes_every_vulnerable_branch() {
 }
 
 #[test]
+fn infer_patched_versions_uses_the_tightest_upper_bound_of_a_branch() {
+    assert_eq!(infer_patched_versions("<2.0.0 >=1.0.0"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<2.0.0 >=1.0.0 || <1.5.0"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<3.0.0 <=2.0.0"), Some(">=2.0.1".to_string()));
+    assert_eq!(infer_patched_versions(">=1.0.0 < 2.0.0"), Some(">=2.0.0".to_string()));
+}
+
+#[test]
 fn bulk_response_to_audit_report_infers_the_patched_version_of_a_hyphen_range() {
     let lockfile = parse_lockfile(
         "
