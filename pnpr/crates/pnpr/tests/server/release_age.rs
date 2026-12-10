@@ -193,3 +193,49 @@ async fn an_upstream_without_minimum_release_age_serves_every_version() {
     assert!(body["versions"].get("1.1.0").is_some());
     assert_eq!(find_file(tmp.path(), "dist-tag-history.json"), None);
 }
+
+#[tokio::test]
+async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
+    let mut upstream = mockito::Server::new_async().await;
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let mut archives = Vec::new();
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let warm = router(config.clone());
+    for version in ["1.0.0", "1.1.0"] {
+        let path = format!("/foo/-/foo-{version}.tgz");
+        let body = format!("foo {version}");
+        archives.push(
+            upstream
+                .mock("GET", path.as_str())
+                .with_body(body.as_bytes())
+                .expect(1)
+                .create_async()
+                .await,
+        );
+        let response = get(&warm, &format!("/npm{path}")).await;
+        assert_eq!(body_bytes(response.into_body()).await, body.as_bytes());
+    }
+    let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
+    npm.caching.immutable_tarballs = true;
+    npm.caching.packument_ttl = Some(Duration::ZERO);
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    npm.release_age = Some(Arc::new(policy));
+    let app = router(config);
+    for (version, status) in [("1.0.0", StatusCode::OK), ("1.1.0", StatusCode::FORBIDDEN)] {
+        for uri in [format!("/npm/foo/-/foo-{version}.tgz"), format!("/npm/foo@{version}")] {
+            assert_eq!(get(&app, &uri).await.status(), status, "{uri}");
+        }
+    }
+    metadata.assert_async().await;
+    for archive in archives {
+        archive.assert_async().await;
+    }
+}

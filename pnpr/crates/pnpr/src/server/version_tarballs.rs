@@ -10,6 +10,7 @@
 //! A hosted tar registry stores no `.tgz`: its stored tar is served instead.
 
 pub(super) use cache::VersionTgzCache;
+pub(super) use immutable::ImmutablePackage;
 
 use cache::VersionTgz;
 
@@ -67,6 +68,7 @@ use std::time::Duration;
 
 mod cache;
 mod dist;
+mod immutable;
 
 /// `GET {base}/<name>@<version>`: the version's tarball, as the published
 /// `.tgz` on a `.tgz` registry, as its tar on a tar registry, and as a
@@ -133,6 +135,15 @@ impl VersionRequest<'_> {
             && is_tar_registry(self.state, hosted)
         {
             return self.serve_stored_tar(headers, hosted, &name).await;
+        }
+        if let RegistrySource::Upstream(upstream) = &source
+            && let Some(cache) = ImmutablePackage::for_upstream(self.state, upstream, &name)
+        {
+            match self.immutable_response(&cache, &source, headers, tar_registry).await {
+                Ok(Some(response)) => return response,
+                Ok(None) => {}
+                Err(err) => return err.into_response(),
+            }
         }
         if !tar_registry && let Some(response) = self.serve_canonical_tgz(&name, &source).await {
             return response;

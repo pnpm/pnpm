@@ -29,7 +29,7 @@ const CAPACITY: usize = 64 * 1024;
 /// unrelated refresh.
 const INVALIDATION_STRIPES: usize = 1024;
 
-/// The dists tarball requests bound from a fresh cached upstream packument,
+/// The dists tarball requests bound from a cached upstream packument,
 /// so a repeated request reads and parses no metadata.
 ///
 /// A package's bindings answer while its packument keeps the stamp they were
@@ -59,7 +59,7 @@ struct PackageBindings {
 }
 
 impl BoundTarballDists {
-    pub(super) fn get(
+    pub(in crate::server) fn get(
         &self,
         namespace: &str,
         name: &CanonicalPackageName,
@@ -76,13 +76,13 @@ impl BoundTarballDists {
 
     /// The package's invalidation count to pass to [`Self::put`], taken
     /// before the packument read.
-    pub(super) fn epoch(&self, namespace: &str, name: &CanonicalPackageName) -> u64 {
+    pub(in crate::server) fn epoch(&self, namespace: &str, name: &CanonicalPackageName) -> u64 {
         self.invalidations(namespace, name).load(Ordering::Acquire)
     }
 
     /// Store a binding read under `stamp`. A read that overlapped an
     /// [`Self::invalidate`] of the package since `epoch` stores nothing.
-    pub(super) fn put(
+    pub(in crate::server) fn put(
         &self,
         namespace: String,
         name: &CanonicalPackageName,

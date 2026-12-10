@@ -245,7 +245,10 @@ fn background_tar_decode_limit(unpacked_size: Option<u64>) -> u64 {
     }
 }
 
-pub(super) fn schedule_cached_tarball_scan(state: &AppState, tarball: UpstreamTarball<'_>) {
+pub(in crate::server) fn schedule_cached_tarball_scan(
+    state: &AppState,
+    tarball: UpstreamTarball<'_>,
+) {
     let tgz_key = tarball.integrity.to_string();
     if state.inner.storage.has_cached_scanned_tar_integrity(tarball.name, &tgz_key) {
         return;
