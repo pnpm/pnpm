@@ -262,8 +262,9 @@ async fn dist_tag_add<Sys: OtpHost, Reporter: self::Reporter>(
     let spec = params.first().ok_or(DistTagError::AddSpecRequired)?;
     let PackageSpec { name: package_name, version } = parse_package_spec(spec)?;
     let raw_version = version.ok_or(DistTagError::AddVersionRequired)?;
-    let (version, _) = parse_exact_version(&raw_version)
-        .ok_or_else(|| DistTagError::AddInvalidVersion { version: raw_version.clone() })?;
+    let Some((version, _)) = parse_exact_version(&raw_version) else {
+        return Err(DistTagError::AddInvalidVersion { version: raw_version }.into());
+    };
     let tag = params.get(1).map_or("latest", String::as_str);
     let registry_url = registry_for_package(context, &package_name);
     let auth_header =
