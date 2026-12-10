@@ -34,6 +34,11 @@ pub(in crate::cli_args::dlx) struct CacheKeyInputs<'a> {
     /// `ghReleaseTools`, which decides what a requested `gh-release:` tool
     /// downloads and which program is its command.
     pub release_tools: Option<&'a BTreeMap<String, ReleaseToolEntry>>,
+    /// Content hashes of the pnpmfiles the install runs, in application
+    /// order: the global pnpmfile first, then the configured ones. Their
+    /// hooks shape resolution, so a changed pnpmfile must not reuse a
+    /// cached install.
+    pub pnpmfiles: &'a [String],
     pub policy: CachePolicyInputs<'a>,
 }
 
@@ -126,8 +131,8 @@ pub(in crate::cli_args::dlx) struct TrustPolicyInput<'a> {
 /// Build the `dlx` cache key from the sorted package specs, sorted
 /// registries, normalized `--allow-build` selectors, each non-empty
 /// `supportedArchitectures` axis, the `ghReleaseTools` entries of the
-/// requested tools, active resolution/security policies, and the Node.js
-/// engine name.
+/// requested tools, the content hashes of the pnpmfiles the install runs,
+/// active resolution/security policies, and the Node.js engine name.
 ///
 /// Keys on the raw specs (after `catalog:` expansion) and uses
 /// [`create_short_hash`]; the `dlx` caches are not shared across major CLI
@@ -151,6 +156,9 @@ pub(in crate::cli_args::dlx) fn create_cache_key(inputs: &CacheKeyInputs<'_>) ->
     let release_tools = requested_release_tools(inputs);
     if !release_tools.is_empty() {
         args.push(json!({ "ghReleaseTools": release_tools }));
+    }
+    if !inputs.pnpmfiles.is_empty() {
+        args.push(json!({ "pnpmfiles": inputs.pnpmfiles }));
     }
     args.extend(policy_key_inputs(&inputs.policy));
     // `null` when no `node` is found, which still differs from a key that
