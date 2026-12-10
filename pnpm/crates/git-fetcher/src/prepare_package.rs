@@ -195,12 +195,16 @@ impl PreparePackageOptions<'_> {
 }
 
 /// The environment the prepare scripts run with: the caller's `extra_env`
-/// with `strictDepBuilds` turned off and the install's `pmOnFail` passed on.
+/// with `strictDepBuilds` turned off, a project virtual store, and the
+/// install's `pmOnFail` passed on.
 ///
 /// The install that prepares the package runs in a temporary checkout,
 /// where nobody can approve the build scripts of the package's own
 /// dependencies. Those builds are skipped there, as they are without
 /// `strictDepBuilds`, rather than failing the outer install.
+///
+/// The package's bundled dependencies are packed from that checkout, so
+/// its virtual store must be inside it, not in the global virtual store.
 ///
 /// That install also reads the package manager the dependency pins, and a
 /// `pmOnFail` given on the command line would not otherwise reach it.
@@ -213,6 +217,9 @@ fn prepare_env(
     // other one must not win.
     for key in ["pnpm_config_strict_dep_builds", "PNPM_CONFIG_STRICT_DEP_BUILDS"] {
         env.insert(key.to_string(), "false".to_string());
+    }
+    for key in ["pnpm_config_virtual_store_type", "PNPM_CONFIG_VIRTUAL_STORE_TYPE"] {
+        env.insert(key.to_string(), "project".to_string());
     }
     if let Some(pm_on_fail) = pm_on_fail {
         for key in ["pnpm_config_pm_on_fail", "PNPM_CONFIG_PM_ON_FAIL"] {

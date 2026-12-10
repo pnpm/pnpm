@@ -14,6 +14,7 @@ use super::{
     read_lockfile,
     write_dependencies,
 };
+use crate::_utils::with_pnpm_preparing_git_deps;
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_config::VirtualStoreType;
 
@@ -871,10 +872,11 @@ fn a_git_dependency_is_prepared_when_its_own_dependencies_have_unapproved_builds
     write_dependencies(&workspace, &[("has-unapproved-build", &spec)]);
     allow_builds(&workspace, &[&format!("has-unapproved-build@{spec}")]);
 
-    let output = install_preparing_with_pnpm(pacquet, root.path(), &npmrc_info)
-        .with_env("PNPM_CONFIG_STRICT_DEP_BUILDS", "true")
-        .output()
-        .expect("run pnpm install");
+    let output =
+        with_pnpm_preparing_git_deps(pacquet.with_arg("install"), root.path(), &npmrc_info)
+            .with_env("PNPM_CONFIG_STRICT_DEP_BUILDS", "true")
+            .output()
+            .expect("run pnpm install");
     dbg!(&output);
     assert_success(&output);
 
@@ -889,6 +891,17 @@ fn a_git_dependency_is_prepared_when_its_own_dependencies_have_unapproved_builds
 
 #[test]
 fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
+    assert_git_dependency_keeps_its_bundled_dependencies("project");
+}
+
+/// The preparation links its bundled dependencies inside the checkout even
+/// when the user's settings select the global virtual store.
+#[test]
+fn a_git_dependency_keeps_its_bundled_dependencies_with_a_global_virtual_store() {
+    assert_git_dependency_keeps_its_bundled_dependencies("global");
+}
+
+fn assert_git_dependency_keeps_its_bundled_dependencies(virtual_store_type: &str) {
     let CommandTempCwd {
         pacquet,
         root,
@@ -915,9 +928,11 @@ fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
     write_dependencies(&workspace, &[("bundles-a-dep", &spec)]);
     allow_builds(&workspace, &[&format!("bundles-a-dep@{spec}")]);
 
-    let output = install_preparing_with_pnpm(pacquet, root.path(), &npmrc_info)
-        .output()
-        .expect("run pnpm install");
+    let output =
+        with_pnpm_preparing_git_deps(pacquet.with_arg("install"), root.path(), &npmrc_info)
+            .with_env("PNPM_CONFIG_VIRTUAL_STORE_TYPE", virtual_store_type)
+            .output()
+            .expect("run pnpm install");
     dbg!(&output);
     assert_success(&output);
 
@@ -931,33 +946,4 @@ fn a_git_dependency_keeps_the_dependencies_its_preparation_bundles() {
     assert_eq!(bundled["version"], "1.0.0");
 
     drop((root, npmrc_info));
-}
-
-/// `pnpm install`, with the `pnpm` that prepares a git dependency pinned to
-/// the binary under test and to this test's registry and directories.
-fn install_preparing_with_pnpm(
-    pacquet: std::process::Command,
-    root: &std::path::Path,
-    npmrc_info: &pnpm_testing_utils_registry::bin::AddMockedRegistry,
-) -> std::process::Command {
-    let pnpm_dir = assert_cmd::cargo::cargo_bin("pnpm")
-        .parent()
-        .expect("the pnpm binary has a parent directory")
-        .to_path_buf();
-    let path = std::env::join_paths(
-        std::iter::once(pnpm_dir)
-            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
-    )
-    .expect("join PATH");
-    pacquet
-        .with_args(["install"])
-        .with_env("PATH", path)
-        .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
-        .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
-        .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
-        .with_env("PNPM_CONFIG_FROZEN_LOCKFILE", "false")
-        .with_env("PNPM_HOME", root.join("pnpm-home"))
-        .with_env("XDG_DATA_HOME", root.join("data"))
-        .with_env("XDG_STATE_HOME", root.join("state"))
-        .with_env("XDG_CACHE_HOME", root.join("cache-home"))
 }

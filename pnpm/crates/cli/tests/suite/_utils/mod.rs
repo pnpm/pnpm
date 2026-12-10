@@ -1361,3 +1361,32 @@ pub fn http_get(url: &str) -> Vec<u8> {
         .unwrap()
         .to_vec()
 }
+
+/// Pin the `pnpm` that prepares a git dependency to the binary under test,
+/// and point it at this test's registry, store, and directories, so host
+/// settings and a host `pnpm` cannot change how the dependency is prepared.
+pub fn with_pnpm_preparing_git_deps(
+    command: Command,
+    root: &Path,
+    npmrc_info: &AddMockedRegistry,
+) -> Command {
+    let pnpm_dir = assert_cmd::cargo::cargo_bin("pnpm")
+        .parent()
+        .expect("the pnpm binary has a parent directory")
+        .to_path_buf();
+    let path = std::env::join_paths(
+        std::iter::once(pnpm_dir)
+            .chain(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())),
+    )
+    .expect("join PATH");
+    command
+        .with_env("PATH", path)
+        .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
+        .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
+        .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
+        .with_env("PNPM_CONFIG_FROZEN_LOCKFILE", "false")
+        .with_env("PNPM_HOME", root.join("pnpm-home"))
+        .with_env("XDG_DATA_HOME", root.join("data"))
+        .with_env("XDG_STATE_HOME", root.join("state"))
+        .with_env("XDG_CACHE_HOME", root.join("cache-home"))
+}

@@ -356,14 +356,13 @@ fn a_git_spec_packs_the_dependencies_its_preparation_bundles() {
     repo.write_file("pnpm-lock.yaml", "");
     let commit = repo.commit("init");
 
-    pacquet
-        .with_args(["pack", &repo.git_url_at(&commit)])
-        .with_env("PNPM_CONFIG_REGISTRY", npmrc_info.mock_instance.url())
-        .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
-        .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
-        .with_env("PNPM_HOME", root.path().join("pnpm-home"))
-        .assert()
-        .success();
+    crate::_utils::with_pnpm_preparing_git_deps(
+        pacquet.with_args(["pack", &repo.git_url_at(&commit)]),
+        root.path(),
+        &npmrc_info,
+    )
+    .assert()
+    .success();
 
     let entries = tarball_entry_names(&workspace.join("bundles-a-dep-1.0.0.tgz"));
     assert!(
