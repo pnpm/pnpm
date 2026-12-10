@@ -18,6 +18,7 @@ function recordingSpawn (status = 0, fetchStatus = 0) {
         env,
         cacheDirExisted: fs.existsSync(env.XDG_CACHE_HOME),
         configDirExisted: fs.existsSync(env.XDG_CONFIG_HOME),
+        runtimeDirExisted: fs.existsSync(env.XDG_RUNTIME_DIR),
       })
       return { status: args[0] === 'fetch' ? fetchStatus : status }
     },
@@ -28,9 +29,9 @@ function testRun (calls) {
   return calls.find((call) => call.args[0] === 'nextest')
 }
 
-test('runs nextest with a cache and a config directory of its own, removed afterwards', () => {
+test('runs nextest with cache, config, and runtime directories of its own, removed afterwards', () => {
   const { calls, spawn } = recordingSpawn(3)
-  const env = { PATH: '/bin', XDG_CACHE_HOME: '/home/user/.cache', XDG_CONFIG_HOME: '/home/user/.config' }
+  const env = { PATH: '/bin', XDG_CACHE_HOME: '/home/user/.cache', XDG_CONFIG_HOME: '/home/user/.config', XDG_RUNTIME_DIR: '/run/user/1000' }
 
   assert.equal(runRustTests(['-p', 'pnpm-config'], { spawn, env }), 3)
 
@@ -41,10 +42,13 @@ test('runs nextest with a cache and a config directory of its own, removed after
   assert.deepEqual(call.args, ['nextest', 'run', '-p', 'pnpm-config'])
   assert.notEqual(call.env.XDG_CACHE_HOME, env.XDG_CACHE_HOME)
   assert.notEqual(call.env.XDG_CONFIG_HOME, env.XDG_CONFIG_HOME)
+  assert.notEqual(call.env.XDG_RUNTIME_DIR, env.XDG_RUNTIME_DIR)
   assert.ok(call.cacheDirExisted, 'the cache directory exists while the tests run')
   assert.ok(call.configDirExisted, 'the config directory exists while the tests run')
+  assert.ok(call.runtimeDirExisted, 'the runtime directory exists while the tests run')
   assert.ok(!fs.existsSync(call.env.XDG_CACHE_HOME), 'the cache directory is removed after the run')
   assert.ok(!fs.existsSync(call.env.XDG_CONFIG_HOME), 'the config directory is removed after the run')
+  assert.ok(!fs.existsSync(call.env.XDG_RUNTIME_DIR), 'the runtime directory is removed after the run')
 })
 
 test('fetches with the proxy variables and runs the tests without them', () => {
