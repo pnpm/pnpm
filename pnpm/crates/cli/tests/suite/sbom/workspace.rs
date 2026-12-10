@@ -374,7 +374,7 @@ fn split_sbom_reads_a_project_install_moved_by_package_configs() {
         tmp.path()
             .join("packages/app-a/deps/.pnpm")
             .is_dir(),
-        "app-a installs under deps"
+        "app-a installs under deps",
     );
     let lib_licenses = split_lib_licenses(tmp.path());
     dbg!(&lib_licenses);
