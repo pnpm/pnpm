@@ -6,8 +6,8 @@ This release fixes a Windows command injection through `cross-spawn` and strips 
 
 ### Patch Changes
 
-- ae1139e: pnpm now limits YAML merge work when reading lockfiles and uses a parser with a fix for ordered maps. A lockfile that exceeds 10,000 combined merge sources and merged keys per document must be regenerated [#18246](https://github.com/pnpm/pnpm/issues/18246).
-- d5933c6: pnpm no longer expands environment variables in the `userAgent` setting of `pnpm-workspace.yaml`. A `userAgent` value that contains a `${...}` placeholder is ignored.
+- ae1139e: pnpm now limits YAML merge work when reading lockfiles and uses a parser with a fix for ordered maps. A lockfile with more than 100 sources in one merge, or more than 10,000 combined merge sources and merged keys per document, must be regenerated [#18246](https://github.com/pnpm/pnpm/issues/18246).
+- d5933c6: pnpm no longer expands environment variables in the `userAgent` setting of `pnpm-workspace.yaml`. A `userAgent` value that contains a `${...}` placeholder is ignored. Before this fix, pnpm sent the variable's value to the configured registry [#15415](https://github.com/pnpm/pnpm/issues/15415).
 - 7fa4802: Updated `cross-spawn` to 7.1.2. On Windows, a crafted argument passed to a batch file such as `npm.cmd` could run arbitrary commands [GHSA-ghv9-86vm-4v8m](https://github.com/advisories/GHSA-ghv9-86vm-4v8m).
 - 0ab8757: `pnpm licenses` now removes terminal control characters from the package name, license, author, description, and homepage it prints in its table. `pnpm list --long` and `pnpm why --long` do the same for each dependency's description, repository, and homepage. JSON output is unchanged.
 - e9c1c1f: Fixed `pnpm install` hanging when a tarball download stops receiving data. The download now times out after `fetch-timeout` milliseconds of inactivity and retries according to `fetch-retries` [#18540](https://github.com/pnpm/pnpm/issues/18540).

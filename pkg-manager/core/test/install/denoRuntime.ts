@@ -95,7 +95,7 @@ afterEach(() => {
 
 test('installing Deno runtime', async () => {
   // GitHub rate-limits unauthenticated API requests from shared CI runners.
-  nock('https://api.github.com')
+  const githubReleaseApi = nock('https://api.github.com')
     .get('/repos/denoland/deno/releases/tags/v2.4.2')
     .reply(200, {
       assets: RESOLUTIONS.map(({ resolution }) => ({
@@ -105,6 +105,7 @@ test('installing Deno runtime', async () => {
     })
   const project = prepareEmpty()
   const { updatedManifest: manifest } = await addDependenciesToPackage({}, ['deno@runtime:2.4.2'], testDefaults({ fastUnpack: false }))
+  expect(githubReleaseApi.isDone()).toBe(true)
 
   project.isExecutable('.bin/deno')
   expect(project.readLockfile()).toStrictEqual({

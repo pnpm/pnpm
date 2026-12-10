@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- ae1139e: pnpm now limits YAML merge work when reading lockfiles and uses a parser with a fix for ordered maps. A lockfile that exceeds 10,000 combined merge sources and merged keys per document must be regenerated [#18246](https://github.com/pnpm/pnpm/issues/18246).
+- ae1139e: pnpm now limits YAML merge work when reading lockfiles and uses a parser with a fix for ordered maps. A lockfile with more than 100 sources in one merge, or more than 10,000 combined merge sources and merged keys per document, must be regenerated [#18246](https://github.com/pnpm/pnpm/issues/18246).
 
 ## 1001.1.35
 
