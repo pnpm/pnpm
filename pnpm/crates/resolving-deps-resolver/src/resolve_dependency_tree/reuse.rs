@@ -60,8 +60,11 @@ use std::{
 
 use crate::{
     lockfile_reuse::{
+        LinkedImporters,
+        importer_closure,
         locked_catalog_key,
         locked_key_is_current,
+        locked_peer_binding_key,
         reusable_importer_dep,
         synthesize_reused_result,
     },
@@ -136,6 +139,12 @@ pub(super) enum ReuseSource {
     /// keep the prior child refs alive, mirroring pnpm's
     /// `parentPkg.updated ? undefined : resolvedDependencies`.
     Transitive { key: Option<PkgNameVerPeer> },
+    /// A peer hoisted to the importer. It has no prior key, so it never
+    /// inherits a removed direct dependency's resolution or the peers its
+    /// locked snapshot bound. The resolver receives the snapshot the prior
+    /// lockfile's dependents bind it to as `currentPkg`, see
+    /// [`Self::current_pkg_key`].
+    HoistedPeer,
     /// Reuse disabled for this node (no prior lockfile).
     Off,
 }
@@ -181,8 +190,48 @@ impl ReuseSource {
                 }
             }
             ReuseSource::Transitive { key } => key.clone(),
-            ReuseSource::Off => None,
+            ReuseSource::HoistedPeer | ReuseSource::Off => None,
         }
+    }
+
+    /// The prior lockfile entry the resolver receives as `currentPkg`:
+    /// [`Self::prior_key`], or for a hoisted peer the key
+    /// [`locked_peer_binding_key`] reads.
+    pub(super) fn current_pkg_key(
+        &self,
+        ctx: &TreeCtx,
+        wanted: &WantedDependency,
+        prior_key: Option<&PkgNameVerPeer>,
+    ) -> Option<PkgNameVerPeer> {
+        if !matches!(self, ReuseSource::HoistedPeer) {
+            return prior_key.cloned();
+        }
+        let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
+        let request =
+            (ctx.importer.id.clone(), wanted.alias.clone()?, wanted.bare_specifier.clone()?);
+        let cache = &ctx.workspace.cache.lockfile_reuse.peer_binding_keys;
+        if let Some(key) = lock_recoverable(cache).get(&request) {
+            return key.clone();
+        }
+        let reuse_cache = &ctx.workspace.cache.lockfile_reuse;
+        let linked_importers = reuse_cache.linked_importers.get_or_init(|| {
+            LinkedImporters::of(lockfile, &ctx.importer.lockfile_dir)
+        });
+        let reached = Arc::clone(
+            lock_recoverable(&reuse_cache.importer_closures)
+                .entry(request.0.clone())
+                .or_insert_with(|| {
+                    Arc::new(importer_closure(lockfile, linked_importers, request.0.clone()))
+                }),
+        );
+        let key = locked_peer_binding_key(
+            lockfile,
+            &reached,
+            (&request.1, &request.2),
+            &ctx.workspace.cache.registry_context,
+        );
+        lock_recoverable(cache).insert(request, key.clone());
+        key
     }
 
     /// Whether this edge may reuse the prior lockfile's subtree.

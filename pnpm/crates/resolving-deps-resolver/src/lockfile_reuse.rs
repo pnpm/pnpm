@@ -3,6 +3,11 @@
 //! resolution + subtree instead of re-resolving from the registry.
 //! See `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`.
 
+pub(crate) use peer_binding::{
+    LinkedImporters,
+    importer_closure,
+    locked_peer_binding_key,
+};
 pub use registry_range::locked_child_admits;
 pub(crate) use registry_range::{
     any_locked_key_admits,
@@ -10,6 +15,7 @@ pub(crate) use registry_range::{
 };
 
 mod locked_version;
+mod peer_binding;
 mod registry_range;
 mod synthesized_manifest;
 

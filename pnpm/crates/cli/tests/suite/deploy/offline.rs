@@ -82,3 +82,79 @@ fn offline_legacy_deploy_reuses_registry_dependencies_of_workspace_projects() {
         .with_args(["-p", "require(require.resolve('@pnpm.e2e/pkg-with-1-dep/package.json', { paths: [require.resolve('lib/package.json')] })).version"])
         .assert().success().stdout("100.0.0\n");
 }
+
+#[test]
+fn offline_deploy_reuses_locked_optional_peer_bindings() {
+    for mode in ["shared", "separate", "legacy"] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        append_workspace_yaml_key(workspace, "packages", "\n  - .");
+        append_workspace_yaml_key(workspace, "sharedWorkspaceLockfile", mode != "separate");
+        append_workspace_yaml_key(workspace, "autoInstallPeers", true);
+        append_workspace_yaml_key(workspace, "trustLockfile", true);
+        append_workspace_yaml_key(workspace, "ignoreScripts", true);
+        fs::write(
+            workspace.join("package.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "name": "app",
+                "version": "1.0.0",
+                "devDependencies": {
+                    "@pnpm.e2e/optional-peer-c-host": "1.0.0",
+                    "@pnpm.e2e/abc-regular-deps": "1.0.0",
+                },
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        pnpm_cmd(workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+        let lockfile = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap();
+        fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
+        let mut deploy = pnpm_cmd(workspace)
+            .with_args(["--filter=.", "deploy", "out", "--offline", "--frozen-lockfile"]);
+        if mode == "legacy" {
+            deploy = deploy.with_arg("--legacy");
+        }
+        deploy.assert().success();
+        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        fs::rename(workspace.join("node_modules"), workspace.join("source_modules")).unwrap();
+        std::process::Command::new("node")
+            .with_current_dir(workspace.join("out"))
+            .with_args(["-p", "require(require.resolve('@pnpm.e2e/peer-c/package.json', { paths: [require.resolve('@pnpm.e2e/optional-peer-c-host/package.json')] })).version"])
+            .assert().success().stdout("1.0.0\n");
+    }
+}
+
+#[test]
+fn offline_legacy_deploy_reuses_optional_peer_bindings_of_workspace_projects() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    super::write_workspace(workspace, false);
+    append_workspace_yaml_key(workspace, "autoInstallPeers", true);
+    append_workspace_yaml_key(workspace, "trustLockfile", true);
+    append_workspace_yaml_key(workspace, "ignoreScripts", true);
+    let lib_path = workspace.join("packages/lib/package.json");
+    let mut lib: serde_json::Value = serde_json::from_slice(&fs::read(&lib_path).unwrap()).unwrap();
+    lib["dependencies"] = serde_json::json!({
+        "@pnpm.e2e/optional-peer-c-host": "1.0.0",
+        "@pnpm.e2e/abc-regular-deps": "1.0.0",
+    });
+    fs::write(&lib_path, serde_json::to_vec(&lib).unwrap()).unwrap();
+    pnpm_cmd(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    fs::remove_dir_all(&fixture.npmrc_info.cache_dir).unwrap();
+    pnpm_cmd(workspace)
+        .with_args(["--filter=app", "deploy", "out", "--legacy", "--offline", "--frozen-lockfile"])
+        .assert()
+        .success();
+    fs::rename(workspace.join("packages"), workspace.join("source-packages")).unwrap();
+    fs::rename(workspace.join("node_modules"), workspace.join("source_modules")).unwrap();
+    std::process::Command::new("node")
+        .with_current_dir(workspace.join("out"))
+        .with_args(["-p", "const lib = require.resolve('lib/package.json'); const host = require.resolve('@pnpm.e2e/optional-peer-c-host/package.json', { paths: [lib] }); require(require.resolve('@pnpm.e2e/peer-c/package.json', { paths: [host] })).version"])
+        .assert().success().stdout("1.0.0\n");
+}

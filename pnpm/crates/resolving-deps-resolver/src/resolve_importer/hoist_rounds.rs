@@ -19,7 +19,7 @@ use super::{
     Resolver,
     WorkspaceRootDep,
     apply_hoist_missing_scope,
-    extend_tree,
+    extend_tree_with_hoisted_peers,
     hoist_peers,
     index_missing_names,
     partition_missing_peers,
@@ -216,11 +216,10 @@ impl ImporterHoistState {
             .into_iter()
             .map(|(alias, bare_specifier)| hoisted_dependency(alias, bare_specifier))
             .collect();
-        let new_direct = extend_tree(
+        let new_direct = extend_tree_with_hoisted_peers(
             &self.ctx,
             resolver,
             new_wanted,
-            None,
             &ParentPkgAliases::root(self.dependencies.parent_pkg_aliases.clone()),
         )
         .await?;
@@ -403,11 +402,10 @@ impl ImporterHoistState {
                 hoisted_dependency(alias, bare_specifier)
             })
             .collect();
-        let new_direct = extend_tree(
+        let new_direct = extend_tree_with_hoisted_peers(
             &self.ctx,
             resolver,
             new_wanted,
-            None,
             &ParentPkgAliases::root(self.dependencies.parent_pkg_aliases.clone()),
         )
         .await?;
