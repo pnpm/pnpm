@@ -55,7 +55,9 @@ runs:
           const fs = require("node:fs")
           const path = require("node:path")
           const buildsDir = process.env.BUILDS_DIR
-          for (const build of fs.readdirSync(buildsDir)) fs.rmSync(path.join(buildsDir, build, "used"), { force: true })
+          for (const build of fs.readdirSync(buildsDir, { withFileTypes: true })) {
+            if (build.isDirectory()) fs.rmSync(path.join(buildsDir, build.name, "used"), { force: true })
+          }
         '
 
     - name: Install the tools
@@ -85,7 +87,7 @@ runs:
           const fs = require("node:fs")
           const path = require("node:path")
           const buildsDir = process.env.BUILDS_DIR
-          const builds = fs.readdirSync(buildsDir)
+          const builds = fs.readdirSync(buildsDir, { withFileTypes: true }).filter((build) => build.isDirectory()).map((build) => build.name)
           const used = builds.filter((build) => fs.existsSync(path.join(buildsDir, build, "used")))
           for (const build of builds) {
             if (!used.includes(build)) fs.rmSync(path.join(buildsDir, build), { recursive: true, force: true })
