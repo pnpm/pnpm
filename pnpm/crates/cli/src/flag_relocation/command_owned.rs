@@ -183,10 +183,7 @@ fn split_option(
                 if cluster.value_is_the_command_s { Owner::Command } else { Owner::Pnpm };
             split.extend(value.iter().cloned(), value_owner);
         }
-        OptionOwner::Unknown
-            if !spells_top_level_option(token, grammar)
-                && !stacks_a_top_level_short(token, grammar.top_level) =>
-        {
+        OptionOwner::Unknown if is_only_a_script_s(token, grammar) => {
             split.extend(option.tokens.iter().cloned(), Owner::Script);
         }
         OptionOwner::TopLevel | OptionOwner::Unknown => {
@@ -279,6 +276,12 @@ fn split_cluster(token: &OsStr, top_level: &ArgTable, subcommand_table: &ArgTabl
 
 fn short_cluster(shorts: &str) -> Option<OsString> {
     (!shorts.is_empty()).then(|| OsString::from(format!("-{shorts}")))
+}
+
+/// Whether an option the grammar does not declare is for a script, and
+/// not one of pnpm's.
+fn is_only_a_script_s(token: &OsStr, grammar: &SplitGrammar<'_>) -> bool {
+    !spells_top_level_option(token, grammar) && !stacks_a_top_level_short(token, grammar.top_level)
 }
 
 /// Whether `token` is a short cluster with one of pnpm's shorts in it.
