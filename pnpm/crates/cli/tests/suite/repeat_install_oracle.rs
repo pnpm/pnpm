@@ -49,6 +49,7 @@ use std::{
     },
 };
 
+use indexmap::IndexMap;
 use pnpm_lockfile::{
     PackageKey,
     ProjectSnapshot,
@@ -444,8 +445,29 @@ impl Scenario {
             dependency_files: dependency_files(self.workspace()),
             injected_files: injected_dependency_files(self.workspace()),
             lockfiles: workspace_lockfiles(self.workspace()),
-            modules: workspace_modules_manifests(self.workspace()),
+            modules: self.modules_manifests(),
         }
+    }
+
+    /// Under the mixed driver, the modules manifests without the records
+    /// pnpm v11 leaves stale: it merges the previous install's
+    /// `hoistedDependencies` into the new ones, so two snapshots can claim one
+    /// alias, and a filtered install empties `injectedDeps`. The hoisted
+    /// aliases are compared, not the snapshots holding them.
+    fn modules_manifests(&self) -> BTreeMap<String, pnpm_modules_yaml::Modules> {
+        let mut manifests = workspace_modules_manifests(self.workspace());
+        if !matches!(self.driver, Driver::Mixed { .. }) {
+            return manifests;
+        }
+        for modules in manifests.values_mut() {
+            let aliases = modules.hoisted_dependencies
+                .drain(..)
+                .flat_map(|(_, aliases)| aliases)
+                .collect();
+            modules.hoisted_dependencies = IndexMap::from([(String::new(), aliases)]);
+            modules.injected_deps = None;
+        }
+        manifests
     }
 
     /// The entries that record `projects` in the wanted and the current
