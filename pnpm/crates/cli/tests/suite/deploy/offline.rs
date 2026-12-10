@@ -118,10 +118,12 @@ fn offline_deploy_reuses_locked_optional_peer_bindings() {
             deploy = deploy.with_arg("--legacy");
         }
         deploy.assert().success();
+        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
+        let deployed = fixture.root.path().join("deployed");
+        fs::rename(workspace.join("out"), &deployed).unwrap();
         std::process::Command::new("node")
-            .with_current_dir(workspace.join("out"))
+            .with_current_dir(&deployed)
             .with_args(["-p", "require(require.resolve('@pnpm.e2e/peer-c/package.json', { paths: [require.resolve('@pnpm.e2e/optional-peer-c-host/package.json')] })).version"])
             .assert().success().stdout("1.0.0\n");
-        assert_eq!(fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).unwrap(), lockfile);
     }
 }

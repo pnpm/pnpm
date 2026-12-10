@@ -481,8 +481,9 @@ where
     Ok(direct)
 }
 
-/// [`fn@extend_tree`] for peers hoisted to the importer, see
-/// [`ReuseSource::HoistedPeer`].
+/// [`fn@extend_tree`] for peers hoisted to the importer. A hoisted peer
+/// reuses no prior resolution. The resolver receives the snapshot that the
+/// prior lockfile's dependents bind the peer to as `currentPkg`.
 pub(crate) async fn extend_tree_with_hoisted_peers<Chain>(
     ctx: &TreeCtx,
     resolver: &Chain,
