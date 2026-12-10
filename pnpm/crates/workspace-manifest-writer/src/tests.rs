@@ -606,6 +606,14 @@ mod remove_unused_catalogs {
     }
 
     #[test]
+    fn removing_an_entry_keeps_a_key_that_starts_with_a_non_breaking_space() {
+        let original = "overrides:\n  foo: 1.0.0\n  other: 3.0.0\n  \u{00a0}foo: 2.0.0\n";
+        let out = super::run_remove_overrides(Some(original), &["foo"]).expect("file kept");
+        eprintln!("{out}");
+        assert_eq!(out, "overrides:\n  other: 3.0.0\n  \u{00a0}foo: 2.0.0\n");
+    }
+
+    #[test]
     fn prune_of_the_last_entry_keeps_a_non_breaking_space_line_above_it() {
         let consumer = project(serde_json::json!({ "dependencies": { "kept": "catalog:" } }));
         let original = "catalog:\n  kept: first\n    \u{00a0}\n  unused: 2.0.0\n\n";

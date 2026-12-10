@@ -63,10 +63,7 @@ pub(super) fn unsupported_nested_map(text: &str, path: &[&str]) -> bool {
 pub(crate) fn document_root_is_inline(text: &str) -> bool {
     text.lines()
         .find(|line| structural_indent(line).is_some())
-        .is_some_and(|line| {
-            line.trim_start()
-                .starts_with(['{', '['])
-        })
+        .is_some_and(|line| strip_yaml_indent(line).starts_with(['{', '[']))
 }
 
 /// The keys of the mapping at `path`, whether it is written in block or
@@ -122,11 +119,11 @@ fn inline_value_on_line(text: &str, line_start: usize) -> Option<usize> {
         .map(|offset| line_start + offset)
         .unwrap_or(text.len());
     let content = &text[line_start..line_end];
-    let indent = content.len() - content.trim_start().len();
+    let indent = content.len() - strip_yaml_indent(content).len();
     let colon = indent + structural_colon_index(&content[indent..])?;
     let after = &content[colon + 1..];
-    let value = after.trim_start();
-    if value.is_empty() || value.starts_with('#') {
+    let value = strip_yaml_indent(after);
+    if value.trim_end_matches('\r').is_empty() || value.starts_with('#') {
         return None;
     }
     Some(line_start + colon + 1 + (after.len() - value.len()))
@@ -182,14 +179,19 @@ pub(super) fn lines(text: &str) -> Vec<Line<'_>> {
     out
 }
 
+/// The whitespace YAML separates tokens with. Other Unicode whitespace, such
+/// as a non-breaking space, is text in a key or a value.
+const YAML_WHITESPACE: [char; 2] = [' ', '\t'];
+
+/// `content` without its leading [`YAML_WHITESPACE`].
+fn strip_yaml_indent(content: &str) -> &str {
+    content.trim_start_matches(YAML_WHITESPACE)
+}
+
 /// Indentation of a structural line, or `None` for blank and comment lines
-/// (which don't terminate a block and aren't entries). Only YAML whitespace
-/// counts as blank: a non-breaking space is text.
+/// (which don't terminate a block and aren't entries).
 pub(super) fn structural_indent(content: &str) -> Option<usize> {
-    let indent = content.len()
-        - content
-            .trim_start_matches([' ', '\t'])
-            .len();
+    let indent = content.len() - strip_yaml_indent(content).len();
     let rest = &content[indent..];
     if rest.trim_end_matches('\r').is_empty() || rest.starts_with('#') {
         return None;
@@ -199,7 +201,7 @@ pub(super) fn structural_indent(content: &str) -> Option<usize> {
 
 /// Whether a structural line carries a block-sequence item (`- value`).
 pub(super) fn is_sequence_item_line(content: &str) -> bool {
-    let trimmed = content.trim_start();
+    let trimmed = strip_yaml_indent(content);
     trimmed
         .strip_prefix('-')
         .is_some_and(|rest| rest.is_empty() || rest.starts_with(' ') || rest.starts_with('\t'))
@@ -227,9 +229,9 @@ pub(super) fn is_top_level_block_boundary(content: &str) -> bool {
 /// e.g. an `allowBuilds` artifact key like `foo@https://example.com/foo.tgz`),
 /// is not the delimiter. Splitting on the first `:` would truncate such keys.
 fn line_key(content: &str) -> Option<String> {
-    let trimmed = content.trim_start();
+    let trimmed = strip_yaml_indent(content);
     let delimiter = structural_colon_index(trimmed)?;
-    let key = trimmed[..delimiter].trim_end();
+    let key = trimmed[..delimiter].trim_end_matches(YAML_WHITESPACE);
     if key.is_empty() {
         return None;
     }
@@ -447,7 +449,7 @@ impl EntryScan {
     }
 
     fn visit_comment(&mut self, line_idx: usize, content: &str) {
-        let trimmed = content.trim_start();
+        let trimmed = strip_yaml_indent(content);
         if !trimmed.starts_with('#') {
             return;
         }
@@ -534,7 +536,7 @@ pub(super) fn leading_comment_start(
     let mut idx = next_key_idx;
     while idx > block_start {
         let content = all[idx - 1].content;
-        let trimmed = content.trim_start();
+        let trimmed = strip_yaml_indent(content);
         if !trimmed.starts_with('#')
             || indent.is_some_and(|indent| indent != content.len() - trimmed.len())
         {

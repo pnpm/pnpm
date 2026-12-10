@@ -589,6 +589,15 @@ fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank() {
 }
 
 #[test]
+fn delete_field_keeps_a_key_that_starts_with_a_non_breaking_space() {
+    let original = "\u{00a0}storeDir: ../keep\nstoreDir: ../drop\n";
+    let out =
+        run_update_field(Some(original), "storeDir", &serde_json::Value::Null).expect("file kept");
+    eprintln!("{out}");
+    assert_eq!(out, "\u{00a0}storeDir: ../keep\n");
+}
+
+#[test]
 fn delete_last_field_keeps_whitespace_content_of_a_stripped_block_scalar() {
     let original = "notes: |-\n  foo\n    \nvirtualStoreDir: .pnpm\n";
     let out = run_update_field(Some(original), "virtualStoreDir", &serde_json::Value::Null)
