@@ -532,17 +532,3 @@ fn strips_the_package_name_from_a_key_shaped_local_specifier() {
         );
     }
 }
-
-#[test]
-fn parses_only_specifiers_that_link_a_directory_in_place() {
-    let linked = |specifier: &str| {
-        LocalSpec::parse_linked_directory(specifier, &root().join("packages/a"))
-            .map(|spec| spec.absolute_path().to_path_buf())
-    };
-    for specifier in ["link:../b", "../b", "./../b"] {
-        assert_eq!(linked(specifier), Some(root().join("packages/b")), "{specifier}");
-    }
-    for specifier in ["file:../b", "workspace:../b", "workspace:*", "../b.tgz", "^1.0.0", "b/c"] {
-        assert_eq!(linked(specifier), None, "{specifier}");
-    }
-}

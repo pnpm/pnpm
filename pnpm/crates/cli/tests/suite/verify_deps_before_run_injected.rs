@@ -23,11 +23,19 @@ use std::{
 const DEDICATED_LOCKFILES: &str = "sharedWorkspaceLockfile: false\ninjectWorkspacePackages: true\n";
 const SHARED_LOCKFILE: &str = "injectWorkspacePackages: true\ndedupeInjectedDeps: false\n";
 
-/// Installs `foo` alone, removes `baz`'s modules directory, and asserts that
-/// the gate refuses a filtered command on `foo`. With a shared lockfile it
-/// also refuses a command run from `foo`'s directory. Under dedicated
-/// lockfiles that command checks `foo`'s own install alone.
-fn assert_gate_holds_baz(layout: &str, projects: [(&str, Value); 3]) {
+/// Whether `foo` reaches `baz` through a symlink to `baz`'s source, which the
+/// gate must then hold to its modules directory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Baz {
+    Linked,
+    Unlinked,
+}
+
+/// Installs `foo` alone and removes `baz`'s modules directory. The gate then
+/// refuses a filtered command on `foo` exactly when `baz` is linked. With a
+/// shared lockfile the same holds for a command run from `foo`'s directory.
+/// Under dedicated lockfiles that command checks `foo`'s own install alone.
+fn assert_gate_after_installing_foo(layout: &str, projects: [(&str, Value); 3], reach_of_baz: Baz) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
@@ -41,10 +49,15 @@ fn assert_gate_holds_baz(layout: &str, projects: [(&str, Value); 3]) {
         format!("{layout}packages:\n  - packages/*\n"),
     )
     .expect("write pnpm-workspace.yaml");
-    for (name, dependencies) in projects {
+    for (name, fields) in projects {
         let project = workspace.join("packages").join(name);
         fs::create_dir_all(&project).expect("create workspace project");
-        let manifest = json!({ "name": name, "version": "1.0.0", "dependencies": dependencies });
+        let mut manifest = json!({ "name": name, "version": "1.0.0" });
+        let Value::Object(fields) = fields else { panic!("the fields must be an object") };
+        manifest
+            .as_object_mut()
+            .expect("a manifest object")
+            .extend(fields);
         fs::write(project.join("package.json"), manifest.to_string()).expect("write package.json");
     }
 
@@ -52,12 +65,14 @@ fn assert_gate_holds_baz(layout: &str, projects: [(&str, Value); 3]) {
         .with_args(["--filter", "foo", "install"])
         .assert()
         .success();
-    let linked_project = workspace.join("packages/baz");
-    assert!(
-        links_to(&workspace, &linked_project.canonicalize().expect("canonicalize baz")),
-        "{layout:?}: the install must link baz's source",
-    );
-    let baz_modules = linked_project.join("node_modules");
+    let baz_dir = workspace.join("packages/baz");
+    if reach_of_baz == Baz::Linked {
+        assert!(
+            links_to(&workspace, &baz_dir.canonicalize().expect("canonicalize baz")),
+            "{layout:?}: the install must link baz's source",
+        );
+    }
+    let baz_modules = baz_dir.join("node_modules");
     if baz_modules.exists() {
         fs::remove_dir_all(&baz_modules).expect("remove baz's node_modules");
     }
@@ -67,13 +82,13 @@ fn assert_gate_holds_baz(layout: &str, projects: [(&str, Value); 3]) {
         .with_args(["-e", "0"])
         .output()
         .expect("spawn pnpm exec");
-    assert_refused(layout, "a filtered exec", &filtered);
+    assert_gate(layout, "a filtered exec", &filtered, reach_of_baz);
     if layout == SHARED_LOCKFILE {
         let from_project = pnpm_in(&workspace.join("packages/foo"))
             .with_args(["--config.verify-deps-before-run=error", "exec", "node", "-e", "0"])
             .output()
             .expect("spawn pnpm exec");
-        assert_refused(layout, "an exec from the project", &from_project);
+        assert_gate(layout, "an exec from the project", &from_project, reach_of_baz);
     }
 
     drop((root, mock_instance));
@@ -96,12 +111,18 @@ fn links_to(dir: &Path, target: &Path) -> bool {
         })
 }
 
-fn assert_refused(layout: &str, command: &str, output: &Output) {
+fn assert_gate(layout: &str, command: &str, output: &Output, reach_of_baz: Baz) {
     let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        !output.status.success() && stderr.contains("ERR_PNPM_VERIFY_DEPS_BEFORE_RUN"),
-        "{layout:?}: {command} must refuse while baz, a symlinked project, has no modules directory:\n{stderr}",
-    );
+    match reach_of_baz {
+        Baz::Linked => assert!(
+            !output.status.success() && stderr.contains("ERR_PNPM_VERIFY_DEPS_BEFORE_RUN"),
+            "{layout:?}: {command} must refuse while baz, a symlinked project, has no modules directory:\n{stderr}",
+        ),
+        Baz::Unlinked => assert!(
+            output.status.success(),
+            "{layout:?}: {command} must run, since nothing links baz:\n{stderr}",
+        ),
+    }
 }
 
 /// An injected copy of `bar` keeps `bar`'s `link:` dependency a symlink to
@@ -109,13 +130,30 @@ fn assert_refused(layout: &str, command: &str, output: &Output) {
 #[test]
 fn a_link_dependency_of_an_injected_copy_is_held() {
     for layout in [DEDICATED_LOCKFILES, SHARED_LOCKFILE] {
-        assert_gate_holds_baz(
+        assert_gate_after_installing_foo(
             layout,
             [
-                ("foo", json!({ "bar": "workspace:*" })),
-                ("bar", json!({ "baz": "link:../baz" })),
-                ("baz", json!({ "@pnpm.e2e/foo": "100.0.0" })),
+                ("foo", json!({ "dependencies": { "bar": "workspace:*" } })),
+                ("bar", json!({ "dependencies": { "baz": "link:../baz" } })),
+                ("baz", json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } })),
             ],
+            Baz::Linked,
+        );
+    }
+}
+
+/// An injected copy installs no dev dependencies.
+#[test]
+fn a_dev_link_dependency_of_an_injected_copy_is_not_held() {
+    for layout in [DEDICATED_LOCKFILES, SHARED_LOCKFILE] {
+        assert_gate_after_installing_foo(
+            layout,
+            [
+                ("foo", json!({ "dependencies": { "bar": "workspace:*" } })),
+                ("bar", json!({ "devDependencies": { "baz": "link:../baz" } })),
+                ("baz", json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } })),
+            ],
+            Baz::Unlinked,
         );
     }
 }
@@ -124,13 +162,36 @@ fn a_link_dependency_of_an_injected_copy_is_held() {
 #[test]
 fn a_bare_path_dependency_is_held() {
     for layout in [DEDICATED_LOCKFILES, SHARED_LOCKFILE] {
-        assert_gate_holds_baz(
+        assert_gate_after_installing_foo(
             layout,
             [
-                ("foo", json!({ "baz": "../baz" })),
+                ("foo", json!({ "dependencies": { "baz": "../baz" } })),
                 ("bar", json!({})),
-                ("baz", json!({ "@pnpm.e2e/foo": "100.0.0" })),
+                ("baz", json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } })),
             ],
+            Baz::Linked,
+        );
+    }
+}
+
+/// `dependenciesMeta` injects a bare directory path as a copy.
+#[test]
+fn an_injected_bare_path_dependency_is_not_held() {
+    for layout in [DEDICATED_LOCKFILES, SHARED_LOCKFILE] {
+        assert_gate_after_installing_foo(
+            layout,
+            [
+                (
+                    "foo",
+                    json!({
+                        "dependencies": { "baz": "../baz" },
+                        "dependenciesMeta": { "baz": { "injected": true } },
+                    }),
+                ),
+                ("bar", json!({})),
+                ("baz", json!({ "dependencies": { "@pnpm.e2e/foo": "100.0.0" } })),
+            ],
+            Baz::Unlinked,
         );
     }
 }

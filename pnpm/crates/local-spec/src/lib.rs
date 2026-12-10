@@ -35,7 +35,6 @@ use pnpm_fs::{
 };
 
 mod host_filesystem;
-mod linked_directory;
 
 /// The local-filesystem protocols a specifier can carry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -52,6 +52,7 @@ pub use local_resolver::{
 pub use parse_bare_specifier::{
     PathProtocolNotSupportedError,
     WantedLocalDependency,
+    linked_directory,
     local_file_path,
     local_path_save_specifier,
     local_spec_path,

@@ -1,0 +1,32 @@
+use pnpm_resolving_local_resolver::{
+    WantedLocalDependency,
+    linked_directory,
+};
+use std::path::Path;
+
+fn linked(bare_specifier: &str, injected: bool) -> Option<std::path::PathBuf> {
+    let wanted = WantedLocalDependency { bare_specifier: bare_specifier.to_string(), injected };
+    linked_directory(&wanted, Path::new("/workspace/packages/a"))
+}
+
+#[test]
+fn links_a_link_specifier_and_an_uninjected_directory_path() {
+    let expected = Some(Path::new("/workspace/packages/b").to_path_buf());
+    for (specifier, injected) in [("link:../b", false), ("link:../b", true), ("../b", false)] {
+        assert_eq!(linked(specifier, injected), expected, "{specifier}, injected: {injected}");
+    }
+}
+
+#[test]
+fn copies_or_declines_everything_else() {
+    for (specifier, injected) in [
+        ("../b", true),
+        ("file:../b", false),
+        ("../b.tgz", false),
+        ("workspace:../b", false),
+        ("workspace:*", false),
+        ("^1.0.0", false),
+    ] {
+        assert_eq!(linked(specifier, injected), None, "{specifier}, injected: {injected}");
+    }
+}

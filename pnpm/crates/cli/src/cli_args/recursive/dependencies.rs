@@ -164,7 +164,7 @@ pub fn projects_to_verify<'dirs>(
     let project_dirs: Vec<&Path> = project_dirs.into_iter().collect();
     let linked_edges_config = config
         .injects_workspace_copies()
-        .then(|| LinkedEdgesConfig::load(config, prefix))
+        .then(|| LinkedEdgesConfig::load(config, prefix, selection.full_graph()))
         .transpose()?;
     let linked_edges = linked_edges_config
         .as_ref()
@@ -174,8 +174,8 @@ pub fn projects_to_verify<'dirs>(
         selection.full_graph(),
         selection.prod_all.as_ref(),
         &selection.prod_only_selected,
-        |parent_dir, pkg, deps| match &linked_edges {
-            Some(linked_edges) => linked_edges.reach(parent_dir, *pkg, deps),
+        |parent, pkg, deps| match &linked_edges {
+            Some(linked_edges) => linked_edges.reach(parent, *pkg, deps),
             None => deps
                 .iter()
                 .map(|dep_dir| (dep_dir.as_path(), Reach::Linked))
@@ -222,7 +222,7 @@ fn install_selected_projects(
 }
 
 /// How a dependent reaches a workspace project.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(super) enum Reach {
     /// A symlink to the project's source, which needs the project installed.
     Linked,
@@ -233,8 +233,9 @@ pub(super) enum Reach {
 
 /// `project_dirs` together with every workspace project they reach through
 /// links, directly or transitively, passing through copies. `filter_edges`
-/// gives the dependency edges of each parent node `(parent_dir,
-/// &parent_node.package, &parent_node.dependencies)` with their [`Reach`].
+/// gives the dependency edges of each parent node `((parent_dir, reach),
+/// &parent_node.package, &parent_node.dependencies)` with their [`Reach`],
+/// where `reach` is how the walk reached the parent.
 ///
 /// The install a gated command spawns selects the dependencies of the projects
 /// the command selected, so a project whose workspace dependency has no modules
@@ -253,7 +254,7 @@ pub(super) fn projects_with_workspace_dependencies_filtered<'graph, 'dirs, Pkg, 
     filter_edges: Filter,
 ) -> Vec<PathBuf>
 where
-    Filter: Fn(&Path, &Pkg, &'graph [PathBuf]) -> Vec<(&'graph Path, Reach)>,
+    Filter: Fn((&Path, Reach), &Pkg, &'graph [PathBuf]) -> Vec<(&'graph Path, Reach)>,
 {
     let mut all_walk = DependencyWalk::new(all, &filter_edges);
     let mut prod_walk = prod_all.map(|graph| DependencyWalk::new(graph, &filter_edges));
@@ -281,8 +282,9 @@ where
 struct DependencyWalk<'graph, 'filter, Pkg, Filter> {
     graph: &'graph ProjectGraph<Pkg>,
     filter_edges: &'filter Filter,
-    /// The projects whose edges the walk has followed.
-    walked: rustc_hash::FxHashSet<&'graph Path>,
+    /// The projects whose edges the walk has followed, by how it reached
+    /// them: a copy has fewer edges than a link.
+    walked: rustc_hash::FxHashSet<(&'graph Path, Reach)>,
     held: rustc_hash::FxHashSet<&'graph Path>,
     /// The projects reached through links, in the order they were first
     /// reached.
@@ -291,7 +293,7 @@ struct DependencyWalk<'graph, 'filter, Pkg, Filter> {
 
 impl<'graph, 'filter, Pkg, Filter> DependencyWalk<'graph, 'filter, Pkg, Filter>
 where
-    Filter: Fn(&Path, &Pkg, &'graph [PathBuf]) -> Vec<(&'graph Path, Reach)>,
+    Filter: Fn((&Path, Reach), &Pkg, &'graph [PathBuf]) -> Vec<(&'graph Path, Reach)>,
 {
     fn new(graph: &'graph ProjectGraph<Pkg>, filter_edges: &'filter Filter) -> Self {
         DependencyWalk {
@@ -315,11 +317,15 @@ where
             if reach == Reach::Linked && self.held.insert(project_dir) {
                 self.visited.push(project_dir);
             }
-            if !self.walked.insert(project_dir) {
+            if !self.walked.insert((project_dir, reach)) {
                 continue;
             }
             if let Some(node) = self.graph.get(project_dir) {
-                stack.extend((self.filter_edges)(project_dir, &node.package, &node.dependencies));
+                stack.extend((self.filter_edges)(
+                    (project_dir, reach),
+                    &node.package,
+                    &node.dependencies,
+                ));
             }
         }
         true

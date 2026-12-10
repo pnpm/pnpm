@@ -309,7 +309,7 @@ fn projects_with_workspace_dependencies_holds_what_a_copy_links_but_not_the_copy
         &full,
         None,
         &prod_only(&[]),
-        |parent_dir, (), deps| {
+        |(parent_dir, _), (), deps| {
             let reach = if parent_dir == Path::new("a") { Reach::Copied } else { Reach::Linked };
             deps.iter()
                 .map(|dep_dir| (dep_dir.as_path(), reach))
@@ -317,6 +317,31 @@ fn projects_with_workspace_dependencies_holds_what_a_copy_links_but_not_the_copy
         },
     );
     assert_eq!(verified, dirs(&["a", "c"]));
+}
+
+#[test]
+fn projects_with_workspace_dependencies_expands_a_copied_then_linked_project_as_a_link() {
+    // b is reached first as a copy, whose dev edge to d is not installed, and
+    // then through c's link, which installs that edge.
+    let full = make_graph(&[("a", &["c", "b"]), ("b", &["d"]), ("c", &["b"]), ("d", &[])]);
+    let verified = projects_with_workspace_dependencies_filtered(
+        [Path::new("a")],
+        &full,
+        None,
+        &prod_only(&[]),
+        |(parent_dir, parent_reach), (), deps| {
+            if parent_dir == Path::new("b") && parent_reach == Reach::Copied {
+                return Vec::new();
+            }
+            deps.iter()
+                .map(|dep_dir| {
+                    let copied = parent_dir == Path::new("a") && dep_dir == Path::new("b");
+                    (dep_dir.as_path(), if copied { Reach::Copied } else { Reach::Linked })
+                })
+                .collect()
+        },
+    );
+    assert_eq!(verified, dirs(&["a", "c", "b", "d"]));
 }
 
 #[test]

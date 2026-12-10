@@ -4,7 +4,10 @@
 
 use super::{
     dependencies::Reach,
-    filter_graphs::configured_overrides_rewriter,
+    filter_graphs::{
+        configured_overrides_rewriter,
+        graph_options,
+    },
 };
 use crate::cli_args::catalogs::{
     configured_catalogs,
@@ -19,16 +22,23 @@ use pnpm_catalogs_resolver::{
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
-use pnpm_local_spec::LocalSpec;
 use pnpm_package_manager::{
     GraphPkg,
     VersionsOverrider,
 };
+use pnpm_resolving_deps_resolver::dependency_is_injected;
+use pnpm_resolving_local_resolver::{
+    WantedLocalDependency,
+    linked_directory,
+};
 use pnpm_workspace_projects_graph::{
+    CreateProjectsGraphOptions,
     DependencyGroups,
     DependencyRewriter,
     GraphProject,
+    ProjectGraph,
     WorkspaceCatalogs,
+    create_projects_graph,
 };
 use std::path::{
     Path,
@@ -36,23 +46,40 @@ use std::path::{
 };
 
 /// The configured catalogs and `overrides` that [`LinkedEdges`] reads
-/// specifiers through.
-pub(super) struct LinkedEdgesConfig {
+/// specifiers through, and the graph of the edges a copy installs.
+pub(super) struct LinkedEdgesConfig<'p> {
     catalogs: Catalogs,
     rewriter: Option<VersionsOverrider>,
+    /// The full graph without dev edges: a copy installs its project's
+    /// dependencies and optional dependencies.
+    copied_graph: ProjectGraph<GraphPkg<'p>>,
 }
 
-impl LinkedEdgesConfig {
-    pub(super) fn load(config: &Config, prefix: &Path) -> miette::Result<Self> {
+impl<'p> LinkedEdgesConfig<'p> {
+    pub(super) fn load(
+        config: &Config,
+        prefix: &Path,
+        all: &ProjectGraph<GraphPkg<'p>>,
+    ) -> miette::Result<Self> {
         let catalogs = configured_catalogs(config)?;
         let rewriter = configured_overrides_rewriter(config, &catalogs, prefix)?;
-        Ok(LinkedEdgesConfig { catalogs, rewriter })
+        let options = CreateProjectsGraphOptions {
+            ignore_dev_deps: true,
+            ..graph_options(config, &catalogs, rewriter.as_ref())
+        };
+        let packages = all
+            .values()
+            .map(|node| node.package)
+            .collect();
+        let copied_graph = create_projects_graph(packages, &options).graph;
+        Ok(LinkedEdgesConfig { catalogs, rewriter, copied_graph })
     }
 
-    pub(super) fn edges<'a>(&'a self, config: &'a Config) -> LinkedEdges<'a> {
+    pub(super) fn edges<'a>(&'a self, config: &'a Config) -> LinkedEdges<'a, 'p> {
         LinkedEdges {
             catalogs: workspace_catalogs(config, &self.catalogs),
             rewriter: self.rewriter.as_ref(),
+            copied_graph: &self.copied_graph,
         }
     }
 }
@@ -60,20 +87,33 @@ impl LinkedEdgesConfig {
 /// Tells the edges that link a directory in place from the copies, reading
 /// each specifier once `overrides` and `catalog:` are applied, the way the
 /// project's install reads it.
-pub(super) struct LinkedEdges<'a> {
+pub(super) struct LinkedEdges<'a, 'p> {
     catalogs: Option<WorkspaceCatalogs<'a>>,
     rewriter: Option<&'a VersionsOverrider>,
+    copied_graph: &'a ProjectGraph<GraphPkg<'p>>,
 }
 
-impl LinkedEdges<'_> {
-    /// `deps`, the graph edges of the project at `parent_dir`, each with how
-    /// the project reaches it.
-    pub(super) fn reach<'graph>(
+impl<'a> LinkedEdges<'a, '_> {
+    /// The edges of the project at `parent_dir`, which the walk reached by
+    /// `parent_reach`, each with how the project reaches it. `deps` are its
+    /// edges in the full graph. A copy has only those of the graph without
+    /// dev edges.
+    pub(super) fn reach<'e>(
         &self,
-        parent_dir: &Path,
+        (parent_dir, parent_reach): (&Path, Reach),
         pkg: GraphPkg<'_>,
-        deps: &'graph [PathBuf],
-    ) -> Vec<(&'graph Path, Reach)> {
+        deps: &'e [PathBuf],
+    ) -> Vec<(&'e Path, Reach)>
+    where
+        'a: 'e,
+    {
+        let deps = match parent_reach {
+            Reach::Linked => deps,
+            Reach::Copied => self.copied_graph
+                .get(parent_dir)
+                .map(|node| node.dependencies.as_slice())
+                .unwrap_or_default(),
+        };
         if deps.is_empty() {
             return Vec::new();
         }
@@ -104,12 +144,11 @@ impl LinkedEdges<'_> {
             .into_iter()
             .flatten()
             .filter_map(|(dep_name, spec)| {
+                let injected = dependency_is_injected(pkg.project.manifest.value(), &dep_name);
                 let resolved = resolve_catalog_spec(parent_dir, dep_name, &spec, self.catalogs);
-                let linked = LocalSpec::parse_linked_directory(
-                    resolved.as_deref().unwrap_or(&spec),
-                    parent_dir,
-                )?;
-                Some(lexical_normalize(linked.absolute_path()))
+                let wanted =
+                    WantedLocalDependency { bare_specifier: resolved.unwrap_or(spec), injected };
+                Some(lexical_normalize(&linked_directory(&wanted, parent_dir)?))
             })
             .collect()
     }
