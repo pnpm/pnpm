@@ -225,11 +225,15 @@ impl SeededImporter {
         peer: &str,
         locked: &Version,
     ) -> bool {
-        let (Ok(package), Ok(peer)) = (pkg_id.parse::<PkgNameVerPeer>(), peer.parse::<PkgName>())
+        let workspace = self.ctx.workspace();
+        let Some(name) = workspace.inspect_package(pkg_id, |package| package.name().to_string())
         else {
             return false;
         };
-        let package = package.without_peer();
+        let (Some(package), Ok(peer)) = (package_key(pkg_id, &name), peer.parse::<PkgName>())
+        else {
+            return false;
+        };
         let Some(reached) = pass.prior_closure.get_or_init(|| self.ctx.prior_importer_closure())
         else {
             return false;
@@ -302,6 +306,18 @@ fn locked_consumer_metadata<'lock>(
         .get(&key.without_peer())
 }
 
+/// The lockfile package key, without peers, of the package `pkg_id` named
+/// `name`. A registry package id is already `name@version`. A tarball id is
+/// its URL, which the lockfile keys as `name@<url>`.
+fn package_key(pkg_id: &str, name: &str) -> Option<PkgNameVerPeer> {
+    let key = pkg_id
+        .parse::<PkgNameVerPeer>()
+        .ok()
+        .filter(|key| key.name.to_string() == name)
+        .or_else(|| format!("{name}@{pkg_id}").parse().ok())?;
+    Some(key.without_peer())
+}
+
 fn upgrade_range(
     workspace: &WorkspaceTreeCtx,
     direct: &[DirectDep],
@@ -332,3 +348,6 @@ fn upgrade_range(
     ranges.extend([declared, floor.as_str()]);
     intersect_ranges(&ranges)
 }
+
+#[cfg(test)]
+mod tests;
