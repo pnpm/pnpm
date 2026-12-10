@@ -50,21 +50,32 @@ pub(crate) fn comparator_operator_and_version(comparator: &str) -> (&str, &str) 
     ("", comparator.trim())
 }
 
+/// The lowest `>=V` range that excludes every `||` branch of
+/// `vulnerable_range`, or `None` if any branch has no upper bound.
 pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
-    let (operator, version) = last_upper_bound(vulnerable_range.trim())?;
+    let fixed = vulnerable_range
+        .split("||")
+        .map(first_version_above_branch)
+        .collect::<Option<Vec<_>>>()?;
+    fixed
+        .into_iter()
+        .max()
+        .map(|version| format!(">={version}"))
+}
+
+fn first_version_above_branch(branch: &str) -> Option<Version> {
+    let (operator, version) = last_upper_bound(branch.trim())?;
     let version = version.parse::<ParsedVersion>().ok()?;
     match operator {
-        "<" => Some(format!(">={}", version.version())),
-        "<=" => Some(format!(">={}", first_fixed_version(&version))),
+        "<" => Some(version.version().clone()),
+        "<=" => Some(first_version_above_inclusive_bound(&version)),
         _ => None,
     }
 }
 
-/// The first version outside an inclusive upper bound. A stable bound
-/// needs the next patch; a prerelease bound is already fixed by its own
-/// stable release (`1.0.0 - 2.0.0-rc.1` leaves `2.0.0` safe), so the
-/// release itself is the first fixed version, not the next patch.
-fn first_fixed_version(version: &ParsedVersion) -> Version {
+/// A prerelease bound excludes its own stable release, so that release
+/// is the first fixed version; a stable bound needs the next patch.
+fn first_version_above_inclusive_bound(version: &ParsedVersion) -> Version {
     let release = version.version();
     if release.pre_release.is_empty() {
         version.next_patch()
@@ -82,9 +93,7 @@ pub(crate) fn last_upper_bound(input: &str) -> Option<(&str, &str)> {
     if let Some(version) = last.strip_prefix('<') {
         return Some(("<", version.trim()));
     }
-    // A hyphen range ends in its inclusive upper bound: `1.0.0 - 2.0.0`
-    // is vulnerable through 2.0.0, so the first fixed version is the next
-    // patch, the same inference the `<=` arm makes.
+    // A hyphen range ends in its inclusive upper bound.
     if parts.last() == Some(&"-") {
         return Some(("<=", last));
     }
