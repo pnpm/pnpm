@@ -200,7 +200,7 @@ fn pnpmfile_hashes_follow_pnpmfile_contents() {
     fs::write(&global, "module.exports = {}").expect("write global pnpmfile");
     fs::write(&configured, "module.exports = { hooks: {} }").expect("write configured pnpmfile");
     let mut config = Config {
-        global_pnpmfile: Some(global.clone()),
+        global_pnpmfile: Some(global),
         pnpmfile: Some(vec![configured.clone(), dir.path().join("missing.cjs")]),
         ..Config::default()
     };
