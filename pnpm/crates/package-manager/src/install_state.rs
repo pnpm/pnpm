@@ -168,14 +168,9 @@ pub(crate) enum Scope<'a> {
     Command(&'a [&'a Path]),
 }
 
-/// The single input set a workspace-state freshness gate decides from: the
-/// current run's check inputs (manifests, config, catalogs, lazy lockfile)
-/// beside the records the last install wrote (`state`), and whether those
-/// records had to be re-keyed to where the tree is now (`moved`). Every
-/// gate (the install fast path and the verify-deps-before-run check)
-/// builds one of these and hands it to the single decider
-/// (`optimistic_repeat_install::freshness::decide`), so the inputs are
-/// gathered in one place and the gates differ only by their `GatePolicy`.
+/// The input set a freshness gate decides from, gathered in one place so the
+/// gates differ only by their policy: the run's check inputs, the records the
+/// last install wrote (`state`), and whether they were re-keyed (`moved`).
 pub(crate) struct InstallInputs<'a> {
     pub(crate) check: &'a OptimisticRepeatInstallCheck<'a>,
     pub(crate) state: &'a WorkspaceState,

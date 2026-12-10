@@ -149,11 +149,9 @@ pub(crate) enum Stale {
     Content(&'static str),
 }
 
-/// The single decider every workspace-state freshness gate calls: the install
-/// fast path and the verify-deps-before-run check both build an
-/// [`InstallInputs`] and hand it here, differing only by `policy`. `scope`
-/// names the projects the gate holds. `inputs.moved` marks `inputs.state` as
-/// re-keyed by [`super::relocation::relocated_state`].
+/// The single decider the freshness gates call. `scope` names the projects
+/// the gate holds; `inputs.moved` marks the state re-keyed by
+/// [`super::relocation::relocated_state`].
 pub(super) fn decide(
     inputs: &InstallInputs<'_>,
     policy: &GatePolicy<'_>,

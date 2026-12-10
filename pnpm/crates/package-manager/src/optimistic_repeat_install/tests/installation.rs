@@ -553,11 +553,6 @@ fn run_gate_passes_on_unverified_registry_prefixes() {
         Decision::Skipped { reason } if reason.contains("settings"),
     ));
 }
-/// Both workspace-state gates decide through the single `decide()` on one
-/// `InstallInputs`: on a fresh install they agree the tree is current, and
-/// when a setting only the install gate compares drifts
-/// (`virtualStoreDirMaxLength` is on the run gate's ignore list), they
-/// disagree exactly by the policy table.
 #[test]
 fn both_gates_agree_through_decide_apart_from_the_policy_table() {
     let (dir, config, manifest) =
