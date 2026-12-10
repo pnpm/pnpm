@@ -664,7 +664,7 @@ mod remove_unused_catalogs {
         eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(
             out.as_deref(),
-            Some("catalog:\n  unused: prune\n  entries:\n    kept: 1.0.0\n")
+            Some("catalog:\n  unused: prune\n  entries:\n    kept: 1.0.0\n"),
         );
     }
 

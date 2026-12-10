@@ -523,7 +523,7 @@ fn allow_builds_update_keeps_a_trailing_non_breaking_space_in_the_key() {
     eprintln!("MANIFEST:\n{out}\n");
     assert_eq!(
         out,
-        "allowBuilds:\n  esbuild: false\npermissions:\n  esbuild\u{00a0}:\n    build: true\n"
+        "allowBuilds:\n  esbuild: false\npermissions:\n  esbuild\u{00a0}:\n    build: true\n",
     );
 }
 
