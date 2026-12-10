@@ -120,6 +120,17 @@ const PNPM_10_BUILD_SETTINGS: &[&str] = &[
     "onlyBuiltDependenciesFile",
 ];
 
+/// Settings pnpm still reads but will stop reading, each with what to do
+/// instead. When the reading code goes, the entry moves to
+/// [`REMOVED_SETTINGS`].
+const DEPRECATED_SETTINGS: &[(&str, &str)] = &[
+    ("hoist", r#"use "hoist" in the "nodeLinker" object"#),
+    ("hoistPattern", r#"use "hoist.private" in the "nodeLinker" object"#),
+    ("hoistingLimits", r#"use "hoistingLimits" in the "nodeLinker" object"#),
+    ("publicHoistPattern", r#"use "hoist.public" in the "nodeLinker" object"#),
+    ("shamefullyHoist", r#"use "hoist.public: ['*']" in the "nodeLinker" object"#),
+];
+
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
 const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("auditConfig", r#"move its "ignoreGhsas" to "audit.ignore""#),
@@ -193,6 +204,16 @@ fn known_setting_keys_sorted() -> &'static Vec<String> {
 #[must_use]
 pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
+}
+
+/// What to do instead of setting `key`, given in camelCase, if it is
+/// deprecated.
+#[must_use]
+pub fn deprecated_setting_advice(key: &str) -> Option<&'static str> {
+    DEPRECATED_SETTINGS
+        .iter()
+        .find(|(setting, _)| *setting == key)
+        .map(|(_, advice)| *advice)
 }
 
 /// Render an unrecognized key for a warning or error, appending the closest
