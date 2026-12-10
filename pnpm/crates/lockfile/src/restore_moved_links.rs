@@ -37,6 +37,8 @@ fn normalize_dir(dir: &str) -> String {
 /// the fold introduced whole, either in an importer the fold added or as a
 /// new edge on an importer the fold kept, has no `pre_merge` reference to
 /// restore, so its link is rewritten to the reconciled target instead.
+/// Explicit `link:` references name a fixed directory, so they are left
+/// alone even when they point at a moved target.
 ///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
@@ -117,7 +119,11 @@ impl MovedLinkContext<'_> {
                     .get(dep_key.as_str())
                     .copied()
                     .unwrap_or(merged_spec.specifier.as_str());
+                // An explicit `link:` names a fixed directory, not a
+                // publish-directory-derived workspace target, so it is
+                // left alone even when it points at a moved target.
                 if merged_spec.specifier == expected_spec
+                    && !expected_spec.starts_with("link:")
                     && let Some(version) = self.moved_link_rewrite(&merged_spec.version)
                 {
                     merged_spec.version = version;

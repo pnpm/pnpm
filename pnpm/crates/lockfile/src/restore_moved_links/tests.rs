@@ -123,3 +123,48 @@ dependencies:
         "link:../dep/dist",
     );
 }
+
+/// An explicit `link:` names a fixed directory, not a
+/// publish-directory-derived workspace target, so a fold-added edge
+/// declaring one keeps its target even when the publish directory moved.
+#[test]
+fn keeps_an_explicit_link_target_on_a_fold_added_edge() {
+    let mut importers: HashMap<String, ProjectSnapshot> = [
+        (
+            "packages/app".to_string(),
+            importer(
+                r"
+dependencies:
+  dep:
+    specifier: link:../dep/build
+    version: link:../dep/build
+",
+            ),
+        ),
+        ("packages/dep".to_string(), importer("publishDirectory: dist")),
+    ]
+    .into_iter()
+    .collect();
+    let pre_merge: HashMap<String, ProjectSnapshot> = [
+        ("packages/app".to_string(), importer("{}")),
+        ("packages/dep".to_string(), importer("publishDirectory: dist")),
+    ]
+    .into_iter()
+    .collect();
+    let merged_link_targets: HashMap<String, String> = [
+        ("packages/app".to_string(), "packages/app".to_string()),
+        ("packages/dep".to_string(), "packages/dep/build".to_string()),
+    ]
+    .into_iter()
+    .collect();
+    let app = manifest(json!({ "dependencies": { "dep": "link:../dep/build" } }));
+    let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
+    let manifests = [("packages/app".to_string(), &app), ("packages/dep".to_string(), &dep)];
+
+    assert!(!restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
+    assert_eq!(
+        app_deps[&"dep".parse().expect("package name")].version.to_string(),
+        "link:../dep/build",
+    );
+}
