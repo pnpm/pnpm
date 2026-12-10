@@ -5,6 +5,7 @@
 use super::{
     PendingTempFile,
     PendingTempFiles,
+    is_closed,
     remove_pending_temp_files,
     track_temp_file,
 };
@@ -158,7 +159,8 @@ fn wait_for(what: &str, done: impl Fn() -> bool) {
 /// creation and only then walks, so the temp file is unlinked.
 #[test]
 fn the_exit_cleanup_waits_for_a_temp_file_being_created() {
-    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::from_secs(60));
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_secs(60), Duration::from_secs(60));
     let dir = tempfile::tempdir().expect("tempdir");
     let temp = dir.path().join("staged.tmp");
     let (entered, entered_receiver) = mpsc::channel();
@@ -181,7 +183,7 @@ fn the_exit_cleanup_waits_for_a_temp_file_being_created() {
     entered_receiver.recv().expect("the writer enters its create");
 
     let cleanup = thread::spawn(|| FILES.remove_before_exit());
-    wait_for("closing the gate", || FILES.exiting.load(Ordering::SeqCst));
+    wait_for("closing the gate", || is_closed(FILES.gate.load(Ordering::SeqCst)));
     thread::sleep(Duration::from_millis(50));
     assert!(!cleanup.is_finished(), "the cleanup must wait for the create in flight");
 
@@ -191,22 +193,22 @@ fn the_exit_cleanup_waits_for_a_temp_file_being_created() {
     assert!(staged_receiver.recv().expect("the writer stages its temp file"));
     cleanup.join().expect("join the cleanup");
     assert!(!temp.exists(), "the temp file created during the cleanup is unlinked: {temp:?}");
-    // The writer blocks for good once it finds the gate closed, as it would
-    // until the process ended, so its thread is left behind rather than
-    // joined.
+    // The writer waits out the closure for longer than the test runs, so
+    // its thread is left behind rather than joined.
     drop(writer);
 }
 
 #[test]
 fn a_write_after_the_exit_cleanup_never_creates_its_temp_file() {
-    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::from_secs(60));
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_secs(60), Duration::from_secs(60));
     let dir = tempfile::tempdir().expect("tempdir");
     let temp = dir.path().join("late.tmp");
     FILES.remove_before_exit();
 
     let created = Arc::new(AtomicBool::new(false));
     let (started, started_receiver) = mpsc::channel();
-    // The writer blocks for good, as it would until the process ended, so
+    // The writer waits out the closure for longer than the test runs, so
     // its thread is left behind rather than joined.
     drop(thread::spawn({
         let temp = temp.clone();
@@ -230,14 +232,15 @@ fn a_write_after_the_exit_cleanup_never_creates_its_temp_file() {
 
 #[test]
 fn a_create_that_outlasts_the_exit_wait_removes_its_own_temp_file() {
-    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::from_millis(20));
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_millis(20), Duration::from_secs(60));
     let dir = tempfile::tempdir().expect("tempdir");
     let temp = dir.path().join("stuck.tmp");
     let (entered, entered_receiver) = mpsc::channel();
     let (staged, staged_receiver) = mpsc::channel();
     let (release, release_receiver) = mpsc::channel::<()>();
-    // The writer blocks for good after removing its temp file, as it would
-    // until the process ended, so its thread is left behind rather than
+    // The writer waits out the closure after removing its temp file for
+    // longer than the test runs, so its thread is left behind rather than
     // joined.
     drop(thread::spawn({
         let temp = temp.clone();
@@ -268,7 +271,8 @@ fn a_create_that_outlasts_the_exit_wait_removes_its_own_temp_file() {
 
 #[test]
 fn a_failed_create_leaves_the_file_at_its_path_alone() {
-    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::from_secs(60));
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_secs(60), Duration::from_secs(60));
     let dir = tempfile::tempdir().expect("tempdir");
     let taken = dir.path().join("taken.tmp");
     fs::write(&taken, "another writer's").expect("stage the other writer's file");
@@ -288,4 +292,74 @@ fn a_failed_create_leaves_the_file_at_its_path_alone() {
         taken.exists(),
         "the cleanup must not unlink a file the write never created: {taken:?}",
     );
+}
+
+/// A process that survives the interrupt, because a handler registered
+/// before pnpm's stopped it, goes on writing once the closure is waited out.
+#[test]
+fn a_write_after_a_survived_exit_cleanup_goes_on() {
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_secs(60), Duration::from_millis(20));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let temp = dir.path().join("after.tmp");
+    FILES.remove_before_exit();
+
+    let (_guard, ()) = FILES
+        .track(&temp, || fs::write(&temp, "after"))
+        .expect("the write goes on once the gate reopens");
+    assert!(temp.exists(), "the write creates its temp file: {temp:?}");
+    assert!(!is_closed(FILES.gate.load(Ordering::SeqCst)), "the gate is open again");
+}
+
+/// A create the cleanup stopped waiting for removes its temp file and,
+/// once the process has survived, reports the interrupt.
+#[test]
+fn a_create_that_outlasts_a_survived_exit_wait_fails() {
+    static FILES: PendingTempFiles =
+        PendingTempFiles::new(Duration::from_millis(20), Duration::from_millis(20));
+    let dir = tempfile::tempdir().expect("tempdir");
+    let temp = dir.path().join("stuck.tmp");
+    let (entered, entered_receiver) = mpsc::channel();
+    let (release, release_receiver) = mpsc::channel::<()>();
+    let writer = thread::spawn({
+        let temp = temp.clone();
+        move || {
+            FILES
+                .track(&temp, || {
+                    entered
+                        .send(())
+                        .expect("report the create");
+                    release_receiver.recv().expect("wait for the release");
+                    fs::write(&temp, "late")
+                })
+                .map(drop)
+        }
+    });
+    entered_receiver.recv().expect("the writer enters its create");
+    FILES.remove_before_exit();
+
+    release
+        .send(())
+        .expect("release the writer");
+    let error = writer
+        .join()
+        .expect("join the writer")
+        .expect_err("the write fails");
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(!temp.exists(), "the write removes its temp file: {temp:?}");
+}
+
+/// A second interrupt while the gate is still closed starts a closure of
+/// its own, which a write that waited out the first one must not reopen.
+#[test]
+fn a_second_closure_is_not_reopened_by_a_wait_on_the_first() {
+    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::from_secs(60), Duration::ZERO);
+    FILES.remove_before_exit();
+    let first = FILES.gate.load(Ordering::SeqCst);
+    FILES.remove_before_exit();
+    let second = FILES.gate.load(Ordering::SeqCst);
+    assert!(is_closed(first) && is_closed(second) && first != second);
+
+    FILES.outlast_closure(first);
+    assert_eq!(FILES.gate.load(Ordering::SeqCst), second, "the second closure holds");
 }
