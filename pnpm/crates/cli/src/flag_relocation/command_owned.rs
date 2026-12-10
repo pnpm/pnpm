@@ -296,7 +296,8 @@ fn cluster_parts(
     let end = shorts
         .char_indices()
         .find(|&(_, short)| arity(short).unwrap_or(false))
-        .map_or(shorts.len(), |(offset, short)| offset + short.len_utf8());
+        .map(|(offset, short)| offset + short.len_utf8())
+        .unwrap_or(shorts.len());
     let attached = Some(&shorts[end..])
         .filter(|rest| !rest.is_empty())
         .map(OsString::from);
