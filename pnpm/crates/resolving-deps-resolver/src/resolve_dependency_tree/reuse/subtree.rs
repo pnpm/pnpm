@@ -11,9 +11,12 @@ use pnpm_lockfile::{
     SnapshotEntry,
 };
 use rustc_hash::FxHashMap as HashMap;
-use std::sync::{
-    Arc,
-    Mutex,
+use std::{
+    collections::HashSet,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 use crate::{
@@ -99,6 +102,9 @@ pub(crate) struct LockfileReuseCache {
     /// `(importer_id, alias, bare_specifier)`, asked again on every hoist
     /// round.
     pub(crate) peer_binding_keys: Mutex<HashMap<(String, String, String), Option<PkgNameVerPeer>>>,
+    /// [`crate::lockfile_reuse::importer_closure`] per importer, shared by
+    /// every peer that importer hoists.
+    pub(crate) importer_closures: Mutex<HashMap<String, Arc<HashSet<PkgNameVerPeer>>>>,
 }
 
 /// `snapshot`'s children: the snapshot key of each entry in

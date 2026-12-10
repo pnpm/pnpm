@@ -60,6 +60,7 @@ use std::{
 
 use crate::{
     lockfile_reuse::{
+        importer_closure,
         locked_catalog_key,
         locked_key_is_current,
         locked_peer_binding_key,
@@ -211,9 +212,14 @@ impl ReuseSource {
         if let Some(key) = lock_recoverable(cache).get(&request) {
             return key.clone();
         }
+        let reached = Arc::clone(
+            lock_recoverable(&ctx.workspace.cache.lockfile_reuse.importer_closures)
+                .entry(request.0.clone())
+                .or_insert_with(|| Arc::new(importer_closure(lockfile, request.0.clone()))),
+        );
         let key = locked_peer_binding_key(
             lockfile,
-            &request.0,
+            &reached,
             (&request.1, &request.2),
             &ctx.workspace.cache.registry_context,
         );

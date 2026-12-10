@@ -1309,7 +1309,8 @@ fn peer_bindings_lockfile(importers: &str, snapshots: &str) -> Lockfile {
 
 fn locked_peer_binding(lockfile: &Lockfile, importer_id: &str, range: &str) -> Option<String> {
     let registries = pnpm_lockfile::RegistryContext::default();
-    super::locked_peer_binding_key(lockfile, importer_id, ("peer", range), &registries)
+    let reached = super::importer_closure(lockfile, importer_id.to_owned());
+    super::locked_peer_binding_key(lockfile, &reached, ("peer", range), &registries)
         .map(|key| key.to_string())
 }
 
@@ -1364,6 +1365,21 @@ fn locked_peer_binding_key_is_none_when_reachable_dependents_disagree() {
     );
     assert_eq!(
         locked_peer_binding(&lockfile, "app", "^1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)"),
+    );
+}
+
+#[test]
+fn locked_peer_binding_key_follows_workspace_links() {
+    let lockfile = peer_bindings_lockfile(
+        "  packages/app:\n    dependencies:\n\
+         \x20     lib:\n        specifier: workspace:*\n        version: link:../lib\n\
+         \x20 packages/lib:\n    dependencies:\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n",
+        "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n",
+    );
+    assert_eq!(
+        locked_peer_binding(&lockfile, "packages/app", "^1.0.0").as_deref(),
         Some("peer@1.0.0(dep@1.0.0)"),
     );
 }
