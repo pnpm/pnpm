@@ -4,6 +4,7 @@ use super::scan::{
     Bail,
     Node,
     PResult,
+    key_hash,
 };
 use std::borrow::Cow;
 
@@ -312,6 +313,7 @@ pub(crate) fn parse_flow_value<'a>(
 fn parse_flow_map<'a>(text: &'a str, cursor: &mut usize, depth: usize) -> PResult<'a, Node<'a>> {
     *cursor += 1;
     let mut entries = Vec::new();
+    let mut seen = rustc_hash::FxHashSet::default();
     loop {
         skip_flow_spaces(text, cursor);
         if text.as_bytes().get(*cursor) == Some(&b'}') {
@@ -319,6 +321,9 @@ fn parse_flow_map<'a>(text: &'a str, cursor: &mut usize, depth: usize) -> PResul
             return Ok(Node::Map(entries));
         }
         let key = parse_flow_key(text, cursor)?;
+        if !seen.insert(key_hash(&key)) {
+            return Err(Bail);
+        }
         skip_flow_spaces(text, cursor);
         if text.as_bytes().get(*cursor) != Some(&b':') {
             return Err(Bail);
@@ -401,7 +406,7 @@ fn parse_flow_plain<'a>(text: &'a str, cursor: &mut usize) -> PResult<'a, Node<'
         }
         *cursor += 1;
     }
-    Ok(resolve_plain(text[start..*cursor].trim_end()))
+    Ok(resolve_plain(text[start..*cursor].trim_end_matches(' ')))
 }
 
 /// Whether the flow plain scalar at `at` ends before this byte: a separator,
@@ -436,7 +441,7 @@ fn parse_flow_key<'a>(text: &'a str, cursor: &mut usize) -> PResult<'a, Cow<'a, 
 /// The simple-key cap, shared with the block-key paths: a longer key bails
 /// to `serde_saphyr` so its error is reported.
 fn check_key_cap(key: Cow<'_, str>) -> PResult<'_, Cow<'_, str>> {
-    if key.len() > crate::load_lockfile::YAML_SIMPLE_KEY_MAX_LOOKAHEAD {
+    if key.len() > crate::yaml_limits::YAML_SIMPLE_KEY_MAX_LOOKAHEAD {
         return Err(Bail);
     }
     Ok(key)
@@ -454,7 +459,7 @@ fn scan_flow_plain_key<'a>(text: &'a str, cursor: &mut usize) -> PResult<'a, Cow
             return Err(Bail);
         }
         if flow_key_ends_at(bytes, start + offset) {
-            let key = text[start..start + offset].trim_end();
+            let key = text[start..start + offset].trim_end_matches(' ');
             if key.is_empty() {
                 return Err(Bail);
             }

@@ -28,6 +28,7 @@ use crate::{
         prepare_value_for_fix,
     },
     merge_lockfile_changes,
+    yaml_limits::YAML_SIMPLE_KEY_MAX_LOOKAHEAD,
 };
 use serde::Deserialize;
 use std::{
@@ -53,11 +54,6 @@ const DEFAULT_YAML_MAX_EVENTS: usize = 1_000_000;
 const DEFAULT_YAML_MAX_NODES: usize = 250_000;
 const DEFAULT_YAML_MAX_SCALAR_BYTES: usize = 64 * 1024 * 1024;
 const DEFAULT_YAML_MAX_READER_INPUT_BYTES: usize = 256 * 1024 * 1024;
-// Not raised to the document's length: the scanner buffers tokens while a
-// key in a flow collection is pending, so a malformed flow collection would
-// buffer them to the end of the document.
-pub(crate) const YAML_SIMPLE_KEY_MAX_LOOKAHEAD: usize = 1024 * 1024;
-
 /// The parsing budgets for a lockfile document of `document_len` bytes.
 ///
 /// Every size-proportional budget is raised to the document's byte length:

@@ -133,6 +133,32 @@ fn block_scalars_match_saphyr() {
     assert_matches_saphyr("empty: |\n");
     // An explicit indentation indicator fixes the content's indent.
     assert_matches_saphyr("note: |2\n    hello\n");
+    assert_matches_saphyr("empty: |+\n");
+    assert_matches_saphyr("empty: |+\n\n");
+    assert_matches_saphyr("note: |\r\n  text\r\n");
+    assert_matches_saphyr("note: |-\n  first\n    \n  last\n");
+    assert!(from_str::<serde_json::Value>("note: |\n  text").is_none());
+}
+
+#[test]
+fn unicode_spaces_are_preserved_in_plain_keys_and_values() {
+    let text = "app\u{2003}: value\u{2003}\n";
+    assert_matches_saphyr(text);
+    assert_eq!(
+        from_str::<serde_json::Value>(text),
+        Some(serde_json::json!({"app\u{2003}": "value\u{2003}"})),
+    );
+}
+
+#[test]
+fn duplicate_flow_mapping_keys_bail() {
+    assert!(from_str::<serde_json::Value>("a: {key: first, key: second}\n").is_none());
+    assert!(serde_saphyr::from_str::<serde_json::Value>("a: {key: first, key: second}\n").is_err());
+}
+
+#[test]
+fn sequence_items_allow_extra_separator_spaces() {
+    assert_matches_saphyr("os:\n  -  linux\nitems:\n  -   name: alpha\n      value: x\n");
 }
 
 #[test]
@@ -180,6 +206,15 @@ fn deeply_nested_input_bails_instead_of_overflowing_the_stack() {
         deep_block.push_str("k:\n");
     }
     assert!(from_str::<serde_json::Value>(&deep_block).is_none());
+
+    let mut deep_indentless_seq = String::from("x:\n");
+    for level in 0..500 {
+        deep_indentless_seq.push_str(&"  ".repeat(level));
+        deep_indentless_seq.push_str("- k:\n");
+    }
+    deep_indentless_seq.push_str(&"  ".repeat(500));
+    deep_indentless_seq.push_str("- k: value\n");
+    assert!(from_str::<serde_json::Value>(&deep_indentless_seq).is_none());
 }
 
 #[test]

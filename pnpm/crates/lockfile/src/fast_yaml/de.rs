@@ -1,6 +1,10 @@
 //! Driving serde's `Deserialize` from the scanned [`Node`] tree.
 
 use super::scan::Node;
+use derive_more::{
+    Display,
+    Error,
+};
 use serde::{
     de::{
         self,
@@ -17,16 +21,9 @@ use std::{
 
 /// The error the fast path reports; the caller always falls back to
 /// `serde_saphyr`, which produces the user-facing error.
-#[derive(Debug)]
+#[derive(Debug, Display, Error)]
+#[display("outside the fast path's YAML subset")]
 pub(crate) struct FastError;
-
-impl fmt::Display for FastError {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("outside the fast path's YAML subset")
-    }
-}
-
-impl std::error::Error for FastError {}
 
 impl de::Error for FastError {
     fn custom<Message: fmt::Display>(message: Message) -> Self {

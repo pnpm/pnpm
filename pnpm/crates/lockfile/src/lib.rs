@@ -88,6 +88,7 @@ mod snapshot_dep_ref;
 mod snapshot_entry;
 mod yaml_documents;
 mod yaml_emit;
+mod yaml_limits;
 
 use indexmap::IndexMap;
 use serde::{

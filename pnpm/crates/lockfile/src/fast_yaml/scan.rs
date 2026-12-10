@@ -35,7 +35,13 @@ pub(crate) struct Parser<'a> {
     depth: usize,
 }
 
-fn key_hash(key: &str) -> u64 {
+#[derive(Clone, Copy)]
+enum NestingKind {
+    MappingValue,
+    SequenceItem,
+}
+
+pub(super) fn key_hash(key: &str) -> u64 {
     use std::hash::{
         Hash,
         Hasher,
@@ -52,7 +58,7 @@ fn plain_block_key_valid(key: &str) -> bool {
     !key.is_empty()
         && !key.contains(" #")
         && !key.starts_with('-')
-        && key.len() <= crate::load_lockfile::YAML_SIMPLE_KEY_MAX_LOOKAHEAD
+        && key.len() <= crate::yaml_limits::YAML_SIMPLE_KEY_MAX_LOOKAHEAD
 }
 
 impl<'a> Parser<'a> {
@@ -86,6 +92,10 @@ impl<'a> Parser<'a> {
         self.advance_line();
     }
 
+    pub(crate) fn line_terminated_pub(&self) -> bool {
+        self.text[self.pos..].contains('\n')
+    }
+
     /// The current line without its newline, and its indent.
     pub(crate) fn line_and_indent(&self) -> (&'a str, usize) {
         let line = self.line();
@@ -99,7 +109,8 @@ impl<'a> Parser<'a> {
             Some(offset) => self.pos + offset,
             None => self.text.len(),
         };
-        &self.text[self.pos..end]
+        let line = &self.text[self.pos..end];
+        line.strip_suffix('\r').unwrap_or(line)
     }
 
     fn advance_line(&mut self) {
@@ -227,23 +238,21 @@ impl<'a> Parser<'a> {
     /// One `- ...` item: a nested block, an inline map entry sharing the
     /// dash line, or a scalar or flow value.
     fn parse_seq_item(&mut self, rest: &'a str, indent: usize) -> PResult<'a, Node<'a>> {
-        let trimmed = rest.trim_start();
+        let trimmed = rest.trim_start_matches(' ');
         if trimmed.is_empty() || trimmed.starts_with('#') {
             self.advance_line();
             // A `-` at the item's own indent is a sibling, not a child.
-            return self.parse_nested(indent, false);
+            return self.parse_nested(indent, NestingKind::SequenceItem);
         }
-        let Some(inline) = rest.strip_prefix(' ') else {
-            return Err(Bail);
-        };
-        // The item's content starts exactly one space past the dash; a
-        // second space over-indents it.
-        if inline.starts_with(' ') {
+        if !rest.starts_with(' ') {
             return Err(Bail);
         }
+        let separator_spaces = rest.len() - rest.trim_start_matches(' ').len();
+        let inline = &rest[separator_spaces..];
+        let item_indent = indent + 1 + separator_spaces;
         if let Ok((key, value_rest)) = Self::parse_key(inline) {
-            let first_value = self.parse_value(value_rest, indent + 2)?;
-            self.parse_map(indent + 2, Some((key, first_value)))
+            let first_value = self.parse_value(value_rest, item_indent)?;
+            self.parse_map(item_indent, Some((key, first_value)))
         } else {
             let item = Self::parse_inline(inline)?;
             self.advance_line();
@@ -255,10 +264,10 @@ impl<'a> Parser<'a> {
     /// sitting at `entry_indent`. Consumes the key's line. An empty `rest`
     /// means a nested block on the following lines, or null.
     fn parse_value(&mut self, rest: &'a str, entry_indent: usize) -> PResult<'a, Node<'a>> {
-        let inline = rest.trim_start();
+        let inline = rest.trim_start_matches(' ');
         if inline.is_empty() || inline.starts_with('#') {
             self.advance_line();
-            return self.parse_nested(entry_indent, true);
+            return self.parse_nested(entry_indent, NestingKind::MappingValue);
         }
         if inline.as_bytes()[0] == b'|' {
             return parse_block_scalar(self, inline, entry_indent);
@@ -276,7 +285,11 @@ impl<'a> Parser<'a> {
     /// past the entry's own line: the next content line at a deeper indent,
     /// or, for a mapping key, a sequence at the entry's own indent. For a
     /// sequence item a `-` at the same indent is a sibling, not a child.
-    fn parse_nested(&mut self, entry_indent: usize, from_map_key: bool) -> PResult<'a, Node<'a>> {
+    fn parse_nested(
+        &mut self,
+        entry_indent: usize,
+        nesting_kind: NestingKind,
+    ) -> PResult<'a, Node<'a>> {
         let saved = self.pos;
         self.skip_blank_and_comments()?;
         if self.at_end() {
@@ -286,11 +299,11 @@ impl<'a> Parser<'a> {
         if nested_indent > entry_indent {
             return self.parse_block(nested_indent);
         }
-        if from_map_key
+        if matches!(nesting_kind, NestingKind::MappingValue)
             && nested_indent == entry_indent
             && Self::is_seq_line(self.content(nested_indent))
         {
-            return self.parse_seq(nested_indent);
+            return self.parse_block(nested_indent);
         }
         self.pos = saved;
         Ok(Node::Null)
@@ -316,7 +329,7 @@ impl<'a> Parser<'a> {
         // After a quoted key the `:` must be followed by a space or EOL.
         if !after.starts_with(':')
             || !(after.len() == 1 || after.as_bytes()[1] == b' ')
-            || key.len() > crate::load_lockfile::YAML_SIMPLE_KEY_MAX_LOOKAHEAD
+            || key.len() > crate::yaml_limits::YAML_SIMPLE_KEY_MAX_LOOKAHEAD
         {
             return Err(Bail);
         }
@@ -331,7 +344,7 @@ impl<'a> Parser<'a> {
                 return Err(Bail);
             }
             if byte == b':' && (index + 1 == bytes.len() || bytes[index + 1] == b' ') {
-                let key = content[..index].trim_end();
+                let key = content[..index].trim_end_matches(' ');
                 if !plain_block_key_valid(key) {
                     return Err(Bail);
                 }
@@ -357,7 +370,7 @@ impl<'a> Parser<'a> {
                 if inline.contains('\t') {
                     return Err(Bail);
                 }
-                let plain = strip_comment(inline).trim_end();
+                let plain = strip_comment(inline).trim_end_matches(' ');
                 // A mapping separator inside a plain value is invalid block
                 // YAML; bail so `serde_saphyr` reports it.
                 if plain.contains(": ") || plain.ends_with(':') {
@@ -383,7 +396,7 @@ impl<'a> Parser<'a> {
         parse_quoted: super::scalars::QuotedParser<'a>,
     ) -> PResult<'a, Node<'a>> {
         let (value, consumed) = parse_quoted(&inline[1..])?;
-        if !inline[1 + consumed..].trim_start().is_empty() {
+        if !inline[1 + consumed..].trim_start_matches(' ').is_empty() {
             return Err(Bail);
         }
         Ok(Node::Str(value))

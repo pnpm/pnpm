@@ -80,27 +80,10 @@ fn collect_content<'a>(
     let mut block_indent = indent_indicator.map(|indicator| entry_indent + indicator);
     let mut lines: Vec<&'a str> = Vec::new();
     while !parser.at_end_pub() {
-        let (line, indent) = parser.line_and_indent();
-        // A blank content line is spaces only; a tab is content.
-        if line.bytes().all(|byte| byte == b' ') {
-            lines.push("");
-            parser.advance_line_pub();
-            continue;
-        }
-        if indent <= entry_indent {
+        let Some(line) = parse_content_line(parser, entry_indent, &mut block_indent)? else {
             break;
-        }
-        let Some(expected) = block_indent else {
-            block_indent = Some(indent);
-            lines.push(&line[indent..]);
-            parser.advance_line_pub();
-            continue;
         };
-        if indent < expected {
-            return Err(Bail);
-        }
-        lines.push(&line[expected..]);
-        parser.advance_line_pub();
+        lines.push(line);
     }
     let mut trailing_blanks = 0;
     while lines.last() == Some(&"") {
@@ -110,11 +93,45 @@ fn collect_content<'a>(
     Ok((lines, trailing_blanks))
 }
 
+fn parse_content_line<'a>(
+    parser: &mut Parser<'a>,
+    entry_indent: usize,
+    block_indent: &mut Option<usize>,
+) -> PResult<'a, Option<&'a str>> {
+    let (line, indent) = parser.line_and_indent();
+    // A blank line can still contain spaces that belong to an over-indented
+    // literal scalar line.
+    if line.bytes().all(|byte| byte == b' ') {
+        if !parser.line_terminated_pub() {
+            return Err(Bail);
+        }
+        let content = match *block_indent {
+            Some(expected) if indent > expected => &line[expected..],
+            _ => "",
+        };
+        parser.advance_line_pub();
+        return Ok(Some(content));
+    }
+    if indent <= entry_indent {
+        return Ok(None);
+    }
+    if !parser.line_terminated_pub() {
+        return Err(Bail);
+    }
+    let expected = *block_indent.get_or_insert(indent);
+    if indent < expected {
+        return Err(Bail);
+    }
+    parser.advance_line_pub();
+    Ok(Some(&line[expected..]))
+}
+
 fn render_literal(lines: &[&str], chomping: Chomping, trailing_blanks: usize) -> String {
     let mut text = lines.join("\n");
     match chomping {
         Chomping::Keep => {
-            for _ in 0..=trailing_blanks {
+            let trailing_breaks = trailing_blanks + usize::from(!lines.is_empty());
+            for _ in 0..trailing_breaks {
                 text.push('\n');
             }
         }
