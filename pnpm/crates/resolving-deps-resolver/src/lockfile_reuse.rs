@@ -127,6 +127,37 @@ pub(crate) fn prior_child_key(
         .then_some(key)
 }
 
+/// The snapshot key the prior lockfile binds peer `alias` to, for a peer
+/// hoisted to an importer at `bare_specifier`. `None` unless every locked
+/// snapshot that binds `alias` as its own peer, at a version admitting
+/// `bare_specifier`, binds the same key.
+pub(crate) fn locked_peer_binding_key(
+    lockfile: &Lockfile,
+    alias: &str,
+    bare_specifier: &str,
+    registries: &RegistryContext,
+) -> Option<PkgNameVerPeer> {
+    let name: PkgName = alias.parse().ok()?;
+    let entries = LockfileEntries::from(lockfile);
+    let mut bound = None;
+    for (key, snapshot) in lockfile.snapshots.iter().flatten() {
+        let Some(child) =
+            prior_child_key(Some(lockfile), snapshot, alias, bare_specifier, registries)
+        else {
+            continue;
+        };
+        if !entries.own_peer_bindings(key).binds(&name) {
+            continue;
+        }
+        match &bound {
+            None => bound = Some(child),
+            Some(existing) if *existing == child => {}
+            Some(_) => return None,
+        }
+    }
+    bound
+}
+
 /// The snapshot key (`snapshots:` / `packages:` map key) the prior
 /// lockfile resolved `alias` to in importer `importer_id`, when the
 /// recorded resolution still satisfies the manifest's `bare_specifier`.

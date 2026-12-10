@@ -62,6 +62,7 @@ use crate::{
     lockfile_reuse::{
         locked_catalog_key,
         locked_key_is_current,
+        locked_peer_binding_key,
         reusable_importer_dep,
         synthesize_reused_result,
     },
@@ -136,6 +137,12 @@ pub(super) enum ReuseSource {
     /// keep the prior child refs alive, mirroring pnpm's
     /// `parentPkg.updated ? undefined : resolvedDependencies`.
     Transitive { key: Option<PkgNameVerPeer> },
+    /// A peer hoisted to the importer. It has no prior key, so it never
+    /// inherits a removed direct dependency's resolution or the peers its
+    /// locked snapshot bound. The resolver receives the snapshot the prior
+    /// lockfile's dependents bind it to as `currentPkg`, see
+    /// [`Self::current_pkg_key`].
+    HoistedPeer,
     /// Reuse disabled for this node (no prior lockfile).
     Off,
 }
@@ -181,8 +188,28 @@ impl ReuseSource {
                 }
             }
             ReuseSource::Transitive { key } => key.clone(),
-            ReuseSource::Off => None,
+            ReuseSource::HoistedPeer | ReuseSource::Off => None,
         }
+    }
+
+    /// The prior lockfile entry the resolver receives as `currentPkg`:
+    /// [`Self::prior_key`], or for a hoisted peer the key
+    /// [`locked_peer_binding_key`] reads.
+    pub(super) fn current_pkg_key(
+        &self,
+        ctx: &TreeCtx,
+        wanted: &WantedDependency,
+        prior_key: Option<&PkgNameVerPeer>,
+    ) -> Option<PkgNameVerPeer> {
+        if !matches!(self, ReuseSource::HoistedPeer) {
+            return prior_key.cloned();
+        }
+        locked_peer_binding_key(
+            ctx.workspace.reuse.lockfile.as_ref()?,
+            wanted.alias.as_deref()?,
+            wanted.bare_specifier.as_deref()?,
+            &ctx.workspace.cache.registry_context,
+        )
     }
 
     /// Whether this edge may reuse the prior lockfile's subtree.
