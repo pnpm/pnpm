@@ -1,6 +1,7 @@
 use super::{
     HashSet,
     copy_fixture,
+    cyclonedx_component,
     dedicated_workspace_with_reachable_project,
     fs,
     pacquet,
@@ -268,10 +269,11 @@ fn sbom_merges_snapshot_optionality_from_dedicated_lockfiles() {
     }
 }
 
-/// `file:../lib` names a different directory in each project, and each
-/// project's lockfile records it under the same key.
-#[test]
-fn split_sbom_reads_each_dependency_from_its_own_project_install() {
+/// Two projects with dedicated lockfiles, `packages/app-a` and
+/// `apps/app-b`, each depending on `file:../lib`. The key is the same in both
+/// lockfiles, but it names a different directory in each: app-a's `lib` is
+/// MIT, app-b's is ISC.
+fn install_file_lib_workspace(extra_yaml: &str) -> tempfile::TempDir {
     let tmp = tempfile::TempDir::new().expect("create temp dir");
     let workspace = tmp.path();
     for (project, lib_license) in [("packages/app-a", "MIT"), ("apps/app-b", "ISC")] {
@@ -303,7 +305,9 @@ fn split_sbom_reads_each_dependency_from_its_own_project_install() {
     }
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/app-a\n  - apps/app-b\nsharedWorkspaceLockfile: false\nstoreDir: ./store\n",
+        format!(
+            "packages:\n  - packages/app-a\n  - apps/app-b\nsharedWorkspaceLockfile: false\nstoreDir: ./store\n{extra_yaml}",
+        ),
     )
     .expect("write workspace manifest");
     let install = pacquet(workspace, ["install"]).output().expect("run pacquet install");
@@ -312,7 +316,12 @@ fn split_sbom_reads_each_dependency_from_its_own_project_install() {
         "install failed: {}",
         String::from_utf8_lossy(&install.stderr),
     );
+    tmp
+}
 
+/// The `licenses` of the `lib` component in each project's split SBOM, by
+/// project name.
+fn split_lib_licenses(workspace: &std::path::Path) -> Vec<(String, serde_json::Value)> {
     let output = pacquet(workspace, ["sbom", "--sbom-format", "cyclonedx", "--split"])
         .output()
         .expect("run split pacquet sbom");
@@ -329,29 +338,101 @@ fn split_sbom_reads_each_dependency_from_its_own_project_install() {
                     .expect("parse split CycloneDX output")
             })
             .map(|sbom| {
-                let lib = sbom["components"]
-                    .as_array()
-                    .expect("components array")
-                    .iter()
-                    .find(|component| component["name"] == "lib")
-                    .expect("lib component")
-                    .clone();
-                (
-                    sbom["metadata"]["component"]["name"]
-                        .as_str()
-                        .expect("root name")
-                        .to_owned(),
-                    lib["licenses"].clone(),
-                )
+                let root_name = sbom["metadata"]["component"]["name"]
+                    .as_str()
+                    .expect("root name")
+                    .to_owned();
+                let lib = cyclonedx_component(&sbom, "lib");
+                (root_name, lib["licenses"].clone())
             })
             .collect();
     lib_licenses.sort_by(|left, right| left.0.cmp(&right.0));
+    lib_licenses
+}
+
+fn mit_and_isc_lib_licenses() -> [(String, serde_json::Value); 2] {
+    [
+        ("app-a".to_owned(), serde_json::json!([{ "license": { "id": "MIT" } }])),
+        ("app-b".to_owned(), serde_json::json!([{ "license": { "id": "ISC" } }])),
+    ]
+}
+
+#[test]
+fn split_sbom_reads_each_dependency_from_its_own_project_install() {
+    let tmp = install_file_lib_workspace("");
+    let lib_licenses = split_lib_licenses(tmp.path());
+    dbg!(&lib_licenses);
+    assert_eq!(lib_licenses, mit_and_isc_lib_licenses());
+}
+
+/// A `packageConfigs` entry moves app-a's modules directory, and its virtual
+/// store with it.
+#[test]
+fn split_sbom_reads_a_project_install_moved_by_package_configs() {
+    let tmp = install_file_lib_workspace("packageConfigs:\n  app-a:\n    modulesDir: deps\n");
+    assert!(
+        tmp.path()
+            .join("packages/app-a/deps/.pnpm")
+            .is_dir(),
+        "app-a installs under deps"
+    );
+    let lib_licenses = split_lib_licenses(tmp.path());
+    dbg!(&lib_licenses);
+    assert_eq!(lib_licenses, mit_and_isc_lib_licenses());
+}
+
+/// Both projects lock `is-positive`, but only project-b has it installed. The
+/// walk reaches it from project-a first.
+#[test]
+fn merged_sbom_reads_a_dependency_installed_in_a_later_project() {
+    let tmp = copy_fixture("simple-sbom");
+    let lockfile =
+        fs::read_to_string(tmp.path().join("pnpm-lock.yaml")).expect("read fixture lockfile");
+    for name in ["project-a", "project-b"] {
+        let project_dir = tmp.path().join("packages").join(name);
+        fs::create_dir_all(&project_dir).expect("create project dir");
+        fs::write(
+            project_dir.join("package.json"),
+            serde_json::json!({
+                "name": name,
+                "version": "1.0.0",
+                "dependencies": { "is-positive": "3.1.0" },
+            })
+            .to_string(),
+        )
+        .expect("write project manifest");
+        fs::write(project_dir.join("pnpm-lock.yaml"), &lockfile).expect("write project lockfile");
+    }
+    let installed = tmp
+        .path()
+        .join("packages/project-b/node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive");
+    fs::create_dir_all(&installed).expect("create the installed package directory");
+    fs::write(
+        installed.join("package.json"),
+        serde_json::json!({ "name": "is-positive", "version": "3.1.0", "license": "MIT" })
+            .to_string(),
+    )
+    .expect("write the installed manifest");
+    fs::remove_file(tmp.path().join("package.json")).expect("remove root manifest");
+    fs::remove_file(tmp.path().join("pnpm-lock.yaml")).expect("remove shared lockfile");
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\n",
+    )
+    .expect("write workspace manifest");
+
+    let output = pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--recursive"])
+        .output()
+        .expect("run merged pacquet sbom");
+    assert!(
+        output.status.success(),
+        "merged SBOM failed: {}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+    let sbom: serde_json::Value = serde_json::from_slice(&output.stdout).expect("parse SBOM");
     assert_eq!(
-        lib_licenses,
-        [
-            ("app-a".to_owned(), serde_json::json!([{ "license": { "id": "MIT" } }])),
-            ("app-b".to_owned(), serde_json::json!([{ "license": { "id": "ISC" } }])),
-        ],
+        cyclonedx_component(&sbom, "is-positive")["licenses"],
+        serde_json::json!([{ "license": { "id": "MIT" } }]),
     );
 }
 

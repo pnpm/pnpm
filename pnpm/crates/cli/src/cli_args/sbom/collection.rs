@@ -238,12 +238,17 @@ fn resolve_root_field(
     if declared { extract(manifest) } else { root_manifest.and_then(extract) }
 }
 
+/// The importers the walk starts from, in reverse order: the walk pops
+/// them from the end, and the first importer to reach a package installed in
+/// several projects decides its metadata.
 fn initial_importer_ids(lockfile: &Lockfile, filter_importer_ids: Option<&[&str]>) -> Vec<String> {
-    lockfile.importers
+    let mut importer_ids: Vec<String> = lockfile.importers
         .keys()
         .filter(|id| filter_importer_ids.is_none_or(|ids| ids.contains(&id.as_str())))
         .cloned()
-        .collect()
+        .collect();
+    importer_ids.sort_unstable_by(|left, right| right.cmp(left));
+    importer_ids
 }
 
 /// The manifest the SBOM's root component describes, and the workspace root

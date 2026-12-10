@@ -8,6 +8,7 @@ use crate::{
     cli_args::{
         install::resolve_bool_override,
         lockfile_layout::lockfile_layout,
+        pipelines::project_names,
         recursive::{
             AutoExcludeRoot,
             discover_workspace_projects,
@@ -29,8 +30,8 @@ use cyclonedx::{
 };
 use installed_layouts::InstalledLayouts;
 use license::classify_license;
+use manifest_reads::ManifestReads;
 use metadata::{
-    SanitizedNamedRegistry,
     SanitizedRegistries,
     base64_to_hex,
     build_purl,
@@ -43,7 +44,6 @@ use metadata::{
     normalize_link_path,
     peer_names_from_manifest,
     platform_incompatible_optional,
-    read_pkg_metadata_from_store,
     sanitize_package_name,
     sanitize_path_segment,
 };
@@ -545,6 +545,8 @@ mod workspace;
 mod walk;
 
 mod installed_layouts;
+
+mod manifest_reads;
 
 mod license;
 
