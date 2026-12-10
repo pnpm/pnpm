@@ -2,6 +2,7 @@
   "name": "@pnpm/assert-store",
   "description": "Utils for testing pnpm store",
   "version": "1100.0.43",
+  "private": true,
   "bugs": {
     "url": "https://github.com/pnpm/pnpm/issues"
   },
