@@ -96,6 +96,10 @@ struct PendingTempFiles {
     /// takes a value of its own, so a write that waited one out reopens only
     /// that one.
     gate: AtomicUsize,
+    /// The latest closure whose cleanup has unlinked the pending temp files.
+    /// The gate stays closed until then, so no write registers a temp file
+    /// the walk could still reach.
+    cleaned: AtomicUsize,
     /// How many writes have passed the gate and not yet finished creating
     /// their temp file.
     creating: AtomicUsize,
@@ -108,6 +112,7 @@ impl PendingTempFiles {
         Self {
             registry: SignalRegistry::new(),
             gate: AtomicUsize::new(0),
+            cleaned: AtomicUsize::new(0),
             creating: AtomicUsize::new(0),
             exit_wait_limit,
             reopen_after,
@@ -128,14 +133,17 @@ impl PendingTempFiles {
         // `creating`, cannot unlink a file that belongs to someone else.
         let created = create()?;
         let gate = self.gate.load(Ordering::SeqCst);
-        if is_closed(gate) {
-            // The cleanup stops waiting at its limit, so it may have walked
-            // before this create finished.
+        if gate != creating.admitted {
+            // A cleanup ran during the create. It stops waiting at its limit,
+            // so it may have walked before this create finished. Another
+            // write may also have reopened the gate since.
             drop(created);
             let _ = std::fs::remove_file(path);
             drop(registration);
             drop(creating);
-            self.outlast_closure(gate);
+            if is_closed(gate) {
+                self.outlast_closure(gate);
+            }
             return Err(io::Error::new(
                 io::ErrorKind::Interrupted,
                 format!("an interrupt stopped the write of {}", path.display()),
@@ -156,7 +164,7 @@ impl PendingTempFiles {
             self.creating.fetch_add(1, Ordering::SeqCst);
             let gate = self.gate.load(Ordering::SeqCst);
             if !is_closed(gate) {
-                return Creating { count: &self.creating };
+                return Creating { count: &self.creating, admitted: gate };
             }
             self.creating.fetch_sub(1, Ordering::SeqCst);
             self.outlast_closure(gate);
@@ -165,15 +173,20 @@ impl PendingTempFiles {
 
     /// Wait for the process to end after the closure `gate`, and open the
     /// gate again if the process is still running, as it survived the
-    /// interrupt.
+    /// interrupt. The wait starts once that closure's cleanup is done, as the
+    /// process ends only after it.
     fn outlast_closure(&self, gate: usize) {
+        while self.cleaned.load(Ordering::SeqCst) < gate {
+            std::thread::sleep(EXIT_WAIT_STEP);
+        }
         std::thread::sleep(self.reopen_after);
         let _ = self.gate.compare_exchange(gate, gate + 1, Ordering::SeqCst, Ordering::SeqCst);
     }
 
     /// Close the gate, wait up to the limit for the writes past it, then
-    /// unlink every registered temp file. For the path that ends the
-    /// process, since no temp file is created afterwards.
+    /// unlink every registered temp file and mark the closure cleaned. For
+    /// the path that ends the process, since no temp file is created
+    /// afterwards.
     ///
     /// Async-signal-safe: the wait reads an atomic and the monotonic clock
     /// and sleeps, and `std::thread::sleep` is a `nanosleep` loop on Unix.
@@ -182,14 +195,17 @@ impl PendingTempFiles {
         expect(dead_code, reason = "only the Unix and Windows interrupt handlers end the process")
     )]
     fn remove_before_exit(&self) {
-        let _ = self.gate.try_update(Ordering::SeqCst, Ordering::SeqCst, |gate| {
-            Some(if is_closed(gate) { gate + 2 } else { gate + 1 })
-        });
+        // The update always returns `Some`, so it cannot fail.
+        let previous = self.gate
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |gate| Some(next_closure(gate)))
+            .unwrap_or_else(|previous| previous);
+        let closure = next_closure(previous);
         let deadline = Instant::now() + self.exit_wait_limit;
         while self.creating.load(Ordering::SeqCst) != 0 && Instant::now() < deadline {
             std::thread::sleep(EXIT_WAIT_STEP);
         }
         self.remove_all();
+        self.cleaned.fetch_max(closure, Ordering::SeqCst);
     }
 
     fn remove_all(&self) {
@@ -201,10 +217,18 @@ const fn is_closed(gate: usize) -> bool {
     gate % 2 == 1
 }
 
+/// The gate value of a new closure: odd, and different from any closure
+/// still in force.
+const fn next_closure(gate: usize) -> usize {
+    if is_closed(gate) { gate + 2 } else { gate + 1 }
+}
+
 /// A write's place in the count of writes past the gate, given up when it
 /// is dropped.
 struct Creating<'files> {
     count: &'files AtomicUsize,
+    /// The gate value this write passed.
+    admitted: usize,
 }
 
 impl Drop for Creating<'_> {

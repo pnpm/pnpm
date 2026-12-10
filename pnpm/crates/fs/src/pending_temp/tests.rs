@@ -363,3 +363,59 @@ fn a_second_closure_is_not_reopened_by_a_wait_on_the_first() {
     FILES.outlast_closure(first);
     assert_eq!(FILES.gate.load(Ordering::SeqCst), second, "the second closure holds");
 }
+
+/// A create that a cleanup ran during fails even when another write has
+/// reopened the gate by the time the create returns, as the cleanup may
+/// have unlinked its temp file.
+#[test]
+fn a_create_spanning_a_reopened_closure_fails() {
+    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::ZERO, Duration::ZERO);
+    let dir = tempfile::tempdir().expect("tempdir");
+    let temp = dir.path().join("spanning.tmp");
+    let (entered, entered_receiver) = mpsc::channel();
+    let (release, release_receiver) = mpsc::channel::<()>();
+    let writer = thread::spawn({
+        let temp = temp.clone();
+        move || {
+            FILES
+                .track(&temp, || {
+                    entered
+                        .send(())
+                        .expect("report the create");
+                    release_receiver.recv().expect("wait for the release");
+                    fs::write(&temp, "spanning")
+                })
+                .map(drop)
+        }
+    });
+    entered_receiver.recv().expect("the writer enters its create");
+    FILES.remove_before_exit();
+    FILES.outlast_closure(FILES.gate.load(Ordering::SeqCst));
+    assert!(!is_closed(FILES.gate.load(Ordering::SeqCst)), "the gate is open again");
+
+    release
+        .send(())
+        .expect("release the writer");
+    let error = writer
+        .join()
+        .expect("join the writer")
+        .expect_err("the write fails");
+    assert_eq!(error.kind(), io::ErrorKind::Interrupted);
+    assert!(!temp.exists(), "the write removes its temp file: {temp:?}");
+}
+
+/// The gate stays closed while its cleanup is still unlinking, however long
+/// that takes, so no new write registers a temp file the walk would reach.
+#[test]
+fn the_gate_stays_closed_until_its_cleanup_is_done() {
+    static FILES: PendingTempFiles = PendingTempFiles::new(Duration::ZERO, Duration::ZERO);
+    FILES.gate.store(1, Ordering::SeqCst);
+    let waiter = thread::spawn(|| FILES.outlast_closure(1));
+    thread::sleep(Duration::from_millis(50));
+    assert!(!waiter.is_finished(), "the wait must not end before the cleanup");
+    assert_eq!(FILES.gate.load(Ordering::SeqCst), 1, "the gate stays closed");
+
+    FILES.cleaned.store(1, Ordering::SeqCst);
+    waiter.join().expect("join the waiter");
+    assert_eq!(FILES.gate.load(Ordering::SeqCst), 2, "the gate opens once the cleanup is done");
+}
