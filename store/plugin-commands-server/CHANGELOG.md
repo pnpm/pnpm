@@ -1,5 +1,15 @@
 # @pnpm/plugin-commands-server
 
+## 1000.0.75
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/server@1001.0.22
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/store-connection-manager@1002.3.27
+
 ## 1000.0.74
 
 ### Patch Changes

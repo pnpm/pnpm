@@ -1,5 +1,12 @@
 # @pnpm/lockfile.verification
 
+## 1001.2.29
+
+### Patch Changes
+
+- @pnpm/get-context@1001.2.13
+- @pnpm/crypto.hash@1000.2.2
+
 ## 1001.2.28
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @pnpm/config.deps-installer
 
+## 1000.1.11
+
+### Patch Changes
+
+- @pnpm/package-store@1007.1.10
+
 ## 1000.1.10
 
 ### Patch Changes

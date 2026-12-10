@@ -1,5 +1,12 @@
 # @pnpm/lockfile.settings-checker
 
+## 1001.1.5
+
+### Patch Changes
+
+- @pnpm/lockfile.verification@1001.2.29
+- @pnpm/crypto.hash@1000.2.2
+
 ## 1001.1.4
 
 ### Patch Changes

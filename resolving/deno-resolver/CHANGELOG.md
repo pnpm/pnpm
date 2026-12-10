@@ -1,5 +1,12 @@
 # @pnpm/resolving.deno-resolver
 
+## 1005.0.19
+
+### Patch Changes
+
+- @pnpm/worker@1000.6.12
+- @pnpm/node.fetcher@1001.0.35
+
 ## 1005.0.18
 
 ### Patch Changes

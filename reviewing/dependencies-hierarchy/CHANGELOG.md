@@ -1,5 +1,14 @@
 # @pnpm/reviewing.dependencies-hierarchy
 
+## 1001.3.8
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+- Updated dependencies [36c94a9]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/store.cafs@1000.1.7
+
 ## 1001.3.7
 
 ### Patch Changes

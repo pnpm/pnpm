@@ -1,5 +1,16 @@
 # @pnpm/build-modules
 
+## 1007.0.20
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/worker@1000.6.12
+  - @pnpm/lifecycle@1001.0.39
+  - @pnpm/fs.hard-link-dir@1000.0.6
+  - @pnpm/patching.apply-patch@1000.0.9
+
 ## 1007.0.19
 
 ### Patch Changes

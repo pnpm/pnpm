@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/plugin-commands-store",
-  "version": "1000.0.76",
+  "version": "1000.0.77",
   "description": "Commands for controlling the store",
   "keywords": [
     "pnpm",

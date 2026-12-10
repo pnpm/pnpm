@@ -6,7 +6,7 @@ import { store } from '@pnpm/plugin-commands-store'
 import { tempDir } from '@pnpm/prepare'
 import { REGISTRY_MOCK_PORT } from '@pnpm/registry-mock'
 
-test('pnpm store add express@4.16.3', async () => {
+test('pnpm store add @pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0', async () => {
   tempDir()
 
   const cacheDir = path.resolve('cache')
@@ -24,10 +24,10 @@ test('pnpm store add express@4.16.3', async () => {
     userConfig: {},
     dlxCacheMaxAge: 0,
     virtualStoreDirMaxLength: process.platform === 'win32' ? 60 : 120,
-  }, ['add', 'express@4.16.3'])
+  }, ['add', '@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0'])
 
   const { cafsHas } = assertStore(path.join(storeDir, STORE_VERSION))
-  cafsHas('express', '4.16.3')
+  cafsHas('@pnpm.e2e/dep-of-pkg-with-1-dep', '100.1.0')
 })
 
 test('pnpm store add scoped package that uses not the standard registry', async () => {

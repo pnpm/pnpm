@@ -1,5 +1,20 @@
 # @pnpm/plugin-commands-rebuild
 
+## 1008.0.23
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+- Updated dependencies [d5933c6]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/config@1004.11.8
+  - @pnpm/get-context@1001.2.13
+  - @pnpm/worker@1000.6.12
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/store-connection-manager@1002.3.27
+  - @pnpm/workspace.find-packages@1000.0.74
+  - @pnpm/lifecycle@1001.0.39
+
 ## 1008.0.22
 
 ### Patch Changes

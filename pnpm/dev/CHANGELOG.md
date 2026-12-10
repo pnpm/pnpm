@@ -1,5 +1,11 @@
 # pd
 
+## 1000.0.42
+
+### Patch Changes
+
+- @pnpm/workspace.find-packages@1000.0.74
+
 ## 1000.0.41
 
 ### Patch Changes

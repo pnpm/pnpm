@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/plugin-commands-patching",
-  "version": "1000.3.56",
+  "version": "1000.3.57",
   "description": "Commands for creating patches",
   "keywords": [
     "pnpm",

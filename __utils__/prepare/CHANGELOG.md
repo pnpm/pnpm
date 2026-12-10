@@ -1,5 +1,11 @@
 # @pnpm/prepare
 
+## 1000.0.19
+
+### Patch Changes
+
+- @pnpm/assert-project@1000.0.19
+
 ## 1000.0.18
 
 ### Patch Changes

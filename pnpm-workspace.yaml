@@ -87,6 +87,11 @@ auditConfig:
     # and 5, which predate it, and node-gyp reaches minimatch 9 only through
     # glob 10 walks.
     - GHSA-c859-jr93-m5j4
+    # glob drops an absolute ignore pattern when the root path contains braces.
+    # The vulnerable root handling exists only in glob 14, which is at the
+    # patched 14.0.7. glob 6, 7, 8, and 10 build ignore matchers from the ignore
+    # patterns alone.
+    - GHSA-c6wh-w8c3-cv3g
 
 catalog:
   '@babel/core': ^7.29.6

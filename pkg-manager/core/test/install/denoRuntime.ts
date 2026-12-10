@@ -3,6 +3,7 @@ import { prepareEmpty } from '@pnpm/prepare'
 import { addDependenciesToPackage, install } from '@pnpm/core'
 import { getIntegrity } from '@pnpm/registry-mock'
 import { sync as rimraf } from '@zkochan/rimraf'
+import nock from 'nock'
 import { sync as writeYamlFile } from 'write-yaml-file'
 import { testDefaults } from '../utils/index.js'
 
@@ -88,9 +89,23 @@ const RESOLUTIONS = [
   },
 ]
 
+afterEach(() => {
+  nock.cleanAll()
+})
+
 test('installing Deno runtime', async () => {
+  // GitHub rate-limits unauthenticated API requests from shared CI runners.
+  const githubReleaseApi = nock('https://api.github.com')
+    .get('/repos/denoland/deno/releases/tags/v2.4.2')
+    .reply(200, {
+      assets: RESOLUTIONS.map(({ resolution }) => ({
+        name: `${resolution.url.split('/').pop()!}.sha256sum`,
+        browser_download_url: `${resolution.url}.sha256sum`,
+      })),
+    })
   const project = prepareEmpty()
   const { updatedManifest: manifest } = await addDependenciesToPackage({}, ['deno@runtime:2.4.2'], testDefaults({ fastUnpack: false }))
+  expect(githubReleaseApi.isDone()).toBe(true)
 
   project.isExecutable('.bin/deno')
   expect(project.readLockfile()).toStrictEqual({

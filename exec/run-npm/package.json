@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/run-npm",
-  "version": "1000.1.1",
+  "version": "1000.1.2",
   "description": "Runs the npm CLI",
   "keywords": [
     "pnpm",

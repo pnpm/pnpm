@@ -1,5 +1,21 @@
 # @pnpm/plugin-commands-script-runners
 
+## 1001.2.22
+
+### Patch Changes
+
+- Updated dependencies [cfd6190]
+- Updated dependencies [d5933c6]
+  - @pnpm/plugin-commands-installation@1004.10.9
+  - @pnpm/config@1004.11.8
+  - @pnpm/deps.status@1003.0.47
+  - @pnpm/client@1001.1.32
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/plugin-commands-env@1000.0.75
+  - @pnpm/workspace.injected-deps-syncer@1000.0.48
+  - @pnpm/crypto.hash@1000.2.2
+  - @pnpm/lifecycle@1001.0.39
+
 ## 1001.2.21
 
 ### Patch Changes

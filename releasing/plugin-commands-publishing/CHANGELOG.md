@@ -1,5 +1,19 @@
 # @pnpm/plugin-commands-publishing
 
+## 1000.3.25
+
+### Patch Changes
+
+- Updated dependencies [7fa4802]
+- Updated dependencies [d5933c6]
+  - @pnpm/run-npm@1000.1.2
+  - @pnpm/config@1004.11.8
+  - @pnpm/client@1001.1.32
+  - @pnpm/cli-utils@1001.3.19
+  - @pnpm/plugin-commands-env@1000.0.75
+  - @pnpm/lifecycle@1001.0.39
+  - @pnpm/exportable-manifest@1000.4.3
+
 ## 1000.3.24
 
 ### Patch Changes

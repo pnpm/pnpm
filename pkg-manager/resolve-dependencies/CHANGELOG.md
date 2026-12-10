@@ -1,5 +1,12 @@
 # @pnpm/resolve-dependencies
 
+## 1008.8.6
+
+### Patch Changes
+
+- b31b2aa: Preserve the `integrity` field of remote and git-hosted tarball dependencies in `pnpm-lock.yaml` when updating or re-resolving with a warm store [#14351](https://github.com/pnpm/pnpm/issues/14351).
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1008.8.5
 
 ### Patch Changes

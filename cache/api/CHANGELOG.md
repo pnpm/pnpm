@@ -1,5 +1,14 @@
 # @pnpm/cache.api
 
+## 1000.0.62
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+- Updated dependencies [d5933c6]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/config@1004.11.8
+
 ## 1000.0.61
 
 ### Patch Changes

@@ -1,5 +1,11 @@
 # @pnpm/find-workspace-packages
 
+## 1000.0.74
+
+### Patch Changes
+
+- @pnpm/cli-utils@1001.3.19
+
 ## 1000.0.73
 
 ### Patch Changes

@@ -1,5 +1,12 @@
 # @pnpm/assert-store
 
+## 1000.0.16
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+  - @pnpm/store.cafs@1000.1.7
+
 ## 1000.0.15
 
 ### Patch Changes

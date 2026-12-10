@@ -1,5 +1,13 @@
 # @pnpm/plugin-commands-init
 
+## 1000.3.26
+
+### Patch Changes
+
+- Updated dependencies [d5933c6]
+  - @pnpm/config@1004.11.8
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.3.25
 
 ### Patch Changes

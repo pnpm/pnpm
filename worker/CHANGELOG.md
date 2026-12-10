@@ -1,5 +1,15 @@
 # @pnpm/worker
 
+## 1000.6.12
+
+### Patch Changes
+
+- Updated dependencies [36c94a9]
+  - @pnpm/store.cafs@1000.1.7
+  - @pnpm/create-cafs-store@1000.0.36
+  - @pnpm/fs.hard-link-dir@1000.0.6
+  - @pnpm/symlink-dependency@1000.0.20
+
 ## 1000.6.11
 
 ### Patch Changes

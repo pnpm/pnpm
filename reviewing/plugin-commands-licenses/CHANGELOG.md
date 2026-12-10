@@ -1,5 +1,17 @@
 # @pnpm/plugin-commands-licenses
 
+## 1000.0.77
+
+### Patch Changes
+
+- 0ab8757: `pnpm licenses` now removes terminal control characters from the package name, license, author, description, and homepage it prints in its table. `pnpm list --long` and `pnpm why --long` do the same for each dependency's description, repository, and homepage. JSON output is unchanged.
+- Updated dependencies [ae1139e]
+- Updated dependencies [d5933c6]
+  - @pnpm/lockfile.fs@1001.1.36
+  - @pnpm/config@1004.11.8
+  - @pnpm/license-scanner@1001.0.45
+  - @pnpm/cli-utils@1001.3.19
+
 ## 1000.0.76
 
 ### Patch Changes

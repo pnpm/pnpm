@@ -1,6 +1,6 @@
 {
   "name": "@pnpm/plugin-commands-listing",
-  "version": "1000.3.14",
+  "version": "1000.3.15",
   "description": "The list and why commands of pnpm",
   "keywords": [
     "pnpm",

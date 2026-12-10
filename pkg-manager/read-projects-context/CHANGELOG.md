@@ -1,5 +1,12 @@
 # @pnpm/read-projects-context
 
+## 1000.0.40
+
+### Patch Changes
+
+- Updated dependencies [ae1139e]
+  - @pnpm/lockfile.fs@1001.1.36
+
 ## 1000.0.39
 
 ### Patch Changes
