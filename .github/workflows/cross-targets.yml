@@ -23,12 +23,14 @@ on:
       - .cargo/**
       - pnpm/**
       - rust-toolchain.toml
+      - vendor/**
   # Pull requests run it only when they change how it runs.
   pull_request:
     paths:
       - .github/actions/install-crates/**
       - .github/actions/dev-tools/**
       - .github/workflows/cross-targets.yml
+      - .config/tools/**
       - Cross.toml
       - rust-toolchain.toml
   workflow_dispatch:
