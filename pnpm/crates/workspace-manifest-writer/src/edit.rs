@@ -413,10 +413,8 @@ fn remove_top_level_block(text: &str, key: &str) -> String {
     // document has no such successor: its separator is the blank line
     // *before* it, which has to go too, or the file is left ending in a
     // blank line that the next insert would then separate from again.
-    let start = if span.block_end == text.len()
-        && !blanks_belong_to_kept_scalar(text, span.key_line_start)
-    {
-        blank_run_start(text, span.key_line_start)
+    let start = if span.block_end == text.len() {
+        separator_run_start(text, span.key_line_start)
     } else {
         span.key_line_start
     };
@@ -518,6 +516,7 @@ use scanning::{
     Line,
     Mapping,
     TopLevelSpan,
+    YAML_WHITESPACE,
     comment_start,
     is_sequence_item_line,
     is_top_level_block_boundary,
@@ -528,6 +527,7 @@ use scanning::{
     locate_mapping,
     locate_sequence,
     mapping_keys,
+    strip_yaml_indent,
     structural_colon_index,
     structural_indent,
     top_level_key_line,
@@ -538,7 +538,7 @@ mod spacing;
 
 use spacing::{
     blank_run_start,
-    blanks_belong_to_kept_scalar,
     ends_with_blank_line,
     orphaned_separator,
+    separator_run_start,
 };

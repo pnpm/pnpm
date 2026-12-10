@@ -7,38 +7,82 @@ use super::{
     top_level_key_line,
 };
 
-/// Whether the blank lines that end at `line_start` are the tail of a
-/// keep-chomped block scalar rather than a separator. Such a scalar keeps
-/// the blank lines that follow it *as its value*, so dropping them would
-/// rewrite a setting the caller never asked to touch.
-///
-/// The blanks belong to the scalar when the content above them climbs out to
-/// a keep-chomping header: walking up, each line that is less indented than
-/// everything seen so far either is that header or becomes the new bar to
-/// clear. A top-level line that is not a header ends the search, a scalar's
-/// body is always indented past its own key.
-pub(super) fn blanks_belong_to_kept_scalar(text: &str, line_start: usize) -> bool {
-    let all = lines(&text[..line_start]);
+/// Start of the separator run of blank lines that ends at `line_start`: the
+/// blank run minus any line the block scalar open above it holds as content,
+/// such as a whitespace line indented past the scalar's body.
+pub(super) fn separator_run_start(text: &str, line_start: usize) -> usize {
+    let run_start = blank_run_start(text, line_start);
+    let Some((lines_above, mut active)) = open_scalar_at(text, line_start) else {
+        return run_start;
+    };
+    lines_above
+        .iter()
+        .filter(|line| matches!(active.classify(line.content), ScalarLine::Owned))
+        .fold(run_start, |owned_end, line| owned_end.max(line.end))
+}
+
+/// Whether the block scalar open above `start` would take any line of
+/// `text[start..end]` into its value: every blank line for a keep-chomped
+/// scalar, a whitespace line indented past the body for any scalar.
+fn blanks_join_open_scalar(text: &str, start: usize, end: usize) -> bool {
+    let Some((lines_above, mut active)) = open_scalar_at(text, start) else {
+        return false;
+    };
+    for line in &lines_above {
+        active.classify(line.content);
+    }
+    lines(&text[start..end])
+        .iter()
+        .any(|line| matches!(active.classify(line.content), ScalarLine::Owned))
+}
+
+/// The block scalar still open at `line_start`, with the lines between its
+/// header and `line_start` left for the caller to classify.
+fn open_scalar_at(text: &str, line_start: usize) -> Option<(Vec<Line<'_>>, ActiveBlockScalar)> {
+    let mut all = lines(&text[..line_start]);
+    let header_idx = enclosing_block_scalar(&all)?;
+    let header = all[header_idx].content;
+    let active = ActiveBlockScalar::open(indent_width(header), header)?;
+    all.drain(..=header_idx);
+    Some((all, active))
+}
+
+/// Index of the header of the block scalar still open at the end of `all`.
+/// When header-like lines nest, the outermost open one is the header: an open
+/// scalar turns every header-like line inside it into text.
+fn enclosing_block_scalar(all: &[Line<'_>]) -> Option<usize> {
+    // A header is less indented than every line of its body, so only lines
+    // that climb out past everything below them are candidates. A top-level
+    // line ends the walk, a scalar's body is always indented past its key.
     let mut enclosing_indent = usize::MAX;
+    let mut found = None;
     for (idx, line) in all
         .iter()
         .enumerate()
         .rev()
-        .filter(|(_, line)| !line.content.trim().is_empty())
+        .filter(|(_, line)| !is_blank(line.content))
     {
         let indent = indent_width(line.content);
         if indent >= enclosing_indent {
             continue;
         }
-        if is_kept_chomping_header(line.content) && scalar_active_through(&all[idx..], indent) {
-            return true;
+        if scalar_active_through(&all[idx..], indent) {
+            found = Some(idx);
         }
         if indent == 0 {
-            return false;
+            break;
         }
         enclosing_indent = indent;
     }
-    false
+    found
+}
+
+/// Whether `content` holds only YAML whitespace. A non-breaking space is
+/// text to YAML, so Unicode-aware trimming would misread such a line.
+fn is_blank(content: &str) -> bool {
+    content
+        .trim_matches([' ', '\t', '\r'])
+        .is_empty()
 }
 
 /// Whether the block scalar opened on `slice[0]` at `header_indent` is still
@@ -104,15 +148,9 @@ impl ActiveBlockScalar {
     }
 }
 
-/// Whether `content` declares a block scalar that keeps its trailing line
-/// breaks. Only the value position counts, a `|+` inside an ordinary
-/// scalar, inside a comment, or inside a quoted key is text.
-fn is_kept_chomping_header(content: &str) -> bool {
-    parse_block_scalar_header(content).is_some_and(|header| header.chomping == Chomping::Keep)
-}
-
 /// Parse a YAML block-scalar header (`|`, `>`, with optional chomping `-`/`+`
 /// and explicit indentation digit `1..=9`) in value position on `content`.
+/// A header inside an ordinary scalar, a comment, or a quoted key is text.
 fn parse_block_scalar_header(content: &str) -> Option<BlockScalarHeader> {
     let mut line = content.trim_start();
     while let Some(item) = line.strip_prefix("- ") {
@@ -234,7 +272,7 @@ fn indent_width(content: &str) -> usize {
 pub(super) fn blank_run_start(text: &str, line_start: usize) -> usize {
     let mut start = line_start;
     for line in lines(&text[..line_start]).iter().rev() {
-        if !line.content.trim().is_empty() {
+        if !is_blank(line.content) {
             break;
         }
         start = line.start;
@@ -264,13 +302,10 @@ pub(crate) fn uses_blank_line_style(text: &str, top_level_keys: &[String]) -> bo
     non_first > 0 && non_first == non_first_with_blank
 }
 
-/// Whether `text`'s final line is blank, by the same trimmed-content test
-/// [`blank_run_start`] and [`has_blank_before`] use, so a whitespace-only
-/// separator counts as one too.
+/// Whether `text`'s final line is blank, by the same [`is_blank`] test
+/// [`blank_run_start`] uses, so a whitespace-only separator counts as one too.
 pub(super) fn ends_with_blank_line(text: &str) -> bool {
-    lines(text)
-        .last()
-        .is_some_and(|line| line.content.trim().is_empty())
+    lines(text).last().is_some_and(|line| is_blank(line.content))
 }
 
 /// Blank lines left without a role once a mapping entry indented by
@@ -279,25 +314,25 @@ pub(super) fn ends_with_blank_line(text: &str) -> bool {
 /// - the blanks below the cut, when the line above it is blank or the
 ///   mapping's own key, so the neighbours keep a single separator and the
 ///   mapping does not open with a blank;
-/// - the blanks below the cut, when a keep-chomped scalar above would absorb
+/// - the blanks below the cut, when the block scalar above would take any of
 ///   them into its value;
-/// - the blanks above the cut, when it ends the document and those blanks are
-///   not a keep-chomped scalar's tail.
+/// - every blank around the cut, when nothing but blanks follows it, except
+///   the lines a block scalar above holds as content.
 pub(super) fn orphaned_separator(text: &str, start: usize, entry_indent: usize) -> Range<usize> {
     let blank_end = leading_blank_end(text, start);
+    if blank_end == text.len() {
+        return separator_run_start(text, start)..blank_end;
+    }
     if blank_end == start {
-        if start == text.len() && !blanks_belong_to_kept_scalar(text, start) {
-            return blank_run_start(text, start)..start;
-        }
         return start..start;
     }
     let opens_gap = lines(&text[..start])
         .last()
         .is_none_or(|line| {
-            line.content.trim().is_empty()
+            is_blank(line.content)
                 || structural_indent(line.content).is_some_and(|indent| indent < entry_indent)
         });
-    if opens_gap || blanks_belong_to_kept_scalar(text, start) {
+    if opens_gap || blanks_join_open_scalar(text, start, blank_end) {
         start..blank_end
     } else {
         start..start
@@ -308,7 +343,7 @@ pub(super) fn orphaned_separator(text: &str, start: usize, entry_indent: usize) 
 fn leading_blank_end(text: &str, start: usize) -> usize {
     let mut offset = start;
     for line in text[start..].split_inclusive('\n') {
-        if !line.trim().is_empty() {
+        if !is_blank(line.strip_suffix('\n').unwrap_or(line)) {
             break;
         }
         offset += line.len();

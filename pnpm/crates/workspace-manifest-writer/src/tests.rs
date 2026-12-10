@@ -560,7 +560,85 @@ mod remove_unused_catalogs {
             "    named: 1.0.0\n",
         );
         let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(out.as_deref(), Some(expected));
+    }
+
+    #[test]
+    fn prune_of_the_last_entry_drops_the_trailing_blank_line() {
+        let consumer = project(serde_json::json!({ "dependencies": { "kept": "catalog:" } }));
+        let original = "catalog:\n  kept: 1.0.0\n  unused: 2.0.0\n\n";
+        let out = run_cleanup(Some(original), None, &[&consumer]);
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
+        assert_eq!(out.as_deref(), Some("catalog:\n  kept: 1.0.0\n"));
+    }
+
+    #[test]
+    fn removing_an_entry_keeps_whitespace_below_it_out_of_the_scalar_above() {
+        for body in ["    link:../keep\n", "    example: |+\n      text\n"] {
+            let original =
+                format!("overrides:\n  keep: |-\n{body}  drop: 1.0.0\n      \n  other: 2.0.0\n");
+            let before: serde_json::Value = serde_saphyr::from_str(&original).expect("valid yaml");
+            let out = super::run_remove_overrides(Some(&original), &["drop"]).expect("file kept");
+            eprintln!("{out}");
+            let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+            assert_eq!(parsed["overrides"]["keep"], before["overrides"]["keep"]);
+            assert_eq!(out, format!("overrides:\n  keep: |-\n{body}  other: 2.0.0\n"));
+        }
+    }
+
+    #[test]
+    fn removing_an_entry_takes_its_non_breaking_space_continuation_line() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |+\n",
+            "    link:../keep\n",
+            "  drop: link:../drop\n",
+            "    \u{00a0}\n",
+            "  other: 2.0.0\n",
+        );
+        let before: serde_json::Value = serde_saphyr::from_str(original).expect("valid yaml");
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        assert_eq!(parsed["overrides"]["keep"], before["overrides"]["keep"]);
+        assert_eq!(out, "overrides:\n  keep: |+\n    link:../keep\n  other: 2.0.0\n");
+    }
+
+    #[test]
+    fn removing_an_entry_keeps_a_key_that_starts_with_a_non_breaking_space() {
+        let original = "overrides:\n  foo: 1.0.0\n  other: 3.0.0\n  \u{00a0}foo: 2.0.0\n";
+        let out = super::run_remove_overrides(Some(original), &["foo"]).expect("file kept");
+        eprintln!("{out}");
+        assert_eq!(out, "overrides:\n  other: 3.0.0\n  \u{00a0}foo: 2.0.0\n");
+    }
+
+    #[test]
+    fn prune_of_the_last_entry_keeps_a_non_breaking_space_line_above_it() {
+        let consumer = project(serde_json::json!({ "dependencies": { "kept": "catalog:" } }));
+        let original = "catalog:\n  kept: first\n    \u{00a0}\n  unused: 2.0.0\n\n";
+        let before: serde_json::Value = serde_saphyr::from_str(original).expect("valid yaml");
+        let out = run_cleanup(Some(original), None, &[&consumer]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        assert_eq!(parsed["catalog"]["kept"], before["catalog"]["kept"]);
+        assert_eq!(out, "catalog:\n  kept: first\n    \u{00a0}\n");
+    }
+
+    #[test]
+    fn removing_the_last_entry_keeps_whitespace_content_of_the_scalar_above() {
+        let original = concat!(
+            "overrides:\n",
+            "  keep: |-\n",
+            "    link:../keep\n",
+            "      \n",
+            "  drop: 1.0.0\n",
+        );
+        let out = super::run_remove_overrides(Some(original), &["drop"]).expect("file kept");
+        eprintln!("{out}");
+        let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+        assert_eq!(parsed["overrides"]["keep"], "link:../keep\n  ");
+        assert_eq!(out, "overrides:\n  keep: |-\n    link:../keep\n      \n");
     }
 
     #[test]

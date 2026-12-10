@@ -514,6 +514,14 @@ fn remove_overrides_keeps_block_when_only_non_string_entry_remains() {
 }
 
 #[test]
+fn allow_builds_update_keeps_a_trailing_non_breaking_space_in_the_key() {
+    let original = "allowBuilds:\n  esbuild\u{00a0}: false\n  esbuild: false\n";
+    let out = run_allow_builds(Some(original), &[("esbuild\u{00a0}", true)]).expect("file kept");
+    eprintln!("MANIFEST:\n{out}\n");
+    assert_eq!(out, "allowBuilds:\n  esbuild\u{00a0}: true\n  esbuild: false\n");
+}
+
+#[test]
 fn allow_builds_clearing_legacy_drops_every_legacy_key_in_the_same_write() {
     let original = "packages:\n  - '*'\nonlyBuiltDependencies:\n  - esbuild\nonlyBuiltDependenciesFile: allowed.json\nneverBuiltDependencies:\n  - fsevents\nignoredBuiltDependencies:\n  - foo\n";
     let out =
@@ -586,6 +594,26 @@ fn delete_last_field_keeps_a_kept_chomped_block_scalars_trailing_blank() {
             .expect("file kept");
         assert_eq!(out, format!("notes: {header}\n  foo\n\n"), "header {header}");
     }
+}
+
+#[test]
+fn delete_field_keeps_a_key_that_starts_with_a_non_breaking_space() {
+    let original = "\u{00a0}storeDir: ../keep\nstoreDir: ../drop\n";
+    let out =
+        run_update_field(Some(original), "storeDir", &serde_json::Value::Null).expect("file kept");
+    eprintln!("{out}");
+    assert_eq!(out, "\u{00a0}storeDir: ../keep\n");
+}
+
+#[test]
+fn delete_last_field_keeps_whitespace_content_of_a_stripped_block_scalar() {
+    let original = "notes: |-\n  foo\n    \nvirtualStoreDir: .pnpm\n";
+    let out = run_update_field(Some(original), "virtualStoreDir", &serde_json::Value::Null)
+        .expect("file kept");
+    eprintln!("{out}");
+    let parsed: serde_json::Value = serde_saphyr::from_str(&out).expect("valid yaml");
+    assert_eq!(parsed["notes"], "foo\n  ");
+    assert_eq!(out, "notes: |-\n  foo\n    \n");
 }
 
 #[test]
