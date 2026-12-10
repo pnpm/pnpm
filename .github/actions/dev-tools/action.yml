@@ -11,6 +11,35 @@ runs:
   using: composite
 
   steps:
+    - name: Find the crate tools to build
+      id: crates
+      shell: bash
+      env:
+        TOOLS: ${{ inputs.tools }}
+      # GitHub does not enforce `required` on a composite action's input, and
+      # an install without a selector would install every tool.
+      run: |
+        if [ -z "${TOOLS// }" ]; then
+          echo '::error::The dev-tools action needs at least one tool.'
+          exit 1
+        fi
+        crates=$(node -e '
+          const { devDependencies } = require("./.config/tools/package.json")
+          const selected = process.env.TOOLS.split(/\s+/).filter(Boolean)
+          console.log(selected.filter((tool) => devDependencies[tool]?.startsWith("crate:")).join(" "))
+        ')
+        echo "names=${crates// /+}" >> "$GITHUB_OUTPUT"
+        echo "store=$(pnpm --dir .config/tools store path)" >> "$GITHUB_OUTPUT"
+
+    # A crate tool builds from source. A cached build of the same locked
+    # release skips the build and the toolchain download.
+    - name: Cache the crate tool builds
+      if: steps.crates.outputs.names != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.crates.outputs.store }}/crate-tools
+        key: dev-tools-crates-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.config/tools/pnpm-lock.yaml') }}-${{ steps.crates.outputs.names }}
+
     - name: Install the tools
       shell: bash
       env:
