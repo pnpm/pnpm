@@ -72,20 +72,18 @@ pub(crate) fn newest_line_package(
     registry: &Registry,
     dependency: &RegistryDependency,
     preferred_versions: &PreferredVersions,
-) -> Result<Option<PackageKey>> {
-    let Some(versions) = registry.versions(&dependency.name) else {
-        return Ok(None);
-    };
+) -> Option<PackageKey> {
+    let versions = registry.versions(&dependency.name)?;
     let selection = dependency.feature_selection();
     if let Some(preferred_line) =
         preferred_line_package(versions, dependency, &selection, preferred_versions)
     {
-        return Ok(Some(PackageKey::Registry {
+        return Some(PackageKey::Registry {
             name: dependency.name.clone(),
             compatibility: preferred_line,
-        }));
+        });
     }
-    Ok(matching_lines_with_preferences(
+    matching_lines_with_preferences(
         versions,
         &dependency.requirement,
         &dependency.name,
@@ -102,10 +100,7 @@ pub(crate) fn newest_line_package(
             preferred_versions,
         )
     })
-    .map(|(compatibility, _)| PackageKey::Registry {
-        name: dependency.name.clone(),
-        compatibility,
-    }))
+    .map(|(compatibility, _)| PackageKey::Registry { name: dependency.name.clone(), compatibility })
 }
 
 fn preferred_line_package(

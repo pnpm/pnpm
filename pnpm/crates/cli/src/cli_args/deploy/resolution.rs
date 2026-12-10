@@ -40,7 +40,7 @@ pub(super) struct LocalResolve {
 pub(super) fn convert_package_metadata(
     metadata: &PackageMetadata,
     ctx: &ConvertCtx,
-) -> miette::Result<PackageMetadata> {
+) -> PackageMetadata {
     let mut metadata = metadata.clone();
     metadata.resolution = match &metadata.resolution {
         LockfileResolution::Directory(resolution) => {
@@ -62,8 +62,7 @@ pub(super) fn convert_package_metadata(
         }
         _ => metadata.resolution.clone(),
     };
-    metadata.peer_dependencies = metadata.peer_dependencies.clone();
-    Ok(metadata)
+    metadata
 }
 
 pub(super) fn convert_snapshot(

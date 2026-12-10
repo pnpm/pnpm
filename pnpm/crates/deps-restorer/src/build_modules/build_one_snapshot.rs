@@ -110,7 +110,7 @@ fn build_candidate<Reporter: self::Reporter>(
     cache_key: Option<&str>,
     optional: bool,
 ) -> Result<(), BuildModulesError> {
-    let Some(pkg_dir) = slot_to_build(context, snapshot_key)? else {
+    let Some(pkg_dir) = slot_to_build(context, snapshot_key) else {
         return Ok(());
     };
 

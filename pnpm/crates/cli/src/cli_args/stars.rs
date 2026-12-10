@@ -26,19 +26,19 @@ use pnpm_network::{
 use reqwest::Response;
 use serde_json::Value;
 
-fn parse_stars_response(body: &Value) -> Option<String> {
+fn parse_stars_response(body: &Value) -> String {
     if let Some(arr) = body.as_array() {
         let res: Vec<String> = arr
             .iter()
             .map(Value::as_str)
             .filter_map(|text| text.map(String::from))
             .collect();
-        Some(res.join("\n"))
+        res.join("\n")
     } else if let Some(obj) = body.as_object() {
         let res: Vec<String> = obj.keys().cloned().collect();
-        Some(res.join("\n"))
+        res.join("\n")
     } else {
-        Some(String::new())
+        String::new()
     }
 }
 
@@ -68,7 +68,7 @@ pub enum StarsError {
 }
 
 impl StarsArgs {
-    pub async fn run(&self, config: &Config) -> miette::Result<Option<String>> {
+    pub async fn run(&self, config: &Config) -> miette::Result<String> {
         let registries = resolve_registries_with_override(config, self.registry.as_deref());
         let default_registry = registries
             .get("default")
@@ -188,7 +188,7 @@ async fn fetch_stars(
     request: &StarsRequest<'_>,
     username: &str,
     is_self: bool,
-) -> miette::Result<Option<String>> {
+) -> miette::Result<String> {
     if is_self && let Some(body) = request.own_stars().await? {
         return Ok(parse_stars_response(&body));
     }

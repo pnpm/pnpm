@@ -106,7 +106,7 @@ impl Registration<'_> {
             })
         {
             crate::model::ensure_not_cancelled(self.should_cancel)?;
-            let dependencies = locked_dependencies(version, &resolved)?;
+            let dependencies = locked_dependencies(version, &resolved);
             let constraints =
                 constraints_for(self.registry, &dependencies, self.preferred_versions, pending)?;
             provider.add_dependencies(package.clone(), version.version.clone(), constraints);

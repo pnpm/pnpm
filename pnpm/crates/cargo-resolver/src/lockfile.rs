@@ -180,7 +180,7 @@ fn locked_registry_dependencies(
     preferred_versions: &PreferredVersions,
 ) -> Result<Vec<Dependency>> {
     let mut dependencies = BTreeSet::new();
-    for dependency in locked_dependencies(package, selection)? {
+    for dependency in locked_dependencies(package, selection) {
         registry.validate_dependency_source(dependency.registry.as_deref())?;
         dependencies.insert(locked_dependency(
             &dependency,
@@ -273,7 +273,7 @@ fn locked_sources(
             .cloned()
             .unwrap_or_default();
         pending.extend(
-            locked_dependencies(entry, &selection)?
+            locked_dependencies(entry, &selection)
                 .into_iter()
                 .map(|dependency| (dependency, source.clone())),
         );

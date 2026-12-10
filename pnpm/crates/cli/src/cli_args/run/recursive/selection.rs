@@ -393,7 +393,7 @@ pub(super) fn build_run_task_graph(
     graph: &ProjectGraph<GraphPkg<'_>>,
     selection: &crate::cli_args::recursive::RecursiveSelection<'_>,
     emit: fn(&LogEvent),
-) -> miette::Result<TaskGraph> {
+) -> TaskGraph {
     let project_dependencies: IndexMap<PathBuf, Vec<PathBuf>> =
         if args.workspace.sort {
             filtered_projects_dependencies(
@@ -434,7 +434,7 @@ pub(super) fn build_run_task_graph(
     if args.workspace.reverse {
         task_graph = reverse_task_graph(&task_graph);
     }
-    Ok(task_graph)
+    task_graph
 }
 
 fn warn_ignored_task_declarations(config: &Config, emit: fn(&LogEvent)) {

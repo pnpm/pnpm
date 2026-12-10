@@ -260,7 +260,7 @@ impl IndexReader {
         target: &Target,
     ) -> Result<Offered, String> {
         let canonical_name = canonical_project_name(name)?;
-        let page_url = project_page_url(&self.index, &canonical_name)?;
+        let page_url = project_page_url(&self.index, &canonical_name);
         let auth = self.auth_for(canonical_name);
         let cache_path = self.cache_path(&auth, &page_url, None);
         if let Some(cached) = self.cached(&cache_path).await {

@@ -109,7 +109,7 @@ pub(super) fn build_spec_targets(
     let decoded = decode_raw_spec_path(extract_spec_local_path(spec)?);
     let is_abs = decoded.starts_with('/') || is_drive_letter_prefix(&decoded);
     if !is_abs && !is_non_relative_target(&decoded) {
-        return rebase_relative_target(&decoded, base_dir, lockfile_dir);
+        return Some(rebase_relative_target(&decoded, base_dir, lockfile_dir));
     }
     Some(build_non_relative_targets(&decoded, is_abs, lockfile_dir))
 }
@@ -145,7 +145,7 @@ fn rebase_relative_target(
     slash_rel: &str,
     base_dir: Option<&Path>,
     lockfile_dir: Option<&Path>,
-) -> Option<Vec<String>> {
+) -> Vec<String> {
     let original = normalize_rel_dir(slash_rel);
     if let (Some(base), Some(lf_dir)) = (base_dir, lockfile_dir)
         && (base != lf_dir || original.starts_with("../"))
@@ -156,15 +156,15 @@ fn rebase_relative_target(
             .map(|rel| normalize_rel_dir(&rel))
             .unwrap_or_else(|| canonical_slash_path(&joined));
         if base != lf_dir {
-            return Some(vec![rebased]);
+            return vec![rebased];
         }
         if original != rebased
             && canonicalized_paths_match(&base.join(slash_rel), &lf_dir.join(&rebased))
         {
-            return Some(vec![original, rebased]);
+            return vec![original, rebased];
         }
     }
-    Some(vec![original])
+    vec![original]
 }
 
 #[derive(Debug, PartialEq, Eq)]

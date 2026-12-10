@@ -165,7 +165,7 @@ pub fn create_configured_registry_resolver(
     http_client: Arc<ThrottledClient>,
     policy: &PickPolicy,
 ) -> Result<DefaultResolver, MergeNamedRegistriesError> {
-    let npm = create_configured_npm_resolver(config, Arc::clone(&http_client), policy)?;
+    let npm = create_configured_npm_resolver(config, Arc::clone(&http_client), policy);
     let named = create_configured_named_registry_resolver(config, &npm, policy)?;
     let registry_resolver: Arc<dyn Resolver> =
         Arc::new(DefaultResolver::new(vec![Box::new(npm), Box::new(named)]));
@@ -276,8 +276,8 @@ fn create_configured_npm_resolver(
     config: &Config,
     http_client: Arc<ThrottledClient>,
     policy: &PickPolicy,
-) -> Result<NpmResolver<InMemoryPackageMetaCache>, MergeNamedRegistriesError> {
-    Ok(NpmResolver {
+) -> NpmResolver<InMemoryPackageMetaCache> {
+    NpmResolver {
         registries: config
             .resolved_registries()
             .into_iter()
@@ -304,7 +304,7 @@ fn create_configured_npm_resolver(
             ignore_missing_time_field: config.minimum_release_age_ignore_missing_time,
         },
         store_view: offline_store_view(config),
-    })
+    }
 }
 
 /// The store view an offline pick consults to prefer versions whose tarball

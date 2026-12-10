@@ -135,7 +135,7 @@ fn convert_package_metadata_rebases_file_tarball_resolution_to_deploy_dir() {
         references: crate::cli_args::deploy::lockfile::ReferenceLocation::Workspace,
     };
 
-    let converted = convert_package_metadata(&metadata, &ctx).expect("convert metadata");
+    let converted = convert_package_metadata(&metadata, &ctx);
 
     match converted.resolution {
         LockfileResolution::Tarball(resolution) => {

@@ -364,7 +364,7 @@ fn validate_selected_graph(
             return Ok(None);
         }
         validated.insert(package, selected_version.clone());
-        pending.extend(locked_dependencies(selected, &selection)?);
+        pending.extend(locked_dependencies(selected, &selection));
     }
 
     Ok(Some(validated.into_iter().collect()))

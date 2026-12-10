@@ -192,20 +192,16 @@ fn output_can_change_while_packing(
             })
 }
 
-fn render_recursive_pack(
-    packed: &[PackResultJson],
-    dir: &Path,
-    json: bool,
-) -> miette::Result<String> {
+fn render_recursive_pack(packed: &[PackResultJson], dir: &Path, json: bool) -> String {
     if packed.is_empty() {
         tracing::info!(
             target: "pnpm::pack",
             prefix = %dir.display(),
             "There are no packages that should be packed",
         );
-        return Ok(String::new());
+        return String::new();
     }
-    Ok(format_pack_output(packed, json, false))
+    format_pack_output(packed, json, false)
 }
 
 fn prepare_project_dependencies(
@@ -284,7 +280,7 @@ impl PackArgs {
             results: PackResults::new(dependency_order),
         };
         pack.execute::<Reporter>(self, &project_dependencies).await;
-        render_recursive_pack(&pack.finish()?, dir, self.json)
+        Ok(render_recursive_pack(&pack.finish()?, dir, self.json))
     }
 
     fn validate_recursive_destination(&self) -> miette::Result<()> {

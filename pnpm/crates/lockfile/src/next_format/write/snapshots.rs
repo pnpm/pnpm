@@ -355,7 +355,7 @@ impl<'a> Snapshots<'a> {
         &self,
         lockfile: &Lockfile,
         explicit: &Explicit,
-    ) -> Result<NextSections, NextFormatError> {
+    ) -> NextSections {
         let lists: Vec<Vec<NextSnapshotEntry>> = self.by_package
             .par_iter()
             .map(|(_, snapshots)| {
@@ -378,7 +378,7 @@ impl<'a> Snapshots<'a> {
                     .zip(lists)
                     .collect::<NextSnapshots>()
             });
-        Ok(NextSections { importers, snapshots })
+        NextSections { importers, snapshots }
     }
 
     /// Marks every reference that read back to another snapshot. Returns
