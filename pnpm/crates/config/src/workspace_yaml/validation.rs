@@ -314,22 +314,7 @@ impl WorkspaceSettings {
             return issues;
         };
         for (key, has_value) in keys {
-            // A `null` sets nothing, except for a deprecated hoisting
-            // pattern, where it clears the pattern.
-            if deprecated_setting_advice(&key).is_some() {
-                issues.deprecated.push(key);
-                continue;
-            }
-            if key == SCHEMA_DIRECTIVE_KEY || !has_value {
-                continue;
-            }
-            if is_refused_by_a_project_manifest(&key) {
-                issues.refused.push(key);
-            } else if !is_known_setting_key(&key) {
-                issues.unrecognized.push(key);
-            } else if !is_camel_case(&key) {
-                issues.non_camel_case.push(key);
-            }
+            bucket_top_level_key(&mut issues, key, has_value);
         }
         issues
     }
@@ -424,6 +409,26 @@ fn is_windows_device_name(stem: &str) -> bool {
         || (stem.len() == 4
             && (stem.starts_with("COM") || stem.starts_with("LPT"))
             && stem.ends_with(|char: char| char.is_ascii_digit() && char != '0'))
+}
+
+/// Add `key` to the bucket it is reported under, if any. A `null` sets
+/// nothing, except for a deprecated hoisting pattern, where it clears the
+/// pattern.
+fn bucket_top_level_key(issues: &mut WorkspaceKeyIssues, key: String, has_value: bool) {
+    if deprecated_setting_advice(&key).is_some() {
+        issues.deprecated.push(key);
+        return;
+    }
+    if key == SCHEMA_DIRECTIVE_KEY || !has_value {
+        return;
+    }
+    if is_refused_by_a_project_manifest(&key) {
+        issues.refused.push(key);
+    } else if !is_known_setting_key(&key) {
+        issues.unrecognized.push(key);
+    } else if !is_camel_case(&key) {
+        issues.non_camel_case.push(key);
+    }
 }
 
 fn parse_top_level_keys(text: &str) -> Option<Vec<(String, bool)>> {
