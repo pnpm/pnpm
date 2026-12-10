@@ -193,7 +193,29 @@ fn publication_entry(intent: &ChangeIntent, applies_to: &[&PlannedRelease]) -> S
         .map(|release| format!("`{}@{}`", release.name, release.version.next))
         .collect::<Vec<_>>()
         .join(", ");
-    format!("{}\n\n  Packages: {packages}", format_list_item(&intent.summary))
+    format!("{}{PACKAGES_PREFIX}{packages}", format_list_item(&intent.summary))
+}
+
+/// What separates a publication note entry from the packages it applies to.
+const PACKAGES_PREFIX: &str = "\n\n  Packages: ";
+
+/// Whether `continuation`, the rest of a publication note item after its
+/// entry (see [`crate::list_item_continuations`]), lists the release `key`
+/// (`name@version`) among the packages the entry applies to.
+#[must_use]
+pub fn publication_entry_lists(continuation: &str, key: &str) -> bool {
+    continuation
+        .strip_prefix(PACKAGES_PREFIX)
+        .is_some_and(|packages| {
+            packages
+                .split(", ")
+                .any(|package| {
+                    package
+                        .strip_prefix('`')
+                        .and_then(|package| package.strip_suffix('`'))
+                        == Some(key)
+                })
+        })
 }
 
 fn render_by_bump(entries: &[(ReleaseBumpType, String)]) -> String {

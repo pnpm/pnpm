@@ -98,6 +98,50 @@ pub fn format_list_item(summary: &str) -> String {
     item
 }
 
+/// Whether `text` has a list item that is exactly `entry`, a
+/// [`format_list_item`] result.
+#[must_use]
+pub fn holds_list_item(text: &str, entry: &str) -> bool {
+    list_item_continuations(text, entry).any(str::is_empty)
+}
+
+/// The continuation of every list item in `text` that starts with the whole
+/// lines of `entry`: the blank and indented lines after them, up to the end
+/// of the item. Empty when `entry` is the whole item.
+pub fn list_item_continuations<'text>(
+    text: &'text str,
+    entry: &'text str,
+) -> impl Iterator<Item = &'text str> {
+    let entry = entry.trim_end();
+    text.match_indices(entry)
+        .filter(|(at, _)| *at == 0 || text[..*at].ends_with('\n'))
+        .map(move |(at, _)| &text[at + entry.len()..])
+        .filter(|rest| rest.is_empty() || rest.starts_with('\n'))
+        .map(|rest| &rest[..continuation_len(rest)])
+}
+
+/// The length of the continuation `rest` starts with: lines that are blank
+/// or indented by two spaces, without the blank lines after the last
+/// indented one.
+fn continuation_len(rest: &str) -> usize {
+    let Some(lines) = rest.strip_prefix('\n') else {
+        return 0;
+    };
+    let mut consumed = 0;
+    let mut end = 0;
+    for line in lines.split_inclusive('\n') {
+        let content = line.trim_end_matches('\n');
+        if !content.is_empty() && !content.starts_with("  ") {
+            break;
+        }
+        consumed += line.len();
+        if !content.is_empty() {
+            end = consumed - (line.len() - content.len());
+        }
+    }
+    if end == 0 { 0 } else { 1 + end }
+}
+
 /// Places `section` at the top of a package's changelog: under the existing
 /// `# <name>` title when `existing` is `Some`, or under a freshly created
 /// title when `existing` is `None`.
@@ -141,3 +185,6 @@ pub fn prepend_changelog_section(
     fs::write(&changelog_path, content)
         .map_err(|source| VersioningError::Write { path: changelog_path, source })
 }
+
+#[cfg(test)]
+mod tests;

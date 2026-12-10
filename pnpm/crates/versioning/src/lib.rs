@@ -19,6 +19,8 @@ pub use apply::{
 pub use changelog::{
     compose_changelog_section,
     format_list_item,
+    holds_list_item,
+    list_item_continuations,
     prepend_changelog_section,
     render_changelog,
 };
@@ -42,6 +44,7 @@ pub use ledger::{
     normalize_project_dir,
     read_ledger,
 };
+pub use notes::publication_entry_lists;
 pub use parked_publication::{
     ParkedPublication,
     read_parked_publications,

@@ -10,7 +10,9 @@ use std::{
 pub(super) struct UnparkedRelease {
     pub name: String,
     pub version: String,
-    /// The changelog entries of its existing intent files that have a summary.
+    /// The changelog entries of its existing intent files that have a
+    /// summary, with the line endings of the published text they are
+    /// matched against.
     pub entries: Vec<String>,
 }
 
@@ -43,7 +45,10 @@ pub(super) fn unparked_releases_of_pending_intents(
                 .iter()
                 .filter_map(|id| summaries.get(id))
                 .filter(|summary| !summary.trim().is_empty())
-                .map(|summary| pnpm_versioning::format_list_item(summary))
+                .map(|summary| {
+                    let entry = pnpm_versioning::format_list_item(summary);
+                    pnpm_release_notes::normalize_line_endings(&entry).trim_end().to_owned()
+                })
                 .collect();
             Some(UnparkedRelease { name, version, entries })
         })

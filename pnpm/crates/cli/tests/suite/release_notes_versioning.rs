@@ -351,65 +351,6 @@ fn version_parks_and_collects_notes_for_published_private_releases() {
     drop(root);
 }
 
-/// `a` consumed the shared intent in an earlier run and its parked note was
-/// collected. The private `c` releases the intent too. Returns whether the
-/// intent file was kept, when a's note on its registry is `a_note`.
-fn release_the_rest_of_a_shared_intent(a_note: &str) -> bool {
-    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
-    let mut server = mockito::Server::new();
-    let registry = format!("{}/", server.url());
-    fs::write(workspace.join(".npmrc"), format!("registry={registry}\n")).expect("write .npmrc");
-    fs::write(
-        workspace.join("pnpm-workspace.yaml"),
-        format!("packages:\n  - packages/*\nregistries:\n  '{registry}':\n    serverType: pnpr\n"),
-    )
-    .expect("write pnpm-workspace.yaml");
-    fs::write(workspace.join("package.json"), r#"{"name": "root", "private": true}"#)
-        .expect("write root package.json");
-    for (name, manifest) in [
-        ("a", json!({ "name": "a", "version": "1.1.0" })),
-        ("c", json!({ "name": "c", "version": "0.5.0", "private": true })),
-    ] {
-        let dir = workspace.join("packages").join(name);
-        fs::create_dir_all(&dir).expect("create package dir");
-        fs::write(dir.join("package.json"), manifest.to_string()).expect("write package.json");
-    }
-    let changes = workspace.join(".changeset");
-    fs::create_dir_all(&changes).expect("create .changeset");
-    fs::write(changes.join("shared.md"), "---\na: minor\nc: minor\n---\n\nShared change.\n")
-        .expect("write intent");
-    fs::write(
-        changes.join("ledger.yaml"),
-        "a@1.1.0:\n  dir: packages/a\n  intents:\n    - shared\n",
-    )
-    .expect("write ledger");
-    let _note_a = server
-        .mock("GET", "/a/1.1.0/notes")
-        .with_body(a_note)
-        .create();
-
-    run(pnpm(&workspace).with_args(["version", "-r", "--no-git-checks"]));
-    let kept = intent_files(&workspace) == ["shared.md"];
-    drop(root);
-    kept
-}
-
-#[test]
-fn a_shared_intent_is_collected_once_its_earlier_release_holds_its_entry() {
-    assert!(
-        !release_the_rest_of_a_shared_intent("### Minor Changes\n\n- Shared change.\n"),
-        "the intent was kept",
-    );
-}
-
-#[test]
-fn a_shared_intent_is_kept_while_its_earlier_release_lacks_its_entry() {
-    assert!(
-        release_the_rest_of_a_shared_intent("### Minor Changes\n\n- Something else.\n"),
-        "the intent was deleted",
-    );
-}
-
 #[test]
 fn publish_fails_when_a_parked_note_cannot_be_read() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
@@ -809,3 +750,5 @@ fn archives_staged(server: &mut mockito::Server) -> mockito::Mock {
         .with_status(200)
         .create()
 }
+
+mod shared_intent;

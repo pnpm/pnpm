@@ -124,7 +124,8 @@ pub async fn compose_registry_changelog(
 ///   tarball.
 /// - A ledger entry with no parked section is confirmed when the registry
 ///   holds the changelog entries of the intent files it names that still
-///   exist. Its section was collected on an earlier confirmation, committed
+///   exist, or, when none has a summary, when its version is published.
+///   Its section was collected on an earlier confirmation, committed
 ///   under `repository` storage, or lost before publication; only the last
 ///   leaves the entries missing, and then the intents are kept. Only entries
 ///   naming an existing intent file are probed, so the cost is bounded by the
@@ -212,31 +213,35 @@ impl ReleaseProbe<'_> {
         }
     }
 
-    /// `name@version` when the registry holds every one of `release.entries`:
-    /// in its notes on a registry that stores them, else in its tarball's
-    /// changelog. With no entries there is no prose to lose.
+    /// `name@version` when the registry holds every one of `release.entries`
+    /// as a list item of this release: in its notes on a registry that
+    /// stores them, else in its version's section of its tarball's
+    /// changelog. With no entries there is no prose to lose, and the
+    /// version needs only to be published.
     async fn confirm_unparked(&self, release: UnparkedRelease) -> Option<String> {
         let UnparkedRelease { name, version, entries } = release;
         let key = format!("{name}@{version}");
-        if entries.is_empty() {
-            return Some(key);
-        }
         let (probe, registry) = self.release_target(&name, &key);
-        let held = if let Some(registry) = registry {
+        let held = if entries.is_empty() {
+            is_version_published(&self.client, self.config, &probe, &version)
+                .await
+                .unwrap_or(false)
+        } else if let Some(registry) = registry {
             registry_notes_contain(
                 &self.client,
                 self.config,
                 (&registry, &probe, &version),
-                &entries,
+                (&key, &entries),
             )
             .await
         } else {
-            let changelog = fetch_changelog(self.config, &probe, VersionPick::Exact(&version))
-                .await
-                .map(|changelog| pnpm_release_notes::normalize_line_endings(&changelog))?;
-            entries
-                .iter()
-                .all(|entry| changelog.contains(entry.trim()))
+            let changelog =
+                fetch_changelog(self.config, &probe, VersionPick::Exact(&version)).await?;
+            let section = pnpm_release_notes::find_changelog_section(
+                &pnpm_release_notes::normalize_line_endings(&changelog),
+                &version,
+            )?;
+            entries.iter().all(|entry| pnpm_versioning::holds_list_item(&section, entry))
         };
         held.then_some(key)
     }
