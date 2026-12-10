@@ -370,9 +370,17 @@ importers:
     assert_eq!(version_of("other"), "link:../moved-other");
 }
 
-#[test]
-fn restores_a_snapshot_link_to_the_reconciled_publish_directory_of_a_workspace_dependency() {
-    let merged = lockfile(
+/// A workspace with an injected `app` that depends on `dep`, whose
+/// `publishDirectory` is `publish_dir`. `app_specifier` is how `app`
+/// declares `dep`, and `app_suffix` is the peer suffix of `app`'s snapshot
+/// key.
+fn injected_app_lockfile(publish_dir: &str, app_specifier: &str, app_suffix: &str) -> Lockfile {
+    let app_link = match app_specifier.strip_prefix("link:") {
+        Some(path) => path.to_string(),
+        None => format!("../dep/{publish_dir}"),
+    };
+    let snapshot_link = app_link.replace("../", "packages/");
+    lockfile(&format!(
         r"
 lockfileVersion: '9.0'
 importers:
@@ -380,17 +388,21 @@ importers:
     dependencies:
       app:
         specifier: workspace:*
-        version: file:packages/app
+        version: file:packages/app{app_suffix}
     dependenciesMeta:
       app:
         injected: true
   packages/app:
     dependencies:
       dep:
-        specifier: workspace:*
-        version: link:../dep/build
+        specifier: {app_specifier}
+        version: link:{app_link}
+    optionalDependencies:
+      dep-opt:
+        specifier: workspace:dep@*
+        version: link:../dep/{publish_dir}
   packages/dep:
-    publishDirectory: build/
+    publishDirectory: {publish_dir}/
 packages:
   app@file:packages/app:
     resolution:
@@ -401,55 +413,28 @@ packages:
       type: directory
       directory: packages/dep
 snapshots:
-  app@file:packages/app:
+  app@file:packages/app{app_suffix}:
     dependencies:
-      dep: link:packages/dep/build
+      dep: link:{snapshot_link}
       types: link:<root>/typings
     optionalDependencies:
-      dep-opt: link:packages/dep/build/
-  dep@file:packages/dep: {}
+      dep-opt: link:packages/dep/{publish_dir}/
+  dep@file:packages/dep: {{}}
 ",
-    );
-    let pre_merge = lockfile(
-        r"
-lockfileVersion: '9.0'
-importers:
-  .:
-    dependencies:
-      app:
-        specifier: workspace:*
-        version: file:packages/app
-    dependenciesMeta:
-      app:
-        injected: true
-  packages/app:
-    dependencies:
-      dep:
-        specifier: workspace:*
-        version: link:../dep/dist
-  packages/dep:
-    publishDirectory: dist/
-packages:
-  app@file:packages/app:
-    resolution:
-      type: directory
-      directory: packages/app
-  dep@file:packages/dep:
-    resolution:
-      type: directory
-      directory: packages/dep
-snapshots:
-  app@file:packages/app:
-    dependencies:
-      dep: link:packages/dep/dist
-      types: link:<root>/typings
-    optionalDependencies:
-      dep-opt: link:packages/dep/dist
-  dep@file:packages/dep: {}
-",
-    );
+    ))
+}
+
+/// Fold the `build` branch lockfile into a workspace whose `dep` now
+/// publishes from `dist`, and return `app`'s snapshot links as
+/// `(dep, types, dep-opt)`.
+fn fold_injected_app(app_specifier: &str, app_suffix: &str) -> (String, String, String) {
+    let merged = injected_app_lockfile("build", app_specifier, app_suffix);
+    let pre_merge = injected_app_lockfile("dist", app_specifier, app_suffix);
     let root = manifest(json!({ "dependencies": { "app": "workspace:*" } }));
-    let app = manifest(json!({ "dependencies": { "dep": "workspace:*" } }));
+    let app = manifest(json!({
+        "dependencies": { "dep": app_specifier },
+        "optionalDependencies": { "dep-opt": "workspace:dep@*" },
+    }));
     let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist/" } }));
     let manifests = [
         (".".to_string(), &root),
@@ -462,19 +447,36 @@ snapshots:
 
     assert_eq!(pruned.importers["packages/dep"].publish_directory.as_deref(), Some("dist/"));
     let snapshots = pruned.snapshots.as_ref().expect("snapshots");
-    let app_snapshot = snapshots
-        .get(&"app@file:packages/app".parse().expect("snapshot key"))
-        .expect("app snapshot");
-    let snapshot_ref = |name: &str| {
-        app_snapshot.dependencies.as_ref().expect("app snapshot dependencies")
-            [&name.parse().expect("package name")]
-            .to_string()
-    };
-    assert_eq!(snapshot_ref("dep"), "link:packages/dep/dist");
-    assert_eq!(snapshot_ref("types"), "link:<root>/typings");
-    let optional_ref = app_snapshot.optional_dependencies
-        .as_ref()
-        .expect("app snapshot optional dependencies")[&"dep-opt".parse().expect("package name")]
-        .to_string();
-    assert_eq!(optional_ref, "link:packages/dep/dist");
+    let app_snapshot =
+        &snapshots[&format!("app@file:packages/app{app_suffix}").parse().expect("snapshot key")];
+    let dependencies = app_snapshot.dependencies.as_ref().expect("app snapshot dependencies");
+    let optional_dependencies =
+        app_snapshot.optional_dependencies.as_ref().expect("app snapshot optional dependencies");
+    (
+        dependencies[&"dep".parse().expect("package name")].to_string(),
+        dependencies[&"types".parse().expect("package name")].to_string(),
+        optional_dependencies[&"dep-opt".parse().expect("package name")].to_string(),
+    )
+}
+
+#[test]
+fn restores_a_snapshot_link_to_the_reconciled_publish_directory_of_a_workspace_dependency() {
+    let (dep, types, dep_opt) = fold_injected_app("workspace:*", "");
+    assert_eq!(dep, "link:packages/dep/dist");
+    assert_eq!(types, "link:<root>/typings");
+    assert_eq!(dep_opt, "link:packages/dep/dist");
+}
+
+#[test]
+fn keeps_an_explicit_snapshot_link_to_the_previous_publish_directory() {
+    let (dep, _, dep_opt) = fold_injected_app("link:../dep/build", "");
+    assert_eq!(dep, "link:packages/dep/build");
+    assert_eq!(dep_opt, "link:packages/dep/dist");
+}
+
+#[test]
+fn keeps_a_snapshot_link_that_the_snapshot_key_binds_as_a_peer() {
+    let (dep, _, dep_opt) = fold_injected_app("workspace:*", "(dep@packages+dep+build)");
+    assert_eq!(dep, "link:packages/dep/build");
+    assert_eq!(dep_opt, "link:packages/dep/dist");
 }

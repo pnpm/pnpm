@@ -1,10 +1,14 @@
 use crate::{
+    BoundProviders,
+    DirectoryResolution,
     ImporterDepVersion,
+    Lockfile,
+    LockfileResolution,
     PackageKey,
+    PkgName,
     ProjectSnapshot,
     ResolvedDependencyMap,
     SnapshotDepRef,
-    SnapshotEntry,
     package_root_link_target,
 };
 use pnpm_fs::lexical_normalize_posix;
@@ -39,23 +43,46 @@ fn normalize_dir(dir: &str) -> String {
 /// branch lockfile still points at the old target, so the `pre_merge`
 /// reference is restored when it points at the reconciled one.
 ///
-/// The same staleness reaches package snapshots: an injected workspace
-/// package's snapshot records its workspace siblings as root-relative
-/// `link:` references, and the fold took those from the branch lockfile
-/// too. The freshness check does not compare link targets anywhere, so a
-/// stale snapshot link survives to a frozen install the same way a stale
-/// importer link did. Snapshots are rewritten alongside the importers.
+/// An injected workspace package's snapshot records the same links,
+/// root-relative, and the fold took those from the branch lockfile too. The
+/// freshness check does not compare snapshot link targets, so a snapshot link
+/// is rewritten when the package's own importer links the same alias to the
+/// reconciled target. An explicit `link:` to the old directory therefore keeps
+/// it. A child the snapshot key binds as a peer keeps its link too: the key
+/// names the old target, and rewriting the child alone would unbind it.
 ///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
 pub fn restore_moved_links(
-    importers: &mut HashMap<String, ProjectSnapshot>,
-    snapshots: &mut Option<HashMap<PackageKey, SnapshotEntry>>,
+    lockfile: &mut Lockfile,
     pre_merge_importers: &HashMap<String, ProjectSnapshot>,
     merged_link_targets: &HashMap<String, String>,
     manifests: &[(String, &PackageManifest)],
 ) -> bool {
-    let moved_targets: HashMap<&str, String> = merged_link_targets
+    let moved_targets = moved_link_targets(&lockfile.importers, merged_link_targets);
+    if moved_targets.is_empty() {
+        return false;
+    }
+    let mut restored = false;
+    for (importer_id, manifest) in manifests {
+        let (Some(importer), Some(pre_merge)) =
+            (lockfile.importers.get_mut(importer_id), pre_merge_importers.get(importer_id))
+        else {
+            continue;
+        };
+        let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
+        restored |= target.restore_importer(importer, pre_merge);
+    }
+    restore_snapshot_links(lockfile, &moved_targets) || restored
+}
+
+/// Each moved importer's link target before reconciliation, mapped to the
+/// reconciled one.
+fn moved_link_targets<'merged>(
+    importers: &HashMap<String, ProjectSnapshot>,
+    merged_link_targets: &'merged HashMap<String, String>,
+) -> HashMap<&'merged str, String> {
+    merged_link_targets
         .iter()
         .filter_map(|(importer_id, merged_target)| {
             let reconciled_target = importer_link_target(importer_id, importers.get(importer_id)?);
@@ -64,53 +91,106 @@ pub fn restore_moved_links(
                 reconciled_target,
             ))
         })
-        .collect();
-    if moved_targets.is_empty() {
-        return false;
-    }
-    let mut restored = false;
-    for (importer_id, manifest) in manifests {
-        let (Some(importer), Some(pre_merge)) =
-            (importers.get_mut(importer_id), pre_merge_importers.get(importer_id))
-        else {
-            continue;
-        };
-        let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
-        restored |= target.restore_importer(importer, pre_merge);
-    }
-    if let Some(snapshots) = snapshots.as_mut() {
-        for snapshot in snapshots.values_mut() {
-            restored |= restore_snapshot_links(snapshot, &moved_targets);
-        }
-    }
-    restored
+        .collect()
 }
 
-/// Rewrite the `link:` references of one snapshot that point at a target
-/// the reconciliation moved. Snapshot links are root-relative, so a
-/// reference naming a moved target is re-pointed at the reconciled one.
-/// A `link:<root>/...` reference points inside the declaring package
-/// itself and never names a workspace target, so it is left alone.
-fn restore_snapshot_links(
-    snapshot: &mut SnapshotEntry,
-    moved_targets: &HashMap<&str, String>,
-) -> bool {
+fn restore_snapshot_links(lockfile: &mut Lockfile, moved_targets: &HashMap<&str, String>) -> bool {
+    let stale = stale_snapshot_links(lockfile, moved_targets);
+    let Some(snapshots) = lockfile.snapshots.as_mut() else { return false };
     let mut restored = false;
-    for field in [&mut snapshot.dependencies, &mut snapshot.optional_dependencies] {
-        let Some(dependencies) = field.as_mut() else { continue };
-        for reference in dependencies.values_mut() {
-            let SnapshotDepRef::Link(target) = reference else { continue };
-            if package_root_link_target(target).is_some() {
-                continue;
-            }
-            let Some(reconciled) = moved_targets.get(normalize_dir(target).as_str()) else {
-                continue;
-            };
+    for (key, alias, reconciled) in stale {
+        let references = snapshots
+            .get_mut(&key)
+            .into_iter()
+            .flat_map(|snapshot| [&mut snapshot.dependencies, &mut snapshot.optional_dependencies])
+            .flatten()
+            .filter_map(|dependencies| dependencies.get_mut(&alias));
+        for reference in references {
             *reference = SnapshotDepRef::Link(reconciled.clone());
             restored = true;
         }
     }
     restored
+}
+
+/// The snapshot `link:` references [`restore_moved_links`] rewrites, as
+/// `(snapshot, alias, reconciled target)`.
+fn stale_snapshot_links(
+    lockfile: &Lockfile,
+    moved_targets: &HashMap<&str, String>,
+) -> Vec<(PackageKey, PkgName, String)> {
+    let mut stale = Vec::new();
+    for (key, snapshot) in lockfile.snapshots.iter().flatten() {
+        let Some(injected) = InjectedSnapshot::of(lockfile, key) else { continue };
+        let children = [&snapshot.dependencies, &snapshot.optional_dependencies]
+            .into_iter()
+            .flatten()
+            .flatten();
+        for (alias, reference) in children {
+            if let Some(reconciled) = injected.stale_target(alias, reference, moved_targets) {
+                stale.push((key.clone(), alias.clone(), reconciled.clone()));
+            }
+        }
+    }
+    stale
+}
+
+/// The snapshot of an injected workspace package, with the importer of the
+/// directory it copies.
+struct InjectedSnapshot<'lockfile> {
+    importer_id: String,
+    importer: &'lockfile ProjectSnapshot,
+    peers: BoundProviders,
+}
+
+impl<'lockfile> InjectedSnapshot<'lockfile> {
+    fn of(lockfile: &'lockfile Lockfile, key: &PackageKey) -> Option<Self> {
+        let metadata = lockfile.packages
+            .as_ref()?
+            .get(&key.without_peer())?;
+        let LockfileResolution::Directory(DirectoryResolution { directory }) = &metadata.resolution
+        else {
+            return None;
+        };
+        let importer_id = normalize_dir(directory);
+        let importer = lockfile.importers.get(&importer_id)?;
+        let peers = BoundProviders::from_recorded_snapshot(lockfile.into(), key);
+        Some(Self { importer_id, importer, peers })
+    }
+
+    /// The reconciled target `reference` moves to, or `None` when it stays.
+    fn stale_target<'moved>(
+        &self,
+        alias: &PkgName,
+        reference: &SnapshotDepRef,
+        moved_targets: &'moved HashMap<&str, String>,
+    ) -> Option<&'moved String> {
+        let SnapshotDepRef::Link(target) = reference else { return None };
+        if package_root_link_target(target).is_some() || self.binds_as_peer(alias, reference) {
+            return None;
+        }
+        moved_targets
+            .get(normalize_dir(target).as_str())
+            .filter(|reconciled| self.importer_links(alias, reconciled))
+    }
+
+    fn importer_links(&self, alias: &PkgName, target: &str) -> bool {
+        self.importer
+            .dependencies_by_groups([DependencyGroup::Prod, DependencyGroup::Optional])
+            .any(|(name, spec)| {
+                name == alias
+                    && matches!(&spec.version, ImporterDepVersion::Link(path)
+                        if resolve_link(&self.importer_id, path) == target)
+            })
+    }
+
+    /// An unrecovered hash binds every child, so a rewrite cannot unbind one.
+    fn binds_as_peer(&self, alias: &PkgName, reference: &SnapshotDepRef) -> bool {
+        !self.peers.is_hashed()
+            && reference
+                .peer_provider_key(alias)
+                .is_some_and(|provider| self.peers.binds_snapshot(&provider))
+    }
 }
 
 struct MovedLinkContext<'ctx> {
@@ -181,13 +261,16 @@ impl MovedLinkContext<'_> {
         };
         merged_path != pre_path
             && self.moved_targets
-                .get(self.resolve_link(merged_path).as_str())
-                .is_some_and(|reconciled_target| *reconciled_target == self.resolve_link(pre_path))
+                .get(resolve_link(self.importer_id, merged_path).as_str())
+                .is_some_and(|reconciled_target| {
+                    *reconciled_target == resolve_link(self.importer_id, pre_path)
+                })
     }
+}
 
-    fn resolve_link(&self, link_path: &str) -> String {
-        normalize_dir(&format!("{}/{link_path}", self.importer_id))
-    }
+/// The lockfile-relative directory an importer's `link:` path points at.
+fn resolve_link(importer_id: &str, link_path: &str) -> String {
+    normalize_dir(&format!("{importer_id}/{link_path}"))
 }
 
 #[cfg(test)]
