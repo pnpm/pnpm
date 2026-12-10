@@ -19,6 +19,7 @@ use crate::{
 use node_semver::Version;
 use pnpm_lockfile::{
     Lockfile,
+    LockfileEntries,
     PackageMetadata,
     PkgName,
     PkgNameVerPeer,
@@ -220,7 +221,8 @@ impl SeededImporter {
     }
 
     /// Whether a prior snapshot of the package `pkg_id` that this importer
-    /// reached bound `peer` to the `locked` version.
+    /// reached bound its peer `peer`, not an own dependency of that name, to
+    /// the `locked` version.
     fn was_bound_to(
         &self,
         pass: &UpgradePass<'_>,
@@ -236,9 +238,11 @@ impl SeededImporter {
             return false;
         };
         let snapshots = pass.lockfile.snapshots.as_ref();
+        let entries = LockfileEntries::from(pass.lockfile);
         reached
             .iter()
             .filter(|key| key.without_peer() == package)
+            .filter(|key| entries.own_peer_bindings(key).binds(&peer))
             .filter_map(|key| snapshots?.get(key))
             .flat_map(snapshot_children)
             .filter(|(child, _)| **child == peer)
