@@ -289,7 +289,7 @@ impl OutdatedArgs {
         sort_outdated(outdated, self.output.sort_by);
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
         let notes = self.release_notes(config, &packages).await?;
-        self.write_rendered(outdated, &notes)?;
+        self.write_rendered(outdated, &notes);
 
         Ok(if outdated.is_empty() { OutdatedOutcome::UpToDate } else { OutdatedOutcome::Outdated })
     }
@@ -302,11 +302,7 @@ impl OutdatedArgs {
         crate::github_actions::selects_actions_only(&self.packages, package_patterns)
     }
 
-    fn write_rendered(
-        &self,
-        outdated: &[OutdatedPackage],
-        notes: &[Option<UpgradeNotes>],
-    ) -> miette::Result<()> {
+    fn write_rendered(&self, outdated: &[OutdatedPackage], notes: &[Option<UpgradeNotes>]) {
         let format = self.resolve_format();
         let output = match format {
             OutdatedFormat::Table => render_table(outdated, self.output.long),
@@ -314,7 +310,7 @@ impl OutdatedArgs {
             OutdatedFormat::Json => render_json(outdated, self.output.long),
         };
         let packages: Vec<&OutdatedPackage> = outdated.iter().collect();
-        write_output(&notes::with_notes(output, format, &packages, notes))
+        write_output(&notes::with_notes(output, format, &packages, notes));
     }
 
     async fn write_recursive_rendered(
@@ -333,7 +329,8 @@ impl OutdatedArgs {
             .map(|entry| &entry.package)
             .collect();
         let notes = self.release_notes(config, &packages).await?;
-        write_output(&notes::with_notes(output, format, &packages, &notes))
+        write_output(&notes::with_notes(output, format, &packages, &notes));
+        Ok(())
     }
 
     pub(super) fn target_version(&self) -> TargetVersion<'static> {

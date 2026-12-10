@@ -267,7 +267,7 @@ fn collect_feature_selections(
                 &dependency,
                 solution,
                 preferred_versions,
-            )?,
+            ),
             None => newest_line_package(registry, &dependency, preferred_versions),
         };
         let Some(package) = package else { continue };

@@ -208,7 +208,7 @@ pub(super) fn constraints_for(
     let mut constraints = BTreeMap::<PackageKey, Ranges<Version>>::new();
     for dependency in dependencies {
         registry.validate_dependency_source(dependency.registry.as_deref())?;
-        let package = package_key_with_preferences(registry, dependency, preferred_versions)?;
+        let package = package_key_with_preferences(registry, dependency, preferred_versions);
         let selection = dependency.feature_selection();
         let allowed = if let PackageKey::Registry { compatibility, .. } = &package {
             admitted_versions(

@@ -394,7 +394,7 @@ fn validated_package(
     validated: &mut BTreeMap<PackageKey, Version>,
 ) -> Result<Option<PackageKey>> {
     registry.validate_dependency_source(dependency.registry.as_deref())?;
-    Ok(match package_key_with_preferences(registry, dependency, preferred_versions)? {
+    Ok(match package_key_with_preferences(registry, dependency, preferred_versions) {
         line @ PackageKey::Registry { .. } => Some(line),
         choice @ PackageKey::Requirement { .. } => solution
             .get(&choice)
