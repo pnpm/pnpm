@@ -26,6 +26,7 @@ jobs:
       github.event_name == 'release' &&
       (startsWith(github.event.release.tag_name, 'v11.') ||
        startsWith(github.event.release.tag_name, 'v12.') ||
+       startsWith(github.event.release.tag_name, 'v13.') ||
        startsWith(github.event.release.tag_name, 'pnpr@'))
     runs-on: ubuntu-latest
     permissions:
@@ -117,9 +118,11 @@ jobs:
             website/docs
             website/pnpr-docs
             website/versioned_docs/version-11.x
+            website/versioned_docs/version-13.x
             website/sidebars.json
             website/sidebars-pnpr.json
             website/versioned_sidebars/version-11.x-sidebars.json
+            website/versioned_sidebars/version-13.x-sidebars.json
             website/static/docs-assets
             website/blog/releases
             website/docs-sync.json
@@ -154,7 +157,7 @@ jobs:
           VERSION: ${{ needs.sync.outputs.version }}
           LINE: ${{ needs.sync.outputs.line }}
         run: |
-          git add docs pnpr-docs sidebars-pnpr.json versioned_docs/version-11.x versioned_sidebars/version-11.x-sidebars.json sidebars.json static/docs-assets blog/releases docs-sync.json
+          git add docs pnpr-docs sidebars-pnpr.json versioned_docs versioned_sidebars sidebars.json static/docs-assets blog/releases docs-sync.json
           if git diff --cached --quiet; then exit 0; fi
           git config user.name 'pnpm docs sync'
           git config user.email 'pnpm-docs-sync@users.noreply.github.com'

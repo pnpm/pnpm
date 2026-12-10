@@ -11,9 +11,10 @@ function fixture (t, tag = 'v12.8.2') {
   t.after(() => rmSync(repo, { recursive: true, force: true, maxRetries: 3 }))
   const git = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
   const version = tag.startsWith('pnpr@') ? tag.slice(5) : tag.slice(1)
-  for (const [product, current] of [['pnpm/npm/pnpm', '12.8.2'], ['pnpm11/pnpm', '11.28.2'], ['pnpr/npm/pnpr', '0.1.0-alpha.14']]) {
+  const major = version.split('.')[0]
+  for (const [product, current, majors] of [['pnpm/npm/pnpm', '12.8.2', ['12', '13']], ['pnpm11/pnpm', '11.28.2', ['11']], ['pnpr/npm/pnpr', '0.1.0-alpha.14', ['0']]]) {
     mkdirSync(path.join(repo, product), { recursive: true })
-    const productVersion = version.split('.')[0] === current.split('.')[0] ? version : current
+    const productVersion = majors.includes(major) ? version : current
     writeFileSync(path.join(repo, product, 'package.json'), JSON.stringify({ version: productVersion }))
   }
   git('init', '--quiet')
@@ -59,11 +60,19 @@ test('reads only the manifest of the tagged release line', t => {
   }
 })
 
-test('ignores prereleases and rejects releases outside stable v11 and v12', () => {
+test('selects the 13.x line from the Rust CLI manifest', t => {
+  const f = fixture(t, 'v13.0.0')
+  assert.deepEqual(prepareDocsSync(f.options), {
+    publish: true, line: '13.x', version: '13.0.0', release_commit: f.sha, docs_commit: f.sha,
+  })
+})
+
+test('ignores prereleases and rejects releases outside stable v11, v12, and v13', () => {
   assert.throws(() => prepareDocsSync({ releaseTag: 'pnpm-wasm-v1.0.0' }), /Expected a pnpm or pnpr release tag/)
   assert.equal(prepareDocsSync({ releaseTag: 'v12.9.0-beta.1' }), undefined)
-  for (const tag of ['v10.30.0', 'v13.0.0']) {
-    assert.throws(() => prepareDocsSync({ releaseTag: tag }), /v11 and v12/)
+  assert.equal(prepareDocsSync({ releaseTag: 'v13.0.0-rc.0' }), undefined)
+  for (const tag of ['v10.30.0', 'v14.0.0']) {
+    assert.throws(() => prepareDocsSync({ releaseTag: tag }), /v11, v12, and v13/)
   }
 })
 

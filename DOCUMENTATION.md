@@ -260,7 +260,7 @@ code the rule raises, so a reader who searches for the code finds the rule.
    when updating translation sources, as before.
 
 Version names and publication paths are managed by pnpm/pnpm.io. Its
-`scripts/docs-sources.mjs` maps `11.x` to `pnpm11/docs`, `12.x` to `pnpm/docs`,
-and `pnpr` to `pnpr/docs`.
+`scripts/docs-sources.mjs` maps each documentation line to its source directory
+here.
 The sources here have no additional version directories. A future v10 migration
 can be made separately on `release/10` if needed.
