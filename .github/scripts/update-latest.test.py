@@ -1,7 +1,10 @@
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
+import textwrap
 import unittest
 
 import yaml
@@ -39,6 +42,66 @@ class TestPromotion(unittest.TestCase):
                         [["dist-tag", "add", f"{package}@{version}", target, f"--registry={registry}"]
                          for package in packages for target in tags],
                     )
+
+
+    def test_upgrade_gate_runs_doctor_only_where_offline_is_supported(self):
+        workflow = Path(__file__).resolve().parents[1] / "workflows/update-latest.yml"
+        steps = yaml.safe_load(workflow.read_text())["jobs"]["verify-upgrade"]["steps"]
+        verify = next(step["run"] for step in steps if step.get("name") == "Verify upgrading onto the new version")
+        # A stub pnpm that reports the version stored next to it, installs a
+        # copy of itself for the target on self-update, and has a doctor that
+        # behaves as $DOCTOR picks.
+        stub_pnpm = r"""#!/usr/bin/env bash
+        case "$1" in
+          --version) cat "$0.version" ;;
+          self-update)
+            mkdir -p "$PNPM_HOME"
+            cp "$0" "$PNPM_HOME/pnpm"
+            echo "$2" >"$PNPM_HOME/pnpm.version" ;;
+          doctor)
+            case "$DOCTOR:$2" in
+              missing:*) echo "Unknown command" >&2; exit 1 ;;
+              old:--help) echo "Usage: pnpm doctor [options]" ;;
+              old:*) echo "Unknown option: '${2#--}'" >&2; exit 1 ;;
+              *:--help) echo "  --offline  Skip checks that need network access." ;;
+              *:--offline) echo "doctor --offline" >>"$CALLS"; [ "$DOCTOR" = pass ] ;;
+            esac ;;
+        esac
+        """
+        # `pn` stands in for the release tool that installs the current release.
+        pn = """pn() {
+            case "$1" in
+              view) echo 10.0.0 ;;
+              add)
+                while [[ $1 != --dir ]]; do shift; done
+                mkdir -p "$2/node_modules/.bin"
+                cp "$STUB" "$2/node_modules/.bin/pnpm"
+                echo 10.0.0 >"$2/node_modules/.bin/pnpm.version" ;;
+            esac
+        }
+        """
+        for doctor, succeeds, doctor_runs in [
+            ("missing", True, 0),
+            # v10's doctor exists but rejects --offline.
+            ("old", True, 0),
+            ("pass", True, 2),
+            ("fail", False, 1),
+        ]:
+            with self.subTest(doctor=doctor), tempfile.TemporaryDirectory() as tmp:
+                stub = Path(tmp) / "pnpm-stub"
+                stub.write_text(textwrap.dedent(stub_pnpm))
+                stub.chmod(0o755)
+                calls = Path(tmp) / "calls"
+                calls.touch()
+                result = subprocess.run(
+                    ["bash", "-c", pn + verify],
+                    env=dict(os.environ, VERSION="10.0.1", REGISTRY="https://example.invalid/",
+                             DOCTOR=doctor, CALLS=str(calls), STUB=str(stub), TMPDIR=tmp),
+                    capture_output=True,
+                    text=True,
+                )
+                self.assertEqual(result.returncode == 0, succeeds, result.stdout + result.stderr)
+                self.assertEqual(calls.read_text().count("doctor --offline"), doctor_runs)
 
 
 if __name__ == "__main__":
