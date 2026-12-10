@@ -124,7 +124,7 @@ pub(crate) fn detect_quote_style(text: &str) -> QuoteStyle {
 pub(crate) fn render_value(value: &str) -> String {
     yaml_serde::to_string(&yaml_serde::Value::from(value))
         .expect("serializing a string scalar to YAML never fails")
-        .trim_end()
+        .trim_end_matches('\n')
         .to_string()
 }
 
