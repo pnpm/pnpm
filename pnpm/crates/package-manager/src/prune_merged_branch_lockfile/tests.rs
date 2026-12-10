@@ -466,10 +466,8 @@ snapshots:
         .get(&"app@file:packages/app".parse().expect("snapshot key"))
         .expect("app snapshot");
     let snapshot_ref = |name: &str| {
-        app_snapshot
-            .dependencies
-            .as_ref()
-            .expect("app snapshot dependencies")[&name.parse().expect("package name")]
+        app_snapshot.dependencies.as_ref().expect("app snapshot dependencies")
+            [&name.parse().expect("package name")]
             .to_string()
     };
     assert_eq!(snapshot_ref("dep"), "link:packages/dep/dist");
