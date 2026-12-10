@@ -21,9 +21,9 @@ use std::ffi::{
 ///
 /// - A positional naming a nested subcommand (`tasks status`) is scanned
 ///   against that subcommand's grammar.
-/// - Once a trailing var-arg positional of `subcommand` starts, clap reads
-///   every later token as part of it, so the rest is kept as typed. So is
-///   everything from a `--` terminator on.
+/// - Once a positional of `subcommand` that takes hyphen values starts,
+///   clap reads every later token as part of it, so the rest is kept as
+///   typed. So is everything from a `--` terminator on.
 /// - A short cluster that mixes top-level and command shorts keeps only the
 ///   command's, each with its value (`-fC <dir>` keeps `-f`).
 /// - The `--silent` shorthand and the generated `--no-<flag>` negation of a
@@ -85,7 +85,8 @@ fn command_part_of_option(
 
 /// What a positional at the head of `tokens` makes of the rest, or `None`
 /// when the scan goes on after it: a `--` or the start of a trailing
-/// var-arg keeps the rest as typed, and a nested subcommand scans it.
+/// positional that takes hyphen values keeps the rest as typed, and a
+/// nested subcommand scans it.
 fn positional_rest(
     tokens: &[OsString],
     top_level: &ArgTable,
@@ -100,9 +101,15 @@ fn positional_rest(
         rest.extend(command_owned_arguments(&tokens[1..], top_level, nested));
         return Some(rest);
     }
-    (token == "--" || subcommand.get_positionals().any(Arg::is_trailing_var_arg_set)).then(|| {
+    (token == "--" || subcommand.get_positionals().any(takes_hyphen_values)).then(|| {
         tokens.to_vec()
     })
+}
+
+/// Whether clap reads every later token, hyphens and all, as part of `arg`
+/// once it starts.
+fn takes_hyphen_values(arg: &Arg) -> bool {
+    arg.is_trailing_var_arg_set() || arg.is_allow_hyphen_values_set()
 }
 
 /// The part of a command-owned option token that stays the command's.
