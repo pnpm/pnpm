@@ -9,7 +9,6 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     SnapshotDepRef,
-    package_root_link_target,
 };
 use pnpm_fs::lexical_normalize_posix;
 use pnpm_package_manifest::{
@@ -43,13 +42,9 @@ fn normalize_dir(dir: &str) -> String {
 /// branch lockfile still points at the old target, so the `pre_merge`
 /// reference is restored when it points at the reconciled one.
 ///
-/// An injected workspace package's snapshot records the same links,
-/// root-relative, and the fold took those from the branch lockfile too. The
-/// freshness check does not compare snapshot link targets, so a snapshot link
-/// is rewritten when the package's own importer links the same alias to the
-/// reconciled target. An explicit `link:` to the old directory therefore keeps
-/// it. A child the snapshot key binds as a peer keeps its link too: the key
-/// names the old target, and rewriting the child alone would unbind it.
+/// An injected package's snapshot link moves to the reconciled target when
+/// the package's own importer links that alias there, unless the snapshot
+/// key binds the child as a peer: the key names the old target.
 ///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
@@ -166,7 +161,7 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
         moved_targets: &'moved HashMap<&str, String>,
     ) -> Option<&'moved String> {
         let SnapshotDepRef::Link(target) = reference else { return None };
-        if package_root_link_target(target).is_some() || self.binds_as_peer(alias, reference) {
+        if self.binds_as_peer(alias, reference) {
             return None;
         }
         moved_targets
