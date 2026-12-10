@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { runRustTests } from './run-rust-tests.mjs'
@@ -115,4 +116,15 @@ test('puts the tools of .config/tools first on PATH', () => {
   const [first, ...rest] = call.env.Path.split(path.delimiter)
   assert.equal(first, path.resolve(import.meta.dirname, '../../.config/tools/node_modules/.bin'))
   assert.deepEqual(rest, ['/bin'])
+})
+
+test('gives the tests an absolute runtime directory when the temporary directory is relative', (t) => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'run-rust-tests-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }))
+  t.mock.method(os, 'tmpdir', () => path.relative(process.cwd(), tmp))
+  const { calls, spawn } = recordingSpawn()
+
+  runRustTests(['--offline'], { spawn, env: {} })
+
+  assert.ok(path.isAbsolute(testRun(calls).env.XDG_RUNTIME_DIR))
 })

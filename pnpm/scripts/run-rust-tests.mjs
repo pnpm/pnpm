@@ -34,10 +34,17 @@ const OFFLINE_FLAGS = new Set(['--offline', '--frozen'])
  * waits on until the test times out.
  */
 export function runRustTests (args, { spawn = spawnSync, env: parentEnv = process.env } = {}) {
-  const configDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-config-'))
-  const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-cache-'))
-  const runtimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-test-runtime-'))
+  const tempDirs = []
+  // Absolute: pnpm ignores a relative XDG_RUNTIME_DIR.
+  const makeTempDir = (prefix) => {
+    const dir = fs.mkdtempSync(path.resolve(os.tmpdir(), prefix))
+    tempDirs.push(dir)
+    return dir
+  }
   try {
+    const configDir = makeTempDir('pnpm-test-config-')
+    const cacheDir = makeTempDir('pnpm-test-cache-')
+    const runtimeDir = makeTempDir('pnpm-test-runtime-')
     const env = Object.fromEntries(Object.entries(parentEnv).filter(([name]) => {
       const lowerName = name.toLowerCase()
       return !lowerName.startsWith('npm_config_') && !lowerName.startsWith('pnpm_config_') && !PROXY_VARIABLES.has(lowerName)
@@ -76,9 +83,9 @@ export function runRustTests (args, { spawn = spawnSync, env: parentEnv = proces
     if (result.error != null) throw result.error
     return result.status ?? 1
   } finally {
-    fs.rmSync(configDir, { recursive: true, force: true })
-    fs.rmSync(cacheDir, { recursive: true, force: true })
-    fs.rmSync(runtimeDir, { recursive: true, force: true })
+    for (const dir of tempDirs) {
+      fs.rmSync(dir, { recursive: true, force: true })
+    }
   }
 }
 
