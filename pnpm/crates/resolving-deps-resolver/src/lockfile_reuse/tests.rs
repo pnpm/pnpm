@@ -1408,3 +1408,24 @@ fn locked_peer_binding_key_follows_absolute_snapshot_links() {
         Some("peer@1.0.0(dep@1.0.0)"),
     );
 }
+
+#[test]
+fn locked_peer_binding_key_ignores_dev_dependencies_of_linked_importers() {
+    let lockfile = peer_bindings_lockfile(
+        "  packages/app:\n    dependencies:\n\
+         \x20     lib:\n        specifier: workspace:*\n        version: link:../lib\n\
+         \x20     host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.0.0(dep@1.0.0))\n\
+         \x20 packages/lib:\n    devDependencies:\n\
+         \x20     other-host:\n        specifier: 1.0.0\n        version: 1.0.0(peer@1.1.0)\n",
+        "  host@1.0.0(peer@1.0.0(dep@1.0.0)):\n    dependencies:\n      peer: 1.0.0(dep@1.0.0)\n\
+         \x20 other-host@1.0.0(peer@1.1.0):\n    dependencies:\n      peer: 1.1.0\n",
+    );
+    assert_eq!(
+        locked_peer_binding(&lockfile, "packages/app", "^1.0.0").as_deref(),
+        Some("peer@1.0.0(dep@1.0.0)"),
+    );
+    assert_eq!(
+        locked_peer_binding(&lockfile, "packages/lib", "^1.0.0").as_deref(),
+        Some("peer@1.1.0"),
+    );
+}

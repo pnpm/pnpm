@@ -100,9 +100,10 @@ impl LinkedImporters {
 
 /// The snapshot keys importer `importer_id` reaches through its dependencies
 /// and their snapshots' `dependencies` and `optionalDependencies`. A `link:`
-/// edge continues into the importer it points at: an importer's relative
-/// link is resolved against that importer, a snapshot's against the lockfile
-/// directory.
+/// edge continues into the importer it points at, through that importer's
+/// production and optional dependencies only, since it is installed as a
+/// package. An importer's relative link is resolved against that importer, a
+/// snapshot's against the lockfile directory.
 pub(crate) fn importer_closure(
     lockfile: &Lockfile,
     linked_importers: &LinkedImporters,
@@ -111,19 +112,24 @@ pub(crate) fn importer_closure(
     let mut walk = ClosureWalk {
         lockfile,
         linked_importers,
-        importer_queue: vec![importer_id],
+        importer_queue: Vec::new(),
         visited_importers: HashSet::new(),
         snapshot_queue: Vec::new(),
         reached: HashSet::new(),
     };
+    walk.visit_importer(importer_id, &ALL_GROUPS);
     loop {
         while let Some(id) = walk.importer_queue.pop() {
-            walk.visit_importer(id);
+            walk.visit_importer(id, &PACKAGE_GROUPS);
         }
         let Some(key) = walk.snapshot_queue.pop() else { return walk.reached };
         walk.visit_snapshot(key);
     }
 }
+
+const ALL_GROUPS: [DependencyGroup; 3] =
+    [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Dev];
+const PACKAGE_GROUPS: [DependencyGroup; 2] = [DependencyGroup::Prod, DependencyGroup::Optional];
 
 struct ClosureWalk<'a> {
     lockfile: &'a Lockfile,
@@ -135,14 +141,13 @@ struct ClosureWalk<'a> {
 }
 
 impl ClosureWalk<'_> {
-    fn visit_importer(&mut self, id: String) {
+    fn visit_importer(&mut self, id: String, groups: &[DependencyGroup]) {
         let lockfile = self.lockfile;
         let Some(importer) = lockfile.importers.get(&id) else { return };
         if self.visited_importers.contains(&id) {
             return;
         }
-        let groups = [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Dev];
-        for (alias, spec) in importer.dependencies_by_groups(groups) {
+        for (alias, spec) in importer.dependencies_by_groups(groups.iter().copied()) {
             match spec.version.as_link_target() {
                 Some(target) => self.enqueue_link(&id, target),
                 None => self.snapshot_queue.extend(spec.version.resolved_key(alias)),
