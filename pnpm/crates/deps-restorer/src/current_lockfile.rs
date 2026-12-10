@@ -25,6 +25,7 @@ pub use reachability::{
 };
 pub use runtime_dependencies::runtime_dependency_alias;
 
+mod local_directory;
 mod missing_projects;
 mod reachability;
 mod runtime_dependencies;
@@ -114,7 +115,10 @@ pub fn materialization_closure(
             )
         })
         .collect();
-    let snapshots = retained_snapshots(lockfile, &reachable.snapshot_keys, groups);
+    let mut snapshots = retained_snapshots(lockfile, &reachable.snapshot_keys, groups);
+    if let Some(snapshots) = snapshots.as_mut() {
+        local_directory::drop_edges_to_skipped(snapshots, skipped);
+    }
     let packages = reachable_package_metadata(lockfile, &reachable_metadata);
 
     MaterializationClosure {
@@ -267,11 +271,13 @@ pub fn merge_filtered_current_lockfile(
     };
     let retained = retained_closure(previous_current, &selected.importer_ids, workspace_root);
     let selected_packages = selected.lockfile.packages.clone();
+    let selected_snapshots = selected.lockfile.snapshots.clone();
     let merged = overlay_lockfiles(wanted, previous_current, retained, selected.lockfile);
     let mut final_lockfile = full_closure(&merged, workspace_root);
     if let Some(selected_packages) = selected_packages {
         final_lockfile.packages.get_or_insert_default().extend(selected_packages);
     }
+    local_directory::keep_selected_snapshots(&mut final_lockfile, selected_snapshots);
     restore_skipped_package_metadata(&mut final_lockfile, &merged, skipped);
     final_lockfile
 }

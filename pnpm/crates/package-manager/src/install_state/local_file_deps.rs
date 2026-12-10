@@ -68,7 +68,9 @@ impl FrozenLocalTarballCheck<'_> {
             self.workspace_root,
             self.importer_ids,
             self.groups,
-            |key| self.skipped.contains(key),
+            // `pnpm fetch` still installs a skipped local directory's
+            // dependencies, so their tarballs need checking too.
+            |key| self.skipped.contains(key) && !self.skipped.contains_local_directory(key),
         )
         .snapshot_keys
     }

@@ -906,3 +906,58 @@ fn fetch_skips_a_local_directory_dependency_whose_source_is_absent() {
 
     drop((root, mock_instance));
 }
+
+/// A filtered fetch merges its result into the current lockfile of an
+/// earlier install. The merge keeps the dependencies of the skipped local
+/// directory, so their fetched slots survive.
+#[test]
+fn filtered_fetch_keeps_the_dependencies_of_a_skipped_local_directory() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
+    fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
+    let project = workspace.join("packages/a");
+    fs::create_dir_all(project.join("local")).unwrap();
+    fs::write(
+        project.join("package.json"),
+        serde_json::json!({
+            "name": "a",
+            "dependencies": { "local": "file:local", DEV_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        project.join("local/package.json"),
+        serde_json::json!({
+            "name": "local",
+            "version": "1.0.0",
+            "dependencies": { PROD_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    pnpm_at(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+
+    pnpm_at(&workspace)
+        .with_args(["--filter", "a", "fetch"])
+        .assert()
+        .success();
+
+    assert!(virtual_dep(&workspace, PROD_DEP).exists(), "the fetched dependency must stay");
+    let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml")).unwrap();
+    let snapshots = current
+        .split("\nsnapshots:")
+        .nth(1)
+        .expect("a snapshots section");
+    assert!(snapshots.contains(&format!("'{PROD_DEP}@100.0.0':")), "{current}");
+    drop((root, mock_instance));
+}

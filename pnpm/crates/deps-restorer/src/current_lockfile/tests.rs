@@ -6,6 +6,8 @@ mod links;
 
 mod installation;
 
+mod local_directory;
+
 mod workspace;
 
 mod peer_edges;

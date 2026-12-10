@@ -167,6 +167,11 @@ impl SkippedSnapshots {
     }
 
     #[must_use]
+    pub fn has_local_directories(&self) -> bool {
+        !self.local_directory.is_empty()
+    }
+
+    #[must_use]
     pub fn contains_local_directory(&self, key: &PackageKey) -> bool {
         self.local_directory.contains(key)
     }
