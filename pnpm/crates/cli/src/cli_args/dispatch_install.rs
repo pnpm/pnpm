@@ -7,7 +7,6 @@ pub(super) use maintenance::{
     fetch,
     import,
     link,
-    list_permissions,
     permissions,
     prune,
     rebuild,

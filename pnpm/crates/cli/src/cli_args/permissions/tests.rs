@@ -213,6 +213,21 @@ fn the_build_list_shows_the_selector_and_omits_denied_builds() {
 }
 
 #[test]
+fn the_list_hides_the_secrets_of_a_tarball_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(
+        &dir,
+        &["private@https://user:secret@example.invalid/private-1.0.0.tgz?token=signed"],
+        &[],
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("secret"), "{output}");
+    assert!(!output.contains("signed"), "{output}");
+    assert!(output.contains("[private@https://example.invalid/private-1.0.0.tgz]"), "{output}");
+}
+
+#[test]
 fn a_git_repository_decision_clears_only_its_pending_skills() {
     let dir = tempfile::tempdir().unwrap();
     let other = "example@git+https://example.org/other.git#1111111";

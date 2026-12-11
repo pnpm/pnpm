@@ -36,7 +36,10 @@ use super::{
     WithArgs,
 };
 use crate::cli_args::{
-    permissions::CapabilitySelection,
+    permissions::{
+        CapabilitySelection,
+        render_permissions,
+    },
     reporter::CliReporter,
 };
 
@@ -273,8 +276,14 @@ pub(in super::super) fn ignored_builds<'a>(
     ctx: &RunCtx<'a>,
     _args: IgnoredBuildsArgs,
 ) -> miette::Result<CommandFuture<'a>> {
+    let config = super::super::pipelines::installed_project_config(
+        (ctx.loaders.config)()?,
+        ctx.locations.manifest_path,
+    );
     let selection = CapabilitySelection::of(&[pnpm_config::PermissionCapability::Build]);
-    Ok(super::super::dispatch_install::list_permissions(ctx, selection))
+    let output = render_permissions(config, &selection)?;
+    pnpm_diagnostics::print!("{output}");
+    Ok(Box::pin(std::future::ready(Ok(()))))
 }
 
 pub(in super::super) fn bugs<'a>(

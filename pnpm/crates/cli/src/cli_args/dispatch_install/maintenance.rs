@@ -271,10 +271,7 @@ pub(in super::super) fn permissions<'a>(
     }
 }
 
-pub(in super::super) fn list_permissions<'a>(
-    ctx: &RunCtx<'a>,
-    selection: CapabilitySelection,
-) -> CommandFuture<'a> {
+fn list_permissions<'a>(ctx: &RunCtx<'a>, selection: CapabilitySelection) -> CommandFuture<'a> {
     let config = ctx.prepared_config();
     let manifest_path = ctx.locations.manifest_path;
     Box::pin(async move {

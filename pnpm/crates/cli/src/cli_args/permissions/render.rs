@@ -8,6 +8,7 @@ use pnpm_config::{
     PermissionCapability,
     SkillsPermission,
 };
+use pnpm_network::redact_specifier_for_display;
 use pnpm_package_name::parse_dep_path_name_version;
 use std::{
     collections::BTreeMap,
@@ -112,12 +113,16 @@ fn pending_permissions_section(
 }
 
 /// `label` followed by `key` when a bare name cannot approve `key`, so the
-/// listing shows the selector to pass to `pnpm approve`.
+/// listing shows the selector to pass to `pnpm approve`. A URL in `key` is
+/// shown without its credentials, query, and fragment.
 fn with_exact_selector(key: &str, label: String) -> String {
-    let needs_selector = parse_dep_path_name_version(key)
-        .is_some_and(|(_, version)| node_semver::Version::parse(version).is_err());
-    if needs_selector && !label.contains(key) {
-        return format!("{label} [{key}]");
+    let Some((name, version)) = parse_dep_path_name_version(key) else {
+        return label;
+    };
+    let shown_key = format!("{name}@{}", redact_specifier_for_display(version));
+    let label = label.replace(key, &shown_key);
+    if node_semver::Version::parse(version).is_err() && !label.contains(&shown_key) {
+        return format!("{label} [{shown_key}]");
     }
     label
 }
