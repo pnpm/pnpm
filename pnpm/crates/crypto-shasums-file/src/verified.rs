@@ -72,7 +72,7 @@ async fn fetch_verified_node_shasums_with_signature(
     Ok((body, signature_bytes))
 }
 
-/// Like [`fetch_shasums_file`], but first verifies the SHASUMS file's
+/// Like [`fetch_shasums_file`](crate::fetch_shasums_file), but first verifies the SHASUMS file's
 /// detached `OpenPGP` signature against the Node.js release keys.
 pub async fn fetch_verified_node_shasums_file(
     http_client: &ThrottledClient,
