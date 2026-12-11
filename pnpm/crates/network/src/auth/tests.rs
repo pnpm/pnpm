@@ -794,7 +794,7 @@ fn package_request_auth_respects_path_and_origin() {
     assert_eq!(authorize("https://registry.example/team/file").as_deref(), Some("Bearer fixture"));
     assert_eq!(
         authorize("https://registry.example/files/archive").as_deref(),
-        Some("Bearer fixture")
+        Some("Bearer fixture"),
     );
     assert_eq!(authorize("https://registry.example/other/archive"), None);
     assert_eq!(authorize("https://cdn.registry.example/team/archive"), None);
@@ -836,7 +836,7 @@ fn http_tarball_redirects_stay_inside_the_registry_path() {
     let authorize = auth.tarball_authorization("http://registry.example/simple/pkg.tgz", "alpha");
     assert_eq!(
         authorize("http://registry.example/simple/other.tgz").as_deref(),
-        Some("Bearer fixture")
+        Some("Bearer fixture"),
     );
     assert_eq!(authorize("http://registry.example/downloads/pkg.tgz"), None);
 }
