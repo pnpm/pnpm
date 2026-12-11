@@ -20,7 +20,10 @@ use pnpm_network::{
     nerf_dart,
 };
 
-use super::LoginOptions;
+use super::{
+    FetchKnobs,
+    LoginOptions,
+};
 use crate::{
     config_yaml::GLOBAL_CONFIG_YAML_FILENAME,
     ini::IniSettings,
@@ -156,11 +159,14 @@ pub(crate) fn opts<'a>(registry: &'a str, config_dir: &'a Path) -> LoginOptions<
         registry: Some(registry),
         scope: None,
         config_dir,
-        fetch_retries: 0,
-        fetch_retry_factor: 1,
-        fetch_retry_mintimeout: 0,
-        fetch_retry_maxtimeout: 0,
-        fetch_timeout: 0,
+        cargo: None,
+        fetch: FetchKnobs {
+            retries: 0,
+            retry_factor: 1,
+            retry_mintimeout: 0,
+            retry_maxtimeout: 0,
+            timeout: 0,
+        },
     }
 }
 
