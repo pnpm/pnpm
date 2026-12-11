@@ -149,8 +149,8 @@ pub fn is_controlling_terminal(stream: BorrowedFd<'_>) -> bool {
     has_foreground_group && !is_pseudo_terminal_master(stream)
 }
 
-/// Linux answers `tcgetpgrp` for the master side of every pseudo-terminal,
-/// whoever controls its slave side.
+/// Linux and macOS answer `tcgetpgrp` for the master side of a
+/// pseudo-terminal, whoever controls its slave side.
 #[cfg(target_os = "linux")]
 fn is_pseudo_terminal_master(stream: BorrowedFd<'_>) -> bool {
     let mut slave_name = [0; 64];
@@ -160,7 +160,19 @@ fn is_pseudo_terminal_master(stream: BorrowedFd<'_>) -> bool {
     unsafe { libc::ptsname_r(stream.as_raw_fd(), slave_name.as_mut_ptr(), slave_name.len()) == 0 }
 }
 
-#[cfg(not(target_os = "linux"))]
+#[cfg(target_vendor = "apple")]
+fn is_pseudo_terminal_master(stream: BorrowedFd<'_>) -> bool {
+    /// `TIOCPTYGNAME` of `<sys/ttycom.h>`, which the `libc` crate does not
+    /// define: `_IOC(IOC_OUT, 't', 83, 128)`.
+    const SLAVE_NAME_REQUEST: libc::c_ulong = 0x4080_7453;
+    let mut slave_name = [0_u8; 128];
+    // SAFETY: the descriptor is borrowed, so it is open for the call. The
+    // request writes at most the 128 bytes its number encodes, which is the
+    // size of the local buffer. It succeeds only for a master.
+    unsafe { libc::ioctl(stream.as_raw_fd(), SLAVE_NAME_REQUEST, slave_name.as_mut_ptr()) == 0 }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
 fn is_pseudo_terminal_master(_: BorrowedFd<'_>) -> bool {
     false
 }
