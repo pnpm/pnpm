@@ -105,6 +105,15 @@ pub(super) async fn serve_package_tarball(
     caller_scoped(state, Ecosystem::Npm, registry, Some(raw_name), response)
 }
 
+/// What a version download answers with.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResponseFormat {
+    /// The `.tgz` the dist names.
+    Tgz,
+    /// The tar it decodes to, on a tar registry.
+    Tar,
+}
+
 struct VersionRequest<'a> {
     state: &'a AppState,
     identity: &'a Identity,
@@ -129,20 +138,26 @@ impl VersionRequest<'_> {
         if let Err(err) = ensure_osv_allowed(self.state, &name, self.version) {
             return err.into_response();
         }
-        let tar_registry = is_tar_registry(self.state, self.target);
+        let format = if is_tar_registry(self.state, self.target) {
+            ResponseFormat::Tar
+        } else {
+            ResponseFormat::Tgz
+        };
         let source = resolve_registry_source(self.state, self.target, name.as_str());
         if let RegistrySource::Hosted(hosted) = &source
             && is_tar_registry(self.state, hosted)
         {
             return self.serve_stored_tar(headers, hosted, &name).await;
         }
-        if let Some(response) = self.serve_immutable(headers, &source, &name, tar_registry).await {
+        if let Some(response) = self.serve_immutable(headers, &source, &name, format).await {
             return response;
         }
-        if !tar_registry && let Some(response) = self.serve_canonical_tgz(&name, &source).await {
+        if format == ResponseFormat::Tgz
+            && let Some(response) = self.serve_canonical_tgz(&name, &source).await
+        {
             return response;
         }
-        self.serve_from_dist(headers, name, &source, tar_registry).await
+        self.serve_from_dist(headers, name, &source, format).await
     }
 
     async fn serve_immutable(
@@ -150,11 +165,11 @@ impl VersionRequest<'_> {
         headers: &HeaderMap,
         source: &RegistrySource,
         name: &CanonicalPackageName,
-        tar_registry: bool,
+        format: ResponseFormat,
     ) -> Option<Response> {
         let RegistrySource::Upstream(upstream) = source else { return None };
         let cache = ImmutablePackage::for_upstream(self.state, upstream, name)?;
-        match self.immutable_response(&cache, source, headers, tar_registry).await {
+        match self.immutable_response(&cache, source, headers, format).await {
             Ok(response) => response,
             Err(err) => Some(err.into_response()),
         }
@@ -167,7 +182,7 @@ impl VersionRequest<'_> {
         headers: &HeaderMap,
         name: CanonicalPackageName,
         source: &RegistrySource,
-        tar_registry: bool,
+        format: ResponseFormat,
     ) -> Response {
         let tgz = match self.version_tgz(source, &name).await {
             Ok(Some(tgz)) => tgz,
@@ -188,7 +203,7 @@ impl VersionRequest<'_> {
                 (response, TgzTrust::Verified)
             }
         };
-        if !tar_registry || response.status() != StatusCode::OK {
+        if format == ResponseFormat::Tgz || response.status() != StatusCode::OK {
             return response;
         }
         let source = self.tar_source(name, &tgz, source, trust).await;

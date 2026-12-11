@@ -7,6 +7,7 @@ use super::{
     RegistryError,
     RegistrySource,
     Response,
+    ResponseFormat,
     TgzTrust,
     Upstream,
     VersionRequest,
@@ -264,7 +265,7 @@ impl VersionRequest<'_> {
         cache: &ImmutablePackage<'_>,
         source: &RegistrySource,
         headers: &HeaderMap,
-        tar_registry: bool,
+        format: ResponseFormat,
     ) -> Result<Option<Response>, RegistryError> {
         authorize(self.state, self.identity, source, cache.name.as_str(), Action::Read)?;
         let upstream = authorized_upstream(self.state, self.identity, cache.upstream)?;
@@ -292,7 +293,7 @@ impl VersionRequest<'_> {
                 manifest_generation: tgz.manifest_generation,
             },
         );
-        if !tar_registry {
+        if format == ResponseFormat::Tgz {
             return Ok(Some(response));
         }
         let source =
