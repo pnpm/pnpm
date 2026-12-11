@@ -57,6 +57,11 @@ printf '%s\n' "$*" >> "$NPM_STAGE_TEST_PNPM_LOG"
 package_dir=${3%/}
 name=$(jq -r '.publishConfig.name // .name' "$package_dir/package.json")
 version=$(jq -r '.version' "$package_dir/package.json")
+if [ "${NPM_STAGE_OUTPUT_MODE:-valid}" = failure ]; then
+  echo '::warning::forged-failure-output'
+  jq -n '{error: {code: "E500", message: "the publish request failed"}}'
+  exit 1
+fi
 if [ "${NPM_STAGE_OUTPUT_MODE:-valid}" = missing-id ]; then
   echo '::warning::forged-stage-output'
   jq -n --arg name "$name" --arg version "$version" \
@@ -97,5 +102,22 @@ grep -q 'returned no stage ID for @pnpm/staged@1.0.0' "$test_tmp/missing-id.out"
 grep -q '^stage output: ::warning::forged-stage-output$' "$test_tmp/missing-id.out"
 if grep -q '^::warning::forged-stage-output$' "$test_tmp/missing-id.out"; then
   echo 'stage output produced a workflow command' >&2
+  exit 1
+fi
+
+if PATH="$fake_bin:$PATH" \
+  RUNNER_TEMP="$test_tmp" \
+  NPM_STAGE_TEST_MODE=stage \
+  NPM_STAGE_OUTPUT_MODE=failure \
+  NPM_STAGE_TEST_PNPM_LOG="$pnpm_log" \
+    "$script_dir/npm-staged-publication.sh" stage 'test layer' next-12 \
+      "$test_tmp/staged" > "$test_tmp/failure.out" 2>&1; then
+  echo 'expected a failed stage publish to fail' >&2
+  exit 1
+fi
+grep -q 'pnpm stage publish failed for @pnpm/staged@1.0.0' "$test_tmp/failure.out"
+grep -q '^stage output:.*"message": "the publish request failed"$' "$test_tmp/failure.out"
+if grep -q '^::warning::forged-failure-output$' "$test_tmp/failure.out"; then
+  echo 'failed stage output produced a workflow command' >&2
   exit 1
 fi
