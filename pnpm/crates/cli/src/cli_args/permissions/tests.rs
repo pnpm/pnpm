@@ -186,6 +186,33 @@ fn an_unmatched_git_selector_lists_the_repository_and_each_pending_commit_once()
 }
 
 #[test]
+fn a_git_selector_naming_no_pending_commit_fails_beside_the_pending_one() {
+    let repo = "sample@git+https://example.org/project.git";
+    let pending_commit = format!("{repo}#1111111");
+    let mut approve = args(&[&pending_commit, &format!("{repo}#3333333")], false);
+    approve.capabilities = vec![Build];
+    let error = approve
+        .decide::<SilentReporter>(
+            &pending(&[(&pending_commit, &[Build])]),
+            decide_config(),
+            Path::new("/workspace"),
+        )
+        .unwrap_err();
+    assert_eq!(exact_selectors(&error), [repo, pending_commit.as_str()]);
+}
+
+#[test]
+fn the_build_list_shows_the_selector_and_omits_denied_builds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &["fixture@file:../fixture", "esbuild@0.25.0"], &[]);
+    config.allow_builds.insert("esbuild".to_string(), false);
+    assert_eq!(
+        render_permissions(&config, &CapabilitySelection::of(&[Build])).unwrap(),
+        "Denied:\n  esbuild  build\n\nAwaiting approval:\n  fixture (local) [fixture@file:../fixture]  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+    );
+}
+
+#[test]
 fn a_git_repository_decision_clears_only_its_pending_skills() {
     let dir = tempfile::tempdir().unwrap();
     let other = "example@git+https://example.org/other.git#1111111";
@@ -323,6 +350,12 @@ fn lists_chosen_skills_next_to_the_package() {
 
 /// A config whose `.modules.yaml` awaits the approval of `pending_skills`.
 fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
+    config_with_modules(dir, &[], pending_skills)
+}
+
+/// A config whose `.modules.yaml` records `ignored_builds` and
+/// `pending_skills`.
+fn config_with_modules(dir: &TempDir, ignored_builds: &[&str], pending_skills: &[&str]) -> Config {
     let modules_dir = dir.path().join("node_modules");
     fs::create_dir_all(&modules_dir).unwrap();
     let manifest = serde_json::json!({
@@ -330,6 +363,7 @@ fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
         "packageManager": "pacquet@test",
         "storeDir": "/store",
         "virtualStoreDir": ".pnpm",
+        "ignoredBuilds": ignored_builds,
         "pendingSkills": pending_skills,
     });
     fs::write(modules_dir.join(".modules.yaml"), manifest.to_string()).unwrap();
@@ -337,7 +371,7 @@ fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
 }
 
 #[test]
-fn the_list_shows_a_git_package_by_short_label() {
+fn the_list_shows_the_selector_of_a_git_package() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_awaiting(
         &dir,
@@ -346,7 +380,7 @@ fn the_list_shows_a_git_package_by_short_label() {
 
     assert_eq!(
         render_permissions(&config, &every_capability()).unwrap(),
-        "Awaiting approval:\n  mattpocock-skills (git)  skills\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
+        "Awaiting approval:\n  mattpocock-skills (git) [mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/a496f551]  skills\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
     );
 }
 

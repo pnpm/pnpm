@@ -50,10 +50,7 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
     partition.reject_contradictions()?;
     if !partition.unknown.is_empty() {
         require_exact_selectors(&partition, pending)?;
-        emit_global_warning::<Reporter>(&format!(
-            "The following packages are not awaiting approval: {}",
-            partition.unknown.join(", "),
-        ));
+        warn_not_pending::<Reporter>(&partition.unknown, pending);
     }
     let mut decisions = Decisions::new();
     for pkg in IndexSet::<_>::from_iter(partition.approved) {
@@ -72,6 +69,30 @@ pub(super) fn named_approval<Reporter: self::Reporter>(
         decisions.insert(pkg, decided);
     }
     Ok((!decisions.is_empty()).then_some(Approval { decisions, skills_dirs: Vec::new() }))
+}
+
+/// Warn about the `unknown` arguments that name no pending dependency, not
+/// even by its bare name.
+fn warn_not_pending<Reporter: self::Reporter>(
+    unknown: &[String],
+    pending: &BTreeMap<String, Capabilities>,
+) {
+    let pending_names: BTreeSet<&str> = pending
+        .keys()
+        .filter_map(|key| parse_dep_path_name_version(key))
+        .map(|(name, _)| name)
+        .collect();
+    let not_pending = unknown
+        .iter()
+        .filter(|name| !pending_names.contains(name.as_str()))
+        .map(String::as_str)
+        .collect::<Vec<_>>();
+    if !not_pending.is_empty() {
+        emit_global_warning::<Reporter>(&format!(
+            "The following packages are not awaiting approval: {}",
+            not_pending.join(", "),
+        ));
+    }
 }
 
 /// What approving `pkg` grants: what it requests, else the capabilities the
@@ -124,8 +145,9 @@ fn choose_capabilities(
 /// Only a default-registry version is approvable by a bare name, so a bare
 /// name approving a Git, `file:`, `link:`, tarball, or named-registry
 /// dependency needs its exact selector. A bare-name denial stays valid: it
-/// denies the name from every source. A Git selector whose commit is not
-/// pending is rejected either way.
+/// denies the name from every source. A Git selector naming a commit that is
+/// not pending, while another commit of its repository is, is rejected
+/// either way.
 fn require_exact_selectors(
     partition: &Partition,
     pending: &BTreeMap<String, Capabilities>,
@@ -137,16 +159,12 @@ fn require_exact_selectors(
         .collect();
     let unmatched_repos = unmatched_git_repos(&partition.unknown);
     let mut suggestions = BTreeSet::new();
-    let undecided = pending
-        .keys()
-        .filter(|key| !partition.approved.contains(key))
-        .filter(|key| !partition.denied.contains(key));
-    for key in undecided {
+    for key in pending.keys() {
         let repo = git_repo_allow_build_key_from_dep_path(key);
         let by_commit = repo
             .as_deref()
             .is_some_and(|repo| unmatched_repos.contains(repo));
-        if by_commit || is_approved_by_bare_name(key, &approved_names) {
+        if by_commit || is_ambiguous_bare_name_approval(key, partition, &approved_names) {
             suggestions.insert(key.clone());
             suggestions.extend(repo.map(std::borrow::Cow::into_owned));
         }
@@ -155,6 +173,26 @@ fn require_exact_selectors(
         return Ok(());
     }
     Err(ApproveBuildsError::ExactSelectorRequired(suggestions.into_iter().collect()).into())
+}
+
+/// Whether a bare name in `approved_names` approves the non-registry
+/// dependency at `key`, which no other argument decides.
+fn is_ambiguous_bare_name_approval(
+    key: &str,
+    partition: &Partition,
+    approved_names: &BTreeSet<&str>,
+) -> bool {
+    let decided = partition.approved
+        .iter()
+        .chain(&partition.denied)
+        .any(|decided| decided == key);
+    if decided {
+        return false;
+    }
+    parse_dep_path_name_version(key)
+        .is_some_and(|(name, version)| {
+            approved_names.contains(name) && node_semver::Version::parse(version).is_err()
+        })
 }
 
 /// The repositories of the Git selectors in `unknown`, whose commits are
@@ -167,15 +205,6 @@ fn unmatched_git_repos(unknown: &[String]) -> BTreeSet<&str> {
             _ => None,
         })
         .collect()
-}
-
-/// Whether a bare name in `approved_names` approves the non-registry
-/// dependency at `key`.
-fn is_approved_by_bare_name(key: &str, approved_names: &BTreeSet<&str>) -> bool {
-    parse_dep_path_name_version(key)
-        .is_some_and(|(name, version)| {
-            approved_names.contains(name) && node_semver::Version::parse(version).is_err()
-        })
 }
 
 fn requests_by_selector(

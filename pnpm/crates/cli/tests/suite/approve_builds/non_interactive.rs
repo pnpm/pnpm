@@ -116,6 +116,7 @@ fn a_named_capability_decides_an_unmatched_package_without_a_terminal() {
         .success();
 
     let policy = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    eprintln!("POLICY:\n{policy}");
     assert_eq!(
         policy,
         "permissions:\n  example:\n    build: true\n  other-example:\n    build: false\n  seed:\n    build: true\n",

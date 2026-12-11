@@ -8,6 +8,7 @@ use pnpm_config::{
     PermissionCapability,
     SkillsPermission,
 };
+use pnpm_package_name::parse_dep_path_name_version;
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
@@ -29,12 +30,15 @@ pub(crate) fn render_permissions(
 
     let pending = pending_permissions_section(config, selection)?;
     let sections = [("Granted", &granted), ("Denied", &denied), ("Awaiting approval", &pending)];
-    let labels = disambiguated_labels(
+    let labels: BTreeMap<&str, String> = disambiguated_labels(
         sections
             .iter()
             .flat_map(|(_, section)| section.keys())
             .map(String::as_str),
-    );
+    )
+    .into_iter()
+    .map(|(key, label)| (key, with_exact_selector(key, label)))
+    .collect();
     let mut output = String::new();
     for (title, section) in sections {
         render_section(&mut output, title, section, &labels);
@@ -89,7 +93,9 @@ fn pending_permissions_section(
     config: &Config,
     selection: &CapabilitySelection,
 ) -> miette::Result<BTreeMap<String, Vec<String>>> {
-    let mut pending = pending_permissions(config)?.by_package;
+    let mut pending = pending_permissions(config)?;
+    pending.exclude_denied_builds(config)?;
+    let mut pending = pending.by_package;
     selection.retain_in(&mut pending);
     Ok(pending
         .into_iter()
@@ -103,6 +109,17 @@ fn pending_permissions_section(
             )
         })
         .collect())
+}
+
+/// `label` followed by `key` when a bare name cannot approve `key`, so the
+/// listing shows the selector to pass to `pnpm approve`.
+fn with_exact_selector(key: &str, label: String) -> String {
+    let needs_selector = parse_dep_path_name_version(key)
+        .is_some_and(|(_, version)| node_semver::Version::parse(version).is_err());
+    if needs_selector && !label.contains(key) {
+        return format!("{label} [{key}]");
+    }
+    label
 }
 
 /// One line per key of `section`, under its label from `labels`, so keys

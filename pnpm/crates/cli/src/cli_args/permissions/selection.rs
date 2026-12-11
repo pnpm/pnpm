@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 pub(super) const ALL_CAPABILITIES: [PermissionCapability; 2] =
     [PermissionCapability::Build, PermissionCapability::Skills];
 
-/// Parse a `--capability` value.
 pub(crate) fn capability_parser() -> impl TypedValueParser<Value = PermissionCapability> {
     PossibleValuesParser::new(ALL_CAPABILITIES.map(PermissionCapability::as_str))
         .map(|value| {

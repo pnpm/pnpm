@@ -48,6 +48,7 @@ use miette::{
 use pnpm_config::{
     Config,
     GetHomeDir,
+    PermissionCapability,
 };
 use pnpm_deps_restorer::SkillsPolicy;
 use pnpm_package_manager::{
@@ -74,9 +75,12 @@ impl ApproveArgs {
         let global_pkg_dir =
             base_config.global_pkg_dir.as_ref().ok_or(GlobalError::NoGlobalBinDir)?;
         warn_about_legacy_global_settings::<Reporter>(base_config, global_pkg_dir)?;
+        let selection = self.selection();
+        let skills = selection.contains(PermissionCapability::Skills);
+        let scan = GlobalScan { automatic: self.packages.is_empty(), skills };
         let GlobalPendingPermissions { groups, mut by_package } =
-            scan_global_pending_permissions(base_config, global_pkg_dir, self.packages.is_empty())?;
-        self.selection().retain_in(&mut by_package);
+            scan_global_pending_permissions(base_config, global_pkg_dir, scan)?;
+        selection.retain_in(&mut by_package);
         if by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
@@ -101,6 +105,7 @@ impl ApproveArgs {
             store,
             groups,
             &approval.decisions,
+            skills,
         )
         .await
     }
@@ -125,12 +130,14 @@ fn global_approval_config(
 }
 
 /// Reconcile skills and clear each group's ignored builds after rebuilding.
+/// Skills are left alone unless `skills` is in the run's selection.
 async fn rebuild_approved_global_groups<Reporter: self::Reporter + 'static>(
     base_config: &Config,
     global_pkg_dir: &Path,
     store: ApprovalStore<'_>,
     groups: Vec<PathBuf>,
     decisions: &BTreeMap<String, PackageDecisions>,
+    skills: bool,
 ) -> miette::Result<()> {
     let sync_skills = decisions.values().any(|decided| decided.skills.is_some());
     let build_decisions: BTreeMap<_, _> = decisions
@@ -155,6 +162,7 @@ async fn rebuild_approved_global_groups<Reporter: self::Reporter + 'static>(
             global_pkg_dir,
             &install_dir,
             decisions,
+            skills,
         ))
         .await?;
         if !build_decisions.is_empty() {
@@ -165,12 +173,14 @@ async fn rebuild_approved_global_groups<Reporter: self::Reporter + 'static>(
 }
 
 /// Rebuild the packages of the group at `install_dir` whose builds
-/// `decisions` approve, then link the skills the builds created.
+/// `decisions` approve, then, when `skills` is set, link the skills the
+/// builds created.
 async fn rebuild_approved_builds<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     global_pkg_dir: &Path,
     install_dir: &Path,
     decisions: &BTreeMap<String, PackageDecisions>,
+    skills: bool,
 ) -> miette::Result<()> {
     let group_pending = pending_permissions(config)?;
     let build_packages = pending_builds_approved(decisions, &group_pending.by_package);
@@ -182,6 +192,9 @@ async fn rebuild_approved_builds<Reporter: self::Reporter + 'static>(
     let selection =
         RebuildSelection { names: Some(build_packages), projects: Vec::new(), snapshots: None };
     Box::pin(run_rebuild::<Reporter>(&state, selection, None)).await?;
+    if !skills {
+        return Ok(());
+    }
     // A build can create the skills an approval already covers.
     reconcile_global_skills(config, global_pkg_dir, install_dir)
 }
@@ -214,6 +227,35 @@ fn has_recorded_pending_skills(
         .any(|dep_path| policy.check(dep_path.as_str()).is_some()))
 }
 
+/// How to collect the pending requests of the global groups.
+#[derive(Clone, Copy)]
+struct GlobalScan {
+    /// The run decides only what awaits a decision: denied builds are
+    /// dropped.
+    automatic: bool,
+    /// The run decides skills, so saved skill decisions are applied first.
+    skills: bool,
+}
+
+impl GlobalScan {
+    fn pending_of(
+        self,
+        config: &Config,
+        global_pkg_dir: &Path,
+        install_dir: &Path,
+    ) -> miette::Result<super::PendingPermissions> {
+        if self.automatic {
+            return pending_for_automatic_approval(
+                config,
+                global_pkg_dir,
+                install_dir,
+                self.skills,
+            );
+        }
+        pending_permissions(config)
+    }
+}
+
 struct GlobalPendingPermissions {
     groups: Vec<PathBuf>,
     by_package: BTreeMap<String, Capabilities>,
@@ -222,7 +264,7 @@ struct GlobalPendingPermissions {
 fn scan_global_pending_permissions(
     base_config: &Config,
     global_pkg_dir: &Path,
-    automatic: bool,
+    scan: GlobalScan,
 ) -> miette::Result<GlobalPendingPermissions> {
     let packages =
         scan_global_packages(global_pkg_dir).into_diagnostic().wrap_err("scan global packages")?;
@@ -247,11 +289,7 @@ fn scan_global_pending_permissions(
             global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
-        let pending = if automatic {
-            pending_for_automatic_approval(&config, global_pkg_dir, &package.install_dir)?
-        } else {
-            pending_permissions(&config)?
-        };
+        let pending = scan.pending_of(&config, global_pkg_dir, &package.install_dir)?;
         for (pkg, caps) in &pending.by_package {
             by_package
                 .entry(pkg.clone())
@@ -267,9 +305,10 @@ fn pending_for_automatic_approval(
     config: &Config,
     global_pkg_dir: &Path,
     install_dir: &Path,
+    skills: bool,
 ) -> miette::Result<super::PendingPermissions> {
     let mut pending = pending_permissions(config)?;
-    if has_recorded_pending_skills(config, &pending)? {
+    if skills && has_recorded_pending_skills(config, &pending)? {
         reconcile_global_skills(config, global_pkg_dir, install_dir)?;
         pending = pending_permissions(config)?;
         if has_recorded_pending_skills(config, &pending)? {

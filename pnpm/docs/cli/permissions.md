@@ -44,7 +44,7 @@ pnpm approve 'example@git+https://github.com/example/project.git'
 
 This approves the requested capabilities for any commit from that repository.
 
-A bare name only approves default-registry dependencies. If a bare name approves a pending `file:`, `link:`, tarball, or Git dependency, or a Git selector names a commit that is not pending, pnpm lists the valid selectors and saves no decisions. A bare name may still deny such a dependency.
+A bare name only approves default-registry dependencies. If a bare name approves a pending `file:`, `link:`, tarball, or Git dependency, pnpm lists the valid selectors and saves no decisions. It does the same for a Git selector whose commit is not pending while another commit of its repository is. A bare name may still deny such a dependency.
 
 After the decision is written, pnpm rebuilds the packages approved to build and links the approved agent skills.
 
