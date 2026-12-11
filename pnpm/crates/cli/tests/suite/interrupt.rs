@@ -641,14 +641,21 @@ fs.renameSync('started.tmp', 'started.txt')
     );
     wait_for_file(&workspace.join("started.txt"), &mut process);
     let script = read_pid(&workspace.join("started.txt"));
+    let hangup = Instant::now();
     signal(&process, libc::SIGHUP);
     sleep(Duration::from_millis(200));
     signal(&process, libc::SIGTERM);
     wait_for_shutdown(&mut process);
+    let waited = hangup.elapsed();
     let gave_up = workspace.join("gave-up.txt").exists();
+    // Time for a watchdog that wrongly ends the group to have done so.
+    sleep(Duration::from_secs(1));
+    let survived = is_running(script);
     kill_recorded(script);
 
     assert!(!gave_up, "pnpm should stop waiting before the script gives up on its own");
+    assert!(waited >= Duration::from_secs(25), "pnpm stopped waiting after {waited:?}");
+    assert!(survived, "the script should keep running after pnpm stops waiting for it");
 
     drop(root);
 }
