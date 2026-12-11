@@ -14,11 +14,15 @@ use pnpm_matcher::WildcardMatcher;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
 
+use miette::IntoDiagnostic;
+use pnpm_config::Config;
+
 use crate::cli_args::audit::{
     AuditAdvisory,
     is_range_subset,
     min_version_from_range,
     patched_range_for_style,
+    report::sanitize_control_chars,
 };
 
 /// Build the override map from fixable advisories, omitting entries
@@ -196,9 +200,9 @@ fn fix_for_override(
         return OverrideFix::NotNeeded;
     };
     let package_advisories = PackageAdvisories::new(&target.name, advisories);
-    let Some(floor) = package_advisories.required_fix(&value_range) else {
+    if !package_advisories.allows_vulnerable(&value_range) {
         return OverrideFix::NotNeeded;
-    };
+    }
     if target.name.contains('*') {
         return OverrideFix::Unresolved;
     }
@@ -208,7 +212,7 @@ fn fix_for_override(
         range_spec_style
     };
     package_advisories
-        .safe_patched_range(&floor, style)
+        .safe_patched_range(value_range.min_version().as_ref(), style)
         .map_or(OverrideFix::Unresolved, OverrideFix::Replace)
 }
 
@@ -249,34 +253,15 @@ impl<'a> PackageAdvisories<'a> {
             .any(|advisory| advisory.vulnerable.allows_any(range))
     }
 
-    /// The lowest version a fix for `value_range` must reach: the highest
-    /// patched version among the advisories `value_range` overlaps. `None`
-    /// when it overlaps none.
-    fn required_fix(&self, value_range: &Range) -> Option<Version> {
-        let overlapping: Vec<&ParsedAdvisory> = self.advisories
-            .iter()
-            .filter(|advisory| advisory.vulnerable.allows_any(value_range))
-            .collect();
-        if overlapping.is_empty() {
-            return None;
-        }
-        Some(
-            overlapping
-                .iter()
-                .filter_map(|advisory| advisory.patched.as_ref().map(|(min, _)| min.clone()))
-                .max()
-                .unwrap_or_else(|| Version::from((0, 0, 0))),
-        )
-    }
-
     /// The lowest patched range, in `style`, whose minimum version is at
     /// least `floor` and that allows no vulnerable version. `None` when no
-    /// patched range qualifies.
-    fn safe_patched_range(&self, floor: &Version, style: RangeSpecStyle) -> Option<String> {
+    /// patched range qualifies. The floor keeps a rewrite from downgrading
+    /// the release line the old value pins.
+    fn safe_patched_range(&self, floor: Option<&Version>, style: RangeSpecStyle) -> Option<String> {
         let mut candidates: Vec<&(Version, &str)> = self.advisories
             .iter()
             .filter_map(|advisory| advisory.patched.as_ref())
-            .filter(|(min, _)| min >= floor)
+            .filter(|(min, _)| floor.is_none_or(|floor| min >= floor))
             .collect();
         candidates.sort_by(|(lhs, _), (rhs, _)| lhs.cmp(rhs));
         candidates
@@ -288,4 +273,72 @@ impl<'a> PackageAdvisories<'a> {
                     .is_ok_and(|range| !self.allows_vulnerable(&range))
             })
     }
+}
+
+/// Write `overrides` to the workspace manifest together with the existing
+/// overrides [`fix_existing_overrides`] updates, and return its result.
+pub(crate) fn write_overrides(
+    config: &Config,
+    settings_dir: &std::path::Path,
+    advisories: &BTreeMap<String, AuditAdvisory>,
+    overrides: &BTreeMap<String, String>,
+) -> miette::Result<ExistingOverrideFixes> {
+    let existing_fixes = config.overrides
+        .as_ref()
+        .map(|existing| {
+            fix_existing_overrides(
+                existing,
+                &config.hook_added_overrides,
+                overrides,
+                advisories,
+                RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
+            )
+        })
+        .unwrap_or_default();
+    let entries = existing_fixes.rewritten
+        .iter()
+        .chain(overrides)
+        .map(|(key, value)| (key.as_str(), value.as_str()));
+    pnpm_workspace_manifest_writer::set_overrides(settings_dir, entries)
+        .map_err(|err| {
+            miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
+        })?;
+    Ok(existing_fixes)
+}
+
+pub(crate) fn override_fix_summary(
+    added: &BTreeMap<String, String>,
+    existing_fixes: &ExistingOverrideFixes,
+) -> miette::Result<String> {
+    use std::fmt::Write as _;
+
+    let json = serde_json::to_string_pretty(added).into_diagnostic()?;
+    let mut output = format!(
+        "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
+        added.len(),
+    );
+    let ExistingOverrideFixes { rewritten, unresolved } = existing_fixes;
+    if !rewritten.is_empty() {
+        let json = serde_json::to_string_pretty(rewritten).into_diagnostic()?;
+        write!(
+            output,
+            "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
+            rewritten.len(),
+        )
+        .expect("writing to a string cannot fail");
+    }
+    if !unresolved.is_empty() {
+        write!(
+            output,
+            "\n\n{} existing overrides still allow a vulnerable version and need a manual update:\n{}",
+            unresolved.len(),
+            unresolved
+                .iter()
+                .map(|selector| sanitize_control_chars(selector))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )
+        .expect("writing to a string cannot fail");
+    }
+    Ok(output)
 }

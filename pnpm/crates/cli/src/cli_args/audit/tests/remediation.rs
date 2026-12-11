@@ -22,6 +22,7 @@ use super::{
     format_fix_with_update_output,
     is_range_subset,
     minimum_release_age_excludes,
+    override_fix_summary,
     patched_range_for_style,
     prune_subsumed_advisories,
     publish_times,
@@ -857,4 +858,42 @@ fn fix_existing_overrides_reads_vulnerable_ranges_like_the_report() {
     let fixes = fix_existing(&[("parent>foo", "1.0.0")], &advisories, RangeSpecStyle::Patch);
 
     assert_eq!(fixes.rewritten, rewritten(&[("parent>foo", "1.5.0")]));
+}
+
+#[test]
+fn fix_existing_overrides_prefers_a_safe_fix_on_the_pinned_release_line() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(
+                1,
+                "foo",
+                "<1.0.5 || >=2.0.0 <2.0.3",
+                Some(">=2.0.3"),
+                ConfigAuditLevel::High,
+                "GHSA-1",
+            ),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(2, "foo", "<1.0.5", Some(">=1.0.5"), ConfigAuditLevel::High, "GHSA-2"),
+        ),
+    ]);
+
+    let fixes = fix_existing(&[("parent>foo", "1.0.0")], &advisories, RangeSpecStyle::Major);
+
+    assert_eq!(fixes.rewritten, rewritten(&[("parent>foo", "^1.0.5")]));
+}
+
+#[test]
+fn override_fix_summary_escapes_control_characters_in_unresolved_selectors() {
+    let fixes = ExistingOverrideFixes {
+        rewritten: BTreeMap::new(),
+        unresolved: vec!["foo*\u{1b}[2Kforged".to_string()],
+    };
+
+    let summary = override_fix_summary(&BTreeMap::new(), &fixes).expect("summary");
+
+    assert!(!summary.contains('\u{1b}'), "{summary:?}");
+    assert!(summary.contains("foo*"), "{summary:?}");
 }

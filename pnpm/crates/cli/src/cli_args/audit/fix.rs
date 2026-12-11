@@ -4,10 +4,10 @@ pub(super) mod overrides;
 pub(super) mod update;
 
 pub(crate) use overrides::{
-    ExistingOverrideFixes,
     create_overrides_from_pruned,
-    fix_existing_overrides,
+    override_fix_summary,
     prune_subsumed_advisories,
+    write_overrides,
 };
 pub(crate) use update::{
     AuditFixObserver,
@@ -158,70 +158,6 @@ pub(super) async fn fix_override(
             config.resolved_reference_time(),
         )?;
         append_override_age_excludes(&mut output, context.settings_dir, &added)?;
-    }
-    Ok(output)
-}
-
-/// Write `overrides` to the workspace manifest together with the existing
-/// overrides [`fix_existing_overrides`] updates, and return its result.
-fn write_overrides(
-    config: &Config,
-    settings_dir: &std::path::Path,
-    advisories: &BTreeMap<String, AuditAdvisory>,
-    overrides: &BTreeMap<String, String>,
-) -> miette::Result<ExistingOverrideFixes> {
-    let existing_fixes = config.overrides
-        .as_ref()
-        .map(|existing| {
-            fix_existing_overrides(
-                existing,
-                &config.hook_added_overrides,
-                overrides,
-                advisories,
-                RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
-            )
-        })
-        .unwrap_or_default();
-    let entries = existing_fixes.rewritten
-        .iter()
-        .chain(overrides)
-        .map(|(key, value)| (key.as_str(), value.as_str()));
-    pnpm_workspace_manifest_writer::set_overrides(settings_dir, entries)
-        .map_err(|err| {
-            miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
-        })?;
-    Ok(existing_fixes)
-}
-
-fn override_fix_summary(
-    added: &BTreeMap<String, String>,
-    existing_fixes: &ExistingOverrideFixes,
-) -> miette::Result<String> {
-    use std::fmt::Write as _;
-
-    let json = serde_json::to_string_pretty(added).into_diagnostic()?;
-    let mut output = format!(
-        "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
-        added.len(),
-    );
-    let ExistingOverrideFixes { rewritten, unresolved } = existing_fixes;
-    if !rewritten.is_empty() {
-        let json = serde_json::to_string_pretty(rewritten).into_diagnostic()?;
-        write!(
-            output,
-            "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
-            rewritten.len(),
-        )
-        .expect("writing to a string cannot fail");
-    }
-    if !unresolved.is_empty() {
-        write!(
-            output,
-            "\n\n{} existing overrides still allow a vulnerable version and need a manual update:\n{}",
-            unresolved.len(),
-            unresolved.join("\n"),
-        )
-        .expect("writing to a string cannot fail");
     }
     Ok(output)
 }
