@@ -47,6 +47,10 @@ pub fn cache_secret_fingerprint(cache_secret: &[u8]) -> String {
 
 /// 32 bytes from the OS CSPRNG, for a deployment that configures no
 /// `secret:`. Private cache entries then live only for this process.
+///
+/// # Panics
+///
+/// Panics if the operating system's random number generator fails.
 #[must_use]
 pub fn random_secret() -> Arc<[u8]> {
     let mut bytes = [0u8; 32];

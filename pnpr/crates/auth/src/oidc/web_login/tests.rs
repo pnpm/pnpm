@@ -102,6 +102,7 @@ async fn an_expired_login_cannot_be_claimed_fulfilled_or_polled() {
 }
 
 #[tokio::test]
+#[expect(clippy::cast_possible_wrap, reason = "the TTL is a constant far below `i64::MAX` seconds")]
 async fn max_entries_enforced() {
     let state = oidc();
     let now = Timestamp::now().as_second();

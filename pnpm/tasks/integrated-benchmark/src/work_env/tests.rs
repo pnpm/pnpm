@@ -539,7 +539,7 @@ fn diagnostics_markdown_includes_create_virtual_store_line_item() {
                 id: "pnpr@HEAD".to_string(),
                 hyperfine_mean_seconds: Some(7.5),
                 hyperfine_min_seconds: Some(7.5),
-                peak_rss_bytes: Some(1572864),
+                peak_rss_bytes: Some(1_572_864),
                 phase_summary: super::measurements::PhaseSummary {
                     partition: Some(super::measurements::PartitionMetric {
                         warm: 12,

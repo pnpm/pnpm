@@ -287,9 +287,8 @@ impl ConfigArgs {
 /// operations default to global.
 pub(super) fn resolve_global(flags: ConfigFlags) -> bool {
     match flags.location {
-        Some(ConfigLocation::Global) => true,
         Some(ConfigLocation::Project) => false,
-        None => true,
+        Some(ConfigLocation::Global) | None => true,
     }
 }
 

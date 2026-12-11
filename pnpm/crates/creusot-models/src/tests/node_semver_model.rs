@@ -211,9 +211,8 @@ proptest! {
         for version in version_grid() {
             let in_both = left.satisfies(&version) && right.satisfies(&version);
             let admitted = match &intersection {
-                None => !in_both,
                 Some(both) if both.satisfies(&version) => in_both || version.is_prerelease(),
-                Some(_) => !in_both,
+                None | Some(_) => !in_both,
             };
             prop_assert!(admitted, "{version} in {left} and {right}: {intersection:?}");
         }

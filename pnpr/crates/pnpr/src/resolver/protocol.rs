@@ -149,6 +149,10 @@ fn root_dir() -> String {
         reason = "pnpr resolution request wire format is flat"
     )
 )]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the body of pnpr's resolve request"
+)]
 pub struct ResolveRequest {
     /// Read by [`EcosystemProbe`] before this type.
     #[serde(rename = "ecosystem", default)]
@@ -361,6 +365,10 @@ impl LockfileFormat {
         perfectionist::too_many_struct_fields,
         reason = "The fields mirror the `applied` object of the pnpr `done` frame."
     )
+)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the `applied` object of the pnpr `done` frame"
 )]
 pub struct AppliedPolicies {
     pub auto_install_peers: bool,

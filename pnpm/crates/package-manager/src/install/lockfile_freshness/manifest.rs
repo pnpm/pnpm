@@ -336,6 +336,10 @@ pub(super) fn normalized_freshness_manifest<'a>(
 /// The manifest's `dependenciesMeta` as a next-format lockfile records it
 /// (see [`pnpm_lockfile::ProjectSnapshot::recorded_dependencies_meta`]), when
 /// that differs from the manifest's.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` keeps the manifest's `dependenciesMeta`, inner `None` removes it"
+)]
 fn recorded_dependencies_meta(
     check: &ImporterSatisfactionCheck<'_>,
     importer: &pnpm_lockfile::ProjectSnapshot,

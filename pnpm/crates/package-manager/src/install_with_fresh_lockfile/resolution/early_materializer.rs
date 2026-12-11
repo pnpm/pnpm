@@ -37,6 +37,10 @@ pub(in super::super) fn start_early_materialization<Reporter: self::Reporter + '
 /// What decides whether virtual-store slots may be populated ahead of the
 /// lockfile.
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the conditions early materialization depends on"
+)]
 pub(in super::super) struct EarlyMaterializationFit<'a> {
     config: &'a Config,
     node_linker: NodeLinker,
@@ -66,6 +70,10 @@ pub(in super::super) fn early_materialization_eligible(fit: EarlyMaterialization
 /// What rules the override fast path out: anything that can rewrite a
 /// manifest, or a resolution the rewrite cannot reproduce.
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the conditions that rule the override fast path out"
+)]
 pub(in super::super) struct FastOverrideFit {
     pub(super) has_pnpmfile_hook: bool,
     pub(super) has_custom_resolvers: bool,

@@ -101,7 +101,6 @@ fn permits_prereleases(
 fn requirement_specifiers(requirement: &Requirement) -> Option<&pep440_rs::VersionSpecifiers> {
     match &requirement.version_or_url {
         Some(VersionOrUrl::VersionSpecifier(specifiers)) => Some(specifiers),
-        None => None,
-        Some(VersionOrUrl::Url(_)) => None,
+        None | Some(VersionOrUrl::Url(_)) => None,
     }
 }

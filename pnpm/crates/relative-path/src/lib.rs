@@ -138,9 +138,8 @@ pub fn archive_entry_segments(raw: &str) -> Option<Vec<&str>> {
     loop {
         let (segment, tail) = next_segment(rest);
         match segment_kind(segment) {
-            SegmentKind::Empty => {}
             SegmentKind::Current if at_start => segments.push(segment),
-            SegmentKind::Current => {}
+            SegmentKind::Empty | SegmentKind::Current => {}
             SegmentKind::Parent => return None,
             SegmentKind::Name if has_windows_drive_prefix(segment) => return None,
             SegmentKind::Name => segments.push(segment),

@@ -25,8 +25,8 @@ use zune_inflate::{
 /// reaches zune-inflate, which reserves the hint as an infallible
 /// zero-filled `vec![0; hint]` and aborts the process if that
 /// allocation fails.
-pub(crate) fn bounded_gzip_size_hint(unpacked_size: Option<usize>) -> Option<usize> {
-    unpacked_size.map(|size| size.min(MAX_UNTRUSTED_PREALLOC_BYTES))
+pub(crate) fn bounded_gzip_size_hint(unpacked_size: usize) -> usize {
+    unpacked_size.min(MAX_UNTRUSTED_PREALLOC_BYTES)
 }
 
 /// Decompress a whole gzipped archive into one contiguous buffer,
@@ -56,7 +56,7 @@ pub(crate) fn decompress_gzip(
         .set_confirm_checksum(false)
         .set_limit(MAX_UNTRUSTED_PREALLOC_BYTES);
 
-    if let Some(size) = bounded_gzip_size_hint(unpacked_size) {
+    if let Some(size) = unpacked_size.map(bounded_gzip_size_hint) {
         options = options.set_size_hint(size);
     }
 

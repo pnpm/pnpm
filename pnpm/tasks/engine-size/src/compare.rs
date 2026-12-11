@@ -65,16 +65,20 @@ pub fn compare_sizes(
                     "baseline and current reports must contain the same LTO modes".to_string()
                 })?;
             let change_bytes = i128::from(current_bytes) - i128::from(*baseline_bytes);
-            let change_percent = change_bytes as f64 / *baseline_bytes as f64 * 100.0;
             Ok(SizeChange {
                 lto: *lto,
                 baseline_bytes: *baseline_bytes,
                 current_bytes,
                 change_bytes,
-                change_percent,
+                change_percent: percent_change(change_bytes, *baseline_bytes),
             })
         })
         .collect()
+}
+
+#[expect(clippy::cast_precision_loss, reason = "an executable size is far below 2^53 bytes")]
+fn percent_change(change_bytes: i128, baseline_bytes: u64) -> f64 {
+    change_bytes as f64 / baseline_bytes as f64 * 100.0
 }
 
 fn has_duplicate_modes(sizes: &[(Lto, u64)]) -> bool {

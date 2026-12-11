@@ -65,6 +65,7 @@ pub struct AddIncludeArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm add`'s CLI options")]
 pub struct AddSaveArgs {
     /// Add available `@types` packages to `devDependencies` for packages without bundled types.
     #[clap(long = "save-types", overrides_with = "no_save_types", conflicts_with_all = ["global", "config"])]
@@ -100,6 +101,7 @@ pub struct AddSaveArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm add`'s CLI options")]
 pub struct AddTargetArgs {
     /// Add the package as a configuration dependency.
     #[clap(long = "config")]
@@ -128,6 +130,7 @@ pub struct AddTargetArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm add`'s CLI options")]
 pub struct AddInstallArgs {
     #[clap(flatten)]
     pub dedupe: crate::cli_args::install_options::AutoDedupeArgs,

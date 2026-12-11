@@ -316,6 +316,10 @@ pub fn save_meta_indexed_with_headers(
         .filter(|(_, json)| u32::try_from(json.len()).is_ok_and(|len| len <= MAX_FRAGMENT_LEN))
         .collect();
     let mut offset = 0;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`fragments` keeps only a fragment whose length fits `u32`"
+    )]
     let spans = fragments
         .iter()
         .map(|(version, json)| {

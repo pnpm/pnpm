@@ -353,6 +353,10 @@ fn slot_contents_complete<Reporter: self::Reporter>(
 mod tests;
 
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the install switches that decide whether a snapshot slot is reused"
+)]
 pub(crate) struct SnapshotReusePolicy<'b> {
     /// Snapshots the installability pass ruled out on this host.
     pub skipped: &'b SkippedSnapshots,

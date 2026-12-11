@@ -148,6 +148,13 @@ fn add_inode_and_ancestors(result: &mut InodeMap, relative_path: &str, value: Va
 /// [`fs::Metadata`]. `MetadataExt::file_index` is still unstable, so
 /// it comes from a handle instead, the same call libuv makes to fill
 /// Node's `Stats.ino`.
+#[cfg_attr(
+    not(windows),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "only Windows reads the file index through a call that can fail"
+    )
+)]
 pub(super) fn file_id(path: &Path, metadata: &fs::Metadata) -> Result<FileId, PatchError> {
     let len = metadata.len();
     let modified = metadata.modified().unwrap_or(SystemTime::UNIX_EPOCH);

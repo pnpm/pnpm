@@ -125,6 +125,7 @@ fn ensure_sole_thread() -> Result<(), OtherThreads> {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "the Unix twin refuses while other threads run")]
 fn ensure_sole_thread() -> Result<(), OtherThreads> {
     Ok(())
 }

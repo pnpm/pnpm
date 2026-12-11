@@ -543,17 +543,14 @@ pub(crate) async fn fetch_and_extract_conditional<Reporter: self::Reporter>(
 }
 
 /// Store-index key a tarball fetch reads and writes its
-/// [`PackageFilesIndex`] row at, or `None` when the resolution carries
-/// no integrity to address the row by. See
-/// [`crate::TarballPackage::integrity`].
+/// [`PackageFilesIndex`] row at, for a resolution whose integrity addresses
+/// the row. See [`crate::TarballPackage::integrity`].
 pub(crate) fn store_index_cache_key(
-    package_integrity: Option<&Integrity>,
+    package_integrity: &Integrity,
     package_id: &str,
     store_projection: ArchiveStoreProjection<'_>,
-) -> Option<String> {
-    package_integrity.map(|integrity| {
-        store_projection.store_index_key(&integrity.to_string(), package_id)
-    })
+) -> String {
+    store_projection.store_index_key(&package_integrity.to_string(), package_id)
 }
 
 mod body;

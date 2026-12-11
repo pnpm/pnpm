@@ -837,6 +837,10 @@ mod dev_preinstall {
     /// (or not at all) leaves every dependent's shim pointing at a file
     /// that isn't there.
     #[test]
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "the `node -e` script holds a JavaScript object literal"
+    )]
     fn prepares_a_workspace_bin_before_it_is_linked() {
         let CommandTempCwd {
             pacquet,

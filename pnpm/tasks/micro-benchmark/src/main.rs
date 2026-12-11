@@ -302,7 +302,7 @@ fn bench_lockfile(criterion: &mut Criterion, dir: &Path) {
     group.finish();
 }
 
-pub fn main() {
+fn main() {
     let CliArgs {
         save_baseline,
         full_workspace_resolution,

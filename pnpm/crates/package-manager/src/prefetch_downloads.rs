@@ -29,7 +29,10 @@ impl PrefetchDownloads {
     }
 
     /// Wait for every download kept so far; the failures, by tarball URL.
-    /// A download task that panicked propagates its panic.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a download task panicked.
     pub async fn wait(&self) -> Vec<(String, TarballError)> {
         let mut failed = Vec::new();
         loop {

@@ -1,3 +1,8 @@
+#![expect(
+    clippy::option_option,
+    reason = "a hook's change to an `extraEnv` variable has three states: outer `None` leaves it alone, inner `None` removes it"
+)]
+
 use super::{
     BTreeMap,
     Config,

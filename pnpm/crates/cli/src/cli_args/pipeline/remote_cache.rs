@@ -343,6 +343,10 @@ fn artifact_file(entry_dir: &Path, path: String) -> io::Result<(ArtifactFile, Ar
     Ok((file, ArtifactBlobSource { integrity, size, path: source }))
 }
 
+#[cfg_attr(
+    not(unix),
+    expect(clippy::unnecessary_wraps, reason = "on Unix, reading the mode can fail")
+)]
 fn is_executable(path: &Path) -> io::Result<bool> {
     #[cfg(unix)]
     {

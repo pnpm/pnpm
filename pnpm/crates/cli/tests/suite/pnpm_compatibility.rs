@@ -448,6 +448,10 @@ fn same_global_virtual_store_layout_diamond() {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the `pnpm-workspace.yaml` settings each row writes"
+)]
 struct DifferentialRow {
     shared_lockfile: bool,
     hoisted: bool,

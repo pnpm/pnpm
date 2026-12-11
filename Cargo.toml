@@ -296,6 +296,7 @@ shell-words = { version = "1.1.1" }
 rustc-hash = { version = "2.1.4" }
 rustls = { version = "0.23.48", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
+ryu-js = { version = "1.0.4" }
 serde-saphyr = { version = "2.2.0" }
 similar = { version = "3.2.1", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
@@ -412,32 +413,15 @@ unused_workspace_dependencies = "deny"
 pedantic = { level = "warn", priority = -1 }
 nursery = { level = "warn", priority = -1 }
 
-# Windows sizes `PathBuf` 8 bytes wider, carrying `InstallFrozenLockfileError` past the
-# 128-byte threshold it clears on unix, and with it every `install`, `add`, `update` and
-# `remove` signature that wraps that error.
-result_large_err = "allow" # deferred: shrink `SymlinkDirectDependenciesError::SymlinkPackage`, the variant at the root of that chain
-doc_link_with_quotes = "allow" # false positive: matches markdown link titles
-unreadable_literal = "allow" # false positive: octal file modes
 case_sensitive_file_extension_comparisons = "allow" # extension checks are intentionally case-sensitive
 implicit_hasher = "allow" # only matters across a public API
 unnecessary_debug_formatting = "allow" # keeps the quoted `Path` output
-option_option = "allow" # distinguishes missing from null
-cast_possible_truncation = "allow" # deliberate numeric narrowing
-cast_sign_loss = "allow"
-cast_possible_wrap = "allow"
-cast_precision_loss = "allow"
 missing_errors_doc = "allow" # error enums are self-documenting (#[display] + #[diagnostic(code)]); a # Errors section would just restate them
-missing_panics_doc = "allow" # deferred: refactor away / document / #[expect] each panic before enabling
 too_many_lines = "allow" # pacquet mirrors pnpm's function decomposition
-struct_excessive_bools = "allow" # option structs mirror pnpm's
-fn_params_excessive_bools = "allow" # mirrors pnpm's option parameters
-match_same_arms = "allow" # arms kept explicit to mirror pnpm's switch cases
-unnecessary_wraps = "allow"
 unused_async_trait_impl = "allow" # fires on inherent methods, and its `future::ready` fix runs the body before the first poll
-unused_async = "allow" # deferred: audit each async signature (trait/seam-required?) before enabling
 similar_names = "allow" # names ported verbatim from pnpm
-items_after_statements = "allow"
-needless_continue = "allow"
+items_after_statements = "allow" # items are declared beside the statement that uses them
+needless_continue = "allow" # its fix turns `=> continue` into `=> {}`, hiding that the arm skips the rest of the loop body
 many_single_char_names = "allow" # perfectionist's single_letter_* lints already cover this with finer per-position control
 assert_is_empty = "allow" # tests log the value before a bare `assert!`, as pnpm/CODE_STYLE_GUIDE.md asks
 map_unwrap_or = "allow" # its map_or/map_or_else suggestion puts the fallback before the value; the map/unwrap_or_else chain reads in evaluation order
@@ -453,10 +437,6 @@ redundant_pub_crate = "allow" # pub(crate) is kept to document intended visibili
 derive_partial_eq_without_eq = "allow" # deriving Eq is a forward semver commitment that all fields stay Eq
 branches_sharing_code = "allow" # false-positive-prone: clippy itself flags its own suggestion as needing adjustment
 useless_let_if_seq = "allow" # rewrites large init blocks into an awkward if-as-expression
-single_option_map = "allow" # flags test helpers that exist precisely to dedupe a `.map` over an Option
-iter_with_drain = "allow" # false positive: drain(..) reuses the batch Vec's allocation across loop iterations; into_iter() would consume it
-literal_string_with_formatting_args = "allow" # false positive: `${VAR:-default}` strings are .npmrc / env-replace fixtures, not Rust format args
-collection_is_never_read = "allow" # false positive: the flagged Vec owns sockets to keep them alive, it is never meant to be read
 
 # restriction lints opted into individually — not part of any default group or
 # the nursery group, so these lines are what enable them (kept on purpose).

@@ -60,6 +60,18 @@ impl Config {
         }
     }
 
+    /// Point `NODE_OPTIONS` in `env` at the store loader of `project`'s
+    /// install when the node linker is [`NodeLinker::Loaded`] and
+    /// `virtual_store_only` is off.
+    ///
+    /// `env` is left unchanged when `NODE_OPTIONS` already imports the
+    /// loader. That value is `env`'s own, or the process's when `env` has
+    /// none.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`Self::store_loader_dir`] gives a relative path for the
+    /// install root of `project`.
     pub fn add_cas_loader_env(&self, project: &Path, env: &mut HashMap<String, String>) {
         if self.node_linker != NodeLinker::Loaded || self.virtual_store_only {
             return;

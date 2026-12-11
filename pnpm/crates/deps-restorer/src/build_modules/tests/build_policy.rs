@@ -180,7 +180,7 @@ fn build_modules_collects_ignored_builds() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -262,7 +262,7 @@ fn mutated_slots_is_false_when_every_build_is_ignored() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -344,7 +344,7 @@ fn mutated_slots_is_true_when_a_script_runs() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -425,7 +425,7 @@ fn ignore_scripts_skips_build_without_collecting_ignored() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -502,7 +502,7 @@ fn cached_requires_build_false_skips_package_dir_probe() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -594,7 +594,7 @@ fn build_modules_collects_ignored_builds_under_concurrency() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -683,7 +683,7 @@ fn build_modules_excludes_explicit_deny_from_ignored() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -866,7 +866,7 @@ fn using_side_effects_cache_skips_rebuild() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -1033,7 +1033,7 @@ fn corrupt_side_effects_cache_falls_back_to_rebuild() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,

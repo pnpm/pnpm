@@ -20,6 +20,10 @@ pub struct ScriptExecutionArgs {
 }
 
 #[derive(Debug, Default, Clone, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "flags mirror pnpm's `--offline` and `--prefer-offline` CLI options"
+)]
 pub struct OfflineArgs {
     /// Fail on a cache miss instead of fetching from the registry, using
     /// only packages already in the store.

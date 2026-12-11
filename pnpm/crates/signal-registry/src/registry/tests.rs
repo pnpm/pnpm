@@ -35,6 +35,10 @@ fn a_released_slot_is_reused() {
 #[test]
 fn releasing_inside_a_walk_leaves_the_slot_free() {
     static REGISTRY: SignalRegistry<String> = SignalRegistry::new();
+    #[expect(
+        clippy::collection_is_never_read,
+        reason = "the walk closure releases the guard through `take`"
+    )]
     let mut guard = Some(REGISTRY.register("staged".to_owned()));
     REGISTRY.for_each(|value| {
         assert_eq!(value, "staged");

@@ -77,6 +77,7 @@ pub struct ShasumsFileItem {
 /// URL naming no version. A release asset list is a few kilobytes to a
 /// few hundred; a body past this bound is not one, and is the size the
 /// disk cache already refuses to hold.
+#[expect(clippy::cast_possible_truncation, reason = "the disk cache bound is far below 4 GiB")]
 const MAX_SHASUMS_BYTES: usize = MAX_CACHED_SHASUMS_LEN as usize;
 
 /// Download `<shasums_url>` and decode every `<hex>  <filename>` row.

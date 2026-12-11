@@ -1,3 +1,7 @@
+#![expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the documents under test hold `${VAR:-default}` placeholders"
+)]
 use super::{
     AuditLevel,
     ColorMode,

@@ -80,8 +80,8 @@ pub enum RecordError {
     },
     #[display("record digest is {actual}, expected {expected}")]
     DigestMismatch {
-        expected: RecordDigest,
-        actual: RecordDigest,
+        expected: Box<RecordDigest>,
+        actual: Box<RecordDigest>,
     },
     LogEntry(LogEntryError),
 }
@@ -90,6 +90,10 @@ pub enum RecordError {
 struct Core {
     schema: String,
     #[serde(default, deserialize_with = "present")]
+    #[expect(
+        clippy::option_option,
+        reason = "an OCI tag record must carry `purl`, which is `null` for a tombstone"
+    )]
     purl: Option<Option<Purl>>,
     revision: Option<u64>,
     interpretation: Profile,
@@ -98,6 +102,7 @@ struct Core {
 }
 
 /// Tells a `null` field (`Some(None)`) apart from a missing one (`None`).
+#[expect(clippy::option_option, reason = "tells a `null` field from a missing one")]
 fn present<'de, Value: Deserialize<'de>, Source: Deserializer<'de>>(
     deserializer: Source,
 ) -> Result<Option<Option<Value>>, Source::Error> {
@@ -121,7 +126,10 @@ impl StoredRecord {
     pub fn parse_expecting(bytes: Vec<u8>, expected: RecordDigest) -> Result<Self, RecordError> {
         let actual = RecordDigest::of(&bytes);
         if actual != expected {
-            return Err(RecordError::DigestMismatch { expected, actual });
+            return Err(RecordError::DigestMismatch {
+                expected: Box::new(expected),
+                actual: Box::new(actual),
+            });
         }
         StoredRecord::parse_with_digest(bytes, actual)
     }

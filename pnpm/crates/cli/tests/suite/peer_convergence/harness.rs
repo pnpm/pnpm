@@ -84,6 +84,10 @@ impl Divergence {
 }
 
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the `pnpm-workspace.yaml` settings each row writes"
+)]
 pub(super) struct Row {
     pub(super) auto_install_peers: bool,
     pub(super) dedupe_peer_dependents: bool,

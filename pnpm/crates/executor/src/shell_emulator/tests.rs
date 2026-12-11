@@ -100,6 +100,10 @@ fn expands_variables_from_the_supplied_env() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn expands_braced_parameters() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([
@@ -287,6 +291,10 @@ fn with_run_lengths(operator: char) -> impl Iterator<Item = (char, usize)> {
 /// read the `#` as opening a comment that swallows the rest of the line.
 /// Every expectation here is what `bash` prints.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn keeps_a_newline_and_a_comment_start_in_a_default_as_word_text() {
     let dir = tempdir().expect("create a temp dir");
 
@@ -357,6 +365,10 @@ fn bounds_fruitless_scanning_without_bounding_a_body() {
 /// Inside double quotes `\\` is one literal backslash, so it neither escapes
 /// the closing `"` nor suppresses a `${...}` expansion right behind it.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn handles_escaped_backslashes_inside_double_quotes() {
     let dir = tempdir().expect("create a temp dir");
     let unset = HashMap::new();
@@ -392,6 +404,10 @@ fn handles_escaped_backslashes_inside_double_quotes() {
 /// expansions active, `\\` is a literal backslash, and `'a\'` closes at the
 /// second `'` because POSIX single quotes give `\` no special meaning.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn handles_unquoted_backslash_escapes_and_single_quotes() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([("OUT_DIR".to_string(), "custom".to_string())]);
@@ -443,6 +459,10 @@ fn handles_nested_quotes_and_escapes_inside_parameter_defaults() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn tracks_quotes_across_command_substitutions_and_comments() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([("OUT_DIR".to_string(), "custom".to_string())]);
@@ -516,6 +536,10 @@ fn rejects_a_script_the_shell_cannot_parse() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn parameter_expansion_reads_assignments_at_execution_time() {
     let dir = tempdir().unwrap();
     let script = "export MODE=prod && echo ${MODE:-dev} && MODE=local && echo ${MODE:+set} && MODE= && echo ${MODE:-empty} && echo ${MODE-default} && echo ${MODE+present}";
@@ -538,6 +562,10 @@ fn parameter_expansion_is_lazy_and_respects_subshell_scope() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn runtime_parameter_values_never_become_shell_source() {
     let dir = tempdir().unwrap();
     let script =
@@ -561,6 +589,10 @@ fn parameter_replacement_words_preserve_field_boundaries_and_suffixes() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn runtime_parameters_preserve_argument_count_and_empty_values() {
     let dir = tempdir().unwrap();
     // Node.js aborts at startup on Windows when `SYSTEMROOT` is missing.
@@ -578,6 +610,10 @@ fn runtime_parameters_preserve_argument_count_and_empty_values() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn parameter_placeholders_do_not_alias_user_variables() {
     let dir = tempdir().unwrap();
     let script =
@@ -629,6 +665,10 @@ fn quoted_parameter_defaults_keep_tildes_literal() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn quoted_runtime_parameter_values_preserve_whitespace() {
     let dir = tempdir().unwrap();
     let value = "North  Wing\troom";

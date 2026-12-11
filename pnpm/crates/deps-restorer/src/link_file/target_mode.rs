@@ -99,16 +99,28 @@ pub(super) fn align_reflinked_target_mode(
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix and WASI twins read the source's mode, which can fail"
+)]
 pub(super) fn source_has_desired_mode(_source: &StoreFile) -> io::Result<bool> {
     Ok(true)
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix and WASI twins set the target's mode, which can fail"
+)]
 pub(super) fn align_target_mode(_source_file: &Path, _target_link: &Path) -> io::Result<()> {
     Ok(())
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix and WASI twins set the target's mode, which can fail"
+)]
 pub(super) fn align_reflinked_target_mode(
     _source: &StoreFile,
     _target_link: &Path,

@@ -376,7 +376,7 @@ impl ReporterState {
 impl RenderingContext {
     pub(super) fn script_line(&self, stage: &str, wd: &str, script: &str) -> String {
         let prefix = format!("{} {}", format_prefix(&self.cwd, wd), self.colors.cyan_bright(stage));
-        let max = self.width as isize - visible_width(&prefix) as isize - 2;
+        let max = self.width.saturating_sub(visible_width(&prefix) + 2);
         format!("{prefix}$ {}", cut_line(script, max))
     }
 }
@@ -390,7 +390,7 @@ impl RenderingContext {
 impl RenderingContext {
     pub(super) fn format_indented_output(&self, line: &str, stdio: LifecycleStdio) -> String {
         let line = printable_script_line(line, self.colors.enabled);
-        let cut = cut_line(&line, self.width as isize - 2);
+        let cut = cut_line(&line, self.width.saturating_sub(2));
         let line = match stdio {
             LifecycleStdio::Stderr => self.colors.grey(&cut),
             LifecycleStdio::Stdout => cut,

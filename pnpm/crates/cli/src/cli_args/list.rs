@@ -124,6 +124,10 @@ pub struct TreeOutputArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "flags mirror the CLI options of `pnpm list` and `pnpm why`"
+)]
 pub struct TreeDependencyArgs {
     /// Display only the dependency graph for packages in `dependencies`
     /// and `optionalDependencies`.

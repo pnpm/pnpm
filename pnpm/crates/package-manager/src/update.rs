@@ -447,6 +447,10 @@ impl UpdateVersionOptions<'_> {
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror `pnpm update`'s `--prod`, `--dev`, `--optional` and `--no-optional`"
+)]
 pub struct UpdateExplicitGroups {
     pub prod: bool,
     pub dev: bool,

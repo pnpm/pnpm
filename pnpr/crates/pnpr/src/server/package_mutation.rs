@@ -102,7 +102,7 @@ fn prepare_packument_rewrite(
     {
         return Err(RegistryError::DocumentFormatTooNew {
             document: name.as_str().to_string(),
-            format_version: format_version as u32,
+            format_version: u32::try_from(format_version).unwrap_or(u32::MAX),
             supported_version: pnpr_storage::publish::PACKUMENT_FORMAT_VERSION,
         }
         .into_response());
@@ -140,12 +140,11 @@ async fn rewrite_packument(
     let _packument_guard = state.inner.locks.packages.lock(name.as_str()).await;
     for attempt in 0..DOCUMENT_WRITE_RETRIES {
         match try_rewrite_packument(state, identity, target, (name, incoming_val)).await {
-            Ok(Some(response)) => return response,
+            Ok(Some(response)) | Err(response) => return response,
             Ok(None) if attempt + 1 < DOCUMENT_WRITE_RETRIES => {
                 wait_after_document_write_conflict(attempt).await;
             }
             Ok(None) => {}
-            Err(response) => return response,
         }
     }
     RegistryError::DocumentWriteConflict { package: name.as_str().to_string() }.into_response()

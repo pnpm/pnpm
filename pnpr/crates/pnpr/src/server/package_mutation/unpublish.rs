@@ -50,12 +50,11 @@ pub(crate) async fn delete_package(
 
     for attempt in 0..DOCUMENT_WRITE_RETRIES {
         match try_delete_package(state, identity, &target, (&name, revision)).await {
-            Ok(Some(response)) => return response,
+            Ok(Some(response)) | Err(response) => return response,
             Ok(None) if attempt + 1 < DOCUMENT_WRITE_RETRIES => {
                 wait_after_document_write_conflict(attempt).await;
             }
             Ok(None) => {}
-            Err(response) => return response,
         }
     }
     RegistryError::DocumentWriteConflict { package: name.as_str().to_string() }.into_response()

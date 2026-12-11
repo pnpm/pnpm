@@ -64,6 +64,10 @@ pub struct LockfileSettingsCheck<'a> {
 }
 
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the lockfile `settings` block they are checked against"
+)]
 pub struct ResolutionSettingsCheck<'a> {
     pub auto_install_peers: bool,
     pub dedupe_peers: bool,
@@ -383,7 +387,6 @@ impl StalenessReason {
     pub fn setting_name(&self) -> Option<&'static str> {
         match self {
             StalenessReason::ResolvePlatformsChanged => Some("supportedArchitectures.resolve"),
-            StalenessReason::MissingRequiredPlatform { .. } => None,
             StalenessReason::CatalogsChanged { .. } => Some("catalogs"),
             StalenessReason::OverridesChanged { .. } => Some("overrides"),
             StalenessReason::PackageExtensionsChecksumChanged { .. }
@@ -404,10 +407,11 @@ impl StalenessReason {
             StalenessReason::ResolutionSettingChanged { setting, .. } => {
                 Some(setting.lockfile_key())
             }
-            // Not a setting: the lockfile disagrees with itself rather than
-            // with any configured value, so it gets its own error rather
+            // Not a setting: none of these is the lockfile recorded under a
+            // different configured value, so each gets its own error rather
             // than the config-mismatch one.
-            StalenessReason::InconsistentPatchHashes
+            StalenessReason::MissingRequiredPlatform { .. }
+            | StalenessReason::InconsistentPatchHashes
             | StalenessReason::InconsistentCatalogVersion { .. }
             | StalenessReason::UncheckablePatchHashes
             | StalenessReason::NoImporter { .. }

@@ -85,6 +85,10 @@ impl StreamedScript<'_> {
     ///
     /// The child must have been spawned with both streams piped;
     /// whichever is absent is not pumped.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "only a pump thread that panics while emitting a line poisons the gate"
+    )]
     pub fn pump(&self, child: &mut SpawnedChild<'_>) -> io::Result<ExitStatus> {
         let (link, pumps_done) = PumpLink::new();
         if let Some(stream) = child.child_mut().stdout.take() {

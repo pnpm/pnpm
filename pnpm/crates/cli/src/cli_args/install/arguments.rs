@@ -3,6 +3,7 @@ use super::{
     NodeLinkerArg,
 };
 #[derive(Debug, Default, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct InstallLockfileArgs {
     /// Don't generate a lockfile, and fail if an update to it is needed. This
     /// setting is enabled by default in CI when a lockfile is present.
@@ -59,6 +60,7 @@ impl InstallLockfileArgs {
 }
 
 #[derive(Debug, Default, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct LockfileUpdateArgs {
     #[clap(flatten)]
     pub dedupe: crate::cli_args::install_options::AutoDedupeArgs,
@@ -115,6 +117,7 @@ pub struct InstallFetchArgs {
 }
 
 #[derive(Debug, Default, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct InstallMaterializationArgs {
     /// Show what an install would change without writing anything to disk.
     #[clap(long = "dry-run")]

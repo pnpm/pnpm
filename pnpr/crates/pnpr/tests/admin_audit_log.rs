@@ -200,7 +200,7 @@ async fn load_config(dir: &Path) -> Config {
     .await
 }
 
-async fn app_router(config: Config) -> axum::Router {
+fn app_router(config: Config) -> axum::Router {
     let auth = crate::tokens::seeded_auth(&config, &[("root", "secret123")]);
     router_with_auth(config, auth)
 }
@@ -317,7 +317,7 @@ async fn send_bytes(
 async fn audit_log_user_admin_and_registration() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root", "secret123").await;
 
     // 1. user.create
@@ -401,7 +401,7 @@ async fn audit_log_user_admin_and_registration() {
 async fn audit_log_grant_admin() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root", "secret123").await;
 
     let path = "/-/pnpr/v0/admin/grants/audited-readers";
@@ -425,7 +425,7 @@ async fn audit_log_grant_admin() {
 async fn audit_log_registry_admin() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root", "secret123").await;
     let entry = json!({ "type": "hosted", "namespace": "audited" });
 
@@ -464,7 +464,7 @@ async fn audit_log_registry_admin() {
 async fn audit_log_team_admin() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root", "secret123").await;
 
     // 1. team.create
@@ -557,7 +557,7 @@ async fn audit_log_team_admin() {
 async fn audit_log_scim_operations() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
 
     // 1. scim.user_create
     let (status, created) = send(
@@ -632,7 +632,7 @@ async fn audit_log_scim_operations() {
 async fn audit_log_unpublish_and_dist_tags() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let publisher = login(&app, "aud_publisher", "password").await;
 
     // Publish package
@@ -883,7 +883,7 @@ async fn audit_log_oci_deletion_operations() {
 async fn renaming_an_account_audits_its_stable_id_and_new_name() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root", "secret123").await;
     let (status, created) = send(
         &app,
@@ -913,7 +913,7 @@ async fn renaming_an_account_audits_its_stable_id_and_new_name() {
 async fn audit_log_sign_in_and_tokens() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let session = login(&app, "aud_tokens", "password1").await;
     let id = crate::tokens::account_id(&app, "aud_tokens", Some(&session)).await.unwrap();
 
@@ -964,7 +964,7 @@ async fn audit_log_sign_in_and_tokens() {
 async fn audit_log_publish() {
     let logs = init_audit_subscriber();
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let publisher = login(&app, "aud_pub", "password").await;
     let id = crate::tokens::account_id(&app, "aud_pub", Some(&publisher)).await.unwrap();
 

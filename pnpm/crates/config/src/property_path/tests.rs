@@ -2,6 +2,7 @@ use super::{
     ParsePropertyPathError,
     Segment,
     get_object_value_by_property_path,
+    number_to_property_key,
     parse_property_path,
 };
 use serde_json::json;
@@ -105,4 +106,31 @@ fn gets_nested_values() {
     assert_eq!(get_object_value_by_property_path(&value, &keys("trustPolicyExclude[2]")), None);
     assert_eq!(get_object_value_by_property_path(&value, &keys("nope")), None);
     assert_eq!(get_object_value_by_property_path(&value, &keys("trustPolicyExclude.foo")), None);
+}
+
+/// An object reads a numeric segment under the key JavaScript spells for it,
+/// which differs from the decimal digits typed at and above 1e21 and below
+/// 1e-6.
+#[test]
+fn numeric_object_keys_follow_javascript_number_spelling() {
+    let value = json!({
+        "custom": {
+            "1e+21": "exponent",
+            "1000000000000000000000": "digits",
+            "1e-7": "small",
+            "2": "two",
+        },
+    });
+
+    assert_eq!(
+        get_object_value_by_property_path(&value, &keys("custom[1000000000000000000000]")),
+        Some(&json!("exponent")),
+    );
+    assert_eq!(
+        get_object_value_by_property_path(&value, &keys("custom[0.0000001]")),
+        Some(&json!("small")),
+    );
+    assert_eq!(get_object_value_by_property_path(&value, &keys("custom[2]")), Some(&json!("two")));
+    assert_eq!(number_to_property_key(1.5), "1.5");
+    assert_eq!(number_to_property_key(f64::NAN), "NaN");
 }

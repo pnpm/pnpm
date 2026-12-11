@@ -520,7 +520,7 @@ fn maybe_compact_cache(cache_dir: &Path) {
 
     let kept = newest_records(&contents);
     let start = kept.len().saturating_sub(MAX_CACHE_ENTRIES);
-    let mut new_contents = String::with_capacity(size as usize);
+    let mut new_contents = String::with_capacity(contents.len());
     for line in &kept[start..] {
         new_contents.push_str(line);
         new_contents.push('\n');

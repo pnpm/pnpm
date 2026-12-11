@@ -20,6 +20,10 @@ pub(super) struct Handoff {
     expires: i64,
 }
 
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the handoff lock guards a map whose updates do not panic"
+)]
 impl OidcState {
     /// A one-time code that [`redeem_handoff`](Self::redeem_handoff) trades for
     /// `session`, so the sign-in redirect to the web UI carries no token.
@@ -31,6 +35,10 @@ impl OidcState {
         if handoffs.len() >= MAX_ENTRIES {
             return Err(unavailable());
         }
+        #[expect(
+            clippy::cast_possible_wrap,
+            reason = "the TTL is a constant far below `i64::MAX` seconds"
+        )]
         let expires = now + HANDOFF_TTL.as_secs() as i64;
         handoffs.insert(super::super::sha256_hex(code.as_bytes()), Handoff { session, expires });
         Ok(code)

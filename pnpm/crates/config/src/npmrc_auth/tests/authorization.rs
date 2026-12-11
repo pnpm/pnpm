@@ -48,7 +48,7 @@ node-linker=hoisted
 fn parses_per_registry_auth_token() {
     let ini = "//npm.pkg.github.com/pnpm/:_authToken=ghp_xxx\n";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(default_auth_token(&auth, "//npm.pkg.github.com/pnpm/"), Some(Some("ghp_xxx")));
+    assert_eq!(default_auth_token(&auth, "//npm.pkg.github.com/pnpm/"), Some("ghp_xxx"));
 }
 
 #[test]
@@ -61,20 +61,11 @@ fn parses_package_scope_auth_under_registry_uri() {
 //localhost:4873/:@orgC:_authToken=org-c-port-token
 ";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(default_auth_token(&auth, "//npm.pkg.github.com/"), Some(Some("registry-token")));
-    assert_eq!(
-        scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"),
-        Some(Some("org-a-token")),
-    );
-    assert_eq!(
-        scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"),
-        Some(Some("org-b-token")),
-    );
-    assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some(Some("org-a-path-token")));
-    assert_eq!(
-        scoped_auth_token(&auth, "//localhost:4873/", "@orgC"),
-        Some(Some("org-c-port-token")),
-    );
+    assert_eq!(default_auth_token(&auth, "//npm.pkg.github.com/"), Some("registry-token"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"));
+    assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some("org-a-path-token"));
+    assert_eq!(scoped_auth_token(&auth, "//localhost:4873/", "@orgC"), Some("org-c-port-token"));
 }
 
 #[test]
@@ -85,15 +76,9 @@ fn parses_slash_package_scope_auth_under_registry_uri() {
 //reg.com/npm/@orgA:_authToken=org-a-path-token
 ";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(
-        scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"),
-        Some(Some("org-a-token")),
-    );
-    assert_eq!(
-        scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"),
-        Some(Some("org-b-token")),
-    );
-    assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some(Some("org-a-path-token")));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"));
+    assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some("org-a-path-token"));
 }
 
 #[test]
@@ -146,7 +131,7 @@ fn env_replace_substitutes_token() {
     }
     let ini = "//reg.com/:_authToken=${TOKEN}\n";
     let auth = NpmrcAuth::from_ini::<EnvWithToken>(ini, Path::new(""));
-    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(Some("abc123")));
+    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some("abc123"));
 }
 
 #[test]
@@ -156,7 +141,7 @@ fn env_replace_substitutes_quoted_token_without_quotes() {
     for quoted in [r#""${TOKEN}""#, "'${TOKEN}'", r#""\u0024{TOKEN}""#] {
         let ini = format!("//reg.com/:_authToken={quoted}\n");
         let auth = NpmrcAuth::from_ini::<EnvWithToken>(&ini, Path::new(""));
-        assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(Some("abc123")));
+        assert_eq!(default_auth_token(&auth, "//reg.com/"), Some("abc123"));
     }
 }
 
@@ -576,7 +561,7 @@ fn scoped_tls_keys_dont_collide_with_top_level() {
 fn url_scoped_env_reads_npm_config_auth_token() {
     static_env_with_vars!(Env, &[("npm_config_//registry.npmjs.org/:_authToken", "npm-env-token")]);
     let auth = NpmrcAuth::from_url_scoped_env::<Env>();
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("npm-env-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("npm-env-token"));
 }
 
 #[test]
@@ -586,7 +571,7 @@ fn url_scoped_env_reads_pnpm_config_auth_token() {
         &[("pnpm_config_//registry.npmjs.org/:_authToken", "pnpm-env-token")]
     );
     let auth = NpmrcAuth::from_url_scoped_env::<Env>();
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("pnpm-env-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("pnpm-env-token"));
 }
 
 #[test]
@@ -599,7 +584,7 @@ fn json_env_reads_host_keyed_default_auth_token() {
         )]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("json-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("json-token"));
 }
 
 #[test]
@@ -612,8 +597,8 @@ fn json_env_reads_scoped_auth_tokens_on_shared_host() {
         )]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@org-a"), Some(Some("a-tok")));
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@org-b"), Some(Some("b-tok")));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@org-a"), Some("a-tok"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@org-b"), Some("b-tok"));
 }
 
 #[test]
@@ -696,9 +681,9 @@ fn json_global_value_configures_auth_and_env_wins_on_conflict() {
     });
     let auth = NpmrcAuth::from_json_sources::<EnvJson>(Some(&global)).expect("valid _auth");
     // Env wins on the conflicting host.
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("env-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("env-token"));
     // The global-only host is preserved.
-    assert_eq!(default_auth_token(&auth, "//other.example/"), Some(Some("yaml-other")));
+    assert_eq!(default_auth_token(&auth, "//other.example/"), Some("yaml-other"));
 }
 
 // Regression test for pnpm/pnpm#12480: from_project_ini warns and drops
@@ -790,7 +775,7 @@ fn from_ini_expands_auth_env_placeholder_without_warning() {
     assert!(auth.warnings.is_empty(), "unexpected auth warning: {:?}", auth.warnings);
     assert_eq!(
         default_auth_token(&auth, "//registry.npmjs.org/"),
-        Some(Some("secret")),
+        Some("secret"),
         "token must be expanded when the file is trusted via PNPM_CONFIG_NPMRC_AUTH_FILE",
     );
 }
@@ -806,7 +791,7 @@ fn from_ini_warns_on_empty_auth_env_placeholder() {
         auth.warnings,
         vec![r#"Failed to replace env in config: ${MY_TOKEN} in .npmrc key "_authToken""#],
     );
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(""));
 }
 
 #[test]
@@ -822,7 +807,7 @@ fn from_ini_expands_optional_auth_env_placeholder_without_warning() {
         );
 
         assert!(auth.warnings.is_empty(), "unexpected warning for {variable}: {:?}", auth.warnings);
-        assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some(expected)));
+        assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(expected));
     }
 }
 
@@ -857,6 +842,6 @@ fn reads_a_json_quoted_credential_key() {
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
     assert_eq!(
         default_auth_token(&auth, "//registry.example/npm=private/"),
-        Some(Some("quoted-key-token")),
+        Some("quoted-key-token"),
     );
 }

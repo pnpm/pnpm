@@ -190,6 +190,10 @@ pub(super) enum ReferrerStep {
     Stop,
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a manifest the migrated document dropped, inner `None` one without indexed metadata"
+)]
 pub(super) fn referrer_entry_step(
     entry: &ManifestEntry,
     indexed: Option<Option<&ReferrerMetadata>>,
@@ -214,6 +218,10 @@ pub(super) fn referrer_entry_step(
 
 /// The referrer metadata the index holds for one manifest, or `None` when a
 /// migrated document no longer lists it at all.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a manifest the migrated document dropped, inner `None` one without indexed metadata"
+)]
 pub(super) fn indexed_referrer<'a>(
     migrated: Option<&'a ImageDocument>,
     entry: &'a ManifestEntry,

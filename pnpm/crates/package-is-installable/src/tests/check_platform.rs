@@ -19,15 +19,13 @@ const FAKE_X64: &str = "x64";
 const FAKE_MUSL: &str = "musl";
 
 fn wanted(os: Option<&[&str]>, cpu: Option<&[&str]>, libc: Option<&[&str]>) -> WantedPlatform {
-    fn vec_opt(values: Option<&[&str]>) -> Option<Vec<String>> {
-        values.map(|slice| {
-            slice
-                .iter()
-                .map(|item| (*item).to_string())
-                .collect()
-        })
+    fn owned(values: &[&str]) -> Vec<String> {
+        values
+            .iter()
+            .map(|item| (*item).to_string())
+            .collect()
     }
-    WantedPlatform { os: vec_opt(os), cpu: vec_opt(cpu), libc: vec_opt(libc) }
+    WantedPlatform { os: os.map(owned), cpu: cpu.map(owned), libc: libc.map(owned) }
 }
 
 /// Test-local convenience wrapper. The tests find it more ergonomic to
@@ -54,18 +52,16 @@ fn supported(
     cpu: Option<&[&str]>,
     libc: Option<&[&str]>,
 ) -> SupportedArchitectures {
-    fn vec_opt(values: Option<&[&str]>) -> Option<Vec<String>> {
-        values.map(|slice| {
-            slice
-                .iter()
-                .map(|item| (*item).to_string())
-                .collect()
-        })
+    fn owned(values: &[&str]) -> Vec<String> {
+        values
+            .iter()
+            .map(|item| (*item).to_string())
+            .collect()
     }
     SupportedArchitectures::Axes(ArchitectureAxes {
-        os: vec_opt(os),
-        cpu: vec_opt(cpu),
-        libc: vec_opt(libc),
+        os: os.map(owned),
+        cpu: cpu.map(owned),
+        libc: libc.map(owned),
     })
 }
 

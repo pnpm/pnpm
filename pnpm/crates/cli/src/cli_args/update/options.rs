@@ -8,6 +8,7 @@ use pnpm_package_manifest::DependencyGroup;
 /// The `--prod`, `--dev`, and `--no-optional` flags that select which
 /// dependency groups to update.
 #[derive(Debug, Clone, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm update`'s CLI options")]
 pub struct UpdateDependencyOptions {
     #[clap(skip)]
     pub(crate) ecosystem_requests_validated: bool,
@@ -71,6 +72,7 @@ impl UpdateDependencyOptions {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm update`'s CLI options")]
 pub struct UpdateSelectionArgs {
     /// Ignore version ranges in package.json: bump the matched packages
     /// to their latest version and rewrite the manifest ranges.
@@ -104,6 +106,7 @@ pub struct UpdateSelectionArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm update`'s CLI options")]
 pub struct UpdateSaveArgs {
     /// Write the resolved version without a range operator when
     /// rewriting the manifest under `--latest` or `--tag`.

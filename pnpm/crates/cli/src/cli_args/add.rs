@@ -85,6 +85,7 @@ use std::{
 };
 
 #[derive(Debug, Clone, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm add`'s CLI options")]
 pub struct AddDependencyOptions {
     /// Install the specified packages as regular dependencies.
     #[clap(short = 'P', visible_short_alias = 'p', long)]

@@ -140,9 +140,8 @@ async fn collect_variants(
     while let Some(joined) = set.join_next().await {
         match joined {
             Ok(Ok(Some(variant))) => variants.push(variant),
-            Ok(Ok(None)) => continue,
+            Ok(Ok(None)) | Err(_) => continue,
             Ok(Err(error)) => return Err(error),
-            Err(_) => continue,
         }
     }
     Ok(variants)

@@ -390,6 +390,10 @@ where
     }
 
     /// Execute a forced rebuild limited to the selected workspace importers.
+    ///
+    /// # Panics
+    ///
+    /// Panics unless `frozen_lockfile` is set, as [`Self::run_rebuild`] does.
     pub async fn run_selected_rebuild<Reporter: self::Reporter + 'static>(
         self,
         selection: WorkspaceInstallSelection<'_>,

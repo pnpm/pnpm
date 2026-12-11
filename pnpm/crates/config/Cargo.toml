@@ -39,6 +39,7 @@ indexmap = { workspace = true }
 miette = { workspace = true }
 node-semver = { workspace = true }
 pipe-trait = { workspace = true }
+ryu-js = { workspace = true }
 serde = { workspace = true }
 serde-saphyr = { workspace = true }
 serde_json = { workspace = true }

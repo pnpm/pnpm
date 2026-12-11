@@ -32,6 +32,10 @@ static OBSERVERS: LazyLock<Mutex<HashMap<PathBuf, Observer>>> =
 /// how a competing writer is simulated, but it must not call an observed
 /// operation on `path` itself or wait for another observer to run.
 /// Registration is removed when the operation returns or unwinds.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "only tests call this, and a second observer for a path is a bug in the test"
+)]
 pub fn with_retry_observer<Output>(
     path: PathBuf,
     observer: impl FnMut(&io::Result<()>) + Send + 'static,

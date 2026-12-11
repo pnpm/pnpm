@@ -33,7 +33,7 @@ pub(super) fn map_frozen_lockfile_error(error: InstallFrozenLockfileError) -> In
         InstallFrozenLockfileError::RuntimeProvisioningUnavailable { alias } => {
             InstallError::RuntimeProvisioningUnavailable { alias }
         }
-        other => InstallError::FrozenLockfile(other),
+        other => InstallError::FrozenLockfile(Box::new(other)),
     }
 }
 pub(super) fn map_fresh_lockfile_error(error: InstallWithFreshLockfileError) -> InstallError {
@@ -42,7 +42,7 @@ pub(super) fn map_fresh_lockfile_error(error: InstallWithFreshLockfileError) -> 
             InstallError::LockfileVerification(verify_error)
         }
         InstallWithFreshLockfileError::StrictPeerDependencies(error) => *error,
-        other => InstallError::WithFreshLockfile(other),
+        other => InstallError::WithFreshLockfile(Box::new(other)),
     }
 }
 /// Error type of [`Install`](crate::Install).
@@ -164,7 +164,7 @@ pub enum InstallError {
     UnexpectedVirtualStore { expected: String, actual: String, modules_dir: String },
 
     #[diagnostic(transparent)]
-    WithFreshLockfile(#[error(source)] InstallWithFreshLockfileError),
+    WithFreshLockfile(#[error(source)] Box<InstallWithFreshLockfileError>),
 
     #[diagnostic(transparent)]
     LinkManifestLinkDeps(#[error(source)] crate::LinkManifestLinkDepsError),
@@ -189,7 +189,7 @@ pub enum InstallError {
     /// `enableModulesDir: false` fetches the lockfile's packages into the
     /// store, and an entry could not be staged or a download failed.
     #[diagnostic(transparent)]
-    StoreFetch(#[error(source)] crate::StoreFetchError),
+    StoreFetch(#[error(source)] Box<crate::StoreFetchError>),
 
     /// `enableModulesDir: false` waited for the tarballs the resolver
     /// prefetched, and some of those downloads failed.
@@ -249,7 +249,7 @@ pub enum InstallError {
     },
 
     #[diagnostic(transparent)]
-    FrozenLockfile(#[error(source)] InstallFrozenLockfileError),
+    FrozenLockfile(#[error(source)] Box<InstallFrozenLockfileError>),
 
     #[cfg(not(feature = "runtime-provisioning"))]
     #[display("Runtime provisioning is not enabled in this build for {alias}")]

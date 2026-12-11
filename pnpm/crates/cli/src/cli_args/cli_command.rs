@@ -346,6 +346,7 @@ pub struct WorkspaceSelectionArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror pnpm's global CLI options")]
 pub struct WorkspaceOrderingArgs {
     /// Keep recursive workspace projects sorted topologically.
     #[clap(long = "sort", global = true, overrides_with = "no_sort")]
@@ -378,6 +379,7 @@ pub struct WorkspaceOrderingArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror pnpm's top-level CLI options")]
 pub struct WorkspaceExecutionArgs {
     /// Recursive only: write a `pnpm-exec-summary.json` execution report.
     #[clap(long = "report-summary", global = true, hide = true)]
@@ -398,6 +400,7 @@ pub struct WorkspaceExecutionArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror pnpm's global CLI options")]
 pub struct LifecycleOutputArgs {
     /// Stream a recursive command's script output as it arrives, one
     /// prefixed line at a time.

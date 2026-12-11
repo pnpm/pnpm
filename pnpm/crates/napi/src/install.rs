@@ -216,15 +216,16 @@ fn run_install_blocking(
     let store_dir = outcome?;
     let deps_requiring_build =
         take_deps_requiring_build(deps_requiring_build_sink.as_ref(), stats.deps_requiring_build);
-    Ok(InstallResult {
-        stats: InstallStatsResult {
-            added: stats.added as f64,
-            removed: stats.removed as f64,
-            linked_to_root: 0.0,
-        },
-        deps_requiring_build,
-        store_dir,
-    })
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the addon reports counts as JavaScript numbers, exact below 2^53"
+    )]
+    let stats = InstallStatsResult {
+        added: stats.added as f64,
+        removed: stats.removed as f64,
+        linked_to_root: 0.0,
+    };
+    Ok(InstallResult { stats, deps_requiring_build, store_dir })
 }
 
 /// Take [`InstallResult::deps_requiring_build`] out of the sink the

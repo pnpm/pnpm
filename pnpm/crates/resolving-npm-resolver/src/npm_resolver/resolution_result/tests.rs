@@ -45,6 +45,10 @@ fn range_spec(range: &str) -> RegistryPackageSpec {
     }
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "compared against the optional alternative the lookup returns"
+)]
 fn alternative(version: &str, outside_declared_range: bool) -> Option<NonDeprecatedAlternative> {
     Some(NonDeprecatedAlternative { version: version.to_string(), outside_declared_range })
 }

@@ -146,6 +146,7 @@ impl PackagePickPolicy<'_> {
 }
 
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the metadata switches of a pick request")]
 pub struct MetadataPickRequest {
     /// `true` skips the cache write-back on a 200 response, used when
     /// the install is a pure dry-run (`--lockfile-only`, frozen

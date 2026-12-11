@@ -76,6 +76,12 @@ pub(crate) fn parse_positive_byte_size(field: &str, raw: &ByteSize) -> Result<u6
 /// and memory budgets (`KB`/`KiB` = 1024, `MB`/`MiB` = 1024^2, `GB`/`GiB` = 1024^3).
 /// Returns `None` for negative, empty, non-finite, or out-of-range values.
 #[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only totals in `0..2^64`, and a fraction of a byte is dropped"
+)]
 pub fn parse_byte_size(raw: &str) -> Option<u64> {
     let raw = raw.trim();
     if raw.is_empty() {

@@ -1,5 +1,6 @@
 use super::{
     de_hardlink_dir,
+    missing_from_lockfile,
     parse_package_path,
     verify_package_dir_holds,
 };
@@ -196,4 +197,17 @@ fn package_dir_must_hold_the_selected_package() {
     assert!(holds("child@1.0.0(peer@2.0.0)"));
     assert!(!holds("child@2.0.0"));
     assert!(!holds("other@1.0.0"));
+}
+
+#[test]
+fn a_package_missing_from_the_lockfile_is_named_in_the_hint() {
+    let report = missing_from_lockfile("left-pad");
+    assert_eq!(report.to_string(), "Package 'left-pad' is missing from the installed lockfile");
+    let help = report.help().map(|help| help.to_string());
+    assert_eq!(
+        help.as_deref(),
+        Some(
+            "Name a package that is not a direct dependency through the package that depends on it, such as <parent>/left-pad"
+        ),
+    );
 }

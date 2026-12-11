@@ -250,6 +250,10 @@ fn cannot_check_recorded_deps(
     status
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "each caller returns it as the gate's `Option<RunDepsStatus>`"
+)]
 pub(super) fn cannot_check_deps() -> Option<crate::RunDepsStatus> {
     Some(crate::RunDepsStatus::Outdated {
         issue: "Cannot check whether dependencies are outdated".to_string(),

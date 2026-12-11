@@ -45,6 +45,7 @@ use std::sync::Arc;
 /// The version-pick knobs derived purely from [`Config`]. Computed once per
 /// command so every lookup in that run shares the same cutoff and metadata
 /// policy.
+#[expect(clippy::struct_excessive_bools, reason = "the version-pick switches derived from config")]
 pub struct PickPolicy {
     /// `resolutionMode: time-based`.
     pub time_based: bool,

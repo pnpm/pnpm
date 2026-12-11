@@ -49,22 +49,13 @@ struct SelectorModifiers<'a> {
     raw: &'a str,
     trailing: &'a str,
     exclude: bool,
-    exclude_self: bool,
-    include_dependencies: bool,
-    include_dependents: bool,
+    traversal: DependencyTraversal,
 }
 
 /// Parse one raw `--filter` selector string against `prefix` (the
 /// directory that directory-selectors resolve relative to).
 pub fn parse_project_selector(raw_selector: &str, prefix: &Path) -> ProjectSelector {
-    let SelectorModifiers {
-        raw,
-        exclude,
-        exclude_self,
-        include_dependencies,
-        include_dependents,
-        ..
-    } = strip_selector_modifiers(raw_selector);
+    let SelectorModifiers { raw, exclude, traversal, .. } = strip_selector_modifiers(raw_selector);
 
     match match_selector_pattern(raw) {
         Some(SelectorParts { name, brace_inner, bracket_inner }) => ProjectSelector {
@@ -74,11 +65,7 @@ pub fn parse_project_selector(raw_selector: &str, prefix: &Path) -> ProjectSelec
             parent_dir: brace_inner.map(|inner| lexical_join(prefix, inner)),
             follow_prod_deps_only: false,
             use_glob_dir_filtering: None,
-            traversal: crate::parse_project_selector::DependencyTraversal {
-                exclude_self,
-                include_dependencies,
-                include_dependents,
-            },
+            traversal,
         },
         None => {
             if is_selector_by_location(raw) {
@@ -174,9 +161,7 @@ fn strip_selector_modifiers(raw_selector: &str) -> SelectorModifiers<'_> {
         raw: &raw_selector[start..end],
         trailing: &raw_selector[end..],
         exclude,
-        exclude_self,
-        include_dependencies,
-        include_dependents,
+        traversal: DependencyTraversal { exclude_self, include_dependencies, include_dependents },
     }
 }
 

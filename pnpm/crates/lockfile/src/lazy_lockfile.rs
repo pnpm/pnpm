@@ -68,15 +68,13 @@ impl LazyLockfile {
     /// without touching the filesystem.
     #[must_use]
     pub fn preloaded(lockfile: Option<Lockfile>) -> Self {
-        let cell = OnceLock::new();
-        cell.set(LoadedWantedLockfile {
+        let cell = OnceLock::from(LoadedWantedLockfile {
             lockfile: lockfile.map(Arc::new),
             loaded_path: None,
             loaded_metadata: None,
             pre_merge_importers: None,
             merged_conflict_files: 0,
-        })
-        .expect("a fresh OnceLock accepts the first set");
+        });
         LazyLockfile { source: None, cell, fix_cell: OnceLock::new(), prefetch: Mutex::new(None) }
     }
 

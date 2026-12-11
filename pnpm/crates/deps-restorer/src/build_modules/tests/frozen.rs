@@ -82,7 +82,7 @@ fn frozen_store_without_gvs_does_not_trip_backstop() {
     let virtual_store_dir = tempdir().expect("create temp dir");
     let layout = VirtualStoreLayout::legacy(
         virtual_store_dir.path(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
 
     let ignored = frozen_backstop_run(&layout, true, false)
@@ -161,7 +161,7 @@ async fn frozen_store_skips_side_effects_upload() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,

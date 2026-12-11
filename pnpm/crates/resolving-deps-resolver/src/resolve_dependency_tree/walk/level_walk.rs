@@ -101,8 +101,7 @@ pub(super) fn install_owner_peer_dependencies(
     claim: &ChildrenOwnerClaim,
 ) -> Result<(), ResolveDependencyTreeError> {
     match (pending.kind, claim.owns_children) {
-        (NodeKind::Link, _) => return Ok(()),
-        (NodeKind::Leaf | NodeKind::Branch, false) => return Ok(()),
+        (NodeKind::Link, _) | (NodeKind::Leaf | NodeKind::Branch, false) => return Ok(()),
         (NodeKind::Leaf | NodeKind::Branch, true) => {}
     }
     let peer_set = extract_peer_dependencies(

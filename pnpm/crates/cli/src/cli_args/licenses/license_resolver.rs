@@ -120,10 +120,10 @@ async fn read_license_file(path: &Path) -> Option<Vec<u8>> {
         .await
         .ok()
         .filter(std::fs::Metadata::is_file)?;
-    if metadata.len() > MAX_LICENSE_FILE_SIZE as u64 {
-        return None;
-    }
-    let mut contents = Vec::with_capacity(metadata.len() as usize);
+    let len = usize::try_from(metadata.len())
+        .ok()
+        .filter(|len| *len <= MAX_LICENSE_FILE_SIZE)?;
+    let mut contents = Vec::with_capacity(len);
     file.take((MAX_LICENSE_FILE_SIZE + 1) as u64)
         .read_to_end(&mut contents)
         .await

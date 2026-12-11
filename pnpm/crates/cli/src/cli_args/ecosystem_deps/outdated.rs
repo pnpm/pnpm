@@ -184,6 +184,10 @@ fn query_for_ecosystem<'a>(
     OutdatedQuery { match_names, ..*query }
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` skips the ecosystem, inner `None` checks every package of it"
+)]
 fn ecosystem_matcher(
     raw_packages: &[String],
     kind: EcosystemFilterKind,

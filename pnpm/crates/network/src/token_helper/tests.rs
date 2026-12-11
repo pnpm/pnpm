@@ -5,6 +5,7 @@ use super::{
 };
 use std::io;
 
+#[expect(clippy::unnecessary_wraps, reason = "builds the return value of a token helper runner")]
 fn ok_stdout(stdout: &str) -> io::Result<TokenHelperOutput> {
     Ok(TokenHelperOutput { success: true, stdout: stdout.to_owned(), stderr: String::new() })
 }

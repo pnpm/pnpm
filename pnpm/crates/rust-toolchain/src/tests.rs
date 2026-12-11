@@ -114,6 +114,10 @@ async fn a_toolchain_download_expires_while_its_body_keeps_arriving() {
     mock.assert_async().await;
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "returns what the `with_chunked_body` callback returns"
+)]
 fn stream_chunks(writer: &mut (impl std::io::Write + ?Sized)) -> std::io::Result<()> {
     let chunk = [b'x'; 1024];
     while writer.write_all(&chunk).is_ok() {

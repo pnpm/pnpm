@@ -218,6 +218,7 @@ pub struct LocalTarballMetadata {
 /// tarball's store-index row by its `<name>@file:<path>` dep path, not
 /// by the `<name>@<version>` a resolve-time extraction could key, so a
 /// row written here would never be read.
+#[expect(clippy::missing_panics_doc, reason = "no code closes the static post-download semaphore")]
 pub async fn read_local_tarball_metadata(
     path: &Path,
     kind: crate::IntegrityKind,

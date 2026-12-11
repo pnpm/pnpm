@@ -49,12 +49,10 @@ impl DeployInstallMode {
 /// claim one either. A legacy deploy preserves the source checksum for
 /// the resolver's hook freshness check.
 fn deploy_pnpmfile_hooks(
-    source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
+    hooks: Arc<dyn pnpm_hooks::PnpmfileHooks>,
     legacy: bool,
-) -> Option<Arc<dyn pnpm_hooks::PnpmfileHooks>> {
-    source_hooks.map(|hooks| -> Arc<dyn pnpm_hooks::PnpmfileHooks> {
-        if legacy { hooks } else { Arc::new(pnpm_hooks::ChecksumFreeHooks::from(hooks)) }
-    })
+) -> Arc<dyn pnpm_hooks::PnpmfileHooks> {
+    if legacy { hooks } else { Arc::new(pnpm_hooks::ChecksumFreeHooks::from(hooks)) }
 }
 
 /// A shared deploy installs the deployed project as a workspace of its
@@ -206,7 +204,7 @@ impl DeployArgs {
             frozen_lockfile,
             source_hooks.is_none(),
         )?;
-        let pnpmfile_hook = deploy_pnpmfile_hooks(source_hooks, legacy);
+        let pnpmfile_hook = source_hooks.map(|hooks| deploy_pnpmfile_hooks(hooks, legacy));
         let mut state = State::init(deploy_dir.join("package.json"), config, frozen_lockfile)
             .wrap_err("initialize the deploy install state")?;
         if legacy {

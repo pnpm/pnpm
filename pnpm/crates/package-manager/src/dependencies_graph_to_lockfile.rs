@@ -40,10 +40,9 @@ use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::{
     CatalogSnapshots,
-    ComVer,
     Lockfile,
     LockfileFormError,
-    LockfileVersion,
+    LockfileFormat,
     ParseImporterDepVersionError,
     ParsePkgNameSuffixError,
     ParsePkgVerPeerError,
@@ -207,8 +206,7 @@ pub fn dependencies_graph_to_lockfile(
         build_packages_and_snapshots(opts.graph, &optional_overrides, &opts.metadata_sources)?;
     let importers = build_importers(&opts)?;
     let mut lockfile = Lockfile {
-        lockfile_version: LockfileVersion::<9>::try_from(ComVer::new(9, 0))
-            .expect("the generated lockfile version is supported"),
+        lockfile_version: LockfileFormat::V9.version(),
         settings: Some(opts.settings),
         catalogs: build_catalog_snapshots(&importers, opts.catalogs, opts.graph),
         overrides: opts.manifest_settings.overrides.filter(|map| !map.is_empty()),

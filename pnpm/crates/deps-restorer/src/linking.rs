@@ -50,9 +50,9 @@ pub enum LinkPhaseError {
     #[diagnostic(transparent)]
     PruneStaleModules(#[error(source)] crate::PruneDirectDepsError),
     #[diagnostic(transparent)]
-    SymlinkDirectDependencies(#[error(source)] crate::SymlinkDirectDependenciesError),
+    SymlinkDirectDependencies(#[error(source)] Box<crate::SymlinkDirectDependenciesError>),
     #[diagnostic(transparent)]
-    LinkRootComponentMembers(#[error(source)] crate::LinkRootComponentMembersError),
+    LinkRootComponentMembers(#[error(source)] Box<crate::LinkRootComponentMembersError>),
     #[diagnostic(transparent)]
     LinkVirtualStoreBins(#[error(source)] crate::LinkVirtualStoreBinsError),
     #[diagnostic(transparent)]
@@ -88,7 +88,7 @@ impl From<HoistedLinkerError> for LinkPhaseError {
                 LinkPhaseError::LinkHoistedModules(error)
             }
             HoistedLinkerError::SymlinkDirectDependencies(error) => {
-                LinkPhaseError::SymlinkDirectDependencies(error)
+                LinkPhaseError::SymlinkDirectDependencies(Box::new(error))
             }
             HoistedLinkerError::ReadModules(error) => LinkPhaseError::ReadModules(error),
             HoistedLinkerError::WriteModules(error) => LinkPhaseError::WriteModules(error),
@@ -289,8 +289,9 @@ fn relink_importer_tree<Reporter: self::Reporter>(
         scheduled_builds: scheduled_builds.as_ref(),
     }
     .run_claiming_bins::<Reporter>()
+    .map_err(Box::new)
     .map_err(LinkPhaseError::SymlinkDirectDependencies)?;
-    tracing::info!(target: "pnpm::install::phase", phase = "link.symlink_direct_deps", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.symlink_direct_deps", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
 
     // Bit "root components", a no-op unless an importer declared
     // `installConfig.hoistingLimits: "workspaces"`.
@@ -302,6 +303,7 @@ fn relink_importer_tree<Reporter: self::Reporter>(
         inputs.projects.dependency_groups,
         skipped,
     )
+    .map_err(Box::new)
     .map_err(LinkPhaseError::LinkRootComponentMembers)?;
     Ok(claimed_bins)
 }
@@ -327,7 +329,7 @@ fn link_virtual_store_bins(
     }
     .run()
     .map_err(LinkPhaseError::LinkVirtualStoreBins)?;
-    tracing::info!(target: "pnpm::install::phase", phase = "link.virtual_store_bins", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.virtual_store_bins", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
     Ok(())
 }
 
@@ -349,7 +351,7 @@ fn write_project_links<Reporter: self::Reporter>(
         })
         .transpose()?
         .unwrap_or_else(HoistLinks::none);
-    tracing::info!(target: "pnpm::install::phase", phase = "link.write_hoist_links", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.write_hoist_links", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
 
     write_project_sidecars(&inputs)?;
     finish_project_bins(&inputs, &bin_deps, &mut claimed_importer_bins)?;
@@ -428,7 +430,7 @@ fn write_project_sidecars(inputs: &LinkPhaseInputs<'_>) -> Result<(), LinkPhaseE
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "link.package_map",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
     if matches!(inputs.ctx.linker.kind, NodeLinker::Pnp) {

@@ -164,6 +164,10 @@ fn stored_token_env_and_headers_must_name_listed_variables() {
             .expect_err("a header value holding anything but one reference is refused");
         assert!(error.to_string().contains("headers.Authorization"), "{value}: {error}");
     }
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`${VAR:-default}` is a config file placeholder"
+    )]
     let fallback = upstream_document("    headers: { X-Api-Key: '${API_KEY:-x}' }\n");
     let error = fallback
         .check_stored(&env(&["API_KEY"]))

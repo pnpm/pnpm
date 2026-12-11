@@ -327,6 +327,10 @@ impl FsWrite for Host {
     }
 }
 
+#[cfg_attr(
+    not(any(unix, target_os = "wasi")),
+    expect(clippy::unnecessary_wraps, reason = "on Unix and WASI, setting the mode can fail")
+)]
 fn set_file_executable(file: &std::fs::File) -> io::Result<()> {
     #[cfg(any(unix, target_os = "wasi"))]
     {

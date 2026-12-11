@@ -26,6 +26,10 @@ use super::{
 ///
 /// The graph must be acyclic ([`sequence_tasks`](crate::graph::sequence_tasks) proves it); a cycle would
 /// deadlock this scheduler.
+///
+/// # Panics
+///
+/// Panics if a scheduler worker thread fails to start.
 pub fn schedule_tasks<Run, Skip>(graph: &TaskGraph, options: &ScheduleTasksOptions<'_, Run, Skip>)
 where
     Run: Fn(&TaskNode) -> TaskCompletion + Sync,

@@ -102,6 +102,7 @@ pub struct VersionArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm version`'s CLI options")]
 pub struct VersionGitArgs {
     /// Don't check if the working tree is clean.
     #[clap(long = "no-git-checks")]

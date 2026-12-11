@@ -59,6 +59,10 @@ pub(super) struct MirrorLayout {
 /// `None` for an unreadable prefix, `Some(None)` for the legacy NDJSON
 /// format. Each declared length is bounded before the layout is
 /// trusted.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is an unreadable prefix, inner `None` the legacy NDJSON format"
+)]
 pub(super) fn mirror_layout(prefix: &[u8]) -> Option<Option<MirrorLayout>> {
     let newline = prefix
         .iter()

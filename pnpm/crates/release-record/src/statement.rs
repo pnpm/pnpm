@@ -135,6 +135,10 @@ impl Statement {
 
     /// Signs the statement as a DSSE envelope.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every map in a statement has string keys, so it always serializes"
+    )]
     pub fn sign(&self, signers: &[&NoteSigner]) -> Envelope {
         let body = serde_json::to_vec(self).expect("a statement always serializes");
         Envelope::sign(IN_TOTO_PAYLOAD_TYPE, &body, signers)

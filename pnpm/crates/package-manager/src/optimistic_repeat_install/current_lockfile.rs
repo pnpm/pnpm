@@ -14,6 +14,10 @@ use std::{
 /// The current lockfile of one check, loaded the first time a phase needs it.
 pub(crate) struct CurrentLockfile<'a> {
     install_state_dir: &'a Path,
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is a lockfile that fails to load, inner `None` a missing one"
+    )]
     loaded: OnceCell<Option<Option<Lockfile>>>,
     regenerated: OnceCell<Option<String>>,
 }
@@ -44,6 +48,10 @@ impl<'a> CurrentLockfile<'a> {
     }
 
     /// `None` when the file exists but cannot be loaded.
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is a lockfile that fails to load, inner `None` a missing one"
+    )]
     pub(crate) fn get(&self) -> Option<Option<&Lockfile>> {
         self.loaded
             .get_or_init(|| {

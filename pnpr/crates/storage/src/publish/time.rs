@@ -39,6 +39,10 @@ pub fn iso_from_unix_millis(millis: i64) -> String {
 fn civil_from_days(days: i64) -> (i64, u32, u32) {
     let epoch_days = days + 719_468;
     let era = epoch_days.div_euclid(146_097);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`rem_euclid` leaves a value below 146_097"
+    )]
     let doe = epoch_days.rem_euclid(146_097) as u32;
     let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146_096) / 365;
     let year = i64::from(yoe) + era * 400;

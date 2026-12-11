@@ -166,6 +166,11 @@ impl AuthState {
 
     /// Auth state in a private in-memory database that enforces the
     /// registration cap.
+    ///
+    /// # Panics
+    ///
+    /// Panics if SQLite cannot open an in-memory database or apply the
+    /// schema to it.
     #[must_use]
     pub fn in_memory_with_max_users(max_users: MaxUsers) -> Self {
         let auth = SqliteAuth::in_memory(max_users)
@@ -234,6 +239,10 @@ impl AuthState {
         }
     }
 
+    #[cfg_attr(
+        not(feature = "backend-libsql"),
+        expect(clippy::unused_async, reason = "the `backend-libsql` build awaits the connection")
+    )]
     async fn load_libsql(
         auth: &AuthConfig,
         settings: &pnpr_config::LibsqlSettings,
@@ -249,6 +258,13 @@ impl AuthState {
         }
     }
 
+    #[cfg_attr(
+        not(feature = "backend-postgres"),
+        expect(
+            clippy::unused_async,
+            reason = "the `backend-postgres` build awaits the connection"
+        )
+    )]
     async fn load_postgres(
         auth: &AuthConfig,
         settings: &pnpr_config::SqlBackendSettings,
@@ -264,6 +280,10 @@ impl AuthState {
         }
     }
 
+    #[cfg_attr(
+        not(feature = "backend-mysql"),
+        expect(clippy::unused_async, reason = "the `backend-mysql` build awaits the connection")
+    )]
     async fn load_mysql(
         auth: &AuthConfig,
         settings: &pnpr_config::SqlBackendSettings,

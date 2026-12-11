@@ -113,6 +113,7 @@ struct CachedIdentity {
 }
 
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the cached ACL verdicts of one directory")]
 struct CachedDirSecurity {
     modified: Option<SystemTime>,
     expires_at: Instant,

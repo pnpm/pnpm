@@ -21,10 +21,12 @@ fn repo_with_head(head: &str) -> TempDir {
     dir
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "builds the return value of `RunCommand::run`")]
 fn ok(stdout: &str) -> io::Result<CommandOutput> {
     Ok(CommandOutput { success: true, stdout: stdout.to_owned(), stderr: String::new() })
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "builds the return value of `RunCommand::run`")]
 fn fail() -> io::Result<CommandOutput> {
     Ok(CommandOutput { success: false, stdout: String::new(), stderr: String::new() })
 }
@@ -95,8 +97,7 @@ fn allows_detached_head_only_in_ci() {
                 return ok("HEAD\n");
             }
             match args[0] {
-                "rev-parse" => ok(""),
-                "status" => ok(""),
+                "rev-parse" | "status" => ok(""),
                 other => unreachable!("unexpected git call: {other}"),
             }
         }
@@ -118,8 +119,7 @@ fn errors_on_wrong_branch_when_declined() {
     impl RunCommand for Sys {
         fn run(_: &str, args: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
             match args[0] {
-                "rev-parse" => ok(""),
-                "status" => ok(""),
+                "rev-parse" | "status" => ok(""),
                 other => unreachable!("remote check is not reached: {other}"),
             }
         }
@@ -142,8 +142,7 @@ fn passes_on_publish_branch_with_clean_remote() {
     impl RunCommand for Sys {
         fn run(_: &str, args: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
             match args[0] {
-                "rev-parse" => ok(""),
-                "status" => ok(""),
+                "rev-parse" | "status" => ok(""),
                 "rev-list" => ok("0\n"),
                 other => unreachable!("unexpected git call: {other}"),
             }

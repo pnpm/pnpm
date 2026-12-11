@@ -578,6 +578,10 @@ impl CliCommand {
 
     pub(crate) fn default_reporter_summary_scope(&self) -> SummaryScope {
         match self {
+            #[expect(
+                clippy::match_same_arms,
+                reason = "registry commands are named to show they never report on every prefix"
+            )]
             CliCommand::Access(_) => SummaryScope::CurrentPrefix,
             CliCommand::Star(_) | CliCommand::Stars(_) | CliCommand::Unstar(_) => {
                 SummaryScope::CurrentPrefix

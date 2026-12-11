@@ -142,6 +142,10 @@ pub(super) fn requires_build_by_key(inputs: RequiresBuildInputs<'_>) -> HashMap<
 /// What decides whether the side-effects cache can fire at all: the READ side
 /// (the prefetch surfaced cache rows) or the WRITE side (the install will be
 /// populating new cache entries after a successful build).
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the conditions the side-effects cache gate combines"
+)]
 pub(super) struct SideEffectsCacheGate {
     pub(super) side_effects_cache: bool,
     pub(super) side_effects_cache_write: bool,

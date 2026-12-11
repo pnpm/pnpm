@@ -7,6 +7,7 @@ use super::{
 use crate::api::EnvVar;
 use pretty_assertions::assert_eq;
 
+#[expect(clippy::match_same_arms, reason = "each arm is one variable of the mocked environment")]
 fn lookup(name: &str) -> Option<String> {
     match name {
         "SOME_ENV" => Some(r"C:\tools".to_owned()),

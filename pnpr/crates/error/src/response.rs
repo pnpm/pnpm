@@ -92,8 +92,8 @@ impl RegistryError {
             RegistryError::UpstreamResponse { .. } => "upstream_response",
             RegistryError::UpstreamUnavailable { .. } => "upstream_unavailable",
             RegistryError::TarballIntegrity { .. } => "tarball_integrity",
-            RegistryError::InvalidPackageName { .. } => "invalid_package_name",
-            RegistryError::InvalidEcosystemPackageName { .. } => "invalid_package_name",
+            RegistryError::InvalidPackageName { .. }
+            | RegistryError::InvalidEcosystemPackageName { .. } => "invalid_package_name",
             RegistryError::InvalidTarballName { .. } => "invalid_tarball_name",
             RegistryError::InvalidConfig { .. } => "invalid_config",
             RegistryError::NotFound => "not_found",
@@ -246,7 +246,9 @@ impl RegistryError {
         match self {
             RegistryError::Upstream { source, .. } => upstream_status_code(source),
             RegistryError::UpstreamBody { source, .. } => upstream_body_status_code(source),
-            RegistryError::UpstreamTimeout { .. } => StatusCode::GATEWAY_TIMEOUT,
+            RegistryError::UpstreamTimeout { .. } | RegistryError::RequestTimeout { .. } => {
+                StatusCode::GATEWAY_TIMEOUT
+            }
             RegistryError::UpstreamStatus { .. }
             | RegistryError::UpstreamResponse { .. }
             | RegistryError::TarballIntegrity { .. } => StatusCode::BAD_GATEWAY,
@@ -261,7 +263,6 @@ impl RegistryError {
             | RegistryError::StagedApprovalInFlight { .. }
             | RegistryError::AdminConflict { .. } => StatusCode::CONFLICT,
             RegistryError::TooManyRequests { .. } => StatusCode::TOO_MANY_REQUESTS,
-            RegistryError::RequestTimeout { .. } => StatusCode::GATEWAY_TIMEOUT,
             RegistryError::Shared(inner) => inner.status_code(),
             RegistryError::PasswordChangeCommitted { source, .. } => source.status_code(),
             _ => self.storage_status_code(),

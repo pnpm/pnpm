@@ -112,6 +112,7 @@ pub enum OutdatedFormat {
 
 /// `--prod` / `--dev` / `--no-optional` for `pnpm outdated`.
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm outdated`'s CLI options")]
 pub struct OutdatedDependencyOptions {
     /// Check only "dependencies" and "optionalDependencies".
     #[clap(short = 'P', long, visible_alias = "production")]
@@ -170,6 +171,7 @@ pub struct OutdatedArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm outdated`'s CLI options")]
 pub struct OutdatedOutputArgs {
     /// Print details about the outdated packages (homepage, deprecation
     /// notice).

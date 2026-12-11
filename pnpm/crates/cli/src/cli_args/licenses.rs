@@ -102,6 +102,7 @@ enum LicensesError {
 }
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm licenses`'s CLI options")]
 pub struct LicensesDependencyOptions {
     /// Check only "dependencies" and "optionalDependencies"
     #[clap(short = 'P', long, visible_alias = "production")]

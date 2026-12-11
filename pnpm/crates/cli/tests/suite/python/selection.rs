@@ -12,9 +12,8 @@ use std::fs;
 async fn workspace_selections_apply_only_to_projects_that_define_them() {
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new_async().await;
-    let mut mocks = Vec::new();
     for name in ["alpha", "beta", "gamma", "delta"] {
-        mocks.extend(serve(&mut server, name, &[("1.0", wheel(name, "1.0", "", &[]))]).await);
+        serve(&mut server, name, &[("1.0", wheel(name, "1.0", "", &[]))]).await;
     }
     project(root.path(), &server.url(), &[]);
     fs::remove_file(root.path().join("pyproject.toml")).unwrap();

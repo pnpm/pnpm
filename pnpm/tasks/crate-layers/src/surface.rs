@@ -323,9 +323,8 @@ fn scan_at(tokens: &[Token], pos: usize, exposed: &mut Vec<Vec<String>>) -> usiz
     match keyword.as_str() {
         "mod" => item,
         "macro_rules" | "crate" | "extern" => item + 1,
-        "fn" => collect(tokens, item, Stop::Signature, exposed),
+        "fn" | "type" => collect(tokens, item, Stop::Signature, exposed),
         "struct" | "union" => collect(tokens, item, Stop::Body, exposed),
-        "type" => collect(tokens, item, Stop::Signature, exposed),
         "const" | "static" => collect(tokens, item, Stop::Value, exposed),
         "enum" => collect(tokens, item, Stop::ItemEnd, exposed),
         "trait" => collect_trait(tokens, item, exposed),

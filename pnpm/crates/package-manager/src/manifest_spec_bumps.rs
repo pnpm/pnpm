@@ -390,6 +390,10 @@ fn bumped_range(
     (bumped != declared).then_some(bumped)
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` hands the spec to the registry rules, inner `None` keeps a runtime spec as declared"
+)]
 fn bumped_runtime_range(
     alias: &str,
     declared: &str,

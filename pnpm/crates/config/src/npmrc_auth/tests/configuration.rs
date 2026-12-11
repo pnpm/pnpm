@@ -93,7 +93,7 @@ proxy=http://legacy-proxy.example.com/${SECRET}/
 fn env_replace_failure_warns_and_drops_unresolved_to_empty() {
     let ini = "//reg.com/:_authToken=${MISSING}\n";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(Some("")));
+    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(""));
     assert_eq!(auth.warnings.len(), 1);
     assert!(auth.warnings[0].contains("${MISSING}"));
 }
@@ -106,9 +106,13 @@ fn env_replace_failure_preserves_resolved_and_default_placeholders() {
             (name == "SET").then(|| "AAA".to_owned())
         }
     }
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`${VAR:-default}` is an .npmrc placeholder"
+    )]
     let ini = "//reg.com/:_authToken=${SET}-${UNSET}-${DEFAULTED:-fallback}\n";
     let auth = NpmrcAuth::from_ini::<EnvWithSet>(ini, Path::new(""));
-    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(Some("AAA--fallback")));
+    assert_eq!(default_auth_token(&auth, "//reg.com/"), Some("AAA--fallback"));
     assert_eq!(auth.warnings.len(), 1);
     assert!(auth.warnings[0].contains("${UNSET}"));
 }
@@ -255,7 +259,7 @@ fn url_scoped_env_pnpm_prefix_wins_over_npm() {
         ]
     );
     let auth = NpmrcAuth::from_url_scoped_env::<Env>();
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("pnpm-env-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("pnpm-env-token"));
 }
 
 #[test]
@@ -334,10 +338,7 @@ fn json_env_accepts_uppercase_scheme() {
         )]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(
-        default_auth_token(&auth, "//registry.npmjs.org/"),
-        Some(Some("upper-scheme-token")),
-    );
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-scheme-token"));
 }
 
 #[test]
@@ -399,7 +400,7 @@ fn json_env_honors_upper_case_form() {
         )]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("upper-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-token"));
 }
 
 #[test]
@@ -420,7 +421,7 @@ fn json_env_lower_case_wins_over_upper_case_when_both_are_set() {
         ]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("lower-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("lower-token"));
 }
 
 #[test]
@@ -436,7 +437,7 @@ fn json_env_empty_lowercase_falls_back_to_uppercase() {
         ]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some(Some("upper-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-token"));
 }
 
 #[test]
@@ -500,7 +501,7 @@ fn json_auth_skips_unknown_fields_under_a_registry() {
     });
     let auth =
         NpmrcAuth::from_json_sources::<Env>(Some(&global)).expect("unknown fields are skipped");
-    assert_eq!(default_auth_token(&auth, "//registry.example/"), Some(Some("registry-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.example/"), Some("registry-token"));
     assert_eq!(
         auth.warnings,
         vec![
@@ -550,7 +551,7 @@ fn json_env_normalizes_registry_url_key() {
         &[("pnpm_config__auth", r#"{"HTTPS://Reg.Example:443":{"@":{"authToken":"tok"}}}"#)]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//reg.example/"), Some(Some("tok")));
+    assert_eq!(default_auth_token(&auth, "//reg.example/"), Some("tok"));
     assert_eq!(
         auth.routes.json_env.get("default").map(String::as_str),
         Some("https://reg.example/"),

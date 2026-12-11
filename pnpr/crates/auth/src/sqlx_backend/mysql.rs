@@ -137,15 +137,13 @@ impl AuthSqlBackend for MysqlDatabase {
     }
 
     async fn user_count(&self) -> Result<u64> {
-        let Some(count) = self.user_counter().await? else {
+        let count = if let Some(count) = self.user_counter().await? {
+            count
+        } else {
             self.ensure_user_counter().await?;
-            return Ok(self
-                .user_counter()
-                .await?
-                .unwrap_or(0)
-                .max(0) as u64);
+            self.user_counter().await?.unwrap_or(0)
         };
-        Ok(count.max(0) as u64)
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 
     async fn reconcile_user_counter_overcount(&self) -> Result<bool> {

@@ -189,7 +189,7 @@ pub(super) fn link_slots_parallel<Reporter: self::Reporter>(
         batch = opts.batch,
         slots = opts.slots.len(),
         unique_dirs = groups.len(),
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
 

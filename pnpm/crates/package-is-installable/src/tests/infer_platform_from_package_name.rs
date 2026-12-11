@@ -14,21 +14,20 @@ use crate::{
 };
 use pretty_assertions::assert_eq;
 
+#[expect(clippy::unnecessary_wraps, reason = "case table rows pair it with `None`")]
 fn platform(
     os: Option<&[&str]>,
     cpu: Option<&[&str]>,
     libc: Option<&[&str]>,
 ) -> Option<WantedPlatform> {
-    Some(WantedPlatform { os: owned(os), cpu: owned(cpu), libc: owned(libc) })
+    Some(WantedPlatform { os: os.map(owned), cpu: cpu.map(owned), libc: libc.map(owned) })
 }
 
-fn owned(values: Option<&[&str]>) -> Option<Vec<String>> {
-    values.map(|values| {
-        values
-            .iter()
-            .map(|value| (*value).to_string())
-            .collect()
-    })
+fn owned(values: &[&str]) -> Vec<String> {
+    values
+        .iter()
+        .map(|value| (*value).to_string())
+        .collect()
 }
 
 #[test]

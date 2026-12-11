@@ -66,17 +66,15 @@ pub(super) async fn check_settings(
 
 pub(super) fn freshness_overrider(
     inputs: &LockfileFreshnessInputs<'_, '_>,
-    parsed_overrides: Option<&[VersionOverride]>,
-) -> Option<std::sync::Arc<crate::VersionsOverrider>> {
-    parsed_overrides.map(|parsed| {
-        std::sync::Arc::new(
-            crate::VersionsOverrider::new(
-                parsed,
-                inputs.config.root_project_manifest_dir(inputs.lockfile_dir),
-            )
-            .with_catalogs(inputs.catalogs),
+    parsed_overrides: &[VersionOverride],
+) -> std::sync::Arc<crate::VersionsOverrider> {
+    std::sync::Arc::new(
+        crate::VersionsOverrider::new(
+            parsed_overrides,
+            inputs.config.root_project_manifest_dir(inputs.lockfile_dir),
         )
-    })
+        .with_catalogs(inputs.catalogs),
+    )
 }
 
 /// The lockfile's `patchedDependencies` must match the configured patch

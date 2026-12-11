@@ -1,7 +1,6 @@
 use super::{
     BTreeMap,
     Context,
-    DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH,
     HashMap,
     HashSet,
     Host,
@@ -93,7 +92,7 @@ impl LoadedState {
     ) -> Option<PkgInfoEnv<'a>> {
         let mut env = self.env_with_node_linker(
             lockfile_dir,
-            config.virtual_store_dir_max_length as usize,
+            usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
             &config.resolved_registries(),
             config.registry_options_by_url.clone(),
             config.peer_edge_options(),
@@ -178,8 +177,7 @@ impl LoadedState {
             virtual_store_dir_max_length: self.modules
                 .as_ref()
                 .map_or(virtual_store_dir_max_length, |modules| {
-                    usize::try_from(modules.virtual_store_dir_max_length)
-                        .unwrap_or(DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH as usize)
+                    usize::try_from(modules.virtual_store_dir_max_length).unwrap_or(usize::MAX)
                 }),
             store_dir: self.modules
                 .as_ref()

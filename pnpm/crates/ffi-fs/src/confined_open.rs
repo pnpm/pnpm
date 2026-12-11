@@ -108,6 +108,10 @@ mod platform {
     /// symlink in it, which `cap_primitives` can only do one component at a
     /// time.
     #[cfg(target_os = "linux")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a descriptor fits `c_int`, and a failure is -1 either way"
+    )]
     fn open_nofollow(root: &File, name: &CString) -> libc::c_int {
         // SAFETY: `open_how` holds nothing but integers, and the kernel
         // requires its reserved words to be zero, so an all-zero value is
@@ -220,6 +224,7 @@ mod platform {
             MaximumLength: length,
             Buffer: name_units.as_mut_ptr(),
         };
+        #[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
         let attributes = OBJECT_ATTRIBUTES {
             Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
             RootDirectory: root.as_raw_handle(),
@@ -281,7 +286,7 @@ mod platform {
             // SAFETY: the translation reads the status by value and
             // dereferences nothing.
             let code = unsafe { RtlNtStatusToDosError(status) };
-            return Err(io::Error::from_raw_os_error(code as i32));
+            return Err(io::Error::from_raw_os_error(code.cast_signed()));
         }
         Ok(())
     }

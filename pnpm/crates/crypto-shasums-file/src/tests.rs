@@ -3,7 +3,7 @@ use pretty_assertions::assert_eq;
 use super::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
-    MAX_CACHED_SHASUMS_LEN,
+    MAX_SHASUMS_BYTES,
     PickFileChecksumError,
     ShasumsFileItem,
     ShasumsTrust,
@@ -459,7 +459,7 @@ async fn plain_fetch_refuses_a_body_too_large_for_the_cache() {
     let shasums = server
         .mock("GET", "/download/v1.2.3/SHASUMS256.txt")
         .with_status(200)
-        .with_body(vec![b'a'; MAX_CACHED_SHASUMS_LEN as usize + 1])
+        .with_body(vec![b'a'; MAX_SHASUMS_BYTES + 1])
         .expect(1)
         .create_async()
         .await;

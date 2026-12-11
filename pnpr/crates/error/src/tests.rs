@@ -91,6 +91,7 @@ async fn timeout_error_maps_to_gateway_timeout() {
     // Keep accepted sockets alive for the duration of the test so
     // the client really hangs on read instead of seeing FIN.
     tokio::spawn(async move {
+        #[expect(clippy::collection_is_never_read, reason = "holds each accepted connection open")]
         let mut held = Vec::new();
         while let Ok((socket, _)) = listener.accept().await {
             held.push(socket);

@@ -271,6 +271,11 @@ enum Glob {
 
 impl WildcardMatcher {
     /// Compiles a pattern. A leading `!` is literal, not an ignore rule.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a pattern containing `?` compiles to a regular expression
+    /// larger than the `regex` crate's size limit.
     #[must_use]
     pub fn new(pattern: &str) -> Self {
         if !pattern.contains('?') {

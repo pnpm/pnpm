@@ -84,6 +84,10 @@ fn stand_in<'validation>(
 /// The first of `candidates` that exists, as discovery would read it.
 /// `Some(None)` when none exists, and `None` when one cannot be stat'd or
 /// is not a file, which discovery would fail on.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a candidate discovery would fail on, inner `None` no candidate at all"
+)]
 fn first_existing_manifest(candidates: &[PathBuf]) -> Option<Option<(PathBuf, FileStat)>> {
     for path in candidates {
         match fs::metadata(path) {

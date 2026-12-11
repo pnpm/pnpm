@@ -291,6 +291,10 @@ fn dedicated_project_name(config: &Config, project_dir: &Path) -> Option<String>
     pnpm_workspace::read_project_name(project_dir)
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the install switches shared by the dedicated project runs"
+)]
 struct DedicatedProjectRuns<'a> {
     config: &'a Config,
     projects: DedicatedProjects,

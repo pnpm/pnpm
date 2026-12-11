@@ -369,6 +369,10 @@ impl TryFrom<u32> for LayoutVersion {
 ///
 /// The number is read as `f64` because that is the one JSON numeric type,
 /// so `5` and `5.0` are the same version to pnpm and must be here too.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a whole number past `i64` saturates, which `u32::try_from` refuses as it would the original"
+)]
 fn deserialize_layout_version<'de, Deser>(
     deserializer: Deser,
 ) -> Result<Option<LayoutVersion>, Deser::Error>

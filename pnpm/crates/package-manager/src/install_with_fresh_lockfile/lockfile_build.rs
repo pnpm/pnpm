@@ -78,7 +78,7 @@ pub(super) async fn build_lockfile_phase<'a, Reporter: self::Reporter + 'static>
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "build_fresh_lockfile",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
     Ok(built_lockfile)

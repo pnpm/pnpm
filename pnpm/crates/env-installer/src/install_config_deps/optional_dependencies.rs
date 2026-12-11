@@ -135,7 +135,6 @@ fn is_compatible<Reporter: self::Reporter>(
     let id = format!("{}@{}", subdep.name, subdep.version);
 
     match check_package(&id, &manifest, &opts.platform) {
-        Ok(None) => true,
         Ok(Some(error)) => {
             Reporter::emit(&LogEvent::SkippedOptionalDependency(SkippedOptionalDependencyLog {
                 level: LogLevel::Debug,
@@ -162,7 +161,7 @@ fn is_compatible<Reporter: self::Reporter>(
         // An invalid node version on a platform-only subdep is
         // unreachable (engines is `None`); treat the package as
         // installable rather than aborting the whole config-deps pass.
-        Err(_) => true,
+        Ok(None) | Err(_) => true,
     }
 }
 

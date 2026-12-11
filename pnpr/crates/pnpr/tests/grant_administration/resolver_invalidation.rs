@@ -95,7 +95,7 @@ defaultRegistry: local
     let config =
         crate::managed_registries::managed_config(&config_file, &yaml, listen(), public_url())
             .await;
-    let app = app_router(config).await;
+    let app = app_router(config);
 
     let root = login(&app, "root").await;
     let alice = login(&app, "alice").await;
@@ -240,8 +240,7 @@ defaultRegistry: local
     .await
     .unwrap();
 
-    let restarted =
-        app_router(Config::from_yaml(&config_file, listen(), public_url()).unwrap()).await;
+    let restarted = app_router(Config::from_yaml(&config_file, listen(), public_url()).unwrap());
     let bob_restarted = login(&restarted, "bob").await;
     let alice_restarted = login(&restarted, "alice").await;
     assert_eq!(

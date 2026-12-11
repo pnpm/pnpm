@@ -288,6 +288,7 @@ impl<Value> CheckboxPrompt<Value> {
 
     /// Move the cursor `offset` choices, wrapping around the list and
     /// stepping over separators.
+    #[expect(clippy::cast_possible_wrap, reason = "a prompt has far fewer than `isize::MAX` items")]
     fn move_active(&mut self, offset: isize) {
         let len = self.items.len();
         let mut next = self.viewport.active;

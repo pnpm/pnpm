@@ -21,6 +21,10 @@ pub fn infer_range_spec_style(spec: &str) -> Option<RangeSpecStyle> {
     match comparator.operator {
         Some(Operator::Tilde) => Some(RangeSpecStyle::Minor),
         Some(Operator::Caret) => Some(RangeSpecStyle::Major),
+        #[expect(
+            clippy::match_same_arms,
+            reason = "a comparison operator pins no style whatever the version's precision"
+        )]
         Some(Operator::Other) => None,
         // A bare `=` before a full version is an explicit exact pin; a
         // partial `=` pins the same way the plain version it prefixes does.

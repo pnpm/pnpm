@@ -71,6 +71,7 @@ use crate::{
 /// the only addition over the no-cache
 /// [`crate::FetchFullMetadataOptions`].
 #[derive(Debug, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "the metadata fetch switches")]
 pub struct FetchFullMetadataCachedOptions<'a> {
     pub registry: &'a str,
     /// When `Some`, the fetcher consults the on-disk mirror under

@@ -364,6 +364,10 @@ fn a_rejected_selector_is_redacted_and_sanitized_before_it_is_printed() {
 }
 
 /// The rustup version a group asks for, inside whether it asks for rustup.
+#[expect(
+    clippy::option_option,
+    reason = "tests tell a group without rustup from one asking for rustup at no version"
+)]
 fn rustup_version(group: &CrateGroup) -> Option<Option<&str>> {
     group.rustup.as_ref().map(RustupRequest::version)
 }

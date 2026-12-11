@@ -428,7 +428,7 @@ async fn revoke_token_by_key_removes_the_token() {
     let alice_other = objects[1]["key"].as_str().unwrap();
     // Pick whichever key matches the victim token's hash by querying
     // each: revoke one and check that the other still authenticates.
-    let target_key = if uses_token(&app, &victim_token, alice_key).await {
+    let target_key = if uses_token(&app, &victim_token, alice_key) {
         alice_key.to_string()
     } else {
         alice_other.to_string()
@@ -461,7 +461,7 @@ async fn revoke_token_by_key_removes_the_token() {
 /// Returns true when `key` is the hash of `raw_token`. We can't
 /// inspect the store from the test, so we drive a revocation through
 /// the public API and check whether the raw token stopped working.
-async fn uses_token(app: &axum::Router, raw_token: &str, candidate_key: &str) -> bool {
+fn uses_token(app: &axum::Router, raw_token: &str, candidate_key: &str) -> bool {
     use sha2::{
         Digest,
         Sha256,

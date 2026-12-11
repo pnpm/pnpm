@@ -304,6 +304,10 @@ pub(super) fn announce_import<Reporter: self::Reporter>(
     Ok(root_preinstall_ran)
 }
 /// What the frozen-vs-fresh dispatch decides on.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the facts the frozen-vs-fresh dispatch decides on"
+)]
 pub(super) struct FrozenDispatch<'a> {
     dry_run: bool,
     frozen_lockfile: bool,

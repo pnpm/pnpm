@@ -330,6 +330,10 @@ async fn default_proxy_socket_limit_caps_at_fifty() {
     )
     .unwrap();
 
+    #[expect(
+        clippy::collection_is_never_read,
+        reason = "holds the acquired socket permits, and `pop` releases one"
+    )]
     let mut guards = Vec::new();
     for i in 0..50 {
         guards.push(
@@ -381,6 +385,10 @@ async fn zero_max_sockets_leaves_proxied_origins_uncapped() {
     .unwrap()
     .with_max_sockets_per_host(Some(0));
 
+    #[expect(
+        clippy::collection_is_never_read,
+        reason = "keeps every guard alive, so a per-origin socket cap would block the 51st acquire"
+    )]
     let mut guards = Vec::new();
     for i in 0..51 {
         let guard = tokio::time::timeout(

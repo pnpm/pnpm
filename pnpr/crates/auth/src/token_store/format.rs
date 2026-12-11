@@ -50,6 +50,10 @@ pub fn has_valid_personal_token_checksum(raw: &str) -> bool {
     crc32_ieee(payload) == expected_crc
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the remainder stays below 62, so each quotient is below 256"
+)]
 fn encode_base62_256(mut bytes: [u8; 32]) -> [u8; PAYLOAD_BASE62_LEN] {
     let mut out = [b'0'; PAYLOAD_BASE62_LEN];
     for slot in out.iter_mut().rev() {

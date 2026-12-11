@@ -1092,6 +1092,7 @@ async fn start_stalled_registry(response: &'static [u8]) -> String {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.expect("bind");
     let address = listener.local_addr().expect("local address");
     tokio::spawn(async move {
+        #[expect(clippy::collection_is_never_read, reason = "holds each answered connection open")]
         let mut sockets = Vec::new();
         while let Ok((mut socket, _)) = listener.accept().await {
             let mut request = [0u8; 4096];

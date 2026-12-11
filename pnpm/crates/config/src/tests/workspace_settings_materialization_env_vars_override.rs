@@ -33,6 +33,10 @@ pub fn materialization_env_vars_override_workspace_yaml() {
 
     struct HostWithMaterializationEnv;
     impl EnvVar for HostWithMaterializationEnv {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "each arm is one variable of the mocked environment"
+        )]
         fn var(name: &str) -> Option<String> {
             match name {
                 "PNPM_CONFIG_VIRTUAL_STORE_ONLY" => Some("true".to_owned()),

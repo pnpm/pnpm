@@ -62,7 +62,7 @@ pub(super) fn config_key_path(key: String) -> Result<Vec<Segment>, ConfigError> 
 pub(super) fn segment_to_string(segment: &Segment) -> String {
     match segment {
         Segment::Key(key) => key.clone(),
-        Segment::Index(n) => format!("{}", *n as i64),
+        Segment::Index(n) => property_path::number_to_property_key(*n),
     }
 }
 

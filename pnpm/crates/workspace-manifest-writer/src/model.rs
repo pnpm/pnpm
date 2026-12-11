@@ -48,6 +48,10 @@ pub(crate) struct Manifest {
 }
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "which map settings the manifest holds as sections"
+)]
 pub(crate) struct MapSections {
     catalog: bool,
     overrides: bool,

@@ -15,6 +15,10 @@ use std::{
 /// Whether `pnpr_server` advertises resolution for `ecosystem`.
 /// Results, including failures, are cached per server and ecosystem for
 /// the life of the process.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the memo lock is held only to look up or insert an entry"
+)]
 pub async fn server_resolves(
     client: &PnprClient,
     pnpr_server: &str,

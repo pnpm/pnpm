@@ -8,12 +8,20 @@ use std::{
 /// wants the permission bits alone. This is the whole reason the type
 /// exists, so it is pinned for both of the shapes a reader meets.
 #[test]
+#[expect(
+    clippy::unreadable_literal,
+    reason = "octal file modes are conventionally written without separators"
+)]
 fn a_file_type_is_dropped() {
     assert_eq!(FileMode::from_mode(0o100644).mode(), 0o644, "a regular file");
     assert_eq!(FileMode::from_mode(0o40755).mode(), 0o755, "a directory");
 }
 
 #[test]
+#[expect(
+    clippy::unreadable_literal,
+    reason = "octal file modes are conventionally written without separators"
+)]
 fn the_setuid_setgid_and_sticky_bits_are_kept() {
     assert_eq!(FileMode::from_mode(0o7777).mode(), 0o7777);
     assert_eq!(FileMode::from_mode(0o104755).mode(), 0o4755, "setuid survives a file type");
@@ -34,6 +42,10 @@ fn a_mode_read_off_a_file_loses_its_file_type() {
 /// `mode_t` is a `u16` on macOS, so a mode carrying a file type would not
 /// fit it. Dropping the type is what makes the conversion infallible.
 #[test]
+#[expect(
+    clippy::unreadable_literal,
+    reason = "octal file modes are conventionally written without separators"
+)]
 fn every_mode_fits_mode_t() {
     for raw in [0u32, 0o644, 0o777, 0o7777, 0o100644, u32::MAX] {
         // Compared as `u64`, which widens from the `u16` of macOS and the

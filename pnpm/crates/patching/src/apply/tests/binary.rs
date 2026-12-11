@@ -68,6 +68,7 @@ UcmeBXYhc?jfpOsk#)%UO03oym8~^|S
 ";
 
 /// 768 bytes of the byte pattern the delta patch was authored against.
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 const BIG_BIN_PREIMAGE: &[u8] = &{
     let mut bytes = [0u8; 768];
     let mut index = 0;
@@ -82,6 +83,7 @@ const BIG_BIN_PREIMAGE: &[u8] = &{
 /// remaining 368 bytes.
 const BIG_BIN_INJECTED: &[u8] = b"\xde\xad\xbe\xefPATCHED";
 
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 const BIG_BIN_POSTIMAGE: &[u8] = &{
     let mut bytes = [0u8; 779];
     let mut index = 0;
@@ -118,6 +120,7 @@ delta 6
 NcmZo+YhYWz3;+g^0ki-B
 ";
 
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 const RENAME_PREIMAGE: &[u8] = &{
     let mut bytes = [0u8; 768];
     let mut index = 0;
@@ -128,6 +131,7 @@ const RENAME_PREIMAGE: &[u8] = &{
     bytes
 };
 
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 const RENAME_POSTIMAGE: &[u8] = &{
     let mut bytes = [0u8; 772];
     let mut index = 0;
@@ -260,6 +264,7 @@ fn binary_literal_modify_rejects_file_matching_neither_side() {
 
 /// Pre- and post-image with equal length, built by rearranging the same
 /// bytes: the case a length-only base check would confuse.
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn equal_length_pair() -> (Vec<u8>, Vec<u8>) {
     let mut pre: Vec<u8> = (0..512u32)
         .map(|i| (i % 256) as u8)

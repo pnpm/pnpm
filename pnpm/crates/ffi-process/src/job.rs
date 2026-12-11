@@ -27,6 +27,11 @@ use windows_sys::Win32::{
     },
 };
 
+/// The size [`SetInformationJobObject()`] and [`QueryInformationJobObject()`] are
+/// given for the limits they exchange.
+#[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
+const LIMIT_INFORMATION_SIZE: u32 = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
+
 /// A Job Object holding a process tree.
 ///
 /// Every job this crate creates allows breakaway, because a descendant
@@ -161,7 +166,6 @@ fn set_limits(job: HANDLE, flags: u32) -> bool {
     // reserved fields a literal cannot name.
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
     info.BasicLimitInformation.LimitFlags = flags;
-    let size = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
     // SAFETY: the handle is open for the call, kept so by the caller's
     // ownership of it, and the pointer is to a fully initialized stack
     // local of exactly the structure
@@ -172,7 +176,7 @@ fn set_limits(job: HANDLE, flags: u32) -> bool {
             job,
             JobObjectExtendedLimitInformation,
             std::ptr::from_ref(&info).cast(),
-            size,
+            LIMIT_INFORMATION_SIZE,
         ) != 0
     }
 }
@@ -183,7 +187,6 @@ fn limits(job: HANDLE) -> Option<u32> {
     // SAFETY: as in `set_limits`, an all-zero value is a valid one to read
     // into and the struct's reserved fields cannot be named by a literal.
     let mut info: JOBOBJECT_EXTENDED_LIMIT_INFORMATION = unsafe { std::mem::zeroed() };
-    let size = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;
     // SAFETY: the pointer is to a fully initialized stack local of exactly
     // the structure the class selects, whose size is the one passed, and
     // which outlives the call. A null returned-length pointer discards that
@@ -193,7 +196,7 @@ fn limits(job: HANDLE) -> Option<u32> {
             job,
             JobObjectExtendedLimitInformation,
             std::ptr::from_mut(&mut info).cast(),
-            size,
+            LIMIT_INFORMATION_SIZE,
             std::ptr::null_mut(),
         )
     };

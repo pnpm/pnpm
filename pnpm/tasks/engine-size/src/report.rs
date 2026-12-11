@@ -88,6 +88,7 @@ fn write_entries(out: &mut String, heading: &str, column: &str, entries: &[Entry
 /// `size` in KiB below 1 MiB and in MiB above, with the exact byte count.
 fn bytes(size: u64) -> String {
     const KIB: f64 = 1024.0;
+    #[expect(clippy::cast_precision_loss, reason = "an executable size is far below 2^53 bytes")]
     let size_f = size as f64;
     if size_f < KIB * KIB {
         format!("{:.1} KiB ({size} B)", size_f / KIB)

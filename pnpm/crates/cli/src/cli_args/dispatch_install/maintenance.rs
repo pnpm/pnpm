@@ -114,6 +114,10 @@ pub(in super::super) fn prune<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn fetch<'a>(
     ctx: &RunCtx<'a>,
     args: FetchArgs,
@@ -128,6 +132,10 @@ pub(in super::super) fn fetch<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn import<'a>(
     ctx: &RunCtx<'a>,
     args: ImportArgs,
@@ -250,7 +258,7 @@ pub(in super::super) fn env<'a>(
             Box::pin(EnvArgs::run_use::<CliReporter>(package_name, config, dir))
         }
         EnvSubcommand::Remove { versions } => {
-            Box::pin(EnvArgs::run_remove::<CliReporter>(versions, config, dir))
+            Box::pin(async move { EnvArgs::run_remove::<CliReporter>(&versions, config, dir) })
         }
         EnvSubcommand::List { version_spec } => Box::pin(async move {
             pnpm_diagnostics::println!("{}", EnvArgs::run_list(version_spec, config).await?);

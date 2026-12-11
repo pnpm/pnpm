@@ -430,6 +430,7 @@ fn write_pruned_catalogs(
 }
 
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the lockfile flags of an install")]
 pub struct InstallLockfilePolicy {
     pub frozen: bool,
     pub prefer_frozen: Option<bool>,
@@ -467,6 +468,7 @@ impl InstallLockfilePolicy {
 }
 
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the execution switches of an install")]
 pub struct InstallExecution {
     pub skip_runtimes: bool,
     pub mutation: crate::ProjectMutation,

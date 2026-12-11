@@ -73,6 +73,10 @@ impl GrantState {
 
     /// Read the published grants generation only when no grant reload is
     /// currently applying rules or invalidating caches.
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is a reload in progress, inner `None` grants with no stored generation"
+    )]
     pub(super) fn stable_generation(&self) -> Option<Option<u64>> {
         let before = self.transition.load(Ordering::Acquire);
         if !before.is_multiple_of(2) {

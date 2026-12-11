@@ -73,7 +73,7 @@ fn rebuild_selection_runs_only_selected_scripts() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -141,7 +141,7 @@ fn rebuild_selection_leaves_the_other_packages_uninspected() {
     create_marker_pkg(virtual_store_dir.path(), &zzz);
     let layout = VirtualStoreLayout::legacy(
         virtual_store_dir.path(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let rebuild = RebuildOptions {
         selected_names: Some(std::iter::once("aaa".to_string()).collect()),
@@ -182,7 +182,7 @@ fn edited_rebuild_reads_every_copy_of_the_snapshot() {
     let by_key = HashMap::from([(edited.clone(), vec![first, second])]);
     let layout = VirtualStoreLayout::legacy(
         root.path(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let prefetched = HashMap::from([(edited.clone(), false)]);
     let rebuild = RebuildOptions {

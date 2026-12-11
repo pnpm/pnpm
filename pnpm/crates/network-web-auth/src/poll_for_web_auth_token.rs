@@ -164,6 +164,12 @@ fn issued_token(response: &WebAuthFetchResponse) -> Option<String> {
 /// *additional* time beyond the poll interval already waited, capped to
 /// the remaining budget. Returns `Err` when the budget is already
 /// exhausted.
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the wait mirrors JavaScript number arithmetic, and the sleep is finite and positive"
+)]
 async fn wait_for_retry_after<Sys>(
     response: &WebAuthFetchResponse,
     start_time: u64,
@@ -181,7 +187,7 @@ where
         return Ok(());
     }
     let now_after_poll = Sys::now_ms();
-    let remaining_ms = timeout_ms as i64
+    let remaining_ms = i64::try_from(timeout_ms).unwrap_or(i64::MAX)
         - i64::try_from(now_after_poll.saturating_sub(start_time)).unwrap_or(i64::MAX);
     if remaining_ms <= 0 {
         return Err(WebAuthTimeoutError::new(now_after_poll, start_time, timeout_ms));

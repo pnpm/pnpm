@@ -187,6 +187,7 @@ pub fn write_change_intent(
 
 /// Render one changesets-compatible change intent without writing it.
 #[must_use]
+#[expect(clippy::missing_panics_doc, reason = "a string always serializes to JSON")]
 pub fn format_change_intent(releases: &IndexMap<String, IntentBumpType>, summary: &str) -> String {
     let frontmatter_lines: Vec<String> = releases
         .iter()

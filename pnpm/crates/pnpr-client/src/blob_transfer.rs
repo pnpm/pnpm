@@ -110,6 +110,7 @@ pub(crate) async fn blob_body(source: &ArtifactBlobSource) -> Result<BlobBody, P
 }
 
 #[cfg(not(target_family = "wasm"))]
+#[expect(clippy::unused_async, reason = "the wasm twin reads the file asynchronously")]
 async fn file_body(
     file: tokio::fs::File,
     source: ArtifactBlobSource,

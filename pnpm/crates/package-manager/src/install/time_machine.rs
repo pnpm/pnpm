@@ -210,6 +210,7 @@ impl TimeMachineExclusions {
         Self
     }
 
+    #[expect(clippy::unused_async, reason = "the macOS twin awaits `tmutil`")]
     pub(super) async fn apply<Sink: Reporter>(self) {
         let _ = (self, std::marker::PhantomData::<Sink>);
     }

@@ -48,6 +48,10 @@ impl BlobId {
 
     /// The identity `ecosystem` gives `bytes`.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the digest uses the algorithm `from_integrity` expects for `ecosystem`"
+    )]
     pub fn of_bytes(ecosystem: Ecosystem, bytes: &[u8]) -> Self {
         let mut hasher = IntegrityOpts::new().algorithm(algorithm_of(ecosystem));
         hasher.input(bytes);

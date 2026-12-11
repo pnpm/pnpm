@@ -237,7 +237,7 @@ pub(super) fn registered_count(connection: &dyn Connection) -> Result<u64> {
     let count: i64 = connection
         .query_one("SELECT COUNT(*) FROM users WHERE status <> 'deleted'", &[])?
         .get(0)?;
-    Ok(count.max(0) as u64)
+    Ok(u64::try_from(count).unwrap_or(0))
 }
 
 /// Whether `username` is free for the account `owner` (any account when

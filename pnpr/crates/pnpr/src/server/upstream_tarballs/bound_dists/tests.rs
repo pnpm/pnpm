@@ -42,15 +42,15 @@ fn bound(stamp_size: u64) -> BoundTarballDists {
     dists
 }
 
-fn version(dist: Option<TarballDist>) -> Option<String> {
-    dist.map(|dist| dist.version)
+fn version(dist: TarballDist) -> String {
+    dist.version
 }
 
 #[test]
 fn a_binding_answers_while_its_packument_is_unchanged() {
     let dists = bound(1);
     let found = dists.get("npmjs", &foo(), FILENAME, stamp(1));
-    assert_eq!(version(found).as_deref(), Some("1.0.0"));
+    assert_eq!(found.map(version).as_deref(), Some("1.0.0"));
 }
 
 #[test]
@@ -122,9 +122,10 @@ fn bindings_of_one_packument_accumulate() {
         &dist("1.0.1"),
         dists.epoch("npmjs", &foo()),
     );
-    assert_eq!(version(dists.get("npmjs", &foo(), FILENAME, stamp(1))).as_deref(), Some("1.0.0"));
+    let older = dists.get("npmjs", &foo(), FILENAME, stamp(1));
+    assert_eq!(older.map(version).as_deref(), Some("1.0.0"));
     let newer = dists.get("npmjs", &foo(), "foo-1.0.1.tgz", stamp(1));
-    assert_eq!(version(newer).as_deref(), Some("1.0.1"));
+    assert_eq!(newer.map(version).as_deref(), Some("1.0.1"));
 }
 
 #[test]

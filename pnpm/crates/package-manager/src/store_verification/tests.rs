@@ -29,10 +29,13 @@ use tempfile::{
 fn store_with_rows(present: usize) -> (TempDir, &'static StoreDir, Vec<String>, String) {
     let tmp = tempdir().unwrap();
     let store_dir: &'static StoreDir = Box::leak(Box::new(StoreDir::new(tmp.path())));
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_millis() as u64;
+    let now_ms = u64::try_from(
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_millis(),
+    )
+    .unwrap();
     let row = |digest: String, size: u64| PackageFilesIndex {
         manifest: None,
         requires_build: Some(false),

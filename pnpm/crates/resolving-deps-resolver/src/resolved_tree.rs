@@ -282,6 +282,8 @@ impl TreeChildren {
 
     /// Borrow the realized children map.
     ///
+    /// # Panics
+    ///
     /// Panics on the [`Self::Lazy`] arm, callers that may encounter
     /// a lazy node must realize it first (peer-resolution does this
     /// via `Walker::realize_children`). Consumers that genuinely

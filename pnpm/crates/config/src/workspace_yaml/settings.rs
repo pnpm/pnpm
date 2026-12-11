@@ -60,6 +60,7 @@ use super::{
 ///
 /// Stand-alone helper rather than reaching for `serde_with` (not in
 /// the workspace deps), the body is one line.
+#[expect(clippy::option_option, reason = "tells an absent key from an explicit null")]
 pub(super) fn deserialize_double_option<'de, Value, De>(
     deserializer: De,
 ) -> Result<Option<Option<Value>>, De::Error>

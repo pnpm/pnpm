@@ -38,14 +38,13 @@ pub(super) fn update_selectors(
     let selectors = dependencies
         .iter()
         .map(|(alias, spec)| match mode {
-            GlobalUpdateMode::DeclaredRange => format!("{alias}@{spec}"),
             GlobalUpdateMode::Latest => {
                 latest_selector(alias, spec).unwrap_or_else(|| format!("{alias}@{spec}"))
             }
             GlobalUpdateMode::Tag(tag) if is_registry_version_spec(spec) => {
                 format!("{alias}@{tag}")
             }
-            GlobalUpdateMode::Tag(_) => format!("{alias}@{spec}"),
+            GlobalUpdateMode::DeclaredRange | GlobalUpdateMode::Tag(_) => format!("{alias}@{spec}"),
         })
         .collect();
     apply_pins(dependencies, selectors, pins)
