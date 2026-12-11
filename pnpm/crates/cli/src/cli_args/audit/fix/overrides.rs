@@ -192,12 +192,13 @@ fn fix_for_override(
     let Ok((_, target)) = parse_pkg_and_parent_selector(selector) else {
         return OverrideFix::NotNeeded;
     };
-    let package_advisories = PackageAdvisories::new(&target.name, advisories);
-    let allows_vulnerable = parse_strict_semver_range(value)
-        .is_some_and(|value_range| package_advisories.allows_vulnerable(&value_range));
-    if !allows_vulnerable {
+    let Some(value_range) = parse_strict_semver_range(value) else {
         return OverrideFix::NotNeeded;
-    }
+    };
+    let package_advisories = PackageAdvisories::new(&target.name, advisories);
+    let Some(floor) = package_advisories.required_fix(&value_range) else {
+        return OverrideFix::NotNeeded;
+    };
     if target.name.contains('*') {
         return OverrideFix::Unresolved;
     }
@@ -207,55 +208,84 @@ fn fix_for_override(
         range_spec_style
     };
     package_advisories
-        .safe_patched_range(style)
+        .safe_patched_range(&floor, style)
         .map_or(OverrideFix::Unresolved, OverrideFix::Replace)
 }
 
-/// The parsed vulnerable and patched ranges of the advisories whose package
-/// a target name pattern matches.
+/// One advisory's vulnerable range and, when it has a fix, its patched range
+/// with that range's minimum version.
+struct ParsedAdvisory<'a> {
+    vulnerable: Range,
+    patched: Option<(Version, &'a str)>,
+}
+
+/// The advisories whose package a target name pattern matches.
 struct PackageAdvisories<'a> {
-    vulnerable: Vec<Range>,
-    /// Patched ranges with their minimum version, sorted by that version.
-    patched: Vec<(Version, &'a str)>,
+    advisories: Vec<ParsedAdvisory<'a>>,
 }
 
 impl<'a> PackageAdvisories<'a> {
+    /// Vulnerable ranges are parsed the way the audit report matches
+    /// installed versions against them, so both agree on what is vulnerable.
     fn new(target_name: &str, advisories: &'a BTreeMap<String, AuditAdvisory>) -> Self {
         let matcher = WildcardMatcher::new(target_name);
-        let matching: Vec<&AuditAdvisory> = advisories
+        let advisories = advisories
             .values()
             .filter(|advisory| matcher.matches(&advisory.module_name))
-            .collect();
-        let vulnerable = matching
-            .iter()
-            .filter_map(|advisory| parse_strict_semver_range(&advisory.vulnerable_versions))
-            .collect();
-        let mut patched: Vec<_> = matching
-            .iter()
             .filter_map(|advisory| {
-                let patched = advisory.patched_versions.as_deref()?;
-                Some((min_version_from_range(patched)?, patched))
+                let vulnerable = advisory.vulnerable_versions.parse::<Range>().ok()?;
+                let patched = advisory.patched_versions
+                    .as_deref()
+                    .and_then(|patched| Some((min_version_from_range(patched)?, patched)));
+                Some(ParsedAdvisory { vulnerable, patched })
             })
             .collect();
-        patched.sort_by(|(lhs, _), (rhs, _)| lhs.cmp(rhs));
-        Self { vulnerable, patched }
+        Self { advisories }
     }
 
     fn allows_vulnerable(&self, range: &Range) -> bool {
-        self.vulnerable
+        self.advisories
             .iter()
-            .any(|vulnerable| vulnerable.allows_any(range))
+            .any(|advisory| advisory.vulnerable.allows_any(range))
     }
 
-    /// The lowest patched range, in `style`, that allows no vulnerable
-    /// version. `None` when every patched range allows one.
-    fn safe_patched_range(&self, style: RangeSpecStyle) -> Option<String> {
-        self.patched
+    /// The lowest version a fix for `value_range` must reach: the highest
+    /// patched version among the advisories `value_range` overlaps. `None`
+    /// when it overlaps none.
+    fn required_fix(&self, value_range: &Range) -> Option<Version> {
+        let overlapping: Vec<&ParsedAdvisory> = self.advisories
             .iter()
+            .filter(|advisory| advisory.vulnerable.allows_any(value_range))
+            .collect();
+        if overlapping.is_empty() {
+            return None;
+        }
+        Some(
+            overlapping
+                .iter()
+                .filter_map(|advisory| advisory.patched.as_ref().map(|(min, _)| min.clone()))
+                .max()
+                .unwrap_or_else(|| Version::from((0, 0, 0))),
+        )
+    }
+
+    /// The lowest patched range, in `style`, whose minimum version is at
+    /// least `floor` and that allows no vulnerable version. `None` when no
+    /// patched range qualifies.
+    fn safe_patched_range(&self, floor: &Version, style: RangeSpecStyle) -> Option<String> {
+        let mut candidates: Vec<&(Version, &str)> = self.advisories
+            .iter()
+            .filter_map(|advisory| advisory.patched.as_ref())
+            .filter(|(min, _)| min >= floor)
+            .collect();
+        candidates.sort_by(|(lhs, _), (rhs, _)| lhs.cmp(rhs));
+        candidates
+            .into_iter()
             .map(|(_, patched)| patched_range_for_style(patched, style))
             .find(|candidate| {
-                parse_strict_semver_range(candidate)
-                    .is_some_and(|range| !self.allows_vulnerable(&range))
+                candidate
+                    .parse::<Range>()
+                    .is_ok_and(|range| !self.allows_vulnerable(&range))
             })
     }
 }

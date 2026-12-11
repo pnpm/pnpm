@@ -800,3 +800,61 @@ fn fix_existing_overrides_reports_an_override_no_patched_range_fixes() {
         },
     );
 }
+
+#[test]
+fn fix_existing_overrides_keeps_each_override_on_its_release_line() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(1, "foo", "<1.0.2", Some(">=1.0.2"), ConfigAuditLevel::High, "GHSA-1"),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(
+                2,
+                "foo",
+                ">=3.0.0 <3.0.2",
+                Some(">=3.0.2"),
+                ConfigAuditLevel::High,
+                "GHSA-2",
+            ),
+        ),
+    ]);
+
+    let fixes = fix_existing(
+        &[("parent>foo", "^3.0.0"), ("other>foo", "1.0.0")],
+        &advisories,
+        RangeSpecStyle::Major,
+    );
+
+    assert_eq!(fixes.rewritten, rewritten(&[("other>foo", "^1.0.2"), ("parent>foo", "^3.0.2")]));
+}
+
+#[test]
+fn fix_existing_overrides_reads_vulnerable_ranges_like_the_report() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(1, "foo", "<1.0.1", Some(">=1.0.1"), ConfigAuditLevel::High, "GHSA-1"),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(
+                2,
+                "foo",
+                "<1.0.0 >=1.0.1 <1.5.0",
+                Some(">=1.5.0"),
+                ConfigAuditLevel::High,
+                "GHSA-2",
+            ),
+        ),
+    ]);
+    assert!(
+        crate::cli_args::audit::version_ranges::satisfies_safe("1.0.1", "<1.0.0 >=1.0.1 <1.5.0"),
+        "the report treats 1.0.1 as vulnerable",
+    );
+
+    let fixes = fix_existing(&[("parent>foo", "1.0.0")], &advisories, RangeSpecStyle::Patch);
+
+    assert_eq!(fixes.rewritten, rewritten(&[("parent>foo", "1.5.0")]));
+}
