@@ -76,8 +76,8 @@ runtime or service manager follows up with `SIGKILL`, and further signals
 escalate as [`interrupt.rs`](./src/interrupt.rs) describes.
 
 A wait that never ends because pnpm misjudges what is still running is fixed
-by a better check of what is running, not by a timeout. A timeout was tried and
-cut short the grace period of every container that runs pnpm as PID 1
+by a better check of what is running, not by a timeout. A timeout cuts short
+the grace period of every container that runs pnpm as PID 1
 ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
 
 [`process_tracker/drain.rs`](./src/process_tracker/drain.rs) is the wait. It

@@ -453,7 +453,7 @@ fn assert_pnpm_waits_for_a_long_shutdown(sent: libc::c_int) {
 for (const signal of ['SIGTERM', 'SIGHUP']) {
   process.on(signal, () => {
     setTimeout(() => {
-      fs.writeFileSync('shut-down.txt', '')
+      fs.writeFileSync('shut-down.txt', signal)
       process.exit(0)
     }, 35_000)
   })
@@ -469,10 +469,10 @@ setInterval(() => {}, 1000)
     signal(&process, sent);
     wait_for_shutdown(&mut process);
 
-    assert!(
-        workspace.join("shut-down.txt").exists(),
-        "the script must have finished shutting down before pnpm exited",
-    );
+    let handled = fs::read_to_string(workspace.join("shut-down.txt"))
+        .expect("the script must have finished shutting down before pnpm exited");
+    let sent_name = if sent == libc::SIGHUP { "SIGHUP" } else { "SIGTERM" };
+    assert_eq!(handled, sent_name, "the script must receive the signal pnpm received");
 
     drop(root);
 }
