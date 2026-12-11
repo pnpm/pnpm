@@ -17,7 +17,12 @@ use super::{
         filter_advisories_for_fix,
         format_fix_with_update_output,
         minimum_release_age_excludes,
-        overrides::create_overrides,
+        override_fix_summary,
+        overrides::{
+            ExistingOverrideFixes,
+            create_overrides,
+            fix_existing_overrides,
+        },
         prune_subsumed_advisories,
     },
     locked_package_registries,
