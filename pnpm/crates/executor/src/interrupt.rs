@@ -44,6 +44,8 @@ use crate::ScriptExit;
 use pnpm_signal_registry::SignalList;
 #[cfg(unix)]
 use std::sync::Once;
+#[cfg(unix)]
+use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{
     AtomicI32,
     AtomicUsize,
@@ -64,6 +66,11 @@ static INTERRUPTS: AtomicUsize = AtomicUsize::new(0);
 /// behind it.
 #[cfg(unix)]
 static LAST_SIGNAL: AtomicI32 = AtomicI32::new(0);
+
+/// Set by the handler on a `SIGHUP` and never cleared, so a later signal
+/// cannot hide that the terminal is gone. Read through [`took_hangup`].
+#[cfg(unix)]
+static HANGUP_TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// Children pnpm has spawned that have not joined the relay yet. The
 /// handler passes a signal on to the children that have, so these are
@@ -555,17 +562,20 @@ pub(crate) fn take_signal(signal: libc::c_int) {
     relay_counted(count_signal(signal), signal);
 }
 
-/// Whether the last signal pnpm took was `SIGHUP`: its terminal is gone, so
-/// no further signal will escalate a wait.
+/// Whether pnpm has taken a `SIGHUP`: its terminal is gone, so no further
+/// signal can be relied on to escalate a wait.
 #[cfg(unix)]
 pub(crate) fn took_hangup() -> bool {
-    LAST_SIGNAL.load(Ordering::Relaxed) == libc::SIGHUP
+    HANGUP_TAKEN.load(Ordering::Relaxed)
 }
 
 /// Count `signal` in [`INTERRUPTS`] and return the count it made.
 #[cfg(unix)]
 pub(crate) fn count_signal(signal: libc::c_int) -> usize {
     LAST_SIGNAL.store(signal, Ordering::Relaxed);
+    if signal == libc::SIGHUP {
+        HANGUP_TAKEN.store(true, Ordering::Relaxed);
+    }
     // `SeqCst`, as the publication in `claim_entry` and the load in
     // `SpawningChild::joined` are: a child published while this signal is
     // in flight is either seen by the walk in `relay_counted` or sees
