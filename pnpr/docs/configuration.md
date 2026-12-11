@@ -867,9 +867,9 @@ fresh packument. Fetching from the upstream requires the `cache` grant.
 
 ### Immutable tarballs
 
-Set `immutableTarballs: true` on an npm upstream in `registries.yaml` to serve cached tarballs without contacting the upstream when `packumentTtl` expires. This covers filename URLs and `name@version` downloads, including zstd responses.
+Set `immutableTarballs: true` on an npm upstream in `registries.yaml` to serve cached tarballs without contacting the upstream when `packumentTtl` expires. This covers tarball filename URLs and `name@version` downloads. zstd responses are served from `name@version` URLs only.
 
-pnpr needs both the cached archive and local metadata identifying its version and integrity. A cache miss follows the usual lookup. Package metadata requests still use `packumentTtl`. An unpublished version can remain downloadable until a metadata refresh discovers its removal or the archive is evicted.
+The setting has no effect with `cache: false`. pnpr needs both the cached archive and local metadata identifying its version and integrity. A cache miss follows the usual lookup. Package metadata requests still use `packumentTtl`. An unpublished version can remain downloadable until a metadata refresh discovers its removal or the archive is evicted.
 
 ## `maxTarballSize`
 

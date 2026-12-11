@@ -22,6 +22,7 @@ use super::{
 };
 use crate::server::{
     AppState,
+    Integrity,
     TarballDist,
     UpstreamTarball,
     authorize,
@@ -49,6 +50,13 @@ use std::{
     sync::Arc,
     time::Duration,
 };
+
+pub(super) struct ImmutableHit {
+    tgz: Arc<VersionTgz>,
+    blob: CachedTgz,
+    integrity: Integrity,
+    response: Response,
+}
 
 pub(in crate::server) struct ImmutablePackage<'a> {
     state: &'a AppState,
@@ -111,7 +119,6 @@ impl<'a> ImmutablePackage<'a> {
         filename: &str,
     ) -> Result<Option<(Response, TarballDist)>, RegistryError> {
         let state = self.state;
-        let _admission = state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
         // A refresh evicts blobs and replaces their bindings under the same lock.
         let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
         if self.is_purged() {
@@ -132,7 +139,7 @@ impl<'a> ImmutablePackage<'a> {
     }
 
     fn has_publish_time(&self, version: &str, published: &PublishTime) -> bool {
-        matches!(published, PublishTime::Read(_))
+        matches!(published, PublishTime::Read(Some(_)))
             || !needs_publish_time(self.state, (self.upstream, self.name), version)
     }
 
@@ -158,15 +165,14 @@ impl<'a> ImmutablePackage<'a> {
         // Incomplete bindings follow the regular refresh and integrity-backfill path.
         let Some(Ok(Some(dist))) = parsed else { return Ok(None) };
         cache.put(self.namespace.clone(), self.name, filename.to_owned(), stamp, &dist, epoch);
-        Ok(Some(dist))
+        Ok(self.has_publish_time(&dist.version, &dist.published).then_some(dist))
     }
 
     pub(super) async fn by_version(
         &self,
         version: &str,
-    ) -> Result<Option<(Arc<VersionTgz>, CachedTgz, Response)>, RegistryError> {
+    ) -> Result<Option<ImmutableHit>, RegistryError> {
         let state = self.state;
-        let _admission = state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
         let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
         if self.is_purged() {
             return Ok(None);
@@ -174,14 +180,17 @@ impl<'a> ImmutablePackage<'a> {
         let stamp = state.inner.storage.upstream_document_stamp(&self.namespace, self.name).await?;
         let Some(tgz) = self.version_binding(version, stamp).await? else { return Ok(None) };
         let (filename, _) = tarball_cache_name(self.name, &tgz.filename)?;
+        let integrity = declared_tarball_integrity(&tgz.dist, self.name, &filename, version)?;
         let response = if tgz.manifest_generation.is_some() {
-            let integrity = declared_tarball_integrity(&tgz.dist, self.name, &filename, version)?;
             verified_cached_tarball(state, &self.namespace, self.name, &filename, &integrity).await?
         } else {
             cached_upstream_tarball(state, &self.namespace, self.name, &filename).await
         };
-        Ok(response.map(|response| {
-            (tgz, CachedTgz { namespace: self.namespace.clone(), filename }, response)
+        Ok(response.map(|response| ImmutableHit {
+            tgz,
+            blob: CachedTgz { namespace: self.namespace.clone(), filename },
+            integrity,
+            response,
         }))
     }
 
@@ -211,7 +220,7 @@ impl<'a> ImmutablePackage<'a> {
         else {
             return Ok(None);
         };
-        if tgz.integrity_key.is_none() {
+        if tgz.integrity_key.is_none() || !self.has_publish_time(version, &tgz.published) {
             return Ok(None);
         }
         tgz.packument_generation = Some(generation);
@@ -236,6 +245,8 @@ impl<'a> ImmutablePackage<'a> {
             return Ok(None);
         };
         let name = self.name.clone();
+        let _admission =
+            self.state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
         self.state.inner.packuments.workers.run(move || select(&bytes, &name)).await.map(Some)
     }
 }
@@ -250,7 +261,9 @@ impl VersionRequest<'_> {
     ) -> Result<Option<Response>, RegistryError> {
         authorize(self.state, self.identity, source, cache.name.as_str(), Action::Read)?;
         let upstream = authorized_upstream(self.state, self.identity, cache.upstream)?;
-        let Some((tgz, blob, response)) = cache.by_version(self.version).await? else {
+        let Some(ImmutableHit { tgz, blob, integrity, response }) =
+            cache.by_version(self.version).await?
+        else {
             return Ok(None);
         };
         ensure_upstream_version_allowed(
@@ -260,6 +273,18 @@ impl VersionRequest<'_> {
             &tgz.published,
         )
         .await?;
+        schedule_cached_tarball_scan(
+            self.state,
+            UpstreamTarball {
+                namespace: &blob.namespace,
+                name: cache.name,
+                filename: &blob.filename,
+                route: &tgz.route,
+                integrity: &integrity,
+                unpacked_size: tgz.dist.unpacked_size,
+                manifest_generation: tgz.manifest_generation,
+            },
+        );
         if !tar_registry {
             return Ok(Some(response));
         }

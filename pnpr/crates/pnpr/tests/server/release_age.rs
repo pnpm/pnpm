@@ -239,3 +239,50 @@ async fn immutable_tarballs_enforce_release_age_from_expired_cached_metadata() {
         archive.assert_async().await;
     }
 }
+
+#[tokio::test]
+async fn immutable_tarballs_refresh_metadata_without_a_publish_time() {
+    let mut upstream = mockito::Server::new_async().await;
+    let mut untimed = packument(&upstream.url());
+    untimed["time"]
+        .as_object_mut()
+        .unwrap()
+        .remove("1.0.0");
+    let metadata = upstream
+        .mock("GET", "/foo")
+        .with_body(untimed.to_string())
+        .expect(1)
+        .create_async()
+        .await;
+    let archive = upstream
+        .mock("GET", "/foo/-/foo-1.0.0.tgz")
+        .with_body("foo 1.0.0")
+        .expect(1)
+        .create_async()
+        .await;
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let warm = get(&router(config.clone()), "/npm/foo/-/foo-1.0.0.tgz").await;
+    assert_eq!(body_bytes(warm.into_body()).await, b"foo 1.0.0");
+    metadata.assert_async().await;
+    metadata.remove_async().await;
+    let timed = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .expect_at_least(1)
+        .create_async()
+        .await;
+    let npm = config.routing.upstreams.get_mut("npmjs").unwrap();
+    npm.caching.immutable_tarballs = true;
+    npm.caching.packument_ttl = Some(Duration::ZERO);
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    npm.release_age = Some(Arc::new(policy));
+    let app = router(config);
+    for uri in ["/npm/foo/-/foo-1.0.0.tgz", "/npm/foo@1.0.0"] {
+        assert_eq!(get(&app, uri).await.status(), StatusCode::OK, "{uri}");
+    }
+    timed.assert_async().await;
+    archive.assert_async().await;
+}

@@ -136,19 +136,28 @@ impl VersionRequest<'_> {
         {
             return self.serve_stored_tar(headers, hosted, &name).await;
         }
-        if let RegistrySource::Upstream(upstream) = &source
-            && let Some(cache) = ImmutablePackage::for_upstream(self.state, upstream, &name)
-        {
-            match self.immutable_response(&cache, &source, headers, tar_registry).await {
-                Ok(Some(response)) => return response,
-                Ok(None) => {}
-                Err(err) => return err.into_response(),
-            }
+        if let Some(response) = self.serve_immutable(headers, &source, &name, tar_registry).await {
+            return response;
         }
         if !tar_registry && let Some(response) = self.serve_canonical_tgz(&name, &source).await {
             return response;
         }
         self.serve_from_dist(headers, name, &source, tar_registry).await
+    }
+
+    async fn serve_immutable(
+        &self,
+        headers: &HeaderMap,
+        source: &RegistrySource,
+        name: &CanonicalPackageName,
+        tar_registry: bool,
+    ) -> Option<Response> {
+        let RegistrySource::Upstream(upstream) = source else { return None };
+        let cache = ImmutablePackage::for_upstream(self.state, upstream, name)?;
+        match self.immutable_response(&cache, source, headers, tar_registry).await {
+            Ok(response) => response,
+            Err(err) => Some(err.into_response()),
+        }
     }
 
     /// Serve the `.tgz` the version's dist names, and on a tar registry the
