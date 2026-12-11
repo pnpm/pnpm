@@ -788,7 +788,9 @@ fn package_request_auth_respects_path_and_origin() {
         ("//registry.example/other/".to_owned(), "Bearer other".to_owned()),
     ]);
     let url = "https://registry.example/team/archive";
-    let authorize = crate::scoped_redirect_auth(url, |target| headers.for_url(target));
+    let authorize = crate::scoped_redirect_auth(url, |target| {
+        headers.decide_for_url_with_package(target, None)
+    });
     assert_eq!(authorize("https://registry.example/team/file").as_deref(), Some("Bearer fixture"));
     assert_eq!(
         authorize("https://registry.example/files/archive").as_deref(),
@@ -798,6 +800,45 @@ fn package_request_auth_respects_path_and_origin() {
     assert_eq!(authorize("https://cdn.registry.example/team/archive"), None);
     assert_eq!(authorize("http://registry.example/team/archive"), None);
     assert_eq!(authorize("https://registry.example:8080/team/archive"), None);
+}
+
+#[test]
+fn same_origin_redirects_respect_a_failed_token_helper() {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
+    fn runner(_: &[String]) -> std::io::Result<TokenHelperOutput> {
+        Ok(TokenHelperOutput { success: false, stdout: String::new(), stderr: "boom".to_owned() })
+    }
+
+    let auth = AuthHeaders::from_parts_with_token_helpers(
+        std::iter::once(("//reg.com/team/".to_owned(), "Bearer team".to_owned())).collect(),
+        HashMap::new(),
+        token_helper_by_uri("//reg.com/helper/", &["helper"]),
+        HashMap::new(),
+    )
+    .with_token_helper_runner(runner);
+    let authorize = crate::scoped_redirect_auth("https://reg.com/team/pkg.tgz", |target| {
+        auth.decide_for_url_with_package(target, None)
+    });
+    assert_eq!(authorize("https://reg.com/helper/pkg.tgz"), None);
+    assert_eq!(authorize("https://reg.com/files/pkg.tgz").as_deref(), Some("Bearer team"));
+}
+
+#[test]
+fn http_tarball_redirects_stay_inside_the_registry_path() {
+    let auth = AuthHeaders::from_creds_map([(
+        "//registry.example/simple/".to_owned(),
+        "Bearer fixture".to_owned(),
+    )])
+    .with_http_tarball_registries(&["http://registry.example/simple/".to_owned()]);
+    let authorize = auth.tarball_authorization("http://registry.example/simple/pkg.tgz", "alpha");
+    assert_eq!(
+        authorize("http://registry.example/simple/other.tgz").as_deref(),
+        Some("Bearer fixture")
+    );
+    assert_eq!(authorize("http://registry.example/downloads/pkg.tgz"), None);
 }
 
 #[test]

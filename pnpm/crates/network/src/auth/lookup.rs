@@ -16,27 +16,40 @@ impl AuthHeaders {
     /// package-scope credentials when `pkg_name` is scoped.
     #[must_use]
     pub fn for_url_with_package(&self, url: &str, pkg_name: Option<&str>) -> Option<String> {
+        self.decide_for_url_with_package(url, pkg_name).flatten()
+    }
+
+    /// Like [`Self::for_url_with_package`], but returns `None` only when no key
+    /// covers `url`, and `Some(None)` when pnpm decided to send no credential.
+    #[must_use]
+    pub fn decide_for_url_with_package(
+        &self,
+        url: &str,
+        pkg_name: Option<&str>,
+    ) -> Option<Option<String>> {
         if self.transport.requires_secure_transport() && !is_url_secure_for_credentials(url) {
-            return None;
+            return Some(None);
         }
         if let Some(hook) = &self.route_hook {
-            return hook.authorize(url, pkg_name);
+            return Some(hook.authorize(url, pkg_name));
         }
         // Append a trailing `/` before parsing. Without this, a URL like
         // `https://npm.pkg.github.com/pnpm` (registry without
         // trailing slash) would nerf-dart to `//npm.pkg.github.com/`
         // and miss a `//npm.pkg.github.com/pnpm/` token.
         let url_with_slash = crate::url_encoding::append_trailing_slash(url.into());
-        let parsed = ParsedUrl::parse(&url_with_slash)?;
+        let Some(parsed) = ParsedUrl::parse(&url_with_slash) else {
+            return Some(None);
+        };
         if let Some(basic) = parsed.basic_auth_header() {
-            return Some(basic);
+            return Some(Some(basic));
         }
         if let Some(scope) = package_scope(pkg_name)
             && let Some(resolved) = self.lookup_with_port_fallback(&parsed, Some(scope))
         {
-            return resolved;
+            return Some(resolved);
         }
-        self.lookup_with_port_fallback(&parsed, None)?
+        self.lookup_with_port_fallback(&parsed, None)
     }
 
     /// Look a URL's credential up, retrying without the port when the URL
