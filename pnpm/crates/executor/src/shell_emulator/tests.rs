@@ -688,3 +688,84 @@ fn unsupported_replacement_syntax_errors_only_when_selected() {
     assert_ne!(code, 0);
     assert!(!lines_from(&lines, LifecycleStdio::Stderr).is_empty());
 }
+
+/// Create an empty file at `relative_path` under `root`, with its parent directories.
+fn touch(root: &Path, relative_path: &str) {
+    let path = root.join(relative_path);
+    std::fs::create_dir_all(path.parent().expect("the file has a parent directory"))
+        .expect("create the parent directories");
+    std::fs::write(path, "").expect("create the file");
+}
+
+/// The words `echo` printed for `script`, run in `cwd`.
+fn echoed_words(script: &str, cwd: &Path) -> Vec<String> {
+    let (code, lines) = run(script, cwd, &HashMap::new());
+    dbg!(&lines);
+    assert_eq!(code, 0);
+    lines_from(&lines, LifecycleStdio::Stdout)
+        .join(" ")
+        .split(' ')
+        .map(|word| word.replace('\\', "/"))
+        .collect()
+}
+
+#[test]
+fn a_glob_with_a_literal_leading_dot_matches_dot_files() {
+    let dir = tempdir().expect("create a temp dir");
+    for name in [".env", ".env.local", ".npmrc", "visible.txt"] {
+        touch(dir.path(), name);
+    }
+    assert_eq!(echoed_words("echo .env*", dir.path()), [".env", ".env.local"]);
+    assert_eq!(echoed_words("echo .*", dir.path()), [".env", ".env.local", ".npmrc"]);
+    assert_eq!(echoed_words("echo .[en]*", dir.path()), [".env", ".env.local", ".npmrc"]);
+    assert_eq!(echoed_words("echo *", dir.path()), ["visible.txt"]);
+    assert_eq!(echoed_words("echo .missing*", dir.path()), [".missing*"]);
+    assert_eq!(echoed_words(r#"echo ".env*""#, dir.path()), [".env*"]);
+    assert_eq!(echoed_words("shopt -s nullglob && echo none .missing*", dir.path()), ["none"]);
+}
+
+#[test]
+fn a_dot_glob_matches_in_any_path_component() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in [
+        "apps/api/.env",
+        "apps/api/.env.local",
+        "apps/api/visible.txt",
+        "apps/web/.env",
+        "apps/.cache/.env",
+        ".config/a.txt",
+        ".config/.hidden.txt",
+        ".cache/b.txt",
+        ".cfile",
+    ] {
+        touch(dir.path(), path);
+    }
+    assert_eq!(
+        echoed_words("echo apps/api/.env*", dir.path()),
+        ["apps/api/.env", "apps/api/.env.local"],
+    );
+    assert_eq!(
+        echoed_words("echo apps/*/.env*", dir.path()),
+        ["apps/api/.env", "apps/api/.env.local", "apps/web/.env"],
+    );
+    assert_eq!(echoed_words("echo .c*/*.txt", dir.path()), [".cache/b.txt", ".config/a.txt"]);
+    assert_eq!(echoed_words("echo .c*/.h*", dir.path()), [".config/.hidden.txt"]);
+    assert_eq!(
+        echoed_words("echo $PWD/apps/web/.e*", dir.path()),
+        [format!("{}/apps/web/.env", dir.path().display()).replace('\\', "/")],
+    );
+}
+
+#[test]
+fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in ["apps/api/.env", "apps/.env", ".env", ".envrc.d/file", ".git/apps/.env"] {
+        touch(dir.path(), path);
+    }
+    assert_eq!(
+        echoed_words("echo **/.env*", dir.path()),
+        [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
+    );
+    assert_eq!(echoed_words("echo .env*/", dir.path()), [".envrc.d"]);
+    assert_eq!(echoed_words("echo */.missing*", dir.path()), ["*/.missing*"]);
+}

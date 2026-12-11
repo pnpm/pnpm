@@ -17,3 +17,14 @@ Environment values never become script source. Assignments, exported variables,
 and subshell scope are resolved by the shell evaluator.
 
 Remove this patch when upstream supports equivalent runtime parameter expansions.
+
+# Glob components with a literal leading dot
+
+`src/shell/glob_expansion.rs` replaces the direct `glob::glob_with` call in
+word evaluation. `glob` 0.3 with `require_literal_leading_dot` drops dot entries
+from each directory listing before matching them, so `.env*` matched nothing and
+`.*` matched only `.` and `..`. The module matches such a component against the
+directory's entries itself and leaves every other pattern to `glob`.
+
+Remove this patch when `glob` matches dot entries against a component with a
+literal leading dot (https://github.com/rust-lang/glob/issues/67).

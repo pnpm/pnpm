@@ -23,6 +23,7 @@ use futures::{
 use thiserror::Error;
 use tokio::task::JoinHandle;
 
+use super::glob_expansion::expand_glob;
 use crate::{
     parser::{
         Command,
@@ -872,7 +873,7 @@ fn evaluate_word_parts(
                 format!("{}/{}", cwd.display(), pattern_text)
             };
 
-            let result = glob::glob_with(
+            let result = expand_glob(
                 &pattern,
                 glob::MatchOptions {
                     // false because it should work the same way on case insensitive file systems
@@ -885,10 +886,6 @@ fn evaluate_word_parts(
             );
             match result {
                 Ok(paths) => {
-                    let paths = paths
-                        .into_iter()
-                        .filter_map(|p| p.ok())
-                        .collect::<Vec<_>>();
                     if paths.is_empty() {
                         // failglob - error when set
                         if options.contains(ShellOptions::FAILGLOB) {
