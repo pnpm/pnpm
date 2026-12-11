@@ -483,12 +483,3 @@ async fn fetched_responses_wait_for_stored_capacity_before_rendering() {
     drop(response);
     stop_upstream(upstream).await;
 }
-
-#[tokio::test]
-async fn a_full_stored_pool_refuses_a_try_without_waiting() {
-    let admissions = super::super::admission::Admissions::new(1);
-    let held = admissions.try_acquire_stored().unwrap();
-    assert!(admissions.try_acquire_stored().is_none());
-    drop(held);
-    assert!(admissions.try_acquire_stored().is_some());
-}

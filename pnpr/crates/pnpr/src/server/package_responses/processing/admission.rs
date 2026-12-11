@@ -67,13 +67,6 @@ impl Admissions {
         SourceAdmission { _source: source_permit, _upstream: upstream_permit }
     }
 
-    /// A stored-document admission if one is free now. For a caller that
-    /// holds a package lock: stored reads may take that lock while admitted.
-    pub(crate) fn try_acquire_stored(&self) -> Option<SourceAdmission> {
-        let source = Arc::clone(&self.stored).try_acquire_owned().ok()?;
-        Some(SourceAdmission { _source: source, _upstream: None })
-    }
-
     /// Poll the source-loading future only after its origin has capacity.
     pub(crate) async fn serve<Output>(
         &self,

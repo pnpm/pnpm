@@ -33,10 +33,7 @@ use crate::server::{
     expected_timed_tarball_dist,
     may_hold_back,
     needs_publish_time,
-    package_responses::processing::admission::{
-        DocumentSource,
-        SourceAdmission,
-    },
+    package_responses::processing::admission::DocumentSource,
     upstream_cache_namespace,
     upstream_packuments::{
         lock_upstream_package,
@@ -50,12 +47,7 @@ use crate::server::{
 };
 use pnpr_storage::DocumentStamp;
 use std::{
-    future::Future,
-    sync::{
-        Arc,
-        Mutex,
-        MutexGuard,
-    },
+    sync::Arc,
     time::Duration,
 };
 
@@ -69,20 +61,11 @@ pub(super) struct ImmutableHit {
     response: Response,
 }
 
-/// A stored-document admission for the next packument parse.
-enum Admission {
-    Unclaimed,
-    /// The pool was full under the package lock.
-    Busy,
-    Reserved(SourceAdmission),
-}
-
 pub(in crate::server) struct ImmutablePackage<'a> {
     state: &'a AppState,
     name: &'a CanonicalPackageName,
     upstream: &'a str,
     namespace: String,
-    admission: Mutex<Admission>,
 }
 
 impl<'a> ImmutablePackage<'a> {
@@ -98,52 +81,21 @@ impl<'a> ImmutablePackage<'a> {
             name,
             upstream,
             namespace: upstream_cache_namespace(state, upstream),
-            admission: Mutex::new(Admission::Unclaimed),
         })
-    }
-
-    /// Run `lookup`, and again with an admission reserved when it found the
-    /// pool full. Waiting happens outside the package lock, the order cached
-    /// packument reads take.
-    async fn admitted<Found, Lookup>(
-        &self,
-        lookup: impl Fn() -> Lookup,
-    ) -> Result<Option<Found>, RegistryError>
-    where
-        Lookup: Future<Output = Result<Option<Found>, RegistryError>>,
-    {
-        let found = lookup().await?;
-        if found.is_some() || !matches!(*self.admission(), Admission::Busy) {
-            return Ok(found);
-        }
-        let reserved = self.state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
-        *self.admission() = Admission::Reserved(reserved);
-        lookup().await
-    }
-
-    fn admission(&self) -> MutexGuard<'_, Admission> {
-        self.admission.lock().expect("immutable admission poisoned")
-    }
-
-    /// The reserved admission, or one free now. Under the package lock,
-    /// waiting for one could deadlock against cached reads that hold an
-    /// admission and take the lock.
-    fn claim_admission(&self) -> Option<SourceAdmission> {
-        let mut admission = self.admission();
-        if let Admission::Reserved(reserved) =
-            std::mem::replace(&mut *admission, Admission::Unclaimed)
-        {
-            return Some(reserved);
-        }
-        let claimed = self.state.inner.packuments.admissions.try_acquire_stored();
-        if claimed.is_none() {
-            *admission = Admission::Busy;
-        }
-        claimed
     }
 
     fn is_purged(&self) -> bool {
         self.state.inner.proxy.packument_writes.is_purged(self.namespace.clone(), self.name)
+    }
+
+    async fn document_stamp(&self) -> Result<Option<DocumentStamp>, RegistryError> {
+        self.state.inner.storage.upstream_document_stamp(&self.namespace, self.name).await
+    }
+
+    /// Call under the package lock: whether the packument a binding was read
+    /// from is still the cached one, so a refresh has not evicted its blob.
+    async fn is_unchanged(&self, stamp: Option<DocumentStamp>) -> Result<bool, RegistryError> {
+        Ok(!self.is_purged() && self.document_stamp().await? == stamp)
     }
 
     pub(in crate::server) async fn by_filename(
@@ -152,9 +104,7 @@ impl<'a> ImmutablePackage<'a> {
         filename: &str,
         parsed_version: Option<&str>,
     ) -> Result<Option<Response>, RegistryError> {
-        let Some((response, dist)) = self.admitted(|| self.cached_filename(filename)).await? else {
-            return Ok(None);
-        };
+        let Some((response, dist)) = self.cached_filename(filename).await? else { return Ok(None) };
         screen_bound_version(
             self.state,
             (upstream, &self.namespace, self.name),
@@ -181,24 +131,16 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         filename: &str,
     ) -> Result<Option<(Response, TarballDist)>, RegistryError> {
-        let state = self.state;
-        // A refresh evicts blobs and replaces their bindings under the same lock.
-        let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
-        if self.is_purged() {
+        let Some(stamp) = self.document_stamp().await? else { return Ok(None) };
+        let Some(dist) = self.filename_binding(filename, stamp).await? else { return Ok(None) };
+        // A refresh evicts blobs under the same lock.
+        let _lock = lock_upstream_package(self.state, &self.namespace, self.name).await;
+        if !self.is_unchanged(Some(stamp)).await? {
             return Ok(None);
         }
-        let Some(stamp) =
-            state.inner.storage.upstream_document_stamp(&self.namespace, self.name).await?
-        else {
-            return Ok(None);
-        };
-        let Some(response) =
-            cached_upstream_tarball(state, &self.namespace, self.name, filename).await
-        else {
-            return Ok(None);
-        };
-        let Some(dist) = self.filename_binding(filename, stamp).await? else { return Ok(None) };
-        Ok(Some((response, dist)))
+        let response =
+            cached_upstream_tarball(self.state, &self.namespace, self.name, filename).await;
+        Ok(response.map(|response| (response, dist)))
     }
 
     fn has_publish_time(&self, version: &str, published: &PublishTime) -> bool {
@@ -235,19 +177,17 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         version: &str,
     ) -> Result<Option<ImmutableHit>, RegistryError> {
-        self.admitted(|| self.version_hit(version)).await
-    }
-
-    async fn version_hit(&self, version: &str) -> Result<Option<ImmutableHit>, RegistryError> {
         let state = self.state;
-        let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
-        if self.is_purged() {
-            return Ok(None);
-        }
-        let stamp = state.inner.storage.upstream_document_stamp(&self.namespace, self.name).await?;
+        let stamp = self.document_stamp().await?;
         let Some(tgz) = self.version_binding(version, stamp).await? else { return Ok(None) };
         let (filename, _) = tarball_cache_name(self.name, &tgz.filename)?;
         let integrity = declared_tarball_integrity(&tgz.dist, self.name, &filename, version)?;
+        // A refresh evicts blobs under the same lock.
+        let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
+        let generation = upstream_package_generation(state, &self.namespace, self.name);
+        if !self.is_unchanged(stamp).await? || !tgz.is_current(generation) {
+            return Ok(None);
+        }
         let response = if tgz.manifest_generation.is_some() {
             verified_cached_tarball(state, &self.namespace, self.name, &filename, &integrity).await?
         } else {
@@ -306,7 +246,8 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         select: impl FnOnce(&[u8], &CanonicalPackageName) -> Found + Send + 'static,
     ) -> Result<Option<Found>, RegistryError> {
-        let Some(_admission) = self.claim_admission() else { return Ok(None) };
+        let _admission =
+            self.state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
         let Some(bytes) =
             self.state.inner.storage.read_upstream_document_any(&self.namespace, self.name).await?
         else {
