@@ -1,8 +1,7 @@
 use super::{
-    count_signal,
+    Hangup,
     interrupt_count,
     kernel_gave_it_to_the_child,
-    took_hangup,
 };
 use pnpm_testing_utils::pending_signal::while_pending;
 
@@ -23,10 +22,11 @@ fn a_pending_signal_counts_as_an_interrupt() {
 /// gone, and the group wait must keep its hangup deadline.
 #[test]
 fn a_later_signal_keeps_the_hangup() {
-    count_signal(libc::SIGHUP);
-    count_signal(libc::SIGTERM);
+    let hangup = Hangup::new();
+    hangup.record(libc::SIGHUP);
+    hangup.record(libc::SIGTERM);
 
-    assert!(took_hangup());
+    assert!(hangup.taken());
 }
 
 /// One row of [`kernel_gave_it_to_the_child`]'s table, named for what it
