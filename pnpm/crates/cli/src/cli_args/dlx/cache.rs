@@ -375,7 +375,7 @@ pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
 }
 
 fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
-    match pnpm_crypto_hash::create_hash_from_file(path) {
+    match pnpm_crypto_hash::create_hex_hash_from_file(path) {
         Ok(hash) => Some(Ok(hash)),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
         Err(error) => Some(

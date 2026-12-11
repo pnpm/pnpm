@@ -214,6 +214,10 @@ fn pnpmfile_hashes_follow_pnpmfile_contents() {
     assert_eq!(before[0], after[0], "the unchanged global pnpmfile keeps its hash");
     assert_ne!(before[1], after[1], "editing the configured pnpmfile changes its hash");
 
+    fs::write(&configured, b"// \xff\nmodule.exports = {}").expect("write non-UTF-8 pnpmfile");
+    let non_utf8 = pnpmfile_hashes(&config).expect("a non-UTF-8 pnpmfile still hashes");
+    assert_ne!(after[1], non_utf8[1]);
+
     config.ignore_pnpmfile = true;
     assert!(pnpmfile_hashes(&config).expect("hash pnpmfiles").is_empty());
 }
