@@ -33,7 +33,6 @@ use crate::server::{
     expected_timed_tarball_dist,
     may_hold_back,
     needs_publish_time,
-    package_responses::processing::admission::DocumentSource,
     upstream_cache_namespace,
     upstream_packuments::{
         lock_upstream_package,
@@ -239,14 +238,17 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         select: impl FnOnce(&[u8], &CanonicalPackageName) -> Found + Send + 'static,
     ) -> Result<Option<Found>, RegistryError> {
+        // Under the package lock, a full pool is a miss: the regular path
+        // admits before locking.
+        let Some(_admission) = self.state.inner.packuments.admissions.try_acquire_stored() else {
+            return Ok(None);
+        };
         let Some(bytes) =
             self.state.inner.storage.read_upstream_document_any(&self.namespace, self.name).await?
         else {
             return Ok(None);
         };
         let name = self.name.clone();
-        let _admission =
-            self.state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
         self.state.inner.packuments.workers.run(move || select(&bytes, &name)).await.map(Some)
     }
 }
