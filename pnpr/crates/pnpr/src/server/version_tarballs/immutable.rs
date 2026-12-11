@@ -33,6 +33,10 @@ use crate::server::{
     expected_timed_tarball_dist,
     may_hold_back,
     needs_publish_time,
+    package_responses::processing::admission::{
+        DocumentSource,
+        SourceAdmission,
+    },
     upstream_cache_namespace,
     upstream_packuments::{
         lock_upstream_package,
@@ -46,9 +50,17 @@ use crate::server::{
 };
 use pnpr_storage::DocumentStamp;
 use std::{
-    sync::Arc,
+    future::Future,
+    sync::{
+        Arc,
+        Mutex,
+        MutexGuard,
+    },
     time::Duration,
 };
+
+#[cfg(test)]
+mod tests;
 
 pub(super) struct ImmutableHit {
     tgz: Arc<VersionTgz>,
@@ -57,11 +69,20 @@ pub(super) struct ImmutableHit {
     response: Response,
 }
 
+/// A stored-document admission for the next packument parse.
+enum Admission {
+    Unclaimed,
+    /// The pool was full under the package lock.
+    Busy,
+    Reserved(SourceAdmission),
+}
+
 pub(in crate::server) struct ImmutablePackage<'a> {
     state: &'a AppState,
     name: &'a CanonicalPackageName,
     upstream: &'a str,
     namespace: String,
+    admission: Mutex<Admission>,
 }
 
 impl<'a> ImmutablePackage<'a> {
@@ -77,7 +98,48 @@ impl<'a> ImmutablePackage<'a> {
             name,
             upstream,
             namespace: upstream_cache_namespace(state, upstream),
+            admission: Mutex::new(Admission::Unclaimed),
         })
+    }
+
+    /// Run `lookup`, and again with an admission reserved when it found the
+    /// pool full. Waiting happens outside the package lock, the order cached
+    /// packument reads take.
+    async fn admitted<Found, Lookup>(
+        &self,
+        lookup: impl Fn() -> Lookup,
+    ) -> Result<Option<Found>, RegistryError>
+    where
+        Lookup: Future<Output = Result<Option<Found>, RegistryError>>,
+    {
+        let found = lookup().await?;
+        if found.is_some() || !matches!(*self.admission(), Admission::Busy) {
+            return Ok(found);
+        }
+        let reserved = self.state.inner.packuments.admissions.acquire(DocumentSource::Stored).await;
+        *self.admission() = Admission::Reserved(reserved);
+        lookup().await
+    }
+
+    fn admission(&self) -> MutexGuard<'_, Admission> {
+        self.admission.lock().expect("immutable admission poisoned")
+    }
+
+    /// The reserved admission, or one free now. Under the package lock,
+    /// waiting for one could deadlock against cached reads that hold an
+    /// admission and take the lock.
+    fn claim_admission(&self) -> Option<SourceAdmission> {
+        let mut admission = self.admission();
+        if let Admission::Reserved(reserved) =
+            std::mem::replace(&mut *admission, Admission::Unclaimed)
+        {
+            return Some(reserved);
+        }
+        let claimed = self.state.inner.packuments.admissions.try_acquire_stored();
+        if claimed.is_none() {
+            *admission = Admission::Busy;
+        }
+        claimed
     }
 
     fn is_purged(&self) -> bool {
@@ -90,7 +152,9 @@ impl<'a> ImmutablePackage<'a> {
         filename: &str,
         parsed_version: Option<&str>,
     ) -> Result<Option<Response>, RegistryError> {
-        let Some((response, dist)) = self.cached_filename(filename).await? else { return Ok(None) };
+        let Some((response, dist)) = self.admitted(|| self.cached_filename(filename)).await? else {
+            return Ok(None);
+        };
         screen_bound_version(
             self.state,
             (upstream, &self.namespace, self.name),
@@ -171,6 +235,10 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         version: &str,
     ) -> Result<Option<ImmutableHit>, RegistryError> {
+        self.admitted(|| self.version_hit(version)).await
+    }
+
+    async fn version_hit(&self, version: &str) -> Result<Option<ImmutableHit>, RegistryError> {
         let state = self.state;
         let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
         if self.is_purged() {
@@ -238,11 +306,7 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         select: impl FnOnce(&[u8], &CanonicalPackageName) -> Found + Send + 'static,
     ) -> Result<Option<Found>, RegistryError> {
-        // Under the package lock, a full pool is a miss: the regular path
-        // admits before locking.
-        let Some(_admission) = self.state.inner.packuments.admissions.try_acquire_stored() else {
-            return Ok(None);
-        };
+        let Some(_admission) = self.claim_admission() else { return Ok(None) };
         let Some(bytes) =
             self.state.inner.storage.read_upstream_document_any(&self.namespace, self.name).await?
         else {
