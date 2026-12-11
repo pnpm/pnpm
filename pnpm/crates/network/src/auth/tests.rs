@@ -827,6 +827,21 @@ fn same_origin_redirects_respect_a_failed_token_helper() {
 }
 
 #[test]
+fn same_origin_redirects_respect_an_anonymous_route_hook() {
+    struct TeamOnly;
+    impl UpstreamRouteHook for TeamOnly {
+        fn authorize(&self, url: &str, _package: Option<&str>) -> Option<String> {
+            url.contains("/team/").then(|| "Bearer team".to_owned())
+        }
+    }
+
+    let auth = AuthHeaders::default().with_route_hook(Arc::new(TeamOnly));
+    let authorize = auth.tarball_authorization("https://reg.com/team/pkg.tgz", "alpha");
+    assert_eq!(authorize("https://reg.com/team/other.tgz").as_deref(), Some("Bearer team"));
+    assert_eq!(authorize("https://reg.com/public/pkg.tgz"), None);
+}
+
+#[test]
 fn http_tarball_redirects_stay_inside_the_registry_path() {
     let auth = AuthHeaders::from_creds_map([(
         "//registry.example/simple/".to_owned(),
