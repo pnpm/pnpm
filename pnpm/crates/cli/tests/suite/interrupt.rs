@@ -654,7 +654,10 @@ fs.renameSync('started.tmp', 'started.txt')
     kill_recorded(script);
 
     assert!(!gave_up, "pnpm should stop waiting before the script gives up on its own");
-    assert!(waited >= Duration::from_secs(25), "pnpm stopped waiting after {waited:?}");
+    assert!(
+        (Duration::from_secs(25)..=Duration::from_secs(40)).contains(&waited),
+        "pnpm should stop waiting about 30 seconds after the hangup, not after {waited:?}",
+    );
     assert!(survived, "the script should keep running after pnpm stops waiting for it");
 
     drop(root);
