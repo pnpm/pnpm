@@ -355,6 +355,12 @@ impl SpawnedChild<'_> {
 #[cfg(unix)]
 const HANGUP_GROUP_GRACE: Duration = Duration::from_secs(30);
 
+/// The longest pause between two checks of a signalled child's process
+/// group. Checks start every 20 ms and back off to this, since each check
+/// on Linux reads the process table and a shutdown may take minutes.
+#[cfg(unix)]
+const GROUP_POLL_CAP: Duration = Duration::from_millis(500);
+
 /// Block until no process of the group led by `leader` is still running.
 ///
 /// After `SIGINT` or `SIGTERM` the wait has no deadline. Whoever sent the
@@ -368,6 +374,7 @@ fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
     let mut hangup_deadline = None;
+    let mut pause = Duration::from_millis(20);
     while group_is_running(leader, table) {
         if crate::interrupt::took_hangup() {
             let deadline =
@@ -379,7 +386,8 @@ fn wait_for_process_group(leader: u32) {
                 return;
             }
         }
-        std::thread::sleep(Duration::from_millis(20));
+        std::thread::sleep(pause);
+        pause = (pause * 2).min(GROUP_POLL_CAP);
     }
 }
 

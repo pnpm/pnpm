@@ -605,9 +605,15 @@ fn a_third_termination_ends_the_wait_for_a_script_behind_its_shell() {
             .is_none(),
         "pnpm should wait for a script that is still running",
     );
+    assert!(is_running(script), "the script should still be running before the third signal");
+    let third = Instant::now();
     signal(&process, libc::SIGTERM);
     let status = wait_for_shutdown(&mut process);
+    let waited = third.elapsed();
 
+    // Well before the script gives up on its own, so only the escalation
+    // can satisfy these.
+    assert!(waited < Duration::from_secs(10), "pnpm ended {waited:?} after the third signal");
     assert_eq!(status.signal(), Some(libc::SIGTERM));
     assert!(ends_within(script, Duration::from_secs(10)), "the script should not outlive pnpm");
 
