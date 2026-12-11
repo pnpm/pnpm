@@ -4313,6 +4313,13 @@
   intents:
     - napi-read-package-hook-checksum
     - report-linked-from
+"@pnpm/napi@13.0.0-alpha.0":
+  dir: pnpm/npm/napi
+  intents:
+    - napi-drops-removed-peer-options
+    - napi-pack-refuses-unlisted-dotenv-files
+    - napi-require-url-scoped-auth
+    - project-scoped-optional-peers-napi-removed
 "@pnpm/network.agent@1100.0.0":
   dir: pnpm11/network/agent
   intents:
@@ -11142,3 +11149,46 @@ pnpm@12.9.1:
     - repeat-install-runs-project-scripts
     - smaller-pnpm-binary
     - wasm-separate-package
+pnpm@13.0.0-alpha.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - add-missing-peer-types-default-true
+    - auto-dedupe-default-true
+    - auto-dedupe-records-new-projects
+    - cache-builds-that-change-no-package-files
+    - default-lockfile-format-v13
+    - deploy-writes-published-manifests
+    - dlx-cache-key-axes-order
+    - fail-if-no-match-by-default
+    - git-dep-bundled-deps
+    - global-approve-hint
+    - global-auth-only-authenticates
+    - global-commands-ignore-pnpm-home-workspace-yaml
+    - keep-scalar-content-when-pruning-last-entry
+    - offline-deploy-locked-optional-peers
+    - peers-come-only-from-the-project
+    - per-catalog-unused-policy
+    - pnpm-13-alpha
+    - pnpm-commands-are-native-shims
+    - project-scoped-optional-peers-by-default
+    - recursive-workspace-update
+    - refuse-unlisted-dotenv-files
+    - registry-prefix-list
+    - reject-relative-global-store-dir
+    - reject-scripts-prepend-node-path
+    - remove-override-version-references
+    - remove-pnpm-10-build-settings
+    - remove-pnpm-env
+    - remove-settings-deprecated-in-pnpm-12
+    - remove-unsafe-perm-and-unused-settings
+    - require-url-scoped-auth
+    - save-types-tsconfig
+    - sbom-dedicated-lockfile-metadata
+    - script-override-forwards-options
+    - shared-intent-published-notes
+    - steady-pumas-shift
+    - stop-publishing-pnpm-exe
+    - survived-ctrl-c-writes-settle
+    - unbundle-node-gyp
+    - upgrade-direct-peer-for-nested-consumer
+    - virtual-store-type-default-global
