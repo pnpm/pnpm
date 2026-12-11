@@ -27,7 +27,7 @@ use rusqlite::{
     ErrorCode,
     ToSql,
     types::{
-        ToSqlOutput,
+        Assign,
         ValueRef,
     },
 };
@@ -195,13 +195,14 @@ impl Connection for rusqlite::Connection {
 }
 
 impl ToSql for Param<'_> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(ToSqlOutput::Borrowed(match *self {
+    fn to_sql(&self, assign: Assign) -> rusqlite::Result<()> {
+        let value = match *self {
             Self::Null | Self::NullInteger | Self::NullBlob => ValueRef::Null,
             Self::Integer(value) => ValueRef::Integer(value),
             Self::Text(value) => ValueRef::Text(value.as_bytes()),
             Self::Blob(value) => ValueRef::Blob(value),
-        }))
+        };
+        value.to_sql(assign)
     }
 }
 

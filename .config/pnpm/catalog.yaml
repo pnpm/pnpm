@@ -4,7 +4,7 @@ catalog:
   unused: prune
   entries:
     '@emnapi/wasi-threads': 2.3.0
-    '@pnpm/eslint-config': 1100.0.3
+    '@pnpm/eslint-config': 1100.0.4
     '@pnpm/meta-updater': 2.0.6
     '@tybys/wasm-util': 0.11.0
     # Kept on 22.x to match pnpm's minimum supported Node.js version (>=22.13);
