@@ -829,39 +829,4 @@ const NODE_22_11_0_SIGNATURE_B64: &str = concat!(
 );
 // cspell:enable
 
-// cspell:disable
-const BUN_1_2_3_SIGNED_SHASUMS: &str = "\
------BEGIN PGP SIGNED MESSAGE-----
-Hash: SHA512
-
-130d4b979b2afbe76b24b79ae3879d5c87a0a5f034799bad2756d86116af455f  bun-darwin-aarch64-profile.zip
-43dfc0de596eef971f57cce6926c1df0ae96841545ac45a7dd1bf1ffe7abc2b8  bun-darwin-aarch64.zip
-3e0c4f20cadb71fadd10eb071b178209011debd1aecb4e751e3c509bcd0d9958  bun-darwin-x64-baseline-profile.zip
-80e0b33b2d6e8c36c7164fa0aa05ef81f15442552c4e37f6ae2bc94a2c2ff071  bun-darwin-x64-baseline.zip
-7990914aab3dc6633132a6af54ced6ccc0e4232f2c828dc68e225f048df374a5  bun-darwin-x64-profile.zip
-eed7e8c89960a998efa9253faa1cd139dd17fef0a9f6fc78d47289c66a6c23c1  bun-darwin-x64.zip
-75d9d0dad68d2fac4eb725c3d20e09e294efdefd37ceeae2e624430377ba234b  bun-linux-aarch64-musl-profile.zip
-ae1b3aff6384ceee1e5dc638fbaac004ed6b94c0c59c347becb42bfe1b2934c4  bun-linux-aarch64-musl.zip
-88bdf11003e55c50af011748ab633e8f5b96790aec9f0fc059c67bfff42dd59a  bun-linux-aarch64-profile.zip
-ac8d2f49b93e586ee6e1eac9286897d1ae812dbfb2fb5c09a031856323a1f7f9  bun-linux-aarch64.zip
-49ec2ee6bf236b90d680286582b3e8d52faebdd97d117578e9801f0408b0196c  bun-linux-x64-baseline-profile.zip
-89e9a95d11956e14fb232ba78c97f152ce088a55a592a3c6675e66cc250dc8b4  bun-linux-x64-baseline.zip
-2921d059f78075623d01a1ab4b599de28a50435e991820d0b7aa6ad97d2d0095  bun-linux-x64-musl-baseline-profile.zip
-f89a0380017660cf1dc2d6e966e327e71119a2559866930195ce29ac84eab876  bun-linux-x64-musl-baseline.zip
-2ada449787b66e8e98e09a9ea87619ffdca71711d9505093ad669af6985b0968  bun-linux-x64-musl-profile.zip
-c3414bd856ae225ec7ebe11ca7a080df4be3f41552a5d99886808996c6dbc6b8  bun-linux-x64-musl.zip
-0fdfa5eff4810548b1abf10d983c99a92153418a73ab6db79a3bdc2c7bedacbb  bun-linux-x64-profile.zip
-c0d35fcc5feb08e8b84832ebe61712d2bfb1f1181de706e9387bc12e23463f35  bun-linux-x64.zip
-a502f531515a3dcf3e3edae6f1bd33f81a7ba5e85478b4e19ce0aa3a8bf2bd7f  bun-windows-x64-baseline-profile.zip
-5ae5aa80808c973d22f05e47d8b7b7de6e7287506b7184e78fadf2a22c36d62a  bun-windows-x64-baseline.zip
-8e765064b971b2ea4b74ae341978bcd5bf21e58f25d66b0133260cc5dd1800cf  bun-windows-x64-profile.zip
-afe30cbaad3416e00c8b63e1bd12195010e9d21117b72483befd624290e66e75  bun-windows-x64.zip
------BEGIN PGP SIGNATURE-----
-
-iHUEARYKAB0WIQTz3MCKhXLAdJs+GIiOq01Ap7IrWQUCZ7pasgAKCRCOq01Ap7Ir
-WTubAPsHEEhG4H5MLBgRu94i3bERECDrsnb/sVQL3hjYJxEIDgEArFgg/BHoW4rd
-hU24Mfbd5z2GLGb85VPnjQNnynGWlQI=
-=AIyr
------END PGP SIGNATURE-----
-";
-// cspell:enable
+const BUN_1_2_3_SIGNED_SHASUMS: &str = include_str!("fixtures/bun-v1.2.3-SHASUMS256.txt.asc");
