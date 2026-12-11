@@ -10,6 +10,7 @@ use super::{
     ABBREVIATED_META_DIR,
     FULL_FILTERED_META_DIR,
     FULL_META_DIR,
+    columnar::encode_index_from_meta,
     decode_registry_name,
     encode_pkg_name,
     get_legacy_pkg_mirror_paths,
@@ -737,4 +738,211 @@ fn save_meta_overwrites_existing_mirror() {
 
     let headers = load_meta_headers(&mirror).expect("read headers");
     assert_eq!(headers.etag.as_deref(), Some(r#"W/"new""#));
+}
+
+#[test]
+fn save_meta_indexed_writes_v1_jsonl_plus_columnar_sidecar() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, Some(r#"W/"abc""#), false).expect("save");
+    let raw = std::fs::read(&mirror).expect("read mirror");
+    let newline = raw
+        .iter()
+        .position(|&b| b == b'\n')
+        .expect("newline");
+    let magic = std::str::from_utf8(&raw[..newline]).expect("utf8 magic line");
+    assert!(magic.starts_with("pnpm-meta-v1 "), "magic line: {magic}");
+    assert!(
+        dir.path()
+            .join("acme.jsonl.v3col")
+            .exists(),
+        "columnar sidecar must exist",
+    );
+    let loaded = load_meta(&mirror).expect("read full back");
+    assert_eq!(loaded.name, "acme");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    assert_eq!(loaded.dist_tag("latest"), Some("1.0.0"));
+    let manifest = loaded.versions.get("1.0.0").expect("hydrate from file span");
+    assert_eq!(manifest.dist.tarball, "https://registry/acme-1.0.0.tgz");
+}
+
+/// A v1 JSON mirror still reads, so caches written before the format
+/// bump keep working.
+#[test]
+fn load_meta_reads_v1_json_index() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let headers = r#"{"etag":"W/abc"}"#;
+    let fragment = r#"{"name":"acme","version":"1.0.0","dist":{"integrity":"sha512-A","shasum":"0","tarball":"https://registry/acme-1.0.0.tgz"}}"#;
+    let index = format!(
+        r#"{{"name":"acme","distTags":{{"latest":"1.0.0"}},"time":{{"1.0.0":"2025-01-10T08:30:00.000Z"}},"versions":[["1.0.0",0,{}]]}}"#,
+        fragment.len(),
+    );
+    let contents =
+        format!("pnpm-meta-v1 {} {}\n{headers}{index}{fragment}", headers.len(), index.len());
+    std::fs::write(&mirror, &contents).expect("write v1");
+    let loaded = load_meta(&mirror).expect("read v1 back");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    assert_eq!(loaded.dist_tag("latest"), Some("1.0.0"));
+}
+
+#[test]
+fn columnar_truncated_sidecar_falls_back_to_v1() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let full = std::fs::read(&sidecar).expect("read sidecar");
+    std::fs::write(&sidecar, &full[..full.len() / 2]).expect("truncate sidecar");
+    let loaded = load_meta(&mirror).expect("v1 fallback still reads the mirror");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+}
+
+#[test]
+fn columnar_stale_sidecar_falls_back_to_v1() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let mut pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let stale = std::fs::read(&sidecar).expect("read sidecar");
+    let mut time = pkg.time
+        .as_deref()
+        .cloned()
+        .expect("fixture time");
+    time.insert(
+        "1.0.0".to_string(),
+        serde_json::Value::String("2025-02-20T00:00:00.000Z".to_string()),
+    );
+    pkg.time = Some(std::sync::Arc::new(time));
+    save_meta_indexed(&mirror, &pkg, None, false).expect("resave");
+    std::fs::write(&sidecar, &stale).expect("restore stale sidecar");
+    let loaded = load_meta(&mirror).expect("v1 fallback reads the current mirror");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-02-20T00:00:00.000Z"));
+}
+
+#[test]
+fn columnar_incomplete_time_drops_the_map() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": { "1.0.0": "2025-01-10T08:30:00.000Z" },
+        "versions": {
+            "0.9.0": {
+                "name": "acme", "version": "0.9.0",
+                "dist": { "integrity": "sha512-B", "shasum": "1", "tarball": "https://registry/acme-0.9.0.tgz" }
+            },
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert!(loaded.time.is_none(), "incomplete times must drop the map");
+    assert!(loaded.versions.get("1.0.0").is_some());
+    assert!(loaded.versions.get("0.9.0").is_some());
+}
+
+#[test]
+fn columnar_reserved_time_entries_survive_round_trip() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": {
+            "1.0.0": "2025-01-10T08:30:00.000Z",
+            "modified": "2025-01-15T12:00:00.000Z"
+        },
+        "versions": {
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert_eq!(
+        loaded.time
+            .as_ref()
+            .and_then(|t| t.get("modified"))
+            .and_then(|v| v.as_str()),
+        Some("2025-01-15T12:00:00.000Z"),
+    );
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+}
+
+#[test]
+fn columnar_out_of_range_time_skips_sidecar_and_v1_keeps_the_string() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": { "1.0.0": "0001-01-01T00:00:00.000Z" },
+        "versions": {
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    assert!(!sidecar.exists(), "sidecar must be skipped for out-of-range times");
+    let loaded = load_meta(&mirror).expect("v1 fallback reads the mirror");
+    assert_eq!(loaded.published_at("1.0.0"), Some("0001-01-01T00:00:00.000Z"));
+}
+
+#[test]
+fn columnar_sidecar_with_out_of_range_span_falls_back_to_v1() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let raw = std::fs::read(&mirror).expect("read mirror");
+    let newline = raw
+        .iter()
+        .position(|&b| b == b'\n')
+        .expect("newline");
+    let mut fields =
+        std::str::from_utf8(&raw[..newline]).expect("utf8 magic line").split_whitespace();
+    let _magic = fields.next();
+    let headers_len: usize = fields
+        .next()
+        .expect("headers len")
+        .parse()
+        .expect("number");
+    let index_len: usize = fields
+        .next()
+        .expect("index len")
+        .parse()
+        .expect("number");
+    let index_start = newline + 1 + headers_len;
+    let index_region = &raw[index_start..index_start + index_len];
+    let fragments: Vec<_> = pkg.versions.fragments().collect();
+    let bad_spans: Vec<(String, u64, u32)> = fragments
+        .iter()
+        .map(|(version, json)| {
+            ((*version).clone(), u64::MAX / 2, u32::try_from(json.len()).expect("len fits u32"))
+        })
+        .collect();
+    let blob =
+        encode_index_from_meta(&pkg, &fragments, &bad_spans, index_region).expect("encode sidecar");
+    std::fs::write(&sidecar, &blob).expect("write damaged sidecar");
+    let loaded = load_meta(&mirror).expect("v1 fallback keeps the mirror readable");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    let manifest = loaded.versions.get("1.0.0").expect("hydrate from v1 span");
+    assert_eq!(manifest.dist.tarball, "https://registry/acme-1.0.0.tgz");
 }

@@ -2,18 +2,21 @@ use super::{
     Arc,
     DerivedPackuments,
     File,
+    IndexRecord,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
     MetaHeaders,
     MirrorFile,
-    MirrorIndex,
     Package,
     PackageVersions,
     Path,
     Read,
+    columnar_sidecar_path,
     fs,
+    parse_columnar_index,
     parse_format_line,
+    parse_v1_index,
     raise_open_file_limit_once,
 };
 
@@ -26,8 +29,8 @@ pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Opt
     let Some(layout) = mirror_layout(&prefix[..filled])? else {
         return load_legacy_ndjson_meta(pkg_mirror);
     };
-    let (headers, index, file_size) = read_mirror_records(&mut file, &prefix[..filled], &layout)?;
-    let spans = absolute_spans(index.versions, layout.fragment_base, file_size)?;
+    let (headers, index, spans) =
+        read_indexed_head(pkg_mirror, &mut file, &prefix[..filled], &layout)?;
     let versions = match MirrorFile::try_hold(file, hold_cap) {
         Ok(held) => PackageVersions::from_file_spans(&held, spans),
         Err(file) => buffer_fragments(&file, spans)?,
@@ -44,8 +47,26 @@ pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Opt
         mutex: Arc::default(),
         derived: DerivedPackuments::default(),
     };
-    meta.drop_incomplete_publish_times();
+    // A sidecar record already carries the completeness outcome, so the
+    // per-version re-check is skipped; v1 and NDJSON still derive it.
+    if !index.completeness_checked {
+        meta.drop_incomplete_publish_times();
+    }
     Some(meta)
+}
+
+/// Headers, chosen index record, absolute fragment spans and file size
+/// for an indexed mirror.
+fn read_indexed_head(
+    pkg_mirror: &Path,
+    file: &mut File,
+    prefix: &[u8],
+    layout: &MirrorLayout,
+) -> Option<(MetaHeaders, IndexRecord, Spans)> {
+    let (headers, records, file_size) = read_mirror_records(file, prefix, layout)?;
+    let v1_index = records.get(layout.index_start..layout.fragment_base)?;
+    let (index, spans) = load_index_and_spans(pkg_mirror, v1_index, layout, file_size)?;
+    Some((headers, index, spans))
 }
 
 /// Where the headers and index records sit in a mirror file, per its
@@ -91,7 +112,7 @@ pub(super) fn read_mirror_records(
     file: &mut File,
     prefix: &[u8],
     layout: &MirrorLayout,
-) -> Option<(MetaHeaders, MirrorIndex, u64)> {
+) -> Option<(MetaHeaders, Vec<u8>, u64)> {
     let file_size = file.metadata().ok()?.len();
     if u64::try_from(layout.fragment_base).ok()? > file_size {
         return None;
@@ -104,9 +125,32 @@ pub(super) fn read_mirror_records(
     prefixed.extend_from_slice(&records);
     let headers: MetaHeaders =
         serde_json::from_slice(prefixed.get(layout.headers_start..layout.index_start)?).ok()?;
-    let index: MirrorIndex =
-        serde_json::from_slice(prefixed.get(layout.index_start..layout.fragment_base)?).ok()?;
-    Some((headers, index, file_size))
+    Some((headers, prefixed, file_size))
+}
+
+/// Pick the index record and its absolute spans: the columnar sidecar
+/// when it matches this mirror's v1 index and its spans validate, the v1
+/// JSON index otherwise. A sidecar whose spans fall outside the file is
+/// rejected here, not later, so an intact mirror never becomes a miss
+/// because of a damaged sidecar.
+type Spans = Vec<(String, u64, u32)>;
+
+fn load_index_and_spans(
+    pkg_mirror: &Path,
+    v1_index: &[u8],
+    layout: &MirrorLayout,
+    file_size: u64,
+) -> Option<(IndexRecord, Spans)> {
+    if let Ok(sidecar) = fs::read(columnar_sidecar_path(pkg_mirror))
+        && let Some(record) = parse_columnar_index(&sidecar, v1_index)
+        && let Some(spans) =
+            absolute_spans(record.versions.clone(), layout.fragment_base, file_size)
+    {
+        return Some((record, spans));
+    }
+    let record = parse_v1_index(v1_index)?;
+    let spans = absolute_spans(record.versions.clone(), layout.fragment_base, file_size)?;
+    Some((record, spans))
 }
 
 /// Rebase the relative spans and reject any that fall outside the file,

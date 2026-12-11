@@ -19,10 +19,20 @@
 //! ```text
 //! pnpm-meta-v1 <headers_len> <index_len>\n
 //! <headers JSON>           # MetaHeaders: etag, fullEtag, modified
-//! <index JSON>             # MirrorIndex: name, dist-tags, time,
-//!                          #   homepage, versions: [version, off, len]
+//! <index JSON>             # MirrorIndex: name, distTags, time, homepage,
+//!                          #   versions: [version, off, len]
 //! <fragments>              # concatenated raw per-version JSON
 //! ```
+//!
+//! The magic line stays `pnpm-meta-v1` so the published pnpm v12 keeps
+//! reading pacquet-written mirrors. Alongside each `.jsonl`, pacquet
+//! writes a columnar sidecar (`<name>.jsonl.v3col`, see
+//! `mirror::columnar`): version strings in one string table and
+//! fixed-width columns for the fragment span, the publish time in
+//! milliseconds and the semver rank, so pacquet's load bounds-checks
+//! bytes instead of parsing JSON and never re-parses or re-sorts
+//! versions or timestamps (pnpm/tasks#328, option 3). pnpm's two-line
+//! NDJSON format is also readable.
 //!
 //! Offsets in the index are relative to the fragment section; the
 //! loader rebases them so each version's slot can read its span
@@ -68,6 +78,14 @@ pub use release_records::{
     RELEASE_RECORDS_DIR,
     RecordKind,
     release_record_path,
+};
+
+mod columnar;
+use columnar::{
+    IndexRecord,
+    encode_index_from_meta,
+    parse_columnar_index,
+    parse_v1_index,
 };
 
 mod read_records;
@@ -252,25 +270,25 @@ pub fn get_pkg_mirror_path(
 }
 
 /// Magic + format version. The trailing space separates it from the
-/// two record lengths on the same line.
+/// two record lengths on the same line. Kept at `pnpm-meta-v1` so the
+/// published pnpm v12 keeps reading pacquet-written mirrors; pacquet
+/// adds a columnar sidecar (`<name>.jsonl.v3col`) for its faster load.
 const MIRROR_FORMAT_ID: &str = "pnpm-meta-v1";
+/// Extension of the columnar sidecar written next to each `.jsonl`.
+const COLUMNAR_SIDECAR_EXT: &str = "v3col";
 
-/// Top-level packument fields persisted in the mirror's index record.
-/// Everything else a registry serves at the top level is neither read
-/// back by the resolver nor part of [`Package`], so the index keeps
-/// only what reconstruction needs. Version fragments live after this
-/// record as `(version, offset, len)` spans relative to the fragment
-/// section.
+/// Top-level packument fields persisted in the mirror's v1 JSON
+/// index record, unchanged so pnpm v12 keeps reading the file.
 #[derive(Debug, Serialize, Deserialize)]
-struct MirrorIndex {
-    name: String,
+pub(super) struct MirrorIndex {
+    pub(super) name: String,
     #[serde(default, rename = "distTags")]
-    dist_tags: HashMap<String, String>,
+    pub(super) dist_tags: HashMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    time: Option<HashMap<String, serde_json::Value>>,
+    pub(super) time: Option<HashMap<String, serde_json::Value>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    homepage: Option<String>,
-    versions: Vec<(String, u64, u32)>,
+    pub(super) homepage: Option<String>,
+    pub(super) versions: Vec<(String, u64, u32)>,
 }
 
 /// Error from [`save_meta_indexed`]'s record-encoding step.
@@ -320,7 +338,7 @@ pub fn save_meta_indexed_with_headers(
         clippy::cast_possible_truncation,
         reason = "`fragments` keeps only a fragment whose length fits `u32`"
     )]
-    let spans = fragments
+    let spans: Vec<(String, u64, u32)> = fragments
         .iter()
         .map(|(version, json)| {
             let span = ((*version).clone(), offset, json.len() as u32);
@@ -334,7 +352,7 @@ pub fn save_meta_indexed_with_headers(
         dist_tags: meta.dist_tags.clone(),
         time: meta.time.as_deref().cloned(),
         homepage: meta.homepage.clone(),
-        versions: spans,
+        versions: spans.clone(),
     })
     .map_err(EncodeMetaError)
     .map_err(SaveMetaError::Encode)?;
@@ -348,7 +366,39 @@ pub fn save_meta_indexed_with_headers(
             writer.write_all(json.as_bytes())?;
         }
         writer.flush()
-    })
+    })?;
+
+    // Best-effort sidecar: a write failure here leaves the v1 mirror
+    // fully usable, just without the faster load path.
+    write_columnar_sidecar(pkg_mirror, meta, &fragments, &spans, index.as_bytes());
+    Ok(())
+}
+
+/// Write the columnar sidecar next to `pkg_mirror`, best-effort. The
+/// sidecar's leading hash ties it to `index`, the v1 JSON index region
+/// just written, so a stale sidecar is rejected on load.
+fn write_columnar_sidecar(
+    pkg_mirror: &Path,
+    meta: &Package,
+    fragments: &[(&String, std::borrow::Cow<'_, str>)],
+    spans: &[(String, u64, u32)],
+    index: &[u8],
+) {
+    if let Ok(blob) = encode_index_from_meta(meta, fragments, spans, index) {
+        let _ = save_meta(&columnar_sidecar_path(pkg_mirror), &blob);
+    }
+}
+
+/// Path of the columnar sidecar written next to `pkg_mirror`.
+pub(super) fn columnar_sidecar_path(pkg_mirror: &Path) -> PathBuf {
+    let mut name = pkg_mirror
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("mirror")
+        .to_string();
+    name.push('.');
+    name.push_str(COLUMNAR_SIDECAR_EXT);
+    pkg_mirror.with_file_name(name)
 }
 
 /// Atomically persist `meta` at `pkg_mirror` in pnpm's two-line
@@ -442,7 +492,7 @@ fn raise_open_file_limit_once() {
 #[cfg(not(unix))]
 fn raise_open_file_limit_once() {}
 
-/// Parse the `pnpm-meta-v1 <headers_len> <index_len>` line.
+/// Parse the `pnpm-meta-v<N> <headers_len> <index_len>` line.
 /// `None` for anything else, including pnpm's NDJSON format.
 pub(super) fn parse_format_line(line: &str) -> Option<(usize, usize)> {
     let rest = line.strip_prefix(MIRROR_FORMAT_ID)?.strip_prefix(' ')?;
