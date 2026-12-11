@@ -286,8 +286,6 @@ pub fn spawn_child<'tracker>(
     })
 }
 
-/// Make the child the leader of a process group where [`spawn_child`] gives
-/// it one, and report whether it leads one.
 fn lead_own_process_group(command: &mut Command, process_tracker: Option<&ProcessTracker>) -> bool {
     let separate_process_group =
         process_tracker.is_some_and(|tracker| tracker.separate_process_groups)
