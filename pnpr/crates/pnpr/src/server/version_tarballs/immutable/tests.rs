@@ -154,3 +154,26 @@ async fn downloads_queued_on_a_package_lock_hold_no_stored_admission() {
     warmed.download.assert_async().await;
     drop(warmed.upstream);
 }
+
+#[tokio::test]
+async fn a_rewrite_that_keeps_the_stamp_still_changes_the_snapshot() {
+    let warmed = warmed().await;
+    let (state, _) = state_and_router(warmed.config.clone(), AuthState::in_memory(), None).unwrap();
+    let namespace = upstream_cache_namespace(&state, "mirror");
+    let name = CanonicalPackageName::parse("foo", Ecosystem::Npm).unwrap();
+    let package = super::ImmutablePackage::for_upstream(&state, "mirror", &name).unwrap();
+    let dists = &state.inner.proxy.dists.tarball_dists;
+
+    let finished = package.snapshot().await.unwrap();
+    assert!(finished.stamp.is_some());
+    assert!(package.is_unchanged(&finished).await.unwrap());
+    drop(dists.invalidate_until_dropped(namespace.clone(), &name));
+    assert!(!package.is_unchanged(&finished).await.unwrap());
+
+    let rewrite = dists.invalidate_until_dropped(namespace, &name);
+    let in_progress = package.snapshot().await.unwrap();
+    drop(rewrite);
+    assert!(!package.is_unchanged(&in_progress).await.unwrap());
+    assert_eq!(package.document_stamp().await.unwrap(), finished.stamp);
+    drop(warmed.upstream);
+}

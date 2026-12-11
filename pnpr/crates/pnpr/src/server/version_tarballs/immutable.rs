@@ -62,6 +62,18 @@ pub(super) struct ImmutableHit {
     response: Response,
 }
 
+struct Snapshot {
+    epoch: u64,
+    stamp: Option<DocumentStamp>,
+}
+
+struct VersionBinding {
+    tgz: Arc<VersionTgz>,
+    /// The stamp of the packument this was parsed from, to cache it under
+    /// once the package lock confirms that packument is still current.
+    parsed_under: Option<DocumentStamp>,
+}
+
 pub(in crate::server) struct ImmutablePackage<'a> {
     state: &'a AppState,
     name: &'a CanonicalPackageName,
@@ -93,10 +105,25 @@ impl<'a> ImmutablePackage<'a> {
         self.state.inner.storage.upstream_document_stamp(&self.namespace, self.name).await
     }
 
-    /// Call under the package lock: whether the packument a binding was read
-    /// from is still the cached one, so a refresh has not evicted its blob.
-    async fn is_unchanged(&self, stamp: Option<DocumentStamp>) -> Result<bool, RegistryError> {
-        Ok(!self.is_purged() && self.document_stamp().await? == stamp)
+    fn invalidation_epoch(&self) -> u64 {
+        self.state.inner.proxy.dists.tarball_dists.epoch(&self.namespace, self.name)
+    }
+
+    /// Taken before reading a binding, which is parsed without the package
+    /// lock.
+    async fn snapshot(&self) -> Result<Snapshot, RegistryError> {
+        let epoch = self.invalidation_epoch();
+        Ok(Snapshot { epoch, stamp: self.document_stamp().await? })
+    }
+
+    /// Call under the package lock: whether the packument is the one
+    /// `snapshot` saw. A refresh or purge advances the epoch when it starts
+    /// and again when it ends, so this also catches a rewrite that keeps the
+    /// stamp.
+    async fn is_unchanged(&self, snapshot: &Snapshot) -> Result<bool, RegistryError> {
+        Ok(!self.is_purged()
+            && self.invalidation_epoch() == snapshot.epoch
+            && self.document_stamp().await? == snapshot.stamp)
     }
 
     pub(in crate::server) async fn by_filename(
@@ -132,11 +159,14 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         filename: &str,
     ) -> Result<Option<(Response, TarballDist)>, RegistryError> {
-        let Some(stamp) = self.document_stamp().await? else { return Ok(None) };
-        let Some(dist) = self.filename_binding(filename, stamp).await? else { return Ok(None) };
+        let snapshot = self.snapshot().await?;
+        let Some(stamp) = snapshot.stamp else { return Ok(None) };
+        let Some(dist) = self.filename_binding(filename, stamp, snapshot.epoch).await? else {
+            return Ok(None);
+        };
         // A refresh evicts blobs under the same lock.
         let _lock = lock_upstream_package(self.state, &self.namespace, self.name).await;
-        if !self.is_unchanged(Some(stamp)).await? {
+        if !self.is_unchanged(&snapshot).await? {
             return Ok(None);
         }
         let response =
@@ -153,6 +183,7 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         filename: &str,
         stamp: DocumentStamp,
+        epoch: u64,
     ) -> Result<Option<TarballDist>, RegistryError> {
         let cache = &self.state.inner.proxy.dists.tarball_dists;
         if let Some(dist) = cache.get(&self.namespace, self.name, filename, stamp)
@@ -160,7 +191,6 @@ impl<'a> ImmutablePackage<'a> {
         {
             return Ok(Some(dist));
         }
-        let epoch = cache.epoch(&self.namespace, self.name);
         let bind = if may_hold_back(self.state, (self.upstream, self.name)) {
             expected_timed_tarball_dist
         } else {
@@ -179,15 +209,28 @@ impl<'a> ImmutablePackage<'a> {
         version: &str,
     ) -> Result<Option<ImmutableHit>, RegistryError> {
         let state = self.state;
-        let stamp = self.document_stamp().await?;
-        let Some(tgz) = self.version_binding(version, stamp).await? else { return Ok(None) };
+        let snapshot = self.snapshot().await?;
+        let Some(VersionBinding { tgz, parsed_under }) =
+            self.version_binding(version, snapshot.stamp).await?
+        else {
+            return Ok(None);
+        };
         let (filename, _) = tarball_cache_name(self.name, &tgz.filename)?;
         let integrity = declared_tarball_integrity(&tgz.dist, self.name, &filename, version)?;
         // A refresh evicts blobs under the same lock.
         let _lock = lock_upstream_package(state, &self.namespace, self.name).await;
         let generation = upstream_package_generation(state, &self.namespace, self.name);
-        if !self.is_unchanged(stamp).await? || !tgz.is_current(generation) {
+        if !self.is_unchanged(&snapshot).await? || !tgz.is_current(generation) {
             return Ok(None);
+        }
+        if let Some(stamp) = parsed_under {
+            state.inner.proxy.dists.version_tgzs.put(
+                self.namespace.clone(),
+                self.name,
+                version.to_owned(),
+                DistOrigin::Packument(stamp),
+                Arc::clone(&tgz),
+            );
         }
         let response = if tgz.manifest_generation.is_some() {
             verified_cached_tarball(state, &self.namespace, self.name, &filename, &integrity).await?
@@ -206,7 +249,7 @@ impl<'a> ImmutablePackage<'a> {
         &self,
         version: &str,
         stamp: Option<DocumentStamp>,
-    ) -> Result<Option<Arc<VersionTgz>>, RegistryError> {
+    ) -> Result<Option<VersionBinding>, RegistryError> {
         let cache = &self.state.inner.proxy.dists.version_tgzs;
         let generation = upstream_package_generation(self.state, &self.namespace, self.name);
         if let Some(tgz) =
@@ -214,7 +257,8 @@ impl<'a> ImmutablePackage<'a> {
             && tgz.is_current(generation)
             && self.has_publish_time(version, &tgz.published)
         {
-            return Ok(tgz.integrity_key.is_some().then_some(tgz));
+            let found = VersionBinding { tgz, parsed_under: None };
+            return Ok(found.tgz.integrity_key.is_some().then_some(found));
         }
         let Some(stamp) = stamp else { return Ok(None) };
         let bind = if needs_publish_time(self.state, (self.upstream, self.name), version) {
@@ -232,15 +276,7 @@ impl<'a> ImmutablePackage<'a> {
             return Ok(None);
         }
         tgz.packument_generation = Some(generation);
-        let tgz = Arc::new(tgz);
-        cache.put(
-            self.namespace.clone(),
-            self.name,
-            version.to_owned(),
-            DistOrigin::Packument(stamp),
-            Arc::clone(&tgz),
-        );
-        Ok(Some(tgz))
+        Ok(Some(VersionBinding { tgz: Arc::new(tgz), parsed_under: Some(stamp) }))
     }
 
     async fn select<Found: Send + 'static>(
