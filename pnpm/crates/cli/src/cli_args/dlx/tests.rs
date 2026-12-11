@@ -255,10 +255,7 @@ fn pnpmfile_hashes_resolve_dotted_pnpmfile_names() {
     fs::write(&hook_cjs, "module.exports = { hooks: {} }").expect("write my.hook.cjs");
     fs::write(&hook_js, "module.exports = { hooks: { readPackage: (pkg) => pkg } }")
         .expect("write my.hook.js");
-    let config = Config {
-        pnpmfile: Some(vec![dir.path().join("my.hook")]),
-        ..Config::default()
-    };
+    let config = Config { pnpmfile: Some(vec![dir.path().join("my.hook")]), ..Config::default() };
     let before = pnpmfile_hashes(&config).expect("hash pnpmfiles");
     assert_eq!(before.len(), 1, "a dotted name with .js and .cjs siblings hashes");
 
@@ -280,10 +277,7 @@ fn pnpmfile_hashes_skip_directory_candidates() {
     fs::write(&hook_json, "{\"hooks\":{}}").expect("write hook.json");
     fs::write(dir.path().join("hook.cjs"), "module.exports = { hooks: {} }")
         .expect("write hook.cjs");
-    let config = Config {
-        pnpmfile: Some(vec![dir.path().join("hook")]),
-        ..Config::default()
-    };
+    let config = Config { pnpmfile: Some(vec![dir.path().join("hook")]), ..Config::default() };
     let before = pnpmfile_hashes(&config).expect("hash pnpmfiles");
     assert_eq!(before.len(), 1, "a directory named hook.js must not stop the lookup");
 

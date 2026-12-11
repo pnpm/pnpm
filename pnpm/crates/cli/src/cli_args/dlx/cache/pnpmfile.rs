@@ -1,10 +1,16 @@
 use std::{
     ffi::OsStr,
     fs,
-    path::{Path, PathBuf},
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
-use miette::{Context, IntoDiagnostic};
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
 
 /// `true` when `path` names a file, `false` when it is absent. Any other
 /// filesystem error propagates: treating it as absent would silently drop
