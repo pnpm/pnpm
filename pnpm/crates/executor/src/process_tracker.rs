@@ -248,10 +248,8 @@ pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
-    let GroupPlacement {
-        own_process_group,
-        replaces_terminal_input,
-    } = place_in_process_group(command, process_tracker);
+    let placement = place_in_process_group(command, process_tracker);
+    let own_process_group = placement != GroupPlacement::Shared;
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot
@@ -266,7 +264,8 @@ pub fn spawn_child<'tracker>(
     #[cfg(not(unix))]
     let mut child = command.spawn()?;
     spawning.spawned();
-    let terminal_input_stand_in = if replaces_terminal_input { child.stdin.take() } else { None };
+    let terminal_input_stand_in =
+        (placement == GroupPlacement::OwnWithInputStandIn).then(|| child.stdin.take()).flatten();
     crate::job_control::assign_child(&child);
     // A task a bail may cancel gets a job of its own, so the cancellation
     // reaches everything the task started.
@@ -293,10 +292,16 @@ pub fn spawn_child<'tracker>(
     })
 }
 
-struct GroupPlacement {
-    own_process_group: bool,
-    /// The command's standard input is a pipe [`SpawnedChild`] holds open.
-    replaces_terminal_input: bool,
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum GroupPlacement {
+    /// The child stays in pnpm's process group.
+    Shared,
+    /// The child leads a process group and keeps the command's standard
+    /// input.
+    Own,
+    /// The child leads a process group and reads a pipe [`SpawnedChild`]
+    /// holds open.
+    OwnWithInputStandIn,
 }
 
 fn place_in_process_group(
@@ -311,14 +316,16 @@ fn place_in_process_group(
     }
     // Only Unix gives a child a process group of its own, and only then
     // must a relayed signal address that group rather than the child.
-    let own_process_group = cfg!(unix) && separate_process_group;
+    if !(cfg!(unix) && separate_process_group) {
+        return GroupPlacement::Shared;
+    }
     // A group of its own is a background job of the controlling terminal,
     // which stops it with `SIGTTIN` the moment it reads that terminal.
-    let replaces_terminal_input = own_process_group && inherits_controlling_terminal(command);
-    if replaces_terminal_input {
+    if inherits_controlling_terminal(command) {
         command.stdin(Stdio::piped());
+        return GroupPlacement::OwnWithInputStandIn;
     }
-    GroupPlacement { own_process_group, replaces_terminal_input }
+    GroupPlacement::Own
 }
 
 /// Whether the child would get pnpm's controlling terminal as standard
