@@ -92,13 +92,16 @@ use axum::{
         DefaultBodyLimit,
         Path,
         RawQuery,
+        Request,
         State,
     },
     http::{
         HeaderMap,
+        HeaderValue,
         StatusCode,
         header,
     },
+    middleware::Next,
     response::{
         IntoResponse,
         Response,
@@ -184,6 +187,44 @@ pub(super) fn routes() -> Router<AppState> {
             .route(&format!("{base}/api/v1/crates/{{name}}/{{version}}/unyank"), put(put_unyank));
     }
     router
+}
+
+/// On a 401, tell `cargo` where to send the user to log in, the way the npm
+/// surface's `WWW-Authenticate: Bearer` does: `Cargo login_url="<base>/me"`
+/// on the base the client addressed, for a registry that is not publicly
+/// readable.
+pub(super) async fn cargo_auth_challenge(
+    State(state): State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
+    let path = request.uri().path().to_owned();
+    let mut response = next.run(request).await;
+    if response.status() == StatusCode::UNAUTHORIZED
+        && let Some(challenge) = login_challenge(&state, &path)
+        && let Ok(value) = HeaderValue::from_str(&challenge)
+    {
+        response.headers_mut().insert(header::WWW_AUTHENTICATE, value);
+    }
+    response
+}
+
+/// The `WWW-Authenticate` value for a 401 under the Cargo base, when the
+/// addressed registry requires authentication. `None` for a publicly readable
+/// registry or a path outside the Cargo surface.
+fn login_challenge(state: &AppState, path: &str) -> Option<String> {
+    let rest = path.strip_prefix(&ECOSYSTEM.base_path())?;
+    let registry = rest
+        .strip_prefix("/~")
+        .and_then(|tail| tail.split('/').next())
+        .filter(|name| !name.is_empty())
+        .map(|name| percent_encoding::percent_decode_str(name).decode_utf8_lossy().into_owned());
+    let target = addressed_registry(state, registry.as_deref(), ECOSYSTEM)?;
+    if !registry_requires_auth(state, &target, ECOSYSTEM) {
+        return None;
+    }
+    let base = registry_endpoint(state, ECOSYSTEM, registry.as_deref());
+    Some(format!(r#"Cargo login_url="{base}/me""#))
 }
 
 /// `cargo search`'s default page size, which is also what crates.io returns
