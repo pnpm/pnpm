@@ -58,6 +58,8 @@ container may run on. A fractional quota is rounded down, to at least 1.
 
 A value of `0` or less means the number of available CPU cores minus its absolute value, and at least `1`. The matching setting is `workspaceConcurrency`.
 
+A task that reads the terminal, such as one that prompts, needs `--workspace-concurrency=1`. On Unix, tasks that run simultaneously read end of input from a terminal unless `--no-bail` is set.
+
 ### --[no-]bail
 
 * Default: **true**

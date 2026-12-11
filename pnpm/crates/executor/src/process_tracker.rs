@@ -2,7 +2,10 @@
 use std::path::Path;
 use std::{
     collections::HashMap,
-    io,
+    io::{
+        self,
+        IsTerminal,
+    },
     sync::{
         Arc,
         Mutex,
@@ -15,6 +18,7 @@ use tokio::sync::watch;
 use crate::process::{
     Child,
     Command,
+    Stdio,
 };
 #[cfg(unix)]
 pub(crate) use grace::finish_cancellations;
@@ -231,6 +235,9 @@ fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, Running
 /// way: a relayed signal then reaches the script behind a shell that would
 /// not pass it on, and [`SpawnedChild::wait`] outlasts that shell.
 ///
+/// A Unix child that gets its own group while pnpm's standard input is a
+/// terminal reads end of input instead of that terminal.
+///
 /// Every child also joins the interrupt relay for as long as the returned
 /// handle lives, so a terminal signal reaches it and pnpm waits for it. A
 /// Unix child with a group of its own is watched as well, so the group ends
@@ -239,15 +246,20 @@ pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
+    let without_terminal = spawns_without_terminal();
     let separate_process_group =
-        process_tracker.is_some_and(|tracker| tracker.separate_process_groups)
-            || spawns_without_terminal();
+        process_tracker.is_some_and(|tracker| tracker.separate_process_groups) || without_terminal;
     if separate_process_group {
         prepare_command(command);
     }
     // Only Unix gives a child a process group of its own, and only then
     // must a relayed signal address that group rather than the child.
     let own_process_group = cfg!(unix) && separate_process_group;
+    // A group of its own is a background job of the terminal, which stops
+    // it with `SIGTTIN` the moment it reads the terminal.
+    if own_process_group && !without_terminal && io::stdin().is_terminal() {
+        command.stdin(Stdio::null());
+    }
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot

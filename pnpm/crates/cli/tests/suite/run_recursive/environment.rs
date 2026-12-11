@@ -13,7 +13,10 @@ use super::{
     write_workspace,
 };
 #[cfg(unix)]
-use crate::_utils::terminal::Terminal;
+use crate::_utils::{
+    terminal::Terminal,
+    wait_for_child,
+};
 use assert_cmd::assert::OutputAssertExt;
 
 /// A per-task `concurrency: 1` serializes the scripts just as firmly as a
@@ -82,6 +85,39 @@ fn task_concurrency_of_one_keeps_scripts_in_the_foreground_process_group() {
         );
     }
     assert_eq!(groups.lines().count(), 3, "every project should have run");
+
+    drop(root);
+}
+
+/// Scripts that run at once each lead a process group that is not the
+/// terminal's foreground group, so one reading the terminal would be
+/// stopped and never finish.
+#[cfg(unix)]
+#[test]
+fn concurrent_scripts_read_end_of_input_at_a_terminal() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest = |name: &str| {
+        json!({
+            "name": name,
+            "version": "1.0.0",
+            "scripts": { "build": "cat > stdin.txt" },
+        })
+    };
+    write_workspace(
+        &workspace,
+        &[("project-1", manifest("project-1")), ("project-2", manifest("project-2"))],
+    );
+
+    let terminal = Terminal::open();
+    let mut process = terminal.spawn_foreground(pacquet.with_args(["-r", "run", "build"]));
+    let status = wait_for_child(&mut process);
+    assert!(status.success(), "pacquet should succeed on the terminal");
+
+    for project in ["project-1", "project-2"] {
+        let input = fs::read_to_string(workspace.join(project).join("stdin.txt"))
+            .expect("read what the script received");
+        assert_eq!(input, "", "{project} should read end of input");
+    }
 
     drop(root);
 }
