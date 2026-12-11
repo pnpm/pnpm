@@ -19,10 +19,18 @@
 //! ```text
 //! pnpm-meta-v1 <headers_len> <index_len>\n
 //! <headers JSON>           # MetaHeaders: etag, fullEtag, modified
-//! <index JSON>             # MirrorIndex: name, dist-tags, time,
-//!                          #   homepage, versions: [version, off, len]
+//! <index JSON>             # MirrorIndex: name, distTags, time, homepage,
+//!                          #   versions: [version, off, len], plus
+//!                          #   pacquet's times/timeComplete/reservedTime
 //! <fragments>              # concatenated raw per-version JSON
 //! ```
+//!
+//! The magic line stays `pnpm-meta-v1` so the published pnpm v12 keeps
+//! reading pacquet-written mirrors; pacquet additionally writes the
+//! publish times as a `times` array aligned with `versions` plus the
+//! completeness result, so its load skips the `time` object build and
+//! the completeness re-check (pnpm/tasks#328, option 2). pnpm's two-line
+//! NDJSON format is also readable.
 //!
 //! Offsets in the index are relative to the fragment section; the
 //! loader rebases them so each version's slot can read its span
@@ -70,6 +78,13 @@ pub use release_records::{
     release_record_path,
 };
 
+mod v2;
+use v2::{
+    IndexRecord,
+    encode_index_from_meta,
+    parse_index_record,
+};
+
 mod read_records;
 use read_records::{
     held_mirror_file_cap,
@@ -85,7 +100,6 @@ mod legacy;
 mod release_records;
 
 use std::{
-    collections::HashMap,
     fmt::Write as _,
     fs::{
         self,
@@ -132,10 +146,6 @@ use pnpm_registry::{
     MirrorFile,
     Package,
     PackageVersions,
-};
-use serde::{
-    Deserialize,
-    Serialize,
 };
 use serde_json::{
     Map,
@@ -252,26 +262,9 @@ pub fn get_pkg_mirror_path(
 }
 
 /// Magic + format version. The trailing space separates it from the
-/// two record lengths on the same line.
+/// two record lengths on the same line. Kept at `pnpm-meta-v1` so the
+/// published pnpm v12 keeps reading pacquet-written mirrors.
 const MIRROR_FORMAT_ID: &str = "pnpm-meta-v1";
-
-/// Top-level packument fields persisted in the mirror's index record.
-/// Everything else a registry serves at the top level is neither read
-/// back by the resolver nor part of [`Package`], so the index keeps
-/// only what reconstruction needs. Version fragments live after this
-/// record as `(version, offset, len)` spans relative to the fragment
-/// section.
-#[derive(Debug, Serialize, Deserialize)]
-struct MirrorIndex {
-    name: String,
-    #[serde(default, rename = "distTags")]
-    dist_tags: HashMap<String, String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    time: Option<HashMap<String, serde_json::Value>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    homepage: Option<String>,
-    versions: Vec<(String, u64, u32)>,
-}
 
 /// Error from [`save_meta_indexed`]'s record-encoding step.
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -320,7 +313,7 @@ pub fn save_meta_indexed_with_headers(
         clippy::cast_possible_truncation,
         reason = "`fragments` keeps only a fragment whose length fits `u32`"
     )]
-    let spans = fragments
+    let spans: Vec<(String, u64, u32)> = fragments
         .iter()
         .map(|(version, json)| {
             let span = ((*version).clone(), offset, json.len() as u32);
@@ -329,15 +322,10 @@ pub fn save_meta_indexed_with_headers(
         })
         .collect();
 
-    let index = serde_json::to_string(&MirrorIndex {
-        name: meta.name.clone(),
-        dist_tags: meta.dist_tags.clone(),
-        time: meta.time.as_deref().cloned(),
-        homepage: meta.homepage.clone(),
-        versions: spans,
-    })
-    .map_err(EncodeMetaError)
-    .map_err(SaveMetaError::Encode)?;
+    // v2 moves the publish times to an array aligned with the written
+    // spans and stores the completeness outcome, so a load skips the
+    // per-version `time` object parse and the completeness re-check.
+    let index = encode_index_from_meta(meta, &fragments, spans).map_err(SaveMetaError::Encode)?;
 
     save_meta_with(pkg_mirror, |file| {
         let mut writer = BufWriter::new(file);
@@ -442,7 +430,7 @@ fn raise_open_file_limit_once() {
 #[cfg(not(unix))]
 fn raise_open_file_limit_once() {}
 
-/// Parse the `pnpm-meta-v1 <headers_len> <index_len>` line.
+/// Parse the `pnpm-meta-v<N> <headers_len> <index_len>` line.
 /// `None` for anything else, including pnpm's NDJSON format.
 pub(super) fn parse_format_line(line: &str) -> Option<(usize, usize)> {
     let rest = line.strip_prefix(MIRROR_FORMAT_ID)?.strip_prefix(' ')?;

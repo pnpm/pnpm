@@ -2,18 +2,19 @@ use super::{
     Arc,
     DerivedPackuments,
     File,
+    IndexRecord,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
     MetaHeaders,
     MirrorFile,
-    MirrorIndex,
     Package,
     PackageVersions,
     Path,
     Read,
     fs,
     parse_format_line,
+    parse_index_record,
     raise_open_file_limit_once,
 };
 
@@ -44,7 +45,11 @@ pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Opt
         mutex: Arc::default(),
         derived: DerivedPackuments::default(),
     };
-    meta.drop_incomplete_publish_times();
+    // A v2 record already carries the completeness outcome, so the
+    // per-version re-check is skipped; v1 and NDJSON still derive it.
+    if !index.completeness_checked {
+        meta.drop_incomplete_publish_times();
+    }
     Some(meta)
 }
 
@@ -91,7 +96,7 @@ pub(super) fn read_mirror_records(
     file: &mut File,
     prefix: &[u8],
     layout: &MirrorLayout,
-) -> Option<(MetaHeaders, MirrorIndex, u64)> {
+) -> Option<(MetaHeaders, IndexRecord, u64)> {
     let file_size = file.metadata().ok()?.len();
     if u64::try_from(layout.fragment_base).ok()? > file_size {
         return None;
@@ -104,8 +109,7 @@ pub(super) fn read_mirror_records(
     prefixed.extend_from_slice(&records);
     let headers: MetaHeaders =
         serde_json::from_slice(prefixed.get(layout.headers_start..layout.index_start)?).ok()?;
-    let index: MirrorIndex =
-        serde_json::from_slice(prefixed.get(layout.index_start..layout.fragment_base)?).ok()?;
+    let index = parse_index_record(prefixed.get(layout.index_start..layout.fragment_base)?)?;
     Some((headers, index, file_size))
 }
 
