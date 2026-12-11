@@ -1,0 +1,73 @@
+use std::{
+    ffi::OsStr,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use miette::{Context, IntoDiagnostic};
+
+/// `true` when `path` names a file, `false` when it is absent. Any other
+/// filesystem error propagates: treating it as absent would silently drop
+/// an explicitly configured hook from the cache key.
+fn is_file(path: &Path) -> miette::Result<bool> {
+    match fs::metadata(path) {
+        Ok(metadata) => Ok(metadata.is_file()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(error)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("checking the pnpmfile at {}", path.display())),
+    }
+}
+
+/// Content-hash the pnpmfile Node loads for `path`, or `None` when no file
+/// resolves. A file that disappears between resolution and hashing
+/// contributes nothing; any other read error is reported.
+pub(super) fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
+    let resolved = match resolve_pnpmfile_path(path) {
+        Ok(resolved) => resolved?,
+        Err(error) => return Some(Err(error)),
+    };
+    match pnpm_crypto_hash::create_hex_hash_from_file(&resolved) {
+        Ok(hash) => Some(Ok(hash)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => Some(
+            Err(error)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("reading the pnpmfile at {}", resolved.display())),
+        ),
+    }
+}
+
+/// The file Node loads for a configured pnpmfile path. A path that names a
+/// file hashes as-is. An extensionless path names no module by itself:
+/// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
+/// fallback covers `.mjs`, and `.cjs` last matches the existence probe in
+/// `pnpmfile_exists`, which accepts a `.cjs` sibling as the configured file.
+pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBuf>> {
+    if is_file(path)? {
+        return Ok(Some(path.to_path_buf()));
+    }
+    let names_a_module = path
+        .extension()
+        .and_then(OsStr::to_str)
+        .is_some_and(|extension| matches!(extension, "cjs" | "js" | "mjs"));
+    if names_a_module {
+        return Ok(None);
+    }
+    for suffix in ["js", "json", "node", "mjs", "cjs"] {
+        let candidate = append_suffix(path, suffix);
+        if is_file(&candidate)? {
+            return Ok(Some(candidate));
+        }
+    }
+    Ok(None)
+}
+
+/// `path` with `.suffix` appended to the full file name, so a dotted name
+/// like `my.hook` resolves to `my.hook.js` rather than `my.js`.
+fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
+    let mut candidate = path.as_os_str().to_owned();
+    candidate.push(".");
+    candidate.push(suffix);
+    PathBuf::from(candidate)
+}
