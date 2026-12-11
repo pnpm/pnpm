@@ -614,6 +614,45 @@ fn a_third_termination_ends_the_wait_for_a_script_behind_its_shell() {
     drop(root);
 }
 
+/// After a hangup nothing can escalate, so pnpm stops waiting for a script
+/// that ignores the signal once the hangup grace has passed, even when a
+/// termination follows the hangup. The script keeps running, as it would
+/// without pnpm.
+#[test]
+fn a_hangup_bounds_the_wait_even_after_a_later_termination() {
+    const DEAF_SCRIPT: &str = r"const fs = require('node:fs')
+process.on('SIGHUP', () => {})
+process.on('SIGTERM', () => {})
+setTimeout(() => {
+  fs.writeFileSync('gave-up.txt', '')
+  process.exit(0)
+}, 50_000)
+fs.writeFileSync('started.tmp', String(process.pid))
+fs.renameSync('started.tmp', 'started.txt')
+";
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", DEAF_SCRIPT);
+
+    let mut process = spawn_without_terminal(
+        pacquet
+            .with_args(["run", "dev"])
+            .with_stdout(Stdio::null())
+            .with_stderr(Stdio::null()),
+    );
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    let script = read_pid(&workspace.join("started.txt"));
+    signal(&process, libc::SIGHUP);
+    sleep(Duration::from_millis(200));
+    signal(&process, libc::SIGTERM);
+    wait_for_shutdown(&mut process);
+    let gave_up = workspace.join("gave-up.txt").exists();
+    kill_recorded(script);
+
+    assert!(!gave_up, "pnpm should stop waiting before the script gives up on its own");
+
+    drop(root);
+}
+
 /// A tool that starts `pnpm run` detached and stops it by killing its
 /// process group, as Playwright's `webServer` does, reaches pnpm but not
 /// a script in a group of its own. The script must still end with pnpm:
