@@ -77,6 +77,58 @@ fn install_reports_only_the_override_that_matched_no_dependency() {
     drop((root, mock_instance));
 }
 
+/// Two overrides whose ranges overlap without one containing the other both
+/// match the dependency. The first declared one applies, and the other is
+/// reported as a conflict, not as unused.
+#[test]
+fn install_reports_overlapping_overrides_as_a_conflict() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "conflicting-overrides-fixture",
+            "version": "1.0.0",
+            "dependencies": { PROD_DEP: "^1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    let first = format!("{PROD_DEP}@>=1.0.0 <1.2.0");
+    let second = format!("{PROD_DEP}@>=1.1.0 <2");
+    append_workspace_yaml(
+        &workspace,
+        &format!("overrides:\n  \"{first}\": 1.0.0\n  \"{second}\": 1.3.0\n"),
+    );
+
+    let output = pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+    eprintln!("STDOUT:\n{stdout}\n");
+
+    assert!(
+        stdout.contains(&format!(
+            r#"The overrides "{first}", "{second}" match the same dependency"#
+        )),
+        "{stdout}",
+    );
+    assert!(stdout.contains(&format!(r#"pnpm applied "{first}""#)), "{stdout}");
+    assert!(!stdout.contains("matched no dependency"), "{stdout}");
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains(&format!("{PROD_DEP}@1.0.0")), "{lockfile}");
+
+    drop((root, mock_instance));
+}
+
 /// A legacy deploy resolves only the deployed project's production
 /// dependencies, so it cannot tell whether an override matches anything else.
 #[test]
