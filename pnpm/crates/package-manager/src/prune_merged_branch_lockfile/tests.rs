@@ -408,3 +408,44 @@ importers:
     assert_eq!(version_of("dep"), "link:../dep/dist");
     assert_eq!(version_of("other"), "link:../moved-other");
 }
+
+#[test]
+fn keeps_a_fold_added_link_to_a_target_an_unselected_importer_shares() {
+    let merged = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  packages/app:
+    dependencies:
+      b:
+        specifier: workspace:*
+        version: link:../shared/build
+  packages/a:
+    publishDirectory: ../shared/build
+  packages/b:
+    publishDirectory: ../shared/build
+",
+    );
+    let pre_merge = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  packages/a:
+    publishDirectory: dist
+",
+    );
+    let app = manifest(json!({ "dependencies": { "b": "workspace:*" } }));
+    let a = manifest(json!({ "name": "a", "publishConfig": { "directory": "dist" } }));
+    let manifests = [("packages/app".to_string(), &app), ("packages/a".to_string(), &a)];
+
+    let pruned = prune_merged_branch_lockfile(&merged, &pre_merge.importers, &manifests, true)
+        .expect("reconciled lockfile");
+
+    assert_eq!(pruned.importers["packages/a"].publish_directory.as_deref(), Some("dist"));
+    let app_deps =
+        pruned.importers["packages/app"].dependencies.as_ref().expect("app dependencies");
+    assert_eq!(
+        app_deps[&"b".parse().expect("package name")].version.to_string(),
+        "link:../shared/build",
+    );
+}

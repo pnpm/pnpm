@@ -47,8 +47,10 @@ fn normalize_dir(dir: &str) -> String {
 /// Explicit `link:` references name a fixed directory, so they are left
 /// alone even when they point at a moved target.
 ///
-/// `merged_link_targets` holds each importer's [`importer_link_target`] before
-/// reconciliation. Reports whether any reference was restored.
+/// `merged_link_targets` holds the [`importer_link_target`] of every importer
+/// in the lockfile before reconciliation, including importers a filtered
+/// install did not select, so a target two importers share is not taken for
+/// one importer's. Reports whether any reference was restored.
 pub fn restore_moved_links(
     importers: &mut HashMap<String, ProjectSnapshot>,
     pre_merge_importers: &HashMap<String, ProjectSnapshot>,
