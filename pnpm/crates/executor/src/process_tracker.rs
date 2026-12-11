@@ -236,8 +236,8 @@ fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, Running
 /// way: a relayed signal then reaches the script behind a shell that would
 /// not pass it on, and [`SpawnedChild::wait`] outlasts that shell.
 ///
-/// A Unix child that gets its own group while pnpm's standard input is its
-/// controlling terminal gets a pipe in place of that terminal. pnpm writes
+/// A Unix child that gets its own group and would inherit pnpm's
+/// controlling terminal as standard input gets a pipe in its place. pnpm writes
 /// nothing to the pipe and closes it once the child has exited.
 ///
 /// Every child also joins the interrupt relay for as long as the returned
@@ -314,21 +314,22 @@ fn place_in_process_group(
     let own_process_group = cfg!(unix) && separate_process_group;
     // A group of its own is a background job of the controlling terminal,
     // which stops it with `SIGTTIN` the moment it reads that terminal.
-    let replaces_terminal_input = own_process_group && reads_controlling_terminal();
+    let replaces_terminal_input = own_process_group && inherits_controlling_terminal(command);
     if replaces_terminal_input {
         command.stdin(Stdio::piped());
     }
     GroupPlacement { own_process_group, replaces_terminal_input }
 }
 
-/// Whether pnpm's standard input is its controlling terminal.
+/// Whether the child would get pnpm's controlling terminal as standard
+/// input.
 #[cfg(unix)]
-fn reads_controlling_terminal() -> bool {
-    pnpm_ffi_signal::is_controlling_terminal(io::stdin().as_fd())
+fn inherits_controlling_terminal(command: &Command) -> bool {
+    command.inherits_stdin() && pnpm_ffi_signal::is_controlling_terminal(io::stdin().as_fd())
 }
 
 #[cfg(not(unix))]
-fn reads_controlling_terminal() -> bool {
+fn inherits_controlling_terminal(_: &Command) -> bool {
     false
 }
 
