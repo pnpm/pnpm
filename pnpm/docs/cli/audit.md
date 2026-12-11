@@ -81,6 +81,8 @@ This can also be set via [`audit.level`](#auditlevel) in `pnpm-workspace.yaml`.
 
 Add overrides to the `pnpm-workspace.yaml` file to force non-vulnerable versions of the dependencies.
 
+An existing override for a vulnerable package whose value still allows a vulnerable version is updated to the patched version.
+
 Use `--fix=update` to fix vulnerabilities by updating the vulnerable packages in the lockfile instead of adding overrides.
 
 When [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage) would block the minimum patched version, `--fix` adds it to [`minimumReleaseAgeExclude`](../settings/dependency-resolution.md#minimumreleaseageexclude) in `pnpm-workspace.yaml` so it can be installed.

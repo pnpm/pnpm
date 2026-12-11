@@ -6,6 +6,7 @@ pub(super) mod update;
 pub(crate) use overrides::{
     create_overrides_from_pruned,
     prune_subsumed_advisories,
+    rewrite_vulnerable_overrides,
 };
 pub(crate) use update::{
     AuditFixObserver,
@@ -134,15 +135,27 @@ pub(super) async fn fix_override(
     release_age_exclusions: ReleaseAgeExclusions,
 ) -> miette::Result<String> {
     let pruned_advisories = prune_subsumed_advisories(advisories);
-    let overrides = create_overrides_from_pruned(
-        &pruned_advisories,
-        RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
-    );
+    let range_spec_style =
+        RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref());
+    let overrides = create_overrides_from_pruned(&pruned_advisories, range_spec_style);
     if overrides.is_empty() {
         return Ok("No fixes were made".to_string());
     }
-    let entries = overrides
+    let rewritten = config.overrides
+        .as_ref()
+        .map(|existing| {
+            rewrite_vulnerable_overrides(
+                existing,
+                &config.hook_added_overrides,
+                &overrides,
+                &pruned_advisories,
+                range_spec_style,
+            )
+        })
+        .unwrap_or_default();
+    let entries = rewritten
         .iter()
+        .chain(&overrides)
         .map(|(key, value)| (key.as_str(), value.as_str()));
     pnpm_workspace_manifest_writer::set_overrides(context.settings_dir, entries)
         .map_err(|err| {
@@ -153,6 +166,17 @@ pub(super) async fn fix_override(
         "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
         overrides.len(),
     );
+    if !rewritten.is_empty() {
+        use std::fmt::Write as _;
+
+        let json = serde_json::to_string_pretty(&rewritten).into_diagnostic()?;
+        write!(
+            output,
+            "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
+            rewritten.len(),
+        )
+        .expect("writing to a string cannot fail");
+    }
     let minimum_release_age = match release_age_exclusions {
         ReleaseAgeExclusions::AddForPatches => config.resolved_minimum_release_age(),
         ReleaseAgeExclusions::SkipAdditions => None,

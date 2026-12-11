@@ -25,6 +25,7 @@ use super::{
     publish_times,
     report_fixed_remaining,
     report_of,
+    rewrite_vulnerable_overrides,
 };
 
 #[test]
@@ -684,4 +685,50 @@ fn fix_with_update_tracks_string_advisory_ids() {
     assert!(output.contains("bumped"));
     assert!(output.contains("stuck"));
     assert!(!output.contains("details not found"));
+}
+
+#[test]
+fn rewrite_vulnerable_overrides_uses_the_highest_patched_version_the_value_allows() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(1, "foo", "<1.0.2", Some(">=1.0.2"), ConfigAuditLevel::High, "GHSA-1"),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(
+                2,
+                "foo",
+                ">=1.1.0 <1.3.0",
+                Some(">=1.3.0"),
+                ConfigAuditLevel::High,
+                "GHSA-2",
+            ),
+        ),
+    ]);
+    let existing = indexmap::IndexMap::from([
+        ("foo@^1.0.0".to_string(), "~1.0.0".to_string()),
+        ("foo@>=1.1.0".to_string(), "^1.0.0".to_string()),
+        ("foo@<1.0.2".to_string(), "1.0.0".to_string()),
+        ("foo@<0.1.0".to_string(), "link:../foo".to_string()),
+        ("hooked>foo".to_string(), "1.0.0".to_string()),
+    ]);
+    let added = BTreeMap::from([("foo@<1.0.2".to_string(), "^1.0.2".to_string())]);
+    let skipped = std::collections::BTreeSet::from(["hooked>foo".to_string()]);
+
+    let rewritten = rewrite_vulnerable_overrides(
+        &existing,
+        &skipped,
+        &added,
+        &advisories,
+        RangeSpecStyle::Major,
+    );
+
+    assert_eq!(
+        rewritten.into_iter().collect::<Vec<_>>(),
+        vec![
+            ("foo@>=1.1.0".to_string(), "^1.3.0".to_string()),
+            ("foo@^1.0.0".to_string(), "^1.0.2".to_string()),
+        ],
+    );
 }

@@ -19,6 +19,7 @@ use super::{
         minimum_release_age_excludes,
         overrides::create_overrides,
         prune_subsumed_advisories,
+        rewrite_vulnerable_overrides,
     },
     locked_package_registries,
     paths::{

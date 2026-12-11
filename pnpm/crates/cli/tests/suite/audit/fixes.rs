@@ -82,6 +82,48 @@ fn audit_fix_override_respects_ignore_ghsas() {
     mock.assert();
 }
 
+/// Covers <https://github.com/pnpm/pnpm/issues/18877>.
+#[test]
+fn audit_fix_override_updates_existing_overrides_that_pin_a_vulnerable_version() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(
+        &mut registry,
+        &advisory_response("vulnerable", 123, "high", "<2.0.0", "test", "GHSA-test-1111-2222"),
+    )
+    .create();
+    write_audit_workspace(
+        &workspace,
+        &registry.url(),
+        "overrides:\n  'vulnerable@>=1.0.0 <1.5.0': 1.4.0\n  'parent>vulnerable': ^1.0.0\n  'vulnerable@<0.5.0': 3.0.0\n  other: 1.0.0\n",
+    );
+
+    let output = pacquet
+        .with_arg("audit")
+        .with_arg("--fix")
+        .output()
+        .expect("run pacquet audit --fix");
+
+    assert_success(&output);
+    let out = stdout(&output);
+    assert!(
+        out.contains("2 existing overrides were updated because they allowed a vulnerable version"),
+        "{out}",
+    );
+    let manifest =
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
+    for expected in [
+        "'vulnerable@>=1.0.0 <1.5.0': ^2.0.0",
+        "'parent>vulnerable': ^2.0.0",
+        "'vulnerable@<0.5.0': 3.0.0",
+        "other: 1.0.0",
+        "vulnerable@<2.0.0: ^2.0.0",
+    ] {
+        assert!(manifest.contains(expected), "manifest should hold `{expected}`:\n{manifest}");
+    }
+    mock.assert();
+}
+
 #[test]
 fn audit_fix_override_writes_overrides_in_the_configured_save_style() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
