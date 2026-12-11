@@ -176,6 +176,7 @@ fn dlx_dependency_group(selector: &str) -> DependencyGroup {
 }
 
 mod direct_builds;
+mod pnpmfile;
 
 /// The command's cache directory, created and canonicalized so the prepare
 /// dir carries no `..` segments. A relative `cacheDir` (e.g. `../pnpm-cache`)
@@ -370,49 +371,8 @@ pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
         .as_deref()
         .into_iter()
         .chain(configured.iter().map(PathBuf::as_path))
-        .filter_map(hash_pnpmfile)
+        .filter_map(pnpmfile::hash_pnpmfile)
         .collect()
-}
-
-fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
-    let resolved = resolve_pnpmfile_path(path)?;
-    match pnpm_crypto_hash::create_hex_hash_from_file(&resolved) {
-        Ok(hash) => Some(Ok(hash)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => Some(
-            Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| format!("reading the pnpmfile at {}", resolved.display())),
-        ),
-    }
-}
-
-/// The file Node loads for a configured pnpmfile path. A path that names a
-/// file hashes as-is. An extensionless path names no module by itself:
-/// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
-/// fallback covers `.mjs`, and `.cjs` last matches the existence probe in
-/// `pnpmfile_exists`, which accepts a `.cjs` sibling as the configured file.
-/// Without this, a `hook` setting with both `hook.cjs` and `hook.js` on disk
-/// validates but hashes nothing, so edits to the `hook.js` Node actually
-/// loads never change the cache key.
-fn resolve_pnpmfile_path(path: &Path) -> Option<PathBuf> {
-    if path.exists() {
-        return Some(path.to_path_buf());
-    }
-    let names_a_module = path
-        .extension()
-        .and_then(std::ffi::OsStr::to_str)
-        .is_some_and(|extension| matches!(extension, "cjs" | "js" | "mjs"));
-    if names_a_module {
-        return None;
-    }
-    for suffix in ["js", "json", "node", "mjs", "cjs"] {
-        let candidate = path.with_extension(suffix);
-        if candidate.exists() {
-            return Some(candidate);
-        }
-    }
-    None
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
