@@ -49,9 +49,7 @@ pub(super) fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
 /// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
 /// fallback covers `.mjs`, and `.cjs` last matches the existence probe in
 /// `pnpmfile_exists`, which accepts a `.cjs` sibling as the configured file.
-/// A path that names a directory errors rather than resolving to nothing:
-/// dropping it would leave the hook out of the cache key, so an install
-/// cached without the hook could be reused.
+/// A path that names a directory is an error.
 pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBuf>> {
     if is_file(path)? {
         return Ok(Some(path.to_path_buf()));
@@ -61,15 +59,29 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
         .and_then(OsStr::to_str)
         .is_some_and(|extension| matches!(extension, "cjs" | "js" | "mjs"));
     if !names_a_module {
-        for suffix in ["js", "json", "node", "mjs", "cjs"] {
+        // Only the suffixes `require` tries before falling back to a
+        // directory index win over a directory: a `.cjs` sibling is not the
+        // file Node loads when the path names a directory with an index.
+        for suffix in ["js", "json", "node"] {
             let candidate = append_suffix(path, suffix);
             if is_file(&candidate)? {
                 return Ok(Some(candidate));
             }
         }
     }
+    // A path that names a directory errors rather than resolving to nothing:
+    // dropping it would leave the hook out of the cache key, so an install
+    // cached without the hook could be reused.
     if path.is_dir() {
         miette::bail!("the configured pnpmfile at {} is a directory", path.display());
+    }
+    if !names_a_module {
+        for suffix in ["mjs", "cjs"] {
+            let candidate = append_suffix(path, suffix);
+            if is_file(&candidate)? {
+                return Ok(Some(candidate));
+            }
+        }
     }
     Ok(None)
 }

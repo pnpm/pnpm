@@ -309,6 +309,22 @@ fn pnpmfile_hashes_error_on_directory_pnpmfile() {
 }
 
 #[test]
+fn pnpmfile_hashes_error_on_directory_with_cjs_sibling() {
+    let dir = tempdir().expect("temp dir");
+    let hook = dir.path().join("hook");
+    fs::create_dir(&hook).expect("create hook directory");
+    fs::write(hook.join("index.js"), "module.exports = { hooks: {} }")
+        .expect("write hook/index.js");
+    fs::write(dir.path().join("hook.cjs"), "module.exports = { hooks: {} }")
+        .expect("write hook.cjs");
+    let config = Config { pnpmfile: Some(vec![dir.path().join("hook")]), ..Config::default() };
+    assert!(
+        pnpmfile_hashes(&config).is_err(),
+        "a .cjs sibling must not win over a directory Node loads via its index",
+    );
+}
+
+#[test]
 fn pnpmfile_hashes_prefer_sibling_file_over_directory() {
     let dir = tempdir().expect("temp dir");
     let hook = dir.path().join("hook");
