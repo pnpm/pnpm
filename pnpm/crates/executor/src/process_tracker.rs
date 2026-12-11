@@ -9,10 +9,7 @@ use std::{
 #[cfg(unix)]
 use std::{
     path::Path,
-    time::{
-        Duration,
-        Instant,
-    },
+    time::Duration,
 };
 
 #[cfg(all(feature = "shell-emulator", not(target_family = "wasm")))]
@@ -350,28 +347,17 @@ impl SpawnedChild<'_> {
     }
 }
 
-/// How long the process group of a signalled child is given to drain.
+/// Block until no process of the group led by `leader` is still running.
 ///
-/// Every process in the group was sent the signal pnpm relayed, so one
-/// still running at the end of this has declined to stop, and waiting on
-/// it is waiting on something that has already refused.
-#[cfg(unix)]
-const PROCESS_GROUP_SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
-
-/// Block until no process of the group led by `leader` is still running,
-/// or [`PROCESS_GROUP_SHUTDOWN_GRACE`] has passed.
+/// The wait has no deadline of its own. Whoever sent the signal owns the
+/// grace: a container runtime or service manager follows up with
+/// `SIGKILL`, and further interrupts escalate as [`crate::interrupt`]
+/// describes, so a group that declines to stop cannot hold pnpm past them.
 #[cfg(unix)]
 fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
-    let deadline = Instant::now() + PROCESS_GROUP_SHUTDOWN_GRACE;
     while group_is_running(leader, table) {
-        if Instant::now() >= deadline {
-            tracing::warn!(
-                "a process the script started has not stopped, so pnpm stops waiting for it",
-            );
-            return;
-        }
         std::thread::sleep(Duration::from_millis(20));
     }
 }

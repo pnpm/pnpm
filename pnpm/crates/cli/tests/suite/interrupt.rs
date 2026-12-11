@@ -543,6 +543,45 @@ fn a_third_interrupt_ends_pnpm_even_when_the_script_ignores_them() {
     drop(root);
 }
 
+/// After a termination ends the shell, pnpm waits for the script behind it
+/// for as long as the script runs, so a container's grace period is the
+/// script's to use ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+/// A script that ignores the signal holds pnpm only until the sender
+/// escalates: the third termination ends pnpm, and the script with it.
+#[test]
+fn a_third_termination_ends_the_wait_for_a_script_behind_its_shell() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", STUBBORN_SCRIPT);
+
+    let mut process = spawn_without_terminal(
+        pacquet
+            .with_args(["run", "dev"])
+            .with_stdout(Stdio::null())
+            .with_stderr(Stdio::null()),
+    );
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    let script = read_pid(&workspace.join("started.txt"));
+    for _ in 0..2 {
+        signal(&process, libc::SIGTERM);
+        sleep(Duration::from_millis(200));
+    }
+    sleep(Duration::from_secs(1));
+    assert!(
+        process
+            .try_wait()
+            .expect("poll pnpm")
+            .is_none(),
+        "pnpm should wait for a script that is still running",
+    );
+    signal(&process, libc::SIGTERM);
+    let status = wait_for_shutdown(&mut process);
+
+    assert_eq!(status.signal(), Some(libc::SIGTERM));
+    assert!(ends_within(script, Duration::from_secs(10)), "the script should not outlive pnpm");
+
+    drop(root);
+}
+
 /// A tool that starts `pnpm run` detached and stops it by killing its
 /// process group, as Playwright's `webServer` does, reaches pnpm but not
 /// a script in a group of its own. The script must still end with pnpm:
