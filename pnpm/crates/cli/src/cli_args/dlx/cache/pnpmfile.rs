@@ -84,10 +84,8 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
     if path.is_dir() {
         miette::bail!("the configured pnpmfile at {} is a directory", path.display());
     }
-    if !names_a_module {
-        if let Some(found) = first_suffix_file(path, &["mjs", "cjs"])? {
-            return Ok(Some(found));
-        }
+    if !names_a_module && let Some(found) = first_suffix_file(path, &["mjs", "cjs"])? {
+        return Ok(Some(found));
     }
     Ok(None)
 }
