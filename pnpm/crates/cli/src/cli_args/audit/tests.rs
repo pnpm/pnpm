@@ -49,6 +49,7 @@ use super::{
         lockfile_to_audit_request,
     },
     version_ranges::{
+        infer_patched_versions,
         is_range_subset,
         patched_range_for_style,
         satisfies_safe,
@@ -462,6 +463,88 @@ fn satisfies_safe_includes_prerelease_versions_for_audit_ranges() {
     assert!(satisfies_safe("2.0.0-rc.1", "<2.0.0"));
     assert!(satisfies_safe("1.2.3-beta.0", "^1.2.0"));
     assert!(!satisfies_safe("1.2.0-beta.0", "^1.2.0"));
+}
+
+#[test]
+fn infer_patched_versions_handles_hyphen_ranges() {
+    assert_eq!(infer_patched_versions("1.0.0 - 2.0.0"), Some(">=2.0.1".to_string()));
+    assert_eq!(infer_patched_versions("1.0.0 - 2.0.0-rc.1"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<=2.0.0-rc.1"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions(">=1.0.0 <2.0.0"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<=2.0.0"), Some(">=2.0.1".to_string()));
+    assert_eq!(infer_patched_versions("1.0.0 - 2.0"), None);
+    assert_eq!(infer_patched_versions(">2.0.0"), None);
+}
+
+#[test]
+fn infer_patched_versions_excludes_every_vulnerable_branch() {
+    assert_eq!(
+        infer_patched_versions("3.0.0 - 4.0.0 || 1.0.0 - 2.0.0"),
+        Some(">=4.0.1".to_string()),
+    );
+    assert_eq!(infer_patched_versions(">=2.0.0 <2.0.5 || <1.2.3"), Some(">=2.0.5".to_string()));
+    assert_eq!(infer_patched_versions("<1.2.3 || >=2.0.0 <2.0.5"), Some(">=2.0.5".to_string()));
+    assert_eq!(infer_patched_versions("1.0.0 - 2.0.0 || >=3.0.0"), None);
+}
+
+#[test]
+fn infer_patched_versions_uses_the_tightest_upper_bound_of_a_branch() {
+    assert_eq!(infer_patched_versions("<2.0.0 >=1.0.0"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<2.0.0 >=1.0.0 || <1.5.0"), Some(">=2.0.0".to_string()));
+    assert_eq!(infer_patched_versions("<3.0.0 <=2.0.0"), Some(">=2.0.1".to_string()));
+    assert_eq!(infer_patched_versions(">=1.0.0 < 2.0.0"), Some(">=2.0.0".to_string()));
+}
+
+#[test]
+fn infer_patched_versions_declines_a_range_the_parser_reads_as_disjoint_alternatives() {
+    assert!(satisfies_safe("2.0.0", "<1.0.0 >=2.0.0 <4.0.0"));
+    assert_eq!(infer_patched_versions("<1.0.0 >=2.0.0 <4.0.0"), None);
+}
+
+#[test]
+fn bulk_response_to_audit_report_infers_the_patched_version_of_a_hyphen_range() {
+    let lockfile = parse_lockfile(
+        "
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    dependencies:
+      foo:
+        specifier: '1.0.0'
+        version: '1.0.0'
+
+snapshots:
+
+  foo@1.0.0:
+    dependencies:
+      bar: '1.5.0'
+
+  bar@1.5.0: {}
+",
+    );
+    let audit_request = lockfile_to_audit_request(&lockfile, None, all_dependencies());
+    let bulk = BTreeMap::from([(
+        "bar".to_string(),
+        vec![RawBulkAdvisory {
+            id: Some(serde_json::json!(42)),
+            url: Some("https://github.com/advisories/GHSA-xxxx-yyyy-zzzz".to_string()),
+            title: Some("bar is bad".to_string()),
+            severity: Some("high".to_string()),
+            vulnerable_versions: "1.0.0 - 2.0.0".to_string(),
+            cwe: None,
+        }],
+    )]);
+
+    let report =
+        bulk_response_to_audit_report(bulk, &audit_request, &lockfile, None, all_dependencies());
+
+    let advisory = &report.advisories["42"];
+    assert_eq!(advisory.module_name, "bar");
+    assert_eq!(advisory.patched_versions.as_deref(), Some(">=2.0.1"));
+    assert_eq!(advisory.findings[0].version, "1.5.0");
+    assert_eq!(report.metadata.vulnerabilities.high, 1);
 }
 
 #[test]
