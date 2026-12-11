@@ -296,7 +296,7 @@ fn pnpmfile_hashes_error_on_directory_pnpmfile() {
     let config = Config { pnpmfile: Some(vec![hook_cjs]), ..Config::default() };
     assert!(
         pnpmfile_hashes(&config).is_err(),
-        "a directory named hook.cjs must error, not drop the hook"
+        "a directory named hook.cjs must error, not drop the hook",
     );
 
     let hook = dir.path().join("hook");
@@ -304,7 +304,7 @@ fn pnpmfile_hashes_error_on_directory_pnpmfile() {
     let config = Config { pnpmfile: Some(vec![hook]), ..Config::default() };
     assert!(
         pnpmfile_hashes(&config).is_err(),
-        "an extensionless directory with no sibling file must error"
+        "an extensionless directory with no sibling file must error",
     );
 }
 
