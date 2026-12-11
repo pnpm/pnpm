@@ -1,17 +1,11 @@
+#[cfg(unix)]
+use std::path::Path;
 use std::{
     collections::HashMap,
     io,
     sync::{
         Arc,
         Mutex,
-    },
-};
-#[cfg(unix)]
-use std::{
-    path::Path,
-    time::{
-        Duration,
-        Instant,
     },
 };
 
@@ -350,45 +344,12 @@ impl SpawnedChild<'_> {
     }
 }
 
-/// How long pnpm waits for the process group of a signalled child once it
-/// has taken a hangup.
-#[cfg(unix)]
-const HANGUP_GROUP_GRACE: Duration = Duration::from_secs(30);
-
-/// The longest pause between two checks of a signalled child's process
-/// group. Checks start every 20 ms and back off to this, since each check
-/// on Linux reads the process table and a shutdown may take minutes.
-#[cfg(unix)]
-const GROUP_POLL_CAP: Duration = Duration::from_millis(500);
-
 /// Block until no process of the group led by `leader` is still running.
-///
-/// After `SIGINT` or `SIGTERM` the wait has no deadline. Whoever sent the
-/// signal owns the grace: a container runtime or service manager follows up
-/// with `SIGKILL`, and further signals escalate as [`crate::interrupt`]
-/// describes. After `SIGHUP` nobody is left to escalate, and a leftover
-/// started with `nohup` ignores the signal, so pnpm stops waiting after
-/// [`HANGUP_GROUP_GRACE`].
 #[cfg(unix)]
 fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
-    let mut hangup_deadline = None;
-    let mut pause = Duration::from_millis(20);
-    while group_is_running(leader, table) {
-        if crate::interrupt::took_hangup() {
-            let deadline =
-                *hangup_deadline.get_or_insert_with(|| Instant::now() + HANGUP_GROUP_GRACE);
-            if Instant::now() >= deadline {
-                tracing::warn!(
-                    "a process the script started has not stopped after the terminal closed, so pnpm stops waiting for it",
-                );
-                return;
-            }
-        }
-        std::thread::sleep(pause);
-        pause = (pause * 2).min(GROUP_POLL_CAP);
-    }
+    drain::wait_until_drained(|| group_is_running(leader, table), std::thread::sleep);
 }
 
 #[cfg(not(unix))]
@@ -468,6 +429,8 @@ fn terminate_process(pid: u32, _separate_process_group: bool, _stop: Stop) {
 #[cfg(not(unix))]
 pub(crate) fn finish_cancellations() {}
 
+#[cfg(unix)]
+mod drain;
 #[cfg(unix)]
 mod grace;
 #[cfg(unix)]

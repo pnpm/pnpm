@@ -1,5 +1,4 @@
 use super::{
-    Hangup,
     interrupt_count,
     kernel_gave_it_to_the_child,
 };
@@ -16,17 +15,6 @@ fn a_pending_signal_counts_as_an_interrupt() {
 
     assert_eq!(while_queued, before + 1);
     assert_eq!(interrupt_count(), before);
-}
-
-/// A signal taken after a hangup does not hide it: the terminal is still
-/// gone, and the group wait must keep its hangup deadline.
-#[test]
-fn a_later_signal_keeps_the_hangup() {
-    let hangup = Hangup::new();
-    hangup.record(libc::SIGHUP);
-    hangup.record(libc::SIGTERM);
-
-    assert!(hangup.taken());
 }
 
 /// One row of [`kernel_gave_it_to_the_child`]'s table, named for what it

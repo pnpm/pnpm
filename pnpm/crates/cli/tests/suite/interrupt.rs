@@ -433,19 +433,31 @@ fn a_termination_without_a_terminal_reaches_the_script_behind_its_shell() {
     drop(root);
 }
 
-/// A script whose shutdown outlasts any grace pnpm could pick for it still
-/// finishes before pnpm ends: the sender of the termination owns the
-/// grace, as it would without pnpm
-/// ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+/// A script whose shutdown takes longer than 30 seconds still finishes
+/// before pnpm ends: the sender of the signal owns the grace, as it would
+/// without pnpm ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
 #[test]
 fn a_termination_waits_for_a_long_shutdown_behind_the_shell() {
+    assert_pnpm_waits_for_a_long_shutdown(libc::SIGTERM);
+}
+
+/// A hangup sent to pnpm without a terminal is a signal like any other,
+/// and a script that handles it keeps pnpm for as long as it runs.
+#[test]
+fn a_hangup_without_a_terminal_waits_for_a_long_shutdown_behind_the_shell() {
+    assert_pnpm_waits_for_a_long_shutdown(libc::SIGHUP);
+}
+
+fn assert_pnpm_waits_for_a_long_shutdown(sent: libc::c_int) {
     const SLOW_SHUTDOWN_SCRIPT: &str = r"const fs = require('node:fs')
-process.on('SIGTERM', () => {
-  setTimeout(() => {
-    fs.writeFileSync('shut-down.txt', '')
-    process.exit(0)
-  }, 35_000)
-})
+for (const signal of ['SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    setTimeout(() => {
+      fs.writeFileSync('shut-down.txt', '')
+      process.exit(0)
+    }, 35_000)
+  })
+}
 fs.writeFileSync('started.txt', '')
 setInterval(() => {}, 1000)
 ";
@@ -454,7 +466,7 @@ setInterval(() => {}, 1000)
 
     let mut process = spawn_without_terminal(pacquet.with_args(["run", "dev"]));
     wait_for_file(&workspace.join("started.txt"), &mut process);
-    signal(&process, libc::SIGTERM);
+    signal(&process, sent);
     wait_for_shutdown(&mut process);
 
     assert!(
@@ -616,55 +628,6 @@ fn a_third_termination_ends_the_wait_for_a_script_behind_its_shell() {
     assert!(waited < Duration::from_secs(10), "pnpm ended {waited:?} after the third signal");
     assert_eq!(status.signal(), Some(libc::SIGTERM));
     assert!(ends_within(script, Duration::from_secs(10)), "the script should not outlive pnpm");
-
-    drop(root);
-}
-
-/// After a hangup nothing can escalate, so pnpm stops waiting for a script
-/// that ignores the signal once the hangup grace has passed, even when a
-/// termination follows the hangup. The script keeps running, as it would
-/// without pnpm.
-#[test]
-fn a_hangup_bounds_the_wait_even_after_a_later_termination() {
-    const DEAF_SCRIPT: &str = r"const fs = require('node:fs')
-process.on('SIGHUP', () => {})
-process.on('SIGTERM', () => {})
-setTimeout(() => {
-  fs.writeFileSync('gave-up.txt', '')
-  process.exit(0)
-}, 50_000)
-fs.writeFileSync('started.tmp', String(process.pid))
-fs.renameSync('started.tmp', 'started.txt')
-";
-    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
-    write_project_running(&workspace, "test", "node dev.js", DEAF_SCRIPT);
-
-    let mut process = spawn_without_terminal(
-        pacquet
-            .with_args(["run", "dev"])
-            .with_stdout(Stdio::null())
-            .with_stderr(Stdio::null()),
-    );
-    wait_for_file(&workspace.join("started.txt"), &mut process);
-    let script = read_pid(&workspace.join("started.txt"));
-    let hangup = Instant::now();
-    signal(&process, libc::SIGHUP);
-    sleep(Duration::from_millis(200));
-    signal(&process, libc::SIGTERM);
-    wait_for_shutdown(&mut process);
-    let waited = hangup.elapsed();
-    let gave_up = workspace.join("gave-up.txt").exists();
-    // Time for a watchdog that wrongly ends the group to have done so.
-    sleep(Duration::from_secs(1));
-    let survived = is_running(script);
-    kill_recorded(script);
-
-    assert!(!gave_up, "pnpm should stop waiting before the script gives up on its own");
-    assert!(
-        (Duration::from_secs(25)..=Duration::from_secs(40)).contains(&waited),
-        "pnpm should stop waiting about 30 seconds after the hangup, not after {waited:?}",
-    );
-    assert!(survived, "the script should keep running after pnpm stops waiting for it");
 
     drop(root);
 }
