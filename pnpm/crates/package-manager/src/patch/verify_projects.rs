@@ -44,7 +44,7 @@ pub fn verify_patches_against_project_lockfiles<Reporter: self::Reporter>(
     match pnpm_patching::verify_patches_with_policies(
         groups.values(),
         &applied,
-        config.unused_patch_policy,
+        config.effective_unused_patch_policy(),
         &config.unused_patch_policies,
     )? {
         None => Ok(()),
