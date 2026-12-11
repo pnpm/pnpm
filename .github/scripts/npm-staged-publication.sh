@@ -19,6 +19,14 @@ read_package_identity() {
   ' "$manifest"
 }
 
+# Prefixes every line so the output cannot issue a workflow command.
+print_stage_output() {
+  local line
+  while IFS= read -r line; do
+    printf 'stage output: %s\n' "$line" >&2
+  done <<< "$1"
+}
+
 publication_state() {
   "$script_dir/npm-package-publication-state.sh" "$1"
 }
@@ -51,7 +59,8 @@ stage_packages() {
         ;;
       missing)
         package_path=$(cd "$package_dir" && pwd -P)
-        stage_output=$(pnpm stage publish "$package_path/" \
+        # With --json, pnpm reports a failure on stdout, not stderr.
+        if ! stage_output=$(pnpm stage publish "$package_path/" \
           --registry "$registry" \
           --npmrc-auth-file /dev/null \
           --tag "$tag" \
@@ -59,13 +68,15 @@ stage_packages() {
           --provenance \
           --no-git-checks \
           --use-stderr \
-          --json)
+          --json); then
+          echo "::error::pnpm stage publish failed for $package_spec" >&2
+          print_stage_output "$stage_output"
+          return 1
+        fi
         if ! stage_id=$(jq -er --arg name "$name" \
           '.[$name].stageId | strings | select(length > 0)' <<< "$stage_output"); then
           echo "::error::pnpm stage publish returned no stage ID for $package_spec" >&2
-          while IFS= read -r line; do
-            printf 'stage output: %s\n' "$line" >&2
-          done <<< "$stage_output"
+          print_stage_output "$stage_output"
           return 1
         fi
         echo "Staged $package_spec with ID $stage_id"
