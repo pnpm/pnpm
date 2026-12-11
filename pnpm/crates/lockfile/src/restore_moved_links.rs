@@ -55,24 +55,26 @@ pub fn restore_moved_links(
     merged_link_targets: &HashMap<String, String>,
     manifests: &[(String, &PackageManifest)],
 ) -> bool {
-    let moved_targets: HashMap<&str, String> = merged_link_targets
-        .iter()
-        .filter_map(|(importer_id, merged_target)| {
-            let reconciled_target = importer_link_target(importer_id, importers.get(importer_id)?);
-            (reconciled_target != *merged_target).then_some((
-                merged_target.as_str(),
-                reconciled_target,
-            ))
-        })
-        .collect();
-    if moved_targets.is_empty() {
+    let mut reconciled_targets: HashMap<&str, Vec<String>> = HashMap::new();
+    let mut any_moved = false;
+    for (importer_id, merged_target) in merged_link_targets {
+        let Some(importer) = importers.get(importer_id) else { continue };
+        let reconciled_target = importer_link_target(importer_id, importer);
+        any_moved |= reconciled_target != *merged_target;
+        reconciled_targets
+            .entry(merged_target.as_str())
+            .or_default()
+            .push(reconciled_target);
+    }
+    if !any_moved {
         return false;
     }
     let mut restored = false;
     for (importer_id, manifest) in manifests {
         let Some(importer) = importers.get_mut(importer_id) else { continue };
         let pre_merge = pre_merge_importers.get(importer_id);
-        let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
+        let target =
+            MovedLinkContext { importer_id, manifest, reconciled_targets: &reconciled_targets };
         restored |= target.restore_importer(importer, pre_merge);
     }
     restored
@@ -81,7 +83,9 @@ pub fn restore_moved_links(
 struct MovedLinkContext<'ctx> {
     importer_id: &'ctx str,
     manifest: &'ctx PackageManifest,
-    moved_targets: &'ctx HashMap<&'ctx str, String>,
+    /// Each merged link target mapped to the reconciled targets of the
+    /// importers that had it. Several importers can share one merged target.
+    reconciled_targets: &'ctx HashMap<&'ctx str, Vec<String>>,
 }
 
 impl MovedLinkContext<'_> {
@@ -164,14 +168,20 @@ impl MovedLinkContext<'_> {
     }
 
     /// The `link:` to the reconciled target, or `None` when `version` does
-    /// not point at a moved target.
+    /// not point at a moved target that a single importer owns.
     fn moved_link_rewrite(&self, version: &ImporterDepVersion) -> Option<ImporterDepVersion> {
         let link_path = version.as_link_target()?;
         let resolved = self.resolve_link(link_path);
-        let reconciled_target = self.moved_targets.get(resolved.as_str())?;
+        let [reconciled_target] = self.reconciled_targets.get(resolved.as_str())?.as_slice() else {
+            return None;
+        };
+        if *reconciled_target == resolved {
+            return None;
+        }
         let relative = relative_path(Path::new(self.importer_id), Path::new(reconciled_target));
         let relative = relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
-        (!relative.is_empty()).then_some(ImporterDepVersion::Link(relative))
+        let relative = if relative.is_empty() { ".".to_owned() } else { relative };
+        Some(ImporterDepVersion::Link(relative))
     }
 
     fn is_moved_link(&self, merged: &ImporterDepVersion, pre: &ImporterDepVersion) -> bool {
@@ -181,9 +191,9 @@ impl MovedLinkContext<'_> {
             return false;
         };
         merged_path != pre_path
-            && self.moved_targets
+            && self.reconciled_targets
                 .get(self.resolve_link(merged_path).as_str())
-                .is_some_and(|reconciled_target| *reconciled_target == self.resolve_link(pre_path))
+                .is_some_and(|targets| targets.contains(&self.resolve_link(pre_path)))
     }
 
     fn resolve_link(&self, link_path: &str) -> String {

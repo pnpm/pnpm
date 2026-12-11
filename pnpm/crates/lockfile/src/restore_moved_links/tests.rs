@@ -206,3 +206,76 @@ dependencies:
         "link:packages/dep/dist",
     );
 }
+
+/// Two importers that shared a link target cannot tell which one a
+/// fold-added link meant, so the link is left alone.
+#[test]
+fn keeps_a_fold_added_link_to_a_target_two_importers_shared() {
+    let mut importers: HashMap<String, ProjectSnapshot> = [
+        (
+            "packages/app".to_string(),
+            importer(
+                r"
+dependencies:
+  a:
+    specifier: workspace:*
+    version: link:../shared/build
+",
+            ),
+        ),
+        ("packages/a".to_string(), importer("publishDirectory: dist")),
+        ("packages/b".to_string(), importer("publishDirectory: dist")),
+    ]
+    .into_iter()
+    .collect();
+    let pre_merge: HashMap<String, ProjectSnapshot> = HashMap::new();
+    let merged_link_targets: HashMap<String, String> = [
+        ("packages/app".to_string(), "packages/app".to_string()),
+        ("packages/a".to_string(), "packages/shared/build".to_string()),
+        ("packages/b".to_string(), "packages/shared/build".to_string()),
+    ]
+    .into_iter()
+    .collect();
+    let app = manifest(json!({ "dependencies": { "a": "workspace:*" } }));
+    let manifests = [("packages/app".to_string(), &app)];
+
+    assert!(!restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
+    assert_eq!(
+        app_deps[&"a".parse().expect("package name")].version.to_string(),
+        "link:../shared/build",
+    );
+}
+
+#[test]
+fn rewrites_a_fold_added_link_to_the_dependent_itself_as_dot() {
+    let mut importers: HashMap<String, ProjectSnapshot> = [
+        (
+            "packages/app".to_string(),
+            importer(
+                r"
+dependencies:
+  dep:
+    specifier: workspace:*
+    version: link:../dep/build
+",
+            ),
+        ),
+        ("packages/dep".to_string(), importer("publishDirectory: ../app")),
+    ]
+    .into_iter()
+    .collect();
+    let pre_merge: HashMap<String, ProjectSnapshot> = HashMap::new();
+    let merged_link_targets: HashMap<String, String> = [
+        ("packages/app".to_string(), "packages/app".to_string()),
+        ("packages/dep".to_string(), "packages/dep/build".to_string()),
+    ]
+    .into_iter()
+    .collect();
+    let app = manifest(json!({ "dependencies": { "dep": "workspace:*" } }));
+    let manifests = [("packages/app".to_string(), &app)];
+
+    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
+    assert_eq!(app_deps[&"dep".parse().expect("package name")].version.to_string(), "link:.");
+}
