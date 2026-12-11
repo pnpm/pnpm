@@ -145,7 +145,7 @@ pub(in super::super) async fn verify_crate_archive(
     .map_err(RegistryError::JoinError)??;
     let (cksum, archive) = checked;
     let filename = crate_filename(&metadata.name, &metadata.vers);
-    let description = bounded_description(metadata.description.as_deref());
+    let description = metadata.description.as_deref().map(bounded_description);
     Ok(CratePublication {
         target,
         filename,

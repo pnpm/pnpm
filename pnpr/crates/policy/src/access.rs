@@ -215,9 +215,9 @@ impl Identity {
         self.satisfies_with_context(token, false)
     }
 
+    #[expect(clippy::match_same_arms, reason = "one arm per kind of access token")]
     fn satisfies_with_context(&self, token: &AccessToken, is_owner: bool) -> bool {
         match (token, self) {
-            #[expect(clippy::match_same_arms, reason = "one arm per kind of access token")]
             (AccessToken::All, _) => true,
             (AccessToken::Authenticated, Identity::User { .. }) => true,
             (AccessToken::Anonymous, Identity::Anonymous) => true,

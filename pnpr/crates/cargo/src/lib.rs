@@ -315,13 +315,11 @@ pub const MAX_DESCRIPTION_LEN: usize = 1_000;
 /// A publish's description, cut to [`MAX_DESCRIPTION_LEN`] characters. Cut
 /// rather than refused: a publish that worked should keep working.
 #[must_use]
-pub fn bounded_description(description: Option<&str>) -> Option<String> {
-    description.map(|description| {
-        description
-            .chars()
-            .take(MAX_DESCRIPTION_LEN)
-            .collect()
-    })
+pub fn bounded_description(description: &str) -> String {
+    description
+        .chars()
+        .take(MAX_DESCRIPTION_LEN)
+        .collect()
 }
 
 /// One row of `GET api/v1/crates`. `cargo search` reads exactly these

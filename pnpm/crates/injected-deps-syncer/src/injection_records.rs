@@ -108,7 +108,9 @@ pub(crate) fn copies_of_source(
     records
         .iter()
         .flat_map(|record| {
-            let hoisted_bin_dir = hoisted_bin_path(&record.lockfile_dir, record.modules.as_ref());
+            let hoisted_bin_dir = record.modules
+                .as_ref()
+                .map(|modules| hoisted_bin_path(&record.lockfile_dir, modules));
             resolved_injected_targets(opts, &record.lockfile_dir, source, record.modules.as_ref())
                 .unwrap_or_default()
                 .into_iter()

@@ -253,7 +253,9 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
     // the compose cannot absorb.
     let parsed_overrides =
         parse_config_overrides(opts.freshness.config, opts.freshness.catalogs).ok()?;
-    let overrider = settings::freshness_overrider(&opts.freshness, parsed_overrides.as_deref());
+    let overrider = parsed_overrides
+        .as_deref()
+        .map(|parsed| settings::freshness_overrider(&opts.freshness, parsed));
     let normalized = override_normalized_manifests(opts.freshness.manifests, overrider.as_deref());
     let manifests: Vec<_> = normalized
         .iter()
@@ -436,7 +438,8 @@ pub(super) async fn check_lockfile_freshness(
         }));
     }
 
-    let versions_overrider = settings::freshness_overrider(inputs, parsed_overrides_opt.as_deref());
+    let versions_overrider =
+        parsed_overrides_opt.as_deref().map(|parsed| settings::freshness_overrider(inputs, parsed));
     let nested_packages = directory_manifests::nested_directory_packages(lockfile, inputs);
     let nested = directory_manifests::checked_nested(&nested_packages, inputs);
     let directory_manifests = directory_manifests::hooked_directory_manifests(

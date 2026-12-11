@@ -222,11 +222,8 @@ impl ArchiveIngestion<'_> {
     }
 
     fn cache_key(&self) -> Option<String> {
-        store_index_cache_key(
-            self.package.integrity.map(CheckableIntegrity::integrity),
-            self.package.id,
-            self.store_projection,
-        )
+        let integrity = self.package.integrity.map(CheckableIntegrity::integrity)?;
+        Some(store_index_cache_key(integrity, self.package.id, self.store_projection))
     }
 
     pub(crate) async fn fetch<Reporter: self::Reporter>(

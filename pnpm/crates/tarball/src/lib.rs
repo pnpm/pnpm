@@ -332,8 +332,9 @@ impl<'a> IngestTarballToStore<'a> {
             package_integrity,
             revision_addressed,
         );
-        let cache_key =
-            store_index_cache_key(package_integrity, self.package.id, self.store_projection);
+        let cache_key = package_integrity.map(|integrity| {
+            store_index_cache_key(integrity, self.package.id, self.store_projection)
+        });
         let progress_key = self.progress_reported.as_ref().zip(cache_key.as_deref());
 
         if let Some(prefetched) = self.store.prefetched_cas_paths

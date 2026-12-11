@@ -481,19 +481,12 @@ fn a_search_row_carries_the_name_as_published() {
 
 #[test]
 fn a_description_is_cut_to_the_documented_length() {
-    assert_eq!(bounded_description(None), None);
-    assert_eq!(bounded_description(Some("short")).as_deref(), Some("short"));
+    assert_eq!(bounded_description("short"), "short");
 
     let long = "d".repeat(MAX_DESCRIPTION_LEN + 1);
-    assert_eq!(bounded_description(Some(&long)).unwrap().len(), MAX_DESCRIPTION_LEN);
+    assert_eq!(bounded_description(&long).len(), MAX_DESCRIPTION_LEN);
 
     // Cut by character, so a multi-byte description stays valid UTF-8.
     let wide = "é".repeat(MAX_DESCRIPTION_LEN + 1);
-    assert_eq!(
-        bounded_description(Some(&wide))
-            .unwrap()
-            .chars()
-            .count(),
-        MAX_DESCRIPTION_LEN,
-    );
+    assert_eq!(bounded_description(&wide).chars().count(), MAX_DESCRIPTION_LEN);
 }

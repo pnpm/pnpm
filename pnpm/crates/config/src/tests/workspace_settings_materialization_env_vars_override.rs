@@ -33,12 +33,12 @@ pub fn materialization_env_vars_override_workspace_yaml() {
 
     struct HostWithMaterializationEnv;
     impl EnvVar for HostWithMaterializationEnv {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "each arm is one variable of the mocked environment"
+        )]
         fn var(name: &str) -> Option<String> {
             match name {
-                #[expect(
-                    clippy::match_same_arms,
-                    reason = "each arm is one variable of the mocked environment"
-                )]
                 "PNPM_CONFIG_VIRTUAL_STORE_ONLY" => Some("true".to_owned()),
                 "PNPM_CONFIG_ENABLE_MODULES_DIR" => Some("false".to_owned()),
                 "PNPM_CONFIG_MACOS_BACKUP_EXCLUDE_MODULES_DIR" => Some("true".to_owned()),

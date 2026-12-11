@@ -77,17 +77,13 @@ fn does_not_warn_for_short_or_fast_tarball_download() {
 
 #[test]
 fn gzip_size_hint_enforces_untrusted_preallocation_limit() {
-    assert_eq!(bounded_gzip_size_hint(None), None);
-    assert_eq!(bounded_gzip_size_hint(Some(1)), Some(1));
+    assert_eq!(bounded_gzip_size_hint(1), 1);
+    assert_eq!(bounded_gzip_size_hint(MAX_UNTRUSTED_PREALLOC_BYTES), MAX_UNTRUSTED_PREALLOC_BYTES);
     assert_eq!(
-        bounded_gzip_size_hint(Some(MAX_UNTRUSTED_PREALLOC_BYTES)),
-        Some(MAX_UNTRUSTED_PREALLOC_BYTES),
+        bounded_gzip_size_hint(MAX_UNTRUSTED_PREALLOC_BYTES + 1),
+        MAX_UNTRUSTED_PREALLOC_BYTES,
     );
-    assert_eq!(
-        bounded_gzip_size_hint(Some(MAX_UNTRUSTED_PREALLOC_BYTES + 1)),
-        Some(MAX_UNTRUSTED_PREALLOC_BYTES),
-    );
-    assert_eq!(bounded_gzip_size_hint(Some(usize::MAX)), Some(MAX_UNTRUSTED_PREALLOC_BYTES));
+    assert_eq!(bounded_gzip_size_hint(usize::MAX), MAX_UNTRUSTED_PREALLOC_BYTES);
 }
 
 /// Covers the wiring rather than the bound itself: nothing in
