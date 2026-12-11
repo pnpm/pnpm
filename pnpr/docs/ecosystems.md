@@ -137,7 +137,9 @@ against the upstream index checksum.
 Use a pnpr token as the registry token. `cargo` sends it as a bare
 `Authorization` header, and pnpr accepts that alongside `Bearer`. A registry
 that is not anonymously readable advertises `auth-required`, so `cargo` sends
-the token on index and download requests too.
+the token on index and download requests too. A `401` from such a registry
+carries `WWW-Authenticate: Cargo login_url="<base>/me"`, so `cargo` prints where
+to log in.
 
 Crate names are compared case-insensitively, with `_` and `-` treated as
 equivalent. An exact `packages:` claim covers both spellings, including when
