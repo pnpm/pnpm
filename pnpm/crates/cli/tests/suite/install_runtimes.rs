@@ -31,10 +31,10 @@ use std::{
 use tempfile::TempDir;
 
 pub(crate) struct RuntimeFixture {
-    name: &'static str,
-    version: &'static str,
-    archive_mock: mockito::Mock,
-    resolution: Value,
+    pub(crate) name: &'static str,
+    pub(crate) version: &'static str,
+    pub(crate) archive_mock: mockito::Mock,
+    pub(crate) resolution: Value,
 }
 
 #[test]

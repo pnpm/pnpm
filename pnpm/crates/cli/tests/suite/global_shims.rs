@@ -221,7 +221,7 @@ fn a_runtime_install_does_not_dispatch_its_own_shim_again() {
     let mut server = mockito::Server::new();
     let node_version = "24.0.0-rc.4";
     let _node_mocks = crate::install_runtimes::mock_node_release(&mut server, node_version);
-    let _bun_mocks = mock_bun_release(&mut server, BUN_VERSION);
+    let _bun_mocks = mock_bun_release(&mut server);
     let (project, node_global_target) = runtime_pin_project(&root, &server, node_version, ".nvmrc");
     let config = root.path().join("config/pnpm/config.yaml");
     let config_yaml = format!(
@@ -230,6 +230,7 @@ fn a_runtime_install_does_not_dispatch_its_own_shim_again() {
         url = server.url(),
     );
     fs::write(&config, config_yaml).unwrap();
+    seed_bun_archive(&root, &mut server);
     fs::write(
         project.join("package.json"),
         serde_json::json!({
@@ -298,49 +299,25 @@ fn a_runtime_install_does_not_dispatch_its_own_shim_again() {
 }
 
 #[cfg(unix)]
-const BUN_VERSION: &str = "1.2.19";
+const BUN_VERSION: &str = "1.2.3";
 
-/// Serve Bun `version` the way a fresh resolution fetches it: the `bun`
-/// packument from the registry, then the release's `SHASUMS256.txt` and
-/// the host's archive from `tools.bun.mirror` at `/bun-mirror`. The
-/// archive's `bun` is a script that prints nothing.
+/// Serve Bun the way a fresh resolution fetches it: the `bun` packument from
+/// the registry, then the release's signed `SHASUMS256.txt.asc` from
+/// `tools.bun.mirror` at `/bun-mirror`. No mock can sign a list, so this is
+/// Bun's real list, and [`seed_bun_archive`] puts the host's archive in the
+/// store under the hash it names.
 #[cfg(unix)]
-fn mock_bun_release(server: &mut mockito::Server, version: &str) -> [mockito::Mock; 3] {
-    use sha2::{
-        Digest,
-        Sha256,
-    };
-    use std::io::Write;
-
-    let arch = match pnpm_graph_hasher::host_arch() {
-        "arm64" => "aarch64",
-        arch => arch,
-    };
-    let stem = format!("bun-{}-{arch}", pnpm_graph_hasher::host_platform());
-    let mut archive = Vec::new();
-    {
-        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut archive));
-        let options: zip::write::FileOptions<()> = zip::write::FileOptions::default()
-            .compression_method(zip::CompressionMethod::Stored)
-            .unix_permissions(0o100_755);
-        writer
-            .start_file(format!("{stem}/bun"), options)
-            .unwrap();
-        writer.write_all(b"#!/bin/sh\n").unwrap();
-        writer.finish().unwrap();
-    }
-    let digest = format!("{:x}", Sha256::digest(&archive));
-    let release = format!("/bun-mirror/bun-v{version}");
+fn mock_bun_release(server: &mut mockito::Server) -> [mockito::Mock; 2] {
     let packument = serde_json::json!({
         "name": "bun",
-        "dist-tags": { "latest": version },
+        "dist-tags": { "latest": BUN_VERSION },
         "versions": {
-            version: {
+            BUN_VERSION: {
                 "name": "bun",
-                "version": version,
+                "version": BUN_VERSION,
                 "dist": {
                     "integrity": "sha512-AAAA",
-                    "tarball": format!("{}/bun/-/bun-{version}.tgz", server.url()),
+                    "tarball": format!("{}/bun/-/bun-{BUN_VERSION}.tgz", server.url()),
                 },
             },
         },
@@ -353,16 +330,102 @@ fn mock_bun_release(server: &mut mockito::Server, version: &str) -> [mockito::Mo
             .with_body(packument.to_string())
             .create(),
         server
-            .mock("GET", format!("{release}/SHASUMS256.txt").as_str())
+            .mock("GET", format!("/bun-mirror/bun-v{BUN_VERSION}/SHASUMS256.txt.asc").as_str())
             .with_status(200)
-            .with_body(format!("{digest}  {stem}.zip\n"))
-            .create(),
-        server
-            .mock("GET", format!("{release}/{stem}.zip").as_str())
-            .with_status(200)
-            .with_body(archive)
+            .with_body(include_str!(
+                "../../../crypto-shasums-file/src/fixtures/bun-v1.2.3-SHASUMS256.txt.asc"
+            ))
             .create(),
     ]
+}
+
+/// Store a fake Bun archive, whose `bun` is a script that prints nothing,
+/// under the hash Bun's signed list names for the host's archive, so the
+/// shim's install takes it from the store and downloads nothing. A frozen
+/// install of the archive under its own hash writes the store row, which is
+/// then copied to the signed hash.
+#[cfg(unix)]
+fn seed_bun_archive(root: &TempDir, server: &mut mockito::Server) {
+    use crate::install_runtimes::{
+        RuntimeFixture,
+        write_runtime_lockfile,
+        write_runtime_manifest,
+    };
+    use std::io::Write;
+
+    let (platform, arch) = (pnpm_graph_hasher::host_platform(), pnpm_graph_hasher::host_arch());
+    let stem = format!("bun-{platform}-{}", if arch == "arm64" { "aarch64" } else { arch });
+    let mut archive = Vec::new();
+    {
+        let mut writer = zip::ZipWriter::new(std::io::Cursor::new(&mut archive));
+        let options: zip::write::FileOptions<()> = zip::write::FileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .unix_permissions(0o100_755);
+        writer
+            .start_file(format!("{stem}/bun"), options)
+            .unwrap();
+        writer.write_all(b"#!/bin/sh\n").unwrap();
+        writer.finish().unwrap();
+    }
+    let fake = ssri::IntegrityOpts::new()
+        .algorithm(ssri::Algorithm::Sha256)
+        .chain(&archive)
+        .result()
+        .to_string();
+    let signed_hex =
+        include_str!("../../../crypto-shasums-file/src/fixtures/bun-v1.2.3-SHASUMS256.txt.asc")
+            .lines()
+            .find_map(|line| line.strip_suffix(&format!("  {stem}.zip")))
+            .expect("Bun's list names the host's archive");
+    let signed =
+        ssri::Integrity::from_hex(signed_hex, ssri::Algorithm::Sha256).unwrap().to_string();
+    let archive_path = format!("/bun-mirror/bun-v{BUN_VERSION}/{stem}.zip");
+    let fixture = RuntimeFixture {
+        name: "bun",
+        version: BUN_VERSION,
+        archive_mock: server
+            .mock("GET", archive_path.as_str())
+            .with_status(200)
+            .with_body(archive)
+            .expect(1)
+            .create(),
+        resolution: serde_json::json!({
+            "type": "variations",
+            "variants": [{
+                "targets": [{ "os": platform, "cpu": arch }],
+                "resolution": {
+                    "type": "binary",
+                    "archive": "zip",
+                    "url": format!("{}{archive_path}", server.url()),
+                    "integrity": fake,
+                    "bin": "bun",
+                    "prefix": stem,
+                },
+            }],
+        }),
+    };
+    let seed = root.path().join("seed");
+    fs::create_dir_all(&seed).unwrap();
+    write_runtime_manifest(&seed, std::slice::from_ref(&fixture));
+    write_runtime_lockfile(&seed, std::slice::from_ref(&fixture));
+    isolated_in(Command::cargo_bin("pnpm").unwrap(), root, &seed)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    fixture.archive_mock.assert();
+
+    let store_dir = pnpm_store_dir::StoreDir::from(root.path().join("store"));
+    let index = pnpm_store_dir::StoreIndex::open_in(&store_dir).unwrap();
+    let key = index
+        .keys()
+        .unwrap()
+        .into_iter()
+        .find(|key| key.contains(&fake))
+        .expect("the frozen install stores the archive");
+    let row = index.get(&key).unwrap().unwrap();
+    index
+        .set(&key.replace(&fake, &signed), &row)
+        .unwrap();
 }
 
 #[cfg(unix)]
