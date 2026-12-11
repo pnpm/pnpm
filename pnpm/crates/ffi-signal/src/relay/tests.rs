@@ -45,8 +45,9 @@ fn another_terminal_is_not_the_controlling_terminal() {
     };
     assert_eq!(opened, 0, "open a pseudo-terminal");
     // SAFETY: both descriptors were just opened and nothing else owns them.
-    let (_master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+    let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
     assert!(!is_controlling_terminal(slave.as_fd()));
+    assert!(!is_controlling_terminal(master.as_fd()), "the master side");
 }
 
 #[test]
