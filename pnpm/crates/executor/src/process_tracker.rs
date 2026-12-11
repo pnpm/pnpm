@@ -246,20 +246,7 @@ pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
-    let without_terminal = spawns_without_terminal();
-    let separate_process_group =
-        process_tracker.is_some_and(|tracker| tracker.separate_process_groups) || without_terminal;
-    if separate_process_group {
-        prepare_command(command);
-    }
-    // Only Unix gives a child a process group of its own, and only then
-    // must a relayed signal address that group rather than the child.
-    let own_process_group = cfg!(unix) && separate_process_group;
-    // A group of its own is a background job of the terminal, which stops
-    // it with `SIGTTIN` the moment it reads the terminal.
-    if own_process_group && !without_terminal && io::stdin().is_terminal() {
-        command.stdin(Stdio::null());
-    }
+    let own_process_group = lead_own_process_group(command, process_tracker);
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot
@@ -297,6 +284,26 @@ pub fn spawn_child<'tracker>(
         #[cfg(unix)]
         watched,
     })
+}
+
+/// Make the child the leader of a process group where [`spawn_child`] gives
+/// it one, and report whether it leads one.
+fn lead_own_process_group(command: &mut Command, process_tracker: Option<&ProcessTracker>) -> bool {
+    let without_terminal = spawns_without_terminal();
+    let separate_process_group =
+        process_tracker.is_some_and(|tracker| tracker.separate_process_groups) || without_terminal;
+    if separate_process_group {
+        prepare_command(command);
+    }
+    // Only Unix gives a child a process group of its own, and only then
+    // must a relayed signal address that group rather than the child.
+    let own_process_group = cfg!(unix) && separate_process_group;
+    // A group of its own is a background job of the terminal, which stops
+    // it with `SIGTTIN` the moment it reads the terminal.
+    if own_process_group && !without_terminal && io::stdin().is_terminal() {
+        command.stdin(Stdio::null());
+    }
+    own_process_group
 }
 
 #[cfg(unix)]
