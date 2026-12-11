@@ -44,6 +44,18 @@ pub(super) fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
     }
 }
 
+/// The first `path` with one of `suffixes` appended that names a file, or
+/// `None` when none does.
+fn first_suffix_file(path: &Path, suffixes: &[&str]) -> miette::Result<Option<PathBuf>> {
+    for suffix in suffixes {
+        let candidate = append_suffix(path, suffix);
+        if is_file(&candidate)? {
+            return Ok(Some(candidate));
+        }
+    }
+    Ok(None)
+}
+
 /// The file Node loads for a configured pnpmfile path. A path that names a
 /// file hashes as-is. An extensionless path names no module by itself:
 /// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
@@ -62,11 +74,8 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
         // Only the suffixes `require` tries before falling back to a
         // directory index win over a directory: a `.cjs` sibling is not the
         // file Node loads when the path names a directory with an index.
-        for suffix in ["js", "json", "node"] {
-            let candidate = append_suffix(path, suffix);
-            if is_file(&candidate)? {
-                return Ok(Some(candidate));
-            }
+        if let Some(found) = first_suffix_file(path, &["js", "json", "node"])? {
+            return Ok(Some(found));
         }
     }
     // A path that names a directory errors rather than resolving to nothing:
@@ -76,11 +85,8 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
         miette::bail!("the configured pnpmfile at {} is a directory", path.display());
     }
     if !names_a_module {
-        for suffix in ["mjs", "cjs"] {
-            let candidate = append_suffix(path, suffix);
-            if is_file(&candidate)? {
-                return Ok(Some(candidate));
-            }
+        if let Some(found) = first_suffix_file(path, &["mjs", "cjs"])? {
+            return Ok(Some(found));
         }
     }
     Ok(None)
