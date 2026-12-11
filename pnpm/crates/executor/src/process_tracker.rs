@@ -249,7 +249,7 @@ pub fn spawn_child<'tracker>(
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
     let placement = place_in_process_group(command, process_tracker);
-    let own_process_group = placement != GroupPlacement::Shared;
+    let own_process_group = placement.leads_group();
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot
@@ -264,8 +264,10 @@ pub fn spawn_child<'tracker>(
     #[cfg(not(unix))]
     let mut child = command.spawn()?;
     spawning.spawned();
-    let terminal_input_stand_in =
-        (placement == GroupPlacement::OwnWithInputStandIn).then(|| child.stdin.take()).flatten();
+    let terminal_input_stand_in = match placement {
+        GroupPlacement::OwnWithInputStandIn => child.stdin.take(),
+        GroupPlacement::Shared | GroupPlacement::Own => None,
+    };
     crate::job_control::assign_child(&child);
     // A task a bail may cancel gets a job of its own, so the cancellation
     // reaches everything the task started.
@@ -292,7 +294,7 @@ pub fn spawn_child<'tracker>(
     })
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum GroupPlacement {
     /// The child stays in pnpm's process group.
     Shared,
@@ -302,6 +304,15 @@ enum GroupPlacement {
     /// The child leads a process group and reads a pipe [`SpawnedChild`]
     /// holds open.
     OwnWithInputStandIn,
+}
+
+impl GroupPlacement {
+    fn leads_group(self) -> bool {
+        match self {
+            Self::Shared => false,
+            Self::Own | Self::OwnWithInputStandIn => true,
+        }
+    }
 }
 
 fn place_in_process_group(
