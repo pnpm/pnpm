@@ -292,6 +292,28 @@ fn selectors_differing_only_in_secrets_get_distinct_labels() {
 }
 
 #[test]
+fn pending_rows_read_as_the_prompt_labels_them() {
+    let first = "private@https://example.invalid/private-1.0.0.tgz?token=first-secret";
+    let second = "private@https://example.invalid/private-1.0.0.tgz?token=second-secret";
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[first, second], &[]);
+    config.allow_builds.insert(
+        "private@https://example.invalid/private-1.0.0.tgz?token=decided-secret".to_string(),
+        false,
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    let pending_section = output
+        .split("Awaiting approval:")
+        .nth(1)
+        .unwrap();
+    let pending = pending(&[(first, &[Build]), (second, &[Build])]);
+    for (_, choice) in super::package_choices(&pending) {
+        assert!(pending_section.contains(&choice), "{choice} not in\n{output}");
+    }
+}
+
+#[test]
 fn the_list_hides_a_git_selector_with_a_token() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_with_modules(

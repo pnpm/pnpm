@@ -33,19 +33,18 @@ pub(crate) fn render_permissions(
     }
 
     let pending = pending_permissions_section(config, selection)?;
-    let sections = [("Granted", &granted), ("Denied", &denied), ("Awaiting approval", &pending)];
-    let labels: BTreeMap<&str, String> = disambiguated_labels(
-        sections
-            .iter()
-            .flat_map(|(_, section)| section.keys())
-            .map(String::as_str),
-    )
-    .into_iter()
-    .map(|(key, label)| (key, with_exact_selector(key, label)))
-    .collect();
+    // The pending rows are labelled from the pending keys alone, as the
+    // approval prompt labels them, so a row reads the same in both.
+    let decided_labels = selector_labels(granted.keys().chain(denied.keys()));
+    let pending_labels = selector_labels(pending.keys());
+    let sections = [
+        ("Granted", &granted, &decided_labels),
+        ("Denied", &denied, &decided_labels),
+        ("Awaiting approval", &pending, &pending_labels),
+    ];
     let mut output = String::new();
-    for (title, section) in sections {
-        render_section(&mut output, title, section, &labels);
+    for (title, section, labels) in sections {
+        render_section(&mut output, title, section, labels);
     }
     if output.is_empty() {
         output.push_str("No packages have been approved, denied, or are awaiting approval\n");
@@ -115,6 +114,14 @@ fn pending_permissions_section(
         .collect())
 }
 
+/// The [`disambiguated_labels`] of `keys`, each with its selector.
+fn selector_labels<'a>(keys: impl Iterator<Item = &'a String>) -> BTreeMap<&'a str, String> {
+    disambiguated_labels(keys.map(String::as_str))
+        .into_iter()
+        .map(|(key, label)| (key, with_exact_selector(key, label)))
+        .collect()
+}
+
 /// `label` followed by `key` when a bare name cannot approve `key`, so the
 /// listing shows the selector to pass to `pnpm approve`. A key that cannot
 /// be printed, and would select another dependency if redacted, is marked
@@ -135,8 +142,7 @@ fn with_exact_selector(key: &str, label: String) -> String {
     label
 }
 
-/// One line per key of `section`, under its label from `labels`, so keys
-/// sharing a short label stay distinguishable in and across sections.
+/// One line per key of `section`, under its label from `labels`.
 fn render_section(
     output: &mut String,
     title: &str,

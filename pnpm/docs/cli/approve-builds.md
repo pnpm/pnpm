@@ -20,7 +20,7 @@ You can run `pnpm approve-builds` without arguments to get an interactive prompt
 pnpm approve-builds esbuild fsevents !core-js
 ```
 
-A bare name only approves default-registry dependencies. To approve a `file:`, git, or tarball dependency, use the full selector shown by `pnpm ignored-builds`. For example, run `pnpm approve-builds 'example@file:../example'`.
+A bare name only approves default-registry dependencies. To approve a `file:`, git, or tarball dependency, use the full selector shown by `pnpm ignored-builds`. For example, run `pnpm approve-builds 'example@file:../example'`. A row marked `selector hidden` has no selector to copy, because it holds credentials or a query. Approve that dependency in the interactive prompt.
 
 Running `pnpm approve-builds` without package arguments or `--all` when packages are awaiting approval requires an interactive terminal outside CI (`ERR_PNPM_APPROVE_BUILDS_NON_INTERACTIVE`).
 
