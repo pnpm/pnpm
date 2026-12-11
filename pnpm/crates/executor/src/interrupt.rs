@@ -42,14 +42,15 @@
 
 use crate::ScriptExit;
 use pnpm_signal_registry::SignalList;
-#[cfg(unix)]
-use std::sync::Once;
-#[cfg(unix)]
-use std::sync::atomic::AtomicBool;
 use std::sync::atomic::{
     AtomicI32,
     AtomicUsize,
     Ordering,
+};
+#[cfg(unix)]
+use std::sync::{
+    Once,
+    atomic::AtomicBool,
 };
 
 /// The number of interrupts pnpm relays to a child before it stops
