@@ -5211,6 +5211,7 @@ dependencies = [
  "pnpm-workspace",
  "pnpm-workspace-state",
  "pretty_assertions",
+ "ryu-js",
  "same-file",
  "serde",
  "serde-saphyr",

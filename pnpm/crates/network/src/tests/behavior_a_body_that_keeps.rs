@@ -387,7 +387,7 @@ async fn zero_max_sockets_leaves_proxied_origins_uncapped() {
 
     #[expect(
         clippy::collection_is_never_read,
-        reason = "holds every acquired socket permit until the test ends"
+        reason = "keeps every guard alive, so a per-origin socket cap would block the 51st acquire"
     )]
     let mut guards = Vec::new();
     for i in 0..51 {

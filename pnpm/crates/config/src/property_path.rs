@@ -301,7 +301,7 @@ fn token_content(token: &Token) -> String {
         Token::OpenBracket => "[".to_string(),
         Token::CloseBracket => "]".to_string(),
         Token::Identifier(s) | Token::StringLiteral(s) | Token::Unexpected(s) => s.clone(),
-        Token::NumericLiteral(n) => n.to_string(),
+        Token::NumericLiteral(n) => number_to_property_key(*n),
         Token::Whitespace => " ".to_string(),
     }
 }
@@ -320,7 +320,7 @@ pub fn get_object_value_by_property_path<'a>(
             Value::Object(map) => {
                 let key = match segment {
                     Segment::Key(key) => key.clone(),
-                    Segment::Index(n) => n.to_string(),
+                    Segment::Index(n) => number_to_property_key(*n),
                 };
                 current = map.get(&key)?;
             }
@@ -337,6 +337,13 @@ pub fn get_object_value_by_property_path<'a>(
         }
     }
     Some(current)
+}
+
+/// The property key JavaScript's `String(number)` gives a numeric segment,
+/// such as `1e+21` for `1000000000000000000000`.
+#[must_use]
+pub fn number_to_property_key(value: f64) -> String {
+    ryu_js::Buffer::new().format(value).to_owned()
 }
 
 /// Convert a numeric segment to a valid array index, or `None` when it is not
