@@ -433,14 +433,19 @@ impl VersionsOverrider {
             }
             return;
         };
-        let chosen = self.record_applied(&choice);
+        let chosen = choice.chosen;
         if chosen.inner.new_bare_specifier == "-" {
+            self.record_applied(&choice);
             remove_peer_dependency(value, &name);
             return;
         }
         let new_spec = chosen.render(manifest_dir);
         if is_valid_peer_range(&new_spec) {
+            self.record_applied(&choice);
             insert_peer_dependency(value, name, new_spec);
+        } else {
+            // The peer range stays as declared, so no tie took effect.
+            self.record_applied(&OverrideChoice::untied(chosen));
         }
     }
 

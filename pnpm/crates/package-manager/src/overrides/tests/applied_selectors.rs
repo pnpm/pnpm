@@ -174,3 +174,20 @@ fn records_a_conflict_on_a_meta_only_peer_removal() {
         )]),
     );
 }
+
+#[test]
+fn records_no_conflict_when_the_peer_replacement_leaves_the_range_unchanged() {
+    let overrides =
+        parsed(&[("foo@>=1.0.0 <1.5.0:peer", "file:./foo.tgz"), ("foo@>=1.3.0 <2:peer", "1.6.0")]);
+    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+
+    let mut manifest = manifest_from_value(json!({
+        "name": "my-lib",
+        "version": "1.0.0",
+        "peerDependencies": { "foo": "^1.0.0" },
+    }));
+    overrider.apply(&mut manifest, Some(Path::new("/workspace")));
+
+    assert_eq!(dep_spec(&manifest, "peerDependencies", "foo"), Some("^1.0.0"));
+    assert_eq!(overrider.override_conflicts(), BTreeMap::new());
+}
