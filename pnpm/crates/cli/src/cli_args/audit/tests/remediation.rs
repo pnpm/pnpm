@@ -901,3 +901,32 @@ fn override_fix_summary_escapes_control_characters_in_unresolved_selectors() {
     assert!(!summary.contains('\u{1b}'), "{summary:?}");
     assert!(summary.contains("foo*"), "{summary:?}");
 }
+
+#[test]
+fn fix_existing_overrides_reports_a_value_with_no_lowest_version() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(1, "foo", "<1.0.2", Some(">=1.0.2"), ConfigAuditLevel::High, "GHSA-1"),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(
+                2,
+                "foo",
+                ">=3.0.0 <3.0.2",
+                Some(">=3.0.2"),
+                ConfigAuditLevel::High,
+                "GHSA-2",
+            ),
+        ),
+    ]);
+    let value = ">1.0.0 <1.0.1 || =3.0.0";
+    let value_range = node_semver::Range::parse(value).expect("value parses");
+    assert_eq!(value_range.min_version(), None, "the case relies on an unknown minimum");
+
+    let fixes = fix_existing(&[("parent>foo", value)], &advisories, RangeSpecStyle::Major);
+
+    assert_eq!(fixes.rewritten, BTreeMap::new());
+    assert_eq!(fixes.unresolved, vec!["parent>foo".to_string()]);
+}

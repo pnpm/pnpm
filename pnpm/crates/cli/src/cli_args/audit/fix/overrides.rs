@@ -140,8 +140,9 @@ pub(crate) struct ExistingOverrideFixes {
     /// `selector → new value` of each rewritten override.
     pub(crate) rewritten: BTreeMap<String, String>,
     /// Selectors no single value can fix: a wildcard target, which also
-    /// governs packages with no advisory, or a package whose patched ranges
-    /// all allow a vulnerable version.
+    /// governs packages with no advisory, a value with no computable lowest
+    /// version to keep the rewrite on, or a package whose patched ranges all
+    /// allow a vulnerable version.
     pub(crate) unresolved: Vec<String>,
     /// Ids of the advisories whose patched range a rewrite uses.
     pub(crate) fixing_advisories: BTreeSet<String>,
@@ -218,8 +219,11 @@ fn fix_for_override(
     } else {
         range_spec_style
     };
+    let Some(floor) = value_range.min_version() else {
+        return OverrideFix::Unresolved;
+    };
     package_advisories
-        .safe_patched_range(value_range.min_version().as_ref(), style)
+        .safe_patched_range(&floor, style)
         .map_or(OverrideFix::Unresolved, |(value, advisory_id)| OverrideFix::Replace {
             value,
             advisory_id: advisory_id.to_string(),
@@ -271,7 +275,7 @@ impl<'a> PackageAdvisories<'a> {
     /// the advisory it comes from.
     fn safe_patched_range(
         &self,
-        floor: Option<&Version>,
+        floor: &Version,
         style: RangeSpecStyle,
     ) -> Option<(String, &'a str)> {
         let mut candidates: Vec<(&Version, &str, &'a str)> = self.advisories
@@ -280,7 +284,7 @@ impl<'a> PackageAdvisories<'a> {
                 let (min, patched) = advisory.patched.as_ref()?;
                 Some((min, *patched, advisory.id))
             })
-            .filter(|(min, _, _)| floor.is_none_or(|floor| *min >= floor))
+            .filter(|(min, _, _)| *min >= floor)
             .collect();
         candidates.sort_by_key(|(min, _, _)| *min);
         candidates
