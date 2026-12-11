@@ -546,8 +546,6 @@ jobs:
       id-token: write # needed for actions/attest-build-provenance
       attestations: write
     strategy:
-      # A failed leg must not cancel the others: a re-run then repeats only
-      # the legs that failed.
       fail-fast: false
       matrix:
         # Every target in the TARGETS list of
@@ -1309,8 +1307,6 @@ jobs:
       id-token: write # needed for actions/attest-build-provenance
       attestations: write
     strategy:
-      # A failed leg must not cancel the others: a re-run then repeats only
-      # the legs that failed.
       fail-fast: false
       matrix:
         include:
