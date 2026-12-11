@@ -16,7 +16,10 @@ use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
-use std::collections::HashMap;
+use std::{
+    cell::OnceCell,
+    collections::HashMap,
+};
 
 /// The lockfile-relative directory that `link:` references to the importer
 /// at `importer_id` point at, following the `publishConfig.directory` and
@@ -70,7 +73,7 @@ pub fn restore_moved_links(
         let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
         restored |= target.restore_importer(importer, pre_merge);
     }
-    restore_snapshot_links(lockfile, &moved_targets, merged_link_targets) || restored
+    restore_snapshot_links(lockfile, &moved_targets) || restored
 }
 
 /// Each moved importer's link target before reconciliation, mapped to the
@@ -91,12 +94,8 @@ fn moved_link_targets<'merged>(
         .collect()
 }
 
-fn restore_snapshot_links(
-    lockfile: &mut Lockfile,
-    moved_targets: &HashMap<&str, String>,
-    merged_link_targets: &HashMap<String, String>,
-) -> bool {
-    let owners = directory_owners(&lockfile.importers, merged_link_targets);
+fn restore_snapshot_links(lockfile: &mut Lockfile, moved_targets: &HashMap<&str, String>) -> bool {
+    let owners = directory_owners(&lockfile.importers);
     let stale = stale_snapshot_links(lockfile, moved_targets, &owners);
     let Some(snapshots) = lockfile.snapshots.as_mut() else { return false };
     let mut restored = false;
@@ -118,20 +117,12 @@ fn restore_snapshot_links(
 }
 
 /// Each directory an injected snapshot can copy, mapped to the importer that
-/// owns it: the importer root, and its link target before and after
-/// reconciliation. A directory two importers claim maps to `None`.
-fn directory_owners<'importers>(
-    importers: &'importers HashMap<String, ProjectSnapshot>,
-    merged_link_targets: &HashMap<String, String>,
-) -> HashMap<String, Option<&'importers str>> {
+/// owns it: the importer root and its reconciled link target. A directory two
+/// importers claim maps to `None`.
+fn directory_owners(importers: &HashMap<String, ProjectSnapshot>) -> HashMap<String, Option<&str>> {
     let mut owners: HashMap<String, Option<&str>> = HashMap::new();
     for (importer_id, importer) in importers {
-        let directories = [
-            Some(normalize_dir(importer_id)),
-            Some(importer_link_target(importer_id, importer)),
-            merged_link_targets.get(importer_id).cloned(),
-        ];
-        for directory in directories.into_iter().flatten() {
+        for directory in [normalize_dir(importer_id), importer_link_target(importer_id, importer)] {
             let owner = owners
                 .entry(directory)
                 .or_insert(Some(importer_id));
@@ -194,6 +185,7 @@ struct InjectedSnapshot<'lockfile> {
     entries: LockfileEntries<'lockfile>,
     importer_id: &'lockfile str,
     importer: &'lockfile ProjectSnapshot,
+    peers: OnceCell<BoundProviders>,
 }
 
 impl<'lockfile> InjectedSnapshot<'lockfile> {
@@ -211,7 +203,7 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
         };
         let importer_id = (*owners.get(&normalize_dir(directory))?)?;
         let importer = lockfile.importers.get(importer_id)?;
-        Some(Self { key, entries: lockfile.into(), importer_id, importer })
+        Some(Self { key, entries: lockfile.into(), importer_id, importer, peers: OnceCell::new() })
     }
 
     /// The reconciled target `reference` moves to, or `None` when it stays.
@@ -241,7 +233,7 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
     /// A hash that cannot be recovered might bind any child, so it counts as
     /// binding this one.
     fn binds_as_peer(&self, alias: &PkgName, reference: &SnapshotDepRef) -> bool {
-        let peers = BoundProviders::of_snapshot(self.entries, self.key);
+        let peers = self.peers.get_or_init(|| BoundProviders::of_snapshot(self.entries, self.key));
         peers.is_hashed()
             || reference
                 .peer_provider_key(alias)
