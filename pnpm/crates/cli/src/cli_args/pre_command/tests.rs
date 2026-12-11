@@ -504,11 +504,12 @@ fn pre_command_plan_flags_the_running_pnpm_recorded_for_a_range_pin() {
     );
 }
 
-/// A caret range over the running pnpm's major, which the source checkout's
-/// pnpm (a different major) cannot satisfy, and another version inside it.
+/// A caret range from the running pnpm, which the source checkout's pnpm (a
+/// different major) cannot satisfy, and another version inside it. The range
+/// starts at the running version so that it also holds a prerelease.
 fn range_around_the_running_pnpm() -> (String, String) {
     let running = node_semver::Version::parse(PNPM_VERSION).expect("parse the running version");
-    let range = format!("^{}.0.0", running.major);
+    let range = format!("^{PNPM_VERSION}");
     let other = format!("{}.999.0", running.major);
     assert_ne!(other, PNPM_VERSION);
     (range, other)

@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+
+export const pnpmVersion = JSON.parse(fs.readFileSync(new URL('../../../npm/pnpm/package.json', import.meta.url), 'utf8')).version
+
 export function coreWorkflowSteps (entry) {
   const removeAliasSteps = ['rm', 'un', 'uni', 'uninstall'].flatMap(alias => [
     { name: `add dependency before ${alias}`, command: 'node', args: [entry, 'add', 'semver@7.6.3'] },
@@ -277,7 +281,7 @@ export function packageInstallSteps () {
     { name: 'install @pnpm/wasm with npm', command: 'npm', args: ['install', '--prefix', '../installed', '../pnpm/pnpm-wasm.tgz'] },
     { name: 'installed package is @pnpm/wasm', command: 'node', args: ['-e', "require('node:assert/strict').equal(require('../installed/node_modules/@pnpm/wasm/package.json').name, '@pnpm/wasm')"] },
     { name: 'installed package runs WASM', command: '../installed/node_modules/.bin/pnpm', args: ['store', 'path'], expectOutput: 'v11-wasm' },
-    { name: 'npx dispatches the installed package', command: 'npx', args: ['--no-install', 'pnpm', '--version'], cwd: 'installed', expectOutput: '12.' },
+    { name: 'npx dispatches the installed package', command: 'npx', args: ['--no-install', 'pnpm', '--version'], cwd: 'installed', expectOutput: pnpmVersion },
     ...aliasSteps('../installed/node_modules/.bin'),
     { name: 'install @pnpm/wasm globally', command: 'npm', args: ['install', '--global', '--prefix', '../global', '../pnpm/pnpm-wasm.tgz'] },
     { name: 'global pnpm runs WASM on PATH', command: 'node', args: ['-e', "const env = { ...process.env, PATH: require('node:path').resolve('../global/bin') + ':' + process.env.PATH }; process.stdout.write(require('node:child_process').execFileSync('pnpm', ['store', 'path'], { env, encoding: 'utf8' }))"], expectOutput: 'v11-wasm' },
@@ -287,7 +291,7 @@ export function packageInstallSteps () {
 
 function aliasSteps (directory) {
   return [
-    { name: `pn alias from ${directory}`, command: `${directory}/pn`, args: ['--version'], expectOutput: '12.' },
+    { name: `pn alias from ${directory}`, command: `${directory}/pn`, args: ['--version'], expectOutput: pnpmVersion },
     { name: `pnpx alias from ${directory}`, command: `${directory}/pnpx`, args: ['semver@7.6.3', '2.3.4'], expectOutput: '2.3.4' },
     { name: `pnx alias from ${directory}`, command: `${directory}/pnx`, args: ['semver@7.6.3', '3.4.5'], expectOutput: '3.4.5' },
   ]
