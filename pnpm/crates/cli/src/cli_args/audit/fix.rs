@@ -135,48 +135,15 @@ pub(super) async fn fix_override(
     release_age_exclusions: ReleaseAgeExclusions,
 ) -> miette::Result<String> {
     let pruned_advisories = prune_subsumed_advisories(advisories);
-    let range_spec_style =
-        RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref());
-    let overrides = create_overrides_from_pruned(&pruned_advisories, range_spec_style);
+    let overrides = create_overrides_from_pruned(
+        &pruned_advisories,
+        RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
+    );
     if overrides.is_empty() {
         return Ok("No fixes were made".to_string());
     }
-    let rewritten = config.overrides
-        .as_ref()
-        .map(|existing| {
-            rewrite_vulnerable_overrides(
-                existing,
-                &config.hook_added_overrides,
-                &overrides,
-                &pruned_advisories,
-                range_spec_style,
-            )
-        })
-        .unwrap_or_default();
-    let entries = rewritten
-        .iter()
-        .chain(&overrides)
-        .map(|(key, value)| (key.as_str(), value.as_str()));
-    pnpm_workspace_manifest_writer::set_overrides(context.settings_dir, entries)
-        .map_err(|err| {
-            miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
-        })?;
-    let json = serde_json::to_string_pretty(&overrides).into_diagnostic()?;
-    let mut output = format!(
-        "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
-        overrides.len(),
-    );
-    if !rewritten.is_empty() {
-        use std::fmt::Write as _;
-
-        let json = serde_json::to_string_pretty(&rewritten).into_diagnostic()?;
-        write!(
-            output,
-            "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
-            rewritten.len(),
-        )
-        .expect("writing to a string cannot fail");
-    }
+    let rewritten = write_overrides(config, context.settings_dir, &pruned_advisories, &overrides)?;
+    let mut output = override_fix_summary(&overrides, &rewritten)?;
     let minimum_release_age = match release_age_exclusions {
         ReleaseAgeExclusions::AddForPatches => config.resolved_minimum_release_age(),
         ReleaseAgeExclusions::SkipAdditions => None,
@@ -189,6 +156,60 @@ pub(super) async fn fix_override(
             config.resolved_reference_time(),
         )?;
         append_override_age_excludes(&mut output, context.settings_dir, &added)?;
+    }
+    Ok(output)
+}
+
+/// Write `overrides` to the workspace manifest together with the existing
+/// overrides [`rewrite_vulnerable_overrides`] updates, and return the latter.
+fn write_overrides(
+    config: &Config,
+    settings_dir: &std::path::Path,
+    advisories: &BTreeMap<String, AuditAdvisory>,
+    overrides: &BTreeMap<String, String>,
+) -> miette::Result<BTreeMap<String, String>> {
+    let rewritten = config.overrides
+        .as_ref()
+        .map(|existing| {
+            rewrite_vulnerable_overrides(
+                existing,
+                &config.hook_added_overrides,
+                overrides,
+                advisories,
+                RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
+            )
+        })
+        .unwrap_or_default();
+    let entries = rewritten
+        .iter()
+        .chain(overrides)
+        .map(|(key, value)| (key.as_str(), value.as_str()));
+    pnpm_workspace_manifest_writer::set_overrides(settings_dir, entries)
+        .map_err(|err| {
+            miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
+        })?;
+    Ok(rewritten)
+}
+
+fn override_fix_summary(
+    added: &BTreeMap<String, String>,
+    rewritten: &BTreeMap<String, String>,
+) -> miette::Result<String> {
+    use std::fmt::Write as _;
+
+    let json = serde_json::to_string_pretty(added).into_diagnostic()?;
+    let mut output = format!(
+        "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
+        added.len(),
+    );
+    if !rewritten.is_empty() {
+        let json = serde_json::to_string_pretty(rewritten).into_diagnostic()?;
+        write!(
+            output,
+            "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
+            rewritten.len(),
+        )
+        .expect("writing to a string cannot fail");
     }
     Ok(output)
 }
