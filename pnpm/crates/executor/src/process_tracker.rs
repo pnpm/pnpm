@@ -9,7 +9,10 @@ use std::{
 #[cfg(unix)]
 use std::{
     path::Path,
-    time::Duration,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 #[cfg(all(feature = "shell-emulator", not(target_family = "wasm")))]
@@ -347,17 +350,35 @@ impl SpawnedChild<'_> {
     }
 }
 
+/// How long pnpm waits for the process group of a signalled child once it
+/// has taken a hangup.
+#[cfg(unix)]
+const HANGUP_GROUP_GRACE: Duration = Duration::from_secs(30);
+
 /// Block until no process of the group led by `leader` is still running.
 ///
-/// The wait has no deadline of its own. Whoever sent the signal owns the
-/// grace: a container runtime or service manager follows up with
-/// `SIGKILL`, and further interrupts escalate as [`crate::interrupt`]
-/// describes, so a group that declines to stop cannot hold pnpm past them.
+/// After `SIGINT` or `SIGTERM` the wait has no deadline. Whoever sent the
+/// signal owns the grace: a container runtime or service manager follows up
+/// with `SIGKILL`, and further signals escalate as [`crate::interrupt`]
+/// describes. After `SIGHUP` nobody is left to escalate, and a leftover
+/// started with `nohup` ignores the signal, so pnpm stops waiting after
+/// [`HANGUP_GROUP_GRACE`].
 #[cfg(unix)]
 fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
+    let mut hangup_deadline = None;
     while group_is_running(leader, table) {
+        if crate::interrupt::took_hangup() {
+            let deadline =
+                *hangup_deadline.get_or_insert_with(|| Instant::now() + HANGUP_GROUP_GRACE);
+            if Instant::now() >= deadline {
+                tracing::warn!(
+                    "a process the script started has not stopped after the terminal closed, so pnpm stops waiting for it",
+                );
+                return;
+            }
+        }
         std::thread::sleep(Duration::from_millis(20));
     }
 }

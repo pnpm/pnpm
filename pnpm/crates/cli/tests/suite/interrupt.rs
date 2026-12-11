@@ -433,6 +433,38 @@ fn a_termination_without_a_terminal_reaches_the_script_behind_its_shell() {
     drop(root);
 }
 
+/// A script whose shutdown outlasts any grace pnpm could pick for it still
+/// finishes before pnpm ends: the sender of the termination owns the
+/// grace, as it would without pnpm
+/// ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+#[test]
+fn a_termination_waits_for_a_long_shutdown_behind_the_shell() {
+    const SLOW_SHUTDOWN_SCRIPT: &str = r"const fs = require('node:fs')
+process.on('SIGTERM', () => {
+  setTimeout(() => {
+    fs.writeFileSync('shut-down.txt', '')
+    process.exit(0)
+  }, 35_000)
+})
+fs.writeFileSync('started.txt', '')
+setInterval(() => {}, 1000)
+";
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", SLOW_SHUTDOWN_SCRIPT);
+
+    let mut process = spawn_without_terminal(pacquet.with_args(["run", "dev"]));
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    signal(&process, libc::SIGTERM);
+    wait_for_shutdown(&mut process);
+
+    assert!(
+        workspace.join("shut-down.txt").exists(),
+        "the script must have finished shutting down before pnpm exited",
+    );
+
+    drop(root);
+}
+
 /// As a container's PID 1, pnpm adopts the processes whose parent died. A
 /// relayed `SIGTERM` ends both shells of a nested `pnpm run` at once, so the
 /// script becomes a child of the outer pnpm and stays a zombie in the inner

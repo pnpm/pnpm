@@ -555,6 +555,13 @@ pub(crate) fn take_signal(signal: libc::c_int) {
     relay_counted(count_signal(signal), signal);
 }
 
+/// Whether the last signal pnpm took was `SIGHUP`: its terminal is gone, so
+/// no further signal will escalate a wait.
+#[cfg(unix)]
+pub(crate) fn took_hangup() -> bool {
+    LAST_SIGNAL.load(Ordering::Relaxed) == libc::SIGHUP
+}
+
 /// Count `signal` in [`INTERRUPTS`] and return the count it made.
 #[cfg(unix)]
 pub(crate) fn count_signal(signal: libc::c_int) -> usize {
