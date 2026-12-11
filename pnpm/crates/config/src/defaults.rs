@@ -423,9 +423,8 @@ pub fn default_workspace_concurrency_with_parallelism(parallelism: u32) -> u32 {
 /// Available CPU parallelism. Floors at 1.
 #[must_use]
 pub fn available_parallelism() -> u32 {
-    std::thread::available_parallelism()
-        .map_or(1, |count| u32::try_from(count.get()).unwrap_or(u32::MAX))
-        .max(1)
+    let count = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// Resolve `childConcurrency` from a possibly-negative yaml value

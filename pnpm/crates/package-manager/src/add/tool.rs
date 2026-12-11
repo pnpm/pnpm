@@ -49,6 +49,10 @@ pub(super) async fn resolve_added_tool(
 }
 
 #[cfg(not(feature = "runtime-provisioning"))]
+#[expect(
+    clippy::unused_async,
+    reason = "the `runtime-provisioning` twin awaits as it resolves the tool"
+)]
 pub(super) async fn resolve_added_tool(
     _alias: Option<&str>,
     _request: RegistryToolRequest<'_>,

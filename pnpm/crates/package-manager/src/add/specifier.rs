@@ -408,6 +408,10 @@ pub(super) async fn resolve_node_runtime_specifier(
 }
 
 #[cfg(not(feature = "runtime-provisioning"))]
+#[expect(
+    clippy::unused_async,
+    reason = "the `runtime-provisioning` twin awaits as it resolves the Node.js runtime"
+)]
 pub(super) async fn resolve_node_runtime_specifier(
     _version_spec: &str,
     _prev_specifier: Option<&str>,

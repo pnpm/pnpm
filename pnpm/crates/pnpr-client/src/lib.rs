@@ -262,10 +262,7 @@ fn is_true(value: &bool) -> bool {
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "fields mirror the lockfile options of pnpr's resolve request"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "fields mirror pnpr's resolve request")]
 pub struct LockfileReuseOptions {
     /// The client's existing on-disk lockfile, when present. Sent both
     /// as the verification target and the resolution-reuse seed.

@@ -10,6 +10,8 @@ use super::{
         PKG_FILES_INDEX_SLOT,
     },
     transcode_to_plain_msgpack,
+    write_map_header,
+    write_str,
 };
 use crate::{
     CafsFileInfo,
@@ -876,4 +878,32 @@ fn encode_roundtrips_manifest_with_other_fields() {
         tar_integrity: None,
     };
     assert_eq!(roundtrip(&original), original);
+}
+
+/// Each length gets the smallest `MessagePack` header that holds it, on both
+/// sides of every boundary between two header forms.
+#[test]
+fn writes_the_smallest_header_for_each_length() {
+    let str_header = |len: usize| {
+        let mut writer = Vec::new();
+        write_str(&mut writer, &"x".repeat(len));
+        writer.truncate(writer.len() - len);
+        writer
+    };
+    assert_eq!(str_header(31), [0xbf]);
+    assert_eq!(str_header(32), [0xd9, 0x20]);
+    assert_eq!(str_header(255), [0xd9, 0xff]);
+    assert_eq!(str_header(256), [0xda, 0x01, 0x00]);
+    assert_eq!(str_header(65_535), [0xda, 0xff, 0xff]);
+    assert_eq!(str_header(65_536), [0xdb, 0x00, 0x01, 0x00, 0x00]);
+
+    let map_header = |len: usize| {
+        let mut writer = Vec::new();
+        write_map_header(&mut writer, len);
+        writer
+    };
+    assert_eq!(map_header(15), [0x8f]);
+    assert_eq!(map_header(16), [0xde, 0x00, 0x10]);
+    assert_eq!(map_header(65_535), [0xde, 0xff, 0xff]);
+    assert_eq!(map_header(65_536), [0xdf, 0x00, 0x01, 0x00, 0x00]);
 }

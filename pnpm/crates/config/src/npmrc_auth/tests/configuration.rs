@@ -338,7 +338,7 @@ fn json_env_accepts_uppercase_scheme() {
         )]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-scheme-token"),);
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-scheme-token"));
 }
 
 #[test]

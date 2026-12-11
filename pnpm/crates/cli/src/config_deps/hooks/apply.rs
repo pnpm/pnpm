@@ -1,3 +1,8 @@
+#![expect(
+    clippy::option_option,
+    reason = "a hook's change to an `extraEnv` variable has three states: outer `None` leaves it alone, inner `None` removes it"
+)]
+
 use super::{
     BTreeMap,
     Config,
@@ -27,15 +32,7 @@ struct LockfileDirPathsBeforeHook {
     lockfile_dir: Option<PathBuf>,
     configured_virtual_store_dir: Option<PathBuf>,
     node_path_dirs: [PathBuf; 2],
-    #[expect(
-        clippy::option_option,
-        reason = "outer `None` is a variable the hook left alone, inner `None` one it removed"
-    )]
     hook_node_path: Option<Option<String>>,
-    #[expect(
-        clippy::option_option,
-        reason = "outer `None` is a variable the hook left alone, inner `None` one it removed"
-    )]
     hook_node_options: Option<Option<String>>,
     hook_modules_dir: Option<PathBuf>,
     modules_dir_changed: bool,
@@ -51,15 +48,7 @@ enum HookVirtualStoreDir {
 
 struct NodePathRefresh {
     previous_dirs: [PathBuf; 2],
-    #[expect(
-        clippy::option_option,
-        reason = "outer `None` is a variable the hook left alone, inner `None` one it removed"
-    )]
     hook_node_path: Option<Option<String>>,
-    #[expect(
-        clippy::option_option,
-        reason = "outer `None` is a variable the hook left alone, inner `None` one it removed"
-    )]
     hook_node_options: Option<Option<String>>,
 }
 
@@ -270,10 +259,6 @@ fn restore_default_lockfile_dir(
     }
 }
 
-#[expect(
-    clippy::option_option,
-    reason = "outer `None` is a variable the hook left alone, inner `None` one it removed"
-)]
 fn changed_extra_env_value(input: &Value, current: &Value, key: &str) -> Option<Option<String>> {
     let before = input
         .get("extraEnv")

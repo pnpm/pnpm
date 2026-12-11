@@ -657,8 +657,8 @@ pub fn now_millis() -> i64 {
 /// dependency-injection seam produce the value the state file records.
 #[must_use]
 pub fn millis_since_epoch(time: SystemTime) -> i64 {
-    time.duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
+    let millis = time.duration_since(UNIX_EPOCH).map_or(0, |duration| duration.as_millis());
+    i64::try_from(millis).unwrap_or(i64::MAX)
 }
 
 #[cfg(test)]

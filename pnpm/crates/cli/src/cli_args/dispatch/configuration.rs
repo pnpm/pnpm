@@ -81,10 +81,7 @@ impl RunAnchors {
 
 /// What the command line settles before any config is loaded, and when
 /// the run began.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "facts the command line settles before config loads"
-)]
+#[expect(clippy::struct_excessive_bools, reason = "command-line facts settled before config loads")]
 pub(super) struct RunSetup {
     pub(super) started_at: u128,
     pub(super) is_install_family: bool,

@@ -62,10 +62,10 @@ fn parses_package_scope_auth_under_registry_uri() {
 ";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
     assert_eq!(default_auth_token(&auth, "//npm.pkg.github.com/"), Some("registry-token"));
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"),);
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"),);
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"));
     assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some("org-a-path-token"));
-    assert_eq!(scoped_auth_token(&auth, "//localhost:4873/", "@orgC"), Some("org-c-port-token"),);
+    assert_eq!(scoped_auth_token(&auth, "//localhost:4873/", "@orgC"), Some("org-c-port-token"));
 }
 
 #[test]
@@ -76,8 +76,8 @@ fn parses_slash_package_scope_auth_under_registry_uri() {
 //reg.com/npm/@orgA:_authToken=org-a-path-token
 ";
     let auth = NpmrcAuth::from_ini::<NoEnv>(ini, Path::new(""));
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"),);
-    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"),);
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgA"), Some("org-a-token"));
+    assert_eq!(scoped_auth_token(&auth, "//npm.pkg.github.com/", "@orgB"), Some("org-b-token"));
     assert_eq!(scoped_auth_token(&auth, "//reg.com/npm/", "@orgA"), Some("org-a-path-token"));
 }
 

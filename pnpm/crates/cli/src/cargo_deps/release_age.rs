@@ -97,13 +97,7 @@ impl ReleaseAgePolicy {
         }
         if let Some(fallback) = lowest_young {
             if self.strict {
-                return Err(miette::miette!(
-                    help = format!(
-                        "Wait until the release is older, or add crate:{name} to minimumReleaseAgeExclude"
-                    ),
-                    "every matching release of crate {name} was published less than {} minutes ago, which minimumReleaseAge forbids",
-                    self.minutes,
-                ));
+                return Err(self.every_release_too_young(name));
             }
             let warning = format!(
                 "Every matching release of crate {name} was published less than {} minutes ago (minimumReleaseAge); using {}",
@@ -119,6 +113,18 @@ impl ReleaseAgePolicy {
             )),
             None => Ok(Selection::unwarned(None)),
         }
+    }
+
+    /// The error strict mode raises when every matching release of crate
+    /// `name` is too new.
+    fn every_release_too_young(&self, name: &str) -> miette::Report {
+        miette::miette!(
+            help = format!(
+                "Wait until the release is older, or add crate:{name} to minimumReleaseAgeExclude"
+            ),
+            "every matching release of crate {name} was published less than {} minutes ago, which minimumReleaseAge forbids",
+            self.minutes,
+        )
     }
 
     /// The installed `release` that an update keeps while the policy holds

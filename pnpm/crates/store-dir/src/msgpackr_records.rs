@@ -571,16 +571,12 @@ fn maybe_narrow_float_to_uint(
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "each branch narrows only a length its condition bounds to the target type"
-)]
 fn write_map_header(writer: &mut Vec<u8>, n: usize) {
-    if n < 16 {
-        writer.push(0x80 | (n as u8));
-    } else if u16::try_from(n).is_ok() {
+    if let Ok(len @ 0..16) = u8::try_from(n) {
+        writer.push(0x80 | len);
+    } else if let Ok(len) = u16::try_from(n) {
         writer.push(0xde);
-        writer.extend_from_slice(&(n as u16).to_be_bytes());
+        writer.extend_from_slice(&len.to_be_bytes());
     } else {
         // MessagePack's `map 32` header caps length at `u32::MAX`. On
         // 64-bit hosts a `usize` could in principle exceed that; use
@@ -592,21 +588,17 @@ fn write_map_header(writer: &mut Vec<u8>, n: usize) {
     }
 }
 
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "each branch narrows only a length its condition bounds to the target type"
-)]
 fn write_str(writer: &mut Vec<u8>, text: &str) {
     let bytes = text.as_bytes();
     let n = bytes.len();
-    if n < 32 {
-        writer.push(0xa0 | (n as u8));
-    } else if u8::try_from(n).is_ok() {
+    if let Ok(len @ 0..32) = u8::try_from(n) {
+        writer.push(0xa0 | len);
+    } else if let Ok(len) = u8::try_from(n) {
         writer.push(0xd9);
-        writer.push(n as u8);
-    } else if u16::try_from(n).is_ok() {
+        writer.push(len);
+    } else if let Ok(len) = u16::try_from(n) {
         writer.push(0xda);
-        writer.extend_from_slice(&(n as u16).to_be_bytes());
+        writer.extend_from_slice(&len.to_be_bytes());
     } else {
         // `str 32` tops out at `u32::MAX` bytes. Checked cast to
         // fail loudly rather than silently truncating to a corrupt
