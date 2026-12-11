@@ -317,6 +317,9 @@ jobs:
       id-token: write # needed for actions/attest-build-provenance
       attestations: write
     strategy:
+      # A failed leg must not cancel the others: a re-run then repeats only
+      # the legs that failed.
+      fail-fast: false
       matrix:
         include:
           - os: blacksmith-8vcpu-windows-2025
@@ -494,7 +497,7 @@ jobs:
           tar czf pnpm-${{ matrix.code-target }}.tar.gz -C stage pnpm dist
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: $/.github/actions/attest-provenance
         with:
           subject-path: pnpm-${{ matrix.code-target }}.*
 
@@ -515,6 +518,9 @@ jobs:
       id-token: write # needed for actions/attest-build-provenance
       attestations: write
     strategy:
+      # A failed leg must not cancel the others: a re-run then repeats only
+      # the legs that failed.
+      fail-fast: false
       matrix:
         # Every target in the TARGETS list of
         # `pnpm/npm/napi/scripts/generate-packages.mjs` needs an entry here:
@@ -633,7 +639,7 @@ jobs:
           cp "$source" "pnpm-napi.${{ matrix.code-target }}.node"
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: $/.github/actions/attest-provenance
         with:
           subject-path: pnpm-napi.${{ matrix.code-target }}.node
 
@@ -1235,6 +1241,9 @@ jobs:
       id-token: write # needed for actions/attest-build-provenance
       attestations: write
     strategy:
+      # A failed leg must not cancel the others: a re-run then repeats only
+      # the legs that failed.
+      fail-fast: false
       matrix:
         include:
           - os: blacksmith-8vcpu-windows-2025
@@ -1392,7 +1401,7 @@ jobs:
           shasum -a 256 $BIN_NAME > $BIN_NAME.sha256
 
       - name: Attest build provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: $/.github/actions/attest-provenance
         with:
           subject-path: |
             pnpr-${{ matrix.code-target }}*
