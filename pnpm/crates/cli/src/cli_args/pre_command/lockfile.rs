@@ -48,19 +48,16 @@ pub(super) fn env_lockfile_sync_from_loaded(
     env_lockfile: Option<&EnvLockfile>,
     running_version: &str,
     keep_locked_range_version: bool,
-) -> miette::Result<Option<PackageManagerToSync>> {
+) -> Option<PackageManagerToSync> {
     if !config.lockfile {
-        return Ok(None);
+        return None;
     }
-    let Some(mut package_manager) =
-        package_manager_to_sync_for_version(root_manifest, Some(on_fail), running_version)
-    else {
-        return Ok(None);
-    };
+    let mut package_manager =
+        package_manager_to_sync_for_version(root_manifest, Some(on_fail), running_version)?;
     if keep_locked_range_version
         && let Some(env_lockfile) = env_lockfile
         && let Some(version) =
-            locked_package_manager_version(env_lockfile, &package_manager.specifier)?
+            locked_package_manager_version(env_lockfile, &package_manager.specifier)
     {
         package_manager.version = version;
         package_manager.running_pnpm_for_range = false;
@@ -72,9 +69,9 @@ pub(super) fn env_lockfile_sync_from_loaded(
             &package_manager.version,
         )
     }) {
-        return Ok(None);
+        return None;
     }
-    Ok(Some(package_manager))
+    Some(package_manager)
 }
 
 pub(super) fn read_env_lockfile(root_dir: &Path) -> miette::Result<Option<EnvLockfile>> {
@@ -147,22 +144,19 @@ pub(super) fn locked_package_manager_to_fetch(
 pub(super) fn locked_package_manager_version(
     env: &EnvLockfile,
     wanted_range: &str,
-) -> miette::Result<Option<String>> {
-    let Some(version) = env.importers
+) -> Option<String> {
+    let version = env.importers
         .get(EnvLockfile::ROOT_IMPORTER_KEY)
         .and_then(|importer| importer.package_manager_dependencies.as_ref())
         .and_then(|dependencies| dependencies.get("pnpm"))
-        .map(|dependency| dependency.version.clone())
-    else {
-        return Ok(None);
-    };
+        .map(|dependency| dependency.version.clone())?;
     if !version_satisfies(&version, wanted_range) {
-        return Ok(None);
+        return None;
     }
     if !package_manager_dependencies_are_resolved(env, &version) {
-        return Ok(None);
+        return None;
     }
-    Ok(Some(version))
+    Some(version)
 }
 
 fn package_manager_dependencies_are_resolved(env: &EnvLockfile, version: &str) -> bool {

@@ -77,8 +77,7 @@ fn weak_features_leave_unactivated_build_dependencies_inactive() {
         &foo.features,
         &FeatureSelection { default_features: true, ..FeatureSelection::default() },
         DependencyOptions::default(),
-    )
-    .unwrap();
+    );
     assert_eq!(dependencies.len(), 0);
 }
 

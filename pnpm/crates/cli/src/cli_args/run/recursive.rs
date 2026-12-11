@@ -486,7 +486,7 @@ impl RecursiveRun<'_, '_> {
 
     fn task_graph(&self) -> miette::Result<TaskGraph> {
         let selector = ScriptSelector::new(self.script.script_name)?;
-        build_run_task_graph(
+        Ok(build_run_task_graph(
             self.script.script_name,
             &selector,
             self.args,
@@ -494,7 +494,7 @@ impl RecursiveRun<'_, '_> {
             self.graph,
             self.selection,
             self.script.emit,
-        )
+        ))
     }
 
     fn script_commands(&self, node: &TaskNode, script: &str) -> Vec<String> {

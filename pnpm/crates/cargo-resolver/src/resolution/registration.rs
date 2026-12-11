@@ -106,7 +106,7 @@ impl Registration<'_> {
             })
         {
             crate::model::ensure_not_cancelled(self.should_cancel)?;
-            let dependencies = locked_dependencies(version, &resolved)?;
+            let dependencies = locked_dependencies(version, &resolved);
             let constraints =
                 constraints_for(self.registry, &dependencies, self.preferred_versions, pending)?;
             provider.add_dependencies(package.clone(), version.version.clone(), constraints);
@@ -208,7 +208,7 @@ pub(super) fn constraints_for(
     let mut constraints = BTreeMap::<PackageKey, Ranges<Version>>::new();
     for dependency in dependencies {
         registry.validate_dependency_source(dependency.registry.as_deref())?;
-        let package = package_key_with_preferences(registry, dependency, preferred_versions)?;
+        let package = package_key_with_preferences(registry, dependency, preferred_versions);
         let selection = dependency.feature_selection();
         let allowed = if let PackageKey::Registry { compatibility, .. } = &package {
             admitted_versions(

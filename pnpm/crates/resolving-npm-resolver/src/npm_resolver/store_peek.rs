@@ -60,7 +60,7 @@ pub(crate) async fn fast_path_pick(
 ) -> Result<Option<ResolveResult>, ResolveError> {
     if !opts.refresh.repick_current_version
         && let Some(result) =
-            peek_manifest_from_store(store_index, wanted_dependency, opts, spec, key_prefix).await?
+            peek_manifest_from_store(store_index, wanted_dependency, opts, spec, key_prefix).await
     {
         return Ok(Some(result));
     }
@@ -100,7 +100,7 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
                 spec,
                 registry.key_prefix,
             )
-            .await?
+            .await
         {
             return Ok(Some(result));
         }
@@ -128,18 +128,12 @@ pub(crate) async fn peek_manifest_from_store(
     opts: &ResolveOptions,
     spec: &RegistryPackageSpec,
     key_prefix: Option<&str>,
-) -> Result<Option<ResolveResult>, ResolveError> {
-    let Some(store_index) = store_index else {
-        return Ok(None);
-    };
-    let Some(current_pkg) = is_eligible_for_store_peek(opts, spec) else {
-        return Ok(None);
-    };
-    let Some(manifest) = fetch_cached_manifest(store_index, current_pkg).await else {
-        return Ok(None);
-    };
+) -> Option<ResolveResult> {
+    let store_index = store_index?;
+    let current_pkg = is_eligible_for_store_peek(opts, spec)?;
+    let manifest = fetch_cached_manifest(store_index, current_pkg).await?;
     if has_unrecorded_peers(&manifest, current_pkg) {
-        return Ok(None);
+        return None;
     }
     build_peek_result(wanted_dependency, opts, spec, (current_pkg, key_prefix), manifest)
 }
@@ -231,21 +225,21 @@ fn build_peek_result(
     spec: &RegistryPackageSpec,
     (current_pkg, key_prefix): (&CurrentPkg, Option<&str>),
     mut manifest: serde_json::Value,
-) -> Result<Option<ResolveResult>, ResolveError> {
+) -> Option<ResolveResult> {
     let (Some(name), Some(version)) = (
         manifest.get("name").and_then(serde_json::Value::as_str),
         manifest.get("version").and_then(serde_json::Value::as_str),
     ) else {
-        return Ok(None);
+        return None;
     };
     if name != spec.name || !matches_current_pkg(current_pkg, name, version) {
-        return Ok(None);
+        return None;
     }
     if !version_satisfies_spec(version, spec) {
-        return Ok(None);
+        return None;
     }
     let (Ok(pkg_name), Ok(semver_ver)) = (PkgName::parse(name), Version::parse(version)) else {
-        return Ok(None);
+        return None;
     };
     let policy_violation = detect_min_release_age_violation(
         &pkg_name,
@@ -257,7 +251,7 @@ fn build_peek_result(
     );
     let name_ver = PkgNameVer::new(pkg_name, semver_ver);
     preserve_locked_peer_metadata(&mut manifest, current_pkg);
-    Ok(Some(ResolveResult {
+    Some(ResolveResult {
         id: resolution_id(key_prefix, &name_ver),
         policy_violation,
         resolution: current_pkg.resolution.clone(),
@@ -271,7 +265,7 @@ fn build_peek_result(
             manifest: Some(Arc::new(manifest)),
             non_deprecated_alternative: None,
         },
-    }))
+    })
 }
 
 fn preserve_locked_peer_metadata(manifest: &mut serde_json::Value, current_pkg: &CurrentPkg) {

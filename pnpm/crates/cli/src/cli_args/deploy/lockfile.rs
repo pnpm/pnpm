@@ -240,7 +240,7 @@ pub(super) fn convert_deploy_packages(
     let mut packages = HashMap::new();
     for (key, metadata) in lockfile.packages.iter().flatten() {
         let output_key = convert_package_key(key, ctx)?;
-        packages.insert(output_key, convert_package_metadata(metadata, ctx)?);
+        packages.insert(output_key, convert_package_metadata(metadata, ctx));
     }
     for (importer_path, project_snapshot) in &lockfile.importers {
         if importer_path == project_id {

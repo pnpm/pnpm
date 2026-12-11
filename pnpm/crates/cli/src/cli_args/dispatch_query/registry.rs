@@ -61,9 +61,8 @@ pub(in super::super) fn stars<'a>(
 ) -> miette::Result<CommandFuture<'a>> {
     let cfg: &Config = (ctx.loaders.config)()?;
     Ok(Box::pin(async move {
-        if let Some(output) = args.run(cfg).await?
-            && !output.is_empty()
-        {
+        let output = args.run(cfg).await?;
+        if !output.is_empty() {
             pnpm_diagnostics::println!("{output}");
         }
         Ok(())
