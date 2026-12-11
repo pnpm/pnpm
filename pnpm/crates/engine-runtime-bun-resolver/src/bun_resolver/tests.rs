@@ -151,11 +151,8 @@ async fn whitespace_runtime_spec_delegates_latest_to_npm_resolver() {
     );
 }
 
-const SHASUMS_FOR_THREE_PLATFORMS: &str = "\
-ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  bun-linux-x64.zip
-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1  bun-darwin-aarch64.zip
-b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2  bun-windows-x64.zip
-";
+const BUN_1_2_3_SIGNED_SHASUMS: &str =
+    include_str!("../../../crypto-shasums-file/src/fixtures/bun-v1.2.3-SHASUMS256.txt.asc");
 
 #[tokio::test]
 async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
@@ -172,9 +169,9 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
 
     let mut server = mockito::Server::new_async().await;
     let _shasums = server
-        .mock("GET", "/bun-v1.2.0/SHASUMS256.txt")
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc")
         .with_status(200)
-        .with_body(SHASUMS_FOR_THREE_PLATFORMS)
+        .with_body(BUN_1_2_3_SIGNED_SHASUMS)
         .create_async()
         .await;
     let platform = |os: &str, cpu: &str, libc: Option<&str>| PlatformSelector {
@@ -195,9 +192,9 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
     let opts = ResolveOptions {
         refresh: ResolutionRefreshOptions {
             current_pkg: Some(CurrentPkg {
-                id: "bun@runtime:1.2.0".into(),
+                id: "bun@runtime:1.2.3".into(),
                 name: Some("bun".to_string()),
-                version: Some("1.2.0".to_string()),
+                version: Some("1.2.3".to_string()),
                 resolution: LockfileResolution::Variations(VariationsResolution {
                     variants: Vec::new(),
                 }),
@@ -210,7 +207,7 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
     };
     let wanted = WantedDependency {
         alias: Some("bun".to_string()),
-        bare_specifier: Some("runtime:^1.2.0".to_string()),
+        bare_specifier: Some("runtime:^1.2.3".to_string()),
         ..WantedDependency::default()
     };
 
@@ -219,7 +216,7 @@ async fn a_locked_runtime_is_resolved_again_for_the_resolve_platforms() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.id.as_str(), "bun@runtime:1.2.0");
+    assert_eq!(result.id.as_str(), "bun@runtime:1.2.3");
     let LockfileResolution::Variations(variations) = &result.resolution else {
         panic!("a runtime resolves to variants, got {:?}", result.resolution);
     };
