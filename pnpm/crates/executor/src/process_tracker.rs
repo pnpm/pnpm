@@ -17,6 +17,7 @@ use tokio::sync::watch;
 
 use crate::process::{
     Child,
+    ChildStdin,
     Command,
     Stdio,
 };
@@ -236,7 +237,8 @@ fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, Running
 /// not pass it on, and [`SpawnedChild::wait`] outlasts that shell.
 ///
 /// A Unix child that gets its own group while pnpm's standard input is its
-/// controlling terminal reads end of input instead of that terminal.
+/// controlling terminal gets a pipe in place of that terminal. pnpm writes
+/// nothing to the pipe and closes it once the child has exited.
 ///
 /// Every child also joins the interrupt relay for as long as the returned
 /// handle lives, so a terminal signal reaches it and pnpm waits for it. A
@@ -246,21 +248,25 @@ pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
 ) -> io::Result<SpawnedChild<'tracker>> {
-    let own_process_group = lead_own_process_group(command, process_tracker);
+    let GroupPlacement {
+        own_process_group,
+        replaces_terminal_input,
+    } = place_in_process_group(command, process_tracker);
     // The child joins the relay only once it exists, and the watchdog's
     // first `sh` widens the gap. What reaches pnpm from here on is relayed
     // by `SpawningChild::joined` rather than by the handler, which cannot
     // see a child that has not joined.
     let mut spawning = crate::interrupt::spawning_child();
     #[cfg(unix)]
-    let group_watchdog::ChildWatch { child, watched } = if own_process_group {
+    let group_watchdog::ChildWatch { mut child, watched } = if own_process_group {
         group_watchdog::spawn(command)?
     } else {
         group_watchdog::ChildWatch { child: command.spawn()?, watched: false }
     };
     #[cfg(not(unix))]
-    let child = command.spawn()?;
+    let mut child = command.spawn()?;
     spawning.spawned();
+    let terminal_input_stand_in = if replaces_terminal_input { child.stdin.take() } else { None };
     crate::job_control::assign_child(&child);
     // A task a bail may cancel gets a job of its own, so the cancellation
     // reaches everything the task started.
@@ -278,6 +284,7 @@ pub fn spawn_child<'tracker>(
     });
     Ok(SpawnedChild {
         child,
+        terminal_input_stand_in,
         own_process_group,
         registration,
         relay,
@@ -286,7 +293,16 @@ pub fn spawn_child<'tracker>(
     })
 }
 
-fn lead_own_process_group(command: &mut Command, process_tracker: Option<&ProcessTracker>) -> bool {
+struct GroupPlacement {
+    own_process_group: bool,
+    /// The command's standard input is a pipe [`SpawnedChild`] holds open.
+    replaces_terminal_input: bool,
+}
+
+fn place_in_process_group(
+    command: &mut Command,
+    process_tracker: Option<&ProcessTracker>,
+) -> GroupPlacement {
     let separate_process_group =
         process_tracker.is_some_and(|tracker| tracker.separate_process_groups)
             || spawns_without_terminal();
@@ -298,10 +314,11 @@ fn lead_own_process_group(command: &mut Command, process_tracker: Option<&Proces
     let own_process_group = cfg!(unix) && separate_process_group;
     // A group of its own is a background job of the controlling terminal,
     // which stops it with `SIGTTIN` the moment it reads that terminal.
-    if own_process_group && reads_controlling_terminal() {
-        command.stdin(Stdio::null());
+    let replaces_terminal_input = own_process_group && reads_controlling_terminal();
+    if replaces_terminal_input {
+        command.stdin(Stdio::piped());
     }
-    own_process_group
+    GroupPlacement { own_process_group, replaces_terminal_input }
 }
 
 /// Whether pnpm's standard input is its controlling terminal.
@@ -327,6 +344,10 @@ fn spawns_without_terminal() -> bool {
 
 pub struct SpawnedChild<'tracker> {
     child: Child,
+    /// The write end of the pipe the child reads in place of the terminal.
+    /// Open for as long as the child runs, so the child never reads end of
+    /// input from it.
+    terminal_input_stand_in: Option<ChildStdin>,
     own_process_group: bool,
     registration: Option<Registration<'tracker>>,
     relay: crate::interrupt::SignalRelay,
@@ -346,6 +367,7 @@ impl SpawnedChild<'_> {
     /// exit.
     pub fn wait(&mut self) -> io::Result<crate::process::ExitStatus> {
         let status = self.child.wait()?;
+        self.terminal_input_stand_in = None;
         tracing::debug!(
             target: "pnpm::process_tracker",
             pid = self.child.id(),

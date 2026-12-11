@@ -94,19 +94,33 @@ fn task_concurrency_of_one_keeps_scripts_in_the_foreground_process_group() {
 /// stopped and never finish.
 #[cfg(unix)]
 #[test]
-fn concurrent_scripts_read_end_of_input_at_a_terminal() {
+fn concurrent_scripts_do_not_read_the_terminal() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     let manifest = |name: &str| {
         json!({
             "name": name,
             "version": "1.0.0",
-            "scripts": { "build": "cat > stdin.txt" },
+            "scripts": { "build": "node ../read-stdin.cjs" },
         })
     };
     write_workspace(
         &workspace,
         &[("project-1", manifest("project-1")), ("project-2", manifest("project-2"))],
     );
+    fs::write(
+        workspace.join("read-stdin.cjs"),
+        "\
+const fs = require('fs')
+let input = 'open'
+process.stdin.on('end', () => { input = 'ended' })
+process.stdin.resume()
+setTimeout(() => {
+  fs.writeFileSync('stdin.txt', `${Boolean(process.stdin.isTTY)} ${input}`)
+  process.exit(0)
+}, 200)
+",
+    )
+    .expect("write the standard input probe");
 
     let terminal = Terminal::open();
     let mut process = terminal.spawn_foreground(pacquet.with_args([
@@ -120,8 +134,8 @@ fn concurrent_scripts_read_end_of_input_at_a_terminal() {
 
     for project in ["project-1", "project-2"] {
         let input = fs::read_to_string(workspace.join(project).join("stdin.txt"))
-            .expect("read what the script received");
-        assert_eq!(input, "", "{project} should read end of input");
+            .expect("read what the script saw");
+        assert_eq!(input, "false open", "{project}: is a terminal, state of the input");
     }
 
     drop(root);
