@@ -44,7 +44,7 @@ impl PackageRequest<'_> {
             .is_none()
             .then(|| {
                 crate::scoped_redirect_auth(self.url, |url| {
-                    self.auth.for_url_with_package(url, Some(self.package))
+                    self.auth.decide_for_url_with_package(url, Some(self.package))
                 })
             });
         let configure = |request: RequestBuilder, url: &str| {
