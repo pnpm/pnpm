@@ -49,6 +49,9 @@ pub(super) fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
 /// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
 /// fallback covers `.mjs`, and `.cjs` last matches the existence probe in
 /// `pnpmfile_exists`, which accepts a `.cjs` sibling as the configured file.
+/// A path that names a directory errors rather than resolving to nothing:
+/// dropping it would leave the hook out of the cache key, so an install
+/// cached without the hook could be reused.
 pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBuf>> {
     if is_file(path)? {
         return Ok(Some(path.to_path_buf()));
@@ -57,20 +60,21 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
         .extension()
         .and_then(OsStr::to_str)
         .is_some_and(|extension| matches!(extension, "cjs" | "js" | "mjs"));
-    if names_a_module {
-        return Ok(None);
-    }
-    for suffix in ["js", "json", "node", "mjs", "cjs"] {
-        let candidate = append_suffix(path, suffix);
-        if is_file(&candidate)? {
-            return Ok(Some(candidate));
+    if !names_a_module {
+        for suffix in ["js", "json", "node", "mjs", "cjs"] {
+            let candidate = append_suffix(path, suffix);
+            if is_file(&candidate)? {
+                return Ok(Some(candidate));
+            }
         }
+    }
+    if path.is_dir() {
+        miette::bail!("the configured pnpmfile at {} is a directory", path.display());
     }
     Ok(None)
 }
 
-/// `path` with `.suffix` appended to the full file name, so a dotted name
-/// like `my.hook` resolves to `my.hook.js` rather than `my.js`.
+/// Appends `.suffix` to the full file name.
 fn append_suffix(path: &Path, suffix: &str) -> PathBuf {
     let mut candidate = path.as_os_str().to_owned();
     candidate.push(".");
