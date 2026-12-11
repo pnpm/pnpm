@@ -3,12 +3,12 @@ use super::{
     disambiguated_labels,
     pending_permissions,
 };
+use crate::cli_args::approve_builds::is_printable_selector;
 use pnpm_config::{
     Config,
     PermissionCapability,
     SkillsPermission,
 };
-use pnpm_network::redact_specifier_for_display;
 use pnpm_package_name::parse_dep_path_name_version;
 use std::{
     collections::BTreeMap,
@@ -113,27 +113,22 @@ fn pending_permissions_section(
 }
 
 /// `label` followed by `key` when a bare name cannot approve `key`, so the
-/// listing shows the selector to pass to `pnpm approve`. A key holding
-/// credentials or a query cannot be printed, and a redacted key would
-/// select another dependency, so its selector is marked hidden instead.
+/// listing shows the selector to pass to `pnpm approve`. A key that cannot
+/// be printed, and would select another dependency if redacted, is marked
+/// hidden instead.
 fn with_exact_selector(key: &str, label: String) -> String {
-    let Some((_, version)) = parse_dep_path_name_version(key) else {
-        return label;
-    };
-    if !is_safe_to_print(version) {
-        let base = label.replace(&format!(" [{key}]"), "");
-        return format!("{base} [selector hidden]");
+    if !is_printable_selector(key) {
+        if label.contains("[selector hidden") {
+            return label;
+        }
+        return format!("{label} [selector hidden]");
     }
-    if node_semver::Version::parse(version).is_err() && !label.contains(key) {
+    let needs_selector = parse_dep_path_name_version(key)
+        .is_some_and(|(_, version)| node_semver::Version::parse(version).is_err());
+    if needs_selector && !label.contains(key) {
         return format!("{label} [{key}]");
     }
     label
-}
-
-/// Whether `version` prints unchanged by display redaction and carries no
-/// query, which can hold a token in any URL scheme.
-fn is_safe_to_print(version: &str) -> bool {
-    !version.contains('?') && redact_specifier_for_display(version) == version
 }
 
 /// One line per key of `section`, under its label from `labels`, so keys

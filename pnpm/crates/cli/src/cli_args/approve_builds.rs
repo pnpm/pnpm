@@ -1,8 +1,11 @@
-pub(crate) use prompt::disambiguated_labels;
 #[cfg(not(target_family = "wasm"))]
 pub(crate) use prompt::{
     confirm,
     prompt_for_choices,
+};
+pub(crate) use prompt::{
+    disambiguated_labels,
+    is_printable_selector,
 };
 pub(crate) use store::{
     ApprovalStore,

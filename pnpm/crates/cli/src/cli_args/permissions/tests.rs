@@ -228,6 +228,41 @@ fn the_list_hides_the_secrets_of_a_tarball_url() {
 }
 
 #[test]
+fn the_list_hides_a_token_inside_a_parenthesized_url_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[], &[]);
+    config.allow_builds.insert(
+        "pkg@git+https://example.invalid/(a.git?token=sample-secret)".to_string(),
+        true,
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("sample-secret"), "{output}");
+    assert!(output.contains("[selector hidden]"), "{output}");
+}
+
+#[test]
+fn colliding_prompt_labels_hide_secret_urls_but_stay_distinct() {
+    let first = "private@https://user:secret@example.invalid/private-1.0.0.tgz";
+    let second = "private@https://example.invalid/private-2.0.0.tgz?token=signed";
+    let labels = crate::cli_args::approve_builds::disambiguated_labels([first, second]);
+    eprintln!("LABELS: {labels:?}");
+    assert_eq!(
+        labels
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [second, first],
+    );
+    let shown: std::collections::BTreeSet<&String> = labels.values().collect();
+    assert_eq!(shown.len(), 2, "{labels:?}");
+    for label in labels.values() {
+        assert!(!label.contains("secret") && !label.contains("signed"), "{label}");
+        assert!(label.contains("[selector hidden "), "{label}");
+    }
+}
+
+#[test]
 fn the_list_hides_a_git_selector_with_a_token() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_with_modules(
