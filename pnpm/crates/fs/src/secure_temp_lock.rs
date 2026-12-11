@@ -43,17 +43,29 @@ fn secure_lock_dir(mut directory: PathBuf, name: &str) -> io::Result<PathBuf> {
 }
 
 #[cfg(target_os = "wasi")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows twin reads the local app data directory, which can fail"
+)]
 fn user_lock_root() -> io::Result<PathBuf> {
     Ok(PathBuf::from("/tmp"))
 }
 
 #[cfg(all(unix, not(target_os = "android")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows twin reads the local app data directory, which can fail"
+)]
 fn user_lock_root() -> io::Result<PathBuf> {
     Ok(xdg_runtime_dir(std::env::var_os("XDG_RUNTIME_DIR"))
         .unwrap_or_else(|| PathBuf::from("/tmp")))
 }
 
 #[cfg(target_os = "android")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows twin reads the local app data directory, which can fail"
+)]
 fn user_lock_root() -> io::Result<PathBuf> {
     Ok(xdg_runtime_dir(std::env::var_os("XDG_RUNTIME_DIR"))
         .unwrap_or_else(|| android_user_lock_root(std::env::var_os("HOME"))))

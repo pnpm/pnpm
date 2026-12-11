@@ -37,7 +37,7 @@ async fn queued_packages_complete_after_capacity_returns() {
     let routing = state.routing();
     let upstream = &routing.upstream_clients["mirror"];
     let held = state.inner.proxy.integrity_backfill.slots
-        .acquire_many(MAX_ACTIVE_PACKUMENTS as u32)
+        .acquire_many(u32::try_from(MAX_ACTIVE_PACKUMENTS).unwrap())
         .await
         .unwrap();
     let mut packages = Vec::new();
@@ -340,7 +340,7 @@ async fn waiting_applies_the_cap_after_vulnerability_screening() {
         .create_async()
         .await;
     let held = app.inner.proxy.integrity_backfill.slots
-        .acquire_many(MAX_ACTIVE_PACKUMENTS as u32)
+        .acquire_many(u32::try_from(MAX_ACTIVE_PACKUMENTS).unwrap())
         .await
         .unwrap();
     let routing = app.routing();
@@ -376,7 +376,7 @@ async fn a_full_queue_rejects_pin_waits_and_allows_a_later_retry() {
     let routing = app.routing();
     let upstream = &routing.upstream_clients["mirror"];
     let held = app.inner.proxy.integrity_backfill.slots
-        .acquire_many(MAX_ACTIVE_PACKUMENTS as u32)
+        .acquire_many(u32::try_from(MAX_ACTIVE_PACKUMENTS).unwrap())
         .await
         .unwrap();
     let mut packages = Vec::new();

@@ -469,6 +469,10 @@ fn store_prune_keeps_global_virtual_store_slots_from_package_configs_modules_dir
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${VAR:-default}` is a workspace YAML placeholder"
+)]
 fn store_prune_keeps_global_virtual_store_slots_from_a_workspace_package_modules_dir() {
     let CommandTempCwd {
         root: _root, workspace, npmrc_info, ..

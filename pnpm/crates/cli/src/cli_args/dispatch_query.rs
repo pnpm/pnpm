@@ -136,6 +136,10 @@ use crate::{
 use clap::CommandFactory;
 use pnpm_config::Config;
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(super) fn recursive<'a>(_ctx: &RunCtx<'a>) -> miette::Result<CommandFuture<'a>> {
     Ok(Box::pin(async move {
         let mut cmd = crate::cli_args::CliArgs::command();
@@ -180,6 +184,10 @@ pub(super) fn outdated<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(super) fn audit<'a>(ctx: &RunCtx<'a>, args: AuditArgs) -> miette::Result<CommandFuture<'a>> {
     let command_state = ctx.prepared_state(true);
     Ok(Box::pin(async move {
@@ -250,9 +258,13 @@ pub(super) fn why<'a>(ctx: &RunCtx<'a>, args: WhyArgs) -> miette::Result<Command
     Ok(Box::pin(async move { args.run(command_state.await?).await }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(super) fn sbom<'a>(ctx: &RunCtx<'a>, args: SbomArgs) -> miette::Result<CommandFuture<'a>> {
     let command_state = ctx.prepared_state(true);
-    Ok(Box::pin(async move { args.run(command_state.await?).await }))
+    Ok(Box::pin(async move { args.run(command_state.await?) }))
 }
 
 pub(super) fn peers<'a>(ctx: &RunCtx<'a>, args: PeersArgs) -> miette::Result<CommandFuture<'a>> {

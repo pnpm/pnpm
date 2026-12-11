@@ -161,7 +161,7 @@ async fn maintainer_request(
     authed_put(&format!("{path}/-rev/{revision}"), token, body)
 }
 
-async fn app_router(config: Config, admins: &[&str]) -> axum::Router {
+fn app_router(config: Config, admins: &[&str]) -> axum::Router {
     let accounts: Vec<_> = admins
         .iter()
         .map(|name| (*name, "secret123"))
@@ -176,7 +176,7 @@ async fn get_couchdb_user_endpoint() {
         "packages:\n  '**':\n    access: $all\n    publish: $authenticated\n",
         &["admin_alice", "unprovisioned_admin"],
     );
-    let app = app_router(config, &["admin_alice"]).await;
+    let app = app_router(config, &["admin_alice"]);
     let (app, token) = add_user_and_get_token(app, "normal_bob", "secret123").await;
 
     // Check unprovisioned admin user returns NOT_FOUND
@@ -250,7 +250,7 @@ async fn first_publish_claims_package_in_maintainers() {
         "packages:\n  '**':\n    access: $all\n    publish: $authenticated\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
 
     let doc = publish_doc("my-pkg", "1.0.0", b"tarball-v1");
@@ -283,7 +283,7 @@ async fn owners_policy_restricts_subsequent_publish() {
         "packages:\n  'owned-lib':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &["admin_user"],
     );
-    let app = app_router(config, &["admin_user"]).await;
+    let app = app_router(config, &["admin_user"]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
     let (app, admin_token) = add_user_and_get_token(app, "admin_user", "secret123").await;
@@ -328,7 +328,7 @@ async fn owners_policy_restricts_subsequent_publish() {
 #[tokio::test]
 async fn publish_defaults_to_owners_for_an_entry_without_a_publish_list() {
     let (_dir, config) = config_with_packages("packages:\n  'default-lib': {}\n", &[]);
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
 
@@ -371,7 +371,7 @@ async fn publish_defaults_to_owners_for_an_entry_without_a_publish_list() {
 #[tokio::test]
 async fn organization_listing_reports_write_for_maintainers_under_the_default_rule() {
     let (_dir, config) = config_with_packages("packages:\n  '@acme/*': {}\n", &[]);
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
     for (pkg, token, tarball) in [
@@ -430,7 +430,7 @@ async fn npm_owner_maintainer_mutation_flow() {
         "packages:\n  'team-pkg':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &["admin_z"],
     );
-    let app = app_router(config, &["admin_z"]).await;
+    let app = app_router(config, &["admin_z"]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
     let (app, admin_token) = add_user_and_get_token(app, "admin_z", "secret123").await;
@@ -520,7 +520,7 @@ async fn anonymous_caller_cannot_change_maintainers() {
         "packages:\n  'open-pkg':\n    access: $all\n    publish: $all\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
 
     let doc = publish_doc("open-pkg", "1.0.0", b"content-1");
@@ -561,7 +561,7 @@ async fn package_tombstones_prevent_squatting_and_version_republishing() {
         "packages:\n  'tomb-pkg':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, charlie_token) = add_user_and_get_token(app, "charlie", "secret123").await;
 
@@ -658,7 +658,7 @@ async fn scoped_package_ownership_and_unpublish() {
         "packages:\n  '@my-org/*':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
     let (app, charlie_token) = add_user_and_get_token(app, "charlie", "secret123").await;
@@ -729,7 +729,7 @@ async fn cannot_unpublish_or_lock_nonexistent_package() {
         "packages:\n  '**':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &["admin_alice"],
     );
-    let app = app_router(config, &["admin_alice"]).await;
+    let app = app_router(config, &["admin_alice"]);
     let (app, eve_token) = add_user_and_get_token(app, "eve", "secret123").await;
 
     // Eve tries to DELETE a tarball for a nonexistent package
@@ -756,7 +756,7 @@ async fn staged_publish_under_owners_rule_can_be_approved_by_maintainer() {
         "packages:\n  'staged-owner-pkg':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
 
@@ -824,7 +824,7 @@ async fn a_packument_rewrite_whose_removal_record_fails_leaves_the_packument_unc
         "packages:\n  'fail-pkg':\n    access: $all\n    publish: $owners\n    unpublish: $owners\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
 
     // Alice publishes 1.0.0 and 1.1.0
@@ -897,7 +897,7 @@ async fn staged_publish_approval_rejects_malformed_body_without_claiming_stage()
         "packages:\n  'staged-bad-body':\n    access: $all\n    publish: $authenticated\n",
         &[],
     );
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
 
     let doc = publish_doc("staged-bad-body", "1.0.0", b"v1");
@@ -957,7 +957,7 @@ async fn mutations_reauthorize_after_concurrent_package_update() {
     });
     // The libSQL database holds no graph: serve the one seeded into SQLite.
     config.graph_source = pnpr_config::GraphSource::Supplied;
-    let app = app_router(config, &[]).await;
+    let app = app_router(config, &[]);
     let (app, alice_token) = add_user_and_get_token(app, "alice", "secret123").await;
     let (app, bob_token) = add_user_and_get_token(app, "bob", "secret123").await;
 

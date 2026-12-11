@@ -68,6 +68,7 @@ use std::{
     sync::Arc,
 };
 
+#[expect(clippy::struct_excessive_bools, reason = "the update flags an ecosystem step forwards")]
 pub(crate) struct EcosystemUpdateStepOptions<'a> {
     pub(crate) selectors: &'a [String],
     pub(crate) requests_validated: bool,

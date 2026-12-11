@@ -149,7 +149,7 @@ pub(super) fn report_resolve_phase(
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "resolve_workspace",
-        elapsed_ms = started.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         importers = importer_count,
         nodes = workspace_result.peers.graph.len(),
         "phase complete",

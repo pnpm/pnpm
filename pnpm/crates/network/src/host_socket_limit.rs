@@ -65,10 +65,9 @@ impl HostSocketLimit {
         priority: u64,
     ) -> Option<Permit> {
         let limit_num = match self.cap {
-            HostSocketCap::Disabled => return None,
             HostSocketCap::Explicit(max) => max.get(),
             HostSocketCap::Default if is_proxied => DEFAULT_MAX_SOCKETS,
-            HostSocketCap::Default => return None,
+            HostSocketCap::Disabled | HostSocketCap::Default => return None,
         };
         let semaphore = {
             let mut map = self.per_origin.lock().expect("host-socket-limit mutex poisoned");

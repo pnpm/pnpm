@@ -80,7 +80,7 @@ fn unsafe_importer_keys_error_before_filesystem_writes() {
                 config,
                 layout: &crate::VirtualStoreLayout::legacy(
                     config.install_state_dir.clone(),
-                    config.virtual_store_dir_max_length as usize,
+                    usize::try_from(config.virtual_store_dir_max_length).unwrap(),
                 ),
                 workspace_root: &workspace_root,
                 link_options: &LinkBinsOptions::default(),
@@ -156,7 +156,7 @@ fn trusted_importer_id_outside_workspace_root_is_linked() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &workspace_root,
             link_options: &LinkBinsOptions::default(),
@@ -189,7 +189,7 @@ fn trusted_importer_id_outside_workspace_root_is_linked() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &workspace_root,
             link_options: &LinkBinsOptions::default(),

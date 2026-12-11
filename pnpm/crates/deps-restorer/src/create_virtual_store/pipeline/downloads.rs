@@ -318,6 +318,10 @@ fn foreign_binaries<'a>(
 }
 
 /// The resolution task is never cancelled, so a join error is its panic.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "maps the resolution task into the `Result` future `run_checked` takes"
+)]
 fn joined_resolution(
     joined: Result<Option<ResolvedSharedSideEffects>, tokio::task::JoinError>,
 ) -> Result<Option<ResolvedSharedSideEffects>, CreateVirtualStoreError> {

@@ -77,11 +77,15 @@ fn listen() -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4873))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "fills the optional public URL argument of the config constructors"
+)]
 fn public_url() -> Option<String> {
     Some("http://example.test".to_string())
 }
 
-async fn app_router(config: Config) -> axum::Router {
+fn app_router(config: Config) -> axum::Router {
     let auth = crate::tokens::seeded_auth(&config, &[("root", "secret123")]);
     router_with_auth(config, auth)
 }
@@ -141,7 +145,7 @@ async fn team_names(app: &axum::Router, token: &str) -> Value {
 #[tokio::test]
 async fn admin_edits_reach_team_rules_at_once() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let bob = add_user(&app, "bob").await;
 
@@ -172,7 +176,7 @@ async fn admin_edits_reach_team_rules_at_once() {
 #[tokio::test]
 async fn only_admins_edit_the_roster() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let bob = add_user(&app, "bob").await;
     let create = json!({ "name": "ops" });
 
@@ -190,7 +194,7 @@ async fn only_admins_edit_the_roster() {
 #[tokio::test]
 async fn roster_edits_refuse_conflicting_state() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let create = json!({ "name": "ops" });
 
@@ -218,7 +222,7 @@ async fn roster_edits_refuse_conflicting_state() {
 #[tokio::test]
 async fn a_new_process_serves_the_stored_roster() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let create = json!({ "name": "ops" });
     assert_eq!(
@@ -228,7 +232,7 @@ async fn a_new_process_serves_the_stored_roster() {
         StatusCode::CREATED,
     );
 
-    let restarted = app_router(reload_config(dir.path())).await;
+    let restarted = app_router(reload_config(dir.path()));
     let root = add_user(&restarted, "root").await;
     assert_eq!(
         team_names(&restarted, &root).await,
@@ -239,7 +243,7 @@ async fn a_new_process_serves_the_stored_roster() {
 #[tokio::test]
 async fn directory_reports_admin_and_registry_admin() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let bob = add_user(&app, "bob").await;
 
@@ -253,7 +257,7 @@ async fn directory_reports_admin_and_registry_admin() {
 #[tokio::test]
 async fn team_edits_refuse_oversized_bodies() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let body = json!({ "name": "x".repeat(100 * 1024) });
 
     let (status, _) = send(&app, "PUT", "/npm/-/org/acme/team", None, Some(body)).await;
@@ -298,7 +302,7 @@ async fn a_replica_that_cannot_read_the_graph_serves_no_registry() {
 #[tokio::test]
 async fn deleting_a_member_prevents_reclaiming_its_team_access() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let former = add_user(&app, "former-member").await;
     let former_id = crate::tokens::account_id(&app, "former-member", Some(&root))
@@ -340,7 +344,7 @@ async fn deleting_a_member_prevents_reclaiming_its_team_access() {
 #[tokio::test]
 async fn deleted_members_can_be_removed_by_id_after_their_name_is_reused() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     add_user(&app, "member").await;
     let former_id = crate::tokens::account_id(&app, "member", Some(&root)).await.unwrap();
@@ -387,7 +391,7 @@ async fn deleted_members_can_be_removed_by_id_after_their_name_is_reused() {
 #[tokio::test]
 async fn only_members_and_admins_can_read_teams() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let member = add_user(&app, "member").await;
     let outsider = add_user(&app, "outsider").await;
@@ -430,7 +434,7 @@ async fn only_members_and_admins_can_read_teams() {
 #[tokio::test]
 async fn a_member_sees_only_the_teams_it_is_in() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let member = add_user(&app, "member").await;
     let teams = "/npm/-/org/acme/team";
@@ -498,7 +502,7 @@ teams:
 #[tokio::test]
 async fn one_team_admits_its_members_to_every_registry_that_names_it() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config_with(dir.path(), TWO_REGISTRIES).await).await;
+    let app = app_router(load_config_with(dir.path(), TWO_REGISTRIES).await);
     let root = add_user(&app, "root").await;
     let member = add_user(&app, "member").await;
     let packages = ["/npm/@secret/thing", "/npm/@other/thing"];
@@ -532,7 +536,7 @@ async fn a_team_that_an_artifact_owner_names_cannot_be_destroyed() {
         "{CONFIG}artifacts:\n  enabled: true\n  owners:\n    example:\n      access: $authenticated\n      publish: team:builders\n",
     )
     .replace("teams:\n", "teams:\n  builders: { name: builders, members: [] }\n");
-    let app = app_router(load_config_with(dir.path(), &yaml).await).await;
+    let app = app_router(load_config_with(dir.path(), &yaml).await);
     let root = add_user(&app, "root").await;
     let (status, error) =
         send(&app, "DELETE", "/npm/-/team/acme/builders", Some(&root), None).await;

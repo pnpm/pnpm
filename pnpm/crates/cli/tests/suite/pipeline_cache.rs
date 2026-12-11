@@ -1,3 +1,7 @@
+#![expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`node -e` scripts pass JavaScript object literals such as `{recursive:true}`"
+)]
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::command_env::CommandTestExt;

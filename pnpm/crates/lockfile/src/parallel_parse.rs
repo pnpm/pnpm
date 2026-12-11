@@ -100,6 +100,10 @@ const CHUNKED_SECTION_BYTES: usize = 128 * 1024;
 ///
 /// Each chunk is the section's key line and a run of whole entries, so it
 /// parses as the section itself; the maps are merged.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a parse failure, inner `None` an absent section"
+)]
 fn parse_chunked<Section, Key, Value>(
     text: &str,
     options: &(impl Fn(usize) -> serde_saphyr::Options + Sync),
@@ -239,6 +243,10 @@ where
 #[cfg(test)]
 mod tests;
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a parse failure, inner `None` an absent section"
+)]
 fn parse_optional<Section: DeserializeOwned>(
     text: &str,
     options: &impl Fn(usize) -> serde_saphyr::Options,

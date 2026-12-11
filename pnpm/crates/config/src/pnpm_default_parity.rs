@@ -57,6 +57,10 @@ fn s(value: &str) -> Scalar {
     Scalar::Str(value.to_string())
 }
 
+fn int(value: u64) -> Scalar {
+    Scalar::Int(i64::try_from(value).expect("a pacquet default fits in `i64`"))
+}
+
 /// pnpm keys whose default is an environment / platform / CPU
 /// expression, not a source literal. pacquet implements each, but there
 /// is nothing to string-compare against, so they are exercised by the
@@ -176,21 +180,20 @@ fn mapped_rows(cfg: &Config) -> Vec<(&'static str, Scalar)> {
         ("save-peer", Bool(cfg.save_peer)),
         ("fetch-retries", Int(i64::from(cfg.fetch_retries))),
         ("fetch-retry-factor", Int(i64::from(cfg.fetch_retry_factor))),
-        ("fetch-retry-maxtimeout", Int(cfg.fetch_retry_maxtimeout as i64)),
-        ("fetch-retry-mintimeout", Int(cfg.fetch_retry_mintimeout as i64)),
-        ("fetch-timeout", Int(cfg.fetch_timeout as i64)),
-        ("fetch-warn-timeout-ms", Int(cfg.fetch_warn_timeout_ms as i64)),
-        ("fetch-min-speed-ki-bps", Int(cfg.fetch_min_speed_ki_bps as i64)),
-        ("max-tarball-unpacked-size", Int(cfg.max_tarball_unpacked_size as i64)),
+        ("fetch-retry-maxtimeout", int(cfg.fetch_retry_maxtimeout)),
+        ("fetch-retry-mintimeout", int(cfg.fetch_retry_mintimeout)),
+        ("fetch-timeout", int(cfg.fetch_timeout)),
+        ("fetch-warn-timeout-ms", int(cfg.fetch_warn_timeout_ms)),
+        ("fetch-min-speed-ki-bps", int(cfg.fetch_min_speed_ki_bps)),
+        ("max-tarball-unpacked-size", int(cfg.max_tarball_unpacked_size)),
         ("frozen-store", Bool(cfg.frozen_store)),
         (
             "minimum-release-age",
-            Int(cfg.minimum_release_age.expect("pacquet defaults minimum-release-age to Some")
-                as i64),
+            int(cfg.minimum_release_age.expect("pacquet defaults minimum-release-age to Some")),
         ),
-        ("modules-cache-max-age", Int(cfg.modules_cache_max_age as i64)),
-        ("dlx-cache-max-age", Int(cfg.dlx_cache_max_age as i64)),
-        ("peers-suffix-max-length", Int(cfg.peers_suffix_max_length as i64)),
+        ("modules-cache-max-age", int(cfg.modules_cache_max_age)),
+        ("dlx-cache-max-age", int(cfg.dlx_cache_max_age)),
+        ("peers-suffix-max-length", int(cfg.peers_suffix_max_length)),
         (
             "hoist-pattern",
             Scalar::Set(

@@ -142,10 +142,10 @@ impl AuthSqlBackend for MysqlDatabase {
             return Ok(self
                 .user_counter()
                 .await?
-                .unwrap_or(0)
-                .max(0) as u64);
+                .and_then(|count| u64::try_from(count).ok())
+                .unwrap_or(0));
         };
-        Ok(count.max(0) as u64)
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 
     async fn reconcile_user_counter_overcount(&self) -> Result<bool> {

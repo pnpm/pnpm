@@ -36,6 +36,10 @@ use pnpm_creusot_models::jiff_model::{
 /// Milliseconds since the Unix epoch, rounded down.
 #[cfg_attr(creusot, ensures(result@ == timestamp_nanos(timestamp).div_euclid(1_000_000)))]
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "a `Timestamp` spans the years -9999 to 9999, whose milliseconds fit in `i64`"
+)]
 pub fn unix_millis(timestamp: Timestamp) -> i64 {
     #[cfg(creusot)]
     proof_assert! { timestamp_range(timestamp); true };

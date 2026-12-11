@@ -86,6 +86,7 @@ impl<'a> PackageImportOptions<'a> {
 }
 
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "facts about the source a slot imports from")]
 pub struct SlotImportSource {
     /// Whether this package's file map points at mutable local source
     /// (a `file:` / [`pnpm_lockfile::LockfileResolution::Directory`]

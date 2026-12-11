@@ -210,7 +210,7 @@ impl ResolutionVerifier for ExoticSubdepsCacheIdentity {
 /// the tarball URL rather than the `gitHosted` flag alone.
 pub(super) fn is_registry_shaped_resolution(resolution: &LockfileResolution) -> bool {
     match resolution {
-        LockfileResolution::Registry(_) => true,
+        LockfileResolution::Registry(_) | LockfileResolution::Custom(_) => true,
         LockfileResolution::Tarball(tarball) => {
             is_http_tarball_url(&tarball.tarball)
                 && !tarball.git_hosted.unwrap_or(false)
@@ -222,7 +222,6 @@ pub(super) fn is_registry_shaped_resolution(resolution: &LockfileResolution) -> 
                     .iter()
                     .all(|variant| is_registry_shaped_resolution(&variant.resolution))
         }
-        LockfileResolution::Custom(_) => true,
         LockfileResolution::Directory(_)
         | LockfileResolution::Git(_)
         | LockfileResolution::Binary(_)

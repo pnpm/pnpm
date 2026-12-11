@@ -203,6 +203,10 @@ fn diff_file_mode(
 }
 
 #[cfg(unix)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the wasm twin reads the permissions through a call that can fail"
+)]
 fn is_executable(_path: &Path, metadata: &fs::Metadata) -> io::Result<bool> {
     use std::os::unix::fs::PermissionsExt as _;
     Ok(metadata.permissions().mode() & 0o111 != 0)

@@ -84,6 +84,7 @@ async fn local_entries_survive_restart_and_are_isolated_by_owner_and_key() {
 }
 
 #[tokio::test]
+#[expect(clippy::cast_possible_truncation, reason = "a replica index is below the 8 replicas")]
 async fn replicas_publish_one_immutable_entry_and_charge_quota_once() {
     let directory = TempDir::new().unwrap();
     let backend = HostedStoreConfig::ObjectStore {

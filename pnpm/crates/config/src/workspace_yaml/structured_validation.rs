@@ -160,6 +160,7 @@ fn parse_yaml_setting<Settings: DeserializeOwned + Default>(
 /// Render a top-level YAML `key: value` block. Scalars render inline; objects
 /// and arrays render as an indented block body via [`yaml_serde`].
 #[must_use]
+#[expect(clippy::missing_panics_doc, reason = "every JSON value serializes to both YAML and JSON")]
 pub fn render_yaml_top_level_field(key: &str, value: &Value) -> String {
     let key_text = render_yaml_scalar(key);
     match value {

@@ -19,6 +19,7 @@ use std::{
 };
 
 /// What the run's flags settle into before anything is read from disk.
+#[expect(clippy::struct_excessive_bools, reason = "what the run's flags settle into")]
 pub(super) struct RunMode {
     pub(super) lockfile_only: bool,
     pub(super) resolve_only: bool,

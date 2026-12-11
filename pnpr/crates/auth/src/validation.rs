@@ -90,7 +90,7 @@ fn rejected_username_reason(username: &str) -> Option<&'static str> {
 }
 
 pub(crate) fn token_timestamp_from_sql(timestamp: i64) -> u64 {
-    timestamp.max(0) as u64
+    u64::try_from(timestamp).unwrap_or(0)
 }
 
 pub(crate) fn token_timestamp_to_sql(timestamp: u64) -> i64 {

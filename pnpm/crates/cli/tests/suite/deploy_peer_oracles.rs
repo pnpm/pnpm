@@ -23,6 +23,10 @@ use std::{
 };
 
 #[derive(Debug, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent axes of the scenario matrix, one bit of the index each"
+)]
 struct Scenario {
     optional_peer: bool,
     own_dependency: bool,

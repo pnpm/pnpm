@@ -113,7 +113,9 @@ pub fn resolution_cache_key(
 ) -> Result<SnapshotCacheKey, CreateVirtualStoreError> {
     let pkg_id = metadata_key.pkg_id();
     match resolution {
-        LockfileResolution::Tarball(t) => tarball_cache_key(t, resolution, &pkg_id, ignore_scripts),
+        LockfileResolution::Tarball(t) => {
+            Ok(tarball_cache_key(t, resolution, &pkg_id, ignore_scripts))
+        }
         LockfileResolution::Registry(r) => Ok(SnapshotCacheKey {
             value: Some(store_index_key(&r.integrity.to_string(), &pkg_id)),
             is_git_hosted: false,
@@ -154,6 +156,10 @@ pub fn resolution_cache_key(
         // cold path consults the pnpmfile custom fetchers, and the
         // delegated resolution (unknowable here) determines the row
         // that gets written.
+        #[expect(
+            clippy::match_same_arms,
+            reason = "custom and crate resolutions lack a key for different reasons"
+        )]
         LockfileResolution::Custom(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
         // The fetch of a crate reads the build that an earlier install left
         // in the store, so it has no store index row.
@@ -311,13 +317,13 @@ pub(super) fn tarball_cache_key(
     resolution: &LockfileResolution,
     pkg_id: &str,
     ignore_scripts: bool,
-) -> Result<SnapshotCacheKey, CreateVirtualStoreError> {
+) -> SnapshotCacheKey {
     if resolution.checkable_integrity().is_none() && !unverified_fetch_is_allowed(&tarball.tarball)
     {
-        return Ok(SnapshotCacheKey { value: None, is_git_hosted: false });
+        return SnapshotCacheKey { value: None, is_git_hosted: false };
     }
-    Ok(SnapshotCacheKey {
+    SnapshotCacheKey {
         value: store_index_key_for_resolution(resolution, pkg_id, !ignore_scripts),
         is_git_hosted: tarball.is_git_hosted(),
-    })
+    }
 }

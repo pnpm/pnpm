@@ -82,11 +82,15 @@ fn listen() -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4873))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "fills the optional public URL argument of the config constructors"
+)]
 fn public_url() -> Option<String> {
     Some("http://example.test".to_string())
 }
 
-async fn app_router(config: Config) -> axum::Router {
+fn app_router(config: Config) -> axum::Router {
     let auth =
         crate::tokens::seeded_auth(&config, &[("root", "secret123"), ("carol", "secret123")]);
     router_with_auth(config, auth)
@@ -146,7 +150,7 @@ async fn team_packages(app: &axum::Router, token: &str) -> Value {
 #[tokio::test]
 async fn a_grant_gives_the_team_the_package_and_a_revoke_takes_it_back() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let carol = add_user(&app, "carol").await;
     assert_eq!(read_app(&app, &carol).await, StatusCode::FORBIDDEN);
@@ -174,7 +178,7 @@ async fn a_grant_gives_the_team_the_package_and_a_revoke_takes_it_back() {
 #[tokio::test]
 async fn a_grant_is_one_grant_of_the_instance() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let grant = json!({ "package": "@acme/lib", "permissions": "read-write" });
     assert_eq!(send(&app, "PUT", PACKAGES, Some(&root), Some(grant)).await.0, StatusCode::CREATED);
@@ -199,7 +203,7 @@ async fn a_grant_is_one_grant_of_the_instance() {
 #[tokio::test]
 async fn the_listing_adds_up_grants_and_leaves_out_what_a_grant_excludes() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let grants = [
         ("readers", json!({ "include": ["@acme/app"], "subjects": { "team:devs": ["read"] } })),
@@ -236,7 +240,7 @@ async fn the_listing_adds_up_grants_and_leaves_out_what_a_grant_excludes() {
 #[tokio::test]
 async fn grants_need_an_admin_and_a_known_team() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = add_user(&app, "root").await;
     let carol = add_user(&app, "carol").await;
     let grant = json!({ "package": "@acme/app", "permissions": "read-write" });

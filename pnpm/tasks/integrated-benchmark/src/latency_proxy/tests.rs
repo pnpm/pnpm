@@ -131,9 +131,8 @@ fn caps_throughput_to_the_rate_limit() {
     let mut buf = [0u8; 16 * 1024];
     loop {
         match client.read(&mut buf) {
-            Ok(0) => break,
+            Ok(0) | Err(_) => break,
             Ok(n) => received.extend_from_slice(&buf[..n]),
-            Err(_) => break,
         }
     }
     let elapsed = start.elapsed();
@@ -180,9 +179,8 @@ fn slow_start_ramps_per_connection_throughput() {
         let mut buf = [0u8; 16 * 1024];
         loop {
             match client.read(&mut buf) {
-                Ok(0) => break,
+                Ok(0) | Err(_) => break,
                 Ok(n) => received += n,
-                Err(_) => break,
             }
         }
         assert_eq!(received, PAYLOAD, "the whole payload should arrive");

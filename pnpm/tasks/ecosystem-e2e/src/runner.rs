@@ -316,6 +316,10 @@ fn bin_path(project_dir: &Path) -> Result<OsString, String> {
 /// returning, whatever the outcome.
 fn run_serve(project_dir: &Path, serve: &Serve, log_path: &Path) -> Result<(), String> {
     let port = pick_free_port()?;
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`{port}` is the token a serve command marks the port with"
+    )]
     let args: Vec<String> = serve.command
         .iter()
         .map(|token| token.replace("{port}", &port.to_string()))

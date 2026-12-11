@@ -148,6 +148,10 @@ impl ProcessTracker {
     /// thread of its own kills those still running once the grace has
     /// passed, so the caller does not wait it out. pnpm waits for that thread
     /// before it exits (see [`crate::before_exit`]).
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the tracker lock guards only map and flag updates, which do not panic"
+    )]
     pub fn cancel(&self) -> bool {
         let executions = {
             let mut state = self.state.lock().expect("process tracker lock is not poisoned");
@@ -171,6 +175,10 @@ impl ProcessTracker {
     }
 
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the tracker lock guards only map and flag updates, which do not panic"
+    )]
     pub fn is_cancelled(&self) -> bool {
         self.state.lock().expect("process tracker lock is not poisoned").cancelled
     }

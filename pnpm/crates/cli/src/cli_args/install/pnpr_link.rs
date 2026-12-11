@@ -18,6 +18,10 @@ pub(crate) struct PnprLink<'a> {
     pub(crate) lockfile: PnprLockfilePolicy,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the lockfile flags of an install, forwarded to pnpr"
+)]
 pub(crate) struct PnprLockfilePolicy {
     /// Governs the *server's* resolution behavior (frozen vs
     /// reuse-and-update); forwarded to `/-/pnpr/v0/resolve`. The local

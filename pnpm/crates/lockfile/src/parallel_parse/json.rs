@@ -73,6 +73,10 @@ where
 /// The map of the section `name` whose entries are `body`, parsed in
 /// parallel chunks when the section is large. `Some(None)` for an absent
 /// section, `None` when a chunk fails to parse.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a parse failure, inner `None` an absent section"
+)]
 fn parse_chunked<Section, Key, Value>(
     name: &str,
     body: &str,

@@ -272,6 +272,10 @@ enum Glob {
 impl WildcardMatcher {
     /// Compiles a pattern. A leading `!` is literal, not an ignore rule.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the regex escapes every literal character, so it always compiles"
+    )]
     pub fn new(pattern: &str) -> Self {
         if !pattern.contains('?') {
             return WildcardMatcher(Glob::Star(Arc::new(StarGlob::new(pattern))));

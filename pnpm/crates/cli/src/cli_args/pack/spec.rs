@@ -257,6 +257,10 @@ async fn pack_registry_spec(
 
 /// The download is held in memory whole, so it is capped at the size its
 /// decoded scan is capped at.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the comparison saturates past `usize::MAX`, and `usize::try_from` is not const"
+)]
 const MAX_DOWNLOAD_BYTES: usize = {
     let limit = pnpm_tarball::DEFAULT_MAX_TARBALL_UNPACKED_SIZE;
     if limit > usize::MAX as u64 { usize::MAX } else { limit as usize }

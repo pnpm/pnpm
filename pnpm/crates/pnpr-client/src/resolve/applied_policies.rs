@@ -16,6 +16,10 @@ use super::{
         reason = "The fields mirror the `applied` object of the pnpr `done` frame."
     )
 )]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the `applied` object of the pnpr `done` frame"
+)]
 pub struct AppliedPolicies {
     pub auto_install_peers: bool,
     pub dedupe_peers: bool,

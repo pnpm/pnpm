@@ -289,6 +289,7 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
 /// Which importers a freshness check may reason about, and how
 /// strictly. See [`check_lockfile_freshness`] for what each one admits.
 #[derive(Default, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the checks a freshness scope admits or skips")]
 pub(crate) struct FreshnessScope<'a> {
     pub(crate) fetch_only: bool,
     /// Skip the per-importer specifier gate entirely.

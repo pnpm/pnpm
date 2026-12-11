@@ -172,9 +172,7 @@ pub fn set_audit_ignore_ghsas(
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
-    let changed = edit::set_audit_ignore_ghsas(&mut manifest, ghsas)
-        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    if !changed {
+    if !edit::set_audit_ignore_ghsas(&mut manifest, ghsas) {
         return Ok(());
     }
 

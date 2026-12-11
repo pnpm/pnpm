@@ -106,6 +106,7 @@ pub struct HoistPatterns {
         reason = "The fields mirror pnpm configuration keys."
     )
 )]
+#[expect(clippy::struct_excessive_bools, reason = "fields mirror pnpm configuration keys")]
 pub struct Config {
     /// Whether recursive commands stop after the first failure.
     #[default = true]

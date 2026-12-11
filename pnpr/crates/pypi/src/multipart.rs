@@ -72,6 +72,10 @@ pub fn boundary(content_type: &str) -> Result<&str, MultipartError> {
 }
 
 /// Split a `multipart/form-data` body (RFC 7578) into its parts.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "`boundary` returns at most 70 bytes, which the pattern escapes, so it always compiles"
+)]
 pub fn parse_form(content_type: &str, body: &[u8]) -> Result<Vec<FormPart>, MultipartError> {
     let boundary = boundary(content_type)?;
     let matcher = Regex::new(&format!(r"(?-u)(?:\A|\r\n)--{}(?:\r\n|--)", regex::escape(boundary)))

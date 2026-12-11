@@ -221,7 +221,7 @@ impl LibsqlAuth {
             let Some(count) = first_row(rows, |row| Ok(row.get::<i64>(0)?)).await? else {
                 return Err(missing_count_row());
             };
-            Ok(count.max(0) as u64)
+            Ok(u64::try_from(count).unwrap_or(0))
         })
         .await
     }

@@ -108,6 +108,10 @@ mod platform {
     /// symlink in it, which `cap_primitives` can only do one component at a
     /// time.
     #[cfg(target_os = "linux")]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a descriptor fits `c_int`, and a failure is -1 either way"
+    )]
     fn open_nofollow(root: &File, name: &CString) -> libc::c_int {
         // SAFETY: `open_how` holds nothing but integers, and the kernel
         // requires its reserved words to be zero, so an all-zero value is

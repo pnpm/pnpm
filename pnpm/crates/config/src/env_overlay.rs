@@ -98,7 +98,7 @@ macro_rules! tri_array_field {
         if let Some(s) = $reader.value($suffix)
             && let Some(v) = parse_tri_array(&s)
         {
-            $settings.$field = Some(v);
+            $settings.$field = Some(Some(v));
         }
     };
 }

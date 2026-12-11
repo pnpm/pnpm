@@ -270,10 +270,11 @@ impl SelectorBound {
     fn covers(&self, narrow: &Self) -> bool {
         match (self, narrow) {
             (Self::Unbounded, _) => true,
-            (_, Self::Unbounded) => false,
             (Self::Semver(dom), Self::Semver(sub)) => dom.covers(sub),
             (Self::NonSemver(lhs), Self::NonSemver(rhs)) => lhs == rhs,
-            (Self::Semver(_), Self::NonSemver(_)) | (Self::NonSemver(_), Self::Semver(_)) => false,
+            (_, Self::Unbounded)
+            | (Self::Semver(_), Self::NonSemver(_))
+            | (Self::NonSemver(_), Self::Semver(_)) => false,
         }
     }
 }

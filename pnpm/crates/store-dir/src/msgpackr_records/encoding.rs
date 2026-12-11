@@ -378,6 +378,10 @@ fn encode_cafs_file_info(
         // as a JS `BigInt`, and pnpm's integrity check does
         // `mtimeMs - (checkedAt ?? 0)` which throws `TypeError: Cannot
         // mix BigInt and other types`.
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "pnpm reads `checkedAt` as a JavaScript number"
+        )]
         write_float64(writer, v as f64);
     }
     Ok(())
@@ -442,6 +446,10 @@ fn write_record_def_header(writer: &mut Vec<u8>, slot: u8, fields: &[&str]) {
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "each branch narrows only a length its condition bounds to the target type"
+)]
 fn write_array_header(writer: &mut Vec<u8>, n: usize) {
     if n < 16 {
         writer.push(0x90 | (n as u8));
@@ -465,6 +473,10 @@ fn write_array_header(writer: &mut Vec<u8>, n: usize) {
 /// msgpackr does the same thing under `useRecords: true` for exactly
 /// the same reason. `mode: u32` (e.g. `0o755` = 493) and `size: u64`
 /// round-trip through this.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "each branch narrows only a value its condition bounds to the target type"
+)]
 pub(super) fn write_uint(writer: &mut Vec<u8>, value: u64) {
     if value < u64::from(SLOT_LO) {
         // Positive fixint 0x00..=0x3f, below the slot range, safe to
@@ -497,6 +509,11 @@ fn write_float64(writer: &mut Vec<u8>, value: f64) {
 /// whose header bytes are outside the records-mode slot range so
 /// they're always safe to emit. Non-negative values delegate to
 /// [`write_uint`] which handles the slot-byte fixint promotion.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "each branch narrows only a value its condition bounds, and `as i8 as u8` writes the two's-complement byte"
+)]
 fn write_int(writer: &mut Vec<u8>, value: i64) {
     if value >= 0 {
         write_uint(writer, value as u64);

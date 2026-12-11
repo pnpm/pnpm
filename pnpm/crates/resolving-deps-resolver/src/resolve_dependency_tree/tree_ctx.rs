@@ -440,8 +440,11 @@ impl TreeCtx {
     /// `TreeCtx::new` always satisfies that, and the multi-importer
     /// orchestrator [`fn@crate::resolve_workspace`] hands the hook in via
     /// [`WorkspaceTreeCtx::with_manifest_hook`] before sharing the
-    /// `Arc`. Panics if the workspace ctx has already been cloned,
-    /// callers must set the hook before sharing the context.
+    /// `Arc`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if another `Arc` already shares the workspace ctx.
     #[must_use]
     pub fn with_manifest_hook(mut self, manifest_hook: Option<ManifestHook>) -> Self {
         Arc::get_mut(&mut self.workspace)
@@ -455,6 +458,10 @@ impl TreeCtx {
     /// Attach the post-pnpmfile [`ManifestHook`] (overrides) to the
     /// underlying [`WorkspaceTreeCtx`]; same sole-ownership contract as
     /// [`Self::with_manifest_hook`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::with_manifest_hook`] does.
     #[must_use]
     pub fn with_overrides_hook(mut self, overrides_hook: Option<ManifestHook>) -> Self {
         Arc::get_mut(&mut self.workspace)
@@ -465,6 +472,11 @@ impl TreeCtx {
         self
     }
 
+    /// Set the [`PnpmfileHooks`] of the underlying [`WorkspaceTreeCtx`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::with_manifest_hook`] does.
     #[must_use]
     pub fn with_pnpmfile_hook(mut self, pnpmfile_hook: Option<Arc<dyn PnpmfileHooks>>) -> Self {
         Arc::get_mut(&mut self.workspace)
@@ -477,8 +489,11 @@ impl TreeCtx {
 
     /// Attach the `context.log(...)` sink the `pnpmfile_hook`'s
     /// `readPackage` calls forward to. Like [`Self::with_pnpmfile_hook`],
-    /// this targets the underlying [`WorkspaceTreeCtx`] and panics if it
-    /// has already been shared via `Arc::clone`.
+    /// this targets the underlying [`WorkspaceTreeCtx`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::with_manifest_hook`] does.
     #[must_use]
     pub fn with_read_package_log(mut self, read_package_log: Option<pnpm_hooks::LogFn>) -> Self {
         Arc::get_mut(&mut self.workspace)
@@ -491,8 +506,11 @@ impl TreeCtx {
     }
 
     /// Set the install's `autoInstallPeers` flag on the underlying
-    /// [`WorkspaceTreeCtx`]. Like [`Self::with_pnpmfile_hook`], panics if
-    /// it has already been shared via `Arc::clone`.
+    /// [`WorkspaceTreeCtx`].
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::with_manifest_hook`] does.
     #[must_use]
     pub fn with_auto_install_peers(mut self, auto_install_peers: bool) -> Self {
         Arc::get_mut(&mut self.workspace)

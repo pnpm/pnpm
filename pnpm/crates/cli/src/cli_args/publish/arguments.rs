@@ -22,6 +22,7 @@ pub struct PublishRegistryArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm publish`'s CLI options")]
 pub struct PublishManifestArgs {
     /// Set the version in the package manifest to this value before
     /// publishing.

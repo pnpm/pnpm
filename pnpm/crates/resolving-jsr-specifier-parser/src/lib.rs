@@ -81,12 +81,9 @@ pub fn parse_jsr_specifier(
     };
 
     // Syntax: jsr:@<scope>/<name>[@<version_selector>]
-    if rest.starts_with('@') {
-        // `rest` starts with `@`, so `rfind` is guaranteed to return
-        // at least `0`. `last_at == 0` discriminates the no-selector
-        // case from the selector case.
-        let last_at = rest.rfind('@').expect("rest starts with '@'");
-
+    if rest.starts_with('@')
+        && let Some(last_at) = rest.rfind('@')
+    {
         // Syntax: jsr:@<scope>/<name>
         if last_at == 0 {
             let npm_pkg_name = jsr_to_npm_package_name(rest)?;

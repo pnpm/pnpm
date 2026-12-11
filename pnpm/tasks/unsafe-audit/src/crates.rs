@@ -55,6 +55,11 @@ pub(crate) fn workspace_unsafe_code_level(root: &Path) -> Option<String> {
 /// The member globs are read from the workspace manifest rather than
 /// hard-coded, so a crate added under one of them is audited without this
 /// crate being touched.
+///
+/// # Panics
+///
+/// Panics if it cannot read a manifest or member directory under `root`,
+/// or the root manifest has no `workspace` table.
 #[must_use]
 pub fn members(root: &Path) -> Vec<Member> {
     let manifest: WorkspaceManifest = read_manifest(&root.join("Cargo.toml"));

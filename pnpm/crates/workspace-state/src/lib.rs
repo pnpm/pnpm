@@ -578,6 +578,10 @@ pub fn update_workspace_state(
 }
 
 /// Atomically write workspace state inside the selected installation directory.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "a file name joined onto `modules_dir` always has a parent"
+)]
 pub fn update_workspace_state_in_modules(
     modules_dir: &Path,
     state: &WorkspaceState,
@@ -641,7 +645,7 @@ pub enum LoadWorkspaceStateError {
 /// Wall-clock milliseconds since the Unix epoch, matching JS
 /// `Date.now()` and the `lastValidatedTimestamp` value pnpm writes.
 ///
-/// Truncates to `i64` because the JSON field is signed and the year
+/// Saturates at `i64::MAX` because the JSON field is signed and the year
 /// 2038-pre-292277026596 range is the only one that matters.
 #[must_use]
 pub fn now_millis() -> i64 {
@@ -654,7 +658,7 @@ pub fn now_millis() -> i64 {
 #[must_use]
 pub fn millis_since_epoch(time: SystemTime) -> i64 {
     time.duration_since(UNIX_EPOCH)
-        .map_or(0, |duration| duration.as_millis() as i64)
+        .map_or(0, |duration| i64::try_from(duration.as_millis()).unwrap_or(i64::MAX))
 }
 
 #[cfg(test)]

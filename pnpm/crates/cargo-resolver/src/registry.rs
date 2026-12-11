@@ -74,6 +74,10 @@ pub fn registry_source(index_url: &str) -> String {
 }
 
 #[must_use]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`{version}` is a marker in Cargo's `dl` URL template"
+)]
 pub fn download_url(template: &str, name: &str, version: &str, checksum: &str) -> String {
     const MARKERS: [&str; 5] =
         ["{crate}", "{version}", "{prefix}", "{lowerprefix}", "{sha256-checksum}"];

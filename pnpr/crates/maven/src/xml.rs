@@ -161,10 +161,9 @@ impl<'a> Parser<'a> {
         for (idx, ch) in self.remaining().char_indices() {
             match quote {
                 Some(q) if ch == q => quote = None,
-                Some(_) => {}
                 None if ch == '"' || ch == '\'' => quote = Some(ch),
                 None if ch == '>' => return Ok(idx),
-                None => {}
+                Some(_) | None => {}
             }
         }
         Err(MavenError::InvalidXml("unterminated start tag".to_owned()))

@@ -397,6 +397,10 @@ impl ReporterState {
         match event {
             LogEvent::Context(log) => self.on_context(log),
             // Prompt lifetime is handled by `Sink` before state folding.
+            #[expect(
+                clippy::match_same_arms,
+                reason = "prompts and broken-modules logs go unrendered for different reasons"
+            )]
             LogEvent::Prompt(_) => {}
             LogEvent::PackageImportMethod(log) => {
                 self.install.import_method = Some(log.method);

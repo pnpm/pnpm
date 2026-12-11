@@ -250,14 +250,13 @@ fn hash_config_sources(dir: &Path, hasher: &mut DefaultHasher) {
         }
     }
 
-    let mut env_vars: Vec<(String, String)> = std::env::vars_os()
+    std::env::vars_os()
         .filter_map(|(name, value)| {
             let name = name.into_string().ok()?;
             is_config_env_name(&name).then(|| (name, value.into_string().unwrap_or_default()))
         })
-        .collect();
-    env_vars.sort();
-    env_vars.hash(hasher);
+        .collect::<BTreeSet<_>>()
+        .hash(hasher);
 }
 
 /// The workspace manifest with the files and config dependencies it includes

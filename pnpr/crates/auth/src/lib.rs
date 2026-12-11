@@ -166,6 +166,11 @@ impl AuthState {
 
     /// Auth state in a private in-memory database that enforces the
     /// registration cap.
+    ///
+    /// # Panics
+    ///
+    /// Panics if SQLite cannot open an in-memory database or apply the
+    /// schema to it.
     #[must_use]
     pub fn in_memory_with_max_users(max_users: MaxUsers) -> Self {
         let auth = SqliteAuth::in_memory(max_users)

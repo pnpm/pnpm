@@ -151,6 +151,7 @@ fn push_group(text: &mut String, value: u64) {
 /// The character of `value`, a number below 10.
 #[cfg_attr(creusot, requires(value@ < 10))]
 #[cfg_attr(creusot, ensures(result == digit_char(value@)))]
+#[expect(clippy::cast_possible_truncation, reason = "the caller passes a value below 10")]
 fn digit(value: u64) -> char {
     DIGITS[value as usize]
 }

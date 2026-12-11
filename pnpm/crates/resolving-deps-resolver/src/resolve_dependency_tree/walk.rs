@@ -424,7 +424,7 @@ where
             level,
             parents = frontier_len,
             next = frontier.len(),
-            elapsed_ms = level_started.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(level_started.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
     }

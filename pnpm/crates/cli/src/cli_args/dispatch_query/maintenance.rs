@@ -219,7 +219,7 @@ pub(in super::super) fn setup<'a>(
         return dispatch_script::run(ctx, run_args);
     }
     let dir = ctx.locations.dir;
-    Ok(Box::pin(args.run::<CliReporter>(dir)))
+    Ok(Box::pin(async move { args.run::<CliReporter>(dir) }))
 }
 
 pub(in super::super) fn store<'a>(
@@ -254,6 +254,10 @@ pub(in super::super) fn cat_file<'a>(
     Ok(Box::pin(std::future::ready(Ok(()))))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn cat_index<'a>(
     ctx: &RunCtx<'a>,
     args: CatIndexArgs,

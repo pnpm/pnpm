@@ -607,7 +607,7 @@ fn local_bin_identity_rejects_an_oversized_executed_flavor() {
     )
     .unwrap();
     let cmd_flavor = bin_dir.join("tool.cmd");
-    fs::write(&cmd_flavor, vec![b'x'; MAX_HASHED_BIN_SIZE as usize + 1]).unwrap();
+    fs::write(&cmd_flavor, vec![b'x'; usize::try_from(MAX_HASHED_BIN_SIZE).unwrap() + 1]).unwrap();
 
     assert!(local_bin_identity(&cmd_flavor, "tool").is_none());
 }

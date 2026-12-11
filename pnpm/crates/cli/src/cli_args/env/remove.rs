@@ -20,14 +20,14 @@ use std::{
     path::Path,
 };
 
-pub async fn run_remove<Reporter: self::Reporter + 'static>(
-    versions: Vec<String>,
+pub fn run_remove<Reporter: self::Reporter + 'static>(
+    versions: &[String],
     config: &'static Config,
     _dir: &Path,
 ) -> miette::Result<()> {
     let mut removed_something = false;
 
-    if remove_matching_global_node::<Reporter>(config, &versions)? {
+    if remove_matching_global_node::<Reporter>(config, versions)? {
         removed_something = true;
     }
 

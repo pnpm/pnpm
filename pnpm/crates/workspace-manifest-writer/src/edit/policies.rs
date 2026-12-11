@@ -27,28 +27,25 @@ use super::{
 /// since pnpm 13 does not read `auditConfig`. An empty `ghsas` removes the
 /// list, dropping its block when nothing else remains in it. Returns whether
 /// anything changed.
-pub(crate) fn set_audit_ignore_ghsas(
-    manifest: &mut Manifest,
-    ghsas: &[String],
-) -> Result<bool, Box<yamlpatch::Error>> {
+pub(crate) fn set_audit_ignore_ghsas(manifest: &mut Manifest, ghsas: &[String]) -> bool {
     if manifest.exceptions.audit.is_some()
         || manifest.exceptions.legacy_audit_ghsas.is_none()
     {
-        return Ok(set_audit_ignore(manifest, ghsas));
+        return set_audit_ignore(manifest, ghsas);
     }
 
     const BLOCK: &str = "auditConfig";
     if ghsas.is_empty() {
-        return Ok(remove_audit_config_ghsas(manifest, BLOCK));
+        return remove_audit_config_ghsas(manifest, BLOCK);
     }
     if manifest.exceptions.legacy_audit_ghsas.as_deref().unwrap_or_default() == ghsas {
-        return Ok(false);
+        return false;
     }
 
     let new_text = upsert_sequence_entry(manifest.document.text(), BLOCK, "ignoreGhsas", ghsas);
     manifest.document.set_text(new_text);
     manifest.exceptions.legacy_audit_ghsas = Some(ghsas.to_vec());
-    Ok(true)
+    true
 }
 
 /// A manifest already using `audit.ignore` keeps using it, and drops the

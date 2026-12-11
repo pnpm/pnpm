@@ -128,7 +128,7 @@ pub fn compute_hoist_plan(
     let graph = crate::build_hoist_graph_with_max_length(
         snaps,
         pkgs,
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
     // Walk every importer's direct deps so transitives unique to a
     // workspace project still get privately hoisted into the shared
@@ -241,11 +241,10 @@ pub fn parse_major_from_version(version: &str) -> Option<u32> {
 pub fn find_runtime_node_major(
     importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
 ) -> Option<u32> {
-    // `Version::major` is `u64`; the major is small (<=99 in practice), so
-    // the cast is lossless. The downstream `engine_name` argument is `u32`.
     let major =
         crate::installability::root_runtime_node_ver_peer(importers)?.version_semver()?.major;
-    Some(major as u32)
+    // A major past `u32::MAX` counts as no pin, as an unparsable version does.
+    u32::try_from(major).ok()
 }
 /// Read one snapshot's own `engines.runtime` Node pin from its
 /// `dependencies` map. The resolver desugars `engines.runtime`
@@ -276,9 +275,8 @@ pub fn find_own_runtime_node_major(snapshot: &SnapshotEntry) -> Option<u32> {
         if ver_peer.prefix() != Prefix::Runtime {
             continue;
         }
-        // Same cast as `find_runtime_node_major` above; see the
-        // comment there for why `u64 → u32` is lossless in practice.
-        return Some(ver_peer.version_semver()?.major as u32);
+        // A major past `u32::MAX` counts as no pin, as an unparsable version does.
+        return u32::try_from(ver_peer.version_semver()?.major).ok();
     }
     None
 }

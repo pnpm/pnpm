@@ -292,6 +292,7 @@ fn cors_origins(config: &Config) -> pnpr_error::Result<Vec<HeaderValue>> {
 
 /// Which of the configurable surfaces this server mounts.
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "one on switch per server surface")]
 pub(super) struct EnabledSurfaces {
     resolver: bool,
     registry: bool,

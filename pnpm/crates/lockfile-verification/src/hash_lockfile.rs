@@ -31,6 +31,10 @@ use sha2::{
 /// back, which is what lets an install record the verification its
 /// successor looks up.
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every map in a lockfile has string keys, and `HashWriter` never fails a write"
+)]
 pub fn hash_lockfile(lockfile: &Lockfile) -> String {
     let mut value = serde_json::to_value(lockfile)
         .expect("Lockfile serializes; serde_json::Value supports all JSON-shape variants");

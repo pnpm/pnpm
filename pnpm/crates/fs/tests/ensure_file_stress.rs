@@ -81,6 +81,7 @@ fn sha512_hex(content: &[u8]) -> String {
 /// Concurrent writes of the same buffer from many processes all
 /// succeed and converge on a byte-identical CAS file.
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn multi_process_concurrent_writes_converge_on_correct_content() {
     let tmp = tempdir().expect("tempdir");
     let content_path = tmp.path().join("content.bin");
@@ -112,6 +113,7 @@ fn multi_process_concurrent_writes_converge_on_correct_content() {
 /// final on-disk content matches the buffer the workers were trying
 /// to write.
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn multi_process_recovery_from_pre_seeded_corrupt_file() {
     let tmp = tempdir().expect("tempdir");
     let content_path = tmp.path().join("content.bin");
@@ -157,6 +159,7 @@ fn multi_process_recovery_from_pre_seeded_corrupt_file() {
 /// mismatch short-circuits the byte comparison and `write_atomic`
 /// renames a fresh blob over the partial one.
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn multi_process_recovery_from_pre_seeded_truncated_file() {
     let tmp = tempdir().expect("tempdir");
     let content_path = tmp.path().join("content.bin");

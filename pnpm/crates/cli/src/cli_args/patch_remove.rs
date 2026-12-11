@@ -101,10 +101,10 @@ pub(crate) enum PatchRemoveError {
 impl PatchRemoveArgs {
     /// Remove the patches and return the `patchedDependencies` now
     /// recorded in the workspace, for the install that follows to run with.
-    pub(crate) async fn run(
+    pub(crate) fn run(
         self,
         dir: &Path,
-        state: State,
+        state: &State,
     ) -> Result<IndexMap<String, String>, PatchRemoveError> {
         let mut patched_dependencies =
             state.config.patched_dependencies.clone().unwrap_or_default();
@@ -328,8 +328,7 @@ fn join_setting_path(base: PathBuf, setting: &str) -> PathBuf {
     let mut joined = base;
     for component in Path::new(setting).components() {
         match component {
-            Component::Prefix(_) | Component::RootDir => {}
-            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
             Component::ParentDir => joined.push(".."),
             Component::Normal(part) => joined.push(part),
         }

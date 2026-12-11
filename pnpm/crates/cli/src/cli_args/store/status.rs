@@ -12,6 +12,7 @@ use miette::{
     Diagnostic,
     IntoDiagnostic,
 };
+use pipe_trait::Pipe;
 use pnpm_config::Config;
 use pnpm_deps_restorer::{
     AllowBuildPolicy,
@@ -182,7 +183,9 @@ fn installed_layout(
 ) -> miette::Result<VirtualStoreLayout> {
     let max_length = modules_manifest
         .map(|manifest| manifest.virtual_store_dir_max_length)
-        .unwrap_or(config.virtual_store_dir_max_length) as usize;
+        .unwrap_or(config.virtual_store_dir_max_length)
+        .pipe(usize::try_from)
+        .unwrap_or(usize::MAX);
     let layout = if config.enable_global_virtual_store {
         let policy = installed_build_policy(config, modules_manifest)?;
         virtual_store_layout_for_lockfile(config, lockfile, Some(&policy), Some(lockfile_dir))

@@ -282,7 +282,7 @@ fn prefetch_cas_paths_blocking(
     let Some(raw) = read_raw_rows_under_lock(index, cache_keys) else {
         return PrefetchResult::default();
     };
-    let read_ms = read_start.elapsed().as_millis() as u64;
+    let read_ms = u64::try_from(read_start.elapsed().as_millis()).unwrap_or(u64::MAX);
 
     let decode_start = std::time::Instant::now();
     let decoded: Vec<DecodedPrefetchRow> = raw
@@ -295,7 +295,7 @@ fn prefetch_cas_paths_blocking(
         target: "pnpm::download",
         rows = decoded.len(),
         read_ms,
-        decode_verify_ms = decode_start.elapsed().as_millis() as u64,
+        decode_verify_ms = u64::try_from(decode_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "prefetch timings",
     );
     collect_prefetch_result(decoded)

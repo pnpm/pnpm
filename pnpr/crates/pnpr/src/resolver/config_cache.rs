@@ -63,6 +63,10 @@ pub(super) struct CachedConfig {
 /// `u64`).
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the lockfile `settings` block the resolver reads"
+)]
 pub(super) struct EffectiveResolverSettings {
     pub(super) auto_install_peers: bool,
     pub(super) dedupe_peers: bool,

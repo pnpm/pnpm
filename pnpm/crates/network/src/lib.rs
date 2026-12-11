@@ -510,11 +510,19 @@ impl Deref for ThrottledClientGuard<'_> {
 
 impl ThrottledClient {
     /// Replace the sink used by successful slow-fetch warnings.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the handler lock is held only to copy or replace a `fn` pointer"
+    )]
     pub fn set_warning_handler(&self, handler: fn(&str)) {
         *self.warning_handler.write().expect("warning-handler lock poisoned") = handler;
     }
 
     /// Emit a successful slow-fetch warning through the configured sink.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the handler lock is held only to copy or replace a `fn` pointer"
+    )]
     pub fn warn(&self, message: &str) {
         let handler = *self.warning_handler.read().expect("warning-handler lock poisoned");
         handler(message);

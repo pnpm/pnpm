@@ -301,6 +301,12 @@ impl ReporterState {
             return String::new();
         }
         let changes = added + removed;
+        #[expect(
+            clippy::cast_precision_loss,
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "pnpm scales the bar in JavaScript numbers, and each narrowed count is at most `max_width`"
+        )]
         let (added_chars, removed_chars) = if changes > max_width as u64 {
             if added == 0 {
                 (0, max_width)

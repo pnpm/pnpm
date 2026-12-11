@@ -79,6 +79,10 @@ impl MavenDocument {
 
     /// Serializes this document to JSON bytes for document-store compatibility.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every map in a Maven document has string keys, so it always serializes"
+    )]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("MavenDocument serialization cannot fail")
     }

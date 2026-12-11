@@ -63,6 +63,10 @@ pub struct LayoutMarker {
 }
 
 /// A random 128-bit store identifier as 32 lowercase hex digits.
+///
+/// # Panics
+///
+/// Panics if the operating system's random number generator fails.
 #[must_use]
 pub fn new_store_id() -> String {
     let mut random = [0_u8; 16];

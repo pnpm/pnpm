@@ -319,9 +319,23 @@ pub(super) fn format_bytes(bytes: u64) -> String {
         return "0 B".to_string();
     }
     const SIZES: [&str; 6] = ["B", "kB", "MB", "GB", "TB", "PB"];
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "the output rounds to two decimals in its unit, far coarser than an `f64` rounding error"
+    )]
     let bytes = bytes as f64;
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "the logarithm of a count of at least 1 is non-negative and below 7"
+    )]
     let index = bytes.log(1000_f64).floor() as usize;
     let index = index.min(SIZES.len() - 1);
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_possible_wrap,
+        reason = "the index is capped at the last index of `SIZES`"
+    )]
     let value = (bytes / 1000_f64.powi(index as i32) * 100.0).round() / 100.0;
     format!("{value} {}", SIZES[index])
 }

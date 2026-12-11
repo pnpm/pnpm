@@ -371,8 +371,8 @@ fn encode_roundtrips_single_file() {
 #[test]
 fn encode_roundtrips_many_files_sharing_one_slot() {
     let mut files = HashMap::new();
-    for i in 0..5 {
-        files.insert(format!("file{i}.js"), sample_cafs(1000 + i as u64, true));
+    for i in 0..5_u64 {
+        files.insert(format!("file{i}.js"), sample_cafs(1000 + i, true));
     }
     let original = PackageFilesIndex {
         manifest: None,

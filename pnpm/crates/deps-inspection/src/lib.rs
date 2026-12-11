@@ -54,6 +54,7 @@ impl TreeNodeId {
     /// Byte-identical to the TypeScript `serializeTreeNodeId` so the
     /// two stacks order same-name parents the same way.
     #[must_use]
+    #[expect(clippy::missing_panics_doc, reason = "a string always serializes to JSON")]
     pub fn serialize(&self) -> String {
         match self {
             TreeNodeId::Importer(importer_id) => {
@@ -98,6 +99,7 @@ pub struct DependencyPackage {
 }
 
 #[derive(Debug, Default, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "independent facts about one dependency")]
 pub struct DependencyStatus {
     pub is_peer: bool,
     pub is_skipped: bool,

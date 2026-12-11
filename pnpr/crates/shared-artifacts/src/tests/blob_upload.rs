@@ -158,7 +158,7 @@ async fn a_blob_larger_than_one_write_is_streamed_in_parts() {
     let declared = integrity(&bytes);
 
     let mut altered = bytes.clone();
-    altered[size as usize / 2] ^= 1;
+    altered[bytes.len() / 2] ^= 1;
     store
         .store_blob("acme", &acme(), &declared, size, body(&altered))
         .await

@@ -90,6 +90,10 @@ fn hex_hash(text: &str) -> Hash {
 }
 
 #[test]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the log size is at most the count of `LEAVES`"
+)]
 fn matches_rfc_6962_roots_for_any_batching() {
     let leaves: Vec<Vec<u8>> = LEAVES
         .iter()
@@ -190,6 +194,7 @@ impl TileReader for PublishedTiles {
 }
 
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "an index is below the 600 entries")]
 fn published_tiles_let_a_client_prove_inclusion() {
     let entries: Vec<Vec<u8>> = (0..600_u32)
         .map(|index| format!("entry {index}").into_bytes())

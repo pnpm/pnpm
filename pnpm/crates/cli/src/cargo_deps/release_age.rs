@@ -98,7 +98,9 @@ impl ReleaseAgePolicy {
         if let Some(fallback) = lowest_young {
             if self.strict {
                 return Err(miette::miette!(
-                    help = "Wait until the release is older, or add crate:{name} to minimumReleaseAgeExclude",
+                    help = format!(
+                        "Wait until the release is older, or add crate:{name} to minimumReleaseAgeExclude"
+                    ),
                     "every matching release of crate {name} was published less than {} minutes ago, which minimumReleaseAge forbids",
                     self.minutes,
                 ));

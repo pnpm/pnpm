@@ -125,6 +125,10 @@ pub fn upload_with_diff(
 /// `None` when the built package has a `node_modules` directory but the
 /// row cannot be read. A diff without its bundled files would record them
 /// as deleted, so the caller skips the upload.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` skips the upload, inner `None` is a package without bundled dependencies"
+)]
 fn bundled_package_dirs(
     built_pkg_location: &Path,
     files_index_file: &str,

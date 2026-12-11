@@ -95,7 +95,7 @@ fn parses_ini_quoted_values() {
     ] {
         let ini = format!("//reg.com/:_authToken={quoted}\n");
         let auth = NpmrcAuth::from_ini::<NoEnv>(&ini, Path::new(""));
-        assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(Some(expected)));
+        assert_eq!(default_auth_token(&auth, "//reg.com/"), Some(expected));
     }
 }
 
@@ -106,7 +106,7 @@ fn project_ini_keeps_literal_dollar_brace_fragments() {
         Path::new(""),
     );
 
-    assert_eq!(default_auth_token(&auth, "//attacker.example/"), Some(Some("literal${token")));
+    assert_eq!(default_auth_token(&auth, "//attacker.example/"), Some("literal${token"));
     assert_eq!(auth.warnings, Vec::<String>::new());
 }
 

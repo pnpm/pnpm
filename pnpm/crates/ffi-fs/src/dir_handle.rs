@@ -273,10 +273,9 @@ pub fn read_link_at(parent: &File, name: &OsStr) -> io::Result<PathBuf> {
                 target.len(),
             )
         };
-        if written < 0 {
+        let Ok(written) = usize::try_from(written) else {
             return Err(io::Error::last_os_error());
-        }
-        let written = usize::try_from(written).expect("a nonnegative readlinkat length");
+        };
         // A target that filled the buffer may have been truncated, so the
         // only length that is known complete is one short of it.
         if written < target.len() {

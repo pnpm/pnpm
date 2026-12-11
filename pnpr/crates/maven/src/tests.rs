@@ -252,6 +252,7 @@ fn merges_documents_preserving_releases_and_updating_snapshots() {
 }
 
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 251 fits in a byte")]
 fn streaming_md5_matches_rfc1321_across_padding_boundaries() {
     for len in [0usize, 1, 55, 56, 63, 64, 65, 119, 120, 128, 129, 256] {
         let payload: Vec<u8> = (0..len)

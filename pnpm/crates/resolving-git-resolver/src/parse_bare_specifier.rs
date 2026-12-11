@@ -250,6 +250,7 @@ fn from_hosted_git(hosted: HostedGit) -> HostedPackageSpec {
     }
 }
 
+#[expect(clippy::cast_possible_truncation, reason = "two hex digits make at most 255")]
 fn percent_decode_str(input: &str) -> String {
     // See [`crate::hosted_git`]'s `percent_decode` for the same UTF-8
     // reassembly rationale.

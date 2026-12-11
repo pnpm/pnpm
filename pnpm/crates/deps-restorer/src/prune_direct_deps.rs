@@ -276,12 +276,12 @@ pub fn remove_direct_dep_link(
 }
 
 /// Remove an extraneous entry (symlink, directory, or file) at
-/// `<modules_dir>/<name>` during `pnpm prune`, returning its manifest
-/// version (if readable) when an entry was removed.
+/// `<modules_dir>/<name>` during `pnpm prune`, returning the entry it
+/// removed, if any.
 pub(crate) fn remove_extraneous_direct_dep(
     modules_dir: &Path,
     name: &str,
-) -> Result<Option<Option<String>>, PruneDirectDepsError> {
+) -> Result<Option<UnlinkedDependency>, PruneDirectDepsError> {
     let Ok(pkg_dir) = safe_join_modules_dir(modules_dir, name) else {
         return Ok(None);
     };
@@ -298,7 +298,7 @@ pub(crate) fn remove_extraneous_direct_dep(
     }
     let version = remove_dep_bins_with_version(modules_dir, &pkg_dir)?;
     match remove_dirent(&pkg_dir) {
-        Ok(()) => Ok(Some(version)),
+        Ok(()) => Ok(Some(UnlinkedDependency { version })),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(PruneDirectDepsError::RemoveLink { path: pkg_dir, error }),
     }

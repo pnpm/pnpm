@@ -307,7 +307,7 @@ impl RunProcesses {
                 "",
                 process.pid(),
                 process.name(),
-                process.accumulated_cpu_time() as f64 / 1000.0,
+                Duration::from_millis(process.accumulated_cpu_time()).as_secs_f64(),
                 process.run_time(),
                 indent = depth * 2,
             );

@@ -48,6 +48,10 @@ impl AuthHeaders {
     /// most-specific key owns the decision, so a failed helper must not fall
     /// back to a shorter prefix or a different scope and send another
     /// credential.
+    #[expect(
+        clippy::option_option,
+        reason = "`None` is no key matched, `Some(None)` a matched `tokenHelper` that failed"
+    )]
     pub(super) fn lookup_with_port_fallback(
         &self,
         parsed: &ParsedUrl<'_>,
@@ -68,6 +72,10 @@ impl AuthHeaders {
     /// `None` when nothing matched and `Some(resolved)` when a key
     /// matched (the inner `Option` is the resolved header, `None` if a
     /// matched `tokenHelper` failed).
+    #[expect(
+        clippy::option_option,
+        reason = "`None` is no key matched, `Some(None)` a matched `tokenHelper` that failed"
+    )]
     pub(super) fn lookup_scope_by_nerf(
         &self,
         parsed: &ParsedUrl<'_>,
@@ -87,6 +95,10 @@ impl AuthHeaders {
         None
     }
 
+    #[expect(
+        clippy::option_option,
+        reason = "`None` is no key matched, `Some(None)` a matched `tokenHelper` that failed"
+    )]
     pub(super) fn lookup_by_nerf(&self, parsed: &ParsedUrl<'_>) -> Option<Option<String>> {
         if self.by_uri.is_empty() {
             return None;

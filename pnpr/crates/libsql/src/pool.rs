@@ -302,6 +302,10 @@ impl Checkout {
 
     /// Give the connection back to the pool when its work `succeeded` outside
     /// a transaction, and close it otherwise.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the idle lock is held only to push, pop, or take connections"
+    )]
     pub fn release(self, succeeded: bool) {
         if succeeded && self.conn.is_autocommit() {
             self.idle

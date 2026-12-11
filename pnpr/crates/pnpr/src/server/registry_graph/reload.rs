@@ -43,6 +43,10 @@ pub(crate) struct GraphState {
     /// The stored generation the current snapshot was built from: `None` until
     /// the first load, `Some(None)` while nothing is stored. Only reloads read
     /// it.
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is before the first load, inner `None` an empty store"
+    )]
     loaded: Mutex<Option<Option<u64>>>,
     /// When this replica last confirmed its snapshot is the stored graph, as
     /// milliseconds after `started` plus one; `0` before the first time. An
@@ -71,6 +75,10 @@ impl GraphState {
         self.confirmed_at.store(self.elapsed_millis() + 1, Ordering::Release);
     }
 
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is before the first load, inner `None` an empty store"
+    )]
     fn loaded(&self) -> Option<Option<u64>> {
         *self.loaded.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -143,6 +151,10 @@ enum Poll {
     Changed(Option<StoredRegistryGraph>),
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is before the first load, inner `None` an empty store"
+)]
 async fn poll_graph(state: &AppState, loaded: Option<Option<u64>>) -> Result<Poll, RegistryError> {
     let storage = &state.inner.storage;
     let mut current = storage.read_registry_graph_generation().await?;

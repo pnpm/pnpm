@@ -352,6 +352,10 @@ fn transcode_scalar(
         0xc8 => copy_payload(reader, writer, 2, 2),
         0xc9 => copy_payload(reader, writer, 4, 2),
         0xcc | 0xd0 => copy_n(reader, writer, 2),
+        #[expect(
+            clippy::match_same_arms,
+            reason = "fixext 1 shares only its length with the 16-bit integers"
+        )]
         0xcd | 0xd1 => copy_n(reader, writer, 3),
         0xce | 0xd2 => copy_n(reader, writer, 5),
         0xcf | 0xd3 => copy_n(reader, writer, 9),
@@ -546,6 +550,11 @@ const U64_MAX_EXCLUSIVE_AS_F64: f64 = 18_446_744_073_709_551_616.0;
 /// unchanged. The strict upper bound (`< 2^64`, not `<= u64::MAX as f64`)
 /// prevents silent value corruption at the representable-but-overflowing
 /// edge.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only whole numbers in `0..2^64`"
+)]
 fn maybe_narrow_float_to_uint(
     writer: &mut Vec<u8>,
     value: f64,
@@ -562,6 +571,10 @@ fn maybe_narrow_float_to_uint(
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "each branch narrows only a length its condition bounds to the target type"
+)]
 fn write_map_header(writer: &mut Vec<u8>, n: usize) {
     if n < 16 {
         writer.push(0x80 | (n as u8));
@@ -579,6 +592,10 @@ fn write_map_header(writer: &mut Vec<u8>, n: usize) {
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "each branch narrows only a length its condition bounds to the target type"
+)]
 fn write_str(writer: &mut Vec<u8>, text: &str) {
     let bytes = text.as_bytes();
     let n = bytes.len();

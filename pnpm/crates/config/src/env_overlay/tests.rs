@@ -348,7 +348,7 @@ fn provenance_env_var_parses_false() {
 
 #[test]
 fn tri_array_env_var_parses_arrays_and_rejects_null() {
-    assert_eq!(parse_tri_array(r#"["a","b"]"#), Some(Some(vec!["a".to_owned(), "b".to_owned()])));
+    assert_eq!(parse_tri_array(r#"["a","b"]"#), Some(vec!["a".to_owned(), "b".to_owned()]));
     assert_eq!(parse_tri_array("null"), None);
     assert_eq!(parse_tri_array("not-json"), None);
 }
@@ -502,7 +502,7 @@ fn publish_wait_timeout_reads_from_environment() {
     }
     assert_eq!(
         TrustedSettings::from_pnpm_config_env::<Env>().settings.publish_wait_timeout,
-        Some(600000),
+        Some(600_000),
     );
 }
 

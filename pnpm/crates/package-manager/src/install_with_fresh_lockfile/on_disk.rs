@@ -178,7 +178,7 @@ impl<'a> OnDiskInputs<'a> {
         tracing::info!(
             target: "pnpm::install::phase",
             phase = "create_virtual_store",
-            elapsed_ms = phase_start.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
         Ok(materialized)
@@ -396,7 +396,7 @@ pub(super) async fn finish_early_materialization<Reporter: self::Reporter + 'sta
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "early_materialization",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         materialized,
         "phase complete",
     );

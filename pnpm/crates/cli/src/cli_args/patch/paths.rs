@@ -312,8 +312,7 @@ fn join_setting_path(base: PathBuf, setting: &str) -> PathBuf {
     let mut joined = base;
     for component in Path::new(setting).components() {
         match component {
-            Component::Prefix(_) | Component::RootDir => {}
-            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
             Component::ParentDir => joined.push(".."),
             Component::Normal(part) => joined.push(part),
         }

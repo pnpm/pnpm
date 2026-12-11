@@ -148,6 +148,10 @@ impl CacheControl {
 
 /// Fold one more `max-age` into the ones seen so far. `None` is an
 /// invalid value, which wins so the response is revalidated.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is no `max-age` yet, inner `None` an invalid one, which wins"
+)]
 fn shortest_max_age(seen: Option<Option<u64>>, value: Option<&str>) -> Option<u64> {
     let seconds = value.and_then(parse_delta_seconds);
     match seen {

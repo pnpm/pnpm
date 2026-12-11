@@ -34,6 +34,10 @@ mod scan;
 /// `CARGO_MANIFEST_DIR` is where this crate is, and the root is where the
 /// workspace manifest is, so the walk stops at the first directory whose
 /// `Cargo.toml` holds a `workspace` table.
+///
+/// # Panics
+///
+/// Panics if no ancestor of this crate's directory declares a workspace.
 #[must_use]
 pub fn workspace_root() -> std::path::PathBuf {
     let mut directory = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));

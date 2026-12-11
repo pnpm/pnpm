@@ -18,6 +18,7 @@ use std::ffi::{
 /// The selection flags that override a `pnpm-workspace.yaml` setting,
 /// each with a `--no-` form that turns the setting back off.
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror pnpm's global CLI options")]
 pub struct SelectionSettingArgs {
     /// Exit with code 1 when the `--filter` / `--filter-prod` selectors
     /// match no workspace project.

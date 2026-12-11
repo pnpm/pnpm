@@ -270,9 +270,8 @@ fn setting_takes(key: &str, value: &str) -> bool {
         Some((_, SettingArity::BooleanOr { takes, .. })) => {
             parse_bool(value).is_some() || takes(value)
         }
-        Some((_, SettingArity::Text)) => true,
         Some((_, SettingArity::Parsed(takes))) => takes(value),
-        None => true,
+        Some((_, SettingArity::Text)) | None => true,
     }
 }
 

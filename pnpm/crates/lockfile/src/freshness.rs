@@ -64,6 +64,10 @@ pub struct LockfileSettingsCheck<'a> {
 }
 
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the lockfile `settings` block they are checked against"
+)]
 pub struct ResolutionSettingsCheck<'a> {
     pub auto_install_peers: bool,
     pub dedupe_peers: bool,
@@ -383,6 +387,10 @@ impl StalenessReason {
     pub fn setting_name(&self) -> Option<&'static str> {
         match self {
             StalenessReason::ResolvePlatformsChanged => Some("supportedArchitectures.resolve"),
+            #[expect(
+                clippy::match_same_arms,
+                reason = "a missing platform download is not a lockfile disagreeing with itself"
+            )]
             StalenessReason::MissingRequiredPlatform { .. } => None,
             StalenessReason::CatalogsChanged { .. } => Some("catalogs"),
             StalenessReason::OverridesChanged { .. } => Some("overrides"),

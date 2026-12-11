@@ -232,6 +232,7 @@ fn seen(at: Timestamp, commit: Option<CommitMark>) -> Sighting {
 }
 
 /// The mark of the `seq`th of consecutive stored documents.
+#[expect(clippy::unnecessary_wraps, reason = "fills the optional commit mark of a sighting")]
 fn commit(seq: u64) -> Option<CommitMark> {
     Some(CommitMark { process: 1, seq, previous: seq.checked_sub(1) })
 }

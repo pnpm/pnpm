@@ -110,10 +110,9 @@ fn seed_crate(store_dir: &StoreDir, index: usize) -> (String, PackageFilesIndex)
 fn write_cas_blob(store_dir: &StoreDir, contents: &[u8]) -> CafsFileInfo {
     let written =
         store_dir.write_cas_file(contents, false).expect("write cas file for cargo benchmark");
-    let checked_at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("system clock after unix epoch")
-        .as_millis() as u64;
+    let since_epoch =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("system clock after unix epoch");
+    let checked_at = u64::try_from(since_epoch.as_millis()).unwrap_or(u64::MAX);
     written.index_entry(0o644, Some(checked_at))
 }
 

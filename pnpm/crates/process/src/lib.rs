@@ -98,6 +98,10 @@ impl WatchdogSpawnGuard {
 
 /// Wait for in-flight child spawns to finish and block new ones until the
 /// guard drops. Only the process-group watchdog's spawn takes it.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "only the watchdog takes the write lock, around a spawn that does not panic"
+)]
 pub fn watchdog_spawning() -> WatchdogSpawnGuard {
     WatchdogSpawnGuard { _guard: SPAWNING.write().expect("spawn lock is not poisoned") }
 }

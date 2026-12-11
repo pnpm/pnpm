@@ -143,6 +143,10 @@ struct Prepared {
     members: Vec<PathBuf>,
     lock: String,
     environment: Option<Generation>,
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is before publishing, inner `None` a root that had no `.venv` link"
+    )]
     previous_environment: Option<Option<PathBuf>>,
     /// Keeps a store prune from removing the generation before `.venv` links
     /// to it. Set once every project is prepared.

@@ -1073,6 +1073,10 @@ fn run_npm_pack_dry_run(cwd: &Path, pkg_dirs: &[&Path]) -> BTreeMap<String, Vec<
 
 #[test]
 fn file_selection_matches_typescript_packlist() {
+    #[expect(
+        clippy::collection_is_never_read,
+        reason = "keeps each fixture directory until the TypeScript packlist reads it"
+    )]
     let mut fixtures = Vec::new();
     let mut inputs = Vec::new();
     let mut actual = Vec::new();

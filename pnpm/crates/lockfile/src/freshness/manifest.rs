@@ -310,9 +310,8 @@ fn dependencies_meta_equal(
 ) -> bool {
     fn is_empty_object(value: Option<&serde_json::Value>) -> bool {
         match value {
-            None => true,
+            None | Some(serde_json::Value::Null) => true,
             Some(serde_json::Value::Object(map)) => map.is_empty(),
-            Some(serde_json::Value::Null) => true,
             _ => false,
         }
     }

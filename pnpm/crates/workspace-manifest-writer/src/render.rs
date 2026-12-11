@@ -295,6 +295,11 @@ fn myers_matches(old: &[&str], new: &[&str]) -> Option<Vec<bool>> {
 /// each round of Myers' greedy search, up to the round that reaches the end of
 /// both sequences. Diagonal `k` (offset into `old` minus offset into `new`)
 /// sits at index `k + center`, where `center` is half the row length.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the diagonals are signed offsets into in-memory slices, and every index the search forms is non-negative"
+)]
 fn myers_trace(old: &[&str], new: &[&str]) -> Option<Vec<Vec<usize>>> {
     let limit = (old.len() + new.len()).min(MAX_ALIGNED_EDITS) as isize;
     let center = limit + 1;
@@ -315,6 +320,11 @@ fn myers_trace(old: &[&str], new: &[&str]) -> Option<Vec<Vec<usize>>> {
 
 /// The furthest offset into `old` that round `edits` reaches on `diagonal`:
 /// one edit from a neighboring diagonal, then the run of matches after it.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the diagonals are signed offsets into in-memory slices, and every index the search forms is non-negative"
+)]
 fn myers_step(
     old: &[&str],
     new: &[&str],
@@ -334,6 +344,10 @@ fn myers_step(
 /// Whether the best path to `diagonal` after `edits` edits ends with an
 /// insertion from the diagonal above rather than a deletion from the one
 /// below.
+#[expect(
+    clippy::cast_sign_loss,
+    reason = "the diagonals are signed offsets into in-memory slices, and every index the search forms is non-negative"
+)]
 fn comes_from_above(furthest: &[usize], center: isize, diagonal: isize, edits: isize) -> bool {
     diagonal == -edits
         || (diagonal != edits
@@ -350,6 +364,11 @@ fn matching_run(old: &[&str], new: &[&str], old_at: usize, new_at: usize) -> usi
 
 /// Walk `trace` back from the end of both sequences, marking each item of
 /// `new` a diagonal run matched.
+#[expect(
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "the diagonals are signed offsets into in-memory slices, and every index the search forms is non-negative"
+)]
 fn myers_backtrack(old: &[&str], new: &[&str], trace: &[Vec<usize>]) -> Vec<bool> {
     let center = (trace[0].len() as isize - 1) / 2;
     let mut matched = vec![false; new.len()];

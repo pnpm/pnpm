@@ -121,7 +121,7 @@ where
     /// Validate non-frozen preflight invariants (mode compatibility, workspace
     /// cycles, and raw project manifests) for `pnpm ci --fix-lockfile` before
     /// `node_modules` is cleaned.
-    pub async fn validate_preflight(
+    pub fn validate_preflight(
         mut self,
         selection: Option<WorkspaceInstallSelection<'_>>,
     ) -> Result<(), InstallError> {

@@ -14,6 +14,7 @@ use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::Reporter;
 
 #[derive(Debug, Clone, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm prune`'s CLI options")]
 pub struct PruneArgs {
     #[clap(short = 'P', long, visible_alias = "production")]
     prod: bool,

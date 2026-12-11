@@ -43,6 +43,7 @@ use std::{
 ///   under `resolve_symlinks`.
 /// - `allow_path_escape = false` → reject files whose real path leaves
 ///   the real path of `directory`.
+#[expect(clippy::struct_excessive_bools, reason = "the listing switches of a directory fetch")]
 pub struct DirectoryFetcher {
     pub directory: PathBuf,
     pub include_only_package_files: bool,

@@ -189,6 +189,10 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
 
 /// Inputs of [`update_workspace_manifest`].
 #[derive(Default, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent prune switches of a manifest update"
+)]
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,

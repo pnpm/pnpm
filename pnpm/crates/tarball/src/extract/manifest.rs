@@ -43,7 +43,7 @@ pub fn read_buffered_tar_entry(
             ),
         ));
     }
-    let mut data = Vec::with_capacity(size as usize);
+    let mut data = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
     entry.read_to_end(&mut data)?;
     Ok(data)
 }
@@ -358,6 +358,10 @@ pub fn tar_requires_build(reader: impl std::io::Read) -> Option<bool> {
     inspect_tar(reader).requires_build
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` abandons the scan, inner `None` is a `package.json` that does not parse"
+)]
 fn read_tar_manifest_entry<Reader: std::io::Read>(
     entry: &mut tar::Entry<'_, Reader>,
     triggers: &mut BuildTriggers,
@@ -383,6 +387,10 @@ fn read_tar_manifest_entry<Reader: std::io::Read>(
     Some(Some(parsed))
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` abandons the scan, inner `None` is a file without a shebang"
+)]
 fn read_tar_entry_shebang<Reader: std::io::Read>(
     entry: &mut tar::Entry<'_, Reader>,
 ) -> Option<Option<ScriptRuntime>> {

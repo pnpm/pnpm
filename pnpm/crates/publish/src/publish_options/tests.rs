@@ -127,6 +127,10 @@ fn public_repo_id_token() -> String {
 /// the request URL: id-token request, then token exchange, then the visibility
 /// probe. `id_token_value` is spliced into the id-token response so a test can
 /// feed either a real JWT or a malformed string.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "builds the return value of the OIDC fetch the tests stub"
+)]
 fn github_chain_fetch(
     request: &OidcRequest<'_>,
     id_token_value: &str,

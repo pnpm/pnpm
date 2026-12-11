@@ -280,7 +280,7 @@ fn remove_unwanted_entries<Reporter: self::Reporter>(
                     .map(|link| link.version)
             }
             PruneLayout::VirtualStore { .. } => {
-                remove_extraneous_direct_dep(modules_dir, &pkg_name)?
+                remove_extraneous_direct_dep(modules_dir, &pkg_name)?.map(|link| link.version)
             }
         };
         if let Some(version) = removed {

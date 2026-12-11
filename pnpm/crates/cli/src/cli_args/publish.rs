@@ -74,6 +74,7 @@ pub struct PublishArgs {
 
 /// Options controlling how a package is published.
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm publish`'s CLI options")]
 pub struct PublishFlags {
     /// Do everything `publish` would do except uploading to the registry.
     #[clap(long)]

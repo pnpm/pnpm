@@ -89,6 +89,10 @@ fn write_tmp_over(path: &Path, bytes: &[u8], inherit: InheritMode, mode: u32) ->
     // A replacement starts at the mode it will end with, so its contents are
     // never readable by more users than the file it replaces.
     let creation_mode = inherited.map_or(mode, |existing| existing & 0o777);
+    #[expect(
+        clippy::collection_is_never_read,
+        reason = "holds the temp file registered until the rename publishes it"
+    )]
     let mut _pending_temp = None;
     let mut tmp = tempfile::Builder::new()
         .make_in(dir.unwrap_or_else(|| Path::new(".")), |path| {

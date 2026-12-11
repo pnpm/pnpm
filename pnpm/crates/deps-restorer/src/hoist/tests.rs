@@ -484,7 +484,7 @@ fn symlink_skips_dropped_nodes() {
     // to create a link pointing at it.
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     std::fs::create_dir_all(layout.slot_dir(&kept_key).join("node_modules/kept")).unwrap();
 
@@ -548,7 +548,7 @@ fn symlink_rejects_traversal_node_name() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let skipped: HashSet<PackageKey> = HashSet::new();
 
@@ -582,7 +582,7 @@ fn symlink_rejects_traversal_workspace_alias() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases =
         vec![("../outside/project".to_string(), HoistKind::Private, project_dir)];
@@ -624,7 +624,7 @@ fn symlink_rejects_workspace_alias_with_symlinked_parent() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("nested/inner".to_string(), HoistKind::Private, project_dir)];
     let result = super::symlink_hoisted_dependencies(
@@ -663,7 +663,7 @@ fn symlink_rejects_workspace_aliases_with_conflicting_destinations() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![
         ("nested".to_string(), HoistKind::Private, first_project),
@@ -701,7 +701,7 @@ fn symlink_creates_fresh_multi_component_hoist_roots() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("project".to_string(), HoistKind::Private, project_dir)];
     super::symlink_hoisted_dependencies(
@@ -737,7 +737,7 @@ fn symlink_accepts_symlinked_hoist_root_pointing_to_real_directory() {
 
         let layout = VirtualStoreLayout::legacy(
             &virtual_store_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         );
         let workspace_aliases = vec![("project".to_string(), HoistKind::Public, project_dir)];
         super::symlink_hoisted_dependencies(
@@ -775,7 +775,7 @@ fn symlink_rejects_symlinked_hoist_root_pointing_to_file() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("project".to_string(), HoistKind::Public, project_dir)];
     let result = super::symlink_hoisted_dependencies(
@@ -809,7 +809,7 @@ fn symlink_rejects_dangling_symlinked_hoist_root() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("project".to_string(), HoistKind::Public, project_dir)];
     let result = super::symlink_hoisted_dependencies(
@@ -846,7 +846,7 @@ fn symlink_accepts_symlinked_external_virtual_store() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("project".to_string(), HoistKind::Private, project_dir)];
     super::symlink_hoisted_dependencies(
@@ -881,7 +881,7 @@ fn symlink_refuses_symlinked_private_hoist_ancestor() {
 
     let layout = VirtualStoreLayout::legacy(
         &virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let workspace_aliases = vec![("project".to_string(), HoistKind::Private, project_dir)];
     let error = super::symlink_hoisted_dependencies(

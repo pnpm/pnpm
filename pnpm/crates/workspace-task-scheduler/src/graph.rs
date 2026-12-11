@@ -209,6 +209,10 @@ fn transitive_dependencies(graph: &TaskGraph, anchors: &HashSet<TaskKey>) -> Has
 ///
 /// `sequenced_tasks` is [`sequence_tasks`]'s result, the proof the graph
 /// is acyclic, and the evaluation order for the longest-chain scan.
+///
+/// # Panics
+///
+/// Panics if `sequenced_tasks` names a task that `graph` does not hold.
 #[must_use]
 pub fn is_serial_task_graph(graph: &TaskGraph, sequenced_tasks: &[TaskKey]) -> bool {
     let mut script_task_count = 0_usize;

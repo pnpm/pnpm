@@ -174,6 +174,10 @@ pub(crate) fn is_transient_error(err: &TarballError) -> bool {
     match err {
         TarballError::HttpStatus(http) => !matches!(http.status, 401 | 403 | 404),
         TarballError::FetchTarball(network) => !is_permanent_error(&network.error),
+        #[expect(
+            clippy::match_same_arms,
+            reason = "a failed local read is neither a route policy nor a refused encoding"
+        )]
         TarballError::ReadLocalTarball { .. } => false,
         TarballError::WriteCasFile(write) => !is_storage_full(write),
         TarballError::ReadTarballEntries(io) if is_permanent_tar_entry_error(io) => false,

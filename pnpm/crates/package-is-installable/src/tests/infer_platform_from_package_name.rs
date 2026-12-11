@@ -14,6 +14,7 @@ use crate::{
 };
 use pretty_assertions::assert_eq;
 
+#[expect(clippy::unnecessary_wraps, reason = "case table rows pair it with `None`")]
 fn platform(
     os: Option<&[&str]>,
     cpu: Option<&[&str]>,

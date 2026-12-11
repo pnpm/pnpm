@@ -97,7 +97,7 @@ fn read_zip_record(
             entry.size(),
         )));
     }
-    let mut bytes = Vec::with_capacity(entry.size() as usize);
+    let mut bytes = Vec::with_capacity(usize::try_from(entry.size()).unwrap_or_default());
     (&mut *entry)
         .take(MAX_OSV_RECORD_BYTES + 1)
         .read_to_end(&mut bytes)

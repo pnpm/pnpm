@@ -185,6 +185,7 @@ const MAX_PATHS_COUNT: usize = 3;
 const MAX_PATHS_PER_FINDING: usize = 100;
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm audit`'s CLI options")]
 pub struct AuditArgs {
     /// Output audit report in JSON format.
     #[clap(long)]
@@ -282,6 +283,7 @@ impl From<AuditLevelArg> for ConfigAuditLevel {
 }
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm audit`'s CLI options")]
 pub struct AuditDependencyOptions {
     /// Only audit "dependencies" and "optionalDependencies".
     #[clap(short = 'P', long, visible_alias = "production")]

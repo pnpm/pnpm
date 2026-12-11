@@ -522,6 +522,8 @@ pub fn try_router(config: Config) -> pnpr_error::Result<Router> {
 
 /// Like [`router`] but with a caller-supplied [`AuthState`].
 ///
+/// # Panics
+///
 /// Panics if the config is invalid, an enabled OSV database can't load, or
 /// the hosted object store's settings don't build a client. Call
 /// [`try_router_with_auth`] to handle these as recoverable errors.
@@ -646,7 +648,7 @@ async fn timed<Fut: Future>(phase: &'static str, package: &str, fut: Fut) -> Fut
         target: "pnpr::serve_timing",
         phase,
         package,
-        elapsed_us = start.elapsed().as_micros() as u64,
+        elapsed_us = u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX),
     );
     out
 }
@@ -736,11 +738,10 @@ fn private_no_cache_with(mut response: Response, signal: CacheSignal) -> Respons
     use axum::http::HeaderValue;
     let headers = response.headers_mut();
     let cache_control = match signal {
-        CacheSignal::NoStore => "private, no-store",
         CacheSignal::NoStoreImmutable if has_immutable_directive(headers) => {
             "private, no-store, immutable"
         }
-        CacheSignal::NoStoreImmutable => "private, no-store",
+        CacheSignal::NoStore | CacheSignal::NoStoreImmutable => "private, no-store",
     };
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache_control));
     merge_authorization_vary(headers);

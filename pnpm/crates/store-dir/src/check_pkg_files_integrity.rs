@@ -94,9 +94,7 @@ impl VerifiedFileIntegrityTally {
     /// this never fires in practice.
     fn record(&self, elapsed: Duration) {
         self.nanos.fetch_add(
-            elapsed
-                .as_nanos()
-                .min(u128::from(u64::MAX)) as u64,
+            u64::try_from(elapsed.as_nanos()).unwrap_or(u64::MAX),
             Ordering::Relaxed,
         );
         self.files.fetch_add(1, Ordering::Relaxed);
@@ -459,6 +457,10 @@ fn is_safe_overlay_path(filename: &str) -> bool {
 /// is exactly why a failed verification must never unlink a file:
 /// another *process* sharing the store may be importing from it; see
 /// [`scrub_directory_at_cafs_path`].
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` fails the verification, inner `None` is a file whose mode is unknown off Unix"
+)]
 fn verify_file(
     path: &Path,
     filename: &str,
@@ -480,6 +482,10 @@ fn verify_file(
     verify_modified_file(path, filename, info, algo)
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` fails the verification, inner `None` is a file whose mode is unknown off Unix"
+)]
 fn verify_modified_file(
     path: &Path,
     filename: &str,
@@ -625,13 +631,12 @@ fn scrub_directory_at_cafs_path(path: &Path) {
 /// first time an old-format row is read (as pnpm also does).
 fn check_file(path: &Path, checked_at: Option<u64>) -> Option<(bool, fs::Metadata)> {
     let meta = fs::metadata(path).ok()?;
-    let mtime_ms = meta
+    let mtime = meta
         .modified()
         .ok()?
         .duration_since(UNIX_EPOCH)
-        .ok()?
-        .as_millis()
-        .min(u128::from(u64::MAX)) as u64;
+        .ok()?;
+    let mtime_ms = u64::try_from(mtime.as_millis()).unwrap_or(u64::MAX);
     let baseline = checked_at.unwrap_or(0);
     let is_modified = mtime_ms.saturating_sub(baseline) > 100;
     Some((is_modified, meta))

@@ -181,6 +181,7 @@ pub struct SbomDocumentArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm sbom`'s CLI options")]
 pub struct SbomDependencyArgs {
     /// Only include production dependencies.
     #[clap(long, short = 'P', visible_alias = "production")]
@@ -286,7 +287,7 @@ fn confined_importer_dir(lockfile_dir: &Path, importer_id: &str) -> Option<PathB
 }
 
 impl SbomArgs {
-    pub async fn run(self, state: State) -> miette::Result<()> {
+    pub fn run(self, state: State) -> miette::Result<()> {
         let (state, dedicated_layouts) = self.merged_state(state)?;
         self.check_spec_version()?;
 

@@ -58,7 +58,7 @@ impl From<FreshnessCheckError> for InstallError {
             FreshnessCheckError::InvalidOverrides(inner) => InstallError::InvalidOverrides(inner),
             FreshnessCheckError::InvalidCatalog(inner) => InstallError::CatalogResolution(inner),
             FreshnessCheckError::CalcPatchHashes(inner) => InstallError::WithFreshLockfile(
-                InstallWithFreshLockfileError::CalcPatchHashes(inner),
+                Box::new(InstallWithFreshLockfileError::CalcPatchHashes(inner)),
             ),
             FreshnessCheckError::InvalidPackageExtensionSelector(inner) => {
                 InstallError::InvalidPackageExtensionSelector(inner)

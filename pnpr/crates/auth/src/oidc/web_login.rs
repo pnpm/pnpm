@@ -85,6 +85,10 @@ pub enum WebLoginPoll {
     NotFound,
 }
 
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the web-login lock guards maps whose updates do not panic"
+)]
 impl OidcState {
     /// Creates a pending web login session for the CLI web login flow.
     pub fn create_web_login(&self) -> Result<WebLoginTokens> {
@@ -98,6 +102,10 @@ impl OidcState {
         self.create_pending_web_login(Some(super::super::sha256_hex(session.as_bytes())))
     }
 
+    #[expect(
+        clippy::cast_possible_wrap,
+        reason = "the TTL is a constant far below `i64::MAX` seconds"
+    )]
     fn create_pending_web_login(&self, renews: Option<String>) -> Result<WebLoginTokens> {
         let login_id = random_secret()?;
         let poll_token = random_secret()?;

@@ -657,7 +657,7 @@ fn read_head_filled_real_fs_long_file_fills_buffer() {
     use tempfile::tempdir;
     let tmp = tempdir().unwrap();
     let path = tmp.path().join("long");
-    let payload: Vec<u8> = (0..1024)
+    let payload: Vec<u8> = (0..1024_u32)
         .map(|index| (index % 251) as u8)
         .collect();
     std::fs::write(&path, &payload).unwrap();
@@ -708,11 +708,11 @@ fn read_head_filled_accumulates_short_reads_from_fake() {
     struct ShortReader;
     impl FsReadHead for ShortReader {
         fn read_head(_: &Path, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
+            let off = usize::try_from(offset).unwrap();
             let call_index = CALL_COUNT.fetch_add(1, Ordering::Relaxed);
             if call_index < LAST_OFFSETS.len() {
-                LAST_OFFSETS[call_index].store(offset as usize, Ordering::Relaxed);
+                LAST_OFFSETS[call_index].store(off, Ordering::Relaxed);
             }
-            let off = offset as usize;
             if off >= PAYLOAD.len() {
                 return Ok(0); // EOF
             }

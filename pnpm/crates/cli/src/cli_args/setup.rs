@@ -69,7 +69,7 @@ pub struct SetupArgs {
 }
 
 impl SetupArgs {
-    pub async fn run<Reporter: self::Reporter + 'static>(self, dir: &Path) -> miette::Result<()> {
+    pub fn run<Reporter: self::Reporter + 'static>(self, dir: &Path) -> miette::Result<()> {
         let output = handler::<Reporter>(self.force, self.no_modify_path, dir)?;
         pnpm_diagnostics::println!("{output}");
         Ok(())

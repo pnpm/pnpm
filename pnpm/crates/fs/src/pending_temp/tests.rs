@@ -99,9 +99,9 @@ fn a_slot_released_during_a_cleanup_stays_usable() {
     fs::write(&first, "1").expect("stage first temp file");
     fs::write(&second, "2").expect("stage second temp file");
 
-    let mut guard = Some(track_staged(&first));
+    let guard = track_staged(&first);
     remove_pending_temp_files();
-    guard.take();
+    drop(guard);
 
     let _guard = track_staged(&second);
     remove_pending_temp_files();

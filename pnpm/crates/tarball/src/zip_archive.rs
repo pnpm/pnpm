@@ -301,7 +301,7 @@ pub(crate) fn write_zip_entry_to_cas(
             });
     }
 
-    let prealloc = declared_size as usize;
+    let prealloc = usize::try_from(declared_size).unwrap_or_default();
     let mut buffer = Vec::new();
     buffer
         .try_reserve(prealloc)

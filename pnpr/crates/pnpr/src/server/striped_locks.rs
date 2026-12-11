@@ -59,6 +59,10 @@ impl StripedLocks {
         guards
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the hash only picks a stripe, which its low bits do as well as all of them"
+    )]
     pub(crate) fn stripe_index(&self, name: &str) -> usize {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         std::hash::Hash::hash(name, &mut hasher);

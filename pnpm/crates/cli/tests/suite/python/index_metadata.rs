@@ -217,29 +217,23 @@ async fn an_install_refuses_a_wheel_that_requires_more_than_its_metadata_file() 
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new_async().await;
     let unrequiring = Release { name: "alpha", requires: "" };
-    let mut mocks = serve_release(&mut server, &BETA, None).await;
-    mocks.push(
-        server
-            .mock("GET", "/simple/alpha/")
-            .with_header("content-type", "application/vnd.pypi.simple.v1+json")
-            .with_body(ALPHA.page(&unrequiring.digest()))
-            .create_async()
-            .await,
-    );
-    mocks.push(
-        server
-            .mock("GET", format!("/files/{}.metadata", ALPHA.filename()).as_str())
-            .with_body(unrequiring.metadata())
-            .create_async()
-            .await,
-    );
-    mocks.push(
-        server
-            .mock("GET", format!("/files/{}", ALPHA.filename()).as_str())
-            .with_body(wheel("alpha", "1.0", ALPHA.requires, &[]))
-            .create_async()
-            .await,
-    );
+    serve_release(&mut server, &BETA, None).await;
+    server
+        .mock("GET", "/simple/alpha/")
+        .with_header("content-type", "application/vnd.pypi.simple.v1+json")
+        .with_body(ALPHA.page(&unrequiring.digest()))
+        .create_async()
+        .await;
+    server
+        .mock("GET", format!("/files/{}.metadata", ALPHA.filename()).as_str())
+        .with_body(unrequiring.metadata())
+        .create_async()
+        .await;
+    server
+        .mock("GET", format!("/files/{}", ALPHA.filename()).as_str())
+        .with_body(wheel("alpha", "1.0", ALPHA.requires, &[]))
+        .create_async()
+        .await;
     project(root.path(), &server.url(), &["alpha"]);
 
     assert_failure_contains(

@@ -58,11 +58,11 @@ pub(super) fn commit_modules_state(
     let phase_start = std::time::Instant::now();
     write_modules_manifest::<Host>(&inputs.tree.config.modules_dir, next_modules)
         .map_err(InstallError::WriteModules)?;
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.modules_yaml", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.modules_yaml", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
 
     let phase_start = std::time::Instant::now();
     save_current_lockfile(inputs.tree.config, inputs.lockfiles.materialized)?;
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.current_lockfile", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.current_lockfile", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
     if inputs.materialized.frozen {
         save_relinked_wanted_lockfile(&RelinkedLockfileSave {
             config: inputs.tree.config,
@@ -145,7 +145,7 @@ pub(super) fn prepare_committed_build_state(
         inputs.force_prune,
         now,
     );
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.prune", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.prune", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
     let pruned_at =
         pruned_at(inputs.prior.layout, did_prune, now, inputs.tree.config.source_date_epoch);
     // The build phase settles a dependency only when it actually
@@ -160,6 +160,7 @@ pub(super) fn prepare_committed_build_state(
     .then(|| crate::AllowBuildPolicy::from_config(inputs.tree.config))
     .transpose()
     .map_err(InstallWithFreshLockfileError::AllowBuildsPolicy)
+    .map_err(Box::new)
     .map_err(InstallError::WithFreshLockfile)?;
     let pending_builds = merge_pending_builds(
         inputs.prior.layout
@@ -316,7 +317,7 @@ pub(super) fn sweep_virtual_store(
         &prune_dir,
         wanted.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
         install_skipped,
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     )
     .is_some()
 }

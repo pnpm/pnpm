@@ -350,6 +350,13 @@ fn walk_subdirectory(
 ///
 /// WASI reports a file's mode through the host rather than through its
 /// metadata, so the two platforms read it from different places.
+#[cfg_attr(
+    not(target_os = "wasi"),
+    expect(
+        clippy::unnecessary_wraps,
+        reason = "only WASI reads the mode through the host, which can fail"
+    )
+)]
 fn ingested_file_mode(
     meta: &fs::Metadata,
     read_path: &Path,

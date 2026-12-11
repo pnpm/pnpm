@@ -72,6 +72,8 @@ impl Config {
     /// verdaccio's CWD-relative behaviour, or an absolute path when
     /// the caller knows where the storage should live.
     ///
+    /// # Panics
+    ///
     /// Panics if the bundled YAML fails to parse, that would be a
     /// build-time bug since the file is compiled in.
     #[must_use]

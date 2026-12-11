@@ -458,8 +458,9 @@ async fn socks5_proxy_connects_to_real_target() {
         assert_eq!(port, target_addr.port());
         let mut outbound =
             tokio::net::TcpStream::connect(target_addr).await.expect("connect target");
+        let [port_high, port_low] = port.to_be_bytes();
         inbound
-            .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, (port >> 8) as u8, port as u8])
+            .write_all(&[5, 0, 0, 1, 127, 0, 0, 1, port_high, port_low])
             .await
             .expect("accept SOCKS5 connect");
         tokio::io::copy_bidirectional(&mut inbound, &mut outbound).await

@@ -43,6 +43,7 @@ pub(super) struct RouteInputs<'a> {
 
 /// The parts of the pick request a route reads.
 #[derive(Debug, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the parts of a pick request a route reads")]
 pub(super) struct RouteRequest {
     pub spec_type: RegistryPackageSpecType,
     pub include_latest_tag: bool,

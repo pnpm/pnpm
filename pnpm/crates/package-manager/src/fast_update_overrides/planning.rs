@@ -135,9 +135,8 @@ pub(super) fn fast_override(
         Some(overridden_version(lockfile, &name, new_value)?)
     };
     let old_version = match (removes_dependency, old_value) {
-        (true, _) => None,
         (false, Some(value)) => Some(Version::parse(value).ok()?),
-        (false, None) => None,
+        (true, _) | (false, None) => None,
     };
     Some(FastOverride { name, new_version, old_version, parent: parsed.parent_pkg.clone() })
 }

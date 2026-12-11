@@ -41,12 +41,11 @@ pub(in crate::server) async fn update_package_maintainers(
     let _packument_guard = state.inner.locks.packages.lock(name.as_str()).await;
     for attempt in 0..DOCUMENT_WRITE_RETRIES {
         match try_update_package_maintainers(state, identity, target, (name, edit)).await {
-            Ok(Some(response)) => return response,
+            Ok(Some(response)) | Err(response) => return response,
             Ok(None) if attempt + 1 < DOCUMENT_WRITE_RETRIES => {
                 wait_after_document_write_conflict(attempt).await;
             }
             Ok(None) => {}
-            Err(response) => return response,
         }
     }
     RegistryError::DocumentWriteConflict { package: name.as_str().to_string() }.into_response()

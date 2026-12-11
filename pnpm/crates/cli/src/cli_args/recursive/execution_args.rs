@@ -1,4 +1,8 @@
 #[derive(Debug, Clone, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror pnpm's global recursive-run options"
+)]
 pub struct RecursiveExecutionArgs {
     /// Run the command starting from the given package, skipping every
     /// package that sorts before it. Only meaningful together with the

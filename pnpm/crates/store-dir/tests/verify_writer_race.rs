@@ -111,6 +111,7 @@ fn cas_path_for(store: &StoreDir, content: &[u8]) -> std::path::PathBuf {
 /// the verifier finishes, and we observe the file is still there,
 /// because the verifier now sees the final committed state.
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn verify_does_not_unlink_file_while_writer_holds_cas_lock() {
     let tmp = tempdir().expect("tempdir");
     let store = StoreDir::new(tmp.path().to_path_buf());

@@ -157,6 +157,11 @@ pub(super) fn cvss_v3_score(vector: &str) -> Option<f64> {
     Some(roundup_tenths(raw_total))
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "CVSS v3.1 defines `Roundup` on a score in `0..=10` through this integer step"
+)]
 fn roundup_tenths(value: f64) -> f64 {
     let scaled = (value * 100_000.0).round() as i64;
     if scaled % 10_000 == 0 {

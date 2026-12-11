@@ -72,6 +72,7 @@ pub struct ProvenanceAttachment {
 /// Build the SLSA provenance statement for the package, fetch a `sigstore`
 /// audience OIDC token from the CI environment, and sign the statement with
 /// sigstore. Returns the attachment to add to the publish document.
+#[expect(clippy::missing_panics_doc, reason = "a JSON value always serializes")]
 pub async fn generate_provenance<Sys, Reporter>(
     package_name: &str,
     package_version: &str,

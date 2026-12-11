@@ -86,7 +86,7 @@ pub(crate) async fn fetch_lockfile_into_store<Reporter: self::Reporter + 'static
         }
     };
     prefetcher.shutdown().await;
-    fetched.map_err(InstallError::StoreFetch)
+    fetched.map_err(Box::new).map_err(InstallError::StoreFetch)
 }
 
 /// Wait for the downloads the resolver prefetched for this run. The

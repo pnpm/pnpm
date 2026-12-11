@@ -441,20 +441,20 @@ fn deploy_links_workspace_dependency_bins() {
         if deploy_dir == "deploy" {
             let lockfile =
                 Lockfile::load_wanted_from_dir(&workspace.join(deploy_dir)).unwrap().unwrap();
-            assert_eq!(package_has_bin(&lockfile, "lib"), Some(Some(true)));
-            assert_eq!(package_has_bin(&lockfile, "binless"), Some(Some(false)));
+            assert_eq!(package_has_bin(&lockfile, "lib"), Some(true));
+            assert_eq!(package_has_bin(&lockfile, "binless"), Some(false));
         }
     }
 
     drop((root, mock_instance));
 }
 
-fn package_has_bin(lockfile: &Lockfile, name: &str) -> Option<Option<bool>> {
+fn package_has_bin(lockfile: &Lockfile, name: &str) -> Option<bool> {
     lockfile.packages
         .as_ref()?
         .iter()
         .find(|(key, _)| key.name.to_string() == name)
-        .map(|(_, metadata)| metadata.has_bin)
+        .and_then(|(_, metadata)| metadata.has_bin)
 }
 
 /// A pinned `lockfileDir` moves the shared lockfile `deploy` reads and

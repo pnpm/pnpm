@@ -147,7 +147,7 @@ pub(super) fn start_lockfile_load<'a, Reporter: self::Reporter>(
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "load_wanted_lockfile",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
     // Spawn the installability host detection (`node --version`,
@@ -193,7 +193,7 @@ pub(super) async fn join_current_lockfile_load<Reporter: self::Reporter>(
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "load_current_lockfile",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
     current_lockfile

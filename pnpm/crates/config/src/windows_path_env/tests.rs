@@ -9,6 +9,10 @@ use pretty_assertions::assert_eq;
 
 fn lookup(name: &str) -> Option<String> {
     match name {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "each arm is one variable of the mocked environment"
+        )]
         "SOME_ENV" => Some(r"C:\tools".to_owned()),
         "OUTER" => Some(r"%INNER%\apps".to_owned()),
         "INNER" => Some(r"D:\dev".to_owned()),

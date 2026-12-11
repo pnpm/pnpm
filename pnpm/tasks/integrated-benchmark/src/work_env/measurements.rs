@@ -161,6 +161,10 @@ pub(super) fn event_u64(value: &Value, key: &str) -> Option<u64> {
                 .and_then(Result::ok)
         })
 }
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a phase duration in milliseconds is far below 2^53"
+)]
 pub(super) fn summarize_phase_events(events: &[PhaseEvent]) -> PhaseSummary {
     let partition = latest_partition_metric(events);
     let create_virtual_store_mean_ms = mean(
@@ -212,6 +216,7 @@ fn latest_partition_metric(events: &[PhaseEvent]) -> Option<PartitionMetric> {
             })
         })
 }
+#[expect(clippy::cast_precision_loss, reason = "a count of samples is far below 2^53")]
 pub(super) fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     let mut total = 0.0;
     let mut count = 0_u64;
@@ -328,6 +333,7 @@ pub(super) fn format_ms(value: Option<f64>) -> String {
 pub(super) fn format_u64(value: Option<u64>) -> String {
     value.map(|value| value.to_string()).unwrap_or_else(|| "-".to_string())
 }
+#[expect(clippy::cast_precision_loss, reason = "the output keeps one decimal of a mebibyte")]
 pub(super) fn format_bytes(value: Option<u64>) -> String {
     value
         .map(|bytes| {

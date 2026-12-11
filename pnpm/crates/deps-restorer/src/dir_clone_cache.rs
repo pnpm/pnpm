@@ -174,7 +174,8 @@ impl<'install> DirCloneCache<'install> {
         Some(DirCloneCache {
             layout_inputs: CanonicalLayoutInputs {
                 cache_dir,
-                virtual_store_dir_max_length: config.virtual_store_dir_max_length as usize,
+                virtual_store_dir_max_length: usize::try_from(config.virtual_store_dir_max_length)
+                    .unwrap_or(usize::MAX),
                 engine,
                 snapshots,
                 packages,

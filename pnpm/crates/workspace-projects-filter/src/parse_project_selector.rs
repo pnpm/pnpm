@@ -44,6 +44,7 @@ pub struct DependencyTraversal {
 }
 
 /// A selector with its `!`, `...` and `^` modifiers taken off.
+#[expect(clippy::struct_excessive_bools, reason = "the `!`, `^` and `...` modifiers of a selector")]
 struct SelectorModifiers<'a> {
     leading: &'a str,
     raw: &'a str,

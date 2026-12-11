@@ -76,6 +76,7 @@ impl PipelineArgs {
 
 /// The pipeline-specific inputs of one invocation, split off
 /// [`PipelineArgs`] once the install half has been consumed.
+#[expect(clippy::struct_excessive_bools, reason = "the pipeline flags of an invocation")]
 pub struct PipelineInvocation {
     pub name: Option<String>,
     pub dry_run: bool,

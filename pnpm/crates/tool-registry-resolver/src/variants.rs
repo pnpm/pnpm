@@ -194,6 +194,10 @@ fn lockfile_targets(target: &Target, build: Build) -> Vec<PlatformAssetTarget> {
         ("linux", None, Build::Unmarked) => {
             vec![with_libc(None), with_libc(Some(Libc::Musl.as_str()))]
         }
+        #[expect(
+            clippy::match_same_arms,
+            reason = "spells out the glibc case the doc comment contrasts with an unmarked build"
+        )]
         ("linux", None, Build::Glibc) => vec![with_libc(None)],
         (_, Some(Libc::Musl), Build::Glibc) => Vec::new(),
         (_, Some(Libc::Musl), Build::Unmarked) => vec![with_libc(Some(Libc::Musl.as_str()))],

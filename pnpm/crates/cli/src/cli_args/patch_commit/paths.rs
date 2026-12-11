@@ -86,8 +86,7 @@ fn join_setting_path(base: PathBuf, setting: &str) -> PathBuf {
     let mut joined = base;
     for component in Path::new(setting).components() {
         match component {
-            Component::Prefix(_) | Component::RootDir => {}
-            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
             Component::ParentDir => joined.push(".."),
             Component::Normal(part) => joined.push(part),
         }
@@ -158,12 +157,11 @@ pub(super) fn normalize_patches_dir_name(input: &str) -> Option<String> {
     let mut parts = Vec::new();
     for component in Path::new(input).components() {
         match component {
-            Component::CurDir => {}
             Component::ParentDir => {
                 parts.pop()?;
             }
             Component::Normal(part) => parts.push(part.to_string_lossy().into_owned()),
-            Component::RootDir | Component::Prefix(_) => {}
+            Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
         }
     }
     Some(if parts.is_empty() { ".".to_string() } else { parts.join("/") })

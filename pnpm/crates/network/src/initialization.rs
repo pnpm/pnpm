@@ -78,6 +78,11 @@ impl ThrottledClient {
     /// process-wide four-lookup cap shared by every client, matching
     /// Node's libuv DNS pool. [`native_dns_resolver`]
     /// documents why no pure-Rust resolver is used on any platform.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the TLS backend cannot build a client with either the
+    /// platform trust store or the bundled roots.
     #[must_use]
     pub fn new_for_installs() -> Self {
         Self::for_installs(
@@ -158,6 +163,10 @@ impl ThrottledClient {
     /// Like [`Self::new_for_installs_with_redirect_guard`], resolving
     /// hostnames through `dns_resolver`. A [`GuardedDnsResolver`](crate::GuardedDnsResolver)
     /// there checks the address every connection is opened to.
+    ///
+    /// # Panics
+    ///
+    /// Panics where [`Self::new_for_installs`] does.
     #[must_use]
     pub fn new_for_installs_with_guards(
         is_allowed: impl Fn(&reqwest::Url) -> bool + Send + Sync + 'static,

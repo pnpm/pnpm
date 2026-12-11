@@ -10,7 +10,8 @@ use crate::registry_config_keys::NormalizedRegistryUrl;
 #[derive(Debug, derive_more::Display, derive_more::Error, Diagnostic)]
 pub enum PublishWaitError {
     #[display(
-        "Timed out after {milliseconds}ms waiting for {packages} to become available from {registry}"
+        "Timed out after {}ms waiting for {packages} to become available from {registry}",
+        timeout.as_millis()
     )]
     #[diagnostic(
         code(ERR_PNPM_PUBLISH_AVAILABILITY_TIMEOUT),
@@ -18,7 +19,7 @@ pub enum PublishWaitError {
             "The upload was accepted or the version was already published. It may become available later. Do not publish the same version again."
         )
     )]
-    Timeout { packages: String, registry: String, milliseconds: u128 },
+    Timeout { packages: String, registry: String, timeout: Duration },
     #[display("Could not confirm availability of {package}: {reason}")]
     #[diagnostic(
         code(ERR_PNPM_PUBLISH_AVAILABILITY_CHECK_FAILED),
@@ -38,7 +39,7 @@ impl PublishWaitError {
         Self::Timeout {
             packages: packages.collect::<Vec<_>>().join(", "),
             registry: pnpm_network::redact_url_for_display(registry.as_str()),
-            milliseconds: timeout.as_millis(),
+            timeout,
         }
     }
 

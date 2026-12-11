@@ -301,7 +301,7 @@ fn token_content(token: &Token) -> String {
         Token::OpenBracket => "[".to_string(),
         Token::CloseBracket => "]".to_string(),
         Token::Identifier(s) | Token::StringLiteral(s) | Token::Unexpected(s) => s.clone(),
-        Token::NumericLiteral(n) => number_to_string(*n),
+        Token::NumericLiteral(n) => n.to_string(),
         Token::Whitespace => " ".to_string(),
     }
 }
@@ -320,7 +320,7 @@ pub fn get_object_value_by_property_path<'a>(
             Value::Object(map) => {
                 let key = match segment {
                     Segment::Key(key) => key.clone(),
-                    Segment::Index(n) => number_to_string(*n),
+                    Segment::Index(n) => n.to_string(),
                 };
                 current = map.get(&key)?;
             }
@@ -341,21 +341,16 @@ pub fn get_object_value_by_property_path<'a>(
 
 /// Convert a numeric segment to a valid array index, or `None` when it is not
 /// a non-negative integer (`Object.hasOwn(array, name)` is false otherwise).
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only non-negative whole numbers, and one that saturates is past any array's end"
+)]
 fn array_index(value: f64) -> Option<usize> {
     if value.fract() != 0.0 || value.is_sign_negative() || !value.is_finite() {
         return None;
     }
     Some(value as usize)
-}
-
-/// Render a JS number the way `String(number)` / object-key coercion would for
-/// the integer values these paths use.
-fn number_to_string(value: f64) -> String {
-    if value.fract() == 0.0 && value.is_finite() {
-        format!("{}", value as i64)
-    } else {
-        value.to_string()
-    }
 }
 
 #[cfg(test)]

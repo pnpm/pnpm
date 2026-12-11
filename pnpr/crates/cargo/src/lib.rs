@@ -194,6 +194,10 @@ pub fn parse_index(text: &str) -> Result<Vec<IndexEntry>, IndexParseError> {
 }
 
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every map in an index entry has string keys, so it always serializes"
+)]
 pub fn render_index(entries: &[IndexEntry]) -> String {
     let mut text = String::new();
     for entry in entries {
@@ -275,6 +279,10 @@ impl CrateDocument {
     }
 
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every map in a crate document has string keys, so it always serializes"
+    )]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("crate document serializes")
     }
