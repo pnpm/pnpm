@@ -23,6 +23,7 @@ dialoguer = { workspace = true, features = ["password"] }
 miette = { workspace = true }
 serde-saphyr = { workspace = true }
 serde_json = { workspace = true }
+toml = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 url = { workspace = true }
 

@@ -8,7 +8,7 @@ Aliases: `adduser`
 Authenticate with an npm registry.
 
 ```sh
-pnpm login [--registry <url>] [--scope <scope>]
+pnpm login [--registry <url>] [--scope <scope>] [--cargo-registry <name>]
 ```
 
 Supports web-based login with QR code as well as classic username/password authentication.
@@ -36,6 +36,14 @@ The registry to authenticate with. Defaults to the configured default registry.
 ### --scope &lt;scope\>
 
 Associate the credentials with the specified scope. The registry for that scope will be used.
+
+### --cargo-registry &lt;name\>
+
+Also write the granted token to Cargo's `credentials.toml` under `$CARGO_HOME`
+(or `<home>/.cargo`): `[registry]` when the name is `crates-io`, otherwise
+`[registries.<name>]`. The same token works for `cargo login --registry <name>`
+against a registry that shares pnpm's tokens, such as a pnpr server with a
+`protocol: cargo` registry. See [Cargo dependencies](../cargo.md).
 
 Since v12.1.0, a `scope` setting in a project's
 `pnpm-workspace.yaml` is ignored with a warning. A repository must not be able
