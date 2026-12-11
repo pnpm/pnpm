@@ -103,6 +103,18 @@ overrides:
 
 This feature is especially useful with `optionalDependencies`, where most optional packages can be safely skipped.
 
+#### Override precedence
+
+When several overrides match a dependency, pnpm applies the most specific one:
+
+1. An override with a parent selector beats one without.
+2. A parent name without a wildcard beats one with a wildcard.
+3. A target name without a wildcard beats one with a wildcard.
+4. A target with a dependency type beats one without.
+5. A range that the other override's range contains beats it.
+
+If no single override wins by these rules, pnpm applies the one that comes first in `overrides`. If their values differ, an install that resolves the whole dependency graph prints a warning that names the competing overrides. For example, `foo@>=1.0.0 <1.5.0` and `foo@>=1.3.0 <2` both match a dependency on `foo@^1.0.0`, and neither range contains the other.
+
 #### Convergence overrides
 
 A selector with an **empty range**, `"pkg@"`, is a convergence override. Unlike a regular override, which rewrites every matching edge unconditionally, a convergence override rewrites a dependency edge only when its version satisfies the range that edge declares:
@@ -173,7 +185,7 @@ Deprecated: use [`overrides.unused`](#overridesrules-and-overridesunused) instea
 
 When `true`, an install that resolves the whole dependency graph warns about every entry in [`overrides`](#overrides) that matched no dependency, in one line such as `2 overrides matched no dependency: foo, parent>child`.
 
-Only the entries that `pnpm-workspace.yaml` or a local file it includes declares are reported. Entries a config dependency or an `updateConfig` hook adds are not. Convergence overrides are not reported either, since pnpm warns about them when they go stale, and neither are removal overrides (`"-"`), which leave nothing to match against.
+Only the entries that `pnpm-workspace.yaml` or a local file it includes declares are reported. Entries a config dependency or an `updateConfig` hook adds are not. Convergence overrides are not reported either, since pnpm warns about them when they go stale, and neither are removal overrides (`"-"`), which leave nothing to match against. An override that applied nowhere only because it [came later in `overrides`](#override-precedence) is not reported either, since the precedence warning names it.
 
 ### packageExtensions
 
