@@ -2,6 +2,7 @@ use crate::{
     ImporterDepVersion,
     ProjectSnapshot,
     ResolvedDependencyMap,
+    ResolvedDependencySpec,
 };
 use pnpm_fs::{
     lexical_normalize_posix,
@@ -120,30 +121,46 @@ impl MovedLinkContext<'_> {
             .collect();
         for (dep_name, merged_spec) in dependencies.iter_mut() {
             let dep_key = dep_name.to_string();
-            let expected_spec = declared_specs
-                .get(dep_key.as_str())
-                .copied()
-                .unwrap_or(merged_spec.specifier.as_str());
-            match pre_deps.and_then(|pre_deps| pre_deps.get(dep_name)) {
-                Some(pre_spec) => {
-                    if pre_spec.specifier == expected_spec
-                        && self.is_moved_link(&merged_spec.version, &pre_spec.version)
-                    {
-                        *merged_spec = pre_spec.clone();
-                        restored_specifiers.push((dep_key, pre_spec.specifier.clone()));
-                    }
-                }
-                None => {
-                    if merged_spec.specifier == expected_spec
-                        && !expected_spec.starts_with("link:")
-                        && let Some(version) = self.moved_link_rewrite(&merged_spec.version)
-                    {
-                        merged_spec.version = version;
-                        restored_specifiers.push((dep_key, merged_spec.specifier.clone()));
-                    }
-                }
+            let declared_spec = declared_specs.get(dep_key.as_str()).copied();
+            let restored = match pre_deps.and_then(|pre_deps| pre_deps.get(dep_name)) {
+                Some(pre_spec) => self.restore_from_pre_merge(merged_spec, pre_spec, declared_spec),
+                None => self.rewrite_fold_added(merged_spec, declared_spec),
+            };
+            if restored {
+                restored_specifiers.push((dep_key, merged_spec.specifier.clone()));
             }
         }
+    }
+
+    fn restore_from_pre_merge(
+        &self,
+        merged_spec: &mut ResolvedDependencySpec,
+        pre_spec: &ResolvedDependencySpec,
+        declared_spec: Option<&str>,
+    ) -> bool {
+        let expected_spec = declared_spec.unwrap_or(&merged_spec.specifier);
+        let restore = pre_spec.specifier == expected_spec
+            && self.is_moved_link(&merged_spec.version, &pre_spec.version);
+        if restore {
+            *merged_spec = pre_spec.clone();
+        }
+        restore
+    }
+
+    fn rewrite_fold_added(
+        &self,
+        merged_spec: &mut ResolvedDependencySpec,
+        declared_spec: Option<&str>,
+    ) -> bool {
+        let specifier = merged_spec.specifier.as_str();
+        if declared_spec.is_some_and(|declared| declared != specifier)
+            || specifier.starts_with("link:")
+        {
+            return false;
+        }
+        let Some(version) = self.moved_link_rewrite(&merged_spec.version) else { return false };
+        merged_spec.version = version;
+        true
     }
 
     /// The `link:` to the reconciled target, or `None` when `version` does
