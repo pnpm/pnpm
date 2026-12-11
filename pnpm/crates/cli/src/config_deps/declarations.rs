@@ -65,7 +65,9 @@ pub async fn add_config_dependencies<Reporter: self::Reporter>(
                     .as_str(),
             )
         });
-    record_config_dependencies(root_dir, specifiers)
+    record_config_dependencies(root_dir, specifiers)?;
+    hint_added_config_dependencies::<Reporter>(root_dir, added);
+    Ok(())
 }
 
 /// Resolve the config dependencies in `updates` again and save the
@@ -118,6 +120,54 @@ pub(crate) fn declared_specifier(
         }
         _ => None,
     }
+}
+
+fn hint_added_config_dependencies<Reporter: self::Reporter>(
+    root_dir: &Path,
+    added: &BTreeMap<String, String>,
+) {
+    for name in added.keys() {
+        if let Some((entry, keys)) = read_config_dependency_keys(root_dir, name) {
+            let quoted_name =
+                if name.starts_with('@') { format!("'{name}'") } else { name.clone() };
+            Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
+                level: pnpm_reporter::LogLevel::Info,
+                message: format!(
+                    "Config dependency \"{name}\" provides settings in \"{entry}\". To enable them, add to pnpm-workspace.yaml:\ninclude:\n  {quoted_name}: [{}]",
+                    keys.join(", "),
+                ),
+            }));
+        }
+    }
+}
+
+fn read_config_dependency_keys(root_dir: &Path, name: &str) -> Option<(String, Vec<String>)> {
+    let package_dir = pnpm_workspace::config_dependency_dir(root_dir, name);
+    let manifest_text = std::fs::read_to_string(package_dir.join("package.json")).ok()?;
+    let manifest = serde_json::from_str::<serde_json::Value>(&manifest_text).ok()?;
+    let entry = manifest
+        .pointer("/pnpm/config")
+        .and_then(serde_json::Value::as_str)?
+        .to_string();
+    let yaml_text = std::fs::read_to_string(package_dir.join(&entry)).ok()?;
+    let mapping =
+        serde_saphyr::from_str::<Option<indexmap::IndexMap<String, serde_json::Value>>>(&yaml_text)
+            .ok()??;
+    let mut keys = Vec::new();
+    for (key, value) in &mapping {
+        if key == "$schema" {
+            continue;
+        }
+        keys.push(key.clone());
+        if key == "patchedDependencies"
+            && let Some(map) = value.as_object()
+            && map.contains_key("rules")
+            && map.contains_key("unused")
+        {
+            keys.push("patchedDependencies.unused".to_string());
+        }
+    }
+    (!keys.is_empty()).then_some((entry, keys))
 }
 
 fn record_config_dependencies<'a>(

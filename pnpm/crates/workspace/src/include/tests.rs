@@ -817,3 +817,82 @@ fn relative_specifiers_in_nested_maps_are_relative_to_their_source() {
     assert_eq!(settings["catalog"]["entries"]["example"].as_str(), Some("file:config/pkg"));
     assert_eq!(settings["overrides"]["rules"]["example"].as_str(), Some("link:config/pkg"));
 }
+
+#[test]
+fn package_patched_dependencies_are_rebased_and_merged() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  '@pnpm/sec': 1.0.0\n",
+                "include:\n  '@pnpm/sec': [patchedDependencies, patchedDependencies.unused]\n",
+                "patchedDependencies:\n  'my-pkg@1.0.0': ./patches/my-pkg.patch\n  'foo@1.0.0': ./patches/user-foo.patch\n",
+            ),
+        ),
+        (
+            "node_modules/.pnpm-config/@pnpm/sec/package.json",
+            r#"{"pnpm":{"config":"./config.yaml"}}"#,
+        ),
+        (
+            "node_modules/.pnpm-config/@pnpm/sec/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  unused: ignore\n",
+                "  rules:\n",
+                "    'foo@1.0.0': ./patches/foo.patch\n",
+                "    'bar@2.0.0':\n",
+                "      path: ./patches/bar.patch\n",
+                "      fixes:\n",
+                "        - GHSA-1111-2222-3333\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/@pnpm/sec/patches/foo.patch", "diff"),
+        ("node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["my-pkg@1.0.0"].as_str(),
+        Some("./patches/my-pkg.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("./patches/user-foo.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["bar@2.0.0"]["path"].as_str(),
+        Some("./node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch"),
+    );
+    assert_eq!(settings["patchedDependencies"]["bar@2.0.0"]["unused"].as_str(), Some("ignore"));
+}
+
+#[test]
+fn package_patch_path_escaping_package_is_rejected() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}
+
+#[test]
+fn legacy_allow_unused_patches_shares_owner_with_patched_dependencies_unused() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "include:\n  ./policy.yaml: [patchedDependencies.unused]\nallowUnusedPatches: true\n",
+        ),
+        ("policy.yaml", ""),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
+}

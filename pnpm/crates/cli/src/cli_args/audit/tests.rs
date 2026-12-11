@@ -569,8 +569,12 @@ fn text_report_separates_advisory_table_from_summary() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     let summary_start = output.find("1 vulnerabilities found").unwrap();
     assert_eq!(output.as_bytes()[summary_start - 1], b'\n');
 }
@@ -595,7 +599,12 @@ fn text_report_summary_omits_advisories_fully_suppressed_by_ignore_ghsas() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -627,7 +636,12 @@ fn text_report_summary_counts_advisories_rather_than_registry_metadata() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -660,7 +674,12 @@ fn text_report_summary_excludes_ignored_advisories_from_severity_counts() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 1, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -706,8 +725,12 @@ fn text_report_shows_none_when_patched_version_was_unpublished() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     assert!(output.contains("Patched versions"), "row label should be present:\n{output}");
     assert!(
         output.contains("Patched versions    │ None"),
@@ -741,12 +764,93 @@ fn text_report_shows_unknown_when_patched_version_cannot_be_inferred() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     assert!(
         output.contains("Patched versions    │ (unknown)"),
         "a non-inferable range renders as (unknown):\n{output}",
     );
+}
+
+#[test]
+fn filter_patched_advisories_scopes_suppression_to_patched_versions() {
+    use super::{
+        advisories::filter_patched_advisories,
+        report::AuditFinding,
+    };
+
+    let mut adv_fully_patched =
+        advisory(1, "patched issue", ConfigAuditLevel::High, "GHSA-1111-2222-3333");
+    adv_fully_patched.module_name = "lodash".to_string();
+    adv_fully_patched.findings = vec![AuditFinding {
+        version: "4.17.20".to_string(),
+        paths: vec![".>lodash".to_string()],
+        dev: false,
+        optional: false,
+        bundled: false,
+    }];
+
+    let mut adv_partially_patched =
+        advisory(2, "partially patched", ConfigAuditLevel::Critical, "GHSA-4444-5555-6666");
+    adv_partially_patched.module_name = "express".to_string();
+    adv_partially_patched.findings = vec![
+        AuditFinding {
+            version: "4.18.0".to_string(),
+            paths: vec![".>express".to_string()],
+            dev: false,
+            optional: false,
+            bundled: false,
+        },
+        AuditFinding {
+            version: "4.17.1".to_string(),
+            paths: vec![".>legacy>express".to_string()],
+            dev: false,
+            optional: false,
+            bundled: false,
+        },
+    ];
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([
+            ("1".to_string(), adv_fully_patched),
+            ("2".to_string(), adv_partially_patched),
+        ]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts {
+                info: 0,
+                low: 0,
+                moderate: 0,
+                high: 1,
+                critical: 1,
+            },
+            dependencies: 3,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 3,
+        },
+    };
+
+    let mut config = Config::default();
+    config.patch_fixes.insert(
+        "lodash@4.17.20".to_string(),
+        vec!["ghsa-1111-2222-3333".to_string()],
+    );
+    config.patch_fixes.insert(
+        "express@4.18.0".to_string(),
+        vec!["GHSA-4444-5555-6666".to_string()],
+    );
+
+    let patched = filter_patched_advisories(&mut report, &config);
+    assert_eq!(patched.high, 1);
+    assert_eq!(patched.critical, 0);
+    assert!(!report.advisories.contains_key("1"));
+    let remaining = report.advisories.get("2").expect("unpatched version remains");
+    assert_eq!(remaining.findings.len(), 1);
+    assert_eq!(remaining.findings[0].version, "4.17.1");
 }
 
 #[test]

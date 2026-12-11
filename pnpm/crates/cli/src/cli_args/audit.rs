@@ -80,6 +80,7 @@ use advisories::{
     audit,
     correct_inferred_patched_versions,
     filter_ignored_advisories,
+    filter_patched_advisories,
     parse_audit_level,
     remove_advisories_by_ghsa,
     severity_name,
@@ -378,6 +379,7 @@ impl AuditArgs {
         settings_dir: &Path,
         audit_level: ConfigAuditLevel,
     ) -> miette::Result<AuditOutcome> {
+        let patched = filter_patched_advisories(&mut report, config);
         let ignored = if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
             let saved = ignore_vulnerabilities(
                 &report,
@@ -400,7 +402,7 @@ impl AuditArgs {
         let output = if self.json {
             render_json_report(&report, audit_level)?
         } else {
-            render_text_report(&report, audit_level, &ignored)
+            render_text_report(&report, audit_level, &ignored, &patched)
         };
         print_command_output(&output);
 

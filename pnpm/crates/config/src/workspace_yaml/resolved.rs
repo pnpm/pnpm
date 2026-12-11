@@ -181,7 +181,15 @@ impl WorkspaceSettings {
             loglevel: config.loglevel,
             reporter: config.reporter,
             max_sockets: config.max_sockets,
-            patched_dependencies: config.patched_dependencies.clone(),
+            patched_dependencies:
+                super::patched_dependencies::resolved_patched_dependencies_setting(config),
+            unused_patch_policy: Some(config.unused_patch_policy),
+            unused_patch_policies: (!config.unused_patch_policies.is_empty()).then(|| {
+                config.unused_patch_policies.clone()
+            }),
+            patch_fixes: (!config.patch_fixes.is_empty()).then(|| {
+                config.patch_fixes.clone()
+            }),
             patches_dir: config.patches_dir.clone(),
             config_dependencies: config.config_dependencies.clone(),
             packages: config.workspace_package_patterns.clone(),

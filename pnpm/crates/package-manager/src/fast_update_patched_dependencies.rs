@@ -313,6 +313,22 @@ pub(crate) fn every_configured_patch_is_applied(
     hashes: Option<&BTreeMap<String, String>>,
     allow_unused_patches: bool,
 ) -> bool {
+    every_configured_patch_is_applied_with_policies(
+        lockfile,
+        hashes,
+        allow_unused_patches,
+        pnpm_patching::UnusedPatchPolicy::Error,
+        &std::collections::HashMap::default(),
+    )
+}
+
+pub(crate) fn every_configured_patch_is_applied_with_policies(
+    lockfile: &Lockfile,
+    hashes: Option<&BTreeMap<String, String>>,
+    allow_unused_patches: bool,
+    default_policy: pnpm_patching::UnusedPatchPolicy,
+    per_key_policies: &std::collections::HashMap<String, pnpm_patching::UnusedPatchPolicy>,
+) -> bool {
     if allow_unused_patches {
         return true;
     }
@@ -325,7 +341,15 @@ pub(crate) fn every_configured_patch_is_applied(
     let Some(applied) = applied_patch_keys(lockfile, &groups) else {
         return false;
     };
-    !all_patch_keys(groups.values()).any(|key| !applied.contains(key))
+    !all_patch_keys(groups.values())
+        .any(|key| {
+            !applied.contains(key)
+                && per_key_policies
+                    .get(key)
+                    .copied()
+                    .unwrap_or(default_policy)
+                    != pnpm_patching::UnusedPatchPolicy::Ignore
+        })
 }
 
 /// The configured patches the committed lockfile leaves unused, as the
@@ -337,6 +361,7 @@ pub(crate) fn every_configured_patch_is_applied(
 pub(crate) fn unused_patches(
     lockfile: &Lockfile,
     hashes: Option<&BTreeMap<String, String>>,
+    per_key_policies: &std::collections::HashMap<String, pnpm_patching::UnusedPatchPolicy>,
 ) -> Option<pnpm_patching::UnusedPatches> {
     let hashes = hashes.filter(|hashes| !hashes.is_empty())?;
     let groups = patch_groups_from_hashes(hashes)?;
@@ -345,7 +370,14 @@ pub(crate) fn unused_patches(
         .into_iter()
         .map(str::to_string)
         .collect::<std::collections::HashSet<_>>();
-    pnpm_patching::verify_patches(groups.values(), &applied, true).ok().flatten()
+    pnpm_patching::verify_patches_with_policies(
+        groups.values(),
+        &applied,
+        pnpm_patching::UnusedPatchPolicy::Warn,
+        per_key_policies,
+    )
+    .ok()
+    .flatten()
 }
 
 #[cfg(test)]

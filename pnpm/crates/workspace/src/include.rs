@@ -78,7 +78,6 @@ pub const SETTINGS_FORBIDDEN_TO_PACKAGES: &[&str] = &[
     "npmrcAuthFile",
     "onlyBuiltDependenciesFile",
     "packages",
-    "patchedDependencies",
     "patchesDir",
     "pnpmfile",
     "scriptShell",
@@ -323,7 +322,7 @@ fn load_includes(
     let merged = merge::merge(root, parsed.into_iter().map(|(_, fragment)| fragment));
     selector::check_package_sources(&includes, &merged)?;
     let (package_entries, package_settings) = read_package_sources(base_dir, &includes)?;
-    let text = merge::render(merge::merge(merged, package_settings));
+    let text = merge::render(merge::merge_packages(merged, package_settings));
     Ok((WorkspaceIncludes { includes, fragments, package_entries, ownership }, text))
 }
 
@@ -340,8 +339,18 @@ fn read_package_sources(
             continue;
         };
         let entry = package::read_entry(workspace_dir, name)?;
-        if let PackageEntry::Loaded { text, .. } = &entry {
-            settings.push(package::check_entry(name, delegated, text)?);
+        if let PackageEntry::Loaded { path, text } = &entry {
+            let mut mapping = package::check_entry(name, delegated, text)?;
+            let package_dir = package::config_dependency_dir(workspace_dir, name);
+            let entry_dir = path.parent().unwrap_or(&package_dir);
+            package::check_and_rebase_patch_paths(
+                name,
+                &package_dir,
+                entry_dir,
+                workspace_dir,
+                &mut mapping,
+            )?;
+            settings.push(mapping);
         }
         entries.insert(position, entry);
     }

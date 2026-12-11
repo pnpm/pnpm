@@ -281,6 +281,84 @@ pub(super) fn filter_ignored_advisories(
     remove_advisories_by_ghsa(report, &config.audit_config.ignore_ghsas)
 }
 
+/// Remove or narrow advisories whose vulnerable finding versions are all
+/// covered by a `patchedDependencies` entry whose `fixes` list includes the
+/// advisory's GHSA ID. Returns the count of fully-patched advisories per
+/// severity.
+pub(super) fn filter_patched_advisories(
+    report: &mut AuditReport,
+    config: &Config,
+) -> AuditVulnerabilityCounts {
+    let Some((groups, normalized_fixes)) = build_patch_fix_groups(config) else {
+        return AuditVulnerabilityCounts::default();
+    };
+    let mut patched = AuditVulnerabilityCounts::default();
+    report.advisories.retain(|_, advisory| {
+        retain_unpatched_findings(advisory, &groups, &normalized_fixes, &mut patched)
+    });
+    patched
+}
+
+type PatchFixGroups<'a> =
+    (BTreeMap<String, pnpm_patching::PatchGroup>, HashMap<&'a str, HashSet<String>>);
+
+fn build_patch_fix_groups(config: &Config) -> Option<PatchFixGroups<'_>> {
+    if config.patch_fixes.is_empty() {
+        return None;
+    }
+    let groups = pnpm_patching::group_patched_dependencies(
+        config.patch_fixes
+            .keys()
+            .map(|key| {
+                (
+                    key.clone(),
+                    pnpm_patching::PatchInput { hash: String::new(), patch_file_path: None },
+                )
+            }),
+    )
+    .ok()?;
+    let normalized_fixes = config.patch_fixes
+        .iter()
+        .map(|(key, ghsas)| {
+            let set = ghsas
+                .iter()
+                .map(|id| normalize_ghsa_id(id))
+                .filter(|id| !id.is_empty())
+                .collect();
+            (key.as_str(), set)
+        })
+        .collect();
+    Some((groups, normalized_fixes))
+}
+
+fn retain_unpatched_findings(
+    advisory: &mut super::AuditAdvisory,
+    groups: &BTreeMap<String, pnpm_patching::PatchGroup>,
+    normalized_fixes: &HashMap<&str, HashSet<String>>,
+    patched: &mut AuditVulnerabilityCounts,
+) -> bool {
+    let ghsa_id = normalize_ghsa_id(&advisory.github_advisory_id);
+    if ghsa_id.is_empty() || !groups.contains_key(&advisory.module_name) {
+        return true;
+    }
+    advisory.findings.retain(|finding| {
+        let Ok(Some(info)) =
+            pnpm_patching::get_patch_info(Some(groups), &advisory.module_name, &finding.version)
+        else {
+            return true;
+        };
+        !normalized_fixes
+            .get(info.key.as_str())
+            .is_some_and(|set| set.contains(&ghsa_id))
+    });
+    if advisory.findings.is_empty() {
+        patched.increment(advisory.severity);
+        false
+    } else {
+        true
+    }
+}
+
 /// Remove the advisories whose GHSA id is in `ghsas` and count them per
 /// severity. Ids match after normalization, and a blank id matches nothing.
 pub(super) fn remove_advisories_by_ghsa(

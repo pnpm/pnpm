@@ -61,6 +61,9 @@ fn create_config(
 ) -> Config {
     Config {
         dir: Default::default(),
+        unused_patch_policy: Default::default(),
+        unused_patch_policies: Default::default(),
+        patch_fixes: Default::default(),
         agent_skills_target_root: None,
         node_linker_excluded: Vec::new(),
         prune_direct_dependencies: false,

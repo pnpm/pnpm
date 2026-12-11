@@ -102,10 +102,17 @@ impl Ownership {
     /// The source that owns `slot`.
     #[must_use]
     pub fn owner<'a>(&self, slot: &SettingSlot, includes: &'a [Include]) -> SettingOwner<'a> {
-        let claimant = self
-            .reservation_of(slot)
-            .map(Claimant::Include)
-            .or_else(|| self.defined.get(slot).copied());
+        let reserved = self.reservation_of(slot);
+        let claimant = match reserved {
+            Some(position)
+                if is_shareable_with_package(slot)
+                    && matches!(includes[position].source, IncludeSource::Package(_)) =>
+            {
+                self.defined.get(slot).copied()
+            }
+            Some(position) => Some(Claimant::Include(position)),
+            None => self.defined.get(slot).copied(),
+        };
         match claimant {
             None => SettingOwner::Unowned,
             Some(Claimant::Root) => SettingOwner::Root,
@@ -132,16 +139,34 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         for slot in slots {
-            let overlapping = self.reserved
-                .iter()
-                .find(|(reserved, _)| reserved.covers(slot) || slot.covers(reserved));
-            if let Some((reserved, &other)) = overlapping {
-                return Err(IncludeError::DuplicateSetting {
-                    setting: reserved.min(slot).to_string(),
-                    first: format!("delegated to {}", includes[other].source),
-                    second: format!("delegated to {}", includes[position].source),
-                });
-            }
+            self.reserve_slot(position, slot, includes)?;
+        }
+        Ok(())
+    }
+
+    fn reserve_slot(
+        &mut self,
+        position: usize,
+        slot: &SettingSlot,
+        includes: &[Include],
+    ) -> Result<(), IncludeError> {
+        let overlapping = self.reserved
+            .iter()
+            .find(|(reserved, _)| reserved.covers(slot) || slot.covers(reserved));
+        let Some((reserved, &other)) = overlapping else {
+            self.reserved.insert(slot.clone(), position);
+            return Ok(());
+        };
+        let both_local = !matches!(includes[other].source, IncludeSource::Package(_))
+            && !matches!(includes[position].source, IncludeSource::Package(_));
+        if !is_shareable_with_package(slot) || both_local {
+            return Err(IncludeError::DuplicateSetting {
+                setting: reserved.min(slot).to_string(),
+                first: format!("delegated to {}", includes[other].source),
+                second: format!("delegated to {}", includes[position].source),
+            });
+        }
+        if !matches!(includes[position].source, IncludeSource::Package(_)) {
             self.reserved.insert(slot.clone(), position);
         }
         Ok(())
@@ -192,7 +217,11 @@ impl Ownership {
         }
         if let Some(owner) = self
             .reservation_of(slot)
-            .filter(|&owner| claimant != Claimant::Include(owner))
+            .filter(|&owner| {
+                claimant != Claimant::Include(owner)
+                    && (!is_shareable_with_package(slot)
+                        || !matches!(includes[owner].source, IncludeSource::Package(_)))
+            })
         {
             return Err(IncludeError::DuplicateSetting {
                 setting: slot.to_string(),
@@ -229,6 +258,14 @@ fn check_permitted(include: &Include, slot: &SettingSlot) -> Result<(), IncludeE
         }
         _ => Ok(()),
     }
+}
+
+fn is_shareable_with_package(slot: &SettingSlot) -> bool {
+    matches!(
+        slot,
+        SettingSlot::Setting(name)
+            if matches!(name.as_str(), "patchedDependencies" | "patchedDependencies.unused"),
+    )
 }
 
 fn describe_claimant(claimant: Claimant, includes: &[Include]) -> String {

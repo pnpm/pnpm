@@ -41,7 +41,12 @@ pub fn verify_patches_against_project_lockfiles<Reporter: self::Reporter>(
             applied.extend(keys.into_iter().map(str::to_owned));
         }
     }
-    match pnpm_patching::verify_patches(groups.values(), &applied, config.allow_unused_patches)? {
+    match pnpm_patching::verify_patches_with_policies(
+        groups.values(),
+        &applied,
+        config.unused_patch_policy,
+        &config.unused_patch_policies,
+    )? {
         None => Ok(()),
         Some(warning) => {
             Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {

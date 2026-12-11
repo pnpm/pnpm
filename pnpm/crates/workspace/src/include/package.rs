@@ -128,3 +128,81 @@ pub(super) fn check_entry(
     }
     Ok(settings)
 }
+
+/// Validate that every patch path in `patchedDependencies` stays inside
+/// `package_dir`, then rebase it from `entry_dir` to `workspace_dir`.
+pub(super) fn check_and_rebase_patch_paths(
+    name: &str,
+    package_dir: &Path,
+    entry_dir: &Path,
+    workspace_dir: &Path,
+    settings: &mut Mapping,
+) -> Result<(), IncludeError> {
+    let Some(patched) = settings.get_mut("patchedDependencies") else {
+        return Ok(());
+    };
+    let read_error = |source| IncludeError::ReadPackage { name: name.to_string(), source };
+    let package_root = fs::canonicalize(package_dir).map_err(read_error)?;
+    let entries = if patched.get("rules").is_some_and(yaml_serde::Value::is_mapping) {
+        patched.get_mut("rules").and_then(yaml_serde::Value::as_mapping_mut)
+    } else {
+        patched.as_mapping_mut()
+    };
+    let Some(entries) = entries else {
+        return Ok(());
+    };
+    for (key, value) in entries.iter_mut() {
+        if key.as_str() == Some("unused") && value.is_string() {
+            continue;
+        }
+        validate_and_rebase_patch_entry(name, &package_root, entry_dir, workspace_dir, value)?;
+    }
+    Ok(())
+}
+
+fn validate_and_rebase_patch_entry(
+    name: &str,
+    package_root: &Path,
+    entry_dir: &Path,
+    workspace_dir: &Path,
+    value: &mut yaml_serde::Value,
+) -> Result<(), IncludeError> {
+    let path_slot = match value {
+        yaml_serde::Value::String(_) => Some(value),
+        yaml_serde::Value::Mapping(map) => map.get_mut("path"),
+        _ => None,
+    };
+    let Some(raw_path) = path_slot.as_deref().and_then(yaml_serde::Value::as_str) else {
+        return Ok(());
+    };
+    let raw_path = raw_path.to_string();
+    let invalid = |reason| IncludeError::InvalidPackageEntry {
+        name: name.to_string(),
+        entry: raw_path.clone(),
+        reason,
+    };
+    let relative = Path::new(&raw_path);
+    if raw_path.is_empty()
+        || relative.is_absolute()
+        || raw_path.contains(':')
+        || raw_path.starts_with(['~', '$'])
+    {
+        return Err(invalid("patch path must be relative to the package"));
+    }
+    let resolved = fs::canonicalize(entry_dir.join(relative))
+        .map_err(|_| {
+            invalid("patch file does not exist or cannot be resolved inside the package")
+        })?;
+    if !resolved.starts_with(package_root) {
+        return Err(invalid("patch path resolves outside the package"));
+    }
+    if !resolved.is_file() {
+        return Err(invalid("patch path is not a file"));
+    }
+    if let Some(rebased) = super::rebase::rebase_path(&raw_path, entry_dir, workspace_dir)
+        && let Some(slot) = path_slot
+    {
+        *slot = yaml_serde::Value::String(rebased);
+    }
+    Ok(())
+}

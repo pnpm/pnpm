@@ -1252,6 +1252,17 @@ pub struct Config {
     /// an error.
     pub allow_unused_patches: bool,
 
+    /// `patchedDependencies.unused` policy (`error`, `warn`, or `ignore`).
+    /// Defaults to `Error` (or `Warn` when `allowUnusedPatches: true`).
+    pub unused_patch_policy: pnpm_patching_config::UnusedPatchPolicy,
+
+    /// Per-patch `unused` policy overrides (e.g. from merged config deps).
+    pub unused_patch_policies: HashMap<String, pnpm_patching_config::UnusedPatchPolicy>,
+
+    /// Security advisories (`GHSA-...`) remediated by each `patchedDependencies`
+    /// key, declared via `fixes: [...]`.
+    pub patch_fixes: IndexMap<String, Vec<String>>,
+
     /// Raw `configDependencies` from `pnpm-workspace.yaml`: package
     /// name → version-with-integrity spec. Recorded verbatim in the
     /// workspace-state file so pnpm's `checkDepsStatus` sees the same
