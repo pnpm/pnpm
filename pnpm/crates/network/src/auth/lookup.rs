@@ -38,7 +38,9 @@ impl AuthHeaders {
         // trailing slash) would nerf-dart to `//npm.pkg.github.com/`
         // and miss a `//npm.pkg.github.com/pnpm/` token.
         // The query and fragment never take part in the lookup, so drop them before the slash.
-        let path_end = url.find(['?', '#']).unwrap_or(url.len());
+        let path_end = url
+            .find(['?', '#'])
+            .unwrap_or(url.len());
         let url_with_slash = crate::url_encoding::append_trailing_slash(url[..path_end].into());
         let Some(parsed) = ParsedUrl::parse(&url_with_slash) else {
             return Some(None);
