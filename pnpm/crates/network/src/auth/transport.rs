@@ -134,7 +134,7 @@ impl AuthHeaders {
     }
 }
 
-/// Keep the initial authorization on same-origin redirects within its credential scope.
+/// Keep the initial authorization on same-origin redirects unless another key covers the target.
 pub fn scoped_redirect_auth(
     url: &str,
     lookup: impl Fn(&str) -> Option<String>,
@@ -148,6 +148,9 @@ pub fn scoped_redirect_auth(
         if reqwest::Url::parse(url).ok()?.origin() != reqwest::Url::parse(target).ok()?.origin() {
             return None;
         }
-        lookup(target).filter(|header| header == value)
+        match lookup(target) {
+            Some(header) if header != *value => None,
+            _ => Some(value.clone()),
+        }
     }
 }
