@@ -435,8 +435,8 @@ importers:
 ",
     );
     let app = manifest(json!({ "dependencies": { "b": "workspace:*" } }));
-    let a = manifest(json!({ "name": "a", "publishConfig": { "directory": "dist" } }));
-    let manifests = [("packages/app".to_string(), &app), ("packages/a".to_string(), &a)];
+    let selected = manifest(json!({ "name": "a", "publishConfig": { "directory": "dist" } }));
+    let manifests = [("packages/app".to_string(), &app), ("packages/a".to_string(), &selected)];
 
     let pruned = prune_merged_branch_lockfile(&merged, &pre_merge.importers, &manifests, true)
         .expect("reconciled lockfile");
