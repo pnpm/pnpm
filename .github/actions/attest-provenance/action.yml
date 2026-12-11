@@ -1,0 +1,39 @@
+name: Attest build provenance
+
+description: >
+  actions/attest-build-provenance with retries. The Sigstore transparency log
+  intermittently answers 500, and one failed leg of a release matrix fails the
+  whole release.
+
+inputs:
+  subject-path:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - id: attempt-1
+      continue-on-error: true
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: ${{ inputs.subject-path }}
+
+    - if: steps.attempt-1.outcome == 'failure'
+      shell: bash
+      run: sleep 30
+
+    - id: attempt-2
+      if: steps.attempt-1.outcome == 'failure'
+      continue-on-error: true
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: ${{ inputs.subject-path }}
+
+    - if: steps.attempt-2.outcome == 'failure'
+      shell: bash
+      run: sleep 90
+
+    - if: steps.attempt-2.outcome == 'failure'
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      with:
+        subject-path: ${{ inputs.subject-path }}
