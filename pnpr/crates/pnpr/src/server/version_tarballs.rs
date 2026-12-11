@@ -106,7 +106,7 @@ pub(super) async fn serve_package_tarball(
 }
 
 /// What a version download answers with.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy)]
 enum ResponseFormat {
     /// The `.tgz` the dist names.
     Tgz,
@@ -152,9 +152,11 @@ impl VersionRequest<'_> {
         if let Some(response) = self.serve_immutable(headers, &source, &name, format).await {
             return response;
         }
-        if format == ResponseFormat::Tgz
-            && let Some(response) = self.serve_canonical_tgz(&name, &source).await
-        {
+        let canonical = match format {
+            ResponseFormat::Tgz => self.serve_canonical_tgz(&name, &source).await,
+            ResponseFormat::Tar => None,
+        };
+        if let Some(response) = canonical {
             return response;
         }
         self.serve_from_dist(headers, name, &source, format).await
@@ -203,11 +205,14 @@ impl VersionRequest<'_> {
                 (response, TgzTrust::Verified)
             }
         };
-        if format == ResponseFormat::Tgz || response.status() != StatusCode::OK {
-            return response;
+        match format {
+            ResponseFormat::Tgz => response,
+            ResponseFormat::Tar if response.status() != StatusCode::OK => response,
+            ResponseFormat::Tar => {
+                let source = self.tar_source(name, &tgz, source, trust).await;
+                tar_response(self.state, headers, response, source).await
+            }
         }
-        let source = self.tar_source(name, &tgz, source, trust).await;
-        tar_response(self.state, headers, response, source).await
     }
 
     /// Serve the version's stored tar from the hosted tar registry `hosted`

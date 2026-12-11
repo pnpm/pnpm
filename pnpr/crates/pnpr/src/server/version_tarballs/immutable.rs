@@ -329,11 +329,13 @@ impl VersionRequest<'_> {
                 manifest_generation: tgz.manifest_generation,
             },
         );
-        if format == ResponseFormat::Tgz {
-            return Ok(Some(response));
+        match format {
+            ResponseFormat::Tgz => Ok(Some(response)),
+            ResponseFormat::Tar => {
+                let source =
+                    self.tar_source(cache.name.clone(), &tgz, source, TgzTrust::Cached(blob)).await;
+                Ok(Some(tar_response(self.state, headers, response, source).await))
+            }
         }
-        let source =
-            self.tar_source(cache.name.clone(), &tgz, source, TgzTrust::Cached(blob)).await;
-        Ok(Some(tar_response(self.state, headers, response, source).await))
     }
 }
