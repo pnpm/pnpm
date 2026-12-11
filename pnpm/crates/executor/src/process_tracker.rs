@@ -1,17 +1,11 @@
+#[cfg(unix)]
+use std::path::Path;
 use std::{
     collections::HashMap,
     io,
     sync::{
         Arc,
         Mutex,
-    },
-};
-#[cfg(unix)]
-use std::{
-    path::Path,
-    time::{
-        Duration,
-        Instant,
     },
 };
 
@@ -350,30 +344,12 @@ impl SpawnedChild<'_> {
     }
 }
 
-/// How long the process group of a signalled child is given to drain.
-///
-/// Every process in the group was sent the signal pnpm relayed, so one
-/// still running at the end of this has declined to stop, and waiting on
-/// it is waiting on something that has already refused.
-#[cfg(unix)]
-const PROCESS_GROUP_SHUTDOWN_GRACE: Duration = Duration::from_secs(30);
-
-/// Block until no process of the group led by `leader` is still running,
-/// or [`PROCESS_GROUP_SHUTDOWN_GRACE`] has passed.
+/// Block until no process of the group led by `leader` is still running.
 #[cfg(unix)]
 fn wait_for_process_group(leader: u32) {
     let Ok(leader) = i32::try_from(leader) else { return };
     let table = cfg!(target_os = "linux").then(|| Path::new("/proc"));
-    let deadline = Instant::now() + PROCESS_GROUP_SHUTDOWN_GRACE;
-    while group_is_running(leader, table) {
-        if Instant::now() >= deadline {
-            tracing::warn!(
-                "a process the script started has not stopped, so pnpm stops waiting for it",
-            );
-            return;
-        }
-        std::thread::sleep(Duration::from_millis(20));
-    }
+    drain::wait_until_drained(|| group_is_running(leader, table), std::thread::sleep);
 }
 
 #[cfg(not(unix))]
@@ -453,6 +429,8 @@ fn terminate_process(pid: u32, _separate_process_group: bool, _stop: Stop) {
 #[cfg(not(unix))]
 pub(crate) fn finish_cancellations() {}
 
+#[cfg(unix)]
+mod drain;
 #[cfg(unix)]
 mod grace;
 #[cfg(unix)]
