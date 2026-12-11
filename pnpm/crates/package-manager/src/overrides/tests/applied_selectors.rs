@@ -1,5 +1,6 @@
 use super::{
     VersionsOverrider,
+    dep_spec,
     manifest_from_value,
     parsed,
     undeclared,
@@ -129,6 +130,8 @@ fn records_no_conflict_when_the_narrower_override_wins() {
     }));
     overrider.apply(&mut manifest, Some(Path::new("/workspace")));
 
+    assert_eq!(dep_spec(&manifest, "dependencies", "foo"), Some("1.2.5"));
+    assert_eq!(overrider.applied_selectors(), HashSet::from(["foo@~1.2.0".to_string()]));
     assert_eq!(overrider.override_conflicts(), BTreeMap::new());
 }
 
@@ -148,5 +151,26 @@ fn equally_specific_overrides_with_the_same_value_both_count_as_applied() {
     assert_eq!(
         overrider.applied_selectors(),
         HashSet::from(["foo@>=1.0.0 <1.5.0".to_string(), "foo@>=1.3.0 <2".to_string()]),
+    );
+}
+
+#[test]
+fn records_a_conflict_on_a_meta_only_peer_removal() {
+    let overrides = parsed(&[("foo@>=1.0.0 <1.5.0:peer", "-"), ("foo@>=1.3.0 <2:peer", "1.4.0")]);
+    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
+
+    let mut manifest = manifest_from_value(json!({
+        "name": "my-lib",
+        "version": "1.0.0",
+        "peerDependenciesMeta": { "foo": { "optional": true } },
+    }));
+    overrider.apply(&mut manifest, Some(Path::new("/workspace")));
+
+    assert_eq!(
+        overrider.override_conflicts(),
+        BTreeMap::from([(
+            "foo@>=1.0.0 <1.5.0:peer".to_string(),
+            BTreeSet::from(["foo@>=1.3.0 <2:peer".to_string()]),
+        )]),
     );
 }

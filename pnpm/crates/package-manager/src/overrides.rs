@@ -110,12 +110,14 @@ struct ResolvedOverride {
 /// to it by declaration order.
 pub(super) struct OverrideChoice<'a> {
     chosen: &'a ResolvedOverride,
-    tied: Vec<&'a ResolvedOverride>,
+    /// The candidates of the specificity tier `chosen` came from. Empty
+    /// when `chosen` was the only one.
+    top_tier: Vec<&'a ResolvedOverride>,
 }
 
 impl<'a> OverrideChoice<'a> {
     fn untied(chosen: &'a ResolvedOverride) -> Self {
-        Self { chosen, tied: Vec::new() }
+        Self { chosen, top_tier: Vec::new() }
     }
 }
 
@@ -486,28 +488,39 @@ impl VersionsOverrider {
     /// recorded as a conflict.
     fn record_applied<'b>(&self, choice: &OverrideChoice<'b>) -> &'b ResolvedOverride {
         let chosen = choice.chosen;
-        let (same_value, conflicting): (Vec<_>, Vec<_>) = choice.tied
-            .iter()
-            .partition(|other| other.inner.new_bare_specifier == chosen.inner.new_bare_specifier);
         let mut applied =
             self.applied_selectors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        for entry in std::iter::once(&chosen).chain(same_value) {
-            if !applied.contains(&entry.inner.selector) {
-                applied.insert(entry.inner.selector.clone());
+        record_selector(&mut applied, chosen);
+        let mut conflicting = Vec::new();
+        for other in choice.tied() {
+            if other.inner.new_bare_specifier == chosen.inner.new_bare_specifier {
+                record_selector(&mut applied, other);
+            } else {
+                conflicting.push(other);
             }
         }
         drop(applied);
-        if !conflicting.is_empty() {
-            let mut conflicts =
-                self.override_conflicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let tied = conflicts.entry(chosen.inner.selector.clone()).or_default();
-            for other in conflicting {
-                if !tied.contains(&other.inner.selector) {
-                    tied.insert(other.inner.selector.clone());
-                }
+        if conflicting.is_empty() {
+            return chosen;
+        }
+        let mut conflicts =
+            self.override_conflicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !conflicts.contains_key(&chosen.inner.selector) {
+            conflicts.insert(chosen.inner.selector.clone(), BTreeSet::new());
+        }
+        let tied = conflicts.get_mut(&chosen.inner.selector).expect("inserted above");
+        for other in conflicting {
+            if !tied.contains(&other.inner.selector) {
+                tied.insert(other.inner.selector.clone());
             }
         }
         chosen
+    }
+}
+
+fn record_selector(selectors: &mut HashSet<String>, entry: &ResolvedOverride) {
+    if !selectors.contains(&entry.inner.selector) {
+        selectors.insert(entry.inner.selector.clone());
     }
 }
 

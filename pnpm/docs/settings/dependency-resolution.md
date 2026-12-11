@@ -113,7 +113,7 @@ When several overrides match a dependency, pnpm applies the most specific one:
 4. A target with a dependency type beats one without.
 5. A range that the other override's range contains beats it.
 
-If no single override wins by these rules, pnpm applies the one that comes first in `overrides` and prints a warning that names the competing overrides. For example, `foo@>=1.0.0 <1.5.0` and `foo@>=1.3.0 <2` both match a dependency on `foo@^1.0.0`, and neither range contains the other.
+If no single override wins by these rules, pnpm applies the one that comes first in `overrides`. If their values differ, an install that resolves the whole dependency graph prints a warning that names the competing overrides. For example, `foo@>=1.0.0 <1.5.0` and `foo@>=1.3.0 <2` both match a dependency on `foo@^1.0.0`, and neither range contains the other.
 
 #### Convergence overrides
 

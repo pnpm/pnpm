@@ -91,14 +91,17 @@ fn warn_override_conflicts<ReporterT: Reporter>(conflicts: &BTreeMap<String, BTr
     }
 }
 
+/// Selectors come from workspace files a contributor can edit, so they are
+/// sanitized before they reach the terminal.
 fn override_conflict_warning(applied: &str, tied: &BTreeSet<String>) -> String {
-    let selectors = std::iter::once(applied)
-        .chain(tied.iter().map(String::as_str))
-        .map(|selector| format!(r#""{selector}""#))
+    let applied = pnpm_text_sanitize::sanitize_inline(applied);
+    let losers = tied
+        .iter()
+        .map(|selector| format!(r#""{}""#, pnpm_text_sanitize::sanitize_inline(selector)))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
-        r#"The overrides {selectors} match the same dependency, and none of them is more specific than the others. pnpm applied "{applied}" because it comes first in "overrides". Change their ranges so that only one of them matches the dependency."#,
+        r#"pnpm applied the override "{applied}" instead of {losers}, which match the same dependencies just as specifically, because "{applied}" comes first in "overrides". Change their ranges so that only one of them matches each dependency."#,
     )
 }
 
@@ -142,5 +145,21 @@ fn warn_unused_overrides_if_any<ReporterT: Reporter>(
                 selector: override_entry.selector.clone(),
             },
         ));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::override_conflict_warning;
+    use std::collections::BTreeSet;
+
+    #[test]
+    fn conflict_warning_sanitizes_selectors() {
+        let warning = override_conflict_warning(
+            "foo@>=1\n[WARN] forged",
+            &BTreeSet::from(["foo@<2\u{1b}[31m".to_string()]),
+        );
+        assert!(!warning.contains('\n'), "{warning}");
+        assert!(!warning.contains('\u{1b}'), "{warning}");
     }
 }

@@ -301,7 +301,7 @@ impl SelectorBound {
 ///    regardless of declaration order.
 ///
 /// When several candidates remain after these rules, the first declared
-/// wins and the others are returned as `tied`.
+/// wins and [`OverrideChoice::tied`] yields the others.
 fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<OverrideChoice<'b>> {
     if matching.len() <= 1 {
         return matching
@@ -324,7 +324,22 @@ fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<Ove
             .copied()
             .map(OverrideChoice::untied);
     }
-    let mut narrowest = top_tier
+    let chosen = narrowest_of(&top_tier).next()?;
+    Some(OverrideChoice { chosen, top_tier })
+}
+
+impl<'b> OverrideChoice<'b> {
+    /// The other candidates no rule of [`pick_most_specific_match`] ranks
+    /// below the chosen one, in declaration order.
+    pub(super) fn tied(&self) -> impl Iterator<Item = &'b ResolvedOverride> + '_ {
+        narrowest_of(&self.top_tier).filter(|candidate| !std::ptr::eq(*candidate, self.chosen))
+    }
+}
+
+fn narrowest_of<'a, 'b>(
+    top_tier: &'a [&'b ResolvedOverride],
+) -> impl Iterator<Item = &'b ResolvedOverride> + 'a {
+    top_tier
         .iter()
         .copied()
         .filter(|candidate| {
@@ -333,9 +348,7 @@ fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<Ove
                 .any(|other| {
                     !std::ptr::eq(*other, *candidate) && is_strictly_narrower(other, candidate)
                 })
-        });
-    let chosen = narrowest.next()?;
-    Some(OverrideChoice { chosen, tied: narrowest.collect() })
+        })
 }
 
 fn is_strictly_narrower(lhs: &ResolvedOverride, rhs: &ResolvedOverride) -> bool {

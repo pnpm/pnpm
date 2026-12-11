@@ -77,9 +77,6 @@ fn install_reports_only_the_override_that_matched_no_dependency() {
     drop((root, mock_instance));
 }
 
-/// Two overrides whose ranges overlap without one containing the other both
-/// match the dependency. The first declared one applies, and the other is
-/// reported as a conflict, not as unused.
 #[test]
 fn install_reports_overlapping_overrides_as_a_conflict() {
     let CommandTempCwd {
@@ -116,12 +113,9 @@ fn install_reports_overlapping_overrides_as_a_conflict() {
     eprintln!("STDOUT:\n{stdout}\n");
 
     assert!(
-        stdout.contains(&format!(
-            r#"The overrides "{first}", "{second}" match the same dependency"#
-        )),
+        stdout.contains(&format!(r#"pnpm applied the override "{first}" instead of "{second}""#)),
         "{stdout}",
     );
-    assert!(stdout.contains(&format!(r#"pnpm applied "{first}""#)), "{stdout}");
     assert!(!stdout.contains("matched no dependency"), "{stdout}");
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
     assert!(lockfile.contains(&format!("{PROD_DEP}@1.0.0")), "{lockfile}");
