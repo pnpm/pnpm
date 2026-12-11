@@ -750,6 +750,7 @@ fn fix_existing_overrides_picks_a_value_no_advisory_of_the_package_covers() {
         ExistingOverrideFixes {
             rewritten: rewritten(&[("foo@^1.0.0", "1.3.0"), ("parent>foo", "1.3.0")]),
             unresolved: vec![],
+            fixing_advisories: std::collections::BTreeSet::from(["2".to_string()]),
         },
     );
 }
@@ -774,6 +775,7 @@ fn fix_existing_overrides_reports_wildcard_targets_instead_of_rewriting_them() {
         ExistingOverrideFixes {
             rewritten: BTreeMap::new(),
             unresolved: vec!["f*".to_string(), "parent>*".to_string()],
+            fixing_advisories: std::collections::BTreeSet::new(),
         },
     );
 }
@@ -797,7 +799,8 @@ fn fix_existing_overrides_reports_an_override_no_patched_range_fixes() {
         fixes,
         ExistingOverrideFixes {
             rewritten: BTreeMap::new(),
-            unresolved: vec!["parent>foo".to_string()]
+            unresolved: vec!["parent>foo".to_string()],
+            fixing_advisories: std::collections::BTreeSet::new(),
         },
     );
 }
@@ -890,6 +893,7 @@ fn override_fix_summary_escapes_control_characters_in_unresolved_selectors() {
     let fixes = ExistingOverrideFixes {
         rewritten: BTreeMap::new(),
         unresolved: vec!["foo*\u{1b}[2Kforged".to_string()],
+        ..ExistingOverrideFixes::default()
     };
 
     let summary = override_fix_summary(&BTreeMap::new(), &fixes).expect("summary");

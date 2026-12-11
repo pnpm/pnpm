@@ -124,6 +124,38 @@ fn audit_fix_override_updates_existing_overrides_that_pin_a_vulnerable_version()
     mock.assert();
 }
 
+/// The `<1.0.5` advisory is pruned from the added overrides, since the
+/// broader one covers it, but its patch is the safe fix on the `1.x` line.
+#[test]
+fn audit_fix_override_keeps_an_existing_override_on_its_release_line() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let advisory = |id: u64, range: &str, ghsa: &str| {
+        format!(
+            r#"{{ "id": {id}, "url": "https://github.com/advisories/{ghsa}", "title": "test", "severity": "high", "vulnerable_versions": "{range}", "cwe": [] }}"#,
+        )
+    };
+    let body = format!(
+        r#"{{ "vulnerable": [{}, {}] }}"#,
+        advisory(123, "<1.0.5 || >=2.0.0 <2.0.3", "GHSA-test-1111-2222"),
+        advisory(124, "<1.0.5", "GHSA-test-3333-4444"),
+    );
+    let mock = audit_mock(&mut registry, &body).create();
+    write_audit_workspace(&workspace, &registry.url(), "overrides:\n  parent>vulnerable: 1.0.0\n");
+
+    let output = pacquet
+        .with_arg("audit")
+        .with_arg("--fix")
+        .output()
+        .expect("run pacquet audit --fix");
+
+    assert_success(&output);
+    let manifest =
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
+    assert!(manifest.contains("parent>vulnerable: ^1.0.5"), "{manifest}");
+    mock.assert();
+}
+
 #[test]
 fn audit_fix_override_writes_overrides_in_the_configured_save_style() {
     let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
@@ -437,6 +469,35 @@ fn audit_fix_override_with_no_fixable_vulnerabilities_makes_no_changes() {
 
     assert_success(&output);
     assert_eq!(stdout(&output), "No fixes were made\n");
+    mock.assert();
+}
+
+#[test]
+fn audit_fix_override_reports_an_existing_override_when_no_advisory_has_a_fix() {
+    let CommandTempCwd { pacquet, workspace, root: _root, .. } = CommandTempCwd::init();
+    let mut registry = mockito::Server::new();
+    let mock = audit_mock(
+        &mut registry,
+        &advisory_response("vulnerable", 123, "high", ">=0.0.0", "test", "GHSA-test-1111-2222"),
+    )
+    .create();
+    let workspace_yaml = "overrides:\n  parent>vulnerable: 1.0.0\n";
+    write_audit_workspace(&workspace, &registry.url(), workspace_yaml);
+
+    let output = pacquet
+        .with_arg("audit")
+        .with_arg("--fix")
+        .output()
+        .expect("run pacquet audit --fix");
+
+    assert_success(&output);
+    assert_eq!(
+        stdout(&output),
+        "No fixes were made\n\n1 existing overrides still allow a vulnerable version and need a manual update:\nparent>vulnerable\n",
+    );
+    let manifest =
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
+    assert_eq!(manifest, format!("fetchRetries: 0\n{workspace_yaml}"));
     mock.assert();
 }
 

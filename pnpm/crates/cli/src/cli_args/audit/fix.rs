@@ -5,6 +5,7 @@ pub(super) mod update;
 
 pub(crate) use overrides::{
     create_overrides_from_pruned,
+    existing_override_fixes,
     override_fix_summary,
     prune_subsumed_advisories,
     write_overrides,
@@ -140,19 +141,26 @@ pub(super) async fn fix_override(
         &pruned_advisories,
         RangeSpecStyle::from_save_options(config.save_exact, config.save_prefix.as_deref()),
     );
-    if overrides.is_empty() {
-        return Ok("No fixes were made".to_string());
-    }
-    let existing_fixes =
-        write_overrides(config, context.settings_dir, &pruned_advisories, &overrides)?;
+    let existing_fixes = existing_override_fixes(config, advisories, &overrides);
     let mut output = override_fix_summary(&overrides, &existing_fixes)?;
+    if overrides.is_empty() && existing_fixes.rewritten.is_empty() {
+        return Ok(output);
+    }
+    write_overrides(context.settings_dir, &overrides, &existing_fixes)?;
     let minimum_release_age = match release_age_exclusions {
         ReleaseAgeExclusions::AddForPatches => config.resolved_minimum_release_age(),
         ReleaseAgeExclusions::SkipAdditions => None,
     };
     if let Some(minimum_release_age) = minimum_release_age {
+        let mut fixing_advisories = pruned_advisories;
+        fixing_advisories.extend(
+            advisories
+                .iter()
+                .filter(|(id, _)| existing_fixes.fixing_advisories.contains(*id))
+                .map(|(id, advisory)| (id.clone(), advisory.clone())),
+        );
         let added = resolve_minimum_release_age_excludes(
-            &pruned_advisories,
+            &fixing_advisories,
             context.publish_infos,
             minimum_release_age,
             config.resolved_reference_time(),
