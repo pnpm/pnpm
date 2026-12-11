@@ -269,6 +269,29 @@ fn colliding_prompt_labels_hide_secret_urls_but_stay_distinct() {
 }
 
 #[test]
+fn selectors_differing_only_in_secrets_get_distinct_labels() {
+    let first = "private@https://example.invalid/private-1.0.0.tgz?token=first-secret";
+    let second = "private@https://example.invalid/private-1.0.0.tgz?token=second-secret";
+    let labels = crate::cli_args::approve_builds::disambiguated_labels([first, second]);
+    eprintln!("LABELS: {labels:?}");
+    assert_eq!(
+        labels,
+        BTreeMap::from([
+            (
+                first,
+                "private (tarball) [selector hidden: https://example.invalid/private-1.0.0.tgz] (1)"
+                    .to_string(),
+            ),
+            (
+                second,
+                "private (tarball) [selector hidden: https://example.invalid/private-1.0.0.tgz] (2)"
+                    .to_string(),
+            ),
+        ]),
+    );
+}
+
+#[test]
 fn the_list_hides_a_git_selector_with_a_token() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_with_modules(
