@@ -199,8 +199,6 @@ fn package_dir_must_hold_the_selected_package() {
     assert!(!holds("other@1.0.0"));
 }
 
-/// The hint for a package missing from the lockfile names that package
-/// under a parent that depends on it.
 #[test]
 fn a_package_missing_from_the_lockfile_is_named_in_the_hint() {
     let report = missing_from_lockfile("left-pad");

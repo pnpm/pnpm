@@ -115,8 +115,6 @@ impl ReleaseAgePolicy {
         }
     }
 
-    /// The error strict mode raises when every matching release of crate
-    /// `name` is too new.
     fn every_release_too_young(&self, name: &str) -> miette::Report {
         miette::miette!(
             help = format!(

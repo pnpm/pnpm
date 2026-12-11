@@ -33,8 +33,6 @@ fn a_complete_version_names_one_release() {
     assert!(matches("^6.3.0", "6.4.0"));
 }
 
-/// An update that has to keep an installed release the index no longer
-/// lists fails, and its hint names the crate to exclude.
 #[test]
 fn an_unlisted_installed_release_names_the_crate_to_exclude() {
     let index_file = r#"{"name":"demo","vers":"1.1.0","deps":[],"cksum":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","features":{},"yanked":false}"#;
