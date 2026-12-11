@@ -8,6 +8,8 @@ A missing package manifest is not created.
 
 `pnpm fetch` requires `pnpm-lock.yaml` and does not update it. Fetch uses the resolution settings in the lockfile even when the workspace configuration and pnpmfile are absent. When the project pins a pnpm version that commands would switch to, `pnpm fetch` also downloads that pnpm into the store, so a later `pnpm install --offline` finds it.
 
+`pnpm fetch` skips local directory dependencies, such as `file:` directories and injected workspace packages. Their own dependencies are still fetched, and `pnpm install` copies the directories once their sources are present.
+
 ## Workspaces
 
 Use `--filter` to fetch only the packages that `pnpm install` with the same

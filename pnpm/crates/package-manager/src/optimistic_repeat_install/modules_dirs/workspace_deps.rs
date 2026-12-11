@@ -8,9 +8,15 @@ use crate::optimistic_repeat_install::{
     resolve_from_catalog,
 };
 use pnpm_fs::lexical_normalize;
+use pnpm_local_spec::is_filespec;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
+};
+use pnpm_resolving_deps_resolver::dependency_is_injected;
+use pnpm_resolving_local_resolver::{
+    WantedLocalDependency,
+    linked_directory,
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
 use pnpm_workspace_state::WorkspaceState;
@@ -31,7 +37,9 @@ struct WorkspaceProjectIndex<'a> {
     by_dir: HashMap<PathBuf, &'a PackageManifest>,
     by_name: HashMap<String, Vec<(PathBuf, Option<String>)>>,
     link_workspace_packages: bool,
-    only_link_deps: bool,
+    /// How a dependency that does not link a directory in place reaches its
+    /// project ([`pnpm_config::Config::injects_workspace_copies`]).
+    unlinked_reach: Reach,
     catalogs: &'a Catalogs,
 }
 
@@ -67,8 +75,11 @@ impl<'a> WorkspaceProjectIndex<'a> {
             by_dir,
             by_name,
             link_workspace_packages: check.config.link_workspace_packages.enabled_at_depth(0),
-            only_link_deps: !check.config.shares_one_lockfile()
-                && check.config.inject_workspace_packages,
+            unlinked_reach: if check.config.injects_workspace_copies() {
+                Reach::Copied
+            } else {
+                Reach::Linked
+            },
             catalogs: check.catalogs,
         }
     }
@@ -99,19 +110,60 @@ impl<'a> WorkspaceProjectIndex<'a> {
         Some(Cow::Owned(found.resolution.specifier))
     }
 
-    fn dep_targets(&self, dir: &Path, alias: &str, spec: &str) -> Vec<PathBuf> {
-        let Some(spec) = self.dereference_catalog(dir, alias, spec) else {
+    /// The workspace projects that the `groups` of `manifest`, the project at
+    /// `dir`, reach, and how.
+    fn manifest_targets(
+        &self,
+        dir: &Path,
+        manifest: &PackageManifest,
+        groups: impl Iterator<Item = DependencyGroup>,
+    ) -> Vec<(PathBuf, Reach)> {
+        manifest
+            .dependencies(groups)
+            .flat_map(|(alias, spec)| {
+                let wanted = WantedLocalDependency {
+                    bare_specifier: spec.to_string(),
+                    injected: dependency_is_injected(manifest.value(), alias),
+                };
+                self.dep_targets(dir, alias, &wanted)
+            })
+            .collect()
+    }
+
+    /// The workspace projects the dependency `alias: wanted` of the project
+    /// at `dir` reaches, and how.
+    fn dep_targets(
+        &self,
+        dir: &Path,
+        alias: &str,
+        wanted: &WantedLocalDependency,
+    ) -> Vec<(PathBuf, Reach)> {
+        let Some(spec) = self.dereference_catalog(dir, alias, &wanted.bare_specifier) else {
             return Vec::new();
         };
-        let spec = spec.as_ref();
-        if let Some(rel) = spec.strip_prefix("link:") {
-            return self.resolve_dir_target(dir, rel);
+        let wanted =
+            WantedLocalDependency { bare_specifier: spec.into_owned(), injected: wanted.injected };
+        let spec = wanted.bare_specifier.as_str();
+        if let Some(linked) = linked_directory(&wanted, dir) {
+            let target = lexical_normalize(&linked);
+            return self.by_dir
+                .contains_key(&target)
+                .then_some((target, Reach::Linked))
+                .into_iter()
+                .collect();
         }
-        if self.only_link_deps {
-            return Vec::new();
-        }
+        self.unlinked_targets(dir, alias, spec)
+            .into_iter()
+            .map(|target| (target, self.unlinked_reach))
+            .collect()
+    }
+
+    fn unlinked_targets(&self, dir: &Path, alias: &str, spec: &str) -> Vec<PathBuf> {
         if let Some(rel) = spec.strip_prefix("file:") {
             return self.resolve_dir_target(dir, rel);
+        }
+        if is_filespec(spec) {
+            return self.resolve_dir_target(dir, spec);
         }
         let is_workspace = spec.starts_with("workspace:");
         if !is_workspace && !self.link_workspace_packages {
@@ -154,33 +206,75 @@ fn is_relative_workspace_path(ws_spec: &str) -> bool {
         || ws_spec.starts_with(r"..\")
 }
 
+/// How a dependent reaches a workspace project.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Reach {
+    /// A symlink to the project's source, which needs the project installed.
+    Linked,
+    /// A copy inside the dependent. The project needs no install, but the
+    /// copy links what the project links.
+    Copied,
+}
+
+/// The dependency groups the last install materialized for a project, by how
+/// the walk reached it.
+struct GroupsByReach {
+    linked: [Option<DependencyGroup>; 4],
+    /// A copy installs its project's dependencies and optional dependencies.
+    copied: [Option<DependencyGroup>; 4],
+}
+
+impl GroupsByReach {
+    fn recorded(check: &OptimisticRepeatInstallCheck<'_>, state: &WorkspaceState) -> Self {
+        let settings = &state.settings;
+        let optional = settings.optional.unwrap_or(true).then_some(DependencyGroup::Optional);
+        let peers =
+            check.config.auto_install_peers && settings.auto_install_peers.unwrap_or(true);
+        Self {
+            linked: [
+                settings.production.unwrap_or(true).then_some(DependencyGroup::Prod),
+                settings.dev.unwrap_or(true).then_some(DependencyGroup::Dev),
+                optional,
+                peers.then_some(DependencyGroup::Peer),
+            ],
+            copied: [Some(DependencyGroup::Prod), None, optional, None],
+        }
+    }
+
+    fn of(&self, reach: Reach) -> impl Iterator<Item = DependencyGroup> {
+        match reach {
+            Reach::Linked => self.linked,
+            Reach::Copied => self.copied,
+        }
+        .into_iter()
+        .flatten()
+    }
+}
+
+/// The workspace projects `roots` reach through links, `roots` included.
+/// The walk passes through copies.
 pub(super) fn reached_workspace_project_dirs(
     check: &OptimisticRepeatInstallCheck<'_>,
     state: &WorkspaceState,
     roots: &[&Path],
 ) -> HashSet<PathBuf> {
     let index = WorkspaceProjectIndex::from_check(check);
-    let groups = [
-        state.settings.production.unwrap_or(true).then_some(DependencyGroup::Prod),
-        state.settings.dev.unwrap_or(true).then_some(DependencyGroup::Dev),
-        state.settings.optional.unwrap_or(true).then_some(DependencyGroup::Optional),
-        (check.config.auto_install_peers && state.settings.auto_install_peers.unwrap_or(true))
-            .then_some(DependencyGroup::Peer),
-    ];
+    let groups = GroupsByReach::recorded(check, state);
     let mut reached = HashSet::new();
-    let mut stack: Vec<PathBuf> = roots
+    let mut walked = HashSet::new();
+    let mut stack: Vec<(PathBuf, Reach)> = roots
         .iter()
-        .map(|dir| lexical_normalize(dir))
+        .map(|dir| (lexical_normalize(dir), Reach::Linked))
         .collect();
-    while let Some(dir) = stack.pop() {
-        let Some(&manifest) = index.by_dir
-            .get(&dir)
-            .filter(|_| reached.insert(dir.clone()))
-        else {
+    while let Some((dir, reach)) = stack.pop() {
+        let Some(&manifest) = index.by_dir.get(&dir) else {
             continue;
         };
-        for (alias, spec) in manifest.dependencies(groups.into_iter().flatten()) {
-            stack.extend(index.dep_targets(&dir, alias, spec));
+        if reach == Reach::Linked {
+            reached.insert(dir.clone());
+        }
+        if walked.insert((dir.clone(), reach)) {
+            stack.extend(index.manifest_targets(&dir, manifest, groups.of(reach)));
         }
     }
     reached

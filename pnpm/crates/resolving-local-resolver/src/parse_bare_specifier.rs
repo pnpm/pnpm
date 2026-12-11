@@ -96,12 +96,7 @@ pub(crate) fn parse_local_scheme(
     opts: ParseOptions,
 ) -> Result<Option<LocalPackageSpec>, PathProtocolNotSupportedError> {
     let bare = wd.bare_specifier.as_str();
-    if bare.starts_with("link:") || bare.starts_with("workspace:") {
-        return Ok(Some(from_local(wd, project_dir, lockfile_dir, LocalSpecKind::Directory, opts)));
-    }
-    if bare.starts_with("file:") {
-        let kind =
-            if is_tarball_filename(bare) { LocalSpecKind::File } else { LocalSpecKind::Directory };
+    if let Some(kind) = scheme_kind(bare) {
         return Ok(Some(from_local(wd, project_dir, lockfile_dir, kind, opts)));
     }
     if let Some(rest) = bare.strip_prefix("path:") {
@@ -123,13 +118,69 @@ pub(crate) fn parse_local_path(
     lockfile_dir: &Path,
     opts: ParseOptions,
 ) -> Option<LocalPackageSpec> {
-    let bare = wd.bare_specifier.as_str();
-    if is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare) {
-        let kind =
-            if is_tarball_filename(bare) { LocalSpecKind::File } else { LocalSpecKind::Directory };
-        return Some(from_local(wd, project_dir, lockfile_dir, kind, opts));
+    path_kind(&wd.bare_specifier).map(|kind| from_local(wd, project_dir, lockfile_dir, kind, opts))
+}
+
+/// What a specifier with a `link:`, `workspace:`, or `file:` protocol names.
+fn scheme_kind(bare: &str) -> Option<LocalSpecKind> {
+    if bare.starts_with("link:") || bare.starts_with("workspace:") {
+        return Some(LocalSpecKind::Directory);
     }
-    None
+    bare.starts_with("file:").then(|| file_or_directory(bare))
+}
+
+/// What a scheme-less specifier names, when its shape claims it.
+fn path_kind(bare: &str) -> Option<LocalSpecKind> {
+    (is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare)).then(|| {
+        file_or_directory(bare)
+    })
+}
+
+fn file_or_directory(bare: &str) -> LocalSpecKind {
+    if is_tarball_filename(bare) { LocalSpecKind::File } else { LocalSpecKind::Directory }
+}
+
+/// The directory the local resolver links in place for `wanted`, resolved
+/// against `project_dir`: a `link:` specifier, or a scheme-less directory
+/// that `wanted` does not inject. `None` for a copy, a tarball, and every
+/// shape the local resolver does not claim. A `workspace:` specifier is also
+/// `None`, since `injectWorkspacePackages` decides whether it is a copy.
+#[must_use]
+pub fn linked_directory(wanted: &WantedLocalDependency, project_dir: &Path) -> Option<PathBuf> {
+    let bare = wanted.bare_specifier.as_str();
+    if bare.starts_with("workspace:") || bare.starts_with("path:") {
+        return None;
+    }
+    let kind = scheme_kind(bare)
+        .or_else(|| {
+            // Another resolver claims a specifier with its own protocol, such as
+            // `npm:@scope/pkg@1` or `github:owner/repo`, before the local one.
+            (!has_other_protocol(bare)).then(|| path_kind(bare)).flatten()
+        })?;
+    (local_protocol(bare, kind, wanted.injected) == "link:").then(|| {
+        local_spec_path(bare, project_dir)
+    })
+}
+
+/// Whether `bare` starts with a protocol that the npm, JSR, catalog, git,
+/// or tarball resolver claims before the local one. Another `<word>:`
+/// prefix, such as `ab:c/d`, stays a local path, as it does for the install.
+fn has_other_protocol(bare: &str) -> bool {
+    const CLAIMED: &[&str] = &[
+        "npm",
+        "jsr",
+        "catalog",
+        "github",
+        "gitlab",
+        "bitbucket",
+        "gist",
+        "git",
+        "ssh",
+        "http",
+        "https",
+    ];
+    bare.split_once(':')
+        .is_some_and(|(protocol, _)| CLAIMED.contains(&protocol) || protocol.starts_with("git+"))
 }
 
 /// Build the final [`LocalPackageSpec`] from a wanted dep that has

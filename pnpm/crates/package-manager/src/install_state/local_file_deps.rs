@@ -68,7 +68,7 @@ impl FrozenLocalTarballCheck<'_> {
             self.workspace_root,
             self.importer_ids,
             self.groups,
-            |key| self.skipped.contains(key),
+            |key| self.skipped.cuts_reachability(key),
         )
         .snapshot_keys
     }

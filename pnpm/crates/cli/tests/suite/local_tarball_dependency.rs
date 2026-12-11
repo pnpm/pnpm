@@ -336,6 +336,109 @@ fn fetch_rejects_changed_tarballs_from_lockfile_only_workspace_importers() {
     check_frozen_transitive_tarball("fetch");
 }
 
+/// `pnpm fetch` skips a local directory but not the dependencies the
+/// lockfile records for it, so a tarball reached only through the
+/// directory is still checked against its recorded integrity.
+#[test]
+fn fetch_rejects_a_changed_tarball_reached_through_a_local_directory() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let tarball = workspace.join("pkg-from-tarball-1.0.0.tgz");
+    setup_transitive_workspace(&workspace, &tarball, "changed");
+    let parent = workspace.join("parent");
+    fs::create_dir(&parent).expect("create the local directory");
+    fs::write(
+        parent.join("package.json"),
+        serde_json::json!({
+            "name": "parent",
+            "version": "1.0.0",
+            "dependencies": { "pkg-from-tarball": format!("file:{}", tarball.display()) },
+        })
+        .to_string(),
+    )
+    .expect("write the local directory's manifest");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { "parent": "file:./parent" } }).to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    apply_mutation(&workspace, &tarball, "changed");
+    let output = Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .with_arg("fetch")
+        .output()
+        .expect("run pnpm fetch");
+
+    assert_mutation_output(&output, "changed");
+    drop((root, mock_instance));
+}
+
+/// `pnpm fetch` skips a local directory that a local tarball depends on.
+/// The current lockfile it writes keeps the tarball without its edge to
+/// the skipped directory, so the hoisted install that follows can read it.
+#[test]
+fn hoisted_install_after_fetch_skipped_a_directory_a_tarball_depends_on() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    crate::_utils::append_workspace_yaml_key(&workspace, "nodeLinker", "hoisted");
+    let local = workspace.join("local");
+    fs::create_dir(&local).expect("create the local directory");
+    fs::write(local.join("package.json"), r#"{"name":"local","version":"1.0.0"}"#)
+        .expect("write the local directory's manifest");
+    write_tarball(
+        &workspace,
+        "parent.tgz",
+        &serde_json::json!({
+            "name": "parent",
+            "version": "1.0.0",
+            "dependencies": { "local": format!("file:{}", local.display()) },
+        }),
+    );
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "dependencies": { "parent": "file:./parent.tgz" } }).to_string(),
+    )
+    .expect("write package.json");
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
+    assert!(lockfile.contains("type: directory"), "{lockfile}");
+
+    let pnpm =
+        || Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(&workspace);
+    pnpm()
+        .with_arg("fetch")
+        .assert()
+        .success();
+    pnpm()
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    assert!(workspace.join("node_modules/local/package.json").exists());
+    drop((root, mock_instance));
+}
+
 #[test]
 #[cfg(unix)]
 fn frozen_install_rejects_fifo_tarballs_without_hanging() {

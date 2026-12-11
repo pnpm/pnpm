@@ -7,7 +7,7 @@
 //! producing it differently would be a correctness bug rather than a
 //! stylistic difference. The two places they legitimately differ are
 //! parameters: [`SkipSetInputs::seed`] and
-//! [`SkipSetInputs::exclude_optional`].
+//! [`RequestedSkips::exclude_optional`].
 
 use crate::{
     InstallabilityHost,
@@ -23,7 +23,10 @@ use crate::{
     },
 };
 use pnpm_config::Config;
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    LockfileEntries,
+    ProjectSnapshot,
+};
 use pnpm_package_is_installable::{
     InstallabilityError,
     SupportedArchitectures,
@@ -276,6 +279,13 @@ pub struct SkipSetInputs<'a> {
     /// it has just re-resolved the graph and cannot assume the previous
     /// run's verdicts still apply.
     pub seed: SkippedSnapshots,
+    pub requested: RequestedSkips,
+}
+
+/// Snapshots an install leaves out because the command asks it to, not
+/// because they cannot be installed on this host.
+#[derive(Clone, Copy)]
+pub struct RequestedSkips {
     /// Whether to drop every `optional: true` snapshot.
     ///
     /// Both paths mean `--no-optional` by this, but they qualify it
@@ -285,17 +295,21 @@ pub struct SkipSetInputs<'a> {
     /// distinction visible where the reason for it lives.
     pub exclude_optional: bool,
     pub skip_runtimes: bool,
+    /// See [`crate::FrozenPlatformOptions::ignore_local_packages`].
+    pub ignore_local_packages: bool,
 }
 
 /// Compute the snapshots this install must not materialize: the
 /// installability skips, the `--no-optional` exclusions, the
-/// `--no-runtime` direct-runtime skips, and the reachability closure
-/// over all of them.
+/// `--no-runtime` direct-runtime skips, the reachability closure
+/// over all of them, and the local directory skips of `pnpm fetch`.
 ///
-/// The closure runs last and is not optional: every downstream consumer
+/// The closure is not optional: every downstream consumer
 /// (`CreateVirtualStore`, the hoist pass, the symlink and bin passes)
 /// reads the finished set, and a skip that is not closed over leaves
-/// dangling links to a package that was never placed.
+/// dangling links to a package that was never placed. The local
+/// directory skips come after it, since their dependencies are still
+/// materialized.
 pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
     inputs: SkipSetInputs<'_>,
 ) -> Result<SkippedSnapshots, Box<InstallabilityError>> {
@@ -315,28 +329,7 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
             _ => inputs.seed,
         };
 
-    // The lockfile's `optional` flag is set only when a snapshot is
-    // reachable *exclusively* through optional edges, so a dependency
-    // that is both optional and required still survives this filter.
-    // These land in the transient `optional_excluded` subset: excluded
-    // from materialization, but kept out of `.modules.yaml.skipped` so a
-    // later install without the flag brings them back.
-    if inputs.exclude_optional
-        && let Some(snapshots) = inputs.entries.snapshots
-    {
-        for (key, snapshot) in snapshots {
-            if snapshot.optional {
-                skipped.add_optional_excluded(key.clone());
-            }
-        }
-    }
-
-    if inputs.skip_runtimes
-        && let Some(packages) = inputs.entries.packages
-    {
-        add_direct_runtime_skips(&mut skipped, inputs.importers, packages);
-    }
-
+    add_excluded_groups(&mut skipped, inputs.requested, inputs.entries, inputs.importers);
     extend_skipped_with_dependency_closure(
         &mut skipped,
         inputs.closure.lockfile,
@@ -345,7 +338,41 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
         inputs.closure.groups,
     );
 
+    if inputs.requested.ignore_local_packages {
+        local_directory_skips::add::<Reporter>(&mut skipped, inputs.entries, inputs.requester);
+    }
+
     Ok(skipped)
+}
+
+/// The `--no-optional` and `--no-runtime` skips, which the dependency
+/// closure then extends.
+fn add_excluded_groups(
+    skipped: &mut SkippedSnapshots,
+    requested: RequestedSkips,
+    entries: LockfileEntries<'_>,
+    importers: &HashMap<String, ProjectSnapshot>,
+) {
+    // The lockfile's `optional` flag is set only when a snapshot is
+    // reachable *exclusively* through optional edges, so a dependency
+    // that is both optional and required still survives this filter.
+    // These land in the transient `optional_excluded` subset: excluded
+    // from materialization, but kept out of `.modules.yaml.skipped` so a
+    // later install without the flag brings them back.
+    if requested.exclude_optional
+        && let Some(snapshots) = entries.snapshots
+    {
+        for (key, snapshot) in snapshots {
+            if snapshot.optional {
+                skipped.add_optional_excluded(key.clone());
+            }
+        }
+    }
+    if requested.skip_runtimes
+        && let Some(packages) = entries.packages
+    {
+        add_direct_runtime_skips(skipped, importers, packages);
+    }
 }
 
 /// `host` with its Node.js version set by [`TargetNodeUse::Compatibility`].
@@ -598,6 +625,8 @@ pub fn needs_deferred_engine_probe(
                         .unwrap_or(false))
         })
 }
+
+mod local_directory_skips;
 
 #[cfg(all(test, not(target_family = "wasm")))]
 mod tests;
