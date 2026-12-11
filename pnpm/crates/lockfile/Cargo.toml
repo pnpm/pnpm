@@ -30,7 +30,6 @@ derive_more = { workspace = true }
 indexmap = { workspace = true }
 miette = { workspace = true }
 node-semver = { workspace = true }
-pathdiff = { workspace = true }
 pipe-trait = { workspace = true }
 rayon = { workspace = true }
 serde = { workspace = true }

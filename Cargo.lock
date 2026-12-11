@@ -6174,7 +6174,6 @@ dependencies = [
  "indexmap 2.14.2",
  "miette 7.6.0",
  "node-semver",
- "pathdiff",
  "pipe-trait",
  "pnpm-catalogs-types",
  "pnpm-checkable-integrity",

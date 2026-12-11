@@ -168,3 +168,41 @@ dependencies:
         "link:../dep/build",
     );
 }
+
+#[test]
+fn restores_a_link_in_the_root_importer_the_fold_added() {
+    let mut importers: HashMap<String, ProjectSnapshot> = [
+        (
+            ".".to_string(),
+            importer(
+                r"
+dependencies:
+  dep:
+    specifier: workspace:*
+    version: link:packages/dep/build
+",
+            ),
+        ),
+        ("packages/dep".to_string(), importer("publishDirectory: dist")),
+    ]
+    .into_iter()
+    .collect();
+    let pre_merge: HashMap<String, ProjectSnapshot> =
+        std::iter::once(("packages/dep".to_string(), importer("publishDirectory: dist"))).collect();
+    let merged_link_targets: HashMap<String, String> = [
+        (".".to_string(), ".".to_string()),
+        ("packages/dep".to_string(), "packages/dep/build".to_string()),
+    ]
+    .into_iter()
+    .collect();
+    let root = manifest(json!({ "dependencies": { "dep": "workspace:*" } }));
+    let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
+    let manifests = [(".".to_string(), &root), ("packages/dep".to_string(), &dep)];
+
+    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    let root_deps = importers["."].dependencies.as_ref().expect("root dependencies");
+    assert_eq!(
+        root_deps[&"dep".parse().expect("package name")].version.to_string(),
+        "link:packages/dep/dist",
+    );
+}

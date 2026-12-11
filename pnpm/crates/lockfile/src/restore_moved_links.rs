@@ -3,12 +3,18 @@ use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
 };
-use pnpm_fs::lexical_normalize_posix;
+use pnpm_fs::{
+    lexical_normalize_posix,
+    relative_path,
+};
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
-use std::collections::HashMap;
+use std::{
+    collections::HashMap,
+    path::Path,
+};
 
 /// The lockfile-relative directory that `link:` references to the importer
 /// at `importer_id` point at, following the `publishConfig.directory` and
@@ -113,47 +119,40 @@ impl MovedLinkContext<'_> {
             .dependencies([group])
             .collect();
         for (dep_name, merged_spec) in dependencies.iter_mut() {
-            let Some(pre_spec) = pre_deps.and_then(|pre_deps| pre_deps.get(dep_name)) else {
-                let dep_key = dep_name.to_string();
-                let expected_spec = declared_specs
-                    .get(dep_key.as_str())
-                    .copied()
-                    .unwrap_or(merged_spec.specifier.as_str());
-                // An explicit `link:` names a fixed directory, not a
-                // publish-directory-derived workspace target, so it is
-                // left alone even when it points at a moved target.
-                if merged_spec.specifier == expected_spec
-                    && !expected_spec.starts_with("link:")
-                    && let Some(version) = self.moved_link_rewrite(&merged_spec.version)
-                {
-                    merged_spec.version = version;
-                    restored_specifiers.push((dep_key, merged_spec.specifier.clone()));
-                }
-                continue;
-            };
             let dep_key = dep_name.to_string();
             let expected_spec = declared_specs
                 .get(dep_key.as_str())
                 .copied()
                 .unwrap_or(merged_spec.specifier.as_str());
-            if pre_spec.specifier == expected_spec
-                && self.is_moved_link(&merged_spec.version, &pre_spec.version)
-            {
-                *merged_spec = pre_spec.clone();
-                restored_specifiers.push((dep_key, pre_spec.specifier.clone()));
+            match pre_deps.and_then(|pre_deps| pre_deps.get(dep_name)) {
+                Some(pre_spec) => {
+                    if pre_spec.specifier == expected_spec
+                        && self.is_moved_link(&merged_spec.version, &pre_spec.version)
+                    {
+                        *merged_spec = pre_spec.clone();
+                        restored_specifiers.push((dep_key, pre_spec.specifier.clone()));
+                    }
+                }
+                None => {
+                    if merged_spec.specifier == expected_spec
+                        && !expected_spec.starts_with("link:")
+                        && let Some(version) = self.moved_link_rewrite(&merged_spec.version)
+                    {
+                        merged_spec.version = version;
+                        restored_specifiers.push((dep_key, merged_spec.specifier.clone()));
+                    }
+                }
             }
         }
     }
 
-    /// Rewrite a `link:` the fold introduced to the reconciled target it
-    /// now points at. There is no `pre_merge` resolution to restore, so
-    /// the link is re-pointed instead of left at the moved target.
-    /// `None` when the link does not point at a moved target.
+    /// The `link:` to the reconciled target, or `None` when `version` does
+    /// not point at a moved target.
     fn moved_link_rewrite(&self, version: &ImporterDepVersion) -> Option<ImporterDepVersion> {
         let link_path = version.as_link_target()?;
         let resolved = self.resolve_link(link_path);
         let reconciled_target = self.moved_targets.get(resolved.as_str())?;
-        let relative = pathdiff::diff_paths(reconciled_target, self.importer_id)?;
+        let relative = relative_path(Path::new(self.importer_id), Path::new(reconciled_target));
         let relative = relative.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
         (!relative.is_empty()).then_some(ImporterDepVersion::Link(relative))
     }
