@@ -3,6 +3,7 @@ use crate::{
     DirectoryResolution,
     ImporterDepVersion,
     Lockfile,
+    LockfileEntries,
     LockfileResolution,
     PackageKey,
     PkgName,
@@ -44,7 +45,8 @@ fn normalize_dir(dir: &str) -> String {
 ///
 /// An injected package's snapshot link moves to the reconciled target when
 /// the package's own importer links that alias there, unless the snapshot
-/// key binds the child as a peer: the key names the old target.
+/// key binds the child as a peer or has a hash that cannot be recovered: the
+/// key names the old target.
 ///
 /// `merged_link_targets` holds each importer's [`importer_link_target`] before
 /// reconciliation. Reports whether any reference was restored.
@@ -68,7 +70,7 @@ pub fn restore_moved_links(
         let target = MovedLinkContext { importer_id, manifest, moved_targets: &moved_targets };
         restored |= target.restore_importer(importer, pre_merge);
     }
-    restore_snapshot_links(lockfile, &moved_targets) || restored
+    restore_snapshot_links(lockfile, &moved_targets, merged_link_targets) || restored
 }
 
 /// Each moved importer's link target before reconciliation, mapped to the
@@ -89,57 +91,117 @@ fn moved_link_targets<'merged>(
         .collect()
 }
 
-fn restore_snapshot_links(lockfile: &mut Lockfile, moved_targets: &HashMap<&str, String>) -> bool {
-    let stale = stale_snapshot_links(lockfile, moved_targets);
+fn restore_snapshot_links(
+    lockfile: &mut Lockfile,
+    moved_targets: &HashMap<&str, String>,
+    merged_link_targets: &HashMap<String, String>,
+) -> bool {
+    let owners = directory_owners(&lockfile.importers, merged_link_targets);
+    let stale = stale_snapshot_links(lockfile, moved_targets, &owners);
     let Some(snapshots) = lockfile.snapshots.as_mut() else { return false };
     let mut restored = false;
-    for (key, alias, reconciled) in stale {
-        let references = snapshots
-            .get_mut(&key)
-            .into_iter()
-            .flat_map(|snapshot| [&mut snapshot.dependencies, &mut snapshot.optional_dependencies])
-            .flatten()
-            .filter_map(|dependencies| dependencies.get_mut(&alias));
-        for reference in references {
-            *reference = SnapshotDepRef::Link(reconciled.clone());
+    for StaleLink { key, group, alias, reconciled } in stale {
+        let Some(snapshot) = snapshots.get_mut(&key) else { continue };
+        let dependencies = match group {
+            SnapshotGroup::Prod => &mut snapshot.dependencies,
+            SnapshotGroup::Optional => &mut snapshot.optional_dependencies,
+        };
+        if let Some(reference) = dependencies
+            .as_mut()
+            .and_then(|deps| deps.get_mut(&alias))
+        {
+            *reference = SnapshotDepRef::Link(reconciled);
             restored = true;
         }
     }
     restored
 }
 
-/// The snapshot `link:` references [`restore_moved_links`] rewrites, as
-/// `(snapshot, alias, reconciled target)`.
+/// Each directory an injected snapshot can copy, mapped to the importer that
+/// owns it: the importer root, and its link target before and after
+/// reconciliation. A directory two importers claim maps to `None`.
+fn directory_owners<'importers>(
+    importers: &'importers HashMap<String, ProjectSnapshot>,
+    merged_link_targets: &HashMap<String, String>,
+) -> HashMap<String, Option<&'importers str>> {
+    let mut owners: HashMap<String, Option<&str>> = HashMap::new();
+    for (importer_id, importer) in importers {
+        let directories = [
+            Some(normalize_dir(importer_id)),
+            Some(importer_link_target(importer_id, importer)),
+            merged_link_targets.get(importer_id).cloned(),
+        ];
+        for directory in directories.into_iter().flatten() {
+            let owner = owners
+                .entry(directory)
+                .or_insert(Some(importer_id));
+            *owner = owner.filter(|owner| *owner == importer_id);
+        }
+    }
+    owners
+}
+
+#[derive(Clone, Copy)]
+enum SnapshotGroup {
+    Prod,
+    Optional,
+}
+
+/// One snapshot `link:` reference [`restore_moved_links`] rewrites.
+struct StaleLink {
+    key: PackageKey,
+    group: SnapshotGroup,
+    alias: PkgName,
+    reconciled: String,
+}
+
 fn stale_snapshot_links(
     lockfile: &Lockfile,
     moved_targets: &HashMap<&str, String>,
-) -> Vec<(PackageKey, PkgName, String)> {
+    owners: &HashMap<String, Option<&str>>,
+) -> Vec<StaleLink> {
     let mut stale = Vec::new();
     for (key, snapshot) in lockfile.snapshots.iter().flatten() {
-        let Some(injected) = InjectedSnapshot::of(lockfile, key) else { continue };
-        let children = [&snapshot.dependencies, &snapshot.optional_dependencies]
-            .into_iter()
-            .flatten()
-            .flatten();
-        for (alias, reference) in children {
-            if let Some(reconciled) = injected.stale_target(alias, reference, moved_targets) {
-                stale.push((key.clone(), alias.clone(), reconciled.clone()));
-            }
+        let Some(injected) = InjectedSnapshot::of(lockfile, key, owners) else { continue };
+        let groups = [
+            (SnapshotGroup::Prod, &snapshot.dependencies),
+            (SnapshotGroup::Optional, &snapshot.optional_dependencies),
+        ];
+        for (group, dependencies) in groups {
+            stale.extend(
+                dependencies
+                    .iter()
+                    .flatten()
+                    .filter_map(|(alias, reference)| {
+                        let reconciled = injected.stale_target(alias, reference, moved_targets)?;
+                        Some(StaleLink {
+                            key: key.clone(),
+                            group,
+                            alias: alias.clone(),
+                            reconciled: reconciled.clone(),
+                        })
+                    }),
+            );
         }
     }
     stale
 }
 
-/// The snapshot of an injected workspace package, with the importer of the
-/// directory it copies.
+/// The snapshot of an injected workspace package, with the importer that
+/// owns the directory it copies.
 struct InjectedSnapshot<'lockfile> {
-    importer_id: String,
+    key: &'lockfile PackageKey,
+    entries: LockfileEntries<'lockfile>,
+    importer_id: &'lockfile str,
     importer: &'lockfile ProjectSnapshot,
-    peers: BoundProviders,
 }
 
 impl<'lockfile> InjectedSnapshot<'lockfile> {
-    fn of(lockfile: &'lockfile Lockfile, key: &PackageKey) -> Option<Self> {
+    fn of(
+        lockfile: &'lockfile Lockfile,
+        key: &'lockfile PackageKey,
+        owners: &HashMap<String, Option<&'lockfile str>>,
+    ) -> Option<Self> {
         let metadata = lockfile.packages
             .as_ref()?
             .get(&key.without_peer())?;
@@ -147,10 +209,9 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
         else {
             return None;
         };
-        let importer_id = normalize_dir(directory);
-        let importer = lockfile.importers.get(&importer_id)?;
-        let peers = BoundProviders::from_recorded_snapshot(lockfile.into(), key);
-        Some(Self { importer_id, importer, peers })
+        let importer_id = (*owners.get(&normalize_dir(directory))?)?;
+        let importer = lockfile.importers.get(importer_id)?;
+        Some(Self { key, entries: lockfile.into(), importer_id, importer })
     }
 
     /// The reconciled target `reference` moves to, or `None` when it stays.
@@ -161,12 +222,10 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
         moved_targets: &'moved HashMap<&str, String>,
     ) -> Option<&'moved String> {
         let SnapshotDepRef::Link(target) = reference else { return None };
-        if self.binds_as_peer(alias, reference) {
-            return None;
-        }
         moved_targets
             .get(normalize_dir(target).as_str())
             .filter(|reconciled| self.importer_links(alias, reconciled))
+            .filter(|_| !self.binds_as_peer(alias, reference))
     }
 
     fn importer_links(&self, alias: &PkgName, target: &str) -> bool {
@@ -175,16 +234,18 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
             .any(|(name, spec)| {
                 name == alias
                     && matches!(&spec.version, ImporterDepVersion::Link(path)
-                        if resolve_link(&self.importer_id, path) == target)
+                        if resolve_link(self.importer_id, path) == target)
             })
     }
 
-    /// An unrecovered hash binds every child, so a rewrite cannot unbind one.
+    /// A hash that cannot be recovered might bind any child, so it counts as
+    /// binding this one.
     fn binds_as_peer(&self, alias: &PkgName, reference: &SnapshotDepRef) -> bool {
-        !self.peers.is_hashed()
-            && reference
+        let peers = BoundProviders::of_snapshot(self.entries, self.key);
+        peers.is_hashed()
+            || reference
                 .peer_provider_key(alias)
-                .is_some_and(|provider| self.peers.binds_snapshot(&provider))
+                .is_some_and(|provider| peers.binds_snapshot(&provider))
     }
 }
 
