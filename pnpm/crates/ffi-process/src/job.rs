@@ -27,7 +27,7 @@ use windows_sys::Win32::{
     },
 };
 
-/// The size `SetInformationJobObject` and `QueryInformationJobObject` are
+/// The size [`SetInformationJobObject()`] and [`QueryInformationJobObject()`] are
 /// given for the limits they exchange.
 #[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
 const LIMIT_INFORMATION_SIZE: u32 = size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32;

@@ -19,7 +19,8 @@ use windows_sys::Win32::{
     },
 };
 
-/// The `dwSize` that `Process32FirstW` and `Process32NextW` require of an entry.
+/// The `dwSize` that [`Process32FirstW()`] and [`Process32NextW()`] require of
+/// an entry.
 #[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
 const ENTRY_SIZE: u32 = size_of::<PROCESSENTRY32W>() as u32;
 
