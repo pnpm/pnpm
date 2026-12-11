@@ -10,6 +10,7 @@ use node_semver::{
     Version,
 };
 use pnpm_config_parse_overrides::parse_pkg_and_parent_selector;
+use pnpm_matcher::WildcardMatcher;
 use pnpm_registry::RangeSpecStyle;
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
 
@@ -128,44 +129,90 @@ fn is_advisory_subsumed(
     true
 }
 
-/// Rewrite the existing overrides that still pin `advisories`' packages to a
-/// vulnerable version. Such an override shadows the fix: it may outrank the
-/// added `name@vulnerable-range` override, or apply to edges that override
-/// never matches. Returns `selector → new value` for each rewritten override.
+/// How [`fix_existing_overrides`] handled the existing overrides that still
+/// allow a vulnerable version.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct ExistingOverrideFixes {
+    /// `selector → new value` of each rewritten override.
+    pub(crate) rewritten: BTreeMap<String, String>,
+    /// Selectors no single value can fix: a wildcard target, which also
+    /// governs packages with no advisory, or a package whose patched ranges
+    /// all allow a vulnerable version.
+    pub(crate) unresolved: Vec<String>,
+}
+
+/// Fix the existing overrides that still pin `advisories`' packages to a
+/// vulnerable version. Such an override shadows the added fix: it may
+/// outrank the added `name@vulnerable-range` override, or apply to edges that
+/// override never matches.
 ///
-/// An override qualifies when its target names the advisory's package
-/// exactly and its value is a semver range that allows a vulnerable version.
-/// A wildcard target is left alone, since it also governs packages with no
-/// advisory. The new value is the lowest patched range of the package's
-/// advisories that allows no vulnerable version of the package. A convergence selector (`name@`) gets
-/// the bare version it requires. `skipped` selectors (such as those an
-/// `updateConfig` hook added, which the workspace manifest does not declare)
-/// and the selectors `added` already sets are left out.
-pub(crate) fn rewrite_vulnerable_overrides(
+/// An override qualifies when its target matches an advisory's package and
+/// its value is a semver range that allows a vulnerable version. The new
+/// value is the lowest patched range of the package that allows no
+/// vulnerable version of it. A convergence selector (`name@`) gets the bare
+/// version it requires. `skipped` selectors (such as those an `updateConfig`
+/// hook added, which the workspace manifest does not declare) and the
+/// selectors `added` already sets are left out.
+pub(crate) fn fix_existing_overrides(
     existing: &IndexMap<String, String>,
     skipped: &BTreeSet<String>,
     added: &BTreeMap<String, String>,
     advisories: &BTreeMap<String, AuditAdvisory>,
     range_spec_style: RangeSpecStyle,
-) -> BTreeMap<String, String> {
-    existing
+) -> ExistingOverrideFixes {
+    let mut fixes = ExistingOverrideFixes::default();
+    let candidates = existing
         .iter()
-        .filter(|(selector, _)| !skipped.contains(*selector) && !added.contains_key(*selector))
-        .filter_map(|(selector, value)| {
-            let (_, target) = parse_pkg_and_parent_selector(selector).ok()?;
-            let style = if target.bare_specifier.as_deref() == Some("") {
-                RangeSpecStyle::Patch
-            } else {
-                range_spec_style
-            };
-            let package_advisories = PackageAdvisories::new(&target.name, advisories);
-            let replacement = package_advisories.replacement_for(value, style)?;
-            Some((selector.clone(), replacement))
-        })
-        .collect()
+        .filter(|(selector, _)| !skipped.contains(*selector) && !added.contains_key(*selector));
+    for (selector, value) in candidates {
+        match fix_for_override(selector, value, advisories, range_spec_style) {
+            OverrideFix::Replace(replacement) => {
+                fixes.rewritten.insert(selector.clone(), replacement);
+            }
+            OverrideFix::Unresolved => fixes.unresolved.push(selector.clone()),
+            OverrideFix::NotNeeded => {}
+        }
+    }
+    fixes
 }
 
-/// The parsed vulnerable and patched ranges of one package's advisories.
+enum OverrideFix {
+    NotNeeded,
+    Replace(String),
+    /// No single value fixes the override.
+    Unresolved,
+}
+
+fn fix_for_override(
+    selector: &str,
+    value: &str,
+    advisories: &BTreeMap<String, AuditAdvisory>,
+    range_spec_style: RangeSpecStyle,
+) -> OverrideFix {
+    let Ok((_, target)) = parse_pkg_and_parent_selector(selector) else {
+        return OverrideFix::NotNeeded;
+    };
+    let package_advisories = PackageAdvisories::new(&target.name, advisories);
+    let allows_vulnerable = parse_strict_semver_range(value)
+        .is_some_and(|value_range| package_advisories.allows_vulnerable(&value_range));
+    if !allows_vulnerable {
+        return OverrideFix::NotNeeded;
+    }
+    if target.name.contains('*') {
+        return OverrideFix::Unresolved;
+    }
+    let style = if target.bare_specifier.as_deref() == Some("") {
+        RangeSpecStyle::Patch
+    } else {
+        range_spec_style
+    };
+    package_advisories
+        .safe_patched_range(style)
+        .map_or(OverrideFix::Unresolved, OverrideFix::Replace)
+}
+
+/// The parsed vulnerable and patched ranges of the advisories whose package
+/// a target name pattern matches.
 struct PackageAdvisories<'a> {
     vulnerable: Vec<Range>,
     /// Patched ranges with their minimum version, sorted by that version.
@@ -173,16 +220,18 @@ struct PackageAdvisories<'a> {
 }
 
 impl<'a> PackageAdvisories<'a> {
-    fn new(name: &str, advisories: &'a BTreeMap<String, AuditAdvisory>) -> Self {
-        let for_package = || {
-            advisories
-                .values()
-                .filter(move |advisory| advisory.module_name == name)
-        };
-        let vulnerable = for_package()
+    fn new(target_name: &str, advisories: &'a BTreeMap<String, AuditAdvisory>) -> Self {
+        let matcher = WildcardMatcher::new(target_name);
+        let matching: Vec<&AuditAdvisory> = advisories
+            .values()
+            .filter(|advisory| matcher.matches(&advisory.module_name))
+            .collect();
+        let vulnerable = matching
+            .iter()
             .filter_map(|advisory| parse_strict_semver_range(&advisory.vulnerable_versions))
             .collect();
-        let mut patched: Vec<_> = for_package()
+        let mut patched: Vec<_> = matching
+            .iter()
             .filter_map(|advisory| {
                 let patched = advisory.patched_versions.as_deref()?;
                 Some((min_version_from_range(patched)?, patched))
@@ -198,25 +247,15 @@ impl<'a> PackageAdvisories<'a> {
             .any(|vulnerable| vulnerable.allows_any(range))
     }
 
-    /// `None` when `value` is not a semver range or allows no vulnerable
-    /// version. Falls back to the highest patched range when every candidate
-    /// still allows a vulnerable version.
-    fn replacement_for(&self, value: &str, style: RangeSpecStyle) -> Option<String> {
-        let value_range = parse_strict_semver_range(value)?;
-        if !self.allows_vulnerable(&value_range) {
-            return None;
-        }
-        let candidates: Vec<String> = self.patched
+    /// The lowest patched range, in `style`, that allows no vulnerable
+    /// version. `None` when every patched range allows one.
+    fn safe_patched_range(&self, style: RangeSpecStyle) -> Option<String> {
+        self.patched
             .iter()
             .map(|(_, patched)| patched_range_for_style(patched, style))
-            .collect();
-        candidates
-            .iter()
             .find(|candidate| {
                 parse_strict_semver_range(candidate)
                     .is_some_and(|range| !self.allows_vulnerable(&range))
             })
-            .or_else(|| candidates.last())
-            .cloned()
     }
 }

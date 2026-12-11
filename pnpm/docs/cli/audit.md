@@ -81,7 +81,7 @@ This can also be set via [`audit.level`](#auditlevel) in `pnpm-workspace.yaml`.
 
 Add overrides to the `pnpm-workspace.yaml` file to force non-vulnerable versions of the dependencies.
 
-An existing override for a vulnerable package whose value still allows a vulnerable version is updated to the patched version.
+If an existing override still allows a vulnerable version, `--fix` updates its value to a patched version. It lists overrides it cannot update this way, such as those with a wildcard package name.
 
 Use `--fix=update` to fix vulnerabilities by updating the vulnerable packages in the lockfile instead of adding overrides.
 

@@ -3,6 +3,7 @@ use super::{
     BTreeMap,
     Config,
     ConfigAuditLevel,
+    ExistingOverrideFixes,
     HashMap,
     HashSet,
     InstalledPackages,
@@ -17,6 +18,7 @@ use super::{
     deprecate,
     filter_advisories_for_fix,
     fix_advisory,
+    fix_existing_overrides,
     format_fix_with_update_output,
     is_range_subset,
     minimum_release_age_excludes,
@@ -25,7 +27,6 @@ use super::{
     publish_times,
     report_fixed_remaining,
     report_of,
-    rewrite_vulnerable_overrides,
 };
 
 #[test]
@@ -707,27 +708,30 @@ fn two_foo_advisories() -> BTreeMap<String, crate::cli_args::audit::AuditAdvisor
     ])
 }
 
-fn rewrite(existing: &[(&str, &str)], range_spec_style: RangeSpecStyle) -> Vec<(String, String)> {
+fn fix_existing(
+    existing: &[(&str, &str)],
+    advisories: &BTreeMap<String, crate::cli_args::audit::AuditAdvisory>,
+    range_spec_style: RangeSpecStyle,
+) -> ExistingOverrideFixes {
     let existing = existing
         .iter()
         .map(|(selector, value)| (selector.to_string(), value.to_string()))
         .collect();
     let added = BTreeMap::from([("foo@<1.0.2".to_string(), "^1.0.2".to_string())]);
     let skipped = std::collections::BTreeSet::from(["hooked>foo".to_string()]);
-    rewrite_vulnerable_overrides(
-        &existing,
-        &skipped,
-        &added,
-        &two_foo_advisories(),
-        range_spec_style,
-    )
-    .into_iter()
-    .collect()
+    fix_existing_overrides(&existing, &skipped, &added, advisories, range_spec_style)
+}
+
+fn rewritten(entries: &[(&str, &str)]) -> BTreeMap<String, String> {
+    entries
+        .iter()
+        .map(|(selector, value)| (selector.to_string(), value.to_string()))
+        .collect()
 }
 
 #[test]
-fn rewrite_vulnerable_overrides_picks_a_value_no_advisory_of_the_package_covers() {
-    let rewritten = rewrite(
+fn fix_existing_overrides_picks_a_value_no_advisory_of_the_package_covers() {
+    let fixes = fix_existing(
         &[
             ("foo@^1.0.0", "~1.0.0"),
             ("parent>foo", "1.0.0"),
@@ -736,27 +740,63 @@ fn rewrite_vulnerable_overrides_picks_a_value_no_advisory_of_the_package_covers(
             ("foo@^2.0.0", "2.0.0"),
             ("hooked>foo", "1.0.0"),
         ],
+        &two_foo_advisories(),
         RangeSpecStyle::Patch,
     );
 
     assert_eq!(
-        rewritten,
-        vec![
-            ("foo@^1.0.0".to_string(), "1.3.0".to_string()),
-            ("parent>foo".to_string(), "1.3.0".to_string()),
-        ],
+        fixes,
+        ExistingOverrideFixes {
+            rewritten: rewritten(&[("foo@^1.0.0", "1.3.0"), ("parent>foo", "1.3.0")]),
+            unresolved: vec![],
+        },
     );
 }
 
 #[test]
-fn rewrite_vulnerable_overrides_keeps_a_convergence_value_exact() {
+fn fix_existing_overrides_keeps_a_convergence_value_exact() {
+    let fixes = fix_existing(&[("foo@", "1.0.0")], &two_foo_advisories(), RangeSpecStyle::Major);
+
+    assert_eq!(fixes.rewritten, rewritten(&[("foo@", "1.3.0")]));
+}
+
+#[test]
+fn fix_existing_overrides_reports_wildcard_targets_instead_of_rewriting_them() {
+    let fixes = fix_existing(
+        &[("f*", "1.0.0"), ("parent>*", "1.0.0"), ("b*", "1.0.0")],
+        &two_foo_advisories(),
+        RangeSpecStyle::Major,
+    );
+
     assert_eq!(
-        rewrite(&[("foo@", "1.0.0")], RangeSpecStyle::Major),
-        vec![("foo@".to_string(), "1.3.0".to_string())],
+        fixes,
+        ExistingOverrideFixes {
+            rewritten: BTreeMap::new(),
+            unresolved: vec!["f*".to_string(), "parent>*".to_string()],
+        },
     );
 }
 
 #[test]
-fn rewrite_vulnerable_overrides_leaves_wildcard_targets_alone() {
-    assert_eq!(rewrite(&[("f*", "1.0.0"), ("parent>*", "1.0.0")], RangeSpecStyle::Major), vec![]);
+fn fix_existing_overrides_reports_an_override_no_patched_range_fixes() {
+    let advisories = BTreeMap::from([
+        (
+            "1".to_string(),
+            fix_advisory(1, "foo", "<1.0.2", Some(">=1.0.2"), ConfigAuditLevel::High, "GHSA-1"),
+        ),
+        (
+            "2".to_string(),
+            fix_advisory(2, "foo", ">=1.0.2", None, ConfigAuditLevel::High, "GHSA-2"),
+        ),
+    ]);
+
+    let fixes = fix_existing(&[("parent>foo", "1.0.0")], &advisories, RangeSpecStyle::Major);
+
+    assert_eq!(
+        fixes,
+        ExistingOverrideFixes {
+            rewritten: BTreeMap::new(),
+            unresolved: vec!["parent>foo".to_string()]
+        },
+    );
 }

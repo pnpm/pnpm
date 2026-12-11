@@ -11,15 +11,16 @@ use super::{
     Range,
     filter_ignored_advisories,
     fix::{
+        ExistingOverrideFixes,
         PackumentPublishInfo,
         PublishInfoLookup,
         VulnerabilityGuard,
         filter_advisories_for_fix,
+        fix_existing_overrides,
         format_fix_with_update_output,
         minimum_release_age_excludes,
         overrides::create_overrides,
         prune_subsumed_advisories,
-        rewrite_vulnerable_overrides,
     },
     locked_package_registries,
     paths::{

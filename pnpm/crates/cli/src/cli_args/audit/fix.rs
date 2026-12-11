@@ -4,9 +4,10 @@ pub(super) mod overrides;
 pub(super) mod update;
 
 pub(crate) use overrides::{
+    ExistingOverrideFixes,
     create_overrides_from_pruned,
+    fix_existing_overrides,
     prune_subsumed_advisories,
-    rewrite_vulnerable_overrides,
 };
 pub(crate) use update::{
     AuditFixObserver,
@@ -142,8 +143,9 @@ pub(super) async fn fix_override(
     if overrides.is_empty() {
         return Ok("No fixes were made".to_string());
     }
-    let rewritten = write_overrides(config, context.settings_dir, &pruned_advisories, &overrides)?;
-    let mut output = override_fix_summary(&overrides, &rewritten)?;
+    let existing_fixes =
+        write_overrides(config, context.settings_dir, &pruned_advisories, &overrides)?;
+    let mut output = override_fix_summary(&overrides, &existing_fixes)?;
     let minimum_release_age = match release_age_exclusions {
         ReleaseAgeExclusions::AddForPatches => config.resolved_minimum_release_age(),
         ReleaseAgeExclusions::SkipAdditions => None,
@@ -161,17 +163,17 @@ pub(super) async fn fix_override(
 }
 
 /// Write `overrides` to the workspace manifest together with the existing
-/// overrides [`rewrite_vulnerable_overrides`] updates, and return the latter.
+/// overrides [`fix_existing_overrides`] updates, and return its result.
 fn write_overrides(
     config: &Config,
     settings_dir: &std::path::Path,
     advisories: &BTreeMap<String, AuditAdvisory>,
     overrides: &BTreeMap<String, String>,
-) -> miette::Result<BTreeMap<String, String>> {
-    let rewritten = config.overrides
+) -> miette::Result<ExistingOverrideFixes> {
+    let existing_fixes = config.overrides
         .as_ref()
         .map(|existing| {
-            rewrite_vulnerable_overrides(
+            fix_existing_overrides(
                 existing,
                 &config.hook_added_overrides,
                 overrides,
@@ -180,7 +182,7 @@ fn write_overrides(
             )
         })
         .unwrap_or_default();
-    let entries = rewritten
+    let entries = existing_fixes.rewritten
         .iter()
         .chain(overrides)
         .map(|(key, value)| (key.as_str(), value.as_str()));
@@ -188,12 +190,12 @@ fn write_overrides(
         .map_err(|err| {
             miette::Report::new(err).wrap_err("write overrides to pnpm-workspace.yaml")
         })?;
-    Ok(rewritten)
+    Ok(existing_fixes)
 }
 
 fn override_fix_summary(
     added: &BTreeMap<String, String>,
-    rewritten: &BTreeMap<String, String>,
+    existing_fixes: &ExistingOverrideFixes,
 ) -> miette::Result<String> {
     use std::fmt::Write as _;
 
@@ -202,12 +204,22 @@ fn override_fix_summary(
         "{} overrides were added to pnpm-workspace.yaml to fix vulnerabilities.\nRun \"pnpm install\" to apply the fixes.\n\nThe added overrides:\n{json}",
         added.len(),
     );
+    let ExistingOverrideFixes { rewritten, unresolved } = existing_fixes;
     if !rewritten.is_empty() {
         let json = serde_json::to_string_pretty(rewritten).into_diagnostic()?;
         write!(
             output,
             "\n\n{} existing overrides were updated because they allowed a vulnerable version:\n{json}",
             rewritten.len(),
+        )
+        .expect("writing to a string cannot fail");
+    }
+    if !unresolved.is_empty() {
+        write!(
+            output,
+            "\n\n{} existing overrides still allow a vulnerable version and need a manual update:\n{}",
+            unresolved.len(),
+            unresolved.join("\n"),
         )
         .expect("writing to a string cannot fail");
     }
