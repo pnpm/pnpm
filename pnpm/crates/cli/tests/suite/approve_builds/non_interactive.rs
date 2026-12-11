@@ -101,6 +101,36 @@ fn an_unmatched_grant_requires_a_terminal_before_any_decisions_are_written() {
     drop(root);
 }
 
+#[test]
+fn a_named_capability_decides_an_unmatched_package_without_a_terminal() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("package.json"), r#"{"name":"app","version":"1.0.0"}"#)
+        .expect("write package.json");
+    fs::write(workspace.join("pnpm-workspace.yaml"), "permissions:\n  seed:\n    build: true\n")
+        .expect("write pnpm-workspace.yaml");
+
+    pacquet(&workspace)
+        .with_env("CI", "true")
+        .with_args(["permissions", "approve", "--capability=build", "example", "!other-example"])
+        .assert()
+        .success();
+
+    let policy = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert_eq!(
+        policy,
+        "permissions:\n  example:\n    build: true\n  other-example:\n    build: false\n  seed:\n    build: true\n",
+    );
+
+    let output = pacquet(&workspace)
+        .with_args(["permissions", "list", "--capability=skills"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+    assert!(!stdout.contains("example"), "{stdout}");
+
+    drop(root);
+}
+
 #[cfg(unix)]
 #[test]
 fn dlx_skips_automatic_build_approval_prompt_in_ci_even_with_a_terminal() {

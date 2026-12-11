@@ -3,13 +3,8 @@ id: ignored-builds
 title: pnpm ignored-builds
 ---
 
-Print the list of packages with blocked build scripts.
+List the build decisions and the builds awaiting approval.
 
-When `strictDepBuilds` is `false`, packages awaiting build approval appear in the combined "Packages awaiting approval" notice with the capabilities each package requests. When `strictDepBuilds` is `true`, the install fails with `ERR_PNPM_IGNORED_BUILDS`. This command continues to list only packages with blocked build scripts.
+Since v12.30.0, this command is an alias of [`pnpm permissions list --capability=build`](./permissions.md#pnpm-permissions-list). It lists the packages allowed to build, the packages denied, and the packages whose build scripts the last install skipped.
 
-The command lists two groups:
-
-* builds that the last install ignored automatically, read from `node_modules/.modules.yaml`. Before the first install, there is nothing to report;
-* builds denied explicitly with `false` in [`allowBuilds`](../settings/build.md#allowbuilds).
-
-Each package is printed under the key it takes in `allowBuilds`. To approve a build, use [`pnpm approve-builds`](./approve-builds.md).
+Each package is printed under the key it takes in [`allowBuilds`](../settings/build.md#allowbuilds). To approve a build, use [`pnpm approve-builds`](./approve-builds.md).

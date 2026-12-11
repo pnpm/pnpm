@@ -358,10 +358,7 @@ fn ignored_builds_lists_the_blocked_dependency() {
     let (harness, workspace) = install_with_ignored_build();
 
     let output = stdout_of(pacquet(&workspace).with_arg("ignored-builds").assert());
-    assert!(
-        output.contains("Automatically ignored builds during installation:"),
-        "output: {output}",
-    );
+    assert!(output.contains("Awaiting approval:"), "output: {output}");
     assert!(output.contains("@pnpm.e2e/install-script-example"), "output: {output}");
 
     drop(harness);
@@ -369,7 +366,7 @@ fn ignored_builds_lists_the_blocked_dependency() {
 
 /// A workspace whose `allowBuilds` holds placeholder entries stays usable:
 /// the config still loads, and the undecided package is reported as
-/// automatically ignored, not explicitly ignored.
+/// awaiting approval, not denied.
 #[test]
 fn allow_builds_placeholder_does_not_block_commands() {
     let (harness, workspace) = install_with_ignored_build();
@@ -387,15 +384,9 @@ fn allow_builds_placeholder_does_not_block_commands() {
     fs::write(&yaml_path, yaml).expect("write pnpm-workspace.yaml");
 
     let output = stdout_of(pacquet(&workspace).with_arg("ignored-builds").assert());
-    assert!(
-        output.contains("Automatically ignored builds during installation:"),
-        "output: {output}",
-    );
+    assert!(output.contains("Awaiting approval:"), "output: {output}");
     assert!(output.contains("@pnpm.e2e/install-script-example"), "output: {output}");
-    assert!(
-        !output.contains("Explicitly ignored package builds"),
-        "an undecided entry is not an explicit denial: {output}",
-    );
+    assert!(!output.contains("Denied:"), "an undecided entry is not an explicit denial: {output}");
 
     // Deciding a package replaces its placeholder outright, the whole
     // value, not the first word of it, which would leave the rest behind
@@ -570,14 +561,10 @@ fn approve_builds_with_args_runs_the_build() {
         "allowBuilds entry written: {yaml}",
     );
 
-    // With its only ignored build approved, `.modules.yaml` no longer
-    // records an `ignoredBuilds` field, so the package is no longer listed.
-    // (pnpm prints "Cannot identify as no node_modules found" when the
-    // field is absent. "None" is reserved for a present-but-empty list.)
     let output = stdout_of(pacquet(&workspace).with_arg("ignored-builds").assert());
     assert!(
-        !output.contains("@pnpm.e2e/install-script-example"),
-        "the approved build is no longer reported as ignored: {output}",
+        !output.contains("Awaiting approval:"),
+        "the approved build no longer awaits approval: {output}",
     );
 
     drop(harness);
@@ -618,8 +605,8 @@ fn approve_builds_deny_keeps_the_build_ignored() {
 
     let output = stdout_of(pacquet(&workspace).with_arg("ignored-builds").assert());
     assert!(
-        output.contains("Explicitly ignored package builds (via allowBuilds):"),
-        "denied build is reported as explicitly ignored: {output}",
+        output.contains("Denied:\n  @pnpm.e2e/install-script-example  build"),
+        "the denied build is listed as denied: {output}",
     );
 
     drop(harness);
@@ -1033,11 +1020,10 @@ fn approve_builds_deny_only_keeps_other_pending() {
     );
 
     let output = stdout_of(pacquet(&workspace).with_arg("ignored-builds").assert());
-    let (automatic, explicit) = output
-        .split_once("Explicitly ignored package builds (via allowBuilds):")
-        .expect("explicit section present");
-    assert!(automatic.contains(PREPOST), "the undecided package stays pending: {output}");
-    assert!(explicit.contains(INSTALL), "the denied package is explicitly ignored: {output}");
+    let (denied, pending) =
+        output.split_once("Awaiting approval:").expect("pending section present");
+    assert!(pending.contains(PREPOST), "the undecided package stays pending: {output}");
+    assert!(denied.contains(INSTALL), "the denied package is listed as denied: {output}");
 
     drop(harness);
 }

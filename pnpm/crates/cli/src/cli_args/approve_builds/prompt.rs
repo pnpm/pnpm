@@ -38,25 +38,6 @@ pub(crate) fn disambiguated_labels<'a>(
         .collect()
 }
 
-/// Turn `keys` into `(key, label)` choices for a checkbox prompt,
-/// keeping choices with colliding short labels distinguishable by
-/// appending their approval key.
-pub(super) fn build_choices(keys: &[String]) -> Vec<(String, String)> {
-    let labels = disambiguated_labels(keys.iter().map(String::as_str));
-    keys.iter()
-        .map(|key| (key.clone(), labels[key.as_str()].clone()))
-        .collect()
-}
-
-/// Show the checkbox prompt and return the chosen package names, or `None`
-/// when the prompt is interrupted.
-pub(super) fn prompt_for_builds(
-    automatically_ignored_builds: Vec<String>,
-) -> miette::Result<Option<Vec<String>>> {
-    let choices = build_choices(&super::sort_unique(automatically_ignored_builds));
-    super::prompt_for_choices("Choose which packages to build", &choices)
-}
-
 /// Show a checkbox prompt over `choices` (value, label) and return the
 /// chosen values, or `None` when the prompt is interrupted.
 #[cfg(not(target_family = "wasm"))]
@@ -82,25 +63,6 @@ pub(crate) fn prompt_for_choices(
         )),
         None => Ok(None),
     }
-}
-
-/// The confirmation prompt text for building `build_packages`, labelled
-/// as the checkbox prompt over `pending` labelled them.
-pub(super) fn confirm_builds_prompt(build_packages: &[String], pending: &[String]) -> String {
-    let labels = disambiguated_labels(pending.iter().map(String::as_str));
-    format!(
-        "Build {}?",
-        build_packages
-            .iter()
-            .map(|key| {
-                labels
-                    .get(key.as_str())
-                    .cloned()
-                    .unwrap_or_else(|| short_package_label(key))
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
-    )
 }
 
 /// Ask a yes/no question that defaults to "no", matching pnpm's

@@ -1,7 +1,6 @@
 use super::{
     Approval,
     ApproveArgs,
-    ApproveNonInteractive,
     Capabilities,
     decisions::{
         PackageDecisions,
@@ -75,8 +74,9 @@ impl ApproveArgs {
         let global_pkg_dir =
             base_config.global_pkg_dir.as_ref().ok_or(GlobalError::NoGlobalBinDir)?;
         warn_about_legacy_global_settings::<Reporter>(base_config, global_pkg_dir)?;
-        let GlobalPendingPermissions { groups, by_package } =
+        let GlobalPendingPermissions { groups, mut by_package } =
             scan_global_pending_permissions(base_config, global_pkg_dir, self.packages.is_empty())?;
+        self.selection().retain_in(&mut by_package);
         if by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
@@ -328,6 +328,7 @@ impl ApproveArgs {
             return named_approval::<Reporter>(
                 &self.packages,
                 pending,
+                &self.selection(),
                 PromptAvailability::detect(config.ci),
             );
         }
@@ -341,7 +342,7 @@ impl ApproveArgs {
             return Ok(None);
         }
         if !PromptAvailability::detect(config.ci).is_available() {
-            return Err(ApproveNonInteractive.into());
+            return Err(self.non_interactive_error());
         }
         approve_global_interactively(pending, config, load_skill_options)
     }

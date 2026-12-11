@@ -157,10 +157,11 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
         &manifest_path,
     )
     .await?;
-    crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+    crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
         config,
         prepare_dir,
         crate::cli_args::approve_builds::ApprovalStore::Workspace(prepare_dir),
+        &[pnpm_config::PermissionCapability::Build],
     )
     .await?;
     Ok(config)
@@ -491,10 +492,11 @@ pub(super) async fn get_or_prepare_cache<Reporter: self::Reporter + 'static>(
             supported_architectures,
         )?;
         if !direct_builds::has_pending_direct_non_registry_builds(config, &cached_dir)? {
-            crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+            crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
                 config,
                 &cached_dir,
                 crate::cli_args::approve_builds::ApprovalStore::Workspace(&cached_dir),
+                &[pnpm_config::PermissionCapability::Build],
             )
             .await?;
             return Ok(cached_dir);

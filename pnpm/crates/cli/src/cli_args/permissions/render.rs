@@ -1,9 +1,11 @@
 use super::{
+    CapabilitySelection,
     disambiguated_labels,
     pending_permissions,
 };
 use pnpm_config::{
     Config,
+    PermissionCapability,
     SkillsPermission,
 };
 use std::{
@@ -11,13 +13,21 @@ use std::{
     fmt::Write as _,
 };
 
-pub(crate) fn render_permissions(config: &Config) -> miette::Result<String> {
+/// The decisions and pending requests for the capabilities in `selection`.
+pub(crate) fn render_permissions(
+    config: &Config,
+    selection: &CapabilitySelection,
+) -> miette::Result<String> {
     let mut granted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut denied: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    populate_build_permissions(&config.allow_builds, &mut granted, &mut denied);
-    populate_skills_permissions(&config.allow_skills, &mut granted, &mut denied);
+    if selection.contains(PermissionCapability::Build) {
+        populate_build_permissions(&config.allow_builds, &mut granted, &mut denied);
+    }
+    if selection.contains(PermissionCapability::Skills) {
+        populate_skills_permissions(&config.allow_skills, &mut granted, &mut denied);
+    }
 
-    let pending = pending_permissions_section(config)?;
+    let pending = pending_permissions_section(config, selection)?;
     let sections = [("Granted", &granted), ("Denied", &denied), ("Awaiting approval", &pending)];
     let labels = disambiguated_labels(
         sections
@@ -32,7 +42,13 @@ pub(crate) fn render_permissions(config: &Config) -> miette::Result<String> {
     if output.is_empty() {
         output.push_str("No packages have been approved, denied, or are awaiting approval\n");
     } else if !pending.is_empty() {
-        output.push_str("\nRun \"pnpm approve\" to review the packages awaiting approval.\n");
+        let command = match selection.argument() {
+            Some(argument) => format!("pnpm approve {argument}"),
+            None => "pnpm approve".to_owned(),
+        };
+        writeln!(output, "\nRun \"{command}\" to review the packages awaiting approval.").expect(
+            "write to a String",
+        );
     }
     Ok(output)
 }
@@ -69,8 +85,12 @@ fn populate_skills_permissions(
     }
 }
 
-fn pending_permissions_section(config: &Config) -> miette::Result<BTreeMap<String, Vec<String>>> {
-    let pending = pending_permissions(config)?.by_package;
+fn pending_permissions_section(
+    config: &Config,
+    selection: &CapabilitySelection,
+) -> miette::Result<BTreeMap<String, Vec<String>>> {
+    let mut pending = pending_permissions(config)?.by_package;
+    selection.retain_in(&mut pending);
     Ok(pending
         .into_iter()
         .map(|(pkg, capabilities)| {
