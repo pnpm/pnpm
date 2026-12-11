@@ -5,6 +5,7 @@ pub(crate) use prompt::{
 };
 pub(crate) use prompt::{
     disambiguated_labels,
+    hidden_selector,
     is_printable_selector,
 };
 pub(crate) use store::{

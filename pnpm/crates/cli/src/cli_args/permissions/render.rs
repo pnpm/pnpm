@@ -3,7 +3,10 @@ use super::{
     disambiguated_labels,
     pending_permissions,
 };
-use crate::cli_args::approve_builds::is_printable_selector;
+use crate::cli_args::approve_builds::{
+    hidden_selector,
+    is_printable_selector,
+};
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -118,10 +121,11 @@ fn pending_permissions_section(
 /// hidden instead.
 fn with_exact_selector(key: &str, label: String) -> String {
     if !is_printable_selector(key) {
-        if label.contains("[selector hidden") {
+        let hidden = hidden_selector(key);
+        if label.contains(&hidden) {
             return label;
         }
-        return format!("{label} [selector hidden]");
+        return format!("{label} {hidden}");
     }
     let needs_selector = parse_dep_path_name_version(key)
         .is_some_and(|(_, version)| node_semver::Version::parse(version).is_err());

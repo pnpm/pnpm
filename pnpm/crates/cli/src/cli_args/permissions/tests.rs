@@ -224,7 +224,7 @@ fn the_list_hides_the_secrets_of_a_tarball_url() {
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("secret"), "{output}");
     assert!(!output.contains("signed"), "{output}");
-    assert!(output.contains("[selector hidden]"), "{output}");
+    assert!(output.contains("[selector hidden: "), "{output}");
 }
 
 #[test]
@@ -238,7 +238,7 @@ fn the_list_hides_a_token_inside_a_parenthesized_url_segment() {
     let output = render_permissions(&config, &every_capability()).unwrap();
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("sample-secret"), "{output}");
-    assert!(output.contains("[selector hidden]"), "{output}");
+    assert!(output.contains("[selector hidden: "), "{output}");
 }
 
 #[test]
@@ -258,7 +258,13 @@ fn colliding_prompt_labels_hide_secret_urls_but_stay_distinct() {
     assert_eq!(shown.len(), 2, "{labels:?}");
     for label in labels.values() {
         assert!(!label.contains("secret") && !label.contains("signed"), "{label}");
-        assert!(label.contains("[selector hidden "), "{label}");
+        assert!(label.contains("[selector hidden: https://example.invalid/private-"), "{label}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(&dir, &[first, second], &[]);
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    for label in labels.values() {
+        assert!(output.contains(label.as_str()), "{label} not in\n{output}");
     }
 }
 
@@ -277,7 +283,7 @@ fn the_list_hides_a_git_selector_with_a_token() {
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("secret"), "{output}");
     assert!(!output.contains("signed"), "{output}");
-    assert!(output.contains("private (git) [selector hidden]"), "{output}");
+    assert!(output.contains("private (git) [selector hidden: "), "{output}");
     assert!(output.contains("[public@git+https://example.invalid/public.git#2222222]"), "{output}");
 }
 

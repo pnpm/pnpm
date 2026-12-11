@@ -5,6 +5,7 @@ use dialoguer::{
 };
 #[cfg(not(target_family = "wasm"))]
 use miette::IntoDiagnostic;
+use pnpm_crypto_hash::create_hex_hash;
 use pnpm_network::redact_specifier_for_display;
 use pnpm_package_manager::short_package_label;
 use pnpm_package_name::parse_dep_path_name_version;
@@ -15,8 +16,8 @@ use std::collections::{
 
 /// Given package keys, format each into a short label, appending
 /// `[{key}]` if the short label collides with another key's. A key that
-/// [`is_printable_selector`] rejects gets a numbered `[selector hidden N]`
-/// instead. A key given twice is one key.
+/// [`is_printable_selector`] rejects gets its [`hidden_selector`] instead.
+/// A key given twice is one key.
 pub(crate) fn disambiguated_labels<'a>(
     keys: impl IntoIterator<Item = &'a str>,
 ) -> BTreeMap<&'a str, String> {
@@ -27,7 +28,6 @@ pub(crate) fn disambiguated_labels<'a>(
             .entry(short_package_label(key))
             .or_default() += 1;
     }
-    let mut hidden = 0;
     items
         .into_iter()
         .map(|key| {
@@ -38,8 +38,7 @@ pub(crate) fn disambiguated_labels<'a>(
             if is_printable_selector(key) {
                 return (key, format!("{base} [{key}]"));
             }
-            hidden += 1;
-            (key, format!("{base} [selector hidden {hidden}]"))
+            (key, format!("{base} {}", hidden_selector(key)))
         })
         .collect()
 }
@@ -47,10 +46,28 @@ pub(crate) fn disambiguated_labels<'a>(
 /// Whether `key` can be printed: it has no query, which can hold a token in
 /// any URL scheme, and display redaction leaves its source unchanged.
 pub(crate) fn is_printable_selector(key: &str) -> bool {
-    let source = parse_dep_path_name_version(key)
-        .and_then(|(name, _)| key.get(name.len() + 1..))
-        .unwrap_or(key);
+    let source = source_of(key);
     !source.contains('?') && redact_specifier_for_display(source) == source
+}
+
+/// What stands in for a key that cannot be printed: its source without
+/// credentials and query, and the start of the key's hash. The hash tells
+/// apart keys whose redacted sources match and stays the same in every
+/// listing and prompt.
+pub(crate) fn hidden_selector(key: &str) -> String {
+    let source = source_of(key);
+    let without_query = source.split_once('?').map_or(source, |(before, _)| before);
+    let shown = redact_specifier_for_display(without_query);
+    let hash = create_hex_hash(key);
+    format!("[selector hidden: {shown} {}]", &hash[..8])
+}
+
+/// The part of `key` after the package name, or the whole key when it has
+/// no version.
+fn source_of(key: &str) -> &str {
+    parse_dep_path_name_version(key)
+        .and_then(|(name, _)| key.get(name.len() + 1..))
+        .unwrap_or(key)
 }
 
 /// Show a checkbox prompt over `choices` (value, label) and return the
