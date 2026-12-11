@@ -223,6 +223,34 @@ fn pnpmfile_hashes_follow_pnpmfile_contents() {
 }
 
 #[test]
+fn pnpmfile_hashes_resolve_extensionless_pnpmfiles() {
+    let dir = tempdir().expect("temp dir");
+    let hook_js = dir.path().join("hook.js");
+    let hook_cjs = dir.path().join("hook.cjs");
+    fs::write(&hook_cjs, "module.exports = { hooks: {} }").expect("write hook.cjs");
+    let mut config = Config {
+        pnpmfile: Some(vec![dir.path().join("hook")]),
+        ..Config::default()
+    };
+    let cjs_only = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_eq!(cjs_only.len(), 1, "an extensionless path with a .cjs sibling hashes");
+
+    fs::write(&hook_js, "module.exports = { hooks: { readPackage: (pkg) => pkg } }")
+        .expect("write hook.js");
+    let both = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_ne!(cjs_only, both, "adding hook.js switches the hash to the file Node loads");
+
+    fs::write(&hook_js, "module.exports = { hooks: {} }").expect("edit hook.js");
+    let js_edited = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_ne!(both, js_edited, "editing the hook.js Node loads changes the hash");
+
+    fs::write(&hook_cjs, "module.exports = { hooks: { readPackage: (pkg) => pkg } }")
+        .expect("edit hook.cjs");
+    let cjs_edited = pnpmfile_hashes(&config).expect("hash pnpmfiles");
+    assert_eq!(js_edited, cjs_edited, "editing the unloaded .cjs sibling must not change the key");
+}
+
+#[test]
 fn create_cache_key_changes_with_allow_build_and_negation() {
     let pkgs = ["cowsay".to_string()];
     let registries = regs("https://registry.npmjs.org/");
