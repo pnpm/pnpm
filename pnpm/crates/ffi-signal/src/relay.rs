@@ -1,5 +1,10 @@
 //! Sending a signal to a child or to a child's process group.
 
+use std::os::fd::{
+    AsRawFd,
+    BorrowedFd,
+};
+
 /// What a signal is aimed at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
@@ -131,6 +136,16 @@ pub fn holds_the_terminal() -> bool {
     // open, since only the guard's drop closes it. `tcgetpgrp` and
     // `getpgrp` write no memory and take their arguments by value.
     unsafe { libc::tcgetpgrp(terminal.0) == libc::getpgrp() }
+}
+
+/// Whether `stream` is this process's controlling terminal, the one
+/// terminal whose reads stop a process outside its foreground group.
+#[must_use]
+pub fn is_controlling_terminal(stream: BorrowedFd<'_>) -> bool {
+    // SAFETY: the descriptor is borrowed, so it is open for the call.
+    // `tcgetpgrp` takes it by value and writes no memory. It reports `-1`
+    // for anything but the caller's controlling terminal.
+    unsafe { libc::tcgetpgrp(stream.as_raw_fd()) >= 0 }
 }
 
 /// Whether this process has a controlling terminal.

@@ -109,7 +109,12 @@ fn concurrent_scripts_read_end_of_input_at_a_terminal() {
     );
 
     let terminal = Terminal::open();
-    let mut process = terminal.spawn_foreground(pacquet.with_args(["-r", "run", "build"]));
+    let mut process = terminal.spawn_foreground(pacquet.with_args([
+        "--workspace-concurrency=2",
+        "-r",
+        "run",
+        "build",
+    ]));
     let status = wait_for_child(&mut process);
     assert!(status.success(), "pacquet should succeed on the terminal");
 
