@@ -469,6 +469,7 @@ fn carry_mode_across(file: &fs::File, target: &Path) -> io::Result<()> {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "the Unix twin sets the mode, which can fail")]
 fn carry_mode_across(_file: &fs::File, _target: &Path) -> io::Result<()> {
     Ok(())
 }

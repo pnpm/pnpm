@@ -224,6 +224,7 @@ mod platform {
             MaximumLength: length,
             Buffer: name_units.as_mut_ptr(),
         };
+        #[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
         let attributes = OBJECT_ATTRIBUTES {
             Length: size_of::<OBJECT_ATTRIBUTES>() as u32,
             RootDirectory: root.as_raw_handle(),
@@ -285,7 +286,7 @@ mod platform {
             // SAFETY: the translation reads the status by value and
             // dereferences nothing.
             let code = unsafe { RtlNtStatusToDosError(status) };
-            return Err(io::Error::from_raw_os_error(code as i32));
+            return Err(io::Error::from_raw_os_error(code.cast_signed()));
         }
         Ok(())
     }

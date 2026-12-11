@@ -157,6 +157,10 @@ fn set_mode(file: &fs::File, mode: u32) -> io::Result<()> {
 }
 
 #[cfg(not(any(unix, target_os = "wasi")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix and WASI twins set the mode, which can fail"
+)]
 fn set_mode(_file: &fs::File, _mode: u32) -> io::Result<()> {
     Ok(())
 }

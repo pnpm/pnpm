@@ -58,6 +58,10 @@ pub(super) fn real_deploy_dir(deploy_dir: &Path) -> miette::Result<PathBuf> {
 }
 
 #[cfg(not(unix))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix twin canonicalizes the path, which can fail"
+)]
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(

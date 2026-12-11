@@ -29,6 +29,10 @@ use super::{
     },
 };
 
+#[cfg_attr(
+    not(unix),
+    expect(clippy::unnecessary_wraps, reason = "on Unix, a command run under sudo is refused")
+)]
 pub(crate) fn check_sudo(command: &CliCommand) -> miette::Result<()> {
     #[cfg(unix)]
     {
