@@ -224,7 +224,26 @@ fn the_list_hides_the_secrets_of_a_tarball_url() {
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("secret"), "{output}");
     assert!(!output.contains("signed"), "{output}");
-    assert!(output.contains("[private@https://example.invalid/private-1.0.0.tgz]"), "{output}");
+    assert!(output.contains("[selector hidden]"), "{output}");
+}
+
+#[test]
+fn the_list_hides_a_git_selector_with_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(
+        &dir,
+        &[
+            "private@git+https://user:secret@example.invalid/private.git?token=signed#1111111",
+            "public@git+https://example.invalid/public.git#2222222",
+        ],
+        &[],
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("secret"), "{output}");
+    assert!(!output.contains("signed"), "{output}");
+    assert!(output.contains("private (git) [selector hidden]"), "{output}");
+    assert!(output.contains("[public@git+https://example.invalid/public.git#2222222]"), "{output}");
 }
 
 #[test]

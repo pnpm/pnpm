@@ -113,18 +113,27 @@ fn pending_permissions_section(
 }
 
 /// `label` followed by `key` when a bare name cannot approve `key`, so the
-/// listing shows the selector to pass to `pnpm approve`. A URL in `key` is
-/// shown without its credentials, query, and fragment.
+/// listing shows the selector to pass to `pnpm approve`. A key holding
+/// credentials or a query cannot be printed, and a redacted key would
+/// select another dependency, so its selector is marked hidden instead.
 fn with_exact_selector(key: &str, label: String) -> String {
-    let Some((name, version)) = parse_dep_path_name_version(key) else {
+    let Some((_, version)) = parse_dep_path_name_version(key) else {
         return label;
     };
-    let shown_key = format!("{name}@{}", redact_specifier_for_display(version));
-    let label = label.replace(key, &shown_key);
-    if node_semver::Version::parse(version).is_err() && !label.contains(&shown_key) {
-        return format!("{label} [{shown_key}]");
+    if !is_safe_to_print(version) {
+        let base = label.replace(&format!(" [{key}]"), "");
+        return format!("{base} [selector hidden]");
+    }
+    if node_semver::Version::parse(version).is_err() && !label.contains(key) {
+        return format!("{label} [{key}]");
     }
     label
+}
+
+/// Whether `version` prints unchanged by display redaction and carries no
+/// query, which can hold a token in any URL scheme.
+fn is_safe_to_print(version: &str) -> bool {
+    !version.contains('?') && redact_specifier_for_display(version) == version
 }
 
 /// One line per key of `section`, under its label from `labels`, so keys
