@@ -797,6 +797,11 @@ fn package_request_auth_respects_path_and_origin() {
         Some("Bearer fixture"),
     );
     assert_eq!(authorize("https://registry.example/other/archive"), None);
+    assert_eq!(authorize("https://registry.example/other?download=1"), None);
+    assert_eq!(
+        authorize("https://registry.example/files?download=1").as_deref(),
+        Some("Bearer fixture"),
+    );
     assert_eq!(authorize("https://cdn.registry.example/team/archive"), None);
     assert_eq!(authorize("http://registry.example/team/archive"), None);
     assert_eq!(authorize("https://registry.example:8080/team/archive"), None);
@@ -823,6 +828,7 @@ fn same_origin_redirects_respect_a_failed_token_helper() {
         auth.decide_for_url_with_package(target, None)
     });
     assert_eq!(authorize("https://reg.com/helper/pkg.tgz"), None);
+    assert_eq!(authorize("https://reg.com/helper?download=1"), None);
     assert_eq!(authorize("https://reg.com/files/pkg.tgz").as_deref(), Some("Bearer team"));
 }
 
