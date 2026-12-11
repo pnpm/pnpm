@@ -190,4 +190,8 @@ fn records_no_conflict_when_the_peer_replacement_leaves_the_range_unchanged() {
 
     assert_eq!(dep_spec(&manifest, "peerDependencies", "foo"), Some("^1.0.0"));
     assert_eq!(overrider.override_conflicts(), BTreeMap::new());
+    assert_eq!(
+        overrider.applied_selectors(),
+        HashSet::from(["foo@>=1.0.0 <1.5.0:peer".to_string(), "foo@>=1.3.0 <2:peer".to_string(),]),
+    );
 }

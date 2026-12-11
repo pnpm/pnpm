@@ -444,8 +444,7 @@ impl VersionsOverrider {
             self.record_applied(&choice);
             insert_peer_dependency(value, name, new_spec);
         } else {
-            // The peer range stays as declared, so no tie took effect.
-            self.record_applied(&OverrideChoice::untied(chosen));
+            self.record_matched(&choice);
         }
     }
 
@@ -485,6 +484,16 @@ impl VersionsOverrider {
         OverriddenDependencyMatcher {
             overrider: self,
             applicable_parent_scoped: self.applicable_parent_scoped(manifest),
+        }
+    }
+
+    /// Records the chosen override and every tie as matched, without a
+    /// conflict, for a choice that left the edge as declared.
+    fn record_matched(&self, choice: &OverrideChoice<'_>) {
+        let mut applied =
+            self.applied_selectors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        for entry in std::iter::once(choice.chosen).chain(choice.tied()) {
+            record_selector(&mut applied, entry);
         }
     }
 
