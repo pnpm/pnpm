@@ -37,7 +37,7 @@ macro_rules! login_host_fake {
         }
         impl pnpm_auth_commands::logout::FsReadToString for $fake {
             fn read_to_string(_path: &Path) -> std::io::Result<String> {
-                Ok(String::new())
+                Err(std::io::Error::from(std::io::ErrorKind::NotFound))
             }
         }
         impl pnpm_auth_commands::logout::FsWrite for $fake {
@@ -71,7 +71,7 @@ macro_rules! login_host_fake {
 /// `logout` adapter's guard.
 #[tokio::test]
 async fn errors_when_config_dir_is_unavailable() {
-    let err = LoginArgs { registry: None, scope: None }
+    let err = LoginArgs { registry: None, scope: None, cargo_registry: None }
         .run::<SilentReporter>(&Config::default())
         .await
         .expect_err("missing config dir should error");
@@ -85,9 +85,13 @@ async fn errors_when_config_dir_is_unavailable() {
 #[test]
 fn registry_flag_overrides_the_configured_registry() {
     let config = Config::default();
-    let args = LoginArgs { registry: Some("https://flag.example/".to_owned()), scope: None };
+    let args = LoginArgs {
+        registry: Some("https://flag.example/".to_owned()),
+        scope: None,
+        cargo_registry: None,
+    };
 
-    let options = args.login_options(&config, Path::new("/cfg"));
+    let options = args.login_options(&config, Path::new("/cfg"), None);
 
     assert_eq!(options.registry, Some("https://flag.example/"));
     assert_ne!(
@@ -102,27 +106,27 @@ fn registry_flag_overrides_the_configured_registry() {
 #[test]
 fn resolves_configured_registry_scope_and_fetch_settings() {
     let config = Config::default();
-    let args = LoginArgs { registry: None, scope: Some("my-org".to_owned()) };
+    let args = LoginArgs { registry: None, scope: Some("my-org".to_owned()), cargo_registry: None };
     let config_dir = Path::new("/cfg");
 
-    let options = args.login_options(&config, config_dir);
+    let options = args.login_options(&config, config_dir, None);
 
     assert_eq!(options.registry, Some(config.registry.as_str()));
     assert_eq!(options.scope, Some("my-org"));
     assert_eq!(options.config_dir, config_dir);
-    assert_eq!(options.fetch_retries, config.fetch_retries);
-    assert_eq!(options.fetch_retry_factor, config.fetch_retry_factor);
-    assert_eq!(options.fetch_retry_mintimeout, config.fetch_retry_mintimeout);
-    assert_eq!(options.fetch_retry_maxtimeout, config.fetch_retry_maxtimeout);
-    assert_eq!(options.fetch_timeout, config.fetch_timeout);
+    assert_eq!(options.fetch.retries, config.fetch_retries);
+    assert_eq!(options.fetch.retry_factor, config.fetch_retry_factor);
+    assert_eq!(options.fetch.retry_mintimeout, config.fetch_retry_mintimeout);
+    assert_eq!(options.fetch.retry_maxtimeout, config.fetch_retry_maxtimeout);
+    assert_eq!(options.fetch.timeout, config.fetch_timeout);
 }
 
 #[test]
 fn falls_back_to_the_configured_scope_when_the_flag_is_absent() {
     let config = Config { scope: Some("@my-org".to_owned()), ..Default::default() };
-    let args = LoginArgs { registry: None, scope: None };
+    let args = LoginArgs { registry: None, scope: None, cargo_registry: None };
 
-    let options = args.login_options(&config, Path::new("/cfg"));
+    let options = args.login_options(&config, Path::new("/cfg"), None);
 
     assert_eq!(options.scope, Some("@my-org"));
 }
@@ -130,9 +134,10 @@ fn falls_back_to_the_configured_scope_when_the_flag_is_absent() {
 #[test]
 fn scope_flag_overrides_the_configured_scope() {
     let config = Config { scope: Some("@from-config".to_owned()), ..Default::default() };
-    let args = LoginArgs { registry: None, scope: Some("@from-flag".to_owned()) };
+    let args =
+        LoginArgs { registry: None, scope: Some("@from-flag".to_owned()), cargo_registry: None };
 
-    let options = args.login_options(&config, Path::new("/cfg"));
+    let options = args.login_options(&config, Path::new("/cfg"), None);
 
     assert_eq!(options.scope, Some("@from-flag"));
 }
@@ -140,9 +145,9 @@ fn scope_flag_overrides_the_configured_scope() {
 #[test]
 fn no_scope_when_neither_flag_nor_config_is_set() {
     let config = Config::default();
-    let args = LoginArgs { registry: None, scope: None };
+    let args = LoginArgs { registry: None, scope: None, cargo_registry: None };
 
-    let options = args.login_options(&config, Path::new("/cfg"));
+    let options = args.login_options(&config, Path::new("/cfg"), None);
 
     assert_eq!(options.scope, None);
 }
@@ -198,9 +203,9 @@ async fn a_config_scope_persists_the_scoped_token_and_registry_mapping() {
         scope: Some("@my-org".to_owned()),
         ..Default::default()
     };
-    let args = LoginArgs { registry: Some(registry.clone()), scope: None };
+    let args = LoginArgs { registry: Some(registry.clone()), scope: None, cargo_registry: None };
 
-    args.execute::<FakeHost, RecordingReporter>(&config).await.expect("web login succeeds");
+    args.execute::<FakeHost, RecordingReporter>(&config, None).await.expect("web login succeeds");
 
     let writes = config_writes();
     let auth_ini = written_file(&writes, "auth.ini");
@@ -227,9 +232,13 @@ async fn the_scope_flag_beats_a_config_scope_in_the_persisted_login() {
         scope: Some("@from-config".to_owned()),
         ..Default::default()
     };
-    let args = LoginArgs { registry: Some(registry.clone()), scope: Some("@from-flag".to_owned()) };
+    let args = LoginArgs {
+        registry: Some(registry.clone()),
+        scope: Some("@from-flag".to_owned()),
+        cargo_registry: None,
+    };
 
-    args.execute::<FakeHost, RecordingReporter>(&config).await.expect("web login succeeds");
+    args.execute::<FakeHost, RecordingReporter>(&config, None).await.expect("web login succeeds");
 
     let writes = config_writes();
     let auth_ini = written_file(&writes, "auth.ini");
@@ -261,10 +270,12 @@ async fn execute_performs_web_login_and_returns_the_success_message() {
     let registry = web_login_server(&mut server).await;
 
     let config = Config { config_dir: Some(PathBuf::from("/mock/config")), ..Default::default() };
-    let args = LoginArgs { registry: Some(registry.clone()), scope: None };
+    let args = LoginArgs { registry: Some(registry.clone()), scope: None, cargo_registry: None };
 
-    let message =
-        args.execute::<FakeHost, RecordingReporter>(&config).await.expect("web login succeeds");
+    let message = args
+        .execute::<FakeHost, RecordingReporter>(&config, None)
+        .await
+        .expect("web login succeeds");
 
     assert_eq!(message, format!("Logged in on {registry}/"));
 }
@@ -292,13 +303,119 @@ async fn execute_propagates_the_non_interactive_error_from_login() {
     let registry = server.url();
 
     let config = Config { config_dir: Some(PathBuf::from("/mock/config")), ..Default::default() };
-    let args = LoginArgs { registry: Some(registry), scope: None };
+    let args = LoginArgs { registry: Some(registry), scope: None, cargo_registry: None };
 
-    let err = args.execute::<FakeHost, RecordingReporter>(&config).await.unwrap_err();
+    let err = args.execute::<FakeHost, RecordingReporter>(&config, None).await.unwrap_err();
 
     web_login_probe.assert_async().await;
     assert!(
         err.to_string().contains("requires an interactive terminal"),
         "unexpected error: {err}",
     );
+}
+
+#[test]
+fn cargo_registry_flag_and_home_flow_into_login_options() {
+    let config = Config::default();
+    let args = LoginArgs { registry: None, scope: None, cargo_registry: Some("acme".to_owned()) };
+
+    let options = args.login_options(&config, Path::new("/cfg"), Some(Path::new("/cargo")));
+
+    let cargo = options.cargo.expect("--cargo-registry sets the cargo login");
+    assert_eq!(cargo.registry, "acme");
+    assert_eq!(cargo.home, Path::new("/cargo"));
+}
+
+#[test]
+fn cargo_registry_is_absent_without_the_flag() {
+    let config = Config::default();
+    let args = LoginArgs { registry: None, scope: None, cargo_registry: None };
+
+    let options = args.login_options(&config, Path::new("/cfg"), None);
+
+    assert!(options.cargo.is_none());
+}
+
+fn written_credentials(writes: &[(PathBuf, String)], cargo_home: &Path) -> String {
+    let path = cargo_home.join("credentials.toml");
+    writes
+        .iter()
+        .rfind(|(written, _)| *written == path)
+        .map(|(_, text)| text.clone())
+        .unwrap_or_else(|| panic!("login must write {path:?}: {writes:?}"))
+}
+
+#[tokio::test]
+async fn cargo_registry_writes_the_token_to_credentials_toml() {
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch);
+    login_host_fake!(FakeHost, config_writes);
+    reset();
+    set_fetch(Box::new(|| Ok(ok_token("cargo-token"))));
+
+    let mut server = mockito::Server::new_async().await;
+    let registry = web_login_server(&mut server).await;
+
+    let config = Config { config_dir: Some(PathBuf::from("/mock/config")), ..Default::default() };
+    let cargo_home = Path::new("/mock/cargo");
+    let args = LoginArgs {
+        registry: Some(registry),
+        scope: None,
+        cargo_registry: Some("acme".to_owned()),
+    };
+
+    args.execute::<FakeHost, RecordingReporter>(&config, Some(cargo_home)).await
+        .expect("web login succeeds");
+
+    assert_eq!(
+        written_credentials(&config_writes(), cargo_home),
+        "[registries.acme]\ntoken = \"cargo-token\"\n",
+    );
+}
+
+#[tokio::test]
+async fn cargo_registry_crates_io_uses_the_default_registry_table() {
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch);
+    login_host_fake!(FakeHost, config_writes);
+    reset();
+    set_fetch(Box::new(|| Ok(ok_token("crates-io-token"))));
+
+    let mut server = mockito::Server::new_async().await;
+    let registry = web_login_server(&mut server).await;
+
+    let config = Config { config_dir: Some(PathBuf::from("/mock/config")), ..Default::default() };
+    let cargo_home = Path::new("/mock/cargo");
+    let args = LoginArgs {
+        registry: Some(registry),
+        scope: None,
+        cargo_registry: Some("crates-io".to_owned()),
+    };
+
+    args.execute::<FakeHost, RecordingReporter>(&config, Some(cargo_home)).await
+        .expect("web login succeeds");
+
+    assert_eq!(
+        written_credentials(&config_writes(), cargo_home),
+        "[registry]\ntoken = \"crates-io-token\"\n",
+    );
+}
+
+#[tokio::test]
+async fn an_invalid_cargo_registry_name_is_rejected_before_any_request() {
+    web_auth_fake!(FakeHost, RecordingReporter, set_fetch);
+    login_host_fake!(FakeHost);
+    reset();
+    set_fetch(Box::new(|| Ok(ok_token("unused"))));
+
+    let config = Config { config_dir: Some(PathBuf::from("/mock/config")), ..Default::default() };
+    let args = LoginArgs {
+        registry: Some("https://registry.example/".to_owned()),
+        scope: None,
+        cargo_registry: Some("acme]".to_owned()),
+    };
+
+    let err = args
+        .execute::<FakeHost, RecordingReporter>(&config, Some(Path::new("/mock/cargo")))
+        .await
+        .unwrap_err();
+    assert!(err.to_string().contains("Invalid Cargo registry name"), "{err}");
 }

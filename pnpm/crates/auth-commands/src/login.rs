@@ -78,20 +78,42 @@ use crate::{
     registry_url::normalize_registry_url,
 };
 
+mod cargo_credentials;
 mod classic_login;
 mod error;
 mod host;
 mod prompt;
 mod web_login;
 
+use cargo_credentials::{
+    is_valid_registry_name,
+    record_cargo_login,
+};
 use classic_login::classic_login;
 use web_login::{
     WebLoginFlowError,
     web_login,
 };
 
-/// Inputs to [`login`]. The retry / timeout knobs come from pnpm's
-/// `fetchRetries` / `fetchTimeout` config and drive the web-auth poll.
+/// The retry / timeout knobs [`login`] passes to the web-auth flow, from
+/// pnpm's `fetchRetries` / `fetchTimeout` config.
+pub struct FetchKnobs {
+    pub retries: u32,
+    pub retry_factor: u32,
+    pub retry_mintimeout: u64,
+    pub retry_maxtimeout: u64,
+    pub timeout: u64,
+}
+
+/// A `--cargo-registry` request: also record the token in Cargo's
+/// `credentials.toml` under the table `registry` maps to.
+pub struct CargoLogin<'a> {
+    pub registry: &'a str,
+    /// `CARGO_HOME` (or `<home>/.cargo`), where `credentials.toml` lives.
+    pub home: &'a Path,
+}
+
+/// Inputs to [`login`].
 pub struct LoginOptions<'a> {
     /// The `--registry` value; `None` falls back to [`DEFAULT_REGISTRY`].
     pub registry: Option<&'a str>,
@@ -100,11 +122,10 @@ pub struct LoginOptions<'a> {
     pub scope: Option<&'a str>,
     /// pnpm's `configDir`, holding `auth.ini` and the global `config.yaml`.
     pub config_dir: &'a Path,
-    pub fetch_retries: u32,
-    pub fetch_retry_factor: u32,
-    pub fetch_retry_mintimeout: u64,
-    pub fetch_retry_maxtimeout: u64,
-    pub fetch_timeout: u64,
+    /// The `--cargo-registry` request, if any. `None` leaves Cargo's
+    /// credential files untouched.
+    pub cargo: Option<CargoLogin<'a>>,
+    pub fetch: FetchKnobs,
 }
 
 /// The full capability set [`login`] requires from its host. The blanket impl
@@ -178,14 +199,20 @@ where
         });
     }
 
+    if let Some(cargo) = &opts.cargo
+        && !is_valid_registry_name(cargo.registry)
+    {
+        return Err(LoginError::InvalidCargoRegistryName { name: cargo.registry.to_string() });
+    }
+
     let fetch_options = WebAuthFetchOptions {
-        timeout: Some(opts.fetch_timeout),
+        timeout: Some(opts.fetch.timeout),
         retry: Some(WebAuthRetryOptions {
-            factor: Some(f64::from(opts.fetch_retry_factor)),
-            max_timeout: Some(opts.fetch_retry_maxtimeout),
-            min_timeout: Some(opts.fetch_retry_mintimeout),
+            factor: Some(f64::from(opts.fetch.retry_factor)),
+            max_timeout: Some(opts.fetch.retry_maxtimeout),
+            min_timeout: Some(opts.fetch.retry_mintimeout),
             randomize: None,
-            retries: Some(opts.fetch_retries),
+            retries: Some(opts.fetch.retries),
         }),
     };
 
@@ -200,7 +227,7 @@ where
         Err(error) => return Err(error.into()),
     };
 
-    record_login::<Sys>(&opts, &registry, &token)?;
+    persist_login::<Sys>(&opts, &registry, &token)?;
 
     // A registry from an untrusted `.npmrc` / `--registry` can embed
     // `user:pass@` credentials or terminal escape sequences, so redact and
@@ -216,6 +243,30 @@ fn normalize_scope(scope: Option<&str>) -> Option<String> {
         return None;
     }
     Some(if trimmed.starts_with('@') { trimmed.to_owned() } else { format!("@{trimmed}") })
+}
+
+/// Record the granted `token` in `auth.ini` / `config.yaml`, and in Cargo's
+/// credential file when `--cargo-registry` was given. The pnpm-side files are
+/// snapshotted first so a failed Cargo write restores them: a failed login
+/// leaves no half-applied state.
+fn persist_login<Sys: LoginHost>(
+    opts: &LoginOptions<'_>,
+    registry: &str,
+    token: &str,
+) -> Result<(), LoginError> {
+    let auth_ini_path = opts.config_dir.join("auth.ini");
+    let config_path = opts.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME);
+    let prior_auth_ini = Sys::read_to_string(&auth_ini_path).unwrap_or_default();
+    let prior_config_yaml = Sys::read_to_string(&config_path).unwrap_or_default();
+    record_login::<Sys>(opts, registry, token)?;
+    if let Some(cargo) = &opts.cargo
+        && let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token)
+    {
+        let _ = Sys::write(&auth_ini_path, prior_auth_ini.as_bytes());
+        let _ = Sys::write(&config_path, prior_config_yaml.as_bytes());
+        return Err(error);
+    }
+    Ok(())
 }
 
 /// Record the granted `token` in `auth.ini`, and bring the global
