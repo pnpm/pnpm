@@ -29,7 +29,7 @@ impl std::fmt::Display for SpecDiff {
         if !self.added_optional.is_empty() {
             write!(
                 f,
-                "\n* added as optional: {}. `pnpm install` leaves an optional dependency out of the lockfile when it cannot be resolved. Correct or remove such a dependency.",
+                "\n* optional: {}. If regenerating the lockfile does not add an optional dependency, pnpm could not resolve it. Correct or remove it.",
                 self.added_optional.join(", "),
             )?;
         }

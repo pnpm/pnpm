@@ -99,7 +99,7 @@ This error happens when installation cannot be performed without changes to the 
 
 To fix this error, run `pnpm install` and commit the changes to the lockfile.
 
-If `pnpm install` does not change the lockfile, `package.json` declares an optional dependency that pnpm cannot resolve. `pnpm install` leaves such a dependency out of the lockfile and prints a notice that names it. Correct or remove that dependency.
+If `pnpm install --no-frozen-lockfile` leaves the lockfile unchanged, pnpm could not resolve an optional dependency that the error lists as added. Correct or remove that dependency.
 
 ## ERR_PNPM_PEER_DEP_ISSUES
 

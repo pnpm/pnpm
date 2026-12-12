@@ -461,7 +461,7 @@ fn frozen_install_with_unresolved_optional_dependency(has_required_dependency: b
     for args in frozen_installs {
         let stderr = assert_ci_install_rejects_the_lockfile(&workspace, args);
         assert!(
-            stderr.contains("added as optional: @pnpm.e2e/i-do-not-exist."),
+            stderr.contains("* optional: @pnpm.e2e/i-do-not-exist."),
             "the error must name the optional dependency; got:\n{stderr}",
         );
     }
