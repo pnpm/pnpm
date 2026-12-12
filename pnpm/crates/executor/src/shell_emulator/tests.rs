@@ -689,7 +689,6 @@ fn unsupported_replacement_syntax_errors_only_when_selected() {
     assert!(!lines_from(&lines, LifecycleStdio::Stderr).is_empty());
 }
 
-/// Create an empty file at `relative_path` under `root`, with its parent directories.
 fn touch(root: &Path, relative_path: &str) {
     let path = root.join(relative_path);
     std::fs::create_dir_all(path.parent().expect("the file has a parent directory"))
@@ -697,7 +696,6 @@ fn touch(root: &Path, relative_path: &str) {
     std::fs::write(path, "").expect("create the file");
 }
 
-/// The words `echo` printed for `script`, run in `cwd`.
 fn echoed_words(script: &str, cwd: &Path) -> Vec<String> {
     let (code, lines) = run(script, cwd, &HashMap::new());
     dbg!(&lines);
@@ -772,6 +770,8 @@ fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
     );
     assert_eq!(echoed_words("echo .env*/", dir.path()), [".envrc.d"]);
     assert_eq!(echoed_words("echo */.missing*", dir.path()), ["*/.missing*"]);
+    assert_eq!(echoed_words("echo */.", dir.path()), ["apps"]);
+    assert_eq!(echoed_words("echo ./apps/./.e*", dir.path()), ["apps/./.env"]);
 }
 
 #[test]

@@ -6,6 +6,7 @@ use std::{
         Component,
         Path,
         PathBuf,
+        is_separator,
     },
 };
 
@@ -29,25 +30,28 @@ pub(super) fn expand_glob(
     options: MatchOptions,
 ) -> Result<Vec<PathBuf>, PatternError> {
     Pattern::new(pattern)?;
-    let mut root = PathBuf::new();
+    let root: PathBuf = Path::new(pattern)
+        .components()
+        .take_while(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
+        .collect();
+    let root_len = root.to_str().map_or(0, str::len);
+    // A relative pattern's leading or trailing `.` is left out of its matches,
+    // as it is from the paths `glob::glob_with` yields once the working
+    // directory is stripped. A trailing `.` still selects directories only.
+    let is_relative = root_len == 0;
     let mut segments = Vec::new();
-    for component in Path::new(pattern).components() {
-        match component {
-            Component::Prefix(_) | Component::RootDir => root.push(component),
-            Component::CurDir => {}
-            Component::ParentDir => segments.push(Segment::Literal("..".to_string())),
-            Component::Normal(name) => {
-                let name = name.to_str().expect("a component of a str is a str");
-                segments.push(Segment::parse(name)?);
-            }
+    for component in pattern[root_len..].split(is_separator) {
+        let is_leading_cur_dir = is_relative && component == "." && segments.is_empty();
+        if !component.is_empty() && !is_leading_cur_dir {
+            segments.push(Segment::parse(component)?);
         }
     }
-    let walk = Walk {
-        cwd,
-        options,
-        require_dir: pattern.ends_with(std::path::is_separator),
-        paths: Vec::new(),
-    };
+    let mut require_dir = pattern.ends_with(is_separator);
+    while is_relative && matches!(segments.last(), Some(Segment::Literal(name)) if name == ".") {
+        segments.pop();
+        require_dir = true;
+    }
+    let walk = Walk { cwd, options, require_dir, paths: Vec::new() };
     Ok(walk.run(root, &segments))
 }
 
