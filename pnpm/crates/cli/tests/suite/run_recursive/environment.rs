@@ -13,7 +13,10 @@ use super::{
     write_workspace,
 };
 #[cfg(unix)]
-use crate::_utils::terminal::Terminal;
+use crate::_utils::{
+    terminal::Terminal,
+    wait_for_child,
+};
 use assert_cmd::assert::OutputAssertExt;
 
 /// A per-task `concurrency: 1` serializes the scripts just as firmly as a
@@ -82,6 +85,58 @@ fn task_concurrency_of_one_keeps_scripts_in_the_foreground_process_group() {
         );
     }
     assert_eq!(groups.lines().count(), 3, "every project should have run");
+
+    drop(root);
+}
+
+/// Scripts that run at once each lead a process group that is not the
+/// terminal's foreground group, so one reading the terminal would be
+/// stopped and never finish.
+#[cfg(unix)]
+#[test]
+fn concurrent_scripts_do_not_read_the_terminal() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let manifest = |name: &str| {
+        json!({
+            "name": name,
+            "version": "1.0.0",
+            "scripts": { "build": "node ../read-stdin.cjs" },
+        })
+    };
+    write_workspace(
+        &workspace,
+        &[("project-1", manifest("project-1")), ("project-2", manifest("project-2"))],
+    );
+    fs::write(
+        workspace.join("read-stdin.cjs"),
+        "\
+const fs = require('fs')
+let input = 'open'
+process.stdin.on('end', () => { input = 'ended' })
+process.stdin.resume()
+setTimeout(() => {
+  fs.writeFileSync('stdin.txt', `${Boolean(process.stdin.isTTY)} ${input}`)
+  process.exit(0)
+}, 200)
+",
+    )
+    .expect("write the standard input probe");
+
+    let terminal = Terminal::open();
+    let mut process = terminal.spawn_foreground(pacquet.with_args([
+        "--workspace-concurrency=2",
+        "-r",
+        "run",
+        "build",
+    ]));
+    let status = wait_for_child(&mut process);
+    assert!(status.success(), "pacquet should succeed on the terminal");
+
+    for project in ["project-1", "project-2"] {
+        let input = fs::read_to_string(workspace.join(project).join("stdin.txt"))
+            .expect("read what the script saw");
+        assert_eq!(input, "false open", "{project}: is a terminal, state of the input");
+    }
 
     drop(root);
 }

@@ -2,12 +2,53 @@
     clippy::disallowed_methods,
     reason = "test setup starts processes the executor does not run"
 )]
+use std::{
+    fs::File,
+    os::fd::{
+        AsFd,
+        FromRawFd,
+        OwnedFd,
+    },
+    ptr,
+};
+
 use super::{
     Target,
+    is_controlling_terminal,
     process_group_of,
     target_exists,
     try_signal_target,
 };
+
+#[test]
+fn a_file_is_not_the_controlling_terminal() {
+    let file = File::open("/dev/null").expect("open the null device");
+    assert!(!is_controlling_terminal(file.as_fd()));
+}
+
+/// Reading a terminal that is not the controlling one stops nobody, so it
+/// must not pass for the controlling terminal.
+#[test]
+fn another_terminal_is_not_the_controlling_terminal() {
+    let mut master = 0;
+    let mut slave = 0;
+    // SAFETY: `openpty` writes the two descriptors into the locals and
+    // takes no name, attributes or window size.
+    let opened = unsafe {
+        libc::openpty(
+            &raw mut master,
+            &raw mut slave,
+            ptr::null_mut(),
+            ptr::null_mut(),
+            ptr::null_mut(),
+        )
+    };
+    assert_eq!(opened, 0, "open a pseudo-terminal");
+    // SAFETY: both descriptors were just opened and nothing else owns them.
+    let (master, slave) = unsafe { (OwnedFd::from_raw_fd(master), OwnedFd::from_raw_fd(slave)) };
+    assert!(!is_controlling_terminal(slave.as_fd()));
+    assert!(!is_controlling_terminal(master.as_fd()), "the master side");
+}
 
 #[test]
 fn a_process_group_is_readable_for_this_process() {
