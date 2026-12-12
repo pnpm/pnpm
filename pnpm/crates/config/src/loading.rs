@@ -17,6 +17,7 @@ use super::{
     default_config_dir,
     default_state_dir,
     ensure_windows_dir_envs,
+    note_declared_registries,
     resolve_configured_state_dir,
 };
 
@@ -190,17 +191,7 @@ impl Config {
     where
         Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
     {
-        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
-        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
-        self.state_dir.clone_from(&default_state_dir);
-
-        self.anchor_default_module_dirs(start_dir);
-
-        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
-        // participates in the user-level path resolution below, and its
-        // directory is where `auth.ini` lives.
-        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
-        self.config_dir.clone_from(&global_config_dir);
+        let (default_state_dir, global_config_dir) = self.prepare_default_dirs::<Sys>(start_dir)?;
         let global_settings = self.load_global_settings::<Sys>()?;
 
         // Captured here, before any later layer can flip the boolean:
@@ -242,20 +233,68 @@ impl Config {
             for_self_update,
         )?;
 
+        self.apply_override_and_derived_layers::<Sys>(
+            &mut npmrc_auth,
+            explicit,
+            declared_registries,
+            &default_state_dir,
+            start_dir,
+        )
+    }
+
+    fn prepare_default_dirs<Sys>(
+        &mut self,
+        start_dir: &Path,
+    ) -> Result<(std::path::PathBuf, Option<std::path::PathBuf>), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + GetHomeDir,
+    {
+        ensure_windows_dir_envs::<Sys>().map_err(LoadWorkspaceYamlError::UnexpandedEnvInPath)?;
+        let default_state_dir = default_state_dir::<Sys>().unwrap_or_default();
+        self.state_dir.clone_from(&default_state_dir);
+        self.anchor_default_module_dirs(start_dir);
+
+        // The global `config.yaml` is loaded up front: its `npmrcAuthFile`
+        // participates in the user-level path resolution below, and its
+        // directory is where `auth.ini` lives.
+        let global_config_dir = self.config_dir.clone().or_else(default_config_dir::<Sys>);
+        self.config_dir.clone_from(&global_config_dir);
+        Ok((default_state_dir, global_config_dir))
+    }
+
+    fn apply_override_and_derived_layers<Sys>(
+        &mut self,
+        npmrc_auth: &mut NpmrcAuth,
+        mut explicit: ExplicitPaths,
+        mut declared_registries: crate::npmrc_auth::DeclaredRegistries,
+        default_state_dir: &Path,
+        start_dir: &Path,
+    ) -> Result<(), LoadWorkspaceYamlError>
+    where
+        Sys: EnvVar + EnvVarOs + GetCurrentDir + GetHomeDir + LinkProbe,
+    {
         // Apply `_auth` routes after workspace yaml (so they win over
         // repo-controlled registries) but before `PNPM_CONFIG_*` (so an
         // explicit `pnpm_config_registry` / `--registry` still wins),
         // pnpm's "CLI > _auth > yaml" precedence.
-        npmrc_auth.apply_json_env_registries(self, &declared_registries);
-
-        self.apply_env_settings::<Sys>(&mut explicit, &default_state_dir, start_dir);
-        self.apply_cli_setting_values(&mut explicit, &default_state_dir, start_dir);
+        let inferred_file_routes = npmrc_auth.apply_json_env_registries(self, &declared_registries);
+        self.apply_env_settings::<Sys>(
+            &mut explicit,
+            &mut declared_registries,
+            default_state_dir,
+            start_dir,
+        );
+        self.apply_cli_setting_values(
+            &mut explicit,
+            &mut declared_registries,
+            default_state_dir,
+            start_dir,
+        );
         self.apply_cli_registries();
-
-        self.apply_store_derivations::<Sys>(explicit, &mut npmrc_auth, start_dir)?;
-
+        self.note_cli_declared_registries(&mut declared_registries);
+        inferred_file_routes.warn_effective(self, &declared_registries);
+        self.apply_store_derivations::<Sys>(explicit, npmrc_auth, start_dir)?;
         self.apply_layout_derivations::<Sys>();
-
         Ok(())
     }
 
@@ -340,6 +379,7 @@ impl Config {
     pub(super) fn apply_env_settings<Sys>(
         &mut self,
         explicit: &mut ExplicitPaths,
+        declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
         default_state_dir: &Path,
         start_dir: &Path,
     ) where
@@ -349,6 +389,7 @@ impl Config {
         explicit.note(&env_settings.settings);
         self.boot_overrides.overlay(&env_settings.settings);
         env_settings.substitute_env_trusted_lossy::<Sys>();
+        note_declared_registries(declared_registries, &env_settings.settings);
         // `PNPM_CONFIG_REGISTRY` comes from the environment, not the
         // repository, so it overrides the bootstrap default registry too.
         let env_registry_override = env_settings.settings.registry.clone();
@@ -384,6 +425,7 @@ impl Config {
     fn apply_cli_setting_values(
         &mut self,
         explicit: &mut ExplicitPaths,
+        declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
         default_state_dir: &Path,
         start_dir: &Path,
     ) {
@@ -392,6 +434,7 @@ impl Config {
         }
         let mut settings = TrustedSettings::from_string_values(&self.cli.setting_values);
         explicit.note(&settings.settings);
+        note_declared_registries(declared_registries, &settings.settings);
         self.boot_overrides.overlay(&settings.settings);
         collect_explicit_trusted_settings(&mut self.explicit_settings, &settings);
         if let Some(configured_state_dir) = settings.machine.state_dir.take() {
@@ -403,5 +446,13 @@ impl Config {
         let saved_workspace_dir = self.workspace_dir.clone();
         settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
+    }
+
+    fn note_cli_declared_registries(
+        &self,
+        declared_registries: &mut crate::npmrc_auth::DeclaredRegistries,
+    ) {
+        declared_registries.registry |= self.cli.registry.is_some();
+        declared_registries.scopes.extend(self.cli.scoped_registries.keys().cloned());
     }
 }

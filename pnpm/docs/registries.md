@@ -46,7 +46,7 @@ registries:
     scopes: ["@"]
 ```
 
-A scope resolves to exactly one registry, so routing the same scope from two entries is an error.
+A scope resolves to exactly one registry, so routing the same scope from two entries is an error. Inferring registry routes from `_auth` in the global `config.yaml` is deprecated, so declare those routes here with `scopes`.
 
 ### prefix
 

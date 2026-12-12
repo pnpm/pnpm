@@ -172,7 +172,10 @@ routing depends on where the entry comes from:
    settings. CI can use this to force a proxy registry.
 3. Entries from the global `config.yaml` apply only where no `registry` or
    `registries` setting chooses a registry. The token is still sent to its own
-   URL.
+   URL. Inferring registry routes from `_auth` in the global `config.yaml` is
+   deprecated. pnpm prints a warning for each such route that sends a scope to
+   a registry it would not use otherwise. Declare those routes under
+   [`registries`](./registries.md) to keep them.
 
 From v12.1.0 to v12.15.0, `pnpm login` saved tokens here. Since v12.16.0 it
 saves them in `auth.ini` and removes the token it replaces from `_auth`.
