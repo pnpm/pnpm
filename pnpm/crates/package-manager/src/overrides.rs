@@ -119,6 +119,17 @@ impl<'a> EdgeOverride<'a> {
     fn render(&self, manifest_dir: Option<&Path>) -> String {
         self.rule.render_for(self.aliased_package.as_deref(), manifest_dir)
     }
+
+    /// Whether the override's value can stand as the range of a peer. A
+    /// value that keeps an alias must be a version range: the peer resolver
+    /// reads the range of an `npm:` alias, and it reads a `workspace:`
+    /// alias as any version.
+    fn writes_peer_range(&self, manifest_dir: Option<&Path>) -> bool {
+        if self.aliased_package.is_some() && self.rule.keeps_alias() {
+            return parse_declared_range(&self.rule.inner.new_bare_specifier).is_some();
+        }
+        is_valid_peer_range(&self.rule.render(manifest_dir))
+    }
 }
 
 impl ResolvedOverride {
@@ -449,20 +460,16 @@ impl VersionsOverrider {
             }
             return;
         };
-        self.record_applied(chosen.rule);
         if chosen.rule.inner.new_bare_specifier == "-" {
+            self.record_applied(chosen.rule);
             remove_peer_dependency(value, &name);
             return;
         }
-        // A peer matched through an alias takes a version range only: the
-        // peer resolver reads the range of an `npm:` alias, and it reads a
-        // `workspace:` alias as any version.
-        let writes_peer_range = match chosen.aliased_package {
-            Some(_) => parse_declared_range(&chosen.rule.inner.new_bare_specifier).is_some(),
-            None => is_valid_peer_range(&chosen.rule.render(manifest_dir)),
-        };
-        if writes_peer_range {
+        if chosen.writes_peer_range(manifest_dir) {
+            self.record_applied(chosen.rule);
             insert_peer_dependency(value, name, chosen.render(manifest_dir));
+        } else if chosen.aliased_package.is_none() {
+            self.record_applied(chosen.rule);
         }
     }
 
