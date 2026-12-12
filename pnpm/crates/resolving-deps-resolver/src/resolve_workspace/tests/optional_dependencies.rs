@@ -306,9 +306,8 @@ async fn skips_an_optional_dependency_for_every_coded_resolver_failure() {
         .await
         .expect("a coded resolution failure of an optional dependency is skipped");
 
-        let direct = &result.peers.direct_dependencies_by_importer["."];
-        assert!(direct.contains_key("kept"), "the regular dep resolves: {direct:?}");
-        assert!(!direct.contains_key("broken"), "the failing optional edge is dropped: {direct:?}");
+        let kept = &result.peers.graph[&crate::DepPath::from("kept@1.0.0")];
+        assert!(kept.edges.children.is_empty(), "the failing optional edge is dropped: {kept:?}");
         let skipped = skipped.lock().unwrap();
         assert_eq!(skipped.len(), 1);
         assert_eq!(skipped[0].name.as_deref(), Some("broken"));
@@ -474,12 +473,9 @@ fn graph_keys(result: &crate::ResolveWorkspaceResult) -> Vec<String> {
 async fn drops_the_optional_dependency_above_an_unresolvable_regular_dependency() {
     let mut skipped = SkippedLog::default();
     let result = resolve_with_missing_package_and(
-        serde_json::json!({
-            "dependencies": { "kept": "1.0.0" },
-            "optionalDependencies": { "opt": "1.0.0" },
-        }),
+        serde_json::json!({ "dependencies": { "kept": "1.0.0" } }),
         &[
-            ("kept", serde_json::json!({})),
+            ("kept", serde_json::json!({ "optionalDependencies": { "opt": "1.0.0" } })),
             ("opt", serde_json::json!({ "dependencies": { "mid": "1.0.0", "leaf": "1.0.0" } })),
             ("mid", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
             ("leaf", serde_json::json!({})),
@@ -490,38 +486,59 @@ async fn drops_the_optional_dependency_above_an_unresolvable_regular_dependency(
     .expect("the unresolvable dependency drops its optional ancestor");
 
     assert_eq!(graph_keys(&result), ["kept@1.0.0"]);
-    let direct = &result.peers.direct_dependencies_by_importer["."];
-    assert_eq!(direct.keys().collect::<Vec<_>>(), ["kept"]);
     let skipped = skipped.lock().unwrap();
     assert_eq!(skipped.len(), 1, "{skipped:?}");
     assert_eq!(skipped[0].name.as_deref(), Some("opt"));
     assert_eq!(skipped[0].bare_specifier, "1.0.0");
-    assert!(skipped[0].parents.is_empty());
     assert!(skipped[0].details.contains("missing"), "{}", skipped[0].details);
 }
 
+/// The project that declares an optional dependency can correct it, so one
+/// that cannot be resolved, or whose regular dependencies cannot, fails the
+/// install however the project marks it optional.
 #[tokio::test]
-async fn drops_a_direct_dependency_that_dependencies_meta_marks_optional() {
-    let mut skipped = SkippedLog::default();
-    let result = resolve_with_missing_package_and(
+async fn fails_on_an_unresolvable_optional_dependency_of_the_project() {
+    let unresolvable_itself: (serde_json::Value, &[(&str, serde_json::Value)]) = (
         serde_json::json!({
-            "dependencies": { "kept": "1.0.0", "opt": "1.0.0" },
-            "dependenciesMeta": { "opt": { "optional": true } },
+            "dependencies": { "kept": "1.0.0" },
+            "optionalDependencies": { "missing": "1.0.0" },
         }),
-        &[
-            ("kept", serde_json::json!({})),
-            ("opt", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
-        ],
-        |_, opts| skipped = record_skipped(opts),
-    )
-    .await
-    .expect("the unresolvable dependency drops the optional direct dependency");
+        &[("kept", serde_json::json!({}))],
+    );
+    let broken_below = &[
+        ("kept", serde_json::json!({})),
+        ("opt", serde_json::json!({ "dependencies": { "mid": "1.0.0" } })),
+        ("mid", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
+    ];
+    for (importer, packages) in [
+        unresolvable_itself,
+        (
+            serde_json::json!({
+                "dependencies": { "kept": "1.0.0" },
+                "optionalDependencies": { "opt": "1.0.0" },
+            }),
+            broken_below,
+        ),
+        (
+            serde_json::json!({
+                "dependencies": { "kept": "1.0.0", "opt": "1.0.0" },
+                "dependenciesMeta": { "opt": { "optional": true } },
+            }),
+            broken_below,
+        ),
+    ] {
+        let mut skipped = SkippedLog::default();
+        let result = resolve_with_missing_package_and(importer.clone(), packages, |_, opts| {
+            skipped = record_skipped(opts);
+        })
+        .await;
 
-    assert_eq!(graph_keys(&result), ["kept@1.0.0"]);
-    let skipped = skipped.lock().unwrap();
-    assert_eq!(skipped.len(), 1, "{skipped:?}");
-    assert_eq!(skipped[0].name.as_deref(), Some("opt"));
-    assert_eq!(skipped[0].bare_specifier, "1.0.0");
+        let error = result
+            .err()
+            .unwrap_or_else(|| panic!("{importer} must not resolve"));
+        assert!(error.to_string().contains("missing"), "{importer}: {error}");
+        assert!(skipped.lock().unwrap().is_empty(), "{importer} reports no skip");
+    }
 }
 
 /// Dropping an optional dependency of a package keeps the package. The
@@ -601,12 +618,9 @@ async fn fails_when_a_regular_path_reaches_the_broken_package() {
 #[tokio::test]
 async fn left_out_packages_leave_no_policy_violation_or_publish_date() {
     let result = resolve_with_missing_package_and(
-        serde_json::json!({
-            "dependencies": { "kept": "1.0.0" },
-            "optionalDependencies": { "opt": "1.0.0" },
-        }),
+        serde_json::json!({ "dependencies": { "kept": "1.0.0" } }),
         &[
-            ("kept", serde_json::json!({})),
+            ("kept", serde_json::json!({ "optionalDependencies": { "opt": "1.0.0" } })),
             ("opt", serde_json::json!({ "dependencies": { "mid": "1.0.0" } })),
             ("mid", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
         ],
@@ -644,11 +658,16 @@ async fn reports_the_first_failed_dependency_by_name() {
     for _ in 0..8 {
         let mut skipped = SkippedLog::default();
         resolve_with_missing_package_and(
-            serde_json::json!({ "optionalDependencies": { "opt": "1.0.0" } }),
-            &[(
-                "opt",
-                serde_json::json!({ "dependencies": { "z-missing": "1.0.0", "a-missing": "1.0.0" } }),
-            )],
+            serde_json::json!({ "dependencies": { "kept": "1.0.0" } }),
+            &[
+                ("kept", serde_json::json!({ "optionalDependencies": { "opt": "1.0.0" } })),
+                (
+                    "opt",
+                    serde_json::json!({
+                        "dependencies": { "z-missing": "1.0.0", "a-missing": "1.0.0" },
+                    }),
+                ),
+            ],
             |resolver, opts| {
                 resolver.failing = std::collections::HashSet::from_iter([
                     "a-missing".to_string(),

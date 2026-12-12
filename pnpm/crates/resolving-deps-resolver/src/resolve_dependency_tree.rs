@@ -48,6 +48,7 @@ pub(crate) use importer::{
 pub(crate) use walk::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
+    is_local_package,
     validate_hoisted_peer_spec,
 };
 

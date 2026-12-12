@@ -99,19 +99,18 @@ async fn skips_an_optional_dependency_whose_resolution_fails_with_no_locked_entr
     .await
     .expect("resolution failure of an optional dependency is skipped");
 
-    let direct = &result.peers.direct_dependencies_by_importer["."];
-    assert!(direct.contains_key("kept"), "the regular dep resolves: {direct:?}");
-    assert!(!direct.contains_key("broken"), "the failing optional edge is dropped: {direct:?}");
+    let kept = &result.peers.graph[&crate::DepPath::from("kept@1.0.0")];
+    assert!(kept.edges.children.is_empty(), "the failing optional edge is dropped: {kept:?}");
     let skipped = skipped.lock().unwrap();
     assert_eq!(skipped.len(), 1);
     assert_eq!(skipped[0].name.as_deref(), Some("broken"));
     assert_eq!(skipped[0].version.as_deref(), Some("^1.0.0"));
     assert_eq!(skipped[0].bare_specifier, "^1.0.0");
-    assert!(
-        skipped[0].parents.is_empty(),
-        "a direct optional dep has an empty parents chain: {:?}",
-        skipped[0].parents,
-    );
+    let parents: Vec<&str> = skipped[0].parents
+        .iter()
+        .map(|parent| parent.id.as_str())
+        .collect();
+    assert_eq!(parents, ["kept@1.0.0"]);
     assert_eq!(skipped[0].prefix, "/repo");
     assert!(
         skipped[0].details.contains("No matching version found for broken@^1.0.0"),
@@ -264,8 +263,8 @@ async fn skips_an_optional_dependency_when_the_locked_entry_does_not_satisfy_the
     .await
     .expect("an out-of-range locked entry keeps the skip behavior");
 
-    let direct = &result.peers.direct_dependencies_by_importer["."];
-    assert!(!direct.contains_key("broken"), "the failing optional edge is dropped: {direct:?}");
+    let kept = &result.peers.graph[&crate::DepPath::from("kept@1.0.0")];
+    assert!(kept.edges.children.is_empty(), "the failing optional edge is dropped: {kept:?}");
 }
 
 /// The loud-failure path for a locked optional dependency has to cover

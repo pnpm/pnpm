@@ -9,10 +9,6 @@ pub struct SpecDiff {
     pub added: BTreeMap<String, String>,
     pub removed: BTreeMap<String, String>,
     pub modified: BTreeMap<String, (String, String)>,
-    /// The [`Self::added`] names the manifest declares optional, when the
-    /// caller knows them. A resolving install leaves such a dependency out
-    /// of the lockfile when it cannot be resolved.
-    pub added_optional: Box<[String]>,
     /// The lockfile importer the diff belongs to, when the caller
     /// checked a specific importer. Rendered into the message so a
     /// workspace-wide freshness failure names the project whose
@@ -26,13 +22,6 @@ impl std::fmt::Display for SpecDiff {
             write!(f, "\n* in importers[{importer_id:?}]:")?;
         }
         write_spec_bucket(f, "added", &self.added)?;
-        if !self.added_optional.is_empty() {
-            write!(
-                f,
-                "\n* optional: {}. If regenerating the lockfile does not add an optional dependency, pnpm could not resolve it. Correct or remove it.",
-                self.added_optional.join(", "),
-            )?;
-        }
         write_spec_bucket(f, "removed", &self.removed)?;
         if !self.modified.is_empty() {
             let (dep, verb) = match self.modified.len() {

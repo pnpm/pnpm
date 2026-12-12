@@ -270,6 +270,8 @@ Use it for [tools](./package-sources.md#tools-from-their-publishers), which can 
 
 On a platform that the tool has no download for, `pnpm install` leaves `cargo-udeps` out and succeeds.
 
+`pnpm install` fails when it cannot resolve the dependency, for example because the registry has no such package or version. The same holds for an entry of `optionalDependencies`.
+
 The setting applies to the direct dependencies of the project that declares it.
 
 ## peerDependencies

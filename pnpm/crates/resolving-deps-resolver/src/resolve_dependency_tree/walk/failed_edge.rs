@@ -9,17 +9,6 @@ use super::{
     wanted_lockfile_contains_satisfying_entry,
 };
 
-/// A resolution failure inside an optional subtree drops the edge instead of
-/// failing the install. On an optional edge the edge alone is dropped. On a
-/// regular edge below an optional one, the parent package is recorded as
-/// broken: once the walk is done, the nearest optional dependency above it is
-/// dropped and reported with it, or the install fails if a regular path
-/// reaches it (see [`fn@crate::resolve_workspace`]).
-///
-/// The wanted lockfile holding a satisfying entry still fails the install,
-/// since the silent skip would erase the locked entries (see
-/// [`fn@wanted_lockfile_contains_satisfying_entry`]). `Ok(())` means the edge
-/// is dropped; every other failure propagates.
 /// Whether dropping a failed optional edge reaches the
 /// `skipped_optional_log` hook. A cached probe resolves the same edge the
 /// uncached pass already reported, so only one of them tells the user.
@@ -32,6 +21,23 @@ pub(super) enum SkippedOptionalReport {
     Detached,
 }
 
+/// A resolution failure inside an optional subtree drops the edge instead of
+/// failing the install. On an optional edge the edge alone is dropped. On a
+/// regular edge below an optional one, the parent package is recorded as
+/// broken: once the walk is done, the nearest optional dependency above it is
+/// dropped and reported with it, or the install fails if a regular path
+/// reaches it (see [`fn@crate::resolve_workspace`]).
+///
+/// Two failures of an optional edge still fail the install:
+///
+/// - The edge is declared by a project or a local package. Its owner can
+///   correct the manifest, and a frozen install rejects a lockfile that lacks
+///   the dependency. A platform exclusion is not such a failure.
+/// - The wanted lockfile holds a satisfying entry, since the silent skip
+///   would erase the locked entries (see
+///   [`fn@wanted_lockfile_contains_satisfying_entry`]).
+///
+/// `Ok(())` means the edge is dropped; every other failure propagates.
 pub(super) fn drop_failed_edge(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
@@ -44,12 +50,16 @@ pub(super) fn drop_failed_edge(
     let broken_parent = edge.ancestor_ids
         .last()
         .filter(|_| !optional && edge.parent_optional);
-    if !(optional || broken_parent.is_some()) || !is_droppable_resolve_error(&err) {
+    let platform_excluded = matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_));
+    let declared_locally =
+        edge.parent_origin.non_local_id().is_none() && report != SkippedOptionalReport::Detached;
+    if !(optional || broken_parent.is_some())
+        || !is_droppable_resolve_error(&err)
+        || (optional && declared_locally && !platform_excluded)
+    {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
-        && wanted_lockfile_contains_satisfying_entry(ctx, wanted)
-    {
+    if !platform_excluded && wanted_lockfile_contains_satisfying_entry(ctx, wanted) {
         let error = ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
             with_dependency_context(ctx, wanted, edge, opts, err),
         ));

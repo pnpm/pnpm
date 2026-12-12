@@ -35,6 +35,7 @@ pub(super) use non_local_subdeps::ParentOrigin;
 pub(crate) use non_local_subdeps::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
+    is_local_package,
     validate_hoisted_peer_spec,
 };
 

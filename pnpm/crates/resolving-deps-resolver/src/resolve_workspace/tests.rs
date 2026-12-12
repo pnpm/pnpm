@@ -523,8 +523,8 @@ impl Resolver for FailingAliasResolver {
     }
 }
 
-/// One importer whose manifest carries a resolvable regular dep
-/// (`kept`) and an optional dep (`broken`) whose resolution fails.
+/// One importer with a resolvable regular dep (`kept`), a registry package
+/// that declares an optional dep (`broken`) whose resolution fails.
 fn optional_failure_fixture(
     failure: FailureShape,
 ) -> (tempfile::TempDir, PackageManifest, FailingAliasResolver) {
@@ -542,7 +542,6 @@ fn optional_failure_fixture_with_specifier(
         "name": "root",
         "version": "0.0.0",
         "dependencies": { "kept": "^1.0.0" },
-        "optionalDependencies": { "broken": specifier },
     });
     std::fs::write(&path, serde_json::to_string(&json).unwrap()).expect("write package.json");
     let manifest = PackageManifest::from_path(path).expect("parse package.json");
@@ -553,7 +552,11 @@ fn optional_failure_fixture_with_specifier(
                 "kept",
                 "1.0.0",
                 None,
-                serde_json::json!({ "name": "kept", "version": "1.0.0" }),
+                serde_json::json!({
+                    "name": "kept",
+                    "version": "1.0.0",
+                    "optionalDependencies": { "broken": specifier },
+                }),
             ),
         )]),
         failing: std::collections::HashSet::from_iter(["broken".to_string()]),

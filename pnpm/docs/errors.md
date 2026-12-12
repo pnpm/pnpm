@@ -99,8 +99,6 @@ This error happens when installation cannot be performed without changes to the 
 
 To fix this error, run `pnpm install` and commit the changes to the lockfile.
 
-If `pnpm install --no-frozen-lockfile` leaves the lockfile unchanged, pnpm could not resolve an optional dependency that the error lists as added. Correct or remove that dependency.
-
 ## ERR_PNPM_PEER_DEP_ISSUES
 
 With [`strictPeerDependencies`](./settings/peer-dependencies.md#strictpeerdependencies) enabled, `pnpm install` fails if the project has unresolved peer dependencies or the peer dependencies are not matching the wanted ranges. To fix this, install the missing peer dependencies.

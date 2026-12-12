@@ -104,12 +104,6 @@ pub(crate) fn check_importer_satisfies(
         let reason = match reason {
             StalenessReason::SpecifiersDiffer(mut diff) => {
                 diff.importer_id = Some(check.importer_id.to_string());
-                diff.added_optional = declared_optional_names(check.manifest)
-                    .filter(|name| diff.added.contains_key(*name))
-                    .collect::<std::collections::BTreeSet<_>>()
-                    .into_iter()
-                    .map(str::to_owned)
-                    .collect();
                 StalenessReason::SpecifiersDiffer(diff)
             }
             other => other,
@@ -131,17 +125,6 @@ impl ImporterSatisfactionCheck<'_> {
                 .as_ref()
                 .is_some_and(|settings| settings.resolve_platforms.is_some())
     }
-}
-
-/// The dependencies `manifest` declares optional, in `optionalDependencies`
-/// or through `dependenciesMeta`.
-fn declared_optional_names(manifest: &PackageManifest) -> impl Iterator<Item = &str> {
-    manifest
-        .dependencies([DependencyGroup::Optional])
-        .map(|(name, _)| name)
-        .chain(pnpm_package_manifest::meta_optional_dependencies(
-            manifest.value().get("dependenciesMeta"),
-        ))
 }
 
 /// The optional dependencies the comparison leaves out: the configured

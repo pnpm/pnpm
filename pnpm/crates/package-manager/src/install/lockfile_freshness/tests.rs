@@ -202,9 +202,8 @@ importers:
                 super::FreshnessCheckError::Stale(
                     pnpm_lockfile::StalenessReason::SpecifiersDiffer(diff)
                 ) if diff.added.contains_key("is-positive")
-                    && *diff.added_optional == ["is-positive".to_string()]
             ),
-            "frozen: {frozen_lockfile}: expected is-positive reported as added and optional, got {error:?}",
+            "frozen: {frozen_lockfile}: expected is-positive reported as added, got {error:?}",
         );
     }
 
@@ -260,9 +259,9 @@ fn meta_optional_dev_dependency_missing_from_the_lockfile_is_stale() {
                     &error,
                     super::FreshnessCheckError::Stale(
                         pnpm_lockfile::StalenessReason::SpecifiersDiffer(diff)
-                    ) if *diff.added_optional == ["tool".to_string()]
+                    ) if diff.added.contains_key("tool")
                 ),
-                "{format:?}, frozen: {frozen_lockfile}: expected tool reported as optional, got {error:?}",
+                "{format:?}, frozen: {frozen_lockfile}: expected tool reported as added, got {error:?}",
             );
         }
     }
