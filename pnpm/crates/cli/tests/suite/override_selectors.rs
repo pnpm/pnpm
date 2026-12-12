@@ -10,9 +10,12 @@ use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
 };
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    command_env::CommandTestExt,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -402,6 +405,7 @@ fn override_added_to_an_existing_lockfile_replaces_an_aliased_package() {
     let install = || {
         std::process::Command::cargo_bin("pnpm")
             .expect("find the pnpm binary")
+            .without_ambient_pnpm_config()
             .with_current_dir(&workspace)
             .with_args(["install", "--lockfile-only"])
             .assert()

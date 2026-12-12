@@ -146,6 +146,13 @@ pub(super) fn fast_override(
         return None;
     }
     let removes_dependency = new_value == "-";
+    // A value that names another source can have replaced an alias of the
+    // target, which the lockfile then records under the other package.
+    if removes_dependency
+        && old_value.is_some_and(|old| old != "-" && parse_strict_semver_range(old).is_none())
+    {
+        return None;
+    }
     let name = PkgName::parse(&parsed.target_pkg.name).ok()?;
     let new_version = if removes_dependency {
         None

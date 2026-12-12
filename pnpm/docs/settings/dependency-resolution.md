@@ -105,7 +105,7 @@ This feature is especially useful with `optionalDependencies`, where most option
 
 #### Aliased dependencies
 
-An override selects a package by its name, whatever name a dependency installs it under. A dependency declared through an [alias](../aliases.md) matches a selector that names the alias and a selector that names the package the alias points to:
+An override selects a package by its name, whatever name a dependency installs it under. A dependency declared through an [alias](../aliases.md), with `npm:` or `workspace:`, matches a selector that names the alias and a selector that names the package the alias points to:
 
 ```yaml title="pnpm-workspace.yaml"
 overrides:

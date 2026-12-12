@@ -65,10 +65,16 @@ impl VersionsOverrider {
         let effective = resolve_catalog_spec(&self.catalogs, name, specifier);
         let views = EdgeViews::new(name, &effective);
         let generic = self.pick_generic_for_views(group, &views);
+        // An alias in a rewritten specifier can be the removed rule's
+        // output, so a rule that matches through it proves nothing about
+        // the declaration.
         if rewritten
             && generic
                 .as_ref()
-                .is_none_or(|chosen| chosen.rule.inner.target_pkg.bare_specifier.is_some())
+                .is_none_or(|chosen| {
+                    chosen.rule.inner.target_pkg.bare_specifier.is_some()
+                        || chosen.aliased_package.is_some()
+                })
         {
             return true;
         }
@@ -78,10 +84,7 @@ impl VersionsOverrider {
             generic.as_ref().is_some_and(|chosen| chosen.aliased_package.is_none());
         let expected = generic
             .map(|chosen| chosen.render(Some(project_dir)))
-            .or_else(|| {
-                self.converge_applies(name, specifier)
-                    .then(|| self.converge[name].new_bare_specifier.clone())
-            });
+            .or_else(|| self.converged_spec(name, specifier));
         let expected = expected.as_deref().unwrap_or(specifier);
         self.parent_scoped
             .iter()
@@ -153,7 +156,7 @@ impl VersionsOverrider {
 
     /// The override that governs the dependency `dep_name` declared as
     /// `dep_spec`. An override that names the dependency as declared wins
-    /// over one that names the package an `npm:` alias points to.
+    /// over one that names the package an alias points to.
     pub(super) fn choose_edge_override<'b>(
         &'b self,
         group: Option<DependencyGroup>,
@@ -212,7 +215,7 @@ enum EdgeName {
 }
 
 impl EdgeView<'_> {
-    /// The package an `npm:` alias points to, when this view names it.
+    /// The package an alias points to, when this view names it.
     pub(super) fn aliased_package(&self) -> Option<&str> {
         (self.names == EdgeName::AliasedPackage).then_some(self.name)
     }
@@ -220,7 +223,7 @@ impl EdgeView<'_> {
 
 /// The views of a dependency edge, in the order overrides are matched
 /// against them: the dependency as declared, then the package and range an
-/// `npm:` alias points to.
+/// `npm:` or `workspace:` alias points to.
 struct EdgeViews<'a> {
     declared: (&'a str, &'a str),
     aliased: Option<(String, String)>,
@@ -228,12 +231,14 @@ struct EdgeViews<'a> {
 
 impl<'a> EdgeViews<'a> {
     fn new(dep_name: &'a str, dep_spec: &'a str) -> Self {
-        let aliased = dep_spec
-            .strip_prefix("npm:")
-            .and_then(|aliased| match split_npm_alias(aliased, Some(dep_name), "latest") {
-                (Some(name), range) => Some((name, range)),
-                (None, _) => None,
-            });
+        let aliased = match dep_spec.strip_prefix("npm:") {
+            Some(aliased) => {
+                let (name, range) = split_npm_alias(aliased, Some(dep_name), "latest");
+                name.map(|name| (name, range))
+            }
+            None => WorkspaceSpec::parse(dep_spec)
+                .and_then(|workspace| workspace.alias.map(|alias| (alias, workspace.version))),
+        };
         Self { declared: (dep_name, dep_spec), aliased }
     }
 
@@ -252,7 +257,7 @@ impl<'a> EdgeViews<'a> {
 }
 
 /// Whether `rule` writes `specifier`, whose views are `views`, for some
-/// dependency it matches through an `npm:` alias. `output` is what the rule
+/// dependency it matches through an alias. `output` is what the rule
 /// writes when it replaces the alias, which leaves no trace of the package
 /// the alias pointed to, so the rule's name is not compared in that case.
 fn could_write_through_alias(
@@ -264,10 +269,8 @@ fn could_write_through_alias(
     if !rule.keeps_alias() {
         return output == specifier;
     }
-    let workspace_alias = WorkspaceSpec::parse(specifier).and_then(|workspace| workspace.alias);
     views
         .aliased_package()
-        .or(workspace_alias.as_deref())
         .is_some_and(|package| {
             rule.target_name_matcher.matches(package)
                 && rule.render_keeping_alias(package).as_deref() == Some(specifier)

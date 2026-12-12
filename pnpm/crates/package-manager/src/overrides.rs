@@ -104,7 +104,7 @@ struct ResolvedOverride {
 
 pub(super) struct EdgeOverride<'a> {
     rule: &'a ResolvedOverride,
-    /// The package an `npm:` alias points to, when the override names that
+    /// The package an alias points to, when the override names that
     /// package and not the dependency as declared.
     aliased_package: Option<String>,
 }
@@ -143,7 +143,7 @@ impl ResolvedOverride {
     }
 
     /// The specifier this override writes for a dependency it matched
-    /// through `aliased_package`, the package an `npm:` alias points to. A
+    /// through `aliased_package`, the package an alias points to. A
     /// value that selects a version of the overridden package keeps naming
     /// that package, so the dependency stays an alias of it.
     fn render_for(&self, aliased_package: Option<&str>, manifest_dir: Option<&Path>) -> String {

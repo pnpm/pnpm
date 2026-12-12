@@ -40,6 +40,9 @@ fn override_matches_the_package_an_alias_points_to() {
         ("@scope/*", "2.0.0", "npm:@scope/foo@^1.0.0", Some("npm:@scope/foo@2.0.0")),
         ("foo", "-", "npm:foo@^1.0.0", None),
         ("bar", "2.0.0", "npm:foo@^1.0.0", Some("npm:foo@^1.0.0")),
+        ("foo", "2.0.0", "workspace:foo@*", Some("npm:foo@2.0.0")),
+        ("foo", "workspace:^", "workspace:foo@*", Some("workspace:foo@^")),
+        ("foo", "2.0.0", "workspace:*", Some("workspace:*")),
     ];
     for (selector, value, declared, expected) in cases {
         eprintln!("override {selector}: {value} on foo-cjs: {declared}");
@@ -160,4 +163,37 @@ fn missing_manifest_is_not_required_for_a_parent_rule_an_alias_named_rule_shadow
 
     assert!(requires_manifest(&[("parent>foo", "3.0.0")]));
     assert!(!requires_manifest(&[("foo-cjs", "npm:foo@1.9.0"), ("parent>foo", "3.0.0")]));
+}
+
+#[test]
+fn missing_manifest_is_required_when_a_parent_rule_can_replace_a_workspace_alias() {
+    let overrider = VersionsOverrider::new(
+        &parsed(&[("foo", "workspace:*"), ("parent>foo", "2.0.0")]),
+        Path::new("/workspace"),
+    );
+
+    assert!(overrider.missing_dependency_requires_manifest(
+        DependencyGroup::Prod,
+        "foo-cjs",
+        "workspace:foo@*",
+        Path::new("/workspace"),
+        false,
+    ));
+}
+
+#[test]
+fn missing_manifest_is_required_when_a_rule_matches_a_rewritten_alias() {
+    let overrider = VersionsOverrider::new(&parsed(&[("bar", "4.0.0")]), Path::new("/workspace"));
+    let requires_manifest = |rewritten| {
+        overrider.missing_dependency_requires_manifest(
+            DependencyGroup::Prod,
+            "foo-cjs",
+            "npm:bar@3.0.0",
+            Path::new("/workspace"),
+            rewritten,
+        )
+    };
+
+    assert!(requires_manifest(true));
+    assert!(!requires_manifest(false));
 }
