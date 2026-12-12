@@ -230,4 +230,26 @@ patchedDependencies:
         config.patch_fixes.get("lodash@4.17.20").map(Vec::as_slice),
         Some(&["GHSA-xxxx-xxxx-xxxx".to_string()][..]),
     );
+
+    // Retained shorthand keeps existing metadata; explicit `fixes: []` revokes it.
+    let hook_update = r#"
+patchedDependencies:
+  "lodash@4.17.20": patches/lodash.patch
+"#;
+    let hook_settings: WorkspaceSettings = serde_saphyr::from_str(hook_update).unwrap();
+    hook_settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(
+        config.patch_fixes.get("lodash@4.17.20").map(Vec::as_slice),
+        Some(&["GHSA-xxxx-xxxx-xxxx".to_string()][..]),
+    );
+
+    let revoke_update = r#"
+patchedDependencies:
+  "lodash@4.17.20":
+    path: patches/lodash.patch
+    fixes: []
+"#;
+    let revoke_settings: WorkspaceSettings = serde_saphyr::from_str(revoke_update).unwrap();
+    revoke_settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert!(!config.patch_fixes.contains_key("lodash@4.17.20"));
 }

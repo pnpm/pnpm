@@ -39,8 +39,8 @@ pub struct DetailedPatchedDependency {
     pub path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unused: Option<UnusedPatchPolicy>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub fixes: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fixes: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -152,7 +152,13 @@ pub(super) fn apply_patched_dependencies(
         config.unused_patch_policies.extend(policies);
     }
     if let Some(fixes) = settings.patch_fixes.take() {
-        config.patch_fixes.extend(fixes);
+        for (key, list) in fixes {
+            if list.is_empty() {
+                config.patch_fixes.shift_remove(&key);
+            } else {
+                config.patch_fixes.insert(key, list);
+            }
+        }
     }
 }
 
@@ -194,15 +200,39 @@ fn record_patch_spec(
             path
         }
         PatchedDependencySpec::Detailed(detail) => {
-            if let Some(policy) = detail.unused {
-                config.unused_patch_policies.insert(key.to_string(), policy);
-            }
-            if !detail.fixes.is_empty() {
-                config.patch_fixes.insert(key.to_string(), detail.fixes);
-            }
-            detail.path
+            apply_detailed_patch(key, detail, config, prev_paths, prev_policies, prev_fixes)
         }
     }
+}
+
+fn apply_detailed_patch(
+    key: &str,
+    detail: DetailedPatchedDependency,
+    config: &mut crate::Config,
+    prev_paths: &IndexMap<String, String>,
+    prev_policies: &std::collections::HashMap<String, UnusedPatchPolicy>,
+    prev_fixes: &IndexMap<String, Vec<String>>,
+) -> String {
+    let same_path = prev_paths.get(key) == Some(&detail.path);
+    if let Some(policy) = detail.unused.or_else(|| {
+        same_path
+            .then(|| prev_policies.get(key).copied())
+            .flatten()
+    }) {
+        config.unused_patch_policies.insert(key.to_string(), policy);
+    }
+    match detail.fixes {
+        Some(fixes) if !fixes.is_empty() => {
+            config.patch_fixes.insert(key.to_string(), fixes);
+        }
+        None if same_path => {
+            if let Some(fixes) = prev_fixes.get(key) {
+                config.patch_fixes.insert(key.to_string(), fixes.clone());
+            }
+        }
+        Some(_) | None => {}
+    }
+    detail.path
 }
 
 fn preserve_previous_patch_metadata(

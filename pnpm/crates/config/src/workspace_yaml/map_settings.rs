@@ -90,10 +90,10 @@ impl WorkspaceSettings {
                             .get_or_insert_with(Default::default)
                             .insert(key.clone(), entry_unused);
                     }
-                    if !detail.fixes.is_empty() {
+                    if let Some(fixes) = detail.fixes {
                         self.patch_fixes
                             .get_or_insert_with(Default::default)
-                            .insert(key.clone(), detail.fixes);
+                            .insert(key.clone(), fixes);
                     }
                     detail.path
                 }
