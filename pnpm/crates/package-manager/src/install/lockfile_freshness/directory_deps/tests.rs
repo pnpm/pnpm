@@ -227,6 +227,7 @@ fn check_local_dep_peers(
             frozen_lockfile: false,
             auto_install_peers: install.auto_install_peers,
             include_optional: true,
+            ignored_optional: &[],
             catalogs: Catalogs::new(),
         },
         install.scope,
@@ -251,6 +252,8 @@ struct DirectoryDepCase {
     auto_install_peers: bool,
     /// `false` for an install without optional dependencies.
     include_optional: bool,
+    /// The `ignoredOptionalDependencies` patterns.
+    ignored_optional: &'static [&'static str],
     catalogs: Catalogs,
 }
 
@@ -282,7 +285,12 @@ fn check_directory_dep_in_scope(
     let mut config = pnpm_config::Config::new();
     config.auto_install_peers = case.auto_install_peers;
     config.optional = case.include_optional;
-    let ignored = pnpm_matcher::create_matcher(&[]);
+    let ignored = pnpm_matcher::create_matcher(
+        &case.ignored_optional
+            .iter()
+            .map(|pattern| (*pattern).to_string())
+            .collect::<Vec<_>>(),
+    );
     let manifests_by_dir = HashMap::from([(pnpm_fs::lexical_normalize(&dep_dir), &local_manifest)]);
     let catalogs = &case.catalogs;
     let check = crate::install::lockfile_freshness::ImporterSatisfactionCheck {
@@ -441,33 +449,43 @@ fn check_dep_with_an_unresolved_entry(
         frozen_lockfile,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     })
 }
 
 #[test]
 fn a_directory_dependency_whose_dependency_went_unresolved_is_outdated() {
-    assert!(
-        check_dep_with_an_unresolved_entry("dependencies", false).is_err(),
-        "a dependency the lockfile never resolved leaves the local dependency stale",
-    );
-    assert!(
-        check_dep_with_an_unresolved_entry("dependencies", true).is_err(),
-        "the frozen-install allowance covers optional dependencies only",
-    );
+    for manifest_key in ["dependencies", "optionalDependencies"] {
+        for frozen_lockfile in [false, true] {
+            assert!(
+                check_dep_with_an_unresolved_entry(manifest_key, frozen_lockfile).is_err(),
+                "{manifest_key} entry the lockfile never resolved, frozen: {frozen_lockfile}",
+            );
+        }
+    }
 }
 
+/// A directory package no hook covers is read with its ignored optional
+/// dependencies still declared.
 #[test]
-fn an_unresolved_optional_of_a_directory_dependency_is_satisfied_only_when_frozen() {
-    assert!(
-        check_dep_with_an_unresolved_entry("optionalDependencies", false).is_err(),
-        "a resolving install retries the optional dependency",
-    );
-    let frozen = check_dep_with_an_unresolved_entry("optionalDependencies", true);
-    assert!(
-        frozen.is_ok(),
-        "a frozen install keeps what the lockfile could not resolve: {frozen:?}",
-    );
+fn an_ignored_optional_of_a_directory_dependency_may_be_left_out() {
+    for frozen_lockfile in [false, true] {
+        let result = check_directory_dep(&DirectoryDepCase {
+            manifest: serde_json::json!({
+                "name": "lib",
+                "optionalDependencies": { "is-positive": "1.0.0" },
+            }),
+            metadata: directory_metadata(),
+            snapshot: serde_json::json!({}),
+            frozen_lockfile,
+            auto_install_peers: true,
+            include_optional: true,
+            ignored_optional: &["is-positive"],
+            catalogs: Catalogs::new(),
+        });
+        assert!(result.is_ok(), "frozen: {frozen_lockfile}: {result:?}");
+    }
 }
 
 fn directory_metadata() -> serde_json::Value {
@@ -488,6 +506,7 @@ fn a_dependency_that_became_optional_is_outdated() {
         frozen_lockfile: false,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     });
     assert!(result.is_err(), "the child moved to optionalDependencies: {result:?}");
@@ -502,6 +521,7 @@ fn an_install_without_optional_dependencies_ignores_the_recorded_optional_childr
         frozen_lockfile: false,
         auto_install_peers: true,
         include_optional: false,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     });
     assert!(result.is_ok(), "the optional map is not compared: {result:?}");
@@ -519,6 +539,7 @@ fn a_misconfigured_catalog_child_keeps_the_catalog_error() {
         frozen_lockfile: false,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::from([(
             "default".to_string(),
             std::collections::BTreeMap::from([("is-positive".to_string(), "1.0.0".to_string())]),
@@ -550,6 +571,7 @@ fn a_peer_shadowed_dependency_is_not_resolved_through_the_catalogs() {
         frozen_lockfile: false,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::from([(
             "default".to_string(),
             std::collections::BTreeMap::from([("is-positive".to_string(), "1.0.0".to_string())]),
@@ -572,13 +594,12 @@ fn a_dependency_that_became_optional_is_outdated_without_optional_dependencies()
         frozen_lockfile: false,
         auto_install_peers: true,
         include_optional: false,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     });
     assert!(result.is_err(), "the lockfile records the child as required: {result:?}");
 }
 
-/// A frozen install keeps an optional child the lockfile could not resolve,
-/// but one the lockfile records as required has changed.
 #[test]
 fn a_dependency_that_became_optional_is_outdated_on_a_frozen_install() {
     let result = check_directory_dep(&DirectoryDepCase {
@@ -591,6 +612,7 @@ fn a_dependency_that_became_optional_is_outdated_on_a_frozen_install() {
         frozen_lockfile: true,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     });
     assert!(result.is_err(), "the lockfile records the child as required: {result:?}");
@@ -659,6 +681,7 @@ fn a_pinned_source_child_is_resolved_again_unless_frozen_on_the_same_source() {
                 frozen_lockfile,
                 auto_install_peers: true,
                 include_optional: true,
+                ignored_optional: &[],
                 catalogs: Catalogs::new(),
             })
         };
@@ -1387,6 +1410,7 @@ fn a_catalog_child_of_a_directory_dependency_resolves_through_the_catalogs() {
             frozen_lockfile: true,
             auto_install_peers: true,
             include_optional: true,
+            ignored_optional: &[],
             catalogs: Catalogs::from([(
                 "default".to_string(),
                 std::collections::BTreeMap::from([("is-positive".to_string(), range.to_string())]),
@@ -1407,6 +1431,7 @@ fn recorded_case(manifest: serde_json::Value, record: serde_json::Value) -> Dire
         frozen_lockfile: true,
         auto_install_peers: true,
         include_optional: true,
+        ignored_optional: &[],
         catalogs: Catalogs::new(),
     }
 }
