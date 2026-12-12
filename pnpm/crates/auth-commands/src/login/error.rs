@@ -135,6 +135,18 @@ pub enum LoginError {
         error: io::Error,
     },
 
+    #[display(
+        "The Cargo credential write failed ({cargo_error}), and restoring the pnpm credentials \
+         after it failed too: {rollback}"
+    )]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_LOGIN_ROLLBACK_FAILED))]
+    LoginRollbackFailed {
+        #[error(not(source))]
+        cargo_error: Box<LoginError>,
+        #[error(not(source))]
+        rollback: String,
+    },
+
     #[diagnostic(transparent)]
     ParseConfigYaml(ParseConfigYamlError),
 

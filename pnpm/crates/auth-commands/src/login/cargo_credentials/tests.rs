@@ -92,6 +92,93 @@ fn tokens_are_escaped_as_toml_basic_strings() {
 }
 
 #[test]
+fn a_header_inside_a_multiline_string_is_not_a_table() {
+    let text = "description = \"\"\"\n[registry]\nnote\n\"\"\"\n\n[registry]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "description = \"\"\"\n[registry]\nnote\n\"\"\"\n\n[registry]\ntoken = \"new\"\n",
+    );
+    let text = "description = '''\n[registries.acme]\n'''\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registries.acme]", "new"),
+        "description = '''\n[registries.acme]\n'''\n\n[registries.acme]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn triple_quotes_in_a_comment_do_not_open_a_string() {
+    let text = "# \"\"\"\n[registries.acme]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registries.acme]", "new"),
+        "# \"\"\"\n[registries.acme]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn an_escaped_quote_does_not_close_a_multiline_basic_string() {
+    let text = "description = \"\"\"\nkeep \\\"[registry]\\\" here\n\"\"\"\n\n[registry]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "description = \"\"\"\nkeep \\\"[registry]\\\" here\n\"\"\"\n\n[registry]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn a_dotted_key_token_is_updated_in_place_without_a_duplicate_table() {
+    let text = "registry.token = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "registry = { token = \"new\" }\n",
+    );
+    let text = "registries.acme.token = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registries.acme]", "new"),
+        "registries = { acme = { token = \"new\" } }\n",
+    );
+}
+
+#[test]
+fn an_inline_table_token_is_updated_in_place_without_a_duplicate_table() {
+    let text = "registry = { token = \"old\", other = 1 }\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "registry = { other = 1, token = \"new\" }\n",
+    );
+}
+
+#[test]
+fn an_empty_string_before_a_multiline_string_does_not_swallow_the_delimiter() {
+    let text = "description = [\"\", \"\"\"\n[registry]\n\"\"\"]\n\n[registry]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "description = [\"\", \"\"\"\n[registry]\n\"\"\"]\n\n[registry]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn a_multiline_token_value_is_replaced_as_a_whole() {
+    let text = "[registry]\ntoken = '''\nold\n'''\nother = 1\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "[registry]\ntoken = \"new\"\nother = 1\n",
+    );
+    let text = "[registry]\ntoken = \"\"\"\nold\n\"\"\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new"),
+        "[registry]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn a_table_named_like_the_probe_is_not_confused_with_its_parent() {
+    let text = "[registries]\ntoken = \"parent\"\n\n[registries.__pnpm_probe__]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registries.__pnpm_probe__]", "new"),
+        "[registries]\ntoken = \"parent\"\n\n[registries.__pnpm_probe__]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
 fn a_file_without_a_trailing_newline_still_ends_with_one() {
     assert_eq!(
         upsert_credentials_token("[registry]\ntoken = \"old\"", "[registry]", "new"),
@@ -107,6 +194,20 @@ fn record_cargo_login_creates_and_then_replaces_the_token_on_a_real_fs() {
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[registries.acme]\ntoken = \"first\"\n");
     record_cargo_login::<Host>(Some(dir.path()), "acme", "second").unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), "[registries.acme]\ntoken = \"second\"\n");
+}
+
+#[test]
+fn an_unreadable_legacy_credentials_file_is_an_error_not_a_fallback() {
+    let dir = tempfile::TempDir::new().unwrap();
+    // A directory cannot be read as a file, and is not NotFound.
+    std::fs::create_dir(dir.path().join("credentials")).unwrap();
+    let error = record_cargo_login::<Host>(Some(dir.path()), "crates-io", "new").unwrap_err();
+    assert!(matches!(error, crate::login::LoginError::ReadCargoCredentials { .. }));
+    assert!(
+        !dir.path()
+            .join("credentials.toml")
+            .exists(),
+    );
 }
 
 #[test]
