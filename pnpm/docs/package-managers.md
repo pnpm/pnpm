@@ -3,7 +3,7 @@ id: package-managers
 title: Other package managers
 ---
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 pnpm installs the other package managers, not just itself: **npm**, **Yarn Classic**, **Yarn Berry**, **Yarn 6** (`yarnpkg/zpm`) and **Bun**. The npm-published ones are resolved and fetched through the trusted package-manager registries, and verified against npm's signature for the exact version before that version is executed. This is the same standard that lets pnpm switch its own version without asking. Yarn 6 and Bun ship as platform archives from their own projects instead, pinned by a publisher checksum.
 

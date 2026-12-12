@@ -211,7 +211,7 @@ pnpm bin -g
 
 ## Project-aware global bins
 
-Added in: v12.0.0-rc.2 (pnpm v12 only)
+Added in: v12.0.0-rc.2
 
 Global commands can follow the project you are standing in. When you run a global command from inside a project that asks for a different version of the same tool, pnpm runs the version the project asks for.
 

@@ -3,7 +3,7 @@ id: cache-prune
 title: pnpm cache prune
 ---
 
-Added in: v12.5.0 (pnpm v12 only)
+Added in: v12.5.0
 
 :::warning
 

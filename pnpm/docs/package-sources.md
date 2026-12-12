@@ -42,7 +42,7 @@ This works just like installing from npm, but tells pnpm to resolve the package 
 
 ### crates.io and PyPI
 
-Added in: v12.4.0 (pnpm v12 only)
+Added in: v12.4.0
 
 A `crate:` or `pypi:` prefix asks for a package of another ecosystem, once that ecosystem is enabled in `pnpm-workspace.yaml`:
 
@@ -227,7 +227,7 @@ pnpm add RexSkz/test-git-subdir-fetch.git#beta::path:packages/simple-react-app
 
 #### How Git dependencies are resolved
 
-Added in: v12.0.0 (pnpm v12 only)
+Added in: v12.0.0
 
 For repositories on GitHub, GitLab, Bitbucket, and GitHub Gist, the specifier is an **identity**, not a choice of transport. All of the following name the same dependency and resolve identically:
 
@@ -268,6 +268,6 @@ Existing lockfile entries are left untouched. The rules above apply when an entr
 
 #### How a Git dependency is built
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 A Git-hosted dependency that ships sources rather than a built package has to be prepared (its dependencies installed and its build script run) before it can be installed. pnpm prepares it with the package manager the dependency asks for. See [Preparing a git-hosted dependency](./package-managers.md#preparing-a-git-hosted-dependency).

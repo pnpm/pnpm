@@ -121,7 +121,7 @@ Settings that change this behavior, such as `dedupePeers`, `dedupePeerDependents
 
 ## Cyclic dependencies
 
-Added in: v12.0.0-rc.5 (pnpm v12 only)
+Added in: v12.0.0-rc.5
 
 Packages may depend on each other in a cycle: `a` depends on `b`, and `b` (directly, or through further packages) depends back on `a`. When a package inside such a cycle has peer dependencies, there is no single point "higher in the graph" to resolve them from, because entering the cycle at `a` and entering it at `b` lead to different parents.
 

@@ -20,7 +20,7 @@ See also:
 
 ## Provisioned tools
 
-Added in: v12.13.0 (pnpm v12 only)
+Added in: v12.13.0
 
 The `tool:` protocol asks for a tool pnpm downloads from the tool's own releases instead of from npm: Node.js, Bun, Deno, Yarn, and rustup.
 
@@ -38,7 +38,7 @@ pnx yarn@tool:4 --version
 
 ## Tools from their publishers
 
-Added in: v12.26.0 (pnpm v12 only)
+Added in: v12.26.0
 
 The `aqua:` protocol installs a command-line tool from the archive its publisher releases, such as jq, ripgrep, or the GitHub CLI. The tool is named as in the [aqua registry](https://github.com/aquaproj/aqua-registry), which records where each tool's releases are and which file belongs to which platform.
 
@@ -127,7 +127,7 @@ Added in: v12.27.0
 
 ## Tools built from crates
 
-Added in: v12.29.0 (pnpm v12 only)
+Added in: v12.29.0
 
 A `crate:` entry of `devDependencies` builds the executables of a crate from its sources and links them into `node_modules/.bin`:
 

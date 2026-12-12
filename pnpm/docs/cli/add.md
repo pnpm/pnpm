@@ -58,7 +58,7 @@ See [Aliases](../aliases.md) for more examples.
 
 ## Adding a package manager or a runtime
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 Naming a [package manager](../package-managers.md) (`npm`, `yarn` or `bun`) records which one the project uses instead of installing the npm package that shares the name:
 

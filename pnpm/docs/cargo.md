@@ -3,7 +3,7 @@ id: cargo
 title: Cargo dependencies
 ---
 
-Added in: v12.4.0 (pnpm v12 only)
+Added in: v12.4.0
 
 :::warning
 
