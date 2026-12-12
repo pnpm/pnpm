@@ -12,7 +12,7 @@
     "cargo-watch": "aqua:watchexec/cargo-watch@8.5.3",
     "cross": "aqua:cross-rs/cross@0.2.5",
     "dylint-link": "crate:dylint-link@6.5.0",
-    "hyperfine": "aqua:sharkdp/hyperfine@1.18.0",
+    "hyperfine": "aqua:sharkdp/hyperfine@2.0.0",
     "just": "aqua:casey/just@1.59.0",
     "sccache": "aqua:mozilla/sccache@0.21.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",

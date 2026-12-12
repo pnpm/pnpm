@@ -650,7 +650,7 @@ jobs:
         run: |
           status=0
           node .github/scripts/run-integrated-benchmark.mjs --reuse-prebuilt-binaries --scenario=isolated-linker.peer-heavy-resolve.hot-cache.offline --runs=9 --registry=verdaccio --pnpr-latency-ms=${PNPR_LATENCY_MS} --registry-latency-ms=${REGISTRY_LATENCY_MS} --registry-bandwidth-mbps=${REGISTRY_BANDWIDTH_MBPS} $PEER_HEAVY_BENCHMARK_TARGETS || status=$?
-          # hyperfine exports both reports before the harness asserts, so a
+          # Both reports are written before the harness asserts, so a
           # failed gate still leaves a full measurement to publish. A failure
           # before hyperfine leaves nothing, and the Bencher build step's jq
           # then fails the job on the missing input — which is what we want.

@@ -30,21 +30,95 @@ pub(super) fn check_peer_heavy_speedup(diagnostics: &BenchmarkDiagnostics) -> Re
     }
     Ok(speedup)
 }
-#[derive(Debug, Deserialize)]
-pub(super) struct HyperfineReport {
-    pub(super) results: Vec<HyperfineCommand>,
+/// The timings of one run of the harness, written to `BENCHMARK_REPORT.json`.
+///
+/// The workflow and the comparison scripts read this file, so its shape
+/// stays the same when the export of hyperfine changes.
+#[derive(Debug, Serialize, Deserialize)]
+pub(super) struct BenchmarkReport {
+    pub(super) results: Vec<BenchmarkCommand>,
 }
-#[derive(Debug, Clone, Deserialize)]
-pub(super) struct HyperfineCommand {
+/// Times are in seconds.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct BenchmarkCommand {
+    /// The benchmarked target, such as `pacquet@HEAD`.
     pub(super) command: String,
-    #[serde(default)]
-    pub(super) command_name: Option<String>,
     pub(super) mean: f64,
+    /// `None` when the command ran once.
+    pub(super) stddev: Option<f64>,
+    pub(super) median: f64,
+    pub(super) user: f64,
+    pub(super) system: f64,
     pub(super) min: f64,
+    pub(super) max: f64,
+    pub(super) times: Vec<f64>,
+    /// `None` for a run that a signal ended.
+    pub(super) exit_codes: Vec<Option<i32>>,
 }
-impl HyperfineCommand {
-    pub(super) fn name(&self) -> &str {
-        self.command_name.as_deref().unwrap_or(&self.command)
+/// The part of hyperfine's `--export-json` (schema version 2) that
+/// [`BenchmarkReport`] is built from.
+#[derive(Debug, Deserialize)]
+pub(super) struct HyperfineExport {
+    results: Vec<HyperfineResult>,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineResult {
+    command: String,
+    /// The `--command-name` value.
+    name: Option<String>,
+    measurements: Vec<HyperfineMeasurement>,
+    summary: HyperfineSummary,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineMeasurement {
+    time_wall_clock: HyperfineValue,
+    exit_code: Option<i32>,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineValue {
+    value: f64,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineSummary {
+    time_wall_clock: HyperfineStatistics,
+    time_user: HyperfineStatistics,
+    time_system: HyperfineStatistics,
+}
+#[derive(Debug, Deserialize)]
+struct HyperfineStatistics {
+    mean: f64,
+    stddev: Option<f64>,
+    median: f64,
+    min: f64,
+    max: f64,
+}
+impl From<HyperfineExport> for BenchmarkReport {
+    fn from(export: HyperfineExport) -> Self {
+        let results = export.results
+            .into_iter()
+            .map(|result| {
+                let wall_clock = result.summary.time_wall_clock;
+                BenchmarkCommand {
+                    command: result.name.unwrap_or(result.command),
+                    mean: wall_clock.mean,
+                    stddev: wall_clock.stddev,
+                    median: wall_clock.median,
+                    user: result.summary.time_user.mean,
+                    system: result.summary.time_system.mean,
+                    min: wall_clock.min,
+                    max: wall_clock.max,
+                    times: result.measurements
+                        .iter()
+                        .map(|measurement| measurement.time_wall_clock.value)
+                        .collect(),
+                    exit_codes: result.measurements
+                        .iter()
+                        .map(|measurement| measurement.exit_code)
+                        .collect(),
+                }
+            })
+            .collect();
+        BenchmarkReport { results }
     }
 }
 #[derive(Debug, Serialize, Deserialize)]
@@ -100,11 +174,23 @@ pub(super) struct PnprDirectRatio {
     pub(super) pacquet_mean_seconds: f64,
     pub(super) ratio: f64,
 }
-pub(super) fn read_hyperfine_report(path: &Path) -> HyperfineReport {
+/// Write the [`BenchmarkReport`] at `report_path` from the hyperfine export at
+/// `export_path`.
+pub(super) fn write_benchmark_report(export_path: &Path, report_path: &Path) {
+    let text = fs::read_to_string(export_path)
+        .unwrap_or_else(|err| panic!("read hyperfine export at {}: {err}", export_path.display()));
+    let export: HyperfineExport = serde_json::from_str(&text)
+        .unwrap_or_else(|err| panic!("parse hyperfine export at {}: {err}", export_path.display()));
+    let json = serde_json::to_string_pretty(&BenchmarkReport::from(export))
+        .expect("serialize benchmark report JSON");
+    fs::write(report_path, json)
+        .unwrap_or_else(|err| panic!("write benchmark report at {}: {err}", report_path.display()));
+}
+pub(super) fn read_benchmark_report(path: &Path) -> BenchmarkReport {
     let text = fs::read_to_string(path)
-        .unwrap_or_else(|err| panic!("read hyperfine report at {}: {err}", path.display()));
+        .unwrap_or_else(|err| panic!("read benchmark report at {}: {err}", path.display()));
     serde_json::from_str(&text)
-        .unwrap_or_else(|err| panic!("parse hyperfine report at {}: {err}", path.display()))
+        .unwrap_or_else(|err| panic!("parse benchmark report at {}: {err}", path.display()))
 }
 pub(super) fn read_benchmark_diagnostics(path: &Path) -> BenchmarkDiagnostics {
     let text = fs::read_to_string(path)
@@ -227,7 +313,7 @@ pub(super) fn mean(values: impl Iterator<Item = f64>) -> Option<f64> {
     (count > 0).then_some(total / count as f64)
 }
 pub(super) fn collect_pnpr_direct_ratios(
-    commands_by_name: &HashMap<String, HyperfineCommand>,
+    commands_by_name: &HashMap<String, BenchmarkCommand>,
 ) -> Vec<PnprDirectRatio> {
     let mut ratios: Vec<PnprDirectRatio> = commands_by_name
         .iter()

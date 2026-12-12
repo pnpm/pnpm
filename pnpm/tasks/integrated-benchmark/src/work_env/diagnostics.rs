@@ -2,9 +2,10 @@ use super::{
     BENCHMARK_DIAGNOSTICS_JSON,
     BENCHMARK_DIAGNOSTICS_MD,
     BENCHMARK_OUTPUT_LOG,
+    BENCHMARK_REPORT_JSON,
+    BenchmarkCommand,
     BenchmarkDiagnostics,
     BenchmarkTargetDiagnostics,
-    HyperfineCommand,
     PNPR_DIRECT_ABS_SLACK_SECONDS,
     PNPR_DIRECT_RATIO_MAX,
     WorkEnv,
@@ -13,7 +14,7 @@ use super::{
     non_trivial_cold_batch,
     pnpr_cache_dir,
     read_benchmark_diagnostics,
-    read_hyperfine_report,
+    read_benchmark_report,
     read_phase_events,
     render_diagnostics_markdown,
     requires_fresh_pnpr_cold_batch_metrics,
@@ -75,11 +76,10 @@ impl WorkEnv {
             .expect("write benchmark diagnostics markdown");
     }
     pub(super) fn collect_benchmark_diagnostics(&self) -> BenchmarkDiagnostics {
-        let hyperfine = read_hyperfine_report(&self.root().join("BENCHMARK_REPORT.json"));
-        let commands_by_name: HashMap<String, HyperfineCommand> = hyperfine
-            .results
+        let report = read_benchmark_report(&self.root().join(BENCHMARK_REPORT_JSON));
+        let commands_by_name: HashMap<String, BenchmarkCommand> = report.results
             .into_iter()
-            .map(|command| (command.name().to_string(), command))
+            .map(|command| (command.command.clone(), command))
             .collect();
         let targets = self
             .benchmarked_ids()
