@@ -1716,8 +1716,8 @@ snapshots:
 				"@eslint/js": "10.0.1",
 				"@stylistic/eslint-plugin": "6.1.0",
 				"eslint": "10.16.0",
-				"eslint-plugin-import-x": "4.19.1",
-				"eslint-plugin-jest": "29.17.4",
+				"eslint-plugin-import-x": "4.20.0",
+				"eslint-plugin-jest": "29.17.5",
 				"eslint-plugin-n": "18.6.0",
 				"eslint-plugin-promise": "7.3.0",
 				"eslint-plugin-simple-import-sort": "14.0.0",
@@ -3980,13 +3980,13 @@ snapshots:
 			"peerDependencies": {
 				"acorn": {
 					"specifier": "^6.0.0 || ^7.0.0 || ^8.0.0",
-					"version": "8.19.0",
+					"version": "8.19.2",
 				},
 			},
 		},
 
-		"acorn@8.19.0": {
-			"integrity": "sha512-oJlA3XiRm7Cyk6qFD2Jn8ak9B7jSy0qy00ADO3+8dpT0LSjFihQYv4C02LFCSYJV3Q37xYwwRy5m+IpIiUzqWw==",
+		"acorn@8.19.2": {
+			"integrity": "sha512-UlXz1bm+5jr58+6wbIbp2doUeFW8j+aQzLQjdP5o3jymYJ4GzQcYgqEKrMXG+4GSaQ3UB6pF6TmtxQwLmLq6gA==",
 			"engines": {"node": ">=0.4.0"},
 			"hasBin": true,
 		},
@@ -4812,8 +4812,8 @@ snapshots:
 			},
 		},
 
-		"eslint-plugin-import-x@4.19.1": {
-			"integrity": "sha512-GQ8Lf0NIQn1y3Yzd1mTRpJ1OZskhlp9kaOIM0h62aWRQo9tDCyGNBral+ozhfgqCfqrlLFRVaJXT9IpZwLnXoA==",
+		"eslint-plugin-import-x@4.20.0": {
+			"integrity": "sha512-wTzblHd5CxJMHVeVixJPw6RcKdnadqcr2Wmb8HRCZ+uMsQochCBKSV30FnvfkaXjBipFzTHTB11nUvdvDdAIVA==",
 			"engines": {"node": "^18.18.0 || ^20.9.0 || >=21.1.0"},
 			"peerDependencies": {
 				"@typescript-eslint/parser": {
@@ -4854,8 +4854,8 @@ snapshots:
 			},
 		},
 
-		"eslint-plugin-jest@29.17.4": {
-			"integrity": "sha512-YJvE+vVvAux1GrWY+vJUAeTBeuxpknYMBUDalrSn8FSzNsVof5lJeJqpT4IwTZu6fmC+DvSnOWKlZ3M/TWZ9iw==",
+		"eslint-plugin-jest@29.17.5": {
+			"integrity": "sha512-OLUne2sUHLATr5pCOf8JqlKFD0g17A1V8YF6UgfIzxq9ZAHgOq4kfhwHbDUxoWhNe4N1hEsLv/bbyJEzOu2H8Q==",
 			"engines": {"node": "^20.12.0 || ^22.0.0 || >=24.0.0"},
 			"peerDependencies": {
 				"@typescript-eslint/eslint-plugin": {
@@ -5034,7 +5034,7 @@ snapshots:
 			"integrity": "sha512-7p3DrVEIopW1B1avAGLuCSh1jubc01H2JHc8B4qqGblmg5gI9yumBgACjWo4JlIc04ufug4xJ3SQI8HkS/Rgzw==",
 			"engines": {"node": "^20.19.0 || ^22.13.0 || >=24"},
 			"dependencies": {
-				"acorn": "8.19.0",
+				"acorn": "8.19.2",
 				"acorn-jsx": "5.3.2",
 				"eslint-visitor-keys": "5.0.1",
 			},

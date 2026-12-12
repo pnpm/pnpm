@@ -5136,7 +5136,7 @@ dependencies = [
  "toml",
  "tracing",
  "url",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
  "wax",
  "which 8.0.7",
  "windows-sys 0.101.0",
@@ -5165,7 +5165,7 @@ dependencies = [
  "shell-words",
  "tempfile",
  "tracing",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -5472,7 +5472,7 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
  "windows-sys 0.101.0",
 ]
 
@@ -5650,7 +5650,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -6607,7 +6607,7 @@ dependencies = [
  "text-block-macros",
  "tokio",
  "tracing",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
  "windows-sys 0.101.0",
 ]
 
@@ -6924,7 +6924,7 @@ dependencies = [
  "sysinfo",
  "tempfile",
  "tokio",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -7421,7 +7421,7 @@ dependencies = [
  "tempfile",
  "text-block-macros",
  "tokio",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -7838,7 +7838,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
  "wax",
  "zip",
  "zstd",
@@ -7972,7 +7972,7 @@ dependencies = [
  "tar",
  "tempfile",
  "tokio",
- "walkdir 3.1.0",
+ "walkdir 3.1.1",
 ]
 
 [[package]]
@@ -11185,9 +11185,9 @@ dependencies = [
 
 [[package]]
 name = "walkdir"
-version = "3.1.0"
+version = "3.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6897e18abc193f58aec41069822e567ed64bd0a906f9fcf8165cc6e64c0f4ed7"
+checksum = "d99cfc326f8bdfc7d9b8db9c2f02873a493eb56853f75a568893b4a9eaa843c2"
 dependencies = [
  "cc",
  "libc",
