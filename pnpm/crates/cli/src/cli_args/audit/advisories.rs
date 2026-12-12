@@ -283,32 +283,46 @@ pub(super) fn filter_ignored_advisories(
 
 /// Remove or narrow advisories whose vulnerable finding versions are all
 /// covered by a `patchedDependencies` entry whose `fixes` list includes the
-/// advisory's GHSA ID. Returns the count of fully-patched advisories per
-/// severity.
+/// advisory's GHSA ID, and whose patch hash is recorded in the lockfile.
+/// Returns the count of fully-patched advisories per severity.
 pub(super) fn filter_patched_advisories(
     report: &mut AuditReport,
     config: &Config,
+    lockfile_patched_deps: Option<&BTreeMap<String, String>>,
 ) -> AuditVulnerabilityCounts {
-    let Some((groups, normalized_fixes)) = build_patch_fix_groups(config) else {
+    let Some(ctx) = build_patch_fix_context(config, lockfile_patched_deps) else {
         return AuditVulnerabilityCounts::default();
     };
     let mut patched = AuditVulnerabilityCounts::default();
-    report.advisories.retain(|_, advisory| {
-        retain_unpatched_findings(advisory, &groups, &normalized_fixes, &mut patched)
-    });
+    report.advisories.retain(|_, advisory| retain_unpatched_findings(advisory, &ctx, &mut patched));
     patched
 }
 
-type PatchFixGroups<'a> =
-    (BTreeMap<String, pnpm_patching::PatchGroup>, HashMap<&'a str, HashSet<String>>);
+enum AppliedPatchKeys {
+    Unchecked,
+    Keys(HashSet<String>),
+}
 
-fn build_patch_fix_groups(config: &Config) -> Option<PatchFixGroups<'_>> {
+struct PatchFixContext<'a> {
+    groups: BTreeMap<String, pnpm_patching::PatchGroup>,
+    normalized_fixes: HashMap<&'a str, HashSet<String>>,
+    applied_keys: AppliedPatchKeys,
+}
+
+fn build_patch_fix_context<'a>(
+    config: &'a Config,
+    lockfile_patched_deps: Option<&BTreeMap<String, String>>,
+) -> Option<PatchFixContext<'a>> {
     if config.patch_fixes.is_empty() {
         return None;
     }
+    let keys_source: Vec<&String> = match config.patched_dependencies.as_ref() {
+        Some(patched_deps) => patched_deps.keys().collect(),
+        None => config.patch_fixes.keys().collect(),
+    };
     let groups = pnpm_patching::group_patched_dependencies(
-        config.patch_fixes
-            .keys()
+        keys_source
+            .into_iter()
             .map(|key| {
                 (
                     key.clone(),
@@ -317,6 +331,7 @@ fn build_patch_fix_groups(config: &Config) -> Option<PatchFixGroups<'_>> {
             }),
     )
     .ok()?;
+    let applied_keys = collect_applied_patch_keys(config, lockfile_patched_deps)?;
     let normalized_fixes = config.patch_fixes
         .iter()
         .map(|(key, ghsas)| {
@@ -328,28 +343,54 @@ fn build_patch_fix_groups(config: &Config) -> Option<PatchFixGroups<'_>> {
             (key.as_str(), set)
         })
         .collect();
-    Some((groups, normalized_fixes))
+    Some(PatchFixContext { groups, normalized_fixes, applied_keys })
+}
+
+fn collect_applied_patch_keys(
+    config: &Config,
+    lockfile_patched_deps: Option<&BTreeMap<String, String>>,
+) -> Option<AppliedPatchKeys> {
+    if config.patched_dependencies.is_none() {
+        return Some(AppliedPatchKeys::Unchecked);
+    }
+    let expected_hashes = config
+        .patched_dependency_hashes()
+        .ok()
+        .flatten()?;
+    let lock_patches = lockfile_patched_deps?;
+    let keys = expected_hashes
+        .into_iter()
+        .filter(|(key, hash)| lock_patches.get(key) == Some(hash))
+        .map(|(key, _)| key)
+        .collect();
+    Some(AppliedPatchKeys::Keys(keys))
 }
 
 fn retain_unpatched_findings(
     advisory: &mut super::AuditAdvisory,
-    groups: &BTreeMap<String, pnpm_patching::PatchGroup>,
-    normalized_fixes: &HashMap<&str, HashSet<String>>,
+    ctx: &PatchFixContext<'_>,
     patched: &mut AuditVulnerabilityCounts,
 ) -> bool {
     let ghsa_id = normalize_ghsa_id(&advisory.github_advisory_id);
-    if ghsa_id.is_empty() || !groups.contains_key(&advisory.module_name) {
+    if ghsa_id.is_empty() || !ctx.groups.contains_key(&advisory.module_name) {
         return true;
     }
     advisory.findings.retain(|finding| {
-        let Ok(Some(info)) =
-            pnpm_patching::get_patch_info(Some(groups), &advisory.module_name, &finding.version)
-        else {
+        let Ok(Some(info)) = pnpm_patching::get_patch_info(
+            Some(&ctx.groups),
+            &advisory.module_name,
+            &finding.version,
+        ) else {
             return true;
         };
-        !normalized_fixes
+        let is_applied = match &ctx.applied_keys {
+            AppliedPatchKeys::Unchecked => true,
+            AppliedPatchKeys::Keys(applied) => applied.contains(&info.key),
+        };
+        let is_fixed = ctx.normalized_fixes
             .get(info.key.as_str())
-            .is_some_and(|set| set.contains(&ghsa_id))
+            .is_some_and(|set| set.contains(&ghsa_id));
+        !(is_applied && is_fixed)
     });
     if advisory.findings.is_empty() {
         patched.increment(advisory.severity);

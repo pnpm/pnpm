@@ -130,26 +130,30 @@ fn hint_added_config_dependencies<Reporter: self::Reporter>(
         if let Some((entry, keys)) = read_config_dependency_keys(root_dir, name) {
             let quoted_name =
                 if name.starts_with('@') { format!("'{name}'") } else { name.clone() };
+            let sanitized_entry = sanitize_log_text(&entry);
+            let sanitized_keys: Vec<String> = keys
+                .iter()
+                .map(|k| sanitize_log_text(k))
+                .collect();
             Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
                 level: pnpm_reporter::LogLevel::Info,
                 message: format!(
-                    "Config dependency \"{name}\" provides settings in \"{entry}\". To enable them, add to pnpm-workspace.yaml:\ninclude:\n  {quoted_name}: [{}]",
-                    keys.join(", "),
+                    "Config dependency \"{name}\" provides settings in \"{sanitized_entry}\". To enable them, add to pnpm-workspace.yaml:\ninclude:\n  {quoted_name}: [{}]",
+                    sanitized_keys.join(", "),
                 ),
             }));
         }
     }
 }
 
+fn sanitize_log_text(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !ch.is_control())
+        .collect()
+}
+
 fn read_config_dependency_keys(root_dir: &Path, name: &str) -> Option<(String, Vec<String>)> {
-    let package_dir = pnpm_workspace::config_dependency_dir(root_dir, name);
-    let manifest_text = std::fs::read_to_string(package_dir.join("package.json")).ok()?;
-    let manifest = serde_json::from_str::<serde_json::Value>(&manifest_text).ok()?;
-    let entry = manifest
-        .pointer("/pnpm/config")
-        .and_then(serde_json::Value::as_str)?
-        .to_string();
-    let yaml_text = std::fs::read_to_string(package_dir.join(&entry)).ok()?;
+    let (entry, yaml_text) = pnpm_workspace::read_validated_config_entry(root_dir, name)?;
     let mapping =
         serde_saphyr::from_str::<Option<indexmap::IndexMap<String, serde_json::Value>>>(&yaml_text)
             .ok()??;
@@ -159,15 +163,28 @@ fn read_config_dependency_keys(root_dir: &Path, name: &str) -> Option<(String, V
             continue;
         }
         keys.push(key.clone());
-        if key == "patchedDependencies"
-            && let Some(map) = value.as_object()
-            && map.contains_key("rules")
-            && map.contains_key("unused")
-        {
-            keys.push("patchedDependencies.unused".to_string());
-        }
+        collect_option_selectors(key, value, &mut keys);
     }
     (!keys.is_empty()).then_some((entry, keys))
+}
+
+fn collect_option_selectors(key: &str, value: &serde_json::Value, keys: &mut Vec<String>) {
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    let (marker, fields): (_, &[&str]) = match key {
+        "patchedDependencies" | "overrides" | "permissions" => ("rules", &["unused"]),
+        "catalog" => ("entries", &["unused", "mode", "defaultSaveTarget"]),
+        _ => return,
+    };
+    if !map.get(marker).is_some_and(serde_json::Value::is_object) {
+        return;
+    }
+    for &field in fields {
+        if map.contains_key(field) {
+            keys.push(format!("{key}.{field}"));
+        }
+    }
 }
 
 fn record_config_dependencies<'a>(

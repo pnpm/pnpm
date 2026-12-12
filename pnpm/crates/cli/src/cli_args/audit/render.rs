@@ -106,7 +106,8 @@ pub(crate) fn report_summary(
         let headline = match (total_ignored_count, total_patched_count) {
             (0, 0) => "No known vulnerabilities found",
             (0, _) => "All found vulnerabilities were patched",
-            _ => "All found vulnerabilities were already reviewed and decided to be ignored",
+            (_, 0) => "All found vulnerabilities were already reviewed and decided to be ignored",
+            (_, _) => "All found vulnerabilities were patched or ignored",
         };
         return format!("{headline}{patched_summary}{ignored_summary}\n");
     }

@@ -68,7 +68,7 @@ impl WorkspaceSettings {
             PatchedDependenciesSetting::Section(section) => (section.unused, section.rules),
             PatchedDependenciesSetting::Flat(entries) => (None, entries),
         };
-        if let Some(policy) = section_unused.or(fallback_policy) {
+        if let Some(policy) = section_unused.or(self.unused_patch_policy).or(fallback_policy) {
             self.unused_patch_policy = Some(policy);
             self.allow_unused_patches = Some(policy != UnusedPatchPolicy::Error);
         }

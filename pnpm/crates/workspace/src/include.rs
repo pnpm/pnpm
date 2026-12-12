@@ -15,6 +15,7 @@ pub use ownership::{
 pub use package::{
     PackageEntry,
     config_dependency_dir,
+    read_validated_config_entry,
 };
 pub use rebase::{
     rebase_path,

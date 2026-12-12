@@ -860,7 +860,7 @@ fn package_patched_dependencies_are_rebased_and_merged() {
     );
     assert_eq!(
         settings["patchedDependencies"]["bar@2.0.0"]["path"].as_str(),
-        Some("./node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch"),
+        Some("node_modules/.pnpm-config/@pnpm/sec/patches/bar.patch"),
     );
     assert_eq!(settings["patchedDependencies"]["bar@2.0.0"]["unused"].as_str(), Some("ignore"));
 }

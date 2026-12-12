@@ -157,6 +157,8 @@ pub(super) fn apply_patched_dependencies(
 }
 
 fn apply_patch_setting(setting: PatchedDependenciesSetting, config: &mut crate::Config) {
+    config.unused_patch_policies.clear();
+    config.patch_fixes.clear();
     let entries = match setting {
         PatchedDependenciesSetting::Section(section) => {
             if let Some(policy) = section.unused {

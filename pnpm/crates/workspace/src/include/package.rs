@@ -40,6 +40,24 @@ pub fn config_dependency_dir(workspace_dir: &Path, name: &str) -> PathBuf {
 }
 
 /// Read the config entry `name`'s `package.json` names as `pnpm.config`.
+/// Returns `None` if the package is missing, has no valid `pnpm.config`,
+/// escapes the package, or exceeds 1 MiB.
+#[must_use]
+pub fn read_validated_config_entry(workspace_dir: &Path, name: &str) -> Option<(String, String)> {
+    const MAX_HINT_ENTRY_BYTES: u64 = 1024 * 1024;
+    let package_dir = config_dependency_dir(workspace_dir, name);
+    let manifest = fs::read_to_string(package_dir.join("package.json")).ok()?;
+    let entry = declared_entry(name, &manifest).ok()?;
+    let path = resolve_entry(name, &package_dir, &entry).ok()?;
+    let meta = fs::metadata(&path).ok()?;
+    if meta.len() > MAX_HINT_ENTRY_BYTES {
+        return None;
+    }
+    let text = fs::read_to_string(&path).ok()?;
+    Some((entry, text))
+}
+
+/// Read the config entry `name`'s `package.json` names as `pnpm.config`.
 pub(super) fn read_entry(workspace_dir: &Path, name: &str) -> Result<PackageEntry, IncludeError> {
     let package_dir = config_dependency_dir(workspace_dir, name);
     let manifest = match fs::read_to_string(package_dir.join("package.json")) {
@@ -151,20 +169,32 @@ pub(super) fn check_and_rebase_patch_paths(
     let Some(entries) = entries else {
         return Ok(());
     };
+    let ctx = PatchValidationContext {
+        name,
+        package_dir,
+        package_root: &package_root,
+        entry_dir,
+        workspace_dir,
+    };
     for (key, value) in entries.iter_mut() {
         if key.as_str() == Some("unused") && value.is_string() {
             continue;
         }
-        validate_and_rebase_patch_entry(name, &package_root, entry_dir, workspace_dir, value)?;
+        validate_and_rebase_patch_entry(&ctx, value)?;
     }
     Ok(())
 }
 
+struct PatchValidationContext<'a> {
+    name: &'a str,
+    package_dir: &'a Path,
+    package_root: &'a Path,
+    entry_dir: &'a Path,
+    workspace_dir: &'a Path,
+}
+
 fn validate_and_rebase_patch_entry(
-    name: &str,
-    package_root: &Path,
-    entry_dir: &Path,
-    workspace_dir: &Path,
+    ctx: &PatchValidationContext<'_>,
     value: &mut yaml_serde::Value,
 ) -> Result<(), IncludeError> {
     let path_slot = match value {
@@ -177,7 +207,7 @@ fn validate_and_rebase_patch_entry(
     };
     let raw_path = raw_path.to_string();
     let invalid = |reason| IncludeError::InvalidPackageEntry {
-        name: name.to_string(),
+        name: ctx.name.to_string(),
         entry: raw_path.clone(),
         reason,
     };
@@ -189,17 +219,19 @@ fn validate_and_rebase_patch_entry(
     {
         return Err(invalid("patch path must be relative to the package"));
     }
-    let resolved = fs::canonicalize(entry_dir.join(relative))
+    let resolved = fs::canonicalize(ctx.entry_dir.join(relative))
         .map_err(|_| {
             invalid("patch file does not exist or cannot be resolved inside the package")
         })?;
-    if !resolved.starts_with(package_root) {
+    let Ok(in_package) = resolved.strip_prefix(ctx.package_root) else {
         return Err(invalid("patch path resolves outside the package"));
-    }
+    };
     if !resolved.is_file() {
         return Err(invalid("patch path is not a file"));
     }
-    if let Some(rebased) = super::rebase::rebase_path(&raw_path, entry_dir, workspace_dir)
+    let safe_path = in_package.to_string_lossy().replace('\\', "/");
+    if let Some(rebased) =
+        super::rebase::rebase_path(&safe_path, ctx.package_dir, ctx.workspace_dir)
         && let Some(slot) = path_slot
     {
         *slot = yaml_serde::Value::String(rebased);

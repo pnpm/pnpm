@@ -844,7 +844,7 @@ fn filter_patched_advisories_scopes_suppression_to_patched_versions() {
         vec!["GHSA-4444-5555-6666".to_string()],
     );
 
-    let patched = filter_patched_advisories(&mut report, &config);
+    let patched = filter_patched_advisories(&mut report, &config, None);
     assert_eq!(patched.high, 1);
     assert_eq!(patched.critical, 0);
     assert!(!report.advisories.contains_key("1"));
