@@ -447,27 +447,14 @@ fn check_dep_with_an_unresolved_entry(
 
 #[test]
 fn a_directory_dependency_whose_dependency_went_unresolved_is_outdated() {
-    assert!(
-        check_dep_with_an_unresolved_entry("dependencies", false).is_err(),
-        "a dependency the lockfile never resolved leaves the local dependency stale",
-    );
-    assert!(
-        check_dep_with_an_unresolved_entry("dependencies", true).is_err(),
-        "the frozen-install allowance covers optional dependencies only",
-    );
-}
-
-#[test]
-fn an_unresolved_optional_of_a_directory_dependency_is_satisfied_only_when_frozen() {
-    assert!(
-        check_dep_with_an_unresolved_entry("optionalDependencies", false).is_err(),
-        "a resolving install retries the optional dependency",
-    );
-    let frozen = check_dep_with_an_unresolved_entry("optionalDependencies", true);
-    assert!(
-        frozen.is_ok(),
-        "a frozen install keeps what the lockfile could not resolve: {frozen:?}",
-    );
+    for manifest_key in ["dependencies", "optionalDependencies"] {
+        for frozen_lockfile in [false, true] {
+            assert!(
+                check_dep_with_an_unresolved_entry(manifest_key, frozen_lockfile).is_err(),
+                "{manifest_key} entry the lockfile never resolved, frozen: {frozen_lockfile}",
+            );
+        }
+    }
 }
 
 fn directory_metadata() -> serde_json::Value {
@@ -577,8 +564,6 @@ fn a_dependency_that_became_optional_is_outdated_without_optional_dependencies()
     assert!(result.is_err(), "the lockfile records the child as required: {result:?}");
 }
 
-/// A frozen install keeps an optional child the lockfile could not resolve,
-/// but one the lockfile records as required has changed.
 #[test]
 fn a_dependency_that_became_optional_is_outdated_on_a_frozen_install() {
     let result = check_directory_dep(&DirectoryDepCase {

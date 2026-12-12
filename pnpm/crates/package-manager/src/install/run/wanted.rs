@@ -261,7 +261,7 @@ pub(super) async fn synthesize_lockfile_from_current(
     {
         return None;
     }
-    check_lockfile_freshness(current, &scope.freshness).await.ok().map(|_| current.clone())
+    check_lockfile_freshness(current, &scope.freshness).await.ok().map(|()| current.clone())
 }
 
 /// Whether `.modules.yaml` vouches for the current lockfile: present,

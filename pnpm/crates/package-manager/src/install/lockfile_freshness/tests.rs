@@ -39,7 +39,7 @@ pub(crate) async fn check_frozen_fixture(
             )
         })
         .collect();
-    let unresolved = super::check_lockfile_freshness(
+    super::check_lockfile_freshness(
         check.lockfile,
         &super::LockfileFreshnessInputs {
             lockfile_dir: check.config.workspace_dir.as_deref().unwrap(),
@@ -65,9 +65,7 @@ pub(crate) async fn check_frozen_fixture(
         },
     )
     .await
-    .map_err(|error| format!("{error:?}"))?;
-    assert!(unresolved.is_empty());
-    Ok(())
+    .map_err(|error| format!("{error:?}"))
 }
 
 #[tokio::test]
@@ -165,13 +163,13 @@ fn importer_check<'a>(
     }
 }
 
-/// Regression test for [pnpm/pnpm#3960](https://github.com/pnpm/pnpm/issues/3960).
+/// Regression test for [pnpm/pnpm#18902](https://github.com/pnpm/pnpm/issues/18902).
 #[test]
-fn unresolved_optional_dependency_is_satisfied_only_when_allowed() {
+fn optional_dependency_missing_from_the_lockfile_is_stale() {
     let root = tempdir().expect("create fixture directory");
     fs::write(
         root.path().join("package.json"),
-        r#"{"name":"root","dependencies":{"is-negative":"1.0.0"},"optionalDependencies":{"is-positive":"^30000.0.0"}}"#,
+        r#"{"name":"root","dependencies":{"is-negative":"1.0.0"},"optionalDependencies":{"is-positive":"1.0.0"}}"#,
     )
     .expect("write manifest");
     let manifest =
@@ -190,48 +188,43 @@ importers:
     let config = Config::new();
     let ignored_optional_matcher = pnpm_matcher::create_matcher(&[]);
     let fixture = (&lockfile, root.path(), &config);
-    let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
+
+    for frozen_lockfile in [false, true] {
+        let error = super::check_importer_satisfies(&importer_check(
+            fixture,
+            &manifest,
+            (&ignored_optional_matcher, frozen_lockfile),
+        ))
+        .expect_err("the lockfile has no entry for is-positive");
+        assert!(
+            matches!(
+                &error,
+                super::FreshnessCheckError::Stale(
+                    pnpm_lockfile::StalenessReason::SpecifiersDiffer(diff)
+                ) if diff.added.contains_key("is-positive")
+                    && *diff.added_optional == ["is-positive".to_string()]
+            ),
+            "frozen: {frozen_lockfile}: expected is-positive reported as added and optional, got {error:?}",
+        );
+    }
+
+    let mut for_platforms = lockfile.clone();
+    for_platforms.settings.get_or_insert_default().resolve_platforms =
+        Some(vec!["linux-x64".to_string()]);
+    let fixture = (&for_platforms, root.path(), &config);
+    let check = |frozen_lockfile: bool| {
         super::check_importer_satisfies(&importer_check(
             fixture,
-            manifest,
+            &manifest,
             (&ignored_optional_matcher, frozen_lockfile),
         ))
     };
-
-    let error = check(&manifest, false).expect_err("a resolving install retries the optional");
-    assert!(
-        matches!(
-            &error,
-            super::FreshnessCheckError::Stale(pnpm_lockfile::StalenessReason::SpecifiersDiffer(
-                diff
-            )) if diff.added.contains_key("is-positive")
-        ),
-        "expected is-positive reported as added, got {error:?}",
-    );
-    let skipped = check(&manifest, true).expect("a frozen install skips the optional again");
-    assert_eq!(skipped, vec![("is-positive".to_string(), "^30000.0.0".to_string())]);
-
-    fs::write(
-        root.path().join("package.json"),
-        r#"{"name":"root","dependencies":{"is-negative":"1.0.0","is-odd":"1.0.0"},"optionalDependencies":{"is-positive":"^30000.0.0"}}"#,
-    )
-    .expect("write manifest with an added dependency");
-    let manifest =
-        PackageManifest::from_path(root.path().join("package.json")).expect("read manifest");
-    let error = check(&manifest, true).expect_err("an added regular dependency is still drift");
-    assert!(
-        matches!(
-            &error,
-            super::FreshnessCheckError::Stale(pnpm_lockfile::StalenessReason::SpecifiersDiffer(
-                diff
-            )) if diff.added.contains_key("is-odd") && !diff.added.contains_key("is-positive")
-        ),
-        "expected only is-odd reported as added, got {error:?}",
-    );
+    check(false).expect_err("a resolving install resolves the optional dependency again");
+    check(true).expect("a lockfile written for listed platforms may leave it out");
 }
 
 #[test]
-fn unresolved_meta_optional_dev_dependency_is_satisfied_only_when_allowed() {
+fn meta_optional_dev_dependency_missing_from_the_lockfile_is_stale() {
     for format in [pnpm_lockfile::LockfileFormat::V9, pnpm_lockfile::LockfileFormat::V13] {
         let root = tempdir().expect("create fixture directory");
         let meta = json!({ "tool": { "optional": true } });
@@ -246,29 +239,32 @@ fn unresolved_meta_optional_dev_dependency_is_satisfied_only_when_allowed() {
         let config = Config::new();
         let ignored = pnpm_matcher::create_matcher(&[]);
         let fixture = (&lockfile, root.path(), &config);
-        let check = |manifest: &PackageManifest, frozen_lockfile: bool| {
-            super::check_importer_satisfies(&importer_check(
-                fixture,
-                manifest,
-                (&ignored, frozen_lockfile),
-            ))
-        };
 
         let manifest_json = json!({
             "devDependencies": { "kept": "1.0.0", "tool": "^2.0.0" },
-            "peerDependencies": { "tool": "^2.0.0" },
             "dependenciesMeta": meta,
         });
         fs::write(root.path().join("package.json"), manifest_json.to_string())
             .expect("write manifest");
         let manifest =
             PackageManifest::from_path(root.path().join("package.json")).expect("read manifest");
-        check(&manifest, false).expect_err("a resolving install retries the optional");
-        let skipped = check(&manifest, true)
-            .unwrap_or_else(|error| {
-                panic!("{format:?}: a frozen install skips it again: {error:?}")
-            });
-        assert_eq!(skipped, vec![("tool".to_string(), "^2.0.0".to_string())]);
+        for frozen_lockfile in [false, true] {
+            let error = super::check_importer_satisfies(&importer_check(
+                fixture,
+                &manifest,
+                (&ignored, frozen_lockfile),
+            ))
+            .expect_err("the lockfile has no entry for tool");
+            assert!(
+                matches!(
+                    &error,
+                    super::FreshnessCheckError::Stale(
+                        pnpm_lockfile::StalenessReason::SpecifiersDiffer(diff)
+                    ) if *diff.added_optional == ["tool".to_string()]
+                ),
+                "{format:?}, frozen: {frozen_lockfile}: expected tool reported as optional, got {error:?}",
+            );
+        }
     }
 }
 

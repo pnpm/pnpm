@@ -347,7 +347,7 @@ fn child_is_fresh(
         // A child recorded as required has changed, not gone unresolved.
         None => {
             child.optional
-                && check.optional_exclusions.frozen_lockfile
+                && check.lockfile_may_omit_optional_dependencies()
                 && recorded_child(snapshot, name, RecordedDeps::Required).is_none()
         }
     }
