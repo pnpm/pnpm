@@ -757,26 +757,28 @@ fn a_dot_glob_matches_in_any_path_component() {
 #[test]
 fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
     let dir = tempdir().expect("create a temp dir");
+    // `**/..` reaches the parent of the working directory, so the fixture owns it.
+    let project = dir.path().join("project");
     for path in
         ["apps/api/.env", "apps/.env", ".env", ".envrc.d/file", ".git/apps/.env", "visible.txt"]
     {
-        touch(dir.path(), path);
+        touch(&project, path);
     }
     assert_eq!(
-        echoed_words("echo **/.env*", dir.path()),
+        echoed_words("echo **/.env*", &project),
         [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
     );
     assert_eq!(
-        echoed_words("echo **//.env*", dir.path()),
+        echoed_words("echo **//.env*", &project),
         [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
     );
-    assert_eq!(echoed_words("echo .env*/", dir.path()), [".envrc.d"]);
-    assert_eq!(echoed_words("echo */.missing*", dir.path()), ["*/.missing*"]);
-    assert_eq!(echoed_words("echo */.", dir.path()), ["apps"]);
-    assert_eq!(echoed_words("echo **/.env", dir.path()), [".env", "apps/.env", "apps/api/.env"]);
-    assert_eq!(echoed_words("echo **/./**/API/.env", dir.path()), ["apps/api/.env"]);
-    assert_eq!(echoed_words("echo **/../vis*", dir.path()), ["apps/../visible.txt"]);
-    assert_eq!(echoed_words("echo **/../.env", dir.path()), ["apps/../.env", "apps/api/../.env"]);
+    assert_eq!(echoed_words("echo .env*/", &project), [".envrc.d"]);
+    assert_eq!(echoed_words("echo */.missing*", &project), ["*/.missing*"]);
+    assert_eq!(echoed_words("echo */.", &project), ["apps"]);
+    assert_eq!(echoed_words("echo **/.env", &project), [".env", "apps/.env", "apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/./**/API/.env", &project), ["apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/../vis*", &project), ["apps/../visible.txt"]);
+    assert_eq!(echoed_words("echo **/../.env", &project), ["apps/../.env", "apps/api/../.env"]);
 }
 
 #[test]
