@@ -89,14 +89,8 @@ impl PatchFixHookTracker {
     }
 
     fn is_section(patched: &serde_json::Map<String, Value>) -> bool {
-        patched
-            .get("rules")
-            .is_some_and(|rules| {
-                rules.is_object() && !rules.get("path").is_some_and(Value::is_string)
-            })
-            && patched
-                .keys()
-                .all(|k| k == "rules" || k == "unused")
+        let value = Value::Object(patched.clone());
+        pnpm_config::is_patched_dependencies_section(&value)
     }
 
     fn extract_rules(value: &Value) -> HashMap<String, &Value> {

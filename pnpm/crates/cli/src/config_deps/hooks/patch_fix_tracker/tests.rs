@@ -90,3 +90,42 @@ fn cleared_fixes_overwrite_explicit_null_and_handle_package_named_rules() {
         }),
     );
 }
+
+#[test]
+fn cleared_fixes_survive_section_containing_package_named_path() {
+    let initial = serde_json::json!({
+        "patchedDependencies": {
+            "lodash@4.17.20": "patches/lodash.patch"
+        }
+    });
+    let mut tracker = PatchFixHookTracker::new(&initial);
+
+    let after_hook_1 = serde_json::json!({
+        "patchedDependencies": {
+            "lodash@4.17.20": {
+                "path": "patches/lodash.patch",
+                "fixes": []
+            }
+        }
+    });
+    tracker.observe(&after_hook_1);
+
+    let mut after_hook_2 = serde_json::json!({
+        "patchedDependencies": {
+            "rules": {
+                "path": "patches/path.patch",
+                "lodash@4.17.20": "patches/lodash.patch"
+            }
+        }
+    });
+    tracker.observe(&after_hook_2);
+    tracker.apply_cleared(&mut after_hook_2);
+
+    assert_eq!(
+        after_hook_2["patchedDependencies"]["rules"]["lodash@4.17.20"],
+        serde_json::json!({
+            "path": "patches/lodash.patch",
+            "fixes": []
+        }),
+    );
+}

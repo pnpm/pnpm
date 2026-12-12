@@ -14,6 +14,7 @@ pub use patched_dependencies::{
     PatchedDependenciesSetting,
     PatchedDependencySpec,
     deserialize_patched_dependencies,
+    is_patched_dependencies_section,
 };
 pub use permissions::{
     PackagePermissions,

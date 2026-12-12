@@ -137,6 +137,16 @@ fn into_flat<Err: Error>(
     Ok(PatchedDependenciesSetting::Flat(packages))
 }
 
+/// Whether a JSON `patchedDependencies` value parses as a structured
+/// `{ rules, unused? }` section rather than a flat package map.
+#[must_use]
+pub fn is_patched_dependencies_section(value: &serde_json::Value) -> bool {
+    matches!(
+        deserialize_patched_dependencies(value),
+        Ok(Some(PatchedDependenciesSetting::Section(_))),
+    )
+}
+
 pub(super) fn apply_patched_dependencies(
     settings: &mut super::WorkspaceSettings,
     config: &mut crate::Config,

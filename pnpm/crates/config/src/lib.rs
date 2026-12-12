@@ -171,6 +171,7 @@ pub use workspace_yaml::{
     decided_allow_builds,
     decided_permissions,
     deserialize_permissions,
+    is_patched_dependencies_section,
     package_configs::{
         self,
         PackageConfigsSetting,
