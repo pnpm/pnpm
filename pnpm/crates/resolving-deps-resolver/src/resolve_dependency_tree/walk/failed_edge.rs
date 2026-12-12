@@ -54,7 +54,7 @@ pub(super) fn drop_failed_edge(
     if !(optional || broken_parent.is_some()) || !is_droppable_resolve_error(&err) {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if let Some(wrap) = unskippable_failure(ctx, wanted, edge, (optional, report), &err) {
+    if let Some(wrap) = unskippable_failure(ctx, wanted, edge, report, &err) {
         let error = wrap(with_dependency_context(ctx, wanted, edge, opts, err));
         let parent = edge.ancestor_ids.last().filter(|_| edge.parent_optional);
         return ctx.workspace.defer_locked_branch_failure(parent, wanted.alias.as_deref(), error);
@@ -101,10 +101,10 @@ fn unskippable_failure(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
     edge: &ChildEdge<'_>,
-    (optional, report): (bool, SkippedOptionalReport),
+    report: SkippedOptionalReport,
     err: &ResolveDependencyTreeError,
 ) -> Option<fn(ResolveDependencyTreeError) -> ResolveDependencyTreeError> {
-    if optional && is_locally_declared_failure(edge, report, err) {
+    if is_locally_declared_failure(wanted, edge, report, err) {
         return Some(std::convert::identity);
     }
     (!matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
@@ -112,14 +112,16 @@ fn unskippable_failure(
     .then_some(|error| ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(error)))
 }
 
-/// Whether `err` is a failure to resolve an edge that a project or a local
-/// package declares.
+/// Whether `err` is a failure to resolve an optional edge that a project or
+/// a local package declares.
 fn is_locally_declared_failure(
+    wanted: &WantedDependency,
     edge: &ChildEdge<'_>,
     report: SkippedOptionalReport,
     err: &ResolveDependencyTreeError,
 ) -> bool {
-    edge.parent_origin.non_local_id().is_none()
+    wanted.optional.unwrap_or(false)
+        && edge.parent_origin.non_local_id().is_none()
         && report != SkippedOptionalReport::Detached
         && !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
 }
