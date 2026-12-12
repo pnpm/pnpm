@@ -41,6 +41,7 @@ async fn main() {
     let registry = RegistryLink::plan(&args);
 
     if !args.build.build_only {
+        verify::ensure_hyperfine();
         seed_scenario_fixture(args.selection.scenario, args.network.registry);
     }
 
@@ -251,7 +252,6 @@ fn verify_prerequisites(
     verify::validate_revision_list(targets.iter().map(|target| target.rev.as_str()));
     verify::ensure_program("bash");
     verify::ensure_program("git");
-    verify::ensure_program("hyperfine");
     if count_syscalls {
         verify::ensure_program("strace");
     }

@@ -31,14 +31,11 @@ function main () {
   ]
   const valeArgs = ['--minAlertLevel=error', ...process.argv.slice(2)]
   const vale = findVale(TOOLS_DIR)
+  syncGrammars(vale)
   let failed = false
   for (let start = 0; start < files.length; start += FILES_PER_RUN) {
-    const result = spawnSync(vale, [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)], { stdio: 'inherit' })
-    if (result.error != null) {
-      console.error(`Could not run vale: ${result.error.message}. Install it with "pnpm install:tools".`)
-      process.exit(1)
-    }
-    failed ||= result.status !== 0
+    const status = runVale(vale, [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)])
+    failed ||= status !== 0
   }
   process.exit(failed ? 1 : 0)
 }
@@ -58,6 +55,27 @@ export function findVale (toolsDir) {
     throw error
   }
   return path.join(packageDir, manifest.bin.vale)
+}
+
+/**
+ * Installs the grammars Vale reads Rust and TypeScript comments with. Without
+ * them Vale splits comments by their delimiters and reports code as prose.
+ */
+function syncGrammars (vale) {
+  if (runVale(vale, ['sync', '--if-needed']) !== 0) {
+    console.error('Could not install the Vale grammars with "vale sync".')
+    process.exit(1)
+  }
+}
+
+/** Runs Vale and returns its exit status. Exits when Vale cannot be started. */
+function runVale (vale, args) {
+  const result = spawnSync(vale, args, { stdio: 'inherit' })
+  if (result.error != null) {
+    console.error(`Could not run vale: ${result.error.message}. Install it with "pnpm install:tools".`)
+    process.exit(1)
+  }
+  return result.status
 }
 
 function listAddedChangesets (rev) {

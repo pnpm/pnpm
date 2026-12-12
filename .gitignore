@@ -87,3 +87,6 @@ pnpr-bins-*
 /verif/
 /why3find.proofs/
 /.why3find/
+
+# Grammars installed by `vale sync`.
+/.config/vale/styles/config/

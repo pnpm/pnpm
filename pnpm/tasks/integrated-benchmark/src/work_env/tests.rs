@@ -3,7 +3,7 @@ use pnpr_fixtures::read_packument;
 
 use super::{
     BenchId,
-    HyperfineCommand,
+    BenchmarkCommand,
     LINKED_WORKSPACE_DEPTH,
     LINKED_WORKSPACE_WIDTH,
     PEER_HEAVY_DEPTH,
@@ -17,7 +17,10 @@ use super::{
     create_pnpm_workspace,
     fixtures::peer_heavy_package_name,
     may_create_lockfile,
-    measurements::PhaseEvent,
+    measurements::{
+        PhaseEvent,
+        Statistics,
+    },
     non_trivial_cold_batch,
     pnpr_restart::PnprRestartListener,
     read_phase_events,
@@ -36,6 +39,7 @@ use super::{
         WORKSPACE_HEAVY_PACKAGE,
         WORKSPACE_HEAVY_PROJECT_COUNT,
     },
+    write_benchmark_report,
 };
 use crate::cli_args::BenchmarkScenario;
 use pnpm_lockfile::Lockfile;
@@ -423,36 +427,79 @@ fn peer_heavy_gate_rejects_a_regression_on_every_sample() {
     assert!(message.contains("faster than pnpm@HEAD"), "{message}");
 }
 
+fn timed_command(id: &str, seconds: f64) -> BenchmarkCommand {
+    BenchmarkCommand {
+        command: id.to_string(),
+        wall_clock: Statistics {
+            mean: seconds,
+            stddev: None,
+            median: seconds,
+            min: seconds,
+            max: seconds,
+        },
+        user: 0.0,
+        system: 0.0,
+        times: vec![seconds],
+        exit_codes: vec![Some(0)],
+    }
+}
+
+#[test]
+fn benchmark_report_is_built_from_a_hyperfine_export() {
+    let dir = tempfile::tempdir().unwrap();
+    let export_path = dir.path().join("export.json");
+    let report_path = dir.path().join("report.json");
+    fs::write(
+        &export_path,
+        serde_json::json!({
+            "schema_version": 2,
+            "results": [{
+                "command": "bash install.bash",
+                "name": "pacquet@HEAD",
+                "measurements": [
+                    { "time_wall_clock": { "value": 1.0, "unit": "second" }, "exit_code": 0 },
+                    { "time_wall_clock": { "value": 3.0, "unit": "second" }, "exit_code": 1 },
+                ],
+                "summary": {
+                    "time_wall_clock": { "mean": 2.0, "stddev": 1.5, "median": 2.0, "min": 1.0, "max": 3.0 },
+                    "time_user": { "mean": 0.5, "stddev": null, "median": 0.5, "min": 0.5, "max": 0.5 },
+                    "time_system": { "mean": 0.25, "stddev": null, "median": 0.25, "min": 0.25, "max": 0.25 },
+                },
+            }],
+        })
+        .to_string(),
+    )
+    .unwrap();
+
+    write_benchmark_report(&export_path, &report_path);
+
+    let report: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&report_path).unwrap()).unwrap();
+    assert_eq!(
+        report,
+        serde_json::json!({
+            "results": [{
+                "command": "pacquet@HEAD",
+                "mean": 2.0,
+                "stddev": 1.5,
+                "median": 2.0,
+                "user": 0.5,
+                "system": 0.25,
+                "min": 1.0,
+                "max": 3.0,
+                "times": [1.0, 3.0],
+                "exit_codes": [0, 1],
+            }],
+        }),
+    );
+}
+
 #[test]
 fn pnpr_direct_ratios_pair_matching_revisions() {
     let commands = HashMap::from([
-        (
-            "pacquet@HEAD".to_string(),
-            HyperfineCommand {
-                command: "pacquet@HEAD".to_string(),
-                command_name: None,
-                mean: 10.0,
-                min: 10.0,
-            },
-        ),
-        (
-            "pnpr@HEAD".to_string(),
-            HyperfineCommand {
-                command: "pnpr@HEAD".to_string(),
-                command_name: None,
-                mean: 8.0,
-                min: 8.0,
-            },
-        ),
-        (
-            "pnpr@main".to_string(),
-            HyperfineCommand {
-                command: "pnpr@main".to_string(),
-                command_name: None,
-                mean: 9.0,
-                min: 9.0,
-            },
-        ),
+        ("pacquet@HEAD".to_string(), timed_command("pacquet@HEAD", 10.0)),
+        ("pnpr@HEAD".to_string(), timed_command("pnpr@HEAD", 8.0)),
+        ("pnpr@main".to_string(), timed_command("pnpr@main", 9.0)),
     ]);
 
     let ratios = collect_pnpr_direct_ratios(&commands);
