@@ -146,6 +146,8 @@ pub use workspace_yaml::{
     NodePackageMapSettings,
     PackageExtension,
     PackagePermissions,
+    PatchedDependenciesSetting,
+    PatchedDependencySpec,
     PeerDependencyMeta,
     PeerDependencyRules,
     PermissionCapability,
@@ -170,6 +172,7 @@ pub use workspace_yaml::{
     YamlConfigTarget,
     decided_allow_builds,
     decided_permissions,
+    deserialize_patched_dependencies,
     deserialize_permissions,
     is_patched_dependencies_section,
     package_configs::{

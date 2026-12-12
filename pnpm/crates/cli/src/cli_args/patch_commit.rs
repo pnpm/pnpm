@@ -251,29 +251,47 @@ impl PatchCommitArgs {
                 path: patches_dir.clone(),
                 source,
             })?;
-        let patch_file_context = PatchFileWriteContext::new(&workspace_dir, &patches_dir_name)?;
-
         let patch_key = if apply_to_all { name.to_string() } else { format!("{name}@{version}") };
-        let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
-        let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
-        pnpm_fs::write_atomic(&patch_file_path, patch_content.as_bytes())
-            .map_err(|source| PatchCommitError::WritePatch {
-                path: patch_file_path.clone(),
-                source,
-            })?;
-
-        let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
-        pnpm_workspace_manifest_writer::upsert_patched_dependency(
+        let patch_rel = write_and_record_patch(
             &workspace_dir,
+            &patches_dir_name,
             &patch_key,
-            &patch_rel,
-        )
-        .map_err(PatchCommitError::UpdateWorkspaceManifest)?;
+            patch_content.as_bytes(),
+        )?;
         let mut patched_dependencies =
             state.config.patched_dependencies.clone().unwrap_or_default();
         patched_dependencies.insert(patch_key, patch_rel);
         Ok(patched_dependencies)
     }
+}
+
+fn write_and_record_patch(
+    workspace_dir: &Path,
+    patches_dir_name: &str,
+    patch_key: &str,
+    patch_bytes: &[u8],
+) -> Result<String, PatchCommitError> {
+    let patch_file_context = PatchFileWriteContext::new(workspace_dir, patches_dir_name)?;
+    let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
+    let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
+    let content_changed = fs::read(&patch_file_path).ok().as_deref() != Some(patch_bytes);
+    pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
+        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path, source })?;
+
+    let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
+    let fix_mode = if content_changed {
+        pnpm_workspace_manifest_writer::PatchFixClaimMode::Clear
+    } else {
+        pnpm_workspace_manifest_writer::PatchFixClaimMode::Keep
+    };
+    pnpm_workspace_manifest_writer::commit_patched_dependency(
+        workspace_dir,
+        patch_key,
+        &patch_rel,
+        fix_mode,
+    )
+    .map_err(PatchCommitError::UpdateWorkspaceManifest)?;
+    Ok(patch_rel)
 }
 
 /// The patched package's name and version, from the manifest `pnpm patch`

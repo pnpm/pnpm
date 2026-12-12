@@ -50,18 +50,32 @@ pub fn upsert_patched_dependency(
     selector: &str,
     patch: &str,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    commit_patched_dependency(dir, selector, patch, edit::PatchFixClaimMode::Keep)
+}
+
+/// Upsert a single `selector → patch` entry into `dir`'s owning
+/// `patchedDependencies:` block, optionally clearing stale `fixes:` claims
+/// on an existing detailed entry when patch content changed.
+pub fn commit_patched_dependency(
+    dir: &Path,
+    selector: &str,
+    patch: &str,
+    fix_mode: edit::PatchFixClaimMode,
+) -> Result<(), UpdateWorkspaceManifestError> {
     let (target, mut manifest) = read_owning_manifest(dir, "patchedDependencies")?;
     let path = target.path.clone();
     let patch = target.path_from(dir, patch);
 
-    if let Some(key) = unsupported_inline_key(
-        manifest.document.text(),
-        &[manifest.document.sections.patched_dependencies()],
-    ) {
+    let section_path = manifest.document.sections.patched_dependencies();
+    let mut entry_path = section_path.to_vec();
+    entry_path.push(selector);
+    if let Some(key) =
+        unsupported_inline_key(manifest.document.text(), &[section_path, &entry_path])
+    {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
-    let changed = edit::upsert_patched_dependency(&mut manifest, selector, &patch)
+    let changed = edit::upsert_patched_dependency(&mut manifest, selector, &patch, fix_mode)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
     if !changed {
         return Ok(());

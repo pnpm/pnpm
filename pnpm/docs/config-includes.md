@@ -69,7 +69,7 @@ Here `catalog.yaml` may define only the default catalog. Defining `minimumReleas
 
 A local file delegated `'*'` may define any setting no other source owns, and owns the settings it defines. Use `'*'` only for a file that is as protected as `pnpm-workspace.yaml`.
 
-Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`, except for `patchedDependencies`, which can be shared across multiple included sources and `pnpm-workspace.yaml` (later sources in `include` and local workspace settings take precedence on conflicting selectors). The order of `include` never decides between them for other settings. Different spellings of one setting, such as `virtualStoreType` and `enableGlobalVirtualStore`, share one owner.
+Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`, except for `patchedDependencies`: multiple config dependencies may share `patchedDependencies` alongside at most one local owner (`pnpm-workspace.yaml` or one local included file), with local settings and earlier entries in `include` taking precedence on conflicting selectors. The order of `include` never decides between them for other settings. Different spellings of one setting, such as `virtualStoreType` and `enableGlobalVirtualStore`, share one owner.
 
 A delegated setting that its owner omits is not set by the project. The global `config.yaml`, environment variables, and the built-in default still apply.
 

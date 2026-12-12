@@ -173,8 +173,12 @@ struct CatalogData {
     config_dependencies: Option<IndexMap<String, ConfigDepValue>>,
     #[serde(default, rename = "allowBuilds")]
     allow_builds: Option<IndexMap<String, AllowBuildValue>>,
-    #[serde(default, rename = "patchedDependencies")]
-    patched_dependencies: Option<Rules<IndexMap<String, OverrideValue>>>,
+    #[serde(
+        default,
+        rename = "patchedDependencies",
+        deserialize_with = "pnpm_config::deserialize_patched_dependencies"
+    )]
+    patched_dependencies: Option<pnpm_config::PatchedDependenciesSetting>,
     #[serde(default)]
     overrides: Option<Rules<IndexMap<String, OverrideValue>>>,
     #[serde(default, rename = "auditConfig")]
@@ -266,7 +270,7 @@ impl Manifest {
         let (overrides, non_scalar_overrides) =
             split_overrides(data.overrides.map(Rules::into_rules));
         let (patched_dependencies, non_scalar_patched_dependencies) =
-            split_overrides(data.patched_dependencies.map(Rules::into_rules));
+            split_patched_dependencies(data.patched_dependencies);
         Ok(Manifest {
             config_dependencies: data.config_dependencies.map(clean_config_dependencies),
             allow_builds: data.allow_builds.map(clean_allow_builds),
@@ -307,6 +311,34 @@ fn parse_top_level_keys(text: &str) -> Result<Vec<String>, Box<serde_saphyr::Err
         }
     }
     Ok(Vec::new())
+}
+
+fn split_patched_dependencies(
+    setting: Option<pnpm_config::PatchedDependenciesSetting>,
+) -> (Option<IndexMap<String, String>>, HashSet<String>) {
+    use pnpm_config::PatchedDependencySpec;
+
+    let Some(setting) = setting else {
+        return (None, HashSet::new());
+    };
+    let entries = match setting {
+        MapSetting::Section(section) => section.rules,
+        MapSetting::Flat(entries) => entries,
+    };
+    let mut scalars = IndexMap::new();
+    let mut non_scalars = HashSet::new();
+    for (key, spec) in entries {
+        match spec {
+            PatchedDependencySpec::Path(path) => {
+                scalars.insert(key, path);
+            }
+            PatchedDependencySpec::Detailed(_) => {
+                non_scalars.insert(key);
+            }
+        }
+    }
+    let scalars = if scalars.is_empty() { None } else { Some(scalars) };
+    (scalars, non_scalars)
 }
 
 fn clean_config_dependencies(
