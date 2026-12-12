@@ -57,12 +57,8 @@ pub(crate) fn prune_merged_branch_lockfile(
             metadata_reconciled |= reconciliation.changed;
         }
     }
-    metadata_reconciled |= restore_moved_links(
-        &mut pruned.importers,
-        pre_merge_importers,
-        &merged_link_targets,
-        manifests,
-    );
+    metadata_reconciled |=
+        restore_moved_links(&mut pruned, pre_merge_importers, &merged_link_targets, manifests);
     if !deps_dropped && !metadata_reconciled {
         return None;
     }
