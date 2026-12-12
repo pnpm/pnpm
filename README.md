@@ -17,7 +17,8 @@ Fast, disk space efficient package manager:
 * **[Great for monorepos](https://pnpm.io/workspaces).**
 * **Strict.** A package can access only dependencies that are specified in its `package.json`.
 * **Deterministic.** Has a lockfile called `pnpm-lock.yaml`.
-* **Works as a Node.js version manager.** See [pnpm runtime](https://pnpm.io/11.x/cli/runtime).
+* **Manages your toolchain.** Installs the Node.js, Bun, Deno, and Rust versions a project declares, and [command-line tools](https://pnpm.io/tools) from their publishers' releases.
+* **Not only npm.** One `pnpm install` can also install a repository's [Cargo](https://pnpm.io/cargo) and [Python](https://pnpm.io/python) dependencies (experimental).
 * **Works everywhere.** Supports Windows, Linux, and macOS.
 * **Battle-tested.** Used in production by teams of [all sizes](https://pnpm.io/workspaces#usage-examples) since 2016.
 * [See the full feature comparison with npm and Yarn](https://pnpm.io/feature-comparison).
