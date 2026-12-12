@@ -161,10 +161,13 @@ pub(super) fn check_and_rebase_patch_paths(
     };
     let read_error = |source| IncludeError::ReadPackage { name: name.to_string(), source };
     let package_root = fs::canonicalize(package_dir).map_err(read_error)?;
-    let entries = if patched.get("rules").is_some_and(yaml_serde::Value::is_mapping) {
-        patched.get_mut("rules").and_then(yaml_serde::Value::as_mapping_mut)
+    let Some(patched_map) = patched.as_mapping_mut() else {
+        return Ok(());
+    };
+    let entries = if super::merge::is_patched_dependencies_section(patched_map) {
+        patched_map.get_mut("rules").and_then(yaml_serde::Value::as_mapping_mut)
     } else {
-        patched.as_mapping_mut()
+        Some(patched_map)
     };
     let Some(entries) = entries else {
         return Ok(());
@@ -176,10 +179,7 @@ pub(super) fn check_and_rebase_patch_paths(
         entry_dir,
         workspace_dir,
     };
-    for (key, value) in entries.iter_mut() {
-        if key.as_str() == Some("unused") && value.is_string() {
-            continue;
-        }
+    for (_, value) in entries.iter_mut() {
         validate_and_rebase_patch_entry(&ctx, value)?;
     }
     Ok(())

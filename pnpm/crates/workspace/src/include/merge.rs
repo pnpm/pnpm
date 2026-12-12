@@ -102,21 +102,32 @@ fn is_detailed_patch_map(map: &Mapping) -> bool {
             .all(|key| matches!(key.as_str(), Some("path" | "fixes" | "unused")))
 }
 
-fn split_patched_dependencies(map: &Mapping) -> (Option<Value>, Mapping) {
+/// Whether `map` represents a structured `{ rules, unused? }`
+/// `patchedDependencies` section rather than a flat package map.
+pub(super) fn is_patched_dependencies_section(map: &Mapping) -> bool {
     let only_section_keys = map
         .keys()
         .all(|key| matches!(key.as_str(), Some("rules" | "unused")));
-    let unused = map.get("unused").filter(|val| is_unused_policy(val));
+    let unused_is_policy = map.get("unused").is_some_and(is_unused_policy);
     let valid_unused = map.get("unused").is_none_or(is_unused_policy);
-    if only_section_keys && valid_unused {
-        if let Some(rules) = map.get("rules").and_then(Value::as_mapping)
-            && (unused.is_some() || !is_detailed_patch_map(rules))
-        {
-            return (unused.cloned(), rules.clone());
-        }
-        if map.get("rules").is_none() && unused.is_some() {
-            return (unused.cloned(), Mapping::new());
-        }
+    if !only_section_keys || !valid_unused {
+        return false;
+    }
+    if let Some(rules) = map.get("rules").and_then(Value::as_mapping) {
+        return unused_is_policy || !is_detailed_patch_map(rules);
+    }
+    map.get("rules").is_none() && unused_is_policy
+}
+
+fn split_patched_dependencies(map: &Mapping) -> (Option<Value>, Mapping) {
+    if is_patched_dependencies_section(map) {
+        let unused = map.get("unused").cloned();
+        let rules = map
+            .get("rules")
+            .and_then(Value::as_mapping)
+            .cloned()
+            .unwrap_or_default();
+        return (unused, rules);
     }
     (None, map.clone())
 }

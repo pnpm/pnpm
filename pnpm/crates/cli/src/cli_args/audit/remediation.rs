@@ -166,23 +166,7 @@ impl AuditArgs {
                 Ok(AuditOutcome::Clean)
             }
             FixMethod::Update => {
-                let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
-                    state,
-                    &filtered,
-                    context.lockfile_dir,
-                    context.settings_dir,
-                    context.publish_infos,
-                    release_age_exclusions,
-                )
-                .await?;
-                let mut output = format_fix_with_update_output(&fixed, &remaining, &filtered);
-                append_age_excludes(&mut output, &age_excludes);
-                print_command_output(&output);
-                Ok(if remaining.is_empty() {
-                    AuditOutcome::Clean
-                } else {
-                    AuditOutcome::Vulnerable
-                })
+                run_fix_update::<Reporter>(state, &filtered, context, release_age_exclusions).await
             }
         }
     }
@@ -225,4 +209,30 @@ impl AuditArgs {
         let fix_flag = if self.fix.is_some() { "--fix" } else { "--interactive" };
         Err(AuditError::FixWithIgnore { fix_flag, ignore_flag })
     }
+}
+
+async fn run_fix_update<Reporter: self::Reporter + 'static>(
+    state: &mut State,
+    filtered: &BTreeMap<String, AuditAdvisory>,
+    context: &FixContext<'_>,
+    release_age_exclusions: ReleaseAgeExclusions,
+) -> miette::Result<AuditOutcome> {
+    if filtered.is_empty() {
+        let output = format_fix_with_update_output(&[], &[], filtered);
+        print_command_output(&output);
+        return Ok(AuditOutcome::Clean);
+    }
+    let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
+        state,
+        filtered,
+        context.lockfile_dir,
+        context.settings_dir,
+        context.publish_infos,
+        release_age_exclusions,
+    )
+    .await?;
+    let mut output = format_fix_with_update_output(&fixed, &remaining, filtered);
+    append_age_excludes(&mut output, &age_excludes);
+    print_command_output(&output);
+    Ok(if remaining.is_empty() { AuditOutcome::Clean } else { AuditOutcome::Vulnerable })
 }

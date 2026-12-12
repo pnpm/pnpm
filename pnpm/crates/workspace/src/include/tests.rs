@@ -952,3 +952,30 @@ fn package_patch_merge_preserves_flat_entries_named_unused_and_rules() {
         Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
     );
 }
+
+#[test]
+fn package_patch_rejects_outside_sibling_of_detailed_entry_named_rules() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies]\n",
+                "patchedDependencies:\n  'local@1.0.0': ./patches/local.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  rules:\n",
+                "    path: ./patches/rules.patch\n",
+                "  'foo@1.0.0': ../outside.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/patches/rules.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}
