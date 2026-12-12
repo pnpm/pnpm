@@ -38,3 +38,55 @@ fn cleared_fixes_survive_subsequent_hook_omitting_fixes_on_same_path() {
         }),
     );
 }
+
+#[test]
+fn cleared_fixes_overwrite_explicit_null_and_handle_package_named_rules() {
+    let initial = serde_json::json!({
+        "patchedDependencies": {
+            "rules": "patches/rules.patch",
+            "foo": "patches/foo.patch"
+        }
+    });
+    let mut tracker = PatchFixHookTracker::new(&initial);
+
+    let after_hook_1 = serde_json::json!({
+        "patchedDependencies": {
+            "rules": {
+                "path": "patches/rules.patch",
+                "fixes": []
+            },
+            "foo": {
+                "path": "patches/foo.patch",
+                "fixes": []
+            }
+        }
+    });
+    tracker.observe(&after_hook_1);
+
+    let mut after_hook_2 = serde_json::json!({
+        "patchedDependencies": {
+            "rules": "patches/rules.patch",
+            "foo": {
+                "path": "patches/foo.patch",
+                "fixes": null
+            }
+        }
+    });
+    tracker.observe(&after_hook_2);
+    tracker.apply_cleared(&mut after_hook_2);
+
+    assert_eq!(
+        after_hook_2["patchedDependencies"]["rules"],
+        serde_json::json!({
+            "path": "patches/rules.patch",
+            "fixes": []
+        }),
+    );
+    assert_eq!(
+        after_hook_2["patchedDependencies"]["foo"],
+        serde_json::json!({
+            "path": "patches/foo.patch",
+            "fixes": []
+        }),
+    );
+}

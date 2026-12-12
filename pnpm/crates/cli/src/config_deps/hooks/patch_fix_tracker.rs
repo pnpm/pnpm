@@ -58,7 +58,7 @@ impl PatchFixHookTracker {
         else {
             return;
         };
-        let rules = if patched.get("rules").is_some_and(Value::is_object) {
+        let rules = if Self::is_section(patched) {
             patched.get_mut("rules").and_then(Value::as_object_mut)
         } else {
             Some(patched)
@@ -81,22 +81,38 @@ impl PatchFixHookTracker {
                 map.insert("fixes".to_string(), Value::Array(Vec::new()));
                 *entry = Value::Object(map);
             }
-            Value::Object(map) if !map.contains_key("fixes") => {
+            Value::Object(map) if map.get("fixes").is_none_or(Value::is_null) => {
                 map.insert("fixes".to_string(), Value::Array(Vec::new()));
             }
             _ => {}
         }
     }
 
+    fn is_section(patched: &serde_json::Map<String, Value>) -> bool {
+        patched
+            .get("rules")
+            .is_some_and(|rules| {
+                rules.is_object() && !rules.get("path").is_some_and(Value::is_string)
+            })
+            && patched
+                .keys()
+                .all(|k| k == "rules" || k == "unused")
+    }
+
     fn extract_rules(value: &Value) -> HashMap<String, &Value> {
         let Some(patched) = value.get("patchedDependencies").and_then(Value::as_object) else {
             return HashMap::new();
         };
-        let rules = patched
-            .get("rules")
-            .and_then(Value::as_object)
-            .unwrap_or(patched);
-        rules
+        if Self::is_section(patched) {
+            let Some(rules) = patched.get("rules").and_then(Value::as_object) else {
+                return HashMap::new();
+            };
+            return rules
+                .iter()
+                .map(|(k, v)| (k.clone(), v))
+                .collect();
+        }
+        patched
             .iter()
             .filter(|(k, v)| k.as_str() != "unused" || !v.is_string())
             .map(|(k, v)| (k.clone(), v))
