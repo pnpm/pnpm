@@ -172,44 +172,43 @@ pub(crate) fn matching_non_scalar_selectors(
     patch: &str,
 ) -> Vec<String> {
     let normalized = normalized_patch_path(patch);
-    let dest_canon = manifest_dir
-        .map(|dir| lexical_join(dir.to_path_buf(), patch))
-        .map(std::fs::canonicalize)
-        .and_then(Result::ok);
+    let dest_canon = canonical_patch_targets(manifest_dir, patch);
     manifest.patched_dependencies.non_scalars
         .iter()
         .filter(|(key, existing_path)| {
             *key == selector
                 || normalized_patch_path(existing_path) == normalized
-                || dest_canon
-                    .as_ref()
-                    .is_some_and(|canon| {
-                        manifest_dir
-                            .map(|dir| lexical_join(dir.to_path_buf(), existing_path))
-                            .map(std::fs::canonicalize)
-                            .and_then(Result::ok)
-                            .as_ref()
-                            == Some(canon)
-                    })
+                || shares_canonical_target(manifest_dir, existing_path, &dest_canon)
         })
         .map(|(key, _)| key.clone())
         .collect()
 }
 
-fn lexical_join(mut out: std::path::PathBuf, rel: &str) -> std::path::PathBuf {
-    for comp in std::path::Path::new(rel).components() {
-        match comp {
-            std::path::Component::CurDir => {}
-            std::path::Component::ParentDir => {
-                out.pop();
-            }
-            std::path::Component::Normal(seg) => out.push(seg),
-            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
-                return std::path::PathBuf::from(rel);
-            }
-        }
-    }
-    out
+fn shares_canonical_target(
+    manifest_dir: Option<&std::path::Path>,
+    existing_path: &str,
+    dest_canon: &[std::path::PathBuf],
+) -> bool {
+    !dest_canon.is_empty()
+        && canonical_patch_targets(manifest_dir, existing_path)
+            .iter()
+            .any(|candidate| dest_canon.contains(candidate))
+}
+
+fn canonical_patch_targets(
+    manifest_dir: Option<&std::path::Path>,
+    rel: &str,
+) -> Vec<std::path::PathBuf> {
+    let Some(dir) = manifest_dir else {
+        return Vec::new();
+    };
+    let raw = dir.join(rel);
+    let lexical = pnpm_fs::lexical_normalize(&raw);
+    [raw, lexical]
+        .into_iter()
+        .map(std::fs::canonicalize)
+        .filter_map(Result::ok)
+        .collect()
 }
 
 pub(crate) fn normalized_patch_path(path: &str) -> String {
