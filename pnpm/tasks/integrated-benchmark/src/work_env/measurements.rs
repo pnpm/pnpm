@@ -167,8 +167,6 @@ pub(super) struct PnprDirectRatio {
     pub(super) pacquet_mean_seconds: f64,
     pub(super) ratio: f64,
 }
-/// Write the [`BenchmarkReport`] at `report_path` from the hyperfine export at
-/// `export_path`.
 pub(super) fn write_benchmark_report(export_path: &Path, report_path: &Path) {
     let text = fs::read_to_string(export_path)
         .unwrap_or_else(|err| panic!("read hyperfine export at {}: {err}", export_path.display()));

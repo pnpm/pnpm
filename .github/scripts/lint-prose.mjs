@@ -34,7 +34,8 @@ function main () {
   syncGrammars(vale)
   let failed = false
   for (let start = 0; start < files.length; start += FILES_PER_RUN) {
-    failed ||= runVale(vale, [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)]) !== 0
+    const status = runVale(vale, [...valeArgs, ...files.slice(start, start + FILES_PER_RUN)])
+    failed ||= status !== 0
   }
   process.exit(failed ? 1 : 0)
 }

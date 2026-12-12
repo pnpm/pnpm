@@ -251,7 +251,7 @@ fn verify_prerequisites(
     verify::validate_revision_list(targets.iter().map(|target| target.rev.as_str()));
     verify::ensure_program("bash");
     verify::ensure_program("git");
-    verify::ensure_program("hyperfine");
+    verify::ensure_hyperfine();
     if count_syscalls {
         verify::ensure_program("strace");
     }
