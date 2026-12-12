@@ -171,11 +171,11 @@ fn collect_applied_patch_keys<'a>(
     })
 }
 
-const MAX_PATCH_FILE_BYTES: u64 = 16 * 1024 * 1024;
-
-fn hash_regular_patch_file(path: &std::path::Path) -> Option<String> {
+pub(in crate::cli_args::audit) fn hash_regular_patch_file(
+    path: &std::path::Path,
+) -> Option<String> {
     let meta = std::fs::metadata(path).ok()?;
-    if !meta.is_file() || meta.len() > MAX_PATCH_FILE_BYTES {
+    if !meta.is_file() {
         return None;
     }
     pnpm_patching::create_hex_hash_from_file(path).ok()

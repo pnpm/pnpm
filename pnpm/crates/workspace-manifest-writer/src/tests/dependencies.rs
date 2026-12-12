@@ -99,6 +99,27 @@ fn patched_dependency_missing_decoded_block_returns_original_text_when_removing_
 }
 
 #[test]
+fn removing_last_structured_patched_dependency_preserves_unused_policy() {
+    use crate::{
+        edit,
+        model::Manifest,
+    };
+
+    let original = "patchedDependencies:\n  unused: warn\n  rules:\n    'is-positive@1.0.0': patches/is-positive.patch\n";
+    let mut manifest = Manifest::parse(Some(original)).unwrap();
+    manifest.patched_dependencies.scalars = Some(IndexMap::from([(
+        "is-positive@1.0.0".to_string(),
+        "patches/is-positive.patch".to_string(),
+    )]));
+
+    assert!(edit::add_patched_dependencies(&mut manifest, &IndexMap::new()).unwrap());
+    let text = manifest.document.into_text().unwrap();
+    assert!(text.contains("unused: warn"), "text: {text}");
+    assert!(text.contains("rules: {}"), "text: {text}");
+    assert!(!text.contains("is-positive@1.0.0"), "text: {text}");
+}
+
+#[test]
 fn patched_dependency_missing_decoded_mapping_keeps_text_before_inserting_new_block() {
     use crate::{
         edit,

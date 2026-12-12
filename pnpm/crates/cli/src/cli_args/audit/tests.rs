@@ -1344,6 +1344,24 @@ fn deprecate(publish_infos: &mut HashMap<String, PublishInfoLookup>, package: &s
     info.deprecated.insert(version.parse().expect("valid deprecated version"));
 }
 
+#[test]
+fn streaming_patch_hash_matches_reference_across_chunk_boundaries() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let patch_path = dir.path().join("large.patch");
+    // Span past the 64 KiB streaming buffer with multi-byte UTF-8 and CRLF/LF boundaries.
+    let mut content = "a".repeat(65_534);
+    content.push_str("é\r\n");
+    content.push_str(&"b".repeat(65_535));
+    content.push_str("\r\n");
+    content.push_str(&"c".repeat(100));
+    std::fs::write(&patch_path, content.as_bytes()).expect("write patch");
+
+    let expected = pnpm_patching::create_hex_hash_from_file(&patch_path).expect("reference hash");
+    let actual = super::advisories::patch_fixes::hash_regular_patch_file(&patch_path)
+        .expect("streaming hash");
+    assert_eq!(actual, expected);
+}
+
 mod dependency_paths;
 
 mod dependency_sources;

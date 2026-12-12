@@ -1092,3 +1092,65 @@ fn package_patch_unused_policy_does_not_leak_to_second_package_and_local_owner_i
         Some("./patches.yaml"),
     );
 }
+
+#[test]
+fn package_patch_merge_handles_null_unused_null_root_and_rules_map_edge_cases() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "patchedDependencies: null\n",
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies, patchedDependencies.unused]\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n  unused: ignore\n  rules:\n",
+                "    'a@1.0.0':\n      path: ./a.patch\n      unused: null\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/a.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+    assert_eq!(
+        settings["patchedDependencies"]["a@1.0.0"]["path"].as_str(),
+        Some("node_modules/.pnpm-config/policy/a.patch"),
+    );
+
+    let escaping = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  rules:\n    path: ./inside.patch\n    unused: ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/inside.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(escaping, IncludeError::InvalidPackageEntry { .. }), "{escaping:?}");
+
+    let flat_rules_pkg = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  rules:\n    path: ./inside.patch\n    fixes:\n      - GHSA-1111-2222-3333\n",
+        ),
+        ("node_modules/.pnpm-config/policy/inside.patch", "diff"),
+    ]);
+    let flat_settings = merged(flat_rules_pkg.path());
+    assert_eq!(
+        flat_settings["patchedDependencies"]["rules"]["path"].as_str(),
+        Some("node_modules/.pnpm-config/policy/inside.patch"),
+    );
+}

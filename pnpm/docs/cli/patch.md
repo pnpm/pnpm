@@ -53,7 +53,7 @@ This field is added/updated automatically when you run [pnpm patch-commit]. It d
 * **Keys**: Package names with an exact version, a version range, or just the name.
 * **Values**: Relative paths to patch files, or an object with `path` and optional metadata:
   * `path`: Relative path to the patch file.
-  * `fixes`: List of GHSA advisory IDs (for example, `GHSA-xxxx-yyyy-zzzz`) that the patch resolves. `pnpm audit` verifies that the patch is recorded in `pnpm-lock.yaml` and applied to the matching packages before suppressing those advisories.
+  * `fixes`: List of GHSA advisory IDs (for example, `GHSA-xxxx-yyyy-zzzz`) that the patch resolves. `pnpm audit` verifies that the patch is recorded in `pnpm-lock.yaml` for the matching packages (it does not inspect installed files in `node_modules`) before suppressing those advisories.
   * `unused`: Per-patch policy when the selector matches no installed package (`error`, `warn`, or `ignore`).
 
 Example:

@@ -60,24 +60,49 @@ enum SectionWrapMode {
 }
 
 fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value) {
+    if incoming.is_null() {
+        return;
+    }
     let Some(incoming_map) = incoming.as_mapping() else {
-        if !merged.contains_key(&key) {
+        if merged.get(&key).is_none_or(Value::is_null) {
             merged.insert(key, incoming);
         }
         return;
     };
-    let incoming_mode = if is_patched_dependencies_section(incoming_map) {
+    let incoming_mode = section_wrap_mode(incoming_map);
+    let (incoming_unused, incoming_rules) = split_patched_dependencies(incoming_map);
+    match merged.get_mut(&key) {
+        None => {
+            let scoped_rules = scoped_patch_rules(incoming_rules, incoming_unused.as_ref());
+            merged.insert(key, wrap_patch_rules(scoped_rules, None, incoming_mode));
+        }
+        Some(existing) if existing.is_null() => {
+            let scoped_rules = scoped_patch_rules(incoming_rules, incoming_unused.as_ref());
+            *existing = wrap_patch_rules(scoped_rules, None, incoming_mode);
+        }
+        Some(existing) => merge_existing_patched_dependencies(
+            existing,
+            incoming_mode,
+            incoming_unused.as_ref(),
+            incoming_rules,
+        ),
+    }
+}
+
+fn section_wrap_mode(map: &Mapping) -> SectionWrapMode {
+    if is_patched_dependencies_section(map) {
         SectionWrapMode::PreserveSection
     } else {
         SectionWrapMode::FlattenIfPlain
-    };
-    let (incoming_unused, incoming_rules) = split_patched_dependencies(incoming_map);
+    }
+}
 
-    let Some(existing) = merged.get_mut(&key) else {
-        let scoped_rules = scoped_patch_rules(incoming_rules, incoming_unused.as_ref());
-        merged.insert(key, wrap_patch_rules(scoped_rules, None, incoming_mode));
-        return;
-    };
+fn merge_existing_patched_dependencies(
+    existing: &mut Value,
+    incoming_mode: SectionWrapMode,
+    incoming_unused: Option<&Value>,
+    incoming_rules: Mapping,
+) {
     let Some(existing_map) = existing.as_mapping_mut() else {
         return;
     };
@@ -93,7 +118,7 @@ fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value)
     insert_patch_rules(
         &mut combined_rules,
         incoming_rules,
-        incoming_unused.as_ref(),
+        incoming_unused,
         MergeConflictMode::KeepExisting,
     );
     *existing = wrap_patch_rules(combined_rules, existing_unused, wrap_mode);
@@ -172,7 +197,12 @@ pub(super) fn is_patched_dependencies_section(map: &Mapping) -> bool {
         return false;
     }
     if let Some(rules) = map.get("rules").and_then(Value::as_mapping) {
-        return unused_is_policy || !is_detailed_patch_map(rules);
+        return unused_is_policy
+            || rules
+                .values()
+                .all(|value| {
+                    value.is_string() || value.as_mapping().is_some_and(is_detailed_patch_map)
+                });
     }
     map.get("rules").is_none() && unused_is_policy
 }
@@ -202,8 +232,10 @@ fn attach_unused_policy(entry: &mut Value, policy: &Value) {
             *entry = Value::Mapping(map);
         }
         Value::Mapping(map) => {
-            map.entry(Value::String("unused".to_string()))
-                .or_insert_with(|| policy.clone());
+            let unused_key = Value::String("unused".to_string());
+            if map.get(&unused_key).is_none_or(Value::is_null) {
+                map.insert(unused_key, policy.clone());
+            }
         }
         _ => {}
     }

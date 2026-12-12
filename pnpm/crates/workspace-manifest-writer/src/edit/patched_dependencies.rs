@@ -87,15 +87,14 @@ pub(crate) fn add_patched_dependencies(
     manifest: &mut Manifest,
     patched_dependencies: &IndexMap<String, String>,
 ) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "patchedDependencies";
+    let section_path = manifest.document.sections.patched_dependencies();
 
     if patched_dependencies.is_empty()
         && manifest.patched_dependencies.non_scalars.is_empty()
     {
-        return Ok(drop_patched_dependencies(manifest, BLOCK));
+        return Ok(clear_or_drop_patched_dependencies(manifest, section_path));
     }
 
-    let section_path = manifest.document.sections.patched_dependencies();
     let mut changed = drop_omitted_patches(manifest, section_path, patched_dependencies);
     for (key, path) in patched_dependencies {
         if upsert_patched_dependency(manifest, None, key, path, PatchFixClaimMode::Keep)? {
@@ -105,9 +104,31 @@ pub(crate) fn add_patched_dependencies(
     if patched_dependencies.is_empty()
         && manifest.patched_dependencies.non_scalars.is_empty()
     {
-        changed |= drop_patched_dependencies(manifest, BLOCK);
+        changed |= clear_or_drop_patched_dependencies(manifest, section_path);
     }
     Ok(changed)
+}
+
+fn clear_or_drop_patched_dependencies(manifest: &mut Manifest, section_path: &[&str]) -> bool {
+    if section_path.len() > 1 {
+        clear_structured_patch_rules(manifest, section_path)
+    } else {
+        drop_patched_dependencies(manifest, "patchedDependencies")
+    }
+}
+
+fn clear_structured_patch_rules(manifest: &mut Manifest, section_path: &[&str]) -> bool {
+    let Some((&rules_key, parent_path)) = section_path.split_last() else {
+        return false;
+    };
+    let changed = nested::set_nested_entry(
+        manifest,
+        parent_path,
+        rules_key,
+        ("{}", &serde_json::Value::Object(serde_json::Map::new())),
+    );
+    manifest.patched_dependencies.scalars = None;
+    changed
 }
 
 fn upsert_detailed_patched_dependency(

@@ -130,10 +130,13 @@ impl PatchRemoveArgs {
             &patched_dependencies,
         )
         .map_err(PatchRemoveError::UpdateWorkspaceManifest)?;
-        unlink_removed_patches(&targets, &remaining)?;
-        remove_empty_patch_dirs(&targets)?;
-        clean_patch_state_and_edit_dirs(&state.config.modules_dir, &patches_to_remove)
-            .map_err(PatchRemoveError::StateFile)?;
+        let unlink_result = unlink_removed_patches(&targets, &remaining)
+            .and_then(|()| remove_empty_patch_dirs(&targets));
+        let state_result =
+            clean_patch_state_and_edit_dirs(&state.config.modules_dir, &patches_to_remove)
+                .map_err(PatchRemoveError::StateFile);
+        unlink_result?;
+        state_result?;
 
         Ok(patched_dependencies)
     }
