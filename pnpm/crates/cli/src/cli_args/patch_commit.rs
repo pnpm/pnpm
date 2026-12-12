@@ -280,16 +280,14 @@ fn write_and_record_patch(
     let patch_file_context = PatchFileWriteContext::new(workspace_dir, patches_dir_name)?;
     let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
     let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
-    let previous_patch = fs::read(&patch_file_path).ok();
-    let dest_changed = previous_patch.as_deref() != Some(patch_bytes);
-    let configured_changed = previous_configured.is_some_and(|prev| {
-        fs::read(workspace_dir.join(prev)).ok().as_deref() != Some(patch_bytes)
-    });
-    let fix_mode = if dest_changed || configured_changed {
-        pnpm_workspace_manifest_writer::PatchFixClaimMode::Clear
-    } else {
-        pnpm_workspace_manifest_writer::PatchFixClaimMode::Keep
-    };
+    let previous_patch = read_regular_file_if_exists(&patch_file_path)
+        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path.clone(), source })?;
+    let fix_mode = compute_fix_claim_mode(
+        workspace_dir,
+        previous_patch.as_deref(),
+        previous_configured,
+        patch_bytes,
+    );
 
     pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
         .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path.clone(), source })?;
@@ -309,6 +307,41 @@ fn write_and_record_patch(
         return Err(PatchCommitError::UpdateWorkspaceManifest(err));
     }
     Ok(patch_rel)
+}
+
+fn compute_fix_claim_mode(
+    workspace_dir: &Path,
+    previous_patch: Option<&[u8]>,
+    previous_configured: Option<&str>,
+    patch_bytes: &[u8],
+) -> pnpm_workspace_manifest_writer::PatchFixClaimMode {
+    let dest_changed = previous_patch != Some(patch_bytes);
+    let configured_changed = previous_configured.is_some_and(|prev| {
+        !matches!(
+            read_regular_file_if_exists(&workspace_dir.join(prev)),
+            Ok(Some(ref bytes)) if bytes.as_slice() == patch_bytes,
+        )
+    });
+    if dest_changed || configured_changed {
+        pnpm_workspace_manifest_writer::PatchFixClaimMode::Clear
+    } else {
+        pnpm_workspace_manifest_writer::PatchFixClaimMode::Keep
+    }
+}
+
+fn read_regular_file_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    if !metadata.is_file() {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "patch path is not a regular file",
+        ));
+    }
+    fs::read(path).map(Some)
 }
 
 /// The patched package's name and version, from the manifest `pnpm patch`

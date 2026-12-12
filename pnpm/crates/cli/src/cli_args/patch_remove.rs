@@ -122,16 +122,16 @@ impl PatchRemoveArgs {
 
         read_all_edit_dir_states(&state.config.modules_dir).map_err(PatchRemoveError::StateFile)?;
 
-        unlink_removed_patches(&targets, &remaining)?;
         for target in &targets {
             patched_dependencies.shift_remove(&target.patch);
         }
-        remove_empty_patch_dirs(&targets)?;
         pnpm_workspace_manifest_writer::set_patched_dependencies(
             &lockfile_dir,
             &patched_dependencies,
         )
         .map_err(PatchRemoveError::UpdateWorkspaceManifest)?;
+        unlink_removed_patches(&targets, &remaining)?;
+        remove_empty_patch_dirs(&targets)?;
         clean_patch_state_and_edit_dirs(&state.config.modules_dir, &patches_to_remove)
             .map_err(PatchRemoveError::StateFile)?;
 

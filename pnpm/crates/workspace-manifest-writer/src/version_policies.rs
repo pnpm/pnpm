@@ -67,25 +67,27 @@ pub fn commit_patched_dependency(
     let patch = target.path_from(dir, patch);
 
     let section_path = manifest.document.sections.patched_dependencies();
-    let normalized = edit::normalized_patch_path(&patch);
-    let affected_non_scalars: Vec<String> = manifest.patched_dependencies
-        .non_scalars
-        .iter()
-        .filter(|(key, existing_path)| {
-            *key == selector
-                || (matches!(fix_mode, edit::PatchFixClaimMode::Clear)
-                    && edit::normalized_patch_path(existing_path) == normalized)
-        })
-        .map(|(key, _)| key.clone())
-        .collect();
+    let affected_non_scalars = if matches!(fix_mode, edit::PatchFixClaimMode::Clear) {
+        edit::matching_non_scalar_selectors(&manifest, Some(&target.base_dir), selector, &patch)
+    } else if manifest.patched_dependencies.non_scalars.contains_key(selector) {
+        vec![selector.to_string()]
+    } else {
+        Vec::new()
+    };
     if let Some(key) =
         check_patched_entry_layouts(manifest.document.text(), section_path, &affected_non_scalars)
     {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
-    let changed = edit::upsert_patched_dependency(&mut manifest, selector, &patch, fix_mode)
-        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
+    let changed = edit::upsert_patched_dependency(
+        &mut manifest,
+        Some(&target.base_dir),
+        selector,
+        &patch,
+        fix_mode,
+    )
+    .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
     if !changed {
         return Ok(());
     }
@@ -159,8 +161,10 @@ fn check_patched_entry_layouts(
             entry_path
         })
         .collect();
-    let mut paths: Vec<&[&str]> = Vec::with_capacity(1 + owned.len());
-    paths.push(section_path);
+    let mut paths: Vec<&[&str]> = Vec::with_capacity(section_path.len() + owned.len());
+    for len in 1..=section_path.len() {
+        paths.push(&section_path[..len]);
+    }
     for entry_path in &owned {
         paths.push(entry_path.as_slice());
     }
