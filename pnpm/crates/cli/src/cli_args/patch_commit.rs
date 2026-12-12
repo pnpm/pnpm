@@ -252,11 +252,16 @@ impl PatchCommitArgs {
                 source,
             })?;
         let patch_key = if apply_to_all { name.to_string() } else { format!("{name}@{version}") };
+        let previous_configured = state.config.patched_dependencies
+            .as_ref()
+            .and_then(|deps| deps.get(&patch_key))
+            .map(String::as_str);
         let patch_rel = write_and_record_patch(
             &workspace_dir,
             &patches_dir_name,
             &patch_key,
             patch_content.as_bytes(),
+            previous_configured,
         )?;
         let mut patched_dependencies =
             state.config.patched_dependencies.clone().unwrap_or_default();
@@ -270,26 +275,39 @@ fn write_and_record_patch(
     patches_dir_name: &str,
     patch_key: &str,
     patch_bytes: &[u8],
+    previous_configured: Option<&str>,
 ) -> Result<String, PatchCommitError> {
     let patch_file_context = PatchFileWriteContext::new(workspace_dir, patches_dir_name)?;
     let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
     let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
-    let content_changed = fs::read(&patch_file_path).ok().as_deref() != Some(patch_bytes);
-    let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
-    let fix_mode = if content_changed {
+    let previous_patch = fs::read(&patch_file_path).ok();
+    let dest_changed = previous_patch.as_deref() != Some(patch_bytes);
+    let configured_changed = previous_configured.is_some_and(|prev| {
+        fs::read(workspace_dir.join(prev)).ok().as_deref() != Some(patch_bytes)
+    });
+    let fix_mode = if dest_changed || configured_changed {
         pnpm_workspace_manifest_writer::PatchFixClaimMode::Clear
     } else {
         pnpm_workspace_manifest_writer::PatchFixClaimMode::Keep
     };
-    pnpm_workspace_manifest_writer::commit_patched_dependency(
+
+    pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
+        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path.clone(), source })?;
+
+    let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
+    if let Err(err) = pnpm_workspace_manifest_writer::commit_patched_dependency(
         workspace_dir,
         patch_key,
         &patch_rel,
         fix_mode,
-    )
-    .map_err(PatchCommitError::UpdateWorkspaceManifest)?;
-    pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
-        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path, source })?;
+    ) {
+        if let Some(bytes) = previous_patch {
+            let _ = pnpm_fs::write_atomic(&patch_file_path, &bytes);
+        } else {
+            let _ = fs::remove_file(&patch_file_path);
+        }
+        return Err(PatchCommitError::UpdateWorkspaceManifest(err));
+    }
     Ok(patch_rel)
 }
 

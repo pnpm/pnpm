@@ -25,6 +25,7 @@ pub(crate) use catalogs::{
 pub use patched_dependencies::PatchFixClaimMode;
 pub(crate) use patched_dependencies::{
     add_patched_dependencies,
+    normalized_patch_path,
     upsert_patched_dependency,
 };
 pub(crate) use permissions::{

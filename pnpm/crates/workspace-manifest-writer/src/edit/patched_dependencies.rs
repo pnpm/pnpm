@@ -38,6 +38,19 @@ pub(crate) fn upsert_patched_dependency(
             fix_mode,
         ));
     }
+    let mut changed = upsert_scalar_patched_dependency(manifest, section_path, selector, patch)?;
+    if matches!(fix_mode, PatchFixClaimMode::Clear) {
+        changed |= clear_fixes_for_patch_path(manifest, section_path, selector, patch);
+    }
+    Ok(changed)
+}
+
+fn upsert_scalar_patched_dependency(
+    manifest: &mut Manifest,
+    section_path: &[&str],
+    selector: &str,
+    patch: &str,
+) -> Result<bool, Box<yamlpatch::Error>> {
     let current_matches = manifest.patched_dependencies.scalars
         .as_ref()
         .and_then(|deps| deps.get(selector))
@@ -131,9 +144,10 @@ fn clear_fixes_for_patch_path(
     selector: &str,
     patch: &str,
 ) -> bool {
+    let normalized = normalized_patch_path(patch);
     let targets: Vec<String> = manifest.patched_dependencies.non_scalars
         .iter()
-        .filter(|(key, path)| *key == selector || *path == patch)
+        .filter(|(key, path)| *key == selector || normalized_patch_path(path) == normalized)
         .map(|(key, _)| key.clone())
         .collect();
     let mut changed = false;
@@ -148,6 +162,14 @@ fn clear_fixes_for_patch_path(
         }
     }
     changed
+}
+
+pub(crate) fn normalized_patch_path(path: &str) -> String {
+    let normalized = path.replace('\\', "/");
+    normalized
+        .strip_prefix("./")
+        .unwrap_or(&normalized)
+        .to_string()
 }
 
 /// Drop the whole block, for a patch set that is now empty.
