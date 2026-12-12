@@ -15,6 +15,12 @@ minimumReleaseAgeExclude:
   - '@pnpm/*'
   - pnpm
 
+update:
+  ignoreDeps:
+    # hyperfine 2 changes the JSON report that the integrated benchmark and
+    # its workflow read, and runs commands without a shell.
+    - hyperfine
+
 ghReleaseTools:
   # Its Windows releases are both a `.gz` and a `.zip`.
   tamasfe/taplo:
