@@ -979,3 +979,26 @@ fn package_patch_rejects_outside_sibling_of_detailed_entry_named_rules() {
     ]);
     assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
 }
+
+#[test]
+fn package_patch_rejects_outside_string_under_rules_named_fixes() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            concat!(
+                "patchedDependencies:\n",
+                "  rules:\n",
+                "    path: ./patches/inside.patch\n",
+                "    fixes: ../outside.patch\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/patches/inside.patch", "diff"),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
+}

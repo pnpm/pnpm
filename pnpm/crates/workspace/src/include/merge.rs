@@ -97,6 +97,8 @@ fn is_unused_policy(value: &Value) -> bool {
 
 fn is_detailed_patch_map(map: &Mapping) -> bool {
     map.get("path").is_some_and(Value::is_string)
+        && map.get("fixes").is_none_or(Value::is_sequence)
+        && map.get("unused").is_none_or(is_unused_policy)
         && map
             .keys()
             .all(|key| matches!(key.as_str(), Some("path" | "fixes" | "unused")))
