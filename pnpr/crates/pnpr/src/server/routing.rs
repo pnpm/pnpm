@@ -206,6 +206,7 @@ fn finish_router(
         // up-to-100-MiB body), and stash the identity for handlers to read.
         // Inside the trace layer below, so a rejection is still one record.
         .layer(axum::middleware::from_fn_with_state(state.clone(), authenticate))
+        .layer(axum::middleware::from_fn_with_state(state.clone(), cargo::cargo_auth_challenge))
         .merge(main_listener_metrics_routes(&state));
     let mut router =
         apply_request_timeout(router, surfaces, state.inner.config.http.request_timeout)
