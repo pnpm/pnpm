@@ -52,9 +52,6 @@ fn audit_fix_update_re_resolves_only_vulnerable_versions() {
     drop((root, npmrc_info));
 }
 
-/// `updateConfig.changeset` applies to the update `audit --fix update` makes:
-/// the published package whose production dependency moved gets a patch
-/// changeset.
 #[test]
 fn audit_fix_update_writes_a_changeset_when_the_setting_enables_it() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
@@ -78,8 +75,6 @@ fn audit_fix_update_writes_a_changeset_when_the_setting_enables_it() {
     drop((root, npmrc_info));
 }
 
-/// Without `updateConfig.changeset`, the same update leaves `.changeset`
-/// alone.
 #[test]
 fn audit_fix_update_writes_no_changeset_by_default() {
     let CommandTempCwd { workspace, root, npmrc_info, .. } =
@@ -97,6 +92,26 @@ fn audit_fix_update_writes_no_changeset_by_default() {
 
     assert_eq!(read_dependencies(&workspace)[VULNERABLE_PKG], "^2.1.0");
     assert_eq!(generated_changesets(&workspace), Vec::<String>::new());
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
+#[test]
+fn audit_fix_update_skips_the_changeset_when_no_advisory_is_selected() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpr_url = npmrc_info.mock_instance.url();
+
+    write_manifest(&workspace, ["2.0.0", "1.0.0", "3.0.0"]);
+    pnpm_cmd(&workspace, ["install"]).assert().success();
+    enable_update_changesets(&workspace);
+    fs::write(workspace.join(".changeset/config.json"), "not json").expect("write config.json");
+
+    let audit_registry = AuditRegistry::start(&workspace, pnpr_url);
+    pnpm_cmd(&workspace, ["audit", "--fix", "update", "--audit-level", "critical"])
+        .assert()
+        .success();
+
     audit_registry.mock.assert();
     drop((root, npmrc_info));
 }
