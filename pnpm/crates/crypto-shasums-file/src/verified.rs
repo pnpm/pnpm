@@ -142,7 +142,7 @@ async fn fetch_verified_node_shasums_file_cached_inner(
 /// (<https://github.com/oven-sh/bun/tree/b6a5ecee50b62a502cb5c60fcf38a6d8a7a2a086/dockerhub>).
 const BUN_RELEASE_KEYS: &[TrustedReleaseKey] = &[TrustedReleaseKey {
     fingerprint: "F3DCC08A8572C0749B3E18888EAB4D40A7B22B59",
-    armored_key: include_str!("bun-release-key.asc"),
+    armored_key: include_str!("bun_release_keys/F3DCC08A8572C0749B3E18888EAB4D40A7B22B59.asc"),
 }];
 
 /// Download a Bun release's clearsigned `SHASUMS256.txt.asc` and parse its
