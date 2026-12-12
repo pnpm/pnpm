@@ -157,8 +157,9 @@ pub(super) fn apply_patched_dependencies(
 }
 
 fn apply_patch_setting(setting: PatchedDependenciesSetting, config: &mut crate::Config) {
-    config.unused_patch_policies.clear();
-    config.patch_fixes.clear();
+    let prev_paths = config.patched_dependencies.take().unwrap_or_default();
+    let prev_policies = std::mem::take(&mut config.unused_patch_policies);
+    let prev_fixes = std::mem::take(&mut config.patch_fixes);
     let entries = match setting {
         PatchedDependenciesSetting::Section(section) => {
             if let Some(policy) = section.unused {
@@ -171,27 +172,50 @@ fn apply_patch_setting(setting: PatchedDependenciesSetting, config: &mut crate::
     };
     let mut paths = IndexMap::with_capacity(entries.len());
     for (key, spec) in entries {
-        paths.insert(key.clone(), record_patch_spec(key, spec, config));
+        let path = record_patch_spec(&key, spec, config, &prev_paths, &prev_policies, &prev_fixes);
+        paths.insert(key, path);
     }
     config.patched_dependencies = Some(paths);
 }
 
 fn record_patch_spec(
-    key: String,
+    key: &str,
     spec: PatchedDependencySpec,
     config: &mut crate::Config,
+    prev_paths: &IndexMap<String, String>,
+    prev_policies: &std::collections::HashMap<String, UnusedPatchPolicy>,
+    prev_fixes: &IndexMap<String, Vec<String>>,
 ) -> String {
     match spec {
-        PatchedDependencySpec::Path(path) => path,
+        PatchedDependencySpec::Path(path) => {
+            if prev_paths.get(key) == Some(&path) {
+                preserve_previous_patch_metadata(key, config, prev_policies, prev_fixes);
+            }
+            path
+        }
         PatchedDependencySpec::Detailed(detail) => {
             if let Some(policy) = detail.unused {
-                config.unused_patch_policies.insert(key.clone(), policy);
+                config.unused_patch_policies.insert(key.to_string(), policy);
             }
             if !detail.fixes.is_empty() {
-                config.patch_fixes.insert(key, detail.fixes);
+                config.patch_fixes.insert(key.to_string(), detail.fixes);
             }
             detail.path
         }
+    }
+}
+
+fn preserve_previous_patch_metadata(
+    key: &str,
+    config: &mut crate::Config,
+    prev_policies: &std::collections::HashMap<String, UnusedPatchPolicy>,
+    prev_fixes: &IndexMap<String, Vec<String>>,
+) {
+    if let Some(&policy) = prev_policies.get(key) {
+        config.unused_patch_policies.insert(key.to_string(), policy);
+    }
+    if let Some(fixes) = prev_fixes.get(key) {
+        config.patch_fixes.insert(key.to_string(), fixes.clone());
     }
 }
 
