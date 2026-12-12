@@ -280,6 +280,7 @@ fn write_and_record_patch(
     let patch_file_context = PatchFileWriteContext::new(workspace_dir, patches_dir_name)?;
     let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
     let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
+    reject_config_dep_patch_dest(workspace_dir, &patch_file_path)?;
     let previous_patch = read_regular_file_if_exists(&patch_file_path)
         .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path.clone(), source })?;
     let fix_mode = compute_fix_claim_mode(
@@ -327,6 +328,29 @@ fn compute_fix_claim_mode(
     } else {
         pnpm_workspace_manifest_writer::PatchFixClaimMode::Keep
     }
+}
+
+fn reject_config_dep_patch_dest(
+    workspace_dir: &Path,
+    patch_file_path: &Path,
+) -> Result<(), PatchCommitError> {
+    let config_deps_dir = workspace_dir.join("node_modules").join(".pnpm-config");
+    let Ok(config_deps_canon) = fs::canonicalize(&config_deps_dir) else {
+        return Ok(());
+    };
+    let Some(parent) = patch_file_path.parent() else {
+        return Ok(());
+    };
+    if fs::canonicalize(parent).is_ok_and(|canon| canon.starts_with(&config_deps_canon)) {
+        return Err(PatchCommitError::WritePatch {
+            path: patch_file_path.to_path_buf(),
+            source: std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "cannot write patch inside node_modules/.pnpm-config; use a local patchesDir",
+            ),
+        });
+    }
+    Ok(())
 }
 
 fn read_regular_file_if_exists(path: &Path) -> std::io::Result<Option<Vec<u8>>> {

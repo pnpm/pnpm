@@ -173,7 +173,7 @@ pub(crate) fn matching_non_scalar_selectors(
 ) -> Vec<String> {
     let normalized = normalized_patch_path(patch);
     let dest_canon = manifest_dir
-        .map(|dir| dir.join(patch))
+        .map(|dir| lexical_join(dir.to_path_buf(), patch))
         .map(std::fs::canonicalize)
         .and_then(Result::ok);
     manifest.patched_dependencies.non_scalars
@@ -185,7 +185,7 @@ pub(crate) fn matching_non_scalar_selectors(
                     .as_ref()
                     .is_some_and(|canon| {
                         manifest_dir
-                            .map(|dir| dir.join(existing_path))
+                            .map(|dir| lexical_join(dir.to_path_buf(), existing_path))
                             .map(std::fs::canonicalize)
                             .and_then(Result::ok)
                             .as_ref()
@@ -194,6 +194,22 @@ pub(crate) fn matching_non_scalar_selectors(
         })
         .map(|(key, _)| key.clone())
         .collect()
+}
+
+fn lexical_join(mut out: std::path::PathBuf, rel: &str) -> std::path::PathBuf {
+    for comp in std::path::Path::new(rel).components() {
+        match comp {
+            std::path::Component::CurDir => {}
+            std::path::Component::ParentDir => {
+                out.pop();
+            }
+            std::path::Component::Normal(seg) => out.push(seg),
+            std::path::Component::RootDir | std::path::Component::Prefix(_) => {
+                return std::path::PathBuf::from(rel);
+            }
+        }
+    }
+    out
 }
 
 pub(crate) fn normalized_patch_path(path: &str) -> String {
