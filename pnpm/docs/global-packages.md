@@ -134,7 +134,7 @@ These cannot be installed globally:
 
 Added in: v12.28.0
 
-`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./package-sources.md#tools-from-their-publishers) and links their commands into the global bin directory.
+`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./tools.md#tools-from-their-publishers) and links their commands into the global bin directory.
 
 ```sh
 pnpm add -g just@aqua:casey/just

@@ -242,7 +242,7 @@ Added in: v12.27.0
 * Default: **undefined**
 * Type: **Object**
 
-Describes the releases of a repository that a [`gh-release:`](../package-sources.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
+Describes the releases of a repository that a [`gh-release:`](../tools.md#tools-from-github-releases) tool is installed from. Use it when pnpm picks the wrong asset or command, or cannot pick one. Each key is the `<owner>/<repository>` of the specifier.
 
 ```yaml title="pnpm-workspace.yaml"
 ghReleaseTools:
@@ -475,7 +475,7 @@ To reduce the risk of installing compromised or defective packages, you can dela
 
 `minimumReleaseAge` defines the minimum number of minutes that must pass after a version is published before pnpm will install it. This applies to **all dependencies**, including transitive ones. For Node.js in `devEngines.runtime`, pnpm counts the window from the end of the UTC release date because the Node.js mirror publishes only the day. It does not apply to a [config dependency](../config-dependencies.md) pinned with `version+integrity`.
 
-For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../package-sources.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files, nor a crate release that `pnpm-lock.yaml` already pins. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
+For a crate that pnpm builds, for [`pnx crate:<name>`](../cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](../global-packages.md#crates), or a [`crate:` development dependency](../tools.md#tools-built-from-crates), the check applies to the release of the crate, dated by the `pubtime` field of the Cargo index. The crates in its published `Cargo.lock` are not checked. Neither are the dependencies in `Cargo.toml` files, nor a crate release that `pnpm-lock.yaml` already pins. [`minimumReleaseAgeIgnoreMissingTime`](#minimumreleaseageignoremissingtime) decides what happens when the Cargo index does not date a release.
 
 A [`minimumReleaseAgeExclude`](#minimumreleaseageexclude) entry exempts a crate only when it names the crate as `crate:<name>`, such as `crate:ripgrep` or `crate:ripgrep@14.1.1`. Under [`minimumReleaseAgeStrict`](#minimumreleaseagestrict), a crate with no release old enough fails the command. pnpm does not offer to add the exclusion.
 
@@ -740,7 +740,7 @@ The built-in URLs are also the prefixes that a tarball URL recorded in the lockf
 
 #### Reserved alias names
 
-An alias that shadows a reserved dependency specifier prefix (`file`, `link`, `workspace`, `runtime`, `npm`, `jsr`, `git`, `github`, `gitlab`, `bitbucket`, `catalog`, `custom`, `http`, `https`, `ssh`) is rejected with `ERR_PNPM_RESERVED_NAMED_REGISTRY_NAME`. Since v12.5.0, `pkg` is also reserved, regardless of case, for Package URLs. Since v12.13.0, `tool` is reserved for [provisioned tools](../package-sources.md#provisioned-tools). An alias must also start with a letter and contain only letters, digits, `.`, `_`, and `-`.
+An alias that shadows a reserved dependency specifier prefix (`file`, `link`, `workspace`, `runtime`, `npm`, `jsr`, `git`, `github`, `gitlab`, `bitbucket`, `catalog`, `custom`, `http`, `https`, `ssh`) is rejected with `ERR_PNPM_RESERVED_NAMED_REGISTRY_NAME`. Since v12.5.0, `pkg` is also reserved, regardless of case, for Package URLs. Since v12.13.0, `tool` is reserved for [provisioned tools](../tools.md#provisioned-tools). An alias must also start with a letter and contain only letters, digits, `.`, `_`, and `-`.
 
 #### Named registries in the lockfile
 

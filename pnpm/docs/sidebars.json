@@ -211,10 +211,18 @@
         "package-sources",
         "registries",
         "registry-revisions",
+        {
+          "type": "category",
+          "label": "Tools and ecosystems",
+          "items": [
+            "tools",
+            "package-managers",
+            "cargo",
+            "python"
+          ]
+        },
         "workspaces",
         "workspace-task-orchestration",
-        "cargo",
-        "python",
         "catalogs",
         "config-dependencies",
         "aliases",
@@ -224,7 +232,6 @@
         "global-packages",
         "agent-skills",
         "global-virtual-store",
-        "package-managers",
         "versioning"
       ]
     },

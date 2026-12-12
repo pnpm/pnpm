@@ -253,7 +253,7 @@ Added in: v12.29.0
 
 If this is set to `true`, pnpm skips the dependency when it cannot be installed on the current platform, as it would skip an entry of `optionalDependencies`. The dependency stays in the group that declares it, so a dependency in `devDependencies` is still left out by `pnpm install --prod` and is not installed for the consumers of a published package.
 
-Use it for [tools](./package-sources.md#tools-from-their-publishers), which can only be development dependencies:
+Use it for [tools](./tools.md#tools-from-their-publishers), which can only be development dependencies:
 
 ```json title="package.json"
 {
