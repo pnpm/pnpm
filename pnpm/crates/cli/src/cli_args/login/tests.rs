@@ -47,6 +47,14 @@ macro_rules! login_host_fake {
                 Ok(())
             }
         }
+        impl pnpm_auth_commands::logout::FsRemove for $fake {
+            fn remove(path: &Path) -> std::io::Result<()> {
+                CONFIG_WRITES.with(|writes| {
+                    writes.borrow_mut().retain(|(written, _)| written != path);
+                });
+                Ok(())
+            }
+        }
 
         $( login_host_fake!(@helper $helper); )*
     };

@@ -73,6 +73,7 @@ use crate::{
     logout::{
         DEFAULT_REGISTRY,
         FsReadToString,
+        FsRemove,
         FsWrite,
     },
     registry_url::normalize_registry_url,
@@ -145,6 +146,7 @@ pub trait LoginHost:
     + PromptInput
     + PromptPassword
     + FsReadToString
+    + FsRemove
     + FsWrite
     + 'static
 {
@@ -162,6 +164,7 @@ impl<Sys> LoginHost for Sys where
         + PromptInput
         + PromptPassword
         + FsReadToString
+        + FsRemove
         + FsWrite
         + 'static
 {
@@ -256,17 +259,59 @@ fn persist_login<Sys: LoginHost>(
 ) -> Result<(), LoginError> {
     let auth_ini_path = opts.config_dir.join("auth.ini");
     let config_path = opts.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME);
-    let prior_auth_ini = Sys::read_to_string(&auth_ini_path).unwrap_or_default();
-    let prior_config_yaml = Sys::read_to_string(&config_path).unwrap_or_default();
+    // Only a missing file snapshots as absent; any other read error aborts
+    // before any file is changed, so a transient failure cannot be rolled
+    // back as an empty file.
+    let prior_auth_ini = read_snapshot::<Sys>(&auth_ini_path)
+        .map_err(|error| LoginError::ReadAuthIni { path: auth_ini_path.clone(), error })?;
+    let prior_config_yaml = read_snapshot::<Sys>(&config_path)
+        .map_err(|error| LoginError::ReadConfigYaml { path: config_path.clone(), error })?;
     record_login::<Sys>(opts, registry, token)?;
     if let Some(cargo) = &opts.cargo
         && let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token)
     {
-        let _ = Sys::write(&auth_ini_path, prior_auth_ini.as_bytes());
-        let _ = Sys::write(&config_path, prior_config_yaml.as_bytes());
-        return Err(error);
+        let mut rollback_failures = Vec::new();
+        if let Err(restore_error) = restore::<Sys>(&auth_ini_path, prior_auth_ini) {
+            rollback_failures.push(format!("{}: {restore_error}", auth_ini_path.display()));
+        }
+        if let Err(restore_error) = restore::<Sys>(&config_path, prior_config_yaml) {
+            rollback_failures.push(format!("{}: {restore_error}", config_path.display()));
+        }
+        return Err(if rollback_failures.is_empty() {
+            error
+        } else {
+            LoginError::LoginRollbackFailed {
+                cargo_error: Box::new(error),
+                rollback: rollback_failures.join("; "),
+            }
+        });
     }
     Ok(())
+}
+
+/// The file's contents, or `None` when it does not exist. Any other read
+/// error is propagated.
+fn read_snapshot<Sys: FsReadToString>(path: &Path) -> io::Result<Option<String>> {
+    match Sys::read_to_string(path) {
+        Ok(text) => Ok(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
+/// Restore `prior` contents, removing the file when it did not exist before
+/// login so a failed Cargo write leaves no empty credential file behind. A
+/// `NotFound` on the removal only means the file is already gone.
+fn restore<Sys: FsWrite + FsRemove>(path: &Path, prior: Option<String>) -> io::Result<()> {
+    match prior {
+        Some(text) => Sys::write(path, text.as_bytes()),
+        None => Sys::remove(path)
+            .or_else(
+                |error| {
+                    if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) }
+                },
+            ),
+    }
 }
 
 /// Record the granted `token` in `auth.ini`, and bring the global
@@ -370,6 +415,8 @@ fn global_info<Reporter: self::Reporter>(message: String) {
 
 #[cfg(test)]
 mod support;
+#[cfg(test)]
+mod test_cargo_persist;
 #[cfg(test)]
 mod test_classic_login;
 #[cfg(test)]

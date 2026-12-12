@@ -100,6 +100,15 @@ macro_rules! login_fake {
             }
         }
 
+        impl $crate::logout::FsRemove for $fake {
+            fn remove(path: &Path) -> io::Result<()> {
+                INI_WRITES.with(|writes| {
+                    writes.borrow_mut().retain(|(written, _)| written != path);
+                });
+                Ok(())
+            }
+        }
+
         fn reset_login() {
             *PROMPT_INPUT.lock().expect("input script mutex") = None;
             *PROMPT_PASSWORD.lock().expect("password script mutex") = None;

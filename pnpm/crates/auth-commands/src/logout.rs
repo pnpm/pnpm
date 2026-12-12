@@ -69,6 +69,12 @@ pub trait FsWrite {
     fn write(path: &std::path::Path, bytes: &[u8]) -> io::Result<()>;
 }
 
+/// Remove a file, mirroring [`std::fs::remove_file`]. Used to roll back to a
+/// state where the file did not exist.
+pub trait FsRemove {
+    fn remove(path: &std::path::Path) -> io::Result<()>;
+}
+
 /// Send the `DELETE -/user/token/<token>` request that revokes a token
 /// on the registry. The outcome the caller acts on (accepted, rejected
 /// with a status, or unreachable) is the whole contract; how the

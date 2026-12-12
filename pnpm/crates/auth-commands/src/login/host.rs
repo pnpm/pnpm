@@ -26,6 +26,7 @@ use super::prompt::{
 };
 use crate::logout::{
     FsReadToString,
+    FsRemove,
     FsWrite,
 };
 
@@ -44,6 +45,12 @@ impl FsReadToString for Host {
 impl FsWrite for Host {
     fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         pnpm_fs::write_atomic_private(path, bytes)
+    }
+}
+
+impl FsRemove for Host {
+    fn remove(path: &Path) -> io::Result<()> {
+        std::fs::remove_file(path)
     }
 }
 
