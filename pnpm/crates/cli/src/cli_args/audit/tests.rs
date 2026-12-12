@@ -574,8 +574,12 @@ fn text_report_separates_advisory_table_from_summary() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     let summary_start = output.find("1 vulnerabilities found").unwrap();
     assert_eq!(output.as_bytes()[summary_start - 1], b'\n');
 }
@@ -600,7 +604,12 @@ fn text_report_summary_omits_advisories_fully_suppressed_by_ignore_ghsas() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -632,7 +641,12 @@ fn text_report_summary_counts_advisories_rather_than_registry_metadata() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 0, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -665,7 +679,12 @@ fn text_report_summary_excludes_ignored_advisories_from_severity_counts() {
     };
     let ignored = AuditVulnerabilityCounts { info: 0, low: 0, moderate: 1, high: 1, critical: 0 };
 
-    let output = render_text_report(&report, ConfigAuditLevel::Low, &ignored);
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &ignored,
+        &AuditVulnerabilityCounts::default(),
+    );
 
     eprintln!("REPORT:\n{output}\n");
     assert_eq!(
@@ -711,8 +730,12 @@ fn text_report_shows_none_when_patched_version_was_unpublished() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     assert!(output.contains("Patched versions"), "row label should be present:\n{output}");
     assert!(
         output.contains("Patched versions    │ None"),
@@ -746,12 +769,442 @@ fn text_report_shows_unknown_when_patched_version_cannot_be_inferred() {
         },
     };
 
-    let output =
-        render_text_report(&report, ConfigAuditLevel::Low, &AuditVulnerabilityCounts::default());
+    let output = render_text_report(
+        &report,
+        ConfigAuditLevel::Low,
+        &AuditVulnerabilityCounts::default(),
+        &AuditVulnerabilityCounts::default(),
+    );
     assert!(
         output.contains("Patched versions    │ (unknown)"),
         "a non-inferable range renders as (unknown):\n{output}",
     );
+}
+
+#[test]
+fn filter_patched_advisories_scopes_suppression_to_patched_versions() {
+    use super::{
+        advisories::patch_fixes::filter_patched_advisories,
+        report::AuditFinding,
+    };
+
+    let mut adv_fully_patched =
+        advisory(1, "patched issue", ConfigAuditLevel::High, "GHSA-1111-2222-3333");
+    adv_fully_patched.module_name = "lodash".to_string();
+    adv_fully_patched.findings = vec![AuditFinding {
+        version: "4.17.20".to_string(),
+        paths: vec![".>lodash".to_string()],
+        dev: false,
+        optional: false,
+        bundled: false,
+    }];
+
+    let mut adv_partially_patched =
+        advisory(2, "partially patched", ConfigAuditLevel::Critical, "GHSA-4444-5555-6666");
+    adv_partially_patched.module_name = "express".to_string();
+    adv_partially_patched.findings = vec![
+        AuditFinding {
+            version: "4.18.0".to_string(),
+            paths: vec![".>express".to_string()],
+            dev: false,
+            optional: false,
+            bundled: false,
+        },
+        AuditFinding {
+            version: "4.17.1".to_string(),
+            paths: vec![".>legacy>express".to_string()],
+            dev: false,
+            optional: false,
+            bundled: false,
+        },
+    ];
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([
+            ("1".to_string(), adv_fully_patched),
+            ("2".to_string(), adv_partially_patched),
+        ]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts {
+                info: 0,
+                low: 0,
+                moderate: 0,
+                high: 1,
+                critical: 1,
+            },
+            dependencies: 3,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 3,
+        },
+    };
+
+    let mut config = Config::default();
+    config.patch_fixes.insert(
+        "lodash@4.17.20".to_string(),
+        vec!["ghsa-1111-2222-3333".to_string()],
+    );
+    config.patch_fixes.insert(
+        "express@4.18.0".to_string(),
+        vec!["GHSA-4444-5555-6666".to_string()],
+    );
+
+    let patched = filter_patched_advisories(&mut report, &config, None);
+    assert_eq!(patched.high, 1);
+    assert_eq!(patched.critical, 0);
+    assert!(!report.advisories.contains_key("1"));
+    let remaining = report.advisories.get("2").expect("unpatched version remains");
+    assert_eq!(remaining.findings.len(), 1);
+    assert_eq!(remaining.findings[0].version, "4.17.1");
+}
+
+fn verified_patches_for(
+    top_level: &[(&str, &str)],
+    entries: &[(&str, &str, Option<&str>)],
+) -> super::advisories::patch_fixes::VerifiedLockfilePatches {
+    let top_level_hashes = top_level
+        .iter()
+        .map(|(key, hash)| ((*key).to_string(), (*hash).to_string()))
+        .collect();
+    let mut instance_hashes: HashMap<(String, String), HashSet<Option<String>>> = HashMap::new();
+    for (name, version, hash) in entries {
+        instance_hashes
+            .entry(((*name).to_string(), (*version).to_string()))
+            .or_default()
+            .insert(hash.map(str::to_string));
+    }
+    super::advisories::patch_fixes::VerifiedLockfilePatches { top_level_hashes, instance_hashes }
+}
+
+#[test]
+fn filter_patched_advisories_verifies_lockfile_patch_hash() {
+    use super::advisories::patch_fixes::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let patch_path = dir.path().join("pkg.patch");
+    std::fs::write(&patch_path, "diff --git a/a b/a\n").expect("write patch");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            patch_path.to_string_lossy().into_owned(),
+        )])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+    let expected = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some")
+        .get("pkg@1.0.0")
+        .expect("hash")
+        .clone();
+
+    let mut matching = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let mut missing = matching.clone();
+    let mut mismatch = matching.clone();
+
+    assert_eq!(
+        filter_patched_advisories(
+            &mut matching,
+            &config,
+            Some(&verified_patches_for(
+                &[("pkg@1.0.0", &expected)],
+                &[("pkg", "1.0.0", Some(&expected))],
+            )),
+        )
+        .high,
+        1,
+    );
+    assert!(matching.advisories.is_empty());
+
+    assert_eq!(
+        filter_patched_advisories(&mut missing, &config, Some(&verified_patches_for(&[], &[])))
+            .high,
+        0,
+    );
+    assert_eq!(missing.advisories.len(), 1);
+
+    assert_eq!(
+        filter_patched_advisories(
+            &mut mismatch,
+            &config,
+            Some(&verified_patches_for(
+                &[("pkg@1.0.0", "stale")],
+                &[("pkg", "1.0.0", Some("stale"))],
+            )),
+        )
+        .high,
+        0,
+    );
+    assert_eq!(mismatch.advisories.len(), 1);
+}
+
+#[test]
+fn filter_patched_advisories_requires_snapshot_hash_to_match_selected_config_key() {
+    use super::advisories::patch_fixes::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let wild_patch = dir.path().join("wild.patch");
+    std::fs::write(&wild_patch, "diff --git a/a b/a\n").expect("write patch");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([(
+            "pkg@*".to_string(),
+            wild_patch.to_string_lossy().into_owned(),
+        )])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg@*".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let wild_hash = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some")
+        .get("pkg@*")
+        .expect("hash")
+        .clone();
+    let lock_patches = verified_patches_for(
+        &[("pkg@1.0.0", "exact-hash"), ("pkg@*", &wild_hash)],
+        &[("pkg", "1.0.0", Some("exact-hash"))],
+    );
+    assert_eq!(filter_patched_advisories(&mut report, &config, Some(&lock_patches)).high, 0);
+    assert_eq!(report.advisories.len(), 1);
+}
+
+#[test]
+fn filter_patched_advisories_handles_config_order_override_with_distinct_patches() {
+    use super::advisories::patch_fixes::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let wild_patch = dir.path().join("wild.patch");
+    let bare_patch = dir.path().join("bare.patch");
+    std::fs::write(&wild_patch, "diff --git a/a b/a\n-1\n+2\n").expect("write wild");
+    std::fs::write(&bare_patch, "diff --git a/a b/a\n-1\n+3\n").expect("write bare");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([
+            ("pkg@*".to_string(), wild_patch.to_string_lossy().into_owned()),
+            ("pkg".to_string(), bare_patch.to_string_lossy().into_owned()),
+        ])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+    let hashes = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some");
+    let wild_hash = hashes.get("pkg@*").expect("wild hash");
+    let bare_hash = hashes.get("pkg").expect("bare hash");
+    let lockfile = parse_lockfile(&format!(
+        "lockfileVersion: '9.0'\npatchedDependencies:\n  pkg:\n    hash: {bare_hash}\n    path: bare.patch\n  'pkg@*':\n    hash: {wild_hash}\n    path: wild.patch\nimporters:\n  .:\n    dependencies:\n      pkg:\n        specifier: 1.0.0\n        version: 1.0.0(patch_hash={bare_hash})\npackages:\n  pkg@1.0.0:\n    resolution: {{integrity: sha512-x}}\nsnapshots:\n  pkg@1.0.0(patch_hash={bare_hash}): {{}}\n",
+    ));
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let lock_patches = super::advisories::patch_fixes::verified_lockfile_patches(
+        &lockfile,
+        None,
+        all_dependencies(),
+    );
+    assert_eq!(filter_patched_advisories(&mut report, &config, lock_patches.as_ref()).high, 1);
+    assert!(report.advisories.is_empty());
+}
+
+#[test]
+fn verified_lockfile_patches_keeps_unpatched_env_lockfile_instances_and_rejects_stale() {
+    use super::advisories::patch_fixes::{
+        filter_patched_advisories,
+        verified_lockfile_patches,
+    };
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let patch_path = dir.path().join("pkg.patch");
+    std::fs::write(&patch_path, "diff --git a/a b/a\n").expect("write patch");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            patch_path.to_string_lossy().into_owned(),
+        )])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+    let hash = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some")
+        .get("pkg@1.0.0")
+        .expect("hash")
+        .clone();
+
+    let stale_lockfile = parse_lockfile(&format!(
+        "lockfileVersion: '9.0'\npatchedDependencies:\n  pkg@1.0.0:\n    hash: {hash}\n    path: pkg.patch\nimporters:\n  .:\n    dependencies:\n      pkg:\n        specifier: 1.0.0\n        version: 1.0.0\npackages:\n  pkg@1.0.0:\n    resolution: {{integrity: sha512-x}}\nsnapshots:\n  pkg@1.0.0: {{}}\n",
+    ));
+    let stale_patches = verified_lockfile_patches(&stale_lockfile, None, all_dependencies());
+    let mut stale_report = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    assert_eq!(
+        filter_patched_advisories(&mut stale_report, &config, stale_patches.as_ref()).high,
+        0,
+    );
+    assert_eq!(stale_report.advisories.len(), 1);
+
+    let valid_lockfile = parse_lockfile(&format!(
+        "lockfileVersion: '9.0'\npatchedDependencies:\n  pkg@1.0.0:\n    hash: {hash}\n    path: pkg.patch\nimporters:\n  .:\n    devDependencies:\n      pkg:\n        specifier: 1.0.0\n        version: 1.0.0(patch_hash={hash})\npackages:\n  pkg@1.0.0:\n    resolution: {{integrity: sha512-x}}\nsnapshots:\n  pkg@1.0.0(patch_hash={hash}): {{}}\n",
+    ));
+    let mut env = EnvLockfile::create();
+    env.root_importer_mut().config_dependencies
+        .insert(
+            "pkg".to_string(),
+            SpecifierAndResolution { specifier: "1.0.0".to_string(), version: "1.0.0".to_string() },
+        );
+    env.snapshots.insert("pkg@1.0.0".parse().unwrap(), SnapshotEntry::default());
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let mixed = verified_lockfile_patches(&valid_lockfile, Some(&env), all_dependencies());
+    assert_eq!(filter_patched_advisories(&mut report, &config, mixed.as_ref()).high, 0);
+    assert_eq!(report.advisories.len(), 1);
+
+    let dev_only = Include {
+        dependencies: false,
+        dev_dependencies: true,
+        optional_dependencies: false,
+        peer_edges: PeerEdgeOptions::default(),
+    };
+    let dev_patches = verified_lockfile_patches(&valid_lockfile, Some(&env), dev_only);
+    assert_eq!(filter_patched_advisories(&mut report, &config, dev_patches.as_ref()).high, 1);
+    assert!(report.advisories.is_empty());
+}
+
+#[test]
+fn filter_patched_advisories_ignores_non_regular_patch_files_without_blocking() {
+    use super::advisories::patch_fixes::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let regular_patch = dir.path().join("pkg.patch");
+    std::fs::write(&regular_patch, "diff --git a/a b/a\n").expect("write patch");
+    let regular_hash =
+        pnpm_patching::create_hex_hash_from_file(&regular_patch).expect("hash regular patch");
+
+    #[cfg(unix)]
+    let special_path = "/dev/zero".to_string();
+    #[cfg(not(unix))]
+    let special_path = dir
+        .path()
+        .to_string_lossy()
+        .into_owned();
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([
+            ("pkg@1.0.0".to_string(), regular_patch.to_string_lossy().into_owned()),
+            ("other@1.0.0".to_string(), special_path),
+        ])),
+        patch_fixes: indexmap::IndexMap::from([
+            ("pkg@1.0.0".to_string(), vec!["GHSA-1111-2222-3333".to_string()]),
+            ("other@1.0.0".to_string(), vec!["GHSA-4444-5555-6666".to_string()]),
+        ]),
+        ..Config::default()
+    };
+
+    let mut other_adv = advisory(2, "other", ConfigAuditLevel::High, "GHSA-4444-5555-6666");
+    other_adv.module_name = "other".to_string();
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([
+            ("1".to_string(), advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333")),
+            ("2".to_string(), other_adv),
+        ]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 2, ..Default::default() },
+            dependencies: 2,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 2,
+        },
+    };
+    let lock_patches = verified_patches_for(
+        &[("pkg@1.0.0", &regular_hash), ("other@1.0.0", "some-hash")],
+        &[("pkg", "1.0.0", Some(&regular_hash)), ("other", "1.0.0", Some("some-hash"))],
+    );
+    assert_eq!(filter_patched_advisories(&mut report, &config, Some(&lock_patches)).high, 1);
+    assert!(!report.advisories.contains_key("1"));
+    assert!(report.advisories.contains_key("2"));
 }
 
 #[test]

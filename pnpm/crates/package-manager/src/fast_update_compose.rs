@@ -27,7 +27,7 @@ pub(crate) enum Drift<Plan> {
 /// rekeying (after the prune, so its guards see the packages a full
 /// resolution would see) and the settings block last. What survives is
 /// then held to
-/// [`crate::fast_update_patched_dependencies::every_configured_patch_is_applied`].
+/// [`crate::fast_update_patched_dependencies::every_configured_patch_is_applied_with_policies`].
 ///
 /// `None` (no drift, or drift some handler cannot express) leaves the
 /// caller on the full-resolution path; the caller still validates the
@@ -61,8 +61,9 @@ pub(crate) fn try_compose_fast_updates(
     })?;
 
     let mut candidate = lockfile.clone();
-    let allow_unused_patches = config.allow_unused_patches
-        || (!config.shares_one_lockfile() && config.workspace_dir.is_some());
+    let per_project_workspace_lockfile =
+        !config.shares_one_lockfile() && config.workspace_dir.is_some();
+    let allow_unused_patches = allows_unused_patches(config, per_project_workspace_lockfile);
     apply_graph_drift(&mut candidate, &importers, &ignored, ignored_optional_dependencies)?;
     apply_patch_drift(&mut candidate, &patched, allow_unused_patches)?;
     if matches!(settings_drift, Drift::Absorb(()))
@@ -74,14 +75,31 @@ pub(crate) fn try_compose_fast_updates(
     {
         return None;
     }
-    if !crate::fast_update_patched_dependencies::every_configured_patch_is_applied(
-        &candidate,
-        patch_hashes,
-        allow_unused_patches,
-    ) {
+    if !per_project_workspace_lockfile
+        && !all_required_patches_applied(&candidate, config, patch_hashes)
+    {
         return None;
     }
     Some(candidate)
+}
+
+fn allows_unused_patches(config: &Config, per_project_workspace_lockfile: bool) -> bool {
+    per_project_workspace_lockfile
+        || config.effective_unused_patch_policy() != pnpm_patching::UnusedPatchPolicy::Error
+        || !config.unused_patch_policies.is_empty()
+}
+
+fn all_required_patches_applied(
+    candidate: &Lockfile,
+    config: &Config,
+    patch_hashes: Option<&BTreeMap<String, String>>,
+) -> bool {
+    crate::fast_update_patched_dependencies::every_configured_patch_is_applied_with_policies(
+        candidate,
+        patch_hashes,
+        config.effective_unused_patch_policy(),
+        &config.unused_patch_policies,
+    )
 }
 
 fn apply_patch_drift(

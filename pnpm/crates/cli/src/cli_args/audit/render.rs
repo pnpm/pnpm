@@ -30,6 +30,7 @@ pub(crate) fn render_text_report(
     report: &AuditReport,
     audit_level: ConfigAuditLevel,
     ignored: &AuditVulnerabilityCounts,
+    patched: &AuditVulnerabilityCounts,
 ) -> String {
     let mut advisories = report.advisories
         .values()
@@ -46,7 +47,7 @@ pub(crate) fn render_text_report(
     for advisory in report.advisories.values() {
         found.increment(advisory.severity);
     }
-    output.push_str(&report_summary(&found, ignored));
+    output.push_str(&report_summary(&found, ignored, patched));
     output
 }
 
@@ -86,24 +87,32 @@ pub(crate) fn render_advisory(advisory: &AuditAdvisory) -> String {
 pub(crate) fn report_summary(
     found: &AuditVulnerabilityCounts,
     ignored: &AuditVulnerabilityCounts,
+    patched: &AuditVulnerabilityCounts,
 ) -> String {
     let total_ignored_count = ignored.total();
+    let total_patched_count = patched.total();
     let ignored_summary = if total_ignored_count > 0 {
         format!("\n{total_ignored_count} ignored: {}", list_severity_counts(&ignored.entries()))
     } else {
         String::new()
     };
+    let patched_summary = if total_patched_count > 0 {
+        format!("\n{total_patched_count} patched: {}", list_severity_counts(&patched.entries()))
+    } else {
+        String::new()
+    };
     let total_vulnerability_count = found.total();
     if total_vulnerability_count == 0 {
-        let headline = if total_ignored_count == 0 {
-            "No known vulnerabilities found"
-        } else {
-            "All found vulnerabilities were already reviewed and decided to be ignored"
+        let headline = match (total_ignored_count, total_patched_count) {
+            (0, 0) => "No known vulnerabilities found",
+            (0, _) => "All found vulnerabilities were patched",
+            (_, 0) => "All found vulnerabilities were already reviewed and decided to be ignored",
+            (_, _) => "All found vulnerabilities were patched or ignored",
         };
-        return format!("{headline}{ignored_summary}\n");
+        return format!("{headline}{patched_summary}{ignored_summary}\n");
     }
     format!(
-        "{} vulnerabilities found\nSeverity: {}{ignored_summary}",
+        "{} vulnerabilities found\nSeverity: {}{patched_summary}{ignored_summary}",
         red(&total_vulnerability_count.to_string()),
         list_severity_counts(&found.entries()),
     )

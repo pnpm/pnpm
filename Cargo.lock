@@ -6678,6 +6678,7 @@ dependencies = [
  "node-semver",
  "pnpm-pkg-name-split",
  "pretty_assertions",
+ "serde",
  "sha2 0.10.9",
  "tempfile",
 ]

@@ -51,7 +51,10 @@ This field is added/updated automatically when you run [pnpm patch-commit]. It d
 [pnpm patch-commit]: ./patch-commit.md
 
 * **Keys**: Package names with an exact version, a version range, or just the name.
-* **Values**: Relative paths to patch files.
+* **Values**: Relative paths to patch files, or an object with `path` and optional metadata:
+  * `path`: Relative path to the patch file.
+  * `fixes`: List of GHSA advisory IDs (for example, `GHSA-xxxx-yyyy-zzzz`) that the patch resolves. `pnpm audit` verifies that the patch is recorded in `pnpm-lock.yaml` and applied to the matching packages before suppressing those advisories.
+  * `unused`: Per-patch policy when the selector matches no installed package (`error`, `warn`, or `ignore`).
 
 Example:
 
@@ -93,12 +96,29 @@ patchedDependencies:
 
 In most cases, defining an exact version is enough to override a broader range.
 
+#### patchedDependencies.rules and patchedDependencies.unused
+
+Put selectors under `patchedDependencies.rules` to configure `unused` alongside them. Use `rules: {}` for an empty map. Without `rules`, a key named `unused` refers to a package.
+
+```yaml title="pnpm-workspace.yaml"
+patchedDependencies:
+  unused: ignore
+  rules:
+    express@4.18.1:
+      path: patches/express@4.18.1.patch
+      unused: warn
+      fixes:
+        - GHSA-xxxx-yyyy-zzzz
+```
+
+`patchedDependencies.unused` accepts `error` (the default), `warn`, or `ignore`, and overrides `allowUnusedPatches`. A per-patch `unused` field overrides the section policy for that selector.
+
 ### allowUnusedPatches
 
 * Default: **false**
 * Type: **Boolean**
 
-When `true`, installation won't fail if some of the patches from the `patchedDependencies` field were not applied.
+When `true`, installation won't fail if some of the patches from the `patchedDependencies` field were not applied. For per-patch or section-level control (`error`, `warn`, or `ignore`), use [`patchedDependencies.unused`](#patcheddependenciesrules-and-patcheddependenciesunused) instead.
 
 ```yaml title="pnpm-workspace.yaml"
 patchedDependencies:

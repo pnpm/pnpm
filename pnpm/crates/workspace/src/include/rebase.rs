@@ -52,7 +52,11 @@ pub fn rebase_setting(name: &str, value: &mut Value, from_dir: &Path, to_dir: &P
         "packages" => each_string(value, &|glob| rebase_glob(glob, from_dir, to_dir)),
         "pnpmfile" => each_string(value, &path),
         "scriptShell" => rewrite(value, &|shell| rebase_script_shell(shell, from_dir, to_dir)),
-        "patchedDependencies" => each_value(value, &|entry| rewrite(entry, &path)),
+        "patchedDependencies" => {
+            each_package_entry(value, "rules", &|entry| {
+                rebase_patch_entry(entry, from_dir, to_dir);
+            });
+        }
         "catalog" => each_package_entry(value, "entries", &specifier),
         "overrides" => each_package_entry(value, "rules", &override_specifier),
         "catalogs" => each_value(value, &|catalog| each_value(catalog, &specifier)),
@@ -130,6 +134,28 @@ fn rebase_override(value: &str, from_dir: &Path, to_dir: &Path) -> Option<String
             LocalSpec::parse_workspace_path(value, &lexical_normalize(from_dir))
                 .map(|spec| spec.render(Some(&lexical_normalize(to_dir))))
         })
+}
+
+fn rebase_patch_entry(entry: &mut Value, from_dir: &Path, to_dir: &Path) {
+    match entry {
+        Value::String(_) => {
+            if let Some(rebased) =
+                entry.as_str().and_then(|patch_path| rebase_path(patch_path, from_dir, to_dir))
+            {
+                *entry = Value::String(rebased);
+            }
+        }
+        Value::Mapping(map) => {
+            if let Some(path_val) = map.get_mut("path")
+                && let Some(rebased) = path_val
+                    .as_str()
+                    .and_then(|patch_path| rebase_path(patch_path, from_dir, to_dir))
+            {
+                *path_val = Value::String(rebased);
+            }
+        }
+        _ => {}
+    }
 }
 
 fn rewrite(value: &mut Value, rebase: &dyn Fn(&str) -> Option<String>) {

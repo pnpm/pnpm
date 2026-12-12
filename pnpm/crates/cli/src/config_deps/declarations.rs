@@ -65,7 +65,9 @@ pub async fn add_config_dependencies<Reporter: self::Reporter>(
                     .as_str(),
             )
         });
-    record_config_dependencies(root_dir, specifiers)
+    record_config_dependencies(root_dir, specifiers)?;
+    hint_added_config_dependencies::<Reporter>(root_dir, added);
+    Ok(())
 }
 
 /// Resolve the config dependencies in `updates` again and save the
@@ -117,6 +119,71 @@ pub(crate) fn declared_specifier(
             Some(specifier.clone())
         }
         _ => None,
+    }
+}
+
+fn hint_added_config_dependencies<Reporter: self::Reporter>(
+    root_dir: &Path,
+    added: &BTreeMap<String, String>,
+) {
+    for name in added.keys() {
+        if let Some((entry, keys)) = read_config_dependency_keys(root_dir, name) {
+            let quoted_name =
+                if name.starts_with('@') { format!("'{name}'") } else { name.clone() };
+            let sanitized_entry = sanitize_log_text(&entry);
+            let sanitized_keys: Vec<String> = keys
+                .iter()
+                .map(|k| sanitize_log_text(k))
+                .collect();
+            Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
+                level: pnpm_reporter::LogLevel::Info,
+                message: format!(
+                    "Config dependency \"{name}\" provides settings in \"{sanitized_entry}\". To enable them, add to pnpm-workspace.yaml:\ninclude:\n  {quoted_name}: [{}]",
+                    sanitized_keys.join(", "),
+                ),
+            }));
+        }
+    }
+}
+
+fn sanitize_log_text(text: &str) -> String {
+    text.chars()
+        .filter(|ch| !ch.is_control())
+        .collect()
+}
+
+fn read_config_dependency_keys(root_dir: &Path, name: &str) -> Option<(String, Vec<String>)> {
+    let (entry, yaml_text) = pnpm_workspace::read_validated_config_entry(root_dir, name)?;
+    let mapping =
+        serde_saphyr::from_str::<Option<indexmap::IndexMap<String, serde_json::Value>>>(&yaml_text)
+            .ok()??;
+    let mut keys = Vec::new();
+    for (key, value) in &mapping {
+        if key == "$schema" {
+            continue;
+        }
+        keys.push(key.clone());
+        collect_option_selectors(key, value, &mut keys);
+    }
+    (!keys.is_empty()).then_some((entry, keys))
+}
+
+fn collect_option_selectors(key: &str, value: &serde_json::Value, keys: &mut Vec<String>) {
+    let Some(map) = value.as_object() else {
+        return;
+    };
+    let (marker, fields): (_, &[&str]) = match key {
+        "patchedDependencies" | "overrides" | "permissions" => ("rules", &["unused"]),
+        "catalog" => ("entries", &["unused", "mode", "defaultSaveTarget"]),
+        _ => return,
+    };
+    if !map.get(marker).is_some_and(serde_json::Value::is_object) {
+        return;
+    }
+    for &field in fields {
+        if map.contains_key(field) {
+            keys.push(format!("{key}.{field}"));
+        }
     }
 }
 

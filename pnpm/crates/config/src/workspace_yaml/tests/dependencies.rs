@@ -19,10 +19,22 @@ patchedDependencies:
   bar: patches/bar.patch
 "#;
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
-    let map = settings.patched_dependencies.expect("field present");
-    assert_eq!(map.get("lodash@4.17.21").map(String::as_str), Some("patches/lodash@4.17.21.patch"));
-    assert_eq!(map.get("foo@^1.0.0").map(String::as_str), Some("patches/foo.patch"));
-    assert_eq!(map.get("bar").map(String::as_str), Some("patches/bar.patch"));
+    let map = match settings.patched_dependencies.expect("field present") {
+        crate::workspace_yaml::PatchedDependenciesSetting::Flat(map) => map,
+        crate::workspace_yaml::PatchedDependenciesSetting::Section(section) => section.rules,
+    };
+    assert_eq!(
+        map.get("lodash@4.17.21").map(crate::workspace_yaml::PatchedDependencySpec::path),
+        Some("patches/lodash@4.17.21.patch"),
+    );
+    assert_eq!(
+        map.get("foo@^1.0.0").map(crate::workspace_yaml::PatchedDependencySpec::path),
+        Some("patches/foo.patch"),
+    );
+    assert_eq!(
+        map.get("bar").map(crate::workspace_yaml::PatchedDependencySpec::path),
+        Some("patches/bar.patch"),
+    );
 }
 
 #[test]
@@ -188,4 +200,56 @@ fn gh_release_tools_refuses_a_field_that_names_another_source() {
     let yaml = "ghReleaseTools:\n  acme/kit:\n    url: https://example.com/kit.tar.gz\n";
     let error = serde_saphyr::from_str::<WorkspaceSettings>(yaml).unwrap_err();
     assert!(error.to_string().contains("unknown field `url`"), "{error}");
+}
+
+#[test]
+fn parses_structured_patched_dependencies_with_unused_and_fixes() {
+    let yaml = r#"
+patchedDependencies:
+  unused: ignore
+  rules:
+    "lodash@4.17.20":
+      path: patches/lodash.patch
+      fixes:
+        - GHSA-xxxx-xxxx-xxxx
+"#;
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let mut config = Config::new();
+    settings.apply_to(&mut config, Path::new("/irrelevant"));
+
+    assert_eq!(config.unused_patch_policy, pnpm_patching_config::UnusedPatchPolicy::Ignore);
+    assert!(config.allow_unused_patches);
+    assert_eq!(
+        config.patched_dependencies
+            .as_ref()
+            .and_then(|m| m.get("lodash@4.17.20"))
+            .map(String::as_str),
+        Some("patches/lodash.patch"),
+    );
+    assert_eq!(
+        config.patch_fixes.get("lodash@4.17.20").map(Vec::as_slice),
+        Some(&["GHSA-xxxx-xxxx-xxxx".to_string()][..]),
+    );
+
+    // Retained shorthand keeps existing metadata; explicit `fixes: []` revokes it.
+    let hook_update = r#"
+patchedDependencies:
+  "lodash@4.17.20": patches/lodash.patch
+"#;
+    let hook_settings: WorkspaceSettings = serde_saphyr::from_str(hook_update).unwrap();
+    hook_settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert_eq!(
+        config.patch_fixes.get("lodash@4.17.20").map(Vec::as_slice),
+        Some(&["GHSA-xxxx-xxxx-xxxx".to_string()][..]),
+    );
+
+    let revoke_update = r#"
+patchedDependencies:
+  "lodash@4.17.20":
+    path: patches/lodash.patch
+    fixes: []
+"#;
+    let revoke_settings: WorkspaceSettings = serde_saphyr::from_str(revoke_update).unwrap();
+    revoke_settings.apply_to(&mut config, Path::new("/irrelevant"));
+    assert!(!config.patch_fixes.contains_key("lodash@4.17.20"));
 }

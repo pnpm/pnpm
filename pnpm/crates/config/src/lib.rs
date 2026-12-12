@@ -80,6 +80,7 @@ pub use node_linker::{
 };
 pub use override_version_references::resolve_version_references as resolve_override_version_references;
 pub use pnpm_matcher as matcher;
+pub use pnpm_patching_config::UnusedPatchPolicy;
 pub use pnpm_resolving_resolver_base::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
@@ -145,6 +146,8 @@ pub use workspace_yaml::{
     NodePackageMapSettings,
     PackageExtension,
     PackagePermissions,
+    PatchedDependenciesSetting,
+    PatchedDependencySpec,
     PeerDependencyMeta,
     PeerDependencyRules,
     PermissionCapability,
@@ -169,7 +172,9 @@ pub use workspace_yaml::{
     YamlConfigTarget,
     decided_allow_builds,
     decided_permissions,
+    deserialize_patched_dependencies,
     deserialize_permissions,
+    is_patched_dependencies_section,
     package_configs::{
         self,
         PackageConfigsSetting,

@@ -34,9 +34,11 @@ pub use types::{
 };
 pub use verify::{
     UnusedPatchError,
+    UnusedPatchPolicy,
     UnusedPatches,
     all_patch_keys,
     verify_patches,
+    verify_patches_with_policies,
 };
 
 mod get_patch_info;

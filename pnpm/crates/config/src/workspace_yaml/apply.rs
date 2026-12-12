@@ -302,7 +302,7 @@ impl WorkspaceSettings {
     /// policy and the runtime they run under.
     pub(super) fn apply_project_settings(&mut self, config: &mut Config, base_dir: &Path) {
         config.workspace_dir = Some(base_dir.to_path_buf());
-        overlay_some(&mut config.patched_dependencies, self.patched_dependencies.take());
+        super::patched_dependencies::apply_patched_dependencies(self, config);
         overlay_some(&mut config.patches_dir, self.patches_dir.take());
         if let Some(path) = self.global_pnpmfile.take() {
             config.global_pnpmfile = Some(pnpm_fs::lexical_normalize(&base_dir.join(path)));

@@ -22,6 +22,12 @@ pub(crate) use catalogs::{
     edit_catalog_option,
     remove_unused_catalogs,
 };
+pub use patched_dependencies::PatchFixClaimMode;
+pub(crate) use patched_dependencies::{
+    add_patched_dependencies,
+    normalized_patch_path,
+    upsert_patched_dependency,
+};
 pub(crate) use permissions::{
     remove_allow_build,
     set_global_packages_permission,
@@ -98,80 +104,6 @@ pub(crate) fn add_config_dependency(
             .insert(name.to_string(), specifier.to_string());
     }
     Ok(changed)
-}
-
-/// Upsert `patchedDependencies:` entries into the workspace manifest,
-/// creating the block when needed.
-pub(crate) fn add_patched_dependencies(
-    manifest: &mut Manifest,
-    patched_dependencies: &IndexMap<String, String>,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "patchedDependencies";
-
-    if patched_dependencies.is_empty() {
-        return Ok(drop_patched_dependencies(manifest, BLOCK));
-    }
-
-    let mut changed = drop_omitted_patches(manifest, BLOCK, patched_dependencies);
-    for (key, path) in patched_dependencies {
-        let current_matches = manifest.patched_dependencies
-            .as_ref()
-            .and_then(|deps| deps.get(key))
-            .map(String::as_str)
-            == Some(path);
-        if upsert_top_level_entry(manifest, BLOCK, key, path, current_matches)? {
-            manifest.patched_dependencies
-                .get_or_insert_with(IndexMap::new)
-                .insert(key.clone(), path.clone());
-            changed = true;
-        }
-    }
-    Ok(changed)
-}
-
-/// Drop the whole block, for a patch set that is now empty.
-fn drop_patched_dependencies(manifest: &mut Manifest, block: &str) -> bool {
-    let has_block = manifest.document.keys
-        .iter()
-        .any(|key| key == block);
-    if manifest.patched_dependencies.is_none() && !has_block {
-        return false;
-    }
-    manifest.document.set_text(remove_top_level_block(manifest.document.text(), block));
-    manifest.patched_dependencies = None;
-    manifest.document.keys.retain(|key| key != block);
-    true
-}
-
-/// Drop the recorded patches the new set no longer names.
-fn drop_omitted_patches(
-    manifest: &mut Manifest,
-    block: &str,
-    patched_dependencies: &IndexMap<String, String>,
-) -> bool {
-    let Some(existing) = manifest.patched_dependencies.as_ref() else {
-        return false;
-    };
-    let omitted: Vec<String> = existing
-        .keys()
-        .filter(|key| !patched_dependencies.contains_key(*key))
-        .cloned()
-        .collect();
-    if omitted.is_empty() {
-        return false;
-    }
-    manifest.document.set_text(remove_mapping_entries(
-        manifest.document.text(),
-        &[block],
-        &omitted,
-    ));
-    let current = manifest.patched_dependencies
-        .as_mut()
-        .expect("existing patched dependencies should remain decoded");
-    for key in &omitted {
-        current.shift_remove(key);
-    }
-    true
 }
 
 /// Upsert one `selector → specifier` entry into the top-level `overrides:`
@@ -481,6 +413,8 @@ fn splice(text: &str, offset: usize, insertion: &str) -> String {
 }
 
 mod catalogs;
+
+mod patched_dependencies;
 
 mod policies;
 

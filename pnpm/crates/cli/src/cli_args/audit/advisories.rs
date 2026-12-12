@@ -1,3 +1,5 @@
+pub(super) mod patch_fixes;
+
 use super::{
     AuditError,
     AuditGraph,

@@ -10,6 +10,12 @@ pub(crate) use parse_settings::{
     parse_settings,
     parse_settings_file,
 };
+pub use patched_dependencies::{
+    PatchedDependenciesSetting,
+    PatchedDependencySpec,
+    deserialize_patched_dependencies,
+    is_patched_dependencies_section,
+};
 pub use permissions::{
     PackagePermissions,
     PermissionCapability,
@@ -540,6 +546,7 @@ mod structured_validation;
 mod validation;
 
 mod map_settings;
+mod patched_dependencies;
 mod permissions;
 
 mod workspace_scope;
