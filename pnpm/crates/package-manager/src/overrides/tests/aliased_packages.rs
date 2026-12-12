@@ -1,0 +1,109 @@
+use super::{
+    dep_spec,
+    manifest_from_value,
+    parsed,
+};
+use crate::overrides::VersionsOverrider;
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::path::Path;
+
+/// The specifier `overrides` leave on `foo-cjs` declared as `declared` by
+/// the dependency `parent@1.0.0`. `None` when the dependency is removed.
+fn overridden_alias(overrides: &[(&str, &str)], declared: &str) -> Option<String> {
+    let overrider = VersionsOverrider::new(&parsed(overrides), Path::new("/workspace"));
+    let mut manifest = manifest_from_value(json!({
+        "name": "parent",
+        "version": "1.0.0",
+        "dependencies": { "foo-cjs": declared },
+    }));
+    overrider.apply(&mut manifest, Some(Path::new("/workspace/node_modules/parent")));
+    dep_spec(&manifest, "dependencies", "foo-cjs").map(str::to_string)
+}
+
+#[test]
+fn override_matches_the_package_an_alias_points_to() {
+    let cases = [
+        ("foo", "2.0.0", "npm:foo@^1.0.0", Some("npm:foo@2.0.0")),
+        ("foo", "next", "npm:foo@^1.0.0", Some("npm:foo@next")),
+        ("foo", "2.0.0", "npm:foo", Some("npm:foo@2.0.0")),
+        ("foo@<1.5.0", ">=1.5.0", "npm:foo@^1.0.0", Some("npm:foo@>=1.5.0")),
+        ("foo@<1.5.0", ">=1.5.0", "npm:foo@^2.0.0", Some("npm:foo@^2.0.0")),
+        ("foo@<1.5.0", ">=1.5.0", "npm:foo", Some("npm:foo")),
+        ("parent>foo", "2.0.0", "npm:foo@^1.0.0", Some("npm:foo@2.0.0")),
+        ("other>foo", "2.0.0", "npm:foo@^1.0.0", Some("npm:foo@^1.0.0")),
+        ("@scope/*", "2.0.0", "npm:@scope/foo@^1.0.0", Some("npm:@scope/foo@2.0.0")),
+        ("foo", "-", "npm:foo@^1.0.0", None),
+        ("bar", "2.0.0", "npm:foo@^1.0.0", Some("npm:foo@^1.0.0")),
+    ];
+    for (selector, value, declared, expected) in cases {
+        eprintln!("override {selector}: {value} on foo-cjs: {declared}");
+        assert_eq!(overridden_alias(&[(selector, value)], declared).as_deref(), expected);
+    }
+}
+
+#[test]
+fn override_naming_the_alias_wins_over_one_naming_the_aliased_package() {
+    assert_eq!(
+        overridden_alias(&[("foo", "2.0.0"), ("foo-cjs", "npm:foo@1.9.0")], "npm:foo@^1.0.0")
+            .as_deref(),
+        Some("npm:foo@1.9.0"),
+    );
+    assert_eq!(
+        overridden_alias(
+            &[("parent>foo", "2.0.0"), ("foo-cjs", "npm:foo@1.9.0")],
+            "npm:foo@^1.0.0"
+        )
+        .as_deref(),
+        Some("npm:foo@1.9.0"),
+    );
+}
+
+#[test]
+fn override_value_that_names_another_source_replaces_the_alias() {
+    let cases = [
+        ("npm:bar@^3.0.0", "npm:bar@^3.0.0"),
+        ("workspace:*", "workspace:foo@*"),
+        ("workspace:bar@*", "workspace:bar@*"),
+        ("link:/forks/foo", "link:/forks/foo"),
+        ("github:example/foo", "github:example/foo"),
+    ];
+    for (value, expected) in cases {
+        eprintln!("override foo: {value}");
+        assert_eq!(
+            overridden_alias(&[("foo", value)], "npm:foo@^1.0.0").as_deref(),
+            Some(expected)
+        );
+    }
+}
+
+#[test]
+fn override_matched_through_an_alias_is_recorded_as_applied() {
+    let overrider = VersionsOverrider::new(&parsed(&[("foo", "2.0.0")]), Path::new("/workspace"));
+    let mut manifest = manifest_from_value(json!({
+        "name": "parent",
+        "version": "1.0.0",
+        "dependencies": { "foo-cjs": "npm:foo@^1.0.0" },
+    }));
+    overrider.apply(&mut manifest, None);
+
+    assert!(overrider.applied_selectors().contains("foo"));
+}
+
+#[test]
+fn missing_manifest_attributes_an_aliased_specifier_to_the_override_that_writes_it() {
+    let overrider = VersionsOverrider::new(&parsed(&[("foo", "2.0.0")]), Path::new("/workspace"));
+    let could_have_written = |specifier| {
+        overrider.could_have_written(
+            DependencyGroup::Prod,
+            "foo-cjs",
+            specifier,
+            Path::new("/workspace"),
+        )
+    };
+
+    assert!(could_have_written("npm:foo@2.0.0"));
+    assert!(!could_have_written("npm:foo@1.0.0"));
+    assert!(!could_have_written("2.0.0"));
+}

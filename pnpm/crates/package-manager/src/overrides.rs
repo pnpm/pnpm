@@ -43,7 +43,9 @@ use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
+use pnpm_resolving_npm_resolver::is_valid_dist_tag;
 use pnpm_resolving_resolver_base::is_valid_peer_range;
+use pnpm_workspace_spec::WorkspaceSpec;
 use serde_json::Value;
 use std::{
     collections::{
@@ -100,6 +102,26 @@ struct ResolvedOverride {
     local_target: Option<LocalSpec>,
 }
 
+/// An override chosen for a dependency edge.
+pub(super) struct EdgeOverride<'a> {
+    rule: &'a ResolvedOverride,
+    /// The package an `npm:` alias points to, when the override names that
+    /// package and not the dependency as declared.
+    aliased_package: Option<String>,
+}
+
+impl<'a> EdgeOverride<'a> {
+    fn new(rule: &'a ResolvedOverride, view: &selectors::EdgeView<'_>) -> Self {
+        Self { rule, aliased_package: view.aliased_package().map(str::to_string) }
+    }
+
+    /// The specifier the override writes for the edge into a manifest in
+    /// `manifest_dir`.
+    fn render(&self, manifest_dir: Option<&Path>) -> String {
+        self.rule.render_for(self.aliased_package.as_deref(), manifest_dir)
+    }
+}
+
 impl ResolvedOverride {
     fn new(override_entry: &VersionOverride, root_dir: &Path) -> Self {
         let parent_spec = override_entry.parent_pkg
@@ -119,6 +141,27 @@ impl ResolvedOverride {
                     LocalSpec::parse_workspace_path(&override_entry.new_bare_specifier, root_dir)
                 }),
         }
+    }
+
+    /// The specifier this override writes for a dependency it matched
+    /// through `aliased_package`, the package an `npm:` alias points to. A
+    /// value that selects a version of the overridden package keeps naming
+    /// that package, so the dependency stays an alias of it.
+    fn render_for(&self, aliased_package: Option<&str>, manifest_dir: Option<&Path>) -> String {
+        let Some(package) = aliased_package.filter(|_| self.local_target.is_none()) else {
+            return self.render(manifest_dir);
+        };
+        let value = &self.inner.new_bare_specifier;
+        if let Some(workspace) = WorkspaceSpec::parse(value) {
+            return match workspace.alias {
+                Some(_) => value.clone(),
+                None => WorkspaceSpec::new(workspace.version, Some(package)).to_string(),
+            };
+        }
+        if parse_declared_range(value).is_some() || is_valid_dist_tag(value) {
+            return format!("npm:{package}@{value}");
+        }
+        value.clone()
     }
 
     /// The specifier this override writes into a manifest in
@@ -333,7 +376,7 @@ impl VersionsOverrider {
         spec: &str,
     ) -> bool {
         let Some(chosen) =
-            self.choose_override(Some(walk.group), applicable_parent_scoped, name, spec)
+            self.choose_edge_override(Some(walk.group), applicable_parent_scoped, name, spec)
         else {
             let new_spec = if walk.records_converge_ranges() {
                 self.converge_dep(name, spec)
@@ -345,9 +388,9 @@ impl VersionsOverrider {
             }
             return false;
         };
-        self.record_applied(chosen);
+        self.record_applied(chosen.rule);
 
-        if chosen.inner.new_bare_specifier == "-" {
+        if chosen.rule.inner.new_bare_specifier == "-" {
             map.remove(name);
             return true;
         }
@@ -388,7 +431,7 @@ impl VersionsOverrider {
         name: String,
         spec: &str,
     ) {
-        let Some(chosen) = self.choose_override(
+        let Some(chosen) = self.choose_edge_override(
             Some(DependencyGroup::Peer),
             applicable_parent_scoped,
             &name,
@@ -399,8 +442,8 @@ impl VersionsOverrider {
             }
             return;
         };
-        self.record_applied(chosen);
-        if chosen.inner.new_bare_specifier == "-" {
+        self.record_applied(chosen.rule);
+        if chosen.rule.inner.new_bare_specifier == "-" {
             remove_peer_dependency(value, &name);
             return;
         }
@@ -428,9 +471,9 @@ impl VersionsOverrider {
         dep_spec: &str,
         pkg_dir: &Path,
     ) -> Option<String> {
-        if let Some(chosen) = self.choose_override(None, &[], dep_name, dep_spec) {
-            self.record_applied(chosen);
-            if chosen.inner.new_bare_specifier == "-" {
+        if let Some(chosen) = self.choose_edge_override(None, &[], dep_name, dep_spec) {
+            self.record_applied(chosen.rule);
+            if chosen.rule.inner.new_bare_specifier == "-" {
                 return Some("-".to_string());
             }
             return Some(chosen.render(Some(pkg_dir)));

@@ -338,3 +338,50 @@ overrides:
         drop(root);
     }
 }
+
+#[test]
+fn override_replaces_a_package_a_dependency_installs_under_an_alias() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "@pnpm.e2e/pkg-with-1-aliased-dep": "100.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    extend_workspace_yaml(
+        &workspace,
+        "\
+overrides:
+  \"@pnpm.e2e/dep-of-pkg-with-1-dep\": \"101.0.0\"
+",
+    );
+
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    let lockfile = read_lockfile(&workspace.join(Lockfile::FILE_NAME));
+    let snapshot_key: PkgNameVerPeer = "@pnpm.e2e/pkg-with-1-aliased-dep@100.0.0".parse().unwrap();
+    let snapshot_deps = lockfile.snapshots.as_ref().unwrap()[&snapshot_key]
+        .dependencies
+        .as_ref()
+        .expect("consumer dependencies");
+    let alias: PkgName = "dep".parse().unwrap();
+    assert_eq!(snapshot_deps[&alias].to_string(), "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0");
+
+    drop((root, mock_instance));
+}
