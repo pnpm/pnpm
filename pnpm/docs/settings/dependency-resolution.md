@@ -324,7 +324,7 @@ When [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, a pattern also match
 * Default: **false**
 * Type: **Boolean**
 
-When `true`, `pnpm update` writes a [change intent](../versioning.md) after updating workspace manifests, declaring a `patch` bump for every workspace package whose `dependencies` or `optionalDependencies` were changed by the update and a `major` bump when its `peerDependencies` changed. Same as passing [`--changeset`](../cli/update.md#--changeset); pass `--no-changeset` to override the setting for a single run.
+When `true`, `pnpm update` and [`pnpm audit --fix=update`](../cli/audit.md#--fix) write a [change intent](../versioning.md) after updating workspace manifests, declaring a `patch` bump for every workspace package whose `dependencies` or `optionalDependencies` were changed by the update and a `major` bump when its `peerDependencies` changed. For `pnpm update`, this is the same as passing [`--changeset`](../cli/update.md#--changeset), and `--no-changeset` overrides the setting for a single run.
 
 #### update.githubActions
 

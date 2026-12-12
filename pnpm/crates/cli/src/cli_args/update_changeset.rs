@@ -169,9 +169,14 @@ impl UpdateSaveArgs {
         } else if self.no_changeset {
             false
         } else {
-            config.update_config.changeset.unwrap_or(false)
+            changeset_enabled_by_setting(config)
         }
     }
+}
+
+/// Whether `updateConfig.changeset` asks an update to generate a changeset.
+pub(super) fn changeset_enabled_by_setting(config: &Config) -> bool {
+    config.update_config.changeset.unwrap_or(false)
 }
 
 pub(super) struct UpdateChangesetContext {
