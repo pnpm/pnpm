@@ -108,6 +108,39 @@ pub enum FetchVerifiedNodeShasumsError {
     },
 }
 
+/// Errors raised by [`crate::fetch_verified_bun_shasums_file_cached`].
+#[derive(Debug, Display, Error, Diagnostic)]
+pub enum FetchVerifiedBunShasumsError {
+    #[diagnostic(transparent)]
+    Fetch(#[error(source)] FetchShasumsFileError),
+
+    #[display("Could not check the OpenPGP signature of {url}")]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
+    SignatureUnreadable {
+        url: String,
+        #[error(source)]
+        error: Arc<pgp::errors::Error>,
+    },
+
+    #[display("Embedded Bun release key fingerprint mismatch: expected {expected}, got {actual}")]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
+    EmbeddedKeyFingerprintMismatch {
+        #[error(not(source))]
+        expected: &'static str,
+        #[error(not(source))]
+        actual: String,
+    },
+
+    #[display(
+        "The OpenPGP signature of {url} does not match the Bun release key. The downloaded Bun runtime cannot be verified as a genuine release."
+    )]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
+    SignatureInvalid {
+        #[error(not(source))]
+        url: String,
+    },
+}
+
 /// Errors raised by [`crate::pick_file_checksum_from_shasums_file`].
 ///
 /// Two upstream codes survive the port verbatim; they are the

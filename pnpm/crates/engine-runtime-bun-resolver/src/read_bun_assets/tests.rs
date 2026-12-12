@@ -1,7 +1,13 @@
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+};
 use pretty_assertions::assert_eq;
 
 use super::{
+    ReadBunAssetsError,
     parse_asset_name,
+    read_bun_assets,
     release_base,
 };
 
@@ -52,4 +58,28 @@ fn a_release_is_laid_out_the_same_under_a_mirror() {
         release_base(Some("https://mirror.example.test/bun/"), "1.2.3"),
         "https://mirror.example.test/bun/bun-v1.2.3",
     );
+}
+
+#[tokio::test]
+async fn a_release_bun_did_not_sign_is_refused() {
+    let mut server = mockito::Server::new_async().await;
+    let _unsigned = server
+        .mock("GET", "/bun/bun-v1.2.3/SHASUMS256.txt.asc")
+        .with_status(200)
+        .with_body("43dfc0de596eef971f57cce6926c1df0ae96841545ac45a7dd1bf1ffe7abc2b8  bun-darwin-aarch64.zip\n")
+        .create_async()
+        .await;
+    let mirror = format!("{}/bun", server.url());
+
+    let err = read_bun_assets(
+        &ThrottledClient::new_for_installs(),
+        Some(&mirror),
+        None,
+        RetryOpts { retries: 0, ..RetryOpts::default() },
+        "1.2.3",
+    )
+    .await
+    .expect_err("there is no signature to verify");
+
+    assert!(matches!(err, ReadBunAssetsError::FetchVerifiedShasums(_)));
 }

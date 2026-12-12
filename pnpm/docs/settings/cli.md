@@ -201,7 +201,7 @@ tools:
     mirror: https://mirror.example.com/rust
 ```
 
-`mirror` supplies the base URL for the tool's own download layout. Only `node`, `bun`, `python`, and `rust` are accepted. A Rust mirror serves the layout of `https://static.rust-lang.org`, as `RUSTUP_DIST_SERVER` does for rustup. Only Node.js supports `channels`: a channel entry overrides the mirror for that release channel, and other channels use `mirror`.
+`mirror` supplies the base URL for the tool's own download layout. The mirror must serve every file in that layout, including the signature files pnpm checks. Only `node`, `bun`, `python`, and `rust` are accepted. A Rust mirror serves the layout of `https://static.rust-lang.org`, as `RUSTUP_DIST_SERVER` does for rustup. Only Node.js supports `channels`: a channel entry overrides the mirror for that release channel, and other channels use `mirror`.
 
 For Node.js, `mirror` has the release channel appended to it. For example, `mirror: https://mirror.example.com/node/download` uses `https://mirror.example.com/node/download/release/` for stable releases. A `channels` entry is the complete base URL for that channel. To use a mirror whose stable releases are under `/node/`, configure `channels.release`:
 

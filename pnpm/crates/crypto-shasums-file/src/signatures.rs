@@ -8,10 +8,12 @@ use derive_more::{
 };
 use pgp::{
     composed::{
+        CleartextSignedMessage,
         Deserializable,
         DetachedSignature,
         SignedPublicKey,
     },
+    packet::Signature,
     types::KeyDetails,
 };
 use std::{
@@ -58,15 +60,39 @@ pub fn is_signed_by_trusted_key(
         DetachedSignature::from_bytes(Cursor::new(signature_bytes))
     }
     .map_err(signature_unreadable)?;
+    is_any_signed_by_trusted_key(std::slice::from_ref(&signature.signature), content, keys)
+}
+
+/// The text of `message`, an ASCII-armored cleartext-signed message, if one
+/// of its signatures was made by one of `keys` or one of their subkeys.
+///
+/// The text is the signed form, with `\r\n` line endings.
+pub(crate) fn cleartext_signed_by_trusted_key(
+    message: &str,
+    keys: &[TrustedReleaseKey],
+) -> Result<Option<String>, ReleaseSignatureError> {
+    let (message, _headers) =
+        CleartextSignedMessage::from_string(message).map_err(signature_unreadable)?;
+    let text = message.signed_text();
+    let signed = is_any_signed_by_trusted_key(message.signatures(), text.as_bytes(), keys)?;
+    Ok(signed.then_some(text))
+}
+
+fn is_any_signed_by_trusted_key(
+    signatures: &[Signature],
+    content: &[u8],
+    keys: &[TrustedReleaseKey],
+) -> Result<bool, ReleaseSignatureError> {
     for key in keys {
         let key = read_trusted_key(key)?;
-        if signature.verify(&key.primary_key, content).is_ok() {
+        let made_by_key = |signature: &Signature| {
+            signature.verify(&key.primary_key, content).is_ok()
+                || key.public_subkeys
+                    .iter()
+                    .any(|subkey| signature.verify(subkey, content).is_ok())
+        };
+        if signatures.iter().any(made_by_key) {
             return Ok(true);
-        }
-        for subkey in &key.public_subkeys {
-            if signature.verify(subkey, content).is_ok() {
-                return Ok(true);
-            }
         }
     }
     Ok(false)
