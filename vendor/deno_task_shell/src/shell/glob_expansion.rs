@@ -159,6 +159,10 @@ impl Walk<'_> {
         let Some((segment, rest)) = segments.split_first() else {
             return;
         };
+        if matches!(segment, Segment::Literal(name) if name == "..") {
+            // No directory lists its parent as an entry.
+            return self.walk(path.to_path_buf(), segments);
+        }
         for entry in entries {
             if !segment.matches_name(&entry.name, self.options) {
                 continue;

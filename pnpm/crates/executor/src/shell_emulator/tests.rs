@@ -775,6 +775,8 @@ fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
     assert_eq!(echoed_words("echo */.", dir.path()), ["apps"]);
     assert_eq!(echoed_words("echo **/.env", dir.path()), [".env", "apps/.env", "apps/api/.env"]);
     assert_eq!(echoed_words("echo **/./**/API/.env", dir.path()), ["apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/../vis*", dir.path()), ["apps/../visible.txt"]);
+    assert_eq!(echoed_words("echo **/../.env", dir.path()), ["apps/../.env", "apps/api/../.env"]);
 }
 
 #[test]
