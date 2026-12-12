@@ -15,6 +15,7 @@ use pnpm_network::{
 use crate::{
     FetchVerifiedBunShasumsError,
     FetchVerifiedNodeShasumsError,
+    ReleaseSignatureError,
     ShasumsFileItem,
     TrustedReleaseKey,
     disk_cache::{
@@ -171,12 +172,24 @@ pub async fn fetch_verified_bun_shasums_file_cached(
         fetch_shasums_file_raw_with_auth(http_client, signed_shasums_url, None, retry_opts)
             .await
             .map_err(FetchVerifiedBunShasumsError::Fetch)?;
-    let url = || signed_shasums_url.to_string();
     let text = cleartext_signed_by_trusted_key(&message, BUN_RELEASE_KEYS)
-        .map_err(|error| FetchVerifiedBunShasumsError::SignatureUnreadable { url: url(), error })?
-        .ok_or_else(|| FetchVerifiedBunShasumsError::SignatureInvalid { url: url() })?;
+        .map_err(|error| bun_signature_error(signed_shasums_url, error))?
+        .ok_or_else(|| FetchVerifiedBunShasumsError::SignatureInvalid {
+            url: signed_shasums_url.to_string(),
+        })?;
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, signed_shasums_url, message.as_bytes());
     Ok(parse_shasums_file(&text))
+}
+
+fn bun_signature_error(url: &str, error: ReleaseSignatureError) -> FetchVerifiedBunShasumsError {
+    match error {
+        ReleaseSignatureError::Unreadable { error } => {
+            FetchVerifiedBunShasumsError::SignatureUnreadable { url: url.to_string(), error }
+        }
+        ReleaseSignatureError::FingerprintMismatch { expected, actual } => {
+            FetchVerifiedBunShasumsError::EmbeddedKeyFingerprintMismatch { expected, actual }
+        }
+    }
 }
 
 async fn fetch_node_shasums_bytes(
