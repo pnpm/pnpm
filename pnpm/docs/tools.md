@@ -3,7 +3,7 @@ id: tools
 title: Tools
 ---
 
-pnpm installs command-line tools and runtimes that are not published to npm. A tool is declared in `package.json` and pinned in `pnpm-lock.yaml`.
+Besides npm packages, pnpm installs runtimes and command-line tools. A tool is declared in `package.json` and pinned in `pnpm-lock.yaml`.
 
 | Protocol | Installs |
 |---|---|

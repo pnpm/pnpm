@@ -63,8 +63,8 @@ If your tooling doesn't work well with symlinks, you may still use pnpm and set 
 
 ## Installing more than npm packages
 
-A repository usually needs more than its npm packages: a Node.js version, command-line tools, and often code in another language. pnpm installs these with the same `pnpm install`:
+A repository usually needs more than its npm packages: a Node.js version, command-line tools, and often code in another language. pnpm covers these too:
 
-* [Runtimes and command-line tools](./tools.md) are declared in `package.json` and pinned in `pnpm-lock.yaml`.
-* [Other package managers](./package-managers.md) are installed at the version a project asks for.
-* [Cargo](./cargo.md) and [Python](./python.md) dependencies are resolved together with the npm packages, and their crates and wheels are kept in the same content-addressable store. This support is experimental.
+* `pnpm install` installs the [runtimes and command-line tools](./tools.md) that `package.json` lists, and pins them in `pnpm-lock.yaml`.
+* [`pnx`](./cli/pnx.md) and [`pnpm shim`](./cli/shim.md) run [other package managers](./package-managers.md) at the version a project declares.
+* With [`cargo.enabled`](./cargo.md) or [`python.enabled`](./python.md), `pnpm install` also installs the Cargo or Python dependencies of the repository. Their crates and wheels are kept in the same content-addressable store. This support is experimental.

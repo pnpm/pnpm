@@ -31,7 +31,7 @@ pnpm supports installing packages from various sources. See the [Supported packa
 - Remote tarballs
 - Git repositories (with semver, subdirectories, and more)
 - crates.io and PyPI, through the `crate:` and `pypi:` prefixes
-- [Tools](../tools.md) and runtimes that are not published to npm
+- Runtimes and command-line [tools](../tools.md)
 
 ## Package aliases
 

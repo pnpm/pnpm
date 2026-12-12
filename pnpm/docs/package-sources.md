@@ -55,7 +55,7 @@ Such a dependency is recorded in that ecosystem's own manifest and lockfile, not
 
 ### Tools
 
-The `tool:`, `aqua:`, `gh-release:`, and `crate:` protocols install runtimes and command-line tools that are not published to npm. See [Tools](./tools.md).
+The `tool:`, `aqua:`, `gh-release:`, and `crate:` protocols install runtimes and command-line tools. See [Tools](./tools.md).
 
 ### Named registries
 
