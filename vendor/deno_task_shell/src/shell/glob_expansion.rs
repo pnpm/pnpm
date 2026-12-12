@@ -42,7 +42,10 @@ pub(super) fn expand_glob(
     let mut segments = Vec::new();
     for component in pattern[root_len..].split(is_separator) {
         let is_leading_cur_dir = is_relative && component == "." && segments.is_empty();
-        if !component.is_empty() && !is_leading_cur_dir {
+        // `.` after `**` names the directory `**` already stands for.
+        let repeats_globstar =
+            component == "." && matches!(segments.last(), Some(Segment::Globstar));
+        if !component.is_empty() && !is_leading_cur_dir && !repeats_globstar {
             segments.push(Segment::parse(component)?);
         }
     }
@@ -69,6 +72,20 @@ impl Segment {
             Pattern::new(component).map(Segment::Pattern)
         } else {
             Ok(Segment::Literal(component.to_string()))
+        }
+    }
+}
+
+impl Segment {
+    /// Whether an entry called `name` matches this segment. A literal follows
+    /// `options.case_sensitive` here, as `glob::glob_with` matches the
+    /// component after `**`.
+    fn matches_name(&self, name: &str, options: MatchOptions) -> bool {
+        match self {
+            Segment::Literal(literal) if options.case_sensitive => literal == name,
+            Segment::Literal(literal) => literal.eq_ignore_ascii_case(name),
+            Segment::Globstar => false,
+            Segment::Pattern(pattern) => pattern.matches_with(name, options),
         }
     }
 }
@@ -136,13 +153,14 @@ impl Walk<'_> {
         }
     }
 
-    /// [`Self::walk`] for a `path` whose `entries` are already read.
+    /// Matches the first of `segments` against the names of `entries`, which
+    /// are the entries of `path`, and the others below each match.
     fn walk_entries(&mut self, path: &Path, entries: &[Entry], segments: &[Segment]) {
-        let Some((Segment::Pattern(pattern), rest)) = segments.split_first() else {
-            return self.walk(path.to_path_buf(), segments);
+        let Some((segment, rest)) = segments.split_first() else {
+            return;
         };
         for entry in entries {
-            if !pattern.matches_with(&entry.name, self.options) {
+            if !segment.matches_name(&entry.name, self.options) {
                 continue;
             }
             let path = path.join(&entry.name);

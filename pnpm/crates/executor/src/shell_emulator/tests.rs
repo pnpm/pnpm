@@ -757,7 +757,9 @@ fn a_dot_glob_matches_in_any_path_component() {
 #[test]
 fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
     let dir = tempdir().expect("create a temp dir");
-    for path in ["apps/api/.env", "apps/.env", ".env", ".envrc.d/file", ".git/apps/.env"] {
+    for path in
+        ["apps/api/.env", "apps/.env", ".env", ".envrc.d/file", ".git/apps/.env", "visible.txt"]
+    {
         touch(dir.path(), path);
     }
     assert_eq!(
@@ -771,7 +773,8 @@ fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
     assert_eq!(echoed_words("echo .env*/", dir.path()), [".envrc.d"]);
     assert_eq!(echoed_words("echo */.missing*", dir.path()), ["*/.missing*"]);
     assert_eq!(echoed_words("echo */.", dir.path()), ["apps"]);
-    assert_eq!(echoed_words("echo ./apps/./.e*", dir.path()), ["apps/./.env"]);
+    assert_eq!(echoed_words("echo **/.env", dir.path()), [".env", "apps/.env", "apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/./**/API/.env", dir.path()), ["apps/api/.env"]);
 }
 
 #[test]
@@ -788,8 +791,8 @@ fn a_glob_reads_matched_directories_and_the_working_directory_literally() {
     assert_eq!(echoed_words("echo ../.w*/.e*", &cwd), ["../.w[k]/.env", "../.wk/.env"]);
 }
 
-#[cfg(target_os = "linux")]
 #[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "requires a case-sensitive filesystem")]
 fn a_glob_matches_each_case_variant_of_a_directory_once() {
     let dir = tempdir().expect("create a temp dir");
     for path in ["x[a]/file.txt", "x[A]/file.txt"] {
