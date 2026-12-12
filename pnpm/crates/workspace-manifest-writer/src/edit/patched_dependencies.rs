@@ -204,7 +204,8 @@ fn canonical_patch_targets(
     };
     let raw = dir.join(rel);
     let lexical = pnpm_fs::lexical_normalize(&raw);
-    [raw, lexical]
+    let slash_lexical = pnpm_fs::lexical_normalize(&dir.join(rel.replace('\\', "/")));
+    [raw, lexical, slash_lexical]
         .into_iter()
         .map(std::fs::canonicalize)
         .filter_map(Result::ok)

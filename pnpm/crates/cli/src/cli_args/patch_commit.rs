@@ -260,6 +260,7 @@ impl PatchCommitArgs {
             .map(String::as_str);
         let patch_rel = write_and_record_patch(
             &workspace_dir,
+            state.config.root_project_manifest_dir(dir),
             &patches_dir_name,
             &patch_key,
             patch_content.as_bytes(),
@@ -274,6 +275,7 @@ impl PatchCommitArgs {
 
 fn write_and_record_patch(
     workspace_dir: &Path,
+    root_project_dir: &Path,
     patches_dir_name: &str,
     patch_key: &str,
     patch_bytes: &[u8],
@@ -282,7 +284,7 @@ fn write_and_record_patch(
     let patch_file_context = PatchFileWriteContext::new(workspace_dir, patches_dir_name)?;
     let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
     let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
-    reject_config_dep_patch_dest(workspace_dir, &patch_file_path)?;
+    reject_config_dep_patch_dest(workspace_dir, root_project_dir, &patch_file_path)?;
     let previous_patch = read_regular_file_if_exists(&patch_file_path)
         .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path.clone(), source })?;
     let fix_mode = compute_fix_claim_mode(

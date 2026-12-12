@@ -84,16 +84,24 @@ impl PatchFileWriteContext {
 
 pub(super) fn reject_config_dep_patch_dest(
     workspace_dir: &Path,
+    root_project_dir: &Path,
     patch_file_path: &Path,
 ) -> Result<(), PatchCommitError> {
-    let config_deps_dir = workspace_dir.join("node_modules").join(".pnpm-config");
-    let lexical_inside =
-        lexical_normalize(patch_file_path).starts_with(lexical_normalize(&config_deps_dir));
-    let mut forbidden_roots = Vec::new();
-    if let Ok(canon) = fs::canonicalize(&config_deps_dir) {
-        forbidden_roots.push(canon);
+    let mut config_dirs = vec![workspace_dir.join("node_modules").join(".pnpm-config")];
+    if root_project_dir != workspace_dir {
+        config_dirs.push(root_project_dir.join("node_modules").join(".pnpm-config"));
     }
-    collect_config_dep_package_roots(&config_deps_dir, &mut forbidden_roots);
+    let norm_dest = lexical_normalize(patch_file_path);
+    let lexical_inside = config_dirs
+        .iter()
+        .any(|dir| norm_dest.starts_with(lexical_normalize(dir)));
+    let mut forbidden_roots = Vec::new();
+    for dir in &config_dirs {
+        if let Ok(canon) = fs::canonicalize(dir) {
+            forbidden_roots.push(canon);
+        }
+        collect_config_dep_package_roots(dir, &mut forbidden_roots);
+    }
     let canon_inside = patch_file_path
         .parent()
         .map(fs::canonicalize)
