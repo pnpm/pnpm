@@ -1,6 +1,9 @@
 //! The Cargo registry surface: sparse index, downloads, `cargo publish`,
 //! yank, and proxying an upstream sparse index and its downloads.
 
+#[path = "cargo_registry/auth_challenge.rs"]
+mod auth_challenge;
+
 #[path = "cargo_registry/caching.rs"]
 mod caching;
 
