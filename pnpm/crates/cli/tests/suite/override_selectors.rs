@@ -475,7 +475,7 @@ fn install_applies_an_unchanged_override_to_an_aliased_package_locked_by_pnpm_12
         .expect("write pnpm-lock.yaml");
 
     pacquet
-        .with_args(["install", "--lockfile-only"])
+        .with_arg("install")
         .assert()
         .success();
 
