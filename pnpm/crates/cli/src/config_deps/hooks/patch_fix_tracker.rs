@@ -108,7 +108,6 @@ impl PatchFixHookTracker {
         }
         patched
             .iter()
-            .filter(|(k, v)| k.as_str() != "unused" || !v.is_string())
             .map(|(k, v)| (k.clone(), v))
             .collect()
     }

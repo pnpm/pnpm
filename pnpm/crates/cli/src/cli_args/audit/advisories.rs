@@ -300,7 +300,7 @@ pub(super) fn filter_patched_advisories(
 
 enum AppliedPatchKeys {
     Unchecked,
-    Keys(HashSet<String>),
+    Verified { keys: HashSet<String>, lock_groups: BTreeMap<String, pnpm_patching::PatchGroup> },
 }
 
 struct PatchFixContext<'a> {
@@ -320,17 +320,7 @@ fn build_patch_fix_context<'a>(
         Some(patched_deps) => patched_deps.keys().collect(),
         None => config.patch_fixes.keys().collect(),
     };
-    let groups = pnpm_patching::group_patched_dependencies(
-        keys_source
-            .into_iter()
-            .map(|key| {
-                (
-                    key.clone(),
-                    pnpm_patching::PatchInput { hash: String::new(), patch_file_path: None },
-                )
-            }),
-    )
-    .ok()?;
+    let groups = build_patch_groups(keys_source)?;
     let applied_keys = collect_applied_patch_keys(config, lockfile_patched_deps)?;
     let normalized_fixes = config.patch_fixes
         .iter()
@@ -344,6 +334,21 @@ fn build_patch_fix_context<'a>(
         })
         .collect();
     Some(PatchFixContext { groups, normalized_fixes, applied_keys })
+}
+
+fn build_patch_groups<'a>(
+    keys: impl IntoIterator<Item = &'a String>,
+) -> Option<BTreeMap<String, pnpm_patching::PatchGroup>> {
+    pnpm_patching::group_patched_dependencies(
+        keys.into_iter()
+            .map(|key| {
+                (
+                    key.clone(),
+                    pnpm_patching::PatchInput { hash: String::new(), patch_file_path: None },
+                )
+            }),
+    )
+    .ok()
 }
 
 fn collect_applied_patch_keys(
@@ -363,7 +368,26 @@ fn collect_applied_patch_keys(
         .filter(|(key, hash)| lock_patches.get(key) == Some(hash))
         .map(|(key, _)| key)
         .collect();
-    Some(AppliedPatchKeys::Keys(keys))
+    let lock_groups = build_patch_groups(lock_patches.keys())?;
+    Some(AppliedPatchKeys::Verified { keys, lock_groups })
+}
+
+fn is_patch_applied(
+    applied_keys: &AppliedPatchKeys,
+    module_name: &str,
+    version: &str,
+    selected_key: &str,
+) -> bool {
+    match applied_keys {
+        AppliedPatchKeys::Unchecked => true,
+        AppliedPatchKeys::Verified { keys, lock_groups } => {
+            keys.contains(selected_key)
+                && matches!(
+                    pnpm_patching::get_patch_info(Some(lock_groups), module_name, version),
+                    Ok(Some(lock_info)) if lock_info.key == selected_key,
+                )
+        }
+    }
 }
 
 fn retain_unpatched_findings(
@@ -383,10 +407,8 @@ fn retain_unpatched_findings(
         ) else {
             return true;
         };
-        let is_applied = match &ctx.applied_keys {
-            AppliedPatchKeys::Unchecked => true,
-            AppliedPatchKeys::Keys(applied) => applied.contains(&info.key),
-        };
+        let is_applied =
+            is_patch_applied(&ctx.applied_keys, &advisory.module_name, &finding.version, &info.key);
         let is_fixed = ctx.normalized_fixes
             .get(info.key.as_str())
             .is_some_and(|set| set.contains(&ghsa_id));

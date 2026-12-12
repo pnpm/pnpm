@@ -854,6 +854,129 @@ fn filter_patched_advisories_scopes_suppression_to_patched_versions() {
 }
 
 #[test]
+fn filter_patched_advisories_verifies_lockfile_patch_hash() {
+    use super::advisories::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let patch_path = dir.path().join("pkg.patch");
+    std::fs::write(&patch_path, "diff --git a/a b/a\n").expect("write patch");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            patch_path.to_string_lossy().into_owned(),
+        )])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg@1.0.0".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+    let expected = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some")
+        .get("pkg@1.0.0")
+        .expect("hash")
+        .clone();
+
+    let mut matching = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let mut missing = matching.clone();
+    let mut mismatch = matching.clone();
+
+    assert_eq!(
+        filter_patched_advisories(
+            &mut matching,
+            &config,
+            Some(&std::collections::BTreeMap::from([("pkg@1.0.0".to_string(), expected)])),
+        )
+        .high,
+        1,
+    );
+    assert!(matching.advisories.is_empty());
+
+    assert_eq!(
+        filter_patched_advisories(&mut missing, &config, Some(&std::collections::BTreeMap::new()))
+            .high,
+        0,
+    );
+    assert_eq!(missing.advisories.len(), 1);
+
+    assert_eq!(
+        filter_patched_advisories(
+            &mut mismatch,
+            &config,
+            Some(&std::collections::BTreeMap::from([("pkg@1.0.0".to_string(), "stale".into())])),
+        )
+        .high,
+        0,
+    );
+    assert_eq!(mismatch.advisories.len(), 1);
+}
+
+#[test]
+fn filter_patched_advisories_requires_lockfile_selected_key_to_match() {
+    use super::advisories::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let wild_patch = dir.path().join("wild.patch");
+    std::fs::write(&wild_patch, "diff --git a/a b/a\n").expect("write patch");
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([(
+            "pkg@*".to_string(),
+            wild_patch.to_string_lossy().into_owned(),
+        )])),
+        patch_fixes: indexmap::IndexMap::from([(
+            "pkg@*".to_string(),
+            vec!["GHSA-1111-2222-3333".to_string()],
+        )]),
+        ..Config::default()
+    };
+    let wild_hash = config
+        .patched_dependency_hashes()
+        .expect("hashes")
+        .expect("some")
+        .get("pkg@*")
+        .expect("hash")
+        .clone();
+
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([(
+            "1".to_string(),
+            advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333"),
+        )]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 1, ..Default::default() },
+            dependencies: 1,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 1,
+        },
+    };
+    let lock_patches = std::collections::BTreeMap::from([
+        ("pkg@1.0.0".to_string(), "exact-hash".to_string()),
+        ("pkg@*".to_string(), wild_hash),
+    ]);
+    assert_eq!(filter_patched_advisories(&mut report, &config, Some(&lock_patches)).high, 0);
+    assert_eq!(report.advisories.len(), 1);
+}
+
+#[test]
 fn redact_url_credentials_removes_credentials_from_audit_endpoint() {
     assert_eq!(
         redact_url_credentials(

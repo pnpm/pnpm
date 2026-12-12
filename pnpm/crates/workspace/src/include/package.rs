@@ -229,12 +229,23 @@ fn validate_and_rebase_patch_entry(
     if !resolved.is_file() {
         return Err(invalid("patch path is not a file"));
     }
+    rebase_validated_patch_path(in_package, ctx, path_slot);
+    Ok(())
+}
+
+fn rebase_validated_patch_path(
+    in_package: &Path,
+    ctx: &PatchValidationContext<'_>,
+    path_slot: Option<&mut yaml_serde::Value>,
+) {
     let safe_path = in_package.to_string_lossy().replace('\\', "/");
-    if let Some(rebased) =
-        super::rebase::rebase_path(&safe_path, ctx.package_dir, ctx.workspace_dir)
+    let rebased_input = safe_path
+        .starts_with(['~', '$'])
+        .then(|| format!("./{safe_path}"));
+    let target = rebased_input.as_deref().unwrap_or(&safe_path);
+    if let Some(rebased) = super::rebase::rebase_path(target, ctx.package_dir, ctx.workspace_dir)
         && let Some(slot) = path_slot
     {
         *slot = yaml_serde::Value::String(rebased);
     }
-    Ok(())
 }

@@ -896,3 +896,24 @@ fn legacy_allow_unused_patches_shares_owner_with_patched_dependencies_unused() {
         "{error:?}",
     );
 }
+
+#[test]
+fn package_patch_tilde_prefixed_filename_is_rebased() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ./~foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/~foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("./node_modules/.pnpm-config/policy/~foo.patch"),
+    );
+}

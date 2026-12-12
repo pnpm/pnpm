@@ -129,3 +129,39 @@ fn cleared_fixes_survive_section_containing_package_named_path() {
         }),
     );
 }
+
+#[test]
+fn cleared_fixes_preserve_string_entry_for_package_named_unused() {
+    let initial = serde_json::json!({
+        "patchedDependencies": {
+            "unused": "patches/unused.patch"
+        }
+    });
+    let mut tracker = PatchFixHookTracker::new(&initial);
+
+    let after_hook_1 = serde_json::json!({
+        "patchedDependencies": {
+            "unused": {
+                "path": "patches/unused.patch",
+                "fixes": []
+            }
+        }
+    });
+    tracker.observe(&after_hook_1);
+
+    let mut after_hook_2 = serde_json::json!({
+        "patchedDependencies": {
+            "unused": "patches/unused.patch"
+        }
+    });
+    tracker.observe(&after_hook_2);
+    tracker.apply_cleared(&mut after_hook_2);
+
+    assert_eq!(
+        after_hook_2["patchedDependencies"]["unused"],
+        serde_json::json!({
+            "path": "patches/unused.patch",
+            "fixes": []
+        }),
+    );
+}
