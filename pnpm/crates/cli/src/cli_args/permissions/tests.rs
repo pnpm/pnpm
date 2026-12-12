@@ -1,6 +1,8 @@
 use super::{
     ApproveArgs,
+    ApproveCommand,
     Capabilities,
+    CapabilitySelection,
     PromptAvailability,
     decisions::{
         PackageDecisions,
@@ -43,7 +45,25 @@ fn args(packages: &[&str], all: bool) -> ApproveArgs {
             .collect(),
         all,
         global: false,
+        capabilities: Vec::new(),
+        command: ApproveCommand::Approve,
     }
+}
+
+fn approve_builds_args(packages: &[&str], all: bool) -> ApproveArgs {
+    crate::cli_args::approve_builds::ApproveBuildsArgs {
+        packages: packages
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+        all,
+        global: false,
+    }
+    .into_approve_args()
+}
+
+fn every_capability() -> CapabilitySelection {
+    CapabilitySelection::of(&[])
 }
 
 fn decided(build: Option<bool>, skills: Option<SkillsPermission>) -> PackageDecisions {
@@ -166,6 +186,153 @@ fn an_unmatched_git_selector_lists_the_repository_and_each_pending_commit_once()
 }
 
 #[test]
+fn a_git_selector_naming_no_pending_commit_fails_beside_the_pending_one() {
+    let repo = "sample@git+https://example.org/project.git";
+    let pending_commit = format!("{repo}#1111111");
+    let mut approve = args(&[&pending_commit, &format!("{repo}#3333333")], false);
+    approve.capabilities = vec![Build];
+    let error = approve
+        .decide::<SilentReporter>(
+            &pending(&[(&pending_commit, &[Build])]),
+            decide_config(),
+            Path::new("/workspace"),
+        )
+        .unwrap_err();
+    assert_eq!(exact_selectors(&error), [repo, pending_commit.as_str()]);
+}
+
+#[test]
+fn the_build_list_shows_the_selector_and_omits_denied_builds() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &["fixture@file:../fixture", "esbuild@0.25.0"], &[]);
+    config.allow_builds.insert("esbuild".to_string(), false);
+    assert_eq!(
+        render_permissions(&config, &CapabilitySelection::of(&[Build])).unwrap(),
+        "Denied:\n  esbuild  build\n\nAwaiting approval:\n  fixture (local) [fixture@file:../fixture]  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+    );
+}
+
+#[test]
+fn the_list_hides_the_secrets_of_a_tarball_url() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(
+        &dir,
+        &["private@https://user:secret@example.invalid/private-1.0.0.tgz?token=signed"],
+        &[],
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("secret"), "{output}");
+    assert!(!output.contains("signed"), "{output}");
+    assert!(output.contains("[selector hidden: "), "{output}");
+}
+
+#[test]
+fn the_list_hides_a_token_inside_a_parenthesized_url_segment() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[], &[]);
+    config.allow_builds.insert(
+        "pkg@git+https://example.invalid/(a.git?token=sample-secret)".to_string(),
+        true,
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("sample-secret"), "{output}");
+    assert!(output.contains("[selector hidden: "), "{output}");
+}
+
+#[test]
+fn colliding_prompt_labels_hide_secret_urls_but_stay_distinct() {
+    let first = "private@https://user:secret@example.invalid/private-1.0.0.tgz";
+    let second = "private@https://example.invalid/private-2.0.0.tgz?token=signed";
+    let labels = crate::cli_args::approve_builds::disambiguated_labels([first, second]);
+    eprintln!("LABELS: {labels:?}");
+    assert_eq!(
+        labels
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [second, first],
+    );
+    let shown: std::collections::BTreeSet<&String> = labels.values().collect();
+    assert_eq!(shown.len(), 2, "{labels:?}");
+    for label in labels.values() {
+        assert!(!label.contains("secret") && !label.contains("signed"), "{label}");
+        assert!(label.contains("[selector hidden: https://example.invalid/private-"), "{label}");
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(&dir, &[first, second], &[]);
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    for label in labels.values() {
+        assert!(output.contains(label.as_str()), "{label} not in\n{output}");
+    }
+}
+
+#[test]
+fn selectors_differing_only_in_secrets_get_distinct_labels() {
+    let first = "private@https://example.invalid/private-1.0.0.tgz?token=first-secret";
+    let second = "private@https://example.invalid/private-1.0.0.tgz?token=second-secret";
+    let labels = crate::cli_args::approve_builds::disambiguated_labels([first, second]);
+    eprintln!("LABELS: {labels:?}");
+    assert_eq!(
+        labels,
+        BTreeMap::from([
+            (
+                first,
+                "private (tarball) [selector hidden: https://example.invalid/private-1.0.0.tgz] (1)"
+                    .to_string(),
+            ),
+            (
+                second,
+                "private (tarball) [selector hidden: https://example.invalid/private-1.0.0.tgz] (2)"
+                    .to_string(),
+            ),
+        ]),
+    );
+}
+
+#[test]
+fn pending_rows_read_as_the_prompt_labels_them() {
+    let first = "private@https://example.invalid/private-1.0.0.tgz?token=first-secret";
+    let second = "private@https://example.invalid/private-1.0.0.tgz?token=second-secret";
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[first, second], &[]);
+    config.allow_builds.insert(
+        "private@https://example.invalid/private-1.0.0.tgz?token=decided-secret".to_string(),
+        false,
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    let pending_section = output
+        .split("Awaiting approval:")
+        .nth(1)
+        .unwrap();
+    let pending = pending(&[(first, &[Build]), (second, &[Build])]);
+    for (_, choice) in super::package_choices(&pending) {
+        assert!(pending_section.contains(&choice), "{choice} not in\n{output}");
+    }
+}
+
+#[test]
+fn the_list_hides_a_git_selector_with_a_token() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = config_with_modules(
+        &dir,
+        &[
+            "private@git+https://user:secret@example.invalid/private.git?token=signed#1111111",
+            "public@git+https://example.invalid/public.git#2222222",
+        ],
+        &[],
+    );
+    let output = render_permissions(&config, &every_capability()).unwrap();
+    eprintln!("OUTPUT:\n{output}");
+    assert!(!output.contains("secret"), "{output}");
+    assert!(!output.contains("signed"), "{output}");
+    assert!(output.contains("private (git) [selector hidden: "), "{output}");
+    assert!(output.contains("[public@git+https://example.invalid/public.git#2222222]"), "{output}");
+}
+
+#[test]
 fn a_git_repository_decision_clears_only_its_pending_skills() {
     let dir = tempfile::tempdir().unwrap();
     let other = "example@git+https://example.org/other.git#1111111";
@@ -277,7 +444,7 @@ fn lists_the_decisions_by_package() {
     };
 
     assert_eq!(
-        render_permissions(&config).unwrap(),
+        render_permissions(&config, &every_capability()).unwrap(),
         "Granted:\n  drizzle-kit  build, skills\n  esbuild      build\n\nDenied:\n  sharp  build\n",
     );
 }
@@ -296,13 +463,19 @@ fn lists_chosen_skills_next_to_the_package() {
     };
 
     assert_eq!(
-        render_permissions(&config).unwrap(),
+        render_permissions(&config, &every_capability()).unwrap(),
         "Granted:\n  drizzle-kit  skills (guide)\n\nDenied:\n  esbuild  skills\n",
     );
 }
 
 /// A config whose `.modules.yaml` awaits the approval of `pending_skills`.
 fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
+    config_with_modules(dir, &[], pending_skills)
+}
+
+/// A config whose `.modules.yaml` records `ignored_builds` and
+/// `pending_skills`.
+fn config_with_modules(dir: &TempDir, ignored_builds: &[&str], pending_skills: &[&str]) -> Config {
     let modules_dir = dir.path().join("node_modules");
     fs::create_dir_all(&modules_dir).unwrap();
     let manifest = serde_json::json!({
@@ -310,6 +483,7 @@ fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
         "packageManager": "pacquet@test",
         "storeDir": "/store",
         "virtualStoreDir": ".pnpm",
+        "ignoredBuilds": ignored_builds,
         "pendingSkills": pending_skills,
     });
     fs::write(modules_dir.join(".modules.yaml"), manifest.to_string()).unwrap();
@@ -317,7 +491,7 @@ fn config_awaiting(dir: &TempDir, pending_skills: &[&str]) -> Config {
 }
 
 #[test]
-fn the_list_shows_a_git_package_by_short_label() {
+fn the_list_shows_the_selector_of_a_git_package() {
     let dir = tempfile::tempdir().unwrap();
     let config = config_awaiting(
         &dir,
@@ -325,8 +499,8 @@ fn the_list_shows_a_git_package_by_short_label() {
     );
 
     assert_eq!(
-        render_permissions(&config).unwrap(),
-        "Awaiting approval:\n  mattpocock-skills (git)  skills\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
+        render_permissions(&config, &every_capability()).unwrap(),
+        "Awaiting approval:\n  mattpocock-skills (git) [mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/a496f551]  skills\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
     );
 }
 
@@ -341,7 +515,7 @@ fn the_list_keeps_pending_packages_with_one_short_label_apart() {
         ],
     );
 
-    let listing = render_permissions(&config).unwrap();
+    let listing = render_permissions(&config, &every_capability()).unwrap();
 
     assert!(
         listing.contains("foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]"),
@@ -367,7 +541,7 @@ fn the_list_labels_a_short_label_apart_across_sections() {
     };
 
     assert_eq!(
-        render_permissions(&config).unwrap(),
+        render_permissions(&config, &every_capability()).unwrap(),
         "Granted:\n  foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]  build\n\nDenied:\n  foo (git) [foo@https://codeload.github.com/org2/foo/tar.gz/2]  build\n",
     );
 }
@@ -660,5 +834,128 @@ fn global_repository_selection_groups_pending_commits_before_deciding() {
             (repository.to_string(), decided(Some(true), None)),
             ("other@1.0.0".to_string(), decided(Some(false), None)),
         ]),
+    );
+}
+
+fn exact_selectors(error: &miette::Report) -> Vec<String> {
+    let Some(ApproveBuildsError::ExactSelectorRequired(selectors)) = error.downcast_ref() else {
+        panic!("unexpected error: {error}");
+    };
+    selectors.clone()
+}
+
+#[test]
+fn a_bare_name_cannot_approve_a_dependency_that_only_an_exact_selector_names() {
+    for (name, key) in [
+        ("fixture", "fixture@file:../fixture"),
+        ("tarpkg", "tarpkg@https://example.invalid/tarpkg-1.0.0.tgz"),
+        ("linkpkg", "linkpkg@link:../linkpkg"),
+    ] {
+        let error = args(&[name], false)
+            .decide::<SilentReporter>(
+                &pending(&[(key, &[Build])]),
+                decide_config(),
+                Path::new("/workspace"),
+            )
+            .expect_err(key);
+        assert_eq!(exact_selectors(&error), [key]);
+    }
+}
+
+#[test]
+fn a_bare_name_approves_a_registry_version_even_when_patched() {
+    for key in ["esbuild", "esbuild@0.25.0(patch_hash=abc)"] {
+        let approval = approve_builds_args(&["esbuild"], false)
+            .decide::<SilentReporter>(
+                &pending(&[(key, &[Build])]),
+                decide_config(),
+                Path::new("/workspace"),
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(approval.decisions["esbuild"].build, Some(true), "{key}");
+    }
+}
+
+#[test]
+fn a_bare_name_denies_a_git_dependency() {
+    let key = "gitbuild@git+file:///repo#0123456789abcdef";
+    let approval = args(&["!gitbuild"], false)
+        .decide::<SilentReporter>(
+            &pending(&[(key, &[Build])]),
+            decide_config(),
+            Path::new("/workspace"),
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        approval.decisions,
+        BTreeMap::from([(
+            "gitbuild".to_string(),
+            decided(Some(false), Some(SkillsPermission::All(false))),
+        )]),
+    );
+}
+
+#[test]
+fn a_named_capability_decides_a_package_before_it_is_pending_without_a_prompt() {
+    let mut build_only = args(&["foo", "!bar"], false);
+    build_only.capabilities = vec![Build];
+    let approval = build_only
+        .decide_with_prompt::<SilentReporter>(
+            &BTreeMap::new(),
+            decide_config(),
+            Path::new("/workspace"),
+            PromptAvailability::Unavailable,
+        )
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        approval.decisions,
+        BTreeMap::from([
+            ("bar".to_string(), decided(Some(false), None)),
+            ("foo".to_string(), decided(Some(true), None)),
+        ]),
+    );
+}
+
+#[test]
+fn a_named_capability_leaves_the_other_requests_pending() {
+    let mut requests = pending(&[("drizzle-kit", &[Build, Skills]), ("skills-only", &[Skills])]);
+    CapabilitySelection::of(&[Build]).retain_in(&mut requests);
+    assert_eq!(requests, pending(&[("drizzle-kit", &[Build])]));
+
+    let approval = approve_builds_args(&[], true)
+        .decide::<SilentReporter>(&requests, decide_config(), Path::new("/workspace"))
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        approval.decisions,
+        BTreeMap::from([("drizzle-kit".to_string(), decided(Some(true), None))]),
+    );
+}
+
+#[test]
+fn approve_builds_reports_its_own_non_interactive_error() {
+    let error = approve_builds_args(&[], false)
+        .decide_with_prompt::<SilentReporter>(
+            &pending(&[("esbuild", &[Build])]),
+            decide_config(),
+            Path::new("/workspace"),
+            PromptAvailability::Unavailable,
+        )
+        .expect_err("interactive approval without a prompt is rejected");
+    assert!(matches!(error.downcast_ref(), Some(ApproveBuildsError::NonInteractive)));
+}
+
+#[test]
+fn the_list_shows_only_the_named_capability() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_awaiting(&dir, &["drizzle-kit@1.0.0"]);
+    config.allow_builds.insert("esbuild".to_string(), false);
+    config.allow_skills.insert("drizzle-kit".to_string(), SkillsPermission::All(true));
+    assert_eq!(
+        render_permissions(&config, &CapabilitySelection::of(&[Build])).unwrap(),
+        "Denied:\n  esbuild  build\n",
     );
 }

@@ -62,6 +62,7 @@ use super::{
     patch_remove::PatchRemoveArgs,
     permissions::{
         ApproveArgs,
+        CapabilitySelection,
         PermissionsArgs,
         PermissionsCommand,
         render_permissions,

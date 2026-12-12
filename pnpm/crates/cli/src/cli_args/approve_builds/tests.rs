@@ -1,11 +1,8 @@
 use super::{
-    ApproveBuildsArgs,
     ApproveBuildsError,
-    PromptAvailability,
     partition_params,
-    sort_unique,
+    validate_params,
 };
-use pnpm_reporter::SilentReporter;
 
 fn pending(names: &[&str]) -> Vec<String> {
     names
@@ -18,10 +15,6 @@ fn params(args: &[&str]) -> Vec<String> {
     args.iter()
         .map(|arg| (*arg).to_string())
         .collect()
-}
-
-fn args(packages: &[&str]) -> ApproveBuildsArgs {
-    ApproveBuildsArgs { packages: params(packages), all: false, global: false }
 }
 
 fn approve_builds_error(report: miette::Report) -> ApproveBuildsError {
@@ -52,75 +45,10 @@ fn reports_an_unknown_denied_package_as_pre_emptive() {
     assert_eq!(partition.unknown, vec!["nope".to_string()]);
 }
 
-// Ports pnpm's `contradictory arguments throw error`.
-#[test]
-fn rejects_contradictory_arguments() {
-    let err = args(&["foo", "!foo"])
-        .decide::<SilentReporter>(&pending(&["foo"]), false)
-        .err()
-        .expect("contradicting arguments are rejected");
-    let ApproveBuildsError::ContradictingArgs(names) = approve_builds_error(err) else {
-        panic!("expected ContradictingArgs");
-    };
-    assert_eq!(names, vec!["foo".to_string()]);
-}
-
-fn exact_selector_names(err: miette::Report) -> Vec<String> {
-    let ApproveBuildsError::ExactSelectorRequired(names) = approve_builds_error(err) else {
-        panic!("expected ExactSelectorRequired");
-    };
-    names
-}
-
-#[test]
-fn rejects_a_bare_name_that_cannot_identify_the_pending_dependency() {
-    for (name, key) in [
-        ("fixture", "fixture@file:../fixture"),
-        ("gitbuild", "gitbuild@git+file:///repo#0123456789abcdef"),
-        ("tarpkg", "tarpkg@https://example.invalid/tarpkg-1.0.0.tgz"),
-        ("linkpkg", "linkpkg@link:../linkpkg"),
-    ] {
-        let err = args(&[name])
-            .decide::<SilentReporter>(&pending(&[key]), false)
-            .err()
-            .unwrap_or_else(|| panic!("a bare name must not approve {key}"));
-        assert_eq!(exact_selector_names(err), vec![key.to_string()]);
-    }
-}
-
-#[test]
-fn approves_registry_versions_by_bare_name() {
-    let decision = args(&["esbuild"])
-        .decide::<SilentReporter>(&pending(&["esbuild"]), false)
-        .expect("a registry package is approvable by name")
-        .expect("decision");
-    assert_eq!(decision.build_packages, vec!["esbuild".to_string()]);
-}
-
-/// A patched registry entry keeps its patch hash in `ignoredBuilds`, but its
-/// version is still registry semver, so a bare name identifies it.
-#[test]
-fn approves_a_patched_registry_entry_by_bare_name() {
-    let decision = args(&["esbuild"])
-        .decide::<SilentReporter>(&pending(&["esbuild@0.25.0(patch_hash=abc)"]), false)
-        .expect("a patched registry package is approvable by name")
-        .expect("decision");
-    assert_eq!(decision.build_packages, vec!["esbuild".to_string()]);
-}
-
-#[test]
-fn denies_a_git_dependency_by_bare_name() {
-    let decision = args(&["!gitbuild"])
-        .decide::<SilentReporter>(&pending(&["gitbuild@git+file:///repo#0123456789abcdef"]), false)
-        .expect("a bare-name denial is not mistaken for an approval")
-        .expect("decision");
-    assert!(decision.build_packages.is_empty());
-}
-
 #[test]
 fn rejects_an_argument_that_names_no_package() {
     for packages in [&["!"][..], &[""][..], &["foo", "!"][..]] {
-        let err = args(packages).validate().unwrap_err();
+        let err = validate_params(&params(packages), false).unwrap_err();
         assert!(
             matches!(approve_builds_error(err), ApproveBuildsError::MissingPackage),
             "expected MissingPackage for {packages:?}",
@@ -130,51 +58,8 @@ fn rejects_an_argument_that_names_no_package() {
 
 #[test]
 fn rejects_positional_arguments_with_all() {
-    let err = ApproveBuildsArgs { packages: params(&["foo"]), all: true, global: false }
-        .validate()
-        .unwrap_err();
+    let err = validate_params(&params(&["foo"]), true).unwrap_err();
     assert!(matches!(approve_builds_error(err), ApproveBuildsError::AllWithArgs));
-}
-
-#[test]
-fn rejects_interactive_approval_when_prompting_is_unavailable() {
-    let err = args(&[])
-        .decide_with_prompt::<SilentReporter>(
-            &pending(&["esbuild"]),
-            PromptAvailability::Unavailable,
-        )
-        .err()
-        .expect("interactive approval without a prompt is rejected");
-    assert!(matches!(approve_builds_error(err), ApproveBuildsError::NonInteractive));
-
-    assert!(
-        args(&[])
-            .decide_with_prompt::<SilentReporter>(&[], PromptAvailability::Unavailable)
-            .expect("no pending builds needs no prompt")
-            .is_none(),
-    );
-    let all = ApproveBuildsArgs { packages: Vec::new(), all: true, global: false }
-        .decide_with_prompt::<SilentReporter>(
-            &pending(&["esbuild"]),
-            PromptAvailability::Unavailable,
-        )
-        .expect("--all needs no prompt")
-        .expect("decision for --all");
-    assert_eq!(all.build_packages, vec!["esbuild".to_string()]);
-
-    let named = args(&["esbuild"])
-        .decide_with_prompt::<SilentReporter>(
-            &pending(&["esbuild"]),
-            PromptAvailability::Unavailable,
-        )
-        .expect("named package needs no prompt")
-        .expect("decision for named package");
-    assert_eq!(named.build_packages, vec!["esbuild".to_string()]);
-}
-
-#[test]
-fn sort_unique_dedupes_and_sorts() {
-    assert_eq!(sort_unique(params(&["b", "a", "b"])), vec!["a".to_string(), "b".to_string()]);
 }
 
 /// The approval run records `skills.dirs` into the manifest after its
@@ -201,92 +86,6 @@ fn overlays_the_manifests_skills_dirs() {
 }
 
 #[test]
-fn confirm_builds_prompt_formats_short_labels() {
-    assert_eq!(
-        super::confirm_builds_prompt(
-            &["esbuild@0.25.0".to_string(), "sharp".to_string()],
-            &["esbuild@0.25.0".to_string(), "sharp".to_string()],
-        ),
-        "Build esbuild, sharp?",
-    );
-}
-
-#[test]
-fn confirm_builds_prompt_keeps_colliding_labels_distinguishable() {
-    let pending = [
-        "foo@https://codeload.github.com/org1/foo/tar.gz/1".to_string(),
-        "foo@https://codeload.github.com/org2/foo/tar.gz/2".to_string(),
-    ];
-    assert_eq!(
-        super::confirm_builds_prompt(&pending[..1], &pending),
-        "Build foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]?",
-    );
-}
-
-#[test]
-fn build_choices_distinguishes_colliding_labels() {
-    let keys = vec![
-        "foo@https://codeload.github.com/org1/foo/tar.gz/1".to_string(),
-        "foo@https://codeload.github.com/org2/foo/tar.gz/2".to_string(),
-        "bar@1.0.0".to_string(),
-    ];
-    let choices = super::prompt::build_choices(&keys);
-    assert_eq!(
-        choices,
-        vec![
-            (
-                "foo@https://codeload.github.com/org1/foo/tar.gz/1".to_string(),
-                "foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]".to_string(),
-            ),
-            (
-                "foo@https://codeload.github.com/org2/foo/tar.gz/2".to_string(),
-                "foo (git) [foo@https://codeload.github.com/org2/foo/tar.gz/2]".to_string(),
-            ),
-            ("bar@1.0.0".to_string(), "bar".to_string()),
-        ],
-    );
-}
-
-#[test]
-fn prepare_with_filtered_scan_excludes_explicitly_denied_builds() {
-    let dir = tempfile::TempDir::new().expect("create temp dir");
-    let manifest_path = dir.path().join("package.json");
-    std::fs::write(&manifest_path, r#"{"name":"app","version":"1.0.0"}"#).expect("write manifest");
-
-    let mut config = pnpm_config::Config {
-        workspace_dir: Some(dir.path().to_path_buf()),
-        ..pnpm_config::Config::default()
-    };
-    config.allow_builds.insert("denied-pkg".to_string(), false);
-
-    let mut scan = crate::cli_args::ignored_builds::IgnoredBuildsScan {
-        names: Some(vec!["denied-pkg".to_string(), "pending-pkg".to_string()]),
-        modules_dir: dir.path().join("node_modules"),
-        modules_manifest: None,
-    };
-    super::exclude_disallowed_builds(&mut scan, &config).expect("exclude denied builds");
-    assert_eq!(scan.names.as_deref(), Some(["pending-pkg".to_string()].as_slice()));
-
-    let (_, build_packages) = ApproveBuildsArgs { packages: Vec::new(), all: true, global: false }
-        .prepare_with_scan::<SilentReporter>(
-            super::ApprovalStore::Workspace(dir.path()),
-            &config,
-            &config,
-            &manifest_path,
-            scan,
-        )
-        .expect("prepare install approvals")
-        .expect("pending-pkg awaits rebuild");
-
-    assert_eq!(build_packages, vec!["pending-pkg".to_string()]);
-    let overlaid = super::ApprovalStore::Workspace(dir.path())
-        .config_with_approvals(&config)
-        .expect("overlay approvals");
-    assert_eq!(overlaid.allow_builds.get("denied-pkg"), Some(&false));
-    assert_eq!(overlaid.allow_builds.get("pending-pkg"), Some(&true));
-}
-
-#[test]
 fn a_version_denial_drops_only_the_keys_it_fully_covers() {
     let mut config = pnpm_config::Config::default();
     config.allow_builds.insert("pinned@1.0.0".to_string(), false);
@@ -294,56 +93,16 @@ fn a_version_denial_drops_only_the_keys_it_fully_covers() {
     let ignored = ["pinned@1.0.0", "pinned@2.0.0", "only@1.0.0"].map(|dep_path| {
         pnpm_modules_yaml::DepPath::from(dep_path.to_string())
     });
-    let mut scan = crate::cli_args::ignored_builds::IgnoredBuildsScan {
-        names: Some(vec!["pinned".to_string(), "only".to_string()]),
-        modules_dir: std::path::PathBuf::new(),
-        modules_manifest: Some(pnpm_modules_yaml::Modules {
-            ignored_builds: Some(indexmap::IndexSet::from(ignored)),
-            ..Default::default()
-        }),
+    let modules = pnpm_modules_yaml::Modules {
+        ignored_builds: Some(indexmap::IndexSet::from(ignored)),
+        ..Default::default()
     };
+    let mut names = vec!["pinned".to_string(), "only".to_string()];
 
-    super::exclude_disallowed_builds(&mut scan, &config).expect("exclude denied builds");
+    super::retain_undecided_builds(&mut names, Some(&modules), &config)
+        .expect("exclude denied builds");
 
-    assert_eq!(scan.names, Some(vec!["pinned".to_string()]));
-}
-
-/// `--all` decides only the builds awaiting a decision; a recorded denial
-/// stays a denial even when the stale `.modules.yaml` still lists it.
-#[test]
-fn approve_all_keeps_explicitly_denied_builds_denied() {
-    let dir = tempfile::TempDir::new().expect("create temp dir");
-    let manifest_path = dir.path().join("package.json");
-    std::fs::write(&manifest_path, r#"{"name":"app","version":"1.0.0"}"#).expect("write manifest");
-    std::fs::write(dir.path().join("pnpm-workspace.yaml"), "allowBuilds:\n  denied-pkg: false\n")
-        .expect("write workspace manifest");
-
-    let mut config = pnpm_config::Config {
-        workspace_dir: Some(dir.path().to_path_buf()),
-        ..pnpm_config::Config::default()
-    };
-    config.allow_builds.insert("denied-pkg".to_string(), false);
-    let scan = crate::cli_args::ignored_builds::IgnoredBuildsScan {
-        names: Some(vec!["denied-pkg".to_string()]),
-        modules_dir: dir.path().join("node_modules"),
-        modules_manifest: None,
-    };
-
-    let rebuild = ApproveBuildsArgs { packages: Vec::new(), all: true, global: false }
-        .prepare_with_scan::<SilentReporter>(
-            super::ApprovalStore::Workspace(dir.path()),
-            &config,
-            &config,
-            &manifest_path,
-            scan,
-        )
-        .expect("prepare approvals");
-
-    assert!(rebuild.is_none(), "a denied build must not be rebuilt");
-    assert_eq!(
-        std::fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).expect("read manifest"),
-        "allowBuilds:\n  denied-pkg: false\n",
-    );
+    assert_eq!(names, vec!["pinned".to_string()]);
 }
 
 /// The legacy decisions move out of the file that holds them, which may be

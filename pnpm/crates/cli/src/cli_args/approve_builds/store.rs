@@ -1,6 +1,5 @@
 //! Where build decisions are recorded and read back.
 
-use super::ApprovalDecision;
 use crate::cli_args::config::ConfigError;
 use miette::{
     Context,
@@ -59,21 +58,6 @@ impl<'a> GlobalPackagesStore<'a> {
 }
 
 impl ApprovalStore<'_> {
-    /// Record the decisions of an `approve-builds` run.
-    pub(crate) fn write_decision(self, decision: &ApprovalDecision) -> miette::Result<()> {
-        let decisions = decision.decisions
-            .iter()
-            .map(|(pkg, &allowed)| (pkg.as_str(), allowed));
-        match self {
-            Self::Workspace(dir) => set_permissions(
-                dir,
-                decisions.map(|(pkg, allowed)| (pkg, PermissionValue::Build(allowed))),
-            )
-            .into_diagnostic(),
-            Self::GlobalPackages(store) => store.write(decisions),
-        }
-    }
-
     /// Write permission decisions from `pnpm approve`/`pnpm permissions approve`.
     pub(crate) fn write_permission_decisions(
         self,

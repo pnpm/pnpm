@@ -32,7 +32,7 @@ pnpm approve drizzle-kit !esbuild
 
 A named package is approved or denied for everything it requests, including every skill it ships. If a named package has no pending request, pnpm asks which permissions to grant in advance. Each permission starts unchecked. Leaving one unchecked preserves its current setting. Cancelling the prompt saves no decisions from the command.
 
-In CI or without an interactive terminal, naming a package to approve with no pending request fails before any decisions are saved. Set the package's [`permissions`] explicitly for unattended use, or use [`pnpm approve-builds`](./approve-builds.md) for a build decision. An explicit denial (`!<pkg>`) with no pending request still denies every capability.
+In CI or without an interactive terminal, naming a package to approve with no pending request fails before any decisions are saved. Pass [`--capability`](#--capability) to name the permissions to grant without a prompt. An explicit denial (`!<pkg>`) with no pending request denies every capability, or only the ones `--capability` names.
 
 Each Git package appears once per repository. Press **Space** to approve its pending commits, or **R** to include future commits. Press **Enter** to save. To approve a single revision, pass its full commit selector to `pnpm approve`. `--all` approves only pending commits.
 
@@ -42,7 +42,9 @@ To approve a Git package across updates without a prompt, pass its package name 
 pnpm approve 'example@git+https://github.com/example/project.git'
 ```
 
-This approves the requested capabilities for any commit from that repository. If a bare name or branch selector cannot match a pending Git package, pnpm lists the valid selectors and saves no decisions.
+This approves the requested capabilities for any commit from that repository.
+
+A bare name only approves default-registry dependencies. If a bare name approves a pending `file:`, `link:`, tarball, or Git dependency, pnpm lists the valid selectors and saves no decisions. It does the same for a Git selector whose commit is not pending while another commit of its repository is. A bare name may still deny such a dependency.
 
 After the decision is written, pnpm rebuilds the packages approved to build and links the approved agent skills.
 
@@ -51,6 +53,18 @@ A `build` decision is written to `permissions` only when `pnpm-workspace.yaml` a
 #### --all
 
 Approve everything awaiting approval without interactive prompts.
+
+#### --capability
+
+Added in: v12.30.0
+
+Decide only the named capabilities: `build`, `skills`, or both, comma-separated. Requests for the other capabilities stay pending. A named package with no pending request is approved or denied for these capabilities without a prompt:
+
+```sh
+pnpm approve --capability=build esbuild
+```
+
+[`pnpm approve-builds`](./approve-builds.md) is an alias of `pnpm approve --capability=build`.
 
 #### --global, -g
 
@@ -69,3 +83,9 @@ skill directories under your home directory.
 Alias: `pnpm permissions`, `pnpm permissions ls`
 
 List the granted and denied permissions, and the packages awaiting approval.
+
+#### --capability
+
+Added in: v12.30.0
+
+List only the named capabilities: `build`, `skills`, or both, comma-separated. [`pnpm ignored-builds`](./ignored-builds.md) is an alias of `pnpm permissions list --capability=build`.

@@ -35,7 +35,13 @@ use super::{
     TasksArgs,
     WithArgs,
 };
-use crate::cli_args::reporter::CliReporter;
+use crate::cli_args::{
+    permissions::{
+        CapabilitySelection,
+        render_permissions,
+    },
+    reporter::CliReporter,
+};
 
 // `doctor` reports on the installation and its environment, so it needs config
 // resolved but no lockfile or install pipeline. It returns the rendered report
@@ -278,7 +284,8 @@ pub(in super::super) fn ignored_builds<'a>(
         (ctx.loaders.config)()?,
         ctx.locations.manifest_path,
     );
-    let output = super::super::ignored_builds::render_ignored_builds(config)?;
+    let selection = CapabilitySelection::of(&[pnpm_config::PermissionCapability::Build]);
+    let output = render_permissions(config, &selection)?;
     pnpm_diagnostics::print!("{output}");
     Ok(Box::pin(std::future::ready(Ok(()))))
 }

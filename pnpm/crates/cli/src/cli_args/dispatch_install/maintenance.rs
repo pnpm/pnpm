@@ -1,11 +1,11 @@
 use super::{
     super::{
         dispatch_script,
-        rebuild,
         script_override,
     },
     ApproveArgs,
     ApproveBuildsArgs,
+    CapabilitySelection,
     CommandFuture,
     Context,
     DedupeArgs,
@@ -30,7 +30,6 @@ use super::{
     apply_install_cli_config,
     apply_update_config,
     derive_config_root,
-    global,
     installed_project_config,
     render_permissions,
     resolve_bool_override,
@@ -273,16 +272,21 @@ pub(in super::super) fn permissions<'a>(
 ) -> miette::Result<CommandFuture<'a>> {
     match args.command {
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
-        Some(PermissionsCommand::List) | None => {
-            let config = ctx.prepared_config();
-            let manifest_path = ctx.locations.manifest_path;
-            Ok(Box::pin(async move {
-                let config = installed_project_config(config.await?, manifest_path);
-                pnpm_diagnostics::print!("{}", render_permissions(config)?);
-                Ok(())
-            }))
+        Some(PermissionsCommand::List(args)) => {
+            Ok(list_permissions(ctx, CapabilitySelection::of(&args.capabilities)))
         }
+        None => Ok(list_permissions(ctx, CapabilitySelection::of(&[]))),
     }
+}
+
+fn list_permissions<'a>(ctx: &RunCtx<'a>, selection: CapabilitySelection) -> CommandFuture<'a> {
+    let config = ctx.prepared_config();
+    let manifest_path = ctx.locations.manifest_path;
+    Box::pin(async move {
+        let config = installed_project_config(config.await?, manifest_path);
+        pnpm_diagnostics::print!("{}", render_permissions(config, &selection)?);
+        Ok(())
+    })
 }
 
 pub(in super::super) fn approve<'a>(
@@ -308,25 +312,5 @@ pub(in super::super) fn approve_builds<'a>(
     ctx: &RunCtx<'a>,
     args: ApproveBuildsArgs,
 ) -> miette::Result<CommandFuture<'a>> {
-    if args.global {
-        let config = (ctx.loaders.global_packages_config)()?;
-        return Ok(Box::pin(global::approve_global_builds::<CliReporter>(config, args)));
-    }
-    let config = ctx.prepared_config();
-    let dir = ctx.locations.dir;
-    let manifest_path = ctx.locations.manifest_path;
-    Ok(Box::pin(async move {
-        let config = installed_project_config(config.await?, manifest_path);
-        let Some((rebuild_state, build_packages)) =
-            args.prepare::<CliReporter>(dir, config, config, manifest_path)?
-        else {
-            return Ok(());
-        };
-        let selected = rebuild::RebuildSelection {
-            snapshots: None,
-            names: Some(build_packages),
-            projects: Vec::new(),
-        };
-        Box::pin(rebuild::run_rebuild::<CliReporter>(&rebuild_state, selected, None)).await
-    }))
+    approve(ctx, args.into_approve_args())
 }

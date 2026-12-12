@@ -3,10 +3,15 @@ pub(crate) mod render;
 
 pub(crate) use decisions::Approval;
 pub(crate) use render::render_permissions;
+pub(crate) use selection::{
+    ApproveCommand,
+    CapabilitySelection,
+};
 
 mod global_approvals;
 mod named_approval;
 mod repository_scope;
+mod selection;
 mod skills_review;
 
 use crate::{
@@ -14,11 +19,12 @@ use crate::{
     cli_args::{
         approve_builds::{
             ApprovalStore,
-            ApproveBuildsArgs,
+            ApproveBuildsError,
             disambiguated_labels,
             partition_params,
             prompt_for_choices,
             retain_undecided_builds,
+            validate_params,
         },
         ignored_builds::{
             IgnoredBuildsScan,
@@ -72,7 +78,15 @@ pub enum PermissionsCommand {
     Approve(ApproveArgs),
     /// List the decisions in pnpm-workspace.yaml and what awaits approval.
     #[clap(visible_alias = "ls")]
-    List,
+    List(ListArgs),
+}
+
+/// List the decisions in pnpm-workspace.yaml and what awaits approval.
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// List only these capabilities: `build` or `skills`.
+    #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
+    pub capabilities: Vec<PermissionCapability>,
 }
 
 /// Approve or deny what dependencies may do: run build scripts and provide
@@ -81,11 +95,12 @@ pub enum PermissionsCommand {
 pub struct ApproveArgs {
     /// Packages to approve (`<pkg>`) or deny (`!<pkg>`). A package is
     /// approved or denied for everything it requests. To approve a package
-    /// with no pending request, select its permissions interactively.
-    /// With no packages, choose the pending packages interactively, then
-    /// choose which of their skills to approve. To approve
-    /// a Git package across updates, select its repository in the prompt or
-    /// pass `<name>@<git-url>` without a commit.
+    /// with no pending request, pass `--capability` or select its
+    /// permissions interactively. With no packages, choose the pending
+    /// packages interactively, then choose which of their skills to
+    /// approve. To approve a Git package across updates, select its
+    /// repository in the prompt or pass `<name>@<git-url>` without a
+    /// commit.
     pub packages: Vec<String>,
 
     /// Approve everything awaiting approval without interactive prompts.
@@ -95,6 +110,15 @@ pub struct ApproveArgs {
     /// Approve permissions for globally installed packages.
     #[clap(short = 'g', long)]
     pub global: bool,
+
+    /// Decide only these capabilities: `build` or `skills`. A named package
+    /// with no pending request is approved or denied for them without a
+    /// prompt.
+    #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
+    pub capabilities: Vec<PermissionCapability>,
+
+    #[clap(skip)]
+    pub(crate) command: ApproveCommand,
 }
 
 type Capabilities = BTreeSet<PermissionCapability>;
@@ -171,12 +195,12 @@ impl ApproveArgs {
         config: &'static Config,
         manifest_path: &Path,
     ) -> miette::Result<()> {
-        ApproveBuildsArgs { packages: self.packages.clone(), all: self.all, global: self.global }
-            .validate()?;
+        validate_params(&self.packages, self.all)?;
         if self.global {
             return self.run_global::<Reporter>(config).await;
         }
         let mut pending = pending_permissions(config)?;
+        self.selection().retain_in(&mut pending.by_package);
         if self.packages.is_empty() {
             pending.exclude_denied_builds(config)?;
         }
@@ -212,6 +236,17 @@ impl ApproveArgs {
         Box::pin(run_rebuild::<Reporter>(&rebuild_state, selection, None)).await
     }
 
+    pub(super) fn selection(&self) -> CapabilitySelection {
+        CapabilitySelection::of(&self.capabilities)
+    }
+
+    pub(super) fn non_interactive_error(&self) -> miette::Report {
+        match self.command {
+            ApproveCommand::Approve => ApproveNonInteractive.into(),
+            ApproveCommand::ApproveBuilds => ApproveBuildsError::NonInteractive.into(),
+        }
+    }
+
     fn decide<Reporter: self::Reporter>(
         &self,
         pending: &BTreeMap<String, Capabilities>,
@@ -234,7 +269,7 @@ impl ApproveArgs {
         prompt: PromptAvailability,
     ) -> miette::Result<Option<Approval>> {
         if !self.packages.is_empty() {
-            return named_approval::<Reporter>(&self.packages, pending, prompt);
+            return named_approval::<Reporter>(&self.packages, pending, &self.selection(), prompt);
         }
         if self.all {
             return Ok(Some(Approval {
@@ -246,7 +281,7 @@ impl ApproveArgs {
             return Ok(None);
         }
         if !prompt.is_available() {
-            return Err(ApproveNonInteractive.into());
+            return Err(self.non_interactive_error());
         }
         let Some(approved) = repository_scope::prompt_for_packages(pending)? else {
             return Ok(None);
@@ -260,21 +295,31 @@ impl ApproveArgs {
     }
 }
 
+/// Offer the permissions an install left pending, limited to `capabilities`
+/// (every capability when empty).
 pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter + 'static>(
     config: &'static Config,
     install_dir: &Path,
     store: ApprovalStore<'_>,
+    capabilities: &[PermissionCapability],
 ) -> miette::Result<&'static Config> {
     let auto_approve = std::env::var("PNPM_AUTO_APPROVE_BUILDS_FOR_TESTS").as_deref() == Ok("1");
     if !auto_approve && !PromptAvailability::detect(config.ci).is_available() {
         return Ok(config);
     }
+    let args = ApproveArgs {
+        packages: Vec::new(),
+        all: auto_approve,
+        global: false,
+        capabilities: capabilities.to_vec(),
+        command: ApproveCommand::Approve,
+    };
     let mut pending = pending_permissions(config)?;
+    args.selection().retain_in(&mut pending.by_package);
     pending.exclude_denied_builds(config)?;
     if pending.by_package.is_empty() {
         return Ok(config);
     }
-    let args = ApproveArgs { packages: Vec::new(), all: auto_approve, global: false };
     let Some(approval) = args.decide::<Reporter>(&pending.by_package, config, install_dir)? else {
         return Ok(config);
     };
