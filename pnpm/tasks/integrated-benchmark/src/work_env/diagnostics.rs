@@ -94,8 +94,12 @@ impl WorkEnv {
                 let command = commands_by_name.get(&id);
                 BenchmarkTargetDiagnostics {
                     id,
-                    hyperfine_mean_seconds: command.map(|command| command.mean),
-                    hyperfine_min_seconds: command.map(|command| command.min),
+                    hyperfine_mean_seconds: command.map(|command| {
+                        command.wall_clock.mean
+                    }),
+                    hyperfine_min_seconds: command.map(|command| {
+                        command.wall_clock.min
+                    }),
                     peak_rss_bytes: None,
                     phase_summary: summarize_phase_events(&phase_events),
                     phase_events,

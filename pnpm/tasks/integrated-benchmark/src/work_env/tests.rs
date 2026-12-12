@@ -17,7 +17,10 @@ use super::{
     create_pnpm_workspace,
     fixtures::peer_heavy_package_name,
     may_create_lockfile,
-    measurements::PhaseEvent,
+    measurements::{
+        PhaseEvent,
+        Statistics,
+    },
     non_trivial_cold_batch,
     pnpr_restart::PnprRestartListener,
     read_phase_events,
@@ -427,13 +430,15 @@ fn peer_heavy_gate_rejects_a_regression_on_every_sample() {
 fn timed_command(id: &str, seconds: f64) -> BenchmarkCommand {
     BenchmarkCommand {
         command: id.to_string(),
-        mean: seconds,
-        stddev: None,
-        median: seconds,
+        wall_clock: Statistics {
+            mean: seconds,
+            stddev: None,
+            median: seconds,
+            min: seconds,
+            max: seconds,
+        },
         user: 0.0,
         system: 0.0,
-        min: seconds,
-        max: seconds,
         times: vec![seconds],
         exit_codes: vec![Some(0)],
     }

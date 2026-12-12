@@ -43,17 +43,22 @@ pub(super) struct BenchmarkReport {
 pub(super) struct BenchmarkCommand {
     /// The benchmarked target, such as `pacquet@HEAD`.
     pub(super) command: String,
+    #[serde(flatten)]
+    pub(super) wall_clock: Statistics,
+    pub(super) user: f64,
+    pub(super) system: f64,
+    pub(super) times: Vec<f64>,
+    /// `None` for a run that a signal ended.
+    pub(super) exit_codes: Vec<Option<i32>>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(super) struct Statistics {
     pub(super) mean: f64,
     /// `None` when the command ran once.
     pub(super) stddev: Option<f64>,
     pub(super) median: f64,
-    pub(super) user: f64,
-    pub(super) system: f64,
     pub(super) min: f64,
     pub(super) max: f64,
-    pub(super) times: Vec<f64>,
-    /// `None` for a run that a signal ended.
-    pub(super) exit_codes: Vec<Option<i32>>,
 }
 /// The part of hyperfine's `--export-json` (schema version 2) that
 /// [`BenchmarkReport`] is built from.
@@ -80,42 +85,30 @@ struct HyperfineValue {
 }
 #[derive(Debug, Deserialize)]
 struct HyperfineSummary {
-    time_wall_clock: HyperfineStatistics,
-    time_user: HyperfineStatistics,
-    time_system: HyperfineStatistics,
-}
-#[derive(Debug, Deserialize)]
-struct HyperfineStatistics {
-    mean: f64,
-    stddev: Option<f64>,
-    median: f64,
-    min: f64,
-    max: f64,
+    #[serde(rename = "time_wall_clock")]
+    wall_clock: Statistics,
+    #[serde(rename = "time_user")]
+    user: Statistics,
+    #[serde(rename = "time_system")]
+    system: Statistics,
 }
 impl From<HyperfineExport> for BenchmarkReport {
     fn from(export: HyperfineExport) -> Self {
         let results = export.results
             .into_iter()
-            .map(|result| {
-                let wall_clock = result.summary.time_wall_clock;
-                BenchmarkCommand {
-                    command: result.name.unwrap_or(result.command),
-                    mean: wall_clock.mean,
-                    stddev: wall_clock.stddev,
-                    median: wall_clock.median,
-                    user: result.summary.time_user.mean,
-                    system: result.summary.time_system.mean,
-                    min: wall_clock.min,
-                    max: wall_clock.max,
-                    times: result.measurements
-                        .iter()
-                        .map(|measurement| measurement.time_wall_clock.value)
-                        .collect(),
-                    exit_codes: result.measurements
-                        .iter()
-                        .map(|measurement| measurement.exit_code)
-                        .collect(),
-                }
+            .map(|result| BenchmarkCommand {
+                command: result.name.unwrap_or(result.command),
+                wall_clock: result.summary.wall_clock,
+                user: result.summary.user.mean,
+                system: result.summary.system.mean,
+                times: result.measurements
+                    .iter()
+                    .map(|measurement| measurement.time_wall_clock.value)
+                    .collect(),
+                exit_codes: result.measurements
+                    .iter()
+                    .map(|measurement| measurement.exit_code)
+                    .collect(),
             })
             .collect();
         BenchmarkReport { results }
@@ -322,9 +315,9 @@ pub(super) fn collect_pnpr_direct_ratios(
             let direct = commands_by_name.get(&format!("pacquet@{revision}"))?;
             Some(PnprDirectRatio {
                 revision: revision.to_string(),
-                pnpr_mean_seconds: pnpr.mean,
-                pacquet_mean_seconds: direct.mean,
-                ratio: pnpr.mean / direct.mean,
+                pnpr_mean_seconds: pnpr.wall_clock.mean,
+                pacquet_mean_seconds: direct.wall_clock.mean,
+                ratio: pnpr.wall_clock.mean / direct.wall_clock.mean,
             })
         })
         .collect();
