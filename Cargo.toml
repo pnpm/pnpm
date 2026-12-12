@@ -221,12 +221,12 @@ icu_collator = { version = "2.4.1", features = ["compiled_data"] }
 icu_locale_core = { version = "2.4.0" }
 icu_normalizer = { version = "2.4.0", default-features = false, features = ["compiled_data"] }
 icu_provider = { version = "2.4.0" }
-indexmap = { version = "2.14.2", features = ["serde"] }
+indexmap = { version = "2.15.0", features = ["serde"] }
 insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
 itertools = { version = "0.15.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
 libsqlite3-sys = { version = "0.41.0", features = ["bundled"] }
-lzma-rust2 = { version = "0.26.0", default-features = false, features = ["std", "optimization", "xz"] }
+lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "optimization", "xz"] }
 futures-util = { version = "0.3.34" }
 flate2 = { version = "1.1.11", default-features = false, features = ["zlib-rs"] }
 gethostname = { version = "1.1.0" }
@@ -271,7 +271,7 @@ prost = { version = "0.14.6" }
 pubgrub = { version = "0.4.0" }
 pep440_rs = { version = "0.7.3" }
 pep508_rs = { version = "0.9.2" }
-pgp = { version = "0.22.0", default-features = false }
+pgp = { version = "0.22.1", default-features = false }
 qrcode = { version = "0.15.0", default-features = false }
 rayon = { version = "1.12.0" }
 regex = { version = "1.13.2" }
@@ -294,7 +294,7 @@ jsonc-parser = { version = "0.34.2", features = ["cst"] }
 semver = { version = "1.0.28" }
 shell-words = { version = "1.1.1" }
 rustc-hash = { version = "2.1.4" }
-rustls = { version = "0.23.48", default-features = false, features = ["std"] }
+rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 ryu-js = { version = "1.0.4" }
 serde-saphyr = { version = "2.2.0" }
@@ -323,7 +323,7 @@ tracing = { version = "0.1.44" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 # Native IO features live in consumers' target dependencies so Cargo's feature
 # unification does not pull OS networking or process drivers into WASI builds.
-tokio = { version = "1.54.1", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
+tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
 toml = { version = "1.2.3" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
