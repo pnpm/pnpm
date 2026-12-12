@@ -354,6 +354,9 @@ fn update_changeset_reports_malformed_config_with_a_stable_error() {
             && unwrapped.contains("config.json"),
         "unexpected error: {stderr}",
     );
+    let manifest = fs::read_to_string(workspace.join("package.json")).expect("read package.json");
+    let manifest: Value = serde_json::from_str(&manifest).expect("parse package.json");
+    assert_eq!(manifest["dependencies"][DEP], "^100.0.0");
     drop((root, anchor));
 }
 
