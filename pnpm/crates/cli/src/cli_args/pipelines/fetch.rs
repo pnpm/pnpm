@@ -1,3 +1,5 @@
+mod lockfile_selection;
+
 use super::{
     DedicatedProjectRuns,
     DedicatedProjects,
@@ -18,44 +20,59 @@ pub(crate) async fn run_fetch<Rep: Reporter + 'static>(
     config: &'static Config,
     manifest_path: &Path,
 ) -> miette::Result<()> {
-    let plan = if selects_projects(config) {
+    let is_filtered = !config.filter.is_empty() || !config.filter_prod.is_empty();
+    if config.recursive && config.shares_one_lockfile() && is_filtered {
+        return fetch_filtered_shared_lockfile::<Rep>(args, config, manifest_path).await;
+    }
+    if config.recursive && !config.shares_one_lockfile() {
         let prefix = manifest_path.parent().expect("manifest path always has a parent dir");
         // Fetching a lockfile does not require sibling projects to finish first.
         let recursive_sort = false;
-        select_install_family_plan::<Rep>(
+        if let InstallFamilyPlan::PerProject(projects) = select_install_family_plan::<Rep>(
             config,
             prefix,
             manifest_path,
             recursive_sort,
             RootExclusion::Never,
-        )?
-    } else {
-        InstallFamilyPlan::Single
-    };
-    match plan {
-        InstallFamilyPlan::PerProject(projects) => {
-            fetch_dedicated_projects::<Rep>(args, config, *projects).await
+        )? {
+            return fetch_dedicated_projects::<Rep>(args, config, *projects).await;
         }
-        InstallFamilyPlan::Shared(selection) => {
+    }
+    fetch_active_lockfile::<Rep>(args, config, manifest_path).await
+}
+
+async fn fetch_filtered_shared_lockfile<Rep: Reporter + 'static>(
+    args: FetchArgs,
+    config: &'static Config,
+    manifest_path: &Path,
+) -> miette::Result<()> {
+    let prefix = manifest_path.parent().expect("manifest path always has a parent dir");
+    let lazy_lockfile = State::lazy_lockfile(config, manifest_path, true);
+    let selection = match lazy_lockfile
+        .get()
+        .map_err(miette::Report::new)
+        .wrap_err("reading pnpm-lock.yaml")?
+    {
+        Some(lockfile) => {
+            let selection = lockfile_selection::select_lockfile_importers::<Rep>(
+                lockfile,
+                config,
+                prefix,
+                manifest_path,
+            )?;
             if selection.selected_dirs.is_empty() {
                 return Ok(());
             }
-            let state = State::init(manifest_path.to_path_buf(), config, true)
-                .wrap_err("initialize the state")?;
-            args.run_selected::<Rep>(state, &selection).await
+            Some(selection)
         }
-        InstallFamilyPlan::Single => {
-            fetch_active_lockfile::<Rep>(args, config, manifest_path).await
-        }
+        None => None,
+    };
+    let state = State::init_with_lockfile(manifest_path.to_path_buf(), config, lazy_lockfile)
+        .wrap_err("initialize the state")?;
+    match selection {
+        Some(selection) => args.run_selected::<Rep>(state, &selection).await,
+        None => args.run::<Rep>(state).await,
     }
-}
-
-/// Whether the fetch reads the workspace projects to select importers. An
-/// unfiltered fetch of a shared lockfile fetches every importer, so it needs
-/// no project manifests on disk.
-fn selects_projects(config: &Config) -> bool {
-    let is_filtered = !config.filter.is_empty() || !config.filter_prod.is_empty();
-    config.recursive && (is_filtered || !config.shares_one_lockfile())
 }
 
 async fn fetch_dedicated_projects<Rep: Reporter + 'static>(

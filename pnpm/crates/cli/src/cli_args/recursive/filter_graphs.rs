@@ -133,8 +133,8 @@ pub(super) fn selector_filter_options(
 ///
 /// Both lists count: a range-scoped override can stop or start applying
 /// when the catalog entry it is matched against changes.
-pub(crate) fn overridden_project_dependencies(
-    graph: &ProjectGraph<GraphPkg<'_>>,
+pub(crate) fn overridden_project_dependencies<Pkg: GraphProject>(
+    graph: &ProjectGraph<Pkg>,
     config: &Config,
     workspace_dir: &Path,
 ) -> miette::Result<Option<ProjectDependencies>> {
@@ -148,20 +148,20 @@ pub(crate) fn overridden_project_dependencies(
     Ok(Some(
         graph
             .iter()
-            .map(|(dir, node)| (dir.clone(), declared_and_rewritten(node.package, &rewriter)))
+            .map(|(dir, node)| (dir.clone(), declared_and_rewritten(&node.package, &rewriter)))
             .collect(),
     ))
 }
 
 /// Every group, declared and rewritten, is kept apart rather than merged,
 /// so no entry is replaced by a namesake from another group.
-fn declared_and_rewritten(
-    project: GraphPkg<'_>,
+fn declared_and_rewritten<Pkg: GraphProject>(
+    project: &Pkg,
     rewriter: &dyn DependencyRewriter,
 ) -> Vec<(String, String)> {
     let declared = project.dependency_groups(false);
     let mut rewritten = declared.clone();
-    rewriter.rewrite_dependencies(&project, &mut rewritten);
+    rewriter.rewrite_dependencies(project, &mut rewritten);
     [declared, rewritten]
         .into_iter()
         .flat_map(unmerged_dependencies)

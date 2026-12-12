@@ -1,0 +1,184 @@
+use super::{
+    LockfileGraphs,
+    build_lockfile_projects_and_graphs,
+};
+use crate::cli_args::recursive::overridden_project_dependencies;
+use indexmap::IndexMap;
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_workspace_projects_graph::BaseProject;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    path::Path,
+};
+
+#[test]
+fn builds_all_and_prod_graphs_from_lockfile_links_publish_dir_and_injected_file_deps() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  .: {}
+  packages/app:
+    dependencies:
+      '@org/lib':
+        specifier: workspace:*
+        version: link:../lib/dist
+      '@org/injected':
+        specifier: workspace:*
+        version: file:packages/injected
+      '@org/external':
+        specifier: link:../../outside
+        version: link:../../outside
+    devDependencies:
+      '@org/dev-helper':
+        specifier: workspace:*
+        version: link:../dev-helper
+      '@org/no-link-pub':
+        specifier: workspace:*
+        version: link:../no-link-pub/dist
+  packages/lib:
+    publishDirectory: dist
+  packages/dev-helper: {}
+  packages/injected: {}
+  packages/no-link-pub:
+    publishDirectory: dist
+    linkDirectory: false
+packages:
+  '@org/injected@file:packages/injected':
+    resolution: {directory: packages/injected, type: directory}
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+    let root = Path::new("/workspace");
+
+    let LockfileGraphs {
+        projects,
+        all_graph,
+        prod_graph,
+        has_missing_manifest,
+    } = build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), true, false);
+    let prod_graph = prod_graph.expect("prod graph requested");
+    assert!(has_missing_manifest);
+
+    assert_eq!(projects.len(), 6);
+
+    let app_dir = root.join("packages/app");
+    let lib_dir = root.join("packages/lib");
+    let dev_dir = root.join("packages/dev-helper");
+    let injected_dir = root.join("packages/injected");
+
+    let all_deps = &all_graph[&app_dir].dependencies;
+    assert!(all_deps.contains(&lib_dir), "publishDirectory link should resolve to lib");
+    assert!(all_deps.contains(&injected_dir), "injected directory dep should resolve to importer");
+    assert!(all_deps.contains(&dev_dir), "dev link should appear in full graph");
+    assert_eq!(
+        all_deps.len(),
+        3,
+        "external link and linkDirectory: false publish target must not become edges: {all_deps:?}",
+    );
+
+    let prod_deps = &prod_graph[&app_dir].dependencies;
+    assert!(prod_deps.contains(&lib_dir));
+    assert!(prod_deps.contains(&injected_dir));
+    assert!(!prod_deps.contains(&dev_dir), "dev link must be excluded from prod graph");
+    assert_eq!(prod_deps.len(), 2);
+}
+
+#[test]
+fn exposes_lockfile_specifiers_for_diff_selectors_when_requested() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  packages/app:
+    dependencies:
+      react:
+        specifier: 'catalog:'
+        version: 19.0.0
+    optionalDependencies:
+      fsevents:
+        specifier: 'catalog:opt'
+        version: 2.3.3
+    devDependencies:
+      vitest:
+        specifier: 'catalog:dev'
+        version: 3.0.0
+      react:
+        specifier: ^18.0.0
+        version: 18.3.1
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+    let root = Path::new("/workspace");
+    let app_dir = root.join("packages/app");
+
+    let without_specifiers =
+        build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, false);
+    assert!(without_specifiers.all_graph[&app_dir].package.merged_dependencies(false).is_empty());
+
+    let with_specifiers =
+        build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, true);
+    let node = &with_specifiers.all_graph[&app_dir].package;
+
+    let all = node.merged_dependencies(false);
+    assert!(all.contains(&("react".to_string(), "catalog:".to_string())));
+    assert!(all.contains(&("fsevents".to_string(), "catalog:opt".to_string())));
+    assert!(all.contains(&("vitest".to_string(), "catalog:dev".to_string())));
+    assert_eq!(all.len(), 3, "prod specifier must override duplicate dev specifier: {all:?}");
+
+    let prod_only = node.merged_dependencies(true);
+    assert!(prod_only.contains(&("react".to_string(), "catalog:".to_string())));
+    assert!(prod_only.contains(&("fsevents".to_string(), "catalog:opt".to_string())));
+    assert!(
+        !prod_only
+            .iter()
+            .any(|(name, _)| name == "vitest")
+    );
+    assert_eq!(prod_only.len(), 2);
+}
+
+#[test]
+fn overridden_project_dependencies_rewrites_lockfile_importer_catalog_overrides() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  packages/app:
+    dependencies:
+      react:
+        specifier: ^18.0.0
+        version: 19.0.0
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+    let root = temp_dir.path();
+    let app_dir = root.join("packages/app");
+
+    let graphs = build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, true);
+    let config = Config {
+        catalogs: Some(BTreeMap::from([(
+            "default".to_string(),
+            BTreeMap::from([("react".to_string(), "^19.0.0".to_string())]),
+        )])),
+        overrides: Some(IndexMap::from([("react".to_string(), "catalog:".to_string())])),
+        ..Config::default()
+    };
+
+    let deps = overridden_project_dependencies(&graphs.all_graph, &config, root)
+        .expect("compute overridden deps")
+        .expect("override references catalog");
+    assert!(
+        deps[&app_dir].contains(&("react".to_string(), "catalog:".to_string())),
+        "expected rewritten catalog override in {deps:?}",
+    );
+}

@@ -92,7 +92,7 @@ use std::{
         PathBuf,
     },
 };
-use unmatched::unmatched_filters;
+pub(crate) use unmatched::unmatched_filters;
 
 /// `Cannot find package {resume_from}`: raised by both recursive `run`
 /// and recursive `exec` when `--resume-from` names a package that is not
