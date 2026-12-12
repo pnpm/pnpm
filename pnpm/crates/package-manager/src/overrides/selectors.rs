@@ -64,12 +64,7 @@ impl VersionsOverrider {
         }
         let effective = resolve_catalog_spec(&self.catalogs, name, specifier);
         let views = EdgeViews::new(name, &effective);
-        let generic = views
-            .iter()
-            .find_map(|view| {
-                self.pick_most_specific_generic(Some(group), view.name, view.spec)
-                    .map(|rule| EdgeOverride::new(rule, &view))
-            });
+        let generic = self.pick_generic_for_views(group, &views);
         if rewritten
             && generic
                 .as_ref()
@@ -77,6 +72,10 @@ impl VersionsOverrider {
         {
             return true;
         }
+        // A generic rule that names the dependency as declared wins over
+        // every rule that names the aliased package.
+        let alias_view_is_shadowed =
+            generic.as_ref().is_some_and(|chosen| chosen.aliased_package.is_none());
         let expected = generic
             .map(|chosen| chosen.render(Some(project_dir)))
             .or_else(|| {
@@ -90,6 +89,7 @@ impl VersionsOverrider {
             .any(|rule| {
                 views
                     .iter()
+                    .filter(|view| !alias_view_is_shadowed || view.aliased_package().is_none())
                     .filter(|view| rule.target_name_matcher.matches(view.name))
                     .any(|view| {
                         let output = rule.render_for(view.aliased_package(), Some(project_dir));
@@ -98,6 +98,19 @@ impl VersionsOverrider {
                                 || output == specifier
                                 || matches_resolved_target(rule, Some(group), view.name, view.spec))
                     })
+            })
+    }
+
+    fn pick_generic_for_views(
+        &self,
+        group: DependencyGroup,
+        views: &EdgeViews<'_>,
+    ) -> Option<EdgeOverride<'_>> {
+        views
+            .iter()
+            .find_map(|view| {
+                self.pick_most_specific_generic(Some(group), view.name, view.spec)
+                    .map(|rule| EdgeOverride::new(rule, &view))
             })
     }
 

@@ -144,3 +144,20 @@ fn missing_manifest_attributes_an_aliased_specifier_to_the_override_that_writes_
     assert!(could_have_written("npm:bar@3.0.0", "foo-cjs", "npm:bar@3.0.0"));
     assert!(!could_have_written("npm:bar@3.0.0", "foo-cjs", "npm:bar@4.0.0"));
 }
+
+#[test]
+fn missing_manifest_is_not_required_for_a_parent_rule_an_alias_named_rule_shadows() {
+    let requires_manifest = |overrides: &[(&str, &str)]| {
+        VersionsOverrider::new(&parsed(overrides), Path::new("/workspace"))
+            .missing_dependency_requires_manifest(
+                DependencyGroup::Prod,
+                "foo-cjs",
+                "npm:foo@1.9.0",
+                Path::new("/workspace"),
+                false,
+            )
+    };
+
+    assert!(requires_manifest(&[("parent>foo", "3.0.0")]));
+    assert!(!requires_manifest(&[("foo-cjs", "npm:foo@1.9.0"), ("parent>foo", "3.0.0")]));
+}
