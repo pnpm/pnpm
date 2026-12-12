@@ -69,9 +69,13 @@ pub fn commit_patched_dependency(
     let section_path = manifest.document.sections.patched_dependencies();
     let mut entry_path = section_path.to_vec();
     entry_path.push(selector);
-    if let Some(key) =
-        unsupported_inline_key(manifest.document.text(), &[section_path, &entry_path])
-    {
+    let paths_to_check: Vec<&[&str]> =
+        if manifest.patched_dependencies.non_scalars.contains_key(selector) {
+            vec![section_path, &entry_path]
+        } else {
+            vec![section_path]
+        };
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), &paths_to_check) {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
@@ -98,11 +102,11 @@ pub fn set_patched_dependencies(
         .map(|(selector, patch)| (selector.clone(), target.path_from(dir, patch)))
         .collect();
 
-    if !patched_dependencies.is_empty()
-        && let Some(key) =
-            unsupported_inline_key(manifest.document.text(), &[&["patchedDependencies"]])
-    {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+    if !patched_dependencies.is_empty() {
+        let section_path = manifest.document.sections.patched_dependencies();
+        if let Some(key) = unsupported_inline_key(manifest.document.text(), &[section_path]) {
+            return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+        }
     }
 
     let changed = edit::add_patched_dependencies(&mut manifest, &patched_dependencies)

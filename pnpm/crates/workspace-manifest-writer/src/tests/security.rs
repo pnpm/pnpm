@@ -172,6 +172,62 @@ fn commit_patched_dependency_rejects_multiline_flow_entry() {
 }
 
 #[test]
+fn commit_patched_dependency_updates_existing_scalar_entry() {
+    let dir = tempfile::TempDir::new().expect("temp dir");
+    let manifest = dir.path().join("pnpm-workspace.yaml");
+    std::fs::write(&manifest, "patchedDependencies:\n  foo@1.0.0: patches/foo.patch\n")
+        .expect("write manifest");
+
+    crate::commit_patched_dependency(
+        dir.path(),
+        "foo@1.0.0",
+        "patches/foo@1.0.0.patch",
+        crate::PatchFixClaimMode::Clear,
+    )
+    .expect("commit scalar");
+
+    assert_eq!(
+        std::fs::read_to_string(&manifest).expect("read manifest"),
+        "patchedDependencies:\n  foo@1.0.0: patches/foo@1.0.0.patch\n",
+    );
+}
+
+#[test]
+fn set_patched_dependencies_preserves_multiline_flow_detailed_entry() {
+    let dir = tempfile::TempDir::new().expect("temp dir");
+    let manifest = dir.path().join("pnpm-workspace.yaml");
+    std::fs::write(
+        &manifest,
+        concat!(
+            "patchedDependencies:\n",
+            "  bar@1.0.0: {\n",
+            "    path: patches/bar.patch,\n",
+            "    unused: warn,\n",
+            "    fixes: [GHSA-xxxx-yyyy-zzzz],\n",
+            "  }\n",
+            "  foo@1.0.0: patches/foo.patch\n",
+        ),
+    )
+    .expect("write manifest");
+
+    let retained =
+        indexmap::IndexMap::from([("bar@1.0.0".to_string(), "patches/bar.patch".to_string())]);
+    crate::set_patched_dependencies(dir.path(), &retained).expect("set patched dependencies");
+
+    assert_eq!(
+        std::fs::read_to_string(&manifest).expect("read manifest"),
+        concat!(
+            "patchedDependencies:\n",
+            "  bar@1.0.0: {\n",
+            "    path: patches/bar.patch,\n",
+            "    unused: warn,\n",
+            "    fixes: [GHSA-xxxx-yyyy-zzzz],\n",
+            "  }\n",
+        ),
+    );
+}
+
+#[test]
 fn set_patched_dependencies_removes_omitted_detailed_entry() {
     let dir = tempfile::TempDir::new().expect("temp dir");
     let manifest = dir.path().join("pnpm-workspace.yaml");

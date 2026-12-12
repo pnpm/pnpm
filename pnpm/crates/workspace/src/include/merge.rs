@@ -60,16 +60,18 @@ fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value)
         }
         return;
     };
+    let incoming_is_section = is_patched_dependencies_section(incoming_map);
     let (incoming_unused, incoming_rules) = split_patched_dependencies(incoming_map);
 
     let Some(existing) = merged.get_mut(&key) else {
         let scoped_rules = scoped_patch_rules(incoming_rules, incoming_unused.as_ref());
-        merged.insert(key, wrap_patch_rules(scoped_rules, None));
+        merged.insert(key, wrap_patch_rules(scoped_rules, None, incoming_is_section));
         return;
     };
     let Some(existing_map) = existing.as_mapping_mut() else {
         return;
     };
+    let either_is_section = incoming_is_section || is_patched_dependencies_section(existing_map);
     let (existing_unused, existing_rules) = split_patched_dependencies(existing_map);
     let mut combined_rules = scoped_patch_rules(existing_rules, existing_unused.as_ref());
     insert_patch_rules(
@@ -78,11 +80,14 @@ fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value)
         incoming_unused.as_ref(),
         MergeConflictMode::KeepExisting,
     );
-    *existing = wrap_patch_rules(combined_rules, existing_unused);
+    *existing = wrap_patch_rules(combined_rules, existing_unused, either_is_section);
 }
 
-fn wrap_patch_rules(rules: Mapping, unused: Option<Value>) -> Value {
-    if unused.is_some() || is_patched_dependencies_section(&rules) {
+fn wrap_patch_rules(rules: Mapping, unused: Option<Value>, preserve_section: bool) -> Value {
+    if unused.is_some()
+        || (preserve_section && rules.get("rules").is_some_and(Value::is_mapping))
+        || is_patched_dependencies_section(&rules)
+    {
         let mut section = Mapping::new();
         section.insert(Value::String("rules".to_string()), Value::Mapping(rules));
         if let Some(unused) = unused {

@@ -124,8 +124,8 @@ pub(crate) struct ManifestDocument {
 pub(crate) struct PatchedDependenciesState {
     /// `patchedDependencies:` clean string entries, keyed by `name[@version]`.
     pub(crate) scalars: Option<IndexMap<String, String>>,
-    /// Patch keys whose existing value is *not* a plain string (e.g. `{ path, fixes?, unused? }`).
-    pub(crate) non_scalars: HashSet<String>,
+    /// Detailed patch entries (`{ path, fixes?, unused? }`), keyed by `name[@version]` -> `path`.
+    pub(crate) non_scalars: IndexMap<String, String>,
 }
 
 #[derive(Default)]
@@ -315,25 +315,25 @@ fn parse_top_level_keys(text: &str) -> Result<Vec<String>, Box<serde_saphyr::Err
 
 fn split_patched_dependencies(
     setting: Option<pnpm_config::PatchedDependenciesSetting>,
-) -> (Option<IndexMap<String, String>>, HashSet<String>) {
+) -> (Option<IndexMap<String, String>>, IndexMap<String, String>) {
     use pnpm_config::PatchedDependencySpec;
 
     let Some(setting) = setting else {
-        return (None, HashSet::new());
+        return (None, IndexMap::new());
     };
     let entries = match setting {
         MapSetting::Section(section) => section.rules,
         MapSetting::Flat(entries) => entries,
     };
     let mut scalars = IndexMap::new();
-    let mut non_scalars = HashSet::new();
+    let mut non_scalars = IndexMap::new();
     for (key, spec) in entries {
         match spec {
             PatchedDependencySpec::Path(path) => {
                 scalars.insert(key, path);
             }
-            PatchedDependencySpec::Detailed(_) => {
-                non_scalars.insert(key);
+            PatchedDependencySpec::Detailed(detail) => {
+                non_scalars.insert(key, detail.path);
             }
         }
     }

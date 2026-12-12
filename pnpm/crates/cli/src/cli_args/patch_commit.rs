@@ -275,9 +275,6 @@ fn write_and_record_patch(
     let patch_file_name = format!("{}.patch", patch_key.replace('/', "__"));
     let patch_file_path = patch_file_context.patch_file_path(&patch_file_name)?;
     let content_changed = fs::read(&patch_file_path).ok().as_deref() != Some(patch_bytes);
-    pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
-        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path, source })?;
-
     let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
     let fix_mode = if content_changed {
         pnpm_workspace_manifest_writer::PatchFixClaimMode::Clear
@@ -291,6 +288,8 @@ fn write_and_record_patch(
         fix_mode,
     )
     .map_err(PatchCommitError::UpdateWorkspaceManifest)?;
+    pnpm_fs::write_atomic(&patch_file_path, patch_bytes)
+        .map_err(|source| PatchCommitError::WritePatch { path: patch_file_path, source })?;
     Ok(patch_rel)
 }
 

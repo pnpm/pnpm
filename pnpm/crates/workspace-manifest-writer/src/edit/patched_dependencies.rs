@@ -4,14 +4,11 @@
 use indexmap::IndexMap;
 
 use super::{
-    Inline,
     Manifest,
-    locate_mapping,
     nested,
     remove_mapping_entries,
     remove_top_level_block,
     render,
-    replace_value_text_at,
     upsert_top_level_entry,
 };
 
@@ -32,7 +29,7 @@ pub(crate) fn upsert_patched_dependency(
     fix_mode: PatchFixClaimMode,
 ) -> Result<bool, Box<yamlpatch::Error>> {
     let section_path = manifest.document.sections.patched_dependencies();
-    if manifest.patched_dependencies.non_scalars.contains(selector) {
+    if manifest.patched_dependencies.non_scalars.contains_key(selector) {
         return Ok(upsert_detailed_patched_dependency(
             manifest,
             section_path,
@@ -104,29 +101,45 @@ fn upsert_detailed_patched_dependency(
     patch: &str,
     fix_mode: PatchFixClaimMode,
 ) -> bool {
+    let unchanged_path =
+        manifest.patched_dependencies.non_scalars.get(selector).map(String::as_str) == Some(patch);
+    if unchanged_path && matches!(fix_mode, PatchFixClaimMode::Keep) {
+        return false;
+    }
     let mut entry_path = section_path.to_vec();
     entry_path.push(selector);
-    if matches!(locate_mapping(manifest.document.text(), &entry_path), Inline::Unsupported) {
-        let updated = replace_value_text_at(
-            manifest.document.text(),
-            section_path,
-            selector,
-            &render::render_value(patch),
-        );
-        manifest.document.set_text(updated);
-        manifest.patched_dependencies.non_scalars.remove(selector);
-        manifest.patched_dependencies.scalars
-            .get_or_insert_with(IndexMap::new)
-            .insert(selector.to_string(), patch.to_string());
-        return true;
-    }
-    let mut changed = nested::set_nested_entry(
-        manifest,
-        &entry_path,
-        "path",
-        (&render::render_value(patch), &serde_json::Value::from(patch)),
-    );
+    let mut changed = if unchanged_path {
+        false
+    } else {
+        manifest.patched_dependencies.non_scalars.insert(selector.to_string(), patch.to_string());
+        nested::set_nested_entry(
+            manifest,
+            &entry_path,
+            "path",
+            (&render::render_value(patch), &serde_json::Value::from(patch)),
+        )
+    };
     if matches!(fix_mode, PatchFixClaimMode::Clear) {
+        changed |= clear_fixes_for_patch_path(manifest, section_path, selector, patch);
+    }
+    changed
+}
+
+fn clear_fixes_for_patch_path(
+    manifest: &mut Manifest,
+    section_path: &[&str],
+    selector: &str,
+    patch: &str,
+) -> bool {
+    let targets: Vec<String> = manifest.patched_dependencies.non_scalars
+        .iter()
+        .filter(|(key, path)| *key == selector || *path == patch)
+        .map(|(key, _)| key.clone())
+        .collect();
+    let mut changed = false;
+    for target in targets {
+        let mut entry_path = section_path.to_vec();
+        entry_path.push(&target);
         let before = manifest.document.text().to_string();
         let after = remove_mapping_entries(&before, &entry_path, &["fixes".to_string()]);
         if after != before {
@@ -161,7 +174,7 @@ fn drop_omitted_patches(
         .iter()
         .flatten()
         .map(|(key, _)| key);
-    let non_scalar_omitted = manifest.patched_dependencies.non_scalars.iter();
+    let non_scalar_omitted = manifest.patched_dependencies.non_scalars.keys();
     let omitted: Vec<String> = scalar_omitted
         .chain(non_scalar_omitted)
         .filter(|key| !patched_dependencies.contains_key(*key))
@@ -181,7 +194,7 @@ fn drop_omitted_patches(
         }
     }
     for key in &omitted {
-        manifest.patched_dependencies.non_scalars.remove(key);
+        manifest.patched_dependencies.non_scalars.shift_remove(key);
     }
     true
 }
