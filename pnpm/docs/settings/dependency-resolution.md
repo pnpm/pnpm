@@ -103,6 +103,31 @@ overrides:
 
 This feature is especially useful with `optionalDependencies`, where most optional packages can be safely skipped.
 
+#### Aliased dependencies
+
+An override selects a package by its name, whatever name a dependency installs it under. A dependency declared through an [alias](../aliases.md), with `npm:` or `workspace:`, matches a selector that names the alias and a selector that names the package the alias points to:
+
+```yaml title="pnpm-workspace.yaml"
+overrides:
+  foo: "2.0.0"
+```
+
+With the above, a dependency declared as `"foo-cjs": "npm:foo@^1.0.0"` becomes `"foo-cjs": "npm:foo@2.0.0"`. A range in the selector, as in `foo@<1.5.0`, is compared with the range of the alias.
+
+- A value that is a version, a range, or a dist-tag keeps the alias and changes its version. A `workspace:` value does the same.
+- Any other value, such as another `npm:` alias, a `link:` path, or a git URL, replaces the specifier of the dependency.
+- A selector that names the alias takes precedence over a selector that names the package. Use it to give the aliased copy its own version:
+
+```yaml title="pnpm-workspace.yaml"
+overrides:
+  foo: "2.0.0"
+  foo-cjs: "npm:foo@1.9.0"
+```
+
+[Convergence overrides](#convergence-overrides) do not match aliased dependencies.
+
+Since v13.0.0, a selector matches the package an alias points to. Earlier versions match only the name of the alias.
+
 #### Convergence overrides
 
 A selector with an **empty range**, `"pkg@"`, is a convergence override. Unlike a regular override, which rewrites every matching edge unconditionally, a convergence override rewrites a dependency edge only when its version satisfies the range that edge declares:

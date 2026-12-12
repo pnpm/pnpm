@@ -98,6 +98,7 @@ pub use parse_bare_specifier::{
     parse_bare_specifier,
     parse_jsr_specifier_to_registry_package_spec,
     parse_named_registry_specifier_to_registry_package_spec,
+    split_npm_alias,
 };
 pub use pick_package::{
     CachedPackument,
