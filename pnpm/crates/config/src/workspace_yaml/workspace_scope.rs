@@ -202,6 +202,9 @@ impl WorkspaceSettings {
         self.clear_workspace_layout_fields();
         self.clear_workspace_resolution_fields();
         self.clear_workspace_hooks_fields();
+        self.unused_patch_policy = None;
+        self.unused_patch_policies = None;
+        self.patch_fixes = None;
     }
 
     /// Retain only the workspace settings `dlx` and `create` inherit from the

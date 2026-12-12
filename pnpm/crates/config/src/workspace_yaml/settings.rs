@@ -358,7 +358,17 @@ pub struct WorkspaceSettings {
     /// pnpm 10+ moved `patchedDependencies` out of
     /// `package.json#pnpm` into `pnpm-workspace.yaml`; pacquet
     /// matches that.
-    pub patched_dependencies: Option<IndexMap<String, String>>,
+    #[serde(default, deserialize_with = "super::deserialize_patched_dependencies")]
+    pub patched_dependencies: Option<super::PatchedDependenciesSetting>,
+
+    #[serde(skip)]
+    pub unused_patch_policy: Option<pnpm_patching_config::UnusedPatchPolicy>,
+
+    #[serde(skip)]
+    pub unused_patch_policies: Option<HashMap<String, pnpm_patching_config::UnusedPatchPolicy>>,
+
+    #[serde(skip)]
+    pub patch_fixes: Option<IndexMap<String, Vec<String>>>,
 
     pub patches_dir: Option<String>,
 

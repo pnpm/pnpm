@@ -21,6 +21,7 @@ pub use build_settings::{
     set_skills_dirs,
 };
 pub use catalog_references::CatalogReferenceSources;
+pub use edit::PatchFixClaimMode;
 pub use field_updates::{
     EditManifestFieldError,
     ManifestEdit,
@@ -36,12 +37,14 @@ pub use nested_setting::{
 };
 pub use pnpm_config::version_policy::ResolvedPackageVersions;
 pub use version_policies::{
+    commit_patched_dependency,
     remove_overrides,
     set_audit_ignore_ghsas,
     set_config_dependencies,
     set_minimum_release_age_excludes,
     set_overrides,
     set_patched_dependencies,
+    upsert_patched_dependency,
 };
 
 use std::{

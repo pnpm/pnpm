@@ -14,6 +14,19 @@ use crate::{
 };
 
 impl Config {
+    /// The effective [`UnusedPatchPolicy`](crate::UnusedPatchPolicy) for the workspace, honoring
+    /// `allow_unused_patches` when set via CLI overrides or env vars.
+    #[must_use]
+    pub fn effective_unused_patch_policy(&self) -> pnpm_patching_config::UnusedPatchPolicy {
+        if self.allow_unused_patches
+            && self.unused_patch_policy == pnpm_patching_config::UnusedPatchPolicy::Error
+        {
+            pnpm_patching_config::UnusedPatchPolicy::Warn
+        } else {
+            self.unused_patch_policy
+        }
+    }
+
     pub fn resolved_patched_dependencies(
         &self,
     ) -> Result<Option<PatchGroupRecord>, ResolvePatchedDependenciesError> {

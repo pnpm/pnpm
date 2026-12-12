@@ -182,14 +182,17 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
 ) -> Result<Value> {
     let prefix = root_dir.to_string_lossy().into_owned();
     let mut ignored_hooks = Vec::new();
+    let mut patch_fix_tracker = patch_fix_tracker::PatchFixHookTracker::new(&current);
     for (pnpmfile, hook) in pnpmfiles.iter().zip(hooks) {
         let ctx = HookContext { log: hook_logger::<Reporter>(pnpmfile, prefix.clone()), dir: None };
         current = hook
             .update_config(current, ctx)
             .await
             .map_err(|err| update_config_hook_error(pnpmfile, err))?;
+        patch_fix_tracker.observe(&current);
         ignored_hooks.push((pnpmfile.as_path(), hook.ignored_hooks().await));
     }
+    patch_fix_tracker.apply_cleared(&mut current);
     if warnings == IgnoredHookWarnings::Emit {
         warn_ignored_hooks::<Reporter>(&ignored_hooks, &prefix);
     }
@@ -553,4 +556,5 @@ mod hook_added_overrides;
 mod map_policy_aliases;
 mod node_linker_aliases;
 mod package_settings;
+mod patch_fix_tracker;
 mod side_effects_cache_key;

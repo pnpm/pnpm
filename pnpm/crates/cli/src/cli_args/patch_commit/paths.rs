@@ -82,6 +82,93 @@ impl PatchFileWriteContext {
     }
 }
 
+pub(super) fn reject_config_dep_patch_dest(
+    workspace_dir: &Path,
+    root_project_dir: &Path,
+    patch_file_path: &Path,
+) -> Result<(), PatchCommitError> {
+    let mut config_dirs = vec![workspace_dir.join("node_modules").join(".pnpm-config")];
+    if root_project_dir != workspace_dir {
+        config_dirs.push(root_project_dir.join("node_modules").join(".pnpm-config"));
+    }
+    let norm_dest = lexical_normalize(patch_file_path);
+    let lexical_inside = config_dirs
+        .iter()
+        .any(|dir| norm_dest.starts_with(lexical_normalize(dir)));
+    let mut forbidden_roots = Vec::new();
+    for dir in &config_dirs {
+        if let Ok(canon) = fs::canonicalize(dir) {
+            forbidden_roots.push(canon);
+        }
+        collect_config_dep_package_roots(dir, &mut forbidden_roots);
+    }
+    let canon_inside = patch_file_path
+        .parent()
+        .map(fs::canonicalize)
+        .and_then(Result::ok)
+        .is_some_and(|canon| {
+            forbidden_roots
+                .iter()
+                .any(|root| canon.starts_with(root))
+        });
+    if lexical_inside || canon_inside {
+        return Err(PatchCommitError::WritePatch {
+            path: patch_file_path.to_path_buf(),
+            source: io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "cannot write patch inside node_modules/.pnpm-config; use a local patchesDir",
+            ),
+        });
+    }
+    Ok(())
+}
+
+fn collect_config_dep_package_roots(dir: &Path, roots: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if let Ok(canon) = fs::canonicalize(&path) {
+            roots.push(canon);
+        }
+        if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| name.starts_with('@'))
+            && path.is_dir()
+        {
+            collect_scoped_package_roots(&path, roots);
+        }
+    }
+}
+
+fn collect_scoped_package_roots(scope_dir: &Path, roots: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(scope_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if let Ok(canon) = fs::canonicalize(entry.path()) {
+            roots.push(canon);
+        }
+    }
+}
+
+pub(super) fn read_regular_file_if_exists(path: &Path) -> io::Result<Option<Vec<u8>>> {
+    let metadata = match fs::metadata(path) {
+        Ok(metadata) => metadata,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    if !metadata.is_file() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "patch path is not a regular file",
+        ));
+    }
+    fs::read(path).map(Some)
+}
+
 fn join_setting_path(base: PathBuf, setting: &str) -> PathBuf {
     let mut joined = base;
     for component in Path::new(setting).components() {

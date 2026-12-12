@@ -42,6 +42,9 @@ impl SettingSlot {
             "catalog.unused" => Some(SettingSlot::Setting("catalogPrune".to_string())),
             "permissions.unused" => Some(SettingSlot::Setting("permissions.unused".to_string())),
             "overrides.unused" => Some(SettingSlot::Setting("overrides.unused".to_string())),
+            "patchedDependencies.unused" => {
+                Some(SettingSlot::Setting("patchedDependencies.unused".to_string()))
+            }
             _ => match selector.strip_prefix("catalogs.") {
                 Some("") => None,
                 Some(name) => Some(SettingSlot::Catalog(name.to_string())),
@@ -91,6 +94,7 @@ pub fn canonical_setting_name(key: &str) -> &str {
         "namedRegistries" => "registries",
         "updateConfig" => "update",
         "warnUnusedOverrides" => "overrides.unused",
+        "allowUnusedPatches" => "patchedDependencies.unused",
         _ => key,
     }
 }
@@ -127,6 +131,7 @@ fn add_option_slots(slots: &mut Vec<SettingSlot>, key: &str, value: &Value) {
         ),
         "overrides" => ("rules", &[("unused", "overrides.unused")]),
         "permissions" => ("rules", &[("unused", "permissions.unused")]),
+        "patchedDependencies" => ("rules", &[("unused", "patchedDependencies.unused")]),
         _ => return,
     };
     if value.get(marker).is_some_and(Value::is_mapping) {

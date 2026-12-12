@@ -81,6 +81,11 @@ use advisories::{
     correct_inferred_patched_versions,
     filter_ignored_advisories,
     parse_audit_level,
+    patch_fixes::{
+        VerifiedLockfilePatches,
+        filter_patched_advisories,
+        verified_lockfile_patches,
+    },
     remove_advisories_by_ghsa,
     severity_name,
     severity_number,
@@ -347,11 +352,14 @@ impl AuditArgs {
         let settings_dir =
             state.config.workspace_dir.clone().unwrap_or_else(|| lockfile_dir.clone());
 
-        let Some((report, publish_infos)) =
+        let Some((mut report, publish_infos, lockfile_patched_deps)) =
             self.fetch_report(&state, include, audit_level, &lockfile_dir).await?
         else {
             return Ok(AuditOutcome::Clean);
         };
+
+        let patched =
+            filter_patched_advisories(&mut report, state.config, lockfile_patched_deps.as_ref());
 
         if let Some(fix_method) = fix_method {
             return self.run_fix::<Reporter>(
@@ -368,7 +376,7 @@ impl AuditArgs {
             .await;
         }
 
-        self.render_report(report, state.config, &settings_dir, audit_level)
+        self.render_report(report, state.config, &settings_dir, audit_level, &patched)
     }
 
     fn render_report(
@@ -377,6 +385,7 @@ impl AuditArgs {
         config: &Config,
         settings_dir: &Path,
         audit_level: ConfigAuditLevel,
+        patched: &AuditVulnerabilityCounts,
     ) -> miette::Result<AuditOutcome> {
         let ignored = if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
             let saved = ignore_vulnerabilities(
@@ -400,7 +409,7 @@ impl AuditArgs {
         let output = if self.json {
             render_json_report(&report, audit_level)?
         } else {
-            render_text_report(&report, audit_level, &ignored)
+            render_text_report(&report, audit_level, &ignored, patched)
         };
         print_command_output(&output);
 
@@ -487,11 +496,15 @@ impl AuditArgs {
         include: Include,
         audit_level: ConfigAuditLevel,
         lockfile_dir: &std::path::Path,
-    ) -> miette::Result<Option<(AuditReport, HashMap<String, PublishInfoLookup>)>> {
+    ) -> miette::Result<
+        Option<(AuditReport, HashMap<String, PublishInfoLookup>, Option<VerifiedLockfilePatches>)>,
+    > {
         let Some((lockfile, env_lockfile)) = load_audited_lockfiles(state, lockfile_dir)? else {
             return Ok(None);
         };
         let lockfile = lockfile.as_ref();
+        let lockfile_patched_deps =
+            verified_lockfile_patches(lockfile, env_lockfile.as_ref(), include);
         match audit(
             lockfile,
             env_lockfile.as_ref(),
@@ -510,7 +523,7 @@ impl AuditArgs {
                     state,
                 )
                 .await;
-                Ok(Some((report, publish_infos)))
+                Ok(Some((report, publish_infos, lockfile_patched_deps)))
             }
             Err(err) if self.ignore_registry_errors => {
                 pnpm_diagnostics::eprintln!("{err}");
