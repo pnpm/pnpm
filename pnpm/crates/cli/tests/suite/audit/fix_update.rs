@@ -125,6 +125,33 @@ fn audit_fix_update_rejects_an_invalid_changeset_config_before_updating() {
     drop((root, npmrc_info));
 }
 
+#[test]
+fn audit_fix_update_changes_nothing_when_no_advisory_is_selected() {
+    let CommandTempCwd { workspace, root, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let pnpr_url = npmrc_info.mock_instance.url();
+
+    write_manifest(&workspace, ["2.0.0", "1.0.1", "3.0.0"]);
+    pnpm_cmd(&workspace, ["install"]).assert().success();
+    write_manifest(&workspace, ["2.0.0", "^1.0.0", "3.0.0"]);
+    pnpm_cmd(&workspace, ["install"]).assert().success();
+    let dependencies = read_dependencies(&workspace);
+    let lockfile = read_lockfile(&workspace);
+    assert!(lockfile.contains("multi-version-a@1.0.1"));
+    enable_update_changesets(&workspace);
+    fs::write(workspace.join(".changeset/config.json"), "{").expect("write config.json");
+
+    let audit_registry = AuditRegistry::start(&workspace, pnpr_url);
+    pnpm_cmd(&workspace, ["audit", "--fix", "update", "--audit-level", "critical"])
+        .assert()
+        .success();
+
+    assert_eq!(read_dependencies(&workspace), dependencies);
+    assert_eq!(read_lockfile(&workspace), lockfile);
+    audit_registry.mock.assert();
+    drop((root, npmrc_info));
+}
+
 /// A registry that reports `multi-version-a@2.0.x` as vulnerable, with the
 /// project's `.npmrc` pointing the audit request at it.
 struct AuditRegistry {
