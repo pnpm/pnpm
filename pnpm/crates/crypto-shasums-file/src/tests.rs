@@ -693,7 +693,7 @@ async fn fetches_bun_shasums_when_signature_verifies() {
     assert!(
         items
             .iter()
-            .any(|item| item.file_name == "bun-darwin-aarch64.zip")
+            .any(|item| item.file_name == "bun-darwin-aarch64.zip"),
     );
 }
 
