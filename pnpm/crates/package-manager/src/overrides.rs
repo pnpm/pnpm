@@ -454,7 +454,14 @@ impl VersionsOverrider {
             remove_peer_dependency(value, &name);
             return;
         }
-        if is_valid_peer_range(&chosen.rule.render(manifest_dir)) {
+        // A peer matched through an alias takes a version range only: the
+        // peer resolver reads the range of an `npm:` alias, and it reads a
+        // `workspace:` alias as any version.
+        let writes_peer_range = match chosen.aliased_package {
+            Some(_) => parse_declared_range(&chosen.rule.inner.new_bare_specifier).is_some(),
+            None => is_valid_peer_range(&chosen.rule.render(manifest_dir)),
+        };
+        if writes_peer_range {
             insert_peer_dependency(value, name, chosen.render(manifest_dir));
         }
     }

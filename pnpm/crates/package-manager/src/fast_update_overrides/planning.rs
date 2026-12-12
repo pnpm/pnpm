@@ -149,7 +149,10 @@ pub(super) fn fast_override(
     // A value that names another source can have replaced an alias of the
     // target, which the lockfile then records under the other package.
     if removes_dependency
-        && old_value.is_some_and(|old| old != "-" && parse_strict_semver_range(old).is_none())
+        && old_value.is_some_and(|old| {
+            parse_strict_semver_range(old).is_none()
+                && !pnpm_resolving_npm_resolver::is_valid_dist_tag(old)
+        })
     {
         return None;
     }

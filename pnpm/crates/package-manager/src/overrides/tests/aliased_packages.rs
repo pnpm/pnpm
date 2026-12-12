@@ -43,6 +43,10 @@ fn override_matches_the_package_an_alias_points_to() {
         ("foo", "2.0.0", "workspace:foo@*", Some("npm:foo@2.0.0")),
         ("foo", "workspace:^", "workspace:foo@*", Some("workspace:foo@^")),
         ("foo", "2.0.0", "workspace:*", Some("workspace:*")),
+        ("foo@^1.0.0", "2.0.0", "workspace:foo@^", Some("npm:foo@2.0.0")),
+        ("foo@^1.0.0", "2.0.0", "workspace:foo@~", Some("npm:foo@2.0.0")),
+        ("foo@^1.0.0", "2.0.0", "workspace:foo@^3.0.0", Some("workspace:foo@^3.0.0")),
+        ("C*", "2.0.0", r"workspace:C:\pkgs\foo@bar", Some(r"workspace:C:\pkgs\foo@bar")),
     ];
     for (selector, value, declared, expected) in cases {
         eprintln!("override {selector}: {value} on foo-cjs: {declared}");
@@ -196,4 +200,18 @@ fn missing_manifest_is_required_when_a_rule_matches_a_rewritten_alias() {
 
     assert!(requires_manifest(true));
     assert!(!requires_manifest(false));
+}
+
+#[test]
+fn peer_matched_through_an_alias_keeps_its_range_for_a_workspace_value() {
+    let overrider =
+        VersionsOverrider::new(&parsed(&[("foo:peer", "workspace:^")]), Path::new("/workspace"));
+    let mut manifest = manifest_from_value(json!({
+        "name": "parent",
+        "version": "1.0.0",
+        "peerDependencies": { "foo-cjs": "npm:foo@^1.0.0" },
+    }));
+    overrider.apply(&mut manifest, None);
+
+    assert_eq!(dep_spec(&manifest, "peerDependencies", "foo-cjs"), Some("npm:foo@^1.0.0"));
 }

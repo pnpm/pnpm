@@ -23,9 +23,15 @@ use pnpm_semver_include_prerelease::{
     ParsedSemverRange,
     parse_strict_semver_range,
 };
-use pnpm_workspace_spec::WorkspaceSpec;
+use pnpm_workspace_spec::{
+    WorkspaceSpec,
+    is_workspace_path_specifier,
+};
 use serde_json::Value;
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    cell::OnceCell,
+};
 
 impl VersionsOverrider {
     /// A missing manifest cannot distinguish an override's output from an identical declaration.
@@ -41,10 +47,12 @@ impl VersionsOverrider {
             .iter()
             .chain(&self.parent_scoped)
             .any(|rule| {
+                if !matches_dep_type(rule.inner.target_pkg.dep_type, Some(group)) {
+                    return false;
+                }
                 let output = rule.render(Some(project_dir));
-                matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
-                    && (rule.target_name_matcher.matches(name) && output == specifier
-                        || could_write_through_alias(rule, &views, &output, specifier))
+                rule.target_name_matcher.matches(name) && output == specifier
+                    || could_write_through_alias(rule, &views, &output, specifier)
             })
             || self.converge
                 .get(name)
@@ -226,34 +234,55 @@ impl EdgeView<'_> {
 /// `npm:` or `workspace:` alias points to.
 struct EdgeViews<'a> {
     declared: (&'a str, &'a str),
-    aliased: Option<(String, String)>,
+    /// Parsed on first use: most edges are settled by the declared view.
+    aliased: OnceCell<Option<(String, String)>>,
 }
 
 impl<'a> EdgeViews<'a> {
     fn new(dep_name: &'a str, dep_spec: &'a str) -> Self {
-        let aliased = match dep_spec.strip_prefix("npm:") {
-            Some(aliased) => {
-                let (name, range) = split_npm_alias(aliased, Some(dep_name), "latest");
-                name.map(|name| (name, range))
-            }
-            None => WorkspaceSpec::parse(dep_spec)
-                .and_then(|workspace| workspace.alias.map(|alias| (alias, workspace.version))),
-        };
-        Self { declared: (dep_name, dep_spec), aliased }
+        Self { declared: (dep_name, dep_spec), aliased: OnceCell::new() }
+    }
+
+    fn aliased(&self) -> Option<&(String, String)> {
+        self.aliased
+            .get_or_init(|| {
+                let (dep_name, dep_spec) = self.declared;
+                alias_target(dep_name, dep_spec)
+            })
+            .as_ref()
     }
 
     fn aliased_package(&self) -> Option<&str> {
-        self.aliased.as_ref().map(|(name, _)| name.as_str())
+        self.aliased().map(|(name, _)| name.as_str())
     }
 
     fn iter(&self) -> impl Iterator<Item = EdgeView<'_>> {
         let (name, spec) = self.declared;
         let declared = EdgeView { name, spec, names: EdgeName::Declared };
-        let aliased = self.aliased
-            .as_ref()
+        let aliased = std::iter::once_with(|| self.aliased())
+            .flatten()
             .map(|(name, range)| EdgeView { name, spec: range, names: EdgeName::AliasedPackage });
         std::iter::once(declared).chain(aliased)
     }
+}
+
+/// The package and range an `npm:` or `workspace:` alias points to. A
+/// `workspace:` range that admits every version is `*`, the form override
+/// selectors compare.
+fn alias_target(dep_name: &str, dep_spec: &str) -> Option<(String, String)> {
+    if let Some(aliased) = dep_spec.strip_prefix("npm:") {
+        let (name, range) = split_npm_alias(aliased, Some(dep_name), "latest");
+        return name.map(|name| (name, range));
+    }
+    if is_workspace_path_specifier(dep_spec) {
+        return None;
+    }
+    let workspace = WorkspaceSpec::parse(dep_spec)?;
+    let range = match workspace.version.as_str() {
+        "^" | "~" | "" => "*".to_string(),
+        _ => workspace.version,
+    };
+    Some((workspace.alias?, range))
 }
 
 /// Whether `rule` writes `specifier`, whose views are `views`, for some
