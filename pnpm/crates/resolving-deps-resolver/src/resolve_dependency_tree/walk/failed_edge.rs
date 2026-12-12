@@ -50,16 +50,15 @@ pub(super) fn drop_failed_edge(
     let broken_parent = edge.ancestor_ids
         .last()
         .filter(|_| !optional && edge.parent_optional);
-    let platform_excluded = matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_));
-    let declared_locally =
-        edge.parent_origin.non_local_id().is_none() && report != SkippedOptionalReport::Detached;
     if !(optional || broken_parent.is_some())
         || !is_droppable_resolve_error(&err)
-        || (optional && declared_locally && !platform_excluded)
+        || (optional && is_locally_declared_failure(edge, report, &err))
     {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if !platform_excluded && wanted_lockfile_contains_satisfying_entry(ctx, wanted) {
+    if !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
+        && wanted_lockfile_contains_satisfying_entry(ctx, wanted)
+    {
         let error = ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
             with_dependency_context(ctx, wanted, edge, opts, err),
         ));
@@ -100,6 +99,18 @@ fn report_skipped_optional(
             prefix: opts.project.project_dir.display().to_string(),
         });
     }
+}
+
+/// Whether `err` is a failure to resolve an edge that a project or a local
+/// package declares. See [`drop_failed_edge`].
+fn is_locally_declared_failure(
+    edge: &ChildEdge<'_>,
+    report: SkippedOptionalReport,
+    err: &ResolveDependencyTreeError,
+) -> bool {
+    edge.parent_origin.non_local_id().is_none()
+        && report != SkippedOptionalReport::Detached
+        && !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
 }
 
 /// Hook errors keep aborting even for optional edges.
