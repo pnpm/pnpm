@@ -12,9 +12,11 @@
 //! walks parts of the *request* URL: a tarball served from a CDN on a
 //! different host than the registry only matches keys keyed at the
 //! CDN's host (or a path prefix on that host). It does *not* fall
-//! through to the registry's host. If a private registry redirects to
-//! its own subdomain or path, place a key at that host or prefix in
-//! `.npmrc`; if it redirects across hosts, no header is attached.
+//! through to the registry's host. A same-origin redirect keeps the
+//! original header unless the target has its own key or pnpm sends it
+//! no credential, such as for a failed `tokenHelper`. If a
+//! private registry redirects to its own subdomain, place a key at that
+//! host in `.npmrc`; if it redirects across hosts, no header is attached.
 
 pub(crate) use redaction::url_without_secrets;
 pub use redaction::{

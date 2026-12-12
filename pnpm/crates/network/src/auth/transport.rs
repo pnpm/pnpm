@@ -93,13 +93,18 @@ impl AuthHeaders {
         let registry = self.http_tarball_registry(start, package);
         scoped_redirect_auth(start, move |url| {
             if let Some(registry) = registry {
-                let target = reqwest::Url::parse(url).ok()?;
-                if within_http_registry(&target, registry) {
-                    return self.for_url_with_package(target.as_str(), Some(package));
-                }
-                return None;
+                return match reqwest::Url::parse(url) {
+                    Ok(target) if within_http_registry(&target, registry) => {
+                        self.decide_for_url_with_package(target.as_str(), Some(package))
+                    }
+                    _ => Some(None),
+                };
             }
-            self.for_secure_url_with_package(url, Some(package))
+            if !is_url_secure_for_credentials(url) {
+                self.record_route(url, Some(package));
+                return Some(None);
+            }
+            self.decide_for_url_with_package(url, Some(package))
         })
     }
 
@@ -134,12 +139,13 @@ impl AuthHeaders {
     }
 }
 
-/// Keep the initial authorization on same-origin redirects within its credential scope.
+/// Keep the initial authorization on same-origin redirects to targets no key covers. `lookup`
+/// returns `None` when no key covers a URL and `Some(None)` when pnpm sends it no credential.
 pub fn scoped_redirect_auth(
     url: &str,
-    lookup: impl Fn(&str) -> Option<String>,
+    lookup: impl Fn(&str) -> Option<Option<String>>,
 ) -> impl Fn(&str) -> Option<String> {
-    let authorization = lookup(url);
+    let authorization = lookup(url).flatten();
     move |target| {
         let value = authorization.as_ref()?;
         if target == url {
@@ -148,6 +154,9 @@ pub fn scoped_redirect_auth(
         if reqwest::Url::parse(url).ok()?.origin() != reqwest::Url::parse(target).ok()?.origin() {
             return None;
         }
-        lookup(target).filter(|header| header == value)
+        match lookup(target) {
+            None => Some(value.clone()),
+            Some(header) => header.filter(|header| header == value),
+        }
     }
 }
