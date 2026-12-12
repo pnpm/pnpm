@@ -159,15 +159,16 @@ fn enable_update_changesets(workspace: &Path) {
 
 /// The contents of the changesets an update generated, in file-name order.
 fn generated_changesets(workspace: &Path) -> Vec<String> {
-    let mut paths = fs::read_dir(workspace.join(".changeset"))
-        .expect("read .changeset")
-        .map(|entry| entry.expect("read changeset entry").path())
-        .collect::<Vec<_>>();
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(workspace.join(".changeset")).expect("read .changeset") {
+        paths.push(entry.expect("read changeset entry").path());
+    }
     paths.sort();
-    paths
-        .iter()
-        .map(|path| fs::read_to_string(path).expect("read changeset"))
-        .collect()
+    let mut changesets = Vec::new();
+    for path in paths {
+        changesets.push(fs::read_to_string(path).expect("read changeset"));
+    }
+    changesets
 }
 
 /// Declare the vulnerable package, a safe copy of it under an alias, and an
