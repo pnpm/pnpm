@@ -4,10 +4,14 @@ use super::{
     parsed,
 };
 use crate::overrides::VersionsOverrider;
+use pnpm_catalogs_types::Catalogs;
 use pnpm_package_manifest::DependencyGroup;
 use pretty_assertions::assert_eq;
 use serde_json::json;
-use std::path::Path;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
 
 /// The specifier `overrides` leave on `foo-cjs` declared as `declared` by
 /// the dependency `parent@1.0.0`. `None` when the dependency is removed.
@@ -92,18 +96,51 @@ fn override_matched_through_an_alias_is_recorded_as_applied() {
 }
 
 #[test]
+fn override_matches_the_package_a_catalog_entry_aliases() {
+    let mut catalogs = Catalogs::new();
+    catalogs.insert(
+        "default".to_string(),
+        BTreeMap::from([("foo-cjs".to_string(), "npm:foo@^1.0.0".to_string())]),
+    );
+    let overrider = VersionsOverrider::new(&parsed(&[("foo", "2.0.0")]), Path::new("/workspace"))
+        .with_catalogs(&catalogs);
+    let mut manifest = manifest_from_value(json!({
+        "name": "app",
+        "version": "1.0.0",
+        "dependencies": { "foo-cjs": "catalog:" },
+    }));
+    overrider.apply(&mut manifest, Some(Path::new("/workspace")));
+
+    assert_eq!(dep_spec(&manifest, "dependencies", "foo-cjs"), Some("npm:foo@2.0.0"));
+}
+
+#[test]
+fn peer_override_matches_the_package_an_aliased_peer_points_to() {
+    let overrider =
+        VersionsOverrider::new(&parsed(&[("parent>foo:peer", "2.0.0")]), Path::new("/workspace"));
+    let mut manifest = manifest_from_value(json!({
+        "name": "parent",
+        "version": "1.0.0",
+        "peerDependencies": { "foo-cjs": "npm:foo@^1.0.0" },
+    }));
+    overrider.apply(&mut manifest, None);
+
+    assert_eq!(dep_spec(&manifest, "peerDependencies", "foo-cjs"), Some("npm:foo@2.0.0"));
+}
+
+#[test]
 fn missing_manifest_attributes_an_aliased_specifier_to_the_override_that_writes_it() {
-    let overrider = VersionsOverrider::new(&parsed(&[("foo", "2.0.0")]), Path::new("/workspace"));
-    let could_have_written = |specifier| {
-        overrider.could_have_written(
-            DependencyGroup::Prod,
-            "foo-cjs",
-            specifier,
-            Path::new("/workspace"),
-        )
+    let could_have_written = |value, name, specifier| {
+        VersionsOverrider::new(&parsed(&[("foo", value)]), Path::new("/workspace"))
+            .could_have_written(DependencyGroup::Prod, name, specifier, Path::new("/workspace"))
     };
 
-    assert!(could_have_written("npm:foo@2.0.0"));
-    assert!(!could_have_written("npm:foo@1.0.0"));
-    assert!(!could_have_written("2.0.0"));
+    assert!(could_have_written("2.0.0", "foo-cjs", "npm:foo@2.0.0"));
+    assert!(!could_have_written("2.0.0", "foo-cjs", "npm:foo@1.0.0"));
+    assert!(!could_have_written("2.0.0", "foo-cjs", "npm:bar@2.0.0"));
+    assert!(!could_have_written("2.0.0", "foo-cjs", "2.0.0"));
+    assert!(could_have_written("workspace:*", "foo-cjs", "workspace:foo@*"));
+    assert!(!could_have_written("workspace:*", "foo-cjs", "workspace:*"));
+    assert!(could_have_written("npm:bar@3.0.0", "foo-cjs", "npm:bar@3.0.0"));
+    assert!(!could_have_written("npm:bar@3.0.0", "foo-cjs", "npm:bar@4.0.0"));
 }

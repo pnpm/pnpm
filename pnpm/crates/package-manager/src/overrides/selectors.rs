@@ -23,6 +23,7 @@ use pnpm_semver_include_prerelease::{
     ParsedSemverRange,
     parse_strict_semver_range,
 };
+use pnpm_workspace_spec::WorkspaceSpec;
 use serde_json::Value;
 use std::borrow::Cow;
 
@@ -40,14 +41,10 @@ impl VersionsOverrider {
             .iter()
             .chain(&self.parent_scoped)
             .any(|rule| {
+                let output = rule.render(Some(project_dir));
                 matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
-                    && views
-                        .iter()
-                        .any(|view| {
-                            rule.target_name_matcher.matches(view.name)
-                                && rule.render_for(view.aliased_package(), Some(project_dir))
-                                    == specifier
-                        })
+                    && (rule.target_name_matcher.matches(name) && output == specifier
+                        || could_write_through_alias(rule, &views, &output, specifier))
             })
             || self.converge
                 .get(name)
@@ -189,7 +186,6 @@ impl VersionsOverrider {
     }
 }
 
-/// One way an override selector can name a dependency edge.
 pub(super) struct EdgeView<'a> {
     name: &'a str,
     spec: &'a str,
@@ -228,6 +224,10 @@ impl<'a> EdgeViews<'a> {
         Self { declared: (dep_name, dep_spec), aliased }
     }
 
+    fn aliased_package(&self) -> Option<&str> {
+        self.aliased.as_ref().map(|(name, _)| name.as_str())
+    }
+
     fn iter(&self) -> impl Iterator<Item = EdgeView<'_>> {
         let (name, spec) = self.declared;
         let declared = EdgeView { name, spec, names: EdgeName::Declared };
@@ -236,6 +236,29 @@ impl<'a> EdgeViews<'a> {
             .map(|(name, range)| EdgeView { name, spec: range, names: EdgeName::AliasedPackage });
         std::iter::once(declared).chain(aliased)
     }
+}
+
+/// Whether `rule` writes `specifier`, whose views are `views`, for some
+/// dependency it matches through an `npm:` alias. `output` is what the rule
+/// writes when it replaces the alias, which leaves no trace of the package
+/// the alias pointed to, so the rule's name is not compared in that case.
+fn could_write_through_alias(
+    rule: &ResolvedOverride,
+    views: &EdgeViews<'_>,
+    output: &str,
+    specifier: &str,
+) -> bool {
+    if !rule.keeps_alias() {
+        return output == specifier;
+    }
+    let workspace_alias = WorkspaceSpec::parse(specifier).and_then(|workspace| workspace.alias);
+    views
+        .aliased_package()
+        .or(workspace_alias.as_deref())
+        .is_some_and(|package| {
+            rule.target_name_matcher.matches(package)
+                && rule.render_keeping_alias(package).as_deref() == Some(specifier)
+        })
 }
 
 /// Parse a dependency edge's declared spec for the convergence
