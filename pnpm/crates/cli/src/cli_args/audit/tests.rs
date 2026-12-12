@@ -1346,17 +1346,21 @@ fn deprecate(publish_infos: &mut HashMap<String, PublishInfoLookup>, package: &s
 
 #[test]
 fn streaming_patch_hash_matches_reference_across_chunk_boundaries() {
+    use sha2::Digest;
+
     let dir = tempfile::tempdir().expect("temp dir");
     let patch_path = dir.path().join("large.patch");
-    // Span past the 64 KiB streaming buffer with multi-byte UTF-8 and CRLF/LF boundaries.
-    let mut content = "a".repeat(65_534);
-    content.push_str("é\r\n");
-    content.push_str(&"b".repeat(65_535));
+    // Cross the 64 KiB read boundary mid-character ('é' at 65,535..65,537)
+    // and again mid-CRLF ('\r' at 131,070, '\n' at 131,071).
+    let mut content = "a".repeat(65_535);
+    content.push('é');
+    content.push_str(&"b".repeat(65_533));
     content.push_str("\r\n");
     content.push_str(&"c".repeat(100));
     std::fs::write(&patch_path, content.as_bytes()).expect("write patch");
 
-    let expected = pnpm_patching::create_hex_hash_from_file(&patch_path).expect("reference hash");
+    let normalized = content.replace("\r\n", "\n");
+    let expected = format!("{:x}", sha2::Sha256::digest(normalized.as_bytes()));
     let actual = super::advisories::patch_fixes::hash_regular_patch_file(&patch_path)
         .expect("streaming hash");
     assert_eq!(actual, expected);

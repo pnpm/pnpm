@@ -138,7 +138,7 @@ fn check_bulk_patch_layouts(
         })
         .map(|(key, _)| key.clone())
         .collect();
-    if patched_dependencies.is_empty() && edited_non_scalars.is_empty() {
+    if patched_dependencies.is_empty() && edited_non_scalars.is_empty() && section_path.len() == 1 {
         return None;
     }
     check_patched_entry_layouts(manifest.document.text(), section_path, &edited_non_scalars)

@@ -53,7 +53,7 @@ fn hash_normalized_reader(reader: &mut impl io::Read) -> io::Result<String> {
     let mut pending_cr = false;
 
     loop {
-        let read_len = reader.read(&mut buf[carry_len..])?;
+        let read_len = read_with_retry(reader, &mut buf[carry_len..])?;
         let total = carry_len + read_len;
         if read_len == 0 {
             flush_utf8_lossy(&buf[..total], &mut hasher, &mut pending_cr);
@@ -66,6 +66,16 @@ fn hash_normalized_reader(reader: &mut impl io::Read) -> io::Result<String> {
         hasher.update(b"\r");
     }
     Ok(format!("{:x}", hasher.finalize()))
+}
+
+fn read_with_retry(reader: &mut impl io::Read, buf: &mut [u8]) -> io::Result<usize> {
+    loop {
+        match reader.read(buf) {
+            Ok(read_len) => return Ok(read_len),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 fn feed_utf8_chunks(

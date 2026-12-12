@@ -120,6 +120,22 @@ fn removing_last_structured_patched_dependency_preserves_unused_policy() {
 }
 
 #[test]
+fn set_patched_dependencies_rejects_multiline_flow_structured_parent_on_clear() {
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    let original = "patchedDependencies: {\n  unused: warn,\n  rules: {\n    'is-positive@1.0.0': patches/is-positive.patch\n  }\n}\n";
+    fs::write(&path, original).expect("write manifest");
+
+    let err = crate::set_patched_dependencies(dir.path(), &IndexMap::new())
+        .expect_err("multiline flow structured parent should be rejected");
+    assert!(
+        matches!(err, crate::UpdateWorkspaceManifestError::UnsupportedInlineBlock { .. }),
+        "unexpected error: {err:?}",
+    );
+    assert_eq!(fs::read_to_string(&path).expect("read manifest"), original);
+}
+
+#[test]
 fn patched_dependency_missing_decoded_mapping_keeps_text_before_inserting_new_block() {
     use crate::{
         edit,
