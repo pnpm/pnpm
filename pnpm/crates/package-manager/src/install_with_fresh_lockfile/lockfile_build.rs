@@ -312,10 +312,11 @@ pub(super) fn build_lockfile(
     opts: FreshLockfileBuildOptions<'_>,
 ) -> Result<Lockfile, InstallWithFreshLockfileError> {
     let FreshLockfileBuildOptions { inputs, splice, bumps } = opts;
+    let config = inputs.config;
     let importer_manifests = inputs.importer_manifests;
     let selected_importer_ids = splice.selected_importer_ids;
     let prune_explicit_peers =
-        !inputs.config.auto_install_peers && inputs.resolution.include_peer_dependencies;
+        !config.auto_install_peers && inputs.resolution.include_peer_dependencies;
     let freshly_resolved = build_fresh_lockfile(inputs)
         .map_err(|error| {
             InstallWithFreshLockfileError::DependenciesGraphToLockfile(Box::new(error))
@@ -328,6 +329,7 @@ pub(super) fn build_lockfile(
         selected_importer_ids,
         prune_explicit_peers,
     );
+    crate::lockfile_patched_deps::filter_unused_config_dep_patches(config, &mut built);
     Ok(built)
 }
 fn prune_uninstalled_explicit_peers(
