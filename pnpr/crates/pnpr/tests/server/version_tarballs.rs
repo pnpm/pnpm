@@ -28,6 +28,9 @@ use tokio::io::{
     AsyncWriteExt,
 };
 
+#[path = "version_tarballs/immutable.rs"]
+mod immutable;
+
 async fn get(app: &axum::Router, uri: &str) -> axum::response::Response {
     app.clone()
         .oneshot(
@@ -115,6 +118,10 @@ async fn a_version_whose_tarball_has_another_name_is_served() {
 
 /// A tar registry over the default upstream.
 fn tar_registry_app(upstream: &str, storage: &std::path::Path) -> axum::Router {
+    router(tar_registry_config(upstream, storage))
+}
+
+fn tar_registry_config(upstream: &str, storage: &std::path::Path) -> pnpr_config::Config {
     let mut config = config_for(upstream, storage.to_path_buf());
     let graph = vec![
         ("npmjs".to_string(), Registry::Upstream { patterns: vec![] }),
@@ -122,7 +129,7 @@ fn tar_registry_app(upstream: &str, storage: &std::path::Path) -> axum::Router {
     ];
     config.routing.registries = Registries::new(graph.into_iter().collect(), None);
     config.routing.tar_registries.insert("zstd".to_string());
-    router(config)
+    config
 }
 
 async fn mock_foo(upstream: &mut mockito::ServerGuard, tgz: &[u8]) -> String {

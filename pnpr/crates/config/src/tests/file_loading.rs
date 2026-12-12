@@ -58,11 +58,13 @@ registries:
     type: upstream
     url: https://registry.npmjs.org/
     public: true
+    immutableTarballs: true
     packumentTtl: 10m
     timeout: 45
 ";
     let config = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap();
     let upstream = &config.routing.upstreams["npmjs"];
+    assert!(upstream.caching.immutable_tarballs);
     assert_eq!(upstream.caching.packument_ttl, Some(Duration::from_mins(10)));
     assert_eq!(upstream.requests.timeout, Duration::from_secs(45));
 }

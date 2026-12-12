@@ -664,17 +664,18 @@ async fn osv_refuses_vulnerable_cached_tarball_under_noncanonical_name() {
     let mut config = config_for(&upstream.url(), cache_dir);
     config.features.resolver.enabled = false;
     enable_osv(&mut config, osv.path());
-    let screened_app = router(config);
-
-    let response = screened_app
-        .oneshot(
-            Request::get("/npm/foo/-/foo-0.0.1.tgz")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await
-        .unwrap();
-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    for immutable in [false, true] {
+        config.routing.upstreams.get_mut("npmjs").unwrap().caching.immutable_tarballs = immutable;
+        let response = router(config.clone())
+            .oneshot(
+                Request::get("/npm/foo/-/foo-0.0.1.tgz")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
 
     packument_mock.assert_async().await;
     tarball_mock.assert_async().await;
