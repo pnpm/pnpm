@@ -1148,6 +1148,61 @@ fn verified_lockfile_patches_keeps_unpatched_env_lockfile_instances_and_rejects_
 }
 
 #[test]
+fn filter_patched_advisories_ignores_non_regular_patch_files_without_blocking() {
+    use super::advisories::patch_fixes::filter_patched_advisories;
+
+    let dir = tempfile::tempdir().expect("tempdir");
+    let regular_patch = dir.path().join("pkg.patch");
+    std::fs::write(&regular_patch, "diff --git a/a b/a\n").expect("write patch");
+    let regular_hash =
+        pnpm_patching::create_hex_hash_from_file(&regular_patch).expect("hash regular patch");
+
+    #[cfg(unix)]
+    let special_path = "/dev/zero".to_string();
+    #[cfg(not(unix))]
+    let special_path = dir
+        .path()
+        .to_string_lossy()
+        .into_owned();
+
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        patched_dependencies: Some(indexmap::IndexMap::from([
+            ("pkg@1.0.0".to_string(), regular_patch.to_string_lossy().into_owned()),
+            ("other@1.0.0".to_string(), special_path),
+        ])),
+        patch_fixes: indexmap::IndexMap::from([
+            ("pkg@1.0.0".to_string(), vec!["GHSA-1111-2222-3333".to_string()]),
+            ("other@1.0.0".to_string(), vec!["GHSA-4444-5555-6666".to_string()]),
+        ]),
+        ..Config::default()
+    };
+
+    let mut other_adv = advisory(2, "other", ConfigAuditLevel::High, "GHSA-4444-5555-6666");
+    other_adv.module_name = "other".to_string();
+    let mut report = AuditReport {
+        advisories: BTreeMap::from([
+            ("1".to_string(), advisory(1, "vuln", ConfigAuditLevel::High, "GHSA-1111-2222-3333")),
+            ("2".to_string(), other_adv),
+        ]),
+        metadata: AuditMetadata {
+            vulnerabilities: AuditVulnerabilityCounts { high: 2, ..Default::default() },
+            dependencies: 2,
+            dev_dependencies: 0,
+            optional_dependencies: 0,
+            total_dependencies: 2,
+        },
+    };
+    let lock_patches = verified_patches_for(
+        &[("pkg@1.0.0", &regular_hash), ("other@1.0.0", "some-hash")],
+        &[("pkg", "1.0.0", Some(&regular_hash)), ("other", "1.0.0", Some("some-hash"))],
+    );
+    assert_eq!(filter_patched_advisories(&mut report, &config, Some(&lock_patches)).high, 1);
+    assert!(!report.advisories.contains_key("1"));
+    assert!(report.advisories.contains_key("2"));
+}
+
+#[test]
 fn redact_url_credentials_removes_credentials_from_audit_endpoint() {
     assert_eq!(
         redact_url_credentials(

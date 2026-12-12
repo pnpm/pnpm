@@ -138,19 +138,47 @@ fn collect_applied_patch_keys<'a>(
     config: &Config,
     verified_patches: Option<&'a VerifiedLockfilePatches>,
 ) -> Option<AppliedPatchKeys<'a>> {
-    if config.patched_dependencies.is_none() {
+    let Some(raw_patches) = config.patched_dependencies.as_ref() else {
         return Some(AppliedPatchKeys::Unchecked);
-    }
-    let expected_hashes = config
-        .patched_dependency_hashes()
-        .ok()
-        .flatten()?;
+    };
     let verified = verified_patches?;
+    let expected_hashes =
+        if let Some(overrides) = config.patched_dependency_hashes_override.as_ref() {
+            overrides
+                .iter()
+                .map(|(key, hash)| (key.clone(), hash.clone()))
+                .collect()
+        } else {
+            let workspace_dir = config.workspace_dir.as_deref()?;
+            config.patch_fixes
+                .keys()
+                .filter_map(|key| {
+                    let rel_or_abs = raw_patches.get(key)?;
+                    let candidate = std::path::Path::new(rel_or_abs);
+                    let path = if candidate.is_absolute() {
+                        candidate.to_path_buf()
+                    } else {
+                        workspace_dir.join(candidate)
+                    };
+                    hash_regular_patch_file(&path).map(|hash| (key.clone(), hash))
+                })
+                .collect()
+        };
     Some(AppliedPatchKeys::Verified {
         expected_hashes,
         top_level_hashes: &verified.top_level_hashes,
         instance_hashes: &verified.instance_hashes,
     })
+}
+
+const MAX_PATCH_FILE_BYTES: u64 = 16 * 1024 * 1024;
+
+fn hash_regular_patch_file(path: &std::path::Path) -> Option<String> {
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() || meta.len() > MAX_PATCH_FILE_BYTES {
+        return None;
+    }
+    pnpm_patching::create_hex_hash_from_file(path).ok()
 }
 
 fn is_patch_applied(

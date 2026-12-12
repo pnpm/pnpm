@@ -917,3 +917,38 @@ fn package_patch_tilde_prefixed_filename_is_rebased() {
         Some("./node_modules/.pnpm-config/policy/~foo.patch"),
     );
 }
+
+#[test]
+fn package_patch_merge_preserves_flat_entries_named_unused_and_rules() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  policy: 1.0.0\n",
+                "include:\n  policy: [patchedDependencies]\n",
+                "patchedDependencies:\n",
+                "  unused: ./patches/unused.patch\n",
+                "  rules:\n",
+                "    path: ./patches/rules.patch\n",
+                "    fixes:\n",
+                "      - GHSA-9999-0000-1111\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  'foo@1.0.0': ./patches/foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/patches/foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["unused"].as_str(), Some("./patches/unused.patch"));
+    assert_eq!(
+        settings["patchedDependencies"]["rules"]["path"].as_str(),
+        Some("./patches/rules.patch"),
+    );
+    assert_eq!(
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
+    );
+}

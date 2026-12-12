@@ -91,19 +91,34 @@ fn insert_patch_rules(
     }
 }
 
+fn is_unused_policy(value: &Value) -> bool {
+    matches!(value.as_str(), Some("error" | "warn" | "ignore"))
+}
+
+fn is_detailed_patch_map(map: &Mapping) -> bool {
+    map.get("path").is_some_and(Value::is_string)
+        && map
+            .keys()
+            .all(|key| matches!(key.as_str(), Some("path" | "fixes" | "unused")))
+}
+
 fn split_patched_dependencies(map: &Mapping) -> (Option<Value>, Mapping) {
-    let unused = map
-        .get("unused")
-        .filter(|val| val.is_string())
-        .cloned();
-    if let Some(rules) = map.get("rules").and_then(Value::as_mapping) {
-        return (unused, rules.clone());
+    let only_section_keys = map
+        .keys()
+        .all(|key| matches!(key.as_str(), Some("rules" | "unused")));
+    let unused = map.get("unused").filter(|val| is_unused_policy(val));
+    let valid_unused = map.get("unused").is_none_or(is_unused_policy);
+    if only_section_keys && valid_unused {
+        if let Some(rules) = map.get("rules").and_then(Value::as_mapping)
+            && (unused.is_some() || !is_detailed_patch_map(rules))
+        {
+            return (unused.cloned(), rules.clone());
+        }
+        if map.get("rules").is_none() && unused.is_some() {
+            return (unused.cloned(), Mapping::new());
+        }
     }
-    let mut rules = map.clone();
-    if unused.is_some() {
-        rules.remove("unused");
-    }
-    (unused, rules)
+    (None, map.clone())
 }
 
 fn attach_unused_policy(entry: &mut Value, policy: &Value) {

@@ -352,11 +352,14 @@ impl AuditArgs {
         let settings_dir =
             state.config.workspace_dir.clone().unwrap_or_else(|| lockfile_dir.clone());
 
-        let Some((report, publish_infos, lockfile_patched_deps)) =
+        let Some((mut report, publish_infos, lockfile_patched_deps)) =
             self.fetch_report(&state, include, audit_level, &lockfile_dir).await?
         else {
             return Ok(AuditOutcome::Clean);
         };
+
+        let patched =
+            filter_patched_advisories(&mut report, state.config, lockfile_patched_deps.as_ref());
 
         if let Some(fix_method) = fix_method {
             return self.run_fix::<Reporter>(
@@ -373,13 +376,7 @@ impl AuditArgs {
             .await;
         }
 
-        self.render_report(
-            report,
-            state.config,
-            &settings_dir,
-            audit_level,
-            lockfile_patched_deps.as_ref(),
-        )
+        self.render_report(report, state.config, &settings_dir, audit_level, &patched)
     }
 
     fn render_report(
@@ -388,9 +385,8 @@ impl AuditArgs {
         config: &Config,
         settings_dir: &Path,
         audit_level: ConfigAuditLevel,
-        lockfile_patched_deps: Option<&VerifiedLockfilePatches>,
+        patched: &AuditVulnerabilityCounts,
     ) -> miette::Result<AuditOutcome> {
-        let patched = filter_patched_advisories(&mut report, config, lockfile_patched_deps);
         let ignored = if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
             let saved = ignore_vulnerabilities(
                 &report,
@@ -413,7 +409,7 @@ impl AuditArgs {
         let output = if self.json {
             render_json_report(&report, audit_level)?
         } else {
-            render_text_report(&report, audit_level, &ignored, &patched)
+            render_text_report(&report, audit_level, &ignored, patched)
         };
         print_command_output(&output);
 
