@@ -28,7 +28,8 @@ pub(super) enum SkippedOptionalReport {
 /// dropped and reported with it, or the install fails if a regular path
 /// reaches it (see [`fn@crate::resolve_workspace`]).
 ///
-/// Two failures of an optional edge still fail the install:
+/// Two failures of an optional edge still fail the install, unless platform
+/// pruning drops the optional package that declares the edge:
 ///
 /// - The edge is declared by a project or a local package. Its owner can
 ///   correct the manifest, and a frozen install rejects a lockfile that lacks
@@ -50,18 +51,11 @@ pub(super) fn drop_failed_edge(
     let broken_parent = edge.ancestor_ids
         .last()
         .filter(|_| !optional && edge.parent_optional);
-    if !(optional || broken_parent.is_some())
-        || !is_droppable_resolve_error(&err)
-        || (optional && is_locally_declared_failure(edge, report, &err))
-    {
+    if !(optional || broken_parent.is_some()) || !is_droppable_resolve_error(&err) {
         return Err(with_dependency_context(ctx, wanted, edge, opts, err));
     }
-    if !matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
-        && wanted_lockfile_contains_satisfying_entry(ctx, wanted)
-    {
-        let error = ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(
-            with_dependency_context(ctx, wanted, edge, opts, err),
-        ));
+    if let Some(wrap) = unskippable_failure(ctx, wanted, edge, (optional, report), &err) {
+        let error = wrap(with_dependency_context(ctx, wanted, edge, opts, err));
         let parent = edge.ancestor_ids.last().filter(|_| edge.parent_optional);
         return ctx.workspace.defer_locked_branch_failure(parent, wanted.alias.as_deref(), error);
     }
@@ -101,8 +95,25 @@ fn report_skipped_optional(
     }
 }
 
+/// How to raise `err` when it is one of the failures [`drop_failed_edge`]
+/// does not skip, `None` when the edge may be dropped.
+fn unskippable_failure(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    edge: &ChildEdge<'_>,
+    (optional, report): (bool, SkippedOptionalReport),
+    err: &ResolveDependencyTreeError,
+) -> Option<fn(ResolveDependencyTreeError) -> ResolveDependencyTreeError> {
+    if optional && is_locally_declared_failure(edge, report, err) {
+        return Some(std::convert::identity);
+    }
+    (!matches!(err, ResolveDependencyTreeError::ExcludedPlatform(_))
+        && wanted_lockfile_contains_satisfying_entry(ctx, wanted))
+    .then_some(|error| ResolveDependencyTreeError::LockedOptionalResolutionFailure(Box::new(error)))
+}
+
 /// Whether `err` is a failure to resolve an edge that a project or a local
-/// package declares. See [`drop_failed_edge`].
+/// package declares.
 fn is_locally_declared_failure(
     edge: &ChildEdge<'_>,
     report: SkippedOptionalReport,

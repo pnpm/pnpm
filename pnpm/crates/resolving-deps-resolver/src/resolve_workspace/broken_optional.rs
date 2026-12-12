@@ -114,7 +114,7 @@ fn fail_on_required_path(
         .find(|(cause, optional)| !optional || !platform_excluded(cause))
         .map(|(cause, _)| cause)
         .or_else(|| {
-            edges_from_kept_local_packages(tree, cause_by_id)
+            edges_from_kept_local_packages(tree, importers, cause_by_id)
                 .filter_map(|(order, edge)| Some((order, cause_by_id.get(&edge.pkg_id)?)))
                 .filter(|(_, cause)| !platform_excluded(cause))
                 .min_by_key(|(order, _)| *order)
@@ -129,16 +129,27 @@ fn fail_on_required_path(
     }
 }
 
-/// Every edge a local package that is not broken itself declares, with the
-/// parent and alias that order it.
+/// Every edge declared by a local package that an importer still reaches
+/// without passing a broken package, with the parent and alias that order
+/// it.
 fn edges_from_kept_local_packages<'a>(
     tree: &'a ResolvedTree,
-    cause_by_id: &'a HashMap<Arc<str>, Arc<str>>,
+    importers: &[ImporterPeerInput],
+    cause_by_id: &HashMap<Arc<str>, Arc<str>>,
 ) -> impl Iterator<Item = ((&'a Arc<str>, &'a String), &'a ChildEdge)> {
+    let kept = reachable(
+        tree,
+        importers
+            .iter()
+            .flat_map(|importer| importer.direct.iter())
+            .filter(|dep| !cause_by_id.contains_key(&dep.id))
+            .map(|dep| Arc::clone(&dep.id)),
+        |edge| !cause_by_id.contains_key(&edge.pkg_id),
+    );
     tree.children_by_id
         .iter()
-        .filter(|(parent, _)| {
-            !cause_by_id.contains_key(*parent)
+        .filter(move |(parent, _)| {
+            kept.contains(*parent)
                 && tree.packages
                     .get(*parent)
                     .is_some_and(|pkg| {

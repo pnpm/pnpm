@@ -396,6 +396,61 @@ async fn a_locked_child_failure_is_ignored_only_when_platform_pruning_drops_its_
     ));
 }
 
+fn accept_every_platform(_: &mut FailingAliasResolver, opts: &mut crate::WorkspaceResolveOptions) {
+    opts.hooks.manifests.optional_platform_filter = Some(std::sync::Arc::new(|_| true));
+}
+
+/// Make the fixture's `local` package a local directory package.
+fn mark_local(resolver: &mut FailingAliasResolver) {
+    resolver.table
+        .get_mut(&("local".to_string(), "1.0.0".to_string()))
+        .unwrap()
+        .resolved_via = "local-filesystem".to_string();
+}
+
+/// Platform pruning that drops an optional local package also drops the
+/// failures of the optional dependencies it declares. A local package that
+/// stays keeps failing the install on them.
+#[tokio::test]
+async fn an_unresolvable_optional_dependency_of_a_pruned_local_package_is_ignored() {
+    let importer = serde_json::json!({
+        "dependencies": { "kept": "1.0.0" },
+        "optionalDependencies": { "local": "1.0.0" },
+    });
+    let unresolvable_itself = serde_json::json!({
+        "dependencies": { "native": "1.0.0" },
+        "optionalDependencies": { "missing": "1.0.0" },
+    });
+    let broken_below = serde_json::json!({
+        "dependencies": { "native": "1.0.0" },
+        "optionalDependencies": { "opt": "1.0.0" },
+    });
+    for local in [unresolvable_itself, broken_below] {
+        let packages = [
+            ("kept", serde_json::json!({})),
+            ("local", local),
+            ("native", serde_json::json!({})),
+            ("opt", serde_json::json!({ "dependencies": { "missing": "1.0.0" } })),
+        ];
+        let pruned =
+            resolve_with_missing_package_and(importer.clone(), &packages, |resolver, opts| {
+                mark_local(resolver);
+                exclude_native_platform(resolver, opts);
+            })
+            .await
+            .expect("the excluded platform drops the local package with its failures");
+        assert_eq!(graph_keys(&pruned), ["kept@1.0.0"]);
+
+        let kept =
+            resolve_with_missing_package_and(importer.clone(), &packages, |resolver, opts| {
+                mark_local(resolver);
+                accept_every_platform(resolver, opts);
+            })
+            .await;
+        assert!(kept.is_err(), "a local package that stays must resolve its optional dependencies");
+    }
+}
+
 /// Resolve one importer against `packages` (name and manifest fields, each
 /// at version `1.0.0`), with a `missing` package the registry does not serve.
 async fn resolve_with_missing_package(
