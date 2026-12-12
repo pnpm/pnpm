@@ -1,3 +1,8 @@
+use std::{
+    collections::HashMap,
+    sync::Arc,
+};
+
 use jiff::Timestamp;
 use pnpm_registry::Package;
 use pnpm_version_policy::create_package_version_policy;
@@ -7,6 +12,14 @@ use super::{
     TrustViolation,
     fail_if_trust_downgraded,
 };
+
+fn mutate_time(meta: &mut Package, f: impl FnOnce(&mut HashMap<String, serde_json::Value>)) {
+    if let Some(time) = &meta.time {
+        let mut map = time.as_ref().clone();
+        f(&mut map);
+        meta.time = Some(Arc::new(map));
+    }
+}
 
 #[derive(Clone, Copy)]
 enum Evidence {
@@ -288,9 +301,9 @@ fn exclude_exact_version_short_circuits_check() {
 #[test]
 fn exclude_exact_version_with_missing_time_does_not_fail() {
     let mut meta = make_package("acme", &[("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::None)]);
-    if let Some(time) = meta.time.as_mut() {
+    mutate_time(&mut meta, |time| {
         time.clear();
-    }
+    });
     let exclude = create_package_version_policy(["acme@1.0.0"]).unwrap();
     let opts = TrustCheckOptions { trust_policy_exclude: Some(&exclude), ..Default::default() };
     fail_if_trust_downgraded(&meta, "1.0.0", &opts)
@@ -306,9 +319,9 @@ fn exclude_package_name_with_missing_time_does_not_fail() {
             ("2.0.0", "2025-02-01T00:00:00.000Z", Evidence::None),
         ],
     );
-    if let Some(time) = meta.time.as_mut() {
+    mutate_time(&mut meta, |time| {
         time.clear();
-    }
+    });
     let exclude = create_package_version_policy(["acme"]).unwrap();
     let opts = TrustCheckOptions { trust_policy_exclude: Some(&exclude), ..Default::default() };
     fail_if_trust_downgraded(&meta, "2.0.0", &opts)
@@ -318,9 +331,9 @@ fn exclude_package_name_with_missing_time_does_not_fail() {
 #[test]
 fn missing_time_surfaces_trust_check_failed() {
     let mut meta = make_package("acme", &[("1.0.0", "2025-01-10T00:00:00.000Z", Evidence::None)]);
-    if let Some(time) = meta.time.as_mut() {
+    mutate_time(&mut meta, |time| {
         time.clear();
-    }
+    });
     let err = fail_if_trust_downgraded(&meta, "1.0.0", &TrustCheckOptions::default())
         .expect_err("missing time should fail with TrustCheckFailed");
     assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
@@ -329,9 +342,9 @@ fn missing_time_surfaces_trust_check_failed() {
 #[test]
 fn unparsable_timestamp_surfaces_trust_check_failed() {
     let mut meta = make_package("acme", &[("1.0.0", "2025-01-10T00:00:00.000Z", Evidence::None)]);
-    if let Some(time) = meta.time.as_mut() {
+    mutate_time(&mut meta, |time| {
         time.insert("1.0.0".to_string(), serde_json::Value::String("not-a-date".to_string()));
-    }
+    });
     let err = fail_if_trust_downgraded(&meta, "1.0.0", &TrustCheckOptions::default())
         .expect_err("unparsable timestamp should fail");
     assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
@@ -354,9 +367,9 @@ fn prior_version_missing_time_does_not_mask_trust_history() {
             ("1.1.0", "2025-02-01T00:00:00.000Z", Evidence::None),
         ],
     );
-    if let Some(time) = meta.time.as_mut() {
+    mutate_time(&mut meta, |time| {
         time.remove("1.0.1");
-    }
+    });
     let err = fail_if_trust_downgraded(&meta, "1.1.0", &TrustCheckOptions::default())
         .expect_err("missing-time on a prior version must not mask the 1.0.0 baseline");
     assert!(matches!(err, TrustViolation::TrustDowngrade { .. }), "got {err:?}");
@@ -431,6 +444,7 @@ mod ignore_missing_time_field {
         TrustViolation,
         fail_if_trust_downgraded,
         make_package,
+        mutate_time,
     };
 
     /// A downgrade candidate (provenance → nothing) whose `time` map is
@@ -480,10 +494,9 @@ mod ignore_missing_time_field {
                 ("2.0.0", "2025-02-01T00:00:00.000Z", Evidence::None),
             ],
         );
-        meta.time
-            .as_mut()
-            .expect("fixture builds a time map")
-            .remove("2.0.0");
+        mutate_time(&mut meta, |time| {
+            time.remove("2.0.0");
+        });
         let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
         let err = fail_if_trust_downgraded(&meta, "2.0.0", &opts)
             .expect_err("a per-version hole is not a registry that omits the field");

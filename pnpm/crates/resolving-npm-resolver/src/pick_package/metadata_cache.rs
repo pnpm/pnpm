@@ -1,3 +1,12 @@
+use std::sync::{
+    Mutex,
+    PoisonError,
+    atomic::{
+        AtomicBool,
+        Ordering,
+    },
+};
+
 use super::{
     Arc,
     DashMap,
@@ -199,6 +208,51 @@ pub struct InMemoryPackageMetaCache {
     pub(super) inner: DashMap<String, CachedPackument>,
 }
 
+/// Whether a dropped [`InMemoryPackageMetaCache`] moves its map into
+/// [`EXIT_POOL`] instead of freeing it. Off unless a one-shot process
+/// opts in through [`retain_packument_caches_at_exit`].
+static RETAIN_AT_EXIT: AtomicBool = AtomicBool::new(false);
+
+/// The maps of dropped packument caches, retained so a process that is
+/// about to exit never pays to free them: a `static` never runs its
+/// destructor, so whatever lands here is reclaimed by the OS when the
+/// process ends instead of by millions of small `free` calls first.
+static EXIT_POOL: Mutex<Vec<DashMap<String, CachedPackument>>> = Mutex::new(Vec::new());
+
+/// Bounds [`EXIT_POOL`] so a process running many installs against a
+/// fresh cache each (a long-lived host that opted in) retains only the
+/// most recent ones; evicted maps free normally, mid-process.
+const MAX_EXIT_POOL: usize = 4;
+
+/// Retain every dropped [`InMemoryPackageMetaCache`] instead of freeing
+/// it, for a process that exits right after its one command and would
+/// otherwise spend the end of the run freeing the cache's allocations.
+///
+/// Only a one-shot process (the CLI) should call this: a long-lived
+/// host keeps running after its installs, and retained caches would
+/// hold their memory (and their held-open mirror files) until the host
+/// exits.
+pub fn retain_packument_caches_at_exit() {
+    RETAIN_AT_EXIT.store(true, Ordering::Relaxed);
+}
+
+impl Drop for InMemoryPackageMetaCache {
+    fn drop(&mut self) {
+        if !RETAIN_AT_EXIT.load(Ordering::Relaxed) {
+            return;
+        }
+        let map = std::mem::take(&mut self.inner);
+        if map.is_empty() {
+            return;
+        }
+        let mut pool = EXIT_POOL.lock().unwrap_or_else(PoisonError::into_inner);
+        if pool.len() >= MAX_EXIT_POOL {
+            pool.remove(0);
+        }
+        pool.push(map);
+    }
+}
+
 impl PackageMetaCache for InMemoryPackageMetaCache {
     fn get(&self, key: &str) -> Option<CachedPackument> {
         self.inner
@@ -225,3 +279,6 @@ impl PackageMetaCache for InMemoryPackageMetaCache {
 pub fn shared_in_memory_cache() -> Arc<InMemoryPackageMetaCache> {
     Arc::new(InMemoryPackageMetaCache::default())
 }
+
+#[cfg(test)]
+mod tests;

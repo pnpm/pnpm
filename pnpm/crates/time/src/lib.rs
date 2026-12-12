@@ -161,6 +161,25 @@ pub fn format_millis(timestamp: Timestamp) -> String {
         .timestamp_to_string(&timestamp)
 }
 
+/// Format UTC like JavaScript's `Date#toISOString` (always at least
+/// millisecond precision), keeping sub-millisecond digits when the
+/// timestamp has them.
+#[cfg_attr(creusot, trusted)]
+#[must_use]
+pub fn format_nanos(timestamp: Timestamp) -> String {
+    let nanos = timestamp.subsec_nanosecond();
+    let precision = if nanos % 1_000_000 == 0 {
+        3
+    } else if nanos % 1_000 == 0 {
+        6
+    } else {
+        9
+    };
+    DateTimePrinter::new()
+        .precision(Some(precision))
+        .timestamp_to_string(&timestamp)
+}
+
 /// Format UTC with whole-second precision.
 #[cfg_attr(creusot, trusted)]
 #[must_use]
