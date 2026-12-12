@@ -42,6 +42,34 @@ pub fn set_config_dependencies<'a>(
     write_or_remove_manifest(&target, manifest)
 }
 
+/// Upsert a single `selector → patch` entry into `dir`'s owning
+/// `patchedDependencies:` block, preserving any existing structured sections,
+/// detailed metadata, and config-dependency patches.
+pub fn upsert_patched_dependency(
+    dir: &Path,
+    selector: &str,
+    patch: &str,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let (target, mut manifest) = read_owning_manifest(dir, "patchedDependencies")?;
+    let path = target.path.clone();
+    let patch = target.path_from(dir, patch);
+
+    if let Some(key) = unsupported_inline_key(
+        manifest.document.text(),
+        &[manifest.document.sections.patched_dependencies()],
+    ) {
+        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+    }
+
+    let changed = edit::upsert_patched_dependency(&mut manifest, selector, &patch)
+        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
+    if !changed {
+        return Ok(());
+    }
+
+    write_or_remove_manifest(&target, manifest)
+}
+
 /// Merge `patched_dependencies` into `dir`'s `pnpm-workspace.yaml`
 /// `patchedDependencies:` block, preserving the rest of the document's
 /// formatting.

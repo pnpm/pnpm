@@ -32,8 +32,7 @@ pub(crate) struct Manifest {
     /// of an already-present value (and kept in sync as entries are
     /// upserted during a single `pnpm approve-builds` write).
     pub(crate) allow_builds: Option<IndexMap<String, AllowBuildValue>>,
-    /// `patchedDependencies:` entries, keyed by `name[@version]`.
-    pub(crate) patched_dependencies: Option<IndexMap<String, String>>,
+    pub(crate) patched_dependencies: PatchedDependenciesState,
     /// `overrides:` clean string entries, keyed by package selector.
     /// Consulted to detect a no-op write of an already-present clean
     /// specifier.
@@ -55,6 +54,7 @@ pub(crate) struct Manifest {
 pub(crate) struct MapSections {
     catalog: bool,
     overrides: bool,
+    patched_dependencies: bool,
     permissions: bool,
     global_permissions: bool,
 }
@@ -64,6 +64,7 @@ impl MapSections {
         Self {
             catalog: matches!(data.catalog, Some(MapSetting::Section(_))),
             overrides: matches!(data.overrides, Some(MapSetting::Section(_))),
+            patched_dependencies: matches!(data.patched_dependencies, Some(MapSetting::Section(_))),
             permissions: matches!(data.permissions, Some(MapSetting::Section(_))),
             global_permissions: matches!(
                 data.global_packages_config
@@ -80,6 +81,14 @@ impl MapSections {
 
     pub(crate) fn overrides(&self) -> &'static [&'static str] {
         if self.overrides { &["overrides", "rules"] } else { &["overrides"] }
+    }
+
+    pub(crate) fn patched_dependencies(&self) -> &'static [&'static str] {
+        if self.patched_dependencies {
+            &["patchedDependencies", "rules"]
+        } else {
+            &["patchedDependencies"]
+        }
     }
 
     pub(crate) fn global_permissions(&self) -> &'static [&'static str] {
@@ -109,6 +118,14 @@ pub(crate) struct ManifestDocument {
     /// The text before any edit, before scalar aliases were expanded.
     /// [`Self::into_text`] judges the quote style of added scalars on it.
     original: String,
+}
+
+#[derive(Default)]
+pub(crate) struct PatchedDependenciesState {
+    /// `patchedDependencies:` clean string entries, keyed by `name[@version]`.
+    pub(crate) scalars: Option<IndexMap<String, String>>,
+    /// Patch keys whose existing value is *not* a plain string (e.g. `{ path, fixes?, unused? }`).
+    pub(crate) non_scalars: HashSet<String>,
 }
 
 #[derive(Default)]
@@ -157,7 +174,7 @@ struct CatalogData {
     #[serde(default, rename = "allowBuilds")]
     allow_builds: Option<IndexMap<String, AllowBuildValue>>,
     #[serde(default, rename = "patchedDependencies")]
-    patched_dependencies: Option<IndexMap<String, String>>,
+    patched_dependencies: Option<Rules<IndexMap<String, OverrideValue>>>,
     #[serde(default)]
     overrides: Option<Rules<IndexMap<String, OverrideValue>>>,
     #[serde(default, rename = "auditConfig")]
@@ -248,10 +265,15 @@ impl Manifest {
         let sections = MapSections::from_data(&data);
         let (overrides, non_scalar_overrides) =
             split_overrides(data.overrides.map(Rules::into_rules));
+        let (patched_dependencies, non_scalar_patched_dependencies) =
+            split_overrides(data.patched_dependencies.map(Rules::into_rules));
         Ok(Manifest {
             config_dependencies: data.config_dependencies.map(clean_config_dependencies),
             allow_builds: data.allow_builds.map(clean_allow_builds),
-            patched_dependencies: data.patched_dependencies,
+            patched_dependencies: PatchedDependenciesState {
+                scalars: patched_dependencies,
+                non_scalars: non_scalar_patched_dependencies,
+            },
             overrides,
             non_scalar_overrides,
             document: ManifestDocument::from_source(text, sections, has_bom)?,

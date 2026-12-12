@@ -100,6 +100,51 @@ pub(crate) fn add_config_dependency(
     Ok(changed)
 }
 
+/// Upsert a single `patchedDependencies` entry, preserving existing
+/// structured sections (`rules:`) and detailed entry metadata (`fixes:`, `unused:`).
+pub(crate) fn upsert_patched_dependency(
+    manifest: &mut Manifest,
+    selector: &str,
+    patch: &str,
+) -> Result<bool, Box<yamlpatch::Error>> {
+    let section_path = manifest.document.sections.patched_dependencies();
+    if manifest.patched_dependencies.non_scalars.contains(selector) {
+        let mut entry_path = section_path.to_vec();
+        entry_path.push(selector);
+        return Ok(nested::set_nested_entry(
+            manifest,
+            &entry_path,
+            "path",
+            (&render::render_value(patch), &serde_json::Value::from(patch)),
+        ));
+    }
+    let current_matches = manifest.patched_dependencies.scalars
+        .as_ref()
+        .and_then(|deps| deps.get(selector))
+        .map(String::as_str)
+        == Some(patch);
+    let changed = if section_path.len() > 1 {
+        if current_matches {
+            false
+        } else {
+            nested::set_nested_entry(
+                manifest,
+                section_path,
+                selector,
+                (&render::render_value(patch), &serde_json::Value::from(patch)),
+            )
+        }
+    } else {
+        upsert_top_level_entry(manifest, "patchedDependencies", selector, patch, current_matches)?
+    };
+    if changed {
+        manifest.patched_dependencies.scalars
+            .get_or_insert_with(IndexMap::new)
+            .insert(selector.to_string(), patch.to_string());
+    }
+    Ok(changed)
+}
+
 /// Upsert `patchedDependencies:` entries into the workspace manifest,
 /// creating the block when needed.
 pub(crate) fn add_patched_dependencies(
@@ -108,21 +153,16 @@ pub(crate) fn add_patched_dependencies(
 ) -> Result<bool, Box<yamlpatch::Error>> {
     const BLOCK: &str = "patchedDependencies";
 
-    if patched_dependencies.is_empty() {
+    if patched_dependencies.is_empty()
+        && manifest.patched_dependencies.non_scalars.is_empty()
+    {
         return Ok(drop_patched_dependencies(manifest, BLOCK));
     }
 
-    let mut changed = drop_omitted_patches(manifest, BLOCK, patched_dependencies);
+    let section_path = manifest.document.sections.patched_dependencies();
+    let mut changed = drop_omitted_patches(manifest, section_path, patched_dependencies);
     for (key, path) in patched_dependencies {
-        let current_matches = manifest.patched_dependencies
-            .as_ref()
-            .and_then(|deps| deps.get(key))
-            .map(String::as_str)
-            == Some(path);
-        if upsert_top_level_entry(manifest, BLOCK, key, path, current_matches)? {
-            manifest.patched_dependencies
-                .get_or_insert_with(IndexMap::new)
-                .insert(key.clone(), path.clone());
+        if upsert_patched_dependency(manifest, key, path)? {
             changed = true;
         }
     }
@@ -134,11 +174,11 @@ fn drop_patched_dependencies(manifest: &mut Manifest, block: &str) -> bool {
     let has_block = manifest.document.keys
         .iter()
         .any(|key| key == block);
-    if manifest.patched_dependencies.is_none() && !has_block {
+    if manifest.patched_dependencies.scalars.is_none() && !has_block {
         return false;
     }
     manifest.document.set_text(remove_top_level_block(manifest.document.text(), block));
-    manifest.patched_dependencies = None;
+    manifest.patched_dependencies.scalars = None;
     manifest.document.keys.retain(|key| key != block);
     true
 }
@@ -146,10 +186,10 @@ fn drop_patched_dependencies(manifest: &mut Manifest, block: &str) -> bool {
 /// Drop the recorded patches the new set no longer names.
 fn drop_omitted_patches(
     manifest: &mut Manifest,
-    block: &str,
+    section_path: &[&str],
     patched_dependencies: &IndexMap<String, String>,
 ) -> bool {
-    let Some(existing) = manifest.patched_dependencies.as_ref() else {
+    let Some(existing) = manifest.patched_dependencies.scalars.as_ref() else {
         return false;
     };
     let omitted: Vec<String> = existing
@@ -162,10 +202,10 @@ fn drop_omitted_patches(
     }
     manifest.document.set_text(remove_mapping_entries(
         manifest.document.text(),
-        &[block],
+        section_path,
         &omitted,
     ));
-    let current = manifest.patched_dependencies
+    let current = manifest.patched_dependencies.scalars
         .as_mut()
         .expect("existing patched dependencies should remain decoded");
     for key in &omitted {

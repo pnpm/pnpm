@@ -278,6 +278,7 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
         && let Some(unused) = crate::fast_update_patched_dependencies::unused_patches(
             &candidate,
             patch_hashes.as_ref(),
+            opts.freshness.config.effective_unused_patch_policy(),
             &opts.freshness.config.unused_patch_policies,
         )
     {

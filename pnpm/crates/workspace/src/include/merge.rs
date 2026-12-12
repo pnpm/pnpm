@@ -47,22 +47,39 @@ pub(super) fn merge_packages(
     merged
 }
 
+#[derive(Clone, Copy)]
+enum MergeConflictMode {
+    Overwrite,
+    KeepExisting,
+}
+
 fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value) {
-    let Some(existing) = merged.get_mut(&key) else {
-        merged.insert(key, incoming);
+    let Some(incoming_map) = incoming.as_mapping() else {
+        if !merged.contains_key(&key) {
+            merged.insert(key, incoming);
+        }
         return;
     };
-    let (Some(existing_map), Some(incoming_map)) =
-        (existing.as_mapping_mut(), incoming.as_mapping())
-    else {
+    let (incoming_unused, incoming_rules) = split_patched_dependencies(incoming_map);
+
+    let Some(existing) = merged.get_mut(&key) else {
+        merged.insert(
+            key,
+            Value::Mapping(scoped_patch_rules(incoming_rules, incoming_unused.as_ref())),
+        );
+        return;
+    };
+    let Some(existing_map) = existing.as_mapping_mut() else {
         return;
     };
     let (existing_unused, existing_rules) = split_patched_dependencies(existing_map);
-    let (incoming_unused, incoming_rules) = split_patched_dependencies(incoming_map);
-
-    let mut combined_rules = Mapping::new();
-    insert_patch_rules(&mut combined_rules, existing_rules, existing_unused.as_ref(), false);
-    insert_patch_rules(&mut combined_rules, incoming_rules, incoming_unused.as_ref(), true);
+    let mut combined_rules = scoped_patch_rules(existing_rules, existing_unused.as_ref());
+    insert_patch_rules(
+        &mut combined_rules,
+        incoming_rules,
+        incoming_unused.as_ref(),
+        MergeConflictMode::KeepExisting,
+    );
 
     if let Some(unused) = existing_unused {
         let mut section = Mapping::new();
@@ -74,14 +91,22 @@ fn merge_patched_dependencies(merged: &mut Mapping, key: Value, incoming: Value)
     }
 }
 
+fn scoped_patch_rules(rules: Mapping, unused: Option<&Value>) -> Mapping {
+    let mut scoped = Mapping::new();
+    insert_patch_rules(&mut scoped, rules, unused, MergeConflictMode::Overwrite);
+    scoped
+}
+
 fn insert_patch_rules(
     target: &mut Mapping,
     rules: Mapping,
     unused: Option<&Value>,
-    skip_existing: bool,
+    conflict_mode: MergeConflictMode,
 ) {
     for (patch_key, mut entry) in rules {
-        if skip_existing && target.contains_key(&patch_key) {
+        if matches!(conflict_mode, MergeConflictMode::KeepExisting)
+            && target.contains_key(&patch_key)
+        {
             continue;
         }
         if let Some(policy) = unused {

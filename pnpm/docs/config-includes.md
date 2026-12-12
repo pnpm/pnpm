@@ -55,7 +55,7 @@ A path is relative to the include path as written in `pnpm-workspace.yaml`, even
 
 A source is delegated either a list of settings or `'*'`.
 
-A list can delegate the unused-entry policy separately from the package map. For example, `[catalog, catalog.unused]` lets a file define default catalog entries and choose whether pnpm prunes unused entries across catalogs. A file delegated only the catalog or override policy uses the deprecated `catalogPrune` or `warnUnusedOverrides`, because the nested form also defines the package map. Delegate both `permissions` and `permissions.unused` to a file that sets the permission policy. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`. The nested form also declares the package map, even when that map is empty. The corresponding policy selectors for rules are `permissions.unused` and `overrides.unused`.
+A list can delegate the unused-entry policy separately from the package map. For example, `[catalog, catalog.unused]` lets a file define default catalog entries and choose whether pnpm prunes unused entries across catalogs. A file delegated only the catalog or override policy uses the deprecated `catalogPrune` or `warnUnusedOverrides`, because the nested form also defines the package map. Delegate both `permissions` and `permissions.unused` to a file that sets the permission policy. Use `catalog.mode` and `catalog.defaultSaveTarget` to delegate `catalogMode` and `saveCatalogName`. The nested form also declares the package map, even when that map is empty. The corresponding policy selectors for rules are `permissions.unused`, `overrides.unused`, and `patchedDependencies.unused`.
 
 A list both permits and reserves its settings. The file may define only the listed settings, and no other source may define them, even when the file omits them:
 
@@ -69,7 +69,7 @@ Here `catalog.yaml` may define only the default catalog. Defining `minimumReleas
 
 A local file delegated `'*'` may define any setting no other source owns, and owns the settings it defines. Use `'*'` only for a file that is as protected as `pnpm-workspace.yaml`.
 
-Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`. The order of `include` never decides between them. Different spellings of one setting, such as `virtualStoreType` and `enableGlobalVirtualStore`, share one owner.
+Settings defined in `pnpm-workspace.yaml` itself belong to it. When two sources claim the same setting, pnpm fails with `ERR_PNPM_DUPLICATE_SETTING`, except for `patchedDependencies`, which can be shared across multiple included sources and `pnpm-workspace.yaml` (later sources in `include` and local workspace settings take precedence on conflicting selectors). The order of `include` never decides between them for other settings. Different spellings of one setting, such as `virtualStoreType` and `enableGlobalVirtualStore`, share one owner.
 
 A delegated setting that its owner omits is not set by the project. The global `config.yaml`, environment variables, and the built-in default still apply.
 
@@ -117,7 +117,7 @@ minimumReleaseAge: 1440
 trustPolicy: no-downgrade
 ```
 
-The file must stay inside the package. A missing or unreadable `pnpm.config` fails with `ERR_PNPM_INVALID_CONFIG_DEPENDENCY_ENTRY`. The package may define only the settings `include` delegates to it, so a new version cannot take over another setting. Some settings cannot be delegated to a config dependency. These include `configDependencies`, `pnpmfile`, `globalPnpmfile`, `bootConfig`, `packages`, `scriptShell`, and settings that hold paths, such as `patchedDependencies`, `storeDir`, and `lockfileDir`. No source can be delegated `include`.
+The file must stay inside the package. A missing or unreadable `pnpm.config` fails with `ERR_PNPM_INVALID_CONFIG_DEPENDENCY_ENTRY`. The package may define only the settings `include` delegates to it, so a new version cannot take over another setting. Some settings cannot be delegated to a config dependency. These include `configDependencies`, `pnpmfile`, `globalPnpmfile`, `bootConfig`, `packages`, `scriptShell`, and directory settings such as `storeDir` and `lockfileDir`. `patchedDependencies` can be delegated to one or more config dependencies, with patch file paths resolved inside each config dependency package. No source can be delegated `include`.
 
 Commands that install config dependencies fail when the settings of an included config dependency cannot be loaded. `pnpm config get` and `pnpm config list` still work before the first install, and warn that settings owned by a config dependency that is not installed are missing.
 

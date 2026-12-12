@@ -42,6 +42,7 @@ pub use version_policies::{
     set_minimum_release_age_excludes,
     set_overrides,
     set_patched_dependencies,
+    upsert_patched_dependency,
 };
 
 use std::{

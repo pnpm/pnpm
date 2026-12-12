@@ -89,7 +89,7 @@ fn patched_dependency_missing_decoded_block_returns_original_text_when_removing_
 
     let original = "packages:\n  - '*'\n";
     let mut manifest = Manifest::parse(Some(original)).unwrap();
-    manifest.patched_dependencies = Some(IndexMap::from([(
+    manifest.patched_dependencies.scalars = Some(IndexMap::from([(
         "is-positive".to_string(),
         "patches/is-positive.patch".to_string(),
     )]));
@@ -107,7 +107,7 @@ fn patched_dependency_missing_decoded_mapping_keeps_text_before_inserting_new_bl
 
     let original = "packages:\n  - '*'\n";
     let mut manifest = Manifest::parse(Some(original)).unwrap();
-    manifest.patched_dependencies = Some(IndexMap::from([(
+    manifest.patched_dependencies.scalars = Some(IndexMap::from([(
         "is-negative".to_string(),
         "patches/is-negative.patch".to_string(),
     )]));

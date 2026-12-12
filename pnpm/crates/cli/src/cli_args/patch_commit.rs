@@ -262,14 +262,16 @@ impl PatchCommitArgs {
                 source,
             })?;
 
-        let mut patched_dependencies =
-            state.config.patched_dependencies.clone().unwrap_or_default();
-        patched_dependencies.insert(patch_key, format!("{patches_dir_name}/{patch_file_name}"));
-        pnpm_workspace_manifest_writer::set_patched_dependencies(
+        let patch_rel = format!("{patches_dir_name}/{patch_file_name}");
+        pnpm_workspace_manifest_writer::upsert_patched_dependency(
             &workspace_dir,
-            &patched_dependencies,
+            &patch_key,
+            &patch_rel,
         )
         .map_err(PatchCommitError::UpdateWorkspaceManifest)?;
+        let mut patched_dependencies =
+            state.config.patched_dependencies.clone().unwrap_or_default();
+        patched_dependencies.insert(patch_key, patch_rel);
         Ok(patched_dependencies)
     }
 }

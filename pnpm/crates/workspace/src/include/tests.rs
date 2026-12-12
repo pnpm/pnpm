@@ -1019,7 +1019,7 @@ fn package_patch_section_with_null_unused_validates_and_rebases_rules() {
     ]);
     let settings = merged(dir.path());
     assert_eq!(
-        settings["patchedDependencies"]["rules"]["foo@1.0.0"].as_str(),
+        settings["patchedDependencies"]["foo@1.0.0"].as_str(),
         Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
     );
 
@@ -1036,4 +1036,59 @@ fn package_patch_section_with_null_unused_validates_and_rebases_rules() {
         ("node_modules/.pnpm-config/outside.patch", "diff"),
     ]);
     assert!(matches!(escaping, IncludeError::InvalidPackageEntry { .. }), "{escaping:?}");
+}
+
+#[test]
+fn package_patch_unused_policy_does_not_leak_to_second_package_and_local_owner_is_preserved() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  pkg-a: 1.0.0\n  pkg-b: 1.0.0\n",
+                "include:\n  pkg-a: [patchedDependencies, patchedDependencies.unused]\n",
+                "  pkg-b: [patchedDependencies]\n",
+            ),
+        ),
+        ("node_modules/.pnpm-config/pkg-a/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-a/config.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-a/a.patch", "diff"),
+        ("node_modules/.pnpm-config/pkg-b/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-b/config.yaml",
+            "patchedDependencies:\n  'b@1.0.0': ./b.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-b/b.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert!(settings["patchedDependencies"].get("unused").is_none());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+    assert_eq!(
+        settings["patchedDependencies"]["b@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/pkg-b/b.patch"),
+    );
+
+    let local_dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            concat!(
+                "configDependencies:\n  pkg-a: 1.0.0\n",
+                "include:\n  pkg-a: [patchedDependencies]\n  ./patches.yaml: '*'\n",
+            ),
+        ),
+        ("patches.yaml", "patchedDependencies:\n  'local@1.0.0': ./local.patch\n"),
+        ("node_modules/.pnpm-config/pkg-a/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/pkg-a/config.yaml",
+            "patchedDependencies:\n  'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/pkg-a/a.patch", "diff"),
+    ]);
+    let doc = load(local_dir.path()).expect("load");
+    assert_eq!(
+        local_owner(&doc, &setting("patchedDependencies")).as_deref(),
+        Some("./patches.yaml"),
+    );
 }

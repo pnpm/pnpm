@@ -52,6 +52,45 @@ fn patched_dependency_removes_empty_or_null_block() {
     assert_eq!(out, "packages:\n  - '*'\n\ncatalog:\n  react: 18.2.0\n");
 }
 
+#[test]
+fn upsert_patched_dependency_preserves_rules_and_metadata() {
+    let dir = tempfile::TempDir::new().expect("temp dir");
+    let manifest = dir.path().join("pnpm-workspace.yaml");
+    std::fs::write(
+        &manifest,
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: ignore\n",
+            "  rules:\n",
+            "    bar@1.0.0:\n",
+            "      path: patches/bar.patch\n",
+            "      unused: warn\n",
+            "      fixes:\n",
+            "        - GHSA-xxxx-yyyy-zzzz\n",
+        ),
+    )
+    .expect("write manifest");
+
+    crate::upsert_patched_dependency(dir.path(), "foo@1.0.0", "patches/foo@1.0.0.patch")
+        .expect("upsert patched dependency");
+
+    let updated = std::fs::read_to_string(&manifest).expect("read manifest");
+    assert_eq!(
+        updated,
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: ignore\n",
+            "  rules:\n",
+            "    bar@1.0.0:\n",
+            "      path: patches/bar.patch\n",
+            "      unused: warn\n",
+            "      fixes:\n",
+            "        - GHSA-xxxx-yyyy-zzzz\n",
+            "    foo@1.0.0: patches/foo@1.0.0.patch\n",
+        ),
+    );
+}
+
 /// An escaped quote does not end a double-quoted scalar, so a `#` after
 /// it is still inside the value.
 #[test]

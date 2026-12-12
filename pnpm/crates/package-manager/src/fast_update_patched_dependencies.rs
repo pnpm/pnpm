@@ -305,33 +305,16 @@ fn rewrite_importer_group(group: &mut ResolvedDependencyMap, rekeys: &Rekeys) {
 /// produce one, not only a changed patch configuration, so this runs over
 /// the settled graph rather than inside [`apply_patched_update`].
 ///
-/// `allowUnusedPatches` turns that error into a warning the resolution
-/// emits, which no rewrite reproduces either; as elsewhere in this module,
-/// a warning is not worth a full resolution.
-pub(crate) fn every_configured_patch_is_applied(
-    lockfile: &Lockfile,
-    hashes: Option<&BTreeMap<String, String>>,
-    allow_unused_patches: bool,
-) -> bool {
-    every_configured_patch_is_applied_with_policies(
-        lockfile,
-        hashes,
-        allow_unused_patches,
-        pnpm_patching::UnusedPatchPolicy::Error,
-        &std::collections::HashMap::default(),
-    )
-}
-
+/// `allowUnusedPatches` (or a per-patch `unused` policy) turns that error
+/// into a warning/ignored policy the resolution emits, which no rewrite
+/// reproduces either; as elsewhere in this module, a warning is not worth
+/// a full resolution.
 pub(crate) fn every_configured_patch_is_applied_with_policies(
     lockfile: &Lockfile,
     hashes: Option<&BTreeMap<String, String>>,
-    allow_unused_patches: bool,
     default_policy: pnpm_patching::UnusedPatchPolicy,
     per_key_policies: &std::collections::HashMap<String, pnpm_patching::UnusedPatchPolicy>,
 ) -> bool {
-    if allow_unused_patches {
-        return true;
-    }
     let Some(hashes) = hashes.filter(|hashes| !hashes.is_empty()) else {
         return true;
     };
@@ -348,19 +331,20 @@ pub(crate) fn every_configured_patch_is_applied_with_policies(
                     .get(key)
                     .copied()
                     .unwrap_or(default_policy)
-                    != pnpm_patching::UnusedPatchPolicy::Ignore
+                    == pnpm_patching::UnusedPatchPolicy::Error
         })
 }
 
 /// The configured patches the committed lockfile leaves unused, as the
 /// resolution's own `verify_patches` would report them.
 ///
-/// Only non-empty with `allowUnusedPatches` on: with it off,
-/// [`every_configured_patch_is_applied`] declines the rewrite instead, and
-/// the resolution that takes over raises `ERR_PNPM_UNUSED_PATCH`.
+/// Only non-empty with `allowUnusedPatches` on (or `Warn` policy): with `Error`,
+/// [`every_configured_patch_is_applied_with_policies`] declines the rewrite
+/// instead, and the resolution that takes over raises `ERR_PNPM_UNUSED_PATCH`.
 pub(crate) fn unused_patches(
     lockfile: &Lockfile,
     hashes: Option<&BTreeMap<String, String>>,
+    default_policy: pnpm_patching::UnusedPatchPolicy,
     per_key_policies: &std::collections::HashMap<String, pnpm_patching::UnusedPatchPolicy>,
 ) -> Option<pnpm_patching::UnusedPatches> {
     let hashes = hashes.filter(|hashes| !hashes.is_empty())?;
@@ -373,7 +357,7 @@ pub(crate) fn unused_patches(
     pnpm_patching::verify_patches_with_policies(
         groups.values(),
         &applied,
-        pnpm_patching::UnusedPatchPolicy::Warn,
+        default_policy,
         per_key_policies,
     )
     .ok()

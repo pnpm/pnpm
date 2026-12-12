@@ -199,7 +199,13 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         self.check_slot(claimant, &slot, includes)?;
-        if self.reservation_of(&slot).is_none() {
+        let package_reservation = self
+            .reservation_of(&slot)
+            .is_some_and(|owner| {
+                is_shareable_with_package(&slot)
+                    && matches!(includes[owner].source, IncludeSource::Package(_))
+            });
+        if self.reservation_of(&slot).is_none() || package_reservation {
             self.defined.insert(slot, claimant);
         }
         Ok(())
