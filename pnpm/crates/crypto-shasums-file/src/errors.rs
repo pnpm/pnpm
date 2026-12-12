@@ -3,7 +3,6 @@
 //! The codes are upstream's, which the install reporter classifies by:
 //! see each variant for the stage it stands for.
 
-use crate::ReleaseSignatureError;
 use derive_more::{
     Display,
     Error,
@@ -120,7 +119,16 @@ pub enum FetchVerifiedBunShasumsError {
     SignatureUnreadable {
         url: String,
         #[error(source)]
-        error: ReleaseSignatureError,
+        error: Arc<pgp::errors::Error>,
+    },
+
+    #[display("Embedded Bun release key fingerprint mismatch: expected {expected}, got {actual}")]
+    #[diagnostic(code(ERR_PNPM_BUN_SHASUMS_SIGNATURE_INVALID))]
+    EmbeddedKeyFingerprintMismatch {
+        #[error(not(source))]
+        expected: &'static str,
+        #[error(not(source))]
+        actual: String,
     },
 
     #[display(
