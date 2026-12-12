@@ -176,6 +176,7 @@ fn dlx_dependency_group(selector: &str) -> DependencyGroup {
 }
 
 mod direct_builds;
+mod pnpmfile;
 
 /// The command's cache directory, created and canonicalized so the prepare
 /// dir carries no `..` segments. A relative `cacheDir` (e.g. `../pnpm-cache`)
@@ -370,20 +371,8 @@ pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
         .as_deref()
         .into_iter()
         .chain(configured.iter().map(PathBuf::as_path))
-        .filter_map(hash_pnpmfile)
+        .filter_map(pnpmfile::hash_pnpmfile)
         .collect()
-}
-
-fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
-    match pnpm_crypto_hash::create_hex_hash_from_file(path) {
-        Ok(hash) => Some(Ok(hash)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => Some(
-            Err(error)
-                .into_diagnostic()
-                .wrap_err_with(|| format!("reading the pnpmfile at {}", path.display())),
-        ),
-    }
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
