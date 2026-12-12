@@ -1,10 +1,12 @@
 // pnpm patch, see "Glob components with a literal leading dot" in PNPM_PATCH.md.
 
-use std::path::{
-    Component,
-    Path,
-    PathBuf,
-    is_separator,
+use std::{
+    fs,
+    path::{
+        Component,
+        Path,
+        PathBuf,
+    },
 };
 
 use glob::{
@@ -13,119 +15,176 @@ use glob::{
     PatternError,
 };
 
-/// Expands `pattern` as [`glob::glob_with`] does, except that a component
-/// with a literal leading `.` matches dot entries.
+/// Expands `pattern` against the file system, in the order `glob::glob_with`
+/// returns its matches.
 ///
-/// With `require_literal_leading_dot`, `glob::glob_with` drops every dot entry
-/// from a directory listing before matching it, and adds `.` and `..` for such
-/// a component. Here the component is matched against the directory's real
-/// entries, so `.` and `..` are never returned.
+/// - A relative `pattern` is resolved in `cwd` and yields paths relative to it.
+///   `cwd` is never read as a pattern.
+/// - A component with a literal leading `.` matches dot entries, which
+///   `glob::glob_with` drops when `require_literal_leading_dot` is set.
+/// - `.` and `..` are matched only by a component that spells them out.
 pub(super) fn expand_glob(
+    cwd: &Path,
     pattern: &str,
     options: MatchOptions,
 ) -> Result<Vec<PathBuf>, PatternError> {
-    // Building the iterator validates every component and reads nothing.
-    let glob_paths = glob::glob_with(pattern, options)?;
-    let Some(split) = DotComponentSplit::find(pattern) else {
-        return Ok(glob_paths.filter_map(Result::ok).collect());
+    Pattern::new(pattern)?;
+    let mut root = PathBuf::new();
+    let mut segments = Vec::new();
+    for component in Path::new(pattern).components() {
+        match component {
+            Component::Prefix(_) | Component::RootDir => root.push(component),
+            Component::CurDir => {}
+            Component::ParentDir => segments.push(Segment::Literal("..".to_string())),
+            Component::Normal(name) => {
+                let name = name.to_str().expect("a component of a str is a str");
+                segments.push(Segment::parse(name)?);
+            }
+        }
+    }
+    let walk = Walk {
+        cwd,
+        options,
+        require_dir: pattern.ends_with(std::path::is_separator),
+        paths: Vec::new(),
     };
-    let matcher = Pattern::new(split.component)?;
-    let mut paths = Vec::new();
-    for parent in split.parents(options)? {
-        for name in matching_entry_names(&parent, &matcher, options) {
-            let path = parent.join(name);
-            let Some(rest) = split.rest else {
-                paths.push(path);
+    Ok(walk.run(root, &segments))
+}
+
+enum Segment {
+    Literal(String),
+    Globstar,
+    Pattern(Pattern),
+}
+
+impl Segment {
+    fn parse(component: &str) -> Result<Self, PatternError> {
+        if component == "**" {
+            Ok(Segment::Globstar)
+        } else if component.contains(['?', '*', '[']) {
+            Pattern::new(component).map(Segment::Pattern)
+        } else {
+            Ok(Segment::Literal(component.to_string()))
+        }
+    }
+}
+
+struct Walk<'a> {
+    cwd: &'a Path,
+    options: MatchOptions,
+    /// Whether the pattern ends with a separator, so only directories match.
+    require_dir: bool,
+    paths: Vec<PathBuf>,
+}
+
+struct Entry {
+    name: String,
+    entry: fs::DirEntry,
+}
+
+impl Entry {
+    fn is_dir(&self) -> bool {
+        match self.entry.file_type() {
+            Ok(file_type) if file_type.is_symlink() => {
+                fs::metadata(self.entry.path()).is_ok_and(|metadata| metadata.is_dir())
+            }
+            Ok(file_type) => file_type.is_dir(),
+            Err(_) => false,
+        }
+    }
+}
+
+impl Walk<'_> {
+    fn run(mut self, root: PathBuf, segments: &[Segment]) -> Vec<PathBuf> {
+        self.walk(root, segments);
+        // The component-wise order of paths is the order of a sorted
+        // depth-first walk, which is what `glob::glob_with` yields.
+        self.paths.sort();
+        self.paths.dedup();
+        self.paths
+    }
+
+    /// Matches `segments` below `path`, which every earlier segment matched.
+    fn walk(&mut self, path: PathBuf, segments: &[Segment]) {
+        let Some((segment, rest)) = segments.split_first() else {
+            return;
+        };
+        match segment {
+            Segment::Literal(name) => {
+                let path = path.join(name);
+                if !rest.is_empty() {
+                    self.walk(path, rest);
+                } else if self.literal_matches(&path) {
+                    self.paths.push(path);
+                }
+            }
+            Segment::Globstar => {
+                let rest_start = rest
+                    .iter()
+                    .position(|segment| !matches!(segment, Segment::Globstar))
+                    .unwrap_or(rest.len());
+                self.walk_globstar(path, &rest[rest_start..]);
+            }
+            Segment::Pattern(_) => {
+                let entries = self.entries(&path);
+                self.walk_entries(&path, &entries, segments);
+            }
+        }
+    }
+
+    /// [`Self::walk`] for a `path` whose `entries` are already read.
+    fn walk_entries(&mut self, path: &Path, entries: &[Entry], segments: &[Segment]) {
+        let Some((Segment::Pattern(pattern), rest)) = segments.split_first() else {
+            return self.walk(path.to_path_buf(), segments);
+        };
+        for entry in entries {
+            if !pattern.matches_with(&entry.name, self.options) {
                 continue;
-            };
-            if let Some(path) = path.to_str() {
-                let rest_pattern = format!("{}/{rest}", escape_path(path));
-                paths.extend(expand_glob(&rest_pattern, options)?);
+            }
+            let path = path.join(&entry.name);
+            if !rest.is_empty() {
+                self.walk(path, rest);
+            } else if !self.require_dir || entry.is_dir() {
+                self.paths.push(path);
             }
         }
     }
-    Ok(paths)
-}
 
-/// A pattern split around its first component that has a literal leading `.`
-/// and a glob metacharacter.
-struct DotComponentSplit<'a> {
-    /// Everything before `component`, with its trailing separator.
-    parent: &'a str,
-    component: &'a str,
-    /// What follows the separator after `component`, if there is one.
-    rest: Option<&'a str>,
-}
-
-impl<'a> DotComponentSplit<'a> {
-    fn find(pattern: &'a str) -> Option<Self> {
-        let mut start = 0;
-        for component in pattern.split(is_separator) {
-            let end = start + component.len();
-            if component.starts_with('.') && has_metachars(component) {
-                return Some(Self {
-                    parent: &pattern[..start],
-                    component,
-                    rest: pattern.get(end + 1..),
-                });
+    /// Matches `rest` in `path` and in every directory below it. With no
+    /// `rest`, the directories below `path` are the matches.
+    fn walk_globstar(&mut self, path: PathBuf, rest: &[Segment]) {
+        let entries = self.entries(&path);
+        self.walk_entries(&path, &entries, rest);
+        for entry in &entries {
+            let is_hidden =
+                self.options.require_literal_leading_dot && entry.name.starts_with('.');
+            if is_hidden || !entry.is_dir() {
+                continue;
             }
-            start = end + 1;
+            let path = path.join(&entry.name);
+            if rest.is_empty() {
+                self.paths.push(path.clone());
+            }
+            self.walk_globstar(path, rest);
         }
-        None
     }
 
-    fn parents(&self, options: MatchOptions) -> Result<Vec<PathBuf>, PatternError> {
-        let mut parents = glob_dirs(self.parent, options)?;
-        parents.sort();
-        parents.dedup();
-        Ok(parents)
+    /// The entries of `path` with a UTF-8 name. An unreadable `path` has none.
+    fn entries(&self, path: &Path) -> Vec<Entry> {
+        let Ok(entries) = fs::read_dir(self.cwd.join(path)) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(Result::ok)
+            .filter_map(|entry| {
+                let name = entry.file_name().into_string().ok()?;
+                Some(Entry { name, entry })
+            })
+            .collect()
     }
-}
 
-/// The directories that `pattern`, which ends with a separator, matches.
-fn glob_dirs(pattern: &str, options: MatchOptions) -> Result<Vec<PathBuf>, PatternError> {
-    if !has_metachars(pattern) {
-        return Ok(vec![PathBuf::from(pattern)]);
+    fn literal_matches(&self, path: &Path) -> bool {
+        let path = self.cwd.join(path);
+        if self.require_dir { path.is_dir() } else { fs::symlink_metadata(path).is_ok() }
     }
-    let mut dirs: Vec<PathBuf> =
-        glob::glob_with(pattern, options)?.filter_map(Result::ok).collect();
-    // A trailing `**` also stands for no directory at all, which
-    // `glob::glob_with` yields only when another component follows it.
-    let without_globstar = pattern
-        .strip_suffix(is_separator)
-        .and_then(|pattern| pattern.strip_suffix("**"))
-        .filter(|base| base.ends_with(is_separator));
-    if let Some(base) = without_globstar {
-        dirs.extend(glob_dirs(base, options)?);
-    }
-    Ok(dirs)
-}
-
-/// Escapes the glob metacharacters of `path`, except in a Windows path prefix
-/// such as `\\?\C:`, which `glob` reads only when it is unescaped.
-fn escape_path(path: &str) -> String {
-    let prefix_len = match Path::new(path).components().next() {
-        Some(Component::Prefix(prefix)) => prefix.as_os_str().len(),
-        _ => 0,
-    };
-    let (prefix, rest) = path.split_at(prefix_len);
-    format!("{prefix}{}", Pattern::escape(rest))
-}
-
-fn has_metachars(text: &str) -> bool {
-    text.contains(['?', '*', '['])
-}
-
-/// The names in `dir` that `matcher` matches, sorted. An unreadable `dir` has none.
-fn matching_entry_names(dir: &Path, matcher: &Pattern, options: MatchOptions) -> Vec<String> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(Result::ok)
-        .filter_map(|entry| entry.file_name().into_string().ok())
-        .filter(|name| matcher.matches_with(name, options))
-        .collect();
-    names.sort();
-    names
 }

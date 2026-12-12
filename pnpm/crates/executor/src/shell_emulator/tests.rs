@@ -766,6 +766,34 @@ fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
         echoed_words("echo **/.env*", dir.path()),
         [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
     );
+    assert_eq!(
+        echoed_words("echo **//.env*", dir.path()),
+        [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
+    );
     assert_eq!(echoed_words("echo .env*/", dir.path()), [".envrc.d"]);
     assert_eq!(echoed_words("echo */.missing*", dir.path()), ["*/.missing*"]);
+}
+
+#[test]
+fn a_glob_reads_matched_directories_and_the_working_directory_literally() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in [".w[k]/.a[b]/file", ".w[k]/.env", ".w[k]/visible.txt", ".wk/.env", ".wk/other.txt"]
+    {
+        touch(dir.path(), path);
+    }
+    let cwd = dir.path().join(".w[k]");
+    assert_eq!(echoed_words("echo .*/file", &cwd), [".a[b]/file"]);
+    assert_eq!(echoed_words("echo .e*", &cwd), [".env"]);
+    assert_eq!(echoed_words("echo *.txt", &cwd), ["visible.txt"]);
+    assert_eq!(echoed_words("echo ../.w*/.e*", &cwd), ["../.w[k]/.env", "../.wk/.env"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_glob_matches_each_case_variant_of_a_directory_once() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in ["x[a]/file.txt", "x[A]/file.txt"] {
+        touch(dir.path(), path);
+    }
+    assert_eq!(echoed_words("echo x*/f*.txt", dir.path()), ["x[A]/file.txt", "x[a]/file.txt"]);
 }

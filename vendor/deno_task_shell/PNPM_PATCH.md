@@ -20,11 +20,12 @@ Remove this patch when upstream supports equivalent runtime parameter expansions
 
 # Glob components with a literal leading dot
 
-`src/shell/glob_expansion.rs` replaces the direct `glob::glob_with` call in
-word evaluation. `glob` 0.3 with `require_literal_leading_dot` drops dot entries
-from each directory listing before matching them, so `.env*` matched nothing and
-`.*` matched only `.` and `..`. The module matches such a component against the
-directory's entries itself and leaves every other pattern to `glob`.
+`src/shell/glob_expansion.rs` replaces the `glob::glob_with` walk in word
+evaluation and keeps `glob::Pattern` for matching names. `glob` 0.3 with
+`require_literal_leading_dot` drops dot entries from each directory listing
+before matching them, so `.env*` matched nothing and `.*` matched only `.` and
+`..`. The walk also takes the working directory as a path, where the `glob`
+call needed it spliced into the pattern unescaped.
 
 Remove this patch when `glob` matches dot entries against a component with a
 literal leading dot (https://github.com/rust-lang/glob/issues/67).

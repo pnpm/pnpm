@@ -867,14 +867,9 @@ fn evaluate_word_parts(
                     Cow::Borrowed(&current_text)
                 };
 
-            let pattern = if is_absolute {
-                pattern_text.into_owned()
-            } else {
-                format!("{}/{}", cwd.display(), pattern_text)
-            };
-
             let result = expand_glob(
-                &pattern,
+                cwd,
+                &pattern_text,
                 glob::MatchOptions {
                     // false because it should work the same way on case insensitive file systems
                     case_sensitive: false,
@@ -884,6 +879,11 @@ fn evaluate_word_parts(
                     require_literal_leading_dot: true,
                 },
             );
+            let pattern = if is_absolute {
+                pattern_text.into_owned()
+            } else {
+                format!("{}/{}", cwd.display(), pattern_text)
+            };
             match result {
                 Ok(paths) => {
                     if paths.is_empty() {
@@ -898,27 +898,18 @@ fn evaluate_word_parts(
                             Ok(vec![current_text.into()])
                         }
                     } else {
-                        let paths = if is_absolute {
-                            paths
-                                .into_iter()
-                                .map(|p| p.into_os_string())
-                                .collect::<Vec<_>>()
-                        } else {
-                            paths
-                                .into_iter()
-                                .map(|p| {
-                                    let path = p.strip_prefix(cwd).unwrap();
-                                    path.to_path_buf().into_os_string()
-                                })
-                                .collect::<Vec<_>>()
-                        };
-                        Ok(paths)
+                        Ok(paths
+                            .into_iter()
+                            .map(PathBuf::into_os_string)
+                            .collect())
                     }
                 }
                 Err(err) => {
                     // bash passes malformed patterns through literally; only error when
                     // failglob is explicitly set
                     if options.contains(ShellOptions::FAILGLOB) {
+                        // report the position within the pattern that the message shows
+                        let err = glob::Pattern::new(&pattern).err().unwrap_or(err);
                         Err(EvaluateWordTextError::InvalidPattern { pattern, err })
                     } else if options.contains(ShellOptions::NULLGLOB) {
                         Ok(Vec::new())
