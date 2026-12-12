@@ -176,8 +176,7 @@ pub(super) async fn verify_settled_frozen_path(
     settled: Settled<'_, '_>,
     direct_dependency_filter: Option<&crate::DirectDependencyFilter>,
 ) -> Result<bool, InstallError> {
-    let take_frozen_path =
-        decide_frozen_path::<SilentReporter>(&FrozenDispatch::new(settled, None)).await?;
+    let take_frozen_path = decide_frozen_path(&FrozenDispatch::new(settled, None)).await?;
     if take_frozen_path && !settled.mode.lockfile_only {
         local_tarballs_keep_frozen_path(settled, direct_dependency_filter).await?;
     }

@@ -43,9 +43,10 @@ pub(super) struct SkipReport<'a> {
 /// leads to a broken package. A package is broken when the walk recorded it
 /// in `broken` or one of its regular dependencies is broken.
 ///
-/// `optional_direct` is in the order of `importers`. A broken package that
-/// an importer reaches through a regular dependency fails the install with
-/// the recorded error. Returns the packages no importer reaches any more.
+/// `optional_direct` is in the order of `importers`. A broken package fails
+/// the install with the recorded error when a dependency that has to
+/// resolve leads to it (see [`fail_on_required_path`]). Returns the packages
+/// no importer reaches any more.
 pub(super) fn drop_broken_optional_dependencies(
     tree: &mut ResolvedTree,
     importers: &mut [ImporterPeerInput],
@@ -57,7 +58,7 @@ pub(super) fn drop_broken_optional_dependencies(
         return Ok(HashSet::default());
     }
     let cause_by_id = propagate_through_regular_edges(&tree.children_by_id, &broken);
-    fail_on_regular_path(importers, optional_direct, &cause_by_id, &mut broken)?;
+    fail_on_required_path(tree, importers, optional_direct, &cause_by_id, &mut broken)?;
     let details = |id: &Arc<str>| broken[&cause_by_id[id]].to_string();
     for (importer, optional_names) in importers.iter_mut().zip(optional_direct) {
         let root_dir = importer.root_dir.display().to_string();
@@ -86,27 +87,80 @@ pub(super) fn drop_broken_optional_dependencies(
     Ok(left_out_packages(tree, importers, &cause_by_id))
 }
 
-/// Fail with the recorded error when an importer reaches a broken package
-/// through a regular dependency.
-fn fail_on_regular_path(
+/// Fail with the recorded error behind a broken package that has to resolve:
+///
+/// - a regular direct dependency of an importer;
+/// - an optional dependency an importer or a local package declares, unless
+///   a platform exclusion broke it. The owner of that manifest can correct
+///   it, and a frozen install rejects a lockfile that lacks the dependency.
+fn fail_on_required_path(
+    tree: &ResolvedTree,
     importers: &[ImporterPeerInput],
     optional_direct: &[OptionalDirect],
     cause_by_id: &HashMap<Arc<str>, Arc<str>>,
     broken: &mut HashMap<Arc<str>, ResolveDependencyTreeError>,
 ) -> Result<(), ResolveDependencyTreeError> {
+    let platform_excluded =
+        |cause: &Arc<str>| matches!(broken[cause], ResolveDependencyTreeError::ExcludedPlatform(_));
     let required = importers
         .iter()
         .zip(optional_direct)
         .flat_map(|(importer, optional_names)| {
             importer.direct
                 .iter()
-                .filter(|dep| !optional_names.contains_key(&dep.alias))
+                .map(move |dep| (dep, optional_names.contains_key(&dep.alias)))
         })
-        .find_map(|dep| cause_by_id.get(&dep.id));
+        .filter_map(|(dep, optional)| Some((cause_by_id.get(&dep.id)?, optional)))
+        .find(|(cause, optional)| !optional || !platform_excluded(cause))
+        .map(|(cause, _)| cause)
+        .or_else(|| {
+            edges_from_kept_local_packages(tree, importers, cause_by_id)
+                .filter_map(|(order, edge)| Some((order, cause_by_id.get(&edge.pkg_id)?)))
+                .filter(|(_, cause)| !platform_excluded(cause))
+                .min_by_key(|(order, _)| *order)
+                .map(|(_, cause)| cause)
+        })
+        .cloned();
     match required {
-        Some(cause) => Err(broken.remove(cause).expect("every cause is a recorded broken package")),
+        Some(cause) => {
+            Err(broken.remove(&cause).expect("every cause is a recorded broken package"))
+        }
         None => Ok(()),
     }
+}
+
+/// Every edge declared by a local package that an importer still reaches
+/// without passing a broken package, with the parent and alias that order
+/// it.
+fn edges_from_kept_local_packages<'a>(
+    tree: &'a ResolvedTree,
+    importers: &[ImporterPeerInput],
+    cause_by_id: &HashMap<Arc<str>, Arc<str>>,
+) -> impl Iterator<Item = ((&'a Arc<str>, &'a String), &'a ChildEdge)> {
+    let kept = reachable(
+        tree,
+        importers
+            .iter()
+            .flat_map(|importer| importer.direct.iter())
+            .filter(|dep| !cause_by_id.contains_key(&dep.id))
+            .map(|dep| Arc::clone(&dep.id)),
+        |edge| !cause_by_id.contains_key(&edge.pkg_id),
+    );
+    tree.children_by_id
+        .iter()
+        .filter(move |(parent, _)| {
+            kept.contains(*parent)
+                && tree.packages
+                    .get(*parent)
+                    .is_some_and(|pkg| {
+                        crate::resolve_dependency_tree::is_local_package(pkg.result())
+                    })
+        })
+        .flat_map(|(parent, edges)| {
+            edges
+                .iter()
+                .map(move |edge| ((parent, &edge.alias), edge))
+        })
 }
 
 /// Drop what the left-out packages added to the install's records: their

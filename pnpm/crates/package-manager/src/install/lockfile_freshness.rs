@@ -304,9 +304,8 @@ pub(crate) struct FreshnessScope<'a> {
     /// The explicit `--frozen-lockfile` install, which never resolves. It
     /// keeps what the lockfile records and the check cannot verify; a
     /// resolving install resolves it again:
-    /// - an `optionalDependencies` entry the importer has no entry for,
-    ///   which the install that wrote the lockfile could not resolve
-    ///   ([pnpm/pnpm#3960](https://github.com/pnpm/pnpm/issues/3960));
+    /// - an optional dependency the lockfile lacks, when
+    ///   [`ImporterSatisfactionCheck::lockfile_may_omit_optional_dependencies`];
     /// - a local directory dependency's child whose spec is not a range,
     ///   such as a tag or a git or tarball spec, since the lockfile does not
     ///   record the spec it resolved.
@@ -407,7 +406,7 @@ pub(super) fn check_importer_manifests_exist(
 pub(super) async fn check_lockfile_freshness(
     lockfile: &Lockfile,
     inputs: &LockfileFreshnessInputs<'_, '_>,
-) -> Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError> {
+) -> Result<(), FreshnessCheckError> {
     let parsed_overrides_opt = settings::check_settings(lockfile, inputs).await?;
 
     // A frozen install keeps the keys the lockfile records; a rebuild only
@@ -423,7 +422,7 @@ pub(super) async fn check_lockfile_freshness(
     }
 
     if inputs.scope.ignore_manifest_check {
-        return Ok(Vec::new());
+        return Ok(());
     }
 
     // An importer whose project is gone leaves the recorded graph wider
@@ -462,7 +461,7 @@ fn check_importer_freshness(
     inputs: &LockfileFreshnessInputs<'_, '_>,
     (overrider, directory_manifests): (Option<&crate::VersionsOverrider>, &DirectoryManifests),
     nested: &directory_deps::NestedByImporter<'_>,
-) -> Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError> {
+) -> Result<(), FreshnessCheckError> {
     let ignored_optional_matcher = ignored_optional_matcher(inputs.config);
     let mut project_manifests = project_manifests_by_dir(
         inputs.manifests.iter().map(|(_, manifest)| *manifest),
@@ -486,8 +485,7 @@ fn check_importer_freshness(
     // Each importer's check reads only shared references, so a
     // workspace-scale importer list fans out across the rayon pool; the
     // serial fold keeps the first error in importer order.
-    let results: Vec<Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError>> = inputs
-        .manifests
+    let results: Vec<Result<(), FreshnessCheckError>> = inputs.manifests
         .par_iter()
         .map(|(importer_id, manifest)| {
             check_single_importer(
@@ -500,11 +498,7 @@ fn check_importer_freshness(
             )
         })
         .collect();
-    let mut all_skipped = Vec::new();
-    for result in results {
-        all_skipped.extend(result?);
-    }
-    Ok(all_skipped)
+    results.into_iter().collect()
 }
 
 fn check_single_importer(
@@ -514,12 +508,12 @@ fn check_single_importer(
     (ignored_optional_matcher, workspace): (&pnpm_matcher::Matcher, WorkspaceProjects<'_>),
     (importer_id, manifest): (&str, &PackageManifest),
     nested: &[&NestedDirectoryPackage],
-) -> Result<Vec<UnresolvedOptionalDependency>, FreshnessCheckError> {
+) -> Result<(), FreshnessCheckError> {
     if inputs.scope.allow_missing_dependency_free_importers
         && !lockfile.importers.contains_key(importer_id)
         && !manifest_has_effective_dependencies(manifest, ignored_optional_matcher)
     {
-        return Ok(Vec::new());
+        return Ok(());
     }
     let check = ImporterSatisfactionCheck {
         lockfile,
@@ -534,38 +528,17 @@ fn check_single_importer(
         },
         overrider,
     };
-    let skipped = check_importer_satisfies(&check)?;
+    check_importer_satisfies(&check)?;
     for package in nested {
         directory_deps::check_nested_directory_package(&check, package)?;
     }
-    let prefix = manifest
-        .path()
-        .parent()
-        .map(Path::display)
-        .map(|shown| shown.to_string())
-        .unwrap_or_default();
-    Ok(skipped
-        .into_iter()
-        .map(|(alias, specifier)| UnresolvedOptionalDependency {
-            prefix: prefix.clone(),
-            alias,
-            specifier,
-        })
-        .collect())
+    Ok(())
 }
 
 pub(crate) fn ignored_optional_matcher(config: &Config) -> pnpm_matcher::Matcher {
     pnpm_matcher::create_matcher(
         config.ignored_optional_dependencies.as_deref().unwrap_or_default(),
     )
-}
-
-/// A direct optional dependency the frozen install skips again, with the
-/// project directory it belongs to as the reporter's `prefix`.
-pub(super) struct UnresolvedOptionalDependency {
-    pub(super) prefix: String,
-    pub(super) alias: String,
-    pub(super) specifier: String,
 }
 
 mod settings;

@@ -19,7 +19,6 @@ use super::{
         check_lockfile_freshness,
         lockfile_freshness::{
             LockfileFreshnessInputs,
-            UnresolvedOptionalDependency,
             check_importer_manifests_exist,
         },
         map_frozen_lockfile_error,
@@ -39,11 +38,6 @@ use super::{
     up_to_date_scripts::finish_prepared,
 };
 use pnpm_config::Config;
-use pnpm_reporter::{
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
-};
 
 /// Which path the install takes, and the modules state it starts from.
 pub(super) struct Dispatched<'install> {
@@ -90,8 +84,7 @@ pub(super) async fn dispatch<'install, Reporter: self::Reporter + 'static>(
         install.lockfile_policy.frozen,
     )?;
     let take_frozen_path =
-        decide_frozen_path::<Reporter>(&FrozenDispatch::new(settled, options.rebuild.as_ref()))
-            .await?;
+        decide_frozen_path(&FrozenDispatch::new(settled, options.rebuild.as_ref())).await?;
 
     let take_frozen_path = take_frozen_path
         && super::frozen_local_tarballs::local_tarballs_keep_frozen_path(
@@ -345,14 +338,14 @@ impl<'a> FrozenDispatch<'a> {
 /// would-be lockfile to diff against the existing one, and the frozen
 /// freshness gate would otherwise abort on a stale lockfile instead of
 /// reporting the change.
-pub(super) async fn decide_frozen_path<Reporter: self::Reporter>(
+pub(super) async fn decide_frozen_path(
     dispatch: &FrozenDispatch<'_>,
 ) -> Result<bool, InstallError> {
     if dispatch.dry_run {
         return Ok(false);
     }
     if dispatch.frozen_lockfile {
-        return frozen_path::<Reporter>(dispatch).await;
+        return frozen_path(dispatch).await;
     }
     // The wanted lockfile was only usable because its Git conflict markers
     // were merged away in memory; `pnpm-lock.yaml` still holds them. Only
@@ -377,9 +370,7 @@ pub(super) async fn decide_frozen_path<Reporter: self::Reporter>(
 }
 /// The `--frozen-lockfile` dispatch: a stale lockfile fails the install, and
 /// so does a missing one while any project has dependencies.
-async fn frozen_path<Reporter: self::Reporter>(
-    dispatch: &FrozenDispatch<'_>,
-) -> Result<bool, InstallError> {
+async fn frozen_path(dispatch: &FrozenDispatch<'_>) -> Result<bool, InstallError> {
     let Some(lockfile) = dispatch.lockfile else {
         if no_project_has_dependencies(dispatch.freshness.manifests) {
             return Ok(false);
@@ -404,11 +395,10 @@ async fn frozen_path<Reporter: self::Reporter>(
         },
         ..dispatch.freshness
     };
-    let skipped = check_lockfile_freshness(lockfile, &freshness).await.map_err(InstallError::from)?;
+    check_lockfile_freshness(lockfile, &freshness).await.map_err(InstallError::from)?;
     if dispatch.freshness.scope.prune_stale_importers {
         check_importer_manifests_exist(lockfile, &freshness).map_err(InstallError::from)?;
     }
-    report_unresolved_optional_dependencies::<Reporter>(&skipped);
     Ok(true)
 }
 /// A missing lockfile has nothing to be out of date with while no project
@@ -418,24 +408,6 @@ fn no_project_has_dependencies(manifests: &[(String, &PackageManifest)]) -> bool
     manifests
         .iter()
         .all(|(_, manifest)| !crate::install_state::manifest_has_runtime_deps(manifest))
-}
-fn report_unresolved_optional_dependencies<Reporter: self::Reporter>(
-    skipped: &[UnresolvedOptionalDependency],
-) {
-    for item in skipped {
-        Reporter::emit(&LogEvent::SkippedOptionalDependency(SkippedOptionalDependencyLog {
-            level: LogLevel::Debug,
-            details: None,
-            package: SkippedOptionalPackage::ResolutionFailure {
-                name: Some(item.alias.clone()),
-                version: Some(item.specifier.clone()),
-                bare_specifier: item.specifier.clone(),
-            },
-            parents: Some(Vec::new()),
-            prefix: item.prefix.clone(),
-            reason: SkippedOptionalReason::ResolutionFailure,
-        }));
-    }
 }
 /// Consult the freshness gate for an auto-frozen install. A `Stale` /
 /// `NoImporter` outcome routes to the fresh-resolve path; a malformed
@@ -451,7 +423,7 @@ pub(super) async fn auto_frozen_path(
         // hook's verdict blocks the frozen install. A lockfile synthesized
         // from the current snapshot skips the check (it only gates on a
         // non-empty wanted lockfile). A throwing hook aborts the install.
-        Ok(_) => {
+        Ok(()) => {
             // An unchecksummed `readPackage` hook can change dependency
             // manifests without changing the regular freshness inputs.
             if !dispatch.freshness.config.ignore_pnpmfile {

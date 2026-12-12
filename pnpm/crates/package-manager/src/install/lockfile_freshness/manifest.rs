@@ -62,7 +62,7 @@ pub(crate) struct OptionalDependencyExclusions<'a> {
 
 pub(crate) fn check_importer_satisfies(
     check: &ImporterSatisfactionCheck<'_>,
-) -> Result<Vec<(String, String)>, FreshnessCheckError> {
+) -> Result<(), FreshnessCheckError> {
     let importer = check.lockfile.importers
         .get(check.importer_id)
         .ok_or_else(|| FreshnessCheckError::NoImporter {
@@ -77,8 +77,8 @@ pub(crate) fn check_importer_satisfies(
     // from the perspective of every consumer downstream of the
     // resolver.
     let normalized_manifest = normalized_freshness_manifest(check, importer);
-    let (manifest_for_freshness, unresolved_meta_optional) =
-        without_unresolved_meta_optional(check, normalized_manifest, importer);
+    let manifest_for_freshness =
+        without_platform_skipped_meta_optional(check, normalized_manifest, importer);
     let manifest_for_freshness = manifest_for_freshness.as_ref();
 
     // Build the `ignoredOptionalDependencies` filter set: iterate
@@ -89,9 +89,7 @@ pub(crate) fn check_importer_satisfies(
     // optionalDependencies AND matched") rather than pure pattern
     // matching. `devDependencies` is untouched on purpose; the group
     // gate inside `satisfies_package_manifest` enforces that.
-    let (ignored_set, mut unresolved) =
-        excluded_optional_dependency_names(check, manifest_for_freshness, importer);
-    unresolved.extend(unresolved_meta_optional);
+    let ignored_set = excluded_optional_dependency_names(check, manifest_for_freshness, importer);
     let is_ignored_optional: &dyn Fn(&str) -> bool = &|name: &str| ignored_set.contains(name);
 
     satisfies_package_manifest(
@@ -113,51 +111,58 @@ pub(crate) fn check_importer_satisfies(
         FreshnessCheckError::Stale(reason)
     })?;
 
-    super::directory_deps::check_directory_dependencies_freshness(check, importer)?;
-
-    Ok(unresolved)
+    super::directory_deps::check_directory_dependencies_freshness(check, importer)
 }
+
+impl ImporterSatisfactionCheck<'_> {
+    /// Whether the lockfile may lack an optional dependency the project
+    /// declares. A lockfile written for `supportedArchitectures.resolve`
+    /// leaves out the ones no listed platform supports and does not record
+    /// which, so the frozen install, which never resolves, keeps them out.
+    pub(super) fn lockfile_may_omit_optional_dependencies(&self) -> bool {
+        self.optional_exclusions.frozen_lockfile
+            && self.lockfile.settings
+                .as_ref()
+                .is_some_and(|settings| settings.resolve_platforms.is_some())
+    }
+}
+
 /// The optional dependencies the comparison leaves out: the configured
-/// `ignoredOptionalDependencies`, plus the unresolved ones when the check
-/// allows them.
+/// `ignoredOptionalDependencies`, plus the ones the lockfile lacks when
+/// [`ImporterSatisfactionCheck::lockfile_may_omit_optional_dependencies`].
 fn excluded_optional_dependency_names(
     check: &ImporterSatisfactionCheck<'_>,
     manifest: &PackageManifest,
     importer: &pnpm_lockfile::ProjectSnapshot,
-) -> (std::collections::HashSet<String>, Vec<(String, String)>) {
-    let exclusions = check.optional_exclusions;
-    let mut names = ignored_optional_dependency_names(manifest, exclusions.ignored);
-    let mut unresolved = Vec::new();
-    if exclusions.frozen_lockfile {
-        for (name, specifier) in
-            unresolved_optional_dependencies_of(manifest, importer, exclusions.ignored)
-        {
-            names.insert(name.to_string());
-            unresolved.push((name.to_string(), specifier.to_string()));
-        }
+) -> std::collections::HashSet<String> {
+    let ignored = check.optional_exclusions.ignored;
+    let mut names = ignored_optional_dependency_names(manifest, ignored);
+    if check.lockfile_may_omit_optional_dependencies() {
+        names.extend(
+            unlocked_optional_dependencies_of(manifest, importer, ignored).map(str::to_owned),
+        );
     }
-    (names, unresolved)
+    names
 }
 
-/// `manifest` without the `dependencies` and `devDependencies` entries that
-/// `dependenciesMeta` marks `optional` and the importer lacks, nor their
-/// `peerDependencies` entries, with those entries as `(alias, specifier)`. A resolving install leaves such a
-/// dependency out when it fails to resolve, so a frozen install accepts its
-/// absence, as it does an unresolved `optionalDependencies` entry.
-fn without_unresolved_meta_optional<'a>(
+/// `manifest` without the `dependencies`, `devDependencies`, and
+/// `peerDependencies` entries of the dependencies that `dependenciesMeta`
+/// marks `optional` and the importer lacks, when
+/// [`ImporterSatisfactionCheck::lockfile_may_omit_optional_dependencies`].
+fn without_platform_skipped_meta_optional<'a>(
     check: &ImporterSatisfactionCheck<'_>,
     manifest: std::borrow::Cow<'a, PackageManifest>,
     importer: &pnpm_lockfile::ProjectSnapshot,
-) -> (std::borrow::Cow<'a, PackageManifest>, Vec<(String, String)>) {
-    if !check.optional_exclusions.frozen_lockfile {
-        return (manifest, Vec::new());
+) -> std::borrow::Cow<'a, PackageManifest> {
+    if !check.lockfile_may_omit_optional_dependencies() {
+        return manifest;
     }
     // The declared `dependenciesMeta`: a v13 lockfile's normalized manifest
     // keeps the entries of recorded dependencies only.
     let declared_meta = check.manifest.value().get("dependenciesMeta");
-    let unresolved = unresolved_meta_optional_dependencies_of(&manifest, declared_meta, importer);
-    if unresolved.is_empty() {
-        return (manifest, Vec::new());
+    let unlocked = unlocked_meta_optional_dependencies_of(&manifest, declared_meta, importer);
+    if unlocked.is_empty() {
+        return manifest;
     }
     let mut owned = manifest.into_owned();
     for group in [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Peer] {
@@ -167,55 +172,53 @@ fn without_unresolved_meta_optional<'a>(
             .get_mut(field)
             .and_then(|deps| deps.as_object_mut())
         {
-            for (name, _) in &unresolved {
+            for name in &unlocked {
                 entries.remove(name);
             }
         }
     }
-    (std::borrow::Cow::Owned(owned), unresolved)
+    std::borrow::Cow::Owned(owned)
 }
 
-/// The `dependencies` and `devDependencies` entries of `manifest` that
+/// The names in `dependencies` and `devDependencies` of `manifest` that
 /// `dependencies_meta` marks `optional` and `importer` lacks. An
 /// `optionalDependencies` entry is left to
-/// [`unresolved_optional_dependencies_of`].
-fn unresolved_meta_optional_dependencies_of(
+/// [`unlocked_optional_dependencies_of`].
+fn unlocked_meta_optional_dependencies_of(
     manifest: &PackageManifest,
     dependencies_meta: Option<&serde_json::Value>,
     importer: &pnpm_lockfile::ProjectSnapshot,
-) -> Vec<(String, String)> {
+) -> std::collections::BTreeSet<String> {
     let meta_optional: std::collections::HashSet<&str> =
         pnpm_package_manifest::meta_optional_dependencies(dependencies_meta).collect();
     if meta_optional.is_empty() {
-        return Vec::new();
+        return std::collections::BTreeSet::new();
     }
     let declared_optional: std::collections::HashSet<&str> = manifest
         .dependencies([DependencyGroup::Optional])
         .map(|(name, _)| name)
         .collect();
-    // A later group's specifier replaces an earlier one's, as the resolver
-    // reads them.
     manifest
         .dependencies([DependencyGroup::Dev, DependencyGroup::Prod])
-        .filter(|(name, _)| {
+        .map(|(name, _)| name)
+        .filter(|name| {
             meta_optional.contains(name)
                 && !declared_optional.contains(name)
                 && !crate::snapshot_has_alias(importer, name)
         })
-        .map(|(name, specifier)| (name.to_string(), specifier.to_string()))
-        .collect::<std::collections::BTreeMap<_, _>>()
-        .into_iter()
+        .map(str::to_owned)
         .collect()
 }
 
-fn unresolved_optional_dependencies_of<'m>(
+fn unlocked_optional_dependencies_of<'m>(
     manifest: &'m PackageManifest,
     importer: &'m pnpm_lockfile::ProjectSnapshot,
     ignored_optional_matcher: &'m pnpm_matcher::Matcher,
-) -> impl Iterator<Item = (&'m str, &'m str)> + 'm {
+) -> impl Iterator<Item = &'m str> + 'm {
     manifest
         .dependencies([DependencyGroup::Optional])
-        .filter(move |(name, _)| {
+        .map(|(name, _)| name)
+        .filter(move |name| {
             !ignored_optional_matcher.matches(name) && !crate::snapshot_has_alias(importer, name)
         })
 }
