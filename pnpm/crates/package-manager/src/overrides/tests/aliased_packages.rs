@@ -73,7 +73,7 @@ fn override_value_that_names_another_source_replaces_the_alias() {
         eprintln!("override foo: {value}");
         assert_eq!(
             overridden_alias(&[("foo", value)], "npm:foo@^1.0.0").as_deref(),
-            Some(expected)
+            Some(expected),
         );
     }
 }
