@@ -92,7 +92,6 @@ use axum::{
         DefaultBodyLimit,
         Path,
         RawQuery,
-        Request,
         State,
     },
     http::{
@@ -101,7 +100,6 @@ use axum::{
         StatusCode,
         header,
     },
-    middleware::Next,
     response::{
         IntoResponse,
         Response,
@@ -193,16 +191,13 @@ pub(super) fn routes() -> Router<AppState> {
 /// On a 401, tell `cargo` where to send the user to log in, the way the npm
 /// surface's `WWW-Authenticate: Bearer` does: `Cargo login_url="<base>/me"`
 /// on the base the client addressed, for a registry that is not publicly
-/// readable.
-pub(super) async fn cargo_auth_challenge(
-    State(state): State<AppState>,
-    request: Request,
-    next: Next,
-) -> Response {
-    let path = request.uri().path().to_owned();
-    let mut response = next.run(request).await;
+/// readable. Runs inside the request's pinned routing scope (see
+/// [`super::authentication::authenticate`]), so the registry lookup sees the
+/// same graph the handlers did; the authentication layer also calls it, so
+/// 401s it rejects carry the challenge too.
+pub(super) fn challenge_on_401(state: &AppState, path: &str, mut response: Response) -> Response {
     if response.status() == StatusCode::UNAUTHORIZED
-        && let Some(challenge) = login_challenge(&state, &path)
+        && let Some(challenge) = login_challenge(state, path)
         && let Ok(value) = HeaderValue::from_str(&challenge)
     {
         response.headers_mut().insert(header::WWW_AUTHENTICATE, value);
