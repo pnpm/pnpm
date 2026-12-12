@@ -95,10 +95,16 @@ fn is_unused_policy(value: &Value) -> bool {
     matches!(value.as_str(), Some("error" | "warn" | "ignore"))
 }
 
+fn is_optional_unused_policy(value: &Value) -> bool {
+    value.is_null() || is_unused_policy(value)
+}
+
 fn is_detailed_patch_map(map: &Mapping) -> bool {
     map.get("path").is_some_and(Value::is_string)
-        && map.get("fixes").is_none_or(Value::is_sequence)
-        && map.get("unused").is_none_or(is_unused_policy)
+        && map
+            .get("fixes")
+            .is_none_or(|val| val.is_null() || val.is_sequence())
+        && map.get("unused").is_none_or(is_optional_unused_policy)
         && map
             .keys()
             .all(|key| matches!(key.as_str(), Some("path" | "fixes" | "unused")))
@@ -111,7 +117,7 @@ pub(super) fn is_patched_dependencies_section(map: &Mapping) -> bool {
         .keys()
         .all(|key| matches!(key.as_str(), Some("rules" | "unused")));
     let unused_is_policy = map.get("unused").is_some_and(is_unused_policy);
-    let valid_unused = map.get("unused").is_none_or(is_unused_policy);
+    let valid_unused = map.get("unused").is_none_or(is_optional_unused_policy);
     if !only_section_keys || !valid_unused {
         return false;
     }
@@ -123,7 +129,10 @@ pub(super) fn is_patched_dependencies_section(map: &Mapping) -> bool {
 
 fn split_patched_dependencies(map: &Mapping) -> (Option<Value>, Mapping) {
     if is_patched_dependencies_section(map) {
-        let unused = map.get("unused").cloned();
+        let unused = map
+            .get("unused")
+            .filter(|val| !val.is_null())
+            .cloned();
         let rules = map
             .get("rules")
             .and_then(Value::as_mapping)

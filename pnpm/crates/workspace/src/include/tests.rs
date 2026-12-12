@@ -1002,3 +1002,38 @@ fn package_patch_rejects_outside_string_under_rules_named_fixes() {
     ]);
     assert!(matches!(error, IncludeError::InvalidPackageEntry { .. }), "{error:?}");
 }
+
+#[test]
+fn package_patch_section_with_null_unused_validates_and_rebases_rules() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: null\n  rules:\n    'foo@1.0.0': ./patches/foo.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/patches/foo.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(
+        settings["patchedDependencies"]["rules"]["foo@1.0.0"].as_str(),
+        Some("node_modules/.pnpm-config/policy/patches/foo.patch"),
+    );
+
+    let escaping = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: null\n  rules:\n    'foo@1.0.0': ../outside.patch\n",
+        ),
+        ("node_modules/.pnpm-config/outside.patch", "diff"),
+    ]);
+    assert!(matches!(escaping, IncludeError::InvalidPackageEntry { .. }), "{escaping:?}");
+}
