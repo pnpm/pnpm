@@ -332,7 +332,7 @@ pub fn save_meta_indexed_with_headers(
     let index = serde_json::to_string(&MirrorIndex {
         name: meta.name.clone(),
         dist_tags: meta.dist_tags.clone(),
-        time: meta.time.clone(),
+        time: meta.time.as_deref().cloned(),
         homepage: meta.homepage.clone(),
         versions: spans,
     })
@@ -408,7 +408,7 @@ pub fn clear_meta(meta: &Package) -> Result<Package, EncodeMetaError> {
     );
     pkg.insert("versions".to_string(), Value::Object(versions));
     if let Some(time) = meta.time.as_ref() {
-        pkg.insert("time".to_string(), serde_json::to_value(time).map_err(EncodeMetaError)?);
+        pkg.insert("time".to_string(), serde_json::to_value(&**time).map_err(EncodeMetaError)?);
     }
     if let Some(modified) = meta.modified.as_ref() {
         pkg.insert("modified".to_string(), Value::String(modified.clone()));

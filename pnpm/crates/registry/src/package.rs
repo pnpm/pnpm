@@ -47,14 +47,18 @@ pub struct Package {
     /// object value can round-trip alongside the per-version
     /// timestamps without a custom deserializer.
     ///
+    /// Shared through an [`Arc`] so the policy-filtered copies of a
+    /// packument (see `derived`) read the same map instead of cloning
+    /// it: nothing writes to the map after the document is parsed.
+    ///
     /// This is the input to the `minimumReleaseAge` verifier. Use
     /// [`Self::published_at`] for the typed per-version lookup.
     ///
     /// Optional, abbreviated metadata responses (`application/vnd.npm.install-v1+json`)
     /// omit this field; only the full-metadata fetcher used by the
     /// verifier sees it populated.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub time: Option<HashMap<String, serde_json::Value>>,
+    #[serde(default, skip_serializing_if = "Option::is_none", with = "arc_time_map")]
+    pub time: Option<Arc<HashMap<String, serde_json::Value>>>,
 
     /// Package-level "last modified" timestamp the abbreviated
     /// metadata endpoint sends. The verifier's
@@ -89,6 +93,42 @@ pub struct Package {
     /// [`DerivedPackuments`].
     #[serde(skip_serializing, skip_deserializing)]
     pub derived: DerivedPackuments,
+}
+
+/// Serde for [`Package::time`]: an `Arc` around the map serializes as
+/// the map itself, without requiring serde's `rc` feature.
+mod arc_time_map {
+    use std::{
+        collections::HashMap,
+        sync::Arc,
+    };
+
+    use serde::{
+        Deserialize,
+        Deserializer,
+        Serialize,
+        Serializer,
+    };
+
+    #[expect(clippy::ref_option, reason = "serde's serialize_with passes the field by reference")]
+    pub(super) fn serialize<SerializerT>(
+        time: &Option<Arc<HashMap<String, serde_json::Value>>>,
+        serializer: SerializerT,
+    ) -> Result<SerializerT::Ok, SerializerT::Error>
+    where
+        SerializerT: Serializer,
+    {
+        time.as_deref().serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, DeserializerT>(
+        deserializer: DeserializerT,
+    ) -> Result<Option<Arc<HashMap<String, serde_json::Value>>>, DeserializerT::Error>
+    where
+        DeserializerT: Deserializer<'de>,
+    {
+        Ok(Option::<HashMap<String, serde_json::Value>>::deserialize(deserializer)?.map(Arc::new))
+    }
 }
 
 impl Package {

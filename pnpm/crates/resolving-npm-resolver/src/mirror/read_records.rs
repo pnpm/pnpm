@@ -37,7 +37,7 @@ pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Opt
         name: index.name,
         dist_tags: index.dist_tags,
         versions,
-        time: index.time,
+        time: index.time.map(Arc::new),
         modified: headers.modified,
         etag: headers.etag,
         homepage: index.homepage,
