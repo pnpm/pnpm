@@ -80,8 +80,12 @@ use advisories::{
     audit,
     correct_inferred_patched_versions,
     filter_ignored_advisories,
-    filter_patched_advisories,
     parse_audit_level,
+    patch_fixes::{
+        VerifiedLockfilePatches,
+        filter_patched_advisories,
+        verified_lockfile_patches,
+    },
     remove_advisories_by_ghsa,
     severity_name,
     severity_number,
@@ -384,7 +388,7 @@ impl AuditArgs {
         config: &Config,
         settings_dir: &Path,
         audit_level: ConfigAuditLevel,
-        lockfile_patched_deps: Option<&BTreeMap<String, String>>,
+        lockfile_patched_deps: Option<&VerifiedLockfilePatches>,
     ) -> miette::Result<AuditOutcome> {
         let patched = filter_patched_advisories(&mut report, config, lockfile_patched_deps);
         let ignored = if !self.advisories.ignore.is_empty() || self.advisories.ignore_unfixable {
@@ -497,13 +501,14 @@ impl AuditArgs {
         audit_level: ConfigAuditLevel,
         lockfile_dir: &std::path::Path,
     ) -> miette::Result<
-        Option<(AuditReport, HashMap<String, PublishInfoLookup>, Option<BTreeMap<String, String>>)>,
+        Option<(AuditReport, HashMap<String, PublishInfoLookup>, Option<VerifiedLockfilePatches>)>,
     > {
         let Some((lockfile, env_lockfile)) = load_audited_lockfiles(state, lockfile_dir)? else {
             return Ok(None);
         };
         let lockfile = lockfile.as_ref();
-        let lockfile_patched_deps = lockfile.patched_dependencies.clone();
+        let lockfile_patched_deps =
+            verified_lockfile_patches(lockfile, env_lockfile.as_ref(), include);
         match audit(
             lockfile,
             env_lockfile.as_ref(),

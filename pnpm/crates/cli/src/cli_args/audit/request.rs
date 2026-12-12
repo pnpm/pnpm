@@ -272,27 +272,36 @@ pub(crate) struct VersionState {
     pub(crate) optional_only: bool,
 }
 
+pub(crate) fn collect_reachable_keys(
+    graph: &AuditGraph<'_>,
+    include: Include,
+) -> HashSet<PackageKey> {
+    let mut seen = HashSet::new();
+    let mut stack =
+        selected_root_edges(graph, include).map(|edge| edge.key.clone()).collect::<Vec<_>>();
+    while let Some(key) = stack.pop() {
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        stack.extend(
+            graph
+                .children(&key, include)
+                .into_iter()
+                .map(|edge| edge.key),
+        );
+    }
+    seen
+}
+
 impl AuditRequestBuilder {
     pub(crate) fn register_graph(&mut self, graph: &AuditGraph<'_>, include: Include) {
         let classes = classify_graph(graph, include);
-        let mut seen = HashSet::new();
-        let mut stack =
-            selected_root_edges(graph, include).map(|edge| edge.key.clone()).collect::<Vec<_>>();
-        while let Some(key) = stack.pop() {
-            if !seen.insert(key.clone()) {
-                continue;
-            }
+        for key in collect_reachable_keys(graph, include) {
             let class = classes
                 .get(&key)
                 .copied()
                 .unwrap_or(DepClass { dev_only: false, optional_only: false });
             self.register_occurrence(&key, graph.packages, class);
-            stack.extend(
-                graph
-                    .children(&key, include)
-                    .into_iter()
-                    .map(|edge| edge.key),
-            );
         }
     }
 
