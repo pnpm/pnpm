@@ -145,11 +145,13 @@ fn make_package(
     }
 }
 
-fn make_time_map(entries: &[(&str, &str)]) -> HashMap<String, serde_json::Value> {
-    entries
-        .iter()
-        .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.to_string())))
-        .collect()
+fn make_time_map(entries: &[(&str, &str)]) -> Arc<HashMap<String, serde_json::Value>> {
+    Arc::new(
+        entries
+            .iter()
+            .map(|(key, value)| (key.to_string(), serde_json::Value::String(value.to_string())))
+            .collect(),
+    )
 }
 
 fn spec(name: &str, fetch_spec: &str, spec_type: RegistryPackageSpecType) -> RegistryPackageSpec {
@@ -769,7 +771,7 @@ fn pick_from_meta_unpublished_marker_propagates() {
             "versions": ["1.0.0"],
         }),
     );
-    pkg.time = Some(time);
+    pkg.time = Some(Arc::new(time));
     let err = pick_package_from_meta(
         pick_version_by_version_range,
         &PickPackageFromMetaOptions::default(),
@@ -968,6 +970,23 @@ fn filter_rewrites_dist_tag_to_within_cutoff_max_of_same_major() {
         filtered.dist_tag("latest"),
         Some("1.1.0"),
         "latest is allowed to cross majors when its original target dropped",
+    );
+}
+
+#[test]
+fn filter_shares_the_time_map_with_the_source_packument() {
+    let mut pkg = make_package("acme", &[("1.0.0", None), ("2.0.0", None)], &[("latest", "2.0.0")]);
+    pkg.time = Some(make_time_map(&[
+        ("1.0.0", "2024-01-01T00:00:00.000Z"),
+        ("2.0.0", "2025-03-01T00:00:00.000Z"),
+    ]));
+    let cutoff = parse_iso("2025-01-01T00:00:00.000Z");
+    let filtered = filter_pkg_metadata_by_publish_date(&pkg, cutoff, None);
+    let source_time = pkg.time.as_ref().expect("fixture sets a time map");
+    let filtered_time = filtered.time.as_ref().expect("the filter keeps the time map");
+    assert!(
+        Arc::ptr_eq(source_time, filtered_time),
+        "the filtered copy must share the source's time map, not clone it",
     );
 }
 

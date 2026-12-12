@@ -738,3 +738,121 @@ fn save_meta_overwrites_existing_mirror() {
     let headers = load_meta_headers(&mirror).expect("read headers");
     assert_eq!(headers.etag.as_deref(), Some(r#"W/"new""#));
 }
+
+/// The writer keeps the v1 magic line (so pnpm v12 still reads the
+/// mirror) and adds the aligned `times` array, which round-trips the
+/// publish times.
+#[test]
+fn save_meta_indexed_writes_v1_magic_with_aligned_times() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, Some(r#"W/"abc""#), false).expect("save");
+    let raw = std::fs::read_to_string(&mirror).expect("read mirror");
+    assert!(raw.starts_with("pnpm-meta-v1 "), "magic line: {}", raw.lines().next().unwrap_or(""));
+    assert!(
+        raw.contains(r#""times":["2025-01-10T08:30:00.000Z"],"timeComplete":true"#),
+        "index: {raw}",
+    );
+    let loaded = load_meta(&mirror).expect("read full back");
+    assert_eq!(loaded.name, "acme");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    let manifest = loaded.versions.get("1.0.0").expect("hydrate from file span");
+    assert_eq!(manifest.dist.tarball, "https://registry/acme-1.0.0.tgz");
+}
+
+/// A v1 mirror (a `time` object in the index) still reads, so caches
+/// written before the format bump keep working.
+#[test]
+fn load_meta_reads_v1_index_with_time_object() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let headers = r#"{"etag":"W/abc"}"#;
+    let fragment = r#"{"name":"acme","version":"1.0.0","dist":{"integrity":"sha512-A","shasum":"0","tarball":"https://registry/acme-1.0.0.tgz"}}"#;
+    let index = format!(
+        r#"{{"name":"acme","distTags":{{"latest":"1.0.0"}},"time":{{"1.0.0":"2025-01-10T08:30:00.000Z"}},"versions":[["1.0.0",0,{}]]}}"#,
+        fragment.len(),
+    );
+    let contents =
+        format!("pnpm-meta-v1 {} {}\n{headers}{index}{fragment}", headers.len(), index.len());
+    std::fs::write(&mirror, &contents).expect("write v1");
+    let loaded = load_meta(&mirror).expect("read v1 back");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    assert_eq!(loaded.dist_tag("latest"), Some("1.0.0"));
+}
+
+/// A record whose stored completeness flag is false drops the whole
+/// `time` map, matching what a v1 load's re-check would do.
+#[test]
+fn aligned_incomplete_times_drop_the_time_map() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let headers = "{}";
+    let fragment = r#"{"name":"acme","version":"1.0.0","dist":{"integrity":"sha512-A","shasum":"0","tarball":"https://registry/acme-1.0.0.tgz"}}"#;
+    let index = format!(
+        r#"{{"name":"acme","distTags":{{}},"versions":[["1.0.0",0,{}]],"times":[null],"timeComplete":false}}"#,
+        fragment.len(),
+    );
+    let contents =
+        format!("pnpm-meta-v1 {} {}\n{headers}{index}{fragment}", headers.len(), index.len());
+    std::fs::write(&mirror, &contents).expect("write v1+aligned");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert!(loaded.time.is_none(), "incomplete times must drop the map");
+    assert!(loaded.versions.get("1.0.0").is_some());
+}
+
+/// A record whose `times` array length disagrees with `versions`
+/// reads as a cache miss rather than misaligning publish times.
+#[test]
+fn aligned_times_length_mismatch_is_a_miss() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let headers = "{}";
+    let fragment = r#"{"name":"acme","version":"1.0.0","dist":{"integrity":"sha512-A","shasum":"0","tarball":"https://registry/acme-1.0.0.tgz"}}"#;
+    let index = format!(
+        r#"{{"name":"acme","distTags":{{}},"versions":[["1.0.0",0,{}]],"times":[],"timeComplete":true}}"#,
+        fragment.len(),
+    );
+    let contents =
+        format!("pnpm-meta-v1 {} {}\n{headers}{index}{fragment}", headers.len(), index.len());
+    std::fs::write(&mirror, &contents).expect("write v1+aligned");
+    assert!(load_meta(&mirror).is_none());
+}
+
+/// Non-version `time` entries (`modified`) survive the aligned round trip
+/// through `reservedTime`.
+#[test]
+fn aligned_reserved_time_entries_survive_round_trip() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": {
+            "1.0.0": "2025-01-10T08:30:00.000Z",
+            "modified": "2025-01-15T12:00:00.000Z"
+        },
+        "versions": {
+            "1.0.0": {
+                "name": "acme",
+                "version": "1.0.0",
+                "dist": {
+                    "integrity": "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
+                    "shasum": "0000000000000000000000000000000000000000",
+                    "tarball": "https://registry/acme-1.0.0.tgz"
+                }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert_eq!(
+        loaded.time
+            .as_ref()
+            .and_then(|t| t.get("modified"))
+            .and_then(|v| v.as_str()),
+        Some("2025-01-15T12:00:00.000Z"),
+    );
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+}
