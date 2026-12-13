@@ -51,6 +51,8 @@ A project gets a peer dependency only from its own dependencies, or from the wor
 
 With [`autoInstallPeers: false`](./settings/peer-dependencies.md#autoinstallpeers), a required peer that another project supplied in pnpm 12 is now reported as missing. Add it to the project's dependencies, or to the workspace root's. With the default `autoInstallPeers: true`, pnpm installs it for the project, unless the project's dependencies require conflicting versions of it. Resolve such a conflict as described in [Version conflicts](./settings/peer-dependencies.md#version-conflicts).
 
+Projects that install the same package no longer share the instance that has the most optional peers resolved, as they did with `dedupePeerDependents`. Each project gets the instance that has the optional peers its own dependencies provide, so a workspace can hold several instances of one package. A type from one instance is not assignable to the same type from another when its class has private members. This can break type checking of a workspace package that exports helpers typed with such a package. To give every project the same instance, add its optional peers to the workspace root's dependencies and keep `resolvePeersFromWorkspaceRoot` on. A project that depends on another version of such a peer keeps its own instance, so use one version of each peer across the workspace.
+
 A lockfile from pnpm 12 keeps peers that another project supplied until pnpm resolves it again. Run `pnpm dedupe` to apply the new rule right away.
 
 ### `pnpm env` is removed
@@ -107,7 +109,7 @@ pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-
 | `auditConfig` | [`audit.ignore`](./cli/audit.md#auditignore), holding the `ignoreGhsas` list |
 | `auditLevel` | [`audit.level`](./cli/audit.md#auditlevel) |
 | `catalogPrune`, `cleanupUnusedCatalogs` | [`unused: prune`](./settings/other.md#catalogentries-and-catalogunused) in each catalog to prune, with the catalog's packages under `entries`. If the setting was `false`, or the file also sets `catalog.unused`, remove it. |
-| `dedupePeerDependents` | None. Delete it. See [Peers come only from the project](#peers-come-only-from-the-project). A frozen install fails on a lockfile that records `dedupePeerDependents: true`. pnpm 12 records it only with `lockfile.format: v13` or `lockfile.includeResolutionSettings`. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
+| `dedupePeerDependents` | None. Delete it. [Peers come only from the project](#peers-come-only-from-the-project) shows how to keep one instance of a package across projects. A frozen install fails on a lockfile that records `dedupePeerDependents: true`. pnpm 12 records it only with `lockfile.format: v13` or `lockfile.includeResolutionSettings`. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
 | `dedupePeers` | None. Delete it. A frozen install fails on a lockfile resolved with `dedupePeers: true`. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
 | `enableGlobalVirtualStore` | [`virtualStoreType`](./settings/node-modules.md#virtualstoretype): `global` for `true`, `project` for `false` |
 | `ignoredOptionalDependencies` | [`overrides`](./settings/dependency-resolution.md#dependency-type-selectors) with `"<name>:optional": "-"` for each name or glob. An override has no `!` exception, so replace a `!` entry by listing the packages its glob should still remove. A frozen install fails on a lockfile that still records a non-empty list. Run `pnpm install --no-frozen-lockfile` to resolve it again. |
