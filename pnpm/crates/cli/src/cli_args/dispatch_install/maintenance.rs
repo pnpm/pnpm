@@ -35,9 +35,12 @@ use super::{
     resolve_bool_override,
     warn_about_config_root,
 };
-use crate::cli_args::reporter::{
-    CliReporter,
-    selected_reporter,
+use crate::cli_args::{
+    permissions::ListArgs,
+    reporter::{
+        CliReporter,
+        selected_reporter,
+    },
 };
 
 pub(in super::super) fn deploy<'a>(
@@ -264,19 +267,20 @@ pub(in super::super) fn permissions<'a>(
 ) -> miette::Result<CommandFuture<'a>> {
     match args.command {
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
-        Some(PermissionsCommand::List(args)) => {
-            Ok(list_permissions(ctx, CapabilitySelection::of(&args.capabilities)))
+        Some(PermissionsCommand::List(args)) => Ok(list_permissions(ctx, args)),
+        None => {
+            Ok(list_permissions(ctx, ListArgs { capabilities: Vec::new(), statuses: Vec::new() }))
         }
-        None => Ok(list_permissions(ctx, CapabilitySelection::of(&[]))),
     }
 }
 
-fn list_permissions<'a>(ctx: &RunCtx<'a>, selection: CapabilitySelection) -> CommandFuture<'a> {
+fn list_permissions<'a>(ctx: &RunCtx<'a>, args: ListArgs) -> CommandFuture<'a> {
     let config = ctx.prepared_config();
     let manifest_path = ctx.locations.manifest_path;
     Box::pin(async move {
         let config = installed_project_config(config.await?, manifest_path);
-        pnpm_diagnostics::print!("{}", render_permissions(config, &selection)?);
+        let selection = CapabilitySelection::of(&args.capabilities);
+        pnpm_diagnostics::print!("{}", render_permissions(config, &selection, &args.statuses)?);
         Ok(())
     })
 }

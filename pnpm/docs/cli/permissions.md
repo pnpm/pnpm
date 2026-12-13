@@ -88,4 +88,10 @@ List the granted and denied permissions, and the packages awaiting approval.
 
 Added in: v12.30.0
 
-List only the named capabilities: `build`, `skills`, or both, comma-separated. [`pnpm ignored-builds`](./ignored-builds.md) is an alias of `pnpm permissions list --capability=build`.
+List only the named capabilities: `build`, `skills`, or both, comma-separated.
+
+#### --status
+
+Added in: v12.30.0
+
+List only the sections with the named statuses, comma-separated: `granted`, `denied`, or `pending`. [`pnpm ignored-builds`](./ignored-builds.md) is an alias of `pnpm permissions list --capability=build --status=denied,pending`.

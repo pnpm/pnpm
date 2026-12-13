@@ -38,10 +38,16 @@ use super::{
 use crate::cli_args::{
     permissions::{
         CapabilitySelection,
+        PermissionStatus,
         render_permissions,
     },
     reporter::CliReporter,
 };
+
+/// `pnpm ignored-builds` lists the builds that do not run: the denied ones
+/// and the ones awaiting approval.
+const IGNORED_BUILDS_STATUSES: [PermissionStatus; 2] =
+    [PermissionStatus::Denied, PermissionStatus::Pending];
 
 // `doctor` reports on the installation and its environment, so it needs config
 // resolved but no lockfile or install pipeline. It returns the rendered report
@@ -281,7 +287,7 @@ pub(in super::super) fn ignored_builds<'a>(
         ctx.locations.manifest_path,
     );
     let selection = CapabilitySelection::of(&[pnpm_config::PermissionCapability::Build]);
-    let output = render_permissions(config, &selection)?;
+    let output = render_permissions(config, &selection, &IGNORED_BUILDS_STATUSES)?;
     pnpm_diagnostics::print!("{output}");
     Ok(Box::pin(std::future::ready(Ok(()))))
 }

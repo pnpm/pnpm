@@ -566,6 +566,7 @@ fn approve_builds_with_args_runs_the_build() {
         !output.contains("Awaiting approval:"),
         "the approved build no longer awaits approval: {output}",
     );
+    assert!(!output.contains("Granted:"), "ignored-builds omits granted builds: {output}");
 
     drop(harness);
 }

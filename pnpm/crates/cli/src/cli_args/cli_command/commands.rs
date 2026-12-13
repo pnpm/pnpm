@@ -301,8 +301,8 @@ pub enum CliCommand {
     CatFile(CatFileArgs),
     /// Prints the index file of a specific package from the store.
     CatIndex(CatIndexArgs),
-    /// List the build decisions and the builds awaiting approval. Same as
-    /// `pnpm permissions list --capability=build`.
+    /// List the denied builds and the builds awaiting approval. Same as `pnpm
+    /// permissions list --capability=build --status=denied,pending`.
     IgnoredBuilds(IgnoredBuildsArgs),
     /// Approve or deny the build scripts of dependencies. Same as `pnpm
     /// permissions approve --capability=build`.

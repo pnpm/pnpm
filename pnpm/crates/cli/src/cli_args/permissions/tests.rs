@@ -3,6 +3,7 @@ use super::{
     ApproveCommand,
     Capabilities,
     CapabilitySelection,
+    PermissionStatus,
     PromptAvailability,
     decisions::{
         PackageDecisions,
@@ -207,8 +208,42 @@ fn the_build_list_shows_the_selector_and_omits_denied_builds() {
     let mut config = config_with_modules(&dir, &["fixture@file:../fixture", "esbuild@0.25.0"], &[]);
     config.allow_builds.insert("esbuild".to_string(), false);
     assert_eq!(
-        render_permissions(&config, &CapabilitySelection::of(&[Build])).unwrap(),
+        render_permissions(&config, &CapabilitySelection::of(&[Build]), &[]).unwrap(),
         "Denied:\n  esbuild  build\n\nAwaiting approval:\n  fixture (local) [fixture@file:../fixture]  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+    );
+}
+
+#[test]
+fn the_list_shows_only_the_requested_statuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &["fixture@1.0.0"], &[]);
+    config.allow_builds.insert("esbuild".to_string(), true);
+    config.allow_builds.insert("core-js".to_string(), false);
+    let build = CapabilitySelection::of(&[Build]);
+    assert_eq!(
+        render_permissions(&config, &build, &[PermissionStatus::Denied, PermissionStatus::Pending])
+            .unwrap(),
+        "Denied:\n  core-js  build\n\nAwaiting approval:\n  fixture  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+    );
+    assert_eq!(
+        render_permissions(&config, &build, &[PermissionStatus::Granted]).unwrap(),
+        "Granted:\n  esbuild  build\n",
+    );
+}
+
+#[test]
+fn an_empty_filtered_list_names_the_requested_statuses() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[], &[]);
+    config.allow_builds.insert("esbuild".to_string(), true);
+    assert_eq!(
+        render_permissions(
+            &config,
+            &CapabilitySelection::of(&[Build]),
+            &[PermissionStatus::Denied, PermissionStatus::Pending],
+        )
+        .unwrap(),
+        "No packages are denied or awaiting approval\n",
     );
 }
 
@@ -220,7 +255,7 @@ fn the_list_hides_the_secrets_of_a_tarball_url() {
         &["private@https://user:secret@example.invalid/private-1.0.0.tgz?token=signed"],
         &[],
     );
-    let output = render_permissions(&config, &every_capability()).unwrap();
+    let output = render_permissions(&config, &every_capability(), &[]).unwrap();
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("secret"), "{output}");
     assert!(!output.contains("signed"), "{output}");
@@ -235,7 +270,7 @@ fn the_list_hides_a_token_inside_a_parenthesized_url_segment() {
         "pkg@git+https://example.invalid/(a.git?token=sample-secret)".to_string(),
         true,
     );
-    let output = render_permissions(&config, &every_capability()).unwrap();
+    let output = render_permissions(&config, &every_capability(), &[]).unwrap();
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("sample-secret"), "{output}");
     assert!(output.contains("[selector hidden: "), "{output}");
@@ -262,7 +297,7 @@ fn colliding_prompt_labels_hide_secret_urls_but_stay_distinct() {
     }
     let dir = tempfile::tempdir().unwrap();
     let config = config_with_modules(&dir, &[first, second], &[]);
-    let output = render_permissions(&config, &every_capability()).unwrap();
+    let output = render_permissions(&config, &every_capability(), &[]).unwrap();
     for label in labels.values() {
         assert!(output.contains(label.as_str()), "{label} not in\n{output}");
     }
@@ -301,7 +336,7 @@ fn pending_rows_read_as_the_prompt_labels_them() {
         "private@https://example.invalid/private-1.0.0.tgz?token=decided-secret".to_string(),
         false,
     );
-    let output = render_permissions(&config, &every_capability()).unwrap();
+    let output = render_permissions(&config, &every_capability(), &[]).unwrap();
     eprintln!("OUTPUT:\n{output}");
     let pending_section = output
         .split("Awaiting approval:")
@@ -324,7 +359,7 @@ fn the_list_hides_a_git_selector_with_a_token() {
         ],
         &[],
     );
-    let output = render_permissions(&config, &every_capability()).unwrap();
+    let output = render_permissions(&config, &every_capability(), &[]).unwrap();
     eprintln!("OUTPUT:\n{output}");
     assert!(!output.contains("secret"), "{output}");
     assert!(!output.contains("signed"), "{output}");
@@ -444,7 +479,7 @@ fn lists_the_decisions_by_package() {
     };
 
     assert_eq!(
-        render_permissions(&config, &every_capability()).unwrap(),
+        render_permissions(&config, &every_capability(), &[]).unwrap(),
         "Granted:\n  drizzle-kit  build, skills\n  esbuild      build\n\nDenied:\n  sharp  build\n",
     );
 }
@@ -463,7 +498,7 @@ fn lists_chosen_skills_next_to_the_package() {
     };
 
     assert_eq!(
-        render_permissions(&config, &every_capability()).unwrap(),
+        render_permissions(&config, &every_capability(), &[]).unwrap(),
         "Granted:\n  drizzle-kit  skills (guide)\n\nDenied:\n  esbuild  skills\n",
     );
 }
@@ -499,7 +534,7 @@ fn the_list_shows_the_selector_of_a_git_package() {
     );
 
     assert_eq!(
-        render_permissions(&config, &every_capability()).unwrap(),
+        render_permissions(&config, &every_capability(), &[]).unwrap(),
         "Awaiting approval:\n  mattpocock-skills (git) [mattpocock-skills@https://codeload.github.com/mattpocock/skills/tar.gz/a496f551]  skills\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
     );
 }
@@ -515,7 +550,7 @@ fn the_list_keeps_pending_packages_with_one_short_label_apart() {
         ],
     );
 
-    let listing = render_permissions(&config, &every_capability()).unwrap();
+    let listing = render_permissions(&config, &every_capability(), &[]).unwrap();
 
     assert!(
         listing.contains("foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]"),
@@ -541,7 +576,7 @@ fn the_list_labels_a_short_label_apart_across_sections() {
     };
 
     assert_eq!(
-        render_permissions(&config, &every_capability()).unwrap(),
+        render_permissions(&config, &every_capability(), &[]).unwrap(),
         "Granted:\n  foo (git) [foo@https://codeload.github.com/org1/foo/tar.gz/1]  build\n\nDenied:\n  foo (git) [foo@https://codeload.github.com/org2/foo/tar.gz/2]  build\n",
     );
 }
@@ -955,7 +990,7 @@ fn the_list_shows_only_the_named_capability() {
     config.allow_builds.insert("esbuild".to_string(), false);
     config.allow_skills.insert("drizzle-kit".to_string(), SkillsPermission::All(true));
     assert_eq!(
-        render_permissions(&config, &CapabilitySelection::of(&[Build])).unwrap(),
+        render_permissions(&config, &CapabilitySelection::of(&[Build]), &[]).unwrap(),
         "Denied:\n  esbuild  build\n",
     );
 }

@@ -10,8 +10,8 @@ use pnpm_modules_yaml::{
 use pnpm_package_manager::allow_build_key_from_ignored_build;
 use std::path::PathBuf;
 
-/// List the build decisions and the builds awaiting approval. Same as `pnpm
-/// permissions list --capability=build`.
+/// List the denied builds and the builds awaiting approval. Same as `pnpm
+/// permissions list --capability=build --status=denied,pending`.
 #[derive(Debug, Args)]
 pub struct IgnoredBuildsArgs {}
 

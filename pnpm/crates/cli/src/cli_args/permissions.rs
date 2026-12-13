@@ -2,7 +2,10 @@ pub(crate) mod decisions;
 pub(crate) mod render;
 
 pub(crate) use decisions::Approval;
-pub(crate) use render::render_permissions;
+pub(crate) use render::{
+    PermissionStatus,
+    render_permissions,
+};
 pub(crate) use selection::{
     ApproveCommand,
     CapabilitySelection,
@@ -87,6 +90,11 @@ pub struct ListArgs {
     /// List only these capabilities: `build` or `skills`.
     #[clap(long = "capability", value_name = "CAPABILITY", value_delimiter = ',', value_parser = selection::capability_parser())]
     pub capabilities: Vec<PermissionCapability>,
+
+    /// List only the packages with these statuses: `granted`, `denied`, or
+    /// `pending`.
+    #[clap(long = "status", value_name = "STATUS", value_delimiter = ',', value_enum)]
+    pub statuses: Vec<PermissionStatus>,
 }
 
 /// Approve or deny what dependencies may do: run build scripts and provide

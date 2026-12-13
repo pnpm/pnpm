@@ -7,6 +7,7 @@ use crate::cli_args::approve_builds::{
     hidden_selector,
     is_printable_selector,
 };
+use clap::ValueEnum;
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -18,11 +19,42 @@ use std::{
     fmt::Write as _,
 };
 
-/// The decisions and pending requests for the capabilities in `selection`.
+/// A section of the permissions listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PermissionStatus {
+    Granted,
+    Denied,
+    Pending,
+}
+
+impl PermissionStatus {
+    const ALL: [Self; 3] = [Self::Granted, Self::Denied, Self::Pending];
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Granted => "Granted",
+            Self::Denied => "Denied",
+            Self::Pending => "Awaiting approval",
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Granted => "approved",
+            Self::Denied => "denied",
+            Self::Pending => "awaiting approval",
+        }
+    }
+}
+
+/// The decisions and pending requests for the capabilities in `selection`,
+/// in the sections named by `statuses` (every section when empty).
 pub(crate) fn render_permissions(
     config: &Config,
     selection: &CapabilitySelection,
+    statuses: &[PermissionStatus],
 ) -> miette::Result<String> {
+    let statuses = if statuses.is_empty() { &PermissionStatus::ALL[..] } else { statuses };
     let mut granted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut denied: BTreeMap<String, Vec<String>> = BTreeMap::new();
     if selection.contains(PermissionCapability::Build) {
@@ -31,23 +63,16 @@ pub(crate) fn render_permissions(
     if selection.contains(PermissionCapability::Skills) {
         populate_skills_permissions(&config.allow_skills, &mut granted, &mut denied);
     }
-
-    let pending = pending_permissions_section(config, selection)?;
-    // The pending rows are labelled from the pending keys alone, as the
-    // approval prompt labels them, so a row reads the same in both.
-    let decided_labels = selector_labels(granted.keys().chain(denied.keys()));
-    let pending_labels = selector_labels(pending.keys());
-    let sections = [
-        ("Granted", &granted, &decided_labels),
-        ("Denied", &denied, &decided_labels),
-        ("Awaiting approval", &pending, &pending_labels),
-    ];
-    let mut output = String::new();
-    for (title, section, labels) in sections {
-        render_section(&mut output, title, section, labels);
-    }
+    let pending = if statuses.contains(&PermissionStatus::Pending) {
+        pending_permissions_section(config, selection)?
+    } else {
+        BTreeMap::new()
+    };
+    let mut output = render_sections(statuses, [&granted, &denied, &pending]);
     if output.is_empty() {
-        output.push_str("No packages have been approved, denied, or are awaiting approval\n");
+        writeln!(output, "No packages are {}", describe_statuses(statuses)).expect(
+            "write to a String",
+        );
     } else if !pending.is_empty() {
         let command = match selection.argument() {
             Some(argument) => format!("pnpm approve {argument}"),
@@ -58,6 +83,43 @@ pub(crate) fn render_permissions(
         );
     }
     Ok(output)
+}
+
+/// The granted, denied, and pending `sections`, each rendered when
+/// `statuses` names it.
+fn render_sections(
+    statuses: &[PermissionStatus],
+    sections: [&BTreeMap<String, Vec<String>>; 3],
+) -> String {
+    let [granted, denied, pending] = sections;
+    // The pending rows are labelled from the pending keys alone, as the
+    // approval prompt labels them, so a row reads the same in both.
+    let decided_labels = selector_labels(granted.keys().chain(denied.keys()));
+    let pending_labels = selector_labels(pending.keys());
+    let labelled =
+        [(granted, &decided_labels), (denied, &decided_labels), (pending, &pending_labels)];
+    let mut output = String::new();
+    for (status, (section, labels)) in PermissionStatus::ALL.into_iter().zip(labelled) {
+        if statuses.contains(&status) {
+            render_section(&mut output, status.title(), section, labels);
+        }
+    }
+    output
+}
+
+/// `statuses` as "a, b, or c".
+fn describe_statuses(statuses: &[PermissionStatus]) -> String {
+    let words: Vec<&str> = PermissionStatus::ALL
+        .into_iter()
+        .filter(|status| statuses.contains(status))
+        .map(PermissionStatus::description)
+        .collect();
+    match words.as_slice() {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [first, second] => format!("{first} or {second}"),
+        [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
+    }
 }
 
 fn populate_build_permissions(
