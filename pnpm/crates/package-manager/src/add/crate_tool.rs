@@ -1,4 +1,4 @@
-//! Adding a tool built from a crate: `pnpm add -D crate:cargo-nextest`.
+//! Adding a tool built from a crate: `pnpm add --save-tool crate:cargo-nextest`.
 
 use super::{
     AddError,
