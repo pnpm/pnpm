@@ -374,6 +374,12 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
     assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
     assert!(with_password.contains("--save-tool cannot add"), "{with_password}");
     assert!(!with_password.contains("hunter2"), "{with_password}");
+    let signed = fail(&pnpm(
+        &root,
+        &["add", "--save-tool", "https://example.com/pkg.tgz?X-Amz-Signature=hunter3"],
+    ));
+    assert!(signed.contains("--save-tool cannot add https://example.com/pkg.tgz"), "{signed}");
+    assert!(!signed.contains("hunter3"), "{signed}");
     assert!(prod.contains("cannot be used with"), "{prod}");
 }
 

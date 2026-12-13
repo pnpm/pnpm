@@ -475,7 +475,8 @@ fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
         .find(|selector| !is_tool_selector(selector));
     match not_a_tool {
         Some(selector) => {
-            let selector = Shown(selector);
+            // A rejected selector can be a signed download URL.
+            let selector = Shown(selector).without_qualifiers();
             Err(miette::miette!(
                 help =
                     "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.",

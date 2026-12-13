@@ -212,7 +212,7 @@ impl Shown<'_> {
     /// separators, so a `repository_url` qualifier can carry a password past
     /// it. Both components are rejected whole, so naming the package the
     /// selector asked for says everything the message needs.
-    pub(super) fn without_qualifiers(self) -> Self {
+    pub(crate) fn without_qualifiers(self) -> Self {
         match self.0.find(['?', '#']) {
             Some(separator) => Self(&self.0[..separator]),
             None => self,
