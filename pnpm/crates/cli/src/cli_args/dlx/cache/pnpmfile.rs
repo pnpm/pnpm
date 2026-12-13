@@ -56,12 +56,16 @@ fn first_suffix_file(path: &Path, suffixes: &[&str]) -> miette::Result<Option<Pa
     Ok(None)
 }
 
-/// The file Node loads for a configured pnpmfile path. A path that names a
-/// file hashes as-is. An extensionless path names no module by itself:
-/// `require` tries `.js`, `.json` and `.node`, the loader's `import()`
-/// fallback covers `.mjs`, and `.cjs` last matches the existence probe in
-/// `pnpmfile_exists`, which accepts a `.cjs` sibling as the configured file.
-/// A path that names a directory is an error.
+/// The file to hash for a configured pnpmfile path, the first of:
+///
+/// - the path itself, when it names a file;
+/// - for a path without a module extension, the path with `.js`, `.json` or
+///   `.node` appended, the suffixes `require` tries;
+/// - an error, when the path names a directory;
+/// - for a path without a module extension, the `.cjs` sibling. Node does not
+///   load it, but the existence probe in `pnpmfile_exists` accepts it as the
+///   configured file, so it keeps the key apart from an install cached with
+///   no pnpmfile.
 pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBuf>> {
     if is_file(path)? {
         return Ok(Some(path.to_path_buf()));
@@ -84,7 +88,7 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
     if path.is_dir() {
         miette::bail!("the configured pnpmfile at {} is a directory", path.display());
     }
-    if !names_a_module && let Some(found) = first_suffix_file(path, &["mjs", "cjs"])? {
+    if !names_a_module && let Some(found) = first_suffix_file(path, &["cjs"])? {
         return Ok(Some(found));
     }
     Ok(None)
