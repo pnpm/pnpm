@@ -94,11 +94,29 @@ pub(super) fn build_rewrite_plan(
         let parsed = parsed_by_selector.get(selector.as_str())?;
         overrides.push(fast_override(lockfile, parsed_overrides, parsed, new_value, old_value)?);
     }
-    if overrides.is_empty() {
+    if overrides.is_empty() || reaches_overridden_package_through_alias(lockfile, &overrides) {
         return None;
     }
 
     build_replacement_plan(lockfile, overrides)
+}
+/// Whether a locked dependency installs a package one of `overrides` names
+/// under another name. An override also governs such an `npm:` alias, and
+/// the rewrite moves only the dependencies declared under the package's
+/// own name.
+fn reaches_overridden_package_through_alias(
+    lockfile: &Lockfile,
+    overrides: &[FastOverride],
+) -> bool {
+    all_dependency_keys(lockfile)
+        .into_iter()
+        .filter_map(|(alias, key)| key.map(|key| (alias, key)))
+        .any(|(alias, key)| {
+            key.name != *alias
+                && overrides
+                    .iter()
+                    .any(|entry| entry.name == key.name)
+        })
 }
 /// One override entry as the rewrite plan records it. `None` for an override
 /// shape a rewrite cannot express: one carrying its own specifier, a
@@ -128,6 +146,16 @@ pub(super) fn fast_override(
         return None;
     }
     let removes_dependency = new_value == "-";
+    // A value that names another source can have replaced an alias of the
+    // target, which the lockfile then records under the other package.
+    if removes_dependency
+        && old_value.is_some_and(|old| {
+            parse_strict_semver_range(old).is_none()
+                && !pnpm_resolving_npm_resolver::is_valid_dist_tag(old)
+        })
+    {
+        return None;
+    }
     let name = PkgName::parse(&parsed.target_pkg.name).ok()?;
     let new_version = if removes_dependency {
         None

@@ -23,4 +23,6 @@ fn only_an_exact_version_pins_one_version() {
     assert!(override_pins_one_version("=1.2.3"));
     assert!(!override_pins_one_version("1.2.x"));
     assert!(!override_pins_one_version("^1.2.3"));
+    assert!(override_pins_one_version("npm:foo@1.2.3"));
+    assert!(!override_pins_one_version("npm:foo@^1.2.3"));
 }

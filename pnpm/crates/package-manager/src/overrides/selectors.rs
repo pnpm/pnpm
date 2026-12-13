@@ -1,5 +1,6 @@
 use super::{
     DependencyGroup,
+    EdgeOverride,
     PackageSelector,
     ResolvedOverride,
     VersionsOverrider,
@@ -17,12 +18,20 @@ use pnpm_catalogs_resolver::{
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config_parse_overrides::OverrideDependencyType;
 use pnpm_matcher::WildcardMatcher;
+use pnpm_resolving_npm_resolver::split_npm_alias;
 use pnpm_semver_include_prerelease::{
     ParsedSemverRange,
     parse_strict_semver_range,
 };
+use pnpm_workspace_spec::{
+    WorkspaceSpec,
+    is_workspace_path_specifier,
+};
 use serde_json::Value;
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    cell::OnceCell,
+};
 
 impl VersionsOverrider {
     /// A missing manifest cannot distinguish an override's output from an identical declaration.
@@ -33,13 +42,17 @@ impl VersionsOverrider {
         specifier: &str,
         project_dir: &std::path::Path,
     ) -> bool {
+        let views = EdgeViews::new(name, specifier);
         self.generic
             .iter()
             .chain(&self.parent_scoped)
             .any(|rule| {
-                matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
-                    && rule.target_name_matcher.matches(name)
-                    && rule.render(Some(project_dir)) == specifier
+                if !matches_dep_type(rule.inner.target_pkg.dep_type, Some(group)) {
+                    return false;
+                }
+                let output = rule.render(Some(project_dir));
+                rule.target_name_matcher.matches(name) && output == specifier
+                    || could_write_through_alias(rule, &views, &output, specifier)
             })
             || self.converge
                 .get(name)
@@ -58,31 +71,57 @@ impl VersionsOverrider {
             return false;
         }
         let effective = resolve_catalog_spec(&self.catalogs, name, specifier);
-        let generic = self.pick_most_specific_generic(Some(group), name, &effective);
+        let views = EdgeViews::new(name, &effective);
+        let generic = self.pick_generic_for_views(group, &views);
+        // An alias in a rewritten specifier can be the removed rule's
+        // output, so a rule that matches through it proves nothing about
+        // the declaration.
         if rewritten
-            && generic.is_none_or(|rule| rule.inner.target_pkg.bare_specifier.is_some())
+            && generic
+                .as_ref()
+                .is_none_or(|chosen| {
+                    chosen.rule.inner.target_pkg.bare_specifier.is_some()
+                        || chosen.aliased_package.is_some()
+                })
         {
             return true;
         }
+        // A generic rule that names the dependency as declared wins over
+        // every rule that names the aliased package.
+        let alias_view_is_shadowed =
+            generic.as_ref().is_some_and(|chosen| chosen.aliased_package.is_none());
         let expected = generic
-            .map(|rule| rule.render(Some(project_dir)))
-            .or_else(|| {
-                self.converge_applies(name, specifier)
-                    .then(|| self.converge[name].new_bare_specifier.clone())
-            });
+            .map(|chosen| chosen.render(Some(project_dir)))
+            .or_else(|| self.converged_spec(name, specifier));
+        let expected = expected.as_deref().unwrap_or(specifier);
         self.parent_scoped
             .iter()
+            .filter(|rule| matches_dep_type(rule.inner.target_pkg.dep_type, Some(group)))
             .any(|rule| {
-                if !matches_dep_type(rule.inner.target_pkg.dep_type, Some(group))
-                    || !rule.target_name_matcher.matches(name)
-                {
-                    return false;
-                }
-                let output = rule.render(Some(project_dir));
-                output != expected.as_deref().unwrap_or(specifier)
-                    && (rewritten
-                        || output == specifier
-                        || matches_resolved_target(rule, Some(group), name, &effective))
+                views
+                    .iter()
+                    .filter(|view| !alias_view_is_shadowed || view.aliased_package().is_none())
+                    .filter(|view| rule.target_name_matcher.matches(view.name))
+                    .any(|view| {
+                        let output = rule.render_for(view.aliased_package(), Some(project_dir));
+                        output != expected
+                            && (rewritten
+                                || output == specifier
+                                || matches_resolved_target(rule, Some(group), view.name, view.spec))
+                    })
+            })
+    }
+
+    fn pick_generic_for_views(
+        &self,
+        group: DependencyGroup,
+        views: &EdgeViews<'_>,
+    ) -> Option<EdgeOverride<'_>> {
+        views
+            .iter()
+            .find_map(|view| {
+                self.pick_most_specific_generic(Some(group), view.name, view.spec)
+                    .map(|rule| EdgeOverride::new(rule, &view))
             })
     }
 
@@ -119,9 +158,28 @@ impl VersionsOverrider {
         dep_name: &str,
         dep_spec: &str,
     ) -> Option<&'b ResolvedOverride> {
+        self.choose_edge_override(group, applicable_parent_scoped, dep_name, dep_spec)
+            .map(|chosen| chosen.rule)
+    }
+
+    /// The override that governs the dependency `dep_name` declared as
+    /// `dep_spec`. An override that names the dependency as declared wins
+    /// over one that names the package an alias points to.
+    pub(super) fn choose_edge_override<'b>(
+        &'b self,
+        group: Option<DependencyGroup>,
+        applicable_parent_scoped: &[&'b ResolvedOverride],
+        dep_name: &str,
+        dep_spec: &str,
+    ) -> Option<EdgeOverride<'b>> {
         let effective_spec = resolve_catalog_spec(&self.catalogs, dep_name, dep_spec);
-        Self::pick_most_specific(group, applicable_parent_scoped, dep_name, &effective_spec)
-            .or_else(|| self.pick_most_specific_generic(group, dep_name, &effective_spec))
+        EdgeViews::new(dep_name, &effective_spec)
+            .iter()
+            .find_map(|view| {
+                Self::pick_most_specific(group, applicable_parent_scoped, view.name, view.spec)
+                    .or_else(|| self.pick_most_specific_generic(group, view.name, view.spec))
+                    .map(|rule| EdgeOverride::new(rule, &view))
+            })
     }
 
     fn pick_most_specific<'b>(
@@ -150,6 +208,102 @@ impl VersionsOverrider {
             .collect();
         pick_most_specific_match(&matching)
     }
+}
+
+pub(super) struct EdgeView<'a> {
+    name: &'a str,
+    spec: &'a str,
+    names: EdgeName,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EdgeName {
+    Declared,
+    AliasedPackage,
+}
+
+impl EdgeView<'_> {
+    /// The package an alias points to, when this view names it.
+    pub(super) fn aliased_package(&self) -> Option<&str> {
+        (self.names == EdgeName::AliasedPackage).then_some(self.name)
+    }
+}
+
+/// The views of a dependency edge, in the order overrides are matched
+/// against them: the dependency as declared, then the package and range an
+/// `npm:` or `workspace:` alias points to.
+struct EdgeViews<'a> {
+    declared: (&'a str, &'a str),
+    /// Parsed on first use: most edges are settled by the declared view.
+    aliased: OnceCell<Option<(String, String)>>,
+}
+
+impl<'a> EdgeViews<'a> {
+    fn new(dep_name: &'a str, dep_spec: &'a str) -> Self {
+        Self { declared: (dep_name, dep_spec), aliased: OnceCell::new() }
+    }
+
+    fn aliased(&self) -> Option<&(String, String)> {
+        self.aliased
+            .get_or_init(|| {
+                let (dep_name, dep_spec) = self.declared;
+                alias_target(dep_name, dep_spec)
+            })
+            .as_ref()
+    }
+
+    fn aliased_package(&self) -> Option<&str> {
+        self.aliased().map(|(name, _)| name.as_str())
+    }
+
+    fn iter(&self) -> impl Iterator<Item = EdgeView<'_>> {
+        let (name, spec) = self.declared;
+        let declared = EdgeView { name, spec, names: EdgeName::Declared };
+        let aliased = std::iter::once_with(|| self.aliased())
+            .flatten()
+            .map(|(name, range)| EdgeView { name, spec: range, names: EdgeName::AliasedPackage });
+        std::iter::once(declared).chain(aliased)
+    }
+}
+
+/// The package and range an `npm:` or `workspace:` alias points to. A
+/// `workspace:` range that admits every version is `*`, the form override
+/// selectors compare.
+fn alias_target(dep_name: &str, dep_spec: &str) -> Option<(String, String)> {
+    if let Some(aliased) = dep_spec.strip_prefix("npm:") {
+        let (name, range) = split_npm_alias(aliased, Some(dep_name), "latest");
+        return name.map(|name| (name, range));
+    }
+    if is_workspace_path_specifier(dep_spec) {
+        return None;
+    }
+    let workspace = WorkspaceSpec::parse(dep_spec)?;
+    let range = match workspace.version.as_str() {
+        "^" | "~" | "" => "*".to_string(),
+        _ => workspace.version,
+    };
+    Some((workspace.alias?, range))
+}
+
+/// Whether `rule` writes `specifier`, whose views are `views`, for some
+/// dependency it matches through an alias. `output` is what the rule
+/// writes when it replaces the alias, which leaves no trace of the package
+/// the alias pointed to, so the rule's name is not compared in that case.
+fn could_write_through_alias(
+    rule: &ResolvedOverride,
+    views: &EdgeViews<'_>,
+    output: &str,
+    specifier: &str,
+) -> bool {
+    if !rule.keeps_alias() {
+        return output == specifier;
+    }
+    views
+        .aliased_package()
+        .is_some_and(|package| {
+            rule.target_name_matcher.matches(package)
+                && rule.render_keeping_alias(package).as_deref() == Some(specifier)
+        })
 }
 
 /// Parse a dependency edge's declared spec for the convergence

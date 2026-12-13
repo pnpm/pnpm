@@ -67,6 +67,10 @@ pub(super) struct BareOverrideEntry {
 /// compatible update (one that moves the resolution inside the override's
 /// range) has no room to move.
 fn override_pins_one_version(value: &str) -> bool {
+    let value = value
+        .strip_prefix("npm:")
+        .and_then(|aliased| aliased.rsplit_once('@'))
+        .map_or(value, |(_, version)| version);
     Version::parse(
         value
             .strip_prefix('=')

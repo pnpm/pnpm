@@ -106,11 +106,12 @@ fn first_member_has_colon(selector: &str) -> bool {
         .is_some_and(|(head, _)| !head.contains('|') && !head.contains(char::is_whitespace))
 }
 
-/// The name and range an `npm:` specifier carries. A specifier that is a
-/// bare range keeps the caller's alias as the name; otherwise the last `@`
-/// discriminates `name@version`, and a specifier with no version takes the
-/// default tag.
-fn split_npm_alias(
+/// The name and range an `npm:` specifier carries, given the text after the
+/// `npm:` prefix. A specifier that is a bare range keeps the caller's alias
+/// as the name; otherwise the last `@` discriminates `name@version`, and a
+/// specifier with no version takes the default tag.
+#[must_use]
+pub fn split_npm_alias(
     aliased: &str,
     alias: Option<&str>,
     default_tag: &str,

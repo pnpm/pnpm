@@ -776,3 +776,38 @@ async fn a_parent_scoped_override_prunes_the_old_version_when_nothing_else_holds
         .collect();
     assert_eq!(keys, vec!["target@2.0.0".to_string()], "the version it left is unreachable");
 }
+
+#[tokio::test]
+async fn falls_back_when_an_alias_reaches_the_overridden_package() {
+    let mut lockfile = lockfile();
+    let parent_key = "parent@1.0.0".parse().expect("parent key");
+    lockfile.snapshots
+        .as_mut()
+        .and_then(|snapshots| snapshots.get_mut(&parent_key))
+        .and_then(|parent| parent.dependencies.as_mut())
+        .expect("parent dependencies")
+        .insert(
+            "target-cjs".parse().expect("alias"),
+            serde_json::from_value(json!("target@1.0.0")).expect("aliased reference"),
+        );
+    let overrides = IndexMap::from([("target".to_string(), "2.0.0".to_string())]);
+    let resolver = StubResolver {
+        calls: AtomicUsize::new(0),
+        manifest: json!({ "name": "target", "version": "2.0.0" }),
+    };
+
+    let updated = try_update(&lockfile, &parsed_override(), &overrides, &resolver).await;
+
+    assert!(updated.is_none());
+}
+
+#[tokio::test]
+async fn falls_back_when_a_removal_follows_a_value_that_names_another_source() {
+    let mut lockfile = lockfile();
+    lockfile.overrides =
+        Some(IndexMap::from([("target".to_string(), "npm:other@3.0.0".to_string())]));
+
+    let (updated, _) = remove_target(&lockfile).await;
+
+    assert!(updated.is_none());
+}

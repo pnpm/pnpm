@@ -10,9 +10,12 @@ use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
 };
-use pnpm_testing_utils_registry::bin::{
-    AddMockedRegistry,
-    CommandTempCwd,
+use pnpm_testing_utils_registry::{
+    bin::{
+        AddMockedRegistry,
+        CommandTempCwd,
+    },
+    command_env::CommandTestExt,
 };
 use pretty_assertions::assert_eq;
 use std::{
@@ -337,4 +340,146 @@ overrides:
 
         drop(root);
     }
+}
+
+const ALIASED_DEP_OVERRIDE: &str = "\
+overrides:
+  \"@pnpm.e2e/dep-of-pkg-with-1-dep\": \"101.0.0\"
+";
+
+fn write_manifest_depending_on_aliased_dep(workspace: &Path) {
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "@pnpm.e2e/pkg-with-1-aliased-dep": "100.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+}
+
+/// What the lockfile resolves the `dep` alias of
+/// `@pnpm.e2e/pkg-with-1-aliased-dep` to.
+fn locked_aliased_dep(workspace: &Path) -> String {
+    let lockfile = read_lockfile(&workspace.join(Lockfile::FILE_NAME));
+    let snapshot_key: PkgNameVerPeer = "@pnpm.e2e/pkg-with-1-aliased-dep@100.0.0".parse().unwrap();
+    let alias: PkgName = "dep".parse().unwrap();
+    lockfile.snapshots.as_ref().unwrap()[&snapshot_key].dependencies
+        .as_ref()
+        .expect("consumer dependencies")[&alias]
+        .to_string()
+}
+
+#[test]
+fn override_replaces_a_package_a_dependency_installs_under_an_alias() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_manifest_depending_on_aliased_dep(&workspace);
+    extend_workspace_yaml(&workspace, ALIASED_DEP_OVERRIDE);
+
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    assert_eq!(locked_aliased_dep(&workspace), "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0");
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn override_added_to_an_existing_lockfile_replaces_an_aliased_package() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_manifest_depending_on_aliased_dep(&workspace);
+
+    let install = || {
+        std::process::Command::cargo_bin("pnpm")
+            .expect("find the pnpm binary")
+            .without_ambient_pnpm_config()
+            .with_current_dir(&workspace)
+            .with_args(["install", "--lockfile-only"])
+            .assert()
+            .success();
+    };
+    install();
+    assert_ne!(locked_aliased_dep(&workspace), "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0");
+
+    extend_workspace_yaml(&workspace, ALIASED_DEP_OVERRIDE);
+    install();
+
+    assert_eq!(locked_aliased_dep(&workspace), "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0");
+
+    drop((root, mock_instance));
+}
+
+/// A lockfile pnpm 12 wrote with [`ALIASED_DEP_OVERRIDE`] configured, when
+/// the override did not reach the aliased dependency.
+const LOCKFILE_RESOLVED_BEFORE_ALIAS_MATCHING: &str = "\
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: true
+  excludeLinksFromLockfile: false
+
+overrides:
+  '@pnpm.e2e/dep-of-pkg-with-1-dep': 101.0.0
+
+importers:
+
+  .:
+    dependencies:
+      '@pnpm.e2e/pkg-with-1-aliased-dep':
+        specifier: 100.0.0
+        version: 100.0.0
+
+packages:
+
+  '@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0':
+    resolution: {integrity: sha512-Sm2Nn4It8TF1O4+ZbNHWWDcLYeB6zVwYL1pM2OaVuVipMOfk9AkzPuCXolBCDWYsVnMPbMiSIVxUs5YBGWqoPQ==}
+
+  '@pnpm.e2e/pkg-with-1-aliased-dep@100.0.0':
+    resolution: {integrity: sha512-ETE/kPHqul8VV8ta4IO5STIo6XAUUhTBuSK7Te/Cbs1mhGNcnJnsumcY1uQFc7L6HyAWcKy8zZVdpO+h9fmgcg==}
+
+snapshots:
+
+  '@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0': {}
+
+  '@pnpm.e2e/pkg-with-1-aliased-dep@100.0.0':
+    dependencies:
+      dep: '@pnpm.e2e/dep-of-pkg-with-1-dep@100.1.0'
+";
+
+#[test]
+fn install_applies_an_unchanged_override_to_an_aliased_package_locked_by_pnpm_12() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_manifest_depending_on_aliased_dep(&workspace);
+    extend_workspace_yaml(&workspace, ALIASED_DEP_OVERRIDE);
+    fs::write(workspace.join(Lockfile::FILE_NAME), LOCKFILE_RESOLVED_BEFORE_ALIAS_MATCHING)
+        .expect("write pnpm-lock.yaml");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert_eq!(locked_aliased_dep(&workspace), "@pnpm.e2e/dep-of-pkg-with-1-dep@101.0.0");
+
+    drop((root, mock_instance));
 }
