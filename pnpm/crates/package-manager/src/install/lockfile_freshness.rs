@@ -244,9 +244,36 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
     // snapshot, and reading the patch files is the only I/O any of them do.
     // `Err` is a patch file that cannot be read or hashed, which the
     // resolver reports, not the same as having none configured.
-    let Ok(patch_hashes) = opts.freshness.config.patched_dependency_hashes() else {
+    let Ok(patch_hashes) = crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(
+        opts.freshness.config,
+        lockfile,
+    ) else {
         return None;
     };
+    let candidate = compose_fast_update_candidate(&opts, lockfile, patch_hashes.as_ref())?;
+    check_lockfile_freshness(&candidate, &opts.freshness).await.ok()?;
+    // Only the committed candidate is worth reporting on: a rewrite the
+    // freshness gates reject is followed by the resolution, which reports it
+    // itself.
+    if (opts.freshness.config.shares_one_lockfile()
+        || opts.freshness.config.workspace_dir.is_none())
+        && let Some(unused) = crate::fast_update_patched_dependencies::unused_patches(
+            &candidate,
+            patch_hashes.as_ref(),
+            opts.freshness.config.effective_unused_patch_policy(),
+            &opts.freshness.config.unused_patch_policies,
+        )
+    {
+        report_unused_fast_update_patches::<Reporter>(&unused);
+    }
+    Some(candidate)
+}
+
+fn compose_fast_update_candidate(
+    opts: &FastUpdateLockfileOptions<'_, '_>,
+    lockfile: &Lockfile,
+    patch_hashes: Option<&std::collections::BTreeMap<String, String>>,
+) -> Option<Lockfile> {
     // The lockfile records an overridden dependency by its override, so the
     // drift is read from the manifests the way the freshness check reads them.
     // Compared as declared, every overridden dependency would read as drift
@@ -261,33 +288,28 @@ pub(super) async fn try_fast_update_lockfile<Reporter: pnpm_reporter::Reporter>(
         .iter()
         .map(|(importer_id, manifest)| (importer_id.clone(), manifest.as_ref()))
         .collect();
-    let candidate = crate::fast_update_compose::try_compose_fast_updates(
+    let mut candidate = crate::fast_update_compose::try_compose_fast_updates(
         lockfile,
         &manifests,
         opts.project_manifests,
         opts.freshness.config,
-        patch_hashes.as_ref(),
+        patch_hashes,
         opts.freshness.scope.prune_stale_importers,
     )?;
-    check_lockfile_freshness(&candidate, &opts.freshness).await.ok()?;
-    // Only the committed candidate is worth reporting on: a rewrite the
-    // freshness gates reject is followed by the resolution, which reports it
-    // itself.
-    if (opts.freshness.config.shares_one_lockfile()
-        || opts.freshness.config.workspace_dir.is_none())
-        && let Some(unused) = crate::fast_update_patched_dependencies::unused_patches(
-            &candidate,
-            patch_hashes.as_ref(),
-            opts.freshness.config.effective_unused_patch_policy(),
-            &opts.freshness.config.unused_patch_policies,
-        )
-    {
-        Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
-            level: pnpm_reporter::LogLevel::Warn,
-            message: unused.to_string(),
-        }));
-    }
+    crate::lockfile_patched_deps::filter_unused_config_dep_patches(
+        opts.freshness.config,
+        &mut candidate,
+    );
     Some(candidate)
+}
+
+fn report_unused_fast_update_patches<Reporter: pnpm_reporter::Reporter>(
+    unused: &impl std::fmt::Display,
+) {
+    Reporter::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
+        level: pnpm_reporter::LogLevel::Warn,
+        message: unused.to_string(),
+    }));
 }
 
 /// Which importers a freshness check may reason about, and how

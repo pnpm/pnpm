@@ -81,7 +81,8 @@ pub(super) fn freshness_overrider(
 /// hashes, and its `(patch_hash=...)` depPath suffixes must match them.
 fn check_lockfile_patches(lockfile: &Lockfile, config: &Config) -> Result<(), FreshnessCheckError> {
     let patched_dependency_hashes =
-        config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
+        crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(config, lockfile)
+            .map_err(FreshnessCheckError::CalcPatchHashes)?;
     pnpm_lockfile::check_lockfile_patches(lockfile, patched_dependency_hashes.as_ref())
         .map_err(FreshnessCheckError::Stale)
 }
@@ -136,7 +137,8 @@ pub(crate) fn check_lockfile_settings_drift(
     opts: CheckLockfileSettingsDriftOptions<'_>,
 ) -> Result<(), FreshnessCheckError> {
     let patched_dependency_hashes =
-        config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
+        crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(config, lockfile)
+            .map_err(FreshnessCheckError::CalcPatchHashes)?;
     if opts.fetch_only {
         return pnpm_lockfile::check_fetch_settings(
             lockfile,

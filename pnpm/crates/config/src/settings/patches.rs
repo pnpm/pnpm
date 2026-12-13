@@ -69,6 +69,84 @@ impl Config {
             .map(std::iter::Iterator::collect))
     }
 
+    /// Whether `key` is a `patchedDependencies` entry whose patch file lives
+    /// inside an included `configDependencies` package.
+    #[must_use]
+    pub fn is_config_dependency_patch_key(&self, key: &str) -> bool {
+        let (Some(workspace_dir), Some(raw)) = (&self.workspace_dir, &self.patched_dependencies)
+        else {
+            return false;
+        };
+        let Some(rel_or_abs) = raw.get(key) else {
+            return false;
+        };
+        let dirs = self.config_dependency_patch_dirs(workspace_dir);
+        !dirs.is_empty() && is_path_in_dirs(workspace_dir, rel_or_abs, &dirs)
+    }
+
+    /// The set of `patchedDependencies` keys whose patch files live inside an
+    /// included `configDependencies` package.
+    #[must_use]
+    pub fn config_dependency_patch_keys(&self) -> std::collections::HashSet<String> {
+        let (Some(workspace_dir), Some(raw)) = (&self.workspace_dir, &self.patched_dependencies)
+        else {
+            return std::collections::HashSet::new();
+        };
+        let dirs = self.config_dependency_patch_dirs(workspace_dir);
+        if dirs.is_empty() {
+            return std::collections::HashSet::new();
+        }
+        raw.iter()
+            .filter(|(_, rel_or_abs)| is_path_in_dirs(workspace_dir, rel_or_abs, &dirs))
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+
+    /// Resolve and hash configured patches, skipping `configDependencies`
+    /// entries for which `include_config_dep_key(key)` returns `false`.
+    pub fn patched_dependency_hashes_matching(
+        &self,
+        mut include_config_dep_key: impl FnMut(&str) -> bool,
+    ) -> Result<Option<BTreeMap<String, String>>, CalcPatchHashError> {
+        let config_dep_keys = self.config_dependency_patch_keys();
+        if let Some(hashes) = self.patched_dependency_hashes_override.as_ref() {
+            let filtered: BTreeMap<String, String> = hashes
+                .iter()
+                .filter(|(key, _)| !config_dep_keys.contains(*key) || include_config_dep_key(key))
+                .map(|(key, hash)| (key.clone(), hash.clone()))
+                .collect();
+            return Ok((!filtered.is_empty()).then_some(filtered));
+        }
+        let (Some(workspace_dir), Some(raw)) = (&self.workspace_dir, &self.patched_dependencies)
+        else {
+            return Ok(None);
+        };
+        let mut hashes = BTreeMap::new();
+        for (key, rel_or_abs) in raw {
+            if config_dep_keys.contains(key) && !include_config_dep_key(key) {
+                continue;
+            }
+            let path = resolve_patch_file(workspace_dir, rel_or_abs);
+            hashes.insert(key.clone(), create_hex_hash_from_file(&path)?);
+        }
+        Ok((!hashes.is_empty()).then_some(hashes))
+    }
+
+    fn config_dependency_patch_dirs(&self, workspace_dir: &Path) -> Vec<PathBuf> {
+        let Some(includes) = &self.workspace_includes else {
+            return Vec::new();
+        };
+        includes
+            .packages()
+            .map(|(name, _)| {
+                pnpm_fs::lexical_normalize(&pnpm_workspace::config_dependency_dir(
+                    workspace_dir,
+                    name,
+                ))
+            })
+            .collect()
+    }
+
     /// Return patch hashes in configured selector order.
     ///
     /// Precomputed overrides avoid file reads. Without an override, each
@@ -109,4 +187,13 @@ impl Config {
 fn resolve_patch_file(workspace_dir: &Path, rel_or_abs: &str) -> PathBuf {
     let candidate = Path::new(rel_or_abs);
     if candidate.is_absolute() { candidate.to_path_buf() } else { workspace_dir.join(candidate) }
+}
+
+fn is_path_in_dirs(workspace_dir: &Path, rel_or_abs: &str, dirs: &[PathBuf]) -> bool {
+    if dirs.is_empty() {
+        return false;
+    }
+    let resolved = pnpm_fs::lexical_normalize(&resolve_patch_file(workspace_dir, rel_or_abs));
+    dirs.iter()
+        .any(|dir| resolved.starts_with(dir))
 }
