@@ -354,6 +354,48 @@ fn add_save_tool_ignores_cargo_enabled_and_keeps_the_requirement_given() {
 }
 
 #[test]
+fn add_keeps_the_tool_flag_of_a_tool_its_catalog_names() {
+    let (registry, _) = tool_registry();
+    let root = project(
+        &registry.url(),
+        &serde_json::json!({
+            "devDependencies": { "fake-tool": "catalog:" },
+            "dependenciesMeta": { "fake-tool": { "tool": true } },
+        }),
+        "catalog:\n  fake-tool: crate:fake-tool@1\n",
+    );
+
+    succeed(&pnpm(&root, &["add", "fake-tool", "--lockfile-only"]));
+
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "catalog:");
+    assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "tool": true }));
+}
+
+#[test]
+fn add_keeps_a_pinned_crate_tool_that_minimum_release_age_would_refuse() {
+    let mut registry = registry();
+    let young = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
+    let index_file = registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", published_at(&young, &now())))
+        .expect(0)
+        .create();
+    let root = project(
+        &registry.url(),
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@^1.0.0", "--lockfile-only"]));
+
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    index_file.assert();
+}
+
+#[test]
 fn add_clears_the_tool_flag_of_a_tool_it_replaces() {
     let root = project(
         "http://127.0.0.1:9/",

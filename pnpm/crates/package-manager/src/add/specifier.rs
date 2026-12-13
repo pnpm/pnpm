@@ -81,7 +81,8 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
-    let is_tool = is_project_tool_specifier(&bare_specifier);
+    let is_tool = super::types::catalog_specifier(package_name, &bare_specifier, inputs)
+        .is_some_and(is_project_tool_specifier);
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
