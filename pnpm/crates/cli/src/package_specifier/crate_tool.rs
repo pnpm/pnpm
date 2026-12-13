@@ -1,29 +1,37 @@
 use super::{
+    AddRequest,
     CARGO_PROTOCOL,
     EcosystemPackageSpecifier,
     PackageSpecifierPlan,
+    ParsedSpecifier,
     RegistryPackageSpecifier,
+    parse_specifier,
 };
+use miette::Result;
 
 impl PackageSpecifierPlan {
-    /// Move the crates back to the npm packages as `crate:` tools, which
-    /// `package.json` lists. For a project that does not use Cargo.
-    pub(crate) fn take_crate_tools(&mut self) {
-        let mut others = Vec::with_capacity(self.ecosystem_packages.len());
-        for specifier in std::mem::take(&mut self.ecosystem_packages) {
-            match specifier {
-                EcosystemPackageSpecifier::Cargo(package) => {
-                    self.node_packages.push(
+    /// [`PackageSpecifierPlan::parse`], except that a crate stays among the
+    /// npm packages, in its place, as the `crate:` tool `package.json` lists.
+    pub(crate) fn parse_crates_as_tools(
+        package_names: impl IntoIterator<Item = AddRequest>,
+    ) -> Result<Self> {
+        let mut node_packages = Vec::new();
+        let mut ecosystem_packages = Vec::new();
+        for package_name in package_names {
+            match parse_specifier(package_name)? {
+                ParsedSpecifier::Node(package) => node_packages.push(package),
+                ParsedSpecifier::Ecosystem(EcosystemPackageSpecifier::Cargo(package)) => {
+                    node_packages.push(
                         package
                             .crate_tool_selector()
                             .as_str()
                             .into(),
                     );
                 }
-                other => others.push(other),
+                ParsedSpecifier::Ecosystem(package) => ecosystem_packages.push(package),
             }
         }
-        self.ecosystem_packages = others;
+        Ok(Self { node_packages, ecosystem_packages })
     }
 }
 
@@ -36,3 +44,6 @@ impl RegistryPackageSpecifier {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;
