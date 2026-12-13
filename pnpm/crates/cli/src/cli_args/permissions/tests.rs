@@ -806,10 +806,25 @@ fn a_denied_build_is_not_awaiting_approval_for_an_unnamed_run() {
         scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
     };
 
-    pending.exclude_denied_builds(&config).unwrap();
+    pending.exclude_settled_requests(&config).unwrap();
 
     assert_eq!(pending.by_package, self::pending(&[("drizzle-kit", &[Skills])]));
 }
+#[test]
+fn skill_requests_are_not_awaiting_an_unnamed_run_while_agent_skills_are_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_awaiting(&dir, &["esbuild@1.0.0"]);
+    config.skills_dirs = Some(Vec::new());
+    let mut pending = super::PendingPermissions {
+        by_package: pending(&[("drizzle-kit", &[Skills]), ("esbuild", &[Build, Skills])]),
+        scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
+    };
+
+    pending.exclude_settled_requests(&config).unwrap();
+
+    assert_eq!(pending.by_package, self::pending(&[("esbuild", &[Build])]));
+}
+
 #[test]
 fn the_confirmation_names_packages_without_their_dep_path() {
     let pending =

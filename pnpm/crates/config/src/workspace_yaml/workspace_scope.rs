@@ -139,7 +139,6 @@ define_workspace_only_groups! {
         config_dependencies,
         allow_builds,
         permissions,
-        skills,
         supported_architectures,
         ignored_optional_dependencies,
         overrides,

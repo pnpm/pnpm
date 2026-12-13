@@ -135,7 +135,10 @@ fn prompt_for_skills_dirs(detected_dirs: &[String]) -> miette::Result<Option<Vec
         .iter()
         .map(|dir| (dir.clone(), dir.clone()))
         .collect();
-    prompt_for_choices("Choose where the approved agent skills are linked", &choices)
+    prompt_for_choices(
+        "Choose where approved agent skills are linked. The choice is saved in the global config.yaml",
+        &choices,
+    )
 }
 
 pub(super) fn review_skills_with_options(

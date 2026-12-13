@@ -248,7 +248,7 @@ pub(crate) fn sync_or_record_pending(
     if input.config.agent_skills_target_root.is_none() {
         return sync_agent_skills(input);
     }
-    let pending = if skills_turned_off(input.config) {
+    let pending = if input.config.agent_skills_turned_off() {
         Vec::new()
     } else {
         sorted_dep_paths(decide_approvals(input)?.0)
@@ -258,10 +258,6 @@ pub(crate) fn sync_or_record_pending(
         linked: recorded.linked.to_vec(),
         has_unlinked_skills: recorded.has_unlinked_skills,
     })
-}
-
-fn skills_turned_off(config: &Config) -> bool {
-    config.agent_skills_disabled || config.skills_dirs.as_ref().is_some_and(Vec::is_empty)
 }
 
 /// The skill sources awaiting approval and the approved ones.
@@ -287,7 +283,7 @@ fn sync_with_other_links(
     input: &SyncAgentSkills<'_>,
     other_links: &BTreeSet<String>,
 ) -> Result<AgentSkillsState, AgentSkillsError> {
-    if skills_turned_off(input.config) {
+    if input.config.agent_skills_turned_off() {
         prune(input.target_root, input.linked, other_links)?;
         update_gitignores(input.target_root, input.linked, other_links)?;
         return Ok(AgentSkillsState::default());

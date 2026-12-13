@@ -1287,9 +1287,10 @@ pub struct Config {
     /// skills it links when the entry is a list.
     pub allow_skills: HashMap<String, workspace_yaml::SkillsPermission>,
 
-    /// `skills.dirs` from `pnpm-workspace.yaml`: the agent skill
-    /// directories, relative to the workspace root, that replace the
-    /// detected ones. `Some(empty)` turns agent skills off.
+    /// `skills.dirs`: the agent skill directories, relative to the
+    /// workspace root, that replace the detected ones. `Some(empty)` turns
+    /// agent skills off, and is the only value a project's
+    /// `pnpm-workspace.yaml` may set.
     pub skills_dirs: Option<Vec<String>>,
 
     /// Root directory where agent skill directories are resolved and

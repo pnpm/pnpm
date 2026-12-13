@@ -558,13 +558,24 @@ Added in: v12.11.0
 * Default: **the agent skill directories detected under the workspace root for projects or the home directory for global packages, plus the directory of the agent running pnpm**
 * Type: **String[]**
 
-The directories that pnpm links approved [agent skills](../agent-skills.md) into. In a project, paths are relative to the workspace root. In `globalPackagesConfig` in the global `config.yaml`, paths are relative to the home directory and must stay inside it. When set, it replaces the detected directories, and pnpm creates the ones that are missing. The first time skills are approved, `pnpm approve` or `pnpm approve -g` lists the detected directories and asks which ones to link into, recording the selected directories here. If you select no directories, pnpm keeps using the detected directories.
+The directories that pnpm links approved [agent skills](../agent-skills.md) into. Which agents you use depends on your machine, so set the directories in the global `config.yaml`, with `PNPM_CONFIG_SKILLS_DIRS`, or with `--config.skills.dirs`. Paths are relative to the workspace root. When set, the list replaces the detected directories, and pnpm creates the ones that are missing. The first time skills are approved, `pnpm approve` lists the detected directories, asks which ones to link into, and saves the answer in the global `config.yaml`. If you select no directories, pnpm keeps using the detected directories.
 
-```yaml title="pnpm-workspace.yaml"
+```yaml title="config.yaml"
 skills:
   dirs:
     - .claude/skills
 ```
+
+An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
+
+A project's `pnpm-workspace.yaml` may set only the empty list, which turns agent skills off for the project. pnpm ignores a non-empty list there, with a warning. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` still override the project's value.
+
+```yaml title="pnpm-workspace.yaml"
+skills:
+  dirs: []
+```
+
+Global packages link into directories under the home directory. There, `globalPackagesConfig.skills.dirs` outranks the top-level `skills.dirs`. Its paths must stay inside the home directory.
 
 ```yaml title="config.yaml"
 globalPackagesConfig:
@@ -573,8 +584,6 @@ globalPackagesConfig:
       - .agents/skills
       - .claude/skills
 ```
-
-An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
 
 ### dangerouslyAllowAllBuilds
 

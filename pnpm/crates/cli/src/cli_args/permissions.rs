@@ -44,10 +44,7 @@ use clap::{
     Args,
     Subcommand,
 };
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -57,7 +54,6 @@ use pnpm_package_manager::{
     skill_approval_key,
 };
 use pnpm_reporter::Reporter;
-use pnpm_workspace_manifest_writer::set_skills_dirs;
 use std::{
     collections::{
         BTreeMap,
@@ -138,19 +134,23 @@ pub(crate) struct PendingPermissions {
 }
 
 impl PendingPermissions {
-    /// Drop the builds `config` denies. A run that names no packages decides
-    /// only what awaits a decision, so it never turns a denial into an
-    /// approval.
-    fn exclude_denied_builds(&mut self, config: &Config) -> miette::Result<()> {
+    /// Drop the builds `config` denies and, while agent skills are off, every
+    /// skill request. A run that names no packages decides only what awaits
+    /// a decision, so it never turns a denial into an approval.
+    fn exclude_settled_requests(&mut self, config: &Config) -> miette::Result<()> {
         let mut undecided: Vec<String> = self.by_package
             .iter()
             .filter(|(_, capabilities)| capabilities.contains(&PermissionCapability::Build))
             .map(|(pkg, _)| pkg.clone())
             .collect();
         retain_undecided_builds(&mut undecided, self.scan.modules_manifest.as_ref(), config)?;
+        let skills_off = config.agent_skills_turned_off();
         self.by_package.retain(|pkg, capabilities| {
             if !undecided.contains(pkg) {
                 capabilities.remove(&PermissionCapability::Build);
+            }
+            if skills_off {
+                capabilities.remove(&PermissionCapability::Skills);
             }
             !capabilities.is_empty()
         });
@@ -210,7 +210,7 @@ impl ApproveArgs {
         let mut pending = pending_permissions(config)?;
         self.selection().retain_in(&mut pending.by_package);
         if self.packages.is_empty() {
-            pending.exclude_denied_builds(config)?;
+            pending.exclude_settled_requests(config)?;
         }
         if pending.by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
@@ -222,10 +222,11 @@ impl ApproveArgs {
             return Ok(());
         };
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
-        write_decisions(&settings_dir, &approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
-            set_skills_dirs(&settings_dir, &approval.skills_dirs).into_diagnostic()?;
+            ApprovalStore::Workspace(&settings_dir)
+                .write_skills_dirs(config, &approval.skills_dirs)?;
         }
+        write_decisions(&settings_dir, &approval.decisions)?;
         clear_decided(pending.scan, &approval.decisions)?;
 
         let approved_config =
@@ -324,17 +325,17 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
     };
     let mut pending = pending_permissions(config)?;
     args.selection().retain_in(&mut pending.by_package);
-    pending.exclude_denied_builds(config)?;
+    pending.exclude_settled_requests(config)?;
     if pending.by_package.is_empty() {
         return Ok(config);
     }
     let Some(approval) = args.decide::<Reporter>(&pending.by_package, config, install_dir)? else {
         return Ok(config);
     };
-    store.write_permission_decisions(&approval.decisions)?;
     if !approval.skills_dirs.is_empty() {
-        store.write_skills_dirs(&approval.skills_dirs)?;
+        store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
+    store.write_permission_decisions(&approval.decisions)?;
     clear_decided(pending.scan, &approval.decisions)?;
 
     let approved_config = store.config_with_approvals(config)?;

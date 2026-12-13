@@ -91,6 +91,13 @@ impl Config {
         self.allow_skills.clear();
         self.agent_skills_disabled = true;
     }
+
+    /// Whether pnpm neither offers nor links agent skills: the command
+    /// turned them off, or `skills.dirs` is empty.
+    #[must_use]
+    pub fn agent_skills_turned_off(&self) -> bool {
+        self.agent_skills_disabled || self.skills_dirs.as_ref().is_some_and(Vec::is_empty)
+    }
 }
 
 impl WorkspaceSettings {
@@ -123,6 +130,24 @@ impl WorkspaceSettings {
             .map(|permissions| {
                 decided_permissions(permissions.rules(), |entry| entry.skills.clone())
             })
+    }
+
+    /// Drop a non-empty `skills.dirs` from a project's settings, keeping the
+    /// empty list that turns agent skills off. Which agents run is a fact
+    /// about the machine, so only the global `config.yaml`, the environment,
+    /// and the command line name the directories. Returns whether a list was
+    /// dropped.
+    pub(crate) fn drop_skills_dirs_list(&mut self) -> bool {
+        let has_list = self.skills
+            .as_ref()
+            .and_then(|skills| skills.dirs.as_ref())
+            .is_some_and(|dirs| !dirs.is_empty());
+        if has_list {
+            // `dirs` is the section's only field, and an empty section left
+            // behind would still count as a setting the project made.
+            self.skills = None;
+        }
+        has_list
     }
 
     /// Apply `allowBuilds`, `permissions` and `skills` onto `config`.

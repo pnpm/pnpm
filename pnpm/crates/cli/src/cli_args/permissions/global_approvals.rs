@@ -97,10 +97,10 @@ impl ApproveArgs {
             return Ok(());
         };
         let store = global_approval_store(base_config, global_pkg_dir)?;
-        store.write_permission_decisions(&approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
-            store.write_skills_dirs(&approval.skills_dirs)?;
+            store.write_skills_dirs(base_config, &approval.skills_dirs)?;
         }
+        store.write_permission_decisions(&approval.decisions)?;
         rebuild_approved_global_groups::<Reporter>(
             base_config,
             global_pkg_dir,
@@ -251,7 +251,7 @@ impl GlobalScan {
                 ));
             }
         }
-        pending.exclude_denied_builds(config)?;
+        pending.exclude_settled_requests(config)?;
         Ok(pending)
     }
 }
