@@ -316,25 +316,7 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     emit_initial_package_manifest::<Reporter>(manifest);
 
     for dependency in &resolved_dependencies {
-        let groups = if dependency.is_tool {
-            super::tool::tool_dependency_groups(dependency_groups, &dependency.package_name)?
-        } else {
-            target_dependency_groups(dependency_groups, manifest, &dependency.package_name)
-        };
-        for dependency_group in groups {
-            manifest
-                .add_dependency(
-                    &dependency.package_name,
-                    &dependency.manifest_specifier,
-                    dependency_group,
-                )
-                .map_err(AddError::AddDependencyToManifest)?;
-        }
-        if dependency.is_tool {
-            manifest
-                .mark_tool(&dependency.package_name)
-                .map_err(AddError::AddDependencyToManifest)?;
-        }
+        save_dependency(manifest, dependency, dependency_groups)?;
     }
 
     for dependency in &types_dependencies {
@@ -348,6 +330,32 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
     }
     Ok(PreparedManifest::collect(resolved_dependencies.into_iter().chain(types_dependencies)))
 }
+/// Write `dependency` into its groups of `manifest`, with the
+/// `dependenciesMeta.<name>.tool` flag set exactly when it is a tool.
+fn save_dependency(
+    manifest: &mut PackageManifest,
+    dependency: &super::specifier::ResolvedAddedDependency,
+    dependency_groups: Option<&[DependencyGroup]>,
+) -> Result<(), AddError> {
+    let name = &dependency.package_name;
+    let groups = if dependency.is_tool {
+        super::tool::tool_dependency_groups(dependency_groups, name)?
+    } else {
+        target_dependency_groups(dependency_groups, manifest, name)
+    };
+    for dependency_group in groups {
+        manifest
+            .add_dependency(name, &dependency.manifest_specifier, dependency_group)
+            .map_err(AddError::AddDependencyToManifest)?;
+    }
+    if dependency.is_tool {
+        manifest.mark_tool(name).map_err(AddError::AddDependencyToManifest)?;
+    } else {
+        manifest.unmark_tool(name);
+    }
+    Ok(())
+}
+
 async fn resolve_dependencies<'s, Reporter: self::Reporter>(
     manifest: &PackageManifest,
     inputs: &AddResolveInputs<'_, '_>,

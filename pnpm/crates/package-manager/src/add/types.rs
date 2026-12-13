@@ -104,7 +104,9 @@ fn types_already_requested(
             })
 }
 
-fn catalog_specifier<'a>(
+/// The specifier a `catalog:` reference of `name` stands for, or
+/// `specifier` itself when it is no catalog reference.
+pub(super) fn catalog_specifier<'a>(
     name: &str,
     specifier: &'a str,
     inputs: &'a AddResolveInputs<'_, '_>,
