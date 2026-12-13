@@ -61,13 +61,13 @@ async fn fetch_verified_node_shasums_with_signature(
 
     if !is_signed_by_trusted_node_release_key(&shasums_bytes, &signature_bytes)? {
         return Err(FetchVerifiedNodeShasumsError::SignatureInvalid {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
         });
     }
 
     let body = String::from_utf8(shasums_bytes)
         .map_err(|error| FetchVerifiedNodeShasumsError::InvalidUtf8 {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     Ok((body, signature_bytes))
@@ -175,7 +175,7 @@ pub async fn fetch_verified_bun_shasums_file_cached(
     let text = cleartext_signed_by_trusted_key(&message, BUN_RELEASE_KEYS)
         .map_err(|error| bun_signature_error(signed_shasums_url, error))?
         .ok_or_else(|| FetchVerifiedBunShasumsError::SignatureInvalid {
-            url: signed_shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(signed_shasums_url),
         })?;
     write_cached_shasums(cache_dir, ShasumsTrust::Verified, signed_shasums_url, message.as_bytes());
     Ok(parse_shasums_file(&text))
@@ -184,7 +184,10 @@ pub async fn fetch_verified_bun_shasums_file_cached(
 fn bun_signature_error(url: &str, error: ReleaseSignatureError) -> FetchVerifiedBunShasumsError {
     match error {
         ReleaseSignatureError::Unreadable { error } => {
-            FetchVerifiedBunShasumsError::SignatureUnreadable { url: url.to_string(), error }
+            FetchVerifiedBunShasumsError::SignatureUnreadable {
+                url: pnpm_network::redact_url_for_display(url),
+                error,
+            }
         }
         ReleaseSignatureError::FingerprintMismatch { expected, actual } => {
             FetchVerifiedBunShasumsError::EmbeddedKeyFingerprintMismatch { expected, actual }

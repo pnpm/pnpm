@@ -166,18 +166,18 @@ pub async fn fetch_moving_shasums_file_cached(
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }
@@ -259,18 +259,18 @@ async fn fetch_shasums_file_raw_with_auth(
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }

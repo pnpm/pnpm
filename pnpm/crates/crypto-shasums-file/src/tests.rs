@@ -760,9 +760,48 @@ async fn verified_bun_fetch_does_not_cache_a_tampered_file() {
     signed.assert_async().await;
 }
 
-/// A pre-seeded entry that Bun did not sign is a miss: the cache
-/// directory is project-configurable. The refetched genuine file replaces
-/// it and serves the next read: the mock expects exactly one hit.
+#[tokio::test]
+async fn bun_fetch_errors_do_not_show_mirror_credentials() {
+    let mut server = mockito::Server::new_async().await;
+    let _unsigned = server
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc?token=hunter2")
+        .with_status(200)
+        .with_body("not a signed message")
+        .create_async()
+        .await;
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let mirror = format!("http://user:hunter2@{}", server.host_with_port());
+    let no_retry = RetryOpts { retries: 0, ..RetryOpts::default() };
+
+    let unreadable = fetch_verified_bun_shasums_file_cached(
+        &client,
+        &format!("{mirror}/bun-v1.2.3/SHASUMS256.txt.asc?token=hunter2"),
+        None,
+        no_retry,
+    )
+    .await
+    .expect_err("the list is not signed");
+    let missing = fetch_verified_bun_shasums_file_cached(
+        &client,
+        &format!("{mirror}/bun-v9.9.9/SHASUMS256.txt.asc?token=hunter2"),
+        None,
+        no_retry,
+    )
+    .await
+    .expect_err("the mirror has no such release");
+
+    assert!(matches!(unreadable, FetchVerifiedBunShasumsError::SignatureUnreadable { .. }));
+    assert!(matches!(
+        missing,
+        FetchVerifiedBunShasumsError::Fetch(FetchShasumsFileError::StatusNotOk { .. }),
+    ));
+    for error in [unreadable, missing] {
+        let rendered = format!("{:?}", miette::Report::new(error));
+        assert!(!rendered.contains("hunter2"), "{rendered}");
+    }
+}
+
+/// The cache directory is project-configurable, so a project can plant entries.
 #[tokio::test]
 async fn seeded_bun_cache_without_valid_signature_is_refetched() {
     let mut server = mockito::Server::new_async().await;
