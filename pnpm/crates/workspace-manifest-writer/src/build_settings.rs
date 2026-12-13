@@ -184,30 +184,56 @@ pub fn set_global_packages_skills_dirs(
     path: &Path,
     dirs: &[String],
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let target = ManifestTarget::root_manifest(path);
-    let mut manifest = read_manifest_at(path)?;
-    if let Some(key) = unsupported_inline_key(
-        manifest.document.text(),
+    write_skills_dirs(
+        path,
+        dirs,
         &[
             &["globalPackagesConfig"],
             &["globalPackagesConfig", "skills"],
             &["globalPackagesConfig", "skills", "dirs"],
         ],
-    ) {
+        edit::set_global_packages_skills_dirs,
+    )
+}
+
+/// Record the top-level `skills.dirs` in the global `config.yaml` at `path`,
+/// creating the file and blocks if absent and preserving the rest of the
+/// document's formatting.
+///
+/// An empty `dirs` removes the entry (and the `skills` block when it held
+/// nothing else), so the detected directories decide again: pnpm only writes
+/// a decision it has read. A user can still write an empty list by hand to
+/// turn agent skills off.
+pub fn set_global_skills_dirs(
+    path: &Path,
+    dirs: &[String],
+) -> Result<(), UpdateWorkspaceManifestError> {
+    write_skills_dirs(path, dirs, &[&["skills"], &["skills", "dirs"]], edit::set_skills_dirs)
+}
+
+fn write_skills_dirs(
+    path: &Path,
+    dirs: &[String],
+    blocks: &[&[&str]],
+    apply: fn(&mut Manifest, &[String]) -> bool,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let target = ManifestTarget::root_manifest(path);
+    let mut manifest = read_manifest_at(path)?;
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), blocks) {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock {
             path: path.to_path_buf(),
             key,
         });
     }
-    for dir in dirs {
-        if has_control_char(dir) {
-            return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-                path: path.to_path_buf(),
-                value: dir.clone(),
-            });
-        }
+    // The splices write every item on its own line, so a control character
+    // in a directory would corrupt the document.
+    if let Some(dir) = dirs.iter().find(|dir| has_control_char(dir)) {
+        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
+            path: path.to_path_buf(),
+            value: dir.clone(),
+        });
     }
-    if !edit::set_global_packages_skills_dirs(&mut manifest, dirs) {
+    if !apply(&mut manifest, dirs) {
         return Ok(());
     }
     if let Some(dir) = path.parent() {
@@ -423,39 +449,6 @@ fn record_permissions(manifest: &mut Manifest, entries: Vec<(&str, PermissionVal
         }
     }
     changed
-}
-
-/// Set `skills.dirs` in `dir`'s `pnpm-workspace.yaml` (creating the file and
-/// blocks if absent), preserving the rest of the document's formatting, and
-/// write the file back only when something actually changed.
-///
-/// The directories are workspace-root-relative. An empty `dirs` removes the
-/// `skills.dirs` entry (and the `skills` block when it held nothing else)
-/// recording the detected directories instead: pnpm only writes a decision
-/// it has read, so a caller that learned nothing records nothing. A caller
-/// can still write an empty `skills.dirs` list by hand to turn the feature
-/// off.
-pub fn set_skills_dirs(dir: &Path, dirs: &[String]) -> Result<(), UpdateWorkspaceManifestError> {
-    let (target, mut manifest) = read_owning_manifest(dir, "skills")?;
-    let path = target.path.clone();
-    if let Some(key) =
-        unsupported_inline_key(manifest.document.text(), &[&["skills"], &["skills", "dirs"]])
-    {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
-    }
-    // The upsert splices write every item on its own line but the entry
-    // starts after `dirs: `, so a control character in a relative directory
-    // would corrupt the document, refuse instead.
-    if let Some(dir_value) = dirs.iter().find(|dir_value| has_control_char(dir_value)) {
-        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path,
-            value: dir_value.clone(),
-        });
-    }
-    if !edit::set_skills_dirs(&mut manifest, dirs) {
-        return Ok(());
-    }
-    write_or_remove_manifest(&target, manifest)
 }
 
 /// The value an install writes for a package whose build it ignored. Not a

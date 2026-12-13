@@ -507,6 +507,20 @@ fn publish_wait_timeout_reads_from_environment() {
 }
 
 #[test]
+fn skills_dirs_parses_from_env() {
+    struct Env;
+    impl EnvVar for Env {
+        fn var(name: &str) -> Option<String> {
+            (name == "PNPM_CONFIG_SKILLS_DIRS").then(|| "[]".to_owned())
+        }
+    }
+    assert_eq!(
+        TrustedSettings::from_pnpm_config_env::<Env>().settings.skills,
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()) }),
+    );
+}
+
+#[test]
 fn tag_parses_from_env() {
     struct EnvTag;
     impl EnvVar for EnvTag {
@@ -559,6 +573,7 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     // Read under the nested key's suffix, such as `NODE_PACKAGE_MAP_MODE`.
     "nodePackageMap",
     "macosBackup",
+    "skills",
     // A section of the global `config.yaml`, which `PNPM_CONFIG_*` overrides
     // setting by setting.
     "globalPackagesConfig",
@@ -588,7 +603,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "remoteCache",
     "remoteSideEffectsCache",
     "requiredScripts",
-    "skills",
     "tasks",
     "update",
     "versioning",

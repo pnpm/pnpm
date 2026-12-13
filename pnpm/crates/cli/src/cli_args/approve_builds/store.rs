@@ -17,6 +17,7 @@ use pnpm_workspace_manifest_writer::{
     is_owned_by_config_dependency,
     set_allow_builds,
     set_global_packages_permissions,
+    set_global_skills_dirs,
     set_permissions,
     update_workspace_setting,
 };
@@ -81,11 +82,16 @@ impl ApprovalStore<'_> {
         }
     }
 
-    /// Write `skills.dirs` to the store's config.
-    pub(crate) fn write_skills_dirs(self, dirs: &[String]) -> miette::Result<()> {
+    /// Write the agent skill directories an approval run chose. A project's
+    /// choice goes to the top level of `config`'s global `config.yaml`,
+    /// since which agents run is a fact about the machine.
+    pub(crate) fn write_skills_dirs(self, config: &Config, dirs: &[String]) -> miette::Result<()> {
         match self {
-            Self::Workspace(dir) => {
-                pnpm_workspace_manifest_writer::set_skills_dirs(dir, dirs).into_diagnostic()
+            Self::Workspace(_) => {
+                let config_dir =
+                    config.config_dir.as_deref().ok_or(ConfigError::NoGlobalConfigDir)?;
+                set_global_skills_dirs(&config_dir.join(GLOBAL_CONFIG_YAML_FILENAME), dirs)
+                    .into_diagnostic()
             }
             Self::GlobalPackages(store) => store.write_skills_dirs(dirs),
         }
@@ -105,20 +111,30 @@ impl ApprovalStore<'_> {
     /// `config` with the decisions this store records laid over it.
     pub(crate) fn config_with_approvals(self, config: &Config) -> miette::Result<&'static Config> {
         let mut cfg = config.clone();
-        let settings = match self {
-            Self::Workspace(dir) => WorkspaceSettings::find_and_load(dir)
-                .map_err(miette::Report::new)
-                .wrap_err("load approved install builds")?
-                .map(|(_, settings)| settings),
-            Self::GlobalPackages(store) => store.load_global_packages()?,
+        let (settings, skills_dirs) = match self {
+            Self::Workspace(dir) => {
+                let settings = WorkspaceSettings::find_and_load(dir)
+                    .map_err(miette::Report::new)
+                    .wrap_err("load approved install builds")?
+                    .map(|(_, settings)| settings);
+                (settings, global_skills_dirs(config)?)
+            }
+            Self::GlobalPackages(store) => {
+                let settings = store.load_global_packages()?;
+                let dirs = settings
+                    .as_ref()
+                    .and_then(|settings| settings.skills.as_ref())
+                    .and_then(|skills| skills.dirs.clone());
+                (settings, dirs)
+            }
         };
         if let Some(settings) = settings {
             cfg.allow_builds.extend(settings.decided_build_approvals().unwrap_or_default());
             cfg.allow_skills.extend(settings.decided_skill_approvals().unwrap_or_default());
-            // The approval run may have just written `skills.dirs`.
-            if let Some(dirs) = settings.skills.and_then(|skills| skills.dirs) {
-                cfg.skills_dirs = Some(dirs);
-            }
+        }
+        // The approval run may have just written `skills.dirs`.
+        if let Some(dirs) = skills_dirs {
+            cfg.skills_dirs = Some(dirs);
         }
         Ok(Config::leak(cfg))
     }
@@ -186,6 +202,21 @@ impl GlobalPackagesStore<'_> {
     fn load_global_packages(self) -> miette::Result<Option<WorkspaceSettings>> {
         load_global_packages_config(self.config_dir)
     }
+}
+
+/// The top-level `skills.dirs` the global `config.yaml` holds now, when
+/// `config` was loaded without directories: only then does an approval run
+/// ask for them and write them there.
+fn global_skills_dirs(config: &Config) -> miette::Result<Option<Vec<String>>> {
+    if config.skills_dirs.is_some() {
+        return Ok(None);
+    }
+    let Some(config_dir) = config.config_dir.as_deref() else { return Ok(None) };
+    Ok(TrustedSettings::load_global(config_dir)
+        .map_err(miette::Report::new)
+        .wrap_err("load the global configuration")?
+        .and_then(|settings| settings.settings.skills)
+        .and_then(|skills| skills.dirs))
 }
 
 /// `globalPackagesConfig` as the global `config.yaml` in `config_dir` holds

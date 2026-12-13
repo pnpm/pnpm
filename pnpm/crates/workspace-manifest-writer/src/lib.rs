@@ -17,8 +17,8 @@ pub use build_settings::{
     set_allow_builds_clearing_legacy,
     set_global_packages_permissions,
     set_global_packages_skills_dirs,
+    set_global_skills_dirs,
     set_permissions,
-    set_skills_dirs,
 };
 pub use catalog_references::CatalogReferenceSources;
 pub use edit::PatchFixClaimMode;

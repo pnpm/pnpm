@@ -44,10 +44,7 @@ use clap::{
     Args,
     Subcommand,
 };
-use miette::{
-    Context,
-    IntoDiagnostic,
-};
+use miette::Context;
 use pnpm_config::{
     Config,
     PermissionCapability,
@@ -57,7 +54,6 @@ use pnpm_package_manager::{
     skill_approval_key,
 };
 use pnpm_reporter::Reporter;
-use pnpm_workspace_manifest_writer::set_skills_dirs;
 use std::{
     collections::{
         BTreeMap,
@@ -224,7 +220,8 @@ impl ApproveArgs {
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
         write_decisions(&settings_dir, &approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
-            set_skills_dirs(&settings_dir, &approval.skills_dirs).into_diagnostic()?;
+            ApprovalStore::Workspace(&settings_dir)
+                .write_skills_dirs(config, &approval.skills_dirs)?;
         }
         clear_decided(pending.scan, &approval.decisions)?;
 
@@ -333,7 +330,7 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
     };
     store.write_permission_decisions(&approval.decisions)?;
     if !approval.skills_dirs.is_empty() {
-        store.write_skills_dirs(&approval.skills_dirs)?;
+        store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
     clear_decided(pending.scan, &approval.decisions)?;
 

@@ -47,6 +47,17 @@ fn pnpm(workspace: &Path) -> Command {
     command.with_current_dir(workspace)
 }
 
+/// [`pnpm`], reading `config_yaml` as the global `config.yaml`.
+fn pnpm_with_global_config(workspace: &Path, config_yaml: &str) -> Command {
+    let config_home = workspace
+        .parent()
+        .expect("workspace has a parent")
+        .join("config-home");
+    fs::create_dir_all(&config_home).expect("create the global config dir");
+    fs::write(config_home.join("config.yaml"), config_yaml).expect("write the global config.yaml");
+    pnpm(workspace).with_env("PNPM_CONFIG_HOME", config_home)
+}
+
 /// A project that depends on `package`, a package shipping agent skills on
 /// the mocked registry, and has a `.claude/skills` directory, with
 /// `workspace_yaml` as its settings.
@@ -313,17 +324,17 @@ fn install_links_only_the_skills_listed_in_the_permission() {
 }
 
 #[test]
-fn approve_links_into_the_recorded_directories() {
-    let (harness, workspace) =
-        project(TWO_SKILLS_PACKAGE, "skills:\n  dirs:\n    - .claude/skills\n");
+fn approve_links_into_the_globally_configured_directories() {
+    let (harness, workspace) = project(TWO_SKILLS_PACKAGE, "");
+    let global_config = "skills:\n  dirs:\n    - .claude/skills\n";
     fs::create_dir_all(workspace.join(".cursor/skills")).expect("create .cursor/skills");
-    pnpm(&workspace)
+    pnpm_with_global_config(&workspace, global_config)
         .with_arg("install")
         .assert()
         .success();
     assert_eq!(pending_skills(&workspace), Some(vec![format!("{TWO_SKILLS_PACKAGE}@1.0.0")]));
 
-    pnpm(&workspace)
+    pnpm_with_global_config(&workspace, global_config)
         .with_args(["approve", TWO_SKILLS_PACKAGE])
         .assert()
         .success();
@@ -363,6 +374,67 @@ fn approve_links_into_the_recorded_directories() {
         })
         .collect();
     assert!(cursor_entries.is_empty(), "the unrecorded directory stays empty: {cursor_entries:?}");
+    drop(harness);
+}
+
+#[test]
+fn a_project_skills_dirs_list_is_ignored_with_a_warning() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "skills:\n  dirs:\n    - .cursor/skills\npermissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
+    );
+
+    let assert = pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let output = assert.get_output();
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        output.contains(r#""skills.dirs" (Set it in the global config.yaml instead."#),
+        "{output}",
+    );
+    assert!(
+        workspace
+            .join(LINK)
+            .join("SKILL.md")
+            .is_file(),
+        "the detected directory is used",
+    );
+    assert!(!workspace.join(".cursor/skills").exists());
+    drop(harness);
+}
+
+#[test]
+fn an_empty_global_skills_dirs_turns_agent_skills_off() {
+    let (harness, workspace) = project(PACKAGE, "");
+
+    let output =
+        output_of(pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n").with_arg("install"));
+
+    assert!(!output.contains("awaiting approval"), "{output}");
+    assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
+fn an_empty_project_skills_dirs_outranks_a_global_list() {
+    let (harness, workspace) = project(
+        PACKAGE,
+        "skills:\n  dirs: []\npermissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
+    );
+
+    pnpm_with_global_config(&workspace, "skills:\n  dirs:\n    - .claude/skills\n")
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert!(!workspace.join(LINK).exists());
     drop(harness);
 }
 
@@ -508,7 +580,10 @@ fn repository_approval_links_a_pending_git_skill_across_updates() {
     )
     .unwrap();
     let settings = workspace.join("pnpm-workspace.yaml");
-    fs::write(&settings, "skills:\n  dirs:\n    - .agents/skills\n").unwrap();
+    fs::write(&settings, "saveExact: true\n").unwrap();
+    let pnpm = |workspace: &Path| {
+        pnpm(workspace).with_env("PNPM_CONFIG_SKILLS_DIRS", r#"[".agents/skills"]"#)
+    };
     pnpm(workspace)
         .with_arg("install")
         .assert()

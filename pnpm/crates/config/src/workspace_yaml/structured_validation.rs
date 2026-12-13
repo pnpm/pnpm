@@ -49,8 +49,9 @@ pub fn validate_structured_setting(
             require_object(value)?;
             parse_yaml_setting::<MachineSettings>(camel_key, value).map(|_| ())
         }
-        "nodePackageMap" => {
-            reject_unknown_fields(value, &["mode", "type"])?;
+        "nodePackageMap" | "skills" => {
+            let fields: &[&str] = if camel_key == "skills" { &["dirs"] } else { &["mode", "type"] };
+            reject_unknown_fields(value, fields)?;
             parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
         }
         "sideEffectsCache" => {

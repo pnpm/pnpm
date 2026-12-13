@@ -218,3 +218,14 @@ fn cli_exclude_prune_settings_override_the_workspace_yaml() {
     assert!(config.minimum_release_age_exclude_prune);
     assert!(config.trust_policy_exclude_prune);
 }
+
+#[test]
+fn a_dotted_skills_dirs_cli_setting_names_the_skill_directories() {
+    let project = tempdir().expect("project tempdir");
+
+    let config = config_with_cli_settings(&[("skills-dirs", r#"[".agents/skills"]"#)])
+        .current::<HostNoHome>(project.path())
+        .expect("loads");
+
+    assert_eq!(config.skills_dirs, Some(vec![".agents/skills".to_string()]));
+}

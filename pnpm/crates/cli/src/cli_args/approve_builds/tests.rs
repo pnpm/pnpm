@@ -62,20 +62,25 @@ fn rejects_positional_arguments_with_all() {
     assert!(matches!(approve_builds_error(err), ApproveBuildsError::AllWithArgs));
 }
 
-/// The approval run records `skills.dirs` into the manifest after its
-/// config was loaded, so the overlay must carry the freshly written
-/// value into the linking step.
+/// The approval run records `skills.dirs` in the global `config.yaml` after
+/// its config was loaded, so the overlay must carry the freshly written value
+/// into the linking step. A project's list never reaches it.
 #[test]
-fn overlays_the_manifests_skills_dirs() {
+fn overlays_the_global_configs_skills_dirs() {
     let dir = tempfile::TempDir::new().expect("create temp dir");
+    let config_dir = dir.path().join("config");
+    std::fs::create_dir_all(&config_dir).expect("create the global config dir");
+    std::fs::write(config_dir.join("config.yaml"), "skills:\n  dirs:\n    - .claude/skills\n")
+        .expect("write config.yaml");
     std::fs::write(
         dir.path().join("pnpm-workspace.yaml"),
-        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\nskills:\n  dirs:\n    - .claude/skills\n",
+        "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\nskills:\n  dirs:\n    - .cursor/skills\n",
     )
     .expect("write pnpm-workspace.yaml");
+    let config = pnpm_config::Config { config_dir: Some(config_dir), ..Default::default() };
 
     let approved = super::ApprovalStore::Workspace(dir.path())
-        .config_with_approvals(&pnpm_config::Config::default())
+        .config_with_approvals(&config)
         .expect("lay the approvals over the config");
 
     assert_eq!(approved.skills_dirs.as_deref(), Some([".claude/skills".to_string()].as_slice()));
