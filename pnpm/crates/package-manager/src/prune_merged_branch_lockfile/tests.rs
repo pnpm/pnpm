@@ -462,6 +462,8 @@ struct InjectedApp<'a> {
     /// What the snapshot's `dependencies` record for `dep-opt`, which `app`
     /// declares as optional.
     dep_opt_in_dependencies: Option<&'a str>,
+    /// How `app`'s manifest also declares `dep-opt` in `dependencies`.
+    dep_opt_prod_specifier: Option<&'a str>,
 }
 
 const WORKSPACE_APP: InjectedApp<'static> = InjectedApp {
@@ -469,6 +471,7 @@ const WORKSPACE_APP: InjectedApp<'static> = InjectedApp {
     suffix: "",
     publish_dir: None,
     dep_opt_in_dependencies: None,
+    dep_opt_prod_specifier: None,
 };
 
 /// A workspace with the injected `app` that depends on `dep`, whose
@@ -549,8 +552,12 @@ fn fold_injected_app(app: InjectedApp) -> FoldedLinks {
     let merged = injected_app_lockfile("build", app);
     let pre_merge = injected_app_lockfile("dist", app);
     let root = manifest(json!({ "dependencies": { "app": "workspace:*" } }));
+    let mut dependencies = json!({ "dep": app.specifier });
+    if let Some(specifier) = app.dep_opt_prod_specifier {
+        dependencies["dep-opt"] = json!(specifier);
+    }
     let app_manifest = manifest(json!({
-        "dependencies": { "dep": app.specifier },
+        "dependencies": dependencies,
         "optionalDependencies": { "dep-opt": "workspace:dep@*" },
         "publishConfig": app.publish_dir.map(|dir| json!({ "directory": format!("{dir}/") })),
     }));
@@ -629,5 +636,15 @@ fn keeps_the_snapshot_links_of_a_key_whose_peer_hash_cannot_be_recovered() {
         ..WORKSPACE_APP
     });
     assert_eq!(links.dep, "link:packages/dep/build");
+    assert_eq!(links.dep_opt, "link:packages/dep/build/");
+}
+
+#[test]
+fn keeps_a_snapshot_link_the_injected_child_declares_as_an_explicit_link() {
+    let links = fold_injected_app(InjectedApp {
+        dep_opt_prod_specifier: Some("link:../dep/build"),
+        ..WORKSPACE_APP
+    });
+    assert_eq!(links.dep, "link:packages/dep/dist");
     assert_eq!(links.dep_opt, "link:packages/dep/build/");
 }

@@ -84,7 +84,7 @@ pub fn restore_moved_links(
             MovedLinkContext { importer_id, manifest, reconciled_targets: &reconciled_targets };
         restored |= target.restore_importer(importer, pre_merge);
     }
-    restore_snapshot_links(lockfile, &reconciled_targets) || restored
+    restore_snapshot_links(lockfile, &reconciled_targets, manifests) || restored
 }
 
 /// Each merged link target mapped to the reconciled targets of the importers
@@ -125,11 +125,13 @@ fn moved_link_targets<'targets>(
 fn restore_snapshot_links(
     lockfile: &mut Lockfile,
     reconciled_targets: &HashMap<&str, Vec<String>>,
+    manifests: &[(String, &PackageManifest)],
 ) -> bool {
     let stale = stale_snapshot_links(
         lockfile,
         &moved_link_targets(reconciled_targets),
         &directory_owners(&lockfile.importers),
+        &manifests_by_importer(manifests),
     );
     let Some(snapshots) = lockfile.snapshots.as_mut() else { return false };
     let mut restored = false;
@@ -148,6 +150,15 @@ fn restore_snapshot_links(
         }
     }
     restored
+}
+
+fn manifests_by_importer<'manifest>(
+    manifests: &'manifest [(String, &'manifest PackageManifest)],
+) -> HashMap<&'manifest str, &'manifest PackageManifest> {
+    manifests
+        .iter()
+        .map(|(importer_id, manifest)| (importer_id.as_str(), *manifest))
+        .collect()
 }
 
 /// Each directory an injected snapshot can copy, mapped to the importer that
@@ -184,10 +195,13 @@ fn stale_snapshot_links(
     lockfile: &Lockfile,
     moved_targets: &HashMap<&str, &str>,
     owners: &HashMap<String, Option<&str>>,
+    manifests: &HashMap<&str, &PackageManifest>,
 ) -> Vec<StaleLink> {
     let mut stale = Vec::new();
     for (key, snapshot) in lockfile.snapshots.iter().flatten() {
-        let Some(injected) = InjectedSnapshot::of(lockfile, key, owners) else { continue };
+        let Some(injected) = InjectedSnapshot::of(lockfile, key, owners, manifests) else {
+            continue;
+        };
         let groups = [
             (SnapshotGroup::Prod, &snapshot.dependencies),
             (SnapshotGroup::Optional, &snapshot.optional_dependencies),
@@ -213,20 +227,22 @@ fn stale_snapshot_links(
 }
 
 /// The snapshot of an injected workspace package, with the importer that
-/// owns the directory it copies.
-struct InjectedSnapshot<'lockfile> {
+/// owns the directory it copies and that importer's manifest.
+struct InjectedSnapshot<'lockfile, 'manifest> {
     key: &'lockfile PackageKey,
     entries: LockfileEntries<'lockfile>,
     importer_id: &'lockfile str,
     importer: &'lockfile ProjectSnapshot,
+    manifest: &'manifest PackageManifest,
     peers: OnceCell<BoundProviders>,
 }
 
-impl<'lockfile> InjectedSnapshot<'lockfile> {
+impl<'lockfile, 'manifest> InjectedSnapshot<'lockfile, 'manifest> {
     fn of(
         lockfile: &'lockfile Lockfile,
         key: &'lockfile PackageKey,
         owners: &HashMap<String, Option<&'lockfile str>>,
+        manifests: &HashMap<&str, &'manifest PackageManifest>,
     ) -> Option<Self> {
         let metadata = lockfile.packages
             .as_ref()?
@@ -236,8 +252,14 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
             return None;
         };
         let importer_id = (*owners.get(&normalize_dir(directory))?)?;
-        let importer = lockfile.importers.get(importer_id)?;
-        Some(Self { key, entries: lockfile.into(), importer_id, importer, peers: OnceCell::new() })
+        Some(Self {
+            key,
+            entries: lockfile.into(),
+            importer_id,
+            importer: lockfile.importers.get(importer_id)?,
+            manifest: manifests.get(importer_id)?,
+            peers: OnceCell::new(),
+        })
     }
 
     /// The reconciled target `reference` moves to, or `None` when it stays.
@@ -255,13 +277,32 @@ impl<'lockfile> InjectedSnapshot<'lockfile> {
             .filter(|_| !self.binds_as_peer(alias, reference))
     }
 
+    /// Whether the importer links `alias` to `target` under the specifier
+    /// the injected child resolves from.
     fn importer_links(&self, alias: &PkgName, target: &str) -> bool {
+        let Some(child_specifier) = self.child_specifier(alias) else { return false };
         self.importer
             .dependencies_by_groups([DependencyGroup::Prod, DependencyGroup::Optional])
             .any(|(name, spec)| {
                 name == alias
+                    && spec.specifier == child_specifier
                     && matches!(&spec.version, ImporterDepVersion::Link(path)
                         if resolve_link(self.importer_id, path) == target)
+            })
+    }
+
+    /// The manifest specifier of the injected child `alias`. An injected
+    /// package resolves a child declared in both `dependencies` and
+    /// `optionalDependencies` from `dependencies`, while its importer records
+    /// the `optionalDependencies` one.
+    fn child_specifier(&self, alias: &PkgName) -> Option<&'manifest str> {
+        let alias = alias.to_string();
+        [DependencyGroup::Prod, DependencyGroup::Optional]
+            .into_iter()
+            .find_map(|group| {
+                self.manifest
+                    .dependencies([group])
+                    .find_map(|(name, specifier)| (name == alias).then_some(specifier))
             })
     }
 
