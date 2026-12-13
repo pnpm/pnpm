@@ -199,8 +199,8 @@ snapshots:
 					"optional": true,
 				},
 				"cargo-dylint": {
-					"specifier": "crate:cargo-dylint@6.5.0",
-					"version": "crate:6.5.0",
+					"specifier": "crate:cargo-dylint@6.6.0",
+					"version": "crate:6.6.0",
 				},
 				"cargo-fixit": {
 					"specifier": "crate:cargo-fixit@0.1.17",
@@ -231,8 +231,8 @@ snapshots:
 					"optional": true,
 				},
 				"dylint-link": {
-					"specifier": "crate:dylint-link@6.5.0",
-					"version": "crate:6.5.0",
+					"specifier": "crate:dylint-link@6.6.0",
+					"version": "crate:6.6.0",
 				},
 				"hyperfine": {
 					"specifier": "aqua:sharkdp/hyperfine@2.0.0",
@@ -255,7 +255,7 @@ snapshots:
 					"optional": true,
 				},
 				"vale": {
-					"specifier": "aqua:vale-cli/vale@3.30.0",
+					"specifier": "aqua:vale-cli/vale@3.31.0",
 					"optional": true,
 				},
 				"wasm-pack": {
@@ -359,8 +359,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"cargo-dylint@crate:6.5.0": {
-			"integrity": "sha256-M+JorrT34+gnKZyr35QNJ8EFwxdZz2cWyezsSKqrbRA=",
+		"cargo-dylint@crate:6.6.0": {
+			"integrity": "sha256-Q4Vn24og3QjzGRuuPRL+rKraeD5R0JnSmVCpgqLbx+E=",
 			"hasBin": true,
 		},
 
@@ -986,8 +986,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"dylint-link@crate:6.5.0": {
-			"integrity": "sha256-dwl4Z5Oj8/8bZ5Qu2AJ1VDGOMkk2y+DGDumZMyZs+20=",
+		"dylint-link@crate:6.6.0": {
+			"integrity": "sha256-cmAK+Kt5IU45R01mmoWnPlqINJGLJMHCESmVJ5xo/IM=",
 			"hasBin": true,
 		},
 
@@ -1575,19 +1575,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"vale@aqua:vale-cli/vale@3.30.0": {
+		"vale@aqua:vale-cli/vale@3.31.0": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-dAXW2pfcJIRlCpb++tAD+ET/lo3vLXqBbmlT8AGrSBk=",
+						"integrity": "sha256-eKHrTDuhNekIZ8rTHUw4M6oU+5lqGsHIwVsb2t+VxAc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_64-bit.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Linux_64-bit.tar.gz",
 						},
 						"targets": [
 							{
@@ -1602,14 +1602,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-DKcpz6e/UfkgM8dSShyOyd/o9mNpNd4NyH2Kd/9bBYQ=",
+						"integrity": "sha256-YpBD5iepfQUAHRqBv13eK4qjOEKNEmsjPAcCc6T2G+A=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Linux_arm64.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Linux_arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -1624,14 +1624,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-ji8ApLZKIRtH7JcwPBXOpt7Rkdg7rz1Uh4IZT7xFI/o=",
+						"integrity": "sha256-qL1Oeh/RyBLQe3f5bEWTm53x0rUjD/jse/nLr+V5WT4=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_macOS_64-bit.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_macOS_64-bit.tar.gz",
 						},
 						"targets": [
 							{
@@ -1641,14 +1641,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-yGgHRq7wc8uzXYS05W3lwNYtA+bYt+tjNUEMFFcxz9w=",
+						"integrity": "sha256-RXHLiAfl/V4AjxrCxX7zkMaZ3XOTYCQyg4OVLo/DfiA=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"vale": "vale",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_macOS_arm64.tar.gz",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_macOS_arm64.tar.gz",
 						},
 						"targets": [
 							{
@@ -1658,14 +1658,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-g9OG4BgimQEy5AzapykPct0GYisxmLSev8/G75Fdz20=",
+						"integrity": "sha256-QUwrrzmnD6OMMmvDm8mzTFqniqKg4bsodQ6l/wu+Sro=",
 						"resolution": {
 							"archive": "zip",
 							"bin": {
 								"vale": "vale.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/vale-cli/vale/releases/download/v3.30.0/vale_3.30.0_Windows_64-bit.zip",
+							"url": "https://github.com/vale-cli/vale/releases/download/v3.31.0/vale_3.31.0_Windows_64-bit.zip",
 						},
 						"targets": [
 							{
@@ -1680,7 +1680,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "3.30.0",
+			"version": "3.31.0",
 			"hasBin": true,
 		},
 

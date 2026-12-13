@@ -26,7 +26,7 @@ catalog:
     # Node.js >=22.13.
     cspell: 9.8.0
     esbuild: ^0.28.2
-    eslint: ^10.16.0
+    eslint: ^10.17.0
     eslint-plugin-regexp: ^3.1.1
     nm-prune: ^5.0.0
     # node-gyp 13 (with its nopt 10 and which 7 dependencies) requires Node.js
