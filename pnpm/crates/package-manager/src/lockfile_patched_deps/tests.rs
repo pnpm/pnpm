@@ -4,6 +4,7 @@ use super::{
 };
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
+use pnpm_patching::UnusedPatchPolicy;
 use pnpm_workspace::{
     Delegation,
     Include,
@@ -13,13 +14,17 @@ use pnpm_workspace::{
     WorkspaceIncludes,
 };
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     sync::Arc,
 };
 
 fn config_with_includes(workspace_dir: &std::path::Path) -> Config {
     Config {
         workspace_dir: Some(workspace_dir.to_path_buf()),
+        unused_patch_policy: UnusedPatchPolicy::Ignore,
         workspace_includes: Some(Arc::new(WorkspaceIncludes {
             includes: vec![Include {
                 source: IncludeSource::Package("@pnpm/security-patches".to_string()),
@@ -43,25 +48,46 @@ fn parse_lockfile(source: &str) -> Lockfile {
 fn filter_unused_config_dep_patches_omits_unused_and_keeps_applied_and_local() {
     let dir = tempfile::tempdir().expect("temp dir");
     let mut config = config_with_includes(dir.path());
-    let mut patched = indexmap::IndexMap::new();
-    patched.insert("local-pkg@1.0.0".to_string(), "./patches/local-pkg@1.0.0.patch".to_string());
-    patched.insert(
-        "used-sec@1.0.0".to_string(),
-        "node_modules/.pnpm-config/@pnpm/security-patches/patches/used-sec.patch".to_string(),
-    );
-    patched.insert(
-        "unused-sec@1.0.0".to_string(),
-        "node_modules/.pnpm-config/@pnpm/security-patches/patches/unused-sec.patch".to_string(),
-    );
-    config.patched_dependencies = Some(patched);
+    config.patched_dependencies = Some(indexmap::IndexMap::from([
+        ("local-pkg@1.0.0".to_string(), "./patches/local-pkg@1.0.0.patch".to_string()),
+        (
+            "used-sec@1.0.0".to_string(),
+            "node_modules/.pnpm-config/@pnpm/security-patches/patches/used-sec.patch".to_string(),
+        ),
+        (
+            "used-sec".to_string(),
+            "node_modules/.pnpm-config/@pnpm/security-patches/patches/used-sec-all.patch"
+                .to_string(),
+        ),
+        (
+            "unused-sec@1.0.0".to_string(),
+            "node_modules/.pnpm-config/@pnpm/security-patches/patches/unused-sec.patch".to_string(),
+        ),
+        (
+            "strict-unused@1.0.0".to_string(),
+            "node_modules/.pnpm-config/@pnpm/security-patches/patches/strict.patch".to_string(),
+        ),
+    ]));
+    config.unused_patch_policies =
+        HashMap::from([("strict-unused@1.0.0".to_string(), UnusedPatchPolicy::Error)]);
 
-    let mut lockfile = parse_lockfile(
-        "lockfileVersion: '9.0'\nsnapshots:\n  used-sec@1.0.0(patch_hash=hash_used): {}\n",
-    );
+    let mut lockfile = parse_lockfile(concat!(
+        "lockfileVersion: '9.0'\n",
+        "packages:\n",
+        "  used-sec@1.0.0:\n",
+        "    resolution: {integrity: sha512-a}\n",
+        "  unused-sec@2.0.0:\n",
+        "    resolution: {integrity: sha512-b}\n",
+        "snapshots:\n",
+        "  used-sec@1.0.0(patch_hash=hash_used): {}\n",
+        "  unused-sec@2.0.0: {}\n",
+    ));
     lockfile.patched_dependencies = Some(BTreeMap::from([
         ("local-pkg@1.0.0".to_string(), "hash_local".to_string()),
         ("used-sec@1.0.0".to_string(), "hash_used".to_string()),
+        ("used-sec".to_string(), "hash_used".to_string()),
         ("unused-sec@1.0.0".to_string(), "hash_unused".to_string()),
+        ("strict-unused@1.0.0".to_string(), "hash_strict".to_string()),
     ]));
 
     filter_unused_config_dep_patches(&config, &mut lockfile);
@@ -69,13 +95,14 @@ fn filter_unused_config_dep_patches_omits_unused_and_keeps_applied_and_local() {
         lockfile.patched_dependencies,
         Some(BTreeMap::from([
             ("local-pkg@1.0.0".to_string(), "hash_local".to_string()),
+            ("strict-unused@1.0.0".to_string(), "hash_strict".to_string()),
             ("used-sec@1.0.0".to_string(), "hash_used".to_string()),
         ])),
     );
 }
 
 #[test]
-fn lockfile_patched_dependency_hashes_skips_unrelated_config_dep_patches() {
+fn lockfile_patched_dependency_hashes_matches_exact_applied_selectors_only() {
     let dir = tempfile::tempdir().expect("temp dir");
     let local_patch = dir.path().join("patches/local-pkg.patch");
     let used_patch =
@@ -93,20 +120,29 @@ fn lockfile_patched_dependency_hashes_skips_unrelated_config_dep_patches() {
             "node_modules/.pnpm-config/@pnpm/security-patches/patches/used.patch".to_string(),
         ),
         (
-            "unused-sec@1.0.0".to_string(),
-            // Intentionally missing on disk: must not be read or hashed.
+            // Same package name is installed at 2.0.0, but 1.0.0 does not match and is
+            // unused: ignore, so it must not be read, hashed, or expected in the lockfile.
+            "other-ver@1.0.0".to_string(),
             "node_modules/.pnpm-config/@pnpm/security-patches/patches/missing.patch".to_string(),
         ),
     ]));
 
-    let lockfile = parse_lockfile(
-        "lockfileVersion: '9.0'\npackages:\n  used-sec@1.0.0:\n    resolution: {integrity: sha512-x}\n",
-    );
+    let lockfile = parse_lockfile(concat!(
+        "lockfileVersion: '9.0'\n",
+        "packages:\n",
+        "  used-sec@1.0.0:\n",
+        "    resolution: {integrity: sha512-x}\n",
+        "  other-ver@2.0.0:\n",
+        "    resolution: {integrity: sha512-y}\n",
+        "snapshots:\n",
+        "  used-sec@1.0.0(patch_hash=hash_used): {}\n",
+        "  other-ver@2.0.0: {}\n",
+    ));
 
     let hashes = lockfile_patched_dependency_hashes(&config, &lockfile)
         .expect("hash matching patches")
         .expect("non-empty hashes");
-    assert!(hashes.contains_key("local-pkg@1.0.0"));
-    assert!(hashes.contains_key("used-sec@1.0.0"));
-    assert!(!hashes.contains_key("unused-sec@1.0.0"));
+    assert!(hashes.contains_key("local-pkg@1.0.0"), "hashes: {hashes:?}");
+    assert!(hashes.contains_key("used-sec@1.0.0"), "hashes: {hashes:?}");
+    assert!(!hashes.contains_key("other-ver@1.0.0"), "hashes: {hashes:?}");
 }

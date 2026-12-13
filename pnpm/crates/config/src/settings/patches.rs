@@ -84,18 +84,35 @@ impl Config {
         !dirs.is_empty() && is_path_in_dirs(workspace_dir, rel_or_abs, &dirs)
     }
 
+    /// The set of `patchedDependencies` keys whose patch files live inside an
+    /// included `configDependencies` package.
+    #[must_use]
+    pub fn config_dependency_patch_keys(&self) -> std::collections::HashSet<String> {
+        let (Some(workspace_dir), Some(raw)) = (&self.workspace_dir, &self.patched_dependencies)
+        else {
+            return std::collections::HashSet::new();
+        };
+        let dirs = self.config_dependency_patch_dirs(workspace_dir);
+        if dirs.is_empty() {
+            return std::collections::HashSet::new();
+        }
+        raw.iter()
+            .filter(|(_, rel_or_abs)| is_path_in_dirs(workspace_dir, rel_or_abs, &dirs))
+            .map(|(key, _)| key.clone())
+            .collect()
+    }
+
     /// Resolve and hash configured patches, skipping `configDependencies`
     /// entries for which `include_config_dep_key(key)` returns `false`.
     pub fn patched_dependency_hashes_matching(
         &self,
         mut include_config_dep_key: impl FnMut(&str) -> bool,
     ) -> Result<Option<BTreeMap<String, String>>, CalcPatchHashError> {
+        let config_dep_keys = self.config_dependency_patch_keys();
         if let Some(hashes) = self.patched_dependency_hashes_override.as_ref() {
             let filtered: BTreeMap<String, String> = hashes
                 .iter()
-                .filter(|(key, _)| {
-                    !self.is_config_dependency_patch_key(key) || include_config_dep_key(key)
-                })
+                .filter(|(key, _)| !config_dep_keys.contains(*key) || include_config_dep_key(key))
                 .map(|(key, hash)| (key.clone(), hash.clone()))
                 .collect();
             return Ok((!filtered.is_empty()).then_some(filtered));
@@ -104,12 +121,9 @@ impl Config {
         else {
             return Ok(None);
         };
-        let config_dep_dirs = self.config_dependency_patch_dirs(workspace_dir);
         let mut hashes = BTreeMap::new();
         for (key, rel_or_abs) in raw {
-            if is_path_in_dirs(workspace_dir, rel_or_abs, &config_dep_dirs)
-                && !include_config_dep_key(key)
-            {
+            if config_dep_keys.contains(key) && !include_config_dep_key(key) {
                 continue;
             }
             let path = resolve_patch_file(workspace_dir, rel_or_abs);

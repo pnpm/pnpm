@@ -445,7 +445,12 @@ fn patches_match_lockfile(
         Ok(Some(wanted)) => wanted,
         Ok(None) => match current.get() {
             Some(Some(current)) => current,
-            Some(None) => return Ok(()),
+            Some(None) => {
+                return check.config
+                    .patched_dependency_hashes_matching(|_| false)
+                    .map(|_| ())
+                    .map_err(|_| PATCHES_MODIFIED);
+            }
             None => return Err("the current lockfile cannot be loaded"),
         },
         Err(_) => return Err("the wanted lockfile cannot be read or parsed"),
