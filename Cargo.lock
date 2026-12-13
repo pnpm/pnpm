@@ -6662,7 +6662,7 @@ dependencies = [
  "pnpm-process",
  "pretty_assertions",
  "serde_json",
- "similar 3.2.1",
+ "similar 3.3.0",
  "ssri",
  "tempfile",
  "text-block-macros",
@@ -9808,9 +9808,9 @@ checksum = "bbbb5d9659141646ae647b42fe094daf6c6192d1620870b449d9557f748b2daa"
 
 [[package]]
 name = "similar"
-version = "3.2.1"
+version = "3.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d2f8bec09ae8fae0f4f265a4559a9334be3929d8504e9b536df0a41302bd1733"
+checksum = "2bfe70f49889649adf3570fc2c89c7c8a858f05539d5b5befe3707c66483f24e"
 dependencies = [
  "bstr",
  "web-time",

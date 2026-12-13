@@ -298,7 +298,7 @@ rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 ryu-js = { version = "1.0.4" }
 serde-saphyr = { version = "2.2.0" }
-similar = { version = "3.2.1", default-features = false, features = ["text"] }
+similar = { version = "3.3.0", default-features = false, features = ["text"] }
 sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "tls-rustls-aws-lc-rs"] }
 # 0.11 removes the LowerHex impl on Output; revisit after upstream/consumers catch up
 sha2 = { version = "0.10.9" }
