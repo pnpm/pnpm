@@ -14,7 +14,6 @@ pub(crate) use build_policy::{
     global_approval_store,
     warn_about_legacy_global_settings,
 };
-pub use builds::approve_global_builds;
 pub(crate) use install::global_group_config;
 pub use legacy::migrate_legacy_global_packages;
 pub(crate) use pnpm_fs::is_subdir;
@@ -53,19 +52,11 @@ use crate::{
         },
         approve_builds::{
             ApprovalStore,
-            ApproveBuildsArgs,
             GlobalPackagesStore,
-            clear_decided_ignored_builds,
-            exclude_disallowed_builds,
             load_global_packages_config,
             load_legacy_global_settings,
         },
         global_bin_lock::acquire_global_bin_lock,
-        ignored_builds::{
-            IgnoredBuildsScan,
-            get_automatically_ignored_builds,
-        },
-        rebuild::run_rebuild,
         shim::{
             record_package_manager_shims,
             virtual_shim_bins_to_restore,
@@ -579,8 +570,6 @@ mod selectors;
 mod update_selectors;
 
 mod tag_selectors;
-
-mod builds;
 
 mod build_policy;
 

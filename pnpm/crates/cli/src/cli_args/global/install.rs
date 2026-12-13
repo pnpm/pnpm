@@ -342,6 +342,7 @@ async fn approve_install_permissions<Reporter: self::Reporter + 'static>(
         config,
         install.install_dir,
         global_approval_store(install.base_config, install.global_pkg_dir)?,
+        &[],
     )
     .await
 }

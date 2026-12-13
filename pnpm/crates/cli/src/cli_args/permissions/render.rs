@@ -1,40 +1,119 @@
 use super::{
+    CapabilitySelection,
     disambiguated_labels,
     pending_permissions,
 };
+use crate::cli_args::approve_builds::{
+    hidden_selector,
+    is_printable_selector,
+};
+use clap::ValueEnum;
 use pnpm_config::{
     Config,
+    PermissionCapability,
     SkillsPermission,
 };
+use pnpm_package_name::parse_dep_path_name_version;
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
 };
 
-pub(crate) fn render_permissions(config: &Config) -> miette::Result<String> {
+/// A section of the permissions listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PermissionStatus {
+    Granted,
+    Denied,
+    Pending,
+}
+
+impl PermissionStatus {
+    const ALL: [Self; 3] = [Self::Granted, Self::Denied, Self::Pending];
+
+    fn title(self) -> &'static str {
+        match self {
+            Self::Granted => "Granted",
+            Self::Denied => "Denied",
+            Self::Pending => "Awaiting approval",
+        }
+    }
+
+    fn description(self) -> &'static str {
+        match self {
+            Self::Granted => "approved",
+            Self::Denied => "denied",
+            Self::Pending => "awaiting approval",
+        }
+    }
+}
+
+/// The decisions and pending requests for the capabilities in `selection`,
+/// in the sections named by `statuses` (every section when empty).
+pub(crate) fn render_permissions(
+    config: &Config,
+    selection: &CapabilitySelection,
+    statuses: &[PermissionStatus],
+) -> miette::Result<String> {
+    let statuses = if statuses.is_empty() { &PermissionStatus::ALL[..] } else { statuses };
     let mut granted: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut denied: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    populate_build_permissions(&config.allow_builds, &mut granted, &mut denied);
-    populate_skills_permissions(&config.allow_skills, &mut granted, &mut denied);
-
-    let pending = pending_permissions_section(config)?;
-    let sections = [("Granted", &granted), ("Denied", &denied), ("Awaiting approval", &pending)];
-    let labels = disambiguated_labels(
-        sections
-            .iter()
-            .flat_map(|(_, section)| section.keys())
-            .map(String::as_str),
-    );
-    let mut output = String::new();
-    for (title, section) in sections {
-        render_section(&mut output, title, section, &labels);
+    if selection.contains(PermissionCapability::Build) {
+        populate_build_permissions(&config.allow_builds, &mut granted, &mut denied);
     }
+    if selection.contains(PermissionCapability::Skills) {
+        populate_skills_permissions(&config.allow_skills, &mut granted, &mut denied);
+    }
+    let pending = if statuses.contains(&PermissionStatus::Pending) {
+        pending_permissions_section(config, selection)?
+    } else {
+        BTreeMap::new()
+    };
+    let mut output = render_sections(statuses, [&granted, &denied, &pending]);
     if output.is_empty() {
-        output.push_str("No packages have been approved, denied, or are awaiting approval\n");
+        writeln!(output, "No packages are {}", describe_statuses(statuses)).expect(
+            "write to a String",
+        );
     } else if !pending.is_empty() {
         output.push_str("\nRun \"pnpm approve\" to review the packages awaiting approval.\n");
     }
     Ok(output)
+}
+
+/// The granted, denied, and pending `sections`, each rendered when
+/// `statuses` names it.
+fn render_sections(
+    statuses: &[PermissionStatus],
+    sections: [&BTreeMap<String, Vec<String>>; 3],
+) -> String {
+    let [granted, denied, pending] = sections;
+    // The pending rows are labelled from the pending keys alone, as the
+    // approval prompt labels them, so a row reads the same in both.
+    let decided_labels = selector_labels(granted.keys().chain(denied.keys()));
+    let pending_labels = selector_labels(pending.keys());
+    let labelled =
+        [(granted, &decided_labels), (denied, &decided_labels), (pending, &pending_labels)];
+    let mut output = String::new();
+    for (status, (section, labels)) in PermissionStatus::ALL.into_iter().zip(labelled) {
+        if statuses.contains(&status) {
+            render_section(&mut output, status.title(), section, labels);
+        }
+    }
+    output
+}
+
+/// `statuses` as "a, b, or c".
+fn describe_statuses(statuses: &[PermissionStatus]) -> String {
+    let words: Vec<&str> = PermissionStatus::ALL
+        .into_iter()
+        .filter(|status| statuses.contains(status))
+        .map(PermissionStatus::description)
+        .collect();
+    match words.as_slice() {
+        [] => String::new(),
+        [only] => (*only).to_owned(),
+        [first, second] => format!("{first} or {second}"),
+        [rest @ .., last] => format!("{}, or {last}", rest.join(", ")),
+    }
 }
 
 fn populate_build_permissions(
@@ -69,8 +148,14 @@ fn populate_skills_permissions(
     }
 }
 
-fn pending_permissions_section(config: &Config) -> miette::Result<BTreeMap<String, Vec<String>>> {
-    let pending = pending_permissions(config)?.by_package;
+fn pending_permissions_section(
+    config: &Config,
+    selection: &CapabilitySelection,
+) -> miette::Result<BTreeMap<String, Vec<String>>> {
+    let mut pending = pending_permissions(config)?;
+    pending.exclude_denied_builds(config)?;
+    let mut pending = pending.by_package;
+    selection.retain_in(&mut pending);
     Ok(pending
         .into_iter()
         .map(|(pkg, capabilities)| {
@@ -85,8 +170,35 @@ fn pending_permissions_section(config: &Config) -> miette::Result<BTreeMap<Strin
         .collect())
 }
 
-/// One line per key of `section`, under its label from `labels`, so keys
-/// sharing a short label stay distinguishable in and across sections.
+/// The [`disambiguated_labels`] of `keys`, each with its selector.
+fn selector_labels<'a>(keys: impl Iterator<Item = &'a String>) -> BTreeMap<&'a str, String> {
+    disambiguated_labels(keys.map(String::as_str))
+        .into_iter()
+        .map(|(key, label)| (key, with_exact_selector(key, label)))
+        .collect()
+}
+
+/// `label` followed by `key` when a bare name cannot approve `key`, so the
+/// listing shows the selector to pass to `pnpm approve`. A key that cannot
+/// be printed, and would select another dependency if redacted, is marked
+/// hidden instead.
+fn with_exact_selector(key: &str, label: String) -> String {
+    if !is_printable_selector(key) {
+        let hidden = hidden_selector(key);
+        if label.contains(&hidden) {
+            return label;
+        }
+        return format!("{label} {hidden}");
+    }
+    let needs_selector = parse_dep_path_name_version(key)
+        .is_some_and(|(_, version)| node_semver::Version::parse(version).is_err());
+    if needs_selector && !label.contains(key) {
+        return format!("{label} [{key}]");
+    }
+    label
+}
+
+/// One line per key of `section`, under its label from `labels`.
 fn render_section(
     output: &mut String,
     title: &str,
