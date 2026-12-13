@@ -146,3 +146,29 @@ fn lockfile_patched_dependency_hashes_matches_exact_applied_selectors_only() {
     assert!(hashes.contains_key("used-sec@1.0.0"), "hashes: {hashes:?}");
     assert!(!hashes.contains_key("other-ver@1.0.0"), "hashes: {hashes:?}");
 }
+
+#[test]
+fn lockfile_patched_dependency_hashes_keeps_legacy_recorded_unused_config_dep_patches() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let legacy_patch =
+        dir.path().join("node_modules/.pnpm-config/@pnpm/security-patches/patches/legacy.patch");
+    std::fs::create_dir_all(legacy_patch.parent().unwrap()).unwrap();
+    std::fs::write(&legacy_patch, "diff legacy").unwrap();
+
+    let mut config = config_with_includes(dir.path());
+    config.patched_dependencies = Some(indexmap::IndexMap::from([(
+        "legacy-unused@1.0.0".to_string(),
+        "node_modules/.pnpm-config/@pnpm/security-patches/patches/legacy.patch".to_string(),
+    )]));
+
+    let lockfile = parse_lockfile(concat!(
+        "lockfileVersion: '9.0'\n",
+        "patchedDependencies:\n",
+        "  legacy-unused@1.0.0: some-hash\n",
+    ));
+
+    let hashes = lockfile_patched_dependency_hashes(&config, &lockfile)
+        .expect("hash legacy recorded patch")
+        .expect("non-empty hashes");
+    assert!(hashes.contains_key("legacy-unused@1.0.0"), "hashes: {hashes:?}");
+}

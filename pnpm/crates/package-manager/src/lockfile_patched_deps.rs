@@ -31,6 +31,9 @@ pub(crate) fn lockfile_patched_dependency_hashes(
             || applied
                 .as_ref()
                 .is_none_or(|set| set.contains(key))
+            || lockfile.patched_dependencies
+                .as_ref()
+                .is_some_and(|recorded| recorded.contains_key(key))
     })
 }
 
