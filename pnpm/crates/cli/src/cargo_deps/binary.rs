@@ -224,8 +224,6 @@ fn crate_release(
     Ok(CrateRelease { name: name.clone(), version: release.version, checksum: release.checksum })
 }
 
-/// A complete version names that release alone, as it does for `cargo
-/// install`. Anything else is a requirement.
 /// Whether a crate must ship the `Cargo.lock` its build compiles against.
 /// A build uses the shipped one, as `cargo install --locked` does. Without
 /// one, the crate's dependencies are resolved when it is built.

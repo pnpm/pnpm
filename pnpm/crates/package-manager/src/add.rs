@@ -240,9 +240,11 @@ pub enum AddError {
     #[diagnostic(transparent)]
     ResolveCrateTool(#[error(source)] Box<dyn Diagnostic + Send + Sync>),
 
-    #[display("{requirement:?} is not a Cargo version requirement for crate {name}")]
+    /// The requirement is left out: an aliased selector can put a URL with
+    /// credentials where the requirement belongs.
+    #[display("The version requirement of crate {name} is not a Cargo version requirement")]
     #[diagnostic(code(ERR_PNPM_INVALID_CRATE_REQUIREMENT))]
-    InvalidCrateRequirement { name: String, requirement: String },
+    InvalidCrateRequirement { name: String },
 
     #[display("Crate {name} has no stable release to add")]
     #[diagnostic(code(ERR_PNPM_NO_CRATE_RELEASE))]

@@ -438,6 +438,10 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
     let malformed = fail(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@not-a-range"]));
     let aliased_malformed =
         fail(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@not-a-range"]));
+    let aliased_url = fail(&pnpm(
+        &root,
+        &["add", "--save-tool", "faker@crate:fake-tool@https://user:hunter2@example.com/x.tgz"],
+    ));
 
     assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
     assert!(malformed.contains("invalid Cargo version requirement"), "{malformed}");
@@ -445,6 +449,8 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
         aliased_malformed.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"),
         "{aliased_malformed}",
     );
+    assert!(aliased_url.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"), "{aliased_url}");
+    assert!(!aliased_url.contains("hunter2"), "{aliased_url}");
     assert!(prod.contains("cannot be used with"), "{prod}");
 }
 

@@ -29,10 +29,7 @@ pub(super) async fn resolve_added_crate_tool(
         requirement => match crate_version_requirement(requirement) {
             Ok(_) => requirement.to_string(),
             Err(_) => {
-                return Err(AddError::InvalidCrateRequirement {
-                    name: request.name.to_string(),
-                    requirement: requirement.to_string(),
-                });
+                return Err(AddError::InvalidCrateRequirement { name: request.name.to_string() });
             }
         },
     };
