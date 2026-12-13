@@ -435,7 +435,16 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
     let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive@1.0.0"]));
     let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
 
+    let malformed = fail(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@not-a-range"]));
+    let aliased_malformed =
+        fail(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@not-a-range"]));
+
     assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
+    assert!(malformed.contains("invalid Cargo version requirement"), "{malformed}");
+    assert!(
+        aliased_malformed.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"),
+        "{aliased_malformed}",
+    );
     assert!(prod.contains("cannot be used with"), "{prod}");
 }
 

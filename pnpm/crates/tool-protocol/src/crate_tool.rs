@@ -45,6 +45,15 @@ impl<'a> CrateToolRequest<'a> {
     }
 }
 
+/// The Cargo version requirement `requirement` spells. A complete version
+/// selects that release alone, as it does for `cargo install`.
+pub fn crate_version_requirement(requirement: &str) -> Result<semver::VersionReq, semver::Error> {
+    match semver::Version::parse(requirement) {
+        Ok(version) => semver::VersionReq::parse(&format!("={version}")),
+        Err(_) => semver::VersionReq::parse(requirement),
+    }
+}
+
 /// Whether `name` is a crate name the crates.io index accepts: an ASCII
 /// letter, then ASCII letters, digits, `-`, and `_`.
 #[must_use]

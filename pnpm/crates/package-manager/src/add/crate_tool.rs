@@ -9,6 +9,7 @@ use pnpm_registry::RangeSpecStyle;
 use pnpm_tool_protocol::{
     CRATE_PROTOCOL,
     CrateToolRequest,
+    crate_version_requirement,
 };
 
 /// Name the dependency and the specifier `add` writes for a crate tool
@@ -23,9 +24,17 @@ pub(super) async fn resolve_added_crate_tool(
     super::tool::tool_dependency_groups(inputs.owned.dependency_groups.as_deref(), &package_name)?;
     let requirement = match request.requirement {
         "" => saved_requirement(&newest_release(request.name).await?, inputs.add.range_spec_style),
-        // The install resolves and checks the requirement, and can reuse a
-        // release the lockfile pins.
-        requirement => requirement.to_string(),
+        // The install resolves the requirement, and can reuse a release the
+        // lockfile pins. An override can keep the install from reading it.
+        requirement => match crate_version_requirement(requirement) {
+            Ok(_) => requirement.to_string(),
+            Err(_) => {
+                return Err(AddError::InvalidCrateRequirement {
+                    name: request.name.to_string(),
+                    requirement: requirement.to_string(),
+                });
+            }
+        },
     };
     Ok(AliaslessDependency {
         package_name,

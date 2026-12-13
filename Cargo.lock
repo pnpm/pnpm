@@ -7470,6 +7470,7 @@ name = "pnpm-tool-protocol"
 version = "0.0.1"
 dependencies = [
  "pretty_assertions",
+ "semver",
 ]
 
 [[package]]
