@@ -1,4 +1,3 @@
-use pnpm_crypto_shasums_file::FetchVerifiedBunShasumsError;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,
@@ -6,7 +5,6 @@ use pnpm_network::{
 use pretty_assertions::assert_eq;
 
 use super::{
-    ReadBunAssetsError,
     parse_asset_name,
     read_bun_assets,
     release_base,
@@ -61,31 +59,73 @@ fn a_release_is_laid_out_the_same_under_a_mirror() {
     );
 }
 
+const SHASUMS: &str =
+    "ed52239294ad517fbe91a268146d5d2aa8a17d2d62d64873e43219078ba71c4e  bun-linux-x64.zip\n";
+
+const NO_BACKOFF: RetryOpts = RetryOpts {
+    retries: 1,
+    factor: 1,
+    min_timeout: std::time::Duration::ZERO,
+    max_timeout: std::time::Duration::ZERO,
+};
+
 #[tokio::test]
-async fn a_release_bun_did_not_sign_is_refused() {
+async fn a_cached_checksum_list_is_not_downloaded_again() {
     let mut server = mockito::Server::new_async().await;
-    let _unsigned = server
-        .mock("GET", "/bun/bun-v1.2.3/SHASUMS256.txt.asc")
+    let shasums = server
+        .mock("GET", "/bun/bun-v1.2.3/SHASUMS256.txt")
         .with_status(200)
-        .with_body("43dfc0de596eef971f57cce6926c1df0ae96841545ac45a7dd1bf1ffe7abc2b8  bun-darwin-aarch64.zip\n")
+        .with_body(SHASUMS)
+        .expect(1)
+        .create_async()
+        .await;
+    let mirror = format!("{}/bun", server.url());
+    let cache_dir = tempfile::tempdir().expect("create a cache directory");
+    let client = ThrottledClient::new_for_installs();
+
+    let fetched =
+        read_bun_assets(&client, Some(&mirror), Some(cache_dir.path()), NO_BACKOFF, "1.2.3")
+            .await
+            .expect("fetch the list");
+    let cached =
+        read_bun_assets(&client, Some(&mirror), Some(cache_dir.path()), NO_BACKOFF, "1.2.3")
+            .await
+            .expect("read the list from the cache");
+
+    assert_eq!(fetched.len(), 1);
+    assert_eq!(fetched, cached);
+    shasums.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_failed_checksum_list_download_is_retried() {
+    let mut server = mockito::Server::new_async().await;
+    let failure = server
+        .mock("GET", "/bun/bun-v1.2.3/SHASUMS256.txt")
+        .with_status(500)
+        .expect(1)
+        .create_async()
+        .await;
+    let shasums = server
+        .mock("GET", "/bun/bun-v1.2.3/SHASUMS256.txt")
+        .with_status(200)
+        .with_body(SHASUMS)
+        .expect(1)
         .create_async()
         .await;
     let mirror = format!("{}/bun", server.url());
 
-    let err = read_bun_assets(
+    let variants = read_bun_assets(
         &ThrottledClient::new_for_installs(),
         Some(&mirror),
         None,
-        RetryOpts { retries: 0, ..RetryOpts::default() },
+        NO_BACKOFF,
         "1.2.3",
     )
     .await
-    .expect_err("there is no signature to verify");
+    .expect("the retry fetches the list");
 
-    assert!(matches!(
-        err,
-        ReadBunAssetsError::FetchVerifiedShasums(
-            FetchVerifiedBunShasumsError::SignatureUnreadable { .. },
-        ),
-    ));
+    assert_eq!(variants.len(), 1);
+    failure.assert_async().await;
+    shasums.assert_async().await;
 }

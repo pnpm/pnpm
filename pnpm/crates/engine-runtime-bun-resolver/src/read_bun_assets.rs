@@ -1,8 +1,7 @@
 //! GitHub Release SHASUMS reader for [`crate::BunResolver`].
 //!
-//! Bun's release assets share one `SHASUMS256.txt.asc`, the checksum
-//! list Bun clearsigns, at
-//! `https://github.com/oven-sh/bun/releases/download/bun-v<version>/SHASUMS256.txt.asc`.
+//! Bun's release assets share one `SHASUMS256.txt` at
+//! `https://github.com/oven-sh/bun/releases/download/bun-v<version>/SHASUMS256.txt`.
 //! Each row covers one platform variant, pacquet decodes them in one
 //! pass, sorts the result by URL, and emits
 //! [`PlatformAssetResolution`] entries
@@ -19,9 +18,9 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_crypto_shasums_file::{
-    FetchVerifiedBunShasumsError,
+    FetchShasumsFileError,
     ShasumsFileItem,
-    fetch_verified_bun_shasums_file_cached,
+    fetch_shasums_file_cached_with_retry,
 };
 use pnpm_lockfile::{
     BinaryArchive,
@@ -40,7 +39,7 @@ use ssri::Integrity;
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum ReadBunAssetsError {
     #[diagnostic(transparent)]
-    FetchVerifiedShasums(#[error(source)] FetchVerifiedBunShasumsError),
+    FetchShasumsFile(#[error(source)] FetchShasumsFileError),
 
     #[display("Failed to parse integrity {integrity} for {file_name}")]
     #[diagnostic(code(ERR_PNPM_BUN_PARSE_INTEGRITY))]
@@ -53,6 +52,9 @@ pub enum ReadBunAssetsError {
 }
 
 /// Fetch and decode the Bun-release SHASUMS file for `version`.
+///
+/// The file is kept under `cache_dir` when one is given, and a failed
+/// download is retried under `retry_opts`.
 pub async fn read_bun_assets(
     http_client: &ThrottledClient,
     mirror: Option<&str>,
@@ -61,15 +63,11 @@ pub async fn read_bun_assets(
     version: &str,
 ) -> Result<Vec<PlatformAssetResolution>, ReadBunAssetsError> {
     let release = release_base(mirror, version);
-    let integrities_url = format!("{release}/SHASUMS256.txt.asc");
-    let items = fetch_verified_bun_shasums_file_cached(
-        http_client,
-        &integrities_url,
-        cache_dir,
-        retry_opts,
-    )
-    .await
-    .map_err(ReadBunAssetsError::FetchVerifiedShasums)?;
+    let integrities_url = format!("{release}/SHASUMS256.txt");
+    let items =
+        fetch_shasums_file_cached_with_retry(http_client, &integrities_url, cache_dir, retry_opts)
+            .await
+            .map_err(ReadBunAssetsError::FetchShasumsFile)?;
 
     let mut variants = Vec::new();
     for item in items {
