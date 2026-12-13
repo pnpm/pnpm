@@ -365,22 +365,31 @@ fn add_without_save_tool_points_a_crate_to_save_tool() {
 fn add_save_tool_refuses_what_is_not_a_tool() {
     let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
 
-    let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive"]));
+    let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive@1.0.0"]));
     let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
 
-    let with_password =
-        fail(&pnpm(&root, &["add", "--save-tool", "https://user:hunter2@example.com/pkg.tgz"]));
-
     assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
-    assert!(with_password.contains("--save-tool cannot add"), "{with_password}");
-    assert!(!with_password.contains("hunter2"), "{with_password}");
-    let signed = fail(&pnpm(
-        &root,
-        &["add", "--save-tool", "https://example.com/pkg.tgz?X-Amz-Signature=hunter3"],
-    ));
-    assert!(signed.contains("--save-tool cannot add https://example.com/pkg.tgz"), "{signed}");
-    assert!(!signed.contains("hunter3"), "{signed}");
     assert!(prod.contains("cannot be used with"), "{prod}");
+}
+
+/// A refused selector can carry a credential anywhere in its spec, including
+/// past a `?` or `#` that a password left unescaped.
+#[test]
+fn add_save_tool_refusal_prints_no_part_of_a_url() {
+    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
+
+    for selector in [
+        "https://user:hunter2@example.com/pkg.tgz",
+        "https://example.com/pkg.tgz?X-Amz-Signature=hunter2",
+        "https://user:hun?ter2@example.com/pkg.tgz",
+        "https://user:hun#ter2@example.com/pkg.tgz",
+        "pkg@https://user:hun?ter2@example.com/pkg.tgz",
+    ] {
+        let output = fail(&pnpm(&root, &["add", "--save-tool", selector]));
+
+        assert!(output.contains("--save-tool cannot add"), "{selector}: {output}");
+        assert!(!output.contains("hun"), "{selector}: {output}");
+    }
 }
 
 #[test]

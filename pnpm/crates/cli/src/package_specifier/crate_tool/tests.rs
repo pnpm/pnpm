@@ -13,6 +13,7 @@ fn a_crate_stays_in_its_place_among_the_npm_packages() {
         "pkg:cargo/other-tool@1.2.3".into(),
     ])
     .unwrap();
+    dbg!(&plan);
 
     let selectors: Vec<&str> = plan.node_packages
         .iter()

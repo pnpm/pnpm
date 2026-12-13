@@ -202,7 +202,7 @@ impl PackageSpecifierPlan {
 /// redacts on the way out so a rejected selector cannot leak a password or
 /// drive the terminal.
 #[derive(Clone, Copy)]
-pub(crate) struct Shown<'a>(pub(crate) &'a str);
+pub(super) struct Shown<'a>(pub(super) &'a str);
 
 impl Shown<'_> {
     /// The selector up to its first qualifier or subpath separator.
@@ -212,7 +212,7 @@ impl Shown<'_> {
     /// separators, so a `repository_url` qualifier can carry a password past
     /// it. Both components are rejected whole, so naming the package the
     /// selector asked for says everything the message needs.
-    pub(crate) fn without_qualifiers(self) -> Self {
+    pub(super) fn without_qualifiers(self) -> Self {
         match self.0.find(['?', '#']) {
             Some(separator) => Self(&self.0[..separator]),
             None => self,

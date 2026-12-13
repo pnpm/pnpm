@@ -114,12 +114,12 @@ use crate::{
     package_specifier::{
         EcosystemPackageSpecifier,
         PackageSpecifierPlan,
-        Shown,
         take_crate_groups,
     },
 };
 use miette::Context;
 use pnpm_config::Config;
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_tool_protocol::{
     CrateToolRequest,
     RegistryToolRequest,
@@ -465,6 +465,10 @@ mod pipeline;
 mod patches;
 
 /// `--save-tool` adds only the selectors whose protocol names a tool.
+///
+/// A refused selector can carry credentials, such as a signed or
+/// password-bearing URL, so a refusal names only the package name a
+/// selector gives, never its spec.
 fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
     if !plan.ecosystem_packages.is_empty() {
         return Err(miette::miette!("--save-tool cannot add pypi: packages or the Rust toolchain"));
@@ -473,18 +477,14 @@ fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
         .iter()
         .map(AddRequest::selector)
         .find(|selector| !is_tool_selector(selector));
-    match not_a_tool {
-        Some(selector) => {
-            // A rejected selector can be a signed download URL.
-            let selector = Shown(selector).without_qualifiers();
-            Err(miette::miette!(
-                help =
-                    "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.",
-                "--save-tool cannot add {selector}",
-            ))
+    let Some(selector) = not_a_tool else { return Ok(()) };
+    let help = "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.";
+    Err(match parse_wanted_dependency(selector).alias {
+        Some(name) => miette::miette!(help = help, "--save-tool cannot add {name}"),
+        None => {
+            miette::miette!(help = help, "--save-tool cannot add a selector that names no tool")
         }
-        None => Ok(()),
-    }
+    })
 }
 
 /// Without `--save-tool`, a crate is a Cargo dependency, so an alias cannot
@@ -493,13 +493,13 @@ fn reject_aliased_crate_tools(plan: &PackageSpecifierPlan) -> miette::Result<()>
     let aliased = plan.node_packages
         .iter()
         .map(AddRequest::selector)
-        .find(|selector| CrateToolRequest::from_selector(selector).is_some());
+        .find_map(CrateToolRequest::from_selector);
     match aliased {
-        Some(selector) => {
-            let selector = Shown(selector);
+        Some((_, request)) => {
+            let name = request.name;
             Err(miette::miette!(
                 help = "Run `pnpm add --save-tool crate:<name>` to add a crate as a tool.",
-                "{selector} names a crate under an alias, which only --save-tool accepts",
+                "crate {name} is named under an alias, which only --save-tool accepts",
             ))
         }
         None => Ok(()),
