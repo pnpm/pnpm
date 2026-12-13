@@ -134,19 +134,23 @@ pub(crate) struct PendingPermissions {
 }
 
 impl PendingPermissions {
-    /// Drop the builds `config` denies. A run that names no packages decides
-    /// only what awaits a decision, so it never turns a denial into an
-    /// approval.
-    fn exclude_denied_builds(&mut self, config: &Config) -> miette::Result<()> {
+    /// Drop the builds `config` denies and, while agent skills are off, every
+    /// skill request. A run that names no packages decides only what awaits
+    /// a decision, so it never turns a denial into an approval.
+    fn exclude_settled_requests(&mut self, config: &Config) -> miette::Result<()> {
         let mut undecided: Vec<String> = self.by_package
             .iter()
             .filter(|(_, capabilities)| capabilities.contains(&PermissionCapability::Build))
             .map(|(pkg, _)| pkg.clone())
             .collect();
         retain_undecided_builds(&mut undecided, self.scan.modules_manifest.as_ref(), config)?;
+        let skills_off = config.agent_skills_turned_off();
         self.by_package.retain(|pkg, capabilities| {
             if !undecided.contains(pkg) {
                 capabilities.remove(&PermissionCapability::Build);
+            }
+            if skills_off {
+                capabilities.remove(&PermissionCapability::Skills);
             }
             !capabilities.is_empty()
         });
@@ -166,7 +170,6 @@ pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPerm
     }
     let pending_skills = scan.modules_manifest
         .iter()
-        .filter(|_| !config.agent_skills_turned_off())
         .flat_map(|modules| modules.pending_skills.iter().flatten());
     for dep_path in pending_skills {
         by_package
@@ -207,7 +210,7 @@ impl ApproveArgs {
         let mut pending = pending_permissions(config)?;
         self.selection().retain_in(&mut pending.by_package);
         if self.packages.is_empty() {
-            pending.exclude_denied_builds(config)?;
+            pending.exclude_settled_requests(config)?;
         }
         if pending.by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
@@ -322,7 +325,7 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
     };
     let mut pending = pending_permissions(config)?;
     args.selection().retain_in(&mut pending.by_package);
-    pending.exclude_denied_builds(config)?;
+    pending.exclude_settled_requests(config)?;
     if pending.by_package.is_empty() {
         return Ok(config);
     }

@@ -153,7 +153,7 @@ fn pending_permissions_section(
     selection: &CapabilitySelection,
 ) -> miette::Result<BTreeMap<String, Vec<String>>> {
     let mut pending = pending_permissions(config)?;
-    pending.exclude_denied_builds(config)?;
+    pending.exclude_settled_requests(config)?;
     let mut pending = pending.by_package;
     selection.retain_in(&mut pending);
     Ok(pending

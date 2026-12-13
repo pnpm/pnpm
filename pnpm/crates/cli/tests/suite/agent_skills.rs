@@ -446,6 +446,29 @@ fn approve_skips_pending_skills_once_agent_skills_are_off() {
 }
 
 #[test]
+fn denying_a_pending_skill_while_agent_skills_are_off_keeps_the_build_grant() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    build: true\n");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(pending_skills(&workspace).is_some());
+
+    pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n")
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(
+        yaml.contains("'@pnpm.e2e/with-agent-skills':\n    build: true\n    skills: false\n"),
+        "{yaml}",
+    );
+    drop(harness);
+}
+
+#[test]
 fn an_empty_project_skills_dirs_outranks_a_global_list() {
     let (harness, workspace) = project(
         PACKAGE,

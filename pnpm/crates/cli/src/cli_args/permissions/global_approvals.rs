@@ -251,7 +251,7 @@ impl GlobalScan {
                 ));
             }
         }
-        pending.exclude_denied_builds(config)?;
+        pending.exclude_settled_requests(config)?;
         Ok(pending)
     }
 }
