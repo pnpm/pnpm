@@ -69,7 +69,7 @@ pub(super) async fn apply_materialization_result<Reporter: self::Reporter + 'sta
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "apply_materialization_result",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
     Ok(())
@@ -143,7 +143,7 @@ async fn link_apply_projects<Reporter: self::Reporter + 'static>(
         materialized_project_manifests: &state.project_manifests,
     })
     .await?;
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.link_projects", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.link_projects", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
 
     Ok(())
 }
@@ -202,7 +202,7 @@ fn commit_apply_state<Reporter: self::Reporter>(
         write: inputs.write,
         force_prune: inputs.force_prune(),
     })?;
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.commit_modules_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.commit_modules_state", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
     crate::agent_skills::report_pending_skills::<Reporter>(pending_skills);
     run_apply_scripts::<Reporter>(inputs, state)
 }
@@ -387,7 +387,7 @@ fn install_summary(
 ) -> SummaryLog {
     SummaryLog {
         level: LogLevel::Debug,
-        new_projects: new_projects(inputs, installed_importer_ids),
+        new_projects: Some(new_projects(inputs, installed_importer_ids)),
         project_names: project_names(inputs),
         prefix: std::mem::take(&mut inputs.completion.prefix),
     }
@@ -400,7 +400,7 @@ fn install_summary(
 fn new_projects(
     inputs: &ApplyMaterializationInputs<'_, '_>,
     installed_importer_ids: &HashSet<String>,
-) -> Option<Vec<String>> {
+) -> Vec<String> {
     let importers = &inputs.projects.importers;
     let had_previous_install = |importer_id: &str| match &inputs.prior.lockfile {
         Some(previous) => previous.importers.contains_key(importer_id),
@@ -409,7 +409,7 @@ fn new_projects(
             .and_then(|state| state.validation.as_ref())
             .is_some_and(|validation| validation.manifests.contains_key(importer_id)),
     };
-    let new_projects = importers.manifests
+    importers.manifests
         .iter()
         .filter(|(project_dir, _)| {
             let importer_id = pnpm_workspace::importer_id_from_root_dir(
@@ -419,8 +419,7 @@ fn new_projects(
             installed_importer_ids.contains(&importer_id) && !had_previous_install(&importer_id)
         })
         .map(|(project_dir, _)| project_dir.to_string_lossy().into_owned())
-        .collect();
-    Some(new_projects)
+        .collect()
 }
 
 /// See [`SummaryLog::project_names`].
@@ -502,5 +501,5 @@ fn write_applied_workspace_state<Reporter: self::Reporter>(
         &state,
         inputs.completion.config,
     );
-    tracing::info!(target: "pnpm::install::phase", phase = "apply.workspace_state", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "apply.workspace_state", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
 }

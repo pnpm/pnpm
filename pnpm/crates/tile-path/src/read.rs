@@ -88,6 +88,10 @@ pub(crate) fn read(text: &str) -> Option<TilePath> {
         Some((index, width)) => index@ == index_of(path) && width@ == width_of(path),
         None => false,
     }))]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the width is at most `TILE_WIDTH` when it narrows"
+)]
 fn read_index_and_width(after_kind: &str) -> Option<(u64, u32)> {
     let (index_text, width) = match after_kind.split_once('.') {
         Some((index_text, width_text)) => {
@@ -130,6 +134,10 @@ fn read_index_and_width(after_kind: &str) -> Option<(u64, u32)> {
 #[cfg_attr(creusot, ensures(forall<path: TilePath>
     is_valid(path) && kind@ == kind_text(path) && index@ == index_of(path)
         && width@ == width_of(path) ==> result == Some(path)))]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the level is at most `u8::MAX` when it narrows"
+)]
 fn read_kind(kind: &str, index: u64, width: u32) -> Option<TilePath> {
     if matches!(take_chars(kind, &ENTRIES), Some(after) if after.is_empty()) {
         return Some(TilePath::Entries { index, width });

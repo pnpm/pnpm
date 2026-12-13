@@ -42,6 +42,59 @@ pub fn set_config_dependencies<'a>(
     write_or_remove_manifest(&target, manifest)
 }
 
+/// Upsert a single `selector → patch` entry into `dir`'s owning
+/// `patchedDependencies:` block, preserving any existing structured sections,
+/// detailed metadata, and config-dependency patches.
+pub fn upsert_patched_dependency(
+    dir: &Path,
+    selector: &str,
+    patch: &str,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    commit_patched_dependency(dir, selector, patch, edit::PatchFixClaimMode::Keep)
+}
+
+/// Upsert a single `selector → patch` entry into `dir`'s owning
+/// `patchedDependencies:` block, optionally clearing stale `fixes:` claims
+/// on an existing detailed entry when patch content changed.
+pub fn commit_patched_dependency(
+    dir: &Path,
+    selector: &str,
+    patch: &str,
+    fix_mode: edit::PatchFixClaimMode,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let (target, mut manifest) = read_owning_manifest(dir, "patchedDependencies")?;
+    let path = target.path.clone();
+    let patch = target.path_from(dir, patch);
+
+    let section_path = manifest.document.sections.patched_dependencies();
+    let affected_non_scalars = if matches!(fix_mode, edit::PatchFixClaimMode::Clear) {
+        edit::matching_non_scalar_selectors(&manifest, Some(&target.base_dir), selector, &patch)
+    } else if manifest.patched_dependencies.non_scalars.contains_key(selector) {
+        vec![selector.to_string()]
+    } else {
+        Vec::new()
+    };
+    if let Some(key) =
+        check_patched_entry_layouts(manifest.document.text(), section_path, &affected_non_scalars)
+    {
+        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+    }
+
+    let changed = edit::upsert_patched_dependency(
+        &mut manifest,
+        Some(&target.base_dir),
+        selector,
+        &patch,
+        fix_mode,
+    )
+    .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
+    if !changed {
+        return Ok(());
+    }
+
+    write_or_remove_manifest(&target, manifest)
+}
+
 /// Merge `patched_dependencies` into `dir`'s `pnpm-workspace.yaml`
 /// `patchedDependencies:` block, preserving the rest of the document's
 /// formatting.
@@ -56,11 +109,8 @@ pub fn set_patched_dependencies(
         .map(|(selector, patch)| (selector.clone(), target.path_from(dir, patch)))
         .collect();
 
-    if !patched_dependencies.is_empty()
-        && let Some(key) =
-            unsupported_inline_key(manifest.document.text(), &[&["patchedDependencies"]])
-    {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
+    if let Some(err) = check_bulk_patch_layouts(&manifest, &patched_dependencies, &path) {
+        return Err(err);
     }
 
     let changed = edit::add_patched_dependencies(&mut manifest, &patched_dependencies)
@@ -70,6 +120,55 @@ pub fn set_patched_dependencies(
     }
 
     write_or_remove_manifest(&target, manifest)
+}
+
+fn check_bulk_patch_layouts(
+    manifest: &crate::model::Manifest,
+    patched_dependencies: &IndexMap<String, String>,
+    path: &Path,
+) -> Option<UpdateWorkspaceManifestError> {
+    let section_path = manifest.document.sections.patched_dependencies();
+    let edited_non_scalars: Vec<String> = manifest.patched_dependencies
+        .non_scalars
+        .iter()
+        .filter(|(key, existing_path)| {
+            patched_dependencies
+                .get(*key)
+                .is_none_or(|next_path| next_path != *existing_path)
+        })
+        .map(|(key, _)| key.clone())
+        .collect();
+    if patched_dependencies.is_empty() && edited_non_scalars.is_empty() && section_path.len() == 1 {
+        return None;
+    }
+    check_patched_entry_layouts(manifest.document.text(), section_path, &edited_non_scalars)
+        .map(|key| UpdateWorkspaceManifestError::UnsupportedInlineBlock {
+            path: path.to_path_buf(),
+            key,
+        })
+}
+
+fn check_patched_entry_layouts(
+    text: &str,
+    section_path: &[&str],
+    selectors: &[String],
+) -> Option<String> {
+    let owned: Vec<Vec<&str>> = selectors
+        .iter()
+        .map(|selector| {
+            let mut entry_path = section_path.to_vec();
+            entry_path.push(selector.as_str());
+            entry_path
+        })
+        .collect();
+    let mut paths: Vec<&[&str]> = Vec::with_capacity(section_path.len() + owned.len());
+    for len in 1..=section_path.len() {
+        paths.push(&section_path[..len]);
+    }
+    for entry_path in &owned {
+        paths.push(entry_path.as_slice());
+    }
+    unsupported_inline_key(text, &paths)
 }
 
 /// Upsert `selector → specifier` entries into `dir`'s `pnpm-workspace.yaml`
@@ -172,9 +271,7 @@ pub fn set_audit_ignore_ghsas(
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
-    let changed = edit::set_audit_ignore_ghsas(&mut manifest, ghsas)
-        .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    if !changed {
+    if !edit::set_audit_ignore_ghsas(&mut manifest, ghsas) {
         return Ok(());
     }
 

@@ -31,6 +31,7 @@ pub use pnpm_patching_config::{
     PatchNonSemverRangeError,
     ResolvePatchedDependenciesError,
     UnusedPatchError,
+    UnusedPatchPolicy,
     UnusedPatches,
     all_patch_keys,
     calc_patch_hashes,
@@ -40,6 +41,7 @@ pub use pnpm_patching_config::{
     parse_key,
     resolve_and_group,
     verify_patches,
+    verify_patches_with_policies,
 };
 
 mod apply;

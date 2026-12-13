@@ -24,9 +24,9 @@ fn trusted_json_auth_expands_only_tokens_after_source_precedence() {
         "https://other.example": { "@": { "authToken": "${TOKEN}" } },
     });
     let auth = NpmrcAuth::from_json_sources::<Env>(Some(&global)).expect("valid auth");
-    assert_eq!(default_auth_token(&auth, "//registry.example/"), Some(Some("test-token")));
-    assert_eq!(scoped_auth_token(&auth, "//registry.example/", "@org"), Some(Some("org-token")));
-    assert_eq!(default_auth_token(&auth, "//other.example/"), Some(Some("test-token")));
+    assert_eq!(default_auth_token(&auth, "//registry.example/"), Some("test-token"));
+    assert_eq!(scoped_auth_token(&auth, "//registry.example/", "@org"), Some("org-token"));
+    assert_eq!(default_auth_token(&auth, "//other.example/"), Some("test-token"));
     assert_eq!(
         auth.routes.json_env.get("default").map(String::as_str),
         Some("https://registry.example/"),
@@ -60,7 +60,7 @@ fn trusted_json_auth_uses_existing_placeholder_semantics_without_leaking_tokens(
             "https://registry.example": { "@": { "authToken": token } },
         });
         let auth = NpmrcAuth::from_json_sources::<Env>(Some(&global)).expect("valid auth");
-        assert_eq!(default_auth_token(&auth, "//registry.example/"), Some(Some(expected)));
+        assert_eq!(default_auth_token(&auth, "//registry.example/"), Some(expected));
         assert_eq!(auth.warnings, warnings);
     }
 }

@@ -95,7 +95,7 @@ async fn access_and_metrics_middleware(
         method: &prep.method,
         uri: &prep.uri,
         status: status.as_u16(),
-        latency_ms: latency.as_millis() as u64,
+        latency_ms: u64::try_from(latency.as_millis()).unwrap_or(u64::MAX),
         bytes,
         user: user.as_deref(),
     };

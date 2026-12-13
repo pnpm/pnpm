@@ -14,10 +14,12 @@ fn parse(raw: &str) -> ProjectSelector {
     parse_project_selector(raw, Path::new(PREFIX))
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "fills an optional field of `ProjectSelector`")]
 fn name(pattern: &str) -> Option<String> {
     Some(pattern.to_string())
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "fills an optional field of `ProjectSelector`")]
 fn dir(path: &str) -> Option<PathBuf> {
     Some(PathBuf::from(path))
 }

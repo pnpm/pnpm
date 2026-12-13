@@ -23,6 +23,9 @@ use super::{
 
 use std::fmt::Write as _;
 
+mod stats_counts;
+use stats_counts::StatsCounts;
+
 impl ReporterState {
     /// Whether `event` is a high-volume progress update whose output a
     /// renderer may drop under throttling, mirroring pnpm's
@@ -296,26 +299,10 @@ impl ReporterState {
     }
 
     fn pluses_and_minuses(&self, max_width: usize, counts: StatsCounts) -> String {
-        let StatsCounts { added, removed, .. } = counts;
         if max_width == 0 {
             return String::new();
         }
-        let changes = added + removed;
-        let (added_chars, removed_chars) = if changes > max_width as u64 {
-            if added == 0 {
-                (0, max_width)
-            } else if removed == 0 {
-                (max_width, 0)
-            } else {
-                let ratio = max_width as f64 / changes as f64;
-                let added_chars = ((added as f64 * ratio).floor() as usize)
-                    .max(1)
-                    .min(max_width.saturating_sub(1));
-                (added_chars, max_width - added_chars)
-            }
-        } else {
-            (added as usize, removed as usize)
-        };
+        let (added_chars, removed_chars) = counts.bar_widths(max_width);
         let downloaded_chars = counts.downloaded_part(added_chars);
         let mut out = String::new();
         for _ in 0..downloaded_chars {
@@ -417,46 +404,6 @@ impl DownloadState {
                 frame.clear(&mut entry.slot);
             }
         }
-    }
-}
-
-/// What a stats line shows: the added and removed totals, and the
-/// downloaded and reused counts of the same projects.
-#[derive(Clone, Copy)]
-struct StatsCounts {
-    added: u64,
-    removed: u64,
-    downloaded: u64,
-    reused: u64,
-}
-
-impl StatsCounts {
-    /// Where most packages came from, as `60% downloaded` or `90% reused`.
-    /// Rounded down, so 100% means every package. `None` when no package
-    /// was downloaded or reused.
-    fn source_share(self) -> Option<String> {
-        let total = self.downloaded + self.reused;
-        if total == 0 {
-            return None;
-        }
-        let (share, source) = if self.downloaded >= self.reused {
-            (self.downloaded, "downloaded")
-        } else {
-            (self.reused, "reused")
-        };
-        Some(format!("{}% {source}", share * 100 / total))
-    }
-
-    /// How many of the bar's `chars` added signs are downloaded `↓`
-    /// packages, in the share the line reports. A download keeps at
-    /// least one sign of its own. Zero when the sources are unknown.
-    fn downloaded_part(self, chars: usize) -> usize {
-        let total = self.downloaded + self.reused;
-        if total == 0 {
-            return 0;
-        }
-        let part = usize::try_from(self.downloaded * chars as u64 / total).unwrap_or(chars);
-        if self.downloaded > 0 { part.max(1).min(chars) } else { part }
     }
 }
 

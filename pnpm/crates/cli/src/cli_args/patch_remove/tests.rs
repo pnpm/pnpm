@@ -137,8 +137,8 @@ fn patch_removal_context_rejects_real_patches_dir_symlink_outside_project() {
     assert!(matches!(err, PatchRemoveError::PatchesDirOutsideProject { .. }));
 }
 
-#[tokio::test]
-async fn run_rejects_configured_patches_dir_outside_project() {
+#[test]
+fn run_rejects_configured_patches_dir_outside_project() {
     let tmp = tempfile::tempdir().expect("temp dir");
     std::fs::write(tmp.path().join("package.json"), "{}").expect("write package.json");
 
@@ -163,15 +163,14 @@ async fn run_rejects_configured_patches_dir_outside_project() {
     };
 
     let err = PatchRemoveArgs { patches: vec!["pkg@1.0.0".to_string()] }
-        .run(tmp.path(), state)
-        .await
+        .run(tmp.path(), &state)
         .expect_err("outside patches dir should error");
 
     assert!(matches!(err, PatchRemoveError::PatchesDirOutsideProject { .. }));
 }
 
-#[tokio::test]
-async fn run_keeps_patch_file_still_used_by_remaining_entries() {
+#[test]
+fn run_keeps_patch_file_still_used_by_remaining_entries() {
     let tmp = tempfile::tempdir().expect("temp dir");
     std::fs::write(tmp.path().join("package.json"), "{}").expect("write package.json");
     let patch_file = tmp.path().join("patches/shared.patch");
@@ -201,8 +200,7 @@ async fn run_keeps_patch_file_still_used_by_remaining_entries() {
     };
 
     PatchRemoveArgs { patches: vec!["first@1.0.0".to_string()] }
-        .run(tmp.path(), state)
-        .await
+        .run(tmp.path(), &state)
         .expect("remove first patch entry");
 
     assert_eq!(std::fs::read_to_string(&patch_file).expect("shared patch file"), "shared patch");
@@ -423,7 +421,7 @@ impl PatchRemoveFs for NonEmptyDirFs {
 
 /// A project with one patch, `pkg@1.0.0`, whose `state.json` the caller
 /// writes through `write_state`.
-async fn run_patch_remove_with_state(
+fn run_patch_remove_with_state(
     write_state: impl FnOnce(&Path),
 ) -> (tempfile::TempDir, std::path::PathBuf, PatchRemoveError) {
     let tmp = tempfile::tempdir().expect("temp dir");
@@ -457,33 +455,30 @@ async fn run_patch_remove_with_state(
     };
 
     let err = PatchRemoveArgs { patches: vec!["pkg@1.0.0".to_string()] }
-        .run(tmp.path(), state)
-        .await
+        .run(tmp.path(), &state)
         .expect_err("unsafe patch state should error");
     (tmp, patch_file, err)
 }
 
-#[tokio::test]
-async fn run_rejects_malformed_patch_state_before_removing_patches() {
+#[test]
+fn run_rejects_malformed_patch_state_before_removing_patches() {
     let (_tmp, patch_file, err) = run_patch_remove_with_state(|state_file| {
         std::fs::write(state_file, "{").expect("write state");
-    })
-    .await;
+    });
 
     assert!(matches!(err, PatchRemoveError::StateFile(StateFileError::Parse { .. })), "{err:?}");
     assert!(patch_file.exists());
 }
 
 #[cfg(unix)]
-#[tokio::test]
-async fn run_rejects_symlinked_patch_state_file_before_removing_patches() {
+#[test]
+fn run_rejects_symlinked_patch_state_file_before_removing_patches() {
     let outside = tempfile::tempdir().expect("outside dir");
     let outside_state = outside.path().join("state.json");
     std::fs::write(&outside_state, "{}").expect("write outside state");
     let (_tmp, patch_file, err) = run_patch_remove_with_state(|state_file| {
         std::os::unix::fs::symlink(&outside_state, state_file).expect("symlink state");
-    })
-    .await;
+    });
 
     assert!(
         matches!(err, PatchRemoveError::StateFile(StateFileError::UnsafePath { .. })),

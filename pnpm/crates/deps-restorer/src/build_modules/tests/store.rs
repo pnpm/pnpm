@@ -162,7 +162,7 @@ fn materialization_failure_on_incomplete_slot_is_fatal() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -254,7 +254,7 @@ fn side_effects_cache_disabled_bypasses_the_gate() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -438,7 +438,7 @@ async fn write_path_populates_side_effects_row() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,

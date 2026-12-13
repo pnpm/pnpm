@@ -151,7 +151,7 @@ fn principal_namespace(principal: &str) -> String {
 }
 
 fn unix_now() -> u64 {
-    crate::publish::now_millis() as u64
+    u64::try_from(crate::publish::now_millis()).unwrap_or_default()
 }
 
 #[cfg(test)]

@@ -49,6 +49,7 @@ use std::{
     },
 };
 
+use indexmap::IndexMap;
 use pnpm_lockfile::{
     PackageKey,
     ProjectSnapshot,
@@ -60,6 +61,7 @@ use pnpm_testing_utils_registry::{
     registry::TestRegistry,
 };
 use serde_json::{
+    Map,
     Value,
     json,
 };
@@ -98,12 +100,16 @@ struct Layout {
 }
 
 impl Layout {
+    /// An injected layout turns `dedupeInjectedDeps` off. With it on, an
+    /// injected package whose dependencies match its source is linked, and
+    /// no scenario here would hold a copy.
     fn workspace_yaml(self) -> String {
         format!(
-            "nodeLinker: {}\nsharedWorkspaceLockfile: {}\ninjectWorkspacePackages: {}\n",
+            "nodeLinker: {}\nsharedWorkspaceLockfile: {}\ninjectWorkspacePackages: {}\n{}",
             if self.hoisted { "hoisted" } else { "isolated" },
             self.shared_lockfile,
             self.inject_workspace_packages,
+            if self.inject_workspace_packages { "dedupeInjectedDeps: false\n" } else { "" },
         )
     }
 }
@@ -130,6 +136,10 @@ struct Scenario {
     local_file_dependency: bool,
     /// A project depends on a local directory that is no workspace project.
     local_directory_dependency: bool,
+    /// A filtered install left a workspace project uninstalled that a selected
+    /// project holds an injected copy of. v11's run gate still requires that
+    /// project's modules directory.
+    uninstalled_injected_project: bool,
 }
 
 /// What an install leaves behind that a user can observe: where every
@@ -141,6 +151,11 @@ struct Snapshot {
     tree: BTreeMap<String, String>,
     bins: BTreeMap<String, Vec<String>>,
     dependency_files: BTreeMap<String, BTreeMap<String, String>>,
+    /// The files of every injected workspace package copy held in
+    /// `node_modules`, keyed `<importer>/<name>`. A re-import rewrites these,
+    /// so the snapshot records them to catch a copy a skipped install left
+    /// stale.
+    injected_files: BTreeMap<String, BTreeMap<String, String>>,
     lockfiles: BTreeMap<String, String>,
     modules: BTreeMap<String, pnpm_modules_yaml::Modules>,
 }
@@ -173,6 +188,7 @@ impl Scenario {
             oracle_runs: 0,
             local_file_dependency: false,
             local_directory_dependency: false,
+            uninstalled_injected_project: false,
         };
         scenario.set_dependencies("a", &json!({ "@pnpm.e2e/foo": "100.0.0" }));
         scenario.write_manifest(
@@ -345,6 +361,10 @@ impl Scenario {
             let second_err = String::from_utf8_lossy(&second_out.stderr).into_owned();
             let second_std = String::from_utf8_lossy(&second_out.stdout).into_owned();
             let second = check_output(second_out);
+            if self.uninstalled_injected_project {
+                // The CLIs disagree here; the oracle holds v12's verdict.
+                return if first_v11 { second } else { first };
+            }
             assert_eq!(
                 first, second,
                 "{:?}: v11 and v12 run gates disagreed for {selection:?} (first_v11={first_v11})\nfirst stdout: {first_std}\nfirst stderr: {first_err}\nsecond stdout: {second_std}\nsecond stderr: {second_err}",
@@ -423,9 +443,31 @@ impl Scenario {
             tree: Self::tree(self.workspace(), &PROJECTS, DependencyGroups::All),
             bins: workspace_bins(self.workspace()),
             dependency_files: dependency_files(self.workspace()),
+            injected_files: injected_dependency_files(self.workspace()),
             lockfiles: workspace_lockfiles(self.workspace()),
-            modules: workspace_modules_manifests(self.workspace()),
+            modules: self.modules_manifests(),
         }
+    }
+
+    /// Under the mixed driver, the modules manifests without the records
+    /// pnpm v11 leaves stale: it merges the previous install's
+    /// `hoistedDependencies` into the new ones, so two snapshots can claim one
+    /// alias, and a filtered install empties `injectedDeps`. The hoisted
+    /// aliases are compared, not the snapshots holding them.
+    fn modules_manifests(&self) -> BTreeMap<String, pnpm_modules_yaml::Modules> {
+        let mut manifests = workspace_modules_manifests(self.workspace());
+        if !matches!(self.driver, Driver::Mixed { .. }) {
+            return manifests;
+        }
+        for modules in manifests.values_mut() {
+            let aliases = modules.hoisted_dependencies
+                .drain(..)
+                .flat_map(|(_, aliases)| aliases)
+                .collect();
+            modules.hoisted_dependencies = IndexMap::from([(String::new(), aliases)]);
+            modules.injected_deps = None;
+        }
+        manifests
     }
 
     /// The entries that record `projects` in the wanted and the current
@@ -513,8 +555,10 @@ impl Scenario {
             self.layout,
             self.driver,
         );
+        let v11_holds_injected_project =
+            self.uninstalled_injected_project && matches!(self.driver, Driver::V11(_));
         assert!(
-            passed || !current || allowed == AllowedRefusal::Run,
+            passed || !current || allowed == AllowedRefusal::Run || v11_holds_injected_project,
             "{:?} ({:?}): the run gate for {selection:?} refused, but a clean install changes nothing \
              for it",
             self.layout,
@@ -794,26 +838,70 @@ fn dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, Strin
         })
         .map(|(key, dir)| {
             let real = fs::canonicalize(&dir).expect("canonicalize a dependency");
-            let files = walkdir::WalkDir::new(&real)
-                .into_iter()
-                .filter_entry(|entry| entry.file_name() != "node_modules")
-                .map(|entry| entry.expect("walk a dependency"))
-                .filter(|entry| entry.file_type().is_file())
-                .map(|entry| {
-                    let relative = entry
-                        .path()
-                        .strip_prefix(&real)
-                        .expect("under the dependency")
-                        .to_string_lossy()
-                        .replace('\\', "/");
-                    let text = String::from_utf8_lossy(
-                        &fs::read(entry.path()).expect("read a dependency file"),
-                    )
+            (key, dir_files(&real))
+        })
+        .collect()
+}
+
+/// Every file under `root` as `relative/path` to its text, skipping any nested
+/// `node_modules`.
+fn dir_files(root: &Path) -> BTreeMap<String, String> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|entry| entry.file_name() != "node_modules")
+        .map(|entry| entry.expect("walk a dependency"))
+        .filter(|entry| entry.file_type().is_file())
+        .map(|entry| {
+            let relative = entry
+                .path()
+                .strip_prefix(root)
+                .expect("under the dependency")
+                .to_string_lossy()
+                .replace('\\', "/");
+            let text =
+                String::from_utf8_lossy(&fs::read(entry.path()).expect("read a dependency file"))
                     .into_owned();
-                    (relative, text)
+            (relative, text)
+        })
+        .collect()
+}
+
+/// The files of every injected workspace package copy an importer holds in
+/// `node_modules`, keyed `<importer>/<name>`. Only dependencies named after a
+/// workspace project are considered, since registry dependencies also resolve
+/// into the virtual store and [`dependency_files`] already records them.
+/// The resolved link is canonicalized first: a linked workspace dependency
+/// resolves to its source outside `node_modules` and is left out, an injected
+/// one to a real directory inside the virtual store, whose contents a
+/// re-import rewrites.
+fn injected_dependency_files(workspace: &Path) -> BTreeMap<String, BTreeMap<String, String>> {
+    importer_dirs()
+        .flat_map(|importer| {
+            let project_dir = workspace.join(&importer);
+            let manifest: Value = fs::read_to_string(project_dir.join("package.json"))
+                .ok()
+                .and_then(|text| serde_json::from_str(&text).ok())
+                .unwrap_or(Value::Null);
+            ["dependencies", "optionalDependencies", "devDependencies"]
+                .iter()
+                .filter_map(|group| manifest[*group].as_object())
+                .map(Map::keys)
+                .flat_map(std::iter::Iterator::cloned)
+                .filter(|name| PROJECTS.contains(&name.as_str()))
+                .collect::<Vec<_>>()
+                .into_iter()
+                .filter_map(move |name| {
+                    let dir = _utils::resolve_node_modules_package(&project_dir, &name)?;
+                    let real = fs::canonicalize(&dir).ok()?;
+                    if !real.is_dir()
+                        || !real
+                            .components()
+                            .any(|part| part.as_os_str() == "node_modules")
+                    {
+                        return None;
+                    }
+                    Some((format!("{importer}/{name}"), dir_files(&real)))
                 })
-                .collect();
-            (key, files)
         })
         .collect()
 }
@@ -986,6 +1074,8 @@ fn a_filtered_install_an_edit_then_a_deleted_lockfile(layout: Layout) {
 fn a_filtered_install_reaching_a_workspace_dependency(layout: Layout) {
     let mut scenario = Scenario::new(layout);
     scenario.install(&["--filter", "c"]);
+    scenario.uninstalled_injected_project =
+        layout.inject_workspace_packages && layout.shared_lockfile;
     assert!(
         scenario.install_takes_fast_path(&["--filter", "c"]),
         "{layout:?}: a repeat of the same filtered install must take the fast path",
@@ -1312,14 +1402,15 @@ fn a_workspace_bin_renamed(layout: Layout) {
             }),
         );
     };
+    // The hoisted linker places a dependency it hoists to the root, with its
+    // commands in the root's `.bin`, which is on the PATH of `c`'s scripts.
     let links = |scenario: &Scenario, command: &str| {
-        workspace_bins(scenario.workspace())
-            .get("packages/c")
-            .is_some_and(|names| {
-                names
-                    .iter()
-                    .any(|name| name.starts_with(command))
-            })
+        let bins = workspace_bins(scenario.workspace());
+        ["packages/c", "."]
+            .iter()
+            .filter_map(|importer| bins.get(*importer))
+            .flatten()
+            .any(|name| name.starts_with(command))
     };
     declare_command(&scenario, "a-tool");
     scenario.install(&[]);

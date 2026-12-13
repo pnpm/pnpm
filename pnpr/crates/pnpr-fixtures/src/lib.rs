@@ -1,3 +1,8 @@
+#![expect(
+    clippy::missing_panics_doc,
+    reason = "only tests and benchmark tasks depend on this crate, and its helpers fail the run by panicking"
+)]
+
 pub mod presets;
 pub use database::{
     deprecate_version,

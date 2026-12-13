@@ -814,6 +814,7 @@ fn set_mode(path: &Path, mode: u32) {
 fn set_mode(_path: &Path, _mode: u32) {}
 
 #[cfg(unix)]
+#[expect(clippy::unnecessary_wraps, reason = "the non-Unix twin has no mode to report")]
 fn mode(metadata: &fs::Metadata) -> Option<u32> {
     use std::os::unix::fs::PermissionsExt;
     Some(metadata.permissions().mode() & 0o777)

@@ -1,5 +1,6 @@
 use super::{
     DependencyGroup,
+    OverrideChoice,
     PackageSelector,
     ResolvedOverride,
     VersionsOverrider,
@@ -58,7 +59,9 @@ impl VersionsOverrider {
             return false;
         }
         let effective = resolve_catalog_spec(&self.catalogs, name, specifier);
-        let generic = self.pick_most_specific_generic(Some(group), name, &effective);
+        let generic = self
+            .pick_most_specific_generic(Some(group), name, &effective)
+            .map(|choice| choice.chosen);
         if rewritten
             && generic.is_none_or(|rule| rule.inner.target_pkg.bare_specifier.is_some())
         {
@@ -119,6 +122,17 @@ impl VersionsOverrider {
         dep_name: &str,
         dep_spec: &str,
     ) -> Option<&'b ResolvedOverride> {
+        self.choose_override_with_ties(group, applicable_parent_scoped, dep_name, dep_spec)
+            .map(|choice| choice.chosen)
+    }
+
+    pub(super) fn choose_override_with_ties<'b>(
+        &'b self,
+        group: Option<DependencyGroup>,
+        applicable_parent_scoped: &[&'b ResolvedOverride],
+        dep_name: &str,
+        dep_spec: &str,
+    ) -> Option<OverrideChoice<'b>> {
         let effective_spec = resolve_catalog_spec(&self.catalogs, dep_name, dep_spec);
         Self::pick_most_specific(group, applicable_parent_scoped, dep_name, &effective_spec)
             .or_else(|| self.pick_most_specific_generic(group, dep_name, &effective_spec))
@@ -129,7 +143,7 @@ impl VersionsOverrider {
         candidates: &[&'b ResolvedOverride],
         dep_name: &str,
         dep_spec: &str,
-    ) -> Option<&'b ResolvedOverride> {
+    ) -> Option<OverrideChoice<'b>> {
         let matching: Vec<&'b ResolvedOverride> = candidates
             .iter()
             .copied()
@@ -143,7 +157,7 @@ impl VersionsOverrider {
         group: Option<DependencyGroup>,
         dep_name: &str,
         dep_spec: &str,
-    ) -> Option<&ResolvedOverride> {
+    ) -> Option<OverrideChoice<'_>> {
         let matching: Vec<&ResolvedOverride> = self.generic
             .iter()
             .filter(|entry| matches_resolved_target(entry, group, dep_name, dep_spec))
@@ -270,10 +284,11 @@ impl SelectorBound {
     fn covers(&self, narrow: &Self) -> bool {
         match (self, narrow) {
             (Self::Unbounded, _) => true,
-            (_, Self::Unbounded) => false,
             (Self::Semver(dom), Self::Semver(sub)) => dom.covers(sub),
             (Self::NonSemver(lhs), Self::NonSemver(rhs)) => lhs == rhs,
-            (Self::Semver(_), Self::NonSemver(_)) | (Self::NonSemver(_), Self::Semver(_)) => false,
+            (_, Self::Unbounded)
+            | (Self::Semver(_), Self::NonSemver(_))
+            | (Self::NonSemver(_), Self::Semver(_)) => false,
         }
     }
 }
@@ -284,9 +299,15 @@ impl SelectorBound {
 /// 3. Dependency-type-qualified target (`:peer`, `:optional`, `:prod`) before untyped.
 /// 4. Narrower `(parent, target)` semver range (`b ⊃ a ⇒ a beats b`),
 ///    regardless of declaration order.
-fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<&'b ResolvedOverride> {
+///
+/// When several candidates remain after these rules, the first declared
+/// wins and [`OverrideChoice::tied`] yields the others.
+fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<OverrideChoice<'b>> {
     if matching.len() <= 1 {
-        return matching.first().copied();
+        return matching
+            .first()
+            .copied()
+            .map(OverrideChoice::untied);
     }
     let best_key = matching
         .iter()
@@ -298,12 +319,30 @@ fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<&'b
         .filter(|entry| specificity_key(entry) == best_key)
         .collect();
     if top_tier.len() <= 1 {
-        return top_tier.first().copied();
+        return top_tier
+            .first()
+            .copied()
+            .map(OverrideChoice::untied);
     }
+    let chosen = narrowest_of(&top_tier).next()?;
+    Some(OverrideChoice { chosen, top_tier })
+}
+
+impl<'b> OverrideChoice<'b> {
+    /// The other candidates no rule of [`pick_most_specific_match`] ranks
+    /// below the chosen one, in declaration order.
+    pub(super) fn tied(&self) -> impl Iterator<Item = &'b ResolvedOverride> + '_ {
+        narrowest_of(&self.top_tier).filter(|candidate| !std::ptr::eq(*candidate, self.chosen))
+    }
+}
+
+fn narrowest_of<'a, 'b>(
+    top_tier: &'a [&'b ResolvedOverride],
+) -> impl Iterator<Item = &'b ResolvedOverride> + 'a {
     top_tier
         .iter()
         .copied()
-        .find(|candidate| {
+        .filter(|candidate| {
             !top_tier
                 .iter()
                 .any(|other| {

@@ -33,7 +33,6 @@ use pnpm_lockfile::{
     RegistryOptions,
 };
 use pnpm_modules_yaml::{
-    DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH,
     Host,
     IncludedDependencies,
     Modules,

@@ -91,6 +91,7 @@ mod filter_hint;
 mod recursive;
 
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm run`'s CLI options")]
 pub struct RunArgs {
     /// A pre-defined package script followed by the arguments passed to
     /// it. When empty, the available scripts are listed.
@@ -345,7 +346,7 @@ impl RunArgs {
     /// Like [`Self::run_recursive`], but when no selected project has a
     /// script the name matches, the command is handed to a recursive
     /// `exec` over the same selection.
-    pub async fn run_recursive_fallback(
+    pub fn run_recursive_fallback(
         &self,
         config: &Config,
         dir: &Path,
@@ -353,15 +354,12 @@ impl RunArgs {
     ) -> miette::Result<()> {
         match recursive::run_recursive(self, config, dir, reporter, true)? {
             RecursiveRunOutcome::Done => Ok(()),
-            RecursiveRunOutcome::NoMatchingScript => {
-                ExecArgs {
-                    command: self.script.clone(),
-                    shell_mode: false,
-                    workspace: self.workspace.clone(),
-                }
-                .run_recursive(config, dir, reporter)
-                .await
+            RecursiveRunOutcome::NoMatchingScript => ExecArgs {
+                command: self.script.clone(),
+                shell_mode: false,
+                workspace: self.workspace.clone(),
             }
+            .run_recursive(config, dir, reporter),
         }
     }
 }

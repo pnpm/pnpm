@@ -297,9 +297,7 @@ fn parse_version_file(contents: &str) -> Option<String> {
     let mut keys = HashSet::new();
     for line in contents.lines() {
         match classify_version_file_line(line) {
-            VersionFileLine::Empty => {}
             VersionFileLine::Setting(key) if key == "node" || !keys.insert(key) => return None,
-            VersionFileLine::Setting(_) => {}
             // Runtime materialization builds a package selector from this
             // value. It must remain one selector rather than extra packages.
             VersionFileLine::Version(value)
@@ -307,7 +305,7 @@ fn parse_version_file(contents: &str) -> Option<String> {
             {
                 return None;
             }
-            VersionFileLine::Version(_) => {}
+            VersionFileLine::Empty | VersionFileLine::Setting(_) | VersionFileLine::Version(_) => {}
         }
     }
     version.and_then(normalize_nvm_version)

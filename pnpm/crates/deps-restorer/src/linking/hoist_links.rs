@@ -68,7 +68,7 @@ pub(super) fn plan_hoist(inputs: &LinkPhaseInputs<'_>, skipped: &SkippedSnapshot
                 &plan.skipped,
             )
         });
-    tracing::info!(target: "pnpm::install::phase", phase = "link.hoist_plan", elapsed_ms = phase_start.elapsed().as_millis() as u64, "phase complete");
+    tracing::info!(target: "pnpm::install::phase", phase = "link.hoist_plan", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
     PlannedHoist { plan, public_targets }
 }
 

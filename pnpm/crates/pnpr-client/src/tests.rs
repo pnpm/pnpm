@@ -525,7 +525,7 @@ fn a_package_frame_parses_its_fetch_hint() {
     assert_eq!(version, "1.0.0");
     assert_eq!(integrity, "sha512-abc");
     assert_eq!(tarball, "https://r.test/acme/-/acme-1.0.0.tgz");
-    assert_eq!(unpacked_size, Some(123456));
+    assert_eq!(unpacked_size, Some(123_456));
     assert_eq!(file_count, Some(42));
     assert_eq!(revision, Some(TarballRevision::try_from(3).unwrap()));
     assert_eq!(requires_build, Some(false));
@@ -904,10 +904,9 @@ fn mismatched_policy(field: &str) -> Value {
     match field {
         "minimumReleaseAge" | "trustPolicyIgnoreAfter" => json!(0),
         "minimumReleaseAgeExclude" | "trustPolicyExclude" => json!([]),
-        "minimumReleaseAgeStrict" => json!(false),
+        "minimumReleaseAgeStrict" | "trustLockfile" | "addMissingPeerTypes" => json!(false),
         "minimumReleaseAgeIgnoreMissingTime" | "projectScopedOptionalPeers" => json!(true),
         "trustPolicy" => json!(null),
-        "trustLockfile" | "addMissingPeerTypes" => json!(false),
         _ => panic!("no mismatch for {field}"),
     }
 }

@@ -1,7 +1,6 @@
 use super::{
     Approval,
     ApproveArgs,
-    ApproveNonInteractive,
     Capabilities,
     decisions::{
         PackageDecisions,
@@ -49,6 +48,7 @@ use miette::{
 use pnpm_config::{
     Config,
     GetHomeDir,
+    PermissionCapability,
 };
 use pnpm_deps_restorer::SkillsPolicy;
 use pnpm_package_manager::{
@@ -75,8 +75,14 @@ impl ApproveArgs {
         let global_pkg_dir =
             base_config.global_pkg_dir.as_ref().ok_or(GlobalError::NoGlobalBinDir)?;
         warn_about_legacy_global_settings::<Reporter>(base_config, global_pkg_dir)?;
-        let GlobalPendingPermissions { groups, by_package } =
-            scan_global_pending_permissions(base_config, global_pkg_dir, self.packages.is_empty())?;
+        let selection = self.selection();
+        let scan = GlobalScan {
+            automatic: self.packages.is_empty(),
+            skills: selection.contains(PermissionCapability::Skills),
+        };
+        let GlobalPendingPermissions { groups, mut by_package } =
+            scan_global_pending_permissions(base_config, global_pkg_dir, scan)?;
+        selection.retain_in(&mut by_package);
         if by_package.is_empty() && self.packages.is_empty() {
             pnpm_diagnostics::println!("There are no packages awaiting approval");
             return Ok(());
@@ -214,6 +220,42 @@ fn has_recorded_pending_skills(
         .any(|dep_path| policy.check(dep_path.as_str()).is_some()))
 }
 
+/// How to collect the pending requests of the global groups.
+#[derive(Clone, Copy)]
+struct GlobalScan {
+    /// The run decides only what awaits a decision: denied builds are
+    /// dropped.
+    automatic: bool,
+    /// The run decides skills, so saved skill decisions are applied first.
+    skills: bool,
+}
+
+impl GlobalScan {
+    fn pending_of(
+        self,
+        config: &Config,
+        global_pkg_dir: &Path,
+        install_dir: &Path,
+    ) -> miette::Result<super::PendingPermissions> {
+        if !self.automatic {
+            return pending_permissions(config);
+        }
+        let mut pending = pending_permissions(config)?;
+        if self.skills && has_recorded_pending_skills(config, &pending)? {
+            reconcile_global_skills(config, global_pkg_dir, install_dir)?;
+            pending = pending_permissions(config)?;
+            if has_recorded_pending_skills(config, &pending)? {
+                let display_install_dir = install_dir.display();
+                return Err(miette::miette!(
+                    "unable to apply saved agent skill decisions for {display_install_dir}",
+                ));
+            }
+        }
+        pending.exclude_denied_builds(config)?;
+        Ok(pending)
+    }
+}
+
 struct GlobalPendingPermissions {
     groups: Vec<PathBuf>,
     by_package: BTreeMap<String, Capabilities>,
@@ -222,7 +264,7 @@ struct GlobalPendingPermissions {
 fn scan_global_pending_permissions(
     base_config: &Config,
     global_pkg_dir: &Path,
-    automatic: bool,
+    scan: GlobalScan,
 ) -> miette::Result<GlobalPendingPermissions> {
     let packages =
         scan_global_packages(global_pkg_dir).into_diagnostic().wrap_err("scan global packages")?;
@@ -247,11 +289,7 @@ fn scan_global_pending_permissions(
             global_pkg_dir,
             base_config.supported_architectures.clone(),
         )?;
-        let pending = if automatic {
-            pending_for_automatic_approval(&config, global_pkg_dir, &package.install_dir)?
-        } else {
-            pending_permissions(&config)?
-        };
+        let pending = scan.pending_of(&config, global_pkg_dir, &package.install_dir)?;
         for (pkg, caps) in &pending.by_package {
             by_package
                 .entry(pkg.clone())
@@ -261,26 +299,6 @@ fn scan_global_pending_permissions(
         groups.push(package.install_dir);
     }
     Ok(GlobalPendingPermissions { groups, by_package })
-}
-
-fn pending_for_automatic_approval(
-    config: &Config,
-    global_pkg_dir: &Path,
-    install_dir: &Path,
-) -> miette::Result<super::PendingPermissions> {
-    let mut pending = pending_permissions(config)?;
-    if has_recorded_pending_skills(config, &pending)? {
-        reconcile_global_skills(config, global_pkg_dir, install_dir)?;
-        pending = pending_permissions(config)?;
-        if has_recorded_pending_skills(config, &pending)? {
-            let display_install_dir = install_dir.display();
-            return Err(miette::miette!(
-                "unable to apply saved agent skill decisions for {display_install_dir}",
-            ));
-        }
-    }
-    pending.exclude_denied_builds(config)?;
-    Ok(pending)
 }
 
 fn global_skill_approval_options(
@@ -328,6 +346,7 @@ impl ApproveArgs {
             return named_approval::<Reporter>(
                 &self.packages,
                 pending,
+                &self.selection(),
                 PromptAvailability::detect(config.ci),
             );
         }
@@ -341,7 +360,7 @@ impl ApproveArgs {
             return Ok(None);
         }
         if !PromptAvailability::detect(config.ci).is_available() {
-            return Err(ApproveNonInteractive.into());
+            return Err(self.non_interactive_error());
         }
         approve_global_interactively(pending, config, load_skill_options)
     }

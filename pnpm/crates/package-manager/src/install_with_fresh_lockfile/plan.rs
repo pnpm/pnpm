@@ -205,15 +205,18 @@ pub(super) fn compute_fresh_skip_set<Reporter: self::Reporter + 'static>(
             // The fresh path has just re-resolved the graph, so the
             // previous run's verdicts may no longer hold.
             seed: SkippedSnapshots::new(),
-            // Only an unfiltered full install's `dependency_groups` needs
-            // `compute_skip_set` to drop `optional: true` snapshots: a
-            // partial run keeps transitive optionals, and a `--filter`
-            // install's `lockfiles.initial` has already stripped optional
-            // dependencies from the selected importers while retaining
-            // prior optional dependencies on unselected hoisted projects.
-            exclude_optional: install.projects.selected_ids.is_none()
-                && !scope.include_transitive_optional_dependencies,
-            skip_runtimes: install.execution.skip_runtimes,
+            requested: pnpm_deps_restorer::materialization_plan::RequestedSkips {
+                // Only an unfiltered full install's `dependency_groups` needs
+                // `compute_skip_set` to drop `optional: true` snapshots: a
+                // partial run keeps transitive optionals, and a `--filter`
+                // install's `lockfiles.initial` has already stripped optional
+                // dependencies from the selected importers while retaining
+                // prior optional dependencies on unselected hoisted projects.
+                exclude_optional: install.projects.selected_ids.is_none()
+                    && !scope.include_transitive_optional_dependencies,
+                skip_runtimes: install.execution.skip_runtimes,
+                ignore_local_packages: false,
+            },
         },
     )
     .map_err(InstallWithFreshLockfileError::Installability)
@@ -299,7 +302,7 @@ pub(super) fn log_layout_phase(config: &Config, phase_start: std::time::Instant)
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "virtual_store_layout_new",
-        elapsed_ms = phase_start.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
         "phase complete",
     );
 }

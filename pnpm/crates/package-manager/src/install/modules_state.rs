@@ -131,7 +131,7 @@ fn importer_bins_are_relocatable(
 fn virtual_store_bins_are_relocatable(config: &Config, lockfile: &Lockfile, root: &Path) -> bool {
     let layout = crate::VirtualStoreLayout::legacy(
         config.virtual_store_dir().to_path_buf(),
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
     bin_dir_is_relocatable(&config.install_state_dir.join("node_modules").join(".bin"), root)
         && lockfile.snapshots

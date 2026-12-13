@@ -114,6 +114,10 @@ fn listen() -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4873))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "fills the optional public URL argument of the config constructors"
+)]
 fn public_url() -> Option<String> {
     Some("http://example.test".to_string())
 }

@@ -58,6 +58,7 @@ impl<Value> CheckboxPrompt<Value> {
         (self.mode == Mode::Select).then_some(KeyOutcome::Redraw)
     }
 
+    #[expect(clippy::cast_possible_wrap, reason = "a prompt's page size is far below `isize::MAX`")]
     fn move_for_dialoguer_key(&mut self, key: &Key) -> bool {
         let offset = match key {
             Key::ArrowUp | Key::BackTab | Key::Char('k') => -1,

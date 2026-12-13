@@ -21,16 +21,16 @@ pub(super) fn parse_json_or_string<Target: DeserializeOwned>(value: &str) -> Opt
         })
 }
 
-/// Parse a `hoist_pattern` / `public_hoist_pattern` env var into the
-/// tri-state `Option<Option<Vec<String>>>` shape used by
-/// [`WorkspaceSettings`](crate::WorkspaceSettings).
+/// Parse a `hoist_pattern` / `public_hoist_pattern` env var into the list
+/// that fills the tri-state `Option<Option<Vec<String>>>` field of
+/// [`WorkspaceSettings`](crate::WorkspaceSettings), or `None` when the
+/// value is not a JSON array, which leaves the config default.
 ///
 /// Env vars cannot express the "explicit null disable" state that yaml
 /// supports: an array-schema env var is JSON-parsed and then required to
 /// be an array, so `PNPM_CONFIG_HOIST_PATTERN=null` fails the array check
 /// and is silently dropped. The tri-state's `Some(None)` branch stays
-/// reachable through yaml only; from env we either return `None` (parse
-/// failed, leave config default) or `Some(Some(vec))` (explicit list).
-pub(super) fn parse_tri_array(value: &str) -> Option<Option<Vec<String>>> {
-    parse_json::<Vec<String>>(value).map(Some)
+/// reachable through yaml only.
+pub(super) fn parse_tri_array(value: &str) -> Option<Vec<String>> {
+    parse_json::<Vec<String>>(value)
 }

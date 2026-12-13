@@ -157,10 +157,11 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
         &manifest_path,
     )
     .await?;
-    crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+    crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
         config,
         prepare_dir,
         crate::cli_args::approve_builds::ApprovalStore::Workspace(prepare_dir),
+        &[pnpm_config::PermissionCapability::Build],
     )
     .await?;
     Ok(config)
@@ -342,6 +343,7 @@ pub(super) fn command_cache_dir(
     let resolved_architectures =
         supported_architectures.apply_to(config.supported_architectures.clone());
     let engine = detect_node_major().map(|major| engine_name(major, None, None));
+    let pnpmfiles = pnpmfile_hashes(config)?;
     let cache_key = create_cache_key(&CacheKeyInputs {
         pkgs,
         registries: &registries,
@@ -349,9 +351,40 @@ pub(super) fn command_cache_dir(
         supported_architectures: resolved_architectures.as_ref(),
         engine: engine.as_deref(),
         release_tools: config.gh_release_tools.as_ref(),
+        pnpmfiles: &pnpmfiles,
         policy: CachePolicyInputs::from_config(config),
     });
     dlx_command_cache_dir(config, &cache_key)
+}
+
+/// Content hashes of the pnpmfiles the throwaway install runs, in
+/// application order: the global pnpmfile first, then the configured ones.
+/// None when `ignorePnpmfile` is set, since the install then runs no hooks.
+/// A file that is not on disk contributes nothing; the install fails on it
+/// later with the proper missing-pnpmfile error.
+pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
+    if config.ignore_pnpmfile {
+        return Ok(Vec::new());
+    }
+    let configured = config.pnpmfile.as_deref().unwrap_or_default();
+    config.global_pnpmfile
+        .as_deref()
+        .into_iter()
+        .chain(configured.iter().map(PathBuf::as_path))
+        .filter_map(hash_pnpmfile)
+        .collect()
+}
+
+fn hash_pnpmfile(path: &Path) -> Option<miette::Result<String>> {
+    match pnpm_crypto_hash::create_hex_hash_from_file(path) {
+        Ok(hash) => Some(Ok(hash)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+        Err(error) => Some(
+            Err(error)
+                .into_diagnostic()
+                .wrap_err_with(|| format!("reading the pnpmfile at {}", path.display())),
+        ),
+    }
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
@@ -459,10 +492,11 @@ pub(super) async fn get_or_prepare_cache<Reporter: self::Reporter + 'static>(
             supported_architectures,
         )?;
         if !direct_builds::has_pending_direct_non_registry_builds(config, &cached_dir)? {
-            crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+            crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
                 config,
                 &cached_dir,
                 crate::cli_args::approve_builds::ApprovalStore::Workspace(&cached_dir),
+                &[pnpm_config::PermissionCapability::Build],
             )
             .await?;
             return Ok(cached_dir);

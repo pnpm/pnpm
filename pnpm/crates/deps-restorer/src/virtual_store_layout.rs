@@ -215,7 +215,8 @@ impl VirtualStoreLayout {
         lockfile_dir: Option<&Path>,
     ) -> Self {
         let package_store_dir = config.virtual_store_dir().to_path_buf();
-        let virtual_store_dir_max_length = config.virtual_store_dir_max_length as usize;
+        let virtual_store_dir_max_length =
+            usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX);
         let cache_key = SideEffectsCacheKey::from_config(config);
         if !config.enable_global_virtual_store {
             return VirtualStoreLayout {
@@ -305,7 +306,8 @@ impl VirtualStoreLayout {
             env_hash: SideEffectsCacheKey::from_config(config).env_hash,
             package_store_dir: config.global_virtual_store_dir.clone(),
             gvs_suffixes: Some(Arc::new(gvs_suffixes)),
-            virtual_store_dir_max_length: config.virtual_store_dir_max_length as usize,
+            virtual_store_dir_max_length: usize::try_from(config.virtual_store_dir_max_length)
+                .unwrap_or(usize::MAX),
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
         }

@@ -56,20 +56,29 @@ pub(super) fn build_filter_graphs<'a>(
 ) -> miette::Result<FilterGraphs<'a>> {
     let catalogs = configured_catalogs(config)?;
     let dependency_rewriter = configured_overrides_rewriter(config, &catalogs, prefix)?;
-    let options = CreateProjectsGraphOptions {
-        link_workspace_packages: Some(config.link_workspace_packages != LinkWorkspacePackages::Off),
-        catalogs: workspace_catalogs(config, &catalogs),
-        dependency_rewriter: dependency_rewriter
-            .as_ref()
-            .map(|rewriter| rewriter as &dyn DependencyRewriter),
-        ..CreateProjectsGraphOptions::default()
-    };
+    let options = graph_options(config, &catalogs, dependency_rewriter.as_ref());
     Ok(FilterGraphs {
         all: build_graph(projects, options),
         prod_all: (!config.filter_prod.is_empty()).then(|| {
             build_graph(projects, CreateProjectsGraphOptions { ignore_dev_deps: true, ..options })
         }),
     })
+}
+
+/// The options the graphs of a recursive run are built with: the configured
+/// `link-workspace-packages` policy, `catalogs`, and the `overrides` that
+/// `rewriter` applies.
+pub(super) fn graph_options<'o>(
+    config: &'o Config,
+    catalogs: &'o Catalogs,
+    rewriter: Option<&'o VersionsOverrider>,
+) -> CreateProjectsGraphOptions<'o> {
+    CreateProjectsGraphOptions {
+        link_workspace_packages: Some(config.link_workspace_packages != LinkWorkspacePackages::Off),
+        catalogs: workspace_catalogs(config, catalogs),
+        dependency_rewriter: rewriter.map(|rewriter| rewriter as &dyn DependencyRewriter),
+        ..CreateProjectsGraphOptions::default()
+    }
 }
 
 /// The [`overrides_dependency_rewriter`] of the workspace that `prefix` is in.

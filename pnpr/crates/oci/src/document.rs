@@ -166,6 +166,10 @@ impl ImageDocument {
     }
 
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "an image document holds no maps, so it always serializes"
+    )]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("image document serializes")
     }

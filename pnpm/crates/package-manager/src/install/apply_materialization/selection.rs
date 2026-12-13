@@ -171,6 +171,7 @@ pub(super) async fn write_filtered_package_map(
     let engine_name = package_map_engine_name(inputs.config, current).await;
     let allow_build_policy = crate::AllowBuildPolicy::from_config(inputs.config)
         .map_err(InstallWithFreshLockfileError::AllowBuildsPolicy)
+        .map_err(Box::new)
         .map_err(InstallError::WithFreshLockfile)?;
     let layout = crate::VirtualStoreLayout::new(
         inputs.config,

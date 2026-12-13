@@ -50,18 +50,18 @@ impl EnvVar for NoEnv {
     }
 }
 
-fn default_auth_token<'a>(auth: &'a NpmrcAuth, uri: &str) -> Option<Option<&'a str>> {
+fn default_auth_token<'a>(auth: &'a NpmrcAuth, uri: &str) -> Option<&'a str> {
     auth.creds_by_scope_by_uri
         .get(uri)
         .and_then(|creds_by_scope| creds_by_scope.get(DEFAULT_REGISTRY_SCOPE))
-        .map(|creds| creds.auth_token.as_deref())
+        .and_then(|creds| creds.auth_token.as_deref())
 }
 
-fn scoped_auth_token<'a>(auth: &'a NpmrcAuth, uri: &str, scope: &str) -> Option<Option<&'a str>> {
+fn scoped_auth_token<'a>(auth: &'a NpmrcAuth, uri: &str, scope: &str) -> Option<&'a str> {
     auth.creds_by_scope_by_uri
         .get(uri)
         .and_then(|creds_by_scope| creds_by_scope.get(scope))
-        .map(|creds| creds.auth_token.as_deref())
+        .and_then(|creds| creds.auth_token.as_deref())
 }
 
 // --- TLS + local-address tests ---

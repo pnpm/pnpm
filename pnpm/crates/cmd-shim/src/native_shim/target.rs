@@ -140,6 +140,10 @@ fn encode_os(value: &OsStr) -> Vec<u8> {
     )
 )]
 #[cfg(any(unix, target_os = "wasi"))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows twin rejects bytes that do not pair into UTF-16 units"
+)]
 fn decode_os(bytes: &[u8]) -> Option<OsString> {
     #[cfg(unix)]
     use std::os::unix::ffi::OsStringExt as _;

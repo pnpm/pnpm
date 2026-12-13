@@ -15,7 +15,10 @@ use crate::{
     },
 };
 use pnpr_config::HostedStoreConfig;
-use std::sync::LazyLock;
+use std::{
+    sync::LazyLock,
+    time::Duration,
+};
 use tempfile::TempDir;
 
 static ARCHIVE_ID: LazyLock<BlobId> = LazyLock::new(|| {
@@ -32,6 +35,10 @@ static OTHER_ID: LazyLock<BlobId> = LazyLock::new(|| {
     )
     .unwrap()
 });
+
+fn millis(age: Duration) -> u64 {
+    u64::try_from(age.as_millis()).unwrap()
+}
 
 fn storage_in(tmp: &TempDir) -> Storage {
     Storage::new(
@@ -93,7 +100,7 @@ async fn a_staged_archive_is_claimable_only_by_its_principal() {
 async fn staging_an_archive_again_renews_it_and_reports_no_new_archive() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
-    let old = unix_now() - STAGED_ARCHIVE_MAX_AGE.as_millis() as u64 + 60_000;
+    let old = unix_now() - millis(STAGED_ARCHIVE_MAX_AGE) + 60_000;
     assert!(
         storage
             .stage_archive_at(&key("alice", &ARCHIVE_ID), b"bytes".to_vec(), old)
@@ -131,7 +138,7 @@ async fn an_expired_archive_cannot_be_claimed_and_is_swept() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
     let now = unix_now();
-    let expired = now - STAGED_ARCHIVE_MAX_AGE.as_millis() as u64;
+    let expired = now - millis(STAGED_ARCHIVE_MAX_AGE);
     storage
         .stage_archive_at(&key("alice", &ARCHIVE_ID), b"old".to_vec(), expired)
         .await
@@ -151,7 +158,7 @@ async fn an_expired_archive_cannot_be_claimed_and_is_swept() {
     // Within the sweep's grace, an expired archive stays in place.
     assert_eq!(storage.sweep_staged_archives().await.unwrap(), 0);
 
-    let collectable = now + SWEEP_GRACE.as_millis() as u64;
+    let collectable = now + millis(SWEEP_GRACE);
     assert_eq!(storage.sweep_staged_archives_at(collectable).await.unwrap(), 1);
     assert!(
         storage.root
@@ -176,8 +183,7 @@ async fn usage_counts_only_claimable_archives_of_the_principal() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
     let now = unix_now();
-    let collectable =
-        now - STAGED_ARCHIVE_MAX_AGE.as_millis() as u64 - SWEEP_GRACE.as_millis() as u64;
+    let collectable = now - millis(STAGED_ARCHIVE_MAX_AGE) - millis(SWEEP_GRACE);
     storage
         .stage_archive_at(&key("alice", &ARCHIVE_ID), vec![0; 7], collectable)
         .await
@@ -265,7 +271,7 @@ async fn an_upload_that_stopped_stops_counting_and_is_swept() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
     let staged = key("alice", &ARCHIVE_ID);
-    let stopped = unix_now() - INCOMPLETE_MAX_AGE.as_millis() as u64;
+    let stopped = unix_now() - millis(INCOMPLETE_MAX_AGE);
     let record = StagedRecord {
         incarnation: 1,
         staged_at: stopped,
@@ -277,7 +283,7 @@ async fn an_upload_that_stopped_stops_counting_and_is_swept() {
     // Expired, it no longer counts toward the limit, even before a sweep.
     assert_eq!(storage.staged_archive_count("alice").await.unwrap(), 0);
     assert_eq!(storage.staged_archive_usage("alice").await.unwrap(), StagedArchiveUsage::default());
-    let collectable = unix_now() + SWEEP_GRACE.as_millis() as u64;
+    let collectable = unix_now() + millis(SWEEP_GRACE);
     storage.sweep_staged_archives_at(collectable).await.unwrap();
     assert_eq!(storage.staged_archive_count("alice").await.unwrap(), 0);
 }
@@ -413,8 +419,7 @@ async fn a_renewal_that_races_the_sweep_stays_claimable() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
     let staged = key("alice", &ARCHIVE_ID);
-    let expired =
-        unix_now() - STAGED_ARCHIVE_MAX_AGE.as_millis() as u64 - SWEEP_GRACE.as_millis() as u64;
+    let expired = unix_now() - millis(STAGED_ARCHIVE_MAX_AGE) - millis(SWEEP_GRACE);
     storage.stage_archive_at(&staged, b"bytes".to_vec(), expired).await.unwrap();
     let record = read_record(&storage, &staged).await.unwrap();
 
@@ -443,8 +448,7 @@ async fn a_sweep_after_a_renewal_leaves_the_archive_alone() {
     let tmp = TempDir::new().unwrap();
     let storage = storage_in(&tmp);
     let staged = key("alice", &ARCHIVE_ID);
-    let expired =
-        unix_now() - STAGED_ARCHIVE_MAX_AGE.as_millis() as u64 - SWEEP_GRACE.as_millis() as u64;
+    let expired = unix_now() - millis(STAGED_ARCHIVE_MAX_AGE) - millis(SWEEP_GRACE);
     storage.stage_archive_at(&staged, b"bytes".to_vec(), expired).await.unwrap();
     let read = read_record(&storage, &staged).await.unwrap();
 

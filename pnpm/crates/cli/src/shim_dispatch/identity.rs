@@ -124,7 +124,7 @@ pub(super) fn small_file_hash(path: &Path, expected_len: u64) -> Option<String> 
     if expected_len > MAX_HASHED_BIN_SIZE {
         return None;
     }
-    let mut bytes = Vec::with_capacity(expected_len as usize);
+    let mut bytes = Vec::with_capacity(usize::try_from(expected_len).unwrap_or_default());
     std::fs::File::open(path)
         .ok()?
         .take(MAX_HASHED_BIN_SIZE + 1)

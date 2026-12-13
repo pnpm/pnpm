@@ -357,6 +357,7 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
 }
 
 /// Which dependencies an outdated query includes.
+#[expect(clippy::struct_excessive_bools, reason = "independent filters of an outdated query")]
 pub struct OutdatedQuery<'a> {
     /// The registry version each dependency is compared against.
     pub target_version: TargetVersion<'a>,

@@ -133,7 +133,7 @@ fn installed_release(
 ) -> Result<IndexRelease> {
     pnpm_cargo_resolver::exact_release(name, index_file, installed)?.ok_or_else(|| {
         miette::miette!(
-            help = "Wait until a newer release is older, or add crate:{name} to minimumReleaseAgeExclude",
+            help = format!("Wait until a newer release is older, or add crate:{name} to minimumReleaseAgeExclude"),
             "the Cargo index does not list crate {name} {installed}, and every newer release is younger than minimumReleaseAge allows",
         )
     })

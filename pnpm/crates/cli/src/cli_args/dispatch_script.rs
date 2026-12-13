@@ -76,6 +76,10 @@ pub(super) fn init<'a>(ctx: &RunCtx<'a>, args: &InitArgs) -> miette::Result<Comm
 // `set-script` only rewrites `package.json#scripts`; it never touches the
 // lockfile or runs the install pipeline, so it dispatches synchronously off
 // the canonicalized `--dir` like `init`.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(super) fn set_script<'a>(
     ctx: &RunCtx<'a>,
     args: SetScriptArgs,
@@ -166,7 +170,7 @@ pub(super) fn fallback<'a>(
         let config: &'static Config = config;
         let args = with_recursive_run_options(cli_options, args, config);
         if recursive {
-            args.run_recursive_fallback(config, dir, reporter).await
+            args.run_recursive_fallback(config, dir, reporter)
         } else {
             args.run_fallback(ExecDirs { run: cli_dir, project: dir }, config, reporter)
         }
@@ -185,7 +189,7 @@ pub(super) fn exec<'a>(ctx: &RunCtx<'a>, args: ExecArgs) -> miette::Result<Comma
         let config: &'static Config = config;
         let args = with_recursive_exec_options(cli_options, args, config);
         if recursive {
-            args.run_recursive(config, dir, reporter).await
+            args.run_recursive(config, dir, reporter)
         } else {
             args.run(ExecDirs { run: cli_dir, project: dir }, config, reporter)
         }
@@ -196,6 +200,10 @@ pub(super) fn exec<'a>(ctx: &RunCtx<'a>, args: ExecArgs) -> miette::Result<Comma
 /// of [`RunCtx`] so the handler's future can merge them with `bail`, `sort`
 /// and `reverse` only after `updateConfig` has had its say on those settings.
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the top-level recursive flags of a `run` or `exec` invocation"
+)]
 struct RecursiveCliOptions<'a> {
     resume_from: Option<&'a str>,
     report_summary: bool,

@@ -206,7 +206,7 @@ The keys of `snapshots` are full package keys:
 | Part | Content |
 | --- | --- |
 | `<name>` | The package name from its manifest. |
-| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./package-sources.md#tools-built-from-crates); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
+| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./tools.md#tools-built-from-crates); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
 | `(patch_hash=<hash>)` | Present when the package is patched. `<hash>` is the hex digest recorded in `patchedDependencies`. |
 | `(<peer>)` | One group for each peer dependency that the package or its dependencies resolved from outside the package. See [peer suffixes](#peer-suffixes). |
 

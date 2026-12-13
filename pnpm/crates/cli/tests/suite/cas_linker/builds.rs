@@ -172,7 +172,7 @@ fn loaded_filesystem_packages_are_materialized_without_an_exclusion() {
 
 #[test]
 fn loaded_incompatible_build_outputs_are_retained_without_rebuilding() {
-    let mut cases = vec![
+    let cases = [
         (
             "native",
             "fs.writeFileSync('built.json', '42'); fs.writeFileSync('binding.node', 'native')",
@@ -181,13 +181,13 @@ fn loaded_incompatible_build_outputs_are_retained_without_rebuilding() {
             "filesystem",
             r#"fs.writeFileSync('built.json', '42'); fs.writeFileSync('index.js', "module.exports = JSON.parse(require('node:fs').readFileSync(require('node:path').join(__dirname, 'built.json'), 'utf8'))")"#,
         ),
+        #[cfg(unix)]
+        (
+            "symlink",
+            "fs.unlinkSync('built.json'); fs.symlinkSync(process.env.INIT_CWD + '/external.json', 'built.json')",
+        ),
     ];
-    #[cfg(unix)]
-    cases.push((
-        "symlink",
-        "fs.unlinkSync('built.json'); fs.symlinkSync(process.env.INIT_CWD + '/external.json', 'built.json')",
-    ));
-    for (kind, build) in cases.drain(..) {
+    for (kind, build) in cases {
         let CommandTempCwd {
             pacquet,
             root,

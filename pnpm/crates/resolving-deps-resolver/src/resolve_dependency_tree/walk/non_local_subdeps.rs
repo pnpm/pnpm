@@ -78,7 +78,7 @@ impl<'e> ParentOrigin<'e> {
 
 /// Whether `result` is a local directory, local tarball, or workspace package
 /// whose own manifest may declare relative or host-filesystem dependencies.
-pub(super) fn is_local_package(result: &ResolveResult) -> bool {
+pub(crate) fn is_local_package(result: &ResolveResult) -> bool {
     let raw_id = result.id.as_str();
     if is_package_root_link_spec(raw_id) {
         return false;

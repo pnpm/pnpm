@@ -140,10 +140,13 @@ async fn fresh_install_reports_strict_minimum_release_age_violations_before_writ
     .expect_err("strict non-interactive install must reject immature picks");
 
     assert!(matches!(
-        error,
-        InstallError::WithFreshLockfile(InstallWithFreshLockfileError::MinimumReleaseAge(
-            MinimumReleaseAgeError::NoMatureMatchingVersion { .. }
-        ))
+        &error,
+        InstallError::WithFreshLockfile(fresh) if matches!(
+            **fresh,
+            InstallWithFreshLockfileError::MinimumReleaseAge(
+                MinimumReleaseAgeError::NoMatureMatchingVersion { .. }
+            ),
+        ),
     ));
     assert!(
         !dir.path()

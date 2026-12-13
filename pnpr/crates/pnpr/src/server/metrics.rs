@@ -75,7 +75,10 @@ impl DurationHistogram {
                 self.buckets[index].fetch_add(1, Ordering::Relaxed);
             }
         }
-        self.sum_micros.fetch_add(duration.as_micros() as u64, Ordering::Relaxed);
+        self.sum_micros.fetch_add(
+            u64::try_from(duration.as_micros()).unwrap_or(u64::MAX),
+            Ordering::Relaxed,
+        );
         self.count.fetch_add(1, Ordering::Relaxed);
     }
 }
@@ -220,6 +223,10 @@ impl ServerMetrics {
         let total = self.duration.count.load(Ordering::Relaxed);
         writeln!(buffer, r#"pnpr_http_request_duration_seconds_bucket{{le="+Inf"}} {total}"#)
             .unwrap();
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "the sum is printed to six decimals of a second"
+        )]
         let sum = (self.duration.sum_micros.load(Ordering::Relaxed) as f64) / 1_000_000.0;
         writeln!(buffer, "pnpr_http_request_duration_seconds_sum {sum:.6}").unwrap();
         writeln!(buffer, "pnpr_http_request_duration_seconds_count {total}\n").unwrap();

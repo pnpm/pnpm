@@ -82,7 +82,7 @@ impl CreateVirtualStore<'_> {
                 target: "pnpm::download",
                 rows = imported_keys.len(),
                 failed,
-                verify_ms = verify_start.elapsed().as_millis() as u64,
+                verify_ms = u64::try_from(verify_start.elapsed().as_millis()).unwrap_or(u64::MAX),
                 "store rows of the imported snapshots verified",
             );
             prefetched

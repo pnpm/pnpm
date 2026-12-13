@@ -69,7 +69,7 @@ pub(super) fn parse_hosted_packument(
     {
         return Err(RegistryError::DocumentFormatTooNew {
             document: name.as_str().to_string(),
-            format_version: format_version as u32,
+            format_version: u32::try_from(format_version).unwrap_or(u32::MAX),
             supported_version: pnpr_storage::publish::PACKUMENT_FORMAT_VERSION,
         });
     }

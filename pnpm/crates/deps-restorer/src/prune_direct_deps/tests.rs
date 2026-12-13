@@ -389,7 +389,7 @@ fn removes_the_bins_a_yaml_or_json5_manifest_declares() {
 
         let removed = remove_extraneous_direct_dep(&modules_dir, "tool").unwrap();
 
-        assert_eq!(removed, Some(Some("1.0.0".to_string())), "{basename}");
+        assert_eq!(removed.map(|link| link.version), Some(Some("1.0.0".to_string())), "{basename}");
         assert!(!shim.exists(), "{basename}: the shim is removed");
     }
 }
@@ -404,6 +404,6 @@ fn removes_a_dependency_whose_yaml_manifest_is_not_utf8() {
 
     let removed = remove_extraneous_direct_dep(&modules_dir, "tool").unwrap();
 
-    assert_eq!(removed, Some(None));
+    assert_eq!(removed.map(|link| link.version), Some(None));
     assert!(!tool.exists());
 }

@@ -301,9 +301,11 @@ pub enum CliCommand {
     CatFile(CatFileArgs),
     /// Prints the index file of a specific package from the store.
     CatIndex(CatIndexArgs),
-    /// Print the list of packages with blocked build scripts.
+    /// List the denied builds and the builds awaiting approval. Same as `pnpm
+    /// permissions list --capability=build --status=denied,pending`.
     IgnoredBuilds(IgnoredBuildsArgs),
-    /// Approve dependencies for running scripts during installation.
+    /// Approve or deny the build scripts of dependencies. Same as `pnpm
+    /// permissions approve --capability=build`.
     ApproveBuilds(ApproveBuildsArgs),
     /// Review what dependencies may do: run build scripts and provide agent
     /// skills.
@@ -578,6 +580,10 @@ impl CliCommand {
 
     pub(crate) fn default_reporter_summary_scope(&self) -> SummaryScope {
         match self {
+            #[expect(
+                clippy::match_same_arms,
+                reason = "registry commands are named to show they never report on every prefix"
+            )]
             CliCommand::Access(_) => SummaryScope::CurrentPrefix,
             CliCommand::Star(_) | CliCommand::Stars(_) | CliCommand::Unstar(_) => {
                 SummaryScope::CurrentPrefix

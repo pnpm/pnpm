@@ -213,12 +213,12 @@ impl EnvArgs {
         Ok(versions.join("\n"))
     }
 
-    pub async fn run_remove<Reporter: self::Reporter + 'static>(
-        versions: Vec<String>,
+    pub fn run_remove<Reporter: self::Reporter + 'static>(
+        versions: &[String],
         config: &'static Config,
         dir: &Path,
     ) -> miette::Result<()> {
-        remove::run_remove::<Reporter>(versions, config, dir).await
+        remove::run_remove::<Reporter>(versions, config, dir)
     }
 }
 

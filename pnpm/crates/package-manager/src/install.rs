@@ -290,7 +290,6 @@ use prepare_modules_state::{
     PrepareRunMode,
     PreparedModulesState,
     prepare_modules_state,
-    prior_hoisted_dependencies,
     prior_hoisted_locations,
 };
 use time_machine::TimeMachineExclusions;

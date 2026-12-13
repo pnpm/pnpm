@@ -146,13 +146,13 @@ impl ExecArgs {
     /// Execute the command across the `--filter`-selected workspace
     /// projects, in topological order. The recursive counterpart of
     /// [`Self::run`], selected when the global `-r` / `--recursive` flag is set.
-    pub async fn run_recursive(
+    pub fn run_recursive(
         &self,
         config: &Config,
         dir: &Path,
         reporter: ReporterType,
     ) -> miette::Result<()> {
-        recursive::exec_recursive(self, config, dir, reporter).await
+        recursive::exec_recursive(self, config, dir, reporter)
     }
 }
 

@@ -52,18 +52,19 @@ use server_config::{
 
 mod measurements;
 use measurements::{
+    BenchmarkCommand,
     BenchmarkDiagnostics,
     BenchmarkTargetDiagnostics,
-    HyperfineCommand,
     check_peer_heavy_speedup,
     collect_pnpr_direct_ratios,
     non_trivial_cold_batch,
     read_benchmark_diagnostics,
-    read_hyperfine_report,
+    read_benchmark_report,
     read_phase_events,
     render_diagnostics_markdown,
     requires_fresh_pnpr_cold_batch_metrics,
     summarize_phase_events,
+    write_benchmark_report,
 };
 
 mod diagnostics;
@@ -106,6 +107,8 @@ const PREWARM_SCRIPT: &str = "prewarm.bash";
 // `pacquet::install::phase` is the target revisions built before the rename
 // emit. Keep both so a comparison can read phase events from either revision.
 const PHASE_TRACE_TARGETS: [&str; 2] = ["pnpm::install::phase", "pacquet::install::phase"];
+const BENCHMARK_REPORT_JSON: &str = "BENCHMARK_REPORT.json";
+const HYPERFINE_EXPORT_JSON: &str = "HYPERFINE_EXPORT.json";
 const BENCHMARK_DIAGNOSTICS_JSON: &str = "BENCHMARK_DIAGNOSTICS.json";
 const BENCHMARK_DIAGNOSTICS_MD: &str = "BENCHMARK_DIAGNOSTICS.md";
 // Two traced runs per target let the comparison tell a count that moved
@@ -273,8 +276,8 @@ impl WorkEnv {
     }
 
     fn bash_command(&self, id: BenchId) -> String {
-        // Hyperfine runs each command through a shell, so the script
-        // path needs to survive shell-tokenization.
+        // Hyperfine splits the command into words the way a shell does, so
+        // the script path needs to survive that.
         format!("bash {}", self.script_path(id).maybe_quote())
     }
 
@@ -512,6 +515,7 @@ impl WorkEnv {
         }
 
         self.options.hyperfine_options.append_to(&mut command);
+        command = command.with_arg("--metrics").with_arg("time");
 
         for id in self.benchmarked_ids() {
             command = command
@@ -520,13 +524,15 @@ impl WorkEnv {
                 .with_arg(self.bash_command(id));
         }
 
+        let export_path = self.root().join(HYPERFINE_EXPORT_JSON);
         command = command
             .with_arg("--export-json")
-            .with_arg(self.root().join("BENCHMARK_REPORT.json"))
+            .with_arg(&export_path)
             .with_arg("--export-markdown")
             .with_arg(self.root().join("BENCHMARK_REPORT.md"));
 
         executor("hyperfine")(&mut command);
+        write_benchmark_report(&export_path, &self.root().join(BENCHMARK_REPORT_JSON));
     }
 
     /// Trace every benchmarked install from the state a timed run starts

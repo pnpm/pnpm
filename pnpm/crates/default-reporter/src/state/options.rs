@@ -29,6 +29,7 @@ pub struct ReporterOptions {
 }
 
 #[derive(Debug, Default, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "the lifecycle output settings")]
 pub struct LifecycleOptions {
     /// Keep lifecycle script output in its collapsed block instead of
     /// streaming each line, even in append-only mode. pnpm's
@@ -65,6 +66,10 @@ pub struct ProgressOptions {
 }
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "facts about the command's scope that shape its output"
+)]
 pub struct ScopeOptions {
     /// Whether recovery instructions target global packages.
     pub is_global: bool,

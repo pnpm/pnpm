@@ -19,6 +19,7 @@ fn cache_key_for(axes: &SupportedArchitectures) -> String {
         supported_architectures: Some(axes),
         engine: None,
         release_tools: None,
+        pnpmfiles: &[],
         policy: CachePolicyInputs::default(),
     })
 }

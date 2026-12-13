@@ -92,6 +92,7 @@ async fn head_probe_bounds_attempts_on_an_unresponsive_endpoint() {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
     let hold_connections_open = tokio::spawn(async move {
+        #[expect(clippy::collection_is_never_read, reason = "holds each accepted connection open")]
         let mut held = Vec::new();
         while let Ok((socket, _)) = listener.accept().await {
             held.push(socket);

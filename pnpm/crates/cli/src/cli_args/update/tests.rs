@@ -18,6 +18,10 @@ fn update_args(args: &[&str]) -> UpdateArgs {
         .args
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "each flag mirrors the `update` CLI flag of the same name"
+)]
 fn options(prod: bool, dev: bool, optional: bool, no_optional: bool) -> UpdateDependencyOptions {
     UpdateDependencyOptions {
         prod,

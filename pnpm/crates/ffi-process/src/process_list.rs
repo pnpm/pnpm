@@ -19,6 +19,11 @@ use windows_sys::Win32::{
     },
 };
 
+/// The `dwSize` that [`Process32FirstW()`] and [`Process32NextW()`] require of
+/// an entry.
+#[expect(clippy::cast_possible_truncation, reason = "a Win32 structure is far below 4 GiB")]
+const ENTRY_SIZE: u32 = size_of::<PROCESSENTRY32W>() as u32;
+
 /// Whether the process `pid` names runs the image `image`, matched without
 /// regard to case.
 ///
@@ -46,7 +51,7 @@ fn any_process(mut matches: impl FnMut(&PROCESSENTRY32W) -> bool) -> Option<bool
     // SAFETY: `PROCESSENTRY32W` holds nothing but integers and a character
     // array, so an all-zero value is a valid one to read into.
     let mut entry: PROCESSENTRY32W = unsafe { std::mem::zeroed() };
-    entry.dwSize = size_of::<PROCESSENTRY32W>() as u32;
+    entry.dwSize = ENTRY_SIZE;
     // SAFETY: the snapshot handle is open for the whole walk, owned by the
     // guard, and the pointer is to a fully initialized stack local of
     // exactly the structure the calls write, whose `dwSize` is set as they

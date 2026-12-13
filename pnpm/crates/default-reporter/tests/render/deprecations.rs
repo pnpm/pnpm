@@ -19,6 +19,10 @@ use super::{
     summary,
 };
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "fills the optional alternative a deprecation log carries"
+)]
 fn not_deprecated(version: &str) -> Option<NonDeprecatedAlternative> {
     Some(NonDeprecatedAlternative { version: version.to_string(), outside_declared_range: false })
 }

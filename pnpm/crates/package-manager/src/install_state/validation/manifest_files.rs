@@ -99,6 +99,10 @@ pub(crate) fn records_need_refresh(
 
 /// Whether a write now would record `manifest`, at `stat`, with fields and a
 /// trusted stat. `filesystem_now_ns` caches the filesystem clock probe.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is a clock not yet probed, inner `None` a probe that failed"
+)]
 fn recordable(
     check: &crate::OptimisticRepeatInstallCheck<'_>,
     manifest: &PackageManifest,

@@ -35,6 +35,7 @@ pub(super) use non_local_subdeps::ParentOrigin;
 pub(crate) use non_local_subdeps::{
     HoistedPeerReachability,
     is_detached_peer_spec_allowed,
+    is_local_package,
     validate_hoisted_peer_spec,
 };
 
@@ -424,7 +425,7 @@ where
             level,
             parents = frontier_len,
             next = frontier.len(),
-            elapsed_ms = level_started.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(level_started.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
     }

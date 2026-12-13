@@ -189,6 +189,10 @@ const UNANSWERED_BY_A_DECLARATION: [&str; 2] = ["platform_release", "platform_ve
 
 /// The marker naming an environment: each of `keys` fixed to the value
 /// the environment gives it.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "a marker environment serializes to an object of string fields"
+)]
 pub fn environment_marker(
     environment: &MarkerEnvironment,
     keys: &BTreeSet<String>,

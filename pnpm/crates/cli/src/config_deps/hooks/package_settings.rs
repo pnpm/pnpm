@@ -35,9 +35,12 @@ pub fn apply_config_dependency_settings(config: &mut Config) -> Result<()> {
     if loaded.packages().next().is_none() {
         return Ok(());
     }
-    let includes = pnpm_workspace::read_workspace_manifest_document(&workspace_dir)
-        .map_err(miette::Report::new)?
-        .and_then(|document| document.includes)
+    let document = pnpm_workspace::read_workspace_manifest_document(&workspace_dir)
+        .map_err(miette::Report::new)?;
+    let merged_text = document.as_ref().map(|doc| doc.text.as_str());
+    let includes = document
+        .as_ref()
+        .and_then(|doc| doc.includes.clone())
         .unwrap_or_else(|| WorkspaceIncludes::clone(&loaded));
     if let Some(name) = includes.unavailable_packages().next() {
         let package_dir = pnpm_workspace::config_dependency_dir(&workspace_dir, name);
@@ -49,8 +52,46 @@ pub fn apply_config_dependency_settings(config: &mut Config) -> Result<()> {
     }
     if includes.package_entries != loaded.package_entries {
         apply_entries(config, (&loaded, &includes), &workspace_dir)?;
+        if let Some(text) = merged_text {
+            apply_merged_patched_dependencies(config, text, &workspace_dir)?;
+        }
     }
     config.workspace_includes = Some(Arc::new(includes));
+    Ok(())
+}
+
+fn apply_merged_patched_dependencies(
+    config: &mut Config,
+    merged_text: &str,
+    workspace_dir: &Path,
+) -> Result<()> {
+    let overridden = environment_setting_keys()?;
+    if overridden.contains("patchedDependencies")
+        || config.cli_settings.contains("patchedDependencies")
+    {
+        return Ok(());
+    }
+    let merged = WorkspaceSettings::read_config_dependency_entry::<Host>(
+        merged_text,
+        &workspace_dir.join(pnpm_workspace::WORKSPACE_MANIFEST_FILENAME),
+    )
+    .map_err(miette::Report::new)?;
+    config.patched_dependencies = None;
+    config.unused_patch_policies.clear();
+    config.patch_fixes.clear();
+    let mut dummy = Config::default();
+    merged.apply_to(&mut dummy, workspace_dir);
+    config.patched_dependencies = dummy.patched_dependencies;
+    config.unused_patch_policies = dummy.unused_patch_policies;
+    config.patch_fixes = dummy.patch_fixes;
+    if !overridden.contains("allowUnusedPatches")
+        && !config.cli_settings.contains("allowUnusedPatches")
+        && !overridden.contains("patchedDependencies.unused")
+        && !config.cli_settings.contains("patchedDependencies.unused")
+    {
+        config.unused_patch_policy = dummy.unused_patch_policy;
+        config.allow_unused_patches = dummy.allow_unused_patches;
+    }
     Ok(())
 }
 

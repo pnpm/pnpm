@@ -39,6 +39,10 @@ fn blank_trailing_commas(bytes: &mut [u8]) {
         scan = match (scan, bytes[at]) {
             (Scan::Text, b'\\') => Scan::Escape,
             (Scan::Text, b'"') => Scan::Code { comma: None },
+            #[expect(
+                clippy::match_same_arms,
+                reason = "each arm is a transition out of one scan state"
+            )]
             (Scan::Text | Scan::Escape, _) => Scan::Text,
             (Scan::Code { .. }, b'"') => Scan::Text,
             (Scan::Code { .. }, b',') => Scan::Code { comma: Some(at) },

@@ -241,12 +241,9 @@ pub(crate) async fn update_python_projects<ReporterType: Reporter + 'static>(
     }
     let matching_dirs: Vec<PathBuf> = targets.unexpanded
         .into_iter()
-        .filter_map(|proj| {
-            declared_matches_options(&proj.declared, options)
-                .map(|has_match| has_match.then_some(proj.dir))
-                .transpose()
-        })
-        .collect::<Result<Vec<_>>>()?;
+        .filter(|proj| declared_matches_options(&proj.declared, options))
+        .map(|proj| proj.dir)
+        .collect();
     if matching_dirs.is_empty() {
         return Ok(updated);
     }
@@ -285,11 +282,11 @@ async fn update_matching_unexpanded<ReporterType: Reporter + 'static>(
 fn declared_matches_options(
     declared: &[DeclaredPythonDep],
     options: &PythonUpdateOptions<'_>,
-) -> Result<bool> {
+) -> bool {
     if options.restrict_to_selectors {
-        Ok(!select_python_targets(declared, options)?.is_empty())
+        !select_python_targets(declared, options).is_empty()
     } else {
-        Ok(has_matching_python_group(declared, options))
+        has_matching_python_group(declared, options)
     }
 }
 
@@ -299,7 +296,7 @@ async fn run_python_unit<ReporterType: Reporter + 'static>(
     context: InstallContext,
     options: &PythonUpdateOptions<'_>,
 ) -> Result<bool> {
-    let targets = select_python_targets(declared, options)?;
+    let targets = select_python_targets(declared, options);
     if options.restrict_to_selectors && targets.is_empty() {
         return Ok(false);
     }
@@ -344,7 +341,7 @@ fn has_matching_python_group(
 fn select_python_targets(
     declared: &[DeclaredPythonDep],
     options: &PythonUpdateOptions<'_>,
-) -> Result<BTreeMap<PackageName, Option<String>>> {
+) -> BTreeMap<PackageName, Option<String>> {
     let exclusions: Vec<pnpm_matcher::WildcardMatcher> = options.exclusions
         .iter()
         .map(|pattern| pnpm_matcher::WildcardMatcher::new(pattern))
@@ -369,7 +366,7 @@ fn select_python_targets(
             targets.insert(dep.name.clone(), None);
         }
     }
-    Ok(targets)
+    targets
 }
 
 fn is_python_dep_excluded(

@@ -960,10 +960,13 @@ async fn frozen_install_optional_included_surfaces_missing_metadata() {
         result.expect_err("install must abort without --no-optional when metadata is missing");
     assert!(
         matches!(
-            err,
-            InstallError::FrozenLockfile(crate::InstallFrozenLockfileError::CreateVirtualStore(
-                crate::CreateVirtualStoreError::MissingPackageMetadata { .. },
-            ),),
+            &err,
+            InstallError::FrozenLockfile(frozen) if matches!(
+                **frozen,
+                crate::InstallFrozenLockfileError::CreateVirtualStore(
+                    crate::CreateVirtualStoreError::MissingPackageMetadata { .. },
+                ),
+            ),
         ),
         "expected FrozenLockfile(CreateVirtualStore(MissingPackageMetadata)), got {err:?}",
     );
@@ -1078,10 +1081,13 @@ async fn frozen_install_no_optional_keeps_shared_non_optional_snapshot() {
         result.expect_err("snapshot with optional:false must NOT be dropped by --no-optional");
     assert!(
         matches!(
-            err,
-            InstallError::FrozenLockfile(crate::InstallFrozenLockfileError::CreateVirtualStore(
-                crate::CreateVirtualStoreError::MissingPackageMetadata { .. },
-            ),),
+            &err,
+            InstallError::FrozenLockfile(frozen) if matches!(
+                **frozen,
+                crate::InstallFrozenLockfileError::CreateVirtualStore(
+                    crate::CreateVirtualStoreError::MissingPackageMetadata { .. },
+                ),
+            ),
         ),
         "expected FrozenLockfile(CreateVirtualStore(MissingPackageMetadata)), \
          proves the snapshot was kept; got {err:?}",

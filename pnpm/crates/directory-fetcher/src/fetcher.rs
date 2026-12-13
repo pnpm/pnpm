@@ -43,6 +43,10 @@ use std::{
 ///   under `resolve_symlinks`.
 /// - `allow_path_escape = false` → reject files whose real path leaves
 ///   the real path of `directory`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "deferred: `preserve_symlinks` is ignored under `resolve_symlinks`, so the two are one three-way symlink policy"
+)]
 pub struct DirectoryFetcher {
     pub directory: PathBuf,
     pub include_only_package_files: bool,

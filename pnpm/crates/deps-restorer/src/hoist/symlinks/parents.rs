@@ -132,7 +132,7 @@ fn probe(dir: &Path, kind: ParentKind) -> io::Result<ParentShape> {
         #[cfg(windows)]
         Err(error)
             if error.raw_os_error()
-                == Some(windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION as i32) =>
+                == Some(windows_sys::Win32::Foundation::ERROR_SHARING_VIOLATION.cast_signed()) =>
         {
             probe_attributes(dir, kind)
         }

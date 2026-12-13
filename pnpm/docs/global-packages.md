@@ -134,7 +134,7 @@ These cannot be installed globally:
 
 Added in: v12.28.0
 
-`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./package-sources.md#tools-from-their-publishers) and links their commands into the global bin directory.
+`pnpm add -g` installs [`aqua:` and `gh-release:` tools](./tools.md#tools-from-their-publishers) and links their commands into the global bin directory.
 
 ```sh
 pnpm add -g just@aqua:casey/just
@@ -211,7 +211,7 @@ pnpm bin -g
 
 ## Project-aware global bins
 
-Added in: v12.0.0-rc.2 (pnpm v12 only)
+Added in: v12.0.0-rc.2
 
 Global commands can follow the project you are standing in. When you run a global command from inside a project that asks for a different version of the same tool, pnpm runs the version the project asks for.
 

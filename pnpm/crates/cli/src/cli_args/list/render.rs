@@ -65,6 +65,10 @@ impl ProjectHierarchy {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent switches of the dependency tree rendering"
+)]
 pub(crate) struct RenderTreeOptions {
     pub always_print_root_package: bool,
     /// `false` when `--depth -1` printed project roots only (which

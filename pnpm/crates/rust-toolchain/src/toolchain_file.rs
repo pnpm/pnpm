@@ -237,7 +237,7 @@ pub fn with_channel(contents: Option<&str>, channel: &Channel) -> Result<String,
     if !trimmed.is_empty() && !trimmed.contains(['\n', '=', '[']) && !trimmed.starts_with('#') {
         return Ok(format!("{channel}\n"));
     }
-    let updated = set_toolchain_channel(contents, channel)?;
+    let updated = set_toolchain_channel(contents, channel);
     match parse_toolchain_file(&updated) {
         Ok(Ok(request)) if request.channel == *channel => Ok(updated),
         Ok(Err(Unmanaged::CustomPath)) => Err("it names a toolchain by `path`".to_string()),
@@ -247,7 +247,7 @@ pub fn with_channel(contents: Option<&str>, channel: &Channel) -> Result<String,
 
 /// `contents` with the `channel` key of its `[toolchain]` table set,
 /// replacing the line that holds it or adding one under the header.
-fn set_toolchain_channel(contents: &str, channel: &Channel) -> Result<String, String> {
+fn set_toolchain_channel(contents: &str, channel: &Channel) -> String {
     let line = channel_line(channel);
     let mut lines: Vec<String> = contents
         .lines()
@@ -256,9 +256,9 @@ fn set_toolchain_channel(contents: &str, channel: &Channel) -> Result<String, St
     match locate_channel(&lines) {
         ChannelLocation::Line(index) => lines[index] = replaced_channel_line(&lines[index], &line),
         ChannelLocation::Header(index) => lines.insert(index + 1, line),
-        ChannelLocation::NoTable => return Ok(with_toolchain_table(contents, &line)),
+        ChannelLocation::NoTable => return with_toolchain_table(contents, &line),
     }
-    Ok(join_lines(&lines, contents))
+    join_lines(&lines, contents)
 }
 
 fn channel_line(channel: &Channel) -> String {

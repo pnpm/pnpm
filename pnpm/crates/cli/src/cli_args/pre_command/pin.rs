@@ -113,7 +113,7 @@ fn decide_enforced_pin(
 ) -> miette::Result<PinDecision> {
     let switch_wanted = pm.name == "pnpm" && on_fail == PmOnFail::Download;
     if switch_wanted && pin.process_state.package_manager_switch_disabled {
-        return decide_when_switch_disabled(pin, settings, invocation, root_manifest, on_fail);
+        return Ok(decide_when_switch_disabled(pin, settings, invocation, root_manifest, on_fail));
     }
     if invocation.global {
         return Ok(decide_global_pin(pin, settings, invocation, pm));
@@ -133,7 +133,7 @@ fn decide_enforced_pin(
         pin.running_version,
         invocation.emit(settings),
     )?;
-    decide_record(pin, settings, invocation, root_manifest, on_fail)
+    Ok(decide_record(pin, settings, invocation, root_manifest, on_fail))
 }
 
 fn decide_global_pin(
@@ -162,9 +162,9 @@ fn decide_when_switch_disabled(
     invocation: &Invocation,
     root_manifest: &Value,
     on_fail: PmOnFail,
-) -> miette::Result<PinDecision> {
+) -> PinDecision {
     if invocation.global || invocation.entry_point == EntryPoint::UnknownFlag {
-        return Ok(PinDecision::Nothing);
+        return PinDecision::Nothing;
     }
     decide_record(pin, settings, invocation, root_manifest, on_fail)
 }
@@ -186,7 +186,7 @@ fn decide_switch_or_record(
     if invocation.entry_point == EntryPoint::UnknownFlag {
         return Ok(PinDecision::Nothing);
     }
-    decide_record(pin, settings, invocation, root_manifest, on_fail)
+    Ok(decide_record(pin, settings, invocation, root_manifest, on_fail))
 }
 
 fn decide_record(
@@ -195,23 +195,19 @@ fn decide_record(
     invocation: &Invocation,
     root_manifest: &Value,
     on_fail: PmOnFail,
-) -> miette::Result<PinDecision> {
+) -> PinDecision {
     let keep_locked_range_version = invocation.entry_point != EntryPoint::SelfUpdate;
-    Ok(
-        match env_lockfile_sync_from_loaded(
-            settings,
-            root_manifest,
-            on_fail,
-            pin.locked_env.as_ref(),
-            pin.running_version,
-            keep_locked_range_version,
-        )? {
-            Some(package_manager) => {
-                PinDecision::Record { at: pin.roots.env.clone(), package_manager }
-            }
-            None => PinDecision::Nothing,
-        },
-    )
+    match env_lockfile_sync_from_loaded(
+        settings,
+        root_manifest,
+        on_fail,
+        pin.locked_env.as_ref(),
+        pin.running_version,
+        keep_locked_range_version,
+    ) {
+        Some(package_manager) => PinDecision::Record { at: pin.roots.env.clone(), package_manager },
+        None => PinDecision::Nothing,
+    }
 }
 
 /// A pin the running pnpm already satisfies has no check to skip.
@@ -312,7 +308,7 @@ pub(super) fn switch_target_from_pin(
         should_persist_package_manager_lockfile(&pm_with_on_fail) && config.lockfile;
     if persist_lockfile
         && let Some(env) = pin.locked_env.as_ref()
-        && let Some(version) = locked_package_manager_version(env, &spec)?
+        && let Some(version) = locked_package_manager_version(env, &spec)
     {
         return Ok(Some(SwitchTarget {
             source: locked_switch_source(env.clone(), version, pin.roots, frozen_lockfile),

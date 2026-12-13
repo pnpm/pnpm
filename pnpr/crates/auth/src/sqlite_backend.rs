@@ -245,6 +245,7 @@ fn restrict_to_owner(path: &Path) -> Result<()> {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "the Unix twin sets permissions, which can fail")]
 fn restrict_to_owner(_path: &Path) -> Result<()> {
     Ok(())
 }

@@ -165,9 +165,8 @@ impl<'a> FileDigests<'a> {
     pub(crate) fn of(&self, path: &Path) -> FileDigest {
         let metadata = match fs::metadata(path) {
             Ok(metadata) if metadata.is_file() => metadata,
-            Ok(_) => return FileDigest::Unreadable,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return FileDigest::Absent,
-            Err(_) => return FileDigest::Unreadable,
+            Ok(_) | Err(_) => return FileDigest::Unreadable,
         };
         let Some(stat) = FileStat::of(path, &metadata) else {
             return FileDigest::Unreadable;

@@ -73,6 +73,13 @@ impl Command {
         self
     }
 
+    /// Whether the child gets this process's standard input, which it does
+    /// until [`Command::stdin`] sets another one.
+    #[must_use]
+    pub fn inherits_stdin(&self) -> bool {
+        !self.stdio[0]
+    }
+
     pub fn stdout(&mut self, stream: impl Into<Stdio>) -> &mut Self {
         self.stdio[1] = true;
         self.inner.stdout(stream);

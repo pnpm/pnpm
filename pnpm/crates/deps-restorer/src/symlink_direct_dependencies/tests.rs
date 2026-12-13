@@ -178,7 +178,7 @@ fn emits_pnpm_root_added_per_direct_dependency() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &project_root,
             link_options: &LinkBinsOptions::default(),
@@ -340,7 +340,7 @@ fn duplicate_dep_across_groups_collapses_to_one_entry() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &project_root,
             link_options: &LinkBinsOptions::default(),
@@ -443,7 +443,7 @@ fn cross_importer_link_dep_symlinks_to_sibling_rootdir() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &workspace_root,
             link_options: &LinkBinsOptions::default(),
@@ -528,7 +528,7 @@ fn empty_importers_is_a_no_op() {
     let importers = HashMap::new();
     let layout = crate::VirtualStoreLayout::legacy(
         config.install_state_dir.clone(),
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap(),
     );
     let result = SymlinkDirectDependencies {
         context: crate::ImporterLinkContext {
@@ -615,7 +615,7 @@ fn reused_symlinks_do_not_emit_pnpm_root_added() {
     importers.insert(Lockfile::ROOT_IMPORTER_KEY.to_string(), project_snapshot);
     let layout = crate::VirtualStoreLayout::legacy(
         config.install_state_dir.clone(),
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap(),
     );
     let link = || {
         SymlinkDirectDependencies {
@@ -746,7 +746,7 @@ fn per_importer_prefix_in_pnpm_root_events() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &workspace_root,
             link_options: &LinkBinsOptions::default(),
@@ -852,7 +852,7 @@ fn custom_modules_dir_propagates_to_each_importer() {
             config,
             layout: &crate::VirtualStoreLayout::legacy(
                 config.install_state_dir.clone(),
-                config.virtual_store_dir_max_length as usize,
+                usize::try_from(config.virtual_store_dir_max_length).unwrap(),
             ),
             workspace_root: &workspace_root,
             link_options: &LinkBinsOptions::default(),

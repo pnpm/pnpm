@@ -16,6 +16,7 @@ indexmap = { workspace = true }
 miette = { workspace = true }
 node-semver = { workspace = true }
 pnpm-pkg-name-split = { workspace = true }
+serde = { workspace = true }
 sha2 = { workspace = true }
 
 [dev-dependencies]

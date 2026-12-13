@@ -105,6 +105,7 @@ impl Reporter for PackJsonReporter {
 
 /// Create a tarball from a package.
 #[derive(Debug, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm pack`'s CLI options")]
 pub struct PackArgs {
     /// Package specs to pack instead of the project in the current
     /// directory: a registry package (`name[@version|tag|range]`), a git

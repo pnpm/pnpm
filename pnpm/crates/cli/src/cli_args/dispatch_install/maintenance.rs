@@ -1,11 +1,11 @@
 use super::{
     super::{
         dispatch_script,
-        rebuild,
         script_override,
     },
     ApproveArgs,
     ApproveBuildsArgs,
+    CapabilitySelection,
     CommandFuture,
     Context,
     DedupeArgs,
@@ -30,15 +30,17 @@ use super::{
     apply_install_cli_config,
     apply_update_config,
     derive_config_root,
-    global,
     installed_project_config,
     render_permissions,
     resolve_bool_override,
     warn_about_config_root,
 };
-use crate::cli_args::reporter::{
-    CliReporter,
-    selected_reporter,
+use crate::cli_args::{
+    permissions::ListArgs,
+    reporter::{
+        CliReporter,
+        selected_reporter,
+    },
 };
 
 pub(in super::super) fn deploy<'a>(
@@ -114,6 +116,10 @@ pub(in super::super) fn prune<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn fetch<'a>(
     ctx: &RunCtx<'a>,
     args: FetchArgs,
@@ -128,6 +134,10 @@ pub(in super::super) fn fetch<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn import<'a>(
     ctx: &RunCtx<'a>,
     args: ImportArgs,
@@ -250,7 +260,7 @@ pub(in super::super) fn env<'a>(
             Box::pin(EnvArgs::run_use::<CliReporter>(package_name, config, dir))
         }
         EnvSubcommand::Remove { versions } => {
-            Box::pin(EnvArgs::run_remove::<CliReporter>(versions, config, dir))
+            Box::pin(async move { EnvArgs::run_remove::<CliReporter>(&versions, config, dir) })
         }
         EnvSubcommand::List { version_spec } => Box::pin(async move {
             pnpm_diagnostics::println!("{}", EnvArgs::run_list(version_spec, config).await?);
@@ -265,16 +275,22 @@ pub(in super::super) fn permissions<'a>(
 ) -> miette::Result<CommandFuture<'a>> {
     match args.command {
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
-        Some(PermissionsCommand::List) | None => {
-            let config = ctx.prepared_config();
-            let manifest_path = ctx.locations.manifest_path;
-            Ok(Box::pin(async move {
-                let config = installed_project_config(config.await?, manifest_path);
-                pnpm_diagnostics::print!("{}", render_permissions(config)?);
-                Ok(())
-            }))
+        Some(PermissionsCommand::List(args)) => Ok(list_permissions(ctx, args)),
+        None => {
+            Ok(list_permissions(ctx, ListArgs { capabilities: Vec::new(), statuses: Vec::new() }))
         }
     }
+}
+
+fn list_permissions<'a>(ctx: &RunCtx<'a>, args: ListArgs) -> CommandFuture<'a> {
+    let config = ctx.prepared_config();
+    let manifest_path = ctx.locations.manifest_path;
+    Box::pin(async move {
+        let config = installed_project_config(config.await?, manifest_path);
+        let selection = CapabilitySelection::of(&args.capabilities);
+        pnpm_diagnostics::print!("{}", render_permissions(config, &selection, &args.statuses)?);
+        Ok(())
+    })
 }
 
 pub(in super::super) fn approve<'a>(
@@ -300,25 +316,5 @@ pub(in super::super) fn approve_builds<'a>(
     ctx: &RunCtx<'a>,
     args: ApproveBuildsArgs,
 ) -> miette::Result<CommandFuture<'a>> {
-    if args.global {
-        let config = (ctx.loaders.global_packages_config)()?;
-        return Ok(Box::pin(global::approve_global_builds::<CliReporter>(config, args)));
-    }
-    let config = ctx.prepared_config();
-    let dir = ctx.locations.dir;
-    let manifest_path = ctx.locations.manifest_path;
-    Ok(Box::pin(async move {
-        let config = installed_project_config(config.await?, manifest_path);
-        let Some((rebuild_state, build_packages)) =
-            args.prepare::<CliReporter>(dir, config, config, manifest_path)?
-        else {
-            return Ok(());
-        };
-        let selected = rebuild::RebuildSelection {
-            snapshots: None,
-            names: Some(build_packages),
-            projects: Vec::new(),
-        };
-        Box::pin(rebuild::run_rebuild::<CliReporter>(&rebuild_state, selected, None)).await
-    }))
+    approve(ctx, args.into_approve_args())
 }

@@ -41,10 +41,10 @@ pub(super) fn parse_metadata(
 /// The project page of `canonical_name` under an index, keeping whatever
 /// query the index URL carries: an index can put a token there, and a page
 /// addressed without it is a different request.
-pub(super) fn project_page_url(index: &url::Url, canonical_name: &str) -> Result<url::Url, String> {
+pub(super) fn project_page_url(index: &url::Url, canonical_name: &str) -> url::Url {
     let mut url = index.clone();
     url.set_path(&format!("{}{canonical_name}/", index.path()));
-    Ok(url)
+    url
 }
 
 /// A document as it was read, beside the URL it came from: a redirected

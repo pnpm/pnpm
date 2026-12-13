@@ -95,6 +95,10 @@ fn token_helper_is_executed_lazily_and_memoized() {
     // A `fn` runner can't capture, so count through a test-local static;
     // nextest runs each test in its own process, so it stays isolated.
     static CALLS: AtomicUsize = AtomicUsize::new(0);
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(command: &[String]) -> std::io::Result<TokenHelperOutput> {
         CALLS.fetch_add(1, Ordering::Relaxed);
         assert_eq!(command, ["helper", "--flag"]);
@@ -130,6 +134,10 @@ fn a_slow_token_helper_does_not_block_a_second_registry_lookup() {
     // for the full deadline, so the fast lookup completing promptly proves
     // the lock is released while a helper runs.
     static FAST_DONE: AtomicBool = AtomicBool::new(false);
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(command: &[String]) -> std::io::Result<TokenHelperOutput> {
         if command[0] == "slow" {
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -171,6 +179,10 @@ fn a_slow_token_helper_does_not_block_a_second_registry_lookup() {
 
 #[test]
 fn a_failing_token_helper_sends_no_credential_and_does_not_fall_back() {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(_: &[String]) -> std::io::Result<TokenHelperOutput> {
         Ok(TokenHelperOutput { success: false, stdout: String::new(), stderr: "boom".to_owned() })
     }

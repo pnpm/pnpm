@@ -191,6 +191,12 @@ pub struct FrozenPlatformOptions<'a> {
     /// `config.skip_runtimes || --no-runtime`.
     pub skip_runtimes: bool,
 
+    /// When `true`, packages with a `directory` resolution (injected
+    /// workspace packages and `file:` directories) are skipped, while
+    /// their dependencies are still installed. `pnpm fetch` sets it,
+    /// as it runs before the sources are present.
+    pub ignore_local_packages: bool,
+
     /// `nodeLinker` value to honor for *this* invocation. Threaded
     /// from the package manager's `Install` caller (which has already
     /// applied any `--node-linker` CLI override on top of

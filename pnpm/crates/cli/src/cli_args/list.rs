@@ -124,6 +124,10 @@ pub struct TreeOutputArgs {
 }
 
 #[derive(Debug, Clone, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "flags mirror the CLI options of `pnpm list` and `pnpm why`"
+)]
 pub struct TreeDependencyArgs {
     /// Display only the dependency graph for packages in `dependencies`
     /// and `optionalDependencies`.
@@ -204,7 +208,7 @@ impl ListArgs {
     ) -> miette::Result<String> {
         let projects =
             self.load_project_hierarchies(config, project_dirs, params, lockfile_dir).await?;
-        self.render_project_hierarchies(&projects, always_print_root_package)
+        Ok(self.render_project_hierarchies(&projects, always_print_root_package))
     }
 
     async fn load_project_hierarchies(
@@ -260,8 +264,8 @@ impl ListArgs {
         &self,
         projects: &[ProjectHierarchy],
         always_print_root_package: bool,
-    ) -> miette::Result<String> {
-        Ok(match self.report_as() {
+    ) -> String {
+        match self.report_as() {
             ReportAs::Tree => render::render_tree(
                 projects,
                 &RenderTreeOptions {
@@ -277,7 +281,7 @@ impl ListArgs {
                 &RenderParseableOptions { long: self.output.long, always_print_root_package },
             ),
             ReportAs::Json => render::render_json(projects, self.output.long),
-        })
+        }
     }
 
     /// Walk the dependency graph of every listed project, applying the

@@ -264,7 +264,7 @@ fn do_not_fail_on_optional_dep_with_failing_postinstall() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -368,7 +368,7 @@ pub(super) fn fail_when_failing_postinstall_is_required() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -503,7 +503,7 @@ async fn write_path_disabled_skips_upload() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -660,7 +660,7 @@ async fn upload_error_does_not_interrupt_install() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,

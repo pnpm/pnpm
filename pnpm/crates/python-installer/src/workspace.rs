@@ -190,7 +190,7 @@ impl Workspace {
             shared: BTreeMap::new(),
             selection: None,
         };
-        workspace.with_scopes(projects)?.with_shared(projects)
+        workspace.with_scopes(projects).with_shared(projects)
     }
 
     pub(super) fn update_manifests(&mut self, projects: &[(PathBuf, Arc<Manifest>)]) {
@@ -220,7 +220,7 @@ impl Workspace {
     /// workspace contains, and a project inside one may only take those.
     /// Without such a table there is no declared workspace, and every
     /// project pnpm discovered is one pnpm may link.
-    fn with_scopes(mut self, projects: &[(PathBuf, Arc<Manifest>)]) -> Result<Self> {
+    fn with_scopes(mut self, projects: &[(PathBuf, Arc<Manifest>)]) -> Self {
         let every = self.roots
             .keys()
             .cloned()
@@ -240,7 +240,7 @@ impl Workspace {
             };
             self.declared.insert(root.clone(), members);
         }
-        Ok(self)
+        self
     }
 
     /// Where the project declaring `name` is, for a project at `root` that

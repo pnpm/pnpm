@@ -170,6 +170,10 @@ pub(super) struct PinnedToolchain {
     pub(super) toolchain: Option<InstalledToolchain>,
     /// The target `.pnpm/rust` had before publishing replaced it,
     /// `Some(None)` when there was no link, and `None` before publishing.
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is before publishing, inner `None` a target that had no link"
+    )]
     pub(super) replaced: Option<Option<PathBuf>>,
 }
 

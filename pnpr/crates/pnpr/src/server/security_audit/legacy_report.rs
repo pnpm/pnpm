@@ -106,6 +106,10 @@ impl LegacyVulnerabilityCounts {
         match severity {
             "info" => self.info += 1,
             "low" => self.low += 1,
+            #[expect(
+                clippy::match_same_arms,
+                reason = "names the moderate level beside the fallback for unknown severities"
+            )]
             "moderate" => self.moderate += 1,
             "high" => self.high += 1,
             "critical" => self.critical += 1,

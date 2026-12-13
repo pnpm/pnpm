@@ -32,8 +32,9 @@ pub fn is_host_filesystem_specifier(
     if let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") {
         return npm_alias_wraps_local_protocol(aliased);
     }
-    if is_drive_letter_prefix(spec) {
-        let (_, rest) = spec.split_once(':').expect("drive prefix contains a colon");
+    if is_drive_letter_prefix(spec)
+        && let Some((_, rest)) = spec.split_once(':')
+    {
         return rest.starts_with('/') || rest.starts_with('\\') || !is_declared_prefix(&spec[..1]);
     }
     if bare_path_is_unambiguous(spec) {
@@ -67,8 +68,9 @@ fn is_non_local_filesystem_subdep_ref(
     if let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") {
         return is_workspace_filesystem_suffix(rest, is_declared_prefix);
     }
-    if is_drive_letter_prefix(spec) {
-        let (_, rest) = spec.split_once(':').expect("drive prefix contains a colon");
+    if is_drive_letter_prefix(spec)
+        && let Some((_, rest)) = spec.split_once(':')
+    {
         return rest.starts_with('/') || rest.starts_with('\\') || !is_declared_prefix(&spec[..1]);
     }
     if bare_path_is_unambiguous(spec) || is_tilde_dir_prefix(spec) {

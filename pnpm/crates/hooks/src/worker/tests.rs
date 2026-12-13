@@ -300,7 +300,7 @@ async fn call_read_package_concurrently(worker: &Arc<NodeWorker>, count: usize) 
     let mut peak = 0;
     while let Some(call) = calls.join_next().await {
         let result = call.expect("join the call").expect("the hook should not fail");
-        peak = peak.max(result["peak"].as_u64().unwrap_or(0) as usize);
+        peak = peak.max(usize::try_from(result["peak"].as_u64().unwrap_or(0)).unwrap());
     }
     peak
 }

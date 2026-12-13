@@ -149,6 +149,7 @@ impl NodeLinkerArg {
 }
 
 #[derive(Debug, Default, Clone, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm install`'s CLI options")]
 pub struct InstallDependencyOptions {
     /// Install only production dependencies. devDependencies are skipped,
     /// and removed if already installed.

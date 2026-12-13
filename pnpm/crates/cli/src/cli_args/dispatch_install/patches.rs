@@ -19,6 +19,10 @@ use crate::{
 };
 use indexmap::IndexMap;
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn edit<'a>(
     ctx: &RunCtx<'a>,
     args: EditArgs,
@@ -33,6 +37,10 @@ pub(in super::super) fn edit<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn patch<'a>(
     ctx: &RunCtx<'a>,
     args: PatchArgs,
@@ -79,6 +87,10 @@ async fn run_reresolving_install(
     Box::pin(args.run::<CliReporter>(state)).await
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn patch_commit<'a>(
     ctx: &RunCtx<'a>,
     args: PatchCommitArgs,
@@ -102,6 +114,10 @@ pub(in super::super) fn patch_commit<'a>(
     }))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "shares the signature of the handlers `route` dispatches to, some of which fail"
+)]
 pub(in super::super) fn patch_remove<'a>(
     ctx: &RunCtx<'a>,
     args: PatchRemoveArgs,
@@ -117,7 +133,7 @@ pub(in super::super) fn patch_remove<'a>(
             false,
         )
         .wrap_err("initialize the state")?;
-        let patched_dependencies = Box::pin(args.run(dir, state)).await?;
+        let patched_dependencies = args.run(dir, &state)?;
         Box::pin(run_reresolving_install(dir, manifest_path, config, patched_dependencies)).await?;
         Ok(())
     }))

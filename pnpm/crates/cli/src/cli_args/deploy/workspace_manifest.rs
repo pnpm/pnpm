@@ -20,6 +20,10 @@ use std::collections::{
     BTreeSet,
 };
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the peer settings deploy writes to `pnpm-workspace.yaml`"
+)]
 pub(super) struct DeployPeerSettings {
     pub(super) add_missing_peer_types: bool,
     pub(super) auto_install_peers: bool,
@@ -66,6 +70,10 @@ impl DeployPeerSettings {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the lockfile settings deploy writes to `pnpm-workspace.yaml`"
+)]
 pub(super) struct DeployLockfileSettings {
     pub(super) auto_dedupe: bool,
     pub(super) exclude_links_from_lockfile: bool,

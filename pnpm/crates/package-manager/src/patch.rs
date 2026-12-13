@@ -220,10 +220,9 @@ fn lockfile_candidates(current_lockfile: &Lockfile, package_name: &str) -> Vec<P
 
 #[must_use]
 pub fn default_patch_target(set: &PatchCandidateSet) -> Option<PatchTarget> {
-    if set.preferred_versions.len() != 1 {
+    let [preferred] = set.preferred_versions.as_slice() else {
         return None;
-    }
-    let preferred = set.preferred_versions.first().expect("len checked");
+    };
     let bare_specifier =
         preferred.git_tarball_url.clone().unwrap_or_else(|| preferred.version.clone());
     Some(PatchTarget {

@@ -78,7 +78,7 @@ fn parse_bump_accepts_build_metadata_with_a_leading_zero() {
 /// normalize into another version is not a version argument.
 #[test]
 fn parse_bump_rejects_loose_versions() {
-    for raw in ["1.2.3foo", "01.2.3", "V1.2.3", "1.2.3-01"] {
+    for raw in ["1.2.3foo", "01.2.3", "V1.2.3", "1.2.3-01", "1.2.3-099999999999999999999"] {
         assert!(parse_bump(raw).is_err(), "{raw} must be rejected");
     }
 }

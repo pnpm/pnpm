@@ -7,6 +7,10 @@ use super::{
 /// uses it for prefix-matching against named registries; absence
 /// alone doesn't disqualify the entry (Registry / Tarball variants
 /// without a URL still go through scope routing).
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` skips the entry, inner `None` verifies a registry entry that records no URL"
+)]
 pub(super) fn npm_registry_tarball(resolution: &LockfileResolution) -> Option<Option<&str>> {
     match resolution {
         // Registry-resolved entries carry only `integrity`; the tarball

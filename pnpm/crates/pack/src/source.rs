@@ -327,7 +327,7 @@ pub(super) fn check_packed_bins_for_crlf(
         if !bin_set.contains(source.as_path()) {
             continue;
         }
-        let mut head = Vec::with_capacity(SHEBANG_SCAN_LEN as usize);
+        let mut head = Vec::with_capacity(usize::try_from(SHEBANG_SCAN_LEN).unwrap_or_default());
         File::open(source)
             .map(|file| file.take(SHEBANG_SCAN_LEN))
             .and_then(|mut take| take.read_to_end(&mut head))

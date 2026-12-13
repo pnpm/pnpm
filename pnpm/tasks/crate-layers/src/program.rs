@@ -331,7 +331,9 @@ impl Source<'_> {
             .and_then(|line| self.lines.get(line))
             .ok_or_else(stale)?
             .as_bytes();
-        let (start, end) = (start as usize, end as usize);
+        let (Ok(start), Ok(end)) = (usize::try_from(start), usize::try_from(end)) else {
+            return Err(stale());
+        };
         if text.get(start..end) != Some(name.as_bytes()) {
             return Err(stale());
         }

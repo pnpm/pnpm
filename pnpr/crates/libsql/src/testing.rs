@@ -5,6 +5,11 @@
 //! libsql database behind a mock of those routes that serves the frames of
 //! its own WAL.
 
+#![expect(
+    clippy::missing_panics_doc,
+    reason = "only tests enable this module, and its helpers fail the test by panicking"
+)]
+
 pub use hrana::RoundTrips;
 pub use plain_http::{
     ClosingIdleServer,

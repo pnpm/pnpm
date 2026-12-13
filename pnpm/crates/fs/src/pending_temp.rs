@@ -279,6 +279,7 @@ fn store_path(path: &Path) -> Option<StoredPath> {
 }
 
 #[cfg(not(unix))]
+#[expect(clippy::unnecessary_wraps, reason = "the Unix twin refuses a path holding a NUL byte")]
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(

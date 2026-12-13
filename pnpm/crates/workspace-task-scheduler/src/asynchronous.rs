@@ -14,6 +14,10 @@ use super::{
 
 /// Async counterpart of [`schedule_graph`](crate::synchronous::schedule_graph), used by command pipelines whose
 /// per-project work is itself asynchronous.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every dispatched index comes from `node_edges(graph)`, which numbers the graph's entries"
+)]
 pub async fn schedule_graph_async<Node, Run, Skip, Fut>(
     graph: &IndexMap<Node, Vec<Node>>,
     options: &ScheduleGraphAsyncOptions<'_, Run, Skip>,

@@ -237,6 +237,7 @@ fn upstream_config_file(
         max_fails: None,
         fail_timeout: None,
         cache: None,
+        immutable_tarballs: false,
         search: false,
         public: true,
         minimum_release_age: None,

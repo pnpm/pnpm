@@ -349,11 +349,11 @@ pub(super) fn generate_uuid_v4() -> String {
     };
     let state = RandomState::new();
     let mut hasher = state.build_hasher();
-    hasher.write_u64(
+    hasher.write_u128(
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap_or_default()
-            .as_nanos() as u64,
+            .as_nanos(),
     );
     let half_a = hasher.finish();
     let mut hasher2 = state.build_hasher();

@@ -31,6 +31,7 @@ fn node(wanted: &str) -> Unsupported {
     }
 }
 
+#[expect(clippy::unnecessary_wraps, reason = "fills an optional field of `PlatformFields`")]
 fn strings(values: &[&str]) -> Option<Vec<String>> {
     Some(
         values

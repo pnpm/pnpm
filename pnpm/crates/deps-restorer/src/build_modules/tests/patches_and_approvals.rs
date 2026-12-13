@@ -233,7 +233,7 @@ new file mode 100644
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -374,7 +374,7 @@ new file mode 100644
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,
@@ -484,7 +484,7 @@ async fn missing_patch_file_path_errors_with_diagnostic() {
             link_options: &pnpm_cmd_shim::LinkBinsOptions::default(),
             layout: &VirtualStoreLayout::legacy(
                 virtual_store_dir.path(),
-                pnpm_config::default_virtual_store_dir_max_length() as usize,
+                usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
             ),
             pkg_roots_by_key: None,
             gather_ancestor_bin_paths: false,

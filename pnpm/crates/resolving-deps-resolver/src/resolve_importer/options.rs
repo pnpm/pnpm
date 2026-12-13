@@ -38,6 +38,10 @@ pub struct ResolveImporterOptions {
 }
 
 #[derive(Debug, Clone)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the peer-resolution settings an importer resolves under"
+)]
 pub struct ImporterPeerOptions {
     /// Direct aliases explicitly named by the command, including unchanged specifiers.
     pub explicitly_requested_direct_dependencies: rustc_hash::FxHashSet<String>,

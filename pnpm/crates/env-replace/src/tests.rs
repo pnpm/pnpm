@@ -103,6 +103,10 @@ fn passthrough_when_no_placeholder() {
 /// untouched has to be copied back as a string slice; decoding a
 /// multi-byte character one byte at a time would mangle it.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "`${VAR:-default}` is the placeholder syntax under test"
+)]
 fn preserves_non_ascii_literal_text() {
     struct EnvWithValue;
     impl EnvVar for EnvWithValue {
@@ -226,6 +230,10 @@ fn preserves_resolved_and_default_placeholders_alongside_unresolved() {
             (name == "SET").then(|| "AAA".to_owned())
         }
     }
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`${VAR:-default}` is the placeholder syntax under test"
+    )]
     let (value, unresolved) =
         env_replace_lossy::<EnvWithSet>("${SET}-${UNSET}-${DEFAULTED:-fallback}");
     assert_eq!(value, "AAA--fallback");

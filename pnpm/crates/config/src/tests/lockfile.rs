@@ -119,3 +119,24 @@ pub fn a_detached_head_skips_candidates_too_long_to_be_a_file_name() {
     let branches = ["a".repeat(250), "main".to_string()];
     assert_eq!(crate::layout::detached_head_candidates(&branches), ["pnpm-lock.main.yaml"]);
 }
+
+#[test]
+fn only_a_shared_lockfile_deduping_injected_deps_links_workspace_dependencies() {
+    for (shared_workspace_lockfile, dedupe_injected_deps, copies) in
+        [(false, true, true), (false, false, true), (true, false, true), (true, true, false)]
+    {
+        let config = Config {
+            inject_workspace_packages: true,
+            shared_workspace_lockfile,
+            dedupe_injected_deps,
+            ..Config::new()
+        };
+        assert_eq!(
+            config.injects_workspace_copies(),
+            copies,
+            "sharedWorkspaceLockfile: {shared_workspace_lockfile}, dedupeInjectedDeps: {dedupe_injected_deps}",
+        );
+    }
+    let config = Config { inject_workspace_packages: false, ..Config::new() };
+    assert!(!config.injects_workspace_copies());
+}

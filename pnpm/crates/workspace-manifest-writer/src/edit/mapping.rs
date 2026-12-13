@@ -285,7 +285,8 @@ pub(super) fn write_rendered_entry_at(
             .iter()
             .find(|entry| &entry.key == predecessor)
             .expect("predecessor entry exists")
-            .line_end
+            .removal
+            .end
     };
     splice(text, offset, &line)
 }

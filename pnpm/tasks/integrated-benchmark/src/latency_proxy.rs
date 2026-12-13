@@ -123,6 +123,11 @@ impl LatencyProxy {
 /// cap). 1 Mbit/s = `1_000_000` bits/s = `125_000` bytes/s. A positive rate
 /// never collapses to `Some(0)`: a 0 byte/s cap would stall the proxy
 /// (the pacing math divides by the rate), so it's floored at 1 byte/s.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard leaves a positive finite rate, and one past `u64::MAX` saturates to no practical cap"
+)]
 pub fn mbps_to_bytes_per_sec(mbps: f64) -> Option<u64> {
     if !mbps.is_finite() || mbps <= 0.0 {
         return None;
@@ -189,6 +194,10 @@ fn handle_connection(inbound: TcpStream, upstream: SocketAddr, profile: LinkProf
 /// back until `one_way` has elapsed since it was read (latency), and
 /// (when a `rate_limit` is set) chunks are paced so the direction never
 /// transmits faster than the cap (bandwidth).
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "pacing is approximate, and rates and chunk sizes are far below 2^53"
+)]
 fn pump(mut src: TcpStream, mut dst: TcpStream, profile: LinkProfile) {
     let (tx, rx) = mpsc::channel::<(Instant, Vec<u8>)>();
 
@@ -278,6 +287,7 @@ impl SlowStart {
 
     /// The rate (bytes/sec) at which the next `len`-byte chunk
     /// serializes, advancing the window-growth bookkeeping.
+    #[expect(clippy::cast_precision_loss, reason = "a chunk size is far below 2^53")]
     fn effective_rate(&mut self, cap: f64, len: usize) -> f64 {
         let rate = (self.cwnd / self.rtt_secs).min(cap);
         self.bytes_in_round += len as f64;

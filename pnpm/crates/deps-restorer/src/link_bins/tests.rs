@@ -82,7 +82,7 @@ fn writes_child_bins_into_slot_own_package_node_modules() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -137,7 +137,7 @@ fn skips_slot_own_package_when_walking_children() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -168,7 +168,7 @@ fn link_virtual_store_bins_no_op_when_dir_missing() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             nonexistent,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -212,7 +212,7 @@ fn link_virtual_store_bins_handles_scoped_slot_name() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -268,7 +268,7 @@ fn link_virtual_store_bins_handles_peer_resolved_slot_name() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -324,7 +324,7 @@ fn link_virtual_store_bins_handles_unscoped_name_with_plus() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -355,7 +355,7 @@ fn link_virtual_store_bins_skips_slot_without_node_modules() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -388,7 +388,7 @@ fn link_virtual_store_bins_skips_slot_without_own_package_dir() {
     LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             virtual_dir,
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -408,7 +408,7 @@ fn lockfile_driven_linking_only_visits_selected_snapshots() {
     let virtual_dir = tmp.path().join(".pacquet");
     let layout = VirtualStoreLayout::legacy(
         virtual_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let selected: PackageKey = "selected@1.0.0".parse().expect("parse selected key");
     let unchanged: PackageKey = "unchanged@1.0.0".parse().expect("parse unchanged key");
@@ -687,7 +687,7 @@ fn link_virtual_store_bins_propagates_read_error_via_di() {
     let err = LinkVirtualStoreBins {
         layout: &VirtualStoreLayout::legacy(
             PathBuf::from("/anything"),
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         ),
         snapshots: None,
         selected_snapshots: None,
@@ -975,7 +975,7 @@ fn prefetched_and_virtual_store_bin_passes_use_precalculated_bins_without_disk_r
     let virtual_dir = tmp.path().join(".pacquet");
     let layout = VirtualStoreLayout::legacy(
         virtual_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let key: PackageKey = "foo@1.0.0".parse().expect("parse key");
     let pkg_dir = layout.slot_dir(&key).join("node_modules/foo");

@@ -64,6 +64,7 @@ pub(crate) struct CommandLocations<'a> {
     pub(crate) manifest_path: &'a Path,
 }
 
+#[expect(clippy::struct_excessive_bools, reason = "the workspace-run flags of an invocation")]
 pub(crate) struct WorkspaceInvocation<'a> {
     pub(crate) recursive: bool,
     pub(crate) recursive_from_command_line: bool,

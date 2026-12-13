@@ -898,6 +898,7 @@ impl PatchCommitFs for RemoveDirErrorFs {
 }
 
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "a value modulo 256 fits in a byte")]
 fn patch_commit_diff_dirs_emits_binary_patch_that_round_trips() {
     use crate::apply_patch_to_dir;
 

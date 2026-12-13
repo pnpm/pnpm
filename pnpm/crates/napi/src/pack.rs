@@ -83,6 +83,10 @@ pub async fn pack(options: PackOptions, on_log: Option<LogSink>) -> napi::Result
     .await;
 
     match result {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "the addon reports the size as a JavaScript number, exact below 2^53"
+        )]
         Ok(Ok(packed)) => Ok(PackResult {
             published_manifest: packed.published_manifest,
             contents: packed.contents,

@@ -1,5 +1,6 @@
 use super::{
     built_executables,
+    installed_release,
     version_requirement,
 };
 use std::path::Path;
@@ -30,4 +31,16 @@ fn a_complete_version_names_one_release() {
     assert!(!matches("6.3.0", "6.4.0"));
     assert!(matches("6.3", "6.4.0"));
     assert!(matches("^6.3.0", "6.4.0"));
+}
+
+#[test]
+fn an_unlisted_installed_release_names_the_crate_to_exclude() {
+    let index_file = r#"{"name":"demo","vers":"1.1.0","deps":[],"cksum":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","features":{},"yanked":false}"#;
+    let report = installed_release("demo", index_file, &semver::Version::new(1, 0, 0)).unwrap_err();
+    assert!(report.to_string().contains("does not list crate demo 1.0.0"), "{report}");
+    let help = report.help().map(|help| help.to_string());
+    assert_eq!(
+        help.as_deref(),
+        Some("Wait until a newer release is older, or add crate:demo to minimumReleaseAgeExclude"),
+    );
 }

@@ -81,6 +81,7 @@ impl RunAnchors {
 
 /// What the command line settles before any config is loaded, and when
 /// the run began.
+#[expect(clippy::struct_excessive_bools, reason = "command-line facts settled before config loads")]
 pub(super) struct RunSetup {
     pub(super) started_at: u128,
     pub(super) is_install_family: bool,
@@ -233,6 +234,10 @@ impl StoreUse {
 /// CLI-only upstream (not `.npmrc` / yaml keys), so the global flags are
 /// threaded in here. Mirrors pnpm's `Config.recursive` / `.filter` /
 /// `.filterProd` / `.workspaceRoot`.
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the recursion and workspace-root selectors of a command line"
+)]
 pub(super) struct ProjectSelectors<'a> {
     pub(super) recursive: bool,
     pub(super) recursive_from_command_line: bool,

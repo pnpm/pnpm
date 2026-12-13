@@ -169,9 +169,14 @@ impl UpdateSaveArgs {
         } else if self.no_changeset {
             false
         } else {
-            config.update_config.changeset.unwrap_or(false)
+            changeset_enabled_by_setting(config)
         }
     }
+}
+
+/// Whether `updateConfig.changeset` asks an update to generate a changeset.
+pub(super) fn changeset_enabled_by_setting(config: &Config) -> bool {
+    config.update_config.changeset.unwrap_or(false)
 }
 
 pub(super) struct UpdateChangesetContext {
@@ -182,15 +187,23 @@ pub(super) struct UpdateChangesetContext {
     catalogs_before: Catalogs,
     has_versioning: bool,
     versioning_ignore: Vec<String>,
+    /// The `ignore` patterns of `.changeset/config.json`, or `None` when the
+    /// file does not exist.
+    config_ignore: Option<Vec<String>>,
 }
 
 impl UpdateChangesetContext {
+    /// Snapshots what the update may change. Rejects an unusable `.changeset`
+    /// directory or config here, while the update has not written anything.
     pub(super) fn capture(config: &Config, manifest_path: &Path) -> miette::Result<Self> {
         let project_dir = manifest_path.parent().expect("manifest path always has a parent dir");
         let workspace_dir = config.workspace_dir
             .as_deref()
             .unwrap_or(project_dir)
             .to_path_buf();
+        let changeset_dir = workspace_dir.join(".changeset");
+        ensure_changeset_dir_is_safe(&changeset_dir)?;
+        let config_ignore = read_config_ignore_patterns(&changeset_dir.join("config.json"))?;
         let root_dirs = resolve_changeset_root_dirs(&workspace_dir, project_dir, config)?;
         let CapturedManifests {
             dep_specs: dep_specs_before,
@@ -210,15 +223,15 @@ impl UpdateChangesetContext {
             catalogs_before,
             has_versioning,
             versioning_ignore,
+            config_ignore,
         })
     }
 
     pub(super) fn generate<Output: Reporter>(self) -> miette::Result<()> {
         let changeset_dir = self.workspace_dir.join(".changeset");
         let dir_state = ensure_changeset_dir_is_safe(&changeset_dir)?;
-        let config_ignore = read_config_ignore_patterns(&changeset_dir.join("config.json"))?;
         if dir_state == ChangesetDirState::Missing
-            && config_ignore.is_none()
+            && self.config_ignore.is_none()
             && !self.has_versioning
         {
             global_log::<Output>(
@@ -231,8 +244,10 @@ impl UpdateChangesetContext {
             return Ok(());
         }
 
-        let ignored =
-            IgnoredProjects::new(&config_ignore.unwrap_or_default(), &self.versioning_ignore);
+        let ignored = IgnoredProjects::new(
+            self.config_ignore.as_deref().unwrap_or_default(),
+            &self.versioning_ignore,
+        );
         let workspace_manifest = read_workspace_manifest(&self.workspace_dir)
             .map_err(UpdateChangesetError::ReadWorkspace)?;
         let catalogs_after = get_catalogs_from_workspace_manifest(workspace_manifest.as_ref())?;

@@ -85,6 +85,7 @@ fn commands_without_store_access_do_not_modify_the_project_directory() {
 /// Pin the directory's modification time to a fixed past instant and return
 /// it, on the platforms whose directory timestamps track entry changes.
 #[cfg(unix)]
+#[expect(clippy::unnecessary_wraps, reason = "the non-Unix twin freezes nothing")]
 fn freeze_mtime(dir: &Path) -> Option<std::time::SystemTime> {
     use std::time::{
         Duration,

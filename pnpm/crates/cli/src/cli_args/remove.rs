@@ -46,6 +46,7 @@ impl RemoveDependencyOptions {
 }
 
 #[derive(Debug, Clone, Args)]
+#[expect(clippy::struct_excessive_bools, reason = "flags mirror `pnpm remove`'s CLI options")]
 pub struct RemoveArgs {
     /// Names of the packages to remove.
     pub package_names: Vec<String>,

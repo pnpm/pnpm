@@ -173,9 +173,8 @@ pub(in super::super) fn has_inner_parent_segment(path: &str) -> bool {
     let mut descended = false;
     for segment in path.split(['/', '\\']) {
         match segment {
-            "" | "." => {}
             ".." if descended => return true,
-            ".." => {}
+            "" | "." | ".." => {}
             _ => descended = true,
         }
     }

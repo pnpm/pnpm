@@ -1013,9 +1013,7 @@ async fn raw_archive_projection_ignores_legacy_package_rows() {
 
     drop(writer);
     writer_task.await.expect("writer task").expect("writer flushed");
-    let raw_key =
-        store_index_cache_key(Some(&integrity), package_id, ArchiveStoreProjection::RawArchive)
-            .unwrap();
+    let raw_key = store_index_cache_key(&integrity, package_id, ArchiveStoreProjection::RawArchive);
     assert_ne!(raw_key, legacy_key);
 
     let index = StoreIndex::open_in(store_path).expect("open store index");

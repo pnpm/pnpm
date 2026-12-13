@@ -43,6 +43,10 @@ pub fn to_pack_result_json(result: &PackResult) -> PackResultJson {
 /// Render packed results the way `pnpm pack` prints them: pretty JSON
 /// under `--json`, otherwise a per-package "Tarball Contents / Details"
 /// block.
+///
+/// # Panics
+///
+/// Panics if `json` is `true` and `results` is empty.
 #[must_use]
 pub fn format_pack_output(results: &[PackResultJson], json: bool, unicode: bool) -> String {
     if json {

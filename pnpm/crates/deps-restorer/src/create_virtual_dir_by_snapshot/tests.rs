@@ -227,7 +227,7 @@ async fn run_emits_imported_event_after_import_indexed_dir() {
     // the caller's runtime flavor matters.
     let layout = crate::VirtualStoreLayout::legacy(
         virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let skipped = crate::SkippedSnapshots::default();
     CreateVirtualDirBySnapshot {
@@ -315,7 +315,7 @@ fn needs_build_slots_never_share_inodes_with_their_source() {
         let dir = tempdir().expect("tempdir");
         let layout = crate::VirtualStoreLayout::legacy(
             dir.path().to_path_buf(),
-            pnpm_config::default_virtual_store_dir_max_length() as usize,
+            usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
         );
         let skipped = crate::SkippedSnapshots::default();
         let snapshot = SnapshotEntry::default();
@@ -437,7 +437,7 @@ fn a_build_write_does_not_reach_the_import_source() {
     let package_key: PackageKey = "lib@file+packages+lib".parse().expect("valid snapshot key");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().join("virtual-store"),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let skipped = crate::SkippedSnapshots::default();
 
@@ -501,7 +501,7 @@ fn a_package_awaiting_its_build_is_imported_into_staging() {
     let package_key: PackageKey = "react@18.0.0".parse().expect("valid snapshot key");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().join("virtual-store"),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let skipped = crate::SkippedSnapshots::default();
 
@@ -560,7 +560,7 @@ fn force_import_replaces_an_existing_package_at_the_same_snapshot_key() {
     let package_key: PackageKey = "revision-pkg@1.0.0".parse().expect("package key");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().join("virtual-store"),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let package_dir = layout.slot_dir(&package_key).join("node_modules/revision-pkg");
     std::fs::create_dir_all(&package_dir).expect("create existing package");
@@ -624,7 +624,7 @@ fn run_rejects_traversal_package_name() {
 
     let layout = crate::VirtualStoreLayout::legacy(
         virtual_store_dir,
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let skipped = crate::SkippedSnapshots::default();
     let result = CreateVirtualDirBySnapshot {
@@ -791,7 +791,7 @@ async fn run_removes_obsolete_child_links() {
     let dir = tempdir().expect("tempdir");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().to_path_buf(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let package_key: PackageKey = "react@18.0.0".parse().expect("valid snapshot key");
     let node_modules = layout.slot_dir(&package_key).join("node_modules");
@@ -906,7 +906,7 @@ fn slot_import_opts_forces_only_when_a_mutable_source_exists() {
     let dir = tempdir().expect("tempdir");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().to_path_buf(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
 
     let missing_source = slot_import_opts(
@@ -931,7 +931,7 @@ fn slot_import_opts_missing_source_overrides_force_import() {
     let dir = tempdir().expect("tempdir");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().to_path_buf(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
 
     let force_import = slot_import_opts(
@@ -950,7 +950,7 @@ fn unlink_fetch_failed_children_removes_only_links_to_failed_snapshots() {
     let dir = tempdir().expect("tempdir");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().to_path_buf(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let snapshots: HashMap<PackageKey, SnapshotEntry> = serde_saphyr::from_str(
         "parent@1.0.0:\n  dependencies:\n    kept: 1.0.0\n  optionalDependencies:\n    failed: 1.0.0\n",
@@ -987,7 +987,7 @@ fn unlink_fetch_failed_children_keeps_the_parent_package_directory() {
     let dir = tempdir().expect("tempdir");
     let layout = crate::VirtualStoreLayout::legacy(
         dir.path().to_path_buf(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let snapshots: HashMap<PackageKey, SnapshotEntry> = serde_saphyr::from_str(
         "parent@1.0.0:\n  optionalDependencies:\n    parent: failed@1.0.0\n",

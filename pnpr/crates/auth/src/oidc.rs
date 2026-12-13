@@ -227,6 +227,10 @@ impl OidcState {
             )
             .set_pkce_challenge(challenge)
             .url();
+        #[expect(
+            clippy::cast_possible_wrap,
+            reason = "the TTL is a constant far below `i64::MAX` seconds"
+        )]
         let pending = PendingLogin {
             provider: provider_name.to_string(),
             nonce: nonce.secret().clone(),
@@ -239,6 +243,10 @@ impl OidcState {
         Ok(LoginStart { url: url.to_string(), state: state.secret().clone(), browser_secret })
     }
 
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the consumed-login lock guards a map whose updates do not panic"
+    )]
     pub async fn finish<SubjectBinding: AsRef<str>>(
         &self,
         provider_name: &str,

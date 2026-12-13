@@ -5,15 +5,19 @@ use dialoguer::{
 };
 #[cfg(not(target_family = "wasm"))]
 use miette::IntoDiagnostic;
+use pnpm_network::redact_specifier_for_display;
 use pnpm_package_manager::short_package_label;
+use pnpm_package_name::parse_dep_path_name_version;
 use std::collections::{
     BTreeMap,
     BTreeSet,
 };
 
 /// Given package keys, format each into a short label, appending
-/// `[{key}]` if the short label collides with another key's. A key given
-/// twice is one key.
+/// `[{key}]` if the short label collides with another key's. A key that
+/// [`is_printable_selector`] rejects gets its [`hidden_selector`] instead.
+/// Labels still equal after that get `(1)`, `(2)`, ... in key order. A key
+/// given twice is one key.
 pub(crate) fn disambiguated_labels<'a>(
     keys: impl IntoIterator<Item = &'a str>,
 ) -> BTreeMap<&'a str, String> {
@@ -24,37 +28,67 @@ pub(crate) fn disambiguated_labels<'a>(
             .entry(short_package_label(key))
             .or_default() += 1;
     }
-    items
+    let mut labels = items
         .into_iter()
         .map(|key| {
             let base = short_package_label(key);
-            let label = if counts.get(&base).copied().unwrap_or(0) > 1 {
-                format!("{base} [{key}]")
-            } else {
-                base
-            };
-            (key, label)
+            if counts.get(&base).copied().unwrap_or(0) <= 1 {
+                return (key, base);
+            }
+            if is_printable_selector(key) {
+                return (key, format!("{base} [{key}]"));
+            }
+            (key, format!("{base} {}", hidden_selector(key)))
         })
-        .collect()
+        .collect();
+    number_equal_labels(&mut labels);
+    labels
 }
 
-/// Turn `keys` into `(key, label)` choices for a checkbox prompt,
-/// keeping choices with colliding short labels distinguishable by
-/// appending their approval key.
-pub(super) fn build_choices(keys: &[String]) -> Vec<(String, String)> {
-    let labels = disambiguated_labels(keys.iter().map(String::as_str));
-    keys.iter()
-        .map(|key| (key.clone(), labels[key.as_str()].clone()))
-        .collect()
+/// Append `(1)`, `(2)`, ... to labels shared by several keys, which happens
+/// only when hidden selectors differ in nothing but their secrets.
+fn number_equal_labels(labels: &mut BTreeMap<&str, String>) {
+    let mut counts = BTreeMap::<String, usize>::new();
+    for label in labels.values() {
+        *counts.entry(label.clone()).or_default() += 1;
+    }
+    let mut seen = BTreeMap::<String, usize>::new();
+    for label in labels.values_mut() {
+        if counts
+            .get(label.as_str())
+            .copied()
+            .unwrap_or(0)
+            <= 1
+        {
+            continue;
+        }
+        let position = seen.entry(label.clone()).or_default();
+        *position += 1;
+        *label = format!("{label} ({position})");
+    }
 }
 
-/// Show the checkbox prompt and return the chosen package names, or `None`
-/// when the prompt is interrupted.
-pub(super) fn prompt_for_builds(
-    automatically_ignored_builds: Vec<String>,
-) -> miette::Result<Option<Vec<String>>> {
-    let choices = build_choices(&super::sort_unique(automatically_ignored_builds));
-    super::prompt_for_choices("Choose which packages to build", &choices)
+/// Whether `key` can be printed: it has no query, which can hold a token in
+/// any URL scheme, and display redaction leaves its source unchanged.
+pub(crate) fn is_printable_selector(key: &str) -> bool {
+    let source = source_of(key);
+    !source.contains('?') && redact_specifier_for_display(source) == source
+}
+
+/// What stands in for a key that cannot be printed: its source without
+/// credentials and query.
+pub(crate) fn hidden_selector(key: &str) -> String {
+    let source = source_of(key);
+    let without_query = source.split_once('?').map_or(source, |(before, _)| before);
+    format!("[selector hidden: {}]", redact_specifier_for_display(without_query))
+}
+
+/// The part of `key` after the package name, or the whole key when it has
+/// no version.
+fn source_of(key: &str) -> &str {
+    parse_dep_path_name_version(key)
+        .and_then(|(name, _)| key.get(name.len() + 1..))
+        .unwrap_or(key)
 }
 
 /// Show a checkbox prompt over `choices` (value, label) and return the
@@ -82,25 +116,6 @@ pub(crate) fn prompt_for_choices(
         )),
         None => Ok(None),
     }
-}
-
-/// The confirmation prompt text for building `build_packages`, labelled
-/// as the checkbox prompt over `pending` labelled them.
-pub(super) fn confirm_builds_prompt(build_packages: &[String], pending: &[String]) -> String {
-    let labels = disambiguated_labels(pending.iter().map(String::as_str));
-    format!(
-        "Build {}?",
-        build_packages
-            .iter()
-            .map(|key| {
-                labels
-                    .get(key.as_str())
-                    .cloned()
-                    .unwrap_or_else(|| short_package_label(key))
-            })
-            .collect::<Vec<_>>()
-            .join(", "),
-    )
 }
 
 /// Ask a yes/no question that defaults to "no", matching pnpm's

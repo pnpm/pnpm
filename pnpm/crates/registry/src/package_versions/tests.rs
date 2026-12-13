@@ -392,8 +392,10 @@ fn file_backed_deprecation_probe_does_not_hydrate() {
     let mut file = tempfile::tempfile().unwrap();
     file.write_all(json.as_bytes()).unwrap();
     let mirror = MirrorFile::try_hold(file, usize::MAX).unwrap();
-    let versions =
-        PackageVersions::from_file_spans(&mirror, [("1.0.0".into(), 0, json.len() as u32)]);
+    let versions = PackageVersions::from_file_spans(
+        &mirror,
+        [("1.0.0".into(), 0, u32::try_from(json.len()).unwrap())],
+    );
     for _ in 0..3 {
         assert!(versions.is_deprecated("1.0.0"));
         assert!(

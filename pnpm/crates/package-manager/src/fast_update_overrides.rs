@@ -331,6 +331,10 @@ fn override_applies_to(override_entry: &FastOverride, parent_key: Option<&Packag
     }
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` rejects the rewrite, inner `None` leaves the snapshot without the field"
+)]
 fn validate_dependencies(
     manifest_dependencies: HashMap<PkgName, String>,
     locked_dependencies: Option<&HashMap<PkgName, SnapshotDepRef>>,

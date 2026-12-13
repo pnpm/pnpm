@@ -301,6 +301,10 @@ pub(super) fn substitute_registry_entries<Sys: EnvVar>(
     );
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "substitutes inside a setting that tells an absent key from an explicit null"
+)]
 pub(super) fn substitute_optional_inner_string<Sys: EnvVar>(
     value: &mut Option<Option<String>>,
     unresolved: &mut UnresolvedPlaceholders,

@@ -338,7 +338,7 @@ fn stage_compatibility_line(
     for version in line_versions {
         ensure_not_cancelled(should_cancel)?;
         if walk.contains(&version.version) {
-            deps.extend(locked_dependencies(version, &merged)?);
+            deps.extend(locked_dependencies(version, &merged));
         }
     }
     Ok((Discovered { selection: merged, versions: all_versions }, deps))

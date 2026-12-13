@@ -3,7 +3,7 @@ id: package-managers
 title: Other package managers
 ---
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 pnpm installs the other package managers, not just itself: **npm**, **Yarn Classic**, **Yarn Berry**, **Yarn 6** (`yarnpkg/zpm`) and **Bun**. The npm-published ones are resolved and fetched through the trusted package-manager registries, and verified against npm's signature for the exact version before that version is executed. This is the same standard that lets pnpm switch its own version without asking. Yarn 6 and Bun ship as platform archives from their own projects instead, pinned by a publisher checksum.
 
@@ -73,7 +73,7 @@ The resolved version of a package manager other than pnpm is not written to `pnp
 
 `pnpm add` follows the same rule for the runtimes: naming `node` or `deno` records it under `engines.runtime`, the way the explicit `node@tool:22` spelling does.
 
-`bun` is both a runtime and a package manager, and the package manager answers first: `pnpm add bun` declares it as the project's package manager. To add it as a runtime, ask for the [provisioned tool](./package-sources.md#provisioned-tools): `pnpm add bun@tool:1.3.0`.
+`bun` is both a runtime and a package manager, and the package manager answers first: `pnpm add bun` declares it as the project's package manager. To add it as a runtime, ask for the [provisioned tool](./tools.md#provisioned-tools): `pnpm add bun@tool:1.3.0`.
 
 ## Installing one globally
 

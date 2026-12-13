@@ -33,7 +33,7 @@ use std::{
 
 /// The status of a process the console's `Ctrl+C` ended, which `cmd`
 /// reports once the command it was running has.
-const STATUS_CONTROL_C_EXIT: i32 = 0xC000_013A_u32 as i32;
+const STATUS_CONTROL_C_EXIT: i32 = 0xC000_013A_u32.cast_signed();
 
 /// A script that runs until something ends it, and says when it is up.
 const DEV_SCRIPT: &str =

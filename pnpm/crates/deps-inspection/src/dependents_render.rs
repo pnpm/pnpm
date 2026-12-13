@@ -224,6 +224,10 @@ fn dependent_label(dep: &DependentNode, multi_peer_pkgs: &HashMap<String, usize>
 }
 
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every map in a dependents tree has string keys, so it always serializes to JSON"
+)]
 pub fn render_dependents_json(trees: &[DependentsTree], opts: &RenderDependentsOptions) -> String {
     let values: Vec<serde_json::Value> = trees
         .iter()

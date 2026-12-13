@@ -338,10 +338,6 @@ pub fn resolve_workspace_package_dir(root_dir: &Path, manifest: &DependencyManif
     }
 }
 
-fn relative_path(base: &Path, target: &Path) -> String {
-    pathdiff_string(base, target).unwrap_or_else(|| target.display().to_string())
-}
-
 fn forward_slashes(input: String) -> String {
     if input.contains('\\') { input.replace('\\', "/") } else { input }
 }
@@ -349,7 +345,7 @@ fn forward_slashes(input: String) -> String {
 /// Tiny pathdiff fallback. The npm-resolver crate doesn't pull in
 /// `pathdiff` today; this helper keeps the dependency footprint
 /// unchanged.
-fn pathdiff_string(base: &Path, target: &Path) -> Option<String> {
+fn relative_path(base: &Path, target: &Path) -> String {
     use std::path::Component;
 
     let mut base_components: Vec<Component<'_>> = base.components().collect();
@@ -378,7 +374,7 @@ fn pathdiff_string(base: &Path, target: &Path) -> Option<String> {
     // `base == target` (a workspace package depending on itself) yields an
     // empty relative path, which must stay empty: the id renders as
     // `link:` (bare), not `link:.`.
-    Some(out.display().to_string())
+    out.display().to_string()
 }
 
 /// Descending order for the "available versions" hint: semver versions

@@ -848,3 +848,134 @@ fn filtered_fetch_populates_only_selected_projects_of_shared_lockfile() {
     );
     drop((root, mock_instance));
 }
+
+/// `pnpm fetch` runs before the project sources are copied in, so a
+/// package with a `directory` resolution has nothing to read yet. Fetch
+/// skips it, still fetches its dependencies, and the offline install that
+/// follows copies it from the restored source.
+#[test]
+fn fetch_skips_a_local_directory_dependency_whose_source_is_absent() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let local = workspace.join("local");
+    fs::create_dir(&local).unwrap();
+    let local_manifest = serde_json::json!({
+        "name": "local",
+        "version": "1.0.0",
+        "dependencies": { PROD_DEP: "100.0.0" },
+    })
+    .to_string();
+    fs::write(local.join("package.json"), &local_manifest).unwrap();
+    let manifest = serde_json::json!({ "dependencies": { "local": "file:local" } }).to_string();
+    fs::write(workspace.join("package.json"), &manifest).unwrap();
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    fs::remove_dir_all(&local).unwrap();
+    fs::remove_file(workspace.join("package.json")).unwrap();
+
+    let fetch = pnpm_at(&workspace)
+        .with_args(["--reporter=ndjson", "fetch"])
+        .assert()
+        .success();
+    let stderr = String::from_utf8_lossy(&fetch.get_output().stderr);
+    assert!(
+        stderr.contains("Skipping local dependency local@file:local (file: protocol)"),
+        "{stderr}",
+    );
+    assert!(virtual_dep(&workspace, PROD_DEP).exists(), "its dependency must be fetched");
+    assert!(!workspace.join("node_modules/.pnpm/local@file+local").exists());
+
+    fs::create_dir(&local).unwrap();
+    fs::write(local.join("package.json"), &local_manifest).unwrap();
+    fs::write(workspace.join("package.json"), &manifest).unwrap();
+    pnpm_at(&workspace)
+        .with_args(["install", "--offline", "--frozen-lockfile"])
+        .assert()
+        .success();
+    let installed = workspace.join("node_modules/local");
+    assert_eq!(fs::read_to_string(installed.join("package.json")).unwrap(), local_manifest);
+    assert!(
+        workspace
+            .join("node_modules/.pnpm/local@file+local/node_modules")
+            .join(PROD_DEP)
+            .exists(),
+    );
+
+    drop((root, mock_instance));
+}
+
+/// A filtered fetch merges its result into the current lockfile of an
+/// earlier fetch. The dependencies of every project's skipped local
+/// directory stay recorded, the selected project's and the others'.
+#[test]
+fn alternating_filtered_fetches_keep_the_dependencies_of_skipped_local_directories() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
+    fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
+    for (name, dependency) in [("a", PROD_DEP), ("b", DEV_DEP)] {
+        write_project_with_local_directory(
+            &workspace.join("packages").join(name),
+            name,
+            dependency,
+        );
+    }
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+    pnpm_at(&workspace)
+        .with_arg("fetch")
+        .assert()
+        .success();
+
+    for project in ["a", "b", "a"] {
+        pnpm_at(&workspace)
+            .with_args(["--filter", project, "fetch"])
+            .assert()
+            .success();
+        let current = fs::read_to_string(workspace.join("node_modules/.pnpm/lock.yaml")).unwrap();
+        let snapshots = current
+            .split("\nsnapshots:")
+            .nth(1)
+            .expect("a snapshots section");
+        for dependency in [PROD_DEP, DEV_DEP] {
+            assert!(
+                snapshots.contains(&format!("'{dependency}@100.0.0':")),
+                "after fetching {project}:\n{current}",
+            );
+            assert!(virtual_dep(&workspace, dependency).exists());
+        }
+    }
+    drop((root, mock_instance));
+}
+
+/// A project depending on `<name>-local`, a local directory that depends
+/// on `dependency`, and on a registry package of its own.
+fn write_project_with_local_directory(project: &Path, name: &str, dependency: &str) {
+    fs::create_dir_all(project.join("local")).unwrap();
+    let local = format!("{name}-local");
+    fs::write(
+        project.join("package.json"),
+        serde_json::json!({
+            "name": name,
+            "dependencies": { local.as_str(): "file:local", OPTIONAL_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        project.join("local/package.json"),
+        serde_json::json!({
+            "name": local,
+            "version": "1.0.0",
+            "dependencies": { dependency: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+}

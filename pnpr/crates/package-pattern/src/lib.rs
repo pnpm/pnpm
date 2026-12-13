@@ -141,6 +141,10 @@ pub fn covers(pattern: Shape<'_>, other: Shape<'_>) -> bool {
             matches_name(other, name) ==> matches_name(pattern, name)
     };
     match (pattern, other) {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "arms follow the `covered` logic function arm for arm"
+        )]
         (Shape::All, _) => true,
         (Shape::AnyScoped, Shape::AnyScoped | Shape::Scope(_)) => true,
         (Shape::AnyScoped, Shape::Exact(name)) => split_scoped_name(name).is_some(),

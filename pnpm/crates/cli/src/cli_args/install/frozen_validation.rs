@@ -35,10 +35,7 @@ impl InstallArgs {
         let install = self.build_local_install(state, link);
         let ws_selection = selection.map(workspace_install_selection);
         if self.lockfile.fix {
-            install
-                .validate_preflight(ws_selection)
-                .await
-                .wrap_err("validating install preflight")?;
+            install.validate_preflight(ws_selection).wrap_err("validating install preflight")?;
             return Ok(None);
         }
         install

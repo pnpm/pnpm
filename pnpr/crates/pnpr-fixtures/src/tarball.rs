@@ -177,6 +177,10 @@ pub(super) fn append_file<Writer: Write>(
     tar.append_data(&mut header, path_in_archive, content).expect("append fixture file");
 }
 
+#[cfg_attr(
+    not(unix),
+    expect(clippy::unnecessary_wraps, reason = "on Unix, reading the source's mode can fail")
+)]
 pub(super) fn file_mode(root: &Path, source: &Path, content: &[u8]) -> io::Result<u32> {
     #[cfg(unix)]
     {

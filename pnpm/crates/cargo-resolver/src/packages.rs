@@ -13,7 +13,6 @@ use crate::{
         matching_versions,
     },
 };
-use miette::Result;
 use pubgrub::SelectedDependencies;
 use semver::{
     Version,
@@ -34,7 +33,7 @@ pub(crate) fn package_key_with_preferences(
     registry: &Registry,
     dependency: &RegistryDependency,
     preferred_versions: &PreferredVersions,
-) -> Result<PackageKey> {
+) -> PackageKey {
     let name = dependency.name.as_str();
     let requirement = &dependency.requirement;
     let unsatisfiable = || PackageKey::Unsatisfiable {
@@ -42,12 +41,12 @@ pub(crate) fn package_key_with_preferences(
         requirement: requirement.to_string(),
     };
     let Some(versions) = registry.versions(name) else {
-        return Ok(unsatisfiable());
+        return unsatisfiable();
     };
     let mut lines =
         matching_lines_with_preferences(versions, requirement, name, preferred_versions);
     if lines.len() > 1 {
-        return Ok(PackageKey::Requirement {
+        return PackageKey::Requirement {
             name: name.to_string(),
             requirement: requirement.to_string(),
             default_features: dependency.default_features,
@@ -55,13 +54,11 @@ pub(crate) fn package_key_with_preferences(
                 .iter()
                 .cloned()
                 .collect(),
-        });
+        };
     }
     match lines.pop() {
-        Some((compatibility, _)) => {
-            Ok(PackageKey::Registry { name: name.to_string(), compatibility })
-        }
-        None => Ok(unsatisfiable()),
+        Some((compatibility, _)) => PackageKey::Registry { name: name.to_string(), compatibility },
+        None => unsatisfiable(),
     }
 }
 
@@ -72,20 +69,18 @@ pub(crate) fn newest_line_package(
     registry: &Registry,
     dependency: &RegistryDependency,
     preferred_versions: &PreferredVersions,
-) -> Result<Option<PackageKey>> {
-    let Some(versions) = registry.versions(&dependency.name) else {
-        return Ok(None);
-    };
+) -> Option<PackageKey> {
+    let versions = registry.versions(&dependency.name)?;
     let selection = dependency.feature_selection();
     if let Some(preferred_line) =
         preferred_line_package(versions, dependency, &selection, preferred_versions)
     {
-        return Ok(Some(PackageKey::Registry {
+        return Some(PackageKey::Registry {
             name: dependency.name.clone(),
             compatibility: preferred_line,
-        }));
+        });
     }
-    Ok(matching_lines_with_preferences(
+    matching_lines_with_preferences(
         versions,
         &dependency.requirement,
         &dependency.name,
@@ -102,10 +97,7 @@ pub(crate) fn newest_line_package(
             preferred_versions,
         )
     })
-    .map(|(compatibility, _)| PackageKey::Registry {
-        name: dependency.name.clone(),
-        compatibility,
-    }))
+    .map(|(compatibility, _)| PackageKey::Registry { name: dependency.name.clone(), compatibility })
 }
 
 fn preferred_line_package(
@@ -158,12 +150,12 @@ pub(crate) fn selected_package_with_preferences(
     dependency: &RegistryDependency,
     solution: &SelectedDependencies<PackageKey, Version>,
     preferred_versions: &PreferredVersions,
-) -> Result<Option<PackageKey>> {
-    Ok(match package_key_with_preferences(registry, dependency, preferred_versions)? {
+) -> Option<PackageKey> {
+    match package_key_with_preferences(registry, dependency, preferred_versions) {
         line @ PackageKey::Registry { .. } => Some(line),
         choice @ PackageKey::Requirement { .. } => solution
             .get(&choice)
             .map(|representative| chosen_line(dependency.name.clone(), representative)),
         PackageKey::Root | PackageKey::Unsatisfiable { .. } => None,
-    })
+    }
 }

@@ -161,6 +161,12 @@ where
 /// already rounded the digits it was given, and casting straight across
 /// would saturate, turning a bogus `1e100` into `usize::MAX`, a size
 /// the extractor would then try to honor.
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only whole numbers below 2^53, which `f64` and `u64` both hold exactly"
+)]
 fn integral_count(number: &serde_json::Number) -> Option<usize> {
     if let Some(exact) = number.as_u64() {
         return usize::try_from(exact).ok();

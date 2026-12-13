@@ -63,7 +63,7 @@ impl DiffTempFile {
         }
         let mut file =
             File::open(&self.path).map_err(|source| PatchCommitError::DiffSpawn { source })?;
-        let mut bytes = Vec::with_capacity(len as usize);
+        let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or_default());
         let mut buffer = [0; 8192];
         loop {
             let read = file

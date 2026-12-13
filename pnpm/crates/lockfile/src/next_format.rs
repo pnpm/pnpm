@@ -113,6 +113,10 @@ pub enum LockfileFormat {
 impl LockfileFormat {
     /// The `lockfileVersion` a lockfile in this format declares.
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "`LockfileVersion<9>` accepts the major of every format"
+    )]
     pub fn version(self) -> crate::LockfileVersion<9> {
         let major = match self {
             LockfileFormat::V9 => 9,

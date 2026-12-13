@@ -22,6 +22,10 @@ use std::{
 
 const LOCAL_ADDRESS: &str = "127.0.0.2";
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "compared against the optional `local_address` setting"
+)]
 fn local_address(raw: &str) -> Option<IpAddr> {
     Some(raw.parse().expect("parse IP address"))
 }

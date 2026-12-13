@@ -451,7 +451,7 @@ async fn writes_index_row_when_writer_provided() {
     // Windows pacquet writes a fixed `0o644` (matching
     // `add_files_from_dir`).
     assert_eq!(pj.mode & 0o777, 0o644, "package.json must be a non-executable regular-mode file");
-    assert_eq!(pj.size as usize, br#"{"name":"x","version":"1.0.0","main":"index.js"}"#.len());
+    assert_eq!(pj.size, br#"{"name":"x","version":"1.0.0","main":"index.js"}"#.len() as u64);
     assert_eq!(
         pj.checked_at, None,
         "freshly imported entries have no integrity-check timestamp yet",

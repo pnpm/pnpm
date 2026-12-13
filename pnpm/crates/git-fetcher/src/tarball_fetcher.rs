@@ -76,6 +76,10 @@ impl GitHostedTarballFetcher<'_> {
     /// Run the fetcher. Blocks under
     /// [`tokio::task::block_in_place`] so the synchronous
     /// `preparePackage` work doesn't tie up the async runtime.
+    #[expect(
+        clippy::unused_async,
+        reason = "`block_in_place` needs a runtime worker thread, which an awaiting caller is on"
+    )]
     pub async fn run<Reporter: self::Reporter>(self) -> Result<GitFetchOutput, GitFetcherError> {
         tokio::task::block_in_place(|| self.run_sync::<Reporter>())
     }

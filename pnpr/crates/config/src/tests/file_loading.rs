@@ -58,11 +58,13 @@ registries:
     type: upstream
     url: https://registry.npmjs.org/
     public: true
+    immutableTarballs: true
     packumentTtl: 10m
     timeout: 45
 ";
     let config = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap();
     let upstream = &config.routing.upstreams["npmjs"];
+    assert!(upstream.caching.immutable_tarballs);
     assert_eq!(upstream.caching.packument_ttl, Some(Duration::from_mins(10)));
     assert_eq!(upstream.requests.timeout, Duration::from_secs(45));
 }
@@ -631,6 +633,10 @@ fn unresolved_secret_in_a_flow_mapping_is_rejected() {
 
 #[test]
 fn optional_nonsecret_variables_in_flow_mappings_remain_optional() {
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "`${VAR:-default}` is a config file placeholder"
+    )]
     let yaml = r#"{ storage: ${PNPR_TEST_UNRESOLVED_VAR_123}./store, cloudflareCdn: { zoneId: "00000000000000000000000000000000", apiToken: prefix-${PNPR_TEST_UNRESOLVED_VAR_123:-fallback}, cacheTag: example } }"#;
     let config = Config::from_yaml_str(yaml, Path::new("/x"), listen(), None).unwrap();
     assert!(config.storage.hosted_dir.ends_with("store"));

@@ -71,7 +71,7 @@ pub(super) fn remove_orphans(
             {
                 tracing::warn!(?dir, %error, "failed to remove the bins of an orphan package");
             }
-            let _ = try_remove_dir(dir);
+            try_remove_dir(dir);
         });
     unplanned_dirs.par_iter().for_each(quarantine_dir);
     Ok((recorded_dirs.len() + unplanned_dirs.len()) as u64)
@@ -277,12 +277,8 @@ fn find_unplanned_dirs(
 /// `NotFound` is a no-op (someone else already removed it);
 /// everything else (`PermissionDenied`, `Other`) is silently
 /// dropped, a stale directory is less bad than a panicked install.
-fn try_remove_dir(dir: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(dir) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
-        Err(_) => Ok(()),
-    }
+fn try_remove_dir(dir: &Path) {
+    let _ = fs::remove_dir_all(dir);
 }
 
 #[cfg(test)]

@@ -441,16 +441,23 @@ fn patches_match_lockfile(
     current: &CurrentLockfile<'_>,
 ) -> Result<(), &'static str> {
     const PATCHES_MODIFIED: &str = "Patches were modified";
-    let hashes = check.config.patched_dependency_hashes().map_err(|_| PATCHES_MODIFIED)?;
     let lockfile = match check.lockfile.get() {
         Ok(Some(wanted)) => wanted,
         Ok(None) => match current.get() {
             Some(Some(current)) => current,
-            Some(None) => return Ok(()),
+            Some(None) => {
+                return check.config
+                    .patched_dependency_hashes_matching(|_| false)
+                    .map(|_| ())
+                    .map_err(|_| PATCHES_MODIFIED);
+            }
             None => return Err("the current lockfile cannot be loaded"),
         },
         Err(_) => return Err("the wanted lockfile cannot be read or parsed"),
     };
+    let hashes =
+        crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(check.config, lockfile)
+            .map_err(|_| PATCHES_MODIFIED)?;
     let empty = std::collections::BTreeMap::new();
     if lockfile.patched_dependencies.as_ref().unwrap_or(&empty) == hashes.as_ref().unwrap_or(&empty)
     {

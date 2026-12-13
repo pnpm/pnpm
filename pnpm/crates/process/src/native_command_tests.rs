@@ -16,6 +16,14 @@ use std::{
 };
 
 #[test]
+fn a_command_inherits_stdin_until_one_is_set() {
+    let mut command = Command::new("sh");
+    assert!(command.inherits_stdin());
+    command.stdin(Stdio::null());
+    assert!(!command.inherits_stdin());
+}
+
+#[test]
 fn output_captures_stdout_and_stderr() {
     let _test_lock = crate::tests::test_lock();
     let output = Command::new("sh")

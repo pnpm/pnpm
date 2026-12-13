@@ -187,7 +187,7 @@ fn aliases_claimed_by_dependencies(
     let graph = pnpm_deps_restorer::build_hoist_graph_with_max_length(
         snapshots,
         packages,
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
     let groups = pnpm_deps_restorer::selected_groups(included);
     pnpm_deps_restorer::build_direct_deps_by_importer(&current.importers, groups)
@@ -275,7 +275,7 @@ fn all_virtual_store_slots_present(
 ) -> bool {
     let layout = crate::VirtualStoreLayout::legacy(
         config.virtual_store_dir().to_path_buf(),
-        config.virtual_store_dir_max_length as usize,
+        usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
     snapshots
         .keys()

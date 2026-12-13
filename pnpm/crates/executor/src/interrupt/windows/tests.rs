@@ -126,7 +126,7 @@ fn a_stuck_cmd_is_terminated_once_the_grace_passes() {
 
     assert_eq!(
         status.code(),
-        Some(STATUS_CONTROL_C_EXIT as i32),
+        Some(STATUS_CONTROL_C_EXIT.cast_signed()),
         "the child reads as ended by the interrupt, not by an unrelated code",
     );
 }
@@ -187,7 +187,7 @@ fn a_second_interrupt_terminates_without_waiting_for_the_grace() {
     // The grace is a full second; the second press ends the child at once.
     let status = wait_for_exit(&mut child, Duration::from_millis(500));
 
-    assert_eq!(status.code(), Some(STATUS_CONTROL_C_EXIT as i32));
+    assert_eq!(status.code(), Some(STATUS_CONTROL_C_EXIT.cast_signed()));
 }
 
 #[test]

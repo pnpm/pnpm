@@ -42,6 +42,7 @@ pub use relay::{
     group_has_members,
     has_controlling_terminal,
     holds_the_terminal,
+    is_controlling_terminal,
     process_group_of,
     reap,
     signal_target,

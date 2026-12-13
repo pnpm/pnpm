@@ -1552,6 +1552,10 @@ fn build_zip(name: &str, target_os: &str, prefix: Option<&str>, node_extras: boo
     let mut bytes = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(Cursor::new(&mut bytes));
+        #[expect(
+            clippy::unreadable_literal,
+            reason = "an octal file mode, conventionally written without separators"
+        )]
         let options: zip::write::FileOptions<()> = zip::write::FileOptions::default()
             .compression_method(zip::CompressionMethod::Stored)
             .unix_permissions(0o100755);

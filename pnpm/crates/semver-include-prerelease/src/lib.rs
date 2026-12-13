@@ -215,6 +215,10 @@ pub(crate) fn npm_upper_bound(token: &str) -> Option<String> {
     }
 }
 
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` rejects the token, inner `None` is a wildcard or absent component"
+)]
 fn parse_optional_component(part: Option<&str>) -> Option<Option<u64>> {
     match part {
         None | Some("x" | "X" | "*") => Some(None),

@@ -26,7 +26,7 @@ impl Provider<'_> {
         let specifiers = overrides
             .chain(std::iter::once(requirement).filter(|_| !overridden))
             .map(requirement_specifiers)
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
         let additional = self.packages.constraints
             .iter()
             .filter(|constraint| {
@@ -34,7 +34,7 @@ impl Provider<'_> {
                     && constraint.marker.evaluate(self.environment, extras)
             })
             .map(requirement_specifiers)
-            .collect::<std::result::Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>();
         let candidates = self.packages.candidates
             .get(&requirement.name)
             .ok_or_else(|| Needed::Candidates(requirement.name.clone()))?;
@@ -98,12 +98,9 @@ fn permits_prereleases(
         })
 }
 
-fn requirement_specifiers(
-    requirement: &Requirement,
-) -> std::result::Result<Option<&pep440_rs::VersionSpecifiers>, Needed> {
-    Ok(match &requirement.version_or_url {
+fn requirement_specifiers(requirement: &Requirement) -> Option<&pep440_rs::VersionSpecifiers> {
+    match &requirement.version_or_url {
         Some(VersionOrUrl::VersionSpecifier(specifiers)) => Some(specifiers),
-        None => None,
-        Some(VersionOrUrl::Url(_)) => None,
-    })
+        None | Some(VersionOrUrl::Url(_)) => None,
+    }
 }

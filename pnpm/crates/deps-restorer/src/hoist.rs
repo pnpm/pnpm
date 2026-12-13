@@ -97,7 +97,8 @@ pub fn build_hoist_graph(
     build_hoist_graph_with_max_length(
         snapshots,
         packages,
-        pnpm_modules_yaml::DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH as usize,
+        usize::try_from(pnpm_modules_yaml::DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH)
+            .unwrap_or(usize::MAX),
     )
 }
 
