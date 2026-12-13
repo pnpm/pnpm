@@ -336,6 +336,7 @@ fn save_tool_saves_to_dev_dependencies() {
         no_save_peer: false,
     };
     assert_eq!(save_tool.save_target(), Some(vec![Dev]));
+    assert_eq!(save_tool.with_save_peer_setting(true).save_target(), Some(vec![Dev]));
 }
 
 #[test]

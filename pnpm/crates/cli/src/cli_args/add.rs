@@ -138,9 +138,12 @@ impl AddDependencyOptions {
     }
 
     /// `--save-peer` / `--no-save-peer` layered over the `savePeer` setting.
+    /// A tool is only a development dependency, so `--save-tool` ignores the
+    /// setting.
     fn with_save_peer_setting(self, save_peer: bool) -> Self {
         Self {
-            save_peer: resolve_bool_override(self.save_peer, self.no_save_peer, save_peer),
+            save_peer: !self.save_tool
+                && resolve_bool_override(self.save_peer, self.no_save_peer, save_peer),
             ..self
         }
     }

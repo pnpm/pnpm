@@ -202,7 +202,7 @@ impl PackageSpecifierPlan {
 /// redacts on the way out so a rejected selector cannot leak a password or
 /// drive the terminal.
 #[derive(Clone, Copy)]
-pub(super) struct Shown<'a>(pub(super) &'a str);
+pub(crate) struct Shown<'a>(pub(crate) &'a str);
 
 impl Shown<'_> {
     /// The selector up to its first qualifier or subpath separator.

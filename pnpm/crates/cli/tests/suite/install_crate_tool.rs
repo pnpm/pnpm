@@ -305,13 +305,11 @@ fn a_crate_tool_is_only_a_development_dependency() {
     assert!(output.contains("ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES"), "{output}");
 }
 
-/// The project's `package.json`.
 fn manifest(root: &TempDir) -> serde_json::Value {
     let manifest = fs::read_to_string(root.path().join("project/package.json")).unwrap();
     serde_json::from_str(&manifest).unwrap()
 }
 
-/// A Cargo index that serves `fake-tool` 1.0.0.
 fn tool_registry() -> mockito::ServerGuard {
     let mut registry = registry();
     let tool = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
@@ -326,7 +324,7 @@ fn tool_registry() -> mockito::ServerGuard {
 #[test]
 fn add_save_tool_saves_a_crate_tool() {
     let registry = tool_registry();
-    let root = project(&registry.url(), &serde_json::json!({}), "");
+    let root = project(&registry.url(), &serde_json::json!({}), "savePeer: true\n");
 
     succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool", "--lockfile-only"]));
 
@@ -370,7 +368,12 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
     let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive"]));
     let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
 
+    let with_password =
+        fail(&pnpm(&root, &["add", "--save-tool", "https://user:hunter2@example.com/pkg.tgz"]));
+
     assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
+    assert!(with_password.contains("--save-tool cannot add"), "{with_password}");
+    assert!(!with_password.contains("hunter2"), "{with_password}");
     assert!(prod.contains("cannot be used with"), "{prod}");
 }
 

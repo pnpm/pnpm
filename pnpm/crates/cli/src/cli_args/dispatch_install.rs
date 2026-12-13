@@ -114,6 +114,7 @@ use crate::{
     package_specifier::{
         EcosystemPackageSpecifier,
         PackageSpecifierPlan,
+        Shown,
         take_crate_groups,
     },
 };
@@ -469,10 +470,14 @@ fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
         .map(AddRequest::selector)
         .find(|selector| !is_tool_selector(selector));
     match not_a_tool {
-        Some(selector) => Err(miette::miette!(
-            help = "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.",
-            "--save-tool cannot add {selector}",
-        )),
+        Some(selector) => {
+            let selector = Shown(selector);
+            Err(miette::miette!(
+                help =
+                    "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.",
+                "--save-tool cannot add {selector}",
+            ))
+        }
         None => Ok(()),
     }
 }
@@ -485,10 +490,13 @@ fn reject_aliased_crate_tools(plan: &PackageSpecifierPlan) -> miette::Result<()>
         .map(AddRequest::selector)
         .find(|selector| CrateToolRequest::from_selector(selector).is_some());
     match aliased {
-        Some(selector) => Err(miette::miette!(
-            help = "Run `pnpm add --save-tool crate:<name>` to add a crate as a tool.",
-            "{selector} names a crate under an alias, which only --save-tool accepts",
-        )),
+        Some(selector) => {
+            let selector = Shown(selector);
+            Err(miette::miette!(
+                help = "Run `pnpm add --save-tool crate:<name>` to add a crate as a tool.",
+                "{selector} names a crate under an alias, which only --save-tool accepts",
+            ))
+        }
         None => Ok(()),
     }
 }
