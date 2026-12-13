@@ -717,7 +717,7 @@ fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     let expected =
-        "tool is an aqua: or gh-release: tool, which can only be a development dependency";
+        "tool is an aqua:, gh-release:, or crate: tool, which can only be a development dependency";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
     assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
     let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();

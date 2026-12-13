@@ -133,6 +133,7 @@ mod bins;
 mod blank_lines;
 mod build_triggers;
 mod bundled_manifest;
+mod dependencies_meta;
 mod error;
 mod initialization;
 mod install_manifest;

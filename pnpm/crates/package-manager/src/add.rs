@@ -45,6 +45,7 @@ use manifest::{
 
 mod source;
 
+mod crate_tool;
 mod tool;
 
 use crate::{
@@ -234,11 +235,22 @@ pub enum AddError {
     #[diagnostic(code(ERR_PNPM_TOOL_RESOLUTION_FAILURE))]
     ResolveTool(#[error(source)] pnpm_resolving_resolver_base::ResolveError),
 
-    #[display("{name} is an aqua: or gh-release: tool, which can only be a development dependency")]
+    /// Reading the Cargo index for a crate tool selector, to name the
+    /// version `add` saves, failed.
+    #[diagnostic(transparent)]
+    ResolveCrateTool(#[error(source)] Box<dyn Diagnostic + Send + Sync>),
+
+    #[display("No release of crate {name} matches {requirement:?}")]
+    #[diagnostic(code(ERR_PNPM_NO_MATCHING_CRATE_RELEASE))]
+    NoMatchingCrateRelease { name: String, requirement: String },
+
+    #[display(
+        "{name} is an aqua:, gh-release:, or crate: tool, which can only be a development dependency"
+    )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua: and gh-release: protocols."
+            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua:, gh-release:, and crate: protocols."
         )
     )]
     ToolOutsideDevDependencies {

@@ -37,6 +37,8 @@ pnpm add crate:serde@^1.0.200
 
 pnpm writes the dependency into `Cargo.toml` without reformatting anything else in the file, and regenerates `Cargo.lock`. With no version requirement, the latest stable release is selected. A repository that has only a `Cargo.toml` needs no `package.json`: `pnpm add crate:` does not scaffold one.
 
+To add the executables of a crate to `devDependencies` as a tool, use [`pnpm add --save-tool crate:<name>`](./cli/add.md#--save-tool). It does not need `cargo.enabled`.
+
 `pnpm add crate:` and `pnpm add rust@` fail with `--recursive` or `--filter`. Run them in the project instead.
 
 `pnpm add crate:` also fails in a virtual workspace root, a `Cargo.toml` with `[workspace]` and no `[package]`. Run it in the directory of a workspace member.

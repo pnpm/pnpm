@@ -12,7 +12,10 @@ use super::{
 };
 use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::LogEvent;
-use pnpm_tool_protocol::RegistryToolRequest;
+use pnpm_tool_protocol::{
+    CrateToolRequest,
+    RegistryToolRequest,
+};
 
 /// A selector as parsed: its protocol, and the package an aliasless
 /// specifier names once resolved.
@@ -29,6 +32,10 @@ impl AddSelector {
     ) -> Result<Self, AddError> {
         if let Some((alias, request)) = RegistryToolRequest::from_selector(package_selector) {
             let tool = super::tool::resolve_added_tool(alias, request, inputs).await?;
+            return Ok(Self { protocol: None, aliasless: Some(tool) });
+        }
+        if let Some((alias, request)) = CrateToolRequest::from_selector(package_selector) {
+            let tool = super::crate_tool::resolve_added_crate_tool(alias, request, inputs).await?;
             return Ok(Self { protocol: None, aliasless: Some(tool) });
         }
         let parsed =

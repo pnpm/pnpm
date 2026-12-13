@@ -330,6 +330,11 @@ pub(super) async fn prepare_manifest<Reporter: self::Reporter>(
                 )
                 .map_err(AddError::AddDependencyToManifest)?;
         }
+        if dependency.is_tool {
+            manifest
+                .mark_tool(&dependency.package_name)
+                .map_err(AddError::AddDependencyToManifest)?;
+        }
     }
 
     for dependency in &types_dependencies {

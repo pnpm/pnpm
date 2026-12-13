@@ -33,3 +33,17 @@ fn any_other_specifier_names_no_crate() {
     }
     assert_eq!(CrateToolRequest::parse(&format!("crate:{}", "a".repeat(65))), None);
 }
+
+#[test]
+fn a_selector_may_give_the_crate_an_alias() {
+    assert_eq!(
+        CrateToolRequest::from_selector("crate:cargo-nextest@0.9"),
+        Some((None, CrateToolRequest { name: "cargo-nextest", requirement: "0.9" })),
+    );
+    assert_eq!(
+        CrateToolRequest::from_selector("nextest@crate:cargo-nextest"),
+        Some((Some("nextest"), CrateToolRequest { name: "cargo-nextest", requirement: "" })),
+    );
+    assert_eq!(CrateToolRequest::from_selector("@crate:cargo-nextest"), None);
+    assert_eq!(CrateToolRequest::from_selector("cargo-nextest@0.9"), None);
+}

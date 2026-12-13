@@ -41,6 +41,7 @@ pub(crate) async fn plan<Reporter: pnpm_reporter::Reporter + 'static>(
 ) -> Result<(PathBuf, InstallTask<'static>)> {
     if !context.config.cargo.enabled {
         return Err(miette::miette!(
+            help = "To add the crate's executables to devDependencies as a tool, run `pnpm add --save-tool crate:<name>`.",
             "crate: dependencies require `cargo.enabled: true` in pnpm-workspace.yaml"
         ));
     }
