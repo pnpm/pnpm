@@ -209,7 +209,7 @@ fn the_build_list_shows_the_selector_and_omits_denied_builds() {
     config.allow_builds.insert("esbuild".to_string(), false);
     assert_eq!(
         render_permissions(&config, &CapabilitySelection::of(&[Build]), &[]).unwrap(),
-        "Denied:\n  esbuild  build\n\nAwaiting approval:\n  fixture (local) [fixture@file:../fixture]  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+        "Denied:\n  esbuild  build\n\nAwaiting approval:\n  fixture (local) [fixture@file:../fixture]  build\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
     );
 }
 
@@ -223,7 +223,7 @@ fn the_list_shows_only_the_requested_statuses() {
     assert_eq!(
         render_permissions(&config, &build, &[PermissionStatus::Denied, PermissionStatus::Pending])
             .unwrap(),
-        "Denied:\n  core-js  build\n\nAwaiting approval:\n  fixture  build\n\nRun \"pnpm approve --capability=build\" to review the packages awaiting approval.\n",
+        "Denied:\n  core-js  build\n\nAwaiting approval:\n  fixture  build\n\nRun \"pnpm approve\" to review the packages awaiting approval.\n",
     );
     assert_eq!(
         render_permissions(&config, &build, &[PermissionStatus::Granted]).unwrap(),

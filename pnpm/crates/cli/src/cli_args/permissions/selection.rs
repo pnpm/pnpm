@@ -50,16 +50,6 @@ impl CapabilitySelection {
         self.named.then_some(&self.capabilities)
     }
 
-    /// The `--capability` argument that reproduces this selection.
-    pub(crate) fn argument(&self) -> Option<String> {
-        let names = self
-            .named()?
-            .iter()
-            .map(|capability| capability.as_str())
-            .collect::<Vec<_>>();
-        Some(format!("--capability={}", names.join(",")))
-    }
-
     /// Drop the requests for capabilities outside the selection, and the
     /// packages left with none.
     pub(crate) fn retain_in(&self, pending: &mut BTreeMap<String, Capabilities>) {

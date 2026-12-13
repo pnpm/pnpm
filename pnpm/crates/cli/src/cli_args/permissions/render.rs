@@ -74,13 +74,7 @@ pub(crate) fn render_permissions(
             "write to a String",
         );
     } else if !pending.is_empty() {
-        let command = match selection.argument() {
-            Some(argument) => format!("pnpm approve {argument}"),
-            None => "pnpm approve".to_owned(),
-        };
-        writeln!(output, "\nRun \"{command}\" to review the packages awaiting approval.").expect(
-            "write to a String",
-        );
+        output.push_str("\nRun \"pnpm approve\" to review the packages awaiting approval.\n");
     }
     Ok(output)
 }
