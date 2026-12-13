@@ -12,17 +12,21 @@ use miette::{
     IntoDiagnostic,
 };
 
-/// `true` when `path` names a file, `false` when it is absent. Any other
-/// filesystem error propagates: treating it as absent would silently drop
-/// an explicitly configured hook from the cache key.
-fn is_file(path: &Path) -> miette::Result<bool> {
+/// What a pnpmfile candidate path names. `None` when it is absent. Any
+/// other filesystem error propagates: treating it as absent would silently
+/// drop an explicitly configured hook from the cache key.
+fn file_type(path: &Path) -> miette::Result<Option<fs::FileType>> {
     match fs::metadata(path) {
-        Ok(metadata) => Ok(metadata.is_file()),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(metadata) => Ok(Some(metadata.file_type())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(error)
             .into_diagnostic()
             .wrap_err_with(|| format!("checking the pnpmfile at {}", path.display())),
     }
+}
+
+fn is_file(path: &Path) -> miette::Result<bool> {
+    Ok(file_type(path)?.is_some_and(|file_type| file_type.is_file()))
 }
 
 /// Content-hash the pnpmfile Node loads for `path`, or `None` when no file
@@ -61,13 +65,14 @@ fn first_suffix_file(path: &Path, suffixes: &[&str]) -> miette::Result<Option<Pa
 /// - the path itself, when it names a file;
 /// - for a path without a module extension, the path with `.js`, `.json` or
 ///   `.node` appended, the suffixes `require` tries;
-/// - an error, when the path names a directory;
+/// - an error, when the path names anything else, such as a directory;
 /// - for a path without a module extension, the `.cjs` sibling. Node does not
 ///   load it, but the existence probe in `pnpmfile_exists` accepts it as the
 ///   configured file, so it keeps the key apart from an install cached with
 ///   no pnpmfile.
 pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBuf>> {
-    if is_file(path)? {
+    let literal = file_type(path)?;
+    if literal.is_some_and(|file_type| file_type.is_file()) {
         return Ok(Some(path.to_path_buf()));
     }
     let names_a_module = path
@@ -82,11 +87,11 @@ pub(super) fn resolve_pnpmfile_path(path: &Path) -> miette::Result<Option<PathBu
             return Ok(Some(found));
         }
     }
-    // A path that names a directory errors rather than resolving to nothing:
-    // dropping it would leave the hook out of the cache key, so an install
-    // cached without the hook could be reused.
-    if path.is_dir() {
-        miette::bail!("the configured pnpmfile at {} is a directory", path.display());
+    // A path that exists but is not a file errors rather than resolving to
+    // nothing: dropping it would leave the hook out of the cache key, so an
+    // install cached without the hook could be reused.
+    if literal.is_some() {
+        miette::bail!("the configured pnpmfile at {} is not a file", path.display());
     }
     if !names_a_module && let Some(found) = first_suffix_file(path, &["cjs"])? {
         return Ok(Some(found));

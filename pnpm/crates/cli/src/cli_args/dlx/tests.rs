@@ -308,6 +308,19 @@ fn pnpmfile_hashes_error_on_directory_pnpmfile() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn pnpmfile_hashes_error_on_special_file_pnpmfile() {
+    let dir = tempdir().expect("temp dir");
+    let hook_cjs = dir.path().join("hook.cjs");
+    let _listener = std::os::unix::net::UnixListener::bind(&hook_cjs).expect("bind hook.cjs");
+    let config = Config { pnpmfile: Some(vec![hook_cjs]), ..Config::default() };
+    assert!(
+        pnpmfile_hashes(&config).is_err(),
+        "a socket named hook.cjs must error, not drop the hook",
+    );
+}
+
 #[test]
 fn pnpmfile_hashes_error_on_directory_with_cjs_sibling() {
     let dir = tempdir().expect("temp dir");
