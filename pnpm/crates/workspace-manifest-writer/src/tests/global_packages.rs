@@ -177,3 +177,44 @@ fn writes_global_approvals_inside_an_existing_rules_map() {
         "{updated}",
     );
 }
+
+#[cfg(unix)]
+fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::metadata(path)
+        .expect("stat")
+        .permissions()
+        .mode()
+        & 0o777
+}
+
+/// The rest of the global `config.yaml` may hold credentials, so a file that
+/// replaces a symlink or a missing file is never readable by other users.
+#[cfg(unix)]
+#[test]
+fn a_global_config_written_in_place_of_a_symlink_or_nothing_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = TempDir::new().expect("temp dir");
+    let target = dir.path().join("dotfiles-config.yaml");
+    fs::write(&target, "_auth:\n  https://registry.example/:\n    authToken: secret\n")
+        .expect("seed the link target");
+    fs::set_permissions(&target, fs::Permissions::from_mode(0o600)).expect("chmod");
+    let linked = dir
+        .path()
+        .join("linked")
+        .join("config.yaml");
+    fs::create_dir_all(linked.parent().expect("config dir")).expect("create config dir");
+    std::os::unix::fs::symlink(&target, &linked).expect("link config.yaml");
+    let created = dir
+        .path()
+        .join("created")
+        .join("config.yaml");
+    let dirs = [".claude/skills".to_string()];
+
+    crate::set_global_skills_dirs(&linked, &dirs).expect("update the linked file");
+    crate::set_global_packages_skills_dirs(&created, &dirs).expect("create the file");
+
+    assert!(fs::read_to_string(&linked).expect("read").contains("secret"));
+    assert_eq!(mode(&linked), 0o600);
+    assert_eq!(mode(&created), 0o600);
+}

@@ -11,6 +11,7 @@ use pnpm_testing_utils_registry::{
         AddMockedRegistry,
         CommandTempCwd,
     },
+    command_env::CommandTestExt,
     git_repo::GitRepoFixture,
 };
 use std::{
@@ -27,9 +28,11 @@ const TWO_SKILLS_PACKAGE: &str = "@pnpm.e2e/with-two-skills";
 const TWO_SKILLS_GUIDE: &str = ".claude/skills/guide";
 const TWO_SKILLS_MIGRATE: &str = ".claude/skills/migrate";
 
-/// `pnpm` rooted at `workspace`, with no agent identifying itself.
+/// `pnpm` rooted at `workspace`, with no agent identifying itself and no
+/// ambient pnpm settings.
 fn pnpm(workspace: &Path) -> Command {
-    let mut command = Command::cargo_bin("pnpm").expect("find the pnpm binary");
+    let mut command =
+        Command::cargo_bin("pnpm").expect("find the pnpm binary").without_ambient_pnpm_config();
     for var in [
         "CLAUDECODE",
         "CLAUDE_CODE",
@@ -419,6 +422,26 @@ fn an_empty_global_skills_dirs_turns_agent_skills_off() {
 
     assert!(!output.contains("awaiting approval"), "{output}");
     assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
+fn approve_skips_pending_skills_once_agent_skills_are_off() {
+    let (harness, workspace) = project(PACKAGE, "");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(pending_skills(&workspace).is_some());
+
+    let output = output_of(
+        pnpm_with_global_config(&workspace, "skills:\n  dirs: []\n")
+            .with_args(["approve", "--all"]),
+    );
+
+    assert!(output.contains("There are no packages awaiting approval"), "{output}");
+    let yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read yaml");
+    assert!(!yaml.contains("permissions"), "{yaml}");
     drop(harness);
 }
 

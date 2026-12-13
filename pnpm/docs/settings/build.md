@@ -568,7 +568,7 @@ skills:
 
 An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
 
-A project's `pnpm-workspace.yaml` may set only the empty list, which turns agent skills off for everyone who installs the project. pnpm ignores a non-empty list there, with a warning.
+A project's `pnpm-workspace.yaml` may set only the empty list, which turns agent skills off for the project. pnpm ignores a non-empty list there, with a warning. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` still override the project's value.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:

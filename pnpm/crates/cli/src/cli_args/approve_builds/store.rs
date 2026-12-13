@@ -84,7 +84,8 @@ impl ApprovalStore<'_> {
 
     /// Write the agent skill directories an approval run chose. A project's
     /// choice goes to the top level of `config`'s global `config.yaml`,
-    /// since which agents run is a fact about the machine.
+    /// since which agents run is a fact about the machine. Written before
+    /// the run's permissions, so a failed write grants nothing.
     pub(crate) fn write_skills_dirs(self, config: &Config, dirs: &[String]) -> miette::Result<()> {
         match self {
             Self::Workspace(_) => {

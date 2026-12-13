@@ -185,6 +185,21 @@ fn a_config_dependency_entry_error_names_the_entry() {
     ));
 }
 
+#[test]
+fn a_config_dependency_entry_keeps_only_an_empty_skills_dirs() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let read = |text| {
+        WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry")
+            .skills
+    };
+    assert_eq!(read("skills:\n  dirs:\n    - .claude/skills\n"), None);
+    assert_eq!(
+        read("skills:\n  dirs: []\n"),
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()) }),
+    );
+}
+
 struct EnvWithWorkHost;
 impl EnvVar for EnvWithWorkHost {
     fn var(name: &str) -> Option<String> {

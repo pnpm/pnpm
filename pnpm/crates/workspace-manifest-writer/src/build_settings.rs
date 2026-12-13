@@ -15,6 +15,7 @@ use super::{
     read_owning_manifest,
     unsupported_inline_key,
     write_or_remove_manifest,
+    write_or_remove_manifest_with,
 };
 
 /// The value of one `permissions` entry: the capability the decision is
@@ -70,7 +71,7 @@ pub fn set_global_packages_permissions(
     if !record_permission_decisions(&mut manifest, permissions) {
         return Ok(());
     }
-    write_permission_manifest(&target, path, manifest)
+    write_global_config(&target, path, manifest)
 }
 
 fn reject_unsupported_permission_blocks(
@@ -142,7 +143,10 @@ fn record_permission_decisions(
     changed
 }
 
-fn write_permission_manifest(
+/// Write the global `config.yaml`, creating its directory. A file this
+/// writes in place of a missing one or of a symlink is readable only by its
+/// owner: the document may hold credentials outside the edited section.
+fn write_global_config(
     target: &ManifestTarget,
     path: &Path,
     manifest: Manifest,
@@ -154,7 +158,7 @@ fn write_permission_manifest(
                 source,
             })?;
     }
-    write_or_remove_manifest(target, manifest)
+    write_or_remove_manifest_with(target, manifest, pnpm_fs::write_atomic_private_if_new)
 }
 
 fn validate_global_permission_entry(
@@ -236,14 +240,7 @@ fn write_skills_dirs(
     if !apply(&mut manifest, dirs) {
         return Ok(());
     }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|source| UpdateWorkspaceManifestError::Write {
-                path: path.to_path_buf(),
-                source,
-            })?;
-    }
-    write_or_remove_manifest(&target, manifest)
+    write_global_config(&target, path, manifest)
 }
 
 /// Top-level `pnpm-workspace.yaml` settings that `allowBuilds:` replaced in

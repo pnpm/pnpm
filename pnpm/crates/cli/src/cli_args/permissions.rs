@@ -166,6 +166,7 @@ pub(crate) fn pending_permissions(config: &Config) -> miette::Result<PendingPerm
     }
     let pending_skills = scan.modules_manifest
         .iter()
+        .filter(|_| !config.agent_skills_turned_off())
         .flat_map(|modules| modules.pending_skills.iter().flatten());
     for dep_path in pending_skills {
         by_package
@@ -218,11 +219,11 @@ impl ApproveArgs {
             return Ok(());
         };
         let settings_dir = config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
-        write_decisions(&settings_dir, &approval.decisions)?;
         if !approval.skills_dirs.is_empty() {
             ApprovalStore::Workspace(&settings_dir)
                 .write_skills_dirs(config, &approval.skills_dirs)?;
         }
+        write_decisions(&settings_dir, &approval.decisions)?;
         clear_decided(pending.scan, &approval.decisions)?;
 
         let approved_config =
@@ -328,10 +329,10 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
     let Some(approval) = args.decide::<Reporter>(&pending.by_package, config, install_dir)? else {
         return Ok(config);
     };
-    store.write_permission_decisions(&approval.decisions)?;
     if !approval.skills_dirs.is_empty() {
         store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
+    store.write_permission_decisions(&approval.decisions)?;
     clear_decided(pending.scan, &approval.decisions)?;
 
     let approved_config = store.config_with_approvals(config)?;

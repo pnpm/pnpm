@@ -433,6 +433,15 @@ fn write_or_remove_manifest(
     target: &ManifestTarget,
     manifest: Manifest,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    write_or_remove_manifest_with(target, manifest, pnpm_fs::write_atomic)
+}
+
+/// [`write_or_remove_manifest`], writing the file with `write`.
+fn write_or_remove_manifest_with(
+    target: &ManifestTarget,
+    manifest: Manifest,
+    write: fn(&Path, &[u8]) -> io::Result<()>,
+) -> Result<(), UpdateWorkspaceManifestError> {
     let path = &target.path;
     if manifest.document.keys.is_empty() && !target.included {
         return remove_manifest(path);
@@ -440,7 +449,7 @@ fn write_or_remove_manifest(
     let text = manifest.document
         .into_text()
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    write_atomic(path, &text)
+    write(path, text.as_bytes())
         .map_err(|source| UpdateWorkspaceManifestError::Write { path: path.clone(), source })
 }
 

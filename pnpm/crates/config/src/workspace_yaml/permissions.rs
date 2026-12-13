@@ -91,6 +91,13 @@ impl Config {
         self.allow_skills.clear();
         self.agent_skills_disabled = true;
     }
+
+    /// Whether pnpm neither offers nor links agent skills: the command
+    /// turned them off, or `skills.dirs` is empty.
+    #[must_use]
+    pub fn agent_skills_turned_off(&self) -> bool {
+        self.agent_skills_disabled || self.skills_dirs.as_ref().is_some_and(Vec::is_empty)
+    }
 }
 
 impl WorkspaceSettings {
