@@ -390,7 +390,7 @@ unlisted dependencies accessible to all packages inside `node_modules`.
 * Default: **['\*']**
 * Type: **string[]**
 
-Deprecated. Use `hoist.private` in the [`nodeLinker`](#nodelinker) object.
+Deprecated. Use `hoist.private` in the [`nodeLinker`](#nodelinker) object. `hoistPattern: null` corresponds to `hoist.private: []`.
 
 Tells pnpm which packages should be hoisted to `node_modules/.pnpm/node_modules`. By
 default, all packages are hoisted - however, if you know that only some flawed
@@ -424,7 +424,7 @@ In a workspace, the pattern is matched against the names of the workspace projec
 * Default: **[]**
 * Type: **string[]**
 
-Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object.
+Deprecated. Use `hoist.public` in the [`nodeLinker`](#nodelinker) object. `publicHoistPattern: null` corresponds to `hoist.public: []`.
 
 Unlike `hoistPattern`, which hoists dependencies to a hidden modules directory
 inside the virtual store, `publicHoistPattern` hoists dependencies matching
