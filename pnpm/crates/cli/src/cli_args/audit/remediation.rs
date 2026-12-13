@@ -32,6 +32,10 @@ use super::{
     sanitize_inline,
     satisfies_including_prerelease,
 };
+use crate::cli_args::update_changeset::{
+    UpdateChangesetContext,
+    changeset_enabled_by_setting,
+};
 
 /// Drop ignored GHSAs that no longer appear in the report, mirroring
 /// pnpm's `audit.ignorePrune` handling.
@@ -222,6 +226,9 @@ async fn run_fix_update<Reporter: self::Reporter + 'static>(
         print_command_output(&output);
         return Ok(AuditOutcome::Clean);
     }
+    let changeset_context = changeset_enabled_by_setting(state.config)
+        .then(|| UpdateChangesetContext::capture(state.config, state.manifest.path()))
+        .transpose()?;
     let (fixed, remaining, age_excludes) = fix_with_update::<Reporter>(
         state,
         filtered,
@@ -231,6 +238,9 @@ async fn run_fix_update<Reporter: self::Reporter + 'static>(
         release_age_exclusions,
     )
     .await?;
+    if let Some(changeset_context) = changeset_context {
+        changeset_context.generate::<Reporter>()?;
+    }
     let mut output = format_fix_with_update_output(&fixed, &remaining, filtered);
     append_age_excludes(&mut output, &age_excludes);
     print_command_output(&output);
