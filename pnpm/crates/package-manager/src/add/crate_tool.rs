@@ -11,8 +11,9 @@ use pnpm_tool_protocol::{
     CrateToolRequest,
 };
 
-/// Pick the release a crate tool request selects from the Cargo index, and
-/// name the dependency and the specifier `add` writes for it.
+/// Name the dependency and the specifier `add` writes for a crate tool
+/// request. Without a requirement, the newest release in the Cargo index
+/// sets it.
 pub(super) async fn resolve_added_crate_tool(
     alias: Option<&str>,
     request: CrateToolRequest<'_>,
@@ -20,20 +21,10 @@ pub(super) async fn resolve_added_crate_tool(
 ) -> Result<AliaslessDependency, AddError> {
     let package_name = alias.unwrap_or(request.name).to_string();
     super::tool::tool_dependency_groups(inputs.owned.dependency_groups.as_deref(), &package_name)?;
-    let builder =
-        pnpm_crate_tool::builder().map_err(|error| AddError::ResolveCrateTool(error.into()))?;
-    let version = builder
-        .latest_versions(request.name, &[request.requirement])
-        .await
-        .map_err(|report| AddError::ResolveCrateTool(report.into()))?
-        .pop()
-        .flatten()
-        .ok_or_else(|| AddError::NoMatchingCrateRelease {
-            name: request.name.to_string(),
-            requirement: request.requirement.to_string(),
-        })?;
     let requirement = match request.requirement {
-        "" => saved_requirement(&version, inputs.add.range_spec_style),
+        "" => saved_requirement(&newest_release(request.name).await?, inputs.add.range_spec_style),
+        // The install resolves and checks the requirement, and can reuse a
+        // release the lockfile pins.
         requirement => requirement.to_string(),
     };
     Ok(AliaslessDependency {
@@ -41,6 +32,20 @@ pub(super) async fn resolve_added_crate_tool(
         manifest_specifier: format!("{CRATE_PROTOCOL}{}@{requirement}", request.name),
         linked_manifest: None,
     })
+}
+
+/// The newest stable release of the crate `name` that `minimumReleaseAge`
+/// admits.
+async fn newest_release(name: &str) -> Result<String, AddError> {
+    let builder =
+        pnpm_crate_tool::builder().map_err(|error| AddError::ResolveCrateTool(error.into()))?;
+    builder
+        .latest_versions(name, &[""])
+        .await
+        .map_err(|report| AddError::ResolveCrateTool(report.into()))?
+        .pop()
+        .flatten()
+        .ok_or_else(|| AddError::NoCrateRelease { name: name.to_string() })
 }
 
 /// A complete bare version of a crate tool is an exact pin, as it is for

@@ -37,6 +37,20 @@ impl PackageManifest {
             .insert("tool".to_string(), Value::Bool(true));
         Ok(())
     }
+
+    /// Remove `dependenciesMeta.<name>.tool`, keeping the other flags of
+    /// `name`, and the entry of `name` once it holds none.
+    pub fn unmark_tool(&mut self, name: &str) {
+        let Some(meta) = self.value.get_mut(DEPENDENCIES_META).and_then(Value::as_object_mut)
+        else {
+            return;
+        };
+        let Some(entry) = meta.get_mut(name).and_then(Value::as_object_mut) else { return };
+        entry.remove("tool");
+        if entry.is_empty() {
+            meta.remove(name);
+        }
+    }
 }
 
 #[cfg(test)]

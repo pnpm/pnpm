@@ -240,9 +240,9 @@ pub enum AddError {
     #[diagnostic(transparent)]
     ResolveCrateTool(#[error(source)] Box<dyn Diagnostic + Send + Sync>),
 
-    #[display("No release of crate {name} matches {requirement:?}")]
-    #[diagnostic(code(ERR_PNPM_NO_MATCHING_CRATE_RELEASE))]
-    NoMatchingCrateRelease { name: String, requirement: String },
+    #[display("Crate {name} has no stable release to add")]
+    #[diagnostic(code(ERR_PNPM_NO_CRATE_RELEASE))]
+    NoCrateRelease { name: String },
 
     #[display(
         "{name} is an aqua:, gh-release:, or crate: tool, which can only be a development dependency"

@@ -32,3 +32,24 @@ fn refuses_a_dependencies_meta_that_is_not_an_object() {
 
     assert!(manifest.mark_tool("fake-tool").is_err());
 }
+
+#[test]
+fn unmarking_a_tool_keeps_its_other_flags() {
+    let mut manifest = manifest(json!({
+        "dependenciesMeta": {
+            "optional-tool": { "optional": true, "tool": true },
+            "tool": { "tool": true },
+            "other": { "injected": true },
+        },
+    }));
+
+    manifest.unmark_tool("optional-tool");
+    manifest.unmark_tool("tool");
+    manifest.unmark_tool("other");
+    manifest.unmark_tool("absent");
+
+    assert_eq!(
+        manifest.value()["dependenciesMeta"],
+        json!({ "optional-tool": { "optional": true }, "other": { "injected": true } }),
+    );
+}
