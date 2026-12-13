@@ -1,3 +1,4 @@
+use pnpm_crypto_shasums_file::FetchVerifiedBunShasumsError;
 use pnpm_network::{
     RetryOpts,
     ThrottledClient,
@@ -81,5 +82,10 @@ async fn a_release_bun_did_not_sign_is_refused() {
     .await
     .expect_err("there is no signature to verify");
 
-    assert!(matches!(err, ReadBunAssetsError::FetchVerifiedShasums(_)));
+    assert!(matches!(
+        err,
+        ReadBunAssetsError::FetchVerifiedShasums(
+            FetchVerifiedBunShasumsError::SignatureUnreadable { .. },
+        ),
+    ));
 }

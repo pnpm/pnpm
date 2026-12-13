@@ -28,7 +28,7 @@ pub struct TrustedReleaseKey {
     pub armored_key: &'static str,
 }
 
-/// Why a detached release signature could not be checked.
+/// Why a release signature could not be checked.
 #[derive(Debug, Display, Error)]
 pub enum ReleaseSignatureError {
     Unreadable {

@@ -698,6 +698,44 @@ async fn fetches_bun_shasums_when_signature_verifies() {
 }
 
 #[tokio::test]
+async fn verified_bun_fetch_retries_a_failed_download() {
+    let mut server = mockito::Server::new_async().await;
+    let failure = server
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc")
+        .with_status(500)
+        .expect(1)
+        .create_async()
+        .await;
+    let signed = server
+        .mock("GET", "/bun-v1.2.3/SHASUMS256.txt.asc")
+        .with_status(200)
+        .with_body(BUN_1_2_3_SIGNED_SHASUMS)
+        .expect(1)
+        .create_async()
+        .await;
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/bun-v1.2.3/SHASUMS256.txt.asc", server.url());
+
+    let items = fetch_verified_bun_shasums_file_cached(
+        &client,
+        &url,
+        None,
+        RetryOpts {
+            retries: 1,
+            min_timeout: std::time::Duration::ZERO,
+            max_timeout: std::time::Duration::ZERO,
+            ..RetryOpts::default()
+        },
+    )
+    .await
+    .expect("the retry fetches the signed list");
+
+    assert!(!items.is_empty());
+    failure.assert_async().await;
+    signed.assert_async().await;
+}
+
+#[tokio::test]
 async fn verified_bun_fetch_does_not_cache_a_tampered_file() {
     let mut server = mockito::Server::new_async().await;
     let signed = server
