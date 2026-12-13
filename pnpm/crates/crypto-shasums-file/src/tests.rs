@@ -454,6 +454,40 @@ async fn plain_cached_fetch_honors_the_retry_policy() {
 }
 
 #[tokio::test]
+async fn plain_cached_fetch_does_not_keep_a_body_without_rows() {
+    let mut server = mockito::Server::new_async().await;
+    let error_page = server
+        .mock("GET", "/download/v1.2.3/SHASUMS256.txt")
+        .with_status(200)
+        .with_body("<html>maintenance</html>\n")
+        .expect(1)
+        .create_async()
+        .await;
+    let shasums = server
+        .mock("GET", "/download/v1.2.3/SHASUMS256.txt")
+        .with_status(200)
+        .with_body(format!("{}  file.tar.gz\n", "a".repeat(64)))
+        .expect(1)
+        .create_async()
+        .await;
+    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/download/v1.2.3/SHASUMS256.txt", server.url());
+
+    let mut row_counts = Vec::new();
+    for _ in 0..3 {
+        let items = fetch_shasums_file_cached(&client, &url, Some(cache_dir.path()))
+            .await
+            .expect("fetch the body");
+        row_counts.push(items.len());
+    }
+
+    assert_eq!(row_counts, [0, 1, 1]);
+    error_page.assert_async().await;
+    shasums.assert_async().await;
+}
+
+#[tokio::test]
 async fn plain_fetch_errors_do_not_show_mirror_credentials() {
     let server = mockito::Server::new_async().await;
     let client = pnpm_network::ThrottledClient::new_for_installs();
@@ -466,6 +500,35 @@ async fn plain_fetch_errors_do_not_show_mirror_credentials() {
         .expect_err("the mirror has no such file");
 
     assert!(matches!(error, FetchShasumsFileError::StatusNotOk { .. }));
+    let rendered = format!("{:?}", miette::Report::new(error));
+    assert!(!rendered.contains("hunter2"), "{rendered}");
+}
+
+#[tokio::test]
+async fn node_signature_errors_do_not_show_mirror_credentials() {
+    let mut server = mockito::Server::new_async().await;
+    let _shasums = server
+        .mock("GET", "/download/v22.11.0/SHASUMS256.txt")
+        .with_status(200)
+        .with_body("not the signed body")
+        .create_async()
+        .await;
+    let _signature = server
+        .mock("GET", "/download/v22.11.0/SHASUMS256.txt.sig")
+        .with_status(200)
+        .with_body(node_22_11_0_signature())
+        .create_async()
+        .await;
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!(
+        "http://user:hunter2@{}/download/v22.11.0/SHASUMS256.txt",
+        server.host_with_port(),
+    );
+
+    let error = fetch_verified_node_shasums(&client, &url).await
+        .expect_err("the signature is for another body");
+
+    assert!(matches!(error, FetchVerifiedNodeShasumsError::SignatureInvalid { .. }));
     let rendered = format!("{:?}", miette::Report::new(error));
     assert!(!rendered.contains("hunter2"), "{rendered}");
 }

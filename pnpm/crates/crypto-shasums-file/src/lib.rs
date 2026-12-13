@@ -312,15 +312,23 @@ async fn fetch_shasums_file_cached_inner(
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
     let cache_dir = if auth_headers.is_some() { None } else { cache_dir };
+    // A body with no rows is not a checksum list, for example a mirror's
+    // error page served with status 200. It is neither kept nor read back.
     if let Some(body) =
         read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)
     {
-        return Ok(parse_shasums_file(&body));
+        let items = parse_shasums_file(&body);
+        if !items.is_empty() {
+            return Ok(items);
+        }
     }
     let body =
         fetch_shasums_file_raw_with_auth(http_client, shasums_url, auth_headers, retry_opts).await?;
-    write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
-    Ok(parse_shasums_file(&body))
+    let items = parse_shasums_file(&body);
+    if !items.is_empty() {
+        write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
+    }
+    Ok(items)
 }
 
 /// Companion to [`fetch_shasums_file`] that returns the raw body so
