@@ -274,6 +274,11 @@ On a platform that the tool has no download for, `pnpm install` leaves `cargo-ud
 
 The setting applies to the direct dependencies of the project that declares it.
 
+
+### dependenciesMeta.*.tool
+
+`true` marks an entry of `devDependencies` as a [tool](./tools.md). `pnpm add` sets it on every tool it adds. A `crate:`, `aqua:`, or `gh-release:` entry is a tool without it.
+
 ## peerDependencies
 
 Peer dependency values are normally semver ranges (`^1.0.0`), or a [`workspace:`](./workspaces.md#workspace-protocol-workspace) or [`catalog:`](./catalogs.md) specifier.

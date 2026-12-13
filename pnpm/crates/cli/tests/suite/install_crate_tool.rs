@@ -305,10 +305,10 @@ fn a_crate_tool_is_only_a_development_dependency() {
     assert!(output.contains("ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES"), "{output}");
 }
 
-/// The `devDependencies` of the project's `package.json`.
-fn dev_dependencies(root: &TempDir) -> serde_json::Value {
+/// The project's `package.json`.
+fn manifest(root: &TempDir) -> serde_json::Value {
     let manifest = fs::read_to_string(root.path().join("project/package.json")).unwrap();
-    serde_json::from_str::<serde_json::Value>(&manifest).unwrap()["devDependencies"].clone()
+    serde_json::from_str(&manifest).unwrap()
 }
 
 /// A Cargo index that serves `fake-tool` 1.0.0.
@@ -330,7 +330,9 @@ fn add_save_tool_saves_a_crate_tool() {
 
     succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool", "--lockfile-only"]));
 
-    assert_eq!(dev_dependencies(&root)["fake-tool"], "crate:fake-tool@^1.0.0");
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^1.0.0");
+    assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "tool": true }));
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
     assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
     let cargo_manifest = root.path().join("project/Cargo.toml");
@@ -344,7 +346,9 @@ fn add_save_tool_ignores_cargo_enabled_and_keeps_the_requirement_given() {
 
     succeed(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@~1.0", "--lockfile-only"]));
 
-    assert_eq!(dev_dependencies(&root)["faker"], "crate:fake-tool@~1.0");
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["faker"], "crate:fake-tool@~1.0");
+    assert_eq!(manifest["dependenciesMeta"]["faker"], serde_json::json!({ "tool": true }));
 }
 
 #[test]

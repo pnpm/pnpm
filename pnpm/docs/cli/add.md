@@ -132,7 +132,7 @@ Install `crate:` packages as Cargo build dependencies.
 
 ### --save-tool
 
-Add `crate:`, `aqua:`, and `gh-release:` packages to `devDependencies` as [tools](../tools.md). pnpm links their executables into `node_modules/.bin`. A `crate:` package is added as a tool even if `cargo.enabled` is `true`. Without a version requirement, pnpm saves a caret requirement on the newest release, or the operator that `--save-exact` or `--save-prefix` selects.
+Add `crate:`, `aqua:`, and `gh-release:` packages to `devDependencies` as [tools](../tools.md). pnpm links their executables into `node_modules/.bin` and sets [`dependenciesMeta.<name>.tool`](../package_json.md#dependenciesmetatool) to `true`. A `crate:` package is added as a tool even if `cargo.enabled` is `true`. Without a version requirement, pnpm saves a caret requirement on the newest release, or the operator that `--save-exact` or `--save-prefix` selects.
 
 ### --save-peer
 
