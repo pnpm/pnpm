@@ -1,4 +1,5 @@
 use crate::{
+    Lockfile,
     ProjectSnapshot,
     importer_link_target,
     restore_moved_links,
@@ -16,6 +17,21 @@ fn manifest(value: serde_json::Value) -> PackageManifest {
 
 fn importer(source: &str) -> ProjectSnapshot {
     serde_saphyr::from_str(source).expect("parse importer")
+}
+
+/// [`restore_moved_links`] on a lockfile that holds only `importers`.
+fn restore(
+    importers: &mut HashMap<String, ProjectSnapshot>,
+    pre_merge: &HashMap<String, ProjectSnapshot>,
+    merged_link_targets: &HashMap<String, String>,
+    manifests: &[(String, &PackageManifest)],
+) -> bool {
+    let mut lockfile: Lockfile =
+        serde_saphyr::from_str("lockfileVersion: '9.0'\n").expect("parse lockfile");
+    lockfile.importers = std::mem::take(importers);
+    let restored = restore_moved_links(&mut lockfile, pre_merge, merged_link_targets, manifests);
+    *importers = lockfile.importers;
+    restored
 }
 
 #[test]
@@ -72,7 +88,7 @@ dependencies:
     let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
     let manifests = [("packages/app".to_string(), &app), ("packages/dep".to_string(), &dep)];
 
-    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
     assert_eq!(
         app_deps[&"dep".parse().expect("package name")].version.to_string(),
@@ -116,7 +132,7 @@ dependencies:
     let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
     let manifests = [("packages/app".to_string(), &app), ("packages/dep".to_string(), &dep)];
 
-    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
     assert_eq!(
         app_deps[&"dep".parse().expect("package name")].version.to_string(),
@@ -161,7 +177,7 @@ dependencies:
     let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
     let manifests = [("packages/app".to_string(), &app), ("packages/dep".to_string(), &dep)];
 
-    assert!(!restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(!restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
     assert_eq!(
         app_deps[&"dep".parse().expect("package name")].version.to_string(),
@@ -199,7 +215,7 @@ dependencies:
     let dep = manifest(json!({ "name": "dep", "publishConfig": { "directory": "dist" } }));
     let manifests = [(".".to_string(), &root), ("packages/dep".to_string(), &dep)];
 
-    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let root_deps = importers["."].dependencies.as_ref().expect("root dependencies");
     assert_eq!(
         root_deps[&"dep".parse().expect("package name")].version.to_string(),
@@ -239,7 +255,7 @@ dependencies:
     let app = manifest(json!({ "dependencies": { "a": "workspace:*" } }));
     let manifests = [("packages/app".to_string(), &app)];
 
-    assert!(!restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(!restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
     assert_eq!(
         app_deps[&"a".parse().expect("package name")].version.to_string(),
@@ -275,7 +291,7 @@ dependencies:
     let app = manifest(json!({ "dependencies": { "dep": "workspace:*" } }));
     let manifests = [("packages/app".to_string(), &app)];
 
-    assert!(restore_moved_links(&mut importers, &pre_merge, &merged_link_targets, &manifests));
+    assert!(restore(&mut importers, &pre_merge, &merged_link_targets, &manifests));
     let app_deps = importers["packages/app"].dependencies.as_ref().expect("app dependencies");
     assert_eq!(app_deps[&"dep".parse().expect("package name")].version.to_string(), "link:.");
 }
