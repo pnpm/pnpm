@@ -139,7 +139,13 @@ A `crate:` entry of `devDependencies` builds the executables of a crate from its
 }
 ```
 
-The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>` is a Cargo version requirement. A complete version, such as `0.9.100`, selects that release alone, as `cargo install` does. Without a requirement, pnpm takes the newest stable release. pnpm skips releases younger than [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage). The crate is not added to `Cargo.toml`, and `cargo.enabled` does not need to be set. [`pnpm add crate:<name>`](./cargo.md#adding-a-crate) adds a crate to `Cargo.toml`, so write the entry into `package.json` yourself.
+The entry has the form `"<alias>": "crate:<name>@<requirement>"`. `<requirement>` is a Cargo version requirement. A complete version, such as `0.9.100`, selects that release alone, as `cargo install` does. Without a requirement, pnpm takes the newest stable release. pnpm skips releases younger than [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage). The crate is not added to `Cargo.toml`, and `cargo.enabled` does not need to be set.
+
+[`pnpm add --save-tool`](./cli/add.md#--save-tool) writes the entry:
+
+```sh
+pnpm add --save-tool crate:cargo-nextest
+```
 
 pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo install --locked` does. A crate published without a `Cargo.lock` fails the install.
 

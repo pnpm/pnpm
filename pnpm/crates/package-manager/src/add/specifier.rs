@@ -43,7 +43,7 @@ use pnpm_resolving_local_resolver::{
 };
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
-use pnpm_tool_protocol::RegistryToolRequest;
+use pnpm_tool_protocol::is_project_tool_specifier;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
@@ -81,7 +81,7 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
-    let is_tool = RegistryToolRequest::parse(&bare_specifier).is_some();
+    let is_tool = is_project_tool_specifier(&bare_specifier);
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
@@ -228,9 +228,9 @@ pub(super) async fn bare_save_specifier(
         return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
             .await;
     }
-    // `AddSelector::parse` already resolved a registry tool to the specifier
+    // `AddSelector::parse` already resolved a tool to the specifier
     // it saves.
-    if let Some(spec) = explicit_spec.filter(|spec| RegistryToolRequest::parse(spec).is_some()) {
+    if let Some(spec) = explicit_spec.filter(|spec| is_project_tool_specifier(spec)) {
         return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(

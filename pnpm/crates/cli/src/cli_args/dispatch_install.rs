@@ -104,9 +104,12 @@ use super::{
     workspace_option::workspace_link_root,
 };
 use crate::{
-    cli_args::reporter::{
-        CliReporter,
-        selected_reporter,
+    cli_args::{
+        add::AddRequest,
+        reporter::{
+            CliReporter,
+            selected_reporter,
+        },
     },
     package_specifier::{
         EcosystemPackageSpecifier,
@@ -116,6 +119,10 @@ use crate::{
 };
 use miette::Context;
 use pnpm_config::Config;
+use pnpm_tool_protocol::{
+    CrateToolRequest,
+    RegistryToolRequest,
+};
 use std::path::{
     Path,
     PathBuf,
@@ -162,6 +169,12 @@ fn route_package_specifiers(args: &mut AddArgs) -> miette::Result<Vec<EcosystemP
         plan.take_rust_toolchains()?;
     }
     check_specifier_combination(args, &plan)?;
+    if args.dependency_options.save_tool() {
+        plan.take_crate_tools();
+        check_tool_selectors(&plan)?;
+    } else {
+        reject_aliased_crate_tools(&plan)?;
+    }
     args.package_names = plan.node_packages;
     Ok(plan.ecosystem_packages)
 }
@@ -242,6 +255,13 @@ fn check_specifier_combination(args: &AddArgs, plan: &PackageSpecifierPlan) -> m
 /// A Python specifier has no global install, and neither it nor a Cargo one
 /// has a configuration-dependency form, however its selector spelled it.
 fn check_non_npm_targets(args: &AddArgs, plan: &PackageSpecifierPlan) -> miette::Result<()> {
+    if args.dependency_options.save_tool()
+        && (args.target.global || args.target.config || args.target.workspace)
+    {
+        return Err(miette::miette!(
+            "--save-tool cannot be combined with --global, --config, or --workspace"
+        ));
+    }
     if args.target.global && plan.has_python() {
         return Err(miette::miette!("Python dependencies cannot be installed globally"));
     }
@@ -438,3 +458,42 @@ mod maintenance;
 mod pipeline;
 
 mod patches;
+
+/// `--save-tool` adds only the selectors whose protocol names a tool.
+fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
+    if !plan.ecosystem_packages.is_empty() {
+        return Err(miette::miette!("--save-tool cannot add pypi: packages or the Rust toolchain"));
+    }
+    let not_a_tool = plan.node_packages
+        .iter()
+        .map(AddRequest::selector)
+        .find(|selector| !is_tool_selector(selector));
+    match not_a_tool {
+        Some(selector) => Err(miette::miette!(
+            help = "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.",
+            "--save-tool cannot add {selector}",
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Without `--save-tool`, a crate is a Cargo dependency, so an alias cannot
+/// turn it into a tool.
+fn reject_aliased_crate_tools(plan: &PackageSpecifierPlan) -> miette::Result<()> {
+    let aliased = plan.node_packages
+        .iter()
+        .map(AddRequest::selector)
+        .find(|selector| CrateToolRequest::from_selector(selector).is_some());
+    match aliased {
+        Some(selector) => Err(miette::miette!(
+            help = "Run `pnpm add --save-tool crate:<name>` to add a crate as a tool.",
+            "{selector} names a crate under an alias, which only --save-tool accepts",
+        )),
+        None => Ok(()),
+    }
+}
+
+fn is_tool_selector(selector: &str) -> bool {
+    CrateToolRequest::from_selector(selector).is_some()
+        || RegistryToolRequest::from_selector(selector).is_some()
+}

@@ -29,6 +29,20 @@ impl<'a> CrateToolRequest<'a> {
             .unwrap_or((request, ""));
         is_crate_name(name).then_some(Self { name, requirement })
     }
+
+    /// The request of a command-line selector and the alias it gives the
+    /// tool: `nextest@crate:cargo-nextest@0.9`, or `crate:cargo-nextest@0.9`
+    /// without an alias.
+    #[must_use]
+    pub fn from_selector(selector: &'a str) -> Option<(Option<&'a str>, Self)> {
+        if let Some(request) = Self::parse(selector) {
+            return Some((None, request));
+        }
+        let start = selector
+            .find(&format!("@{CRATE_PROTOCOL}"))
+            .filter(|start| *start > 0)?;
+        Some((Some(&selector[..start]), Self::parse(&selector[start + 1..])?))
+    }
 }
 
 /// Whether `name` is a crate name the crates.io index accepts: an ASCII

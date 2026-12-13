@@ -305,6 +305,71 @@ fn a_crate_tool_is_only_a_development_dependency() {
     assert!(output.contains("ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES"), "{output}");
 }
 
+/// The `devDependencies` of the project's `package.json`.
+fn dev_dependencies(root: &TempDir) -> serde_json::Value {
+    let manifest = fs::read_to_string(root.path().join("project/package.json")).unwrap();
+    serde_json::from_str::<serde_json::Value>(&manifest).unwrap()["devDependencies"].clone()
+}
+
+/// A Cargo index that serves `fake-tool` 1.0.0.
+fn tool_registry() -> mockito::ServerGuard {
+    let mut registry = registry();
+    let tool = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
+    registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", tool.index_line))
+        .create();
+    serve(&mut registry, "fake-tool", "1.0.0", &tool, 1);
+    registry
+}
+
+#[test]
+fn add_save_tool_saves_a_crate_tool() {
+    let registry = tool_registry();
+    let root = project(&registry.url(), &serde_json::json!({}), "");
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool", "--lockfile-only"]));
+
+    assert_eq!(dev_dependencies(&root)["fake-tool"], "crate:fake-tool@^1.0.0");
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    let cargo_manifest = root.path().join("project/Cargo.toml");
+    assert!(!cargo_manifest.exists());
+}
+
+#[test]
+fn add_save_tool_ignores_cargo_enabled_and_keeps_the_requirement_given() {
+    let registry = tool_registry();
+    let root = project(&registry.url(), &serde_json::json!({}), "cargo:\n  enabled: true\n");
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@~1.0", "--lockfile-only"]));
+
+    assert_eq!(dev_dependencies(&root)["faker"], "crate:fake-tool@~1.0");
+}
+
+#[test]
+fn add_without_save_tool_points_a_crate_to_save_tool() {
+    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
+
+    let plain = fail(&pnpm(&root, &["add", "-D", "crate:fake-tool"]));
+    let aliased = fail(&pnpm(&root, &["add", "-D", "faker@crate:fake-tool"]));
+
+    for output in [plain, aliased] {
+        assert!(output.contains("--save-tool"), "{output}");
+    }
+}
+
+#[test]
+fn add_save_tool_refuses_what_is_not_a_tool() {
+    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
+
+    let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive"]));
+    let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
+
+    assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
+    assert!(prod.contains("cannot be used with"), "{prod}");
+}
+
 #[test]
 fn a_crate_tool_is_resolved_locally_with_a_pnpr_server() {
     let mut registry = registry();

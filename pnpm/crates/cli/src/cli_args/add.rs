@@ -99,6 +99,12 @@ pub struct AddDependencyOptions {
     /// Install crate: packages as Cargo build dependencies.
     #[clap(long = "save-build")]
     save_build: bool,
+    /// Add crate:, aqua:, and gh-release: packages to devDependencies as tools.
+    #[clap(
+        long = "save-tool",
+        conflicts_with_all = ["save_prod", "save_optional", "save_build", "save_peer"],
+    )]
+    save_tool: bool,
     /// Using --save-peer will add one or more packages to peerDependencies and install them as dev dependencies
     #[clap(long, overrides_with = "no_save_peer")]
     save_peer: bool,
@@ -127,6 +133,10 @@ impl AddDependencyOptions {
         self.save_build
     }
 
+    pub(crate) fn save_tool(&self) -> bool {
+        self.save_tool
+    }
+
     /// `--save-peer` / `--no-save-peer` layered over the `savePeer` setting.
     fn with_save_peer_setting(self, save_peer: bool) -> Self {
         Self {
@@ -142,10 +152,11 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        save_prod || (!save_dev && !save_optional && !save_build && !save_peer)
+        save_prod || (!save_dev && !save_optional && !save_build && !save_tool && !save_peer)
     }
 
     /// Whether to add entry to `"devDependencies"`.
@@ -155,10 +166,11 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        save_dev || (!save_prod && !save_optional && !save_build && save_peer)
+        save_dev || save_tool || (!save_prod && !save_optional && !save_build && save_peer)
     }
 
     /// Whether to add entry to `"optionalDependencies"`.
@@ -223,12 +235,13 @@ impl AddDependencyOptions {
             save_dev,
             save_optional,
             save_build,
+            save_tool,
             save_peer,
             no_save_peer: _,
         } = self;
-        (save_prod || save_dev || save_optional || save_build || save_peer).then(|| {
-            self.dependency_groups().collect()
-        })
+        (save_prod || save_dev || save_optional || save_build || save_tool || save_peer).then(
+            || self.dependency_groups().collect(),
+        )
     }
 }
 
