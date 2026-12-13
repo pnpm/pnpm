@@ -38,11 +38,10 @@ pub(crate) fn prune_merged_branch_lockfile(
     auto_install_peers: bool,
 ) -> Option<Lockfile> {
     let mut pruned = lockfile.clone();
-    let merged_link_targets: HashMap<String, String> = manifests
+    let merged_link_targets: HashMap<String, String> = pruned.importers
         .iter()
-        .filter_map(|(importer_id, _)| {
-            let importer = pruned.importers.get(importer_id)?;
-            Some((importer_id.clone(), importer_link_target(importer_id, importer)))
+        .map(|(importer_id, importer)| {
+            (importer_id.clone(), importer_link_target(importer_id, importer))
         })
         .collect();
     let mut deps_dropped = false;
