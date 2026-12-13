@@ -45,6 +45,8 @@ nodeLinker:
     private: [] # hoist: false
 ```
 
+Replace a `null` `hoistPattern` or `publicHoistPattern` with `[]`. In the object, `null` keeps the pattern from lower-priority sources.
+
 ### A relative `storeDir` in the global `config.yaml` fails
 
 pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.
