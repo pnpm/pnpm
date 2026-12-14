@@ -120,6 +120,7 @@ fn outdated_row(pin: &Channel, newer: &Channel, workspace: Option<String>) -> Ou
             })),
             declaration: None,
             trust: None,
+            published_at: None,
         },
     }
 }

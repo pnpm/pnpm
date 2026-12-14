@@ -66,7 +66,7 @@ List outdated global packages.
 
 ### --long
 
-Print details.
+Print details. For packages from npm registries, this adds an `Age (minutes)` column with the time since the latest version was published. The age counts back from the same time as [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage), so you can compare the two directly. With `--json`, each entry's `latestManifest` gets a `publishedAt` timestamp.
 
 ### --format &lt;format\>
 

@@ -207,6 +207,7 @@ fn build_cargo_outdated_package(
             })),
             declaration: None,
             trust: None,
+            published_at: None,
         },
     }
 }
