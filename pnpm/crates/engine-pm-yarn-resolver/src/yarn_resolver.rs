@@ -183,6 +183,7 @@ impl YarnResolver {
                 "name": "yarn",
                 "version": release.version,
             }))),
+            published_at: None,
         }))
     }
 }
