@@ -65,7 +65,7 @@ An install fails when the tool:
 
 * is listed in `dependencies` or `optionalDependencies`. A tool can only be a development dependency.
 * is a `link:` dependency. A tool is installed from a package, not linked from a directory.
-* has peer dependencies that its own dependencies do not provide. pnpm installs the tool apart from the project, so the project cannot provide them. Install such a package as a regular dependency.
+* takes a peer dependency from the project's own dependencies. pnpm installs the tool apart from the project, so the project cannot provide its peers. A peer that the tool's own dependencies provide, or that [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers) installs for it, is fine. Install a tool that needs the project's packages as a regular dependency.
 * is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool.
 
 A package that the project's code or configuration imports is not a tool. For example, `eslint` is not a tool in a project whose `eslint.config.js` imports it, and neither is `vitest` when `vitest.config.ts` imports `vitest/config`.
