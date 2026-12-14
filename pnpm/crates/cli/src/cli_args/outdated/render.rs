@@ -1,6 +1,7 @@
 pub(super) mod json;
 
 pub(super) use json::{
+    recursive_json_entries,
     render_json,
     render_recursive_json,
     report_keys,

@@ -15,6 +15,7 @@ use crate::cli_args::{
         query::current_versions_from_importer,
         render::{
             DEPENDENTS_COLUMN_WIDTH,
+            recursive_json_entries,
             render_dependents,
             render_latest,
             render_recursive_list,
@@ -285,6 +286,7 @@ fn dependent_names_are_sanitized_for_terminal_output() {
             location: PathBuf::from("packages/app"),
             declared_specifier: None,
         }],
+        declaring_projects: None,
     };
 
     let dependents: Vec<&DependentProject> = entry.dependents.iter().collect();
@@ -317,6 +319,7 @@ fn recursive_table_wraps_the_dependents_column() {
                 declared_specifier: None,
             }])
             .collect(),
+        declaring_projects: None,
     };
 
     let table = render_recursive_table(&workspace_rows(&[entry]), false);
@@ -348,6 +351,7 @@ fn workspace_entry(package: OutdatedPackage, dependents: &[(&str, &str)]) -> Out
                 declared_specifier: Some((*specifier).to_string()),
             })
             .collect(),
+        declaring_projects: Some(dependents.len()),
     }
 }
 
@@ -388,6 +392,7 @@ fn recursive_list_names_the_projects_of_a_package_declared_with_several_ranges()
     ];
 
     let list = render_recursive_list(&workspace_rows(&entries), false);
+    eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
         text_block! {
@@ -427,6 +432,7 @@ fn recursive_list_merges_dependency_types_of_one_version() {
     ];
 
     let list = render_recursive_list(&workspace_rows(&entries), false);
+    eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
         text_block! {
@@ -454,6 +460,7 @@ fn recursive_list_names_the_projects_of_each_target_of_one_version() {
     ];
 
     let list = render_recursive_list(&workspace_rows(&entries), false);
+    eprintln!("LIST:\n{list}\n");
     assert_eq!(
         list,
         text_block! {
@@ -466,6 +473,72 @@ fn recursive_list_names_the_projects_of_each_target_of_one_version() {
             "Dependent: web"
         },
     );
+}
+
+#[test]
+fn recursive_list_names_the_outdated_projects_when_another_project_is_up_to_date() {
+    let mut entry = workspace_entry(
+        pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+        &[("api", "3.0.0")],
+    );
+    entry.declaring_projects = Some(2);
+
+    let list = render_recursive_list(&workspace_rows(&[entry]), false);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            "Dependent: api"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_counts_every_specifier_of_a_project() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0"), ("web", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("api", "~3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false);
+    eprintln!("LIST:\n{list}\n");
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            "Dependents: api, web"
+        },
+    );
+}
+
+#[test]
+fn recursive_json_keeps_one_entry_for_entries_that_differ_only_in_target() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.2.0", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("web", "~3.0.0")],
+        ),
+    ];
+
+    let value: serde_json::Value =
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&entries), false))
+            .expect("valid JSON");
+    let dependents = value["is-odd"]["dependentPackages"].as_array().expect("one is-odd entry");
+    assert_eq!(dependents.len(), 2, "{value}");
+    assert_eq!(value["is-odd"]["latest"], "3.2.0");
 }
 
 fn last_column_cells(table: &str) -> Vec<&str> {
@@ -502,10 +575,12 @@ fn recursive_json_replaces_invalid_utf8_in_locations() {
             location: PathBuf::from(OsString::from_vec(b"packages/\xff-app".to_vec())),
             declared_specifier: None,
         }],
+        declaring_projects: None,
     };
 
     let value: serde_json::Value =
-        serde_json::from_str(&render_recursive_json(&[entry], false)).expect("valid JSON");
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&[entry]), false))
+            .expect("valid JSON");
     assert_eq!(value["foo"]["dependentPackages"][0]["location"], "packages/�-app");
 }
 
@@ -519,6 +594,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 location: PathBuf::from("/path/to/project-2"),
                 declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-negative", "1.0.0", "2.1.0", DependencyGroup::Dev),
@@ -527,6 +603,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 location: PathBuf::from("/path/to/project-3"),
                 declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-positive", "1.0.0", "3.1.0", DependencyGroup::Prod),
@@ -542,6 +619,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                     declared_specifier: None,
                 },
             ],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("is-positive", "2.0.0", "3.1.0", DependencyGroup::Prod),
@@ -550,6 +628,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 location: PathBuf::from("/path/to/project-2"),
                 declared_specifier: None,
             }],
+            declaring_projects: None,
         },
         OutdatedInWorkspace {
             package: pkg("single-dep", "1.0.0", "2.0.0", DependencyGroup::Prod),
@@ -558,11 +637,13 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 location: PathBuf::from("/path/to/project-1"),
                 declared_specifier: None,
             }],
+            declaring_projects: None,
         },
     ];
 
     let value: serde_json::Value =
-        serde_json::from_str(&render_recursive_json(&entries, false)).expect("valid JSON");
+        serde_json::from_str(&render_recursive_json(&recursive_json_entries(&entries), false))
+            .expect("valid JSON");
 
     assert!(value.get("single-dep").is_some());
     assert_eq!(value["single-dep"]["current"], "1.0.0");

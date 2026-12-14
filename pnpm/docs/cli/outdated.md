@@ -46,11 +46,15 @@ pnpm outdated "*gulp-*" @babel/core
 Check for outdated dependencies in every package found in subdirectories, or in
 every workspace package when executed inside a workspace.
 
-Since v12.30.0, the table and list formats no longer split a package's row by
-the dependency type the projects declare it as. The `Dependents` column
-names the projects that use a package only if the projects declare it with
-different specifiers or have it at different versions. The column is left out
-when no package needs it. `--format json` still lists every dependent.
+The table and list formats do not split a package's row by the dependency type
+the projects declare it as. The `Dependents` column names the projects that use
+a package only if they declare it in `package.json` with different specifiers,
+have it at different versions, or some other project that declares it is up to
+date. For Cargo and Python dependencies, only different versions make the
+column name projects. The column is left out when no package needs it.
+`--format json` lists every dependent.
+
+Added in: v12.30.0
 
 ### --filter &lt;package_selector\>
 

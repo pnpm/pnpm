@@ -609,6 +609,13 @@ fn outdated_recursive_lists_no_dependents_of_a_range_every_project_shares() {
 }
 
 #[test]
+fn outdated_recursive_names_the_outdated_project_when_another_is_up_to_date() {
+    let stdout = recursive_outdated_list(&[("app-a", "^100.0.0"), ("app-b", "101.0.0")]);
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+    assert!(!stdout.contains("app-b"), "an up-to-date project is not listed: {stdout}");
+}
+
+#[test]
 fn outdated_recursive_lists_the_dependents_of_each_range() {
     let stdout = recursive_outdated_list(&[
         ("app-a", "^100.0.0"),

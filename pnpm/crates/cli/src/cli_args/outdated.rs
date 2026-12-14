@@ -78,6 +78,7 @@ use pnpm_resolving_resolver_base::{
     WantedDependency as ResolverWantedDependency,
 };
 use render::{
+    recursive_json_entries,
     render_json,
     render_list,
     render_recursive_json,
@@ -323,11 +324,12 @@ impl OutdatedArgs {
     ) -> miette::Result<()> {
         let format = self.resolve_format();
         let (output, packages): (_, Vec<&OutdatedPackage>) = if format == OutdatedFormat::Json {
+            let entries = recursive_json_entries(outdated);
             (
-                render_recursive_json(outdated, self.output.long),
-                outdated
+                render_recursive_json(&entries, self.output.long),
+                entries
                     .iter()
-                    .map(|entry| &entry.package)
+                    .map(|entry| entry.package)
                     .collect(),
             )
         } else {

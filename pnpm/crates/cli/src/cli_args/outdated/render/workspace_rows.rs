@@ -15,6 +15,7 @@ use std::{
         HashMap,
         HashSet,
     },
+    path::Path,
 };
 
 /// One package moving from one version to another, merged across the
@@ -24,9 +25,9 @@ pub(in super::super) struct WorkspaceRow<'a> {
     /// The qualifier the merged entries share, if they share one.
     pub(super) dependency_type_label: Option<&'static str>,
     /// The projects with this package at this version. Set only when the
-    /// package and version alone do not say what to update: the package
-    /// has more than one row, or its projects declare it with more than one
-    /// specifier.
+    /// package and version alone do not say which projects to update: the
+    /// package has more than one row, its projects declare it with more
+    /// than one specifier, or some project that declares it is not outdated.
     pub(in super::super) dependents: Option<Vec<&'a DependentProject>>,
 }
 
@@ -34,68 +35,133 @@ pub(in super::super) fn workspace_rows(outdated: &[OutdatedInWorkspace]) -> Vec<
     let rows = merge_dependency_types(outdated);
     let ambiguous = ambiguous_packages(&rows);
     rows.into_iter()
-        .map(|(mut row, dependents)| {
-            if ambiguous.contains(&package_identity(row.package)) {
-                row.dependents = Some(dependents);
+        .map(|merged| {
+            let mut row = merged.row;
+            if ambiguous.contains(&PackageIdentity::of(row.package)) {
+                row.dependents = Some(merged.dependents);
             }
             row
         })
         .collect()
 }
 
-type RowWithDependents<'a> = (WorkspaceRow<'a>, Vec<&'a DependentProject>);
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct PackageIdentity<'a> {
+    update_prefix: &'static str,
+    is_github_action: bool,
+    name: &'a str,
+}
 
-fn merge_dependency_types(outdated: &[OutdatedInWorkspace]) -> Vec<RowWithDependents<'_>> {
-    let mut rows: Vec<RowWithDependents<'_>> = Vec::new();
-    let mut row_indexes: HashMap<(PackageIdentity<'_>, Cow<'_, str>, Cow<'_, str>), usize> =
-        HashMap::new();
-    for entry in outdated {
-        let package = &entry.package;
-        let label = dependency_type_label(package);
-        let index = *row_indexes
-            .entry((package_identity(package), package.current_str(), package.target_str()))
-            .or_insert_with(|| {
-                let row = WorkspaceRow { package, dependency_type_label: label, dependents: None };
-                rows.push((row, Vec::new()));
-                rows.len() - 1
-            });
-        let (row, dependents) = &mut rows[index];
-        if row.dependency_type_label != label {
-            row.dependency_type_label = None;
+impl<'a> PackageIdentity<'a> {
+    fn of(package: &'a OutdatedPackage) -> Self {
+        PackageIdentity {
+            update_prefix: package.metadata.update_prefix,
+            is_github_action: package.github_action,
+            name: &package.package_name,
         }
+    }
+}
+
+/// Entries that differ in any of these render differently, so they stay
+/// apart.
+#[derive(PartialEq, Eq, Hash)]
+struct RowKey<'a> {
+    package: PackageIdentity<'a>,
+    current: Cow<'a, str>,
+    target: Cow<'a, str>,
+    deprecated: Option<&'a str>,
+}
+
+struct MergedRow<'a> {
+    row: WorkspaceRow<'a>,
+    dependents: Vec<&'a DependentProject>,
+    locations: HashSet<&'a Path>,
+    specifiers: HashSet<Option<&'a str>>,
+    declaring_projects: Option<usize>,
+}
+
+impl<'a> MergedRow<'a> {
+    fn new(package: &'a OutdatedPackage) -> Self {
+        MergedRow {
+            row: WorkspaceRow {
+                package,
+                dependency_type_label: dependency_type_label(package),
+                dependents: None,
+            },
+            dependents: Vec::new(),
+            locations: HashSet::new(),
+            specifiers: HashSet::new(),
+            declaring_projects: None,
+        }
+    }
+
+    fn add(&mut self, entry: &'a OutdatedInWorkspace) {
+        if self.row.dependency_type_label != dependency_type_label(&entry.package) {
+            self.row.dependency_type_label = None;
+        }
+        self.declaring_projects = self.declaring_projects.max(entry.declaring_projects);
         for dependent in &entry.dependents {
-            if !dependents
-                .iter()
-                .any(|known| known.location == dependent.location)
-            {
-                dependents.push(dependent);
+            self.specifiers.insert(dependent.declared_specifier.as_deref());
+            if self.locations.insert(&dependent.location) {
+                self.dependents.push(dependent);
             }
         }
+    }
+}
+
+fn merge_dependency_types(outdated: &[OutdatedInWorkspace]) -> Vec<MergedRow<'_>> {
+    let mut rows: Vec<MergedRow<'_>> = Vec::new();
+    let mut row_indexes: HashMap<RowKey<'_>, usize> = HashMap::new();
+    for entry in outdated {
+        let package = &entry.package;
+        let key = RowKey {
+            package: PackageIdentity::of(package),
+            current: package.current_str(),
+            target: package.target_str(),
+            deprecated: package.metadata.deprecated.as_deref(),
+        };
+        let index = *row_indexes
+            .entry(key)
+            .or_insert_with(|| {
+                rows.push(MergedRow::new(package));
+                rows.len() - 1
+            });
+        rows[index].add(entry);
     }
     rows
 }
 
-type PackageIdentity<'a> = (&'static str, bool, &'a str);
+#[derive(Default)]
+struct PackageSummary<'a> {
+    rows: usize,
+    locations: HashSet<&'a Path>,
+    specifiers: HashSet<Option<&'a str>>,
+    declaring_projects: Option<usize>,
+}
 
-fn package_identity(package: &OutdatedPackage) -> PackageIdentity<'_> {
-    (package.metadata.update_prefix, package.github_action, package.package_name.as_str())
+impl PackageSummary<'_> {
+    fn is_ambiguous(&self) -> bool {
+        self.rows > 1
+            || self.specifiers.len() > 1
+            || self.declaring_projects.is_some_and(|declaring| self.locations.len() < declaring)
+    }
 }
 
 /// The packages whose rows need their dependents listed.
-fn ambiguous_packages<'a>(rows: &[RowWithDependents<'a>]) -> HashSet<PackageIdentity<'a>> {
-    let mut row_counts: HashMap<PackageIdentity<'a>, usize> = HashMap::new();
-    let mut specifiers: HashMap<PackageIdentity<'a>, HashSet<Option<&'a str>>> = HashMap::new();
-    for (row, dependents) in rows {
-        let identity = package_identity(row.package);
-        *row_counts.entry(identity).or_default() += 1;
-        specifiers
-            .entry(identity)
-            .or_default()
-            .extend(dependents.iter().map(|dependent| dependent.declared_specifier.as_deref()));
+fn ambiguous_packages<'a>(rows: &[MergedRow<'a>]) -> HashSet<PackageIdentity<'a>> {
+    let mut summaries: HashMap<PackageIdentity<'a>, PackageSummary<'a>> = HashMap::new();
+    for merged in rows {
+        let summary = summaries
+            .entry(PackageIdentity::of(merged.row.package))
+            .or_default();
+        summary.rows += 1;
+        summary.locations.extend(&merged.locations);
+        summary.specifiers.extend(&merged.specifiers);
+        summary.declaring_projects = summary.declaring_projects.max(merged.declaring_projects);
     }
-    row_counts
+    summaries
         .into_iter()
-        .filter(|(identity, row_count)| *row_count > 1 || specifiers[identity].len() > 1)
+        .filter(|(_, summary)| summary.is_ambiguous())
         .map(|(identity, _)| identity)
         .collect()
 }
