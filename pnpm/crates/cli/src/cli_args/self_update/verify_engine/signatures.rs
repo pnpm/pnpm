@@ -20,6 +20,7 @@ use p256::{
 use pnpm_network::{
     normalize_registry_url,
     read_limited_self_delimiting_body,
+    retry_async,
 };
 
 /// npm's public registry signing keys, generated from
@@ -330,6 +331,9 @@ struct Packument {
 /// registry, or the canonical fallback. `Ok(None)` for a 404 (package
 /// absent); `Err` for any other failure (treated as `unreachable` by the
 /// caller).
+///
+/// A body that fails to read or parse re-issues the request: a connection
+/// cut partway through a multi-megabyte packument is transient.
 async fn fetch_packument(
     component: &EngineComponent,
     registry: &str,
@@ -339,36 +343,77 @@ async fn fetch_packument(
 ) -> Result<Option<Packument>, String> {
     let packument_url =
         format!("{}{}", normalize_registry_url(registry), encode_package_name(&component.name));
-    let display_url = redact_and_sanitize(&packument_url);
+    retry_async(&packument_url, retry_opts, PackumentFetchError::is_body_error, || {
+        fetch_packument_once(component, &packument_url, client, retry_opts, config)
+    })
+    .await
+    .map_err(PackumentFetchError::into_reason)
+}
+
+#[derive(Debug)]
+enum PackumentFetchError {
+    Request(String),
+    Body(String),
+}
+
+impl PackumentFetchError {
+    /// Transport and status failures are retried by `send_with_retry`
+    /// inside each attempt, so only body failures spend this budget.
+    fn is_body_error(&self) -> bool {
+        matches!(self, Self::Body(_))
+    }
+
+    fn into_reason(self) -> String {
+        match self {
+            Self::Request(reason) | Self::Body(reason) => reason,
+        }
+    }
+}
+
+async fn fetch_packument_once(
+    component: &EngineComponent,
+    packument_url: &str,
+    client: &ThrottledClient,
+    retry_opts: RetryOpts,
+    config: &Config,
+) -> Result<Option<Packument>, PackumentFetchError> {
+    let display_url = redact_and_sanitize(packument_url);
     // Resolve auth against the request URL *and* the package name so a
     // `@scope:registry`-scoped token applies (plain `for_url` skips the
     // scope lookup, breaking bootstrap registries that require it).
     let authorization = config.package_manager_bootstrap.auth_headers.for_url_with_package(
-        &packument_url,
+        packument_url,
         Some(&component.name),
     );
 
-    let (_guard, response) = send_with_retry(client, &packument_url, retry_opts, |client| {
-        let mut request = client.get(&packument_url).header("accept", "application/json");
+    let (_guard, response) = send_with_retry(client, packument_url, retry_opts, |client| {
+        let mut request = client.get(packument_url).header("accept", "application/json");
         if let Some(value) = &authorization {
             request = request.header("authorization", value);
         }
         request
     })
     .await
-    .map_err(|source| format!("{display_url}: {}", redact_and_sanitize(&source.to_string())))?;
+    .map_err(|source| {
+        PackumentFetchError::Request(format!(
+            "{display_url}: {}",
+            redact_and_sanitize(&source.to_string())
+        ))
+    })?;
 
     let status = response.status().as_u16();
     if status == 404 {
         return Ok(None);
     }
     if status != 200 {
-        return Err(format!("{display_url} responded with {status}"));
+        return Err(PackumentFetchError::Request(format!("{display_url} responded with {status}")));
     }
     let body_bytes = read_bounded_body(response, &display_url).await?;
     serde_json::from_slice::<Packument>(&body_bytes)
         .map(Some)
-        .map_err(|err| format!("{display_url} returned invalid JSON: {err}"))
+        .map_err(|err| {
+            PackumentFetchError::Body(format!("{display_url} returned invalid JSON: {err}"))
+        })
 }
 
 /// Bound the buffered body so an oversized response from a
@@ -377,17 +422,27 @@ async fn fetch_packument(
 async fn read_bounded_body(
     response: reqwest::Response,
     display_url: &str,
-) -> Result<Vec<u8>, String> {
+) -> Result<Vec<u8>, PackumentFetchError> {
+    let oversized = |detail: String| {
+        PackumentFetchError::Request(format!(
+            "{display_url} returned an oversized packument{detail}"
+        ))
+    };
     if let Some(length) = response.content_length()
         && length > MAX_PACKUMENT_BYTES as u64
     {
-        return Err(format!("{display_url} returned an oversized packument ({length} bytes)"));
+        return Err(oversized(format!(" ({length} bytes)")));
     }
     let body = read_limited_self_delimiting_body(response, MAX_PACKUMENT_BYTES)
         .await
-        .map_err(|source| format!("{display_url}: {}", redact_and_sanitize(&source.to_string())))?;
+        .map_err(|source| {
+            PackumentFetchError::Body(format!(
+                "{display_url}: {}",
+                redact_and_sanitize(&source.to_string())
+            ))
+        })?;
     if body.truncated {
-        return Err(format!("{display_url} returned an oversized packument"));
+        return Err(oversized(String::new()));
     }
     Ok(body.bytes)
 }

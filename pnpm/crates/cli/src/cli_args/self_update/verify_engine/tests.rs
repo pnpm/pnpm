@@ -535,3 +535,47 @@ async fn reports_a_non_sha512_integrity_as_uncovered_without_consulting_any_regi
         .expect("failure expected");
     assert!(matches!(failure.category, FailureCategory::Uncovered));
 }
+
+#[tokio::test]
+async fn retries_a_packument_body_that_does_not_parse() {
+    let mut registry = mockito::Server::new_async().await;
+    let component = EngineComponent { registry: format!("{}/", registry.url()), ..component() };
+    let valid = packument_body(
+        "pnpm",
+        "12.0.0",
+        &signatures_json(&signing_key(), &signed_message(&component)),
+    );
+    let truncated = registry
+        .mock("GET", "/pnpm")
+        .with_status(200)
+        .with_body(&valid[..valid.len() / 2])
+        .expect(1)
+        .create_async()
+        .await;
+    let complete = registry
+        .mock("GET", "/pnpm")
+        .with_status(200)
+        .with_body(&valid)
+        .expect(1)
+        .create_async()
+        .await;
+    let retry_opts = RetryOpts {
+        retries: 1,
+        factor: 1,
+        min_timeout: Duration::from_millis(1),
+        max_timeout: Duration::from_millis(1),
+    };
+    let key = signing_key();
+    let pub_b64 = public_key_b64(&key);
+    let keys = [NpmSigningKey { keyid: "SHA256:test", key: &pub_b64, expires: None }];
+    let config = Config::default();
+    let client = build_client(&config).expect("build client");
+
+    let failure =
+        find_signature_failure(&component, &registry.url(), &keys, &client, retry_opts, &config)
+            .await;
+
+    assert!(failure.is_none(), "expected a pass, got {:?}", failure.map(|f| f.reason));
+    truncated.assert_async().await;
+    complete.assert_async().await;
+}
