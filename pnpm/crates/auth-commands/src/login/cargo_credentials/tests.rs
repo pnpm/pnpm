@@ -2,7 +2,6 @@ use super::{
     credentials_table,
     is_valid_registry_name,
     record_cargo_login,
-    toml_basic_string,
     upsert_credentials_token,
 };
 use crate::login::Host;
@@ -26,7 +25,7 @@ fn registry_names_must_be_bare_toml_keys() {
 #[test]
 fn a_missing_file_gains_the_table_and_token() {
     assert_eq!(
-        upsert_credentials_token("", "[registries.acme]", "tok"),
+        upsert_credentials_token("", "[registries.acme]", "tok").unwrap(),
         "[registries.acme]\ntoken = \"tok\"\n",
     );
 }
@@ -35,7 +34,7 @@ fn a_missing_file_gains_the_table_and_token() {
 fn an_existing_table_gains_a_token_and_keeps_the_rest() {
     let text = "[registry]\ntoken = \"old\"\n\n[registries.other]\ntoken = \"keep\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "tok"),
+        upsert_credentials_token(text, "[registries.acme]", "tok").unwrap(),
         "[registry]\ntoken = \"old\"\n\n[registries.other]\ntoken = \"keep\"\n\n[registries.acme]\ntoken = \"tok\"\n",
     );
 }
@@ -44,21 +43,23 @@ fn an_existing_table_gains_a_token_and_keeps_the_rest() {
 fn an_existing_token_is_replaced_in_place() {
     let text = "# cargo credentials\n[registries.acme]\ntoken = \"old\"\nother = 1\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
         "# cargo credentials\n[registries.acme]\ntoken = \"new\"\nother = 1\n",
     );
 }
 
 #[test]
 fn quoted_and_commented_headers_and_keys_match() {
+    // A quoted key is the same key, and the in-place replacement keeps its
+    // spelling instead of reformatting it.
     let text = "[registries.acme] # work\n\"token\" = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
-        "[registries.acme] # work\ntoken = \"new\"\n",
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
+        "[registries.acme] # work\n\"token\" = \"new\"\n",
     );
     let text = "[\"registries\".\"acme\"]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
         "[\"registries\".\"acme\"]\ntoken = \"new\"\n",
     );
 }
@@ -67,7 +68,7 @@ fn quoted_and_commented_headers_and_keys_match() {
 fn the_default_registry_table_is_updated_without_touching_named_ones() {
     let text = "[registries.acme]\ntoken = \"keep\"\n\n[registry]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "[registries.acme]\ntoken = \"keep\"\n\n[registry]\ntoken = \"new\"\n",
     );
 }
@@ -76,31 +77,30 @@ fn the_default_registry_table_is_updated_without_touching_named_ones() {
 fn a_token_key_in_another_table_is_not_replaced() {
     let text = "[registries.acme]\ntoken = \"keep\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "[registries.acme]\ntoken = \"keep\"\n\n[registry]\ntoken = \"new\"\n",
     );
 }
 
 #[test]
-fn tokens_are_escaped_as_toml_basic_strings() {
-    assert_eq!(toml_basic_string(r#"a"b\c"#), r#""a\"b\\c""#);
-    assert_eq!(toml_basic_string("a\u{7f}b"), r#""a\u007Fb""#);
-    assert_eq!(
-        upsert_credentials_token("", "[registry]", r#"a"b"#),
-        "[registry]\ntoken = \"a\\\"b\"\n",
-    );
+fn tokens_round_trip_through_the_written_toml() {
+    for token in ["plain", r#"a"b\c"#, "a\u{7f}b", "new\nline"] {
+        let out = upsert_credentials_token("", "[registry]", token).unwrap();
+        let parsed: toml::Table = toml::from_str(&out).unwrap();
+        assert_eq!(parsed["registry"]["token"].as_str().unwrap(), token);
+    }
 }
 
 #[test]
 fn a_header_inside_a_multiline_string_is_not_a_table() {
     let text = "description = \"\"\"\n[registry]\nnote\n\"\"\"\n\n[registry]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "description = \"\"\"\n[registry]\nnote\n\"\"\"\n\n[registry]\ntoken = \"new\"\n",
     );
     let text = "description = '''\n[registries.acme]\n'''\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
         "description = '''\n[registries.acme]\n'''\n\n[registries.acme]\ntoken = \"new\"\n",
     );
 }
@@ -109,7 +109,7 @@ fn a_header_inside_a_multiline_string_is_not_a_table() {
 fn triple_quotes_in_a_comment_do_not_open_a_string() {
     let text = "# \"\"\"\n[registries.acme]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
         "# \"\"\"\n[registries.acme]\ntoken = \"new\"\n",
     );
 }
@@ -118,8 +118,31 @@ fn triple_quotes_in_a_comment_do_not_open_a_string() {
 fn an_escaped_quote_does_not_close_a_multiline_basic_string() {
     let text = "description = \"\"\"\nkeep \\\"[registry]\\\" here\n\"\"\"\n\n[registry]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "description = \"\"\"\nkeep \\\"[registry]\\\" here\n\"\"\"\n\n[registry]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn escaped_triple_quotes_do_not_close_a_multiline_basic_string() {
+    let text = "description = \"\"\"\n[registry] inside \\\"\\\"\\\" not a close\n\"\"\"\n\n[registry]\ntoken = \"old\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "description = \"\"\"\n[registry] inside \\\"\\\"\\\" not a close\n\"\"\"\n\n[registry]\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn an_array_table_header_ends_the_section_so_nested_tokens_are_preserved() {
+    let text = "[registry]\n[[registry.extra]]\ntoken = \"nested\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "[registry]\ntoken = \"new\"\n[[registry.extra]]\ntoken = \"nested\"\n",
+    );
+    let text = "[registries.acme]\ntoken = \"old\"\n\n[registries]\n[[registries.other]]\ntoken = \"nested\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
+        "[registries.acme]\ntoken = \"new\"\n\n[registries]\n[[registries.other]]\ntoken = \"nested\"\n",
     );
 }
 
@@ -127,13 +150,13 @@ fn an_escaped_quote_does_not_close_a_multiline_basic_string() {
 fn a_dotted_key_token_is_updated_in_place_without_a_duplicate_table() {
     let text = "registry.token = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
-        "registry = { token = \"new\" }\n",
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "registry.token = \"new\"\n",
     );
     let text = "registries.acme.token = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.acme]", "new"),
-        "registries = { acme = { token = \"new\" } }\n",
+        upsert_credentials_token(text, "[registries.acme]", "new").unwrap(),
+        "registries.acme.token = \"new\"\n",
     );
 }
 
@@ -141,8 +164,8 @@ fn a_dotted_key_token_is_updated_in_place_without_a_duplicate_table() {
 fn an_inline_table_token_is_updated_in_place_without_a_duplicate_table() {
     let text = "registry = { token = \"old\", other = 1 }\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
-        "registry = { other = 1, token = \"new\" }\n",
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "registry = { token = \"new\", other = 1 }\n",
     );
 }
 
@@ -150,7 +173,7 @@ fn an_inline_table_token_is_updated_in_place_without_a_duplicate_table() {
 fn an_empty_string_before_a_multiline_string_does_not_swallow_the_delimiter() {
     let text = "description = [\"\", \"\"\"\n[registry]\n\"\"\"]\n\n[registry]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "description = [\"\", \"\"\"\n[registry]\n\"\"\"]\n\n[registry]\ntoken = \"new\"\n",
     );
 }
@@ -159,12 +182,12 @@ fn an_empty_string_before_a_multiline_string_does_not_swallow_the_delimiter() {
 fn a_multiline_token_value_is_replaced_as_a_whole() {
     let text = "[registry]\ntoken = '''\nold\n'''\nother = 1\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "[registry]\ntoken = \"new\"\nother = 1\n",
     );
     let text = "[registry]\ntoken = \"\"\"\nold\n\"\"\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registry]", "new"),
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
         "[registry]\ntoken = \"new\"\n",
     );
 }
@@ -173,15 +196,21 @@ fn a_multiline_token_value_is_replaced_as_a_whole() {
 fn a_table_named_like_the_probe_is_not_confused_with_its_parent() {
     let text = "[registries]\ntoken = \"parent\"\n\n[registries.__pnpm_probe__]\ntoken = \"old\"\n";
     assert_eq!(
-        upsert_credentials_token(text, "[registries.__pnpm_probe__]", "new"),
+        upsert_credentials_token(text, "[registries.__pnpm_probe__]", "new").unwrap(),
         "[registries]\ntoken = \"parent\"\n\n[registries.__pnpm_probe__]\ntoken = \"new\"\n",
     );
 }
 
 #[test]
+fn an_invalid_document_is_an_error_not_a_broken_write() {
+    let text = "[registries.acme]\ntoken = \"old\"\n[registries.acme]\n";
+    assert!(upsert_credentials_token(text, "[registries.acme]", "new").is_err());
+}
+
+#[test]
 fn a_file_without_a_trailing_newline_still_ends_with_one() {
     assert_eq!(
-        upsert_credentials_token("[registry]\ntoken = \"old\"", "[registry]", "new"),
+        upsert_credentials_token("[registry]\ntoken = \"old\"", "[registry]", "new").unwrap(),
         "[registry]\ntoken = \"new\"\n",
     );
 }
@@ -211,6 +240,19 @@ fn an_unreadable_legacy_credentials_file_is_an_error_not_a_fallback() {
 }
 
 #[test]
+fn an_unparsable_credentials_file_is_an_error_not_a_broken_write() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("credentials.toml");
+    std::fs::write(&path, "[registry]\ntoken = \"old\"\n[registry]\n").unwrap();
+    let error = record_cargo_login::<Host>(Some(dir.path()), "crates-io", "new").unwrap_err();
+    assert!(matches!(error, crate::login::LoginError::InvalidCargoCredentials { .. }));
+    assert_eq!(
+        std::fs::read_to_string(&path).unwrap(),
+        "[registry]\ntoken = \"old\"\n[registry]\n",
+    );
+}
+
+#[test]
 fn a_legacy_credentials_file_wins_over_credentials_toml() {
     let dir = tempfile::TempDir::new().unwrap();
     std::fs::write(dir.path().join("credentials"), "[registry]\ntoken = \"legacy\"\n").unwrap();
@@ -224,4 +266,43 @@ fn a_legacy_credentials_file_wins_over_credentials_toml() {
             .join("credentials.toml")
             .exists(),
     );
+}
+
+#[test]
+fn replacing_a_token_keeps_its_trailing_comment() {
+    let text = "[registry]\ntoken = \"old\" # rotation note\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "[registry]\ntoken = \"new\" # rotation note\n",
+    );
+}
+
+#[test]
+fn replacing_a_token_keeps_the_comment_above_it() {
+    let text = "[registry]\nuser = \"u\"\n# rotation note\ntoken = \"old\" # trailing\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "[registry]\nuser = \"u\"\n# rotation note\ntoken = \"new\" # trailing\n",
+    );
+}
+
+#[test]
+fn inserting_a_token_where_none_existed_writes_no_comment() {
+    let text = "[registry]\nuser = \"me\"\n";
+    assert_eq!(
+        upsert_credentials_token(text, "[registry]", "new").unwrap(),
+        "[registry]\nuser = \"me\"\ntoken = \"new\"\n",
+    );
+}
+
+#[test]
+fn a_parse_error_does_not_quote_the_source_text() {
+    let error = upsert_credentials_token(
+        "[registry]\ntoken = \"secret-token\"\njunk\n",
+        "[registry]",
+        "new",
+    )
+    .unwrap_err();
+    assert!(!error.contains("secret-token"), "leaked source text: {error}");
+    assert!(error.contains("invalid TOML"), "not a parse error: {error}");
 }

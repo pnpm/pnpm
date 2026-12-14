@@ -24,6 +24,7 @@ miette = { workspace = true }
 serde-saphyr = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
+toml_edit = { version = "0.25.13" }
 tokio = { workspace = true, features = ["rt"] }
 url = { workspace = true }
 
