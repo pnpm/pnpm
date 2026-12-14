@@ -11,6 +11,7 @@ pub use query::{
 pub(crate) use query::{
     OutdatedRun,
     TrustChange,
+    collect_importer_outdated_in_run,
     collect_outdated_for_importer,
     collect_outdated_for_importer_in_run,
     ignored_dependencies_matcher,

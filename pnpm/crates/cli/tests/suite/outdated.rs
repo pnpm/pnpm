@@ -586,9 +586,18 @@ fn recursive_outdated_list(ranges: &[(&str, &str)]) -> String {
 /// `--format list` of a workspace whose projects have the given
 /// `dependencies`.
 fn recursive_outdated_list_of(projects: &[(&str, String)]) -> String {
+    recursive_outdated_list_with_settings("", projects)
+}
+
+/// [`recursive_outdated_list_of`] with `settings` appended to
+/// `pnpm-workspace.yaml`.
+fn recursive_outdated_list_with_settings(settings: &str, projects: &[(&str, String)]) -> String {
     let (root, workspace, anchor) = setup();
-    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
-        .expect("write workspace manifest");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        format!("packages:\n  - packages/*\n{settings}"),
+    )
+    .expect("write workspace manifest");
     write_manifest(&workspace, "{}");
     for (name, dependencies) in projects {
         let project = workspace.join("packages").join(name);
@@ -631,6 +640,30 @@ fn outdated_recursive_counts_an_aliased_declaration_of_the_package() {
         ("app-a", format!(r#"{{ "dep-alias": "npm:{DEP}@^100.0.0" }}"#)),
         ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
     ]);
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_a_catalog_alias_of_the_package() {
+    let stdout = recursive_outdated_list_with_settings(
+        &format!("catalog:\n  dep-alias: npm:{DEP}@^100.0.0\n"),
+        &[
+            ("app-a", r#"{ "dep-alias": "catalog:" }"#.to_string()),
+            ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+        ],
+    );
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_a_declaration_after_overrides() {
+    let stdout = recursive_outdated_list_with_settings(
+        &format!("overrides:\n  dep-alias: npm:{DEP}@^100.0.0\n"),
+        &[
+            ("app-a", r#"{ "dep-alias": "^1.0.0" }"#.to_string()),
+            ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+        ],
+    );
     assert!(stdout.contains("Dependent: app-a"), "{stdout}");
 }
 

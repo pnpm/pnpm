@@ -118,7 +118,7 @@ fn outdated_row(pin: &Channel, newer: &Channel, workspace: Option<String>) -> Ou
                 target: newer.to_string(),
                 wanted: pin.to_string(),
             })),
-            declared_specifier: None,
+            declaration: None,
             trust: None,
         },
     }

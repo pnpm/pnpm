@@ -266,7 +266,7 @@ fn into_outdated_package(
                 target: entry.target.to_string(),
                 wanted: entry.wanted.to_string(),
             })),
-            declared_specifier: None,
+            declaration: None,
             trust: None,
         },
     }
