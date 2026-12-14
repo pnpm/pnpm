@@ -83,7 +83,7 @@ pub(super) fn build_rewrite_plan(
     }
     let parsed_by_selector: HashMap<&str, &VersionOverride> = parsed_overrides
         .iter()
-        .map(|entry| (entry.selector.as_str(), entry))
+        .map(|entry| (entry.lockfile_key(), entry))
         .collect();
     let mut overrides = Vec::new();
     for (selector, new_value) in resolved_overrides {
@@ -163,9 +163,8 @@ pub(super) fn fast_override(
         Some(overridden_version(lockfile, &name, new_value)?)
     };
     let old_version = match (removes_dependency, old_value) {
-        (true, _) => None,
         (false, Some(value)) => Some(Version::parse(value).ok()?),
-        (false, None) => None,
+        (true, _) | (false, None) => None,
     };
     Some(FastOverride { name, new_version, old_version, parent: parsed.parent_pkg.clone() })
 }

@@ -1,3 +1,4 @@
+mod global_store;
 mod no_runtime;
 mod resolve_platforms;
 
@@ -55,7 +56,8 @@ fn installs_node_deno_and_bun_then_reinstalls_them_offline() {
         .assert()
         .success();
     assert_installed(&workspace, &fixtures);
-    let node_root = workspace.join("node_modules/node");
+    assert_runtimes_shared(&root, &workspace, &fixtures);
+    let node_root = workspace.join("node_modules/.pnpm-tools/node");
     let node_extras = if host_platform() == "win32" {
         [
             "node_modules/npm/package.json",
@@ -175,7 +177,7 @@ fn installs_node_runtime_for_the_requested_target_architecture() {
     let expected_bin = if target_os == "win32" { "node.exe" } else { "bin/node" };
     assert!(
         workspace
-            .join("node_modules/node")
+            .join("node_modules/.pnpm-tools/node")
             .join(expected_bin)
             .exists(),
     );
@@ -183,8 +185,22 @@ fn installs_node_runtime_for_the_requested_target_architecture() {
 
 #[test]
 fn relinks_the_runtime_when_the_selected_archive_changes() {
+    assert_relinks_the_runtime_when_the_selected_archive_changes("project");
+}
+
+#[test]
+fn relinks_the_runtime_when_the_selected_archive_changes_in_the_global_virtual_store() {
+    assert_relinks_the_runtime_when_the_selected_archive_changes("global");
+}
+
+fn assert_relinks_the_runtime_when_the_selected_archive_changes(virtual_store_type: &str) {
     let root = tempfile::tempdir().unwrap();
     let workspace = prepare_workspace(&root, "");
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let settings = fs::read_to_string(&workspace_yaml)
+        .unwrap()
+        .replace("virtualStoreType: project", &format!("virtualStoreType: {virtual_store_type}"));
+    fs::write(&workspace_yaml, settings).unwrap();
     let mut server = mockito::Server::new();
     let mut linux = runtime_fixture(&mut server, "node", "22.0.0", "linux", "x64");
     let windows = runtime_fixture(&mut server, "node", "22.0.0", "win32", "x64");
@@ -196,7 +212,7 @@ fn relinks_the_runtime_when_the_selected_archive_changes() {
     write_runtime_manifest(&workspace, &fixtures);
     write_runtime_lockfile(&workspace, &fixtures);
 
-    let runtime = workspace.join("node_modules/node");
+    let runtime = workspace.join("node_modules/.pnpm-tools/node");
     for (os, expected, stale) in [
         ("linux", "bin/node", "node.exe"),
         ("win32", "node.exe", "bin/node"),
@@ -233,7 +249,7 @@ fn installs_node_runtime_from_the_rc_channel() {
         .with_arg("install")
         .assert()
         .success();
-    assert!(workspace.join("node_modules/node/package.json").exists());
+    assert!(workspace.join("node_modules/.pnpm-tools/node/package.json").exists());
     assert!(fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap().contains(version));
 }
 
@@ -257,7 +273,7 @@ fn installs_node_from_a_tool_specifier() {
         .with_arg("install")
         .assert()
         .success();
-    assert!(workspace.join("node_modules/node/package.json").exists());
+    assert!(workspace.join("node_modules/.pnpm-tools/node/package.json").exists());
     let parsed = crate::_utils::read_lockfile(&workspace.join("pnpm-lock.yaml"));
     let recorded = &parsed.importers["."].dependencies.as_ref().unwrap()[&"node".parse().unwrap()];
     assert_eq!(recorded.specifier, format!("tool:{version}"));
@@ -298,7 +314,7 @@ fn installs_node_runtime_from_an_authenticated_mirror() {
         .with_arg("install")
         .assert()
         .success();
-    assert!(workspace.join("node_modules/node/package.json").exists());
+    assert!(workspace.join("node_modules/.pnpm-tools/node/package.json").exists());
 }
 
 /// The registry mock knows no package named "node", so resolving the alias
@@ -751,7 +767,7 @@ fn installs_node_runtime_for_a_devengines_range_union() {
             && lockfile.contains("node@runtime:24.1.0"),
         "the runtime resolver resolved the union: {lockfile}",
     );
-    assert!(workspace.join("node_modules/node/package.json").exists());
+    assert!(workspace.join("node_modules/.pnpm-tools/node/package.json").exists());
 }
 
 #[test]
@@ -1208,7 +1224,7 @@ fn repeat_install_acts_on_a_runtime_on_fail_change() {
         lockfile.contains(format!("node@runtime:{version}").as_str()),
         "lockfile was:\n{lockfile}",
     );
-    assert!(workspace.join("node_modules/node/package.json").exists());
+    assert!(workspace.join("node_modules/.pnpm-tools/node/package.json").exists());
 }
 
 #[test]
@@ -1504,12 +1520,21 @@ fn write_devengines_manifest(workspace: &Path, version: &str, on_fail: Option<&s
     .unwrap();
 }
 
+/// Where an install links the runtime `name`: under the tools directory, or
+/// at its alias under the hoisted linker.
+fn runtime_dir(workspace: &Path, name: &str) -> PathBuf {
+    let settings = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap_or_default();
+    let modules = workspace.join("node_modules");
+    if settings.contains("nodeLinker: hoisted") {
+        modules.join(name)
+    } else {
+        modules.join(".pnpm-tools").join(name)
+    }
+}
+
 fn assert_installed(workspace: &Path, fixtures: &[RuntimeFixture]) {
     for fixture in fixtures {
-        let manifest_path = workspace
-            .join("node_modules")
-            .join(fixture.name)
-            .join("package.json");
+        let manifest_path = runtime_dir(workspace, fixture.name).join("package.json");
         let manifest: Value = serde_json::from_slice(&fs::read(manifest_path).unwrap()).unwrap();
         assert_eq!(manifest["license"], "MIT", "license for {}", fixture.name);
         let bin_dir = workspace.join("node_modules/.bin");
@@ -1522,6 +1547,32 @@ fn assert_installed(workspace: &Path, fixtures: &[RuntimeFixture]) {
             .iter()
             .any(|path| path.exists()),
             "runtime bin was not linked for {}",
+            fixture.name,
+        );
+    }
+}
+
+/// A project-local install still places each runtime in the global
+/// virtual store, so projects share one copy.
+fn assert_runtimes_shared(root: &TempDir, workspace: &Path, fixtures: &[RuntimeFixture]) {
+    let links = root
+        .path()
+        .join("store")
+        .canonicalize()
+        .unwrap();
+    for fixture in fixtures {
+        let runtime = workspace
+            .join("node_modules/.pnpm-tools")
+            .join(fixture.name)
+            .canonicalize()
+            .unwrap();
+        dbg!(&runtime, &links);
+        assert!(runtime.starts_with(&links), "{} is not in the store", fixture.name);
+        assert!(
+            runtime
+                .components()
+                .any(|component| component.as_os_str() == "links"),
+            "{} is not in the global virtual store",
             fixture.name,
         );
     }
@@ -1574,6 +1625,10 @@ fn build_zip(name: &str, target_os: &str, prefix: Option<&str>, node_extras: boo
     let mut bytes = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(Cursor::new(&mut bytes));
+        #[expect(
+            clippy::unreadable_literal,
+            reason = "an octal file mode, conventionally written without separators"
+        )]
         let options: zip::write::FileOptions<()> = zip::write::FileOptions::default()
             .compression_method(zip::CompressionMethod::Stored)
             .unix_permissions(0o100755);

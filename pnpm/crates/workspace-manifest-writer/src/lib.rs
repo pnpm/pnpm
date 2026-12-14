@@ -17,10 +17,11 @@ pub use build_settings::{
     set_allow_builds_clearing_legacy,
     set_global_packages_permissions,
     set_global_packages_skills_dirs,
+    set_global_skills_dirs,
     set_permissions,
-    set_skills_dirs,
 };
 pub use catalog_references::CatalogReferenceSources;
+pub use edit::PatchFixClaimMode;
 pub use field_updates::{
     EditManifestFieldError,
     ManifestEdit,
@@ -35,12 +36,14 @@ pub use nested_setting::{
 };
 pub use pnpm_config::version_policy::ResolvedPackageVersions;
 pub use version_policies::{
+    commit_patched_dependency,
     remove_overrides,
     set_audit_ignore_ghsas,
     set_config_dependencies,
     set_minimum_release_age_excludes,
     set_overrides,
     set_patched_dependencies,
+    upsert_patched_dependency,
 };
 
 use std::{
@@ -188,6 +191,10 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
 
 /// Inputs of [`update_workspace_manifest`].
 #[derive(Default, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent prune switches of a manifest update"
+)]
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,
@@ -426,6 +433,15 @@ fn write_or_remove_manifest(
     target: &ManifestTarget,
     manifest: Manifest,
 ) -> Result<(), UpdateWorkspaceManifestError> {
+    write_or_remove_manifest_with(target, manifest, pnpm_fs::write_atomic)
+}
+
+/// [`write_or_remove_manifest`], writing the file with `write`.
+fn write_or_remove_manifest_with(
+    target: &ManifestTarget,
+    manifest: Manifest,
+    write: fn(&Path, &[u8]) -> io::Result<()>,
+) -> Result<(), UpdateWorkspaceManifestError> {
     let path = &target.path;
     if manifest.document.keys.is_empty() && !target.included {
         return remove_manifest(path);
@@ -433,7 +449,7 @@ fn write_or_remove_manifest(
     let text = manifest.document
         .into_text()
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
-    write_atomic(path, &text)
+    write(path, text.as_bytes())
         .map_err(|source| UpdateWorkspaceManifestError::Write { path: path.clone(), source })
 }
 

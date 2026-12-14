@@ -47,6 +47,7 @@ use std::{
 /// shape (no force, no nested-modules preservation); the hoisted
 /// linker passes both flags set to `true`.
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the import switches of pnpm's `ImportOptions`")]
 pub struct ImportIndexedDirOpts<'a> {
     /// When `true`, re-import even when `dir_path` already exists,
     /// overwriting the existing contents. Without `force`, an
@@ -163,8 +164,7 @@ impl PreservedModules {
     fn has_moved_data(&self) -> bool {
         match self {
             PreservedModules::None => false,
-            PreservedModules::Directory => true,
-            PreservedModules::Merged { .. } => true,
+            PreservedModules::Directory | PreservedModules::Merged { .. } => true,
         }
     }
 }

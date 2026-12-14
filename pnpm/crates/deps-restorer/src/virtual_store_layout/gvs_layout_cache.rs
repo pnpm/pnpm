@@ -224,6 +224,10 @@ pub(super) fn store(file: CacheFile<'_>, suffixes: &HashMap<PackageKey, String>)
     }
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a field is a fingerprint, a package key or a suffix, each far below 4 GiB"
+)]
 fn write_field(bytes: &mut Vec<u8>, field: &str) {
     bytes.extend_from_slice(&(field.len() as u32).to_le_bytes());
     bytes.extend_from_slice(field.as_bytes());

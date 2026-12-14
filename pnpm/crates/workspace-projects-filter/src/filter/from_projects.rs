@@ -41,6 +41,10 @@ where
 /// Build the project graph and apply parsed `selectors`, running the
 /// `--filter-prod` selectors against a production-only graph and the rest
 /// against the full graph in one polarity-chunked pass.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "a non-empty selector list builds at least one of the two graphs"
+)]
 pub fn filter_projects_by_selector_objects<Pkg>(
     mut projects: Vec<Pkg>,
     selectors: &[ProjectSelector],

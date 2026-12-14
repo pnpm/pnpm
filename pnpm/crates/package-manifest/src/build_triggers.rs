@@ -20,6 +20,7 @@ pub const BINDING_GYP: &str = "binding.gyp";
 /// silences only the `node-gyp rebuild` install script that a `binding.gyp`
 /// implies. See [`manifest_opts_out_of_gyp_build`].
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "the signals that a package needs a build")]
 pub struct BuildTriggers {
     /// The manifest declares a `preinstall`, `install`, or `postinstall`
     /// script that carries a value.

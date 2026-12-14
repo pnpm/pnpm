@@ -50,6 +50,10 @@ fn publication_path(workspace_dir: &Path, publication: &ParkedPublication) -> Op
     Some(publications_dir(workspace_dir).join(format!("{key}.json")))
 }
 
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "a parked publication holds only strings, so it always serializes"
+)]
 pub fn write_parked_publication(
     workspace_dir: &Path,
     publication: &ParkedPublication,

@@ -105,6 +105,7 @@ pub struct HoistPatterns {
         reason = "The fields mirror pnpm configuration keys."
     )
 )]
+#[expect(clippy::struct_excessive_bools, reason = "fields mirror pnpm configuration keys")]
 pub struct Config {
     /// Whether recursive commands stop after the first failure.
     #[default = true]
@@ -1217,6 +1218,17 @@ pub struct Config {
     /// an error.
     pub allow_unused_patches: bool,
 
+    /// `patchedDependencies.unused` policy (`error`, `warn`, or `ignore`).
+    /// Defaults to `Error` (or `Warn` when `allowUnusedPatches: true`).
+    pub unused_patch_policy: pnpm_patching_config::UnusedPatchPolicy,
+
+    /// Per-patch `unused` policy overrides (e.g. from merged config deps).
+    pub unused_patch_policies: HashMap<String, pnpm_patching_config::UnusedPatchPolicy>,
+
+    /// Security advisories (`GHSA-...`) remediated by each `patchedDependencies`
+    /// key, declared via `fixes: [...]`.
+    pub patch_fixes: IndexMap<String, Vec<String>>,
+
     /// Raw `configDependencies` from `pnpm-workspace.yaml`: package
     /// name → version-with-integrity spec. Recorded verbatim in the
     /// workspace-state file so pnpm's `checkDepsStatus` sees the same
@@ -1241,10 +1253,15 @@ pub struct Config {
     /// skills it links when the entry is a list.
     pub allow_skills: HashMap<String, workspace_yaml::SkillsPermission>,
 
-    /// `skills.dirs` from `pnpm-workspace.yaml`: the agent skill
-    /// directories, relative to the workspace root, that replace the
-    /// detected ones. `Some(empty)` turns agent skills off.
+    /// `skills.dirs`: the agent skill directories, relative to the
+    /// workspace root, that replace the detected ones. `Some(empty)` turns
+    /// agent skills off, and is the only value a project's
+    /// `pnpm-workspace.yaml` may set.
     pub skills_dirs: Option<Vec<String>>,
+
+    /// `skills.gitignore`. Read through
+    /// [`Config::lists_skill_links_in_gitignore`].
+    pub skills_gitignore: Option<bool>,
 
     /// Root directory where agent skill directories are resolved and
     /// created. Defaults to the workspace root. Global groups set it to the

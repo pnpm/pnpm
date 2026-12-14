@@ -64,6 +64,8 @@ pub struct UpstreamCaching {
     /// mirror (verdaccio's `cache`). `false` streams them through
     /// uncached. Defaults to `true`.
     pub tarballs: bool,
+    /// Serve cached npm tarballs regardless of the age of their package metadata.
+    pub immutable_tarballs: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -102,7 +104,11 @@ impl UpstreamConfig {
         Self {
             url,
             headers,
-            caching: UpstreamCaching { packument_ttl: None, tarballs: true },
+            caching: UpstreamCaching {
+                packument_ttl: None,
+                tarballs: true,
+                immutable_tarballs: false,
+            },
             requests: UpstreamRequestPolicy {
                 timeout: Self::DEFAULT_TIMEOUT,
                 max_packument_size: Self::DEFAULT_MAX_PACKUMENT_SIZE,
@@ -189,6 +195,7 @@ pub(super) struct UpstreamConfigFile {
     pub(super) max_fails: Option<u32>,
     pub(super) fail_timeout: Option<Interval>,
     pub(super) cache: Option<bool>,
+    pub(super) immutable_tarballs: bool,
     pub(super) search: bool,
     /// See [`UpstreamConfig::public`].
     pub(super) public: bool,
@@ -331,7 +338,11 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
     Ok(UpstreamConfig {
         url: file.url,
         headers,
-        caching: UpstreamCaching { packument_ttl, tarballs: file.cache.unwrap_or(true) },
+        caching: UpstreamCaching {
+            packument_ttl,
+            tarballs: file.cache.unwrap_or(true),
+            immutable_tarballs: file.immutable_tarballs,
+        },
         requests: UpstreamRequestPolicy {
             timeout,
             max_packument_size: resolve_packument_limit(name, file.max_packument_size.as_ref())?,

@@ -125,7 +125,7 @@ fn write(descriptor: RawFd, bytes: &[u8]) -> io::Result<()> {
         // borrowed for it. The message fits `PIPE_BUF`, so a successful
         // pipe write is atomic and leaves no partial line for a reader.
         let written = unsafe { libc::write(descriptor, bytes.as_ptr().cast(), bytes.len()) };
-        if written == bytes.len() as isize {
+        if usize::try_from(written) == Ok(bytes.len()) {
             return Ok(());
         }
         if written >= 0 {

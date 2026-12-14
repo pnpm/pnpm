@@ -234,6 +234,27 @@ fn a_global_packages_load_reports_only_the_pnpm_home_workspace_yaml() {
 }
 
 #[test]
+fn global_packages_skill_dirs_outrank_the_top_level_ones() {
+    fake_env!();
+    for (config_yaml, expected) in [
+        ("skills:\n  dirs: []\n", Vec::<String>::new()),
+        (
+            "skills:\n  dirs: []\nglobalPackagesConfig:\n  skills:\n    dirs:\n      - .claude/skills\n",
+            vec![".claude/skills".to_string()],
+        ),
+    ] {
+        let machine = Machine::with_global_config(config_yaml);
+        set_fake_env(&[("XDG_CONFIG_HOME", machine.xdg_config_home())]);
+
+        let config = global_packages_load()
+            .current::<FakeEnv>(machine.pnpm_home.path())
+            .expect("load config");
+
+        assert_eq!(config.skills_dirs, Some(expected), "{config_yaml}");
+    }
+}
+
+#[test]
 fn a_global_packages_load_keeps_the_top_level_build_policy() {
     fake_env!();
     let machine = Machine::with_global_config("dangerouslyAllowAllBuilds: true\n");

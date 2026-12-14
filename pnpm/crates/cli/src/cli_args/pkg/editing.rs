@@ -18,6 +18,11 @@ pub(super) fn check_unsafe_key_in_path(key: &str) -> Result<(), PkgError> {
 
 pub(crate) const MAX_ARRAY_INDEX: usize = 1 << 20;
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only non-negative whole numbers, and one that saturates exceeds `MAX_ARRAY_INDEX`"
+)]
 fn validate_index(idx: f64) -> Result<usize, PkgError> {
     if idx.fract() != 0.0 || idx.is_sign_negative() || !idx.is_finite() {
         return Err(PkgError::SetPathError { path: idx.to_string() });
@@ -27,10 +32,6 @@ fn validate_index(idx: f64) -> Result<usize, PkgError> {
         return Err(PkgError::SetPathError { path: idx.to_string() });
     }
     Ok(index)
-}
-
-fn idx_to_string(idx: f64) -> String {
-    if idx.fract() == 0.0 && idx.is_finite() { format!("{}", idx as i64) } else { idx.to_string() }
 }
 
 pub(super) fn set_object_value_by_property_path(
@@ -79,7 +80,7 @@ fn descend_for_set<'a>(
                 *current = index_container(*idx, index, needs_array);
                 return Ok(current);
             }
-            idx_to_string(*idx)
+            idx.to_string()
         }
     };
     Ok(descend_object(current, &key, needs_array))
@@ -117,7 +118,7 @@ fn place_value(current: &mut Value, last: &Segment, value: Value) -> miette::Res
                 place_at_index(current, index, value);
                 return Ok(());
             }
-            idx_to_string(*idx)
+            idx.to_string()
         }
     };
     if !current.is_object() {
@@ -161,7 +162,7 @@ fn index_container(idx: f64, index: usize, needs_array: bool) -> Value {
         return Value::Array(arr);
     }
     let mut map = Map::new();
-    map.insert(idx_to_string(idx), Value::Null);
+    map.insert(idx.to_string(), Value::Null);
     Value::Object(map)
 }
 
@@ -203,7 +204,7 @@ fn descend_for_delete<'a>(
             if !current.is_object() {
                 return Ok(None);
             }
-            idx_to_string(*idx)
+            idx.to_string()
         }
     };
     let Some(obj) = current.as_object_mut() else { return Ok(None) };
@@ -228,7 +229,7 @@ fn remove_value(current: &mut Value, last: &Segment) -> miette::Result<bool> {
             if !current.is_object() {
                 return Ok(false);
             }
-            idx_to_string(*idx)
+            idx.to_string()
         }
     };
     let Some(obj) = current.as_object_mut() else { return Ok(false) };

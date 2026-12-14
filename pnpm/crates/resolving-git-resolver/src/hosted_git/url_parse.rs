@@ -5,10 +5,13 @@ use super::{
 
 pub(super) fn protocol_to_representation(protocol: &str) -> Representation {
     match protocol {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "names the SSH protocols apart from the fallback for unknown ones"
+        )]
         "git+ssh" | "ssh" => Representation::Sshurl,
-        "git+https" => Representation::Https,
+        "git+https" | "https" => Representation::Https,
         "git" => Representation::Git,
-        "https" => Representation::Https,
         "http" => Representation::Http,
         _ => Representation::Sshurl,
     }
@@ -365,6 +368,7 @@ pub(super) fn extract_gitlab(parsed: &ParsedUrl) -> Option<Segments> {
 /// returning `None` at the call site). Pacquet keeps the input as-is on
 /// malformed input, the affected URLs are caught elsewhere when the
 /// downstream parse fails.
+#[expect(clippy::cast_possible_truncation, reason = "two hex digits make at most 255")]
 pub(super) fn percent_decode(input: &str) -> String {
     // Decode `%XX` triples to raw bytes first, then reassemble as
     // UTF-8 so multibyte sequences (e.g. a `%E2%80%A6` ellipsis) are

@@ -123,7 +123,7 @@ struct ProjectExecution {
 /// workspace root (and the directory the summary is written to) is
 /// `config.workspace_dir`, falling back to `dir` when no
 /// `pnpm-workspace.yaml` exists.
-pub async fn exec_recursive(
+pub fn exec_recursive(
     args: &ExecArgs,
     config: &Config,
     dir: &Path,

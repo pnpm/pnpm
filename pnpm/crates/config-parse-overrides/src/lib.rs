@@ -7,7 +7,11 @@
 //! stored on the parsed entry. Pass an empty
 //! [`Catalogs`] map when the caller has no catalogs configured, any
 //! `catalog:` value will then fall through to the missing-entry branch.
+//! A wildcard target with a `catalog:` value expands to one entry per
+//! catalog entry whose name the wildcard matches. See
+//! [`VersionOverride::expanded_lockfile_key`].
 
+pub use catalog_wildcard::catalog_entries_matching;
 use derive_more::{
     Display,
     Error,
@@ -20,7 +24,10 @@ use pnpm_catalogs_resolver::{
     WantedDependency,
     resolve_from_catalog,
 };
-use pnpm_catalogs_types::Catalogs;
+use pnpm_catalogs_types::{
+    Catalogs,
+    parse_catalog_protocol,
+};
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use std::collections::HashMap;
 
@@ -51,6 +58,29 @@ pub struct VersionOverride {
     /// the edge's declared range, so applying it can never violate a
     /// consumer's range.
     pub converge: bool,
+
+    /// Set on an entry expanded from a wildcard target with a `catalog:`
+    /// value, where [`Self::target_pkg`] names the matched catalog entry
+    /// and [`Self::selector`] keeps the key as written. Holds that key
+    /// with the catalog entry's name in place of the wildcard, which
+    /// `pnpm-lock.yaml#overrides` records, so a change to a matched
+    /// catalog entry makes the lockfile outdated.
+    pub expanded_lockfile_key: Option<String>,
+}
+
+impl VersionOverride {
+    /// Whether the target was written as a wildcard, including an entry
+    /// expanded from one.
+    #[must_use]
+    pub fn has_wildcard_target(&self) -> bool {
+        self.expanded_lockfile_key.is_some() || self.target_pkg.name.contains('*')
+    }
+
+    /// The key `pnpm-lock.yaml#overrides` records this entry under.
+    #[must_use]
+    pub fn lockfile_key(&self) -> &str {
+        self.expanded_lockfile_key.as_deref().unwrap_or(&self.selector)
+    }
 }
 
 /// Which dependency map a `:prod`, `:optional`, or `:peer`
@@ -133,6 +163,24 @@ pub enum ParseOverridesError {
         #[error(not(source))]
         value: String,
     },
+
+    /// A wildcard target with a `catalog:` value expands to `name`, and
+    /// another override can compete with it for the same dependency.
+    /// `pnpm-lock.yaml#overrides` records the expansion under an exact
+    /// key, which ranks differently from a wildcard when read back, so
+    /// the competition is rejected.
+    #[display(
+        r#"The override "{selector}" takes "{name}" from a catalog, and the override "{other}" also matches "{name}". Narrow the wildcard or remove one of them."#
+    )]
+    #[diagnostic(code(ERR_PNPM_OVERLAPPING_CATALOG_OVERRIDE))]
+    OverlappingCatalogWildcard {
+        #[error(not(source))]
+        selector: String,
+        #[error(not(source))]
+        other: String,
+        #[error(not(source))]
+        name: String,
+    },
 }
 
 /// Parse the `pnpm.overrides` map into structured [`VersionOverride`] entries.
@@ -162,36 +210,59 @@ where
     let iter = overrides.into_iter();
     let (lower_bound, _) = iter.size_hint();
     let mut out = Vec::with_capacity(lower_bound);
-    for (selector, new_bare_specifier) in iter {
-        let trimmed_selector = selector.trim();
-        if new_bare_specifier.starts_with('$') {
-            return Err(ParseOverridesError::VersionReference {
-                selector: trimmed_selector.to_string(),
-                value: new_bare_specifier.clone(),
-            });
-        }
-        let (parent_pkg, target_pkg) = parse_pkg_and_parent_selector(trimmed_selector)?;
-        let resolved_specifier =
-            resolve_catalog_in_value(catalogs, target_pkg.name.clone(), new_bare_specifier)?;
-        let converge = check_converge(
-            trimmed_selector,
-            parent_pkg.as_ref(),
-            &target_pkg,
-            &resolved_specifier,
-        )?;
-        out.push(VersionOverride {
-            selector: trimmed_selector.to_string(),
-            parent_pkg,
-            target_pkg,
-            new_bare_specifier: resolved_specifier,
-            converge,
-        });
+    let mut declarations = Vec::with_capacity(lower_bound);
+    for (declaration, (selector, new_bare_specifier)) in iter.enumerate() {
+        let entries = parse_override(selector, new_bare_specifier, catalogs)?;
+        declarations.resize(declarations.len() + entries.len(), declaration);
+        out.extend(entries);
     }
+    catalog_wildcard::reject_overlaps(&out, &declarations)?;
     Ok(out)
 }
 
-/// Flatten parsed overrides back into the `selector → newBareSpecifier`
-/// map shape used by lockfile freshness checks.
+/// Parse one written override into its entries: one, or one per matched
+/// catalog entry for a wildcard target with a `catalog:` value.
+fn parse_override(
+    selector: &str,
+    new_bare_specifier: &str,
+    catalogs: &Catalogs,
+) -> Result<Vec<VersionOverride>, ParseOverridesError> {
+    let trimmed_selector = selector.trim();
+    if new_bare_specifier.starts_with('$') {
+        return Err(ParseOverridesError::VersionReference {
+            selector: trimmed_selector.to_string(),
+            value: new_bare_specifier.to_string(),
+        });
+    }
+    let (parent_pkg, target_pkg) = parse_pkg_and_parent_selector(trimmed_selector)?;
+    if target_pkg.name.contains('*') && parse_catalog_protocol(new_bare_specifier).is_some() {
+        let wildcard_entry = VersionOverride {
+            selector: trimmed_selector.to_string(),
+            parent_pkg,
+            target_pkg,
+            new_bare_specifier: new_bare_specifier.to_string(),
+            converge: false,
+            expanded_lockfile_key: None,
+        };
+        return catalog_wildcard::expand(wildcard_entry, catalogs);
+    }
+    let resolved_specifier =
+        resolve_catalog_in_value(catalogs, target_pkg.name.clone(), new_bare_specifier)?;
+    let converge =
+        check_converge(trimmed_selector, parent_pkg.as_ref(), &target_pkg, &resolved_specifier)?;
+    Ok(vec![VersionOverride {
+        selector: trimmed_selector.to_string(),
+        parent_pkg,
+        target_pkg,
+        new_bare_specifier: resolved_specifier,
+        converge,
+        expanded_lockfile_key: None,
+    }])
+}
+
+/// Flatten parsed overrides back into the
+/// [`VersionOverride::lockfile_key`] → `newBareSpecifier` map shape used
+/// by lockfile freshness checks.
 /// The resulting map's values are post-catalog-resolution, so it
 /// compares apples-to-apples against `lockfile.overrides`, which is
 /// written out with `catalog:` already expanded.
@@ -201,7 +272,7 @@ pub fn create_overrides_map_from_parsed(
 ) -> HashMap<String, String> {
     parsed_overrides
         .iter()
-        .map(|entry| (entry.selector.clone(), entry.new_bare_specifier.clone()))
+        .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier.clone()))
         .collect()
 }
 
@@ -368,6 +439,8 @@ fn resolve_catalog_in_value(
         }
     }
 }
+
+mod catalog_wildcard;
 
 #[cfg(test)]
 mod tests;

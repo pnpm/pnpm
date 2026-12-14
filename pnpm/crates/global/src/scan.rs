@@ -15,6 +15,7 @@ use pnpm_fs::is_symlink_or_junction;
 use pnpm_package_manifest::{
     PROJECT_MANIFEST_BASENAMES,
     PackageManifestError,
+    installed_dependency_dir,
     parse_project_manifest,
 };
 use pnpm_package_name::is_valid_dependency_alias;
@@ -146,7 +147,7 @@ fn installed_packages(
     dependencies
         .iter()
         .filter_map(|(alias, _)| {
-            let manifest = read_project_manifest(&modules_dir.join(alias))?;
+            let manifest = read_project_manifest(&installed_dependency_dir(&modules_dir, alias))?;
             let version = manifest
                 .get("version")
                 .and_then(Value::as_str)
@@ -203,7 +204,7 @@ where
     }
     let mut bins = Vec::new();
     for (alias, _) in &info.dependencies {
-        let dep_dir = modules_dir.join(alias);
+        let dep_dir = installed_dependency_dir(&modules_dir, alias);
         let Some(manifest) = read_installed_package_manifest_with_fs::<Sys>(&dep_dir)? else {
             continue;
         };
@@ -264,7 +265,7 @@ pub fn read_installed_packages(install_dir: &Path) -> Vec<PackageBinSource> {
     dependencies_of(&manifest)
         .into_iter()
         .filter_map(|(alias, _)| {
-            let location = modules_dir.join(&alias);
+            let location = installed_dependency_dir(&modules_dir, &alias);
             let dep_manifest = read_project_manifest(&location)?;
             Some(PackageBinSource::new(location, Arc::new(dep_manifest)))
         })

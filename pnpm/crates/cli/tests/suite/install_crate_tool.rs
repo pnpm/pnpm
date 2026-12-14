@@ -172,6 +172,17 @@ fn build_dirs(store: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Remove the global virtual store, which holds a crate tool's slot apart
+/// from the build it was copied from.
+fn remove_tool_slots(store: &Path) {
+    for links in build_dirs(store).iter().filter_map(|builds| builds.parent()) {
+        let links = links.join("links");
+        if links.exists() {
+            fs::remove_dir_all(links).unwrap();
+        }
+    }
+}
+
 #[test]
 fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let mut registry = registry();
@@ -228,6 +239,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let builds = build_dirs(&store);
     assert_eq!(builds.len(), 1);
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    remove_tool_slots(&store);
     fs::remove_dir_all(&builds[0]).unwrap();
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     assert_eq!(build_dirs(&store), builds);
@@ -307,6 +319,153 @@ fn a_crate_tool_is_only_a_development_dependency() {
     let output = fail(&pnpm(&root, &["install", "--no-frozen-lockfile"]));
 
     assert!(output.contains("ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES"), "{output}");
+}
+
+fn manifest(root: &TempDir) -> serde_json::Value {
+    let manifest = fs::read_to_string(root.path().join("project/package.json")).unwrap();
+    serde_json::from_str(&manifest).unwrap()
+}
+
+/// A Cargo index that serves `fake-tool` 1.0.0, and the mock of its index
+/// file.
+fn tool_registry() -> (mockito::ServerGuard, mockito::Mock) {
+    let mut registry = registry();
+    let tool = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
+    let index_file = registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", tool.index_line))
+        .create();
+    serve(&mut registry, "fake-tool", "1.0.0", &tool, 1);
+    (registry, index_file)
+}
+
+#[test]
+fn add_save_tool_saves_a_crate_tool() {
+    let (registry, _) = tool_registry();
+    let root = project(&registry.url(), &serde_json::json!({}), "savePeer: true\n");
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool", "--lockfile-only"]));
+
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^1.0.0");
+    assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "tool": true }));
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    let cargo_manifest = root.path().join("project/Cargo.toml");
+    assert!(!cargo_manifest.exists());
+}
+
+#[test]
+fn add_save_tool_ignores_cargo_enabled_and_keeps_the_requirement_given() {
+    let (registry, index_file) = tool_registry();
+    let root = project(&registry.url(), &serde_json::json!({}), "cargo:\n  enabled: true\n");
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@~1.0", "--lockfile-only"]));
+
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["faker"], "crate:fake-tool@~1.0");
+    assert_eq!(manifest["dependenciesMeta"]["faker"], serde_json::json!({ "tool": true }));
+    // Only the install reads the index: add saves a given requirement as is.
+    index_file.expect(1).assert();
+}
+
+#[test]
+fn add_keeps_the_tool_flag_of_a_tool_its_catalog_names() {
+    let (registry, _) = tool_registry();
+    let root = project(
+        &registry.url(),
+        &serde_json::json!({
+            "devDependencies": { "fake-tool": "catalog:" },
+            "dependenciesMeta": { "fake-tool": { "tool": true } },
+        }),
+        "catalog:\n  fake-tool: crate:fake-tool@1\n",
+    );
+
+    succeed(&pnpm(&root, &["add", "fake-tool", "--lockfile-only"]));
+
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "catalog:");
+    assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "tool": true }));
+}
+
+#[test]
+fn add_keeps_a_pinned_crate_tool_that_minimum_release_age_would_refuse() {
+    let mut registry = registry();
+    let young = tool(Some(&cargo_lock(&dep("1.0.0", "pinned"))));
+    let index_file = registry
+        .mock("GET", "/fa/ke/fake-tool")
+        .with_body(format!("{}\n", published_at(&young, &now())))
+        .expect(0)
+        .create();
+    let root = project(
+        &registry.url(),
+        &serde_json::json!({ "devDependencies": { "fake-tool": "crate:fake-tool@^1.0.0" } }),
+        "minimumReleaseAge: 1440\n",
+    );
+    fs::write(root.path().join("project/pnpm-lock.yaml"), LOCKED_TOOL_V1).unwrap();
+
+    succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@^1.0.0", "--lockfile-only"]));
+
+    let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    index_file.assert();
+}
+
+#[test]
+fn add_clears_the_tool_flag_of_a_tool_it_replaces() {
+    let root = project(
+        "http://127.0.0.1:9/",
+        &serde_json::json!({
+            "devDependencies": { "fake-tool": "crate:fake-tool@1" },
+            "dependenciesMeta": { "fake-tool": { "tool": true, "optional": true } },
+        }),
+        "",
+    );
+    let local = root.path().join("project/local-tool");
+    fs::create_dir_all(&local).unwrap();
+    fs::write(local.join("package.json"), r#"{"name":"fake-tool","version":"1.0.0"}"#).unwrap();
+
+    succeed(&pnpm(&root, &["add", "-D", "fake-tool@file:./local-tool", "--lockfile-only"]));
+
+    let manifest = manifest(&root);
+    assert_eq!(manifest["devDependencies"]["fake-tool"], "file:./local-tool");
+    assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "optional": true }));
+}
+
+#[test]
+fn add_without_save_tool_points_a_crate_to_save_tool() {
+    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
+
+    let plain = fail(&pnpm(&root, &["add", "-D", "crate:fake-tool"]));
+    let aliased = fail(&pnpm(&root, &["add", "-D", "faker@crate:fake-tool"]));
+
+    for output in [plain, aliased] {
+        assert!(output.contains("--save-tool"), "{output}");
+    }
+}
+
+#[test]
+fn add_save_tool_refuses_what_is_not_a_tool() {
+    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
+
+    let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
+
+    let malformed = fail(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@not-a-range"]));
+    let aliased_malformed =
+        fail(&pnpm(&root, &["add", "--save-tool", "faker@crate:fake-tool@not-a-range"]));
+    let aliased_url = fail(&pnpm(
+        &root,
+        &["add", "--save-tool", "faker@crate:fake-tool@https://user:hunter2@example.com/x.tgz"],
+    ));
+
+    assert!(malformed.contains("invalid Cargo version requirement"), "{malformed}");
+    assert!(
+        aliased_malformed.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"),
+        "{aliased_malformed}",
+    );
+    assert!(aliased_url.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"), "{aliased_url}");
+    assert!(!aliased_url.contains("hunter2"), "{aliased_url}");
+    assert!(prod.contains("cannot be used with"), "{prod}");
 }
 
 #[test]
@@ -395,6 +554,7 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
     assert_eq!(generations_after.len(), 1);
 
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    remove_tool_slots(&store);
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     succeed(&pnpm(&root, &["store", "prune"]));
     assert!(generations_after[0].is_dir());

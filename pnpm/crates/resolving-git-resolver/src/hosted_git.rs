@@ -478,8 +478,7 @@ impl fmt::Display for HostedGit {
         let opts = HostedOpts::default();
         let rendered = match self.default_representation {
             Representation::Sshurl => self.sshurl(opts),
-            Representation::Https | Representation::Http => self.https(opts),
-            Representation::Git => self.https(opts),
+            Representation::Https | Representation::Http | Representation::Git => self.https(opts),
             Representation::Shortcut => Some(self.shortcut(opts)),
         };
         let rendered = rendered.unwrap_or_else(|| self.shortcut(opts));

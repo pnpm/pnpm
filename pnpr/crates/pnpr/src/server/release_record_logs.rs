@@ -57,6 +57,10 @@ impl LogIntegrationState {
         )
     }
 
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is a log not reconciled at `current`, inner `None` one reconciled with no checkpoint"
+    )]
     fn matching_checkpoint(
         &self,
         log: &LogId,

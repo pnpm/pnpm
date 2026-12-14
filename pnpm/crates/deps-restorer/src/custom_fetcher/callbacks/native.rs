@@ -10,8 +10,7 @@ use super::{
     reject_locked_integrity,
 };
 use crate::install_package_by_snapshot::{
-    archive_filter_for,
-    fetch_binary_resolution_to_cas,
+    fetch_binary_with_release_fallback,
     running_pnpm_execpath,
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
@@ -20,6 +19,11 @@ use pnpm_git_fetcher::{
     GitHostedTarballFetcher,
     GitSource,
     GitStoreContext,
+};
+use pnpm_github_releases::{
+    GitHubAuth,
+    ReleaseDownloadFallback,
+    SystemEnv,
 };
 use pnpm_hooks::FetcherCallback;
 use pnpm_lockfile::{
@@ -146,12 +150,12 @@ pub(super) async fn fetch_binary<Reporter: pnpm_reporter::Reporter>(
     let package_key = format!("{name}@{version}")
         .parse::<PackageKey>()
         .map_err(|error| callback_error(error.to_string(), "ERR_PNPM_INVALID_FETCHER_OPTIONS"))?;
-    let files_map = fetch_binary_resolution_to_cas::<Reporter>(
+    let files_map = fetch_binary_with_release_fallback::<Reporter>(
         &resolution,
         native.download,
         &package_key,
-        archive_filter_for(&package_key),
         None,
+        || ReleaseDownloadFallback::new::<SystemEnv>(GitHubAuth::Anonymous),
     )
     .await
     .map_err(|error| callback_error(error.to_string(), "ERR_PNPM_BINARY_FETCH"))?;

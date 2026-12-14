@@ -396,8 +396,6 @@ impl ReporterState {
     fn handle_event(&mut self, event: &LogEvent) {
         match event {
             LogEvent::Context(log) => self.on_context(log),
-            // Prompt lifetime is handled by `Sink` before state folding.
-            LogEvent::Prompt(_) => {}
             LogEvent::PackageImportMethod(log) => {
                 self.install.import_method = Some(log.method);
                 self.install.maybe_render_context(&self.rendering.cwd, &mut self.display.frame);
@@ -435,8 +433,10 @@ impl ReporterState {
             LogEvent::Deprecation(log) => self.on_deprecation(log),
             LogEvent::UnusedOverride(log) => self.on_unused_override(log),
             LogEvent::PeerDependencyIssues(log) => self.on_peer_dependency_issues(log),
-            // Debug-only / non-rendered channels in pnpm's default reporter.
-            LogEvent::BrokenModules(_) => {}
+            // Not rendered here: `Sink` handles a prompt's lifetime before
+            // state folding, and broken-modules logs are a debug-only channel
+            // in pnpm's default reporter.
+            LogEvent::Prompt(_) | LogEvent::BrokenModules(_) => {}
         }
     }
 

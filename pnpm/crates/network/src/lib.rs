@@ -15,6 +15,7 @@ pub use auth::{
     LocalFetch,
     LocalResponse,
     MetadataCacheScope,
+    RedirectScope,
     UpstreamRouteHook,
     base64_encode,
     base64_encode_bytes,
@@ -29,7 +30,7 @@ pub use auth::{
     redact_specifier_for_display,
     redact_url_credentials,
     redact_url_for_display,
-    scoped_redirect_auth,
+    redirect_auth,
     strip_insecure_url_credentials,
 };
 pub use certificates::bundled_root_certs;
@@ -510,11 +511,19 @@ impl Deref for ThrottledClientGuard<'_> {
 
 impl ThrottledClient {
     /// Replace the sink used by successful slow-fetch warnings.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the handler lock is held only to copy or replace a `fn` pointer"
+    )]
     pub fn set_warning_handler(&self, handler: fn(&str)) {
         *self.warning_handler.write().expect("warning-handler lock poisoned") = handler;
     }
 
     /// Emit a successful slow-fetch warning through the configured sink.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "the handler lock is held only to copy or replace a `fn` pointer"
+    )]
     pub fn warn(&self, message: &str) {
         let handler = *self.warning_handler.read().expect("warning-handler lock poisoned");
         handler(message);

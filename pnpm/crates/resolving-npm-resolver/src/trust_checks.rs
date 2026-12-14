@@ -222,10 +222,7 @@ pub fn fail_if_trust_downgraded(
 }
 
 fn minutes_since_publish(now: Timestamp, published: Timestamp) -> u64 {
-    now.duration_since(published)
-        .as_secs()
-        .max(0) as u64
-        / 60
+    u64::try_from(now.duration_since(published).as_secs()).unwrap_or(0) / 60
 }
 
 /// Whether `trustPolicyExclude` waives the check for this version.

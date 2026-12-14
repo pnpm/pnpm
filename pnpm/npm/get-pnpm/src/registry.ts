@@ -391,9 +391,12 @@ async function fetchJsonOnce<Result> (url: URL, accept: string, opts: ScopedHead
   const response = await request(url, accept, METADATA_TIMEOUT_MS, opts)
   const chunks: Uint8Array[] = []
   for await (const chunk of readBody(response, url, METADATA_TIMEOUT_MS)) chunks.push(chunk)
-  // Malformed JSON is what the server sent, and would be sent again, so a
-  // parse failure is not retried.
-  return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Result
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as Result
+  } catch (err) {
+    // A proxy or CDN can cut a body short and still end the stream cleanly.
+    throw new RequestFailure(`${url.href} returned malformed JSON: ${(err as Error).message}`, { cause: err, retryable: true, status: response.status })
+  }
 }
 
 /** A request failure, marked so `withRetries` knows whether retrying it can help. */

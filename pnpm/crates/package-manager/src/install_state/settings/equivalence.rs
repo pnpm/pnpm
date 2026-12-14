@@ -111,9 +111,8 @@ pub(super) fn reference_time_moved_back(
     let parse = |value: &str| pnpm_time::parse_rfc3339(value).ok();
     match (recorded.map(parse), live.map(parse)) {
         (None, None) => false,
-        (None, Some(_)) => true,
         (Some(Some(recorded)), None) => recorded > now,
         (Some(Some(recorded)), Some(Some(live))) => live < recorded,
-        (Some(None), _) | (_, Some(None)) => true,
+        (None, Some(_)) | (Some(None), _) | (_, Some(None)) => true,
     }
 }

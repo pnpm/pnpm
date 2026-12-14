@@ -77,6 +77,7 @@ pub struct ShasumsFileItem {
 /// URL naming no version. A release asset list is a few kilobytes to a
 /// few hundred; a body past this bound is not one, and is the size the
 /// disk cache already refuses to hold.
+#[expect(clippy::cast_possible_truncation, reason = "the disk cache bound is far below 4 GiB")]
 const MAX_SHASUMS_BYTES: usize = MAX_CACHED_SHASUMS_LEN as usize;
 
 /// Download `<shasums_url>` and decode every `<hex>  <filename>` row.
@@ -121,13 +122,13 @@ async fn fetch_verified_node_shasums_with_signature(
 
     if !is_signed_by_trusted_node_release_key(&shasums_bytes, &signature_bytes)? {
         return Err(FetchVerifiedNodeShasumsError::SignatureInvalid {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
         });
     }
 
     let body = String::from_utf8(shasums_bytes)
         .map_err(|error| FetchVerifiedNodeShasumsError::InvalidUtf8 {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     Ok((body, signature_bytes))
@@ -262,18 +263,18 @@ pub async fn fetch_moving_shasums_file_cached(
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }
@@ -311,15 +312,23 @@ async fn fetch_shasums_file_cached_inner(
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
     let cache_dir = if auth_headers.is_some() { None } else { cache_dir };
+    // A body with no rows is not a checksum list, for example a mirror's
+    // error page served with status 200. It is neither kept nor read back.
     if let Some(body) =
         read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)
     {
-        return Ok(parse_shasums_file(&body));
+        let items = parse_shasums_file(&body);
+        if !items.is_empty() {
+            return Ok(items);
+        }
     }
     let body =
         fetch_shasums_file_raw_with_auth(http_client, shasums_url, auth_headers, retry_opts).await?;
-    write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
-    Ok(parse_shasums_file(&body))
+    let items = parse_shasums_file(&body);
+    if !items.is_empty() {
+        write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
+    }
+    Ok(items)
 }
 
 /// Companion to [`fetch_shasums_file`] that returns the raw body so
@@ -355,18 +364,18 @@ async fn fetch_shasums_file_raw_with_auth(
         )
         .await
         .map_err(|error| FetchShasumsFileError::Network {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             error: Arc::new(error),
         })?;
     if response.body_truncated {
         return Err(FetchShasumsFileError::TooLarge {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             limit: MAX_SHASUMS_BYTES,
         });
     }
     if !response.status.is_success() {
         return Err(FetchShasumsFileError::StatusNotOk {
-            url: shasums_url.to_string(),
+            url: pnpm_network::redact_url_for_display(shasums_url),
             status: response.status.as_u16(),
         });
     }

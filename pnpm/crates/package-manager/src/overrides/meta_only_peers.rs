@@ -12,10 +12,21 @@ impl VersionsOverrider {
         value: &mut Value,
         applicable_parent_scoped: &[&ResolvedOverride],
     ) {
-        let removed: Vec<String> = meta_only_peer_names(value)
-            .filter(|name| self.is_removed_peer(applicable_parent_scoped, name))
-            .map(str::to_string)
-            .collect();
+        let mut removed = Vec::new();
+        for name in meta_only_peer_names(value) {
+            let Some(chosen) = self.choose_edge_override(
+                Some(DependencyGroup::Peer),
+                applicable_parent_scoped,
+                name,
+                "*",
+            ) else {
+                continue;
+            };
+            if chosen.rule().inner.new_bare_specifier == "-" {
+                self.record_applied(&chosen.choice);
+                removed.push(name.to_string());
+            }
+        }
         for name in removed {
             remove_peer_dependency(value, &name);
         }

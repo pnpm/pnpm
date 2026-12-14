@@ -91,11 +91,15 @@ fn listen() -> SocketAddr {
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 4873))
 }
 
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "fills the optional public URL argument of the config constructors"
+)]
 fn public_url() -> Option<String> {
     Some("http://example.test".to_string())
 }
 
-async fn app_router(config: Config) -> axum::Router {
+fn app_router(config: Config) -> axum::Router {
     let auth = crate::tokens::seeded_auth(
         &config,
         &[
@@ -201,7 +205,7 @@ fn secret_readers(subjects: &Value) -> Value {
 #[tokio::test]
 async fn a_grant_applies_at_once_and_its_removal_undoes_it() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let bob = login(&app, "bob").await;
     assert_eq!(read(&app, "/npm/@secret/thing", &bob).await, StatusCode::FORBIDDEN);
@@ -222,7 +226,7 @@ async fn a_grant_applies_at_once_and_its_removal_undoes_it() {
 #[tokio::test]
 async fn a_team_grant_admits_the_members_of_the_team() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let carol = login(&app, "carol").await;
     let bob = login(&app, "bob").await;
@@ -238,7 +242,7 @@ async fn a_team_grant_admits_the_members_of_the_team() {
 #[tokio::test]
 async fn a_denied_read_is_masked_only_from_a_caller_who_reads_nothing_there() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let bob = login(&app, "bob").await;
     let hidden = "/npm/~hidden/@hidden/thing";
@@ -257,7 +261,7 @@ async fn a_denied_read_is_masked_only_from_a_caller_who_reads_nothing_there() {
 #[tokio::test]
 async fn a_grant_that_cannot_apply_is_refused() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let refused = [
         json!({ "registries": [], "subjects": { "bob": ["read"] } }),
@@ -281,7 +285,7 @@ async fn a_grant_that_cannot_apply_is_refused() {
 #[tokio::test]
 async fn a_change_based_on_a_stale_version_is_refused() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let (_, listed) = send(&app, "GET", GRANTS, Some(&root), None).await;
     let version = listed["version"]
@@ -319,7 +323,7 @@ async fn a_change_based_on_a_stale_version_is_refused() {
 #[tokio::test]
 async fn a_manager_changes_the_subjects_of_its_grant_and_nothing_else() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let carol = login(&app, "carol").await;
     let bob = login(&app, "bob").await;
@@ -364,7 +368,7 @@ async fn a_manager_changes_the_subjects_of_its_grant_and_nothing_else() {
 #[tokio::test]
 async fn adding_a_registry_seeds_its_grant_and_removing_it_forgets_the_grant() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let bob = login(&app, "bob").await;
     let registry = "/-/pnpr/v0/admin/registries/extra";
@@ -405,7 +409,7 @@ async fn restoring_a_revision_after_restricting_a_grant_never_seeds_default_gran
     let dir = TempDir::new().unwrap();
     let config = load_config(dir.path()).await;
     let storage = Storage::from_config(&config.storage).unwrap();
-    let app = app_router(config).await;
+    let app = app_router(config);
     let root = login(&app, "root").await;
     let alice = login(&app, "alice").await;
     let bob = login(&app, "bob").await;
@@ -476,7 +480,7 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
     let dir = TempDir::new().unwrap();
     let config = load_config(dir.path()).await;
     let storage = Storage::from_config(&config.storage).unwrap();
-    let app = app_router(config).await;
+    let app = app_router(config);
     let root = login(&app, "root").await;
     let bob = login(&app, "bob").await;
 
@@ -534,12 +538,12 @@ async fn restoring_a_revision_after_deleting_a_grant_leaves_no_grant_while_new_r
 #[tokio::test]
 async fn a_new_process_serves_the_stored_grants() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let grant = secret_readers(&json!({ "bob": ["read"] }));
     assert_eq!(put_grant(&app, &root, "secret-readers", grant).await.0, StatusCode::OK);
 
-    let restarted = app_router(reload_config(dir.path())).await;
+    let restarted = app_router(reload_config(dir.path()));
     let bob = login(&restarted, "bob").await;
     assert_eq!(read(&restarted, "/npm/@secret/thing", &bob).await, StatusCode::NOT_FOUND);
 }
@@ -551,7 +555,7 @@ async fn run_grants(config: &Config, action: pnpr::GrantsSubcommand) -> miette::
 #[tokio::test]
 async fn an_exported_file_imports_as_no_change_and_an_edited_one_replaces_the_grants() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let grant = secret_readers(&json!({ "team:readers": ["read"] }));
     assert_eq!(put_grant(&app, &root, "secret-readers", grant).await.0, StatusCode::OK);
@@ -578,7 +582,7 @@ async fn an_exported_file_imports_as_no_change_and_an_edited_one_replaces_the_gr
     let import = pnpr::GrantsSubcommand::Import { file: edited, dry_run: false, check: false };
     run_grants(&config, import).await.unwrap();
 
-    let restarted = app_router(reload_config(dir.path())).await;
+    let restarted = app_router(reload_config(dir.path()));
     let root = login(&restarted, "root").await;
     assert_eq!(grant_names(&restarted, &root).await, ["only"]);
     let bob = login(&restarted, "bob").await;
@@ -588,7 +592,7 @@ async fn an_exported_file_imports_as_no_change_and_an_edited_one_replaces_the_gr
 #[tokio::test]
 async fn an_import_refuses_a_grant_that_cannot_apply() {
     let dir = TempDir::new().unwrap();
-    let app = app_router(load_config(dir.path()).await).await;
+    let app = app_router(load_config(dir.path()).await);
     let root = login(&app, "root").await;
     let before = grant_names(&app, &root).await;
     let config = reload_config(dir.path());

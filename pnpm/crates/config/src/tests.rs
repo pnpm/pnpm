@@ -458,3 +458,4 @@ mod global_store_dir;
 
 mod publish_settings;
 mod reference_time;
+mod skills_dirs;

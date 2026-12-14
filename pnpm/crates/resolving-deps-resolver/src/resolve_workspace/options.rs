@@ -51,6 +51,10 @@ pub struct WorkspaceResolveOptions {
 }
 
 #[derive(Default)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the peer-resolution settings a workspace resolves under"
+)]
 pub struct WorkspacePeerResolutionOptions {
     /// Threaded into [`crate::WorkspacePeerSettings::dedupe_injected_deps`].
     pub dedupe_injected_deps: bool,

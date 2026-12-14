@@ -145,11 +145,11 @@ fn a_tool_that_is_one_program_installs_from_the_lockfile_and_runs() {
 
     download.assert();
     let program = workspace
-        .join("node_modules/tool")
+        .join("node_modules/.pnpm-tools/tool")
         .join(if host_platform() == "win32" { "tool.exe" } else { "tool" });
     assert_eq!(fs::read_to_string(&program).unwrap(), SCRIPT);
     let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("node_modules/tool/package.json")).unwrap(),
+        &fs::read_to_string(workspace.join("node_modules/.pnpm-tools/tool/package.json")).unwrap(),
     )
     .unwrap();
     assert_eq!(manifest["name"], "tool");
@@ -267,7 +267,8 @@ fn a_package_json_in_a_release_archive_does_not_replace_the_tool_manifest() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "tool-ran\n");
     assert!(!workspace.join("node_modules/.bin/docs-cli").exists());
     let manifest: serde_json::Value = serde_json::from_str(
-        &fs::read_to_string(workspace.join("node_modules/kit-cli/package.json")).unwrap(),
+        &fs::read_to_string(workspace.join("node_modules/.pnpm-tools/kit-cli/package.json"))
+            .unwrap(),
     )
     .unwrap();
     assert_eq!(manifest["bin"], json!({ "kit-cli": "kit-cli" }));
@@ -613,7 +614,10 @@ fn fetch_caches_the_selected_tool_variants_and_install_links_only_the_host_tool(
         .assert()
         .success();
     let name = if host_platform() == "win32" { "tool.exe" } else { "tool" };
-    assert_eq!(fs::read_to_string(workspace.join("node_modules/tool").join(name)).unwrap(), SCRIPT);
+    assert_eq!(
+        fs::read_to_string(workspace.join("node_modules/.pnpm-tools/tool").join(name)).unwrap(),
+        SCRIPT,
+    );
 }
 
 #[test]
@@ -688,7 +692,7 @@ fn a_download_that_does_not_match_its_hash_is_not_installed() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(stderr.contains("Integrity check failed"), "stderr was:\n{stderr}");
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
 }
 
 #[test]
@@ -732,7 +736,7 @@ fn adding_a_tool_outside_dev_dependencies_writes_nothing() {
     assert!(!output.status.success());
     let stderr = String::from_utf8_lossy(&output.stderr);
     let expected =
-        "tool is an aqua: or gh-release: tool, which can only be a development dependency";
+        "tool is an aqua:, gh-release:, or crate: tool, which can only be a development dependency";
     assert!(stderr.contains(expected), "stderr was:\n{stderr}");
     assert_eq!(fs::read_to_string(workspace.join("package.json")).unwrap(), manifest);
     let unchanged = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
@@ -864,7 +868,7 @@ fn a_dev_tool_that_dependencies_meta_marks_optional_is_skipped_on_an_unsupported
         .assert()
         .success();
 
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
     assert!(!workspace.join("node_modules/.bin/tool").exists());
 }
 
@@ -915,7 +919,7 @@ fn fetch_caches_the_listed_platform_archive_of_an_optional_tool_the_host_cannot_
         .with_args(["install", "--frozen-lockfile", "--offline"])
         .assert()
         .success();
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
 }
 
 #[test]
@@ -945,5 +949,5 @@ fn a_listed_platform_archive_that_fails_to_download_leaves_a_skipped_optional_to
         .assert()
         .success();
     foreign.assert();
-    assert!(!workspace.join("node_modules/tool").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/tool").exists());
 }

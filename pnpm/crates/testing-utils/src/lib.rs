@@ -1,6 +1,10 @@
 #![allow(unsafe_code, reason = "exempt by UNSAFE_POLICY.md, enforced by pnpm-unsafe-audit")]
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+#![expect(
+    clippy::missing_panics_doc,
+    reason = "only test code depends on this crate, and its helpers fail the test by panicking"
+)]
 
 pub mod command_env;
 #[cfg(windows)]

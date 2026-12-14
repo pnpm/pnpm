@@ -453,7 +453,10 @@ fn run_bin(
 /// Determine the bin to run from the first installed dependency.
 fn get_bin_name(cached_dir: &Path) -> Result<String, DlxError> {
     let pkg_name = get_pkg_name(cached_dir)?;
-    let pkg_dir = cached_dir.join("node_modules").join(&pkg_name);
+    let pkg_dir = pnpm_package_manifest::installed_dependency_dir(
+        &cached_dir.join("node_modules"),
+        &pkg_name,
+    );
     let manifest = read_json(&pkg_dir.join("package.json"))?;
     let bins = get_bins_from_package_manifest::<CmdShimHost>(&manifest, &pkg_dir);
 

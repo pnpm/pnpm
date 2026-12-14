@@ -380,7 +380,7 @@ pub fn replace_readonly_child(replacement: &File, parent: &File, name: &Path) ->
     if status < 0 {
         // SAFETY: the translation reads the status by value and dereferences nothing.
         let code = unsafe { RtlNtStatusToDosError(status) };
-        return Err(io::Error::from_raw_os_error(code as i32));
+        return Err(io::Error::from_raw_os_error(code.cast_signed()));
     }
     Ok(())
 }
@@ -394,6 +394,10 @@ struct RenameInfo {
 }
 
 impl RenameInfo {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "`child_name_units` caps a name at 255 UTF-16 units, so each length fits a `u32`"
+    )]
     fn new(parent: &File, name: &Path) -> io::Result<Self> {
         use windows_sys::Wdk::Storage::FileSystem::{
             FILE_RENAME_IGNORE_READONLY_ATTRIBUTE,

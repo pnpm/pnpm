@@ -53,12 +53,18 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
         .par_iter()
         .any(|(root_dir, manifest)| {
             let modules_dirs = project_modules_dirs(check, root_dir, manifest);
+            let tools_dir = existing_tools_dir(&modules_dirs[0]);
             let held = links_local_deps
                 && held_project_dirs.is_none_or(|held| held.contains(&lexical_normalize(root_dir)));
             manifest
                 .dependencies(groups.iter().copied())
                 .any(|(alias, spec)| {
-                    let own_entry = entry_state(&modules_dirs[0].join(alias));
+                    let own_entry = own_entry_state(
+                        &modules_dirs[0],
+                        tools_dir.as_deref(),
+                        manifest,
+                        (alias, spec),
+                    );
                     own_entry == EntryState::Dangling
                         || modules_dirs[1..]
                             .iter()
@@ -80,6 +86,43 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
                             ))
                 })
         })
+}
+
+/// The project's tools directory under `modules_dir`, when it exists. One
+/// probe per project spares the probes of every dependency when the project
+/// has no tool.
+fn existing_tools_dir(modules_dir: &Path) -> Option<PathBuf> {
+    let tools_dir = modules_dir.join(pnpm_package_manifest::TOOLS_DIR);
+    tools_dir.is_dir().then_some(tools_dir)
+}
+
+/// The state of the project's own entry for `alias`. A dependency that may
+/// be a tool is checked at its link in `tools_dir` first, since a hoisted
+/// package of the same name can hold the alias. A `catalog:` specifier hides
+/// whether it names a tool, so it may. Any other dependency is checked at its
+/// alias, and in `tools_dir` only when that is missing. `tools_dir` is
+/// `None` when the project has no tools directory.
+fn own_entry_state(
+    modules_dir: &Path,
+    tools_dir: Option<&Path>,
+    manifest: &pnpm_package_manifest::PackageManifest,
+    (alias, spec): (&str, &str),
+) -> EntryState {
+    let tool_link = tools_dir.map(|dir| dir.join(alias));
+    let may_be_tool = manifest.marks_tool(alias)
+        || pnpm_tool_protocol::is_project_tool_specifier(spec)
+        || pnpm_tool_protocol::is_tool_specifier(spec)
+        || spec.starts_with("catalog:");
+    if may_be_tool
+        && let Some(state @ (EntryState::Present | EntryState::Dangling)) =
+            tool_link.as_deref().map(entry_state)
+    {
+        return state;
+    }
+    match entry_state(&modules_dir.join(alias)) {
+        EntryState::Missing => tool_link.as_deref().map_or(EntryState::Missing, entry_state),
+        state => state,
+    }
 }
 
 /// Whether the linker symlinks every `link:` dependency of the lockfile into

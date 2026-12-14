@@ -174,7 +174,7 @@ impl<Probe: GitProbe + 'static, Runner: GitCommandRunner + 'static> Resolver
         query: &'a LatestQuery,
         opts: &'a ResolveOptions,
     ) -> ResolveLatestFuture<'a> {
-        Box::pin(self.resolve_latest_impl(query, opts))
+        Box::pin(async move { Ok(Self::resolve_latest_impl(query, opts)) })
     }
 }
 
@@ -277,18 +277,9 @@ impl<Probe: GitProbe + 'static, Runner: GitCommandRunner + 'static> GitResolver<
     /// Claims every dep the parser recognises, but returns an empty
     /// [`LatestInfo`] (git has no uniform "latest" notion, a host's
     /// tag list would be the closest proxy and the protocols disagree).
-    async fn resolve_latest_impl(
-        &self,
-        query: &LatestQuery,
-        _opts: &ResolveOptions,
-    ) -> Result<Option<LatestInfo>, ResolveError> {
-        let Some(bare) = query.wanted_dependency.bare_specifier.as_deref() else {
-            return Ok(None);
-        };
-        if parse_bare_specifier(bare).is_none() {
-            return Ok(None);
-        }
-        Ok(Some(LatestInfo::default()))
+    fn resolve_latest_impl(query: &LatestQuery, _opts: &ResolveOptions) -> Option<LatestInfo> {
+        let bare = query.wanted_dependency.bare_specifier.as_deref()?;
+        parse_bare_specifier(bare).map(|_| LatestInfo::default())
     }
 }
 

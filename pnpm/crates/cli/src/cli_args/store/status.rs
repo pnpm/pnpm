@@ -12,6 +12,7 @@ use miette::{
     Diagnostic,
     IntoDiagnostic,
 };
+use pipe_trait::Pipe;
 use pnpm_config::Config;
 use pnpm_deps_restorer::{
     AllowBuildPolicy,
@@ -85,7 +86,8 @@ pub(super) async fn run<Reporter: self::Reporter>(
     pnpm_deps_restorer::SideEffectsCacheKey::check(config)?;
     let lockfile_dir = config.lockfile_dir_for(dir).to_path_buf();
     let Some(lockfile) = Lockfile::load_wanted_from_dir(&lockfile_dir).into_diagnostic()? else {
-        return report_untouched::<Reporter>(dir);
+        report_untouched::<Reporter>(dir);
+        return Ok(());
     };
     let modules_manifest =
         read_modules_manifest::<Host>(&project_modules_dir(config, &lockfile_dir))
@@ -111,7 +113,8 @@ pub(super) async fn run<Reporter: self::Reporter>(
     .into_diagnostic()??;
 
     if modified.is_empty() {
-        return report_untouched::<Reporter>(dir);
+        report_untouched::<Reporter>(dir);
+        return Ok(());
     }
     modified.sort_unstable();
     Err(ModifiedDependencyError { modified }.into())
@@ -180,7 +183,9 @@ fn installed_layout(
 ) -> miette::Result<VirtualStoreLayout> {
     let max_length = modules_manifest
         .map(|manifest| manifest.virtual_store_dir_max_length)
-        .unwrap_or(config.virtual_store_dir_max_length) as usize;
+        .unwrap_or(config.virtual_store_dir_max_length)
+        .pipe(usize::try_from)
+        .unwrap_or(usize::MAX);
     let layout = if config.enable_global_virtual_store {
         let policy = installed_build_policy(config, modules_manifest)?;
         virtual_store_layout_for_lockfile(config, lockfile, Some(&policy), Some(lockfile_dir))
@@ -384,11 +389,10 @@ fn resolve_virtual_store_dir(config: &Config, lockfile_dir: &Path) -> PathBuf {
     }
 }
 
-fn report_untouched<Reporter: self::Reporter>(dir: &Path) -> miette::Result<()> {
+fn report_untouched<Reporter: self::Reporter>(dir: &Path) {
     Reporter::emit(&LogEvent::Pnpm(PnpmLog {
         level: LogLevel::Info,
         message: "Packages in the store are untouched".to_string(),
         prefix: dir.display().to_string(),
     }));
-    Ok(())
 }

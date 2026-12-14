@@ -396,6 +396,10 @@ pub fn stream_file(file: impl tokio::io::AsyncRead + Unpin + Send + 'static) -> 
     Body::from_stream(stream.fuse())
 }
 
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "`RemoveOnDropFile` takes its file only when it drops"
+)]
 pub fn stream_file_and_remove(file: File, path: PathBuf) -> Body {
     let stream = stream::unfold(Some(RemoveOnDropFile::new(file, path)), |state| async move {
         let mut state = state?;

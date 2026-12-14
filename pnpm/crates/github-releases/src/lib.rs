@@ -7,6 +7,10 @@ pub use pnpm_env_replace::{
     EnvVar,
     SystemEnv,
 };
+pub use release_download::{
+    GITHUB_DOWNLOAD_URL,
+    ReleaseDownloadFallback,
+};
 
 use std::sync::Arc;
 
@@ -17,6 +21,8 @@ use derive_more::{
 use jiff::Timestamp;
 use pnpm_network::ThrottledClient;
 use serde::Deserialize;
+
+mod release_download;
 
 /// The API's own address. A credential is sent nowhere else.
 pub const GITHUB_API_URL: &str = "https://api.github.com";

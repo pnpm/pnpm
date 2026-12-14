@@ -206,6 +206,25 @@ fn a_config_dependency_entry_lifts_the_catalog_options_the_environment_overrides
     );
 }
 
+#[test]
+fn a_config_dependency_entry_keeps_only_an_empty_skills_dirs() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let read = |text| {
+        WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry")
+            .skills
+    };
+    assert_eq!(read("skills:\n  dirs:\n    - .claude/skills\n"), None);
+    assert_eq!(
+        read("skills:\n  dirs: []\n"),
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()), gitignore: None }),
+    );
+    assert_eq!(
+        read("skills:\n  dirs:\n    - .claude/skills\n  gitignore: false\n"),
+        Some(crate::SkillsSettings { dirs: None, gitignore: Some(false) }),
+    );
+}
+
 struct EnvWithWorkHost;
 impl EnvVar for EnvWithWorkHost {
     fn var(name: &str) -> Option<String> {

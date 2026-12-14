@@ -2,7 +2,6 @@
 
 use super::{
     super::{
-        BuildModulesError,
         PackageKey,
         PathBuf,
     },
@@ -14,9 +13,9 @@ use super::{
 pub(super) fn slot_to_build(
     context: &BuildOneSnapshot<'_>,
     snapshot_key: &PackageKey,
-) -> Result<Option<PathBuf>, BuildModulesError> {
-    Ok(context
+) -> Option<PathBuf> {
+    context
         .pkg_roots()
         .canonical(snapshot_key)
-        .filter(|dir| dir.exists()))
+        .filter(|dir| dir.exists())
 }

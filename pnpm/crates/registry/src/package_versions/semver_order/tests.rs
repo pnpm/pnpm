@@ -233,6 +233,7 @@ fn parse_version_agrees_with_the_general_parser() {
 /// they land on both sides of the boundaries between the canonical
 /// spellings and the rest.
 #[test]
+#[expect(clippy::cast_possible_truncation, reason = "the remainder is below `ALPHABET.len()`")]
 fn parse_version_agrees_with_the_general_parser_on_random_spellings() {
     const ALPHABET: &[char] = &['0', '1', '9', '.', '.', '-', '+', 'a', 'Z', 'v', ' ', '_', 'ı'];
     let mut state: u64 = 0x9E37_79B9_7F4A_7C15;

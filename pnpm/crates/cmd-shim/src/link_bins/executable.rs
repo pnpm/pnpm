@@ -323,6 +323,10 @@ pub(super) fn symlink_tolerating_concurrent_writers(
     clippy::extra_unused_type_parameters,
     reason = "the stub keeps the unix signature so callers stay platform-agnostic"
 )]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Unix twin replaces the bin with a symlink, which can fail"
+)]
 pub(super) fn link_symlinked_executable<Sys>(
     _target_path: &Path,
     _shim_path: &Path,

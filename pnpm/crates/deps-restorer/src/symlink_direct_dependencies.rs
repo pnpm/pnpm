@@ -1,11 +1,18 @@
+pub use pnpm_package_manifest::TOOLS_DIR;
 pub(crate) use resolve::fallback_version;
 pub use resolve::link_target_dir;
+pub use tools_dir::{
+    direct_dep_link_name,
+    link_name_alias,
+};
 
 mod publish;
 use publish::remove_publish_modules_link;
 
 mod report;
 use report::emit_root_added;
+
+mod tools_dir;
 
 mod entry_bins;
 use entry_bins::{
@@ -146,6 +153,14 @@ pub enum SymlinkDirectDependenciesError {
         name: String,
         #[error(source)]
         source: SymlinkPackageError,
+    },
+
+    #[display("Failed to prepare the tools directory {path:?}: {source}")]
+    #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_PREPARE_TOOLS_DIR))]
+    PrepareToolsDir {
+        path: PathBuf,
+        #[error(source)]
+        source: std::io::Error,
     },
 
     #[display("Failed to remove the modules directory link {link:?}: {source}")]
@@ -456,20 +471,21 @@ where
                 .get_map_by_group(group)
                 .into_iter()
                 .flatten()
+                .map(move |(name, spec)| (name, spec, group))
         })
-        .filter(|(name, _)| seen.insert(*name))
-        .filter(|(name, spec)| match spec.version.resolved_key(name) {
+        .filter(|(name, _, _)| seen.insert(*name))
+        .filter(|(name, spec, _)| match spec.version.resolved_key(name) {
             Some(resolved) => !skipped.contains(&resolved),
             // `link:` deps have no virtual-store slot and so cannot be
             // in `skipped`, keep them.
             None => true,
         })
         .filter(
-            |(_, spec)| {
+            |(_, spec, _)| {
                 if link_only { matches!(spec.version, ImporterDepVersion::Link(_)) } else { true }
             },
         )
-        .map(|(name, _)| name.to_string())
+        .map(|(name, spec, group)| direct_dep_link_name(snapshot, group, name, spec))
         .collect()
 }
 
@@ -509,10 +525,10 @@ fn link_resolved_entry<Reporter: self::Reporter>(
     graph: &crate::ImporterDependencyGraph<'_>,
     prefix: &str,
 ) -> Result<(), SymlinkDirectDependenciesError> {
-    let ResolvedEntry { name_str, target, .. } = entry;
+    let ResolvedEntry { name_str, target, link_name, .. } = entry;
 
     if symlink {
-        let outcome = symlink_package(target, &modules_dir.join(name_str))
+        let outcome = symlink_package(target, &modules_dir.join(link_name))
             .map_err(|source| SymlinkDirectDependenciesError::SymlinkPackage {
                 importer_id: importer_id.to_string(),
                 name: name_str.clone(),
@@ -538,7 +554,7 @@ fn dedupe_resolved_entries<'a>(
             .into_iter()
             .filter(|entry| {
                 root_targets
-                    .get(&entry.name_str)
+                    .get(&entry.link_name)
                     .is_none_or(|root_target| root_target != &entry.target)
             })
             .collect()
@@ -575,6 +591,9 @@ fn link_one_importer<Reporter: self::Reporter>(
     );
 
     let entries = dedupe_resolved_entries(entries, dedupe_against);
+    if symlink {
+        tools_dir::prepare_tools_dir(modules_dir, &entries)?;
+    }
 
     // `prefix` for the `pnpm:root` envelope: the project's `rootDir`
     // so the reporter can scope progress to the right project,

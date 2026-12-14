@@ -396,7 +396,6 @@ pub(super) fn is_safe_bundle_name(name: &str) -> bool {
     }
     for component in path.components() {
         match component {
-            std::path::Component::Normal(_) => {}
             std::path::Component::ParentDir
             | std::path::Component::RootDir
             | std::path::Component::Prefix(_) => {
@@ -404,7 +403,7 @@ pub(super) fn is_safe_bundle_name(name: &str) -> bool {
             }
             // `.` components are stripped silently, `./foo` resolves
             // the same as `foo` on every platform.
-            std::path::Component::CurDir => {}
+            std::path::Component::Normal(_) | std::path::Component::CurDir => {}
         }
     }
     true

@@ -81,6 +81,10 @@ pub enum LoginReturn {
     Cli { login_id: String },
 }
 
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the session lock guards maps whose updates do not panic"
+)]
 impl OidcState {
     /// Resolves only pnpr-issued browser sessions. Unknown or expired session tokens fail closed.
     pub fn session(&self, raw: &str) -> Result<Option<SessionUser>> {

@@ -292,7 +292,7 @@ async fn authenticated_metadata_uses_the_shared_status_policy_and_preserves_fina
         )
         .await
         .unwrap();
-        assert_eq!(response.status.as_u16(), status as u16);
+        assert_eq!(usize::from(response.status.as_u16()), status);
         assert_eq!(response.body, b"final response");
         assert_eq!(response.url, url);
         request.assert_async().await;
@@ -580,7 +580,7 @@ async fn assert_bounded_metadata(status: usize, chunked: bool) {
         .unwrap();
     assert_eq!(response.body, b"0123456789abcdef");
     assert!(response.body_truncated, "oversized response was accepted");
-    assert_eq!(response.status.as_u16(), status as u16);
+    assert_eq!(usize::from(response.status.as_u16()), status);
     request.assert_async().await;
 }
 

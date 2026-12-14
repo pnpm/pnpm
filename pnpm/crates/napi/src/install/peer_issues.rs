@@ -76,6 +76,11 @@ pub(super) fn peer_issues_install_options(
     })
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the guard admits only whole numbers within the `u32` range"
+)]
 fn checked_u32_option(value: Option<f64>, name: &str) -> napi::Result<Option<u32>> {
     value
         .map(|value| {

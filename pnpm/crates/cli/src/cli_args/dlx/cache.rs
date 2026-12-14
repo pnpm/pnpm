@@ -157,10 +157,11 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
         &manifest_path,
     )
     .await?;
-    crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+    crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
         config,
         prepare_dir,
         crate::cli_args::approve_builds::ApprovalStore::Workspace(prepare_dir),
+        &[pnpm_config::PermissionCapability::Build],
     )
     .await?;
     Ok(config)
@@ -176,6 +177,7 @@ fn dlx_dependency_group(selector: &str) -> DependencyGroup {
 }
 
 mod direct_builds;
+mod pnpmfile;
 
 /// The command's cache directory, created and canonicalized so the prepare
 /// dir carries no `..` segments. A relative `cacheDir` (e.g. `../pnpm-cache`)
@@ -325,7 +327,7 @@ fn resolve_cache_overrides(config: &mut Config) -> miette::Result<()> {
         let resolved = parse_overrides_iter(overrides.iter(), &catalogs)
             .map_err(miette::Report::new)?
             .into_iter()
-            .map(|entry| (entry.selector, entry.new_bare_specifier))
+            .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier))
             .collect();
         config.overrides = Some(resolved);
     }
@@ -342,6 +344,7 @@ pub(super) fn command_cache_dir(
     let resolved_architectures =
         supported_architectures.apply_to(config.supported_architectures.clone());
     let engine = detect_node_major().map(|major| engine_name(major, None, None));
+    let pnpmfiles = pnpmfile_hashes(config)?;
     let cache_key = create_cache_key(&CacheKeyInputs {
         pkgs,
         registries: &registries,
@@ -349,9 +352,28 @@ pub(super) fn command_cache_dir(
         supported_architectures: resolved_architectures.as_ref(),
         engine: engine.as_deref(),
         release_tools: config.gh_release_tools.as_ref(),
+        pnpmfiles: &pnpmfiles,
         policy: CachePolicyInputs::from_config(config),
     });
     dlx_command_cache_dir(config, &cache_key)
+}
+
+/// Content hashes of the pnpmfiles the throwaway install runs, in
+/// application order: the global pnpmfile first, then the configured ones.
+/// None when `ignorePnpmfile` is set, since the install then runs no hooks.
+/// A file that is not on disk contributes nothing; the install fails on it
+/// later with the proper missing-pnpmfile error.
+pub(super) fn pnpmfile_hashes(config: &Config) -> miette::Result<Vec<String>> {
+    if config.ignore_pnpmfile {
+        return Ok(Vec::new());
+    }
+    let configured = config.pnpmfile.as_deref().unwrap_or_default();
+    config.global_pnpmfile
+        .as_deref()
+        .into_iter()
+        .chain(configured.iter().map(PathBuf::as_path))
+        .filter_map(pnpmfile::hash_pnpmfile)
+        .collect()
 }
 
 /// Requested packages default to allowed; explicit `--allow-build` selectors
@@ -397,6 +419,9 @@ pub(super) fn configure_cache_install(
     // inside that dir (the installer picks `global_virtual_store_dir`
     // when this is on; see virtual_store_layout.rs).
     config.enable_global_virtual_store = false;
+    // A project-local install still places a runtime in the global
+    // virtual store, which the prepare dir keeps inside itself.
+    config.global_virtual_store_dir = prepare_dir.join("links");
     // Keep a cache-local lockfile so approved builds can be rebuilt.
     config.lockfile = true;
     resolve_cache_overrides(config)?;
@@ -459,10 +484,11 @@ pub(super) async fn get_or_prepare_cache<Reporter: self::Reporter + 'static>(
             supported_architectures,
         )?;
         if !direct_builds::has_pending_direct_non_registry_builds(config, &cached_dir)? {
-            crate::cli_args::approve_builds::prompt_approve_install_builds::<Reporter>(
+            crate::cli_args::permissions::prompt_approve_install_permissions::<Reporter>(
                 config,
                 &cached_dir,
                 crate::cli_args::approve_builds::ApprovalStore::Workspace(&cached_dir),
+                &[pnpm_config::PermissionCapability::Build],
             )
             .await?;
             return Ok(cached_dir);

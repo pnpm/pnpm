@@ -335,6 +335,8 @@ virtualStoreType: project
 
 `global` is the default layout: a single [global virtual store](../global-virtual-store.md) shared by every project on the machine, with each project's `node_modules` holding only symlinks into it. `project` gives every project its own virtual store inside `node_modules/.pnpm`.
 
+Runtimes, such as a `node@runtime:` dependency, and [tools](../tools.md#how-a-tool-is-installed) with their dependencies live in the global virtual store with either store type, so projects that install the same runtime or tool share one copy. The `hoisted` linker, which writes no virtual store, places them in the project's `node_modules`.
+
 It can also be set through the `PNPM_CONFIG_VIRTUAL_STORE_TYPE` env variable and read back with `pnpm config get virtualStoreType`.
 
 The setting is independent of [`nodeLinker`](#nodelinker): `isolated` and `pnp` both work with either store type, and `hoisted` writes no virtual store at all, so it is unaffected.

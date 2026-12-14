@@ -95,6 +95,10 @@ fn token_helper_is_executed_lazily_and_memoized() {
     // A `fn` runner can't capture, so count through a test-local static;
     // nextest runs each test in its own process, so it stays isolated.
     static CALLS: AtomicUsize = AtomicUsize::new(0);
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(command: &[String]) -> std::io::Result<TokenHelperOutput> {
         CALLS.fetch_add(1, Ordering::Relaxed);
         assert_eq!(command, ["helper", "--flag"]);
@@ -130,6 +134,10 @@ fn a_slow_token_helper_does_not_block_a_second_registry_lookup() {
     // for the full deadline, so the fast lookup completing promptly proves
     // the lock is released while a helper runs.
     static FAST_DONE: AtomicBool = AtomicBool::new(false);
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(command: &[String]) -> std::io::Result<TokenHelperOutput> {
         if command[0] == "slow" {
             let deadline = Instant::now() + Duration::from_secs(10);
@@ -171,6 +179,10 @@ fn a_slow_token_helper_does_not_block_a_second_registry_lookup() {
 
 #[test]
 fn a_failing_token_helper_sends_no_credential_and_does_not_fall_back() {
+    #[expect(
+        clippy::unnecessary_wraps,
+        reason = "the signature is the one `with_token_helper_runner` takes"
+    )]
     fn runner(_: &[String]) -> std::io::Result<TokenHelperOutput> {
         Ok(TokenHelperOutput { success: false, stdout: String::new(), stderr: "boom".to_owned() })
     }
@@ -770,17 +782,97 @@ fn redact_and_sanitize_multiline_collapses_when_a_newline_splits_credentials() {
 }
 
 #[test]
-fn package_request_auth_respects_path_and_origin() {
+fn redirect_keeps_authorization_only_on_the_same_origin() {
+    let headers = AuthHeaders::from_creds_map([
+        ("//registry.example/team/".to_owned(), "Bearer fixture".to_owned()),
+        ("//registry.example/other/".to_owned(), "Bearer other".to_owned()),
+    ]);
+    let url = "https://registry.example/team/archive";
+    for authorize in [
+        Box::new(package_request_auth(&headers, url)) as Box<dyn Fn(&str) -> Option<String>>,
+        Box::new(headers.tarball_authorization(url, "alpha")),
+    ] {
+        for same_origin in [
+            url,
+            "https://registry.example/team/file",
+            "https://registry.example/files/archive?download=1",
+            "https://registry.example/other/archive",
+        ] {
+            assert_eq!(authorize(same_origin).as_deref(), Some("Bearer fixture"), "{same_origin}");
+        }
+        for other_origin in [
+            "https://cdn.registry.example/team/archive",
+            "http://registry.example/team/archive",
+            "https://registry.example:8080/team/archive",
+            "not a url",
+        ] {
+            assert_eq!(authorize(other_origin), None, "{other_origin}");
+        }
+    }
+}
+
+fn package_request_auth<'a>(
+    headers: &'a AuthHeaders,
+    start: &'a str,
+) -> impl Fn(&str) -> Option<String> + 'a {
+    crate::redirect_auth(start, |url| headers.for_url(url), crate::RedirectScope::of(start))
+}
+
+#[test]
+fn cleartext_redirect_keeps_authorization_only_within_its_selection() {
     let headers = AuthHeaders::from_creds_map([(
         "//registry.example/team/".to_owned(),
         "Bearer fixture".to_owned(),
     )]);
-    let url = "https://registry.example/team/archive";
-    let authorize = crate::scoped_redirect_auth(url, |target| headers.for_url(target));
-    assert_eq!(authorize("https://registry.example/team/file").as_deref(), Some("Bearer fixture"));
-    assert_eq!(authorize("https://registry.example/files/archive"), None);
-    assert_eq!(authorize("http://registry.example/team/archive"), None);
-    assert_eq!(authorize("https://registry.example:8080/team/archive"), None);
+    let authorize = package_request_auth(&headers, "http://registry.example/team/pkg");
+    assert_eq!(authorize("http://registry.example/team/other").as_deref(), Some("Bearer fixture"));
+    assert_eq!(authorize("http://registry.example/downloads/pkg"), None);
+
+    let with_userinfo = "http://user:fixture@registry.example/pkg";
+    let authorize = package_request_auth(&headers, with_userinfo);
+    assert!(authorize(with_userinfo).is_some());
+    assert_eq!(authorize("http://registry.example/pkg"), None);
+}
+
+#[test]
+fn redirect_without_initial_authorization_stays_anonymous() {
+    let headers = AuthHeaders::from_creds_map([(
+        "//registry.example/team/".to_owned(),
+        "Bearer fixture".to_owned(),
+    )]);
+    let authorize =
+        headers.tarball_authorization("https://registry.example/public/pkg.tgz", "alpha");
+    assert_eq!(authorize("https://registry.example/team/pkg.tgz"), None);
+}
+
+#[test]
+fn route_hook_decides_each_same_origin_redirect() {
+    struct TeamOnly;
+    impl UpstreamRouteHook for TeamOnly {
+        fn authorize(&self, url: &str, _package: Option<&str>) -> Option<String> {
+            url.contains("/team/").then(|| "Bearer team".to_owned())
+        }
+    }
+
+    let auth = AuthHeaders::default().with_route_hook(Arc::new(TeamOnly));
+    let authorize = auth.tarball_authorization("https://reg.com/team/pkg.tgz", "alpha");
+    assert_eq!(authorize("https://reg.com/team/other.tgz").as_deref(), Some("Bearer team"));
+    assert_eq!(authorize("https://reg.com/public/pkg.tgz"), None);
+}
+
+#[test]
+fn http_tarball_redirects_stay_inside_the_registry_path() {
+    let auth = AuthHeaders::from_creds_map([(
+        "//registry.example/simple/".to_owned(),
+        "Bearer fixture".to_owned(),
+    )])
+    .with_http_tarball_registries(&["http://registry.example/simple/".to_owned()]);
+    let authorize = auth.tarball_authorization("http://registry.example/simple/pkg.tgz", "alpha");
+    assert_eq!(
+        authorize("http://registry.example/simple/other.tgz").as_deref(),
+        Some("Bearer fixture"),
+    );
+    assert_eq!(authorize("http://registry.example/downloads/pkg.tgz"), None);
 }
 
 #[test]

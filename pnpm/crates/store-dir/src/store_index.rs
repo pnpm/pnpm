@@ -437,6 +437,10 @@ fn serialize_checked_at<Serializer: serde::Serializer>(
     serializer: Serializer,
 ) -> Result<Serializer::Ok, Serializer::Error> {
     match value {
+        #[expect(
+            clippy::cast_precision_loss,
+            reason = "pnpm reads `checkedAt` as a JavaScript number"
+        )]
         Some(inner) => serializer.serialize_f64(*inner as f64),
         None => serializer.serialize_none(),
     }

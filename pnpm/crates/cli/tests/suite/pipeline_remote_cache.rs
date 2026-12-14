@@ -52,6 +52,10 @@ fn key_pair(seed: u8) -> (String, String) {
 
 /// A one-project workspace whose `build` writes `out/nested/result` and logs
 /// each real run to `runs`, which lies outside the task's inputs and outputs.
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the `node -e` script holds a JavaScript object literal"
+)]
 fn workspace(root: &Path) -> PathBuf {
     let project = root.join("project");
     fs::create_dir(&project).unwrap();

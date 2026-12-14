@@ -248,10 +248,10 @@ fn a_runtime_install_does_not_dispatch_its_own_shim_again() {
             .unwrap()
             .as_bytes(),
     );
-    let bun_global_target = root.path().join("global/node_modules/bun/bin/bun");
+    let bun_global_target = root.path().join("global/node_modules/.pnpm-tools/bun/bin/bun");
     write_script(&bun_global_target, "global-bun");
     fs::write(
-        root.path().join("global/node_modules/bun/package.json"),
+        root.path().join("global/node_modules/.pnpm-tools/bun/package.json"),
         serde_json::json!({ "name": "bun", "version": "1.0.0" }).to_string(),
     )
     .unwrap();
@@ -424,7 +424,7 @@ fn version_file_runtime_pin_downloads_node_on_demand(file_name: &str) {
         .success()
         .stderr("");
     let environment = managed_runtime_environment(&root);
-    let package_dir = fs::canonicalize(environment.join("node_modules/node")).unwrap();
+    let package_dir = fs::canonicalize(environment.join("node_modules/.pnpm-tools/node")).unwrap();
     let global_store = fs::canonicalize(root.path().join("store/v11/links")).unwrap();
     assert!(package_dir.starts_with(global_store));
     assert!(!root.path().join("cache/dlx").exists());
@@ -619,7 +619,7 @@ fn managed_runtime_environment(root: &TempDir) -> std::path::PathBuf {
         .expect("the runtime environment should exist")
         .flatten()
         .map(|entry| entry.path())
-        .find(|path| path.join("node_modules/node").exists())
+        .find(|path| path.join("node_modules/.pnpm-tools/node").exists())
         .expect("the runtime environment should link Node.js")
 }
 

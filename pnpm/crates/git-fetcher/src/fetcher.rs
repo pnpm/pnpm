@@ -132,6 +132,10 @@ impl GitFetcher<'_> {
     /// [`tokio::task::block_in_place`] for the git CLI invocations and
     /// the lifecycle-script-running prepare step. Returns the CAS file
     /// map for the prepared sub-directory.
+    #[expect(
+        clippy::unused_async,
+        reason = "`block_in_place` needs a runtime worker thread, which an awaiting caller is on"
+    )]
     pub async fn run<Reporter: self::Reporter>(self) -> Result<GitFetchOutput, GitFetcherError> {
         tokio::task::block_in_place(|| self.run_sync::<Reporter>())
     }

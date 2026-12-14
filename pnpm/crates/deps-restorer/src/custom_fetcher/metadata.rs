@@ -147,6 +147,10 @@ fn unarchived(
 
 /// Where in a git-hosted archive the package is installed from, `Some(None)`
 /// being the archive root. `None` for a resolution whose archive installs as is.
+#[expect(
+    clippy::option_option,
+    reason = "outer `None` is an archive installed as is, inner `None` one installed from its root"
+)]
 fn git_hosted_subdir(resolution: &LockfileResolution) -> Option<Option<&str>> {
     match resolution {
         LockfileResolution::Tarball(tarball) if tarball.is_git_hosted() => {

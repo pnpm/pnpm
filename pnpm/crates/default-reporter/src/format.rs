@@ -31,6 +31,12 @@ pub fn pretty_bytes(n: u64) -> String {
 /// into `d`/`h`/`m`/`s`, the seconds component carrying one decimal (trailing
 /// `.0` trimmed), joined by spaces.
 #[must_use]
+#[expect(
+    clippy::cast_precision_loss,
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "ports the JavaScript number arithmetic of `pretty-ms`, and each component is floored and non-negative"
+)]
 pub fn pretty_ms(ms: u128) -> String {
     if ms < 1000 {
         return format!("{ms}ms");
@@ -112,11 +118,11 @@ fn skip_csi(chars: &mut std::str::Chars<'_>) {
 /// Port of `cli-truncate(line, max)`: cuts `line` to `max` columns, not
 /// counting ANSI escape sequences, and ends a shortened line with `…`.
 #[must_use]
-pub fn cut_line(line: &str, max: isize) -> String {
-    if max <= 0 {
+pub fn cut_line(line: &str, max: usize) -> String {
+    if max == 0 {
         return String::new();
     }
-    console::truncate_str(line, max as usize, "…").into_owned()
+    console::truncate_str(line, max, "…").into_owned()
 }
 
 /// What a terminal shows of one line of script output: the last frame a

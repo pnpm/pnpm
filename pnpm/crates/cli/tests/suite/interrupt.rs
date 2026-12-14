@@ -433,6 +433,50 @@ fn a_termination_without_a_terminal_reaches_the_script_behind_its_shell() {
     drop(root);
 }
 
+/// A script whose shutdown takes longer than 30 seconds still finishes
+/// before pnpm ends: the sender of the signal owns the grace, as it would
+/// without pnpm ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+#[test]
+fn a_termination_waits_for_a_long_shutdown_behind_the_shell() {
+    assert_pnpm_waits_for_a_long_shutdown(libc::SIGTERM);
+}
+
+/// A hangup sent to pnpm without a terminal is a signal like any other,
+/// and a script that handles it keeps pnpm for as long as it runs.
+#[test]
+fn a_hangup_without_a_terminal_waits_for_a_long_shutdown_behind_the_shell() {
+    assert_pnpm_waits_for_a_long_shutdown(libc::SIGHUP);
+}
+
+fn assert_pnpm_waits_for_a_long_shutdown(sent: libc::c_int) {
+    const SLOW_SHUTDOWN_SCRIPT: &str = r"const fs = require('node:fs')
+for (const signal of ['SIGTERM', 'SIGHUP']) {
+  process.on(signal, () => {
+    setTimeout(() => {
+      fs.writeFileSync('shut-down.txt', signal)
+      process.exit(0)
+    }, 35_000)
+  })
+}
+fs.writeFileSync('started.txt', '')
+setInterval(() => {}, 1000)
+";
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", SLOW_SHUTDOWN_SCRIPT);
+
+    let mut process = spawn_without_terminal(pacquet.with_args(["run", "dev"]));
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    signal(&process, sent);
+    wait_for_shutdown(&mut process);
+
+    let handled = fs::read_to_string(workspace.join("shut-down.txt"))
+        .expect("the script must have finished shutting down before pnpm exited");
+    let sent_name = if sent == libc::SIGHUP { "SIGHUP" } else { "SIGTERM" };
+    assert_eq!(handled, sent_name, "the script must receive the signal pnpm received");
+
+    drop(root);
+}
+
 /// As a container's PID 1, pnpm adopts the processes whose parent died. A
 /// relayed `SIGTERM` ends both shells of a nested `pnpm run` at once, so the
 /// script becomes a child of the outer pnpm and stays a zombie in the inner
@@ -538,6 +582,51 @@ fn a_third_interrupt_ends_pnpm_even_when_the_script_ignores_them() {
     );
     // Well before the script gives up on its own, so only the watchdog can
     // satisfy this.
+    assert!(ends_within(script, Duration::from_secs(10)), "the script should not outlive pnpm");
+
+    drop(root);
+}
+
+/// After a termination ends the shell, pnpm waits for the script behind it
+/// for as long as the script runs, so a container's grace period is the
+/// script's to use ([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+/// A script that ignores the signal holds pnpm only until the sender
+/// escalates: the third termination ends pnpm, and the script with it.
+#[test]
+fn a_third_termination_ends_the_wait_for_a_script_behind_its_shell() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", STUBBORN_SCRIPT);
+
+    let mut process = spawn_without_terminal(
+        pacquet
+            .with_args(["run", "dev"])
+            .with_stdout(Stdio::null())
+            .with_stderr(Stdio::null()),
+    );
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    let script = read_pid(&workspace.join("started.txt"));
+    for _ in 0..2 {
+        signal(&process, libc::SIGTERM);
+        sleep(Duration::from_millis(200));
+    }
+    sleep(Duration::from_secs(1));
+    assert!(
+        process
+            .try_wait()
+            .expect("poll pnpm")
+            .is_none(),
+        "pnpm should wait for a script that is still running",
+    );
+    assert!(is_running(script), "the script should still be running before the third signal");
+    let third = Instant::now();
+    signal(&process, libc::SIGTERM);
+    let status = wait_for_shutdown(&mut process);
+    let waited = third.elapsed();
+
+    // Well before the script gives up on its own, so only the escalation
+    // can satisfy these.
+    assert!(waited < Duration::from_secs(10), "pnpm ended {waited:?} after the third signal");
+    assert_eq!(status.signal(), Some(libc::SIGTERM));
     assert!(ends_within(script, Duration::from_secs(10)), "the script should not outlive pnpm");
 
     drop(root);

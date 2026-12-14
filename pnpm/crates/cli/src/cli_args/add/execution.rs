@@ -40,12 +40,19 @@ pub(crate) struct AddGroups<DependencyGroupList> {
     pub(crate) save_target: Option<DependencyGroupList>,
     pub(crate) included: Option<Vec<DependencyGroup>>,
     pub(crate) save_types: Option<bool>,
+    /// `--save-tool`: save every added package as a tool.
+    pub(crate) save_tool: bool,
 }
 
 impl<DependencyGroupList> AddGroups<DependencyGroupList> {
     /// Save into `save_target`, with no `@types/*` companions.
     pub(crate) fn without_types(save_target: DependencyGroupList) -> Self {
-        Self { save_target: Some(save_target), included: None, save_types: Some(false) }
+        Self {
+            save_target: Some(save_target),
+            included: None,
+            save_types: Some(false),
+            save_tool: false,
+        }
     }
 }
 
@@ -199,6 +206,7 @@ where
             included_groups: groups.included,
             save_catalog_name,
             supported_architectures,
+            save_tool: groups.save_tool,
         },
     }
     .run::<Reporter>()
@@ -300,11 +308,7 @@ impl AddArgs {
             save_catalog_name,
             self.install.lockfile_only,
             supported_architectures,
-            AddGroups {
-                save_target: dependency_options.save_target(),
-                included: Some(included_groups),
-                save_types,
-            },
+            dependency_options.add_groups(included_groups, save_types),
         )
         .await?;
         pins.report::<Reporter>();
@@ -347,6 +351,7 @@ impl AddArgs {
                 included_groups: Some(included_groups),
                 save_catalog_name,
                 supported_architectures,
+                save_tool: self.dependency_options.save_tool(),
             },
         }
         .run_selected::<Reporter>(selection.selected_projects())

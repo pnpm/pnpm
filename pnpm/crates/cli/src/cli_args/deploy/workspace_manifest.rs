@@ -54,6 +54,10 @@ impl DeployPeerSettings {
     }
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "fields mirror the lockfile settings deploy writes to `pnpm-workspace.yaml`"
+)]
 pub(super) struct DeployLockfileSettings {
     pub(super) auto_dedupe: bool,
     pub(super) exclude_links_from_lockfile: bool,

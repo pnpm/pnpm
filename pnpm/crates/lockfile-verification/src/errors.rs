@@ -203,8 +203,11 @@ impl VerifyError {
 
     /// Build the appropriate variant from a list of rendered
     /// violations. The list is **already sorted** by `name@version`
-    /// (the runner sorts before calling). Empty input is a logic
-    /// error, callers must check before constructing.
+    /// (the runner sorts before calling).
+    ///
+    /// # Panics
+    ///
+    /// Panics if `violations` is empty.
     #[must_use]
     pub fn from_rendered(violations: &[RenderedViolation]) -> Self {
         debug_assert!(!violations.is_empty(), "no violations → no error");

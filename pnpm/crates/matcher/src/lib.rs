@@ -82,6 +82,20 @@ impl Matcher {
     pub fn is_empty(&self) -> bool {
         matches!(self.0.0, MatcherImpl::Never)
     }
+
+    /// Matches what `self` matches and `ignored` does not. Each matcher keeps
+    /// its own ordered rules, so a `!` exception in `ignored` re-admits an
+    /// input instead of excluding it.
+    #[must_use]
+    pub fn except(self, ignored: Matcher) -> Matcher {
+        match (self.0.0, ignored.0.0) {
+            (selected, MatcherImpl::Never) => Matcher(MatcherWithIndex(selected)),
+            (MatcherImpl::Never, _) => Matcher(MatcherWithIndex(MatcherImpl::Never)),
+            (selected, ignored) => {
+                Matcher(MatcherWithIndex(MatcherImpl::Except(Arc::new((selected, ignored)))))
+            }
+        }
+    }
 }
 
 /// Matcher returning the *index* of the include that matched.
@@ -107,6 +121,8 @@ enum MatcherImpl {
     AllIgnore(Arc<[CompiledPattern]>),
     /// Mixed includes and ignores.
     Mixed(Arc<[CompiledPattern]>),
+    /// [`Matcher::except`]: the first matcher, less what the second matches.
+    Except(Arc<(MatcherImpl, MatcherImpl)>),
 }
 
 impl MatcherImpl {
@@ -117,6 +133,12 @@ impl MatcherImpl {
             MatcherImpl::AllInclude(patterns) => first_include(patterns, input),
             MatcherImpl::AllIgnore(patterns) => none_ignores(patterns, input),
             MatcherImpl::Mixed(patterns) => last_verdict(patterns, input),
+            MatcherImpl::Except(pair) => {
+                let (selected, ignored) = &**pair;
+                selected
+                    .matches(input)
+                    .filter(|_| ignored.matches(input).is_none())
+            }
         }
     }
 
@@ -131,6 +153,10 @@ impl MatcherImpl {
                 .iter()
                 .any(|input| none_ignores(patterns, input).is_none()),
             MatcherImpl::Mixed(patterns) => mixed_verdict_any(patterns, inputs),
+            MatcherImpl::Except(pair) => {
+                let (selected, ignored) = &**pair;
+                selected.matches_any(inputs) && !ignored.matches_any(inputs)
+            }
         }
     }
 }
@@ -271,6 +297,11 @@ enum Glob {
 
 impl WildcardMatcher {
     /// Compiles a pattern. A leading `!` is literal, not an ignore rule.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a pattern containing `?` compiles to a regular expression
+    /// larger than the `regex` crate's size limit.
     #[must_use]
     pub fn new(pattern: &str) -> Self {
         if !pattern.contains('?') {

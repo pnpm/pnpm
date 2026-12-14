@@ -346,7 +346,7 @@ fn provenance_env_var_parses_false() {
 
 #[test]
 fn tri_array_env_var_parses_arrays_and_rejects_null() {
-    assert_eq!(parse_tri_array(r#"["a","b"]"#), Some(Some(vec!["a".to_owned(), "b".to_owned()])));
+    assert_eq!(parse_tri_array(r#"["a","b"]"#), Some(vec!["a".to_owned(), "b".to_owned()]));
     assert_eq!(parse_tri_array("null"), None);
     assert_eq!(parse_tri_array("not-json"), None);
 }
@@ -500,7 +500,25 @@ fn publish_wait_timeout_reads_from_environment() {
     }
     assert_eq!(
         TrustedSettings::from_pnpm_config_env::<Env>().settings.publish_wait_timeout,
-        Some(600000),
+        Some(600_000),
+    );
+}
+
+#[test]
+fn skills_settings_parse_from_env() {
+    struct Env;
+    impl EnvVar for Env {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "PNPM_CONFIG_SKILLS_DIRS" => Some("[]".to_owned()),
+                "PNPM_CONFIG_SKILLS_GITIGNORE" => Some("false".to_owned()),
+                _ => None,
+            }
+        }
+    }
+    assert_eq!(
+        TrustedSettings::from_pnpm_config_env::<Env>().settings.skills,
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()), gitignore: Some(false) }),
     );
 }
 
@@ -557,6 +575,7 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     // Read under the nested key's suffix, such as `NODE_PACKAGE_MAP_MODE`.
     "nodePackageMap",
     "macosBackup",
+    "skills",
     // A section of the global `config.yaml`, which `PNPM_CONFIG_*` overrides
     // setting by setting.
     "globalPackagesConfig",
@@ -580,7 +599,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "remoteCache",
     "remoteSideEffectsCache",
     "requiredScripts",
-    "skills",
     "tasks",
     "update",
     "versioning",

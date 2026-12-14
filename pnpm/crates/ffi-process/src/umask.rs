@@ -35,6 +35,10 @@ impl Umask {
     /// `umask` call itself.
     #[cfg(unix)]
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "`from_mask` keeps only the bits of `MASKABLE_BITS`, which fit every `mode_t`"
+    )]
     pub fn narrow(self) -> libc::mode_t {
         libc::mode_t::try_from(self.0).expect("a mask holds no bit above the permission triples")
     }

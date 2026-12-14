@@ -295,6 +295,7 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
         max_fails: file.max_fails,
         fail_timeout: file.fail_timeout,
         cache: file.cache,
+        immutable_tarballs: file.immutable_tarballs,
         search: file.search,
         public: file.public,
         minimum_release_age: file.minimum_release_age,

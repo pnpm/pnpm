@@ -76,7 +76,7 @@ fn build_with_an_empty_row(
     let store = tempdir().expect("create temp dir");
     let legacy_layout = VirtualStoreLayout::legacy(
         virtual_store_dir.path(),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let layout =
         if global_virtual_store { gvs_layout(virtual_store_dir.path()) } else { &legacy_layout };

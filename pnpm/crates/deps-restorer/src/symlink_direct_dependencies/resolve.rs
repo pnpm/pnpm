@@ -39,6 +39,9 @@ pub(super) struct ResolvedEntry<'a> {
     pub(super) spec: &'a ResolvedDependencySpec,
     pub(super) group: DependencyGroup,
     pub(super) name_str: String,
+    /// Where the link is, relative to the importer's `node_modules`. See
+    /// [`super::direct_dep_link_name`].
+    pub(super) link_name: String,
     pub(super) target: PathBuf,
 }
 /// Walk an importer snapshot's dependency groups and emit one
@@ -107,7 +110,8 @@ pub(super) fn collect_resolved_entries<'a>(
         .map(|(name, spec, group)| {
             let name_str = name.to_string();
             let target = resolve_target_path(layout, project_dir, name, spec, &name_str);
-            ResolvedEntry { name, spec, group, name_str, target }
+            let link_name = super::direct_dep_link_name(project_snapshot, group, name, spec);
+            ResolvedEntry { name, spec, group, name_str, link_name, target }
         })
         .collect()
 }
@@ -175,7 +179,7 @@ pub(super) fn resolve_target_path(
 pub fn link_target_dir(project_dir: &Path, target: &str) -> PathBuf {
     pnpm_fs::lexical_normalize(&project_dir.join(target))
 }
-/// Build the `<alias → resolved-target>` map a dedupe pass needs
+/// Build the `<link name → resolved-target>` map a dedupe pass needs
 /// for a single importer (always the root). Applies the same
 /// per-importer filters as [`collect_resolved_entries`] so the map
 /// only contains aliases that would have been symlinked, equivalent
@@ -199,6 +203,6 @@ pub(super) fn collect_resolved_targets(
         link_only,
     )
     .into_iter()
-    .map(|entry| (entry.name_str, entry.target))
+    .map(|entry| (entry.link_name, entry.target))
     .collect()
 }

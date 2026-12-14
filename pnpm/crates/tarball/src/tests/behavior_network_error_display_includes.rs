@@ -277,21 +277,21 @@ fn package_projection_preserves_existing_store_index_keys() {
 
     assert_eq!(
         store_index_cache_key(
-            Some(&integrity),
+            &integrity,
             package_id,
             ArchiveStoreProjection::Package { append_manifest: None },
         ),
-        Some(legacy_key.clone()),
+        legacy_key,
     );
     assert_ne!(
         store_index_cache_key(
-            Some(&integrity),
+            &integrity,
             package_id,
             ArchiveStoreProjection::Package {
                 append_manifest: Some(super::tarball_manifest(br#"{"name":"runtime"}"#))
             },
         ),
-        Some(legacy_key),
+        legacy_key,
     );
 }
 
@@ -540,12 +540,7 @@ async fn raw_archive_projection_skips_npm_identity_checks_on_store_hits() {
     StoreIndex::open_in(store_path)
         .unwrap()
         .set(
-            &store_index_cache_key(
-                Some(&integrity),
-                package_id,
-                ArchiveStoreProjection::RawArchive,
-            )
-            .unwrap(),
+            &store_index_cache_key(&integrity, package_id, ArchiveStoreProjection::RawArchive),
             &PackageFilesIndex {
                 manifest: Some(serde_json::json!({ "name": "unrelated", "version": "2.0.0" })),
                 requires_build: Some(false),

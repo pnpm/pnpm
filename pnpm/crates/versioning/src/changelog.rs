@@ -26,6 +26,10 @@ pub(crate) fn section_title(bump_type: ReleaseBumpType) -> &'static str {
 /// Renders one release's changelog section. Byte-identical to the TypeScript
 /// `composeChangelogSection`, since both stacks write the same CHANGELOG.md.
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "`entries_by_bump` holds an entry for every `ReleaseBumpType` variant"
+)]
 pub fn compose_changelog_section(release: &PlannedRelease) -> String {
     let mut entries_by_bump: [(ReleaseBumpType, Vec<String>); 3] = [
         (ReleaseBumpType::Major, Vec::new()),

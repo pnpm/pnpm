@@ -566,6 +566,7 @@ pub struct PipelineFeature {
 /// forces the corresponding surface off regardless of what the config
 /// file declares.
 #[derive(Debug, Default, Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "one off switch per server surface")]
 pub struct FeatureOverrides {
     pub disable_registry: bool,
     pub disable_resolver: bool,

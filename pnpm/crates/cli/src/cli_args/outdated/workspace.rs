@@ -17,7 +17,6 @@ use super::{
     State,
     collect_outdated_for_importer_in_run,
     discover_workspace_projects,
-    github_actions,
     sort_workspace_outdated,
 };
 use crate::cli_args::{
@@ -353,7 +352,7 @@ impl OutdatedArgs {
         workspace_root: &std::path::Path,
         include: &[DependencyGroup],
     ) -> miette::Result<Vec<OutdatedInWorkspace>> {
-        let action_matcher = github_actions::selector_matcher(&self.packages);
+        let action_matcher = crate::github_actions::action_matcher(&self.packages, config);
         Ok(self
             .outdated_actions::<Reporter>(config, workspace_root, include, action_matcher.as_ref())
             .await?

@@ -329,9 +329,13 @@ fn local_tarball_dependency_is_not_approved_by_bare_package_name() {
 fn scoped_dir_skill_named_skills_and_dot_prefixed_link_approve_and_prune_on_revoke() {
     let harness = CommandTempCwd::init().add_mocked_registry();
     let workspace = harness.workspace.clone();
+    // `.dot-pkg/skills` would be detected as an agent skill directory.
+    let pnpm = |workspace: &Path| {
+        pnpm(workspace).with_env("PNPM_CONFIG_SKILLS_DIRS", r#"[".agents/skills"]"#)
+    };
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - 'packages/@example/*'\n  - packages/*\nskills:\n  dirs:\n    - .agents/skills\n",
+        "packages:\n  - 'packages/@example/*'\n  - packages/*\n",
     )
     .expect("write pnpm-workspace.yaml");
     fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#)

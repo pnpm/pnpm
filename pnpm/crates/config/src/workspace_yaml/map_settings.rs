@@ -1,5 +1,10 @@
-use super::WorkspaceSettings;
+use super::{
+    PatchedDependenciesSetting,
+    PatchedDependencySpec,
+    WorkspaceSettings,
+};
 use indexmap::IndexMap;
+use pnpm_patching_config::UnusedPatchPolicy;
 use pnpm_workspace::map_settings::{
     CatalogPolicy,
     DefaultCatalog,
@@ -67,6 +72,54 @@ impl WorkspaceSettings {
                 *catalog = NamedCatalog::Flat(entries.into_entries());
             }
         }
+        self.flatten_patched_dependencies();
+    }
+
+    fn flatten_patched_dependencies(&mut self) {
+        let fallback_policy = self.allow_unused_patches.map(|allow| {
+            if allow { UnusedPatchPolicy::Warn } else { UnusedPatchPolicy::Error }
+        });
+        let Some(setting) = self.patched_dependencies.take() else {
+            self.unused_patch_policy = fallback_policy;
+            return;
+        };
+        let (section_unused, entries) = match setting {
+            PatchedDependenciesSetting::Section(section) => (section.unused, section.rules),
+            PatchedDependenciesSetting::Flat(entries) => (None, entries),
+        };
+        if let Some(policy) = section_unused.or(self.unused_patch_policy).or(fallback_policy) {
+            self.unused_patch_policy = Some(policy);
+            self.allow_unused_patches = Some(policy != UnusedPatchPolicy::Error);
+        }
+        let flat = self.collect_patch_metadata(entries);
+        self.patched_dependencies = Some(PatchedDependenciesSetting::Flat(flat));
+    }
+
+    fn collect_patch_metadata(
+        &mut self,
+        entries: IndexMap<String, PatchedDependencySpec>,
+    ) -> IndexMap<String, PatchedDependencySpec> {
+        let mut flat = IndexMap::with_capacity(entries.len());
+        for (key, spec) in entries {
+            let path = match spec {
+                PatchedDependencySpec::Path(path) => path,
+                PatchedDependencySpec::Detailed(detail) => {
+                    if let Some(entry_unused) = detail.unused {
+                        self.unused_patch_policies
+                            .get_or_insert_with(Default::default)
+                            .insert(key.clone(), entry_unused);
+                    }
+                    if let Some(fixes) = detail.fixes {
+                        self.patch_fixes
+                            .get_or_insert_with(Default::default)
+                            .insert(key.clone(), fixes);
+                    }
+                    detail.path
+                }
+            };
+            flat.insert(key, PatchedDependencySpec::Path(path));
+        }
+        flat
     }
 
     /// Record `catalogMode` and `saveCatalogName` under both spellings.

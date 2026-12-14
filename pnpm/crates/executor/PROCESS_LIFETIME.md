@@ -26,6 +26,7 @@ its reason.
 | --- | --- | --- |
 | the command succeeded or failed | keeps running | `single_command::*`, for `exec`, `run`, `dlx`, a lifecycle script, and on Windows `exec` with pnpm launched by Node |
 | the user pressed `Ctrl+C` | keeps running, unless the interrupt itself ended it, as it would without pnpm | `interrupt::ctrl_c_leaves_the_same_processes_running_as_without_pnpm` |
+| on Unix, a signal reached pnpm without a terminal, as a container runtime sends `SIGTERM` | pnpm relays it to the script's process group and waits until nothing in the group runs, under the rule in [Shutdown deadlines](#shutdown-deadlines). A third signal ends pnpm, which is difference 1 | `a_termination_without_a_terminal_reaches_the_script_behind_its_shell`, `a_termination_waits_for_a_long_shutdown_behind_the_shell`, `a_hangup_without_a_terminal_waits_for_a_long_shutdown_behind_the_shell`, and `a_third_termination_ends_the_wait_for_a_script_behind_its_shell` in [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs) |
 | on Windows, a second `Ctrl+C` while the command ignores them | pnpm ends the command itself and then exits on its own, so what the command left running keeps running | `interrupt::repeated_ctrl_c_ends_a_command_that_ignores_it_but_not_its_leftovers` |
 | on Unix, a third `Ctrl+C` while the command ignores them | pnpm dies of the interrupt, which is difference 1 | `a_third_interrupt_ends_pnpm_even_when_the_script_ignores_them` in [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs) |
 | the terminal was closed | the operating system ends what is attached to the terminal; everything else keeps running | `interrupt::a_closing_terminal_leaves_the_same_processes_running_as_without_pnpm` |
@@ -66,6 +67,23 @@ server holding its port. How far it reaches depends on the platform:
   own exit is not taken for its death is pinned by
   `a_process_the_script_left_behind_survives_the_exit_of_pnpm` in
   [`suite/interrupt.rs`](../cli/tests/suite/interrupt.rs).
+
+## Shutdown deadlines
+
+pnpm sets no deadline on the shutdown of a script it has signalled. Whoever
+sent the signal owns the grace period, as they would without pnpm: a container
+runtime or service manager follows up with `SIGKILL`, and further signals
+escalate as [`interrupt.rs`](./src/interrupt.rs) describes.
+
+A wait that never ends because pnpm misjudges what is still running is fixed
+by a better check of what is running, not by a timeout. A timeout cuts short
+the grace period of every container that runs pnpm as PID 1
+([pnpm/pnpm#18874](https://github.com/pnpm/pnpm/issues/18874)).
+
+[`process_tracker/drain.rs`](./src/process_tracker/drain.rs) is the wait. It
+takes no clock, and `a_running_group_is_waited_for_however_long_it_runs` in
+[`drain/tests.rs`](./src/process_tracker/drain/tests.rs) drives it through a
+simulated week.
 
 ## Multi-task runs
 

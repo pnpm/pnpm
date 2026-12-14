@@ -45,15 +45,12 @@ pub(super) fn push_double_quoted_backslash(
             expanded.push('}');
             1
         }
-        (Some(_), DoubleQuoteScope::Literal | DoubleQuoteScope::ParameterWord) => {
-            expanded.push('\\');
-            0
-        }
         (None, DoubleQuoteScope::ParameterWord) => {
             expanded.push_str(r#""'\'""#);
             0
         }
-        (None, DoubleQuoteScope::Literal) => {
+        (Some(_), DoubleQuoteScope::Literal | DoubleQuoteScope::ParameterWord)
+        | (None, DoubleQuoteScope::Literal) => {
             expanded.push('\\');
             0
         }

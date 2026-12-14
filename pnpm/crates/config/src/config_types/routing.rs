@@ -92,6 +92,7 @@ pub(super) const STRUCTURED_CONFIG_FILE_KEYS: &[&str] = &[
     "registries",
     "remote-cache",
     "remote-side-effects-cache",
+    "skills",
     "tools",
 ];
 

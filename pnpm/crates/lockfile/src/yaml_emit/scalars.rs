@@ -117,10 +117,10 @@ fn is_whitespace(code: u32) -> bool {
 }
 
 fn is_printable(code: u32) -> bool {
-    (0x00020..=0x00007E).contains(&code)
-        || ((0x000A1..=0x00D7FF).contains(&code) && code != 0x2028 && code != 0x2029)
-        || ((0x0E000..=0x00FFFD).contains(&code) && code != CHAR_BOM)
-        || (0x10000..=0x10FFFF).contains(&code)
+    (0x20..=0x7E).contains(&code)
+        || ((0xA1..=0xD7FF).contains(&code) && code != 0x2028 && code != 0x2029)
+        || ((0xE000..=0xFFFD).contains(&code) && code != CHAR_BOM)
+        || (0x1_0000..=0x10_FFFF).contains(&code)
 }
 
 fn is_ns_char_or_whitespace(code: u32) -> bool {

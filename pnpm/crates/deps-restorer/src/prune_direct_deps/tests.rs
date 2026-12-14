@@ -1,5 +1,6 @@
 use super::{
     prune_direct_deps_excluded_by_groups,
+    remove_direct_dep_link,
     remove_extraneous_direct_dep,
 };
 use pnpm_config::Config;
@@ -395,7 +396,7 @@ fn removes_the_bins_a_yaml_or_json5_manifest_declares() {
 
         let removed = remove_extraneous_direct_dep(&modules_dir, "tool").unwrap();
 
-        assert_eq!(removed, Some(Some("1.0.0".to_string())), "{basename}");
+        assert_eq!(removed.map(|link| link.version), Some(Some("1.0.0".to_string())), "{basename}");
         assert!(!shim.exists(), "{basename}: the shim is removed");
     }
 }
@@ -410,6 +411,60 @@ fn removes_a_dependency_whose_yaml_manifest_is_not_utf8() {
 
     let removed = remove_extraneous_direct_dep(&modules_dir, "tool").unwrap();
 
-    assert_eq!(removed, Some(None));
+    assert_eq!(removed.map(|link| link.version), Some(None));
     assert!(!tool.exists());
+}
+
+/// A scoped tool's link joins through the tools directory and its scope
+/// directory. A redirected tools directory holding a real scope directory
+/// must not let the removal reach outside `node_modules`.
+#[test]
+fn refuses_to_unlink_a_tool_through_a_symlinked_tools_dir() {
+    let dir = tempdir().unwrap();
+    let modules_dir = dir.path().join("node_modules");
+    let outside = dir.path().join("outside");
+    fs::create_dir_all(&modules_dir).unwrap();
+    fs::create_dir_all(outside.join("@scope")).unwrap();
+    let target = dir.path().join("some-target");
+    fs::create_dir_all(&target).unwrap();
+    pnpm_fs::symlink_dir(&target, &outside.join("@scope/tool")).unwrap();
+    pnpm_fs::symlink_dir(&outside, &modules_dir.join(crate::TOOLS_DIR)).unwrap();
+
+    let removed =
+        remove_direct_dep_link(&modules_dir, &format!("{}/@scope/tool", crate::TOOLS_DIR))
+            .expect("the removal should succeed");
+
+    assert!(removed.is_none());
+    assert!(is_symlink_or_junction(&outside.join("@scope/tool")).unwrap());
+}
+
+#[test]
+fn keeps_an_emptied_scope_dir_behind_a_symlinked_tools_dir() {
+    let dir = tempdir().unwrap();
+    let modules_dir = dir.path().join("node_modules");
+    let outside = dir.path().join("outside");
+    fs::create_dir_all(&modules_dir).unwrap();
+    fs::create_dir_all(outside.join("@scope")).unwrap();
+    pnpm_fs::symlink_dir(&outside, &modules_dir.join(crate::TOOLS_DIR)).unwrap();
+
+    crate::prune_stale_modules::remove_emptied_scope_dir(
+        &modules_dir,
+        &format!("{}/@scope/tool", crate::TOOLS_DIR),
+    );
+
+    assert!(outside.join("@scope").is_dir());
+}
+
+#[test]
+fn removes_the_emptied_dirs_of_a_scoped_tool() {
+    let dir = tempdir().unwrap();
+    let modules_dir = dir.path().join("node_modules");
+    fs::create_dir_all(modules_dir.join(crate::TOOLS_DIR).join("@scope")).unwrap();
+
+    crate::prune_stale_modules::remove_emptied_scope_dir(
+        &modules_dir,
+        &format!("{}/@scope/tool", crate::TOOLS_DIR),
+    );
+
+    assert!(!modules_dir.join(crate::TOOLS_DIR).exists());
 }

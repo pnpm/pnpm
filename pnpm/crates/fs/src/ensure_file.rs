@@ -288,6 +288,10 @@ pub fn cas_write_lock(file_path: &Path) -> &'static Mutex<()> {
     static BUILDER: std::sync::LazyLock<RandomState> = std::sync::LazyLock::new(RandomState::new);
     let mut hasher = BUILDER.build_hasher();
     std::hash::Hash::hash(file_path, &mut hasher);
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the mask keeps only the low bits of the hash"
+    )]
     let stripe = (hasher.finish() as usize) & (NUM_CAS_LOCK_STRIPES - 1);
     &CAS_LOCK_STRIPES[stripe]
 }

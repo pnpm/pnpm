@@ -49,6 +49,7 @@ pub fn validate_structured_setting(
             require_object(value)?;
             parse_yaml_setting::<MachineSettings>(camel_key, value).map(|_| ())
         }
+        "skills" => validate_skills(value, target),
         "nodePackageMap" => {
             reject_unknown_fields(value, &["mode", "type"])?;
             parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
@@ -118,6 +119,24 @@ fn require_object(value: &Value) -> Result<&Map<String, Value>, String> {
     value.as_object().ok_or_else(|| "expected a JSON object".to_string())
 }
 
+/// A project may set only the empty `skills.dirs`, which turns agent skills
+/// off: the loader ignores a list there.
+fn validate_skills(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
+    reject_unknown_fields(value, &["dirs", "gitignore"])?;
+    parse_workspace_yaml_setting("skills", value, target)?;
+    let lists_dirs = value
+        .get("dirs")
+        .and_then(Value::as_array)
+        .is_some_and(|dirs| !dirs.is_empty());
+    if target == YamlConfigTarget::Project && lists_dirs {
+        return Err(
+            "a project may set only an empty list, which turns agent skills off. Set the directories in the global config.yaml"
+                .to_string(),
+        );
+    }
+    Ok(())
+}
+
 fn reject_unknown_fields(value: &Value, allowed_fields: &[&str]) -> Result<(), String> {
     let object = require_object(value)?;
     if let Some(unknown) = object
@@ -159,6 +178,7 @@ fn parse_yaml_setting<Settings: DeserializeOwned + Default>(
 /// Render a top-level YAML `key: value` block. Scalars render inline; objects
 /// and arrays render as an indented block body via [`yaml_serde`].
 #[must_use]
+#[expect(clippy::missing_panics_doc, reason = "every JSON value serializes to both YAML and JSON")]
 pub fn render_yaml_top_level_field(key: &str, value: &Value) -> String {
     let key_text = render_yaml_scalar(key);
     match value {

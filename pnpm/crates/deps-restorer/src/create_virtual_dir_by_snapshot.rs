@@ -245,8 +245,8 @@ impl CreateVirtualDirBySnapshot<'_> {
             save_path,
             cas_paths,
             slot_import_opts(
-                self.layout,
                 SlotForceInputs {
+                    shared_slot: self.layout.is_global_slot(self.dependencies.package_key),
                     source_is_mutable: self.source.is_mutable,
                     source_exists: self.source.source_exists,
                     force_import: self.source.force,
@@ -371,7 +371,13 @@ fn create_slot_dirs(
 /// positional: four `bool`s in a tuple stopped being safe to read at a
 /// glance once `source_exists` joined `source_is_mutable`.
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the independent facts about a slot that decide how it is imported"
+)]
 struct SlotForceInputs {
+    /// Other projects link the slot, so an import may find it filled.
+    shared_slot: bool,
     source_is_mutable: bool,
     /// See [`crate::SlotImportSource::source_exists`]. Ignored unless
     /// `source_is_mutable` is also set.
@@ -379,19 +385,19 @@ struct SlotForceInputs {
     force_import: bool,
 }
 
-fn slot_import_opts<'a>(
-    layout: &crate::VirtualStoreLayout,
+fn slot_import_opts(
     slot: SlotForceInputs,
-    swap_lock: Option<&'a crate::ModulesSwapLock>,
-) -> ImportIndexedDirOpts<'a> {
+    swap_lock: Option<&crate::ModulesSwapLock>,
+) -> ImportIndexedDirOpts<'_> {
     let SlotForceInputs {
+        shared_slot,
         source_is_mutable,
         source_exists,
         force_import,
     } = slot;
     // Mutable sources can reuse a slot for different contents, so a complete
     // import may be stale.
-    let safe_to_skip = layout.enable_global_virtual_store() && !source_is_mutable;
+    let safe_to_skip = shared_slot && !source_is_mutable;
     // A mutable source that is currently missing must never be forced, even by
     // force_import; see SlotImportSource::source_exists.
     if source_is_mutable && !source_exists {

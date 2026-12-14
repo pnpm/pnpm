@@ -99,6 +99,10 @@ fn expands_braced_parameter_expansions_in_scripts() {
     } = CommandTempCwd::init().add_mocked_registry();
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "the script uses a shell parameter expansion"
+    )]
     let package_json = serde_json::json!({
         "name": "project-reading-a-braced-parameter",
         "version": "1.0.0",
@@ -154,6 +158,10 @@ fn preserves_quoting_after_escaped_backslashes_and_single_quotes() {
         "require('node:fs').writeFileSync('args.json', JSON.stringify(process.argv.slice(2)))",
     )
     .expect("write record.cjs");
+    #[expect(
+        clippy::literal_string_with_formatting_args,
+        reason = "the script uses shell parameter expansions"
+    )]
     let package_json = serde_json::json!({
         "name": "project-reading-escaped-backslashes",
         "version": "1.0.0",

@@ -309,6 +309,10 @@ pub(crate) struct DefaultReporterSetup<'a> {
     pub(crate) lifecycle: LifecycleReporterSetup,
 }
 
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the lifecycle output settings the reporter reads"
+)]
 pub(crate) struct LifecycleReporterSetup {
     pub(crate) use_stderr: bool,
     pub(crate) stream_output: bool,

@@ -36,6 +36,7 @@ impl Rng {
         state.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
 
+    #[expect(clippy::cast_possible_truncation, reason = "the remainder is below `bound`")]
     fn below(&mut self, bound: usize) -> usize {
         (self.next() % bound as u64) as usize
     }

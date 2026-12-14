@@ -54,6 +54,12 @@ struct Document {
     occurrences: Vec<Occurrence>,
 }
 
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_possible_wrap,
+    clippy::cast_sign_loss,
+    reason = "a position is in a fixture source of a few short lines"
+)]
 impl Document {
     fn new(path: &'static str, source: &'static str) -> Self {
         Self { path, source, symbols: Vec::new(), occurrences: Vec::new() }

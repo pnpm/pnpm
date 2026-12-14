@@ -185,7 +185,7 @@ impl<'a> InstallFrozenLockfile<'a> {
             tracing::info!(
                 target: "pnpm::install::phase",
                 phase = "create_virtual_store",
-                elapsed_ms = phase_start.elapsed().as_millis() as u64,
+                elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
                 "phase complete",
             );
             Ok(output)
@@ -378,11 +378,14 @@ fn compute_frozen_skip_set<Reporter: self::Reporter>(
 
             installability_host,
             seed: seed_skip_set(inputs.drivers.config, seed_skipped),
-            // The frozen path always installs the groups it was
-            // given, so `--no-optional` needs no further
-            // qualification here.
-            exclude_optional: !groups.included.optional_dependencies,
-            skip_runtimes: inputs.platform.skip_runtimes,
+            requested: crate::materialization_plan::RequestedSkips {
+                // The frozen path always installs the groups it was
+                // given, so `--no-optional` needs no further
+                // qualification here.
+                exclude_optional: !groups.included.optional_dependencies,
+                skip_runtimes: inputs.platform.skip_runtimes,
+                ignore_local_packages: inputs.platform.ignore_local_packages,
+            },
         },
     )
     .map_err(InstallFrozenLockfileError::Installability)
@@ -408,7 +411,7 @@ fn report_host_detection_wait(phase_start: std::time::Instant, needs_installabil
         tracing::info!(
             target: "pnpm::install::phase",
             phase = "await_installability_host",
-            elapsed_ms = phase_start.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
     }

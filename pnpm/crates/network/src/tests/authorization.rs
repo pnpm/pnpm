@@ -138,6 +138,48 @@ async fn authorization_is_retained_on_same_origin_redirect() {
 }
 
 #[tokio::test]
+async fn path_scoped_authorization_follows_a_same_origin_redirect_out_of_its_path() {
+    let mut registry = mockito::Server::new_async().await;
+    let start_mock = registry
+        .mock("GET", "/registry/pkg")
+        .match_header("authorization", "Bearer 123")
+        .with_status(307)
+        .with_header("location", "/downloads/pkg")
+        .expect(1)
+        .create_async()
+        .await;
+    let final_mock = registry
+        .mock("GET", "/downloads/pkg")
+        .match_header("authorization", "Bearer 123")
+        .with_status(200)
+        .expect(1)
+        .create_async()
+        .await;
+    let auth = AuthHeaders::from_creds_map([(
+        format!("//{}/registry/", registry.host_with_port()),
+        "Bearer 123".to_owned(),
+    )]);
+    let url = format!("{}/registry/pkg", registry.url());
+    let request = crate::PackageRequest {
+        url: &url,
+        package: "pkg",
+        auth: &auth,
+        headers: reqwest::header::HeaderMap::new(),
+        method: reqwest::Method::GET,
+        priority: crate::UNPRIORITIZED,
+    };
+
+    let (_guard, response) = request
+        .send_once(&ThrottledClient::default())
+        .await
+        .expect("follow same-origin redirect");
+
+    assert_eq!(response.status(), 200);
+    start_mock.assert_async().await;
+    final_mock.assert_async().await;
+}
+
+#[tokio::test]
 async fn secure_auth_is_re_evaluated_for_each_redirect_target() {
     let mut target = mockito::Server::new_async().await;
     let target_mock = target

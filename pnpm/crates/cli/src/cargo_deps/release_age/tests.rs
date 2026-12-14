@@ -159,12 +159,15 @@ fn falls_back_to_the_oldest_young_release_when_not_strict() {
 fn fails_when_strict_and_every_release_is_young() {
     let policy = policy(|config| config.minimum_release_age_strict = Some(true));
     let young = vec![release("1.2.0", Some("2026-06-09T20:00:00Z"))];
-    let error = policy
-        .select("demo", young)
-        .unwrap_err()
-        .to_string();
+    let report = policy.select("demo", young).unwrap_err();
+    let error = report.to_string();
     assert!(error.contains("crate demo"), "{error}");
     assert!(error.contains("1440 minutes"), "{error}");
+    let help = report.help().map(|help| help.to_string());
+    assert_eq!(
+        help.as_deref(),
+        Some("Wait until the release is older, or add crate:demo to minimumReleaseAgeExclude"),
+    );
 }
 
 #[test]

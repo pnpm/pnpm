@@ -101,7 +101,7 @@ fn runtime_false_setting_skips_the_runtime() {
             .with_args(args)
             .assert()
             .success();
-        assert!(!workspace.join("node_modules/node").exists(), "{yaml:?} {args:?}");
+        assert!(!workspace.join("node_modules/.pnpm-tools/node").exists(), "{yaml:?} {args:?}");
         assert!(!fixture.archive_mock.matched(), "{yaml:?} {args:?}");
     }
 }
@@ -173,7 +173,7 @@ fn dedupe_and_prune_follow_the_runtime_setting() {
             .with_args(args)
             .assert()
             .success();
-        assert!(!workspace.join("node_modules/node").exists(), "{args:?}");
+        assert!(!workspace.join("node_modules/.pnpm-tools/node").exists(), "{args:?}");
         assert!(!fixture.archive_mock.matched(), "{args:?}");
     }
 }
@@ -194,7 +194,7 @@ fn update_config_hook_cannot_undo_no_runtime() {
             .with_args([command_name, "--no-runtime"])
             .assert()
             .success();
-        assert!(!workspace.join("node_modules/node").exists(), "{command_name}");
+        assert!(!workspace.join("node_modules/.pnpm-tools/node").exists(), "{command_name}");
         assert!(!fixture.archive_mock.matched(), "{command_name}");
     }
 }
@@ -214,7 +214,7 @@ fn update_config_hook_can_skip_the_runtime() {
         .with_arg("install")
         .assert()
         .success();
-    assert!(!workspace.join("node_modules/node").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/node").exists());
     assert!(!fixture.archive_mock.matched());
 }
 
@@ -259,7 +259,7 @@ fn fresh_install_with_no_runtime_resolves_but_does_not_fetch_the_runtime() {
         "the resolved runtime stays in the lockfile:\n{lockfile}",
     );
     assert!(
-        !workspace.join("node_modules/node").exists(),
+        !workspace.join("node_modules/.pnpm-tools/node").exists(),
         "the runtime must not be materialized under --no-runtime",
     );
     let bin_dir = workspace.join("node_modules/.bin");
@@ -273,7 +273,7 @@ fn fresh_install_with_no_runtime_resolves_but_does_not_fetch_the_runtime() {
         .assert()
         .success();
     assert!(
-        workspace.join("node_modules/node").exists(),
+        workspace.join("node_modules/.pnpm-tools/node").exists(),
         "a follow-up install without --no-runtime links the runtime",
     );
 }
@@ -541,7 +541,7 @@ fn run_after_a_no_runtime_install_does_not_install_again() {
         .with_args(["run", "noop"])
         .assert()
         .success();
-    assert!(!workspace.join("node_modules/node").exists());
+    assert!(!workspace.join("node_modules/.pnpm-tools/node").exists());
     assert!(!fixture.archive_mock.matched());
     let state = load_workspace_state(&workspace).unwrap().unwrap();
     assert!(state.last_validated_timestamp > validated);
@@ -604,7 +604,13 @@ fn no_runtime_install_unlinks_a_linked_runtime() {
                 .assert()
                 .success();
             let bin_dir = workspace.join("node_modules/.bin");
-            for link in std::iter::once(workspace.join("node_modules/node"))
+            // The hoisted linker places a runtime at its alias.
+            let runtime = if linker == "hoisted" {
+                "node_modules/node"
+            } else {
+                "node_modules/.pnpm-tools/node"
+            };
+            for link in std::iter::once(workspace.join(runtime))
                 .chain(["node", "node.exe", "node.cmd"].map(|bin| bin_dir.join(bin)))
             {
                 assert_no_entry(&link, &format!("{linker} {args:?}"));

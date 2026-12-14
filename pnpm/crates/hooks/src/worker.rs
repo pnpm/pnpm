@@ -165,6 +165,10 @@ impl NodeWorker {
         NodeWorker::spawn_with_request_timeout(file, HOOK_TIMEOUT).await
     }
 
+    #[expect(
+        clippy::unused_async,
+        reason = "it spawns a tokio child process and reader task, which need the runtime"
+    )]
     async fn spawn_with_request_timeout(
         file: &Path,
         request_timeout: Duration,

@@ -7,6 +7,7 @@ pub use seed_policy::{
     PreferredVersionsOverride,
     UpdateSeedPolicy,
 };
+pub use tools::ToolError;
 
 mod persist;
 use persist::{
@@ -72,6 +73,7 @@ mod permission_warnings;
 use materialization::finish_resolved_install;
 
 mod errors;
+mod tools;
 
 mod seed_policy;
 
@@ -231,6 +233,10 @@ pub(crate) struct FreshInstallProjects<'a> {
 }
 
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the execution switches of a fresh-lockfile install"
+)]
 pub(crate) struct FreshInstallExecution {
     pub(crate) locked_package_policy: pnpm_resolving_resolver_base::LockedPackagePolicy,
     /// Resolved [`pnpm_config::Config::node_linker`]. Selects the

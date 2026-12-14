@@ -322,6 +322,7 @@ impl MetadataRefresh {
 }
 
 #[derive(Debug, Default, Clone)]
+#[expect(clippy::struct_excessive_bools, reason = "the refresh switches of a resolution")]
 pub struct ResolutionRefreshOptions {
     /// Previously-resolved lockfile entry. The `currentPkg` field.
     pub current_pkg: Option<CurrentPkg>,

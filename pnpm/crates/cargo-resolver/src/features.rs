@@ -81,7 +81,7 @@ impl FeatureActivations {
 pub(crate) fn locked_dependencies(
     package: &RegistryVersion,
     selection: &FeatureSelection,
-) -> Result<Vec<RegistryDependency>> {
+) -> Vec<RegistryDependency> {
     dependencies_from_parts(
         &package.dependencies,
         &package.features,
@@ -137,11 +137,11 @@ pub(crate) fn dependencies_from_parts(
     features: &BTreeMap<String, Vec<String>>,
     selection: &FeatureSelection,
     options: DependencyOptions,
-) -> Result<Vec<RegistryDependency>> {
-    Ok(indexed_dependencies_from_parts(dependencies, features, selection, options)
+) -> Vec<RegistryDependency> {
+    indexed_dependencies_from_parts(dependencies, features, selection, options)
         .into_iter()
         .map(|(_, dependency)| dependency)
-        .collect())
+        .collect()
 }
 
 /// [`dependencies_from_parts`], each dependency paired with its position in
@@ -267,8 +267,8 @@ fn collect_feature_selections(
                 &dependency,
                 solution,
                 preferred_versions,
-            )?,
-            None => newest_line_package(registry, &dependency, preferred_versions)?,
+            ),
+            None => newest_line_package(registry, &dependency, preferred_versions),
         };
         let Some(package) = package else { continue };
         if !widen_selection(&mut selections, &dependency, &package) {
@@ -282,7 +282,7 @@ fn collect_feature_selections(
             .get(&package)
             .cloned()
             .unwrap_or_default();
-        pending.extend(locked_dependencies(selected, &selection)?);
+        pending.extend(locked_dependencies(selected, &selection));
     }
     Ok(selections)
 }

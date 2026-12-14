@@ -77,24 +77,23 @@ pub(super) async fn check_settings(
 
 pub(super) fn freshness_overrider(
     inputs: &LockfileFreshnessInputs<'_, '_>,
-    parsed_overrides: Option<&[VersionOverride]>,
-) -> Option<std::sync::Arc<crate::VersionsOverrider>> {
-    parsed_overrides.map(|parsed| {
-        std::sync::Arc::new(
-            crate::VersionsOverrider::new(
-                parsed,
-                inputs.config.root_project_manifest_dir(inputs.lockfile_dir),
-            )
-            .with_catalogs(inputs.catalogs),
+    parsed_overrides: &[VersionOverride],
+) -> std::sync::Arc<crate::VersionsOverrider> {
+    std::sync::Arc::new(
+        crate::VersionsOverrider::new(
+            parsed_overrides,
+            inputs.config.root_project_manifest_dir(inputs.lockfile_dir),
         )
-    })
+        .with_catalogs(inputs.catalogs),
+    )
 }
 
 /// The lockfile's `patchedDependencies` must match the configured patch
 /// hashes, and its `(patch_hash=...)` depPath suffixes must match them.
 fn check_lockfile_patches(lockfile: &Lockfile, config: &Config) -> Result<(), FreshnessCheckError> {
     let patched_dependency_hashes =
-        config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
+        crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(config, lockfile)
+            .map_err(FreshnessCheckError::CalcPatchHashes)?;
     pnpm_lockfile::check_lockfile_patches(lockfile, patched_dependency_hashes.as_ref())
         .map_err(FreshnessCheckError::Stale)
 }
@@ -149,7 +148,8 @@ pub(crate) fn check_lockfile_settings_drift(
     opts: CheckLockfileSettingsDriftOptions<'_>,
 ) -> Result<(), FreshnessCheckError> {
     let patched_dependency_hashes =
-        config.patched_dependency_hashes().map_err(FreshnessCheckError::CalcPatchHashes)?;
+        crate::lockfile_patched_deps::lockfile_patched_dependency_hashes(config, lockfile)
+            .map_err(FreshnessCheckError::CalcPatchHashes)?;
     if opts.fetch_only {
         return pnpm_lockfile::check_fetch_settings(
             lockfile,

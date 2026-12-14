@@ -74,6 +74,10 @@ pub const MAX_BLOB_SIZE: u64 = WORKSPACE_TASK_SIZE_LIMITS.file;
 /// What a publication may carry inline, base64-encoded in its JSON body. A
 /// larger blob is uploaded on its own.
 pub const MAX_INLINE_UPLOAD_SIZE: u64 = 64 * 1024 * 1024;
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the inline upload bound is far below 4 GiB, and `usize::try_from` is not const"
+)]
 pub const MAX_ENCODED_FILE_SIZE: usize = (MAX_INLINE_UPLOAD_SIZE as usize).div_ceil(3) * 4;
 pub const MAX_SIGNED_PAYLOAD_SIZE: usize = 2 * 1024 * 1024;
 /// The file-type bits of an added entry that records a symlink. The entry's

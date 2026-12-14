@@ -302,7 +302,7 @@ fn bench_lockfile(criterion: &mut Criterion, dir: &Path) {
     group.finish();
 }
 
-pub fn main() -> Result<(), String> {
+fn main() {
     let CliArgs {
         save_baseline,
         full_workspace_resolution,
@@ -312,7 +312,7 @@ pub fn main() -> Result<(), String> {
     } = CliArgs::parse();
     if full_workspace_resolution {
         workspace_resolution::run_full_workspace_resolution();
-        return Ok(());
+        return;
     }
     let mut criterion = Criterion::default().without_plots();
     if let Some(baseline) = compare_baseline {
@@ -322,7 +322,7 @@ pub fn main() -> Result<(), String> {
         criterion = criterion.save_baseline(baseline);
     }
     if run_selected_benchmark(&mut criterion, trust_history, version_pick_only) {
-        return Ok(());
+        return;
     }
     let mut server = mockito::Server::new();
     let root = get_project_root().unwrap();
@@ -342,8 +342,6 @@ pub fn main() -> Result<(), String> {
     version_pick::bench_version_pick(&mut criterion);
     workspace_resolution::bench_workspace_resolution(&mut criterion);
     workspace_sort::bench_workspace_sort(&mut criterion);
-
-    Ok(())
 }
 
 fn run_selected_benchmark(

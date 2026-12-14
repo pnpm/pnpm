@@ -64,10 +64,11 @@ fn check_patch_usage<Report: Reporter>(
                 .is_none_or(|names| names.contains(name.as_str()))
                 .then_some(group)
         });
-    if let Some(warning) = pnpm_patching::verify_patches(
+    if let Some(warning) = pnpm_patching::verify_patches_with_policies(
         groups,
         &tree.applied_patches,
-        install.drivers.config.allow_unused_patches,
+        install.drivers.config.effective_unused_patch_policy(),
+        &install.drivers.config.unused_patch_policies,
     )
     .map_err(InstallWithFreshLockfileError::UnusedPatch)?
     {
@@ -149,7 +150,7 @@ pub(super) fn report_resolve_phase(
     tracing::info!(
         target: "pnpm::install::phase",
         phase = "resolve_workspace",
-        elapsed_ms = started.elapsed().as_millis() as u64,
+        elapsed_ms = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX),
         importers = importer_count,
         nodes = workspace_result.peers.graph.len(),
         "phase complete",

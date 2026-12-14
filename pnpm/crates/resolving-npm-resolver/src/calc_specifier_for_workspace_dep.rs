@@ -69,9 +69,9 @@ pub fn calc_specifier_for_workspace_dep(
     let prev_style = declared.prev.and_then(infer_range_spec_style);
     let requested_style = declared.bare.and_then(infer_range_spec_style);
 
-    if !is_update && matches!(requested_style, Some(RangeSpecStyle::Patch | RangeSpecStyle::Exact))
+    if !is_update
+        && let Some(style @ (RangeSpecStyle::Patch | RangeSpecStyle::Exact)) = requested_style
     {
-        let style = requested_style.unwrap();
         return format!("{prefix}{}{resolved_version}", style.range_prefix());
     }
 

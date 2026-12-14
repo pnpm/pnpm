@@ -124,7 +124,7 @@ pub type Step = fn(&dyn Connection) -> Result<()>;
 pub const STEPS: &[Step] = &[step_1, step_2, step_3, step_4, step_5];
 
 const _: () = assert!(
-    SCHEMA_VERSION > 0 && STEPS.len() == SCHEMA_VERSION.cast_unsigned() as usize,
+    SCHEMA_VERSION > 0 && STEPS.len() as u64 == SCHEMA_VERSION.cast_unsigned(),
     "SCHEMA_VERSION must equal STEPS.len()",
 );
 
@@ -480,6 +480,11 @@ fn stored_legacy(connection: &dyn Connection) -> Result<Stored> {
 
 /// The tables a database marked with [`MARKER`] lacks, given whether it `has`
 /// each table.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "the caller passes a stored version from 1 up to the number of migration steps"
+)]
 fn incomplete(version: i64, has: impl Fn(&str) -> bool) -> Option<Stored> {
     let missing = SQLITE_STATEMENTS
         .iter()

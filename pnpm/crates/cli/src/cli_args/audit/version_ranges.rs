@@ -50,27 +50,64 @@ pub(crate) fn comparator_operator_and_version(comparator: &str) -> (&str, &str) 
     ("", comparator.trim())
 }
 
+/// The lowest `>=V` range that excludes every `||` branch of
+/// `vulnerable_range`, or `None` if any branch has no upper bound.
+///
+/// The token scan is checked against the parsed range, which audit matches
+/// with: the parser keeps adjacent comparators that do not intersect as
+/// separate alternatives, so `<1.0.0 >=2.0.0 <4.0.0` still matches 2.x.
 pub(crate) fn infer_patched_versions(vulnerable_range: &str) -> Option<String> {
-    let (operator, version) = last_upper_bound(vulnerable_range.trim())?;
-    let version = version.parse::<ParsedVersion>().ok()?;
-    match operator {
-        "<" => Some(format!(">={}", version.version())),
-        "<=" => Some(format!(">={}", version.next_patch())),
-        _ => None,
-    }
+    let highest = vulnerable_range
+        .split("||")
+        .map(first_version_above_branch)
+        .try_fold(None, |highest, fixed| Some(highest.max(Some(fixed?))))??;
+    let patched = format!(">={highest}");
+    let vulnerable = vulnerable_range.parse::<Range>().ok()?;
+    (!vulnerable.allows_any(&patched.parse::<Range>().ok()?)).then_some(patched)
 }
 
-pub(crate) fn last_upper_bound(input: &str) -> Option<(&str, &str)> {
-    let mut parts = input.split_whitespace().collect::<Vec<_>>();
-    let last = parts.pop()?;
-    if let Some(version) = last.strip_prefix("<=") {
-        return Some(("<=", version.trim()));
+/// The first version above everything `branch` matches: the tightest of
+/// its upper bounds, or `None` if it has none.
+fn first_version_above_branch(branch: &str) -> Option<Version> {
+    let tokens = branch.split_whitespace().collect::<Vec<_>>();
+    tokens
+        .iter()
+        .enumerate()
+        .filter_map(|(index, token)| {
+            first_version_above_bound(token, tokens.get(index + 1).copied())
+        })
+        .min()
+}
+
+/// The first version above the upper bound that `token` starts, if any.
+/// `next` is the token after it, which holds the version of a spaced
+/// operator and of a hyphen range's inclusive upper end.
+fn first_version_above_bound(token: &str, next: Option<&str>) -> Option<Version> {
+    let (inclusive, version) = match token {
+        "-" | "<=" => (true, next?),
+        "<" => (false, next?),
+        _ => match token.strip_prefix("<=") {
+            Some(version) => (true, version),
+            None => (false, token.strip_prefix('<')?),
+        },
+    };
+    let version = version.parse::<ParsedVersion>().ok()?;
+    Some(if inclusive {
+        first_version_above_inclusive_bound(&version)
+    } else {
+        version.version().clone()
+    })
+}
+
+/// A prerelease bound excludes its own stable release, so that release
+/// is the first fixed version; a stable bound needs the next patch.
+fn first_version_above_inclusive_bound(version: &ParsedVersion) -> Version {
+    let release = version.version();
+    if release.pre_release.is_empty() {
+        version.next_patch()
+    } else {
+        Version::new(release.major, release.minor, release.patch)
     }
-    if let Some(version) = last.strip_prefix('<') {
-        return Some(("<", version.trim()));
-    }
-    let operator = parts.pop()?;
-    matches!(operator, "<" | "<=").then_some((operator, last))
 }
 
 /// The minimum patched version saved with the operator of `style`, mirroring

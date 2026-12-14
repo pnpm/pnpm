@@ -1,6 +1,7 @@
 use super::{
     DependencyGroup,
     EdgeOverride,
+    OverrideChoice,
     PackageSelector,
     ResolvedOverride,
     VersionsOverrider,
@@ -80,7 +81,7 @@ impl VersionsOverrider {
             && generic
                 .as_ref()
                 .is_none_or(|chosen| {
-                    chosen.rule.inner.target_pkg.bare_specifier.is_some()
+                    chosen.rule().inner.target_pkg.bare_specifier.is_some()
                         || chosen.aliased_package.is_some()
                 })
         {
@@ -121,7 +122,7 @@ impl VersionsOverrider {
             .iter()
             .find_map(|view| {
                 self.pick_most_specific_generic(Some(group), view.name, view.spec)
-                    .map(|rule| EdgeOverride::new(rule, &view))
+                    .map(|choice| EdgeOverride::new(choice, &view))
             })
     }
 
@@ -159,7 +160,7 @@ impl VersionsOverrider {
         dep_spec: &str,
     ) -> Option<&'b ResolvedOverride> {
         self.choose_edge_override(group, applicable_parent_scoped, dep_name, dep_spec)
-            .map(|chosen| chosen.rule)
+            .map(|chosen| chosen.rule())
     }
 
     /// The override that governs the dependency `dep_name` declared as
@@ -178,7 +179,7 @@ impl VersionsOverrider {
             .find_map(|view| {
                 Self::pick_most_specific(group, applicable_parent_scoped, view.name, view.spec)
                     .or_else(|| self.pick_most_specific_generic(group, view.name, view.spec))
-                    .map(|rule| EdgeOverride::new(rule, &view))
+                    .map(|choice| EdgeOverride::new(choice, &view))
             })
     }
 
@@ -187,7 +188,7 @@ impl VersionsOverrider {
         candidates: &[&'b ResolvedOverride],
         dep_name: &str,
         dep_spec: &str,
-    ) -> Option<&'b ResolvedOverride> {
+    ) -> Option<OverrideChoice<'b>> {
         let matching: Vec<&'b ResolvedOverride> = candidates
             .iter()
             .copied()
@@ -201,7 +202,7 @@ impl VersionsOverrider {
         group: Option<DependencyGroup>,
         dep_name: &str,
         dep_spec: &str,
-    ) -> Option<&ResolvedOverride> {
+    ) -> Option<OverrideChoice<'_>> {
         let matching: Vec<&ResolvedOverride> = self.generic
             .iter()
             .filter(|entry| matches_resolved_target(entry, group, dep_name, dep_spec))
@@ -424,10 +425,11 @@ impl SelectorBound {
     fn covers(&self, narrow: &Self) -> bool {
         match (self, narrow) {
             (Self::Unbounded, _) => true,
-            (_, Self::Unbounded) => false,
             (Self::Semver(dom), Self::Semver(sub)) => dom.covers(sub),
             (Self::NonSemver(lhs), Self::NonSemver(rhs)) => lhs == rhs,
-            (Self::Semver(_), Self::NonSemver(_)) | (Self::NonSemver(_), Self::Semver(_)) => false,
+            (_, Self::Unbounded)
+            | (Self::Semver(_), Self::NonSemver(_))
+            | (Self::NonSemver(_), Self::Semver(_)) => false,
         }
     }
 }
@@ -438,9 +440,15 @@ impl SelectorBound {
 /// 3. Dependency-type-qualified target (`:peer`, `:optional`, `:prod`) before untyped.
 /// 4. Narrower `(parent, target)` semver range (`b ⊃ a ⇒ a beats b`),
 ///    regardless of declaration order.
-fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<&'b ResolvedOverride> {
+///
+/// When several candidates remain after these rules, the first declared
+/// wins and [`OverrideChoice::tied`] yields the others.
+fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<OverrideChoice<'b>> {
     if matching.len() <= 1 {
-        return matching.first().copied();
+        return matching
+            .first()
+            .copied()
+            .map(OverrideChoice::untied);
     }
     let best_key = matching
         .iter()
@@ -452,12 +460,30 @@ fn pick_most_specific_match<'b>(matching: &[&'b ResolvedOverride]) -> Option<&'b
         .filter(|entry| specificity_key(entry) == best_key)
         .collect();
     if top_tier.len() <= 1 {
-        return top_tier.first().copied();
+        return top_tier
+            .first()
+            .copied()
+            .map(OverrideChoice::untied);
     }
+    let chosen = narrowest_of(&top_tier).next()?;
+    Some(OverrideChoice { chosen, top_tier })
+}
+
+impl<'b> OverrideChoice<'b> {
+    /// The other candidates no rule of [`pick_most_specific_match`] ranks
+    /// below the chosen one, in declaration order.
+    pub(super) fn tied(&self) -> impl Iterator<Item = &'b ResolvedOverride> + '_ {
+        narrowest_of(&self.top_tier).filter(|candidate| !std::ptr::eq(*candidate, self.chosen))
+    }
+}
+
+fn narrowest_of<'a, 'b>(
+    top_tier: &'a [&'b ResolvedOverride],
+) -> impl Iterator<Item = &'b ResolvedOverride> + 'a {
     top_tier
         .iter()
         .copied()
-        .find(|candidate| {
+        .filter(|candidate| {
             !top_tier
                 .iter()
                 .any(|other| {

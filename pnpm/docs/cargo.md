@@ -3,7 +3,7 @@ id: cargo
 title: Cargo dependencies
 ---
 
-Added in: v12.4.0 (pnpm v12 only)
+Added in: v12.4.0
 
 :::warning
 
@@ -37,6 +37,8 @@ pnpm add crate:serde@^1.0.200
 
 pnpm writes the dependency into `Cargo.toml` without reformatting anything else in the file, and regenerates `Cargo.lock`. With no version requirement, the latest stable release is selected. A repository that has only a `Cargo.toml` needs no `package.json`: `pnpm add crate:` does not scaffold one.
 
+To add the executables of a crate to `devDependencies` as a tool, use [`pnpm add --save-tool crate:<name>`](./cli/add.md#--save-tool). It does not need `cargo.enabled`.
+
 `pnpm add crate:` and `pnpm add rust@` fail with `--recursive` or `--filter`. Run them in the project instead.
 
 `pnpm add crate:` also fails in a virtual workspace root, a `Cargo.toml` with `[workspace]` and no `[package]`. Run it in the directory of a workspace member.
@@ -56,7 +58,7 @@ pnpm writes the dependency into `Cargo.toml` without reformatting anything else 
 
 A crate that an earlier install unpacked into the store is linked as it is, without comparing its files with the store again. [`verifyStoreIntegrity`](./settings/store.md#verifystoreintegrity) applies when a crate is unpacked. `pnpm install --force` unpacks every crate again.
 
-`cargo build` then compiles offline against the vendored sources. An install of a project does not compile the workspace. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](./global-packages.md#crates), and an install of a project that lists a [`crate:` development dependency](./package-sources.md#tools-built-from-crates) in `package.json`. Cargo 1.95 and later read the include.
+`cargo build` then compiles offline against the vendored sources. An install of a project does not compile the workspace. The pnpm commands that build a crate are [`pnx crate:<name>`](./cli/pnx.md#running-an-executable-of-a-crate), [`pnpm add -g crate:<name>`](./global-packages.md#crates), and an install of a project that lists a [`crate:` development dependency](./tools.md#tools-built-from-crates) in `package.json`. Cargo 1.95 and later read the include.
 
 Without `.pnpm`, for example in a fresh clone, Cargo skips the include and fetches crates from their registry as usual.
 

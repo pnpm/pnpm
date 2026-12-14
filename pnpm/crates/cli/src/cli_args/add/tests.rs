@@ -240,6 +240,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: false,
             no_save_peer: false,
         }),
@@ -252,6 +253,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: false,
             no_save_peer: false,
         }),
@@ -264,6 +266,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: true,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: false,
             no_save_peer: false,
         }),
@@ -276,6 +279,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: true,
             save_build: false,
+            save_tool: false,
             save_peer: false,
             no_save_peer: false,
         }),
@@ -288,6 +292,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: true,
             no_save_peer: false,
         }),
@@ -300,6 +305,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: true,
             no_save_peer: false,
         }),
@@ -312,6 +318,7 @@ fn dependency_options_to_dependency_groups() {
             save_dev: true,
             save_optional: false,
             save_build: false,
+            save_tool: false,
             save_peer: true,
             no_save_peer: false,
         }),
@@ -324,11 +331,28 @@ fn dependency_options_to_dependency_groups() {
             save_dev: false,
             save_optional: true,
             save_build: false,
+            save_tool: false,
             save_peer: true,
             no_save_peer: false,
         }),
         [Optional, Peer],
     );
+}
+
+#[test]
+fn save_tool_saves_to_dev_dependencies() {
+    use DependencyGroup::Dev;
+    let save_tool = AddDependencyOptions {
+        save_prod: false,
+        save_dev: false,
+        save_optional: false,
+        save_build: false,
+        save_tool: true,
+        save_peer: false,
+        no_save_peer: false,
+    };
+    assert_eq!(save_tool.save_target(), Some(vec![Dev]));
+    assert_eq!(save_tool.with_save_peer_setting(true).save_target(), Some(vec![Dev]));
 }
 
 #[test]
@@ -338,6 +362,7 @@ fn save_build_selects_only_the_cargo_build_table() {
         save_dev: false,
         save_optional: false,
         save_build: true,
+        save_tool: false,
         save_peer: false,
         no_save_peer: false,
     };
@@ -353,6 +378,7 @@ fn save_build_rejects_mixed_packages_and_conflicting_cargo_targets() {
         save_dev: false,
         save_optional: false,
         save_build: true,
+        save_tool: false,
         save_peer: false,
         no_save_peer: false,
     };

@@ -185,7 +185,10 @@ impl MaxUsers {
     /// [`build_auth_config`], so there is no YAML spelling for
     /// "unlimited".
     pub(super) fn from_yaml(value: i64) -> Self {
-        if value < 0 { MaxUsers::Disabled } else { MaxUsers::Limited(value as u64) }
+        match u64::try_from(value) {
+            Ok(limit) => MaxUsers::Limited(limit),
+            Err(_) => MaxUsers::Disabled,
+        }
     }
 }
 

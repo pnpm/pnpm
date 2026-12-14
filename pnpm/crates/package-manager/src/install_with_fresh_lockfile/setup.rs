@@ -47,6 +47,7 @@ pub(super) struct ResolverSetup {
     pub(super) chain: resolver_setup::ResolverChain,
 }
 /// What the inputs fix about the install before anything resolves.
+#[expect(clippy::struct_excessive_bools, reason = "facts the inputs fix about the install")]
 pub(super) struct InstallShape {
     pub(super) is_hoisted: bool,
     pub(super) link_options: pnpm_cmd_shim::LinkBinsOptions,

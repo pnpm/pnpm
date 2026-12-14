@@ -1,3 +1,8 @@
+#![expect(
+    clippy::option_option,
+    reason = "a hook's change to an `extraEnv` variable has three states: outer `None` leaves it alone, inner `None` removes it"
+)]
+
 use super::{
     BTreeMap,
     Config,
@@ -84,15 +89,18 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
             delta.remove(key);
         }
         let kept_key = super::side_effects_cache_key::key_beside_cli_flag(config, delta);
-        delta.retain(|key, _| {
-            !config.cli_settings.contains(key)
-                && !config.cli_settings.contains(&pnpm_config::naming_cases::to_camel_case(key))
-        });
+        delta.retain(|key, _| !is_set_on_the_command_line(config, key));
         super::side_effects_cache_key::restore_key(delta, kept_key);
         super::node_linker_aliases::drop_cli_linker_aliases(config, delta);
         super::map_policy_aliases::drop_cli_map_policies(config, delta);
+        super::cli_skills_fields::drop_cli_skills_fields(config, delta);
     }
     delta
+}
+
+fn is_set_on_the_command_line(config: &Config, key: &str) -> bool {
+    let camel_key = pnpm_config::naming_cases::to_camel_case(key);
+    config.cli_settings.contains(key) || config.cli_settings.contains(&camel_key)
 }
 
 fn apply_hook_execution_changes(
@@ -469,3 +477,6 @@ fn apply_hook_store_dir(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

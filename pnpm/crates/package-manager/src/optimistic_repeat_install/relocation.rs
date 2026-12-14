@@ -201,6 +201,7 @@ fn validated_moved_lockfile<'a>(
             config,
             check.workspace_root,
             node_linker,
+            check.layout.supported_architectures,
         )
     {
         return Err("the moved tree is missing an installed dependency");

@@ -207,7 +207,9 @@ fn load_installed_lockfile(state: &State) -> miette::Result<Lockfile> {
 
 fn missing_from_lockfile(part: &str) -> miette::Report {
     miette!(
-        help = "Name a package that is not a direct dependency through the package that depends on it, such as <parent>/{part}",
+        help = format!(
+            "Name a package that is not a direct dependency through the package that depends on it, such as <parent>/{part}"
+        ),
         "Package '{part}' is missing from the installed lockfile"
     )
 }

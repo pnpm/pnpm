@@ -110,6 +110,10 @@ pub enum Finding {
 /// Read a finding against what the workspace is expected to show.
 fn judge(expectation: Expectation, finding: Finding) -> (Verdict, String) {
     match (expectation, finding) {
+        #[expect(
+            clippy::match_same_arms,
+            reason = "a broken stage and an unexpected difference are separate findings"
+        )]
         (_, Finding::Broken(message)) => (Verdict::Unexpected, message),
         (Expectation::Agree, Finding::Agree) => (Verdict::Agree, String::new()),
         (Expectation::Agree, Finding::Differ(message)) => (Verdict::Unexpected, message),

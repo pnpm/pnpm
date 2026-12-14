@@ -233,7 +233,7 @@ const MAX_SCRIPT_THREADS: usize = 256;
 #[must_use]
 pub fn script_thread_count(child_concurrency: u32, max_work_items: usize) -> usize {
     usize::try_from(child_concurrency)
-        .expect("u32 child concurrency fits in usize")
+        .unwrap_or(usize::MAX)
         .max(1)
         .min(max_work_items.max(1))
         .min(MAX_SCRIPT_THREADS)

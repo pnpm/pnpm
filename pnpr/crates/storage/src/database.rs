@@ -246,6 +246,10 @@ where
 /// process that names it. An embedded replica is a file one database handle
 /// keeps in sync, and what this process committed is tracked per handle.
 #[cfg(feature = "backend-libsql")]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the build without the driver reports a configuration error"
+)]
 fn open_libsql(settings: &pnpr_config::LibsqlSettings) -> Result<Arc<SqlDatabase>> {
     type Opened = Vec<(pnpr_config::LibsqlSettings, std::sync::Weak<SqlDatabase>)>;
     static OPENED: std::sync::Mutex<Opened> = std::sync::Mutex::new(Vec::new());

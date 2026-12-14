@@ -11,6 +11,7 @@ fn concurrent_hoists_replace_the_same_stale_dependency_link() {
     std::fs::create_dir_all(&target).unwrap();
     std::fs::create_dir_all(&modules).unwrap();
     std::fs::write(target.join("index.js"), "module.exports = 2").unwrap();
+    let layout = crate::VirtualStoreLayout::legacy(&store, usize::MAX);
 
     for iteration in 0..100 {
         let link = modules.join(format!("dep-{iteration}"));
@@ -19,7 +20,7 @@ fn concurrent_hoists_replace_the_same_stale_dependency_link() {
         let results = std::thread::scope(|scope| {
             let worker = || {
                 barrier.wait();
-                update_stale_hoist_symlink(&target, &link, &store, &modules)
+                update_stale_hoist_symlink(&target, &link, &layout, &modules)
             };
             let mut workers = Vec::new();
             for _ in 0..32 {
@@ -141,7 +142,8 @@ fn recreates_a_link_removed_before_ownership_inspection() {
     let target = root.path().join("target");
     let link = root.path().join("link");
     std::fs::create_dir(&target).unwrap();
-    update_stale_hoist_symlink(&target, &link, root.path(), root.path()).unwrap();
+    let layout = crate::VirtualStoreLayout::legacy(root.path(), usize::MAX);
+    update_stale_hoist_symlink(&target, &link, &layout, root.path()).unwrap();
     assert_eq!(std::fs::canonicalize(link).unwrap(), std::fs::canonicalize(target).unwrap());
 }
 

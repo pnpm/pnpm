@@ -42,6 +42,9 @@ pub enum InstallWithFreshLockfileError {
     InstallPackageFromRegistry(#[error(source)] InstallPackageFromRegistryError),
 
     #[diagnostic(transparent)]
+    Tool(#[error(source)] super::tools::ToolError),
+
+    #[diagnostic(transparent)]
     CreateVirtualStore(#[error(source)] CreateVirtualStoreError),
 
     #[diagnostic(transparent)]

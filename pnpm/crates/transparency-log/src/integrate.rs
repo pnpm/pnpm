@@ -121,6 +121,10 @@ impl Integration {
     /// The entry bundles to publish for this integration. A partial bundle
     /// that gained entries is published again under its new width.
     #[must_use]
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a bundle spans at most `TILE_WIDTH` entries"
+    )]
     pub fn entry_bundles(&self) -> Vec<BundleRange> {
         let width = u64::from(TILE_WIDTH);
         if self.size == self.previous_size {

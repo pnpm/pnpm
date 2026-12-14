@@ -49,7 +49,7 @@ pub(super) fn next_sections(lockfile: &Lockfile) -> Result<NextSections, NextFor
     let mut explicit = Explicit::default();
     snapshots.mark_nested_bindings(&mut explicit);
     for _ in 0..MAX_ROUNDS {
-        let sections = snapshots.sections(lockfile, &explicit)?;
+        let sections = snapshots.sections(lockfile, &explicit);
         let Some(rebuilt) = read::Rebuilt::of(&sections, context) else {
             return Ok(sections);
         };

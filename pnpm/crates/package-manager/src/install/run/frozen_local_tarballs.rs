@@ -73,8 +73,12 @@ async fn compute_frozen_skip_set(
             importers: &lockfile.importers,
             installability_host: host.as_ref(),
             seed,
-            exclude_optional: !groups.included.optional_dependencies,
-            skip_runtimes: settled.install.execution.skip_runtimes,
+            requested: pnpm_deps_restorer::materialization_plan::RequestedSkips {
+                exclude_optional: !groups.included.optional_dependencies,
+                skip_runtimes: settled.install.execution.skip_runtimes,
+                ignore_local_packages: settled.install.execution.mutation
+                    == crate::ProjectMutation::Fetch,
+            },
         },
     )
     .map(|skipped| (skipped, groups))

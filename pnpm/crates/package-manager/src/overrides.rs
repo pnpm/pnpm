@@ -49,6 +49,8 @@ use pnpm_workspace_spec::WorkspaceSpec;
 use serde_json::Value;
 use std::{
     collections::{
+        BTreeMap,
+        BTreeSet,
         HashMap,
         HashSet,
     },
@@ -84,6 +86,10 @@ pub struct VersionsOverrider {
     /// Raw selectors of the explicit overrides that rewrote at least one
     /// edge. Read by the unused-override warning after a full resolution.
     applied_selectors: Mutex<HashSet<String>>,
+    /// Raw selector of an applied override, mapped to the selectors of the
+    /// overrides that matched the same edges just as specifically but lost
+    /// to it by declaration order.
+    override_conflicts: Mutex<BTreeMap<String, BTreeSet<String>>>,
     /// Workspace catalogs used to dereference `catalog:` dependency
     /// specifiers when matching overrides.
     catalogs: Catalogs,
@@ -102,22 +108,41 @@ struct ResolvedOverride {
     local_target: Option<LocalSpec>,
 }
 
+/// The override an edge gets, and the equally specific overrides that lost
+/// to it by declaration order.
+pub(super) struct OverrideChoice<'a> {
+    chosen: &'a ResolvedOverride,
+    /// The candidates of the specificity tier `chosen` came from. Empty
+    /// when `chosen` was the only one.
+    top_tier: Vec<&'a ResolvedOverride>,
+}
+
+impl<'a> OverrideChoice<'a> {
+    fn untied(chosen: &'a ResolvedOverride) -> Self {
+        Self { chosen, top_tier: Vec::new() }
+    }
+}
+
 pub(super) struct EdgeOverride<'a> {
-    rule: &'a ResolvedOverride,
+    choice: OverrideChoice<'a>,
     /// The package an alias points to, when the override names that
     /// package and not the dependency as declared.
     aliased_package: Option<String>,
 }
 
 impl<'a> EdgeOverride<'a> {
-    fn new(rule: &'a ResolvedOverride, view: &selectors::EdgeView<'_>) -> Self {
-        Self { rule, aliased_package: view.aliased_package().map(str::to_string) }
+    fn new(choice: OverrideChoice<'a>, view: &selectors::EdgeView<'_>) -> Self {
+        Self { choice, aliased_package: view.aliased_package().map(str::to_string) }
+    }
+
+    fn rule(&self) -> &'a ResolvedOverride {
+        self.choice.chosen
     }
 
     /// The specifier the override writes for the edge into a manifest in
     /// `manifest_dir`.
     fn render(&self, manifest_dir: Option<&Path>) -> String {
-        self.rule.render_for(self.aliased_package.as_deref(), manifest_dir)
+        self.rule().render_for(self.aliased_package.as_deref(), manifest_dir)
     }
 
     /// Whether the override's value can stand as the range of a peer. A
@@ -125,10 +150,10 @@ impl<'a> EdgeOverride<'a> {
     /// reads the range of an `npm:` alias, and it reads a `workspace:`
     /// alias as any version.
     fn writes_peer_range(&self, manifest_dir: Option<&Path>) -> bool {
-        if self.aliased_package.is_some() && self.rule.keeps_alias() {
-            return parse_declared_range(&self.rule.inner.new_bare_specifier).is_some();
+        if self.aliased_package.is_some() && self.rule().keeps_alias() {
+            return parse_declared_range(&self.rule().inner.new_bare_specifier).is_some();
         }
-        is_valid_peer_range(&self.rule.render(manifest_dir))
+        is_valid_peer_range(&self.rule().render(manifest_dir))
     }
 }
 
@@ -225,6 +250,7 @@ impl VersionsOverrider {
             converge,
             converge_declared_ranges: Mutex::new(HashMap::new()),
             applied_selectors: Mutex::new(HashSet::new()),
+            override_conflicts: Mutex::new(BTreeMap::new()),
             catalogs: Catalogs::new(),
         }
     }
@@ -254,6 +280,18 @@ impl VersionsOverrider {
     #[must_use]
     pub fn applied_selectors(&self) -> HashSet<String> {
         self.applied_selectors
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
+    }
+
+    /// Snapshot of the conflicts seen so far: the raw selector of each
+    /// applied override, mapped to the selectors of the equally specific
+    /// overrides it won against by declaration order. Complete only after a
+    /// full resolution, like [`Self::applied_selectors`].
+    #[must_use]
+    pub fn override_conflicts(&self) -> BTreeMap<String, BTreeSet<String>> {
+        self.override_conflicts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone()
@@ -406,9 +444,9 @@ impl VersionsOverrider {
             }
             return false;
         };
-        self.record_applied(chosen.rule);
+        self.record_applied(&chosen.choice);
 
-        if chosen.rule.inner.new_bare_specifier == "-" {
+        if chosen.rule().inner.new_bare_specifier == "-" {
             map.remove(name);
             return true;
         }
@@ -460,16 +498,16 @@ impl VersionsOverrider {
             }
             return;
         };
-        if chosen.rule.inner.new_bare_specifier == "-" {
-            self.record_applied(chosen.rule);
+        if chosen.rule().inner.new_bare_specifier == "-" {
+            self.record_applied(&chosen.choice);
             remove_peer_dependency(value, &name);
             return;
         }
         if chosen.writes_peer_range(manifest_dir) {
-            self.record_applied(chosen.rule);
+            self.record_applied(&chosen.choice);
             insert_peer_dependency(value, name, chosen.render(manifest_dir));
         } else if chosen.aliased_package.is_none() {
-            self.record_applied(chosen.rule);
+            self.record_matched(&chosen.choice);
         }
     }
 
@@ -492,8 +530,8 @@ impl VersionsOverrider {
         pkg_dir: &Path,
     ) -> Option<String> {
         if let Some(chosen) = self.choose_edge_override(None, &[], dep_name, dep_spec) {
-            self.record_applied(chosen.rule);
-            if chosen.rule.inner.new_bare_specifier == "-" {
+            self.record_applied(&chosen.choice);
+            if chosen.rule().inner.new_bare_specifier == "-" {
                 return Some("-".to_string());
             }
             return Some(chosen.render(Some(pkg_dir)));
@@ -512,12 +550,54 @@ impl VersionsOverrider {
         }
     }
 
-    fn record_applied(&self, chosen: &ResolvedOverride) {
+    /// Records the chosen override and every tie as matched, without a
+    /// conflict, for a choice that left the edge as declared.
+    fn record_matched(&self, choice: &OverrideChoice<'_>) {
         let mut applied =
             self.applied_selectors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-        if !applied.contains(&chosen.inner.selector) {
-            applied.insert(chosen.inner.selector.clone());
+        for entry in std::iter::once(choice.chosen).chain(choice.tied()) {
+            record_selector(&mut applied, entry);
         }
+    }
+
+    /// Records the chosen override as applied. A tied override with the same
+    /// value counts as applied too, and one with a different value is
+    /// recorded as a conflict.
+    fn record_applied<'b>(&self, choice: &OverrideChoice<'b>) -> &'b ResolvedOverride {
+        let chosen = choice.chosen;
+        let mut applied =
+            self.applied_selectors.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        record_selector(&mut applied, chosen);
+        let mut conflicting = Vec::new();
+        for other in choice.tied() {
+            if other.inner.new_bare_specifier == chosen.inner.new_bare_specifier {
+                record_selector(&mut applied, other);
+            } else {
+                conflicting.push(other);
+            }
+        }
+        drop(applied);
+        if conflicting.is_empty() {
+            return chosen;
+        }
+        let mut conflicts =
+            self.override_conflicts.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !conflicts.contains_key(&chosen.inner.selector) {
+            conflicts.insert(chosen.inner.selector.clone(), BTreeSet::new());
+        }
+        let tied = conflicts.get_mut(&chosen.inner.selector).expect("inserted above");
+        for other in conflicting {
+            if !tied.contains(&other.inner.selector) {
+                tied.insert(other.inner.selector.clone());
+            }
+        }
+        chosen
+    }
+}
+
+fn record_selector(selectors: &mut HashSet<String>, entry: &ResolvedOverride) {
+    if !selectors.contains(&entry.inner.selector) {
+        selectors.insert(entry.inner.selector.clone());
     }
 }
 

@@ -116,7 +116,10 @@ fn verify_deps_before_run_in(
     };
     let (issue, install) = match status {
         RunDepsStatus::UpToDate => return Ok(()),
-        RunDepsStatus::SkippedPnp => return warn_skipped_pnp(reporter),
+        RunDepsStatus::SkippedPnp => {
+            warn_skipped_pnp(reporter);
+            return Ok(());
+        }
         RunDepsStatus::Outdated {
             issue,
             install_args,
@@ -395,6 +398,13 @@ fn prompt_install(
     }
 }
 
+fn warn_skipped_pnp(reporter: ReporterType) {
+    warn(
+        matches!(reporter, ReporterType::Silent),
+        "verify-deps-before-run does not work with node-linker=pnp",
+    );
+}
+
 /// The `--filter` arguments that make the install the gate spawns select the
 /// same projects as the gated command.
 ///
@@ -403,14 +413,6 @@ fn prompt_install(
 /// per-project lockfiles the gate installs inside each selected project
 /// directory instead, where the command's selectors need not select the
 /// project, and such an install already covers the project.
-fn warn_skipped_pnp(reporter: ReporterType) -> miette::Result<()> {
-    warn(
-        matches!(reporter, ReporterType::Silent),
-        "verify-deps-before-run does not work with node-linker=pnp",
-    );
-    Ok(())
-}
-
 fn install_selection_args(config: &Config) -> Vec<String> {
     if config.shares_one_lockfile() {
         filter_selector_args(&config.filter, &config.filter_prod, &config.filter_order)

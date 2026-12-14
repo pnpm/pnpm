@@ -63,7 +63,6 @@ use crate::{
     SymlinkPackageError,
     VersionPolicyError,
     build_direct_deps_by_importer,
-    direct_dep_names_for_importer,
     get_hoisted_dependencies,
     lockfile_to_hoisted_dep_graph,
     symlink_direct_dependencies::importer_root_dir,
@@ -538,7 +537,7 @@ impl<'a> InstallFrozenLockfile<'a> {
         tracing::info!(
             target: "pnpm::install::phase",
             phase = "build_phase",
-            elapsed_ms = phase_start.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
 
@@ -601,7 +600,7 @@ impl<'a> InstallFrozenLockfile<'a> {
         tracing::info!(
             target: "pnpm::install::phase",
             phase = "link_phase",
-            elapsed_ms = phase_start.elapsed().as_millis() as u64,
+            elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX),
             "phase complete",
         );
         let injected_deps =

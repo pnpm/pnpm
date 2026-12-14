@@ -436,14 +436,12 @@ pub(crate) fn read_workspace_modules(
 
 pub(crate) fn hoisted_bin_path(
     workspace_dir: &Path,
-    modules: Option<&pnpm_modules_yaml::Modules>,
-) -> Option<PathBuf> {
-    modules.map(|modules| {
-        workspace_dir
-            .join(&modules.virtual_store_dir)
-            .join("node_modules")
-            .join(".bin")
-    })
+    modules: &pnpm_modules_yaml::Modules,
+) -> PathBuf {
+    workspace_dir
+        .join(&modules.virtual_store_dir)
+        .join("node_modules")
+        .join(".bin")
 }
 
 /// The directory an injected copy's content is diffed against: a package

@@ -243,6 +243,11 @@ pub fn resolve_configured_state_dir(default_state_dir: &Path, configured: &str) 
 }
 
 /// Resolve the default packument-cache directory.
+///
+/// # Panics
+///
+/// Panics if `XDG_CACHE_HOME` is unset or empty and the home directory is
+/// unknown.
 #[must_use]
 pub fn default_cache_dir<Sys>() -> PathBuf
 where
@@ -418,9 +423,8 @@ pub fn default_workspace_concurrency_with_parallelism(parallelism: u32) -> u32 {
 /// Available CPU parallelism. Floors at 1.
 #[must_use]
 pub fn available_parallelism() -> u32 {
-    std::thread::available_parallelism()
-        .map_or(1, |count| count.get() as u32)
-        .max(1)
+    let count = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
+    u32::try_from(count).unwrap_or(u32::MAX)
 }
 
 /// Resolve `childConcurrency` from a possibly-negative yaml value
@@ -438,7 +442,7 @@ pub fn resolve_child_concurrency(option: Option<i32>) -> u32 {
 pub fn resolve_child_concurrency_with_parallelism(option: Option<i32>, parallelism: u32) -> u32 {
     match option {
         None => default_workspace_concurrency_with_parallelism(parallelism),
-        Some(n) if n > 0 => n as u32,
+        Some(n) if n > 0 => n.unsigned_abs(),
         // `unsigned_abs` instead of `(-n) as u32`, the latter
         // panics in debug builds on `n == i32::MIN` (negation
         // overflow); the former returns `i32::MAX as u32 + 1`

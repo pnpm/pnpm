@@ -137,6 +137,14 @@ impl Prefix {
     pub const fn is_tool(self) -> bool {
         matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
     }
+
+    /// Whether the package is a tool that only a project's
+    /// `devDependencies` may list: an `aqua:`, `gh-release:`, or `crate:`
+    /// tool.
+    #[must_use]
+    pub const fn is_project_tool(self) -> bool {
+        matches!(self, Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
+    }
 }
 
 impl fmt::Display for Prefix {

@@ -97,7 +97,8 @@ pub fn build_hoist_graph(
     build_hoist_graph_with_max_length(
         snapshots,
         packages,
-        pnpm_modules_yaml::DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH as usize,
+        usize::try_from(pnpm_modules_yaml::DEFAULT_VIRTUAL_STORE_DIR_MAX_LENGTH)
+            .unwrap_or(usize::MAX),
     )
 }
 
@@ -172,7 +173,8 @@ where
 }
 
 /// Package identity follows the direct-linker's caller precedence: the
-/// first group that resolves an alias owns it.
+/// first group that resolves an alias owns it. A [tool](ProjectSnapshot::tools)
+/// is left out, so nothing of it is hoisted.
 fn resolved_keys_by_alias(
     project_snapshot: &ProjectSnapshot,
     dependency_groups: &[pnpm_package_manifest::DependencyGroup],
@@ -185,6 +187,9 @@ fn resolved_keys_by_alias(
         let Some(map) = project_snapshot.get_map_by_group(*group) else { continue };
         for (name, spec) in map {
             let Some(key) = spec.version.resolved_key(name) else { continue };
+            if project_snapshot.is_tool(*group, name, spec) {
+                continue;
+            }
             resolved_by_alias.entry(name.to_string()).or_insert(key);
         }
     }

@@ -179,7 +179,7 @@ pub(crate) fn state_and_router(
     };
     let ui_dir = if surfaces.registry { super::web_ui::locate(&config.http.ui)? } else { None };
     let state = AppState { inner: Arc::new(AppInner::new(config, auth, osv_index)?) };
-    let router = finish_router(state.clone(), surfaces, cors_origins, ui_dir.as_deref())?;
+    let router = finish_router(state.clone(), surfaces, cors_origins, ui_dir.as_deref());
     // Every router, also one an embedder builds directly, picks up what an
     // interrupted integration of the release record logs left.
     super::release_record_logs::integrate_sequenced_logs(&state);
@@ -192,7 +192,7 @@ fn finish_router(
     surfaces: EnabledSurfaces,
     cors_origins: Vec<HeaderValue>,
     ui_dir: Option<&std::path::Path>,
-) -> pnpr_error::Result<Router> {
+) -> Router {
     let mut router = surface_routes(&state, surfaces, ui_dir.is_some());
     if let Some(dir) = ui_dir {
         tracing::info!(dir = %dir.display(), "serving the web UI at /-/ui/");
@@ -231,7 +231,7 @@ fn finish_router(
                 .expose_headers([header::ETAG]),
         );
     }
-    Ok(with_observability_layers(router, state.clone()).with_state(state))
+    with_observability_layers(router, state.clone()).with_state(state)
 }
 
 /// Health probes, each with a `/~<name>/`-addressed twin.
@@ -292,6 +292,7 @@ fn cors_origins(config: &Config) -> pnpr_error::Result<Vec<HeaderValue>> {
 
 /// Which of the configurable surfaces this server mounts.
 #[derive(Clone, Copy)]
+#[expect(clippy::struct_excessive_bools, reason = "one on switch per server surface")]
 pub(super) struct EnabledSurfaces {
     resolver: bool,
     registry: bool,

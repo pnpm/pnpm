@@ -1,5 +1,7 @@
 use super::{
     AppState,
+    CanonicalPackageName,
+    Integrity,
     RegistryError,
     Response,
     UpstreamTarball,
@@ -23,12 +25,23 @@ pub(super) async fn bound_cached_tarball(
         return Ok(cached_upstream_tarball(state, namespace, name, filename).await);
     }
     let _guard = lock_upstream_package(state, namespace, name).await;
+    verified_cached_tarball(state, namespace, name, filename, tarball.integrity).await
+}
+
+/// The caller holds the package lock so eviction can only remove the file it checked.
+pub(in crate::server) async fn verified_cached_tarball(
+    state: &AppState,
+    namespace: &str,
+    name: &CanonicalPackageName,
+    filename: &str,
+    integrity: &Integrity,
+) -> Result<Option<Response>, RegistryError> {
     let Some((mut file, len)) =
         state.inner.storage.open_upstream_blob(namespace, name, filename).await?
     else {
         return Ok(None);
     };
-    let Some(integrity) = CheckableIntegrity::new(tarball.integrity) else {
+    let Some(integrity) = CheckableIntegrity::new(integrity) else {
         return Ok(None);
     };
     let (_, checker) = hash_cached_file(&mut file, Some(integrity)).await?;

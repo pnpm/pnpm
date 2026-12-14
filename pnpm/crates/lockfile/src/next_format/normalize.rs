@@ -40,7 +40,7 @@ pub(super) fn normalize(lockfile: &Lockfile) -> Result<Lockfile, NextFormatError
     let mut explicit = Explicit::for_normalization(lockfile);
     snapshots.mark_nested_bindings(&mut explicit);
     for _ in 0..MAX_ROUNDS {
-        let sections = snapshots.sections(lockfile, &explicit)?;
+        let sections = snapshots.sections(lockfile, &explicit);
         let Some(rebuilt) = read::Rebuilt::of(&sections, context) else {
             return Ok(lockfile.clone());
         };

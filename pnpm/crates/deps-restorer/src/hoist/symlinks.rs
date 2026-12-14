@@ -232,7 +232,7 @@ impl HoistSymlinkPlan {
                         update_stale_hoist_symlink(
                             dep_dir.as_path(),
                             dest,
-                            layout.package_store_dir(),
+                            layout,
                             dirs.private.parent().expect(
                                 "private_hoisted_modules_dir (<vs>/node_modules) always has a parent",
                             ),

@@ -67,6 +67,7 @@ pub(crate) enum EntryPoint {
         reason = "Invocation is the single parsed CLI representation shared across every pre-command and dispatch entry point"
     )
 )]
+#[expect(clippy::struct_excessive_bools, reason = "the switches of the parsed command line")]
 pub(crate) struct Invocation {
     pub(crate) entry_point: EntryPoint,
     /// `--ignore-workspace` suppresses the workspace search for this pass
@@ -128,6 +129,7 @@ impl Invocation {
 
 /// The state of [`Invocation::from_argv`] as it walks the command line.
 #[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "what the command-line walk has seen so far")]
 struct InvocationScan {
     command: Option<String>,
     positionals: Vec<String>,
@@ -331,6 +333,10 @@ fn finalize_scanned_paths(
 #[expect(
     clippy::too_many_arguments,
     reason = "constructs Invocation from scanned bootstrap flags and entry-point state"
+)]
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "each flag fills the `Invocation` field of the same name"
 )]
 fn build_invocation_from_flags(
     flags: bootstrap_argv::BootstrapArgv,

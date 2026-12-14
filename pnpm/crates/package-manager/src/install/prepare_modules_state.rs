@@ -69,12 +69,6 @@ pub(super) struct PreparedModulesState<'install> {
     pub(super) workspace_state: Option<Box<WorkspaceState>>,
 }
 
-pub(super) fn prior_hoisted_dependencies(
-    previous_modules_metadata: Option<&Modules>,
-) -> Option<&super::HoistedDependencies> {
-    previous_modules_metadata.map(|modules| &modules.hoisted_dependencies)
-}
-
 pub(super) fn prior_hoisted_locations(
     previous_modules_metadata: Option<&Modules>,
 ) -> Option<&pnpm_deps_restorer::HoistedLocations> {

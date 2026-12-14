@@ -285,8 +285,8 @@ pub(super) fn update_reuse_scopes(
         UpdateSeedPolicy::KeepAll => (UpdateReuseScope::All, BTreeMap::new()),
         UpdateSeedPolicy::KeepAllResolveAll
         | UpdateSeedPolicy::FixLockfile
-        | UpdateSeedPolicy::RefreshRevisions => (UpdateReuseScope::None, BTreeMap::new()),
-        UpdateSeedPolicy::DropAll { .. } => (UpdateReuseScope::None, BTreeMap::new()),
+        | UpdateSeedPolicy::RefreshRevisions
+        | UpdateSeedPolicy::DropAll { .. } => (UpdateReuseScope::None, BTreeMap::new()),
         UpdateSeedPolicy::DropOnly { targets, .. } => {
             (UpdateReuseScope::Except(targets.clone()), BTreeMap::new())
         }

@@ -30,7 +30,7 @@ pnx shx@catalog:
 
 ## Running a package manager or a runtime
 
-Added in: v12.0.0-rc.6 (pnpm v12 only)
+Added in: v12.0.0-rc.6
 
 Naming one of the [package managers pnpm provisions](../package-managers.md) (`pnpm`, `npm`, `yarn`, `bun`), or a runtime (`node`, `deno`, `bun`), provisions the real thing instead of installing the npm package that shares its name:
 

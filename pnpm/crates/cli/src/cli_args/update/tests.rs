@@ -18,6 +18,10 @@ fn update_args(args: &[&str]) -> UpdateArgs {
         .args
 }
 
+#[expect(
+    clippy::fn_params_excessive_bools,
+    reason = "each flag mirrors the `update` CLI flag of the same name"
+)]
 fn options(prod: bool, dev: bool, optional: bool, no_optional: bool) -> UpdateDependencyOptions {
     UpdateDependencyOptions {
         prod,
@@ -252,7 +256,7 @@ fn long_requests_details_only_when_enabled() {
         [(vec!["--interactive"], false), (vec!["--interactive", "--long"], true)]
     {
         let args = update_args(&flags);
-        let options = args.interactive_options(&[], false, &[]);
+        let options = args.interactive_options(&[], false, &[], None);
         assert_eq!(options.details.shows_urls(), expected);
     }
 }

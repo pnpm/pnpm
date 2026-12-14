@@ -6,6 +6,7 @@ use super::{
     package_spec::PackageSpec,
     registry_client::OtpHost,
     sanitize,
+    version::parse_exact_version,
 };
 use clap::Args;
 use derive_more::{
@@ -13,7 +14,6 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::Version;
 use pnpm_config::Config;
 use pnpm_network::{
     RetryOpts,
@@ -262,7 +262,7 @@ async fn dist_tag_add<Sys: OtpHost, Reporter: self::Reporter>(
     let spec = params.first().ok_or(DistTagError::AddSpecRequired)?;
     let PackageSpec { name: package_name, version } = parse_package_spec(spec)?;
     let raw_version = version.ok_or(DistTagError::AddVersionRequired)?;
-    let Some(version) = normalize_exact_semver(&raw_version) else {
+    let Some((version, _)) = parse_exact_version(&raw_version) else {
         return Err(DistTagError::AddInvalidVersion { version: raw_version }.into());
     };
     let tag = params.get(1).map_or("latest", String::as_str);
@@ -273,7 +273,7 @@ async fn dist_tag_add<Sys: OtpHost, Reporter: self::Reporter>(
         context,
         SetDistTagRequest {
             package_name: &package_name,
-            version: &version,
+            version,
             tag,
             registry_url: &registry_url,
             auth_header: auth_header.as_deref(),
@@ -322,18 +322,6 @@ async fn dist_tag_rm<Sys: OtpHost, Reporter: self::Reporter>(
 fn parse_package_spec(spec: &str) -> Result<PackageSpec, DistTagError> {
     PackageSpec::parse(spec)
         .ok_or_else(|| DistTagError::InvalidPackageSpec { spec: spec.to_string() })
-}
-
-fn normalize_exact_semver(version: &str) -> Option<String> {
-    if let Some(version) = version.strip_prefix('v')
-        && Version::parse(version).is_ok()
-    {
-        return Some(version.to_string());
-    }
-    if Version::parse(version).is_ok() {
-        return Some(version.to_string());
-    }
-    None
 }
 
 impl AuthType {

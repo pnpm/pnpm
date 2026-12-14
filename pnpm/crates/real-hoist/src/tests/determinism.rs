@@ -48,6 +48,7 @@ type Dependencies = BTreeMap<String, String>;
 /// peer bound to the provider version the dependent picked, and that
 /// provider itself. `own_peer` is the provider and version the dependent
 /// is bound to as a peer of its own.
+#[expect(clippy::cast_possible_truncation, reason = "a provider index is below `PROVIDERS`")]
 fn dependencies(
     rng: &mut Rng,
     floor: u64,

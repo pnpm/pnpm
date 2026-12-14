@@ -108,7 +108,7 @@ fn null_root_manifest_is_rejected_without_writing() {
         let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
         fs::write(&path, original).expect("seed manifest");
 
-        let result = crate::set_skills_dirs(dir.path(), &["skills".to_string()]);
+        let result = crate::set_global_skills_dirs(&path, &["skills".to_string()]);
         let error = result.expect_err("a null root must not be edited as a mapping");
         assert!(
             matches!(&error, crate::UpdateWorkspaceManifestError::Parse { path: error_path, .. } if error_path == &path),

@@ -108,6 +108,15 @@ impl Config {
         self.lockfile_dir.is_some() || self.shared_workspace_lockfile
     }
 
+    /// Whether every workspace dependency outside the `link:` protocol is a
+    /// copy inside its dependent, which needs no install of the project it
+    /// copies. A shared lockfile under [`Self::dedupe_injected_deps`] links an
+    /// injected dependency whose dependencies match its project's.
+    #[must_use]
+    pub fn injects_workspace_copies(&self) -> bool {
+        self.inject_workspace_packages && !(self.shares_one_lockfile() && self.dedupe_injected_deps)
+    }
+
     /// Whether the lockfile records the resolution settings
     /// ([`pnpm_lockfile::ResolutionSettings`]). The `v13` format always does.
     /// The `v9` format does when [`Self::lockfile_include_resolution_settings`]

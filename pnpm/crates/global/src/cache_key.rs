@@ -18,6 +18,7 @@ use serde_json::{
 /// (each registry entry a `[key, value]` pair), and hashed with sha256
 /// (full hex digest), matching the value pnpm hashes.
 #[must_use]
+#[expect(clippy::missing_panics_doc, reason = "a JSON array of strings always serializes")]
 pub fn create_global_cache_key(aliases: &[String], registries: &[(String, String)]) -> String {
     let mut sorted_aliases: Vec<&String> = aliases.iter().collect();
     sorted_aliases.sort();

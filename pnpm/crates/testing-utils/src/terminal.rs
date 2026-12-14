@@ -91,12 +91,11 @@ impl Terminal {
             let mut sink = [0; 4096];
             loop {
                 match master.read(&mut sink) {
-                    Ok(0) => break,
+                    Ok(0) | Err(_) => break,
                     Ok(read) => output
                         .lock()
                         .expect("terminal output lock")
                         .extend_from_slice(&sink[..read]),
-                    Err(_) => break,
                 }
             }
             let _ = done.send(());
@@ -155,7 +154,8 @@ impl Terminal {
                 if libc::ioctl(slave, request, 0) < 0 {
                     return Err(io::Error::last_os_error());
                 }
-                receive_terminal_signals()
+                receive_terminal_signals();
+                Ok(())
             });
         }
         command.spawn().expect("spawn pacquet on the terminal")
@@ -205,7 +205,8 @@ pub fn spawn_without_terminal(mut command: Command) -> Child {
             if libc::setsid() < 0 {
                 return Err(io::Error::last_os_error());
             }
-            receive_terminal_signals()
+            receive_terminal_signals();
+            Ok(())
         });
     }
     command.spawn().expect("spawn pacquet without a terminal")
@@ -215,7 +216,7 @@ pub fn spawn_without_terminal(mut command: Command) -> Child {
 ///
 /// Only async-signal-safe calls, since this runs between `fork` and
 /// `exec`.
-fn receive_terminal_signals() -> io::Result<()> {
+fn receive_terminal_signals() {
     // SAFETY: the set is a stack local that outlives the call.
     unsafe {
         let mut unblocked: libc::sigset_t = std::mem::zeroed();
@@ -225,5 +226,4 @@ fn receive_terminal_signals() -> io::Result<()> {
             libc::signal(signal, libc::SIG_DFL);
         }
     }
-    Ok(())
 }

@@ -9,7 +9,7 @@ fn parses_gnu_time_maximum_resident_set_size_as_bytes() {
 \tMaximum resident set size (kbytes): 1048576
 \tExit status: 0
 ";
-    assert_eq!(parse_peak_rss_bytes(output), Some(1048576 * 1024));
+    assert_eq!(parse_peak_rss_bytes(output), Some(1_048_576 * 1024));
 }
 
 #[test]

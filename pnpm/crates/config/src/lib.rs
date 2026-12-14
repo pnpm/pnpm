@@ -84,6 +84,7 @@ pub use node_linker::{
     NodeLinkerSetting,
 };
 pub use pnpm_matcher as matcher;
+pub use pnpm_patching_config::UnusedPatchPolicy;
 pub use pnpm_resolving_resolver_base::{
     BUILTIN_REGISTRIES_BY_PREFIX,
     DEFAULT_JSR_REGISTRY,
@@ -149,6 +150,8 @@ pub use workspace_yaml::{
     NodePackageMapSettings,
     PackageExtension,
     PackagePermissions,
+    PatchedDependenciesSetting,
+    PatchedDependencySpec,
     PeerDependencyMeta,
     PermissionCapability,
     PnpmfileSetting,
@@ -172,7 +175,9 @@ pub use workspace_yaml::{
     YamlConfigTarget,
     decided_allow_builds,
     decided_permissions,
+    deserialize_patched_dependencies,
     deserialize_permissions,
+    is_patched_dependencies_section,
     is_writable_global_store_dir,
     package_configs::{
         self,

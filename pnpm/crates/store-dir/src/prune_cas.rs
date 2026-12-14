@@ -291,6 +291,10 @@ fn tmp_entries(tmp: &Path) -> io::Result<Option<fs::ReadDir>> {
 }
 
 #[cfg(unix)]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows and WASI twins ask the OS, which can fail"
+)]
 fn hard_link_count(_path: &Path, metadata: &fs::Metadata) -> Result<u64, PruneCasError> {
     use std::os::unix::fs::MetadataExt as _;
     Ok(metadata.nlink())
@@ -304,6 +308,10 @@ fn hard_link_count(path: &Path, _metadata: &fs::Metadata) -> Result<u64, PruneCa
 }
 
 #[cfg(not(any(unix, windows, target_os = "wasi")))]
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the Windows and WASI twins ask the OS, which can fail"
+)]
 fn hard_link_count(_path: &Path, _metadata: &fs::Metadata) -> Result<u64, PruneCasError> {
     Ok(2)
 }

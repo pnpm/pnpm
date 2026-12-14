@@ -164,6 +164,7 @@ fn a_registry_that_never_answers_does_not_hold_the_install() {
     // Every connection is accepted and held open without an answer; the
     // thread ends with the test process.
     std::thread::spawn(move || {
+        #[expect(clippy::collection_is_never_read, reason = "holds each accepted connection open")]
         let mut held = Vec::new();
         for connection in listener.incoming() {
             held.extend(connection.ok());

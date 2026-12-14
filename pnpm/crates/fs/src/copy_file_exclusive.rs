@@ -179,6 +179,10 @@ pub fn copy_file_exclusive_with<Sys: FsCopyContents>(
 /// whatever the target holds, a symlink included, without following
 /// it. A failure removes the temp file; a crash can leave one behind,
 /// under a name nothing else uses.
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "the retry calls again only after a failed persist, which puts the path back"
+)]
 pub fn copy_file_atomic_with_permissions(
     source_path: &Path,
     target_path: &Path,

@@ -101,10 +101,10 @@ pub(crate) enum PatchRemoveError {
 impl PatchRemoveArgs {
     /// Remove the patches and return the `patchedDependencies` now
     /// recorded in the workspace, for the install that follows to run with.
-    pub(crate) async fn run(
+    pub(crate) fn run(
         self,
         dir: &Path,
-        state: State,
+        state: &State,
     ) -> Result<IndexMap<String, String>, PatchRemoveError> {
         let mut patched_dependencies =
             state.config.patched_dependencies.clone().unwrap_or_default();
@@ -122,18 +122,21 @@ impl PatchRemoveArgs {
 
         read_all_edit_dir_states(&state.config.modules_dir).map_err(PatchRemoveError::StateFile)?;
 
-        unlink_removed_patches(&targets, &remaining)?;
         for target in &targets {
             patched_dependencies.shift_remove(&target.patch);
         }
-        remove_empty_patch_dirs(&targets)?;
         pnpm_workspace_manifest_writer::set_patched_dependencies(
             &lockfile_dir,
             &patched_dependencies,
         )
         .map_err(PatchRemoveError::UpdateWorkspaceManifest)?;
-        clean_patch_state_and_edit_dirs(&state.config.modules_dir, &patches_to_remove)
-            .map_err(PatchRemoveError::StateFile)?;
+        let unlink_result = unlink_removed_patches(&targets, &remaining)
+            .and_then(|()| remove_empty_patch_dirs(&targets));
+        let state_result =
+            clean_patch_state_and_edit_dirs(&state.config.modules_dir, &patches_to_remove)
+                .map_err(PatchRemoveError::StateFile);
+        unlink_result?;
+        state_result?;
 
         Ok(patched_dependencies)
     }
@@ -328,8 +331,7 @@ fn join_setting_path(base: PathBuf, setting: &str) -> PathBuf {
     let mut joined = base;
     for component in Path::new(setting).components() {
         match component {
-            Component::Prefix(_) | Component::RootDir => {}
-            Component::CurDir => {}
+            Component::Prefix(_) | Component::RootDir | Component::CurDir => {}
             Component::ParentDir => joined.push(".."),
             Component::Normal(part) => joined.push(part),
         }

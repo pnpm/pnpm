@@ -70,7 +70,8 @@ pub enum MergeFilteredWantedLockfileError {
 /// The part of `lockfile` that `initial_importer_ids` materialize under
 /// `groups` and `skipped`. Each retained snapshot loses the peer-satisfaction
 /// entries whose target the closure drops, so nothing links a package that is
-/// not installed.
+/// not installed. A local directory skip is kept; see
+/// [`SkippedSnapshots::cuts_reachability`].
 #[must_use]
 pub fn materialization_closure(
     lockfile: &Lockfile,
@@ -81,7 +82,7 @@ pub fn materialization_closure(
 ) -> MaterializationClosure {
     let reachable =
         collect_reachable(lockfile, workspace_root, initial_importer_ids, groups, |key| {
-            skipped.contains(key)
+            skipped.cuts_reachability(key)
         });
     // Package metadata survives an installability skip and a failed fetch but
     // not an optional exclusion, so it needs its own reachability walk,

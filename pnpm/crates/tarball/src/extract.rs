@@ -511,7 +511,7 @@ impl<'a> StreamingExtract<'a> {
         entry: &mut tar::Entry<'_, impl Read>,
         meta: EntryMeta,
     ) -> Result<(), TarballError> {
-        let mut data = Vec::with_capacity(meta.size as usize);
+        let mut data = Vec::with_capacity(usize::try_from(meta.size).unwrap_or_default());
         entry.read_to_end(&mut data).map_err(TarballError::ReadTarballEntries)?;
         if data.len() as u64 != meta.size {
             return Err(truncated_entry_error());

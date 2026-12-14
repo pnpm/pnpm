@@ -121,6 +121,10 @@ fn push_env_hash(key: &mut String, env_hash: Option<&str>) {
 /// patch-file hash, then the `env_hash` of [`CalcDepStateOptions::env_hash`].
 /// The selected variation's source integrity is included in the graph hash
 /// through [`DepsGraphNode::full_pkg_id`].
+///
+/// # Panics
+///
+/// Panics if `graph` has no node for `dep_path`.
 pub fn calc_dep_state_input_key<Key>(
     graph: &HashMap<Key, DepsGraphNode<Key>>,
     dep_path: &Key,

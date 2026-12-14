@@ -57,6 +57,10 @@ impl Storage {
     /// Finish the reclaims of this namespace that have been `reclaiming` for
     /// at least `lease`: reclaims that stopped before they recorded their
     /// removal. Returns the removed incarnations and their byte sizes.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "`remove_reclaiming` returns only blobs from `candidates`, the keys of `stale`"
+    )]
     pub async fn finish_stale_reclaims(&self, lease: Duration) -> Result<BTreeMap<BlobRef, u64>> {
         let (namespace, ecosystem) = (self.metadata.namespace(), self.metadata.ecosystem());
         let stale = self.database.stale_reclaims(namespace, ecosystem, lease).await?;

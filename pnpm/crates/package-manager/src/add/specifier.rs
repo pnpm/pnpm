@@ -43,13 +43,14 @@ use pnpm_resolving_local_resolver::{
 };
 #[cfg(feature = "runtime-provisioning")]
 use pnpm_resolving_resolver_base::ResolutionPolicyOptions;
-use pnpm_tool_protocol::RegistryToolRequest;
+use pnpm_tool_protocol::is_project_tool_specifier;
 
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
     pub(super) manifest_specifier: String,
-    /// Whether the dependency is an `aqua:` tool. The manifest specifier
-    /// does not tell when catalog mode saves it as `catalog:`.
+    /// Whether the dependency is a tool. The manifest specifier does not
+    /// tell when catalog mode saves it as `catalog:`, nor for an npm
+    /// package.
     pub(super) is_tool: bool,
     pub(super) updated_catalogs: Catalogs,
     pub(super) warnings: Vec<LogEvent>,
@@ -81,7 +82,11 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
-    let is_tool = RegistryToolRequest::parse(&saved.specifier).is_some();
+    let is_tool = saves_as_tool(
+        manifest,
+        (package_name, &saved.specifier, prev_specifier.as_deref()),
+        inputs,
+    );
     let types_selector =
         super::types::resolve_types_selector(package_name, &saved, manifest, inputs).await?;
     let (manifest_specifier, mut updated_catalogs, mut warnings) = resolve_catalog_and_warnings(
@@ -108,6 +113,20 @@ pub(super) async fn resolve_added_dependency(
         types_selector,
         picked: saved.picked,
     })
+}
+
+/// Whether the add saves `name` with `specifier`, which replaces `previous`,
+/// as a tool: under `--save-tool`, as an `aqua:`, `gh-release:`, or
+/// `crate:` tool, or as a tool [`super::tool::keeps_tool_flag`] keeps.
+fn saves_as_tool(
+    manifest: &PackageManifest,
+    (name, specifier, previous): (&str, &str, Option<&str>),
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    inputs.owned.save_tool
+        || super::types::catalog_specifier(name, specifier, inputs)
+            .is_some_and(is_project_tool_specifier)
+        || super::tool::keeps_tool_flag(manifest, name, previous, inputs)
 }
 
 /// Whether the selector asks for a dist-tag other than `latest`, whose new
@@ -228,9 +247,9 @@ pub(super) async fn bare_save_specifier(
         return resolve_npm_alias_save_specifier(&name, spec, prev_specifier, manifest, inputs)
             .await;
     }
-    // `AddSelector::parse` already resolved a registry tool to the specifier
+    // `AddSelector::parse` already resolved a tool to the specifier
     // it saves.
-    if let Some(spec) = explicit_spec.filter(|spec| RegistryToolRequest::parse(spec).is_some()) {
+    if let Some(spec) = explicit_spec.filter(|spec| is_project_tool_specifier(spec)) {
         return Ok(spec.to_string().into());
     }
     if let Some(workspace_specifier) = workspace_save_specifier(
@@ -419,6 +438,10 @@ pub(super) async fn resolve_node_runtime_specifier(
 }
 
 #[cfg(not(feature = "runtime-provisioning"))]
+#[expect(
+    clippy::unused_async,
+    reason = "the `runtime-provisioning` twin awaits as it resolves the Node.js runtime"
+)]
 pub(super) async fn resolve_node_runtime_specifier(
     _version_spec: &str,
     _prev_specifier: Option<&str>,

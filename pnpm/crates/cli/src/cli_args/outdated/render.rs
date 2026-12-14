@@ -33,10 +33,9 @@ use tabled::{
     },
 };
 
-pub(super) fn write_output(output: &str) -> miette::Result<()> {
+pub(super) fn write_output(output: &str) {
     let mut stdout = std::io::stdout();
     pnpm_diagnostics::stdout::check(writeln!(stdout, "{output}").and_then(|()| stdout.flush()));
-    Ok(())
 }
 
 /// Ascending sort priority for the default (non-`--sort-by name`) order:

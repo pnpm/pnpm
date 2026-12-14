@@ -194,6 +194,10 @@ pub fn parse_index(text: &str) -> Result<Vec<IndexEntry>, IndexParseError> {
 }
 
 #[must_use]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every map in an index entry has string keys, so it always serializes"
+)]
 pub fn render_index(entries: &[IndexEntry]) -> String {
     let mut text = String::new();
     for entry in entries {
@@ -275,6 +279,10 @@ impl CrateDocument {
     }
 
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every map in a crate document has string keys, so it always serializes"
+    )]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("crate document serializes")
     }
@@ -307,13 +315,11 @@ pub const MAX_DESCRIPTION_LEN: usize = 1_000;
 /// A publish's description, cut to [`MAX_DESCRIPTION_LEN`] characters. Cut
 /// rather than refused: a publish that worked should keep working.
 #[must_use]
-pub fn bounded_description(description: Option<&str>) -> Option<String> {
-    description.map(|description| {
-        description
-            .chars()
-            .take(MAX_DESCRIPTION_LEN)
-            .collect()
-    })
+pub fn bounded_description(description: &str) -> String {
+    description
+        .chars()
+        .take(MAX_DESCRIPTION_LEN)
+        .collect()
 }
 
 /// One row of `GET api/v1/crates`. `cargo search` reads exactly these

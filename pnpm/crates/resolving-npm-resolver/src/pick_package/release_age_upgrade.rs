@@ -99,7 +99,7 @@ pub(super) async fn maybe_upgrade_abbreviated_meta_for_release_age<Cache: Packag
         // fail an install that would otherwise succeed: the maturity check
         // falls back to the warn-or-error gate
         // `minimum_release_age_ignore_missing_time` already governs.
-        Err(_) => declined_upgrade(ctx, opts, cache_key, meta),
+        Err(_) => Ok(declined_upgrade(ctx, opts, cache_key, meta)),
     }
 }
 
@@ -108,13 +108,13 @@ fn declined_upgrade<Cache: PackageMetaCache>(
     opts: &PickPackageOptions<'_>,
     cache_key: &str,
     meta: Arc<Package>,
-) -> Result<UpgradeOutcome, PickPackageError> {
+) -> UpgradeOutcome {
     ctx.metadata.fetch_locker.mark_release_age_upgrade_checked(cache_key.to_owned(), &meta);
     if !opts.request.dry_run {
         ctx.metadata.fetch_locker.mark_registry_verified(cache_key.to_string());
         ctx.metadata.meta_cache.set(cache_key.to_string(), Arc::clone(&meta));
     }
-    Ok(UpgradeOutcome::unchanged(meta))
+    UpgradeOutcome::unchanged(meta)
 }
 
 /// Upgrade abbreviated metadata to full when the maturity check needs

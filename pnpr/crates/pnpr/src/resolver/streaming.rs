@@ -406,6 +406,10 @@ impl ResolutionFinalizer {
         Some(done)
     }
 
+    #[expect(
+        clippy::option_option,
+        reason = "outer `None` is a cancelled check, inner `None` a lockfile with no violations"
+    )]
     fn osv_violations(
         &self,
         lockfile: &Lockfile,

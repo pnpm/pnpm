@@ -24,12 +24,9 @@ use super::{
 /// `audit.ignore` ahead of `ghsas`, so a write never loses them. An empty
 /// `ghsas` removes both lists, dropping a block when nothing else remains in
 /// it. Returns whether anything changed.
-pub(crate) fn set_audit_ignore_ghsas(
-    manifest: &mut Manifest,
-    ghsas: &[String],
-) -> Result<bool, Box<yamlpatch::Error>> {
+pub(crate) fn set_audit_ignore_ghsas(manifest: &mut Manifest, ghsas: &[String]) -> bool {
     let ghsas = with_legacy_audit_ghsas(manifest, ghsas);
-    Ok(set_audit_ignore(manifest, &ghsas))
+    set_audit_ignore(manifest, &ghsas)
 }
 
 fn with_legacy_audit_ghsas(manifest: &Manifest, ghsas: &[String]) -> Vec<String> {

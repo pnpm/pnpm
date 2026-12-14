@@ -21,7 +21,6 @@ use super::{
     ResolvePatchedDependenciesError,
     SkippedSnapshots,
     SnapshotEntry,
-    direct_dep_names_for_importer,
     get_patch_info,
     importer_root_dir,
 };
@@ -418,12 +417,7 @@ fn link_importer_top_level_bins(
     // Same filter the symlink phase used so the post-build pass sees the
     // same candidate set (skipping installability-skipped deps avoids
     // dangling shims at a slot that was never extracted).
-    let direct_names = direct_dep_names_for_importer(
-        importer_snapshot,
-        importer_bin_groups(inputs).iter().copied(),
-        inputs.skipped,
-        false,
-    );
+    let direct_names = post_build_bins::importer_direct_names(inputs, importer_snapshot);
     let cached =
         post_build_bins::importer_sources(plans, &modules_dir, &direct_names, hoisted_names);
     let link_options =
@@ -442,7 +436,9 @@ fn link_importer_top_level_bins(
 }
 
 /// In hoisted mode, each importer snapshot already carries its retained groups.
-fn importer_bin_groups<'a>(inputs: &'a BuildPhaseInputs<'a>) -> &'a [super::DependencyGroup] {
+pub(super) fn importer_bin_groups<'a>(
+    inputs: &'a BuildPhaseInputs<'a>,
+) -> &'a [super::DependencyGroup] {
     const ALL_GROUPS: [super::DependencyGroup; 3] = [
         super::DependencyGroup::Prod,
         super::DependencyGroup::Dev,

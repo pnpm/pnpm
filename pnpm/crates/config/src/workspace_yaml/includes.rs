@@ -129,6 +129,9 @@ impl WorkspaceSettings {
                 error => error,
             })?;
         settings.lift_catalog_options();
+        // A config dependency is the project's choice, like the
+        // `pnpm-workspace.yaml` that the loader drops a list from.
+        settings.drop_skills_dirs_list();
         Ok(settings)
     }
 }

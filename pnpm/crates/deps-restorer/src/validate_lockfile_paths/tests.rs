@@ -19,7 +19,7 @@ fn assert_invalid_dependency_name_code(err: &pnpm_lockfile_verification::VerifyE
 fn accepts_snapshots_whose_slots_stay_in_the_store() {
     let layout = VirtualStoreLayout::legacy(
         PathBuf::from("/project/node_modules/.pnpm"),
-        pnpm_config::default_virtual_store_dir_max_length() as usize,
+        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
     );
     let mut snapshots = HashMap::new();
     snapshots.insert("@scope/foo@1.2.3".parse::<PackageKey>().unwrap(), SnapshotEntry::default());

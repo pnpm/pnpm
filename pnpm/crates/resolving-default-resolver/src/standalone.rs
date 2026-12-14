@@ -143,7 +143,9 @@ fn push_runtime_resolvers(
     chain.push(Box::new(DenoResolver::new(Arc::clone(http_client), Arc::clone(npm_resolver))));
     chain.push(Box::new(
         BunResolver::new(Arc::clone(http_client), Arc::clone(npm_resolver))
-            .with_mirror(config.tool_mirror(Tool::Bun)),
+            .with_mirror(config.tool_mirror(Tool::Bun))
+            .with_cache_dir(config.cache_dir.clone())
+            .with_retry_opts(config.retry_opts()),
     ));
     chain.push(Box::new(
         RustupResolver::new(Arc::clone(http_client))

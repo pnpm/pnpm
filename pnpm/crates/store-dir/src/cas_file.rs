@@ -43,6 +43,10 @@ use std::{
 
 impl StoreDir {
     /// Path to a file in the store directory.
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "a sha-512 digest renders to exactly the 128 ASCII hex digits the buffer holds"
+    )]
     pub fn cas_file_path(&self, hash: FileHash, executable: bool) -> PathBuf {
         // Sha-512 → 64 bytes → 128 hex chars. Render into a stack
         // buffer so the per-file path build doesn't pay a String

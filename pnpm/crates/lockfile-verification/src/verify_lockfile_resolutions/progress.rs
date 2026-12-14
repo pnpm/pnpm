@@ -90,7 +90,7 @@ impl<Reporter: self::Reporter> Drop for VerificationProgress<Reporter> {
     fn drop(&mut self) {
         let entries = self.entries;
         let checked = self.checked;
-        let elapsed_ms = self.started_at.elapsed().as_millis() as u64;
+        let elapsed_ms = u64::try_from(self.started_at.elapsed().as_millis()).unwrap_or(u64::MAX);
         let lockfile_path = self.lockfile_path.take();
         let message = if self.passed {
             LockfileVerificationMessage::Done { entries, checked, elapsed_ms, lockfile_path }

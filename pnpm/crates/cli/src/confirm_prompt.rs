@@ -14,6 +14,7 @@ pub(crate) fn confirm(message: &str, default: Option<bool>) -> dialoguer::Result
 }
 
 #[cfg(not(target_family = "wasm"))]
+#[expect(clippy::unnecessary_wraps, reason = "the wasm twin asks the host, which can fail")]
 pub(crate) fn stdin_is_terminal() -> std::io::Result<bool> {
     use std::io::IsTerminal;
     Ok(std::io::stdin().is_terminal())

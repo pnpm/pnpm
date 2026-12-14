@@ -100,6 +100,10 @@ fn expands_variables_from_the_supplied_env() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn expands_braced_parameters() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([
@@ -287,6 +291,10 @@ fn with_run_lengths(operator: char) -> impl Iterator<Item = (char, usize)> {
 /// read the `#` as opening a comment that swallows the rest of the line.
 /// Every expectation here is what `bash` prints.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn keeps_a_newline_and_a_comment_start_in_a_default_as_word_text() {
     let dir = tempdir().expect("create a temp dir");
 
@@ -357,6 +365,10 @@ fn bounds_fruitless_scanning_without_bounding_a_body() {
 /// Inside double quotes `\\` is one literal backslash, so it neither escapes
 /// the closing `"` nor suppresses a `${...}` expansion right behind it.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn handles_escaped_backslashes_inside_double_quotes() {
     let dir = tempdir().expect("create a temp dir");
     let unset = HashMap::new();
@@ -392,6 +404,10 @@ fn handles_escaped_backslashes_inside_double_quotes() {
 /// expansions active, `\\` is a literal backslash, and `'a\'` closes at the
 /// second `'` because POSIX single quotes give `\` no special meaning.
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn handles_unquoted_backslash_escapes_and_single_quotes() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([("OUT_DIR".to_string(), "custom".to_string())]);
@@ -443,6 +459,10 @@ fn handles_nested_quotes_and_escapes_inside_parameter_defaults() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn tracks_quotes_across_command_substitutions_and_comments() {
     let dir = tempdir().expect("create a temp dir");
     let env = HashMap::from([("OUT_DIR".to_string(), "custom".to_string())]);
@@ -516,6 +536,10 @@ fn rejects_a_script_the_shell_cannot_parse() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn parameter_expansion_reads_assignments_at_execution_time() {
     let dir = tempdir().unwrap();
     let script = "export MODE=prod && echo ${MODE:-dev} && MODE=local && echo ${MODE:+set} && MODE= && echo ${MODE:-empty} && echo ${MODE-default} && echo ${MODE+present}";
@@ -538,6 +562,10 @@ fn parameter_expansion_is_lazy_and_respects_subshell_scope() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn runtime_parameter_values_never_become_shell_source() {
     let dir = tempdir().unwrap();
     let script =
@@ -561,6 +589,10 @@ fn parameter_replacement_words_preserve_field_boundaries_and_suffixes() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn runtime_parameters_preserve_argument_count_and_empty_values() {
     let dir = tempdir().unwrap();
     // Node.js aborts at startup on Windows when `SYSTEMROOT` is missing.
@@ -578,6 +610,10 @@ fn runtime_parameters_preserve_argument_count_and_empty_values() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn parameter_placeholders_do_not_alias_user_variables() {
     let dir = tempdir().unwrap();
     let script =
@@ -629,6 +665,10 @@ fn quoted_parameter_defaults_keep_tildes_literal() {
 }
 
 #[test]
+#[expect(
+    clippy::literal_string_with_formatting_args,
+    reason = "the scripts under test use shell parameter expansions"
+)]
 fn quoted_runtime_parameter_values_preserve_whitespace() {
     let dir = tempdir().unwrap();
     let value = "North  Wing\troom";
@@ -647,4 +687,120 @@ fn unsupported_replacement_syntax_errors_only_when_selected() {
     let (code, lines) = run(r#"echo "${MISSING:-$#}""#, dir.path(), &HashMap::new());
     assert_ne!(code, 0);
     assert!(!lines_from(&lines, LifecycleStdio::Stderr).is_empty());
+}
+
+fn touch(root: &Path, relative_path: &str) {
+    let path = root.join(relative_path);
+    std::fs::create_dir_all(path.parent().expect("the file has a parent directory"))
+        .expect("create the parent directories");
+    std::fs::write(path, "").expect("create the file");
+}
+
+fn echoed_words(script: &str, cwd: &Path) -> Vec<String> {
+    let (code, lines) = run(script, cwd, &HashMap::new());
+    dbg!(&lines);
+    assert_eq!(code, 0);
+    lines_from(&lines, LifecycleStdio::Stdout)
+        .join(" ")
+        .split(' ')
+        .map(|word| word.replace('\\', "/"))
+        .collect()
+}
+
+#[test]
+fn a_glob_with_a_literal_leading_dot_matches_dot_files() {
+    let dir = tempdir().expect("create a temp dir");
+    for name in [".env", ".env.local", ".npmrc", "visible.txt"] {
+        touch(dir.path(), name);
+    }
+    assert_eq!(echoed_words("echo .env*", dir.path()), [".env", ".env.local"]);
+    assert_eq!(echoed_words("echo .*", dir.path()), [".env", ".env.local", ".npmrc"]);
+    assert_eq!(echoed_words("echo .[en]*", dir.path()), [".env", ".env.local", ".npmrc"]);
+    assert_eq!(echoed_words("echo *", dir.path()), ["visible.txt"]);
+    assert_eq!(echoed_words("echo .missing*", dir.path()), [".missing*"]);
+    assert_eq!(echoed_words(r#"echo ".env*""#, dir.path()), [".env*"]);
+    assert_eq!(echoed_words("shopt -s nullglob && echo none .missing*", dir.path()), ["none"]);
+}
+
+#[test]
+fn a_dot_glob_matches_in_any_path_component() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in [
+        "apps/api/.env",
+        "apps/api/.env.local",
+        "apps/api/visible.txt",
+        "apps/web/.env",
+        "apps/.cache/.env",
+        ".config/a.txt",
+        ".config/.hidden.txt",
+        ".cache/b.txt",
+        ".cfile",
+    ] {
+        touch(dir.path(), path);
+    }
+    assert_eq!(
+        echoed_words("echo apps/api/.env*", dir.path()),
+        ["apps/api/.env", "apps/api/.env.local"],
+    );
+    assert_eq!(
+        echoed_words("echo apps/*/.env*", dir.path()),
+        ["apps/api/.env", "apps/api/.env.local", "apps/web/.env"],
+    );
+    assert_eq!(echoed_words("echo .c*/*.txt", dir.path()), [".cache/b.txt", ".config/a.txt"]);
+    assert_eq!(echoed_words("echo .c*/.h*", dir.path()), [".config/.hidden.txt"]);
+    assert_eq!(
+        echoed_words("echo $PWD/apps/web/.e*", dir.path()),
+        [format!("{}/apps/web/.env", dir.path().display()).replace('\\', "/")],
+    );
+}
+
+#[test]
+fn a_dot_glob_combines_with_globstar_and_a_trailing_separator() {
+    let dir = tempdir().expect("create a temp dir");
+    // `**/..` reaches the parent of the working directory, so the fixture owns it.
+    let project = dir.path().join("project");
+    for path in
+        ["apps/api/.env", "apps/.env", ".env", ".envrc.d/file", ".git/apps/.env", "visible.txt"]
+    {
+        touch(&project, path);
+    }
+    assert_eq!(
+        echoed_words("echo **/.env*", &project),
+        [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
+    );
+    assert_eq!(
+        echoed_words("echo **//.env*", &project),
+        [".env", ".envrc.d", "apps/.env", "apps/api/.env"],
+    );
+    assert_eq!(echoed_words("echo .env*/", &project), [".envrc.d"]);
+    assert_eq!(echoed_words("echo */.missing*", &project), ["*/.missing*"]);
+    assert_eq!(echoed_words("echo */.", &project), ["apps"]);
+    assert_eq!(echoed_words("echo **/.env", &project), [".env", "apps/.env", "apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/./**/API/.env", &project), ["apps/api/.env"]);
+    assert_eq!(echoed_words("echo **/../vis*", &project), ["apps/../visible.txt"]);
+    assert_eq!(echoed_words("echo **/../.env", &project), ["apps/../.env", "apps/api/../.env"]);
+}
+
+#[test]
+fn a_glob_reads_matched_directories_and_the_working_directory_literally() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in [".w[k]/.a[b]/file", ".w[k]/.env", ".w[k]/visible.txt", ".wk/.env", ".wk/other.txt"]
+    {
+        touch(dir.path(), path);
+    }
+    let cwd = dir.path().join(".w[k]");
+    assert_eq!(echoed_words("echo .*/file", &cwd), [".a[b]/file"]);
+    assert_eq!(echoed_words("echo .e*", &cwd), [".env"]);
+    assert_eq!(echoed_words("echo *.txt", &cwd), ["visible.txt"]);
+    assert_eq!(echoed_words("echo ../.w*/.e*", &cwd), ["../.w[k]/.env", "../.wk/.env"]);
+}
+
+#[test]
+#[cfg_attr(not(target_os = "linux"), ignore = "requires a case-sensitive filesystem")]
+fn a_glob_matches_each_case_variant_of_a_directory_once() {
+    let dir = tempdir().expect("create a temp dir");
+    for path in ["x[a]/file.txt", "x[A]/file.txt"] {
+        touch(dir.path(), path);
+    }
+    assert_eq!(echoed_words("echo x*/f*.txt", dir.path()), ["x[A]/file.txt", "x[a]/file.txt"]);
 }

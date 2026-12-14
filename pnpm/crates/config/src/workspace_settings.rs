@@ -119,6 +119,7 @@ impl Config {
         let is_dlx = self.cli.command_target == crate::CommandTarget::Dlx;
         let (mut settings, release_mirror) =
             if is_dlx { settings.into_dlx_local_settings() } else { (settings, None) };
+        let dropped_skills_dirs = settings.drop_skills_dirs_list();
         // Noted rather than assigned, so a `virtualStoreType` /
         // `virtualStoreDir` set in the global `config.yaml` still counts as
         // "explicitly set" when the workspace yaml leaves it unset. Noted
@@ -129,6 +130,9 @@ impl Config {
             settings.clear_self_update_policy();
         }
         self.workspace_key_issues = settings.key_issues.clone();
+        if dropped_skills_dirs {
+            self.workspace_key_issues.refused.push("skills.dirs".to_string());
+        }
         self.workspace_includes = settings.includes.take().map(Arc::new);
         self.record_workspace_permission_selectors(&settings);
         note_declared_registries(declared_registries, &settings);

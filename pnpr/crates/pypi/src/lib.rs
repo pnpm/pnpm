@@ -152,6 +152,10 @@ impl ProjectDocument {
     }
 
     #[must_use]
+    #[expect(
+        clippy::missing_panics_doc,
+        reason = "every map in a project document has string keys, so it always serializes"
+    )]
     pub fn to_bytes(&self) -> Vec<u8> {
         serde_json::to_vec(self).expect("project document serializes")
     }

@@ -191,9 +191,8 @@ enum PathEntryState {
 fn classify_path_entry(candidate: &Path) -> PathEntryState {
     match fs::symlink_metadata(candidate) {
         Ok(_) if fs::metadata(candidate).is_ok_and(|meta| meta.is_dir()) => PathEntryState::Dir,
-        Ok(_) => PathEntryState::Blocked,
         Err(error) if error.kind() == io::ErrorKind::NotFound => PathEntryState::Missing,
-        Err(_) => PathEntryState::Blocked,
+        Ok(_) | Err(_) => PathEntryState::Blocked,
     }
 }
 

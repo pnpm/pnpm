@@ -319,6 +319,7 @@ pub(super) async fn run_group_install<Reporter: self::Reporter + 'static>(
             save_target: None::<[DependencyGroup; 0]>,
             included: None,
             save_types: Some(false),
+            save_tool: false,
         },
     )
     .await?;
@@ -337,6 +338,7 @@ async fn approve_install_permissions<Reporter: self::Reporter + 'static>(
         config,
         install.install_dir,
         global_approval_store(install.base_config)?,
+        &[],
     )
     .await
 }

@@ -364,7 +364,7 @@ fn validate_selected_graph(
             return Ok(None);
         }
         validated.insert(package, selected_version.clone());
-        pending.extend(locked_dependencies(selected, &selection)?);
+        pending.extend(locked_dependencies(selected, &selection));
     }
 
     Ok(Some(validated.into_iter().collect()))
@@ -394,7 +394,7 @@ fn validated_package(
     validated: &mut BTreeMap<PackageKey, Version>,
 ) -> Result<Option<PackageKey>> {
     registry.validate_dependency_source(dependency.registry.as_deref())?;
-    Ok(match package_key_with_preferences(registry, dependency, preferred_versions)? {
+    Ok(match package_key_with_preferences(registry, dependency, preferred_versions) {
         line @ PackageKey::Registry { .. } => Some(line),
         choice @ PackageKey::Requirement { .. } => solution
             .get(&choice)

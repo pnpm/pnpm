@@ -88,6 +88,8 @@ impl<'a> MaterializationInputs<'a, '_> {
                 supported_architectures: self.execution.supported_architectures,
                 runtime_provisioning: cfg!(feature = "runtime-provisioning"),
                 skip_runtimes: self.install.execution.skip_runtimes,
+                ignore_local_packages: self.install.execution.mutation
+                    == crate::ProjectMutation::Fetch,
                 node_linker: self.install.execution.node_linker,
             },
             prior: pnpm_deps_restorer::PriorMaterialization {

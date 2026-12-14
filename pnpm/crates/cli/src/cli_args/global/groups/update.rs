@@ -173,6 +173,7 @@ impl GlobalInstallTarget<'_> {
             active_config,
             &pkg.install_dir,
             global_approval_store(self.base_config)?,
+            &[],
         )
         .await?;
         let _lock = acquire_global_bin_lock(self.global_bin_dir)?;

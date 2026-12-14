@@ -81,6 +81,8 @@ pub fn canonical_setting_name(key: &str) -> &str {
         // A package's `build` permission outranks its `allowBuilds` entry.
         "permissions" => "allowBuilds",
         "maxsockets" => "maxSockets",
+        // Sets the `unused` policy of `patchedDependencies`.
+        "allowUnusedPatches" => "patchedDependencies",
         _ => key,
     }
 }
@@ -107,7 +109,8 @@ pub(super) fn defined_slots(key: &str, value: &Value) -> Vec<SettingSlot> {
 
 /// The catalog options that apply to every catalog, each its own slot. A
 /// catalog's `unused` policy belongs to the catalog's own slot, and the
-/// `unused` policy of `overrides` and `permissions` to that setting's.
+/// `unused` policy of `overrides`, `permissions`, and `patchedDependencies`
+/// to that setting's.
 fn add_option_slots(slots: &mut Vec<SettingSlot>, key: &str, value: &Value) {
     if key != "catalog" || !value.get("entries").is_some_and(Value::is_mapping) {
         return;

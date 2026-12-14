@@ -216,6 +216,15 @@ pub fn confined_modules_dir(modules_dir: &Path, workspace_root: &Path) -> Option
 /// directory). Removals must not reach *through* a redirected
 /// intermediate component (`@scope/`, `.bin/`); the containment check
 /// above only vouches for the modules dir itself.
+/// Whether every directory between `root` and `path` is a real directory,
+/// so that an operation on `path` stays under `root`.
+pub(crate) fn is_confined(root: &Path, path: &Path) -> bool {
+    path.ancestors()
+        .skip(1)
+        .take_while(|dir| *dir != root)
+        .all(is_real_dir)
+}
+
 pub(crate) fn is_real_dir(path: &Path) -> bool {
     fs::symlink_metadata(path)
         .map(|meta| meta.file_type())
@@ -246,19 +255,19 @@ pub struct UnlinkedDependency {
 }
 
 /// Removes the `<modules_dir>/<name>` link and the bin shims of its
-/// package. Returns `None` when there was no link to remove.
+/// package. `name` is an alias, or a link name as
+/// [`crate::direct_dep_link_name`] gives it. Returns `None` when there was
+/// no link to remove.
 pub fn remove_direct_dep_link(
     modules_dir: &Path,
     name: &str,
 ) -> Result<Option<UnlinkedDependency>, PruneDirectDepsError> {
-    let link =
-        safe_join_modules_dir(modules_dir, name).map_err(PruneDirectDepsError::InvalidAlias)?;
-    // For a scoped alias the join passes through `@scope/`; refuse to
-    // unlink through one that is not a real directory.
-    if let Some(parent) = link.parent()
-        && parent != modules_dir
-        && !is_real_dir(parent)
-    {
+    let link = crate::safe_join_direct_dep_link(modules_dir, name)
+        .map_err(PruneDirectDepsError::InvalidAlias)?;
+    // A scoped alias or a tool's link name joins through `@scope/` or the
+    // tools directory; refuse to unlink through one that is not a real
+    // directory.
+    if !is_confined(modules_dir, &link) {
         return Ok(None);
     }
     // Only a symlink (junction on Windows) can be a direct-dep entry the
@@ -276,19 +285,16 @@ pub fn remove_direct_dep_link(
 }
 
 /// Remove an extraneous entry (symlink, directory, or file) at
-/// `<modules_dir>/<name>` during `pnpm prune`, returning its manifest
-/// version (if readable) when an entry was removed.
+/// `<modules_dir>/<name>` during `pnpm prune`, returning the entry it
+/// removed, if any.
 pub(crate) fn remove_extraneous_direct_dep(
     modules_dir: &Path,
     name: &str,
-) -> Result<Option<Option<String>>, PruneDirectDepsError> {
+) -> Result<Option<UnlinkedDependency>, PruneDirectDepsError> {
     let Ok(pkg_dir) = safe_join_modules_dir(modules_dir, name) else {
         return Ok(None);
     };
-    if let Some(parent) = pkg_dir.parent()
-        && parent != modules_dir
-        && !is_real_dir(parent)
-    {
+    if !is_confined(modules_dir, &pkg_dir) {
         return Ok(None);
     }
     match fs::symlink_metadata(&pkg_dir) {
@@ -298,7 +304,7 @@ pub(crate) fn remove_extraneous_direct_dep(
     }
     let version = remove_dep_bins_with_version(modules_dir, &pkg_dir)?;
     match remove_dirent(&pkg_dir) {
-        Ok(()) => Ok(Some(version)),
+        Ok(()) => Ok(Some(UnlinkedDependency { version })),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(PruneDirectDepsError::RemoveLink { path: pkg_dir, error }),
     }

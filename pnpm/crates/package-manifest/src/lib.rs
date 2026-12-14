@@ -94,6 +94,10 @@ pub use serialization::{
     parse_project_manifest,
     safe_read_package_json_from_dir,
 };
+pub use tools_dir::{
+    TOOLS_DIR,
+    installed_dependency_dir,
+};
 pub use truthiness::is_truthy;
 
 use std::{
@@ -133,6 +137,7 @@ mod bins;
 mod blank_lines;
 mod build_triggers;
 mod bundled_manifest;
+mod dependencies_meta;
 mod error;
 mod initialization;
 mod install_manifest;
@@ -143,6 +148,7 @@ mod raw;
 mod readme;
 mod runtime;
 mod serialization;
+mod tools_dir;
 mod truthiness;
 mod validation;
 

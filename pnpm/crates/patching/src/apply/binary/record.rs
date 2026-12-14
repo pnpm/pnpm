@@ -174,6 +174,10 @@ const BASE85_ALPHABET: &[u8; 85] =
     b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~";
 
 /// The digit of each byte in [`BASE85_ALPHABET`], `None` for other bytes.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a digit is below the alphabet's 85, and `u8::try_from` is not const"
+)]
 const BASE85_DIGITS: [Option<u8>; 256] = {
     let mut digits = [None; 256];
     let mut digit = 0;
