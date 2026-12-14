@@ -576,17 +576,27 @@ fn outdated_recursive_aggregates_workspace_dependents() {
 /// `--format list` of a workspace whose projects declare [`DEP`] with the
 /// given ranges.
 fn recursive_outdated_list(ranges: &[(&str, &str)]) -> String {
+    let projects: Vec<(&str, String)> = ranges
+        .iter()
+        .map(|(name, range)| (*name, format!(r#"{{ "{DEP}": "{range}" }}"#)))
+        .collect();
+    recursive_outdated_list_of(&projects)
+}
+
+/// `--format list` of a workspace whose projects have the given
+/// `dependencies`.
+fn recursive_outdated_list_of(projects: &[(&str, String)]) -> String {
     let (root, workspace, anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
     write_manifest(&workspace, "{}");
-    for (name, range) in ranges {
+    for (name, dependencies) in projects {
         let project = workspace.join("packages").join(name);
         fs::create_dir_all(&project).expect("create workspace project");
         fs::write(
             project.join("package.json"),
             format!(
-                r#"{{ "name": "{name}", "version": "1.0.0", "dependencies": {{ "{DEP}": "{range}" }} }}"#,
+                r#"{{ "name": "{name}", "version": "1.0.0", "dependencies": {dependencies} }}"#,
             ),
         )
         .expect("write project manifest");
@@ -613,6 +623,15 @@ fn outdated_recursive_names_the_outdated_project_when_another_is_up_to_date() {
     let stdout = recursive_outdated_list(&[("app-a", "^100.0.0"), ("app-b", "101.0.0")]);
     assert!(stdout.contains("Dependent: app-a"), "{stdout}");
     assert!(!stdout.contains("app-b"), "an up-to-date project is not listed: {stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_an_aliased_declaration_of_the_package() {
+    let stdout = recursive_outdated_list_of(&[
+        ("app-a", format!(r#"{{ "dep-alias": "npm:{DEP}@^100.0.0" }}"#)),
+        ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+    ]);
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
 }
 
 #[test]

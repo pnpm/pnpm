@@ -37,7 +37,8 @@ pub(super) struct OutdatedInWorkspace {
     pub(super) dependents: Vec<DependentProject>,
     /// How many selected projects declare the package in `package.json`,
     /// outdated or not. `None` for an entry with no such declaration, such
-    /// as a GitHub Action, a runtime, a Cargo crate, or a Python package.
+    /// as a GitHub Action, a Rust toolchain, a Cargo crate, or a Python
+    /// package.
     pub(super) declaring_projects: Option<usize>,
 }
 
@@ -120,30 +121,31 @@ pub(super) async fn workspace_outdated(
     group_workspace_outdated(project_results, &declaring_projects)
 }
 
-/// The number of projects that declare each dependency key.
+/// The number of projects that declare each package, by the registry name
+/// a declaration resolves to, so that aliases of one package count together.
 fn count_declaring_projects<'a>(
     project_inputs: &[(&PathBuf, &'a pnpm_workspace::Project, Option<Lockfile>)],
     include: &[DependencyGroup],
 ) -> HashMap<&'a str, usize> {
     let mut counts: HashMap<&str, usize> = HashMap::new();
     for (_, project, _) in project_inputs {
-        let aliases: std::collections::HashSet<&str> = project.manifest
+        let package_names: std::collections::HashSet<&str> = project.manifest
             .dependencies(include.to_vec())
-            .map(|(alias, _)| alias)
+            .map(|(alias, specifier)| {
+                PackageManifest::resolve_registry_dependency(alias, specifier).0
+            })
             .collect();
-        for alias in aliases {
-            *counts.entry(alias).or_default() += 1;
+        for package_name in package_names {
+            *counts.entry(package_name).or_default() += 1;
         }
     }
     counts
 }
 
+/// Only an entry with a `package.json` declaration has one to count.
 fn declaring_projects(package: &OutdatedPackage, counts: &HashMap<&str, usize>) -> Option<usize> {
-    let declared_in_package_json =
-        package.metadata.update_prefix.is_empty() && !package.github_action;
-    declared_in_package_json
-        .then(|| counts.get(package.alias.as_str()).copied())
-        .flatten()
+    package.metadata.declared_specifier.as_ref()?;
+    counts.get(package.package_name.as_str()).copied()
 }
 
 pub(super) fn no_lockfile_error(dir: &std::path::Path) -> miette::Report {
