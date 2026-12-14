@@ -6,7 +6,12 @@ use crate::{
     GithubApi,
     GithubApiError,
 };
-use percent_encoding::percent_decode_str;
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    percent_decode_str,
+    utf8_percent_encode,
+};
 use pnpm_env_replace::{
     EnvVar,
     SystemEnv,
@@ -67,7 +72,7 @@ impl ReleaseDownloadFallback {
         let Some(file) = ReleaseFile::parse(&self.download_url, url) else { return Ok(None) };
         let api = &self.api;
         let release_url =
-            format!("{}/repos/{}/releases/tags/{}", api.url, file.repository, file.tag);
+            format!("{}/repos/{}/releases/tags/{}", api.url, file.repository, file.tag_path());
         let body = api.get(http_client, &release_url).await?;
         let release: ReleaseFiles = serde_json::from_str(&body)
             .map_err(|error| GithubApiError::Parse { url: release_url, error: Arc::new(error) })?;
@@ -122,7 +127,6 @@ impl GithubApi {
 struct ReleaseFile {
     /// `<owner>/<repository>`.
     repository: String,
-    /// As the address spells it, which a tag holding `/` spells unescaped.
     tag: String,
     name: String,
 }
@@ -137,6 +141,10 @@ impl ReleaseFile {
         let (repository, file) = path.split_once("/releases/download/")?;
         let (owner, name) = repository.split_once('/')?;
         let (tag, file_name) = file.rsplit_once('/')?;
+        let tag = percent_decode_str(tag)
+            .decode_utf8()
+            .ok()?
+            .into_owned();
         if !is_account_or_repository_name(owner)
             || !is_account_or_repository_name(name)
             || tag
@@ -148,7 +156,7 @@ impl ReleaseFile {
         }
         Some(Self {
             repository: repository.to_string(),
-            tag: tag.to_string(),
+            tag,
             name: percent_decode_str(file_name)
                 .decode_utf8()
                 .ok()?
@@ -156,6 +164,24 @@ impl ReleaseFile {
         })
     }
 }
+
+impl ReleaseFile {
+    /// The tag as a URL path. A `/` of the tag stays a separator, which the
+    /// API reads as part of the tag.
+    fn tag_path(&self) -> String {
+        self.tag
+            .split('/')
+            .map(|part| utf8_percent_encode(part, ESCAPED_IN_PATH_PART).to_string())
+            .collect::<Vec<_>>()
+            .join("/")
+    }
+}
+
+const ESCAPED_IN_PATH_PART: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 
 fn is_account_or_repository_name(name: &str) -> bool {
     !matches!(name, "" | "." | "..")

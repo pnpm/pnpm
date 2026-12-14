@@ -70,7 +70,6 @@ pub(crate) async fn fetch_binary_with_release_fallback<Reporter: self::Reporter>
         })
 }
 
-/// [`ReleaseDownloadFallback::storage_url`], with a failure logged as no address.
 async fn storage_url(
     release_fallback: &ReleaseDownloadFallback,
     http_client: &ThrottledClient,

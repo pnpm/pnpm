@@ -34,7 +34,11 @@ fn a_release_download_names_its_repository_tag_and_file() {
     );
     assert_eq!(
         parse("https://github.com/acme/tool/releases/download/v1.0.0%2Bbuild/tool%2Bextra.zip"),
-        read("acme/tool", "v1.0.0%2Bbuild", "tool+extra.zip"),
+        read("acme/tool", "v1.0.0+build", "tool+extra.zip"),
+    );
+    assert_eq!(
+        parse("https://github.com/acme/tool/releases/download/cli%2Fv1.2.3/tool.zip"),
+        read("acme/tool", "cli/v1.2.3", "tool.zip"),
     );
 }
 
@@ -50,6 +54,9 @@ fn another_address_is_not_a_release_download() {
         "https://github.com/acme/tool/extra/releases/download/v1/tool",
         "https://github.com/acme/tool/releases/download/v1/",
         "https://github.com/acme/tool/releases/download/v1/../../../other/tool",
+        "https://github.com/acme/tool/releases/download/v1/%2e%2e/tool",
+        "https://github.com/acme/tool/releases/download/v1/.%2E/tool",
+        "https://github.com/acme/tool/releases/download/v1%2F..%2Fother/tool",
         "https://github.com/acme/tool/releases/download/tool",
         "https://github.com/acme/tool/releases/download/v1/tool?token=1",
     ] {
@@ -155,4 +162,16 @@ async fn a_refused_request_is_an_error() {
         .unwrap_err();
 
     assert!(matches!(error, GithubApiError::StatusNotOk { status: 403, .. }), "{error:?}");
+}
+
+#[test]
+fn a_tag_is_escaped_once_and_keeps_its_slashes() {
+    let file = |tag: &str| ReleaseFile {
+        repository: "acme/tool".to_string(),
+        tag: tag.to_string(),
+        name: "tool.zip".to_string(),
+    };
+    assert_eq!(file("cli/v1.2.3").tag_path(), "cli/v1.2.3");
+    assert_eq!(file("v1.0.0+build").tag_path(), "v1.0.0%2Bbuild");
+    assert_eq!(file("v1?x#y z").tag_path(), "v1%3Fx%23y%20z");
 }
