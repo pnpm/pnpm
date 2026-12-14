@@ -1,9 +1,9 @@
 //! The peer dependencies between a project's tools and its other packages.
 //!
-//! A package resolves a peer from its own dependencies only when no ancestor
-//! provides it, so a peer that resolves to one of the project's own direct
-//! dependencies came from the project. Under `resolvePeersFromWorkspaceRoot`
-//! the workspace root's direct dependencies provide peers to every project.
+//! The checks read snapshots, not names: a peer edge resolves to a snapshot,
+//! and a snapshot a package reaches through regular dependencies is its own.
+//! Under `resolvePeersFromWorkspaceRoot` the workspace root's direct
+//! dependencies count as the project's too.
 
 use super::ToolError;
 use pnpm_lockfile::{
@@ -30,43 +30,68 @@ pub(super) struct Project<'l> {
 }
 
 impl<'l> Project<'l> {
-    /// Fail when a package of a tool's tree resolves a peer dependency to
-    /// one of the project's own dependencies, or to a directory it links.
+    /// Fail when a package of a tool's tree resolves a peer dependency to a
+    /// directory the project links, or to a snapshot of the project's own
+    /// dependencies that the tool's tree does not hold as a regular
+    /// dependency.
     pub(super) fn check_tools_take_no_peers(self) -> Result<(), ToolError> {
         let Some(snapshots) = self.lockfile.snapshots.as_ref() else { return Ok(()) };
-        let scope = self.scope();
+        let project: HashSet<PackageKey> = self
+            .importers()
+            .flat_map(regular_dependencies)
+            .map(|(_, key)| key)
+            .collect();
         for (tool, key) in direct_tools(self.importer) {
-            for package in reached_from([key], snapshots) {
-                let taken = peer_edges(self.lockfile, snapshots, &package)
-                    .find(|(peer, target)| takes_from_project(&scope, peer, target));
-                if let Some((peer, _)) = taken {
-                    return Err(ToolError::NeedsPeers {
-                        alias: tool.to_string(),
-                        project: self.id.to_string(),
-                        peer: peer.to_string(),
-                    });
-                }
+            let tree = reached_from([key], snapshots);
+            let own = regularly_reached(self.lockfile, snapshots, &tree);
+            let taken = tree
+                .iter()
+                .flat_map(|package| peer_edges(self.lockfile, snapshots, package))
+                .find(|(_, target)| match target {
+                    PeerTarget::Link => true,
+                    PeerTarget::Snapshot(target) => {
+                        project.contains(target) && !own.contains(target)
+                    }
+                });
+            if let Some((peer, _)) = taken {
+                return Err(ToolError::NeedsPeers {
+                    alias: tool.to_string(),
+                    project: self.id.to_string(),
+                    peer: peer.to_string(),
+                });
             }
         }
         Ok(())
     }
 
     /// Fail when a package that the project reaches through its dependencies
-    /// other than tools resolves a peer dependency to a tool the project or
-    /// the workspace root lists.
+    /// other than tools resolves a peer dependency to the snapshot of a tool
+    /// of the project or the workspace root, which the project does not
+    /// reach as a regular dependency.
     pub(super) fn check_tools_are_no_peers(self) -> Result<(), ToolError> {
         let Some(snapshots) = self.lockfile.snapshots.as_ref() else { return Ok(()) };
-        let scope = self.scope();
-        if scope.values().all(|provider| provider.tool.is_none()) {
+        let tools: HashMap<PackageKey, &PkgName> = self
+            .importers()
+            .flat_map(direct_tools)
+            .map(|(alias, key)| (key, alias))
+            .collect();
+        if tools.is_empty() {
             return Ok(());
         }
-        let roots = regular_dependencies(self.importer).map(|(_, key)| key);
-        for package in reached_from(roots, snapshots) {
-            let tool = peer_edges(self.lockfile, snapshots, &package)
-                .find_map(|(peer, target)| {
+        let direct: Vec<PackageKey> = self
+            .importers()
+            .flat_map(regular_dependencies)
+            .map(|(_, key)| key)
+            .collect();
+        let reached = reached_from(direct.iter().cloned(), snapshots);
+        let mut regular = regularly_reached(self.lockfile, snapshots, &reached);
+        regular.extend(direct);
+        let own = reached_from(regular_dependencies(self.importer).map(|(_, key)| key), snapshots);
+        for package in &own {
+            let tool = peer_edges(self.lockfile, snapshots, package)
+                .find_map(|(_, target)| {
                     let PeerTarget::Snapshot(target) = target else { return None };
-                    let provider = scope.get(&peer.to_string())?;
-                    if provider.key == target { provider.tool } else { None }
+                    if regular.contains(&target) { None } else { tools.get(&target).copied() }
                 });
             if let Some(alias) = tool {
                 return Err(ToolError::IsPeer {
@@ -79,36 +104,9 @@ impl<'l> Project<'l> {
         Ok(())
     }
 
-    /// The providers of the project's peers by name: the workspace root's,
-    /// replaced by the project's own of the same name.
-    fn scope(self) -> HashMap<String, Provider<'l>> {
-        let mut scope = self.root.map(importer_scope).unwrap_or_default();
-        scope.extend(importer_scope(self.importer));
-        scope
+    fn importers(self) -> impl Iterator<Item = &'l ProjectSnapshot> {
+        std::iter::once(self.importer).chain(self.root)
     }
-}
-
-/// Whether the peer `peer` resolving to `target` is one the project
-/// provides: a regular dependency of the project under that name, or a
-/// directory of the workspace.
-fn takes_from_project(
-    scope: &HashMap<String, Provider<'_>>,
-    peer: &PkgName,
-    target: &PeerTarget,
-) -> bool {
-    match target {
-        PeerTarget::Link => true,
-        PeerTarget::Snapshot(target) => scope
-            .get(&peer.to_string())
-            .is_some_and(|provider| provider.tool.is_none() && &provider.key == target),
-    }
-}
-
-/// A direct dependency a peer can resolve to.
-struct Provider<'l> {
-    key: PackageKey,
-    /// The alias of a tool, `None` for a regular dependency.
-    tool: Option<&'l PkgName>,
 }
 
 /// What a peer edge resolves to.
@@ -116,55 +114,6 @@ enum PeerTarget {
     Snapshot(PackageKey),
     /// A directory of the workspace, which only the project can provide.
     Link,
-}
-
-/// The importer's direct dependencies by the names they provide a peer
-/// under, as the resolver indexes them: each alias, then the package name
-/// of an `npm:` alias where no alias takes it, the newest of several.
-fn importer_scope(importer: &ProjectSnapshot) -> HashMap<String, Provider<'_>> {
-    let tools: HashSet<&PkgName> = importer
-        .tools()
-        .map(|(alias, _)| alias)
-        .collect();
-    let dependencies: Vec<(&PkgName, PackageKey)> =
-        [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional]
-            .into_iter()
-            .flat_map(|group| {
-                importer
-                    .get_map_by_group(group)
-                    .into_iter()
-                    .flatten()
-            })
-            .filter_map(|(alias, spec)| Some((alias, spec.version.resolved_key(alias)?)))
-            .collect();
-    let mut scope = HashMap::new();
-    for (alias, key) in &dependencies {
-        let tool = tools.contains(alias).then_some(*alias);
-        scope.insert(alias.to_string(), Provider { key: key.clone(), tool });
-    }
-    let aliases: HashSet<String> = scope.keys().cloned().collect();
-    for (alias, key) in dependencies {
-        let name = key.name.to_string();
-        if aliases.contains(&name) {
-            continue;
-        }
-        let provider = Provider { tool: tools.contains(alias).then_some(alias), key };
-        if scope.get(&name).is_none_or(|existing| is_newer(&provider.key, &existing.key)) {
-            scope.insert(name, provider);
-        }
-    }
-    scope
-}
-
-/// Whether `key` is a newer version than `other`. Of several `npm:` aliases
-/// of a package, the resolver takes the newest as that package's provider.
-fn is_newer(key: &PackageKey, other: &PackageKey) -> bool {
-    let version =
-        |key: &PackageKey| node_semver::Version::parse(key.suffix.version().to_string()).ok();
-    match (version(key), version(other)) {
-        (Some(version), Some(other)) => version > other,
-        _ => false,
-    }
 }
 
 /// The importer's direct dependencies that are tools, by resolved key.
@@ -207,16 +156,34 @@ fn reached_from(
     reached
 }
 
+/// The snapshots that a package of `packages` depends on other than as a
+/// peer, which the packages therefore provide among themselves.
+fn regularly_reached(
+    lockfile: &Lockfile,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+    packages: &HashSet<PackageKey>,
+) -> HashSet<PackageKey> {
+    packages
+        .iter()
+        .filter_map(|key| Some((key, snapshots.get(key)?)))
+        .flat_map(|(key, snapshot)| {
+            let peers = peer_names(lockfile, key);
+            children(snapshot)
+                .filter(move |(alias, _)| {
+                    !peers.is_some_and(|peers| peers.contains_key(&alias.to_string()))
+                })
+                .map(|(_, child)| child)
+        })
+        .collect()
+}
+
 /// The peer dependencies of the snapshot `key`, with what each resolves to.
 fn peer_edges<'s>(
     lockfile: &Lockfile,
     snapshots: &'s HashMap<PackageKey, SnapshotEntry>,
     key: &PackageKey,
 ) -> impl Iterator<Item = (&'s PkgName, PeerTarget)> {
-    let peers = lockfile.packages
-        .as_ref()
-        .and_then(|packages| packages.get(&key.without_peer()))
-        .and_then(|package| package.peer_dependencies.as_ref());
+    let peers = peer_names(lockfile, key);
     snapshots
         .get(key)
         .into_iter()
@@ -234,6 +201,14 @@ fn peer_edges<'s>(
             };
             Some((alias, target))
         })
+}
+
+fn peer_names<'l>(lockfile: &'l Lockfile, key: &PackageKey) -> Option<&'l HashMap<String, String>> {
+    lockfile.packages
+        .as_ref()?
+        .get(&key.without_peer())?
+        .peer_dependencies
+        .as_ref()
 }
 
 fn children(snapshot: &SnapshotEntry) -> impl Iterator<Item = (&PkgName, PackageKey)> {

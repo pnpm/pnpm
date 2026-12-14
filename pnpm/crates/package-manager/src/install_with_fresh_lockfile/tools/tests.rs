@@ -244,36 +244,56 @@ fn a_root_tool_provides_no_peers_without_resolve_peers_from_workspace_root() {
     assert!(check_tools(&lockfile, true).is_err());
 }
 
-/// The project's `react@19` replaces the root's `react@18`, so a tool whose
-/// own dependency provides `react@18` takes nothing from the project.
+/// The project's `react@19` replaces the root's `react@18`. The tool
+/// depends on `react@18` itself, and its plugin takes that as its peer, which
+/// the project does not provide.
 #[test]
 fn a_root_provider_the_project_replaces_provides_no_peers() {
-    let yaml = format!(
-        "lockfileVersion: '9.0'\nimporters:\n  .:\n{}  app:\n{}{TOOL_PEER_TAIL}  react@19.0.0: {{}}\n",
-        concat!("    dependencies:\n", "      react: {specifier: 18.0.0, version: 18.0.0}\n"),
-        concat!(
-            "    dependencies:\n",
-            "      react: {specifier: 19.0.0, version: 19.0.0}\n",
-            "    devDependencies:\n",
-            "      cli: {specifier: 1.0.0, version: 1.0.0(react@18.0.0)}\n",
-            "    dependenciesMeta:\n",
-            "      cli: {tool: true}\n",
-        ),
+    let yaml = concat!(
+        "lockfileVersion: '9.0'\n",
+        "importers:\n",
+        "  .:\n",
+        "    dependencies:\n",
+        "      react: {specifier: 18.0.0, version: 18.0.0}\n",
+        "  app:\n",
+        "    dependencies:\n",
+        "      react: {specifier: 19.0.0, version: 19.0.0}\n",
+        "    devDependencies:\n",
+        "      cli: {specifier: 1.0.0, version: 1.0.0}\n",
+        "    dependenciesMeta:\n",
+        "      cli: {tool: true}\n",
+        "packages:\n",
+        "  cli@1.0.0:\n",
+        "    resolution: {integrity: sha512-AAAA}\n",
+        "  plugin@1.0.0:\n",
+        "    resolution: {integrity: sha512-BBBB}\n",
+        "    peerDependencies:\n",
+        "      react: '*'\n",
+        "  react@18.0.0:\n",
+        "    resolution: {integrity: sha512-CCCC}\n",
+        "  react@19.0.0:\n",
+        "    resolution: {integrity: sha512-DDDD}\n",
+        "snapshots:\n",
+        "  cli@1.0.0:\n",
+        "    dependencies:\n",
+        "      plugin: 1.0.0(react@18.0.0)\n",
+        "      react: 18.0.0\n",
+        "  plugin@1.0.0(react@18.0.0):\n",
+        "    dependencies:\n",
+        "      react: 18.0.0\n",
+        "  react@18.0.0: {}\n",
+        "  react@19.0.0: {}\n",
     );
-    let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml")).unwrap().unwrap();
+    let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml")).unwrap().unwrap();
 
-    let result = check_tools(&lockfile, true);
-
-    assert!(
-        !matches!(result, Err(ToolError::NeedsPeers { ref project, .. }) if project == "app"),
-        "{result:?}",
-    );
+    assert!(check_tools(&lockfile, true).is_ok());
 }
 
-/// The alias `cli` names the tool, which the resolver prefers to the package
-/// name of an `npm:` alias of the same package.
+/// A regular `npm:` alias of the tool's package reaches the same snapshot,
+/// so the project provides the plugin's peer itself, whichever name the
+/// resolver took it under.
 #[test]
-fn a_tool_is_a_peer_next_to_an_npm_alias_of_its_package() {
+fn a_tool_whose_snapshot_the_project_depends_on_is_no_peer() {
     let lockfile = lockfile(&format!(
         "{}{PEER_LOCKFILE_TAIL}",
         concat!(
@@ -286,9 +306,7 @@ fn a_tool_is_a_peer_next_to_an_npm_alias_of_its_package() {
         ),
     ));
 
-    let error = check_tools(&lockfile, true).unwrap_err();
-
-    assert!(matches!(error, ToolError::IsPeer { ref alias, .. } if alias == "cli"), "{error}");
+    assert!(check_tools(&lockfile, true).is_ok());
 }
 
 #[test]
