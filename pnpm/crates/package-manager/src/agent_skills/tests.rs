@@ -116,33 +116,46 @@ fn link_target(path: &Path) -> PathBuf {
 }
 
 #[test]
-fn skills_gitignore_false_leaves_the_gitignore_files_alone() {
+fn skills_gitignore_false_removes_the_block_and_writes_no_other_gitignore() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let claude_ignore = root.path().join(".claude/skills/.gitignore");
+    let cursor_ignore = root.path().join(".cursor/skills/.gitignore");
     fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
     fs::create_dir_all(root.path().join(".cursor/skills")).unwrap();
-    let cursor_ignore = root.path().join(".cursor/skills/.gitignore");
-    let own_rules = "*\n!.gitignore\n# pnpm\n/stale\n# pnpm end";
-    fs::write(&claude_ignore, own_rules).unwrap();
+    let own_rules = "*\n!.gitignore";
+    fs::write(&cursor_ignore, own_rules).unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
+    assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), "# pnpm\n/guide\n# pnpm end\n");
+    fs::write(&cursor_ignore, own_rules).unwrap();
     let unlisted =
         |approved| Config { skills_gitignore: Some(false), ..config(&[("foo", approved)], None) };
 
-    let state = sync(root.path(), &lockfile, &unlisted(true), &[], None).unwrap();
+    let state = sync(root.path(), &lockfile, &unlisted(true), &listed.linked, None).unwrap();
 
     assert_eq!(state.linked, [".claude/skills/guide", ".cursor/skills/guide"]);
-    assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), own_rules);
-    assert!(!cursor_ignore.exists());
+    assert!(!claude_ignore.exists());
+    assert_eq!(fs::read_to_string(&cursor_ignore).unwrap(), own_rules);
 
     let state = sync(root.path(), &lockfile, &unlisted(false), &state.linked, None).unwrap();
 
     assert_eq!(state.linked, Vec::<String>::new());
     assert!(fs::symlink_metadata(root.path().join(".claude/skills/guide")).is_err());
-    assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), own_rules);
+    assert!(!claude_ignore.exists());
+    assert_eq!(fs::read_to_string(&cursor_ignore).unwrap(), own_rules);
+}
 
+#[test]
+fn skills_gitignore_false_removes_the_block_when_agent_skills_are_turned_off() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let gitignore = root.path().join(".claude/skills/.gitignore");
+    fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
+    fs::write(&gitignore, "local\n").unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
     let off = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], Some(&[])) };
-    sync(root.path(), &lockfile, &off, &[".claude/skills/guide".to_string()], None).unwrap();
 
-    assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), own_rules);
+    sync(root.path(), &lockfile, &off, &listed.linked, None).unwrap();
+
+    assert_eq!(fs::read_to_string(&gitignore).unwrap(), "local\n");
 }
 
 #[test]

@@ -48,6 +48,48 @@ fn read_gitignore(path: &Path) -> Result<Option<String>, AgentSkillsError> {
     }
 }
 
+/// [`update_gitignores`] for a sync that lists its links, and
+/// [`remove_gitignore_blocks`] for a project that opted out with
+/// `skills.gitignore: false`.
+pub(super) fn sync_gitignores<'entry>(
+    target_root: &Path,
+    affected: impl IntoIterator<Item = &'entry String>,
+    desired: &BTreeSet<String>,
+    lists_links: bool,
+) -> Result<(), AgentSkillsError> {
+    if lists_links {
+        update_gitignores(target_root, affected, desired)
+    } else {
+        remove_gitignore_blocks(target_root, affected)
+    }
+}
+
+/// Remove pnpm's ignore block from each affected directory, so no block
+/// goes stale while pnpm does not maintain it. A `.gitignore` without the
+/// block is left untouched: the project manages that file.
+fn remove_gitignore_blocks<'entry>(
+    target_root: &Path,
+    affected: impl IntoIterator<Item = &'entry String>,
+) -> Result<(), AgentSkillsError> {
+    for dir in affected_dirs(target_root, affected).into_keys() {
+        let path = dir.join(".gitignore");
+        if has_removable_block(&path) {
+            update_gitignore(&path, &BTreeSet::new())?;
+        }
+    }
+    Ok(())
+}
+
+/// Whether the `.gitignore` at `path` is a readable regular file holding a
+/// `# pnpm` block. pnpm writes its block to no other kind of file.
+fn has_removable_block(path: &Path) -> bool {
+    reject_symlinked_gitignore(path).is_ok()
+        && fs::read_to_string(path)
+            .is_ok_and(|text| {
+                !pnpm_text_section::find_sections(&text, GITIGNORE_SECTION).is_empty()
+            })
+}
+
 /// List the surviving links in pnpm's ignore block for each affected directory.
 pub(super) fn update_gitignores<'entry>(
     target_root: &Path,

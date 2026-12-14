@@ -66,8 +66,8 @@ pub struct SkillsSettings {
     /// off.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dirs: Option<Vec<String>>,
-    /// Whether pnpm lists a project's skill links in the `.gitignore` of
-    /// each agent skill directory.
+    /// Whether pnpm lists a project's skill links in a block of the
+    /// `.gitignore` of each agent skill directory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gitignore: Option<bool>,
 }

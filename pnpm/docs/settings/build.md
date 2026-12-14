@@ -592,7 +592,7 @@ Added in: v12.30.0
 * Default: **true**
 * Type: **Boolean**
 
-When `false`, pnpm does not create or change the `.gitignore` of an agent skill directory. Use it when the links that pnpm creates for [agent skills](../agent-skills.md) are already ignored, for example by a `*` rule. pnpm leaves an existing `# pnpm` block as it is.
+When `false`, pnpm does not list the links it creates for [agent skills](../agent-skills.md) in the `.gitignore` of an agent skill directory. Use it when the links are already ignored, for example by a `*` rule. pnpm removes a `# pnpm` block it wrote earlier and makes no other change to the file.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:
