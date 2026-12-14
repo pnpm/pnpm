@@ -144,14 +144,15 @@ install them as dev dependencies. `--no-save-peer` overrides a `savePeer: true` 
 Added in: v12.6.0
 
 Saves available `@types/*` packages in `devDependencies` alongside registry
-dependencies. Packages that declare bundled TypeScript types are skipped.
+dependencies. Packages that declare bundled TypeScript types are skipped. This
+behavior is on by default; see [`saveTypes`](../settings/other.md#savetypes).
 
 ```sh
-pnpm add express --save-types
+pnpm add express
 # saves express to dependencies, @types/express to devDependencies
 ```
 
-Set [`saveTypes: true`](../settings/other.md#savetypes) in `pnpm-workspace.yaml` to enable this by default. `--no-save-types` overrides that setting.
+`--no-save-types` skips the `@types/*` packages for this invocation.
 
 ### --save-prefix &lt;prefix\>
 

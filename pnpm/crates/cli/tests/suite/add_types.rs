@@ -224,24 +224,32 @@ fn retains_existing_types_and_honors_explicit_type_selectors() {
 }
 
 #[test]
-fn save_types_configuration_can_be_overridden() {
-    for disabled in [false, true] {
+fn save_types_is_on_by_default_and_can_be_overridden() {
+    for (setting, flag, expected) in [
+        ("", None, json!("^1.0.0")),
+        ("saveTypes: false\n", None, Value::Null),
+        ("", Some("--no-save-types"), Value::Null),
+    ] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let mut server = mockito::Server::new();
         let _package = serve_package(&mut server, "example", &json!({}));
         let _types = serve_package(&mut server, "@types/example", &json!({}));
         setup(&workspace, &server.url());
-        fs::write(workspace.join("pnpm-workspace.yaml"), "minimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\nsaveTypes: true\n")
+        if !setting.is_empty() {
+            fs::write(
+                workspace.join("pnpm-workspace.yaml"),
+                format!(
+                    "minimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\n{setting}"
+                ),
+            )
             .unwrap();
+        }
         let mut args = vec!["example"];
-        if disabled {
-            args.push("--no-save-types");
+        if let Some(flag) = flag {
+            args.push(flag);
         }
         add(&workspace, &args).assert().success();
-        assert_eq!(
-            manifest(&workspace)["devDependencies"]["@types/example"],
-            if disabled { Value::Null } else { json!("^1.0.0") },
-        );
+        assert_eq!(manifest(&workspace)["devDependencies"]["@types/example"], expected);
         drop(root);
     }
 }

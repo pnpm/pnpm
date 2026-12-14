@@ -37,18 +37,18 @@ operator, as the `--save-exact` CLI option does.
 
 Added in: v12.6.0
 
-* Default: **false**
+* Default: **true**
 * Type: **Boolean**
 
-When set to `true`, `pnpm add` saves available `@types/*` packages in
+When `true`, `pnpm add` saves available `@types/*` packages in
 `devDependencies` alongside registry dependencies. Packages that declare bundled
 TypeScript types are skipped.
 
 ```yaml title="pnpm-workspace.yaml"
-saveTypes: true
+saveTypes: false
 ```
 
-You can also pass it as a CLI flag: `pnpm add --save-types express`.
+You can also pass it as a CLI flag: `pnpm add --no-save-types express`.
 
 ### tag
 
