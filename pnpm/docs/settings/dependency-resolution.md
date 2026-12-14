@@ -106,7 +106,7 @@ overrides:
   "parent>@scope/*": "catalog:scope"
 ```
 
-The lockfile records one override per matched catalog entry, such as `parent>@scope/core`. Precedence still treats each one as a wildcard override.
+The lockfile records one override per matched catalog entry, such as `parent>@scope/core`. Another override can't match a package that such a wildcard takes from the catalog, unless precedence settles the two by their parent selectors. For example, `parent>@scope/core` or `parent>@scope/*:prod` next to the override above fails the install. `@scope/core` with no parent works, because the override with a parent wins.
 
 If you find that your use of a certain package doesn't require one of its dependencies, you may use `-` to remove it. For example, if package `foo@1.0.0` requires a large package named `bar` for a function that you don't use, removing it could reduce install time:
 

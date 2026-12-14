@@ -871,39 +871,6 @@ fn wildcard_and_typed_overrides_respect_specificity() {
 }
 
 #[test]
-fn catalog_expanded_wildcard_keeps_wildcard_precedence() {
-    let catalogs = Catalogs::from([(
-        "default".to_string(),
-        [("@scope/a", "2.0.0"), ("@scope/b", "2.0.0")]
-            .into_iter()
-            .map(|(name, version)| (name.to_string(), version.to_string()))
-            .collect(),
-    )]);
-    let owned = [
-        ("@scope/*".to_string(), "catalog:".to_string()),
-        ("@scope/a".to_string(), "1.0.0".to_string()),
-    ];
-    let overrides = parse_overrides_iter(
-        owned
-            .iter()
-            .map(|(key, value)| (key, value)),
-        &catalogs,
-    )
-    .expect("parse overrides");
-    let overrider = VersionsOverrider::new(&overrides, Path::new("/workspace"));
-
-    let mut manifest = manifest_from_value(json!({
-        "name": "app",
-        "version": "1.0.0",
-        "dependencies": { "@scope/a": "^1.0.0", "@scope/b": "^1.0.0" },
-    }));
-    overrider.apply(&mut manifest, Some(Path::new("/workspace")));
-
-    assert_eq!(dep_spec(&manifest, "dependencies", "@scope/a"), Some("1.0.0"));
-    assert_eq!(dep_spec(&manifest, "dependencies", "@scope/b"), Some("2.0.0"));
-}
-
-#[test]
 fn version_scoped_override_matches_catalog_dependency_by_catalog_specifier() {
     use super::DependencyGroup;
     use std::collections::BTreeMap;

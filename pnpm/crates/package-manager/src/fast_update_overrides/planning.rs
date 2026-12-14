@@ -112,7 +112,7 @@ pub(super) fn fast_override(
 ) -> Option<FastOverride> {
     if parsed.target_pkg.bare_specifier.is_some()
         || parsed.target_pkg.dep_type.is_some()
-        || parsed.has_wildcard_target()
+        || parsed.target_pkg.name.contains('*')
         || parsed.parent_pkg
             .as_ref()
             .is_some_and(|parent| parent.name.contains('*'))

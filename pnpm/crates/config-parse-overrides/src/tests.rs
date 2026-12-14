@@ -5,6 +5,7 @@ use crate::{
     VersionOverride,
     create_overrides_map_from_parsed,
     parse_overrides,
+    parse_overrides_iter,
     parse_pkg_and_parent_selector,
 };
 use pnpm_catalogs_types::{
@@ -495,19 +496,59 @@ fn wildcard_convergence_override_with_catalog_value_is_rejected() {
 }
 
 #[test]
-fn written_key_shadows_the_expansion_with_the_same_lockfile_key() {
-    let catalogs = catalogs_of(&[("default", &[("is-even", "1.0.0"), ("is-number", "6.0.0")])]);
-    let input = HashMap::from([
-        ("is-odd>is-*".to_string(), "catalog:".to_string()),
-        ("is-odd>is-number".to_string(), "7.0.0".to_string()),
+fn rejects_an_override_that_competes_with_a_catalog_wildcard_expansion() {
+    let catalogs = catalogs_of(&[
+        ("default", &[("is-even", "1.0.0"), ("is-number", "6.0.0")]),
+        ("other", &[("is-number", "7.0.0")]),
     ]);
+    for other in
+        ["is-odd>is-number", "is-odd>is-number:prod", "is-odd>*-number", "is-odd>is-*:prod"]
+    {
+        let input = [
+            ("is-odd>is-*".to_string(), "catalog:".to_string()),
+            (other.to_string(), "catalog:other".to_string()),
+        ];
+        let err = parse_overrides_iter(
+            input
+                .iter()
+                .map(|(key, value)| (key, value)),
+            &catalogs,
+        )
+        .unwrap_err();
+        let ParseOverridesError::OverlappingCatalogWildcard { name, .. } = &err else {
+            panic!("expected OverlappingCatalogWildcard for {other}, got {err:?}");
+        };
+        assert_eq!(name, "is-number", "{other}");
+    }
+}
+
+#[test]
+fn accepts_overrides_that_cannot_compete_with_a_catalog_wildcard_expansion() {
+    let catalogs = catalogs_of(&[("default", &[("is-number", "6.0.0")])]);
+    for other in ["is-even>is-number", "is-number", "*>is-number", "is-odd>is-even"] {
+        let input = [
+            ("is-odd>is-*".to_string(), "catalog:".to_string()),
+            (other.to_string(), "7.0.0".to_string()),
+        ];
+        let out = parse_overrides_iter(
+            input
+                .iter()
+                .map(|(key, value)| (key, value)),
+            &catalogs,
+        );
+        assert!(out.is_ok(), "{other}: {out:?}");
+    }
+}
+
+#[test]
+fn wildcard_expansion_skips_catalog_keys_holding_wildcard_characters() {
+    let catalogs = catalogs_of(&[("default", &[("is-n*", "1.0.0"), ("is-number", "6.0.0")])]);
+    let input = HashMap::from([("is-*".to_string(), "catalog:".to_string())]);
     let out = parse_overrides(&input, &catalogs).unwrap();
     assert_eq!(
-        create_overrides_map_from_parsed(&out),
-        HashMap::from([
-            ("is-odd>is-even".to_string(), "1.0.0".to_string()),
-            ("is-odd>is-number".to_string(), "7.0.0".to_string()),
-        ]),
+        out.iter()
+            .map(|entry| entry.target_pkg.name.as_str())
+            .collect::<Vec<_>>(),
+        ["is-number"],
     );
-    assert_eq!(out.len(), 2);
 }

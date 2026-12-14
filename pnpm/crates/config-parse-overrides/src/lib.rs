@@ -11,6 +11,7 @@
 //! catalog entry whose name the wildcard matches. See
 //! [`VersionOverride::expanded_lockfile_key`].
 
+pub use catalog_wildcard::catalog_entries_matching;
 use derive_more::{
     Display,
     Error,
@@ -27,12 +28,8 @@ use pnpm_catalogs_types::{
     Catalogs,
     parse_catalog_protocol,
 };
-use pnpm_matcher::WildcardMatcher;
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
-use std::collections::{
-    HashMap,
-    HashSet,
-};
+use std::collections::HashMap;
 
 /// A parsed `pnpm.overrides` entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,8 +64,7 @@ pub struct VersionOverride {
     /// and [`Self::selector`] keeps the key as written. Holds that key
     /// with the catalog entry's name in place of the wildcard, which
     /// `pnpm-lock.yaml#overrides` records, so a change to a matched
-    /// catalog entry makes the lockfile outdated. Override precedence
-    /// still ranks the entry as a wildcard.
+    /// catalog entry makes the lockfile outdated.
     pub expanded_lockfile_key: Option<String>,
 }
 
@@ -153,6 +149,24 @@ pub enum ParseOverridesError {
         #[error(not(source))]
         value: String,
     },
+
+    /// A wildcard target with a `catalog:` value expands to `name`, and
+    /// another override can compete with it for the same dependency.
+    /// `pnpm-lock.yaml#overrides` records the expansion under an exact
+    /// key, which ranks differently from a wildcard when read back, so
+    /// the competition is rejected.
+    #[display(
+        r#"The override "{selector}" takes "{name}" from a catalog, and the override "{other}" also matches "{name}". Narrow the wildcard or remove one of them."#
+    )]
+    #[diagnostic(code(ERR_PNPM_OVERLAPPING_CATALOG_OVERRIDE))]
+    OverlappingCatalogWildcard {
+        #[error(not(source))]
+        selector: String,
+        #[error(not(source))]
+        other: String,
+        #[error(not(source))]
+        name: String,
+    },
 }
 
 /// Parse the `pnpm.overrides` map into structured [`VersionOverride`] entries.
@@ -194,7 +208,7 @@ where
                 converge: false,
                 expanded_lockfile_key: None,
             };
-            out.extend(expand_catalog_wildcard(wildcard_entry, catalogs)?);
+            out.extend(catalog_wildcard::expand(wildcard_entry, catalogs)?);
             continue;
         }
         let resolved_specifier =
@@ -214,24 +228,8 @@ where
             expanded_lockfile_key: None,
         });
     }
-    drop_expansions_shadowed_by_written_keys(&mut out);
+    catalog_wildcard::reject_overlaps(&out)?;
     Ok(out)
-}
-
-/// Drop each expanded entry whose lockfile key is also written as a key.
-/// The written entry always wins precedence over it, and the two would
-/// share one key in `pnpm-lock.yaml#overrides`.
-fn drop_expansions_shadowed_by_written_keys(overrides: &mut Vec<VersionOverride>) {
-    let written: HashSet<String> = overrides
-        .iter()
-        .filter(|entry| entry.expanded_lockfile_key.is_none())
-        .map(|entry| entry.selector.clone())
-        .collect();
-    overrides.retain(|entry| {
-        entry.expanded_lockfile_key
-            .as_ref()
-            .is_none_or(|key| !written.contains(key))
-    });
 }
 
 /// Flatten parsed overrides back into the
@@ -248,73 +246,6 @@ pub fn create_overrides_map_from_parsed(
         .iter()
         .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier.clone()))
         .collect()
-}
-
-/// Expand an entry whose wildcard target has a `catalog:` value into one
-/// entry per matching name in the referenced catalog, in the catalog's
-/// name order. A wildcard that matches no entry is an error.
-fn expand_catalog_wildcard(
-    mut wildcard_entry: VersionOverride,
-    catalogs: &Catalogs,
-) -> Result<Vec<VersionOverride>, ParseOverridesError> {
-    // A wildcard target has no exact catalog entry, so `check_converge`
-    // never reads the value it is given here.
-    wildcard_entry.converge = check_converge(
-        &wildcard_entry.selector,
-        wildcard_entry.parent_pkg.as_ref(),
-        &wildcard_entry.target_pkg,
-        &wildcard_entry.new_bare_specifier,
-    )?;
-    let pattern = &wildcard_entry.target_pkg.name;
-    let catalog_name = parse_catalog_protocol(&wildcard_entry.new_bare_specifier)
-        .expect("only `catalog:` values are expanded");
-    let matcher = WildcardMatcher::new(pattern);
-    let expanded = catalogs
-        .get(catalog_name)
-        .into_iter()
-        .flat_map(|catalog| catalog.keys())
-        .filter(|name| matcher.matches(name))
-        .map(|name| expand_to_catalog_entry(&wildcard_entry, name, catalogs))
-        .collect::<Result<Vec<_>, _>>()?;
-    if expanded.is_empty() {
-        return Err(ParseOverridesError::CatalogInOverrides {
-            message: format!(
-                "No catalog entry matching '{pattern}' was found for catalog '{catalog_name}'.",
-            ),
-        });
-    }
-    Ok(expanded)
-}
-
-fn expand_to_catalog_entry(
-    wildcard_entry: &VersionOverride,
-    name: &str,
-    catalogs: &Catalogs,
-) -> Result<VersionOverride, ParseOverridesError> {
-    let pattern = &wildcard_entry.target_pkg.name;
-    Ok(VersionOverride {
-        target_pkg: PackageSelector { name: name.to_string(), ..wildcard_entry.target_pkg.clone() },
-        new_bare_specifier: resolve_catalog_in_value(
-            catalogs,
-            name.to_string(),
-            &wildcard_entry.new_bare_specifier,
-        )?,
-        expanded_lockfile_key: Some(replace_target_name(&wildcard_entry.selector, pattern, name)),
-        ..wildcard_entry.clone()
-    })
-}
-
-/// `selector` with `name` in place of its target name `pattern`.
-fn replace_target_name(selector: &str, pattern: &str, name: &str) -> String {
-    let (parent, target) = match split_parent_selector(selector) {
-        Some((parent, target)) => (Some(parent), target.trim_start()),
-        None => (None, selector),
-    };
-    let rest = target.strip_prefix(pattern).expect("a target selector starts with its target name");
-    match parent {
-        Some(parent) => format!("{parent}>{name}{rest}"),
-        None => format!("{name}{rest}"),
-    }
 }
 
 /// Split a raw selector key into its (optional) parent half and its
@@ -480,6 +411,8 @@ fn resolve_catalog_in_value(
         }
     }
 }
+
+mod catalog_wildcard;
 
 #[cfg(test)]
 mod tests;

@@ -10,7 +10,10 @@ use pnpm_workspace_projects_graph::{
     GraphProject,
 };
 use serde_json::Value;
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::Path,
+};
 
 /// The `pnpm.overrides` hook the workspace projects graph applies, so an
 /// override that points a dependency at a workspace sibling becomes an
@@ -63,7 +66,12 @@ fn build_overrides_rewriter(
     match catalog_values {
         CatalogValues::Dereference => {}
         CatalogValues::Keep => {
-            for (entry, raw_value) in parsed.iter_mut().zip(map.values()) {
+            let raw_values: HashMap<&str, &String> = map
+                .iter()
+                .map(|(selector, value)| (selector.trim(), value))
+                .collect();
+            for entry in &mut parsed {
+                let raw_value = raw_values[entry.selector.as_str()];
                 if !entry.converge && parse_catalog_protocol(raw_value).is_some() {
                     entry.new_bare_specifier.clone_from(raw_value);
                 }

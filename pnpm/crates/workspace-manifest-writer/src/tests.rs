@@ -425,6 +425,28 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some(original));
     }
 
+    #[test]
+    fn keeps_entries_a_wildcard_catalog_override_matches() {
+        let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
+        let out = run_cleanup(
+            Some(
+                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n  unused: 1.0.0\n\
+                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n    '@other/b': 3.0.0\n\
+                 overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
+            ),
+            None,
+            &[&consumer],
+        );
+        assert_eq!(
+            out.as_deref(),
+            Some(
+                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n\
+                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n\
+                 overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
+            ),
+        );
+    }
+
     /// TS: `remove catalogs unused by dependencies and workspace
     /// overrides`.
     #[test]
