@@ -43,14 +43,30 @@ pub enum ToolError {
         project: String,
         version: String,
     },
+
+    #[display("The tool {alias} of project {project} is a peer dependency of {dependent}")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_IS_PEER),
+        help(
+            "A package that other packages of the project take as a peer dependency cannot be a tool. Remove dependenciesMeta.{alias}.tool to install it as a regular dependency."
+        )
+    )]
+    IsPeer {
+        #[error(not(source))]
+        alias: String,
+        project: String,
+        dependent: String,
+    },
 }
 
 /// Fail on the first importer of `lockfile` with a tool that is not a
-/// development dependency, or whose snapshot takes peers from the project.
+/// development dependency, whose snapshot takes peers from the project, or
+/// that another package of the project takes as a peer.
 pub(super) fn check_tools(lockfile: &Lockfile) -> Result<(), ToolError> {
     for (project, importer) in &lockfile.importers {
         check_marked_tools_are_dev_dependencies(project, importer)?;
         check_tools_need_no_peers(project, importer)?;
+        peer_dependents::check_tools_are_no_peers(project, importer, lockfile)?;
     }
     Ok(())
 }
@@ -99,6 +115,8 @@ fn check_tools_need_no_peers(project: &str, importer: &ProjectSnapshot) -> Resul
         None => Ok(()),
     }
 }
+
+mod peer_dependents;
 
 #[cfg(test)]
 mod tests;

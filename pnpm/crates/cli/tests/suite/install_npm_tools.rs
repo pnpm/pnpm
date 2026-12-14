@@ -386,3 +386,21 @@ fn a_tool_that_builds_is_built_in_the_global_virtual_store() {
     assert!(slot.join("generated-by-postinstall.js").is_file(), "the tool was not built");
     assert!(!project.frozen_install_materializes(), "an intact tree was materialized again");
 }
+
+#[test]
+fn a_tool_that_another_dependency_takes_as_a_peer_fails_the_install() {
+    let project = Project::new(&serde_json::json!({
+        "devDependencies": {
+            "@pnpm.e2e/abc": "1.0.0",
+            "@pnpm.e2e/peer-a": "1.0.0",
+            "@pnpm.e2e/peer-b": "1.0.0",
+            "@pnpm.e2e/peer-c": "1.0.0",
+        },
+        "dependenciesMeta": { "@pnpm.e2e/peer-a": { "tool": true } },
+    }));
+
+    let output = project.pnpm_fails(&["install"]);
+
+    assert!(output.contains("ERR_PNPM_TOOL_IS_PEER"), "{output}");
+    assert!(output.contains("@pnpm.e2e/abc@1.0.0"), "{output}");
+}
