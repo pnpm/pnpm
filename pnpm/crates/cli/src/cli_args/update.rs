@@ -141,7 +141,7 @@ impl UpdateArgs {
         include_direct: &'a [DependencyGroup],
         update_actions: bool,
         packages: &'a [String],
-        config: &Config,
+        action_matcher: Option<Matcher>,
     ) -> InteractiveUpdateOptions<'a> {
         // `--no-save` keeps the manifest ranges, so the update stays inside
         // them whatever `--latest` or `--tag` asks for.
@@ -158,9 +158,7 @@ impl UpdateArgs {
             include_direct,
             package_selectors,
             include_github_actions: update_actions,
-            action_matcher: update_actions
-                .then(|| crate::github_actions::action_matcher(&self.packages, config))
-                .flatten(),
+            action_matcher,
             latest_github_actions: self.selection.latest,
             prompt: self.prompt,
             details: if self.selection.display.long {

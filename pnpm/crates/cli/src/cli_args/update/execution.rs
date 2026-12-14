@@ -314,16 +314,13 @@ impl UpdateArgs {
         inputs: &UpdateInputs,
     ) -> miette::Result<Option<Vec<String>>> {
         let packages = inputs.package_selectors(&self.packages);
+        let action_matcher = inputs.action_matcher(&self.packages, state.config);
         if !self.selection.display.interactive
             && inputs.update_actions
             && crate::github_actions::selects_actions_only(&self.packages, &packages)
         {
-            self.update_github_actions::<Reporter>(
-                inputs,
-                inputs.action_matcher(&self.packages, state.config).as_ref(),
-                state.config,
-            )
-            .await?;
+            self.update_github_actions::<Reporter>(inputs, action_matcher.as_ref(), state.config)
+                .await?;
             return Ok(None);
         }
         let lockfile = command_lockfile(&state.lockfile, &inputs.lockfile_path)?.document;
@@ -331,7 +328,7 @@ impl UpdateArgs {
             &inputs.include_direct,
             inputs.update_actions,
             &packages,
-            state.config,
+            action_matcher,
         );
         match selection {
             Some(selection) => {
