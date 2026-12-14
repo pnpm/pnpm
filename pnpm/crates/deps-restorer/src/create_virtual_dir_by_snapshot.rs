@@ -245,7 +245,7 @@ impl CreateVirtualDirBySnapshot<'_> {
             save_path,
             cas_paths,
             slot_import_opts(
-                self.layout,
+                self.layout.is_global_slot(self.dependencies.package_key),
                 SlotForceInputs {
                     source_is_mutable: self.source.is_mutable,
                     source_exists: self.source.source_exists,
@@ -380,7 +380,7 @@ struct SlotForceInputs {
 }
 
 fn slot_import_opts<'a>(
-    layout: &crate::VirtualStoreLayout,
+    shared_slot: bool,
     slot: SlotForceInputs,
     swap_lock: Option<&'a crate::ModulesSwapLock>,
 ) -> ImportIndexedDirOpts<'a> {
@@ -391,7 +391,7 @@ fn slot_import_opts<'a>(
     } = slot;
     // Mutable sources can reuse a slot for different contents, so a complete
     // import may be stale.
-    let safe_to_skip = layout.enable_global_virtual_store() && !source_is_mutable;
+    let safe_to_skip = shared_slot && !source_is_mutable;
     // A mutable source that is currently missing must never be forced, even by
     // force_import; see SlotImportSource::source_exists.
     if source_is_mutable && !source_exists {

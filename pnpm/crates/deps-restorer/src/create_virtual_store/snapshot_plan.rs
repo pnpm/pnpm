@@ -203,7 +203,7 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     let resolution = probe.packages
         .get(&snapshot_key.without_peer())
         .map(|package| &package.resolution);
-    if !probe.layout.enable_global_virtual_store()
+    if !probe.layout.is_global_slot(snapshot_key)
         && schedule_local_replacement(probe, snapshot_key, resolution, cache_keys)?
     {
         return Ok(false);
@@ -222,7 +222,7 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     // store already holds (pnpm/pnpm#14510). Mirrors the GVS fast path
     // in pnpm's `lockfileToDepGraph`.
     let gvs_slot_is_authoritative =
-        probe.layout.enable_global_virtual_store() && !probe.policy.force;
+        probe.layout.is_global_slot(snapshot_key) && !probe.policy.force;
     if !current_entry_unchanged && !gvs_slot_is_authoritative {
         return Ok(false);
     }
@@ -309,7 +309,7 @@ fn slot_contents_complete<Reporter: self::Reporter>(
     // re-created it after the record was written and been interrupted
     // halfway (pnpm/pnpm#16642).
     let record_vouches_for_slot =
-        current_entry_unchanged && !probe.layout.enable_global_virtual_store();
+        current_entry_unchanged && !probe.layout.is_global_slot(snapshot_key);
     // The importer populates shared GVS slots in place, so an existing
     // directory may be an import another install is still filling or
     // died halfway through (see `import_into_shared_dir`). Without a

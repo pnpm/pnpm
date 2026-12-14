@@ -151,7 +151,7 @@ pub(super) fn lay_out_slots<'l>(
     deferred_engine_name: Option<&pnpm_deps_restorer::materialization_plan::DeferredEngineName>,
 ) -> (VirtualStoreLayout, Option<pnpm_deps_restorer::DirCloneCache<'l>>) {
     let phase_start = std::time::Instant::now();
-    let layout = VirtualStoreLayout::new(
+    let layout = VirtualStoreLayout::for_architectures(
         install.drivers.config,
         install.drivers.config.enable_global_virtual_store
             .then_some(engine_name.as_deref())
@@ -160,6 +160,7 @@ pub(super) fn lay_out_slots<'l>(
         initial.packages.as_ref(),
         Some(allow_build_policy),
         Some(install.projects.lockfile_dir),
+        install.projects.supported_architectures,
     );
     let dir_clone_cache = pnpm_deps_restorer::DirCloneCache::build(
         install.drivers.config,
@@ -169,6 +170,7 @@ pub(super) fn lay_out_slots<'l>(
         initial.packages.as_ref(),
         Some(allow_build_policy),
         Some(install.projects.lockfile_dir),
+        install.projects.supported_architectures,
     );
     log_layout_phase(install.drivers.config, phase_start);
     (layout, dir_clone_cache)

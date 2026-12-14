@@ -117,9 +117,10 @@ pub(super) fn hardened_install_config(
     install_config.modules_dir = environment_dir.join("node_modules");
     install_config.install_state_dir = environment_dir.join("node_modules").join(".pnpm");
     install_config.enable_global_virtual_store = global_virtual_store_dir.is_some();
-    if let Some(global_virtual_store_dir) = global_virtual_store_dir {
-        install_config.global_virtual_store_dir = global_virtual_store_dir;
-    }
+    // A project-local install still places a runtime in the global
+    // virtual store, which a private install keeps inside the environment.
+    install_config.global_virtual_store_dir =
+        global_virtual_store_dir.unwrap_or_else(|| environment_dir.join("links"));
     install_config.node_linker = NodeLinker::Isolated;
     install_config.workspace_dir = Some(environment_dir.to_path_buf());
     install_config.configured_lockfile_dir = None;

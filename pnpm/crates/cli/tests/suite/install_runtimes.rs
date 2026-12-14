@@ -1,3 +1,4 @@
+mod global_store;
 mod no_runtime;
 mod resolve_platforms;
 
@@ -55,6 +56,7 @@ fn installs_node_deno_and_bun_then_reinstalls_them_offline() {
         .assert()
         .success();
     assert_installed(&workspace, &fixtures);
+    assert_runtimes_shared(&root, &workspace, &fixtures);
     let node_root = workspace.join("node_modules/node");
     let node_extras = if host_platform() == "win32" {
         [
@@ -183,8 +185,22 @@ fn installs_node_runtime_for_the_requested_target_architecture() {
 
 #[test]
 fn relinks_the_runtime_when_the_selected_archive_changes() {
+    assert_relinks_the_runtime_when_the_selected_archive_changes("project");
+}
+
+#[test]
+fn relinks_the_runtime_when_the_selected_archive_changes_in_the_global_virtual_store() {
+    assert_relinks_the_runtime_when_the_selected_archive_changes("global");
+}
+
+fn assert_relinks_the_runtime_when_the_selected_archive_changes(virtual_store_type: &str) {
     let root = tempfile::tempdir().unwrap();
     let workspace = prepare_workspace(&root, "");
+    let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+    let settings = fs::read_to_string(&workspace_yaml)
+        .unwrap()
+        .replace("virtualStoreType: project", &format!("virtualStoreType: {virtual_store_type}"));
+    fs::write(&workspace_yaml, settings).unwrap();
     let mut server = mockito::Server::new();
     let mut linux = runtime_fixture(&mut server, "node", "22.0.0", "linux", "x64");
     let windows = runtime_fixture(&mut server, "node", "22.0.0", "win32", "x64");
@@ -1500,6 +1516,32 @@ fn assert_installed(workspace: &Path, fixtures: &[RuntimeFixture]) {
             .iter()
             .any(|path| path.exists()),
             "runtime bin was not linked for {}",
+            fixture.name,
+        );
+    }
+}
+
+/// A project-local install still places each runtime in the global
+/// virtual store, so projects share one copy.
+fn assert_runtimes_shared(root: &TempDir, workspace: &Path, fixtures: &[RuntimeFixture]) {
+    let links = root
+        .path()
+        .join("store")
+        .canonicalize()
+        .unwrap();
+    for fixture in fixtures {
+        let runtime = workspace
+            .join("node_modules")
+            .join(fixture.name)
+            .canonicalize()
+            .unwrap();
+        dbg!(&runtime, &links);
+        assert!(runtime.starts_with(&links), "{} is not in the store", fixture.name);
+        assert!(
+            runtime
+                .components()
+                .any(|component| component.as_os_str() == "links"),
+            "{} is not in the global virtual store",
             fixture.name,
         );
     }

@@ -22,8 +22,10 @@
 pub use graph_hash::BuildGating;
 
 mod graph_hash;
+mod runtime_slots;
 mod staging;
 use graph_hash::GvsHasher;
+use runtime_slots::RuntimeSlots;
 use staging::new_staging_token;
 
 use crate::{
@@ -45,6 +47,7 @@ use pnpm_lockfile::{
     SnapshotEntry,
     VersionPart,
 };
+use pnpm_package_is_installable::SupportedArchitectures;
 use std::{
     collections::HashMap,
     path::{
@@ -111,6 +114,10 @@ pub struct VirtualStoreLayout {
     /// Names this install's staging directories, so they never collide
     /// with another install's. See [`Self::staging_package_dir`].
     staging_token: String,
+
+    /// `Some` in a project-local install, whose runtimes still live in
+    /// the global virtual store.
+    runtime_slots: Option<Arc<RuntimeSlots>>,
 }
 
 /// Bump when global slot paths or their cached encoding change. Existing
@@ -145,6 +152,7 @@ impl VirtualStoreLayout {
             virtual_store_dir_max_length,
             lockfile_dir: None,
             staging_token: new_staging_token(),
+            runtime_slots: None,
         }
     }
 
@@ -214,19 +222,57 @@ impl VirtualStoreLayout {
         allow_build_policy: Option<&AllowBuildPolicy>,
         lockfile_dir: Option<&Path>,
     ) -> Self {
+        Self::for_architectures(
+            config,
+            engine,
+            snapshots,
+            packages,
+            allow_build_policy,
+            lockfile_dir,
+            config.supported_architectures.as_ref(),
+        )
+    }
+
+    /// [`Self::new`] for an install whose supported architectures differ
+    /// from the config's, as `--os`, `--cpu` and `--libc` make them. They
+    /// select the archive of each `variations` resolution, whose integrity
+    /// identifies its slot.
+    #[must_use]
+    pub fn for_architectures(
+        config: &Config,
+        engine: Option<&str>,
+        snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
+        packages: Option<&HashMap<PackageKey, PackageMetadata>>,
+        allow_build_policy: Option<&AllowBuildPolicy>,
+        lockfile_dir: Option<&Path>,
+        supported_architectures: Option<&SupportedArchitectures>,
+    ) -> Self {
         let package_store_dir = config.virtual_store_dir().to_path_buf();
         let virtual_store_dir_max_length =
             usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX);
         let cache_key = SideEffectsCacheKey::from_config(config);
         if !config.enable_global_virtual_store {
+            let platform = selected_platform(supported_architectures);
+            let runtime_slots = RuntimeSlots::of(
+                &config.global_virtual_store_dir,
+                snapshots.map(|snapshots| runtime_slots::HashInputs {
+                    snapshots,
+                    packages,
+                    engine,
+                    gating: BuildGating::of(config, allow_build_policy, &cache_key),
+                    lockfile_dir,
+                    platform: &platform,
+                }),
+            );
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
-                env_hash: cache_key.env_hash,
+                env_hash: cache_key.env_hash.clone(),
                 package_store_dir,
                 gvs_suffixes: None,
                 virtual_store_dir_max_length,
                 lockfile_dir: lockfile_dir.map(Path::to_path_buf),
                 staging_token: new_staging_token(),
+                runtime_slots: Some(Arc::new(runtime_slots)),
             };
         }
         Self::global(
@@ -237,11 +283,12 @@ impl VirtualStoreLayout {
             packages,
             BuildGating::of(config, allow_build_policy, &cache_key),
             lockfile_dir,
-            &selected_platform(config),
+            &selected_platform(supported_architectures),
         )
     }
 
-    /// [`Self::new`], with the derived suffix map cached on disk.
+    /// [`Self::for_architectures`], with the derived suffix map cached on
+    /// disk.
     ///
     /// Only the restore path uses it. A caller whose lockfile the
     /// install is about to rewrite gains nothing from an entry it will
@@ -257,18 +304,20 @@ impl VirtualStoreLayout {
         packages: Option<&HashMap<PackageKey, PackageMetadata>>,
         allow_build_policy: Option<&AllowBuildPolicy>,
         lockfile_dir: Option<&Path>,
+        supported_architectures: Option<&SupportedArchitectures>,
     ) -> Self {
         let Some(snapshots) = snapshots.filter(|_| config.enable_global_virtual_store) else {
-            return Self::new(
+            return Self::for_architectures(
                 config,
                 engine,
                 snapshots,
                 packages,
                 allow_build_policy,
                 lockfile_dir,
+                supported_architectures,
             );
         };
-        let platform = selected_platform(config);
+        let platform = selected_platform(supported_architectures);
         let cache_key = SideEffectsCacheKey::from_config(config);
         let mut hasher = GvsHasher::new(
             snapshots,
@@ -310,6 +359,7 @@ impl VirtualStoreLayout {
                 .unwrap_or(usize::MAX),
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
+            runtime_slots: None,
         }
     }
 
@@ -349,6 +399,7 @@ impl VirtualStoreLayout {
                 virtual_store_dir_max_length,
                 lockfile_dir: lockfile_dir.map(Path::to_path_buf),
                 staging_token: new_staging_token(),
+                runtime_slots: None,
             };
         };
         let mut hasher =
@@ -361,6 +412,7 @@ impl VirtualStoreLayout {
             virtual_store_dir_max_length,
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
+            runtime_slots: None,
         }
     }
 
@@ -401,6 +453,12 @@ impl VirtualStoreLayout {
     /// to fire).
     #[must_use]
     pub fn slot_dir(&self, key: &PackageKey) -> PathBuf {
+        if let Some(slot_dir) = self.runtime_slots
+            .as_ref()
+            .and_then(|runtime_slots| runtime_slots.slot_dir(key))
+        {
+            return slot_dir;
+        }
         let suffix = match &self.gvs_suffixes {
             Some(map) => map
                 .get(key)
@@ -419,13 +477,49 @@ impl VirtualStoreLayout {
     #[must_use]
     pub fn is_slot_contained(&self, key: &PackageKey) -> bool {
         let slot_dir = self.slot_dir(key);
-        if !pnpm_fs::is_subdir(&self.package_store_dir, &slot_dir) {
+        let store_dir = self.slot_store_dir(key);
+        if !pnpm_fs::is_subdir(store_dir, &slot_dir) {
             return false;
         }
-        if self.enable_global_virtual_store() {
-            return is_gvs_slot_contained(self.package_store_dir.clone(), key, &slot_dir);
+        if self.is_global_slot(key) {
+            return is_gvs_slot_contained(store_dir.to_path_buf(), key, &slot_dir);
         }
         true
+    }
+
+    /// Whether the snapshot's slot is in the global virtual store, so
+    /// other projects share it. Every slot is under
+    /// [`Self::enable_global_virtual_store`], and a runtime's slot is in
+    /// a project-local install too.
+    #[must_use]
+    pub(crate) fn is_global_slot(&self, key: &PackageKey) -> bool {
+        self.enable_global_virtual_store() || self.runtime_slot_store_dir(key).is_some()
+    }
+
+    /// The directory that holds the snapshot's slot:
+    /// [`Self::package_store_dir`], unless the slot is a runtime's in a
+    /// project-local install.
+    fn slot_store_dir(&self, key: &PackageKey) -> &Path {
+        self.runtime_slot_store_dir(key).unwrap_or(&self.package_store_dir)
+    }
+
+    /// Whether `path` is in a directory this layout places slots in, so a
+    /// link to it is one an install created.
+    #[must_use]
+    pub(crate) fn holds_slot_path(&self, path: &Path) -> bool {
+        pnpm_fs::is_subdir(&self.package_store_dir, path)
+            || self.runtime_slots
+                .as_deref()
+                .is_some_and(|runtime_slots| {
+                    pnpm_fs::is_subdir(runtime_slots.global_virtual_store_dir(), path)
+                })
+    }
+
+    fn runtime_slot_store_dir(&self, key: &PackageKey) -> Option<&Path> {
+        self.runtime_slots
+            .as_deref()
+            .filter(|runtime_slots| runtime_slots.contains(key))
+            .map(RuntimeSlots::global_virtual_store_dir)
     }
 }
 
@@ -690,11 +784,11 @@ mod tests;
 mod gvs_layout_cache;
 
 /// The platform a `variations` resolution selects an archive for: the one
-/// `supportedArchitectures` names, or the host's.
-pub(crate) fn selected_platform(config: &Config) -> PlatformSelector {
-    crate::install_package_by_snapshot::runtime_platform_selector(
-        config.supported_architectures.as_ref(),
-    )
+/// the install's supported architectures name, or the host's.
+pub(crate) fn selected_platform(
+    supported_architectures: Option<&SupportedArchitectures>,
+) -> PlatformSelector {
+    crate::install_package_by_snapshot::runtime_platform_selector(supported_architectures)
 }
 
 /// [`gvs_layout_cache::load`], logging a hit.

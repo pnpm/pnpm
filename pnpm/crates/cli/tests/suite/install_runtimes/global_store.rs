@@ -1,0 +1,199 @@
+//! A project-local install places runtimes in the global virtual store.
+
+use super::{
+    assert_runtimes_shared,
+    command,
+    mock_node_release,
+    prepare_workspace,
+    runtime_fixture,
+    write_runtime_lockfile,
+    write_runtime_manifest,
+};
+use assert_cmd::prelude::*;
+use command_extra::CommandExtra;
+use pnpm_graph_hasher::{
+    host_arch,
+    host_platform,
+};
+use serde_json::json;
+use std::{
+    fs,
+    path::Path,
+};
+
+#[test]
+fn projects_share_one_copy_of_a_runtime() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    let other = root.path().join("other");
+    fs::create_dir(&other).unwrap();
+    for file in ["pnpm-workspace.yaml", "package.json", "pnpm-lock.yaml"] {
+        fs::copy(workspace.join(file), other.join(file)).unwrap();
+    }
+    let local_copy = workspace.join("node_modules/.pnpm/node@runtime+22.0.0/node_modules/node");
+    fs::create_dir_all(&local_copy).unwrap();
+
+    for project in [&workspace, &other] {
+        command(project)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+        assert_runtimes_shared(&root, project, &fixtures);
+    }
+
+    let runtime = |project: &Path| {
+        project
+            .join("node_modules/node")
+            .canonicalize()
+            .unwrap()
+    };
+    assert_eq!(runtime(&workspace), runtime(&other));
+    fixtures[0].archive_mock.assert();
+    let local_runtimes: Vec<_> = fs::read_dir(workspace.join("node_modules/.pnpm"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .filter(|name| name.to_string_lossy().starts_with("node@runtime"))
+        .collect();
+    assert!(
+        local_runtimes.is_empty(),
+        "project-local runtime copies were kept: {local_runtimes:?}"
+    );
+}
+
+#[test]
+fn store_prune_keeps_a_runtime_that_a_dependency_pins() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let version = "22.19.0-rc.1";
+    let _mocks = mock_node_release(&mut server, version);
+    let workspace = prepare_workspace(
+        &root,
+        format!("nodeDownloadMirrors:\n  rc: '{}/'\n", server.url()).as_str(),
+    );
+    let dependency = workspace.join("dependency");
+    fs::create_dir(&dependency).unwrap();
+    fs::write(
+        dependency.join("package.json"),
+        json!({
+            "name": "dependency",
+            "version": "1.0.0",
+            "engines": {
+                "runtime": { "name": "node", "version": version, "onFail": "download" },
+            },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("package.json"),
+        json!({ "dependencies": { "dependency": "file:dependency" } }).to_string(),
+    )
+    .unwrap();
+    command(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let dependency_slot = workspace
+        .join("node_modules/dependency")
+        .canonicalize()
+        .unwrap();
+    let runtime = dependency_slot
+        .parent()
+        .unwrap()
+        .join("node")
+        .canonicalize()
+        .unwrap();
+    let links = root
+        .path()
+        .join("store")
+        .canonicalize()
+        .unwrap();
+    dbg!(&runtime, &links);
+    assert!(runtime.starts_with(&links), "the pinned runtime is not in the store");
+
+    command(&workspace)
+        .with_args(["store", "prune"])
+        .assert()
+        .success();
+
+    assert!(runtime.join("package.json").is_file(), "store prune removed the pinned runtime");
+}
+
+/// The up-to-date check of a frozen install skips materialization, which
+/// reports no `pnpm:stats`.
+#[test]
+fn a_frozen_repeat_install_is_up_to_date_until_the_runtime_is_gone() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    let materializes = || {
+        let output = command(&workspace)
+            .with_args(["install", "--frozen-lockfile", "--offline", "--reporter=ndjson"])
+            .assert()
+            .success();
+        let output = output.get_output();
+        let events = [&output.stdout, &output.stderr].map(|stream| String::from_utf8_lossy(stream));
+        events
+            .iter()
+            .any(|events| events.contains(r#""name":"pnpm:stats""#))
+    };
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    assert!(!materializes(), "an intact tree was materialized again");
+
+    let runtime = workspace
+        .join("node_modules/node")
+        .canonicalize()
+        .unwrap();
+    fs::remove_dir_all(
+        runtime
+            .parent()
+            .unwrap()
+            .parent()
+            .unwrap(),
+    )
+    .unwrap();
+    assert!(materializes(), "a missing runtime was not restored");
+    assert_runtimes_shared(&root, &workspace, &fixtures);
+}
+
+#[test]
+fn list_reports_the_runtime_in_the_global_virtual_store() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "");
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = command(&workspace)
+        .with_args(["list", "--parseable"])
+        .assert()
+        .success();
+    let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
+    let runtime = workspace
+        .join("node_modules/node")
+        .canonicalize()
+        .unwrap();
+    dbg!(&listed, &runtime);
+    assert!(
+        listed
+            .lines()
+            .any(|line| Path::new(line) == runtime),
+        "the runtime's directory is not listed",
+    );
+}

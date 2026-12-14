@@ -227,6 +227,7 @@ impl<'a> FrozenInputs<'a> {
             packages,
             Some(allow_build_policy),
             Some(install.projects.workspace_root),
+            install.platform.supported_architectures,
         );
         tracing::info!(
             target: "pnpm::install::phase",
@@ -279,6 +280,7 @@ impl<'a> FrozenInputs<'a> {
             packages,
             Some(allow_build_policy),
             Some(install.projects.workspace_root),
+            install.platform.supported_architectures,
         )
     }
 

@@ -164,7 +164,9 @@ fn needed_virtual_store_names<'a>(
     let mut needed =
         HashSet::from(["node_modules".to_string(), Lockfile::CURRENT_FILE_NAME.to_string()]);
     for key in snapshot_keys {
-        if skipped.contains(key) {
+        // A runtime lives in the global virtual store, so a copy here is
+        // surplus.
+        if skipped.contains(key) || pnpm_deps_path::is_runtime_dep_path(&key.to_string()) {
             continue;
         }
         needed.insert(key.to_virtual_store_name(virtual_store_dir_max_length));

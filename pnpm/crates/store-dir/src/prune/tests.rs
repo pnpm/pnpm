@@ -309,6 +309,36 @@ fn prune_marks_transitive_slot_reachable() {
     assert!(bar.exists(), "transitive dep slot also survives");
 }
 
+/// A project-local install links a runtime from the global virtual store,
+/// and so does the slot of a package that pins one.
+#[test]
+fn prune_keeps_slots_linked_from_a_project_local_virtual_store() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let node = make_slot(&links, "@", "node", "runtime:22.0.0", "nodeh01");
+    let deno = make_slot(&links, "@", "deno", "runtime:2.0.0", "denoh01");
+    let unused = make_slot(&links, "@", "bun", "runtime:1.0.0", "bunh01");
+
+    let project = tempdir().unwrap();
+    let local_slots = project.path().join("node_modules/.pnpm");
+    let unscoped = local_slots.join("foo@1.0.0/node_modules");
+    let scoped = local_slots.join("@scope+bar@1.0.0/node_modules/@scope");
+    fs::create_dir_all(unscoped.join("foo")).unwrap();
+    fs::create_dir_all(&scoped).unwrap();
+    symlink_dir(&node.join("node_modules/node"), &unscoped.join("node")).unwrap();
+    symlink_dir(&deno.join("node_modules/deno"), &scoped.join("deno")).unwrap();
+    fs::write(local_slots.join("lock.yaml"), "").unwrap();
+    register_project(&store_dir, project.path()).expect("register");
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+    assert!(node.exists(), "a slot linked from a local slot survives");
+    assert!(deno.exists(), "a slot linked from a scoped local slot entry survives");
+    assert!(!unused.exists(), "an unlinked slot is pruned");
+}
+
 #[test]
 fn nonexistent_loader_roots_cannot_escape_links_through_parent_components() {
     let temporary = tempdir().unwrap();

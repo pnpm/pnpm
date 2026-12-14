@@ -903,21 +903,15 @@ fn remove_obsolete_child_skips_traversal_through_a_dependency_symlink() {
 /// must still force, since that reflects a real change.
 #[test]
 fn slot_import_opts_forces_only_when_a_mutable_source_exists() {
-    let dir = tempdir().expect("tempdir");
-    let layout = crate::VirtualStoreLayout::legacy(
-        dir.path().to_path_buf(),
-        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
-    );
-
     let missing_source = slot_import_opts(
-        &layout,
+        false,
         SlotForceInputs { source_is_mutable: true, source_exists: false, force_import: false },
         None,
     );
     assert!(!missing_source.force, "a missing mutable source must not force a reimport");
 
     let existing_source = slot_import_opts(
-        &layout,
+        false,
         SlotForceInputs { source_is_mutable: true, source_exists: true, force_import: false },
         None,
     );
@@ -928,14 +922,8 @@ fn slot_import_opts_forces_only_when_a_mutable_source_exists() {
 /// missing.
 #[test]
 fn slot_import_opts_missing_source_overrides_force_import() {
-    let dir = tempdir().expect("tempdir");
-    let layout = crate::VirtualStoreLayout::legacy(
-        dir.path().to_path_buf(),
-        usize::try_from(pnpm_config::default_virtual_store_dir_max_length()).unwrap(),
-    );
-
     let force_import = slot_import_opts(
-        &layout,
+        false,
         SlotForceInputs { source_is_mutable: true, source_exists: false, force_import: true },
         None,
     );

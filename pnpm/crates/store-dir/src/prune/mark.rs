@@ -211,20 +211,69 @@ fn walk_symlinks_to_store<Sys: FsReadLink>(
     for entry in entries {
         let entry =
             entry.map_err(|error| PruneError::ReadMarkDir { path: dir.to_path_buf(), error })?;
-        if let Some(next_dir) = next_walk_dir::<Sys>(&entry, canonical_links, reachable)? {
+        if entry.file_name() == ".pnpm" {
+            walk_local_slot_links::<Sys>(&entry.path(), canonical_links, reachable, visited)?;
+        } else if let Some(next_dir) = next_walk_dir::<Sys>(&entry, canonical_links, reachable)? {
             walk_symlinks_to_store::<Sys>(&next_dir, canonical_links, reachable, visited)?;
         }
     }
     Ok(())
 }
 
+/// Follow the links from the slots of a project-local virtual store into
+/// the global one. A project-local install places runtimes there, and a
+/// package that pins a runtime links to it from its own slot.
+///
+/// Reads only each slot's `node_modules`, so the walk does not descend
+/// into the packages themselves.
+fn walk_local_slot_links<Sys: FsReadLink>(
+    virtual_store_dir: &Path,
+    canonical_links: &Path,
+    reachable: &mut HashSet<PathBuf>,
+    visited: &mut HashSet<PathBuf>,
+) -> Result<(), PruneError> {
+    for slot in read_dir_paths(virtual_store_dir)? {
+        for entry in read_dir_paths(&slot.join("node_modules"))? {
+            let is_scope = entry
+                .file_name()
+                .is_some_and(|name| name.to_string_lossy().starts_with('@'));
+            let links = if is_scope { read_dir_paths(&entry)? } else { vec![entry] };
+            for link in links {
+                let Some(slot) = linked_store_slot::<Sys>(&link, canonical_links)? else {
+                    continue;
+                };
+                let inner_modules = canonical_links.join(&slot).join("node_modules");
+                reachable.insert(slot);
+                walk_symlinks_to_store::<Sys>(&inner_modules, canonical_links, reachable, visited)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The entries of `dir`, none when it is missing or not a directory.
+fn read_dir_paths(dir: &Path) -> Result<Vec<PathBuf>, PruneError> {
+    let entries = match fs::read_dir(dir) {
+        Ok(entries) => entries,
+        Err(error) if matches!(error.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+            return Ok(Vec::new());
+        }
+        Err(error) => return Err(PruneError::ReadMarkDir { path: dir.to_path_buf(), error }),
+    };
+    entries
+        .map(|entry| {
+            entry
+                .map(|entry| entry.path())
+                .map_err(|error| PruneError::ReadMarkDir { path: dir.to_path_buf(), error })
+        })
+        .collect()
+}
+
 /// The directory to descend into for one entry: the store slot a symlink
 /// resolves to (recorded as reachable on the way), or a plain subdirectory.
 ///
-/// `.pnpm` is the project-local virtual store, so it is skipped: the slots
-/// we want are reached *through* its symlinks, not by descending into it
-/// directly. (When GVS is on, `.pnpm` may also be absent, in which case the
-/// skip is a no-op.)
+/// `.pnpm` is the project-local virtual store, which
+/// [`walk_local_slot_links`] reads instead.
 fn next_walk_dir<Sys: FsReadLink>(
     entry: &fs::DirEntry,
     canonical_links: &Path,
@@ -242,10 +291,7 @@ fn next_walk_dir<Sys: FsReadLink>(
         reachable.insert(slot);
         return Ok(Some(inner_modules));
     }
-    if file_type.is_dir()
-        && entry.file_name().to_string_lossy() != ".pnpm"
-        && canonical_links.parent() != Some(entry_path.as_path())
-    {
+    if file_type.is_dir() && canonical_links.parent() != Some(entry_path.as_path()) {
         return Ok(Some(entry_path));
     }
     Ok(None)

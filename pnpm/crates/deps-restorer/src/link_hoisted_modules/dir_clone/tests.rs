@@ -70,6 +70,7 @@ fn cache<'a>(
         Some(packages),
         None,
         None,
+        None,
     )
     .expect("directory clone cache")
 }

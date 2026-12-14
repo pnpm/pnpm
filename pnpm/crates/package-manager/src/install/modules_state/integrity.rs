@@ -17,7 +17,9 @@ use std::collections::BTreeMap;
 /// `pnpm:_broken_node_modules`).
 ///
 /// Under a global virtual store the slot paths depend on graph hashes
-/// the short-circuit doesn't compute, and the hoisted linker has no
+/// the short-circuit doesn't compute. A runtime's slot is in the global
+/// virtual store in a project-local install too, so only its importer
+/// link is checked. The hoisted linker has no
 /// virtual-store slots. Hoisted packages are probed at their recorded
 /// placements, then importer links are checked for both layouts.
 pub(crate) fn frozen_tree_intact(
@@ -280,7 +282,7 @@ fn all_virtual_store_slots_present(
     snapshots
         .keys()
         .all(|key| {
-            if skipped.contains(key) {
+            if skipped.contains(key) || pnpm_deps_path::is_runtime_dep_path(&key.to_string()) {
                 return true;
             }
             // The name is lockfile-controlled: join it with the same
