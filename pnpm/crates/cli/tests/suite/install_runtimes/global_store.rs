@@ -290,3 +290,82 @@ fn list_reports_the_runtime_a_workspace_project_pins() {
     let runtime = runtime.display();
     assert!(is_listed, "{runtime} is not listed in:\n{listed}");
 }
+
+/// Plug'n'Play without symlinks names the runtime's slot itself, so no link
+/// reveals that it is gone.
+#[test]
+fn a_frozen_repeat_install_restores_a_runtime_plug_n_play_names() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "nodeLinker: pnp\nsymlink: false\n");
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    let install = || {
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile"])
+            .assert()
+            .success();
+    };
+    install();
+    let runtime_slots = root
+        .path()
+        .join("store")
+        .canonicalize()
+        .unwrap();
+    let manifests: Vec<PathBuf> = walk_runtime_manifests(&runtime_slots);
+    assert_eq!(manifests.len(), 1, "{manifests:?}");
+    let slot = manifests[0]
+        .ancestors()
+        .nth(3)
+        .unwrap()
+        .to_path_buf();
+    fs::remove_dir_all(&slot).unwrap();
+
+    install();
+
+    assert!(manifests[0].is_file(), "the repeat install left the runtime missing");
+}
+
+/// The `package.json` of every Node.js runtime slot under `dir`.
+fn walk_runtime_manifests(dir: &Path) -> Vec<PathBuf> {
+    let mut found = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else { return found };
+    for entry in entries.map(Result::unwrap) {
+        let path = entry.path();
+        if path.ends_with("node_modules/node") && path.join("package.json").is_file() {
+            found.push(path.join("package.json"));
+        } else if entry.file_type().unwrap().is_dir() && !path.ends_with("files") {
+            found.extend(walk_runtime_manifests(&path));
+        }
+    }
+    found
+}
+
+#[test]
+fn list_reports_the_runtime_of_a_root_with_an_external_modules_dir() {
+    let root = tempfile::tempdir().unwrap();
+    let modules_dir = root.path().join("external/node_modules");
+    let workspace = prepare_workspace(&root, &format!("modulesDir: {}\n", modules_dir.display()));
+    let mut server = mockito::Server::new();
+    let fixtures = [runtime_fixture(&mut server, "node", "22.0.0", host_platform(), host_arch())];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = command(&workspace)
+        .with_args(["list", "--parseable"])
+        .assert()
+        .success();
+    let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
+    let runtime = dunce::canonicalize(modules_dir.join("node")).unwrap();
+    let is_listed = listed
+        .lines()
+        .map(dunce::canonicalize)
+        .any(|listed_dir| listed_dir.is_ok_and(|listed_dir| listed_dir == runtime));
+    let runtime = runtime.display();
+    assert!(is_listed, "{runtime} is not listed in:\n{listed}");
+}

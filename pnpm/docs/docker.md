@@ -109,7 +109,7 @@ a cache over `/pnpm/store` hides the managed runtime for the duration of the
 
 :::caution
 
-A runtime that the project or one of its dependencies pins, through [`devEngines.runtime`](./package_json.md#devenginesruntime) or a `node@runtime:` dependency, is installed into the store, and `node_modules` only links to it. With the store on a cache mount, an image that copies only `node_modules` gets a link to a runtime it does not contain, even when the base image has Node.js. The examples below pin no runtime in the project. They install Node.js into the base image with `pnpm runtime set node 24 -g` instead. A project that pins a runtime needs the store in the final image, at the path it was installed to.
+A runtime that the project or one of its dependencies pins, through [`devEngines.runtime`](./package_json.md#devenginesruntime) or a `node@runtime:` dependency, is installed into the [global virtual store](./global-virtual-store.md), and `node_modules` only links to it. With that directory on a cache mount, an image that copies only `node_modules` gets a link to a runtime it does not contain, even when the base image has Node.js. The examples below pin no runtime in the project. They install Node.js into the base image with `pnpm runtime set node 24 -g` instead. A project that pins a runtime needs the global virtual store in the final image, at the path pnpm installed it to: `<store-path>/links`, or [`globalVirtualStoreDir`](./settings/node-modules.md#globalvirtualstoredir) when it is set.
 
 :::
 

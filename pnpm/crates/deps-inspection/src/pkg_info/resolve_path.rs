@@ -241,7 +241,13 @@ fn resolve_virtual_store_package_path(
             }
             dir
         }
-        // A direct dependency: the importer's own modules directory.
+        // A direct dependency: the importer's own modules directory. The
+        // root's is the configured one, which may be outside the project.
+        None if lexical_normalize(&ctx.linked_path_base_dir)
+            == lexical_normalize(&layout.lockfile_dir) =>
+        {
+            layout.modules_dir.clone()
+        }
         None => ctx.linked_path_base_dir.join(&layout.relative_modules_dir),
     };
     dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)
