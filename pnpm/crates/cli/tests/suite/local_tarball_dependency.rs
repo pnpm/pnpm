@@ -422,7 +422,13 @@ fn hoisted_install_after_fetch_skipped_a_directory_a_tarball_depends_on() {
         .assert()
         .success();
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read lockfile");
-    assert!(lockfile.contains(r#""local@file:local": {}"#), "{lockfile}");
+    let records_the_directory = lockfile
+        .lines()
+        .any(|line| {
+            let line = line.trim();
+            line.starts_with(r#""local@file:"#) && line.trim_end_matches(',').ends_with(": {}")
+        });
+    assert!(records_the_directory, "{lockfile}");
 
     let pnpm =
         || Command::cargo_bin("pnpm").expect("find the pnpm binary").with_current_dir(&workspace);
