@@ -4,6 +4,7 @@ use super::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
     MAX_SHASUMS_BYTES,
+    NO_RETRY,
     PickFileChecksumError,
     ShasumsFileItem,
     ShasumsTrust,
@@ -177,6 +178,108 @@ async fn missing_node_shasums_signature_fails() {
     ));
 }
 
+const RETRY_ONCE: RetryOpts = RetryOpts {
+    retries: 1,
+    factor: 1,
+    min_timeout: std::time::Duration::ZERO,
+    max_timeout: std::time::Duration::ZERO,
+};
+
+/// Mock `path` to answer 503 once and then `body`, to requests whose
+/// `authorization` header matches `authorization`.
+async fn mock_flaky(
+    server: &mut mockito::Server,
+    path: &str,
+    body: Vec<u8>,
+    authorization: &mockito::Matcher,
+) -> [mockito::Mock; 2] {
+    let failure = server
+        .mock("GET", path)
+        .match_header("authorization", authorization.clone())
+        .with_status(503)
+        .expect(1)
+        .create_async()
+        .await;
+    let success = server
+        .mock("GET", path)
+        .match_header("authorization", authorization.clone())
+        .with_status(200)
+        .with_body(body)
+        .expect(1)
+        .create_async()
+        .await;
+    [failure, success]
+}
+
+#[tokio::test]
+async fn verified_fetch_retries_the_checksums_and_the_signature() {
+    let mut server = mockito::Server::new_async().await;
+    let shasums = mock_flaky(
+        &mut server,
+        "/download/release/v22.11.0/SHASUMS256.txt",
+        NODE_22_11_0_SHASUMS.into(),
+        &mockito::Matcher::Missing,
+    )
+    .await;
+    let signature = mock_flaky(
+        &mut server,
+        "/download/release/v22.11.0/SHASUMS256.txt.sig",
+        node_22_11_0_signature(),
+        &mockito::Matcher::Missing,
+    )
+    .await;
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
+
+    let items = fetch_verified_node_shasums_file_cached(&client, &url, None, RETRY_ONCE)
+        .await
+        .expect("the retries fetch both files");
+
+    assert!(!items.is_empty());
+    for mock in shasums.iter().chain(&signature) {
+        mock.assert_async().await;
+    }
+}
+
+#[tokio::test]
+async fn authenticated_verified_fetch_retries_the_checksums_and_the_signature() {
+    let mut server = mockito::Server::new_async().await;
+    let authorization = mockito::Matcher::Exact("Bearer mirror-token".to_string());
+    let shasums = mock_flaky(
+        &mut server,
+        "/download/release/v22.11.0/SHASUMS256.txt",
+        NODE_22_11_0_SHASUMS.into(),
+        &authorization,
+    )
+    .await;
+    let signature = mock_flaky(
+        &mut server,
+        "/download/release/v22.11.0/SHASUMS256.txt.sig",
+        node_22_11_0_signature(),
+        &authorization,
+    )
+    .await;
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
+    let auth_headers =
+        AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
+
+    let items = fetch_verified_node_shasums_file_cached_with_auth_headers(
+        &client,
+        &url,
+        None,
+        &auth_headers,
+        RETRY_ONCE,
+    )
+    .await
+    .expect("the retries fetch both files");
+
+    assert!(!items.is_empty());
+    for mock in shasums.iter().chain(&signature) {
+        mock.assert_async().await;
+    }
+}
+
 /// The second fetch must be served from the cache: the mocks expect
 /// exactly one hit each. The persisted signature is re-verified on the
 /// cached read.
@@ -201,12 +304,14 @@ async fn verified_fetch_caches_the_body_after_verification() {
     let client = pnpm_network::ThrottledClient::new_for_installs();
     let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
 
-    let fetched = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("fetch and verify");
-    let cached = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("serve from cache");
+    let fetched =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("fetch and verify");
+    let cached =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("serve from cache");
 
     assert_eq!(fetched, cached);
     shasums.assert_async().await;
@@ -246,6 +351,7 @@ async fn authenticated_verified_fetch_bypasses_the_cache() {
             &url,
             Some(cache_dir.path()),
             &auth_headers,
+            NO_RETRY,
         )
         .await
         .expect("fetch and verify");
@@ -291,9 +397,15 @@ async fn authenticated_verified_fetch_reselects_auth_after_redirects() {
     let auth_headers =
         AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
 
-    fetch_verified_node_shasums_file_cached_with_auth_headers(&client, &url, None, &auth_headers)
-        .await
-        .expect("fetch redirected checksums and signature");
+    fetch_verified_node_shasums_file_cached_with_auth_headers(
+        &client,
+        &url,
+        None,
+        &auth_headers,
+        NO_RETRY,
+    )
+    .await
+    .expect("fetch redirected checksums and signature");
 
     shasums_redirect.assert_async().await;
     shasums.assert_async().await;
@@ -358,6 +470,7 @@ async fn auth_aware_verified_fetch_bypasses_cache_before_authenticated_redirect(
         &url,
         Some(cache_dir.path()),
         &auth_headers,
+        NO_RETRY,
     )
     .await
     .expect("fetch authenticated redirects instead of cached metadata");
@@ -391,7 +504,7 @@ async fn verified_fetch_does_not_cache_an_unverified_body() {
     let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
 
     for _ in 0..2 {
-        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
             .await
             .expect_err("missing signature must fail");
     }
@@ -587,6 +700,7 @@ async fn authenticated_plain_fetch_ignores_and_preserves_the_url_cache() {
         &url,
         Some(cache_dir.path()),
         &auth_headers,
+        NO_RETRY,
     )
     .await
     .expect("fetch authenticated body");
@@ -622,7 +736,7 @@ async fn authenticated_plain_fetch_reselects_auth_after_redirects() {
     let auth_headers =
         AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
 
-    fetch_shasums_file_cached_with_auth_headers(&client, &url, None, &auth_headers)
+    fetch_shasums_file_cached_with_auth_headers(&client, &url, None, &auth_headers, NO_RETRY)
         .await
         .expect("fetch redirected checksums");
 
@@ -670,6 +784,7 @@ async fn auth_aware_plain_fetch_bypasses_cache_before_authenticated_redirect() {
         &url,
         Some(cache_dir.path()),
         &auth_headers,
+        NO_RETRY,
     )
     .await
     .expect("fetch authenticated redirect instead of cached metadata");
@@ -726,12 +841,14 @@ async fn seeded_verified_cache_without_valid_signature_is_refetched() {
         b"not a signature",
     );
 
-    let refetched = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("seeded entry rejected, genuine pair fetched");
-    let cached = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("genuine pair now serves from the cache");
+    let refetched =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("seeded entry rejected, genuine pair fetched");
+    let cached =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("genuine pair now serves from the cache");
 
     assert_eq!(refetched, cached);
     assert!(
