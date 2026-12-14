@@ -52,7 +52,6 @@ async fn a_401_on_a_private_cargo_registry_carries_the_login_url_challenge() {
         r#"Cargo login_url="http://pnpr.test/cargo/me""#,
     );
 
-    // A named registry's 401 names that registry's own base.
     let response = app
         .clone()
         .oneshot(
@@ -108,6 +107,31 @@ async fn an_auth_layer_401_on_a_private_cargo_registry_still_carries_the_challen
     let response = app
         .clone()
         .oneshot(publish_request(Some("pnpr_workload_not-a-jwt"), body))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        response.headers()[header::WWW_AUTHENTICATE],
+        r#"Cargo login_url="http://pnpr.test/cargo/me""#,
+    );
+}
+
+#[tokio::test]
+async fn an_expired_session_401_on_a_private_cargo_registry_still_carries_the_challenge() {
+    let tmp = TempDir::new().unwrap();
+    let app = router_with_auth(
+        cargo_config(tmp.path().to_path_buf(), "http://upstream.invalid/", "$authenticated"),
+        AuthState::in_memory(),
+    );
+    let archive = crate_archive("demo", "0.1.0");
+    let body = publish_body(&metadata("demo", "0.1.0"), &archive);
+
+    // The session store fails closed on a `pnpr_oidc_` token it no longer
+    // holds, as it does for an expired session; the 401 it rejects with must
+    // still carry the challenge.
+    let response = app
+        .clone()
+        .oneshot(publish_request(Some("pnpr_oidc_expired-session"), body))
         .await
         .unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
