@@ -7,6 +7,7 @@ pub use seed_policy::{
     PreferredVersionsOverride,
     UpdateSeedPolicy,
 };
+pub use tools::ToolError;
 
 mod persist;
 use persist::{
@@ -73,6 +74,7 @@ mod permission_warnings;
 use materialization::finish_resolved_install;
 
 mod errors;
+mod tools;
 
 mod seed_policy;
 

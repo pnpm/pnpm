@@ -45,6 +45,22 @@ pub fn safe_join_modules_dir(
     Ok(pnpm_fs::join_slash_separated_path(modules.to_path_buf(), alias))
 }
 
+/// [`safe_join_modules_dir`] for the name of an importer's direct dependency
+/// link, as [`crate::direct_dep_link_name`] gives it: an alias, or an alias
+/// under [`crate::TOOLS_DIR`].
+pub fn safe_join_direct_dep_link(
+    modules: &Path,
+    link_name: &str,
+) -> Result<PathBuf, InvalidDependencyAliasError> {
+    match link_name
+        .strip_prefix(crate::TOOLS_DIR)
+        .and_then(|rest| rest.strip_prefix('/'))
+    {
+        Some(alias) => safe_join_modules_dir(&modules.join(crate::TOOLS_DIR), alias),
+        None => safe_join_modules_dir(modules, link_name),
+    }
+}
+
 pub fn safe_join_workspace_modules_dir(
     modules: &Path,
     alias: &str,

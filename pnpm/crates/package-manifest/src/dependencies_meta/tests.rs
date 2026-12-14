@@ -53,3 +53,23 @@ fn unmarking_a_tool_keeps_its_other_flags() {
         json!({ "optional-tool": { "optional": true }, "other": { "injected": true } }),
     );
 }
+
+#[test]
+fn unmarking_the_last_tool_removes_dependencies_meta() {
+    let mut manifest = manifest(json!({ "dependenciesMeta": { "tool": { "tool": true } } }));
+
+    manifest.unmark_tool("tool");
+
+    assert_eq!(*manifest.value(), json!({}));
+}
+
+#[test]
+fn marks_tool_reads_the_flag() {
+    let manifest = manifest(json!({
+        "dependenciesMeta": { "tool": { "tool": true }, "other": { "optional": true } },
+    }));
+
+    assert!(manifest.marks_tool("tool"));
+    assert!(!manifest.marks_tool("other"));
+    assert!(!manifest.marks_tool("absent"));
+}

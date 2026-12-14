@@ -233,7 +233,13 @@ pub(super) fn managed_runtime_bin(
     name: &str,
     trusted_root: &Path,
 ) -> Option<PathBuf> {
-    let package_dir = dunce::canonicalize(environment_dir.join("node_modules").join(name)).ok()?;
+    // An environment installed by an earlier pnpm links the runtime at
+    // `node_modules/<name>`, which `installed_dependency_dir` falls back to.
+    let package_dir = dunce::canonicalize(pnpm_package_manifest::installed_dependency_dir(
+        &environment_dir.join("node_modules"),
+        name,
+    ))
+    .ok()?;
     let trusted_root = dunce::canonicalize(trusted_root).ok()?;
     if !package_dir.starts_with(&trusted_root) {
         return None;

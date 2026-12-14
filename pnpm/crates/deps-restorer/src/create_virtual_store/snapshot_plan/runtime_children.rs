@@ -1,14 +1,14 @@
-//! A project-local slot links each runtime child into the global virtual
-//! store, or into the project under `frozenStore` or a patch. Neither the
+//! A project-local slot links each runtime child, and each child a tool
+//! depends on, into the global virtual store, or into the project under
+//! `frozenStore` or a patch, and a tool's child under `symlink: false`. Neither the
 //! slot's lockfile record nor its path names that target, so a reused slot
-//! can still link a runtime where an earlier install placed it.
+//! can still link such a child where an earlier install placed it.
 
 use super::super::CreateVirtualStoreError;
 use crate::{
     VirtualStoreLayout,
     safe_join_modules_dir::safe_join_modules_dir,
 };
-use pnpm_deps_path::is_runtime_dep_path;
 use pnpm_lockfile::{
     PackageKey,
     SnapshotEntry,
@@ -18,9 +18,9 @@ use std::{
     path::Path,
 };
 
-/// Whether every runtime child link in the snapshot's slot names the
-/// runtime's slot in `layout`, in the global virtual store or in the
-/// project, whichever an earlier install linked.
+/// Whether every link in the snapshot's slot to a child whose slot may move
+/// ([`VirtualStoreLayout::may_move_slot`]) names the child's slot in
+/// `layout`.
 pub(super) fn runtime_children_linked(
     snapshot_key: &PackageKey,
     snapshot: &SnapshotEntry,
@@ -38,7 +38,7 @@ pub(super) fn runtime_children_linked(
         .flatten()
     {
         let Some(child) = dep_ref.resolve(alias) else { continue };
-        if policy.skipped.contains(&child) || !is_runtime_dep_path(&child.to_string()) {
+        if policy.skipped.contains(&child) || !layout.may_move_slot(&child) {
             continue;
         }
         let (Ok(link), Ok(target)) = (

@@ -12,11 +12,63 @@ Besides npm packages, pnpm installs runtimes and command-line tools. A tool is d
 | [`gh-release:`](#tools-from-github-releases) | a tool from the release assets of a GitHub repository |
 | [`crate:`](#tools-built-from-crates) | the executables of a crate, built from its sources |
 
+An npm package that a project only runs, such as a linter or a bundler's CLI, can be [installed as a tool](#npm-packages-as-tools) too.
+
 See also:
 
 * [Other package managers](./package-managers.md) for npm, Yarn, and Bun as a project's package manager.
 * [Rust toolchain](./cargo.md#rust-toolchain) for the toolchain a `rust-toolchain.toml` names.
 * [`pnpm runtime`](./cli/runtime.md) and [`pnpm shim`](./cli/shim.md) for choosing a runtime per project.
+
+## How a tool is installed
+
+A tool is an entry of `devDependencies` whose commands the project runs but whose code it never imports. pnpm installs it apart from the project's other dependencies:
+
+* `pnpm install` links the tool's commands into `node_modules/.bin`. The project gets no `node_modules/<name>` for the tool, so its code cannot import the tool.
+* Nothing the tool depends on is [hoisted](./settings/node-modules.md#hoistpattern).
+* The tool and its dependencies are in the [global virtual store](./global-virtual-store.md), whatever the [`virtualStoreType`](./settings/node-modules.md#virtualstoretype). Projects that install the same tool share one copy. They are in the project's `node_modules/.pnpm` instead:
+  * under [`frozenStore`](./settings/store.md#frozenstore);
+  * under [`symlink: false`](./settings/node-modules.md#symlink), except for a runtime;
+  * for a [patched](./cli/patch.md) runtime, and for a tool that depends on one.
+* The [`hoisted`](./settings/node-modules.md#nodelinker) linker installs a tool like any other dependency.
+
+Runtimes and [provisioned tools](#provisioned-tools) are tools in every dependency field. `crate:`, `aqua:`, and `gh-release:` entries of `devDependencies` are tools. An npm package is a tool when [`dependenciesMeta.<name>.tool`](./package_json.md#dependenciesmetatool) is `true`.
+
+## npm packages as tools
+
+Added in: v12.30.0
+
+Mark an entry of `devDependencies` as a tool with `dependenciesMeta`:
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "turbo": "^2.3.0"
+  },
+  "dependenciesMeta": {
+    "turbo": {
+      "tool": true
+    }
+  }
+}
+```
+
+[`pnpm add --save-tool`](./cli/add.md#--save-tool) writes both:
+
+```sh
+pnpm add --save-tool turbo
+```
+
+`pnpm add` keeps the flag when it updates the tool. Adding the package to another group, such as with `--save-prod`, turns it into a regular dependency.
+
+An install fails when the tool:
+
+* is listed in `dependencies` or `optionalDependencies`. A tool can only be a development dependency.
+* is a `link:` dependency. A tool is installed from a package, not linked from a directory.
+* takes a peer dependency from the project's own dependencies. pnpm installs the tool apart from the project, so the project cannot provide its peers. A peer that the tool's own dependencies provide, or that [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers) installs for it, is fine. Install a tool that needs the project's packages as a regular dependency.
+* is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool.
+
+A package that the project's code or configuration imports is not a tool. For example, `eslint` is not a tool in a project whose `eslint.config.js` imports it, and neither is `vitest` when `vitest.config.ts` imports `vitest/config`.
 
 ## Provisioned tools
 
@@ -63,7 +115,7 @@ The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
 * `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
-`pnpm install` links the tool's commands into `node_modules/.bin`. The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
+`pnpm install` links the tool's commands into `node_modules/.bin`, as for [every tool](#how-a-tool-is-installed). The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
 On Windows, a command whose file is an `.exe` also gets `<command>.exe` in `node_modules/.bin`, beside its `.cmd` shim. Cargo can run it as a subcommand and rustc as a linker or a wrapper. The same holds for the commands of npm packages. The `.exe` of a command that ships other files is a hard link of pnpm, which runs the command from its own directory. pnpm leaves that `.exe` out when the project is on another drive than pnpm. An install through `@pnpm/napi` adds no `.exe`.
 

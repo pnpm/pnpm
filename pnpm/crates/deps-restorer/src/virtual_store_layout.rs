@@ -20,14 +20,17 @@
 //! [`pnpm_graph_hasher::format_global_virtual_store_path`]: pnpm_graph_hasher::format_global_virtual_store_path
 
 pub use graph_hash::BuildGating;
-pub use runtime_slots::runtime_in_global_virtual_store;
+pub use shared_slots::{
+    runtime_in_global_virtual_store,
+    snapshots_in_global_virtual_store,
+};
 
 mod graph_hash;
-mod runtime_slots;
+mod shared_slots;
 mod slots;
 mod staging;
 use graph_hash::GvsHasher;
-use runtime_slots::RuntimeSlots;
+use shared_slots::SharedSlots;
 use staging::new_staging_token;
 
 use crate::{
@@ -46,6 +49,7 @@ use pnpm_lockfile::{
     PackageMetadata,
     PkgVerPeer,
     PlatformSelector,
+    ProjectSnapshot,
     SnapshotEntry,
     VersionPart,
 };
@@ -117,9 +121,32 @@ pub struct VirtualStoreLayout {
     /// with another install's. See [`Self::staging_package_dir`].
     staging_token: String,
 
-    /// `Some` in a project-local install, whose runtimes still live in
-    /// the global virtual store.
-    runtime_slots: Option<Arc<RuntimeSlots>>,
+    /// `Some` in a project-local install, whose runtimes and tools still
+    /// live in the global virtual store.
+    shared_slots: Option<Arc<SharedSlots>>,
+}
+
+/// The parts of a lockfile a [`VirtualStoreLayout`] places slots for.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct LockfileGraph<'l> {
+    pub snapshots: Option<&'l HashMap<PackageKey, SnapshotEntry>>,
+    pub packages: Option<&'l HashMap<PackageKey, PackageMetadata>>,
+    /// The importers whose [tools](ProjectSnapshot::tools) a project-local
+    /// install places in the global virtual store. `None` places only the
+    /// runtimes there.
+    pub importers: Option<&'l HashMap<String, ProjectSnapshot>>,
+}
+
+impl<'l> LockfileGraph<'l> {
+    /// Every part of `lockfile`.
+    #[must_use]
+    pub fn of(lockfile: &'l Lockfile) -> Self {
+        LockfileGraph {
+            snapshots: lockfile.snapshots.as_ref(),
+            packages: lockfile.packages.as_ref(),
+            importers: Some(&lockfile.importers),
+        }
+    }
 }
 
 /// Bump when global slot paths or their cached encoding change. Existing
@@ -154,7 +181,7 @@ impl VirtualStoreLayout {
             virtual_store_dir_max_length,
             lockfile_dir: None,
             staging_token: new_staging_token(),
-            runtime_slots: None,
+            shared_slots: None,
         }
     }
 
@@ -227,8 +254,7 @@ impl VirtualStoreLayout {
         Self::for_architectures(
             config,
             engine,
-            snapshots,
-            packages,
+            LockfileGraph { snapshots, packages, importers: None },
             allow_build_policy,
             lockfile_dir,
             config.supported_architectures.as_ref(),
@@ -243,25 +269,26 @@ impl VirtualStoreLayout {
     pub fn for_architectures(
         config: &Config,
         engine: Option<&str>,
-        snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
-        packages: Option<&HashMap<PackageKey, PackageMetadata>>,
+        graph: LockfileGraph<'_>,
         allow_build_policy: Option<&AllowBuildPolicy>,
         lockfile_dir: Option<&Path>,
         supported_architectures: Option<&SupportedArchitectures>,
     ) -> Self {
+        let LockfileGraph { snapshots, packages, importers } = graph;
         let package_store_dir = config.virtual_store_dir().to_path_buf();
         let virtual_store_dir_max_length =
             usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX);
         let cache_key = SideEffectsCacheKey::from_config(config);
         if !config.enable_global_virtual_store {
             let platform = selected_platform(supported_architectures);
-            let hash_inputs = snapshots.map(|snapshots| runtime_slots::HashInputs {
+            let hash_inputs = snapshots.map(|snapshots| shared_slots::HashInputs {
                 snapshots,
                 packages,
+                importers,
                 lockfile_dir,
                 platform: &platform,
             });
-            let runtime_slots = RuntimeSlots::of(config, hash_inputs.as_ref());
+            let shared_slots = SharedSlots::of(config, hash_inputs.as_ref());
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
                 env_hash: cache_key.env_hash,
@@ -270,7 +297,7 @@ impl VirtualStoreLayout {
                 virtual_store_dir_max_length,
                 lockfile_dir: lockfile_dir.map(Path::to_path_buf),
                 staging_token: new_staging_token(),
-                runtime_slots: Some(Arc::new(runtime_slots)),
+                shared_slots: Some(Arc::new(shared_slots)),
             };
         }
         Self::global(
@@ -298,18 +325,17 @@ impl VirtualStoreLayout {
     pub fn new_cached(
         config: &Config,
         engine: Option<&str>,
-        snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
-        packages: Option<&HashMap<PackageKey, PackageMetadata>>,
+        graph: LockfileGraph<'_>,
         allow_build_policy: Option<&AllowBuildPolicy>,
         lockfile_dir: Option<&Path>,
         supported_architectures: Option<&SupportedArchitectures>,
     ) -> Self {
+        let LockfileGraph { snapshots, packages, .. } = graph;
         let Some(snapshots) = snapshots.filter(|_| config.enable_global_virtual_store) else {
             return Self::for_architectures(
                 config,
                 engine,
-                snapshots,
-                packages,
+                graph,
                 allow_build_policy,
                 lockfile_dir,
                 supported_architectures,
@@ -357,7 +383,7 @@ impl VirtualStoreLayout {
                 .unwrap_or(usize::MAX),
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
-            runtime_slots: None,
+            shared_slots: None,
         }
     }
 
@@ -397,7 +423,7 @@ impl VirtualStoreLayout {
                 virtual_store_dir_max_length,
                 lockfile_dir: lockfile_dir.map(Path::to_path_buf),
                 staging_token: new_staging_token(),
-                runtime_slots: None,
+                shared_slots: None,
             };
         };
         let mut hasher =
@@ -410,7 +436,7 @@ impl VirtualStoreLayout {
             virtual_store_dir_max_length,
             lockfile_dir: lockfile_dir.map(Path::to_path_buf),
             staging_token: new_staging_token(),
-            runtime_slots: None,
+            shared_slots: None,
         }
     }
 
@@ -454,13 +480,13 @@ pub fn virtual_store_layout_for_lockfile(
     let engine = config.enable_global_virtual_store
         .then(|| crate::materialization_plan::lockfile_engine_name(config, &lockfile.importers))
         .flatten();
-    VirtualStoreLayout::new(
+    VirtualStoreLayout::for_architectures(
         config,
         engine.as_deref(),
-        lockfile.snapshots.as_ref(),
-        lockfile.packages.as_ref(),
+        LockfileGraph::of(lockfile),
         allow_build_policy,
         lockfile_dir,
+        config.supported_architectures.as_ref(),
     )
 }
 

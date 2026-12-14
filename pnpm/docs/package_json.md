@@ -277,7 +277,20 @@ The setting applies to the direct dependencies of the project that declares it.
 
 ### dependenciesMeta.*.tool
 
-`true` marks an entry of `devDependencies` as a [tool](./tools.md). `pnpm add` sets it on every tool it adds. A `crate:`, `aqua:`, or `gh-release:` entry is a tool without it.
+`true` marks an entry of `devDependencies` as a [tool](./tools.md#npm-packages-as-tools). pnpm links only the tool's commands into the project, and installs the tool and its dependencies apart from the project's other dependencies. `pnpm add` sets it on every tool it adds. A `crate:`, `aqua:`, or `gh-release:` entry is a tool without it.
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "turbo": "^2.3.0"
+  },
+  "dependenciesMeta": {
+    "turbo": {
+      "tool": true
+    }
+  }
+}
+```
 
 ## peerDependencies
 

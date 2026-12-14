@@ -38,17 +38,32 @@ impl PackageManifest {
         Ok(())
     }
 
+    /// Whether `dependenciesMeta.<name>.tool` is `true`.
+    #[must_use]
+    pub fn marks_tool(&self, name: &str) -> bool {
+        self.value
+            .get(DEPENDENCIES_META)
+            .and_then(|meta| meta.get(name))
+            .and_then(|entry| entry.get("tool"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    }
+
     /// Remove `dependenciesMeta.<name>.tool`, keeping the other flags of
-    /// `name`, and the entry of `name` once it holds none.
+    /// `name`. The entry of `name` goes once it holds none, and
+    /// `dependenciesMeta` once it holds no entry.
     pub fn unmark_tool(&mut self, name: &str) {
-        let Some(meta) = self.value.get_mut(DEPENDENCIES_META).and_then(Value::as_object_mut)
-        else {
+        let Some(manifest) = self.value.as_object_mut() else { return };
+        let Some(meta) = manifest.get_mut(DEPENDENCIES_META).and_then(Value::as_object_mut) else {
             return;
         };
         let Some(entry) = meta.get_mut(name).and_then(Value::as_object_mut) else { return };
         entry.remove("tool");
         if entry.is_empty() {
             meta.remove(name);
+        }
+        if meta.is_empty() {
+            manifest.remove(DEPENDENCIES_META);
         }
     }
 }

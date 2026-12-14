@@ -41,3 +41,42 @@ fn the_global_virtual_store_places_every_snapshot_itself() {
     config.enable_global_virtual_store = true;
     assert!(!runtime_in_global_virtual_store(&config, &key("node@runtime:22.0.0")));
 }
+
+fn tool_lockfile(node: &str) -> pnpm_lockfile::Lockfile {
+    let yaml = format!(
+        "lockfileVersion: '9.0'\n\
+         importers:\n  .:\n    devDependencies:\n      cli: {{specifier: 1.0.0, version: 1.0.0}}\n    \
+         dependenciesMeta:\n      cli: {{tool: true}}\n\
+         packages:\n  cli@1.0.0:\n    resolution: {{integrity: sha512-AAAA}}\n\
+         snapshots:\n  cli@1.0.0:\n    dependencies:\n      node: {node}\n  node@{node}: {{}}\n",
+    );
+    pnpm_lockfile::Lockfile::parse(&yaml, std::path::Path::new("pnpm-lock.yaml"))
+        .expect("parse the lockfile")
+        .expect("the lockfile has content")
+}
+
+#[test]
+fn a_tool_is_shared_with_the_runtime_it_pins() {
+    let lockfile = tool_lockfile("runtime:22.0.0");
+
+    let shared = super::tools::tool_snapshots(
+        &project_local(),
+        lockfile.snapshots.as_ref().unwrap(),
+        &lockfile.importers,
+    );
+
+    assert!(shared.contains_key(&key("cli@1.0.0")));
+}
+
+#[test]
+fn a_tool_that_pins_a_patched_runtime_stays_in_the_project() {
+    let lockfile = tool_lockfile("runtime:22.0.0(patch_hash=0123456789abcdef)");
+
+    let shared = super::tools::tool_snapshots(
+        &project_local(),
+        lockfile.snapshots.as_ref().unwrap(),
+        &lockfile.importers,
+    );
+
+    assert!(shared.is_empty(), "{shared:?}");
+}

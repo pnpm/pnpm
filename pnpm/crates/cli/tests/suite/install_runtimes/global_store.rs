@@ -51,7 +51,7 @@ fn projects_share_one_copy_of_a_runtime() {
 
     let runtime = |project: &Path| {
         project
-            .join("node_modules/node")
+            .join("node_modules/.pnpm-tools/node")
             .canonicalize()
             .unwrap()
     };
@@ -193,7 +193,7 @@ fn a_frozen_repeat_install_is_up_to_date_until_the_runtime_is_gone() {
     assert!(!materializes(), "an intact tree was materialized again");
 
     let runtime = workspace
-        .join("node_modules/node")
+        .join("node_modules/.pnpm-tools/node")
         .canonicalize()
         .unwrap();
     fs::remove_dir_all(
@@ -226,7 +226,7 @@ fn list_reports_the_runtime_in_the_global_virtual_store() {
         .assert()
         .success();
     let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
-    let runtime = dunce::canonicalize(workspace.join("node_modules/node")).unwrap();
+    let runtime = dunce::canonicalize(workspace.join("node_modules/.pnpm-tools/node")).unwrap();
     let is_listed = listed
         .lines()
         .map(dunce::canonicalize)
@@ -282,7 +282,7 @@ fn list_reports_the_runtime_a_workspace_project_pins() {
         .assert()
         .success();
     let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
-    let runtime = dunce::canonicalize(app.join("node_modules/node")).unwrap();
+    let runtime = dunce::canonicalize(app.join("node_modules/.pnpm-tools/node")).unwrap();
     let is_listed = listed
         .lines()
         .map(dunce::canonicalize)
@@ -361,7 +361,7 @@ fn list_reports_the_runtime_of_a_root_with_an_external_modules_dir() {
         .assert()
         .success();
     let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
-    let runtime = dunce::canonicalize(modules_dir.join("node")).unwrap();
+    let runtime = dunce::canonicalize(modules_dir.join(".pnpm-tools/node")).unwrap();
     let is_listed = listed
         .lines()
         .map(dunce::canonicalize)

@@ -31,43 +31,50 @@ pub(super) fn add_importer_dependencies(
     importer_id: &str,
     importer: &ProjectSnapshot,
 ) {
-    for deps in [
-        importer.dependencies.as_ref(),
-        importer.optional_dependencies.as_ref(),
-        importer.dev_dependencies.as_ref(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        for (alias, spec) in deps {
-            if let Some(target) = spec.version.as_link_target() {
-                let target = resolve_link_target(
-                    opts.lockfile_dir,
-                    LinkBase::Importer(Some(importer_id)),
-                    target,
-                );
-                add_external_link_package(packages, &target, opts.modules_dir);
-                dependencies.insert(alias.to_string(), target.id);
-                continue;
-            }
-            if let Some(key) = spec.version.resolved_key(alias)
-                && has_package_entry(lockfile, &key)
-            {
-                dependencies.insert(alias.to_string(), key.to_string());
-            }
+    for (alias, spec) in importable_dependencies(importer) {
+        if let Some(target) = spec.version.as_link_target() {
+            let target = resolve_link_target(
+                opts.lockfile_dir,
+                LinkBase::Importer(Some(importer_id)),
+                target,
+            );
+            add_external_link_package(packages, &target, opts.modules_dir);
+            dependencies.insert(alias.to_string(), target.id);
+            continue;
+        }
+        if let Some(key) = spec.version.resolved_key(alias)
+            && has_package_entry(lockfile, &key)
+        {
+            dependencies.insert(alias.to_string(), key.to_string());
         }
     }
 }
-pub(super) fn add_physical_importer_dependencies(
+/// The direct dependencies of `importer` that its code may import: all but
+/// its [tools](ProjectSnapshot::tools).
+pub(super) fn importable_dependencies(
+    importer: &ProjectSnapshot,
+) -> impl Iterator<Item = (&pnpm_lockfile::PkgName, &pnpm_lockfile::ResolvedDependencySpec)> {
+    use pnpm_package_manifest::DependencyGroup;
+    [DependencyGroup::Prod, DependencyGroup::Optional, DependencyGroup::Dev]
+        .into_iter()
+        .flat_map(move |group| {
+            importer
+                .get_map_by_group(group)
+                .into_iter()
+                .flatten()
+                .filter(move |(alias, spec)| !importer.is_tool(group, alias, spec))
+        })
+}
+
+pub(super) fn add_physical_importer_dependencies<'d>(
     loose_index: &mut PhysicalPackageIndex,
     packages: &mut BTreeMap<String, PackageMapPackage>,
     lockfile: &Lockfile,
     opts: &PackageMapOptions<'_>,
     modules_dir: &Path,
-    deps: Option<&pnpm_lockfile::ResolvedDependencyMap>,
+    deps: impl Iterator<Item = (&'d pnpm_lockfile::PkgName, &'d pnpm_lockfile::ResolvedDependencySpec)>,
     importer_id: Option<&str>,
 ) {
-    let Some(deps) = deps else { return };
     for (alias, spec) in deps {
         if let Some(target) = spec.version.as_link_target() {
             let target =

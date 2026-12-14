@@ -166,6 +166,22 @@ pub(super) async fn link_materialized_projects<Reporter: self::Reporter + 'stati
 
     Ok(())
 }
+/// The lockfile the package map's layout places slots from. A project-local
+/// install places the snapshots of every project's tools in the global
+/// virtual store, which it reads from the whole wanted lockfile, so the
+/// map does too.
+fn placement_graph<'l>(
+    inputs: &LinkMaterializedProjectsInputs<'l>,
+    current: &'l Lockfile,
+) -> pnpm_deps_restorer::LockfileGraph<'l> {
+    match inputs.lockfiles.wanted {
+        Some(wanted) if !inputs.config.enable_global_virtual_store => {
+            pnpm_deps_restorer::LockfileGraph::of(wanted)
+        }
+        _ => pnpm_deps_restorer::LockfileGraph::of(current),
+    }
+}
+
 pub(super) async fn write_filtered_package_map(
     inputs: &LinkMaterializedProjectsInputs<'_>,
     current: &Lockfile,
@@ -178,8 +194,7 @@ pub(super) async fn write_filtered_package_map(
     let layout = crate::VirtualStoreLayout::for_architectures(
         inputs.config,
         engine_name.as_deref(),
-        current.snapshots.as_ref(),
-        current.packages.as_ref(),
+        placement_graph(inputs, current),
         Some(&allow_build_policy),
         Some(inputs.workspace_root),
         inputs.supported_architectures,

@@ -65,6 +65,11 @@ pub(super) async fn build_lockfile_phase<'a, Reporter: self::Reporter + 'static>
         pnpmfile_checksum.as_deref(),
         untracked_pnpmfile_read_package_hook,
     )?;
+    super::tools::check_tools(
+        &built_lockfile,
+        install.drivers.config.resolve_peers_from_workspace_root,
+    )
+    .map_err(InstallWithFreshLockfileError::Tool)?;
     if verify_filtered_repair {
         await_lockfile_gate(&mut lockfile_handles.verification_gate).await?;
     }

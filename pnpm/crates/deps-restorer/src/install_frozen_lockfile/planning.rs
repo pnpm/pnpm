@@ -223,8 +223,7 @@ impl<'a> FrozenInputs<'a> {
         let layout = VirtualStoreLayout::new_cached(
             install.drivers.config,
             engine_name,
-            snapshots,
-            packages,
+            install.layout_graph(snapshots, packages),
             Some(allow_build_policy),
             Some(install.projects.workspace_root),
             install.platform.supported_architectures,
@@ -286,6 +285,20 @@ impl<'a> FrozenInputs<'a> {
 
     pub(super) fn entries(&self) -> LockfileEntries<'a> {
         LockfileEntries::from(self.lockfiles.wanted)
+    }
+
+    /// The lockfile the layout places slots for: the narrowed one, except
+    /// that a project-local layout reads the whole lockfile to place every
+    /// importer's tools, as the package map of a filtered install does.
+    fn layout_graph(
+        &self,
+        snapshots: Option<&'a HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::SnapshotEntry>>,
+        packages: Option<&'a HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::PackageMetadata>>,
+    ) -> crate::LockfileGraph<'a> {
+        if self.drivers.config.enable_global_virtual_store {
+            return crate::LockfileGraph { snapshots, packages, importers: Some(self.importers()) };
+        }
+        crate::LockfileGraph::of(self.lockfiles.verified)
     }
 
     pub(super) fn importers(&self) -> &'a HashMap<String, pnpm_lockfile::ProjectSnapshot> {

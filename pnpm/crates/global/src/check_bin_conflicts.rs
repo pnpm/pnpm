@@ -97,7 +97,8 @@ pub fn check_global_bin_conflicts(
         }
         let modules_dir = existing_pkg.install_dir.join("node_modules");
         for (alias, _) in &existing_pkg.dependencies {
-            check_installed_dep(alias, &modules_dir.join(alias), &installed, &mut bins_to_skip)?;
+            let dep_dir = pnpm_package_manifest::installed_dependency_dir(&modules_dir, alias);
+            check_installed_dep(alias, &dep_dir, &installed, &mut bins_to_skip)?;
         }
     }
     Ok(bins_to_skip)

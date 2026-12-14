@@ -105,6 +105,7 @@ mod install;
 mod install_crate_tool;
 mod install_dependency_filters;
 mod install_filters;
+mod install_npm_tools;
 mod install_project_requirements;
 mod install_root_engine;
 mod install_runtimes;

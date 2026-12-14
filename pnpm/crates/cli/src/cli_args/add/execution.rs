@@ -40,6 +40,8 @@ pub(crate) struct AddGroups<DependencyGroupList> {
     pub(crate) save_target: Option<DependencyGroupList>,
     pub(crate) included: Option<Vec<DependencyGroup>>,
     pub(crate) save_types: bool,
+    /// `--save-tool`: save every added package as a tool.
+    pub(crate) save_tool: bool,
 }
 
 /// Add a single package to `state`'s manifest and install it.
@@ -64,7 +66,12 @@ where
         save_catalog_name,
         lockfile_only,
         supported_architectures,
-        AddGroups { save_target: Some(dependency_groups), included: None, save_types: false },
+        AddGroups {
+            save_target: Some(dependency_groups),
+            included: None,
+            save_types: false,
+            save_tool: false,
+        },
     ))
     .await
 }
@@ -192,6 +199,7 @@ where
             included_groups: groups.included,
             save_catalog_name,
             supported_architectures,
+            save_tool: groups.save_tool,
         },
     }
     .run::<Reporter>()
@@ -293,11 +301,7 @@ impl AddArgs {
             save_catalog_name,
             self.install.lockfile_only,
             supported_architectures,
-            AddGroups {
-                save_target: dependency_options.save_target(),
-                included: Some(included_groups),
-                save_types,
-            },
+            dependency_options.add_groups(included_groups, save_types),
         )
         .await?;
         pins.report::<Reporter>();
@@ -340,6 +344,7 @@ impl AddArgs {
                 included_groups: Some(included_groups),
                 save_catalog_name,
                 supported_architectures,
+                save_tool: self.dependency_options.save_tool(),
             },
         }
         .run_selected::<Reporter>(selection.selected_projects())

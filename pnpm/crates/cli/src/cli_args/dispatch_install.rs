@@ -119,11 +119,7 @@ use crate::{
 };
 use miette::Context;
 use pnpm_config::Config;
-use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
-use pnpm_tool_protocol::{
-    CrateToolRequest,
-    RegistryToolRequest,
-};
+use pnpm_tool_protocol::CrateToolRequest;
 use std::path::{
     Path,
     PathBuf,
@@ -464,27 +460,13 @@ mod pipeline;
 
 mod patches;
 
-/// `--save-tool` adds only the selectors whose protocol names a tool.
-///
-/// A refused selector can carry credentials, such as a signed or
-/// password-bearing URL, so a refusal names only the package name a
-/// selector gives, never its spec.
+/// `--save-tool` adds npm packages and the selectors whose protocol names a
+/// tool, not the packages of other ecosystems.
 fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
-    if !plan.ecosystem_packages.is_empty() {
-        return Err(miette::miette!("--save-tool cannot add pypi: packages or the Rust toolchain"));
+    if plan.ecosystem_packages.is_empty() {
+        return Ok(());
     }
-    let not_a_tool = plan.node_packages
-        .iter()
-        .map(AddRequest::selector)
-        .find(|selector| !is_tool_selector(selector));
-    let Some(selector) = not_a_tool else { return Ok(()) };
-    let help = "Pass a crate:, aqua:, or gh-release: selector, such as crate:cargo-nextest.";
-    Err(match parse_wanted_dependency(selector).alias {
-        Some(name) => miette::miette!(help = help, "--save-tool cannot add {name}"),
-        None => {
-            miette::miette!(help = help, "--save-tool cannot add a selector that names no tool")
-        }
-    })
+    Err(miette::miette!("--save-tool cannot add pypi: packages or the Rust toolchain"))
 }
 
 /// Without `--save-tool`, a crate is a Cargo dependency, so an alias cannot
@@ -504,9 +486,4 @@ fn reject_aliased_crate_tools(plan: &PackageSpecifierPlan) -> miette::Result<()>
         }
         None => Ok(()),
     }
-}
-
-fn is_tool_selector(selector: &str) -> bool {
-    CrateToolRequest::from_selector(selector).is_some()
-        || RegistryToolRequest::from_selector(selector).is_some()
 }
