@@ -44,6 +44,19 @@ pub enum ToolError {
         version: String,
     },
 
+    #[display("The tool {alias} of project {project} is linked from a directory")]
+    #[diagnostic(
+        code(ERR_PNPM_TOOL_IS_LINKED),
+        help(
+            "A tool is installed from a package. Remove dependenciesMeta.{alias}.tool to link the directory as a regular dependency."
+        )
+    )]
+    Linked {
+        #[error(not(source))]
+        alias: String,
+        project: String,
+    },
+
     #[display("The tool {alias} of project {project} is a peer dependency of {dependent}")]
     #[diagnostic(
         code(ERR_PNPM_TOOL_IS_PEER),
@@ -65,6 +78,7 @@ pub enum ToolError {
 pub(super) fn check_tools(lockfile: &Lockfile) -> Result<(), ToolError> {
     for (project, importer) in &lockfile.importers {
         check_marked_tools_are_dev_dependencies(project, importer)?;
+        check_marked_tools_are_not_linked(project, importer)?;
         check_tools_need_no_peers(project, importer)?;
         peer_dependents::check_tools_are_no_peers(project, importer, lockfile)?;
     }
@@ -94,6 +108,24 @@ fn check_marked_tools_are_dev_dependencies(
         }
     }
     Ok(())
+}
+
+fn check_marked_tools_are_not_linked(
+    project: &str,
+    importer: &ProjectSnapshot,
+) -> Result<(), ToolError> {
+    let linked = importer
+        .dependencies_by_groups([DependencyGroup::Dev])
+        .find(|(alias, spec)| {
+            importer.marks_tool(alias)
+                && matches!(spec.version, pnpm_lockfile::ImporterDepVersion::Link(_))
+        });
+    match linked {
+        Some((alias, _)) => {
+            Err(ToolError::Linked { alias: alias.to_string(), project: project.to_string() })
+        }
+        None => Ok(()),
+    }
 }
 
 /// A snapshot key carries a peer group for each peer resolved from outside

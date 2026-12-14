@@ -105,3 +105,17 @@ fn a_peer_on_a_regular_dependency_passes() {
 
     assert!(check_tools(&lockfile).is_ok());
 }
+
+#[test]
+fn a_linked_tool_fails() {
+    let lockfile = lockfile(concat!(
+        "    devDependencies:\n",
+        "      cli: {specifier: link:../cli, version: link:../cli}\n",
+        "    dependenciesMeta:\n",
+        "      cli: {tool: true}\n",
+    ));
+
+    let error = check_tools(&lockfile).unwrap_err();
+
+    assert!(matches!(error, ToolError::Linked { ref alias, .. } if alias == "cli"), "{error}");
+}

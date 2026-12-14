@@ -26,7 +26,7 @@ A tool is an entry of `devDependencies` whose commands the project runs but whos
 
 * `pnpm install` links the tool's commands into `node_modules/.bin`. The project gets no `node_modules/<name>` for the tool, so its code cannot import the tool.
 * Nothing the tool depends on is [hoisted](./settings/node-modules.md#hoistpattern).
-* The tool and its dependencies are in the [global virtual store](./global-virtual-store.md), whatever the [`virtualStoreType`](./settings/node-modules.md#virtualstoretype). Projects that install the same tool share one copy. Under [`frozenStore`](./settings/store.md#frozenstore) they are in the project's `node_modules/.pnpm`, and so is a [patched](./cli/patch.md) runtime.
+* The tool and its dependencies are in the [global virtual store](./global-virtual-store.md), whatever the [`virtualStoreType`](./settings/node-modules.md#virtualstoretype). Projects that install the same tool share one copy. Under [`frozenStore`](./settings/store.md#frozenstore) or [`symlink: false`](./settings/node-modules.md#symlink) they are in the project's `node_modules/.pnpm`, and so is a [patched](./cli/patch.md) runtime.
 * The [`hoisted`](./settings/node-modules.md#nodelinker) linker installs a tool like any other dependency.
 
 Runtimes and [provisioned tools](#provisioned-tools) are tools in every dependency field. `crate:`, `aqua:`, and `gh-release:` entries of `devDependencies` are tools. An npm package is a tool when [`dependenciesMeta.<name>.tool`](./package_json.md#dependenciesmetatool) is `true`.
@@ -61,6 +61,7 @@ pnpm add --save-tool turbo
 An install fails when the tool:
 
 * is listed in `dependencies` or `optionalDependencies`. A tool can only be a development dependency.
+* is a `link:` dependency. A tool is installed from a package, not linked from a directory.
 * has peer dependencies that its own dependencies do not provide. pnpm installs the tool apart from the project, so the project cannot provide them. Install such a package as a regular dependency.
 * is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool.
 

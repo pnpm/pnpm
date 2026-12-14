@@ -984,3 +984,21 @@ fn resolved_direct_versions_include_a_registry_tool() {
 
     assert_eq!(versions.get("jq"), Some(&Version::parse("1.8.2").expect("semver")));
 }
+
+#[test]
+fn a_global_registry_tool_is_found_at_its_tools_dir_link() {
+    let dependencies = [
+        ("jq".to_string(), "aqua:jqlang/jq@^1.8.1".to_string()),
+        ("lodash".to_string(), "^4.17.0".to_string()),
+    ];
+
+    let dirs = super::shims::registry_tool_dirs(&dependencies);
+
+    assert_eq!(
+        dirs,
+        [
+            std::path::Path::new("node_modules/.pnpm-tools/jq").to_path_buf(),
+            std::path::Path::new("node_modules/jq").to_path_buf(),
+        ],
+    );
+}

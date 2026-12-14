@@ -66,6 +66,17 @@ impl VirtualStoreLayout {
         self.enable_global_virtual_store() || self.shared_slot_store_dir(key).is_some()
     }
 
+    /// Whether a project-local slot's link to `key` can name another slot
+    /// than an earlier install linked: `key` is a runtime or in a tool's
+    /// tree, which an install places in the global virtual store or in the
+    /// project depending on its settings.
+    #[must_use]
+    pub(crate) fn may_move_slot(&self, key: &PackageKey) -> bool {
+        self.shared_slots
+            .as_deref()
+            .is_some_and(|shared_slots| shared_slots.may_move(key))
+    }
+
     /// The directory that holds the snapshot's slot:
     /// [`Self::package_store_dir`], unless [`Self::is_global_slot`] places
     /// it in a project-local install's global virtual store.

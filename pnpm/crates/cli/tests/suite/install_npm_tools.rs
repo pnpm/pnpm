@@ -404,3 +404,85 @@ fn a_tool_that_another_dependency_takes_as_a_peer_fails_the_install() {
     assert!(output.contains("ERR_PNPM_TOOL_IS_PEER"), "{output}");
     assert!(output.contains("@pnpm.e2e/abc@1.0.0"), "{output}");
 }
+
+#[test]
+fn a_redirected_tools_dir_is_replaced() {
+    let project = Project::new(&tool_manifest());
+    let outside = project.root.path().join("outside");
+    fs::create_dir_all(project.modules()).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    pnpm_fs::symlink_dir(&outside, &project.modules().join(".pnpm-tools")).unwrap();
+
+    project.pnpm(&["install"]);
+
+    assert!(
+        fs::read_dir(&outside)
+            .unwrap()
+            .next()
+            .is_none(),
+        "a tool was linked outside",
+    );
+    assert!(has_entry(&project.tool_link()));
+}
+
+#[test]
+fn symlink_false_keeps_the_tool_in_the_project() {
+    let project = Project::new(&tool_manifest());
+    project.append_settings("symlink: false\n");
+
+    project.pnpm(&["install"]);
+
+    assert!(
+        !project.store_dir
+            .join(pnpm_store_dir::STORE_VERSION)
+            .join("links")
+            .exists(),
+    );
+    let command = if cfg!(windows) { "hello-world-js-bin.cmd" } else { "hello-world-js-bin" };
+    assert!(
+        project
+            .modules()
+            .join(".bin")
+            .join(command)
+            .exists(),
+    );
+}
+
+/// A regular dependency that shares a dependency with a tool links it where
+/// the install placed it, also after `frozenStore` moved it back into the
+/// project.
+#[test]
+fn a_frozen_store_relinks_a_dependency_shared_with_a_tool() {
+    let regular = "@pnpm.e2e/pre-and-postinstall-scripts-example";
+    let project = Project::new(&serde_json::json!({
+        "devDependencies": { TOOL: "1.0.0", regular: "1.0.0" },
+        "dependenciesMeta": { TOOL: { "tool": true } },
+    }));
+    project.pnpm(&["install", "--ignore-scripts"]);
+    let shared_link = project
+        .modules()
+        .join(regular)
+        .canonicalize()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .join("hello-world-js-bin");
+    let shared = shared_link.canonicalize().unwrap();
+    assert!(shared.starts_with(project.global_virtual_store()), "{}", shared.display());
+
+    project.pnpm(&[
+        "install",
+        "--frozen-lockfile",
+        "--offline",
+        "--frozen-store",
+        "--ignore-scripts",
+    ]);
+
+    let shared = shared_link.canonicalize().unwrap();
+    let local_store = project
+        .modules()
+        .join(".pnpm")
+        .canonicalize()
+        .unwrap();
+    assert!(shared.starts_with(local_store), "{}", shared.display());
+}

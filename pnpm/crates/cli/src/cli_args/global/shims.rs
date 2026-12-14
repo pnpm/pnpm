@@ -119,17 +119,30 @@ fn is_context_aware(
 /// Each command goes to the package that [`choose_bins`] picks from all of
 /// `pkgs`, so a tool never takes a command another package wins. Returns the
 /// names of the linked commands, and the packages of `pkgs` that are not tools.
+/// The directories a global group's registry tools can be installed in,
+/// relative to the group: at their link under the tools directory, or at
+/// their alias for a group an earlier pnpm installed.
+pub(super) fn registry_tool_dirs(dependencies: &[(String, String)]) -> Vec<PathBuf> {
+    let modules_dir = Path::new("node_modules");
+    dependencies
+        .iter()
+        .filter(|(_, spec)| RegistryToolRequest::parse(spec).is_some())
+        .flat_map(|(alias, _)| {
+            [
+                modules_dir.join(pnpm_package_manifest::TOOLS_DIR).join(alias),
+                modules_dir.join(alias),
+            ]
+        })
+        .collect()
+}
+
 fn link_registry_tool_commands(
     pkgs: &[PackageBinSource],
     dependencies: &[(String, String)],
     global_bin_dir: &Path,
     bins_to_skip: &HashSet<String>,
 ) -> miette::Result<(HashSet<String>, Vec<PackageBinSource>)> {
-    let tool_dirs: Vec<PathBuf> = dependencies
-        .iter()
-        .filter(|(_, spec)| RegistryToolRequest::parse(spec).is_some())
-        .map(|(alias, _)| Path::new("node_modules").join(alias))
-        .collect();
+    let tool_dirs = registry_tool_dirs(dependencies);
     let is_tool = |pkg: &PackageBinSource| {
         tool_dirs
             .iter()

@@ -74,6 +74,10 @@ pub fn snapshots_in_global_virtual_store(
 pub(super) struct SharedSlots {
     global_virtual_store_dir: PathBuf,
     suffixes: HashMap<PackageKey, String>,
+    /// Every snapshot a tool depends on, including those `frozenStore` or
+    /// `symlink: false` keeps in the project, so an earlier install may
+    /// have placed them elsewhere.
+    tool_snapshots: HashSet<PackageKey>,
 }
 
 /// The lockfile inputs [`SharedSlots::of`] hashes.
@@ -104,7 +108,25 @@ impl SharedSlots {
                 suffixes
             })
             .unwrap_or_default();
-        SharedSlots { global_virtual_store_dir: config.global_virtual_store_dir.clone(), suffixes }
+        let tool_snapshots = inputs
+            .and_then(|inputs| Some(tools::tool_closure(inputs.snapshots, inputs.importers?)))
+            .map(HashMap::into_keys)
+            .map(Iterator::collect)
+            .unwrap_or_default();
+        SharedSlots {
+            global_virtual_store_dir: config.global_virtual_store_dir.clone(),
+            suffixes,
+            tool_snapshots,
+        }
+    }
+
+    /// Whether the snapshot is a runtime's or a tool's, whose slot an
+    /// install may have placed in the global virtual store or in the
+    /// project.
+    pub(super) fn may_move(&self, key: &PackageKey) -> bool {
+        self.contains(key)
+            || self.tool_snapshots.contains(key)
+            || pnpm_deps_path::is_runtime_dep_path(&key.to_string())
     }
 
     /// The snapshot's slot, `None` for a snapshot the project keeps.

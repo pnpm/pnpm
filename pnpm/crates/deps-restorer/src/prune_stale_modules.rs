@@ -345,7 +345,9 @@ pub(crate) fn remove_emptied_scope_dir(target_dir: &Path, link_name: &str) {
     let mut name = link_name;
     while let Some((parent, _)) = name.rsplit_once('/') {
         let parent_dir = target_dir.join(parent);
-        if !is_real_dir(&parent_dir) || std::fs::remove_dir(parent_dir).is_err() {
+        let confined = is_real_dir(&parent_dir)
+            && crate::prune_direct_deps::is_confined(target_dir, &parent_dir);
+        if !confined || std::fs::remove_dir(parent_dir).is_err() {
             return;
         }
         name = parent;

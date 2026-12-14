@@ -23,6 +23,9 @@ const YAML: &str = text_block! {
     "  plain:"
     "    specifier: ^3.0.0"
     "    version: 3.0.0"
+    "  sibling:"
+    "    specifier: link:../sibling"
+    "    version: link:../sibling"
     "dependenciesMeta:"
     "  marked:"
     "    tool: true"
@@ -30,6 +33,8 @@ const YAML: &str = text_block! {
     "    tool: true"
     "  plain:"
     "    optional: true"
+    "  sibling:"
+    "    tool: true"
 };
 
 #[test]

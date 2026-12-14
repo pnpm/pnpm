@@ -1,6 +1,6 @@
-//! A project-local slot links each runtime child into the global virtual
-//! store, or into the project under `frozenStore` or a patch, and each
-//! child a tool depends on into the global virtual store. Neither the
+//! A project-local slot links each runtime child, and each child a tool
+//! depends on, into the global virtual store, or into the project under
+//! `frozenStore`, `symlink: false`, or a patch. Neither the
 //! slot's lockfile record nor its path names that target, so a reused slot
 //! can still link such a child where an earlier install placed it.
 
@@ -9,7 +9,6 @@ use crate::{
     VirtualStoreLayout,
     safe_join_modules_dir::safe_join_modules_dir,
 };
-use pnpm_deps_path::is_runtime_dep_path;
 use pnpm_lockfile::{
     PackageKey,
     SnapshotEntry,
@@ -19,8 +18,8 @@ use std::{
     path::Path,
 };
 
-/// Whether every link in the snapshot's slot to a runtime, or to a child
-/// whose slot is in the global virtual store, names the child's slot in
+/// Whether every link in the snapshot's slot to a child whose slot may move
+/// ([`VirtualStoreLayout::may_move_slot`]) names the child's slot in
 /// `layout`.
 pub(super) fn runtime_children_linked(
     snapshot_key: &PackageKey,
@@ -39,7 +38,7 @@ pub(super) fn runtime_children_linked(
         .flatten()
     {
         let Some(child) = dep_ref.resolve(alias) else { continue };
-        if policy.skipped.contains(&child) || !may_move(&child, layout) {
+        if policy.skipped.contains(&child) || !layout.may_move_slot(&child) {
             continue;
         }
         let (Ok(link), Ok(target)) = (
@@ -61,12 +60,6 @@ pub(super) fn runtime_children_linked(
         }
     }
     Ok(true)
-}
-
-/// Whether a project-local slot's link to `child` can name another slot
-/// than an earlier install linked.
-fn may_move(child: &PackageKey, layout: &VirtualStoreLayout) -> bool {
-    is_runtime_dep_path(&child.to_string()) || layout.is_global_slot(child)
 }
 
 /// Whether the link at `link` resolves to `target`. The target need not

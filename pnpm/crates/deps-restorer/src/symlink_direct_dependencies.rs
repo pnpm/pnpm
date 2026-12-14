@@ -1,12 +1,18 @@
 pub use pnpm_package_manifest::TOOLS_DIR;
 pub(crate) use resolve::fallback_version;
 pub use resolve::link_target_dir;
+pub use tools_dir::{
+    direct_dep_link_name,
+    link_name_alias,
+};
 
 mod publish;
 use publish::remove_publish_modules_link;
 
 mod report;
 use report::emit_root_added;
+
+mod tools_dir;
 
 mod entry_bins;
 use entry_bins::{
@@ -147,6 +153,14 @@ pub enum SymlinkDirectDependenciesError {
         name: String,
         #[error(source)]
         source: SymlinkPackageError,
+    },
+
+    #[display("Failed to prepare the tools directory {path:?}: {source}")]
+    #[diagnostic(code(ERR_PNPM_PACKAGE_MANAGER_PREPARE_TOOLS_DIR))]
+    PrepareToolsDir {
+        path: PathBuf,
+        #[error(source)]
+        source: std::io::Error,
     },
 
     #[display("Failed to remove the modules directory link {link:?}: {source}")]
@@ -475,34 +489,6 @@ where
         .collect()
 }
 
-/// The alias behind `link_name`, a name [`direct_dep_link_name`] gives. The
-/// hoisted linker places a tool at its alias, as it places every other
-/// dependency.
-#[must_use]
-pub fn link_name_alias(link_name: &str) -> &str {
-    link_name
-        .strip_prefix(TOOLS_DIR)
-        .and_then(|alias| alias.strip_prefix('/'))
-        .unwrap_or(link_name)
-}
-
-/// Where the direct dependency `name`, the entry `spec` of `snapshot`'s
-/// `group`, is linked, relative to the importer's `node_modules`: the
-/// alias, or the alias under [`TOOLS_DIR`] for a tool.
-#[must_use]
-pub fn direct_dep_link_name(
-    snapshot: &ProjectSnapshot,
-    group: DependencyGroup,
-    name: &PkgName,
-    spec: &pnpm_lockfile::ResolvedDependencySpec,
-) -> String {
-    if snapshot.is_tool(group, name, spec) {
-        format!("{TOOLS_DIR}/{name}")
-    } else {
-        name.to_string()
-    }
-}
-
 /// Resolve `importer_id` (a lockfile key) against the workspace root.
 ///
 /// Pnpm's lockfile spec uses `"."` for the root importer and
@@ -605,6 +591,9 @@ fn link_one_importer<Reporter: self::Reporter>(
     );
 
     let entries = dedupe_resolved_entries(entries, dedupe_against);
+    if symlink {
+        tools_dir::prepare_tools_dir(modules_dir, &entries)?;
+    }
 
     // `prefix` for the `pnpm:root` envelope: the project's `rootDir`
     // so the reporter can scope progress to the right project,

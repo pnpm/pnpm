@@ -32,6 +32,10 @@ impl ProjectSnapshot {
         alias: &PkgName,
         spec: &ResolvedDependencySpec,
     ) -> bool {
+        // A tool is a package snapshot. A `link:` dependency has none.
+        if matches!(spec.version, crate::ImporterDepVersion::Link(_)) {
+            return false;
+        }
         let prefix = spec.version.ver_peer().map(crate::PkgVerPeer::prefix);
         if prefix == Some(crate::Prefix::Runtime) {
             return true;

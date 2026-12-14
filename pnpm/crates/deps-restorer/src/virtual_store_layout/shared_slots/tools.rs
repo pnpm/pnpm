@@ -61,15 +61,25 @@ pub(super) fn hash_tool_slots(
 /// Every snapshot a tool of `importers` depends on, the tool's own
 /// included, that a project-local install under `config` places in the
 /// global virtual store. None when the store is frozen, which an install
-/// must not write.
+/// must not write, or under `symlink: false`, whose slots hold no links to
+/// their dependencies while a shared slot has to.
 pub(super) fn tool_snapshots(
     config: &Config,
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
     importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
 ) -> HashMap<PackageKey, SnapshotEntry> {
-    if config.enable_global_virtual_store || config.frozen_store {
+    if config.enable_global_virtual_store || config.frozen_store || !config.symlink {
         return HashMap::new();
     }
+    tool_closure(snapshots, importers)
+}
+
+/// Every snapshot a tool of `importers` depends on, the tool's own
+/// included, wherever an install places them.
+pub(super) fn tool_closure(
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+    importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
+) -> HashMap<PackageKey, SnapshotEntry> {
     let roots: HashMap<PackageKey, SnapshotEntry> = importers
         .values()
         .flat_map(pnpm_lockfile::ProjectSnapshot::tools)
