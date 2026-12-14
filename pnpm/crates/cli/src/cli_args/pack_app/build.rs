@@ -142,7 +142,10 @@ pub(super) fn ensure_node_runtime(
         .collect::<Vec<_>>()
         .join("-");
     let install_dir = build_root.join(format!("{target_id}-{version}"));
-    let node_dir = install_dir.join("node_modules").join("node");
+    let node_dir = install_dir
+        .join("node_modules")
+        .join(pnpm_deps_restorer::TOOLS_DIR)
+        .join("node");
     let binary_path = node_binary_path(&node_dir, platform);
     if binary_path.exists() {
         return Ok(binary_path);

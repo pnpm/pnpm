@@ -89,7 +89,9 @@ impl Project {
     }
 
     fn tool_link(&self) -> PathBuf {
-        self.modules().join(".tools").join(TOOL)
+        self.modules()
+            .join(".pnpm-tools")
+            .join(TOOL)
     }
 
     fn modules(&self) -> PathBuf {
@@ -205,7 +207,7 @@ fn a_dependency_becomes_a_tool_and_back() {
     assert!(
         !project
             .modules()
-            .join(".tools")
+            .join(".pnpm-tools")
             .exists(),
         "the tools directory is left",
     );
@@ -376,7 +378,7 @@ fn a_tool_that_builds_is_built_in_the_global_virtual_store() {
 
     let slot = project
         .modules()
-        .join(".tools")
+        .join(".pnpm-tools")
         .join(tool)
         .canonicalize()
         .unwrap();

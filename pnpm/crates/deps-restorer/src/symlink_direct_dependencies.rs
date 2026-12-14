@@ -1,3 +1,4 @@
+pub use pnpm_package_manifest::TOOLS_DIR;
 pub(crate) use resolve::fallback_version;
 pub use resolve::link_target_dir;
 
@@ -473,11 +474,6 @@ where
         .map(|(name, spec, group)| direct_dep_link_name(snapshot, group, name, spec))
         .collect()
 }
-
-/// The directory under an importer's `node_modules` that holds the links
-/// of its [tools](ProjectSnapshot::tools). No package is named with a
-/// leading dot, so project code cannot import a tool.
-pub const TOOLS_DIR: &str = ".tools";
 
 /// The alias behind `link_name`, a name [`direct_dep_link_name`] gives. The
 /// hoisted linker places a tool at its alias, as it places every other

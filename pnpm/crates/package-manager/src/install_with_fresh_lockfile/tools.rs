@@ -68,7 +68,7 @@ fn check_marked_tools_are_dev_dependencies(
             .get_map_by_group(group)
             .into_iter()
             .flatten()
-            .find(|(alias, spec)| importer.is_tool(DependencyGroup::Dev, alias, spec));
+            .find(|(alias, _)| importer.marks_tool(alias));
         if let Some((alias, _)) = marked {
             return Err(ToolError::OutsideDevDependencies {
                 alias: alias.to_string(),

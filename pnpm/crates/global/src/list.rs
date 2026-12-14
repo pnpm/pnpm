@@ -149,7 +149,10 @@ fn listed_dep(pkg: &GlobalPackageInfo, installed: InstalledGlobalPackage) -> Lis
         .and_then(Value::as_str)
         .unwrap_or(&installed.alias)
         .to_string();
-    let location = pkg.install_dir.join("node_modules").join(&installed.alias);
+    let location = pnpm_package_manifest::installed_dependency_dir(
+        &pkg.install_dir.join("node_modules"),
+        &installed.alias,
+    );
     let path = location.to_string_lossy().into_owned();
     ListedDep { alias: installed.alias, name, version: installed.version, location, path }
 }

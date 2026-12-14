@@ -74,6 +74,8 @@ pub(super) fn tool_snapshots(
         .values()
         .flat_map(pnpm_lockfile::ProjectSnapshot::tools)
         .filter_map(|(alias, spec)| spec.version.resolved_key(alias))
+        // `runtime_in_global_virtual_store` decides where a runtime goes.
+        .filter(|key| key.suffix.prefix() != pnpm_lockfile::Prefix::Runtime)
         .filter_map(|key| {
             snapshots
                 .get(&key)

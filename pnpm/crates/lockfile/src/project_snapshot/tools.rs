@@ -8,13 +8,19 @@ use crate::{
 use pnpm_package_manifest::DependencyGroup;
 
 impl ProjectSnapshot {
-    /// The entries of `devDependencies` that are tools: those
-    /// [`Self::dependencies_meta`] marks `tool`, and every `crate:`,
-    /// `aqua:`, or `gh-release:` tool. An install links only a tool's
-    /// commands into the project.
+    /// The direct dependencies that are tools: every runtime, and the
+    /// entries of `devDependencies` that [`Self::dependencies_meta`] marks
+    /// `tool` or that are `crate:`, `aqua:`, or `gh-release:` tools. An
+    /// install links only a tool's commands into the project.
     pub fn tools(&self) -> impl Iterator<Item = (&PkgName, &ResolvedDependencySpec)> {
-        self.dependencies_by_groups([DependencyGroup::Dev])
-            .filter(|(alias, spec)| self.is_tool(DependencyGroup::Dev, alias, spec))
+        [DependencyGroup::Prod, DependencyGroup::Dev, DependencyGroup::Optional]
+            .into_iter()
+            .flat_map(move |group| {
+                self.get_map_by_group(group)
+                    .into_iter()
+                    .flatten()
+                    .filter(move |(alias, spec)| self.is_tool(group, alias, spec))
+            })
     }
 
     /// Whether `alias`, the entry `spec` of this importer's `group`, is one
@@ -26,17 +32,17 @@ impl ProjectSnapshot {
         alias: &PkgName,
         spec: &ResolvedDependencySpec,
     ) -> bool {
-        if group != DependencyGroup::Dev {
-            return false;
+        let prefix = spec.version.ver_peer().map(crate::PkgVerPeer::prefix);
+        if prefix == Some(crate::Prefix::Runtime) {
+            return true;
         }
-        let by_protocol = spec.version
-            .ver_peer()
-            .map(crate::PkgVerPeer::prefix)
-            .is_some_and(crate::Prefix::is_project_tool);
-        by_protocol || self.marks_tool(alias)
+        group == DependencyGroup::Dev
+            && (prefix.is_some_and(crate::Prefix::is_project_tool) || self.marks_tool(alias))
     }
 
-    fn marks_tool(&self, alias: &PkgName) -> bool {
+    /// Whether [`Self::dependencies_meta`] marks `alias` as a tool.
+    #[must_use]
+    pub fn marks_tool(&self, alias: &PkgName) -> bool {
         self.dependencies_meta
             .as_ref()
             .and_then(|meta| meta.get(alias.to_string()))

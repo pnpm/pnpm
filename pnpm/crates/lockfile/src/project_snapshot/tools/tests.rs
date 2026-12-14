@@ -42,5 +42,5 @@ fn tools_are_dev_dependencies_marked_or_named_by_protocol() {
         .collect();
     tools.sort();
 
-    assert_eq!(tools, ["cargo-nextest", "jq", "marked"]);
+    assert_eq!(tools, ["cargo-nextest", "jq", "marked", "node"]);
 }
