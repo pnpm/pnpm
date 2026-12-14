@@ -71,6 +71,32 @@ fn shim_refresh_replaces_an_old_dispatcher_without_changing_targets_or_policy() 
 }
 
 #[test]
+fn shim_refresh_keeps_legacy_shims_when_the_sidecar_cannot_be_written() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("pnpm-home/bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    let legacy_shims = [
+        ("tool", "#!/bin/sh\n# pnpm-shim-style=context-aware\n# cmd-shim-target=target\n"),
+        ("tool.cmd", "@ECHO legacy\r\n"),
+        ("tool.ps1", "Write-Output legacy\n"),
+    ];
+    for (name, contents) in legacy_shims {
+        fs::write(bin_dir.join(name), contents).unwrap();
+    }
+    fs::create_dir(bin_dir.join(".pnpm-shim-v1-tool-target")).unwrap();
+
+    let refused = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+
+    assert!(!refused.status.success());
+    for (name, contents) in legacy_shims {
+        assert_eq!(fs::read_to_string(bin_dir.join(name)).unwrap(), contents);
+    }
+}
+
+#[test]
 fn shim_refresh_without_existing_shims_does_not_add_any() {
     let root = tempfile::tempdir().unwrap();
     let refreshed = pnpm_command(&root, root.path())

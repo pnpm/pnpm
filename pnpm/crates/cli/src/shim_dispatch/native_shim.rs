@@ -72,6 +72,9 @@ pub(crate) fn install_native_shim_from(
     target: &ShimTarget,
 ) -> io::Result<()> {
     fs::create_dir_all(bin_dir)?;
+    let target_file = target_file_path(bin_dir, name);
+    let executable = executable_path(bin_dir, name);
+    write_native_shim_target(bin_dir, name, target)?;
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
     // single flavor in place.
@@ -80,9 +83,6 @@ pub(crate) fn install_native_shim_from(
             remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
         }
     }
-    let target_file = target_file_path(bin_dir, name);
-    let executable = executable_path(bin_dir, name);
-    write_native_shim_target(bin_dir, name, target)?;
     let published = publish_executable(source, &executable);
     published.inspect_err(|_| {
         // A sidecar without an executable would list as a shim; a sidecar
