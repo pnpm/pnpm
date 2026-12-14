@@ -1,7 +1,10 @@
 //! Dependency-type pseudo-selectors (`:prod`, `:optional`, `:peer`)
 //! and `*` wildcard patterns in `overrides`.
 
-use crate::_utils::read_lockfile;
+use crate::_utils::{
+    pnpm_in,
+    read_lockfile,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_lockfile::{
@@ -335,4 +338,81 @@ overrides:
 
         drop(root);
     }
+}
+
+#[test]
+fn wildcard_target_with_catalog_value_overrides_each_match_with_its_catalog_entry() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": {
+                "is-positive": "1.0.0",
+                "is-negative": "1.0.0",
+            },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    extend_workspace_yaml(
+        &workspace,
+        "\
+catalog:
+  is-positive: 3.1.0
+  is-negative: 2.1.0
+  '@pnpm.e2e/foo': 100.0.0
+overrides:
+  \"is-*\": \"catalog:\"
+",
+    );
+
+    pacquet
+        .with_args(["install", "--lockfile-only"])
+        .assert()
+        .success();
+
+    let lockfile = read_lockfile(&workspace.join(Lockfile::FILE_NAME));
+    let root_deps = lockfile.importers["."].dependencies.as_ref().expect("root dependencies");
+    let version_of =
+        |name: &str| root_deps[&name.parse::<PkgName>().unwrap()].version.to_string();
+    assert_eq!(version_of("is-positive"), "3.1.0");
+    assert_eq!(version_of("is-negative"), "2.1.0");
+    let overrides: Vec<(&str, &str)> = lockfile.overrides
+        .iter()
+        .flatten()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    assert_eq!(overrides, [("is-negative", "2.1.0"), ("is-positive", "3.1.0")]);
+
+    pnpm_in(&workspace)
+        .with_args(["install", "--lockfile-only", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let yaml_path = workspace.join("pnpm-workspace.yaml");
+    let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
+    fs::write(&yaml_path, yaml.replace("is-negative: 2.1.0", "is-negative: 1.0.0"))
+        .expect("update pnpm-workspace.yaml");
+    let output = pnpm_in(&workspace)
+        .with_args(["install", "--lockfile-only", "--frozen-lockfile"])
+        .output()
+        .expect("run pnpm install");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success() && stderr.contains(r#"The current "overrides" configuration"#),
+        "a changed catalog entry must make the lockfile's overrides outdated:\n{stderr}",
+    );
+
+    drop((root, mock_instance));
 }

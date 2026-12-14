@@ -25,6 +25,7 @@ fn vo(
         target_pkg: target,
         new_bare_specifier: new_bare.to_string(),
         converge: false,
+        expanded_lockfile_key: None,
     }
 }
 
@@ -194,6 +195,7 @@ fn trims_leading_and_trailing_whitespace_on_selectors() {
             target_pkg: sel("foo", Some("")),
             new_bare_specifier: "1.2.3".to_string(),
             converge: true,
+            expanded_lockfile_key: None,
         },
         vo("minimist", "1.2.6", None, sel("minimist", None)),
         vo("minimist@^1.2.6", "1.2.6", None, sel("minimist", Some("^1.2.6"))),
@@ -385,4 +387,127 @@ fn rejects_unknown_or_misplaced_dependency_type_pseudo_selectors() {
             "expected {selector:?} to be rejected as InvalidSelector",
         );
     }
+}
+
+fn catalogs_of(entries: &[(&str, &[(&str, &str)])]) -> Catalogs {
+    entries
+        .iter()
+        .map(|(catalog_name, catalog)| {
+            let catalog: Catalog = catalog
+                .iter()
+                .map(|(name, version)| ((*name).to_string(), (*version).to_string()))
+                .collect();
+            ((*catalog_name).to_string(), catalog)
+        })
+        .collect()
+}
+
+fn expanded(
+    selector: &str,
+    target: PackageSelector,
+    new_bare: &str,
+    lockfile_key: &str,
+) -> VersionOverride {
+    VersionOverride {
+        expanded_lockfile_key: Some(lockfile_key.to_string()),
+        ..vo(selector, new_bare, Some(sel("parent", Some("^1"))), target)
+    }
+}
+
+#[test]
+fn wildcard_target_with_catalog_value_expands_to_each_matching_catalog_entry() {
+    let catalogs = catalogs_of(&[(
+        "shared",
+        &[("@scope/a", "1.0.0"), ("@scope/b", "^2.0.0"), ("@other/c", "3.0.0")],
+    )]);
+    let input =
+        HashMap::from([("parent@^1>@scope/*:prod".to_string(), "catalog:shared".to_string())]);
+    let out = parse_overrides(&input, &catalogs).unwrap();
+    let typed = |name| sel_typed(name, None, OverrideDependencyType::Prod);
+    assert_eq!(
+        out,
+        vec![
+            expanded(
+                "parent@^1>@scope/*:prod",
+                typed("@scope/a"),
+                "1.0.0",
+                "parent@^1>@scope/a:prod"
+            ),
+            expanded(
+                "parent@^1>@scope/*:prod",
+                typed("@scope/b"),
+                "^2.0.0",
+                "parent@^1>@scope/b:prod",
+            ),
+        ],
+    );
+    assert!(out.iter().all(VersionOverride::has_wildcard_target));
+    assert_eq!(
+        create_overrides_map_from_parsed(&out),
+        HashMap::from([
+            ("parent@^1>@scope/a:prod".to_string(), "1.0.0".to_string()),
+            ("parent@^1>@scope/b:prod".to_string(), "^2.0.0".to_string()),
+        ]),
+    );
+}
+
+#[test]
+fn wildcard_target_with_default_catalog_value_reads_the_default_catalog() {
+    let catalogs =
+        catalogs_of(&[("default", &[("is-number", "6.0.0")]), ("other", &[("is-odd", "3.0.1")])]);
+    let input = HashMap::from([("is-*".to_string(), "catalog:".to_string())]);
+    let out = parse_overrides(&input, &catalogs).unwrap();
+    assert_eq!(out.len(), 1);
+    assert_eq!(out[0].target_pkg, sel("is-number", None));
+    assert_eq!(out[0].new_bare_specifier, "6.0.0");
+    assert_eq!(out[0].selector, "is-*");
+    assert_eq!(out[0].lockfile_key(), "is-number");
+}
+
+#[test]
+fn wildcard_target_with_a_plain_value_is_not_expanded() {
+    let input = HashMap::from([("is-odd>is-*".to_string(), "6.0.0".to_string())]);
+    let out = parse_overrides(&input, &Catalogs::new()).unwrap();
+    assert_eq!(out, vec![vo("is-odd>is-*", "6.0.0", Some(sel("is-odd", None)), sel("is-*", None))]);
+}
+
+#[test]
+fn wildcard_target_with_catalog_value_errors_when_no_catalog_entry_matches() {
+    let catalogs = catalogs_of(&[("default", &[("foo", "1.0.0")])]);
+    for value in ["catalog:", "catalog:missing"] {
+        let input = HashMap::from([("is-*".to_string(), value.to_string())]);
+        let err = parse_overrides(&input, &catalogs).unwrap_err();
+        let ParseOverridesError::CatalogInOverrides { message } = err else {
+            panic!("expected CatalogInOverrides, got {err:?}");
+        };
+        assert!(message.contains("'is-*'"), "message should name the wildcard, got: {message}");
+    }
+}
+
+#[test]
+fn wildcard_convergence_override_with_catalog_value_is_rejected() {
+    let catalogs = catalogs_of(&[("default", &[("is-number", "6.0.0")])]);
+    let input = HashMap::from([("is-*@".to_string(), "catalog:".to_string())]);
+    assert_eq!(
+        parse_overrides(&input, &catalogs).unwrap_err(),
+        ParseOverridesError::InvalidSelector { selector: "is-*@".to_string() },
+    );
+}
+
+#[test]
+fn written_key_shadows_the_expansion_with_the_same_lockfile_key() {
+    let catalogs = catalogs_of(&[("default", &[("is-even", "1.0.0"), ("is-number", "6.0.0")])]);
+    let input = HashMap::from([
+        ("is-odd>is-*".to_string(), "catalog:".to_string()),
+        ("is-odd>is-number".to_string(), "7.0.0".to_string()),
+    ]);
+    let out = parse_overrides(&input, &catalogs).unwrap();
+    assert_eq!(
+        create_overrides_map_from_parsed(&out),
+        HashMap::from([
+            ("is-odd>is-even".to_string(), "1.0.0".to_string()),
+            ("is-odd>is-number".to_string(), "7.0.0".to_string()),
+        ]),
+    );
+    assert_eq!(out.len(), 2);
 }

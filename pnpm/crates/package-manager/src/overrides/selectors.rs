@@ -253,7 +253,7 @@ fn specificity_key(entry: &ResolvedOverride) -> Specificity {
     let has_wildcard_parent = entry.inner.parent_pkg
         .as_ref()
         .is_some_and(|parent| parent.name.contains('*'));
-    let has_wildcard_target = entry.inner.target_pkg.name.contains('*');
+    let has_wildcard_target = entry.inner.has_wildcard_target();
     let is_untyped_target = entry.inner.target_pkg.dep_type.is_none();
     Specificity { has_wildcard_parent, has_wildcard_target, is_untyped_target }
 }

@@ -327,7 +327,7 @@ fn resolve_cache_overrides(config: &mut Config) -> miette::Result<()> {
         let resolved = parse_overrides_iter(overrides.iter(), &catalogs)
             .map_err(miette::Report::new)?
             .into_iter()
-            .map(|entry| (entry.selector, entry.new_bare_specifier))
+            .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier))
             .collect();
         config.overrides = Some(resolved);
     }

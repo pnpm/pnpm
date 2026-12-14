@@ -94,6 +94,20 @@ overrides:
 
 You may also reference a named catalog with `catalog:<name>`. See [Catalogs](../catalogs.md) for more details.
 
+A wildcard target with a `catalog:` value overrides each matching dependency with its own catalog entry. Dependencies the catalog has no entry for are not overridden. An install fails if the wildcard matches no entry in the catalog.
+
+```yaml title="pnpm-workspace.yaml"
+catalogs:
+  scope:
+    "@scope/core": "2.1.0"
+    "@scope/utils": "2.1.3"
+
+overrides:
+  "parent>@scope/*": "catalog:scope"
+```
+
+The lockfile records one override per matched catalog entry, such as `parent>@scope/core`. Precedence still treats each one as a wildcard override.
+
 If you find that your use of a certain package doesn't require one of its dependencies, you may use `-` to remove it. For example, if package `foo@1.0.0` requires a large package named `bar` for a function that you don't use, removing it could reduce install time:
 
 ```yaml title="pnpm-workspace.yaml"
