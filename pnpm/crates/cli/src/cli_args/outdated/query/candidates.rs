@@ -8,6 +8,7 @@ use super::{
     DeclaredEngineDep,
     DependencyGroup,
     HashMap,
+    ImporterOutdated,
     LatestQuery,
     Lockfile,
     OutdatedMetadata,
@@ -35,7 +36,10 @@ use pnpm_resolving_resolver_base::{
     VersionSelectors,
 };
 use pnpm_tool_protocol::CrateToolRequest;
-use registry_name::registry_package_name;
+use resolved_candidate::{
+    ResolvedCandidate,
+    resolve_checked_candidates,
+};
 use std::sync::Arc;
 
 pub(super) struct OutdatedCandidate<'a> {
@@ -136,16 +140,17 @@ fn current_version_from_specifier(
     Ok(min_version_of_spec(package_name, specifier))
 }
 
-pub(super) async fn outdated_dependency(
+async fn outdated_dependency(
     run: &OutdatedRun,
     query: &OutdatedQuery<'_>,
     workspace: &str,
-    candidate: OutdatedCandidate<'_>,
+    resolved: ResolvedCandidate<'_>,
 ) -> miette::Result<Option<OutdatedPackage>> {
-    if !is_checked(query, &candidate) {
-        return Ok(None);
-    }
-    let (bare_specifier, resolved_package_name) = resolve_candidate(&run.catalogs, &candidate)?;
+    let ResolvedCandidate {
+        candidate,
+        bare_specifier,
+        package_name: resolved_package_name,
+    } = resolved;
     let latest = resolve_outdated_target(
         run,
         query,
@@ -174,43 +179,29 @@ pub(super) async fn outdated_dependency(
     Ok(Some(package))
 }
 
-/// The [`Declaration::package_name`] of each candidate the query checks.
-pub(super) fn declared_package_names(
-    candidates: &[OutdatedCandidate<'_>],
+/// The outdated dependencies among the `candidates` the query checks, and
+/// the package names those candidates declare.
+pub(super) async fn importer_outdated(
+    run: &OutdatedRun,
     query: &OutdatedQuery<'_>,
-    catalogs: &Catalogs,
-) -> miette::Result<std::collections::HashSet<String>> {
-    candidates
+    workspace: &str,
+    candidates: Vec<OutdatedCandidate<'_>>,
+) -> miette::Result<ImporterOutdated> {
+    let candidates = resolve_checked_candidates(candidates, query, &run.catalogs)?;
+    let declared_package_names = candidates
         .iter()
-        .filter(|candidate| is_checked(query, candidate))
-        .map(|candidate| resolve_candidate(catalogs, candidate).map(|(_, name)| name))
-        .collect()
-}
-
-/// Whether the query checks `candidate` for an update at all.
-fn is_checked(query: &OutdatedQuery<'_>, candidate: &OutdatedCandidate<'_>) -> bool {
-    // The `--tag` rewrite only rewrites a plain version, range, or tag
-    // declaration. Every other one (an engine, a catalog entry, an `npm:`
-    // alias, a named-registry or `jsr:` spec) is not offered an update that
-    // cannot apply. Querying `<alias>@<tag>` on the default registry would
-    // also read the wrong packument for most of them.
-    !(matches!(query.target_version, TargetVersion::Tag(_))
-        && (candidate.is_engine || get_version_selector_type(candidate.bare_specifier).is_none()))
-}
-
-/// The specifier `candidate` resolves through, with a catalog entry
-/// followed, and the registry package name that specifier names.
-fn resolve_candidate(
-    catalogs: &Catalogs,
-    candidate: &OutdatedCandidate<'_>,
-) -> miette::Result<(String, String)> {
-    let bare_specifier = dereference_catalog(catalogs, candidate.alias, candidate.bare_specifier)?;
-    let package_name = if candidate.is_engine {
-        candidate.alias.to_string()
-    } else {
-        registry_package_name(candidate.alias, &bare_specifier)
-    };
-    Ok((bare_specifier.into_owned(), package_name))
+        .map(|candidate| candidate.package_name.clone())
+        .collect();
+    let fetches = candidates
+        .into_iter()
+        .map(|candidate| outdated_dependency(run, query, workspace, candidate));
+    let fetched = futures_util::future::join_all(fetches).await
+        .into_iter()
+        .collect::<miette::Result<Vec<_>>>()?;
+    Ok(ImporterOutdated {
+        outdated: fetched.into_iter().flatten().collect(),
+        declared_package_names,
+    })
 }
 
 /// The trust evidence of the version `package` has installed, or `None`
@@ -481,4 +472,4 @@ fn target_package_name(
         .to_string()
 }
 
-mod registry_name;
+mod resolved_candidate;

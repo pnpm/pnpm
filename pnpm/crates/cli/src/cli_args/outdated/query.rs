@@ -45,8 +45,7 @@ use crate::cli_args::{
 };
 use candidates::{
     collect_importer_candidates,
-    declared_package_names,
-    outdated_dependency,
+    importer_outdated,
 };
 use pnpm_config::TrustPolicy;
 use pnpm_resolving_npm_resolver::TrustEvidence;
@@ -530,17 +529,7 @@ async fn collect_node_outdated_for_importer(
         &node_query,
         &run.catalogs,
     )?;
-    let declared_package_names = declared_package_names(&candidates, &node_query, &run.catalogs)?;
-    let fetches = candidates
-        .into_iter()
-        .map(|candidate| outdated_dependency(run, &node_query, workspace, candidate));
-    let fetched = futures_util::future::join_all(fetches).await
-        .into_iter()
-        .collect::<miette::Result<Vec<_>>>()?;
-    Ok(ImporterOutdated {
-        outdated: fetched.into_iter().flatten().collect(),
-        declared_package_names,
-    })
+    importer_outdated(run, &node_query, workspace, candidates).await
 }
 
 fn importer_workspace_label(
