@@ -45,7 +45,13 @@ pub(crate) fn frozen_tree_intact(
     if probe_slots
         && let Some(snapshots) = wanted.snapshots.as_ref()
         && (!all_virtual_store_slots_present(snapshots, config, &skipped)
-            || !shared_runtimes_present(wanted, config, &skipped, supported_architectures))
+            || !shared_runtimes_present(
+                wanted,
+                config,
+                workspace_root,
+                &skipped,
+                supported_architectures,
+            ))
     {
         return false;
     }
@@ -320,6 +326,7 @@ fn all_virtual_store_slots_present(
 fn shared_runtimes_present(
     lockfile: &Lockfile,
     config: &Config,
+    lockfile_dir: &Path,
     skipped: &crate::SkippedSnapshots,
     supported_architectures: Option<&pnpm_package_is_installable::SupportedArchitectures>,
 ) -> bool {
@@ -340,7 +347,7 @@ fn shared_runtimes_present(
         Some(snapshots),
         lockfile.packages.as_ref(),
         None,
-        None,
+        Some(lockfile_dir),
         supported_architectures,
     );
     runtimes

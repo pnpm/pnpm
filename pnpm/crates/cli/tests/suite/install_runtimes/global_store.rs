@@ -388,7 +388,16 @@ fn a_frozen_repeat_install_restores_the_runtime_of_the_selected_platform() {
     write_runtime_lockfile(&workspace, &fixtures);
     let install = |os: &str| {
         command(&workspace)
-            .with_args(["install", "--frozen-lockfile", "--os", os, "--cpu", "x64"])
+            .with_args([
+                "install",
+                "--frozen-lockfile",
+                "--os",
+                os,
+                "--cpu",
+                "x64",
+                "--libc",
+                "glibc",
+            ])
             .assert()
             .success();
     };
