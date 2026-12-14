@@ -789,8 +789,7 @@ fn redirect_keeps_authorization_only_on_the_same_origin() {
     ]);
     let url = "https://registry.example/team/archive";
     for authorize in [
-        Box::new(crate::same_origin_redirect_auth(url, headers.for_url(url)))
-            as Box<dyn Fn(&str) -> Option<String>>,
+        Box::new(package_request_auth(&headers, url)) as Box<dyn Fn(&str) -> Option<String>>,
         Box::new(headers.tarball_authorization(url, "alpha")),
     ] {
         for same_origin in [
@@ -810,6 +809,29 @@ fn redirect_keeps_authorization_only_on_the_same_origin() {
             assert_eq!(authorize(other_origin), None, "{other_origin}");
         }
     }
+}
+
+fn package_request_auth<'a>(
+    headers: &'a AuthHeaders,
+    start: &'a str,
+) -> impl Fn(&str) -> Option<String> + 'a {
+    crate::redirect_auth(start, |url| headers.for_url(url), crate::RedirectScope::of(start))
+}
+
+#[test]
+fn cleartext_redirect_keeps_authorization_only_within_its_selection() {
+    let headers = AuthHeaders::from_creds_map([(
+        "//registry.example/team/".to_owned(),
+        "Bearer fixture".to_owned(),
+    )]);
+    let authorize = package_request_auth(&headers, "http://registry.example/team/pkg");
+    assert_eq!(authorize("http://registry.example/team/other").as_deref(), Some("Bearer fixture"));
+    assert_eq!(authorize("http://registry.example/downloads/pkg"), None);
+
+    let with_userinfo = "http://user:fixture@registry.example/pkg";
+    let authorize = package_request_auth(&headers, with_userinfo);
+    assert!(authorize(with_userinfo).is_some());
+    assert_eq!(authorize("http://registry.example/pkg"), None);
 }
 
 #[test]

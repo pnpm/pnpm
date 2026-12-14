@@ -43,9 +43,10 @@ impl PackageRequest<'_> {
         let authorize = managed
             .is_none()
             .then(|| {
-                crate::same_origin_redirect_auth(
+                crate::redirect_auth(
                     self.url,
-                    self.auth.for_url_with_package(self.url, Some(self.package)),
+                    |url| self.auth.for_url_with_package(url, Some(self.package)),
+                    crate::RedirectScope::of(self.url),
                 )
             });
         let configure = |request: RequestBuilder, url: &str| {
