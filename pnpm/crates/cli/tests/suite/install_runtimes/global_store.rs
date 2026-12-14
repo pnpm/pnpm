@@ -55,12 +55,13 @@ fn projects_share_one_copy_of_a_runtime() {
     fixtures[0].archive_mock.assert();
     let local_runtimes: Vec<_> = fs::read_dir(workspace.join("node_modules/.pnpm"))
         .unwrap()
-        .map(|entry| entry.unwrap().file_name())
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
         .filter(|name| name.to_string_lossy().starts_with("node@runtime"))
         .collect();
     assert!(
         local_runtimes.is_empty(),
-        "project-local runtime copies were kept: {local_runtimes:?}"
+        "project-local runtime copies were kept: {local_runtimes:?}",
     );
 }
 

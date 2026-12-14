@@ -233,22 +233,34 @@ fn walk_local_slot_links<Sys: FsReadLink>(
     visited: &mut HashSet<PathBuf>,
 ) -> Result<(), PruneError> {
     for slot in read_dir_paths(virtual_store_dir)? {
-        for entry in read_dir_paths(&slot.join("node_modules"))? {
-            let is_scope = entry
-                .file_name()
-                .is_some_and(|name| name.to_string_lossy().starts_with('@'));
-            let links = if is_scope { read_dir_paths(&entry)? } else { vec![entry] };
-            for link in links {
-                let Some(slot) = linked_store_slot::<Sys>(&link, canonical_links)? else {
-                    continue;
-                };
-                let inner_modules = canonical_links.join(&slot).join("node_modules");
-                reachable.insert(slot);
-                walk_symlinks_to_store::<Sys>(&inner_modules, canonical_links, reachable, visited)?;
-            }
+        for link in slot_dependency_links(&slot.join("node_modules"))? {
+            let Some(slot) = linked_store_slot::<Sys>(&link, canonical_links)? else {
+                continue;
+            };
+            let inner_modules = canonical_links.join(&slot).join("node_modules");
+            reachable.insert(slot);
+            walk_symlinks_to_store::<Sys>(&inner_modules, canonical_links, reachable, visited)?;
         }
     }
     Ok(())
+}
+
+/// The dependency entries of a slot's `node_modules`, the ones under a
+/// scope directory included.
+fn slot_dependency_links(slot_modules: &Path) -> Result<Vec<PathBuf>, PruneError> {
+    let mut links = Vec::new();
+    for entry in read_dir_paths(slot_modules)? {
+        let is_scope = entry
+            .file_name()
+            .map(OsStr::to_string_lossy)
+            .is_some_and(|name| name.starts_with('@'));
+        if is_scope {
+            links.extend(read_dir_paths(&entry)?);
+        } else {
+            links.push(entry);
+        }
+    }
+    Ok(links)
 }
 
 /// The entries of `dir`, none when it is missing or not a directory.
