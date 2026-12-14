@@ -108,7 +108,6 @@ impl PruneStaleModules<'_> {
             linked: self.linked,
             dedupe_direct_deps: self.config.dedupe_direct_deps,
             reported: ReportedRemovals::DroppedOrUnlinked,
-            slot_dirs: [self.config.virtual_store_dir(), &self.config.global_virtual_store_dir],
         }
         .unlink::<Reporter>()?;
 
@@ -147,9 +146,6 @@ pub(crate) struct StaleDirectDepLinks<'a> {
     pub linked: LinkedDirectDeps<'a>,
     pub dedupe_direct_deps: bool,
     pub reported: ReportedRemovals,
-    /// The virtual stores an install places slots in, so a link into one is
-    /// a link an install made.
-    pub slot_dirs: [&'a Path; 2],
 }
 
 /// Which removals [`StaleDirectDepLinks::unlink`] reports.
@@ -182,11 +178,6 @@ impl<'a> StaleDirectDepLinks<'a> {
     /// one [`Self::reported`] selects.
     pub(crate) fn unlink<Reporter: self::Reporter>(&self) -> Result<(), PruneDirectDepsError> {
         let wanted_root_deps = self.wanted_root_deps();
-        let slot_dirs: Vec<PathBuf> = self.slot_dirs
-            .iter()
-            .map(dunce::canonicalize)
-            .filter_map(Result::ok)
-            .collect();
         for (importer_id, current_snapshot) in &self.current_lockfile.importers {
             // An importer the wanted lockfile doesn't cover was not
             // re-materialized; leave its links alone (the partial
@@ -215,7 +206,6 @@ impl<'a> StaleDirectDepLinks<'a> {
                 &wanted_specs,
                 dedupe_against_root,
                 self.reported,
-                &slot_dirs,
             )?;
         }
         Ok(())
@@ -387,7 +377,6 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
     wanted_specs: &[LinkedDep<'_>],
     dedupe_against_root: Option<&RootDeps<'_>>,
     reported: ReportedRemovals,
-    slot_dirs: &[PathBuf],
 ) -> Result<(), PruneDirectDepsError> {
     for (alias, current_spec, group) in direct_deps_of(current_snapshot, &RECORDED_GROUPS) {
         let link_name = crate::direct_dep_link_name(current_snapshot, group, alias, current_spec);
@@ -396,7 +385,7 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
             root_deps.provides((alias, &link_name), importer_dir, &current_spec.version)
         });
         if still_wanted && !deduped_by_root {
-            remove_link_at_tool_alias(modules_dir, (alias, &link_name), slot_dirs)?;
+            remove_link_at_tool_alias(modules_dir, (alias, &link_name), current_spec)?;
             continue;
         }
         let unlinked = remove_direct_dep_link(modules_dir, &link_name)?;
@@ -423,29 +412,28 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
 }
 
 /// Remove the link an earlier pnpm made at the alias of `alias`, a tool now
-/// linked at `link_name`, so the project can no longer import it. Only a
-/// link into one of `slot_dirs` is an install's: a real directory, such as
-/// the hoisted linker's, and a link of the user's own stay.
+/// linked at `link_name`, so the project can no longer import it. An install
+/// links a package at `node_modules/<name>` of its slot, so only a link that
+/// resolves to such a directory of the tool's package is removed: a real
+/// directory, such as the hoisted linker's, and a link of the user's own
+/// stay.
 fn remove_link_at_tool_alias(
     modules_dir: &Path,
     (alias, link_name): (&PkgName, &str),
-    slot_dirs: &[PathBuf],
+    spec: &ResolvedDependencySpec,
 ) -> Result<(), PruneDirectDepsError> {
-    let alias = alias.to_string();
-    if link_name == alias {
+    let alias_name = alias.to_string();
+    if link_name == alias_name {
         return Ok(());
     }
-    let Ok(link) = crate::safe_join_modules_dir(modules_dir, &alias) else { return Ok(()) };
+    let Some(key) = spec.version.resolved_key(alias) else { return Ok(()) };
+    let Ok(link) = crate::safe_join_modules_dir(modules_dir, &alias_name) else { return Ok(()) };
+    let slot_package = Path::new("node_modules").join(key.name.to_string());
     let installed = pnpm_fs::read_symlink_dir(&link).is_ok()
-        && dunce::canonicalize(&link)
-            .is_ok_and(|target| {
-                slot_dirs
-                    .iter()
-                    .any(|dir| target.starts_with(dir))
-            });
+        && dunce::canonicalize(&link).is_ok_and(|target| target.ends_with(&slot_package));
     if installed {
-        remove_direct_dep_link(modules_dir, &alias)?;
-        remove_emptied_scope_dir(modules_dir, &alias);
+        remove_direct_dep_link(modules_dir, &alias_name)?;
+        remove_emptied_scope_dir(modules_dir, &alias_name);
     }
     Ok(())
 }
