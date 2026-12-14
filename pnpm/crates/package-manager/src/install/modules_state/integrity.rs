@@ -28,6 +28,7 @@ pub(crate) fn frozen_tree_intact(
     config: &Config,
     workspace_root: &Path,
     node_linker: NodeLinker,
+    supported_architectures: Option<&pnpm_package_is_installable::SupportedArchitectures>,
 ) -> bool {
     if matches!(node_linker, NodeLinker::Pnp) && !workspace_root.join(crate::PNP_FILENAME).is_file()
     {
@@ -44,7 +45,7 @@ pub(crate) fn frozen_tree_intact(
     if probe_slots
         && let Some(snapshots) = wanted.snapshots.as_ref()
         && (!all_virtual_store_slots_present(snapshots, config, &skipped)
-            || !shared_runtimes_present(wanted, config, &skipped))
+            || !shared_runtimes_present(wanted, config, &skipped, supported_architectures))
     {
         return false;
     }
@@ -313,12 +314,14 @@ fn all_virtual_store_slots_present(
 }
 
 /// Whether every runtime the lockfile places in the global virtual store is
-/// a complete import there. Plug'n'Play without symlinks names the slot
+/// a complete import there, for the install's supported architectures,
+/// which select each runtime's archive. Plug'n'Play without symlinks names the slot
 /// itself, so no link would reveal a missing one.
 fn shared_runtimes_present(
     lockfile: &Lockfile,
     config: &Config,
     skipped: &crate::SkippedSnapshots,
+    supported_architectures: Option<&pnpm_package_is_installable::SupportedArchitectures>,
 ) -> bool {
     let Some(snapshots) = lockfile.snapshots.as_ref() else { return true };
     let runtimes: Vec<&pnpm_lockfile::PackageKey> = snapshots
@@ -331,13 +334,14 @@ fn shared_runtimes_present(
     if runtimes.is_empty() {
         return true;
     }
-    let layout = crate::VirtualStoreLayout::new(
+    let layout = crate::VirtualStoreLayout::for_architectures(
         config,
         None,
         Some(snapshots),
         lockfile.packages.as_ref(),
         None,
         None,
+        supported_architectures,
     );
     runtimes
         .into_iter()

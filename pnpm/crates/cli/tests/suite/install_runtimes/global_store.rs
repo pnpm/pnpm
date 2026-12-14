@@ -369,3 +369,50 @@ fn list_reports_the_runtime_of_a_root_with_an_external_modules_dir() {
     let runtime = runtime.display();
     assert!(is_listed, "{runtime} is not listed in:\n{listed}");
 }
+
+/// `--os` selects the runtime archive, and so the slot the repeat install
+/// has to find.
+#[test]
+fn a_frozen_repeat_install_restores_the_runtime_of_the_selected_platform() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "nodeLinker: pnp\nsymlink: false\n");
+    let mut server = mockito::Server::new();
+    let mut linux = runtime_fixture(&mut server, "node", "22.0.0", "linux", "x64");
+    let windows = runtime_fixture(&mut server, "node", "22.0.0", "win32", "x64");
+    linux.resolution["variants"]
+        .as_array_mut()
+        .unwrap()
+        .push(windows.resolution["variants"][0].clone());
+    let fixtures = [linux];
+    write_runtime_manifest(&workspace, &fixtures);
+    write_runtime_lockfile(&workspace, &fixtures);
+    let install = |os: &str| {
+        command(&workspace)
+            .with_args(["install", "--frozen-lockfile", "--os", os, "--cpu", "x64"])
+            .assert()
+            .success();
+    };
+    install("linux");
+    let store = root
+        .path()
+        .join("store")
+        .canonicalize()
+        .unwrap();
+    let linux_manifests = walk_runtime_manifests(&store);
+    install("win32");
+    let windows_manifest = walk_runtime_manifests(&store)
+        .into_iter()
+        .find(|manifest| !linux_manifests.contains(manifest))
+        .expect("the win32 runtime slot");
+    fs::remove_dir_all(
+        windows_manifest
+            .ancestors()
+            .nth(3)
+            .unwrap(),
+    )
+    .unwrap();
+
+    install("win32");
+
+    assert!(windows_manifest.is_file(), "the repeat install left the win32 runtime missing");
+}
