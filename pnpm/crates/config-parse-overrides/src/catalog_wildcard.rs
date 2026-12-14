@@ -109,7 +109,7 @@ fn replace_target_name(selector: &str, pattern: &str, name: &str) -> String {
 }
 
 /// Reject an expanded entry that another override can compete with for
-/// the same dependency. `declarations` holds the position of the written
+/// the same dependency, or that another key repeats the selector of. `declarations` holds the position of the written
 /// key each entry of `overrides` comes from, so the expansions of one key
 /// are not taken for competitors. See
 /// [`ParseOverridesError::OverlappingCatalogWildcard`].
@@ -129,7 +129,7 @@ pub(super) fn reject_overlaps(
             .iter()
             .filter(|(_, other_declaration)| *other_declaration != declaration)
             .map(|(other, _)| *other)
-            .find(|other| can_compete(expansion, other));
+            .find(|other| other.selector == expansion.selector || can_compete(expansion, other));
         if let Some(other) = competitor {
             return Err(ParseOverridesError::OverlappingCatalogWildcard {
                 selector: expansion.selector.clone(),

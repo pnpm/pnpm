@@ -69,19 +69,28 @@ fn build_overrides_rewriter(
 }
 
 /// Write each `catalog:` value back over the specifier it resolved to.
-/// Parsing keeps the written order, and a wildcard expands into a run of
-/// entries that share the selector it was written under.
+/// Parsing keeps the written order and yields one entry per written key,
+/// or for a catalog wildcard a run of expansions that share its selector.
+/// Parsing rejects a catalog wildcard whose selector another key repeats,
+/// so the run cannot absorb a neighbouring key.
 fn restore_catalog_references(
     parsed: &mut [pnpm_config_parse_overrides::VersionOverride],
     written: &indexmap::IndexMap<String, String>,
 ) {
     let mut entries = parsed.iter_mut().peekable();
-    for (selector, raw_value) in written {
-        let keep_reference = parse_catalog_protocol(raw_value).is_some();
-        while let Some(entry) = entries.next_if(|entry| entry.selector == selector.trim()) {
-            if keep_reference && !entry.converge {
-                entry.new_bare_specifier.clone_from(raw_value);
-            }
+    for raw_value in written.values() {
+        let Some(first) = entries.next() else { break };
+        let run_selector =
+            first.expanded_lockfile_key.is_some().then(|| first.selector.clone());
+        let keep_reference = parse_catalog_protocol(raw_value).is_some() && !first.converge;
+        if keep_reference {
+            first.new_bare_specifier.clone_from(raw_value);
+        }
+        let Some(run_selector) = run_selector else { continue };
+        while let Some(expansion) = entries.next_if(|entry| {
+            entry.expanded_lockfile_key.is_some() && entry.selector == run_selector
+        }) {
+            expansion.new_bare_specifier.clone_from(raw_value);
         }
     }
 }

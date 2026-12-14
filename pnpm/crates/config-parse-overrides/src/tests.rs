@@ -612,3 +612,21 @@ fn rejects_catalog_wildcards_whose_keys_differ_only_in_whitespace() {
     .unwrap_err();
     assert!(matches!(err, ParseOverridesError::OverlappingCatalogWildcard { .. }), "{err:?}");
 }
+
+#[test]
+fn rejects_a_catalog_wildcard_whose_selector_another_key_repeats() {
+    let catalogs =
+        catalogs_of(&[("default", &[("lib-a", "1.0.0")]), ("other", &[("lib-b", "2.0.0")])]);
+    let input = [
+        ("lib-*".to_string(), "catalog:".to_string()),
+        (" lib-* ".to_string(), "catalog:other".to_string()),
+    ];
+    let err = parse_overrides_iter(
+        input
+            .iter()
+            .map(|(key, value)| (key, value)),
+        &catalogs,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ParseOverridesError::OverlappingCatalogWildcard { .. }), "{err:?}");
+}
