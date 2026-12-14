@@ -240,6 +240,14 @@ fn expand_slot_variants(
 }
 
 impl BoundProviders {
+    /// The providers `key` binds: those its peer suffix names, or, for a
+    /// hashed suffix, those [`Self::of_snapshot`] recovers from `entries`.
+    #[must_use]
+    pub fn of_key(entries: LockfileEntries<'_>, key: &PkgNameVerPeer) -> Self {
+        let providers = Self::from_key(key);
+        if providers.is_hashed() { Self::of_snapshot(entries, key) } else { providers }
+    }
+
     /// The providers recorded for `key`, falling back to hashed recovery
     /// when the snapshot has no recorded bindings for that key.
     #[must_use]

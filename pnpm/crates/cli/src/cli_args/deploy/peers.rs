@@ -183,14 +183,10 @@ fn parent_binds_child(
     parent: &PkgNameVerPeer,
     child: &PkgNameVerPeer,
 ) -> bool {
-    let providers = pnpm_lockfile::BoundProviders::from_key(parent);
-    if !providers.is_hashed() {
-        return providers.binds(child);
-    }
     bound_cache
         .borrow_mut()
         .entry(parent.clone())
-        .or_insert_with(|| pnpm_lockfile::BoundProviders::of_snapshot(lockfile.into(), parent))
+        .or_insert_with(|| pnpm_lockfile::BoundProviders::of_key(lockfile.into(), parent))
         .binds(child)
 }
 

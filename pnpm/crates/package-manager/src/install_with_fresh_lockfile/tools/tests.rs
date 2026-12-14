@@ -390,3 +390,47 @@ fn a_regular_cycle_through_a_peer_does_not_make_it_the_tools_own() {
 
     assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "host"), "{error}");
 }
+
+/// `cli` declares `wrapper` as an optional peer that nothing binds, so it
+/// keeps `wrapper` as an ordinary dependency. `wrapper`'s own `host@1` is
+/// the one its plugin takes, which the tool provides itself.
+#[test]
+fn an_unbound_optional_peer_stays_an_ordinary_dependency_of_the_tool() {
+    let lockfile = lockfile(concat!(
+        "    dependencies:\n",
+        "      host: {specifier: 1.0.0, version: 1.0.0}\n",
+        "    devDependencies:\n",
+        "      cli: {specifier: 1.0.0, version: 1.0.0}\n",
+        "    dependenciesMeta:\n",
+        "      cli: {tool: true}\n",
+        "packages:\n",
+        "  cli@1.0.0:\n",
+        "    resolution: {integrity: sha512-AAAA}\n",
+        "    peerDependencies:\n",
+        "      wrapper: '*'\n",
+        "    peerDependenciesMeta:\n",
+        "      wrapper: {optional: true}\n",
+        "  wrapper@1.0.0:\n",
+        "    resolution: {integrity: sha512-BBBB}\n",
+        "  plugin@1.0.0:\n",
+        "    resolution: {integrity: sha512-CCCC}\n",
+        "    peerDependencies:\n",
+        "      host: '*'\n",
+        "  host@1.0.0:\n",
+        "    resolution: {integrity: sha512-DDDD}\n",
+        "snapshots:\n",
+        "  cli@1.0.0:\n",
+        "    dependencies:\n",
+        "      wrapper: 1.0.0\n",
+        "  wrapper@1.0.0:\n",
+        "    dependencies:\n",
+        "      host: 1.0.0\n",
+        "      plugin: 1.0.0(host@1.0.0)\n",
+        "  plugin@1.0.0(host@1.0.0):\n",
+        "    dependencies:\n",
+        "      host: 1.0.0\n",
+        "  host@1.0.0: {}\n",
+    ));
+
+    assert!(check_tools(&lockfile, true).is_ok());
+}

@@ -166,26 +166,39 @@ fn regular_closure(
     let mut reached = HashSet::new();
     while let Some(key) = pending.pop() {
         let Some(snapshot) = snapshots.get(&key) else { continue };
-        let peers = peer_names(lockfile, &key);
-        if !reached.insert(key) {
+        if reached.contains(&key) {
             continue;
         }
-        pending.extend(
-            children(snapshot)
-                .filter(|(alias, _)| {
-                    !peers.is_some_and(|peers| peers.contains_key(&alias.to_string()))
-                })
-                .map(|(_, child)| child),
-        );
+        let regular: Vec<PackageKey> = children(snapshot)
+            .filter(|(alias, child)| !is_peer_edge(lockfile, &key, alias, child))
+            .map(|(_, child)| child)
+            .collect();
+        reached.insert(key);
+        pending.extend(regular);
     }
     reached
 }
 
-/// The peer dependencies of the snapshot `key`, with what each resolves to.
-fn peer_edges<'s>(
+/// Whether the edge `alias -> child` of `parent` binds a peer of `parent`:
+/// `parent` declares the peer, and its key records the binding. A package
+/// that also depends on its peer keeps that dependency as an ordinary one
+/// when nothing binds it.
+fn is_peer_edge(
     lockfile: &Lockfile,
+    parent: &PackageKey,
+    alias: &PkgName,
+    child: &PackageKey,
+) -> bool {
+    peer_names(lockfile, parent).is_some_and(|peers| peers.contains_key(&alias.to_string()))
+        && pnpm_lockfile::BoundProviders::of_key(lockfile.into(), parent).binds(child)
+}
+
+/// The peer dependencies of the snapshot `key` that its key binds, with
+/// what each resolves to. A linked directory counts as bound.
+fn peer_edges<'s>(
+    lockfile: &'s Lockfile,
     snapshots: &'s HashMap<PackageKey, SnapshotEntry>,
-    key: &PackageKey,
+    key: &'s PackageKey,
 ) -> impl Iterator<Item = (&'s PkgName, PeerTarget)> {
     let peers = peer_names(lockfile, key);
     snapshots
@@ -198,9 +211,12 @@ fn peer_edges<'s>(
                 .flatten()
         })
         .filter(move |(alias, _)| peers.is_some_and(|peers| peers.contains_key(&alias.to_string())))
-        .filter_map(|(alias, dep_ref)| {
+        .filter_map(move |(alias, dep_ref)| {
             let target = match dep_ref.resolve(alias) {
-                Some(target) => PeerTarget::Snapshot(target),
+                Some(target) if is_peer_edge(lockfile, key, alias, &target) => {
+                    PeerTarget::Snapshot(target)
+                }
+                Some(_) => return None,
                 None => dep_ref.as_link_target().map(|_| PeerTarget::Link)?,
             };
             Some((alias, target))
