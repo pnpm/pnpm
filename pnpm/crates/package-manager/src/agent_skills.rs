@@ -285,7 +285,9 @@ fn sync_with_other_links(
 ) -> Result<AgentSkillsState, AgentSkillsError> {
     if input.config.agent_skills_turned_off() {
         prune(input.target_root, input.linked, other_links)?;
-        update_gitignores(input.target_root, input.linked, other_links)?;
+        if input.config.lists_skill_links_in_gitignore() {
+            update_gitignores(input.target_root, input.linked, other_links)?;
+        }
         return Ok(AgentSkillsState::default());
     }
     let (pending_sources, approved) = decide_approvals(input)?;

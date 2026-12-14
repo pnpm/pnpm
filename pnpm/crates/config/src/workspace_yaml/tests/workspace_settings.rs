@@ -196,7 +196,11 @@ fn a_config_dependency_entry_keeps_only_an_empty_skills_dirs() {
     assert_eq!(read("skills:\n  dirs:\n    - .claude/skills\n"), None);
     assert_eq!(
         read("skills:\n  dirs: []\n"),
-        Some(crate::SkillsSettings { dirs: Some(Vec::new()) }),
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()), gitignore: None }),
+    );
+    assert_eq!(
+        read("skills:\n  dirs:\n    - .claude/skills\n  gitignore: false\n"),
+        Some(crate::SkillsSettings { dirs: None, gitignore: Some(false) }),
     );
 }
 

@@ -585,6 +585,22 @@ globalPackagesConfig:
       - .claude/skills
 ```
 
+### skills.gitignore
+
+Added in: v12.30.0
+
+* Default: **true**
+* Type: **Boolean**
+
+When `false`, pnpm does not create or change the `.gitignore` of an agent skill directory. Use it when the links that pnpm creates for [agent skills](../agent-skills.md) are already ignored, for example by a `*` rule. pnpm leaves an existing `# pnpm` block as it is.
+
+```yaml title="pnpm-workspace.yaml"
+skills:
+  gitignore: false
+```
+
+The setting applies to projects. pnpm always lists the links of global packages.
+
 ### dangerouslyAllowAllBuilds
 
 * Default: **false**

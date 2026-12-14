@@ -39,3 +39,32 @@ fn an_empty_project_list_turns_agent_skills_off() {
     assert_eq!(config.skills_dirs, Some(dirs(&[])));
     assert!(config.workspace_key_issues.refused.is_empty());
 }
+
+#[test]
+fn a_project_turns_the_gitignore_listing_off() {
+    let config = load_with_auth_file("", Some("skills:\n  gitignore: false\n"));
+    assert_eq!(config.skills_gitignore, Some(false));
+    assert!(!config.lists_skill_links_in_gitignore());
+    assert!(config.workspace_key_issues.refused.is_empty());
+}
+
+#[test]
+fn a_refused_project_list_keeps_the_gitignore_setting() {
+    let config = load_with_auth_file(
+        "",
+        Some("skills:\n  dirs:\n    - .cursor/skills\n  gitignore: false\n"),
+    );
+    assert_eq!(config.skills_dirs, None);
+    assert_eq!(config.skills_gitignore, Some(false));
+    assert_eq!(config.workspace_key_issues.refused, ["skills.dirs"]);
+}
+
+#[test]
+fn global_packages_are_always_listed_in_the_gitignore() {
+    let config = crate::Config {
+        skills_gitignore: Some(false),
+        agent_skills_target_root: Some(std::path::PathBuf::from("/home/user")),
+        ..crate::Config::default()
+    };
+    assert!(config.lists_skill_links_in_gitignore());
+}

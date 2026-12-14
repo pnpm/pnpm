@@ -300,6 +300,7 @@ const CLASSIFICATION: &[(&str, Reach)] = &[
     ("side_effects_cache_readonly", NotAnInput(STORE_INTERNALS)),
     ("side_effects_cache_write_setting", NotAnInput(STORE_INTERNALS)),
     ("skills_dirs", Recorded { key: "skills.dirs", change: |config| config.skills_dirs = Some(vec!["foo".into()]) }),
+    ("skills_gitignore", Recorded { key: "skills.gitignore", change: |config| config.skills_gitignore = Some(false) }),
     ("skip_manifest_obfuscation", NotAnInput(OTHER_COMMAND)),
     ("skip_runtimes", Recorded { key: "runtime", change: |config| config.skip_runtimes = !config.skip_runtimes }),
     ("skip_store_dir_resolution", NotAnInput("how the config loader places the store")),

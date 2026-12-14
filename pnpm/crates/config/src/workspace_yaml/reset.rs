@@ -288,7 +288,10 @@ impl WorkspaceSettings {
                 config.allow_builds.clone_from(&defaults.allow_builds);
                 config.allow_skills.clone_from(&defaults.allow_skills);
             }
-            "skills" => config.skills_dirs.clone_from(&defaults.skills_dirs),
+            "skills" => {
+                config.skills_dirs.clone_from(&defaults.skills_dirs);
+                config.skills_gitignore = defaults.skills_gitignore;
+            }
             _ => return false,
         }
         true

@@ -123,7 +123,7 @@ fn require_object(value: &Value) -> Result<&Map<String, Value>, String> {
 /// A project may set only the empty `skills.dirs`, which turns agent skills
 /// off: the loader ignores a list there.
 fn validate_skills(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
-    reject_unknown_fields(value, &["dirs"])?;
+    reject_unknown_fields(value, &["dirs", "gitignore"])?;
     parse_workspace_yaml_setting("skills", value, target)?;
     let lists_dirs = value
         .get("dirs")

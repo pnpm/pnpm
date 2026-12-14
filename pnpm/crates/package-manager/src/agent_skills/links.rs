@@ -43,8 +43,14 @@ pub(super) fn reconcile_links(
         }
     }
     ensure_unoccupied(target_root, input.linked, &to_write, input.config.virtual_store_dir())?;
-    let affected = || input.linked.iter().chain(desired.keys());
-    check_gitignores_writable(target_root, affected())?;
+    let lists_links = input.config.lists_skill_links_in_gitignore();
+    let listed = || {
+        input.linked
+            .iter()
+            .chain(desired.keys())
+            .filter(|_| lists_links)
+    };
+    check_gitignores_writable(target_root, listed())?;
     let keep = desired
         .keys()
         .chain(other_links)
@@ -53,7 +59,7 @@ pub(super) fn reconcile_links(
     prune(target_root, input.linked, &keep)?;
     let created = absent_entries(target_root, &to_write);
     materialize(target_root, &to_write)
-        .and_then(|()| update_gitignores(target_root, affected(), &keep))
+        .and_then(|()| update_gitignores(target_root, listed(), &keep))
         .inspect_err(|_| remove_created_links(target_root, &created))
 }
 

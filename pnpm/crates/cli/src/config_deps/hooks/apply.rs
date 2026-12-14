@@ -97,14 +97,14 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
     delta
 }
 
-/// Whether the command line set `key`. `--config.skills.dirs` is recorded
-/// as `skillsDirs`, and `dirs` is the only field of the `skills` section a
-/// delta carries.
+/// Whether the command line set `key`. `--config.skills.<field>` is
+/// recorded as `skills<Field>`, and a delta carries `skills` whole.
 fn is_set_on_the_command_line(config: &Config, key: &str) -> bool {
     let camel_key = pnpm_config::naming_cases::to_camel_case(key);
+    let skills_field = |setting: &String| camel_key == "skills" && setting.starts_with("skills");
     config.cli_settings.contains(key)
         || config.cli_settings.contains(&camel_key)
-        || (camel_key == "skills" && config.cli_settings.contains("skillsDirs"))
+        || config.cli_settings.iter().any(skills_field)
 }
 
 fn apply_hook_execution_changes(

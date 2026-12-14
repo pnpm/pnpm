@@ -299,7 +299,10 @@ impl WorkspaceSettings {
         };
         Self {
             permissions: Some(permissions),
-            skills: Some(SkillsSettings { dirs: config.skills_dirs.clone() }),
+            skills: Some(SkillsSettings {
+                dirs: config.skills_dirs.clone(),
+                gitignore: config.skills_gitignore,
+            }),
             ..self
         }
     }

@@ -19,6 +19,7 @@ pub(super) fn agent_skills_settings(config: &Config) -> WorkspaceStateSettings {
                 .collect()
         }),
         skills_dirs: config.skills_dirs.clone(),
+        skills_gitignore: config.skills_gitignore,
         ..Default::default()
     }
 }
@@ -29,6 +30,7 @@ impl SettingsComparison<'_> {
         [
             ("allowSkills", recorded.allow_skills != live.allow_skills),
             ("skills.dirs", recorded.skills_dirs != live.skills_dirs),
+            ("skills.gitignore", recorded.skills_gitignore != live.skills_gitignore),
         ]
         .into_iter()
         .find(|(key, differs)| *differs && !self.ignored.contains(key))
