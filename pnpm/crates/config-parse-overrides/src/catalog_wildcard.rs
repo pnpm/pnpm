@@ -12,14 +12,15 @@ use super::{
     ParseOverridesError,
     VersionOverride,
     check_converge,
+    parse_target_selector,
     resolve_catalog_in_value,
     split_parent_selector,
 };
 
 /// The names among `names` that the wildcard target name `pattern` of an
-/// override matches. A name holding a wildcard character never matches:
-/// it is no package name, and an expanded override would compile it as a
-/// pattern of its own.
+/// override matches. Only a name that reads back as the same exact target
+/// matches. Any other name would change meaning in the selector an
+/// expansion is recorded under, or compile as a pattern of its own.
 pub fn catalog_entries_matching<'names>(
     pattern: &str,
     names: impl IntoIterator<Item = &'names String>,
@@ -27,8 +28,18 @@ pub fn catalog_entries_matching<'names>(
     let matcher = WildcardMatcher::new(pattern);
     names
         .into_iter()
-        .filter(|name| !name.contains(['*', '?']))
+        .filter(|name| is_exact_target_name(name))
         .filter(move |name| matcher.matches(name))
+}
+
+fn is_exact_target_name(name: &str) -> bool {
+    !name.contains(['*', '?', '>'])
+        && parse_target_selector(name)
+            .is_ok_and(|target| {
+                target.name == name
+                    && target.bare_specifier.is_none()
+                    && target.dep_type.is_none()
+            })
 }
 
 /// Expand an entry whose wildcard target has a `catalog:` value into one
@@ -98,13 +109,26 @@ fn replace_target_name(selector: &str, pattern: &str, name: &str) -> String {
 }
 
 /// Reject an expanded entry that another override can compete with for
-/// the same dependency. See
+/// the same dependency. `declarations` holds the position of the written
+/// key each entry of `overrides` comes from, so the expansions of one key
+/// are not taken for competitors. See
 /// [`ParseOverridesError::OverlappingCatalogWildcard`].
-pub(super) fn reject_overlaps(overrides: &[VersionOverride]) -> Result<(), ParseOverridesError> {
-    for expansion in overrides.iter().filter(|entry| entry.expanded_lockfile_key.is_some()) {
-        let competitor = overrides
+pub(super) fn reject_overlaps(
+    overrides: &[VersionOverride],
+    declarations: &[usize],
+) -> Result<(), ParseOverridesError> {
+    let entries: Vec<(&VersionOverride, usize)> = overrides
+        .iter()
+        .zip(declarations.iter().copied())
+        .collect();
+    for &(expansion, declaration) in &entries {
+        if expansion.expanded_lockfile_key.is_none() {
+            continue;
+        }
+        let competitor = entries
             .iter()
-            .filter(|other| other.selector != expansion.selector)
+            .filter(|(_, other_declaration)| *other_declaration != declaration)
+            .map(|(other, _)| *other)
             .find(|other| can_compete(expansion, other));
         if let Some(other) = competitor {
             return Err(ParseOverridesError::OverlappingCatalogWildcard {
@@ -129,10 +153,36 @@ fn can_compete(expansion: &VersionOverride, other: &VersionOverride) -> bool {
 fn parents_can_tie(lhs: Option<&PackageSelector>, rhs: Option<&PackageSelector>) -> bool {
     match (lhs, rhs) {
         (None, None) => true,
-        (Some(lhs), Some(rhs)) => {
-            let lhs_is_wildcard = lhs.name.contains('*');
-            lhs_is_wildcard == rhs.name.contains('*') && (lhs_is_wildcard || lhs.name == rhs.name)
-        }
+        (Some(lhs), Some(rhs)) => match (lhs.name.contains('*'), rhs.name.contains('*')) {
+            (false, false) => lhs.name == rhs.name,
+            (true, true) => wildcards_can_overlap(&lhs.name, &rhs.name),
+            _ => false,
+        },
         _ => false,
     }
+}
+
+/// Whether some name can match both wildcard patterns. A conservative
+/// test: two patterns whose literal prefixes, or literal suffixes, differ
+/// where both are defined never match the same name.
+fn wildcards_can_overlap(lhs: &str, rhs: &str) -> bool {
+    let affixes_agree = |lhs: &str, rhs: &str| lhs.starts_with(rhs) || rhs.starts_with(lhs);
+    let prefix = |pattern: &str| {
+        pattern
+            .split('*')
+            .next()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let reversed_suffix = |pattern: &str| {
+        pattern
+            .rsplit('*')
+            .next()
+            .unwrap_or_default()
+            .chars()
+            .rev()
+            .collect::<String>()
+    };
+    affixes_agree(&prefix(lhs), &prefix(rhs))
+        && affixes_agree(&reversed_suffix(lhs), &reversed_suffix(rhs))
 }

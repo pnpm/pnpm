@@ -541,8 +541,19 @@ fn accepts_overrides_that_cannot_compete_with_a_catalog_wildcard_expansion() {
 }
 
 #[test]
-fn wildcard_expansion_skips_catalog_keys_holding_wildcard_characters() {
-    let catalogs = catalogs_of(&[("default", &[("is-n*", "1.0.0"), ("is-number", "6.0.0")])]);
+fn wildcard_expansion_skips_catalog_keys_that_are_not_exact_target_names() {
+    let catalogs = catalogs_of(&[(
+        "default",
+        &[
+            ("is-n*", "1.0.0"),
+            ("is-n?", "1.0.0"),
+            ("is-a>is-b", "1.0.0"),
+            ("is-b@1", "1.0.0"),
+            ("is-c:prod", "1.0.0"),
+            (" is-d", "1.0.0"),
+            ("is-number", "6.0.0"),
+        ],
+    )]);
     let input = HashMap::from([("is-*".to_string(), "catalog:".to_string())]);
     let out = parse_overrides(&input, &catalogs).unwrap();
     assert_eq!(
@@ -551,4 +562,53 @@ fn wildcard_expansion_skips_catalog_keys_holding_wildcard_characters() {
             .collect::<Vec<_>>(),
         ["is-number"],
     );
+}
+
+#[test]
+fn wildcard_parents_compete_only_when_their_patterns_can_overlap() {
+    let catalogs = catalogs_of(&[("default", &[("is-number", "6.0.0")])]);
+    let parse_with = |other: &str| {
+        let input = [
+            ("@frontend/*>is-*".to_string(), "catalog:".to_string()),
+            (other.to_string(), "7.0.0".to_string()),
+        ];
+        parse_overrides_iter(
+            input
+                .iter()
+                .map(|(key, value)| (key, value)),
+            &catalogs,
+        )
+    };
+    for separate in ["@backend/*>is-number", "backend-*>is-number"] {
+        assert!(parse_with(separate).is_ok(), "{separate}");
+    }
+    for overlapping in ["@frontend/a*>is-number", "*>is-number", "@*/app>is-number"] {
+        assert!(
+            matches!(
+                parse_with(overlapping),
+                Err(ParseOverridesError::OverlappingCatalogWildcard { .. }),
+            ),
+            "{overlapping}",
+        );
+    }
+}
+
+#[test]
+fn rejects_catalog_wildcards_whose_keys_differ_only_in_whitespace() {
+    let catalogs = catalogs_of(&[
+        ("default", &[("is-number", "6.0.0")]),
+        ("other", &[("is-number", "7.0.0")]),
+    ]);
+    let input = [
+        ("is-*".to_string(), "catalog:".to_string()),
+        (" is-* ".to_string(), "catalog:other".to_string()),
+    ];
+    let err = parse_overrides_iter(
+        input
+            .iter()
+            .map(|(key, value)| (key, value)),
+        &catalogs,
+    )
+    .unwrap_err();
+    assert!(matches!(err, ParseOverridesError::OverlappingCatalogWildcard { .. }), "{err:?}");
 }

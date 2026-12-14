@@ -86,3 +86,16 @@ fn catalog_reference_rewriter_keeps_the_catalog_reference_of_each_wildcard_expan
         pairs(&[("lib", "catalog:local"), ("lib-extra", "catalog:local"), ("other", "^3.0.0")]),
     );
 }
+
+#[test]
+fn catalog_reference_rewriter_keeps_each_written_value_of_keys_that_differ_in_whitespace() {
+    let config = config_with_overrides(&[("lib", "catalog:local"), (" lib ", "^9.0.0")]);
+    let reference_rewriter =
+        overrides_catalog_reference_rewriter(&config, &local_catalog(), Path::new("/workspace"))
+            .expect("parse overrides")
+            .expect("overrides are configured");
+    assert_eq!(
+        rewritten(&reference_rewriter, "app", prod_only(&[("lib", "^1.0.0")])),
+        pairs(&[("lib", "catalog:local")]),
+    );
+}

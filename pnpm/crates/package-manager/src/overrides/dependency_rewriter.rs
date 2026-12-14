@@ -10,10 +10,7 @@ use pnpm_workspace_projects_graph::{
     GraphProject,
 };
 use serde_json::Value;
-use std::{
-    collections::HashMap,
-    path::Path,
-};
+use std::path::Path;
 
 /// The `pnpm.overrides` hook the workspace projects graph applies, so an
 /// override that points a dependency at a workspace sibling becomes an
@@ -65,21 +62,28 @@ fn build_overrides_rewriter(
     let mut parsed = pnpm_config_parse_overrides::parse_overrides_iter(map.iter(), catalogs)?;
     match catalog_values {
         CatalogValues::Dereference => {}
-        CatalogValues::Keep => {
-            let raw_values: HashMap<&str, &String> = map
-                .iter()
-                .map(|(selector, value)| (selector.trim(), value))
-                .collect();
-            for entry in &mut parsed {
-                let raw_value = raw_values[entry.selector.as_str()];
-                if !entry.converge && parse_catalog_protocol(raw_value).is_some() {
-                    entry.new_bare_specifier.clone_from(raw_value);
-                }
-            }
-        }
+        CatalogValues::Keep => restore_catalog_references(&mut parsed, map),
     }
     let root_dir = config.root_project_manifest_dir(workspace_dir);
     Ok(Some(VersionsOverrider::new(&parsed, root_dir).with_catalogs(catalogs)))
+}
+
+/// Write each `catalog:` value back over the specifier it resolved to.
+/// Parsing keeps the written order, and a wildcard expands into a run of
+/// entries that share the selector it was written under.
+fn restore_catalog_references(
+    parsed: &mut [pnpm_config_parse_overrides::VersionOverride],
+    written: &indexmap::IndexMap<String, String>,
+) {
+    let mut entries = parsed.iter_mut().peekable();
+    for (selector, raw_value) in written {
+        let keep_reference = parse_catalog_protocol(raw_value).is_some();
+        while let Some(entry) = entries.next_if(|entry| entry.selector == selector.trim()) {
+            if keep_reference && !entry.converge {
+                entry.new_bare_specifier.clone_from(raw_value);
+            }
+        }
+    }
 }
 
 impl DependencyRewriter for VersionsOverrider {

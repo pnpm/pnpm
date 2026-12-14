@@ -196,40 +196,48 @@ where
     let iter = overrides.into_iter();
     let (lower_bound, _) = iter.size_hint();
     let mut out = Vec::with_capacity(lower_bound);
-    for (selector, new_bare_specifier) in iter {
-        let trimmed_selector = selector.trim();
-        let (parent_pkg, target_pkg) = parse_pkg_and_parent_selector(trimmed_selector)?;
-        if target_pkg.name.contains('*') && parse_catalog_protocol(new_bare_specifier).is_some() {
-            let wildcard_entry = VersionOverride {
-                selector: trimmed_selector.to_string(),
-                parent_pkg,
-                target_pkg,
-                new_bare_specifier: new_bare_specifier.clone(),
-                converge: false,
-                expanded_lockfile_key: None,
-            };
-            out.extend(catalog_wildcard::expand(wildcard_entry, catalogs)?);
-            continue;
-        }
-        let resolved_specifier =
-            resolve_catalog_in_value(catalogs, target_pkg.name.clone(), new_bare_specifier)?;
-        let converge = check_converge(
-            trimmed_selector,
-            parent_pkg.as_ref(),
-            &target_pkg,
-            &resolved_specifier,
-        )?;
-        out.push(VersionOverride {
+    let mut declarations = Vec::with_capacity(lower_bound);
+    for (declaration, (selector, new_bare_specifier)) in iter.enumerate() {
+        let entries = parse_override(selector, new_bare_specifier, catalogs)?;
+        declarations.resize(declarations.len() + entries.len(), declaration);
+        out.extend(entries);
+    }
+    catalog_wildcard::reject_overlaps(&out, &declarations)?;
+    Ok(out)
+}
+
+/// Parse one written override into its entries: one, or one per matched
+/// catalog entry for a wildcard target with a `catalog:` value.
+fn parse_override(
+    selector: &str,
+    new_bare_specifier: &str,
+    catalogs: &Catalogs,
+) -> Result<Vec<VersionOverride>, ParseOverridesError> {
+    let trimmed_selector = selector.trim();
+    let (parent_pkg, target_pkg) = parse_pkg_and_parent_selector(trimmed_selector)?;
+    if target_pkg.name.contains('*') && parse_catalog_protocol(new_bare_specifier).is_some() {
+        let wildcard_entry = VersionOverride {
             selector: trimmed_selector.to_string(),
             parent_pkg,
             target_pkg,
-            new_bare_specifier: resolved_specifier,
-            converge,
+            new_bare_specifier: new_bare_specifier.to_string(),
+            converge: false,
             expanded_lockfile_key: None,
-        });
+        };
+        return catalog_wildcard::expand(wildcard_entry, catalogs);
     }
-    catalog_wildcard::reject_overlaps(&out)?;
-    Ok(out)
+    let resolved_specifier =
+        resolve_catalog_in_value(catalogs, target_pkg.name.clone(), new_bare_specifier)?;
+    let converge =
+        check_converge(trimmed_selector, parent_pkg.as_ref(), &target_pkg, &resolved_specifier)?;
+    Ok(vec![VersionOverride {
+        selector: trimmed_selector.to_string(),
+        parent_pkg,
+        target_pkg,
+        new_bare_specifier: resolved_specifier,
+        converge,
+        expanded_lockfile_key: None,
+    }])
 }
 
 /// Flatten parsed overrides back into the
