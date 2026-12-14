@@ -607,18 +607,22 @@ fn dedupe_direct_deps_keeps_a_tool_the_root_lists_as_a_dependency() {
 
 #[test]
 fn an_install_keeps_a_link_of_the_user_at_the_alias_of_a_tool() {
-    let project = Project::new(&tool_manifest());
-    project.pnpm(&["install"]);
-    let own = project.root.path().join("own");
-    fs::create_dir_all(&own).unwrap();
-    fs::write(own.join("package.json"), r#"{"name":"own","version":"1.0.0"}"#).unwrap();
-    fs::create_dir_all(project.modules().join("@pnpm.e2e")).unwrap();
-    pnpm_fs::symlink_dir(&own, &project.modules().join(TOOL)).unwrap();
-    fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();
-    fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+    // A directory of the user's own, and the tool's package in another
+    // project's `node_modules`, which ends like a slot's.
+    for own in ["own", "other/node_modules/@pnpm.e2e/hello-world-js-bin-parent"] {
+        let project = Project::new(&tool_manifest());
+        project.pnpm(&["install"]);
+        let own = project.root.path().join(own);
+        fs::create_dir_all(&own).unwrap();
+        fs::write(own.join("package.json"), r#"{"name":"own","version":"1.0.0"}"#).unwrap();
+        fs::create_dir_all(project.modules().join("@pnpm.e2e")).unwrap();
+        pnpm_fs::symlink_dir(&own, &project.modules().join(TOOL)).unwrap();
+        fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();
+        fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
 
-    project.pnpm(&["install"]);
+        project.pnpm(&["install"]);
 
-    assert!(has_entry(&project.modules().join(TOOL)), "the link of the user is gone");
-    assert!(has_entry(&project.tool_link()));
+        assert!(has_entry(&project.modules().join(TOOL)), "the link to {} is gone", own.display());
+        assert!(has_entry(&project.tool_link()));
+    }
 }

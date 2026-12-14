@@ -243,3 +243,75 @@ fn a_root_tool_provides_no_peers_without_resolve_peers_from_workspace_root() {
     assert!(check_tools(&lockfile, false).is_ok());
     assert!(check_tools(&lockfile, true).is_err());
 }
+
+/// The project's `react@19` replaces the root's `react@18`, so a tool whose
+/// own dependency provides `react@18` takes nothing from the project.
+#[test]
+fn a_root_provider_the_project_replaces_provides_no_peers() {
+    let yaml = format!(
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n{}  app:\n{}{TOOL_PEER_TAIL}  react@19.0.0: {{}}\n",
+        concat!("    dependencies:\n", "      react: {specifier: 18.0.0, version: 18.0.0}\n"),
+        concat!(
+            "    dependencies:\n",
+            "      react: {specifier: 19.0.0, version: 19.0.0}\n",
+            "    devDependencies:\n",
+            "      cli: {specifier: 1.0.0, version: 1.0.0(react@18.0.0)}\n",
+            "    dependenciesMeta:\n",
+            "      cli: {tool: true}\n",
+        ),
+    );
+    let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml")).unwrap().unwrap();
+
+    let result = check_tools(&lockfile, true);
+
+    assert!(
+        !matches!(result, Err(ToolError::NeedsPeers { ref project, .. }) if project == "app"),
+        "{result:?}",
+    );
+}
+
+/// The alias `cli` names the tool, which the resolver prefers to the package
+/// name of an `npm:` alias of the same package.
+#[test]
+fn a_tool_is_a_peer_next_to_an_npm_alias_of_its_package() {
+    let lockfile = lockfile(&format!(
+        "{}{PEER_LOCKFILE_TAIL}",
+        concat!(
+            "    devDependencies:\n",
+            "      cli: {specifier: 1.0.0, version: 1.0.0}\n",
+            "      cli-copy: {specifier: npm:cli@1.0.0, version: cli@1.0.0}\n",
+            "      plugin: {specifier: 1.0.0, version: 1.0.0(cli@1.0.0)}\n",
+            "    dependenciesMeta:\n",
+            "      cli: {tool: true}\n",
+        ),
+    ));
+
+    let error = check_tools(&lockfile, true).unwrap_err();
+
+    assert!(matches!(error, ToolError::IsPeer { ref alias, .. } if alias == "cli"), "{error}");
+}
+
+#[test]
+fn a_tool_that_takes_a_linked_peer_fails() {
+    let lockfile = lockfile(concat!(
+        "    dependencies:\n",
+        "      react: {specifier: link:../react, version: link:../react}\n",
+        "    devDependencies:\n",
+        "      cli: {specifier: 1.0.0, version: 1.0.0(react@link:../react)}\n",
+        "    dependenciesMeta:\n",
+        "      cli: {tool: true}\n",
+        "packages:\n",
+        "  cli@1.0.0:\n",
+        "    resolution: {integrity: sha512-AAAA}\n",
+        "    peerDependencies:\n",
+        "      react: '*'\n",
+        "snapshots:\n",
+        "  cli@1.0.0(react@link:../react):\n",
+        "    dependencies:\n",
+        "      react: link:../react\n",
+    ));
+
+    let error = check_tools(&lockfile, true).unwrap_err();
+
+    assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "react"), "{error}");
+}
