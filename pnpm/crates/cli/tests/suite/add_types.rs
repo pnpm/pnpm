@@ -239,7 +239,7 @@ fn save_types_is_on_by_default_and_can_be_overridden() {
             fs::write(
                 workspace.join("pnpm-workspace.yaml"),
                 format!(
-                    "minimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\n{setting}"
+                    "minimumReleaseAge: 0\nstoreDir: .store\ncacheDir: .cache\nfetchRetries: 0\n{setting}",
                 ),
             )
             .unwrap();
