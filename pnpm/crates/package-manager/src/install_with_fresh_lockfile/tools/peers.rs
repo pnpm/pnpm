@@ -120,7 +120,7 @@ enum PeerTarget {
 
 /// The importer's direct dependencies by the names they provide a peer
 /// under, as the resolver indexes them: each alias, then the package name
-/// of an `npm:` alias where no alias takes it.
+/// of an `npm:` alias where no alias takes it, the newest of several.
 fn importer_scope(importer: &ProjectSnapshot) -> HashMap<String, Provider<'_>> {
     let tools: HashSet<&PkgName> = importer
         .tools()
@@ -142,13 +142,29 @@ fn importer_scope(importer: &ProjectSnapshot) -> HashMap<String, Provider<'_>> {
         let tool = tools.contains(alias).then_some(*alias);
         scope.insert(alias.to_string(), Provider { key: key.clone(), tool });
     }
+    let aliases: HashSet<String> = scope.keys().cloned().collect();
     for (alias, key) in dependencies {
-        let tool = tools.contains(alias).then_some(alias);
-        scope
-            .entry(key.name.to_string())
-            .or_insert(Provider { key, tool });
+        let name = key.name.to_string();
+        if aliases.contains(&name) {
+            continue;
+        }
+        let provider = Provider { tool: tools.contains(alias).then_some(alias), key };
+        if scope.get(&name).is_none_or(|existing| is_newer(&provider.key, &existing.key)) {
+            scope.insert(name, provider);
+        }
     }
     scope
+}
+
+/// Whether `key` is a newer version than `other`. Of several `npm:` aliases
+/// of a package, the resolver takes the newest as that package's provider.
+fn is_newer(key: &PackageKey, other: &PackageKey) -> bool {
+    let version =
+        |key: &PackageKey| node_semver::Version::parse(key.suffix.version().to_string()).ok();
+    match (version(key), version(other)) {
+        (Some(version), Some(other)) => version > other,
+        _ => false,
+    }
 }
 
 /// The importer's direct dependencies that are tools, by resolved key.

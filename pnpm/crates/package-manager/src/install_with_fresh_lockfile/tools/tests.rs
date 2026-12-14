@@ -315,3 +315,23 @@ fn a_tool_that_takes_a_linked_peer_fails() {
 
     assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "react"), "{error}");
 }
+
+#[test]
+fn the_newest_npm_alias_provides_its_package() {
+    let lockfile = lockfile(&format!(
+        "{}{TOOL_PEER_TAIL}  react@17.0.0: {{}}\n",
+        concat!(
+            "    dependencies:\n",
+            "      react-old: {specifier: npm:react@17.0.0, version: react@17.0.0}\n",
+            "      react-new: {specifier: npm:react@18.0.0, version: react@18.0.0}\n",
+            "    devDependencies:\n",
+            "      cli: {specifier: 1.0.0, version: 1.0.0(react@18.0.0)}\n",
+            "    dependenciesMeta:\n",
+            "      cli: {tool: true}\n",
+        ),
+    ));
+
+    let error = check_tools(&lockfile, true).unwrap_err();
+
+    assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "react"), "{error}");
+}
