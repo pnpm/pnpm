@@ -246,7 +246,7 @@ impl OutdatedArgs {
                 config,
                 root,
                 &filters.include,
-                github_actions::selector_matcher(&self.packages).as_ref(),
+                crate::github_actions::action_matcher(&self.packages, config).as_ref(),
             )
             .await?
             .into_iter()

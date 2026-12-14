@@ -1,5 +1,6 @@
 use pnpm_config::Config;
 use pnpm_github_actions::ReleaseAge;
+use pnpm_matcher::Matcher;
 use pnpm_package_manager::PickPolicy;
 
 /// GitHub Actions dependencies are opt-in. Reading them means running `git
@@ -8,6 +9,22 @@ use pnpm_package_manager::PickPolicy;
 /// `--include-github-actions` or with `update.githubActions: true`.
 pub(crate) fn opted_in(include_github_actions: bool, config: &Config) -> bool {
     include_github_actions || config.update_config.github_actions.unwrap_or(false)
+}
+
+/// The actions `selectors` pick, less those `update.ignoreDeps` holds back.
+/// [`None`] picks every action.
+pub(crate) fn action_matcher(selectors: &[String], config: &Config) -> Option<Matcher> {
+    let ignored = config.update_config.ignore_dependencies.as_deref().unwrap_or_default();
+    let patterns = selectors
+        .iter()
+        .cloned()
+        .chain(
+            ignored
+                .iter()
+                .map(|pattern| format!("!{pattern}")),
+        )
+        .collect::<Vec<_>>();
+    pnpm_github_actions::selector_matcher(&patterns)
 }
 
 pub(crate) fn without_action_selectors(selectors: &[String]) -> Vec<String> {

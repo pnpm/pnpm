@@ -1,4 +1,5 @@
 use super::{
+    action_matcher,
     opted_in,
     selects_actions_only,
     without_action_selectors,
@@ -75,4 +76,27 @@ fn drops_orphan_negated_package_selectors_when_only_actions_are_positively_selec
         without_action_selectors(&strings(&["react", "actions/checkout", "!lodash"])),
         strings(&["react", "!lodash"]),
     );
+}
+
+#[test]
+fn update_ignore_deps_hold_back_matching_actions() {
+    let mut config = Config::new();
+    config.update_config.ignore_dependencies =
+        Some(strings(&["actions/checkout", "actions/cache", "owner/*", "lodash"]));
+
+    let every_action = action_matcher(&[], &config).expect("an ignore list builds a matcher");
+    for ignored in ["actions/checkout", "actions/cache", "actions/cache/save", "owner/repo"] {
+        assert!(!every_action.matches(ignored), "{ignored} should be ignored");
+    }
+    assert!(every_action.matches("actions/setup-node"));
+
+    let selected =
+        action_matcher(&strings(&["actions/*"]), &config).expect("selectors build a matcher");
+    assert!(!selected.matches("actions/checkout"));
+    assert!(selected.matches("actions/setup-node"));
+}
+
+#[test]
+fn no_selectors_and_no_ignore_deps_match_every_action() {
+    assert!(action_matcher(&[], &Config::new()).is_none());
 }
