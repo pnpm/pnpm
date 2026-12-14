@@ -249,3 +249,27 @@ fn prune_orphan_ignores_clears_leftover_exclusions_only_when_original_had_includ
         pats(["react", "!lodash"]),
     );
 }
+
+#[test]
+fn except_keeps_the_exceptions_of_the_ignore_list() {
+    let matcher = create_matcher(&pats(["actions/*", "owner/repo"]))
+        .except(create_matcher(&pats(["actions/*", "!actions/checkout"])));
+    assert!(matcher.matches("actions/checkout"));
+    assert!(!matcher.matches("actions/cache"));
+    assert!(matcher.matches("owner/repo"));
+    assert!(!matcher.matches("owner/other"));
+    assert!(matcher.matches_any(&["actions/checkout", "unrelated"]));
+    assert!(!matcher.matches_any(&["owner/repo", "actions/cache"]));
+}
+
+#[test]
+fn except_with_an_empty_side() {
+    let selected = create_matcher(&pats(["a*"]));
+    assert!(
+        selected
+            .clone()
+            .except(create_matcher(&[]))
+            .matches("abc")
+    );
+    assert!(create_matcher(&[]).except(selected).is_empty());
+}

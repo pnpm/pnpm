@@ -649,7 +649,7 @@ fn ignore_deps_in_workspace_yaml(workspace: &Path, patterns: &[&str]) {
     let mut existing = fs::read_to_string(&workspace_yaml).expect("read pnpm-workspace.yaml");
     existing.push_str("update:\n  ignoreDeps:\n");
     for pattern in patterns {
-        writeln!(existing, "    - {pattern}").expect("write to a String");
+        writeln!(existing, "    - '{pattern}'").expect("write to a String");
     }
     fs::write(&workspace_yaml, existing).expect("write pnpm-workspace.yaml");
 }
@@ -712,16 +712,22 @@ fn outdated_skips_actions_matched_by_update_ignore_deps() {
     let (root, workspace, anchor) = setup();
     let git_server = LocalGitHttpServer::start();
     let checkout_shas = git_server.create_action_repo("actions/checkout", &["v4.1.0", "v5.0.0"]);
+    let setup_node_shas =
+        git_server.create_action_repo("actions/setup-node", &["v4.1.0", "v5.0.0"]);
 
     write_manifest(&workspace, "{}");
-    ignore_deps_in_workspace_yaml(&workspace, &["actions/*"]);
+    ignore_deps_in_workspace_yaml(&workspace, &["actions/*", "!actions/setup-node"]);
     let workflows = workspace.join(".github/workflows");
     fs::create_dir_all(&workflows).expect("mkdir workflows");
     fs::write(
         workflows.join("ci.yml"),
         format!(
-            "jobs:\n  test:\n    steps:\n      - uses: actions/checkout@{} # v4\n",
-            checkout_shas[0],
+            concat!(
+                "jobs:\n  test:\n    steps:\n",
+                "      - uses: actions/checkout@{} # v4\n",
+                "      - uses: actions/setup-node@{} # v4\n",
+            ),
+            checkout_shas[0], setup_node_shas[0],
         ),
     )
     .expect("write ci.yml");
@@ -732,11 +738,20 @@ fn outdated_skips_actions_matched_by_update_ignore_deps() {
             .expect("run outdated");
     assert_eq!(
         output.status.code(),
-        Some(0),
-        "stdout: {}\nstderr: {}",
-        String::from_utf8_lossy(&output.stdout),
+        Some(1),
+        "stderr: {}",
         String::from_utf8_lossy(&output.stderr),
     );
+
+    let report: serde_json::Value = serde_json::from_str(&String::from_utf8_lossy(&output.stdout))
+        .expect("parse outdated JSON");
+    let reported = report
+        .as_object()
+        .expect("outdated JSON is an object")
+        .keys()
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(reported, ["actions/setup-node"]);
 
     drop((root, anchor));
 }

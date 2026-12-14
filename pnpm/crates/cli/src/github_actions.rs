@@ -14,16 +14,27 @@ pub(crate) fn opted_in(include_github_actions: bool, config: &Config) -> bool {
 /// The actions `selectors` pick, less those `update.ignoreDeps` holds back.
 /// [`None`] picks every action.
 pub(crate) fn action_matcher(selectors: &[String], config: &Config) -> Option<Matcher> {
-    let ignored = config.update_config.ignore_dependencies.as_deref().unwrap_or_default();
-    let patterns = selectors
+    let selected = pnpm_github_actions::selector_matcher(selectors);
+    let Some(ignored) = ignored_actions_matcher(config) else {
+        return selected;
+    };
+    let selected = selected.unwrap_or_else(|| pnpm_matcher::create_matcher(&["*".to_string()]));
+    Some(selected.except(ignored))
+}
+
+/// The `update.ignoreDeps` patterns shaped like `owner/repo`. A package
+/// pattern such as `react*` would otherwise also match an action name.
+fn ignored_actions_matcher(config: &Config) -> Option<Matcher> {
+    let patterns = config.update_config.ignore_dependencies
+        .as_deref()
+        .unwrap_or_default()
         .iter()
+        .filter(|pattern| pnpm_github_actions::is_selector(pattern))
         .cloned()
-        .chain(
-            ignored
-                .iter()
-                .map(|pattern| format!("!{pattern}")),
-        )
         .collect::<Vec<_>>();
+    if !pnpm_matcher::has_include_pattern(&patterns) {
+        return None;
+    }
     pnpm_github_actions::selector_matcher(&patterns)
 }
 

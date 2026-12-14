@@ -319,7 +319,7 @@ The ignored packages still update when you name them, as in `pnpm update load-js
 
 When [`cargo.enabled`](../cargo.md#cargoenabled) is `true`, a pattern also matches Cargo dependencies, by alias or by crate name. An ignored crate and an ignored Rust toolchain (`rust`) stay unchanged even when you name them, as in `pnpm update crate:serde`. Remove them from `ignoreDeps` to update them.
 
-Since v12.30.0, when GitHub Actions are checked, as with [`update.githubActions`](#updategithubactions), a pattern also matches actions by `owner/repo`, such as `actions/checkout` or `actions/*`. A pattern without a wildcard also covers the actions under that repository, such as `actions/cache/save`. An ignored action stays unchanged even when you name it.
+Since v12.30.0, when GitHub Actions are checked, as with [`update.githubActions`](#updategithubactions), a pattern shaped like `owner/repo`, such as `actions/checkout` or `actions/*`, also matches actions. An exception such as `!actions/checkout` keeps that action out of the ignore list. A pattern without a wildcard also covers the actions under that repository, such as `actions/cache/save`. An ignored action stays unchanged even when you name it.
 
 #### update.changeset
 
