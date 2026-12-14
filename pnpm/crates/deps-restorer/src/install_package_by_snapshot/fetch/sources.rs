@@ -3,10 +3,7 @@ use super::{
         InstallPackageBySnapshot,
         InstallPackageBySnapshotError,
         git_prepare_script_options,
-        runtime::{
-            archive_filter_for,
-            fetch_binary_resolution_to_cas,
-        },
+        runtime::fetch_binary_with_release_fallback,
         tarball_resolution::{
             local_file_tarball_install_url,
             tarball_url_and_integrity,
@@ -23,6 +20,11 @@ use pnpm_git_fetcher::{
     GitFetchOutput,
     GitFetcher,
     GitHostedTarballFetcher,
+};
+use pnpm_github_releases::{
+    GitHubAuth,
+    ReleaseDownloadFallback,
+    SystemEnv,
 };
 use pnpm_lockfile::{
     BinaryResolution,
@@ -189,12 +191,13 @@ impl InstallPackageBySnapshot<'_> {
     ) -> Result<pnpm_fs::CasPaths, InstallPackageBySnapshotError> {
         let package_id = package_key.pkg_id();
         let download = self.empty_ingest(&package_id);
-        fetch_binary_resolution_to_cas::<Reporter>(
+        let auth = GitHubAuth::from_strict_ssl(self.ctx.config.tls.strict_ssl);
+        fetch_binary_with_release_fallback::<Reporter>(
             binary,
             &download,
             package_key,
-            archive_filter_for(package_key),
             self.fetching.tarball_mem_cache.map(Arc::as_ref),
+            || ReleaseDownloadFallback::new::<SystemEnv>(auth),
         )
         .await
     }
