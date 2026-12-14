@@ -233,7 +233,10 @@ fn resolve_virtual_store_package_path(
         || ctx.parent_dir
             .as_ref()
             .is_some_and(|parent_dir| !parent_dir.starts_with(&layout.virtual_store_dir));
-    if !in_global_virtual_store {
+    // A snapshot a tool shares with the project is in the global virtual
+    // store too, so a project-local slot that is not there is reached
+    // through the link instead.
+    if !in_global_virtual_store && constructed.exists() {
         return constructed;
     }
     dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)

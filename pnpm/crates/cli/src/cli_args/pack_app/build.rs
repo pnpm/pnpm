@@ -142,11 +142,7 @@ pub(super) fn ensure_node_runtime(
         .collect::<Vec<_>>()
         .join("-");
     let install_dir = build_root.join(format!("{target_id}-{version}"));
-    let node_dir = install_dir
-        .join("node_modules")
-        .join(pnpm_deps_restorer::TOOLS_DIR)
-        .join("node");
-    let binary_path = node_binary_path(&node_dir, platform);
+    let binary_path = installed_node_binary(&install_dir, platform);
     if binary_path.exists() {
         return Ok(binary_path);
     }
@@ -166,6 +162,9 @@ pub(super) fn ensure_node_runtime(
     command.arg(format!("node@runtime:{version}"));
     run_command(&mut command, "pnpm add node@runtime")?;
 
+    // The install may place Node elsewhere than an earlier one did, such
+    // as at `node_modules/node` under the hoisted linker.
+    let binary_path = installed_node_binary(&install_dir, platform);
     if !binary_path.exists() {
         return Err(PackAppError::NodeBinaryMissing {
             path: binary_path.display().to_string(),
@@ -174,6 +173,15 @@ pub(super) fn ensure_node_runtime(
         .into());
     }
     Ok(binary_path)
+}
+
+/// The Node binary of the runtime installed in `install_dir`.
+fn installed_node_binary(install_dir: &Path, platform: &str) -> PathBuf {
+    let modules_dir = install_dir.join("node_modules");
+    node_binary_path(
+        &pnpm_package_manifest::installed_dependency_dir(&modules_dir, "node"),
+        platform,
+    )
 }
 
 fn node_binary_path(node_dir: &Path, platform: &str) -> PathBuf {

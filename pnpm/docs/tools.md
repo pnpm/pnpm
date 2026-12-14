@@ -26,7 +26,10 @@ A tool is an entry of `devDependencies` whose commands the project runs but whos
 
 * `pnpm install` links the tool's commands into `node_modules/.bin`. The project gets no `node_modules/<name>` for the tool, so its code cannot import the tool.
 * Nothing the tool depends on is [hoisted](./settings/node-modules.md#hoistpattern).
-* The tool and its dependencies are in the [global virtual store](./global-virtual-store.md), whatever the [`virtualStoreType`](./settings/node-modules.md#virtualstoretype). Projects that install the same tool share one copy. Under [`frozenStore`](./settings/store.md#frozenstore) or [`symlink: false`](./settings/node-modules.md#symlink) they are in the project's `node_modules/.pnpm`, and so is a [patched](./cli/patch.md) runtime.
+* The tool and its dependencies are in the [global virtual store](./global-virtual-store.md), whatever the [`virtualStoreType`](./settings/node-modules.md#virtualstoretype). Projects that install the same tool share one copy. They are in the project's `node_modules/.pnpm` instead:
+  * under [`frozenStore`](./settings/store.md#frozenstore);
+  * under [`symlink: false`](./settings/node-modules.md#symlink), except for a runtime;
+  * for a [patched](./cli/patch.md) runtime, and for a tool that depends on one.
 * The [`hoisted`](./settings/node-modules.md#nodelinker) linker installs a tool like any other dependency.
 
 Runtimes and [provisioned tools](#provisioned-tools) are tools in every dependency field. `crate:`, `aqua:`, and `gh-release:` entries of `devDependencies` are tools. An npm package is a tool when [`dependenciesMeta.<name>.tool`](./package_json.md#dependenciesmetatool) is `true`.

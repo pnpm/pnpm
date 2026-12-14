@@ -1,6 +1,6 @@
 //! A project-local slot links each runtime child, and each child a tool
 //! depends on, into the global virtual store, or into the project under
-//! `frozenStore`, `symlink: false`, or a patch. Neither the
+//! `frozenStore` or a patch, and a tool's child under `symlink: false`. Neither the
 //! slot's lockfile record nor its path names that target, so a reused slot
 //! can still link such a child where an earlier install placed it.
 

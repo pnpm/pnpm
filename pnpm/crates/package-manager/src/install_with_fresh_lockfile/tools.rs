@@ -29,19 +29,19 @@ pub enum ToolError {
     },
 
     #[display(
-        "The tool {alias} of project {project} needs peer dependencies from the project: {alias}@{version}"
+        "The tool {alias} of project {project} takes its peer dependency {peer} from the project"
     )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_NEEDS_PEERS),
         help(
-            "pnpm installs a tool apart from the project, so the tool's peer dependencies have to come from its own dependencies. Remove dependenciesMeta.{alias}.tool to install it as a regular dependency."
+            "pnpm installs a tool apart from the project, so the project cannot provide its peer dependencies. Remove dependenciesMeta.{alias}.tool to install it as a regular dependency."
         )
     )]
     NeedsPeers {
         #[error(not(source))]
         alias: String,
         project: String,
-        version: String,
+        peer: String,
     },
 
     #[display("The tool {alias} of project {project} is linked from a directory")]
@@ -73,14 +73,21 @@ pub enum ToolError {
 }
 
 /// Fail on the first importer of `lockfile` with a tool that is not a
-/// development dependency, whose snapshot takes peers from the project, or
-/// that another package of the project takes as a peer.
+/// development dependency, is linked, takes a peer from the project, or that
+/// another package of the project takes as a peer.
 pub(super) fn check_tools(lockfile: &Lockfile) -> Result<(), ToolError> {
-    for (project, importer) in &lockfile.importers {
-        check_marked_tools_are_dev_dependencies(project, importer)?;
-        check_marked_tools_are_not_linked(project, importer)?;
-        check_tools_need_no_peers(project, importer)?;
-        peer_dependents::check_tools_are_no_peers(project, importer, lockfile)?;
+    let root = lockfile.importers.get(Lockfile::ROOT_IMPORTER_KEY);
+    for (id, importer) in &lockfile.importers {
+        check_marked_tools_are_dev_dependencies(id, importer)?;
+        check_marked_tools_are_not_linked(id, importer)?;
+        let project = peers::Project {
+            id,
+            importer,
+            root: root.filter(|_| id != Lockfile::ROOT_IMPORTER_KEY),
+            lockfile,
+        };
+        project.check_tools_take_no_peers()?;
+        project.check_tools_are_no_peers()?;
     }
     Ok(())
 }
@@ -128,27 +135,7 @@ fn check_marked_tools_are_not_linked(
     }
 }
 
-/// A snapshot key carries a peer group for each peer resolved from outside
-/// the package's own dependencies.
-fn check_tools_need_no_peers(project: &str, importer: &ProjectSnapshot) -> Result<(), ToolError> {
-    let needs_peers = importer
-        .tools()
-        .find(|(_, spec)| {
-            spec.version
-                .ver_peer()
-                .is_some_and(|version| version.peer().len() > version.patch_group().len())
-        });
-    match needs_peers {
-        Some((alias, spec)) => Err(ToolError::NeedsPeers {
-            alias: alias.to_string(),
-            project: project.to_string(),
-            version: spec.version.to_string(),
-        }),
-        None => Ok(()),
-    }
-}
-
-mod peer_dependents;
+mod peers;
 
 #[cfg(test)]
 mod tests;

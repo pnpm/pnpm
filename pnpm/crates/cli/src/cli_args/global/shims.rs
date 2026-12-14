@@ -114,11 +114,6 @@ fn is_context_aware(
                 .any(|(alias, spec)| alias == name && is_tool_specifier(spec)))
 }
 
-/// Link the commands that an `aqua:` or `gh-release:` tool of `pkgs` provides as
-/// executables, Cargo cannot start a `.cmd` file as a subcommand on Windows.
-/// Each command goes to the package that [`choose_bins`] picks from all of
-/// `pkgs`, so a tool never takes a command another package wins. Returns the
-/// names of the linked commands, and the packages of `pkgs` that are not tools.
 /// The directories a global group's registry tools can be installed in,
 /// relative to the group: at their link under the tools directory, or at
 /// their alias for a group an earlier pnpm installed.
@@ -136,6 +131,11 @@ pub(super) fn registry_tool_dirs(dependencies: &[(String, String)]) -> Vec<PathB
         .collect()
 }
 
+/// Link the commands that an `aqua:` or `gh-release:` tool of `pkgs` provides as
+/// executables, Cargo cannot start a `.cmd` file as a subcommand on Windows.
+/// Each command goes to the package that [`choose_bins`] picks from all of
+/// `pkgs`, so a tool never takes a command another package wins. Returns the
+/// names of the linked commands, and the packages of `pkgs` that are not tools.
 fn link_registry_tool_commands(
     pkgs: &[PackageBinSource],
     dependencies: &[(String, String)],

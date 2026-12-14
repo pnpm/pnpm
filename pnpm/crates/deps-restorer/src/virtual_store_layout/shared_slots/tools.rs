@@ -2,6 +2,7 @@
 
 use super::{
     HashInputs,
+    runtime_in_global_virtual_store,
     with_dependencies,
 };
 use crate::{
@@ -62,7 +63,9 @@ pub(super) fn hash_tool_slots(
 /// included, that a project-local install under `config` places in the
 /// global virtual store. None when the store is frozen, which an install
 /// must not write, or under `symlink: false`, whose slots hold no links to
-/// their dependencies while a shared slot has to.
+/// their dependencies while a shared slot has to. A tool whose tree holds a
+/// runtime that [`runtime_in_global_virtual_store`] keeps in the project
+/// stays there too, since a shared slot cannot link into one project.
 pub(super) fn tool_snapshots(
     config: &Config,
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
@@ -71,7 +74,20 @@ pub(super) fn tool_snapshots(
     if config.enable_global_virtual_store || config.frozen_store || !config.symlink {
         return HashMap::new();
     }
-    tool_closure(snapshots, importers)
+    let mut shared = HashMap::new();
+    for (key, snapshot) in tool_roots(snapshots, importers) {
+        let closure = with_dependencies(&HashMap::from([(key, snapshot)]), snapshots);
+        let keeps_a_runtime_local = closure
+            .keys()
+            .any(|key| {
+                key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime
+                    && !runtime_in_global_virtual_store(config, key)
+            });
+        if !keeps_a_runtime_local {
+            shared.extend(closure);
+        }
+    }
+    shared
 }
 
 /// Every snapshot a tool of `importers` depends on, the tool's own
@@ -80,17 +96,24 @@ pub(super) fn tool_closure(
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
     importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
 ) -> HashMap<PackageKey, SnapshotEntry> {
-    let roots: HashMap<PackageKey, SnapshotEntry> = importers
+    with_dependencies(&tool_roots(snapshots, importers), snapshots)
+}
+
+/// The snapshot of every tool of `importers` but runtimes, which
+/// [`runtime_in_global_virtual_store`] places on its own.
+fn tool_roots(
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+    importers: &HashMap<String, pnpm_lockfile::ProjectSnapshot>,
+) -> HashMap<PackageKey, SnapshotEntry> {
+    importers
         .values()
         .flat_map(pnpm_lockfile::ProjectSnapshot::tools)
         .filter_map(|(alias, spec)| spec.version.resolved_key(alias))
-        // `runtime_in_global_virtual_store` decides where a runtime goes.
         .filter(|key| key.suffix.prefix() != pnpm_lockfile::Prefix::Runtime)
         .filter_map(|key| {
             snapshots
                 .get(&key)
                 .map(|snapshot| (key, snapshot.clone()))
         })
-        .collect();
-    with_dependencies(&roots, snapshots)
+        .collect()
 }

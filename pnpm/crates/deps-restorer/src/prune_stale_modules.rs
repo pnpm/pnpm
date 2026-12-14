@@ -224,7 +224,10 @@ impl<'a> StaleDirectDepLinks<'a> {
             dir: importer_root_dir(self.workspace_root, "."),
             versions: direct_deps_of(root_snapshot, self.linked.included_groups)
                 .into_iter()
-                .map(|(alias, spec, _)| (alias, &spec.version))
+                .map(|(alias, spec, group)| {
+                    let link_name = crate::direct_dep_link_name(root_snapshot, group, alias, spec);
+                    (alias, (&spec.version, link_name))
+                })
                 .collect(),
         })
     }
@@ -234,16 +237,27 @@ impl<'a> StaleDirectDepLinks<'a> {
 /// importers dedupe against.
 struct RootDeps<'a> {
     dir: PathBuf,
-    versions: HashMap<&'a PkgName, &'a ImporterDepVersion>,
+    /// Each dependency's version, and where the root links it.
+    versions: HashMap<&'a PkgName, (&'a ImporterDepVersion, String)>,
 }
 
 impl RootDeps<'_> {
-    /// Whether the root resolves `alias` to what `version` resolves to in
-    /// the importer at `importer_dir`. A `link:` version is relative to
-    /// its importer, so links compare by the directory they point at, as
-    /// the link pass does.
-    fn provides(&self, alias: &PkgName, importer_dir: &Path, version: &ImporterDepVersion) -> bool {
-        let Some(root_version) = self.versions.get(alias) else { return false };
+    /// Whether the root links `alias` at `link_name` too, and resolves it to
+    /// what `version` resolves to in the importer at `importer_dir`. A
+    /// `link:` version is relative to its importer, so links compare by the
+    /// directory they point at, as the link pass does.
+    fn provides(
+        &self,
+        (alias, link_name): (&PkgName, &str),
+        importer_dir: &Path,
+        version: &ImporterDepVersion,
+    ) -> bool {
+        let Some((root_version, root_link_name)) = self.versions.get(alias) else {
+            return false;
+        };
+        if root_link_name != link_name {
+            return false;
+        }
         match (root_version, version) {
             (ImporterDepVersion::Link(root_target), ImporterDepVersion::Link(target)) => {
                 link_target_dir(&self.dir, root_target) == link_target_dir(importer_dir, target)
@@ -368,9 +382,10 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
         let link_name = crate::direct_dep_link_name(current_snapshot, group, alias, current_spec);
         let still_wanted = is_still_wanted(alias, current_spec, &link_name, wanted_specs);
         let deduped_by_root = dedupe_against_root.is_some_and(|root_deps| {
-            root_deps.provides(alias, importer_dir, &current_spec.version)
+            root_deps.provides((alias, &link_name), importer_dir, &current_spec.version)
         });
         if still_wanted && !deduped_by_root {
+            remove_link_at_tool_alias(modules_dir, alias, &link_name)?;
             continue;
         }
         let unlinked = remove_direct_dep_link(modules_dir, &link_name)?;
@@ -392,6 +407,22 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
                 },
             },
         }));
+    }
+    Ok(())
+}
+
+/// Remove the link an earlier pnpm made at the alias of `alias`, a tool now
+/// linked at `link_name`, so the project can no longer import it. A real
+/// directory there, such as the hoisted linker's, stays.
+fn remove_link_at_tool_alias(
+    modules_dir: &Path,
+    alias: &PkgName,
+    link_name: &str,
+) -> Result<(), PruneDirectDepsError> {
+    let alias = alias.to_string();
+    if link_name != alias {
+        remove_direct_dep_link(modules_dir, &alias)?;
+        remove_emptied_scope_dir(modules_dir, &alias);
     }
     Ok(())
 }

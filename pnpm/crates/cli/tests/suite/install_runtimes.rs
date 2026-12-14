@@ -1498,13 +1498,21 @@ fn write_devengines_manifest(workspace: &Path, version: &str, on_fail: Option<&s
     .unwrap();
 }
 
+/// Where an install links the runtime `name`: under the tools directory, or
+/// at its alias under the hoisted linker.
+fn runtime_dir(workspace: &Path, name: &str) -> PathBuf {
+    let settings = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap_or_default();
+    let modules = workspace.join("node_modules");
+    if settings.contains("nodeLinker: hoisted") {
+        modules.join(name)
+    } else {
+        modules.join(".pnpm-tools").join(name)
+    }
+}
+
 fn assert_installed(workspace: &Path, fixtures: &[RuntimeFixture]) {
     for fixture in fixtures {
-        let manifest_path = pnpm_package_manifest::installed_dependency_dir(
-            &workspace.join("node_modules"),
-            fixture.name,
-        )
-        .join("package.json");
+        let manifest_path = runtime_dir(workspace, fixture.name).join("package.json");
         let manifest: Value = serde_json::from_slice(&fs::read(manifest_path).unwrap()).unwrap();
         assert_eq!(manifest["license"], "MIT", "license for {}", fixture.name);
         let bin_dir = workspace.join("node_modules/.bin");

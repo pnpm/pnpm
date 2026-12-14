@@ -58,8 +58,7 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
             manifest
                 .dependencies(groups.iter().copied())
                 .any(|(alias, spec)| {
-                    let own_entry =
-                        entry_state(&own_link(check, &modules_dirs[0], manifest, (alias, spec)));
+                    let own_entry = own_entry_state(&modules_dirs[0], alias);
                     own_entry == EntryState::Dangling
                         || modules_dirs[1..]
                             .iter()
@@ -83,22 +82,16 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
         })
 }
 
-/// Where the project links its dependency `alias`: under
-/// [`pnpm_deps_restorer::TOOLS_DIR`] for a tool the manifest names, except
-/// under the hoisted linker, which places a tool at its alias.
-fn own_link(
-    check: &OptimisticRepeatInstallCheck<'_>,
-    modules_dir: &Path,
-    manifest: &pnpm_package_manifest::PackageManifest,
-    (alias, spec): (&str, &str),
-) -> PathBuf {
-    let is_tool = manifest.marks_tool(alias)
-        || pnpm_tool_protocol::is_project_tool_specifier(spec)
-        || pnpm_tool_protocol::is_tool_specifier(spec);
-    if is_tool && check.layout.node_linker != NodeLinker::Hoisted {
-        modules_dir.join(pnpm_deps_restorer::TOOLS_DIR).join(alias)
-    } else {
-        modules_dir.join(alias)
+/// The state of the project's own entry for `alias`: its link at the alias,
+/// or else its link under [`pnpm_package_manifest::TOOLS_DIR`], where a tool
+/// is linked. Checking both needs no knowledge of which dependency is a
+/// tool, which a `catalog:` specifier would hide.
+fn own_entry_state(modules_dir: &Path, alias: &str) -> EntryState {
+    match entry_state(&modules_dir.join(alias)) {
+        EntryState::Missing => {
+            entry_state(&modules_dir.join(pnpm_package_manifest::TOOLS_DIR).join(alias))
+        }
+        state => state,
     }
 }
 

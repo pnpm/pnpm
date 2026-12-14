@@ -282,10 +282,15 @@ fn the_hoisted_linker_installs_a_tool_as_a_dependency() {
 }
 
 #[test]
-fn a_tool_that_needs_peers_from_the_project_fails_the_install() {
+fn a_tool_that_takes_peers_from_the_project_fails_the_install() {
     let tool = "@pnpm.e2e/abc-parent-with-missing-peers";
     let project = Project::new(&serde_json::json!({
-        "devDependencies": { tool: "1.0.0" },
+        "devDependencies": {
+            tool: "1.0.0",
+            "@pnpm.e2e/peer-a": "1.0.0",
+            "@pnpm.e2e/peer-b": "1.0.0",
+            "@pnpm.e2e/peer-c": "1.0.0",
+        },
         "dependenciesMeta": { tool: { "tool": true } },
     }));
 
@@ -293,6 +298,26 @@ fn a_tool_that_needs_peers_from_the_project_fails_the_install() {
 
     assert!(output.contains("ERR_PNPM_TOOL_NEEDS_PEERS"), "{output}");
     assert!(!project.workspace.join("pnpm-lock.yaml").exists(), "{output}");
+}
+
+/// The peers `autoInstallPeers` installs for a tool are no dependencies of
+/// the project.
+#[test]
+fn a_tool_whose_peers_are_installed_for_it_installs() {
+    let tool = "@pnpm.e2e/abc-parent-with-missing-peers";
+    let project = Project::new(&serde_json::json!({
+        "devDependencies": { tool: "1.0.0" },
+        "dependenciesMeta": { tool: { "tool": true } },
+    }));
+
+    project.pnpm(&["install"]);
+
+    assert!(has_entry(
+        &project
+            .modules()
+            .join(".pnpm-tools")
+            .join(tool)
+    ));
 }
 
 #[test]
@@ -485,4 +510,89 @@ fn a_frozen_store_relinks_a_dependency_shared_with_a_tool() {
         .canonicalize()
         .unwrap();
     assert!(shared.starts_with(local_store), "{}", shared.display());
+}
+
+#[test]
+fn a_tool_whose_own_dependency_provides_its_peer_installs() {
+    for tool in ["@pnpm.e2e/has-default-peer", "@pnpm.e2e/has-optional-peer-also-in-deps"] {
+        let project = Project::new(&serde_json::json!({
+            "devDependencies": { tool: "1.0.0" },
+            "dependenciesMeta": { tool: { "tool": true } },
+        }));
+
+        project.pnpm(&["install"]);
+
+        let lockfile = fs::read_to_string(project.workspace.join("pnpm-lock.yaml")).unwrap();
+        assert!(
+            has_entry(
+                &project
+                    .modules()
+                    .join(".pnpm-tools")
+                    .join(tool)
+            ),
+            "{lockfile}",
+        );
+    }
+}
+
+#[test]
+fn list_reports_a_dependency_shared_with_a_tool() {
+    let project = Project::new(&serde_json::json!({
+        "devDependencies": { TOOL: "1.0.0", TOOL_DEPENDENCY: "1.0.0" },
+        "dependenciesMeta": { TOOL: { "tool": true } },
+    }));
+    project.pnpm(&["install"]);
+
+    let listed = project.pnpm(&["list", "--parseable"]);
+
+    let shared = dunce::canonicalize(project.modules().join(TOOL_DEPENDENCY)).unwrap();
+    assert!(shared.starts_with(project.global_virtual_store()), "{}", shared.display());
+    let is_listed = listed
+        .lines()
+        .map(dunce::canonicalize)
+        .any(|listed_dir| listed_dir.is_ok_and(|listed_dir| listed_dir == shared));
+    assert!(is_listed, "{} is not listed in:\n{listed}", shared.display());
+}
+
+/// An earlier pnpm linked a tool at its alias. The install that links it
+/// under the tools directory removes that link.
+#[test]
+fn an_install_removes_the_alias_link_of_a_tool() {
+    let project = Project::new(&tool_manifest());
+    project.pnpm(&["install"]);
+    let slot = project
+        .tool_link()
+        .canonicalize()
+        .unwrap();
+    fs::create_dir_all(project.modules().join("@pnpm.e2e")).unwrap();
+    pnpm_fs::symlink_dir(&slot, &project.modules().join(TOOL)).unwrap();
+    fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();
+    // The workspace state an earlier pnpm wrote does not vouch for the tree.
+    fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+
+    project.pnpm(&["install"]);
+
+    assert!(!has_entry(&project.modules().join(TOOL)), "the alias link is left");
+    assert!(has_entry(&project.tool_link()));
+}
+
+/// Under `dedupeDirectDeps`, the root's regular dependency does not stand in
+/// for a project's tool of the same version, so a repeat install neither
+/// removes nor relinks the tool.
+#[test]
+fn dedupe_direct_deps_keeps_a_tool_the_root_lists_as_a_dependency() {
+    let project = Project::new(&serde_json::json!({ "devDependencies": { TOOL: "1.0.0" } }));
+    project.append_settings("packages:\n  - app\ndedupeDirectDeps: true\n");
+    let app = project.workspace.join("app");
+    fs::create_dir_all(&app).unwrap();
+    fs::write(app.join("package.json"), tool_manifest().to_string()).unwrap();
+    project.pnpm(&["install"]);
+    let tool = app.join("node_modules/.pnpm-tools").join(TOOL);
+    assert!(has_entry(&tool));
+    fs::remove_file(project.modules().join(".pnpm-workspace-state-v1.json")).unwrap();
+
+    let output = project.pnpm(&["install", "--reporter=ndjson"]);
+
+    assert!(has_entry(&tool));
+    assert!(!output.contains(r#""removed":{"#), "{output}");
 }
