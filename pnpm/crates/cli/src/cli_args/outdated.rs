@@ -86,6 +86,7 @@ use render::{
     render_table,
     sort_outdated,
     sort_workspace_outdated,
+    workspace_rows,
     write_output,
 };
 use std::{
@@ -321,15 +322,28 @@ impl OutdatedArgs {
         outdated: &[OutdatedInWorkspace],
     ) -> miette::Result<()> {
         let format = self.resolve_format();
-        let output = match format {
-            OutdatedFormat::Table => render_recursive_table(outdated, self.output.long),
-            OutdatedFormat::List => render_recursive_list(outdated, self.output.long),
-            OutdatedFormat::Json => render_recursive_json(outdated, self.output.long),
+        let (output, packages): (_, Vec<&OutdatedPackage>) = if format == OutdatedFormat::Json {
+            (
+                render_recursive_json(outdated, self.output.long),
+                outdated
+                    .iter()
+                    .map(|entry| &entry.package)
+                    .collect(),
+            )
+        } else {
+            let rows = workspace_rows(outdated);
+            let output = if format == OutdatedFormat::Table {
+                render_recursive_table(&rows, self.output.long)
+            } else {
+                render_recursive_list(&rows, self.output.long)
+            };
+            (
+                output,
+                rows.iter()
+                    .map(|row| row.package)
+                    .collect(),
+            )
         };
-        let packages: Vec<&OutdatedPackage> = outdated
-            .iter()
-            .map(|entry| &entry.package)
-            .collect();
         let notes = self.release_notes(config, &packages).await?;
         write_output(&notes::with_notes(output, format, &packages, &notes));
         Ok(())

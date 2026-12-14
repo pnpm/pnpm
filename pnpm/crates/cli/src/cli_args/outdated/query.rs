@@ -320,6 +320,9 @@ pub(crate) struct OutdatedMetadata {
     /// Exact version strings to display when the ecosystem's version format
     /// differs from 3-component semver (e.g. PEP 440 `"1.0"`).
     pub display_versions: Option<Box<OutdatedDisplayVersions>>,
+    /// The specifier the project's `package.json` declares, such as `^1.2.0`
+    /// or `catalog:`. `None` for an entry that has no such declaration.
+    pub declared_specifier: Option<String>,
     /// The trust evidence of `current` and `target`, set only when the
     /// query asked for it with [`OutdatedQuery::apply_trust_policy`].
     pub trust: Option<TrustChange>,
@@ -350,6 +353,7 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
                 repository: None,
                 workspace: None,
                 display_versions: None,
+                declared_specifier: None,
                 trust: None,
             },
         }

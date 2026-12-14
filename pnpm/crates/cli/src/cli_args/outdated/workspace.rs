@@ -41,6 +41,9 @@ pub(super) struct OutdatedInWorkspace {
 pub(super) struct DependentProject {
     pub(super) name: String,
     pub(super) location: PathBuf,
+    /// [`OutdatedMetadata::declared_specifier`](super::query::OutdatedMetadata::declared_specifier)
+    /// of the entry in this project.
+    pub(super) declared_specifier: Option<String>,
 }
 
 /// The directory the manifest sits in, or its path when it has no parent.
@@ -157,7 +160,10 @@ async fn collect_standalone_ecosystem_outdated(
     for dir in dirs {
         let (name, outdated) = standalone_project_outdated(dir, query, run).await?;
         if !outdated.is_empty() {
-            project_results.push(Ok((outdated, DependentProject { name, location: dir.clone() })));
+            project_results.push(Ok((
+                outdated,
+                DependentProject { name, location: dir.clone(), declared_specifier: None },
+            )));
         }
     }
     Ok(project_results)
@@ -219,6 +225,7 @@ async fn outdated_for_project(
             .or_else(|| ecosystem_project_name(project_dir, inputs.config))
             .unwrap_or_else(|| project_dir.to_string_lossy().into_owned()),
         location: project_dir.to_path_buf(),
+        declared_specifier: None,
     };
     Ok((project_outdated, dependent))
 }
@@ -280,11 +287,15 @@ fn group_workspace_outdated(
             let dependency_type: &'static str = package.belongs_to.into();
             let key =
                 format!("{}\0{}\0{}", package.package_name, package.current_str(), dependency_type);
+            let dependent = DependentProject {
+                declared_specifier: package.metadata.declared_specifier.clone(),
+                ..dependent.clone()
+            };
             if let Some(&index) = outdated_indexes.get(&key) {
-                outdated[index].dependents.push(dependent.clone());
+                outdated[index].dependents.push(dependent);
             } else {
                 outdated_indexes.insert(key, outdated.len());
-                outdated.push(OutdatedInWorkspace { package, dependents: vec![dependent.clone()] });
+                outdated.push(OutdatedInWorkspace { package, dependents: vec![dependent] });
             }
         }
     }
@@ -356,6 +367,7 @@ impl OutdatedArgs {
                 dependents: vec![DependentProject {
                     name: ".github".to_string(),
                     location: workspace_root.to_path_buf(),
+                    declared_specifier: None,
                 }],
             })
             .collect())

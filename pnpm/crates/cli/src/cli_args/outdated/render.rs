@@ -5,6 +5,10 @@ pub(super) use json::{
     render_recursive_json,
     report_keys,
 };
+pub(super) use workspace_rows::{
+    WorkspaceRow,
+    workspace_rows,
+};
 
 use super::{
     DependencyGroup,
@@ -15,6 +19,7 @@ use super::{
     TrustChange,
     Write,
     sanitize_inline,
+    workspace::DependentProject,
 };
 use owo_colors::OwoColorize;
 use pnpm_resolving_npm_resolver::TrustEvidence;
@@ -32,6 +37,8 @@ use tabled::{
         object::Columns,
     },
 };
+
+mod workspace_rows;
 
 pub(super) fn write_output(output: &str) {
     let mut stdout = std::io::stdout();
@@ -142,77 +149,88 @@ pub(super) fn render_list(outdated: &[OutdatedPackage], long: bool) -> String {
         .join("\n\n")
 }
 
-/// A dependency shared by every project of a large workspace lists all of
-/// them in one `Dependents` cell, so that column is the only one that can
-/// push the table past any terminal. It wraps at this many columns instead.
+/// A long `Dependents` cell wraps at this many columns, so it cannot push
+/// the table past the terminal.
 pub(super) const DEPENDENTS_COLUMN_WIDTH: usize = 30;
 
-pub(super) fn render_recursive_table(outdated: &[OutdatedInWorkspace], long: bool) -> String {
-    if outdated.is_empty() {
+pub(super) fn render_recursive_table(rows: &[WorkspaceRow<'_>], long: bool) -> String {
+    if rows.is_empty() {
         return String::new();
     }
-    const DEPENDENTS_COLUMN: usize = 3;
-
-    let mut header: Vec<String> = ["Package", "Current", "Latest", "Dependents"]
-        .iter()
-        .map(|heading| bright_blue(heading))
-        .collect();
-    if long {
-        header.push(bright_blue("Details"));
-    }
+    let has_dependents = rows.iter().any(|row| row.dependents.is_some());
     let mut builder = Builder::default();
-    builder.push_record(header);
-    for entry in outdated {
-        let mut row = vec![
-            render_package_name(&entry.package),
-            entry.package.current_str().into_owned(),
-            render_latest(&entry.package),
-            render_dependents(entry),
-        ];
-        if long {
-            row.push(render_details(&entry.package));
-        }
-        builder.push_record(row);
+    builder.push_record(recursive_table_header(has_dependents, long));
+    for row in rows {
+        builder.push_record(recursive_table_cells(row, has_dependents, long));
     }
     let mut table = builder.build();
     table.with(Style::modern());
-    table.with(
-        Modify::new(Columns::one(DEPENDENTS_COLUMN))
-            .with(Width::wrap(DEPENDENTS_COLUMN_WIDTH).keep_words(true)),
-    );
+    if has_dependents {
+        const DEPENDENTS_COLUMN: usize = 3;
+        table.with(
+            Modify::new(Columns::one(DEPENDENTS_COLUMN))
+                .with(Width::wrap(DEPENDENTS_COLUMN_WIDTH).keep_words(true)),
+        );
+    }
     table.to_string()
 }
 
-pub(super) fn render_recursive_list(outdated: &[OutdatedInWorkspace], long: bool) -> String {
-    outdated
-        .iter()
-        .map(|entry| {
-            let package = &entry.package;
-            let label = if entry.dependents.len() == 1 { "Dependent:" } else { "Dependents:" };
-            let mut info = format!(
-                "{}\n{} {} {}\n{} {}",
-                bold(&render_package_name(package)),
-                package.current_str(),
-                grey("=>"),
-                render_latest(package),
-                bold(label),
-                render_dependents(entry),
-            );
-            if long {
-                let details = render_details(package);
-                if !details.is_empty() {
-                    info.push('\n');
-                    info.push_str(&details);
-                }
-            }
-            info
-        })
+fn recursive_table_header(has_dependents: bool, long: bool) -> Vec<String> {
+    ["Package", "Current", "Latest"]
+        .into_iter()
+        .chain(has_dependents.then_some("Dependents"))
+        .chain(long.then_some("Details"))
+        .map(bright_blue)
+        .collect()
+}
+
+fn recursive_table_cells(row: &WorkspaceRow<'_>, has_dependents: bool, long: bool) -> Vec<String> {
+    let package = row.package;
+    let mut cells = vec![
+        render_name_with_label(package, row.dependency_type_label),
+        package.current_str().into_owned(),
+        render_latest(package),
+    ];
+    if has_dependents {
+        cells.push(
+            row.dependents
+                .as_deref()
+                .map(render_dependents)
+                .unwrap_or_default(),
+        );
+    }
+    if long {
+        cells.push(render_details(package));
+    }
+    cells
+}
+
+pub(super) fn render_recursive_list(rows: &[WorkspaceRow<'_>], long: bool) -> String {
+    rows.iter()
+        .map(|row| render_recursive_list_item(row, long))
         .collect::<Vec<_>>()
         .join("\n\n")
 }
 
-pub(super) fn render_dependents(entry: &OutdatedInWorkspace) -> String {
-    let mut names: Vec<String> = entry.dependents
+fn render_recursive_list_item(row: &WorkspaceRow<'_>, long: bool) -> String {
+    let package = row.package;
+    let mut lines = vec![
+        bold(&render_name_with_label(package, row.dependency_type_label)),
+        format!("{} {} {}", package.current_str(), grey("=>"), render_latest(package)),
+    ];
+    if let Some(dependents) = &row.dependents {
+        let label = if dependents.len() == 1 { "Dependent:" } else { "Dependents:" };
+        lines.push(format!("{} {}", bold(label), render_dependents(dependents)));
+    }
+    let details = if long { render_details(package) } else { String::new() };
+    if !details.is_empty() {
+        lines.push(details);
+    }
+    lines.join("\n")
+}
+
+pub(super) fn render_dependents(dependents: &[&DependentProject]) -> String {
+    let mut names: Vec<String> = dependents
         .iter()
         .map(|dependent| sanitize_inline(&dependent.name).into_owned())
         .collect();
@@ -221,7 +239,11 @@ pub(super) fn render_dependents(entry: &OutdatedInWorkspace) -> String {
 }
 
 fn render_package_name(pkg: &OutdatedPackage) -> String {
-    match dependency_type_label(pkg) {
+    render_name_with_label(pkg, dependency_type_label(pkg))
+}
+
+fn render_name_with_label(pkg: &OutdatedPackage, label: Option<&str>) -> String {
+    match label {
         Some(label) => format!("{} {}", pkg.package_name, dimmed(&format!("({label})"))),
         None => pkg.package_name.clone(),
     }

@@ -17,6 +17,8 @@ use crate::cli_args::{
             DEPENDENTS_COLUMN_WIDTH,
             render_dependents,
             render_latest,
+            render_recursive_list,
+            workspace_rows,
         },
     },
     release_notes::{
@@ -281,17 +283,19 @@ fn dependent_names_are_sanitized_for_terminal_output() {
         dependents: vec![DependentProject {
             name: "app\n\t\u{1b}[2J".to_string(),
             location: PathBuf::from("packages/app"),
+            declared_specifier: None,
         }],
     };
 
-    assert_eq!(render_dependents(&entry), "app[2J");
+    let dependents: Vec<&DependentProject> = entry.dependents.iter().collect();
+    assert_eq!(render_dependents(&dependents), "app[2J");
 }
 
 // Mirrors the `getCellWidth(data, 3, 30)` clamp of pnpm 11's recursive
 // renderer in <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/src/outdated/recursive.ts>.
-// A dependency shared by a dozen workspace projects lists all of them in one
-// cell, which sizes the `Dependents` column past any terminal unless the cell
-// wraps.
+// A dependency that a dozen workspace projects declare with different
+// ranges lists all of them in one cell, which sizes the `Dependents` column
+// past any terminal unless the cell wraps.
 #[test]
 fn recursive_table_wraps_the_dependents_column() {
     // The last dependent is one unbreakable name longer than the clamp, so the
@@ -305,15 +309,17 @@ fn recursive_table_wraps_the_dependents_column() {
             .map(|index| DependentProject {
                 name: format!("example-workspace-package-{index:02}"),
                 location: PathBuf::from(format!("packages/pkg-{index:02}")),
+                declared_specifier: Some(format!("^3.0.{}", index % 2)),
             })
             .chain([DependentProject {
                 name: long_name.to_string(),
                 location: PathBuf::from("packages/pkg-long"),
+                declared_specifier: None,
             }])
             .collect(),
     };
 
-    let table = render_recursive_table(&[entry], false);
+    let table = render_recursive_table(&workspace_rows(&[entry]), false);
     println!("{table}");
     assert_borders_aligned(&table);
     assert_eq!(last_column_width(&table), DEPENDENTS_COLUMN_WIDTH);
@@ -329,6 +335,109 @@ fn recursive_table_wraps_the_dependents_column() {
         assert!(rejoined.contains(&name), "wrapping must not drop {name}");
     }
     assert!(rejoined.contains(long_name), "wrapping must not drop {long_name}");
+}
+
+fn workspace_entry(package: OutdatedPackage, dependents: &[(&str, &str)]) -> OutdatedInWorkspace {
+    OutdatedInWorkspace {
+        package,
+        dependents: dependents
+            .iter()
+            .map(|(name, specifier)| DependentProject {
+                name: (*name).to_string(),
+                location: PathBuf::from(format!("packages/{name}")),
+                declared_specifier: Some((*specifier).to_string()),
+            })
+            .collect(),
+    }
+}
+
+#[test]
+fn recursive_table_omits_dependents_when_every_project_declares_the_same_range() {
+    let entries = [
+        workspace_entry(
+            pkg("typescript", "5.4.5", "5.7.2", DependencyGroup::Dev),
+            &[("app", "catalog:"), ("api", "catalog:"), ("web", "catalog:")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("app", "^3.0.0")],
+        ),
+    ];
+
+    let table = render_recursive_table(&workspace_rows(&entries), false);
+    println!("{table}");
+    assert!(!table.contains("Dependents"), "{table}");
+    assert!(!table.contains("app"), "{table}");
+}
+
+#[test]
+fn recursive_list_names_the_projects_of_a_package_declared_with_several_ranges() {
+    let entries = [
+        workspace_entry(
+            pkg("typescript", "5.3.3", "5.7.2", DependencyGroup::Dev),
+            &[("api", "^5.3.0"), ("e2e", "^5.3.0")],
+        ),
+        workspace_entry(
+            pkg("typescript", "5.4.5", "5.7.2", DependencyGroup::Dev),
+            &[("web", "^5.4.0"), ("docs", "~5.4.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0"), ("web", "^3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false);
+    assert_eq!(
+        list,
+        text_block! {
+            "typescript (dev)"
+            "5.3.3 => 5.7.2"
+            "Dependents: api, e2e"
+            ""
+            "typescript (dev)"
+            "5.4.5 => 5.7.2"
+            "Dependents: docs, web"
+            ""
+            "is-odd"
+            "3.0.0 => 3.0.1"
+        },
+    );
+}
+
+#[test]
+fn recursive_list_merges_dependency_types_of_one_version() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("web", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-even", "1.0.0", "1.0.1", DependencyGroup::Dev),
+            &[("api", "^1.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-even", "1.0.0", "1.0.1", DependencyGroup::Dev),
+            &[("web", "1.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false);
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.0.1"
+            ""
+            "is-even (dev)"
+            "1.0.0 => 1.0.1"
+            "Dependents: api, web"
+        },
+    );
 }
 
 fn last_column_cells(table: &str) -> Vec<&str> {
@@ -363,6 +472,7 @@ fn recursive_json_replaces_invalid_utf8_in_locations() {
         dependents: vec![DependentProject {
             name: "app".to_string(),
             location: PathBuf::from(OsString::from_vec(b"packages/\xff-app".to_vec())),
+            declared_specifier: None,
         }],
     };
 
@@ -379,6 +489,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
             dependents: vec![DependentProject {
                 name: "project-2".to_string(),
                 location: PathBuf::from("/path/to/project-2"),
+                declared_specifier: None,
             }],
         },
         OutdatedInWorkspace {
@@ -386,6 +497,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
             dependents: vec![DependentProject {
                 name: "project-3".to_string(),
                 location: PathBuf::from("/path/to/project-3"),
+                declared_specifier: None,
             }],
         },
         OutdatedInWorkspace {
@@ -394,10 +506,12 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
                 DependentProject {
                     name: "project-1".to_string(),
                     location: PathBuf::from("/path/to/project-1"),
+                    declared_specifier: None,
                 },
                 DependentProject {
                     name: "project-3".to_string(),
                     location: PathBuf::from("/path/to/project-3"),
+                    declared_specifier: None,
                 },
             ],
         },
@@ -406,6 +520,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
             dependents: vec![DependentProject {
                 name: "project-2".to_string(),
                 location: PathBuf::from("/path/to/project-2"),
+                declared_specifier: None,
             }],
         },
         OutdatedInWorkspace {
@@ -413,6 +528,7 @@ fn recursive_json_preserves_multiple_entries_for_same_package() {
             dependents: vec![DependentProject {
                 name: "project-1".to_string(),
                 location: PathBuf::from("/path/to/project-1"),
+                declared_specifier: None,
             }],
         },
     ];

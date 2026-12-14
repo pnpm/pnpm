@@ -397,6 +397,7 @@ fn outdated_target(
     {
         return None;
     }
+    let declared_specifier = Some(candidate.bare_specifier.to_string());
     Some(OutdatedPackage {
         alias: candidate.alias.to_string(),
         package_name: target_package_name(&candidate, target_manifest, resolved_package_name),
@@ -418,6 +419,7 @@ fn outdated_target(
                 .map(str::to_string),
             workspace: Some(workspace.to_string()),
             display_versions: None,
+            declared_specifier,
             trust: None,
         },
     })
