@@ -799,6 +799,25 @@ fn links_once_into_dirs_that_are_one_directory() {
 
 #[cfg(unix)]
 #[test]
+fn skills_gitignore_false_does_not_write_through_a_symlinked_gitignore() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let target_dir = root.path().join(".claude/skills");
+    fs::create_dir_all(&target_dir).unwrap();
+    let external = tempfile::tempdir().expect("create external tempdir");
+    let external_file = external.path().join("shared-gitignore");
+    let shared_rules = "# pnpm\n/guide\n# pnpm end\n";
+    fs::write(&external_file, shared_rules).unwrap();
+    std::os::unix::fs::symlink(&external_file, target_dir.join(".gitignore")).unwrap();
+    let unlisted = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], None) };
+
+    let state = sync(root.path(), &lockfile, &unlisted, &[], None).unwrap();
+
+    assert_eq!(state.linked, [".claude/skills/guide"]);
+    assert_eq!(fs::read_to_string(&external_file).unwrap(), shared_rules);
+}
+
+#[cfg(unix)]
+#[test]
 fn rejects_symlinked_gitignore() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let target_dir = root.path().join(".claude/skills");
