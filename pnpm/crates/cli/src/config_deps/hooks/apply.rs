@@ -93,18 +93,14 @@ fn filter_hook_delta(config: &Config, mut delta: Value) -> Value {
         super::side_effects_cache_key::restore_key(delta, kept_key);
         super::node_linker_aliases::drop_cli_linker_aliases(config, delta);
         super::map_policy_aliases::drop_cli_map_policies(config, delta);
+        super::cli_skills_fields::drop_cli_skills_fields(config, delta);
     }
     delta
 }
 
-/// Whether the command line set `key`. `--config.skills.dirs` is recorded
-/// as `skillsDirs`, and `dirs` is the only field of the `skills` section a
-/// delta carries.
 fn is_set_on_the_command_line(config: &Config, key: &str) -> bool {
     let camel_key = pnpm_config::naming_cases::to_camel_case(key);
-    config.cli_settings.contains(key)
-        || config.cli_settings.contains(&camel_key)
-        || (camel_key == "skills" && config.cli_settings.contains("skillsDirs"))
+    config.cli_settings.contains(key) || config.cli_settings.contains(&camel_key)
 }
 
 fn apply_hook_execution_changes(

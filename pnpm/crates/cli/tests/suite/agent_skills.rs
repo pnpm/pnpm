@@ -213,6 +213,40 @@ fn install_links_approved_skills_and_prunes_revoked_ones() {
 }
 
 #[test]
+fn skills_gitignore_false_keeps_the_block_out_until_turned_back_on() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n");
+    let gitignore = workspace.join(".claude/skills/.gitignore");
+
+    pnpm(&workspace)
+        .with_args(["install", "--config.skills.gitignore=false"])
+        .assert()
+        .success();
+    let link = workspace.join(LINK).join("SKILL.md");
+    assert!(link.is_file());
+    assert!(!gitignore.exists());
+
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert_eq!(
+        fs::read_to_string(&gitignore).expect("read the .gitignore"),
+        "# pnpm\n/guide\n# pnpm end\n",
+    );
+
+    pnpm(&workspace)
+        .with_args(["install", "--config.skills.gitignore=false"])
+        .assert()
+        .success();
+
+    assert!(link.is_file());
+    assert!(!gitignore.exists());
+    drop(harness);
+}
+
+#[test]
 fn install_links_skills_nested_in_category_directories() {
     let (harness, workspace) = project(
         NESTED_PACKAGE,

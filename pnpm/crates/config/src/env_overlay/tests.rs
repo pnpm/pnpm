@@ -507,16 +507,20 @@ fn publish_wait_timeout_reads_from_environment() {
 }
 
 #[test]
-fn skills_dirs_parses_from_env() {
+fn skills_settings_parse_from_env() {
     struct Env;
     impl EnvVar for Env {
         fn var(name: &str) -> Option<String> {
-            (name == "PNPM_CONFIG_SKILLS_DIRS").then(|| "[]".to_owned())
+            match name {
+                "PNPM_CONFIG_SKILLS_DIRS" => Some("[]".to_owned()),
+                "PNPM_CONFIG_SKILLS_GITIGNORE" => Some("false".to_owned()),
+                _ => None,
+            }
         }
     }
     assert_eq!(
         TrustedSettings::from_pnpm_config_env::<Env>().settings.skills,
-        Some(crate::SkillsSettings { dirs: Some(Vec::new()) }),
+        Some(crate::SkillsSettings { dirs: Some(Vec::new()), gitignore: Some(false) }),
     );
 }
 

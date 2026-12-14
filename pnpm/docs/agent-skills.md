@@ -79,7 +79,7 @@ Each skill is linked under the name of its directory, so the `auth` skill of `@a
 # pnpm end
 ```
 
-pnpm rewrites the block on every install and leaves the other lines of the file alone.
+pnpm rewrites the block on every install and leaves the other lines of the file alone. If the links are already ignored, set [`skills.gitignore`](./settings/build.md#skillsgitignore) to `false` and pnpm writes no block.
 
 pnpm removes a link once the package is removed, the approval is revoked, or the package no longer ships the skill. An entry pnpm did not create makes the skill fall back to the prefixed name, and if even that name is taken by one, the install fails.
 

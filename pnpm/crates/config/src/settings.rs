@@ -1293,6 +1293,10 @@ pub struct Config {
     /// `pnpm-workspace.yaml` may set.
     pub skills_dirs: Option<Vec<String>>,
 
+    /// `skills.gitignore`. Read through
+    /// [`Config::lists_skill_links_in_gitignore`].
+    pub skills_gitignore: Option<bool>,
+
     /// Root directory where agent skill directories are resolved and
     /// created. Defaults to the workspace root. Global groups set it to the
     /// home directory, which they share, so there an install or rebuild

@@ -116,6 +116,82 @@ fn link_target(path: &Path) -> PathBuf {
 }
 
 #[test]
+fn skills_gitignore_false_removes_the_block_and_writes_no_other_gitignore() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let claude_ignore = root.path().join(".claude/skills/.gitignore");
+    let cursor_ignore = root.path().join(".cursor/skills/.gitignore");
+    fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
+    fs::create_dir_all(root.path().join(".cursor/skills")).unwrap();
+    let own_rules = "*\n!.gitignore";
+    fs::write(&cursor_ignore, own_rules).unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
+    assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), "# pnpm\n/guide\n# pnpm end\n");
+    fs::write(&cursor_ignore, own_rules).unwrap();
+    let unlisted =
+        |approved| Config { skills_gitignore: Some(false), ..config(&[("foo", approved)], None) };
+
+    let state = sync(root.path(), &lockfile, &unlisted(true), &listed.linked, None).unwrap();
+
+    assert_eq!(state.linked, [".claude/skills/guide", ".cursor/skills/guide"]);
+    assert!(!claude_ignore.exists());
+    assert_eq!(fs::read_to_string(&cursor_ignore).unwrap(), own_rules);
+
+    let state = sync(root.path(), &lockfile, &unlisted(false), &state.linked, None).unwrap();
+
+    assert_eq!(state.linked, Vec::<String>::new());
+    assert!(fs::symlink_metadata(root.path().join(".claude/skills/guide")).is_err());
+    assert!(!claude_ignore.exists());
+    assert_eq!(fs::read_to_string(&cursor_ignore).unwrap(), own_rules);
+}
+
+#[test]
+fn skills_gitignore_false_removes_the_block_when_agent_skills_are_turned_off() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let gitignore = root.path().join(".claude/skills/.gitignore");
+    fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
+    fs::write(&gitignore, "pnpm-*\r\nlocal").unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
+    fs::write(&gitignore, "pnpm-*\r\n# pnpm\n/guide\n# pnpm end\nlocal").unwrap();
+    let off = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], Some(&[])) };
+
+    sync(root.path(), &lockfile, &off, &listed.linked, None).unwrap();
+
+    assert_eq!(fs::read_to_string(&gitignore).unwrap(), "pnpm-*\r\nlocal");
+}
+
+#[test]
+#[cfg_attr(not(unix), ignore = "requires the Unix mkfifo command")]
+fn skills_gitignore_false_does_not_read_a_named_pipe() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let skills_dir = root.path().join(".claude/skills");
+    fs::create_dir_all(&skills_dir).unwrap();
+    let mut mkfifo = pnpm_process::Command::new("mkfifo");
+    mkfifo.arg(skills_dir.join(".gitignore"));
+    let fifo_status = mkfifo.status().expect("run mkfifo");
+    assert!(fifo_status.success(), "mkfifo failed");
+    let unlisted = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], None) };
+
+    let state = sync(root.path(), &lockfile, &unlisted, &[], None).unwrap();
+
+    assert_eq!(state.linked, [".claude/skills/guide"]);
+}
+
+#[test]
+fn skills_gitignore_false_refuses_an_unreadable_gitignore_before_changing_links() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let skills_dir = root.path().join(".claude/skills");
+    fs::create_dir_all(&skills_dir).unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
+    fs::write(skills_dir.join(".gitignore"), [0xff, 0xfe]).unwrap();
+    let revoked = Config { skills_gitignore: Some(false), ..config(&[("foo", false)], None) };
+
+    let error = sync(root.path(), &lockfile, &revoked, &listed.linked, None).unwrap_err();
+
+    assert!(matches!(error, AgentSkillsError::Io { .. }), "{error:?}");
+    assert!(skills_dir.join("guide/SKILL.md").is_file());
+}
+
+#[test]
 fn records_unapproved_skills_as_pending() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"]), ("bar", "1.0.0", &[])]);
     fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
@@ -719,6 +795,25 @@ fn links_once_into_dirs_that_are_one_directory() {
     let state = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
 
     assert_eq!(state.linked, [".agents/skills/guide"]);
+}
+
+#[cfg(unix)]
+#[test]
+fn skills_gitignore_false_does_not_write_through_a_symlinked_gitignore() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let target_dir = root.path().join(".claude/skills");
+    fs::create_dir_all(&target_dir).unwrap();
+    let external = tempfile::tempdir().expect("create external tempdir");
+    let external_file = external.path().join("shared-gitignore");
+    let shared_rules = "# pnpm\n/guide\n# pnpm end\n";
+    fs::write(&external_file, shared_rules).unwrap();
+    std::os::unix::fs::symlink(&external_file, target_dir.join(".gitignore")).unwrap();
+    let unlisted = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], None) };
+
+    let state = sync(root.path(), &lockfile, &unlisted, &[], None).unwrap();
+
+    assert_eq!(state.linked, [".claude/skills/guide"]);
+    assert_eq!(fs::read_to_string(&external_file).unwrap(), shared_rules);
 }
 
 #[cfg(unix)]

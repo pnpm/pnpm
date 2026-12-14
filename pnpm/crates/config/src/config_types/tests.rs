@@ -379,4 +379,10 @@ fn a_project_may_write_only_an_empty_skills_dirs() {
     validate_structured_setting("skills", &list, YamlConfigTarget::Global).expect("a global list");
     validate_structured_setting("skills", &json!({ "dirs": [] }), YamlConfigTarget::Project)
         .expect("a project opt-out");
+    validate_structured_setting(
+        "skills",
+        &json!({ "gitignore": false }),
+        YamlConfigTarget::Project,
+    )
+    .expect("a project gitignore opt-out");
 }
