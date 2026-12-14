@@ -234,3 +234,59 @@ fn list_reports_the_runtime_in_the_global_virtual_store() {
     let runtime = runtime.display();
     assert!(is_listed, "{runtime} is not listed in:\n{listed}");
 }
+
+#[test]
+fn list_reports_the_runtime_a_workspace_project_pins() {
+    let root = tempfile::tempdir().unwrap();
+    let workspace = prepare_workspace(&root, "packages:\n  - packages/*\n");
+    // One server each: a fixture's archive URL names only the platform.
+    let mut root_server = mockito::Server::new();
+    let mut app_server = mockito::Server::new();
+    let root_runtime =
+        runtime_fixture(&mut root_server, "node", "22.0.0", host_platform(), host_arch());
+    let app_runtime =
+        runtime_fixture(&mut app_server, "node", "24.0.0", host_platform(), host_arch());
+    let app = workspace.join("packages/app");
+    fs::create_dir_all(&app).unwrap();
+    let pin = |fixture: &super::RuntimeFixture| format!("runtime:{}", fixture.version);
+    fs::write(
+        workspace.join("package.json"),
+        json!({ "dependencies": { "node": pin(&root_runtime) } }).to_string(),
+    )
+    .unwrap();
+    fs::write(
+        app.join("package.json"),
+        json!({ "name": "app", "dependencies": { "node": pin(&app_runtime) } }).to_string(),
+    )
+    .unwrap();
+    let importer = |fixture: &super::RuntimeFixture| json!({ "dependencies": { "node": { "specifier": pin(fixture), "version": pin(fixture) } } });
+    let package = |fixture: &super::RuntimeFixture| json!({ "hasBin": true, "resolution": fixture.resolution, "version": fixture.version });
+    let lockfile = json!({
+        "lockfileVersion": "9.0",
+        "importers": { ".": importer(&root_runtime), "packages/app": importer(&app_runtime) },
+        "packages": {
+            "node@runtime:22.0.0": package(&root_runtime),
+            "node@runtime:24.0.0": package(&app_runtime),
+        },
+        "snapshots": { "node@runtime:22.0.0": {}, "node@runtime:24.0.0": {} },
+    });
+    fs::write(workspace.join("pnpm-lock.yaml"), serde_saphyr::to_string(&lockfile).unwrap())
+        .unwrap();
+    command(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    let output = command(&app)
+        .with_args(["list", "--parseable"])
+        .assert()
+        .success();
+    let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
+    let runtime = dunce::canonicalize(app.join("node_modules/node")).unwrap();
+    let is_listed = listed
+        .lines()
+        .map(dunce::canonicalize)
+        .any(|listed_dir| listed_dir.is_ok_and(|listed_dir| listed_dir == runtime));
+    let runtime = runtime.display();
+    assert!(is_listed, "{runtime} is not listed in:\n{listed}");
+}

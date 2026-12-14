@@ -322,10 +322,12 @@ pub(super) fn sweep_virtual_store(
         return false;
     };
     // A runtime's slot is in the global virtual store, so a copy here is
-    // surplus. A filtered install relinks only the selected projects, and
-    // another may still link the copy.
+    // surplus once the projects are relinked. A filtered install relinks
+    // only the selected projects and `pnpm fetch` none, so another may
+    // still link the copy.
+    let relinks_every_project = !scope.filtered && !config.virtual_store_only;
     let kept_here = |key: &&pnpm_lockfile::PackageKey| {
-        scope.filtered || !pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
+        !relinks_every_project || !pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
     };
     crate::prune_virtual_store::prune_virtual_store(
         &prune_dir,

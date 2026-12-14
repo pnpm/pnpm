@@ -300,14 +300,26 @@ fn all_virtual_store_slots_present(
                     .is_ok_and(|dir| dir.is_dir())
             };
             resolves(&key.name.to_string())
-                && snapshot.dependencies
-                    .iter()
-                    .chain(snapshot.optional_dependencies.iter())
-                    .flatten()
-                    .filter_map(|(alias, dep_ref)| Some((alias, dep_ref.resolve(alias)?)))
-                    .filter(|(_, child)| !skipped.contains(child) && in_global_store(child))
-                    .all(|(alias, _)| resolves(&alias.to_string()))
+                && (!config.symlink
+                    || snapshot.dependencies
+                        .iter()
+                        .chain(snapshot.optional_dependencies.iter())
+                        .flatten()
+                        .filter_map(|(alias, dep_ref)| Some((alias, dep_ref.resolve(alias)?)))
+                        .filter(|(_, child)| !skipped.contains(child) && in_global_store(child))
+                        .all(|(alias, _)| {
+                            runtime_link_complete(&slot_node_modules, &alias.to_string())
+                        }))
         })
+}
+
+/// Whether the runtime `name` links to under `modules_dir` is a complete
+/// import. A shared slot gets its `package.json` last, and another install
+/// may have stopped before writing it.
+fn runtime_link_complete(modules_dir: &Path, name: &str) -> bool {
+    crate::safe_join_modules_dir::safe_join_modules_dir(modules_dir, name)
+        .map(|runtime| runtime.join("package.json"))
+        .is_ok_and(|manifest| manifest.is_file())
 }
 
 /// Whether every importer's direct dependencies resolve from its own
@@ -330,6 +342,7 @@ fn importer_symlinks_intact(
             }
             let importer_root =
                 crate::symlink_direct_dependencies::importer_root_dir(workspace_root, importer_id);
+            let shared_runtimes = shared_runtime_aliases(snapshot, &groups, config);
             crate::symlink_direct_dependencies::direct_dep_names_for_importer(
                 snapshot,
                 groups.iter().copied(),
@@ -344,9 +357,45 @@ fn importer_symlinks_intact(
                         dir.starts_with(workspace_root)
                             && (node_linker == NodeLinker::Hoisted || *dir == importer_root)
                     })
-                    .any(|dir| direct_dep_link_resolves(&dir.join(modules_dir_name), name))
+                    .any(|dir| {
+                        direct_link_intact(&dir.join(modules_dir_name), name, &shared_runtimes)
+                    })
             })
         })
+}
+
+/// The aliases of the importer's direct runtimes in the global virtual
+/// store.
+fn shared_runtime_aliases(
+    snapshot: &pnpm_lockfile::ProjectSnapshot,
+    groups: &[pnpm_package_manifest::DependencyGroup],
+    config: &Config,
+) -> std::collections::HashSet<String> {
+    snapshot
+        .dependencies_by_groups(groups.iter().copied())
+        .filter(|(alias, spec)| {
+            spec.version
+                .resolved_key(alias)
+                .is_some_and(|key| {
+                    pnpm_deps_restorer::runtime_in_global_virtual_store(config, &key)
+                })
+        })
+        .map(|(alias, _)| alias.to_string())
+        .collect()
+}
+
+/// Whether the importer's link `name` under `modules_dir` leads to its
+/// package, a complete import for a runtime in `shared_runtimes`.
+fn direct_link_intact(
+    modules_dir: &Path,
+    name: &str,
+    shared_runtimes: &std::collections::HashSet<String>,
+) -> bool {
+    if shared_runtimes.contains(name) {
+        runtime_link_complete(modules_dir, name)
+    } else {
+        direct_dep_link_resolves(modules_dir, name)
+    }
 }
 
 fn direct_dep_link_resolves(modules_dir: &Path, name: &str) -> bool {

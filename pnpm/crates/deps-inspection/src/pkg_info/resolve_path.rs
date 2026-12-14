@@ -241,7 +241,8 @@ fn resolve_virtual_store_package_path(
             }
             dir
         }
-        None => layout.modules_dir.clone(),
+        // A direct dependency: the importer's own modules directory.
+        None => ctx.linked_path_base_dir.join(&layout.relative_modules_dir),
     };
     dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)
 }

@@ -229,7 +229,7 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
             snapshot_key,
             snapshot,
             probe.layout,
-            probe.policy.skipped,
+            &probe.policy,
         )?
     {
         return Ok(false);

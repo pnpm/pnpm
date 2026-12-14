@@ -1,7 +1,9 @@
 use super::runtime_children_linked;
 use crate::{
+    AllowBuildPolicy,
     SkippedSnapshots,
     VirtualStoreLayout,
+    create_virtual_store::snapshot_plan::SnapshotReusePolicy,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{
@@ -37,7 +39,17 @@ fn a_local_slot_must_link_its_runtime_where_the_layout_places_it() {
     ]);
     let layout = VirtualStoreLayout::new(&config, None, Some(&snapshots), None, None, None);
     let skipped = SkippedSnapshots::default();
-    let linked = || runtime_children_linked(&parent, &parent_snapshot, &layout, &skipped).unwrap();
+    let allow_build_policy = AllowBuildPolicy::default();
+    let policy = SnapshotReusePolicy {
+        skipped: &skipped,
+        allow_build_policy: &allow_build_policy,
+        link_dependencies: true,
+        force: false,
+        is_hoisted: false,
+        include_optional: true,
+        rebuild: None,
+    };
+    let linked = || runtime_children_linked(&parent, &parent_snapshot, &layout, &policy).unwrap();
     let link = layout.slot_dir(&parent).join("node_modules/node");
     fs::create_dir_all(link.parent().unwrap()).unwrap();
 
@@ -55,4 +67,12 @@ fn a_local_slot_must_link_its_runtime_where_the_layout_places_it() {
     assert!(linked(), "a link to the runtime's global slot did not match before it exists");
     fs::create_dir_all(&runtime_dir).unwrap();
     assert!(linked(), "a link to the runtime's global slot did not match");
+
+    config.frozen_store = true;
+    let layout = VirtualStoreLayout::new(&config, None, Some(&snapshots), None, None, None);
+    let back_in_project = runtime_children_linked(&parent, &parent_snapshot, &layout, &policy);
+    assert!(
+        !back_in_project.unwrap(),
+        "a link into the global store matched a runtime the project keeps"
+    );
 }

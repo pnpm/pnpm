@@ -85,13 +85,6 @@ impl VirtualStoreLayout {
                 })
     }
 
-    /// Whether the snapshot is a runtime this project-local layout places
-    /// in the global virtual store.
-    #[must_use]
-    pub(crate) fn is_runtime_slot(&self, key: &PackageKey) -> bool {
-        self.runtime_slot_store_dir(key).is_some()
-    }
-
     fn runtime_slot_store_dir(&self, key: &PackageKey) -> Option<&Path> {
         self.runtime_slots
             .as_deref()

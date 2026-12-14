@@ -1,14 +1,14 @@
 //! A project-local slot links each runtime child into the global virtual
-//! store. Neither the slot's lockfile record nor its path names that
-//! target, so a reused slot can still link a runtime where an earlier
-//! install placed it.
+//! store, or into the project under `frozenStore` or a patch. Neither the
+//! slot's lockfile record nor its path names that target, so a reused slot
+//! can still link a runtime where an earlier install placed it.
 
 use super::super::CreateVirtualStoreError;
 use crate::{
-    SkippedSnapshots,
     VirtualStoreLayout,
     safe_join_modules_dir::safe_join_modules_dir,
 };
+use pnpm_deps_path::is_runtime_dep_path;
 use pnpm_lockfile::{
     PackageKey,
     SnapshotEntry,
@@ -19,24 +19,26 @@ use std::{
 };
 
 /// Whether every runtime child link in the snapshot's slot names the
-/// runtime's slot in `layout`.
+/// runtime's slot in `layout`, in the global virtual store or in the
+/// project, whichever an earlier install linked.
 pub(super) fn runtime_children_linked(
     snapshot_key: &PackageKey,
     snapshot: &SnapshotEntry,
     layout: &VirtualStoreLayout,
-    skipped: &SkippedSnapshots,
+    policy: &super::SnapshotReusePolicy<'_>,
 ) -> Result<bool, CreateVirtualStoreError> {
-    if layout.is_global_slot(snapshot_key) {
+    if layout.is_global_slot(snapshot_key) || !policy.link_dependencies {
         return Ok(true);
     }
     let modules_dir = layout.slot_dir(snapshot_key).join("node_modules");
-    let children = snapshot.dependencies
+    let optional = snapshot.optional_dependencies.iter().filter(|_| policy.include_optional);
+    for (alias, dep_ref) in snapshot.dependencies
         .iter()
-        .chain(snapshot.optional_dependencies.iter())
-        .flatten();
-    for (alias, dep_ref) in children {
+        .chain(optional)
+        .flatten()
+    {
         let Some(child) = dep_ref.resolve(alias) else { continue };
-        if skipped.contains(&child) || !layout.is_runtime_slot(&child) {
+        if policy.skipped.contains(&child) || !is_runtime_dep_path(&child.to_string()) {
             continue;
         }
         let (Ok(link), Ok(target)) = (
