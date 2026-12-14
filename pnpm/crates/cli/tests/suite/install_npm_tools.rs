@@ -565,10 +565,13 @@ fn list_reports_a_dependency_shared_with_a_tool() {
 fn an_install_removes_the_alias_link_of_a_tool() {
     let project = Project::new(&tool_manifest());
     project.pnpm(&["install"]);
-    let slot = project
-        .tool_link()
-        .canonicalize()
-        .unwrap();
+    // The slot's package directory, as a link names it: it can itself link
+    // elsewhere, such as into a clone cache on macOS.
+    let tool_link = project.tool_link();
+    let slot = tool_link
+        .parent()
+        .unwrap()
+        .join(fs::read_link(&tool_link).unwrap());
     fs::create_dir_all(project.modules().join("@pnpm.e2e")).unwrap();
     pnpm_fs::symlink_dir(&slot, &project.modules().join(TOOL)).unwrap();
     fs::remove_dir_all(project.modules().join(".pnpm-tools")).unwrap();

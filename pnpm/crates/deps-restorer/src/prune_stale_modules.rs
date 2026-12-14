@@ -414,7 +414,7 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
 /// Remove the link an earlier pnpm made at the alias of `alias`, a tool now
 /// linked at `link_name`, so the project can no longer import it. An install
 /// links a package at `node_modules/<name>` of its slot, so only a link that
-/// resolves to such a directory of the tool's package is removed: a real
+/// names such a directory of the tool's package is removed: a real
 /// directory, such as the hoisted linker's, and a link of the user's own
 /// stay.
 fn remove_link_at_tool_alias(
@@ -429,8 +429,10 @@ fn remove_link_at_tool_alias(
     let Some(key) = spec.version.resolved_key(alias) else { return Ok(()) };
     let Ok(link) = crate::safe_join_modules_dir(modules_dir, &alias_name) else { return Ok(()) };
     let slot_package = Path::new("node_modules").join(key.name.to_string());
-    let installed = pnpm_fs::read_symlink_dir(&link).is_ok()
-        && dunce::canonicalize(&link).is_ok_and(|target| target.ends_with(&slot_package));
+    // The link's own target: a slot's package directory can itself link
+    // elsewhere, such as into a clone cache.
+    let installed = pnpm_fs::read_symlink_dir(&link)
+        .is_ok_and(|target| pnpm_fs::lexical_normalize(&target).ends_with(&slot_package));
     if installed {
         remove_direct_dep_link(modules_dir, &alias_name)?;
         remove_emptied_scope_dir(modules_dir, &alias_name);
