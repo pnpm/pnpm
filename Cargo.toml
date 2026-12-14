@@ -223,7 +223,7 @@ icu_normalizer = { version = "2.4.0", default-features = false, features = ["com
 icu_provider = { version = "2.4.0" }
 indexmap = { version = "2.15.0", features = ["serde"] }
 insta = { version = "1.49.0", features = ["yaml", "glob", "walkdir"] }
-itertools = { version = "0.15.0" }
+itertools = { version = "0.16.0" }
 libsql = { version = "0.9.30", default-features = false, features = ["core", "remote", "replication", "sync"] }
 libsqlite3-sys = { version = "0.41.0", features = ["bundled"] }
 lzma-rust2 = { version = "0.26.1", default-features = false, features = ["std", "optimization", "xz"] }
@@ -247,7 +247,7 @@ napi-build = { version = "2.7.0" }
 napi-derive = { version = "3.8.0" }
 num_cpus = { version = "1.17.0" }
 object = { version = "0.41.1", default-features = false, features = ["read", "std"] }
-object_store = { version = "0.14.2", features = ["aws"] }
+object_store = { version = "0.14.3", features = ["aws"] }
 open = { version = "5.4.5" }
 os_display = { version = "0.1.4" }
 owo-colors = { version = "4.4.2", features = ["supports-colors"] }
