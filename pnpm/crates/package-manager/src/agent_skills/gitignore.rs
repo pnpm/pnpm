@@ -90,8 +90,8 @@ impl GitignoreBlock {
 }
 
 /// Remove pnpm's ignore block from each affected directory and keep every
-/// other byte of the file. Only a readable regular file is read: pnpm
-/// writes its block to no other kind, and a named pipe would block.
+/// other byte of the file. Only a regular file is read: pnpm writes its
+/// block to no other kind, and a named pipe would block.
 fn remove_gitignore_blocks<'entry>(
     target_root: &Path,
     affected: impl IntoIterator<Item = &'entry String>,
@@ -101,7 +101,7 @@ fn remove_gitignore_blocks<'entry>(
         if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
             continue;
         }
-        let Ok(existing) = fs::read_to_string(&path) else { continue };
+        let Some(existing) = read_gitignore(&path)? else { continue };
         let Some(remaining) = without_blocks(&existing) else { continue };
         let written =
             if remaining.is_empty() { fs::remove_file(&path) } else { fs::write(&path, remaining) };
