@@ -324,6 +324,8 @@ pub(crate) struct OutdatedMetadata {
     /// The trust evidence of `current` and `target`, set only when the
     /// query asked for it with [`OutdatedQuery::apply_trust_policy`].
     pub trust: Option<TrustChange>,
+    /// When `target` was published, for registries that date their versions.
+    pub published_at: Option<jiff::Timestamp>,
 }
 
 /// Where the project of the `target` version lives, as its manifest says.
@@ -370,6 +372,7 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
                 display_versions: None,
                 declaration: None,
                 trust: None,
+                published_at: None,
             },
         }
     }

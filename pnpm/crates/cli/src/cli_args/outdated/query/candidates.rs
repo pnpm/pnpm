@@ -38,6 +38,7 @@ use pnpm_resolving_resolver_base::{
     VersionSelectorType,
     VersionSelectors,
 };
+use pnpm_time::parse_packument_timestamp;
 use pnpm_tool_protocol::{
     CrateToolRequest,
     RegistryToolRequest,
@@ -161,12 +162,15 @@ async fn outdated_dependency(
         &resolved.package_name,
     )
     .await?;
-    let Some(target_manifest) = latest.and_then(|latest| latest.latest_manifest) else {
+    let Some((target_manifest, published_at)) =
+        latest.and_then(|latest| Some((latest.latest_manifest?, latest.published_at)))
+    else {
         return Ok(None);
     };
     let Some(mut package) = outdated_target(query, workspace, &resolved, &target_manifest) else {
         return Ok(None);
     };
+    package.metadata.published_at = published_at.as_deref().and_then(parse_packument_timestamp);
     // A Cargo index records no trust evidence, so asking it again finds none.
     let has_trust_evidence = !resolved.candidate.is_engine
         && CrateToolRequest::parse(&resolved.bare_specifier).is_none();
