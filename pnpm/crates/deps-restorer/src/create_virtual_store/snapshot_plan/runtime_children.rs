@@ -1,7 +1,8 @@
 //! A project-local slot links each runtime child into the global virtual
-//! store, or into the project under `frozenStore` or a patch. Neither the
+//! store, or into the project under `frozenStore` or a patch, and each
+//! child a tool depends on into the global virtual store. Neither the
 //! slot's lockfile record nor its path names that target, so a reused slot
-//! can still link a runtime where an earlier install placed it.
+//! can still link such a child where an earlier install placed it.
 
 use super::super::CreateVirtualStoreError;
 use crate::{
@@ -18,9 +19,9 @@ use std::{
     path::Path,
 };
 
-/// Whether every runtime child link in the snapshot's slot names the
-/// runtime's slot in `layout`, in the global virtual store or in the
-/// project, whichever an earlier install linked.
+/// Whether every link in the snapshot's slot to a runtime, or to a child
+/// whose slot is in the global virtual store, names the child's slot in
+/// `layout`.
 pub(super) fn runtime_children_linked(
     snapshot_key: &PackageKey,
     snapshot: &SnapshotEntry,
@@ -38,7 +39,7 @@ pub(super) fn runtime_children_linked(
         .flatten()
     {
         let Some(child) = dep_ref.resolve(alias) else { continue };
-        if policy.skipped.contains(&child) || !is_runtime_dep_path(&child.to_string()) {
+        if policy.skipped.contains(&child) || !may_move(&child, layout) {
             continue;
         }
         let (Ok(link), Ok(target)) = (
@@ -60,6 +61,12 @@ pub(super) fn runtime_children_linked(
         }
     }
     Ok(true)
+}
+
+/// Whether a project-local slot's link to `child` can name another slot
+/// than an earlier install linked.
+fn may_move(child: &PackageKey, layout: &VirtualStoreLayout) -> bool {
+    is_runtime_dep_path(&child.to_string()) || layout.is_global_slot(child)
 }
 
 /// Whether the link at `link` resolves to `target`. The target need not

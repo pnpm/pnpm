@@ -52,7 +52,7 @@ fn resolved_entry_bins(entries: &[ResolvedEntry<'_>]) -> Vec<crate::PrefetchedDe
         .iter()
         .map(|entry| {
             let snapshot_key = entry.spec.version.resolved_key(entry.name);
-            (entry.name_str.clone(), entry.target.clone(), snapshot_key)
+            (entry.link_name.clone(), entry.target.clone(), snapshot_key)
         })
         .collect()
 }

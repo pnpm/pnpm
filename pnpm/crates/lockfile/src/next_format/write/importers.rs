@@ -37,6 +37,7 @@ pub(super) fn next_importer(
                         let dep = NextResolvedDep {
                             injected: meta_flag(recorded.as_ref(), alias, "injected"),
                             optional: meta_flag(recorded.as_ref(), alias, "optional"),
+                            tool: meta_flag(recorded.as_ref(), alias, "tool"),
                             ..next_dep(id, alias, spec, explicit, snapshots)
                         };
                         (alias.clone(), NextImporterDep::Resolved(Box::new(dep)))
@@ -79,6 +80,7 @@ fn next_dep(
         peers,
         injected: false,
         optional: false,
+        tool: false,
     }
 }
 

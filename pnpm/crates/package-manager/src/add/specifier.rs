@@ -48,8 +48,9 @@ use pnpm_tool_protocol::is_project_tool_specifier;
 pub(super) struct ResolvedAddedDependency {
     pub(super) package_name: String,
     pub(super) manifest_specifier: String,
-    /// Whether the dependency is an `aqua:` tool. The manifest specifier
-    /// does not tell when catalog mode saves it as `catalog:`.
+    /// Whether the dependency is a tool. The manifest specifier does not
+    /// tell when catalog mode saves it as `catalog:`, nor for an npm
+    /// package.
     pub(super) is_tool: bool,
     pub(super) updated_catalogs: Catalogs,
     pub(super) warnings: Vec<LogEvent>,
@@ -81,8 +82,8 @@ pub(super) async fn resolve_added_dependency(
         inputs,
     )
     .await?;
-    let is_tool = super::types::catalog_specifier(package_name, &bare_specifier, inputs)
-        .is_some_and(is_project_tool_specifier);
+    let is_tool =
+        saves_as_tool(manifest, (package_name, &bare_specifier, prev_specifier.as_deref()), inputs);
     let types_selector =
         super::types::resolve_types_selector(package_name, &bare_specifier, manifest, inputs)
             .await?;
@@ -109,6 +110,20 @@ pub(super) async fn resolve_added_dependency(
         types_selector,
         picked,
     })
+}
+
+/// Whether the add saves `name` with `specifier`, which replaces `previous`,
+/// as a tool: under `--save-tool`, as an `aqua:`, `gh-release:`, or
+/// `crate:` tool, or as a tool [`super::tool::keeps_tool_flag`] keeps.
+fn saves_as_tool(
+    manifest: &PackageManifest,
+    (name, specifier, previous): (&str, &str, Option<&str>),
+    inputs: &AddResolveInputs<'_, '_>,
+) -> bool {
+    inputs.owned.save_tool
+        || super::types::catalog_specifier(name, specifier, inputs)
+            .is_some_and(is_project_tool_specifier)
+        || super::tool::keeps_tool_flag(manifest, name, previous, inputs)
 }
 
 /// Whether the selector asks for a dist-tag other than `latest`, whose new

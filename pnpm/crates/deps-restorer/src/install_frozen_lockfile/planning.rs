@@ -223,8 +223,7 @@ impl<'a> FrozenInputs<'a> {
         let layout = VirtualStoreLayout::new_cached(
             install.drivers.config,
             engine_name,
-            snapshots,
-            packages,
+            crate::LockfileGraph { snapshots, packages, importers: Some(install.importers()) },
             Some(allow_build_policy),
             Some(install.projects.workspace_root),
             install.platform.supported_architectures,

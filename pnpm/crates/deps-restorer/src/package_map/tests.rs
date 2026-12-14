@@ -647,3 +647,40 @@ fn execution_finds_the_package_map_in_the_lockfile_directory() {
         assert_eq!(super::package_map_path_for_execution(&config, &workspace), Some(map_path));
     }
 }
+
+#[test]
+fn a_project_cannot_import_its_tool() {
+    let cwd = std::env::current_dir().expect("current dir");
+    let layout = VirtualStoreLayout::legacy(cwd.join("node_modules/.pnpm"), 120);
+    let package_map = lockfile_to_package_map(
+        &Lockfile {
+            importers: HashMap::from([(
+                ".".to_string(),
+                ProjectSnapshot {
+                    dev_dependencies: Some(deps(&[("cli", "1.0.0"), ("lib", "1.0.0")])),
+                    dependencies_meta: Some(serde_json::json!({ "cli": { "tool": true } })),
+                    ..ProjectSnapshot::default()
+                },
+            )]),
+            snapshots: Some(HashMap::from([
+                ("cli@1.0.0".parse().unwrap(), SnapshotEntry::default()),
+                ("lib@1.0.0".parse().unwrap(), SnapshotEntry::default()),
+            ])),
+            ..empty_lockfile()
+        },
+        &PackageMapOptions {
+            lockfile_dir: &cwd,
+            modules_dir: &cwd.join("node_modules"),
+            package_map_type: pnpm_config::NodePackageMapType::Standard,
+            layout: &layout,
+            project_manifests: &[],
+        },
+    );
+
+    let package_map = serde_json::to_value(&package_map).expect("serialize package map");
+    assert_eq!(
+        package_map["packages"]["."]["dependencies"],
+        serde_json::json!({ "lib": "lib@1.0.0" }),
+    );
+    assert!(package_map["packages"]["cli@1.0.0"].is_object(), "{package_map}");
+}

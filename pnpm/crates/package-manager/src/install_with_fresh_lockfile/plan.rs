@@ -156,8 +156,7 @@ pub(super) fn lay_out_slots<'l>(
         install.drivers.config.enable_global_virtual_store
             .then_some(engine_name.as_deref())
             .flatten(),
-        initial.snapshots.as_ref(),
-        initial.packages.as_ref(),
+        pnpm_deps_restorer::LockfileGraph::of(initial),
         Some(allow_build_policy),
         Some(install.projects.lockfile_dir),
         install.projects.supported_architectures,

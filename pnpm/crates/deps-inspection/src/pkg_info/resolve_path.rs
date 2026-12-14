@@ -216,15 +216,33 @@ fn resolve_virtual_store_package_path(
         .join("node_modules")
         .join(name);
 
-    // A runtime is in the global virtual store in a project-local
-    // install too.
-    let in_global_virtual_store = layout.is_global_virtual_store()
-        || dep_path.suffix.prefix() == pnpm_lockfile::Prefix::Runtime;
-    if !in_global_virtual_store || is_unsafe_path_component(alias) {
+    if is_unsafe_path_component(alias) {
         return constructed;
     }
+    let node_modules_dir = edge_modules_dir(layout, ctx);
+    if ctx.parent_dir.is_none()
+        && let Ok(tool) =
+            dunce::canonicalize(node_modules_dir.join(pnpm_deps_restorer::TOOLS_DIR).join(alias))
+    {
+        return tool;
+    }
+    // A runtime, and a tool with its dependencies, are in the global
+    // virtual store in a project-local install too.
+    let in_global_virtual_store = layout.is_global_virtual_store()
+        || dep_path.suffix.prefix() == pnpm_lockfile::Prefix::Runtime
+        || ctx.parent_dir
+            .as_ref()
+            .is_some_and(|parent_dir| !parent_dir.starts_with(&layout.virtual_store_dir));
+    if !in_global_virtual_store {
+        return constructed;
+    }
+    dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)
+}
 
-    let node_modules_dir = match &ctx.parent_dir {
+/// The modules directory Node.js resolves the edge's package from: the
+/// parent's, or the importer's own for a direct dependency.
+fn edge_modules_dir(layout: &InspectionLayout, ctx: &EdgeContext<'_>) -> PathBuf {
+    match &ctx.parent_dir {
         Some(parent_dir) => {
             let mut dir = parent_dir
                 .parent()
@@ -241,16 +259,15 @@ fn resolve_virtual_store_package_path(
             }
             dir
         }
-        // A direct dependency: the importer's own modules directory. The
-        // root's is the configured one, which may be outside the project.
+        // The root's is the configured one, which may be outside the
+        // project.
         None if lexical_normalize(&ctx.linked_path_base_dir)
             == lexical_normalize(&layout.lockfile_dir) =>
         {
             layout.modules_dir.clone()
         }
         None => ctx.linked_path_base_dir.join(&layout.relative_modules_dir),
-    };
-    dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)
+    }
 }
 
 #[must_use]

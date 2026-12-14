@@ -241,6 +241,7 @@ async fn add_reuses_shared_packument_state_for_every_selector_path() {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()
@@ -328,6 +329,7 @@ async fn add_does_not_wait_for_a_slower_later_resolution_after_an_error() {
                 included_groups: None,
                 save_catalog_name: None,
                 supported_architectures: None,
+                save_tool: false,
             },
         }
         .run::<SilentReporter>(),
@@ -423,6 +425,7 @@ async fn add_runtime_request_reports_unavailable_when_runtime_provisioning_is_di
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()
@@ -533,6 +536,7 @@ async fn add_aqua_tool_reuses_resolver_and_download_across_add_and_install() {
         included_groups: None,
         save_catalog_name: None,
         supported_architectures: None,
+        save_tool: false,
     };
 
     let resolution = AddResolution::new(config);

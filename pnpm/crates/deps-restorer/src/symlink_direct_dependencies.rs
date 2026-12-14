@@ -456,21 +456,55 @@ where
                 .get_map_by_group(group)
                 .into_iter()
                 .flatten()
+                .map(move |(name, spec)| (name, spec, group))
         })
-        .filter(|(name, _)| seen.insert(*name))
-        .filter(|(name, spec)| match spec.version.resolved_key(name) {
+        .filter(|(name, _, _)| seen.insert(*name))
+        .filter(|(name, spec, _)| match spec.version.resolved_key(name) {
             Some(resolved) => !skipped.contains(&resolved),
             // `link:` deps have no virtual-store slot and so cannot be
             // in `skipped`, keep them.
             None => true,
         })
         .filter(
-            |(_, spec)| {
+            |(_, spec, _)| {
                 if link_only { matches!(spec.version, ImporterDepVersion::Link(_)) } else { true }
             },
         )
-        .map(|(name, _)| name.to_string())
+        .map(|(name, spec, group)| direct_dep_link_name(snapshot, group, name, spec))
         .collect()
+}
+
+/// The directory under an importer's `node_modules` that holds the links
+/// of its [tools](ProjectSnapshot::tools). No package is named with a
+/// leading dot, so project code cannot import a tool.
+pub const TOOLS_DIR: &str = ".tools";
+
+/// The alias behind `link_name`, a name [`direct_dep_link_name`] gives. The
+/// hoisted linker places a tool at its alias, as it places every other
+/// dependency.
+#[must_use]
+pub fn link_name_alias(link_name: &str) -> &str {
+    link_name
+        .strip_prefix(TOOLS_DIR)
+        .and_then(|alias| alias.strip_prefix('/'))
+        .unwrap_or(link_name)
+}
+
+/// Where the direct dependency `name`, the entry `spec` of `snapshot`'s
+/// `group`, is linked, relative to the importer's `node_modules`: the
+/// alias, or the alias under [`TOOLS_DIR`] for a tool.
+#[must_use]
+pub fn direct_dep_link_name(
+    snapshot: &ProjectSnapshot,
+    group: DependencyGroup,
+    name: &PkgName,
+    spec: &pnpm_lockfile::ResolvedDependencySpec,
+) -> String {
+    if snapshot.is_tool(group, name, spec) {
+        format!("{TOOLS_DIR}/{name}")
+    } else {
+        name.to_string()
+    }
 }
 
 /// Resolve `importer_id` (a lockfile key) against the workspace root.
@@ -509,10 +543,10 @@ fn link_resolved_entry<Reporter: self::Reporter>(
     graph: &crate::ImporterDependencyGraph<'_>,
     prefix: &str,
 ) -> Result<(), SymlinkDirectDependenciesError> {
-    let ResolvedEntry { name_str, target, .. } = entry;
+    let ResolvedEntry { name_str, target, link_name, .. } = entry;
 
     if symlink {
-        let outcome = symlink_package(target, &modules_dir.join(name_str))
+        let outcome = symlink_package(target, &modules_dir.join(link_name))
             .map_err(|source| SymlinkDirectDependenciesError::SymlinkPackage {
                 importer_id: importer_id.to_string(),
                 name: name_str.clone(),
@@ -538,7 +572,7 @@ fn dedupe_resolved_entries<'a>(
             .into_iter()
             .filter(|entry| {
                 root_targets
-                    .get(&entry.name_str)
+                    .get(&entry.link_name)
                     .is_none_or(|root_target| root_target != &entry.target)
             })
             .collect()

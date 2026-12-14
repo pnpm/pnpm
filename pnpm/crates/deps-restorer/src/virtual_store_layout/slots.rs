@@ -1,7 +1,7 @@
 //! Where each snapshot's slot is, and which directories hold slots.
 
 use super::{
-    RuntimeSlots,
+    SharedSlots,
     VirtualStoreLayout,
     is_single_gvs_path_component,
 };
@@ -23,9 +23,9 @@ impl VirtualStoreLayout {
     /// to fire).
     #[must_use]
     pub fn slot_dir(&self, key: &PackageKey) -> PathBuf {
-        if let Some(slot_dir) = self.runtime_slots
+        if let Some(slot_dir) = self.shared_slots
             .as_ref()
-            .and_then(|runtime_slots| runtime_slots.slot_dir(key))
+            .and_then(|shared_slots| shared_slots.slot_dir(key))
         {
             return slot_dir;
         }
@@ -59,18 +59,18 @@ impl VirtualStoreLayout {
 
     /// Whether the snapshot's slot is in the global virtual store, so
     /// other projects share it. Every slot is under
-    /// [`Self::enable_global_virtual_store`], and a runtime's slot is in
-    /// a project-local install too.
+    /// [`Self::enable_global_virtual_store`], and the slots of runtimes and
+    /// tools are in a project-local install too.
     #[must_use]
-    pub(crate) fn is_global_slot(&self, key: &PackageKey) -> bool {
-        self.enable_global_virtual_store() || self.runtime_slot_store_dir(key).is_some()
+    pub fn is_global_slot(&self, key: &PackageKey) -> bool {
+        self.enable_global_virtual_store() || self.shared_slot_store_dir(key).is_some()
     }
 
     /// The directory that holds the snapshot's slot:
-    /// [`Self::package_store_dir`], unless the slot is a runtime's in a
-    /// project-local install.
+    /// [`Self::package_store_dir`], unless [`Self::is_global_slot`] places
+    /// it in a project-local install's global virtual store.
     fn slot_store_dir(&self, key: &PackageKey) -> &Path {
-        self.runtime_slot_store_dir(key).unwrap_or(&self.package_store_dir)
+        self.shared_slot_store_dir(key).unwrap_or(&self.package_store_dir)
     }
 
     /// Whether `path` is in a directory this layout places slots in, so a
@@ -78,18 +78,18 @@ impl VirtualStoreLayout {
     #[must_use]
     pub(crate) fn holds_slot_path(&self, path: &Path) -> bool {
         pnpm_fs::is_subdir(&self.package_store_dir, path)
-            || self.runtime_slots
+            || self.shared_slots
                 .as_deref()
-                .is_some_and(|runtime_slots| {
-                    pnpm_fs::is_subdir(runtime_slots.global_virtual_store_dir(), path)
+                .is_some_and(|shared_slots| {
+                    pnpm_fs::is_subdir(shared_slots.global_virtual_store_dir(), path)
                 })
     }
 
-    fn runtime_slot_store_dir(&self, key: &PackageKey) -> Option<&Path> {
-        self.runtime_slots
+    fn shared_slot_store_dir(&self, key: &PackageKey) -> Option<&Path> {
+        self.shared_slots
             .as_deref()
-            .filter(|runtime_slots| runtime_slots.contains(key))
-            .map(RuntimeSlots::global_virtual_store_dir)
+            .filter(|shared_slots| shared_slots.contains(key))
+            .map(SharedSlots::global_virtual_store_dir)
     }
 }
 

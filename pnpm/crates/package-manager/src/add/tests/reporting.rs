@@ -125,6 +125,7 @@ async fn add_routes_scoped_packages_to_configured_scoped_registry() {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()
@@ -271,6 +272,7 @@ async fn add_resolves_package_selectors_concurrently() {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<RecordingReporter>()
@@ -386,6 +388,7 @@ async fn add_reports_catalog_warnings_in_selector_order() {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<RecordingReporter>()
@@ -488,6 +491,7 @@ async fn add_reports_resolution_errors_in_selector_order() {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()

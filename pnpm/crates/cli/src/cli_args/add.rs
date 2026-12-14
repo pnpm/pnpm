@@ -99,7 +99,7 @@ pub struct AddDependencyOptions {
     /// Install crate: packages as Cargo build dependencies.
     #[clap(long = "save-build")]
     save_build: bool,
-    /// Add crate:, aqua:, and gh-release: packages to devDependencies as tools.
+    /// Add the packages to devDependencies as tools, which link only their commands into the project.
     #[clap(
         long = "save-tool",
         conflicts_with_all = ["save_prod", "save_optional", "save_build", "save_peer"],
@@ -135,6 +135,21 @@ impl AddDependencyOptions {
 
     pub(crate) fn save_tool(&self) -> bool {
         self.save_tool
+    }
+
+    /// The groups an add with these options saves to, and installs
+    /// `included`.
+    pub(crate) fn add_groups(
+        &self,
+        included: Vec<DependencyGroup>,
+        save_types: bool,
+    ) -> execution::AddGroups<Vec<DependencyGroup>> {
+        execution::AddGroups {
+            save_target: self.save_target(),
+            included: Some(included),
+            save_types,
+            save_tool: self.save_tool,
+        }
     }
 
     /// `--save-peer` / `--no-save-peer` layered over the `savePeer` setting.

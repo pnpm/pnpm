@@ -246,13 +246,15 @@ pub struct UnlinkedDependency {
 }
 
 /// Removes the `<modules_dir>/<name>` link and the bin shims of its
-/// package. Returns `None` when there was no link to remove.
+/// package. `name` is an alias, or a link name as
+/// [`crate::direct_dep_link_name`] gives it. Returns `None` when there was
+/// no link to remove.
 pub fn remove_direct_dep_link(
     modules_dir: &Path,
     name: &str,
 ) -> Result<Option<UnlinkedDependency>, PruneDirectDepsError> {
-    let link =
-        safe_join_modules_dir(modules_dir, name).map_err(PruneDirectDepsError::InvalidAlias)?;
+    let link = crate::safe_join_direct_dep_link(modules_dir, name)
+        .map_err(PruneDirectDepsError::InvalidAlias)?;
     // For a scoped alias the join passes through `@scope/`; refuse to
     // unlink through one that is not a real directory.
     if let Some(parent) = link.parent()

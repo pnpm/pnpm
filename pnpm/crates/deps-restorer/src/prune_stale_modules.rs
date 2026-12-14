@@ -264,10 +264,8 @@ pub struct LinkedDirectDeps<'a> {
 }
 
 impl<'a> LinkedDirectDeps<'a> {
-    fn of(
-        self,
-        snapshot: &'a ProjectSnapshot,
-    ) -> Vec<(&'a PkgName, &'a ResolvedDependencySpec, DependencyGroup)> {
+    /// Each linked dependency of `snapshot`, with where it is linked.
+    fn of(self, snapshot: &'a ProjectSnapshot) -> Vec<LinkedDep<'a>> {
         direct_deps_of(snapshot, self.included_groups)
             .into_iter()
             .filter(|(alias, spec, _)| {
@@ -275,8 +273,21 @@ impl<'a> LinkedDirectDeps<'a> {
                     .resolved_key(alias)
                     .is_none_or(|key| !self.skipped.contains(&key))
             })
+            .map(|(alias, spec, group)| LinkedDep {
+                alias,
+                spec,
+                link_name: crate::direct_dep_link_name(snapshot, group, alias, spec),
+            })
             .collect()
     }
+}
+
+/// A direct dependency an install links, at `link_name` under the
+/// importer's `node_modules`.
+struct LinkedDep<'a> {
+    alias: &'a PkgName,
+    spec: &'a ResolvedDependencySpec,
+    link_name: String,
 }
 
 /// The directories that hold an install's private and public hoist links.
@@ -327,14 +338,17 @@ fn prune_owner_aliases(
     Ok(())
 }
 
-/// Remove the `@scope` directory of a scoped `alias` once its last link is
-/// gone. The removal fails, and keeps the directory, while other scoped
-/// packages are in it.
-pub(crate) fn remove_emptied_scope_dir(target_dir: &Path, alias: &str) {
-    let Some((scope, _)) = alias.split_once('/') else { return };
-    let scope_dir = target_dir.join(scope);
-    if is_real_dir(&scope_dir) {
-        let _ = std::fs::remove_dir(scope_dir);
+/// Remove the directories that held the link at `link_name`, such as the
+/// `@scope` directory of a scoped alias, once its removal emptied them. A
+/// removal fails, and keeps the directory, while other links are in it.
+pub(crate) fn remove_emptied_scope_dir(target_dir: &Path, link_name: &str) {
+    let mut name = link_name;
+    while let Some((parent, _)) = name.rsplit_once('/') {
+        let parent_dir = target_dir.join(parent);
+        if !is_real_dir(&parent_dir) || std::fs::remove_dir(parent_dir).is_err() {
+            return;
+        }
+        name = parent;
     }
 }
 
@@ -344,21 +358,21 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
     modules_dir: &Path,
     importer_dir: &Path,
     current_snapshot: &ProjectSnapshot,
-    wanted_specs: &[(&PkgName, &ResolvedDependencySpec, DependencyGroup)],
+    wanted_specs: &[LinkedDep<'_>],
     dedupe_against_root: Option<&RootDeps<'_>>,
     reported: ReportedRemovals,
 ) -> Result<(), PruneDirectDepsError> {
     for (alias, current_spec, group) in direct_deps_of(current_snapshot, &RECORDED_GROUPS) {
-        let still_wanted = is_still_wanted(alias, current_spec, wanted_specs);
+        let link_name = crate::direct_dep_link_name(current_snapshot, group, alias, current_spec);
+        let still_wanted = is_still_wanted(alias, current_spec, &link_name, wanted_specs);
         let deduped_by_root = dedupe_against_root.is_some_and(|root_deps| {
             root_deps.provides(alias, importer_dir, &current_spec.version)
         });
         if still_wanted && !deduped_by_root {
             continue;
         }
-        let alias_name = alias.to_string();
-        let unlinked = remove_direct_dep_link(modules_dir, &alias_name)?;
-        remove_emptied_scope_dir(modules_dir, &alias_name);
+        let unlinked = remove_direct_dep_link(modules_dir, &link_name)?;
+        remove_emptied_scope_dir(modules_dir, &link_name);
         if !reported.includes(&current_spec.version, still_wanted, unlinked.is_some()) {
             continue;
         }
@@ -370,7 +384,7 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
                     registry_package: current_spec.version
                         .registry_package(alias)
                         .map(ToString::to_string),
-                    name: alias_name,
+                    name: alias.to_string(),
                     version: removed_version(current_spec, unlinked),
                     dependency_type: Some(dependency_type(group)),
                 },
@@ -383,11 +397,16 @@ fn unlink_stale_direct_deps<Reporter: self::Reporter>(
 fn is_still_wanted(
     alias: &PkgName,
     current_spec: &ResolvedDependencySpec,
-    wanted_specs: &[(&PkgName, &ResolvedDependencySpec, DependencyGroup)],
+    link_name: &str,
+    wanted_specs: &[LinkedDep<'_>],
 ) -> bool {
     wanted_specs
         .iter()
-        .any(|(name, spec, _)| *name == alias && spec.version == current_spec.version)
+        .any(|wanted| {
+            wanted.alias == alias
+                && wanted.spec.version == current_spec.version
+                && wanted.link_name == link_name
+        })
 }
 
 fn orphan_package_count(wanted_lockfile: &Lockfile, current_lockfile: &Lockfile) -> u64 {

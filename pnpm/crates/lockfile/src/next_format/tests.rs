@@ -1752,6 +1752,41 @@ fn importer_dependencies_meta_becomes_optional_flags() {
     );
 }
 
+#[test]
+fn importer_dependencies_meta_keeps_the_tool_flag() {
+    let lockfile = parse(text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        "importers:"
+        "  .:"
+        "    devDependencies:"
+        "      cli:"
+        "        specifier: 1.0.0"
+        "        version: 1.0.0"
+        "      lib:"
+        "        specifier: ^1.0.0"
+        "        version: 1.0.0"
+        "    dependenciesMeta:"
+        "      cli: {tool: true}"
+        "packages:"
+        "  cli@1.0.0:"
+        "    resolution: {integrity: sha512-AAAA}"
+        "  lib@1.0.0:"
+        "    resolution: {integrity: sha512-BBBB}"
+        "snapshots:"
+        "  cli@1.0.0: {}"
+        "  lib@1.0.0: {}"
+    });
+    let written = as_next(lockfile).to_yaml_string().expect("render the next format");
+    let read = Lockfile::parse(&written, Path::new("pnpm-lock.yaml"))
+        .expect("parse the next format")
+        .expect("the lockfile has content");
+    assert_eq!(
+        read.importers["."].dependencies_meta,
+        Some(serde_json::json!({ "cli": { "tool": true } })),
+        "{written}",
+    );
+}
+
 /// The peer `compiler` is bound to `compiler-next`, installed under the alias
 /// `compiler`, while the peer `native` is bound to the package `compiler`.
 /// `native` is the own peer of `consumer` or a peer bound below it.

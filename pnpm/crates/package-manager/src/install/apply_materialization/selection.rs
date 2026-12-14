@@ -178,8 +178,7 @@ pub(super) async fn write_filtered_package_map(
     let layout = crate::VirtualStoreLayout::for_architectures(
         inputs.config,
         engine_name.as_deref(),
-        current.snapshots.as_ref(),
-        current.packages.as_ref(),
+        pnpm_deps_restorer::LockfileGraph::of(current),
         Some(&allow_build_policy),
         Some(inputs.workspace_root),
         inputs.supported_architectures,

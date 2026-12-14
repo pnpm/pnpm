@@ -1,9 +1,10 @@
-//! Global virtual store slots of the runtimes a project-local install
-//! links.
+//! Global virtual store slots of the runtimes and tools a project-local
+//! install links.
 //!
-//! A runtime is the same archive in every project that pins it, so a
-//! project-local install still places it under the global virtual store
-//! and every project shares one copy.
+//! A runtime is the same archive in every project that pins it, and a
+//! tool only runs its own dependencies, so a project-local install still
+//! places them under the global virtual store and every project shares one
+//! copy.
 
 use super::{
     BuildGating,
@@ -20,10 +21,14 @@ use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
     PlatformSelector,
+    ProjectSnapshot,
     SnapshotEntry,
 };
 use std::{
-    collections::HashMap,
+    collections::{
+        HashMap,
+        HashSet,
+    },
     path::{
         Path,
         PathBuf,
@@ -42,34 +47,67 @@ pub fn runtime_in_global_virtual_store(config: &Config, key: &PackageKey) -> boo
         && !crate::snapshot_has_patch(key)
 }
 
-/// The global virtual store slot of each runtime snapshot of a
-/// project-local install.
-pub(super) struct RuntimeSlots {
+/// The snapshots of `graph` that a project-local install under `config`
+/// places in the global virtual store: the runtimes
+/// [`runtime_in_global_virtual_store`] selects, and every snapshot a tool
+/// depends on. [`crate::VirtualStoreLayout::is_global_slot`] gives the
+/// same answer from a built layout.
+#[must_use]
+pub fn snapshots_in_global_virtual_store(
+    config: &Config,
+    graph: crate::LockfileGraph<'_>,
+) -> HashSet<PackageKey> {
+    let Some(snapshots) = graph.snapshots else { return HashSet::new() };
+    let tools = graph.importers
+        .map(|importers| tools::tool_snapshots(config, snapshots, importers))
+        .unwrap_or_default();
+    snapshots
+        .keys()
+        .filter(|key| runtime_in_global_virtual_store(config, key))
+        .chain(tools.keys())
+        .cloned()
+        .collect()
+}
+
+/// The global virtual store slot of each runtime snapshot and each snapshot
+/// of a tool of a project-local install.
+pub(super) struct SharedSlots {
     global_virtual_store_dir: PathBuf,
     suffixes: HashMap<PackageKey, String>,
 }
 
-/// The lockfile inputs [`RuntimeSlots::of`] hashes.
+/// The lockfile inputs [`SharedSlots::of`] hashes.
 pub(super) struct HashInputs<'h> {
     pub(super) snapshots: &'h HashMap<PackageKey, SnapshotEntry>,
     pub(super) packages: Option<&'h HashMap<PackageKey, PackageMetadata>>,
+    /// The importers whose [tools](ProjectSnapshot::tools) are shared.
+    /// `None` shares the runtimes alone.
+    pub(super) importers: Option<&'h HashMap<String, ProjectSnapshot>>,
     pub(super) lockfile_dir: Option<&'h Path>,
     pub(super) platform: &'h PlatformSelector,
 }
 
-impl RuntimeSlots {
+impl SharedSlots {
     /// The slots of the runtimes [`runtime_in_global_virtual_store`]
-    /// selects.
+    /// selects, and of every snapshot a tool depends on.
     ///
     /// A runtime is never built, so its slot is hashed as a global virtual
     /// store install hashes a package no build reaches: without the engine,
-    /// whichever caller builds the layout.
+    /// whichever caller builds the layout. The slots of a tool are hashed
+    /// by [`tools::hash_tool_slots`], which works out the engine itself for
+    /// the same reason.
     pub(super) fn of(config: &Config, inputs: Option<&HashInputs<'_>>) -> Self {
-        let suffixes = inputs.map(|inputs| hash_runtime_slots(config, inputs)).unwrap_or_default();
-        RuntimeSlots { global_virtual_store_dir: config.global_virtual_store_dir.clone(), suffixes }
+        let suffixes = inputs
+            .map(|inputs| {
+                let mut suffixes = tools::hash_tool_slots(config, inputs);
+                suffixes.extend(hash_runtime_slots(config, inputs));
+                suffixes
+            })
+            .unwrap_or_default();
+        SharedSlots { global_virtual_store_dir: config.global_virtual_store_dir.clone(), suffixes }
     }
 
-    /// The runtime's slot, `None` for a snapshot that is not a runtime.
+    /// The snapshot's slot, `None` for a snapshot the project keeps.
     pub(super) fn slot_dir(&self, key: &PackageKey) -> Option<PathBuf> {
         let suffix = self.suffixes.get(key)?;
         Some(join_global_virtual_store_path(self.global_virtual_store_dir.clone(), suffix))
@@ -109,7 +147,7 @@ fn hash_runtime_slots(config: &Config, inputs: &HashInputs<'_>) -> HashMap<Packa
 
 /// `roots` and every snapshot they depend on, which is all a slot's hash
 /// reads.
-fn with_dependencies(
+pub(super) fn with_dependencies(
     roots: &HashMap<PackageKey, SnapshotEntry>,
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
 ) -> HashMap<PackageKey, SnapshotEntry> {
@@ -133,6 +171,8 @@ fn with_dependencies(
     }
     closure
 }
+
+mod tools;
 
 #[cfg(test)]
 mod tests;

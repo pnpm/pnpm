@@ -61,6 +61,7 @@ pub(super) async fn add_tool(
         included_groups: None,
         save_catalog_name: None,
         supported_architectures: None,
+        save_tool: false,
     };
     let resolution = AddResolution::new(config);
     let (resolve, required) = config.tool_platforms();

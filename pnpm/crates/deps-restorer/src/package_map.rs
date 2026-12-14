@@ -233,21 +233,15 @@ fn add_importer_package(
     let Some(loose_index) = loose_index.as_mut() else { return };
     let importer_modules_dir =
         lexical_normalize(&opts.lockfile_dir.join(importer_id).join("node_modules"));
-    for group in [
-        importer.dependencies.as_ref(),
-        importer.optional_dependencies.as_ref(),
-        importer.dev_dependencies.as_ref(),
-    ] {
-        add_physical_importer_dependencies(
-            loose_index,
-            packages,
-            lockfile,
-            opts,
-            &importer_modules_dir,
-            group,
-            Some(importer_id),
-        );
-    }
+    add_physical_importer_dependencies(
+        loose_index,
+        packages,
+        lockfile,
+        opts,
+        &importer_modules_dir,
+        dependencies::importable_dependencies(importer),
+        Some(importer_id),
+    );
 }
 
 fn add_snapshot_package(

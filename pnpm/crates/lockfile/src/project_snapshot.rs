@@ -154,7 +154,7 @@ impl ProjectSnapshot {
     }
 
     /// `meta`, a `dependenciesMeta` value, as the next lockfile format records
-    /// it: the `injected` and `optional` flags `meta` sets on the dependencies
+    /// it: the `injected`, `optional`, and `tool` flags `meta` sets on the dependencies
     /// of this importer, such as `{"<alias>": {"injected": true}}`. `None`
     /// when there is none.
     #[must_use]
@@ -177,6 +177,7 @@ impl ProjectSnapshot {
                 crate::next_format::RecordedMetaFlags {
                     injected: flag("injected"),
                     optional: flag("optional"),
+                    tool: flag("tool"),
                 }
                 .entry()
                 .map(|entry| (alias, entry))
@@ -185,6 +186,8 @@ impl ProjectSnapshot {
         (!recorded.is_empty()).then_some(serde_json::Value::Object(recorded))
     }
 }
+
+mod tools;
 
 #[cfg(test)]
 mod tests;

@@ -167,6 +167,17 @@ fn build_dirs(store: &Path) -> Vec<std::path::PathBuf> {
         .collect()
 }
 
+/// Remove the global virtual store, which holds a crate tool's slot apart
+/// from the build it was copied from.
+fn remove_tool_slots(store: &Path) {
+    for links in build_dirs(store).iter().filter_map(|builds| builds.parent()) {
+        let links = links.join("links");
+        if links.exists() {
+            fs::remove_dir_all(links).unwrap();
+        }
+    }
+}
+
 #[test]
 fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let mut registry = registry();
@@ -224,6 +235,7 @@ fn a_crate_tool_is_built_with_the_cargo_lock_it_is_published_with() {
     let builds = build_dirs(&store);
     assert_eq!(builds.len(), 1);
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    remove_tool_slots(&store);
     fs::remove_dir_all(&builds[0]).unwrap();
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     assert_eq!(build_dirs(&store), builds);
@@ -432,7 +444,6 @@ fn add_without_save_tool_points_a_crate_to_save_tool() {
 fn add_save_tool_refuses_what_is_not_a_tool() {
     let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
 
-    let npm = fail(&pnpm(&root, &["add", "--save-tool", "is-positive@1.0.0"]));
     let prod = fail(&pnpm(&root, &["add", "--save-tool", "--save-prod", "crate:fake-tool"]));
 
     let malformed = fail(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@not-a-range"]));
@@ -443,7 +454,6 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
         &["add", "--save-tool", "faker@crate:fake-tool@https://user:hunter2@example.com/x.tgz"],
     ));
 
-    assert!(npm.contains("--save-tool cannot add is-positive"), "{npm}");
     assert!(malformed.contains("invalid Cargo version requirement"), "{malformed}");
     assert!(
         aliased_malformed.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"),
@@ -452,26 +462,6 @@ fn add_save_tool_refuses_what_is_not_a_tool() {
     assert!(aliased_url.contains("ERR_PNPM_INVALID_CRATE_REQUIREMENT"), "{aliased_url}");
     assert!(!aliased_url.contains("hunter2"), "{aliased_url}");
     assert!(prod.contains("cannot be used with"), "{prod}");
-}
-
-/// A refused selector can carry a credential anywhere in its spec, including
-/// past a `?` or `#` that a password left unescaped.
-#[test]
-fn add_save_tool_refusal_prints_no_part_of_a_url() {
-    let root = project("http://127.0.0.1:9/", &serde_json::json!({}), "");
-
-    for selector in [
-        "https://user:hunter2@example.com/pkg.tgz",
-        "https://example.com/pkg.tgz?X-Amz-Signature=hunter2",
-        "https://user:hun?ter2@example.com/pkg.tgz",
-        "https://user:hun#ter2@example.com/pkg.tgz",
-        "pkg@https://user:hun?ter2@example.com/pkg.tgz",
-    ] {
-        let output = fail(&pnpm(&root, &["add", "--save-tool", selector]));
-
-        assert!(output.contains("--save-tool cannot add"), "{selector}: {output}");
-        assert!(!output.contains("hun"), "{selector}: {output}");
-    }
 }
 
 #[test]
@@ -560,6 +550,7 @@ fn store_prune_removes_unused_crate_tool_builds_and_old_generations() {
     assert_eq!(generations_after.len(), 1);
 
     fs::remove_dir_all(root.path().join("project/node_modules")).unwrap();
+    remove_tool_slots(&store);
     succeed(&pnpm(&root, &["install", "--frozen-lockfile", "--offline"]));
     succeed(&pnpm(&root, &["store", "prune"]));
     assert!(generations_after[0].is_dir());

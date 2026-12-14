@@ -288,6 +288,7 @@ where
                 included_groups: self.resources.included_groups,
                 save_catalog_name: self.resources.save_catalog_name,
                 supported_architectures: self.resources.supported_architectures,
+                save_tool: self.resources.save_tool,
             },
             self.manifest,
         )
@@ -398,6 +399,9 @@ pub struct AddResources<DependencyGroupList> {
     /// `Install` run that follows the manifest mutation. See
     /// [`crate::InstallProjects::supported_architectures`].
     pub supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
+    /// `--save-tool`: save every added package as a tool, in
+    /// `devDependencies` and marked by `dependenciesMeta.<name>.tool`.
+    pub save_tool: bool,
 }
 
 fn begin<Reporter: self::Reporter>(add: AddOptions<'_>, owned: &AddOwned) {

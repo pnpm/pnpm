@@ -63,6 +63,7 @@ fn test_add<'a>(
             included_groups: None,
             save_catalog_name: save_catalog_name.map(str::to_string),
             supported_architectures: None,
+            save_tool: false,
         },
     )
 }
@@ -180,6 +181,7 @@ async fn add_npm_selector_in_workspace(
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()
@@ -261,6 +263,7 @@ async fn add_jsr_selector(selector: &str) -> Option<String> {
             included_groups: None,
             save_catalog_name: None,
             supported_architectures: None,
+            save_tool: false,
         },
     }
     .run::<SilentReporter>()
