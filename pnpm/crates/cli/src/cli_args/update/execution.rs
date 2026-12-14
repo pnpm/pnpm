@@ -61,8 +61,10 @@ struct UpdateInputs {
 }
 
 impl UpdateInputs {
-    fn action_matcher(&self, selectors: &[String]) -> Option<Matcher> {
-        self.update_actions.then(|| github_actions::selector_matcher(selectors)).flatten()
+    fn action_matcher(&self, selectors: &[String], config: &Config) -> Option<Matcher> {
+        self.update_actions
+            .then(|| crate::github_actions::action_matcher(selectors, config))
+            .flatten()
     }
 
     fn package_selectors(&self, selectors: &[String]) -> Vec<String> {
@@ -143,9 +145,9 @@ impl UpdateArgs {
             return Ok(());
         };
         let action_matcher = if self.selection.display.interactive {
-            github_actions::selector_matcher(&packages)
+            crate::github_actions::action_matcher(&packages, state.config)
         } else {
-            inputs.action_matcher(&self.packages)
+            inputs.action_matcher(&self.packages, state.config)
         };
         let packages = inputs.package_selectors(&packages);
         if self.updates_packages(&packages) {
@@ -312,21 +314,22 @@ impl UpdateArgs {
         inputs: &UpdateInputs,
     ) -> miette::Result<Option<Vec<String>>> {
         let packages = inputs.package_selectors(&self.packages);
+        let action_matcher = inputs.action_matcher(&self.packages, state.config);
         if !self.selection.display.interactive
             && inputs.update_actions
             && crate::github_actions::selects_actions_only(&self.packages, &packages)
         {
-            self.update_github_actions::<Reporter>(
-                inputs,
-                inputs.action_matcher(&self.packages).as_ref(),
-                state.config,
-            )
-            .await?;
+            self.update_github_actions::<Reporter>(inputs, action_matcher.as_ref(), state.config)
+                .await?;
             return Ok(None);
         }
         let lockfile = command_lockfile(&state.lockfile, &inputs.lockfile_path)?.document;
-        let prompt =
-            self.interactive_options(&inputs.include_direct, inputs.update_actions, &packages);
+        let prompt = self.interactive_options(
+            &inputs.include_direct,
+            inputs.update_actions,
+            &packages,
+            action_matcher,
+        );
         match selection {
             Some(selection) => {
                 self.prompted_or_given_for_projects::<Reporter>(
