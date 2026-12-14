@@ -187,9 +187,10 @@ fn list_reports_the_runtime_in_the_global_virtual_store() {
         .success();
     let listed = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
     let runtime = dunce::canonicalize(workspace.join("node_modules/node")).unwrap();
-    let listed_dirs: Vec<_> = listed
+    let is_listed = listed
         .lines()
-        .filter_map(|line| dunce::canonicalize(line).ok())
-        .collect();
-    assert!(listed_dirs.contains(&runtime), "{} is not listed in:\n{listed}", runtime.display(),);
+        .map(dunce::canonicalize)
+        .any(|listed_dir| listed_dir.is_ok_and(|listed_dir| listed_dir == runtime));
+    let runtime = runtime.display();
+    assert!(is_listed, "{runtime} is not listed in:\n{listed}");
 }
