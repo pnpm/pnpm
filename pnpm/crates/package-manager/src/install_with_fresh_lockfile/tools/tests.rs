@@ -21,7 +21,7 @@ fn a_tool_without_peers_passes() {
         "      cli: {tool: true}\n",
     ));
 
-    assert!(check_tools(&lockfile).is_ok());
+    assert!(check_tools(&lockfile, true).is_ok());
 }
 
 /// `cli@1.0.0` lists `react` as a peer. `own` is a tool whose own
@@ -55,7 +55,7 @@ fn a_tool_that_takes_a_peer_from_the_project_fails() {
         ),
     ));
 
-    let error = check_tools(&lockfile).unwrap_err();
+    let error = check_tools(&lockfile, true).unwrap_err();
 
     assert!(
         matches!(error, ToolError::NeedsPeers { ref alias, ref peer, .. }
@@ -76,7 +76,7 @@ fn a_tool_whose_own_dependency_provides_its_peer_passes() {
         ),
     ));
 
-    assert!(check_tools(&lockfile).is_ok());
+    assert!(check_tools(&lockfile, true).is_ok());
 }
 
 #[test]
@@ -88,7 +88,7 @@ fn a_tool_outside_dev_dependencies_fails() {
         "      cli: {tool: true}\n",
     ));
 
-    let error = check_tools(&lockfile).unwrap_err();
+    let error = check_tools(&lockfile, true).unwrap_err();
 
     assert!(
         matches!(error, ToolError::OutsideDevDependencies { field: "dependencies", .. }),
@@ -124,7 +124,7 @@ fn a_tool_that_another_package_takes_as_a_peer_fails() {
         ),
     ));
 
-    let error = check_tools(&lockfile).unwrap_err();
+    let error = check_tools(&lockfile, true).unwrap_err();
 
     assert!(
         matches!(error, ToolError::IsPeer { ref alias, ref dependent, .. }
@@ -144,7 +144,7 @@ fn a_peer_on_a_regular_dependency_passes() {
         ),
     ));
 
-    assert!(check_tools(&lockfile).is_ok());
+    assert!(check_tools(&lockfile, true).is_ok());
 }
 
 #[test]
@@ -156,7 +156,7 @@ fn a_linked_tool_fails() {
         "      cli: {tool: true}\n",
     ));
 
-    let error = check_tools(&lockfile).unwrap_err();
+    let error = check_tools(&lockfile, true).unwrap_err();
 
     assert!(matches!(error, ToolError::Linked { ref alias, .. } if alias == "cli"), "{error}");
 }
@@ -178,7 +178,68 @@ fn a_root_tool_that_a_workspace_package_takes_as_a_peer_fails() {
     );
     let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml")).unwrap().unwrap();
 
-    let error = check_tools(&lockfile).unwrap_err();
+    let error = check_tools(&lockfile, true).unwrap_err();
 
     assert!(matches!(error, ToolError::IsPeer { ref project, .. } if project == "app"), "{error}");
+}
+
+#[test]
+fn a_tool_that_takes_a_peer_through_an_npm_alias_fails() {
+    let lockfile = lockfile(&format!(
+        "{}{TOOL_PEER_TAIL}",
+        concat!(
+            "    dependencies:\n",
+            "      react-copy: {specifier: npm:react@18.0.0, version: react@18.0.0}\n",
+            "    devDependencies:\n",
+            "      cli: {specifier: 1.0.0, version: 1.0.0(react@18.0.0)}\n",
+            "    dependenciesMeta:\n",
+            "      cli: {tool: true}\n",
+        ),
+    ));
+
+    let error = check_tools(&lockfile, true).unwrap_err();
+
+    assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "react"), "{error}");
+}
+
+fn workspace_lockfile(root: &str, app: &str) -> Lockfile {
+    let yaml = format!(
+        "lockfileVersion: '9.0'\nimporters:\n  .:\n{root}  app:\n{app}{PEER_LOCKFILE_TAIL}",
+    );
+    Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml")).unwrap().unwrap()
+}
+
+const ROOT_CLI_TOOL: &str = concat!(
+    "    devDependencies:\n",
+    "      cli: {specifier: 1.0.0, version: 1.0.0}\n",
+    "    dependenciesMeta:\n",
+    "      cli: {tool: true}\n",
+);
+
+#[test]
+fn a_project_dependency_shadows_a_root_tool() {
+    let lockfile = workspace_lockfile(
+        ROOT_CLI_TOOL,
+        concat!(
+            "    dependencies:\n",
+            "      cli: {specifier: 1.0.0, version: 1.0.0}\n",
+            "      plugin: {specifier: 1.0.0, version: 1.0.0(cli@1.0.0)}\n",
+        ),
+    );
+
+    assert!(check_tools(&lockfile, true).is_ok());
+}
+
+#[test]
+fn a_root_tool_provides_no_peers_without_resolve_peers_from_workspace_root() {
+    let lockfile = workspace_lockfile(
+        ROOT_CLI_TOOL,
+        concat!(
+            "    dependencies:\n",
+            "      plugin: {specifier: 1.0.0, version: 1.0.0(cli@1.0.0)}\n",
+        ),
+    );
+
+    assert!(check_tools(&lockfile, false).is_ok());
+    assert!(check_tools(&lockfile, true).is_err());
 }

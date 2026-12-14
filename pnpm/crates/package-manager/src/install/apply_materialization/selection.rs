@@ -166,20 +166,39 @@ pub(super) async fn link_materialized_projects<Reporter: self::Reporter + 'stati
 
     Ok(())
 }
-/// The lockfile the package map's layout places slots from. A project-local
-/// install places the snapshots of every project's tools in the global
-/// virtual store, which it reads from the whole wanted lockfile, so the
-/// map does too.
-fn placement_graph<'l>(
-    inputs: &LinkMaterializedProjectsInputs<'l>,
-    current: &'l Lockfile,
-) -> pnpm_deps_restorer::LockfileGraph<'l> {
-    match inputs.lockfiles.wanted {
-        Some(wanted) if !inputs.config.enable_global_virtual_store => {
-            pnpm_deps_restorer::LockfileGraph::of(wanted)
-        }
-        _ => pnpm_deps_restorer::LockfileGraph::of(current),
+/// The lockfile the package map's layout places slots from. The map names
+/// the slots of the current lockfile, which an earlier install may have
+/// placed, while this install placed the snapshots of every project's tools
+/// from the whole wanted lockfile. A project-local layout reads the tools of
+/// both. `None` reads the current lockfile alone.
+fn merged_placement(
+    inputs: &LinkMaterializedProjectsInputs<'_>,
+    current: &Lockfile,
+) -> Option<Lockfile> {
+    let wanted = inputs.lockfiles.wanted.filter(|_| !inputs.config.enable_global_virtual_store)?;
+    let has_tools = |lockfile: &Lockfile| {
+        lockfile.importers
+            .values()
+            .any(|importer| importer.tools().next().is_some())
+    };
+    if !has_tools(wanted) {
+        return None;
     }
+    let mut merged = current.clone();
+    let snapshots = merged.snapshots.get_or_insert_with(Default::default);
+    for (key, snapshot) in wanted.snapshots.iter().flatten() {
+        snapshots.entry(key.clone()).or_insert_with(|| snapshot.clone());
+    }
+    let packages = merged.packages.get_or_insert_with(Default::default);
+    for (key, package) in wanted.packages.iter().flatten() {
+        packages.entry(key.clone()).or_insert_with(|| package.clone());
+    }
+    // Only the tools of these importers count, so a second copy of each,
+    // under a name no project has, carries the wanted ones.
+    for (id, importer) in &wanted.importers {
+        merged.importers.insert(format!("{id}\0wanted"), importer.clone());
+    }
+    Some(merged)
 }
 
 pub(super) async fn write_filtered_package_map(
@@ -191,10 +210,11 @@ pub(super) async fn write_filtered_package_map(
         .map_err(InstallWithFreshLockfileError::AllowBuildsPolicy)
         .map_err(Box::new)
         .map_err(InstallError::WithFreshLockfile)?;
+    let merged = merged_placement(inputs, current);
     let layout = crate::VirtualStoreLayout::for_architectures(
         inputs.config,
         engine_name.as_deref(),
-        placement_graph(inputs, current),
+        pnpm_deps_restorer::LockfileGraph::of(merged.as_ref().unwrap_or(current)),
         Some(&allow_build_policy),
         Some(inputs.workspace_root),
         inputs.supported_architectures,

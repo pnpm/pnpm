@@ -74,20 +74,49 @@ pub(super) fn tool_snapshots(
     if config.enable_global_virtual_store || config.frozen_store || !config.symlink {
         return HashMap::new();
     }
-    let mut shared = HashMap::new();
-    for (key, snapshot) in tool_roots(snapshots, importers) {
-        let closure = with_dependencies(&HashMap::from([(key, snapshot)]), snapshots);
-        let keeps_a_runtime_local = closure
-            .keys()
-            .any(|key| {
-                key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime
-                    && !runtime_in_global_virtual_store(config, key)
-            });
-        if !keeps_a_runtime_local {
-            shared.extend(closure);
-        }
+    let roots = tool_roots(snapshots, importers);
+    let stays_local = |key: &PackageKey| {
+        key.suffix.prefix() == pnpm_lockfile::Prefix::Runtime
+            && !runtime_in_global_virtual_store(config, key)
+    };
+    // Usually no runtime stays in the project, and one walk covers every tool.
+    if !snapshots.keys().any(stays_local) {
+        return with_dependencies(&roots, snapshots);
     }
-    shared
+    let shared_roots = roots
+        .into_iter()
+        .filter(|(key, _)| !reaches(key, snapshots, stays_local))
+        .collect();
+    with_dependencies(&shared_roots, snapshots)
+}
+
+/// Whether `root`, or a snapshot it depends on, is one `matches` selects.
+fn reaches(
+    root: &PackageKey,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+    matches: impl Fn(&PackageKey) -> bool,
+) -> bool {
+    let mut pending = vec![root.clone()];
+    let mut visited = std::collections::HashSet::new();
+    while let Some(key) = pending.pop() {
+        if matches(&key) {
+            return true;
+        }
+        let Some(snapshot) = snapshots
+            .get(&key)
+            .filter(|_| visited.insert(key.clone()))
+        else {
+            continue;
+        };
+        pending.extend(
+            snapshot.dependencies
+                .iter()
+                .chain(snapshot.optional_dependencies.iter())
+                .flatten()
+                .filter_map(|(alias, dep_ref)| dep_ref.resolve(alias)),
+        );
+    }
+    false
 }
 
 /// Every snapshot a tool of `importers` depends on, the tool's own

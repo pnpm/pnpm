@@ -58,7 +58,7 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
             manifest
                 .dependencies(groups.iter().copied())
                 .any(|(alias, spec)| {
-                    let own_entry = own_entry_state(&modules_dirs[0], alias);
+                    let own_entry = own_entry_state(&modules_dirs[0], manifest, (alias, spec));
                     own_entry == EntryState::Dangling
                         || modules_dirs[1..]
                             .iter()
@@ -82,15 +82,29 @@ pub(in crate::optimistic_repeat_install) fn direct_dependency_link_dangling(
         })
 }
 
-/// The state of the project's own entry for `alias`: its link at the alias,
-/// or else its link under [`pnpm_package_manifest::TOOLS_DIR`], where a tool
-/// is linked. Checking both needs no knowledge of which dependency is a
-/// tool, which a `catalog:` specifier would hide.
-fn own_entry_state(modules_dir: &Path, alias: &str) -> EntryState {
+/// The state of the project's own entry for `alias`. A dependency that may
+/// be a tool is checked at its link under [`pnpm_package_manifest::TOOLS_DIR`]
+/// first, since a hoisted package of the same name can hold the alias. A
+/// `catalog:` specifier hides whether it names a tool, so it may. Any other
+/// dependency is checked at its alias, and under the tools directory only
+/// when that is missing.
+fn own_entry_state(
+    modules_dir: &Path,
+    manifest: &pnpm_package_manifest::PackageManifest,
+    (alias, spec): (&str, &str),
+) -> EntryState {
+    let tool_link = modules_dir.join(pnpm_package_manifest::TOOLS_DIR).join(alias);
+    let may_be_tool = manifest.marks_tool(alias)
+        || pnpm_tool_protocol::is_project_tool_specifier(spec)
+        || pnpm_tool_protocol::is_tool_specifier(spec)
+        || spec.starts_with("catalog:");
+    if may_be_tool
+        && let state @ (EntryState::Present | EntryState::Dangling) = entry_state(&tool_link)
+    {
+        return state;
+    }
     match entry_state(&modules_dir.join(alias)) {
-        EntryState::Missing => {
-            entry_state(&modules_dir.join(pnpm_package_manifest::TOOLS_DIR).join(alias))
-        }
+        EntryState::Missing => entry_state(&tool_link),
         state => state,
     }
 }
