@@ -620,6 +620,19 @@ fn peer_id_pair_keeps_the_named_registry() {
 }
 
 #[test]
+fn peer_id_pair_names_a_runtime_once() {
+    let mut result = resolve_result("node", "22.0.0");
+    result.id = PkgResolutionId::from("node@runtime:22.0.0".to_string());
+    result.package.name_ver = None;
+
+    let PeerId::Pair { name, version } = peer_id_pair(&result) else {
+        panic!("expected a name/version pair");
+    };
+    assert_eq!(name, "node");
+    assert_eq!(version, "runtime:22.0.0");
+}
+
+#[test]
 fn peer_id_pair_leaves_an_ordinary_registry_package_bare() {
     let PeerId::Pair { name, version } = peer_id_pair(&resolve_result("foo", "1.0.0")) else {
         panic!("expected a name/version pair");

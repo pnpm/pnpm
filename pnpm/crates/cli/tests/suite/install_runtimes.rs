@@ -1724,3 +1724,47 @@ fn host_node_archive(version: &str) -> (String, Vec<u8>) {
 fn command(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").unwrap().with_current_dir(workspace)
 }
+
+/// The runtime is a tool, so a package of the project cannot take it as a
+/// peer, also when `dedupePeers` names the runtime in the peer suffix.
+#[test]
+fn a_package_that_takes_the_runtime_as_a_peer_fails_the_install() {
+    for dedupe_peers in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let mut server = mockito::Server::new();
+        let version = "24.0.0-rc.4";
+        let _mocks = mock_node_release(&mut server, version);
+        let workspace = prepare_workspace(
+            &root,
+            format!(
+                "nodeDownloadMirrors:\n  rc: '{}/'\ndedupePeers: {dedupe_peers}\n",
+                server.url(),
+            )
+            .as_str(),
+        );
+        fs::create_dir_all(workspace.join("dep")).unwrap();
+        fs::write(
+            workspace.join("dep/package.json"),
+            json!({ "name": "dep", "version": "1.0.0", "peerDependencies": { "node": "*" } })
+                .to_string(),
+        )
+        .unwrap();
+        fs::write(
+            workspace.join("package.json"),
+            json!({
+                "dependencies": { "dep": "file:./dep" },
+                "devDependencies": { "node": format!("runtime:{version}") },
+            })
+            .to_string(),
+        )
+        .unwrap();
+
+        let output = command(&workspace)
+            .with_arg("install")
+            .output()
+            .unwrap();
+
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("ERR_PNPM_TOOL_IS_PEER"), "dedupePeers: {dedupe_peers}\n{stderr}");
+    }
+}

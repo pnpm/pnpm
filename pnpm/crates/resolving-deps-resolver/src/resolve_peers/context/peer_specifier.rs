@@ -134,11 +134,20 @@ pub(in super::super) fn peer_id_pair(result: &ResolveResult) -> PeerId {
     let version = result.package.name_ver
         .as_ref()
         .map(|name_ver| name_ver.suffix.to_string())
-        .unwrap_or_else(|| result.id.as_str().to_string());
+        .unwrap_or_else(|| unqualified_id(result, &name).to_string());
     let Some(registry_name) = named_registry_of(result) else {
         return PeerId::Pair { name, version };
     };
     PeerId::Pair { name, version: format!("{registry_name}:{version}") }
+}
+
+/// The resolution id without its `<name>@` prefix, which a runtime's id
+/// (`node@runtime:22.0.0`) carries and a URL or `file:` id does not.
+fn unqualified_id<'r>(result: &'r ResolveResult, name: &str) -> &'r str {
+    let id = result.id.as_str();
+    id.strip_prefix(name)
+        .and_then(|rest| rest.strip_prefix('@'))
+        .unwrap_or(id)
 }
 
 /// The named-registry alias of a registry-qualified resolution id
