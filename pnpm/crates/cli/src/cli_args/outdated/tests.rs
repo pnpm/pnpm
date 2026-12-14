@@ -440,6 +440,34 @@ fn recursive_list_merges_dependency_types_of_one_version() {
     );
 }
 
+#[test]
+fn recursive_list_names_the_projects_of_each_target_of_one_version() {
+    let entries = [
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.2.0", DependencyGroup::Prod),
+            &[("api", "^3.0.0")],
+        ),
+        workspace_entry(
+            pkg("is-odd", "3.0.0", "3.0.1", DependencyGroup::Dev),
+            &[("web", "~3.0.0")],
+        ),
+    ];
+
+    let list = render_recursive_list(&workspace_rows(&entries), false);
+    assert_eq!(
+        list,
+        text_block! {
+            "is-odd"
+            "3.0.0 => 3.2.0"
+            "Dependent: api"
+            ""
+            "is-odd (dev)"
+            "3.0.0 => 3.0.1"
+            "Dependent: web"
+        },
+    );
+}
+
 fn last_column_cells(table: &str) -> Vec<&str> {
     table
         .lines()

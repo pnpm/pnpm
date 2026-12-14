@@ -46,8 +46,8 @@ pnpm outdated "*gulp-*" @babel/core
 Check for outdated dependencies in every package found in subdirectories, or in
 every workspace package when executed inside a workspace.
 
-Since v12.30.0, the table and list formats show a package once per version,
-whatever dependency type the projects declare it as. The `Dependents` column
+Since v12.30.0, the table and list formats no longer split a package's row by
+the dependency type the projects declare it as. The `Dependents` column
 names the projects that use a package only if the projects declare it with
 different specifiers or have it at different versions. The column is left out
 when no package needs it. `--format json` still lists every dependent.

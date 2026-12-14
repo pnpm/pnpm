@@ -17,8 +17,8 @@ use std::{
     },
 };
 
-/// One package at one version, merged across the dependency types the
-/// projects declare it as.
+/// One package moving from one version to another, merged across the
+/// dependency types the projects declare it as.
 pub(in super::super) struct WorkspaceRow<'a> {
     pub(in super::super) package: &'a OutdatedPackage,
     /// The qualifier the merged entries share, if they share one.
@@ -47,12 +47,13 @@ type RowWithDependents<'a> = (WorkspaceRow<'a>, Vec<&'a DependentProject>);
 
 fn merge_dependency_types(outdated: &[OutdatedInWorkspace]) -> Vec<RowWithDependents<'_>> {
     let mut rows: Vec<RowWithDependents<'_>> = Vec::new();
-    let mut row_indexes: HashMap<(PackageIdentity<'_>, Cow<'_, str>), usize> = HashMap::new();
+    let mut row_indexes: HashMap<(PackageIdentity<'_>, Cow<'_, str>, Cow<'_, str>), usize> =
+        HashMap::new();
     for entry in outdated {
         let package = &entry.package;
         let label = dependency_type_label(package);
         let index = *row_indexes
-            .entry((package_identity(package), package.current_str()))
+            .entry((package_identity(package), package.current_str(), package.target_str()))
             .or_insert_with(|| {
                 let row = WorkspaceRow { package, dependency_type_label: label, dependents: None };
                 rows.push((row, Vec::new()));
