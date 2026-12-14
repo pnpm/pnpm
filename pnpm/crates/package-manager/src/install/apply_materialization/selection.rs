@@ -123,6 +123,8 @@ pub(super) struct LinkMaterializedProjectsInputs<'a> {
     pub(super) workspace_root: &'a Path,
     pub(super) manifest_links: LinkMaterializedManifestLinks<'a>,
     pub(super) materialized_project_manifests: &'a [(PathBuf, &'a PackageManifest)],
+    pub(super) supported_architectures:
+        Option<&'a pnpm_package_is_installable::SupportedArchitectures>,
 }
 pub(super) struct LinkMaterializedManifestLinks<'a> {
     pub(super) workspace_links: Option<crate::WorkspaceLinks<'a>>,
@@ -173,13 +175,14 @@ pub(super) async fn write_filtered_package_map(
         .map_err(InstallWithFreshLockfileError::AllowBuildsPolicy)
         .map_err(Box::new)
         .map_err(InstallError::WithFreshLockfile)?;
-    let layout = crate::VirtualStoreLayout::new(
+    let layout = crate::VirtualStoreLayout::for_architectures(
         inputs.config,
         engine_name.as_deref(),
         current.snapshots.as_ref(),
         current.packages.as_ref(),
         Some(&allow_build_policy),
         Some(inputs.workspace_root),
+        inputs.supported_architectures,
     );
     crate::package_map::write_package_map(
         current,

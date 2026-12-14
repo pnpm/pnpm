@@ -309,6 +309,55 @@ fn prune_marks_transitive_slot_reachable() {
     assert!(bar.exists(), "transitive dep slot also survives");
 }
 
+/// A project-local install links a runtime from the global virtual store,
+/// and so does the slot of a package that pins one, wherever the project's
+/// virtual store is.
+fn assert_prune_keeps_slots_linked_from_local_slots(virtual_store: &str) {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let node = make_slot(&links, "@", "node", "22.0.0", "nodeh01");
+    let deno = make_slot(&links, "@", "deno", "2.0.0", "denoh01");
+    let unused = make_slot(&links, "@", "bun", "1.0.0", "bunh01");
+
+    let root = tempdir().unwrap();
+    let project = root.path().join("project");
+    let local_slots = root.path().join(virtual_store);
+    let foo = local_slots.join("foo@1.0.0/node_modules");
+    let bar = local_slots.join("@scope+bar@1.0.0/node_modules");
+    fs::create_dir_all(foo.join("foo")).unwrap();
+    fs::create_dir_all(bar.join("@scope/bar")).unwrap();
+    fs::create_dir_all(project.join("node_modules")).unwrap();
+    symlink_dir(&foo.join("foo"), &project.join("node_modules/foo")).unwrap();
+    symlink_dir(&node.join("node_modules/node"), &foo.join("node")).unwrap();
+    fs::create_dir_all(foo.join("@scope")).unwrap();
+    symlink_dir(&bar.join("@scope/bar"), &foo.join("@scope/bar")).unwrap();
+    symlink_dir(&deno.join("node_modules/deno"), &bar.join("deno")).unwrap();
+    register_project(&store_dir, &project).expect("register");
+
+    store_dir
+        .prune(&store_dir.root().join("cache"), &[])
+        .expect("prune");
+    assert!(node.exists(), "a runtime a local slot links survives");
+    assert!(deno.exists(), "a runtime a local slot reached through another links survives");
+    assert!(!unused.exists(), "an unlinked slot is pruned");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_project_local_virtual_store() {
+    assert_prune_keeps_slots_linked_from_local_slots("project/node_modules/.pnpm");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_virtual_store_at_the_project_root() {
+    assert_prune_keeps_slots_linked_from_local_slots("project/.pnpm");
+}
+
+#[test]
+fn prune_keeps_slots_linked_from_a_virtual_store_outside_the_project() {
+    assert_prune_keeps_slots_linked_from_local_slots("virtual-store");
+}
+
 #[test]
 fn nonexistent_loader_roots_cannot_escape_links_through_parent_components() {
     let temporary = tempdir().unwrap();

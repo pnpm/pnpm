@@ -152,6 +152,7 @@ fn tree_contents_intact(
         config,
         context.tree.workspace_root,
         context.tree.node_linker,
+        context.repeat.supported_architectures,
     ) && if context.tree.node_linker == pnpm_config::NodeLinker::Hoisted {
         hoisted_linker_workspace_links_intact(
             current,

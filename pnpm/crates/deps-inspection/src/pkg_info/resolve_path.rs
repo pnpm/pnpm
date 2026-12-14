@@ -52,7 +52,7 @@ pub fn resolve_package_path(
     let resolved = if layout.is_hoisted {
         resolve_hoisted_package_path(layout, dep_path, name, version, alias, ctx)
     } else {
-        resolve_virtual_store_package_path(layout, &store_name, name, alias, ctx)
+        resolve_virtual_store_package_path(layout, dep_path, &store_name, name, alias, ctx)
     };
     lexical_normalize(&resolved)
 }
@@ -205,6 +205,7 @@ fn candidate_matches_version(candidate: &Path, expected_version: &str) -> bool {
 
 fn resolve_virtual_store_package_path(
     layout: &InspectionLayout,
+    dep_path: &PkgNameVerPeer,
     store_name: &str,
     name: &str,
     alias: &str,
@@ -215,7 +216,11 @@ fn resolve_virtual_store_package_path(
         .join("node_modules")
         .join(name);
 
-    if !layout.is_global_virtual_store() || is_unsafe_path_component(alias) {
+    // A runtime is in the global virtual store in a project-local
+    // install too.
+    let in_global_virtual_store = layout.is_global_virtual_store()
+        || dep_path.suffix.prefix() == pnpm_lockfile::Prefix::Runtime;
+    if !in_global_virtual_store || is_unsafe_path_component(alias) {
         return constructed;
     }
 
@@ -236,7 +241,14 @@ fn resolve_virtual_store_package_path(
             }
             dir
         }
-        None => layout.modules_dir.clone(),
+        // A direct dependency: the importer's own modules directory. The
+        // root's is the configured one, which may be outside the project.
+        None if lexical_normalize(&ctx.linked_path_base_dir)
+            == lexical_normalize(&layout.lockfile_dir) =>
+        {
+            layout.modules_dir.clone()
+        }
+        None => ctx.linked_path_base_dir.join(&layout.relative_modules_dir),
     };
     dunce::canonicalize(node_modules_dir.join(alias)).unwrap_or(constructed)
 }

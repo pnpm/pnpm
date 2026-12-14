@@ -142,7 +142,7 @@ pub(super) fn prepare_committed_build_state(
         inputs.prior.layout,
         inputs.lockfiles.materialized,
         inputs.materialized.skipped,
-        inputs.force_prune,
+        SweepScope { force: inputs.force_prune, filtered: inputs.prior.filtered_install },
         now,
     );
     tracing::info!(target: "pnpm::install::phase", phase = "apply.prune", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");
@@ -289,6 +289,14 @@ pub(super) fn save_current_lockfile(
         .save_current_to_install_state_dir(&config.install_state_dir)
         .map_err(InstallError::SaveCurrentLockfile)
 }
+/// What [`sweep_virtual_store`] may remove.
+#[derive(Clone, Copy)]
+pub(super) struct SweepScope {
+    /// Sweep whatever `modulesCacheMaxAge` says.
+    pub(super) force: bool,
+    /// The install materialized only the selected projects.
+    pub(super) filtered: bool,
+}
 /// Sweep the virtual store of everything the install no longer needs, and
 /// report whether the sweep actually ran (enumerated the store) rather than
 /// just being allowed by the throttle. It does not run when there is no
@@ -301,10 +309,10 @@ pub(super) fn sweep_virtual_store(
     prior_modules: Option<&pnpm_modules_yaml::ModulesLayout>,
     materialized_current_lockfile: Option<&Lockfile>,
     install_skipped: &crate::SkippedSnapshots,
-    force: bool,
+    scope: SweepScope,
     now: SystemTime,
 ) -> bool {
-    if !virtual_store_prune_is_due(config, prior_modules, force, now) {
+    if !virtual_store_prune_is_due(config, prior_modules, scope.force, now) {
         return false;
     }
     let Some(wanted) = materialized_current_lockfile else {
@@ -313,9 +321,20 @@ pub(super) fn sweep_virtual_store(
     let Some(prune_dir) = confined_virtual_store_prune_target(config) else {
         return false;
     };
+    // A runtime's slot is in the global virtual store, so a copy here is
+    // surplus once the projects are relinked. A filtered install relinks
+    // only the selected projects and `pnpm fetch` none, so another may
+    // still link the copy.
+    let relinks_every_project = !scope.filtered && !config.virtual_store_only;
+    let kept_here = |key: &&pnpm_lockfile::PackageKey| {
+        !relinks_every_project || !pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
+    };
     crate::prune_virtual_store::prune_virtual_store(
         &prune_dir,
-        wanted.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
+        wanted.snapshots
+            .iter()
+            .flat_map(|snapshots| snapshots.keys())
+            .filter(kept_here),
         install_skipped,
         usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     )

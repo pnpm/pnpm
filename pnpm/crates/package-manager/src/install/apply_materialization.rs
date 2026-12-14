@@ -141,6 +141,7 @@ async fn link_apply_projects<Reporter: self::Reporter + 'static>(
             project_manifests: inputs.projects.importers.manifests,
         },
         materialized_project_manifests: &state.project_manifests,
+        supported_architectures: inputs.projects.supported_architectures.as_ref(),
     })
     .await?;
     tracing::info!(target: "pnpm::install::phase", phase = "apply.link_projects", elapsed_ms = u64::try_from(phase_start.elapsed().as_millis()).unwrap_or(u64::MAX), "phase complete");

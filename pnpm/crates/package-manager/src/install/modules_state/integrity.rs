@@ -17,7 +17,9 @@ use std::collections::BTreeMap;
 /// `pnpm:_broken_node_modules`).
 ///
 /// Under a global virtual store the slot paths depend on graph hashes
-/// the short-circuit doesn't compute, and the hoisted linker has no
+/// the short-circuit doesn't compute. A runtime's slot is in the global
+/// virtual store in a project-local install too, so only the links to it
+/// are checked. The hoisted linker has no
 /// virtual-store slots. Hoisted packages are probed at their recorded
 /// placements, then importer links are checked for both layouts.
 pub(crate) fn frozen_tree_intact(
@@ -26,6 +28,7 @@ pub(crate) fn frozen_tree_intact(
     config: &Config,
     workspace_root: &Path,
     node_linker: NodeLinker,
+    supported_architectures: Option<&pnpm_package_is_installable::SupportedArchitectures>,
 ) -> bool {
     if matches!(node_linker, NodeLinker::Pnp) && !workspace_root.join(crate::PNP_FILENAME).is_file()
     {
@@ -41,7 +44,14 @@ pub(crate) fn frozen_tree_intact(
         !matches!(node_linker, NodeLinker::Hoisted) && !config.enable_global_virtual_store;
     if probe_slots
         && let Some(snapshots) = wanted.snapshots.as_ref()
-        && !all_virtual_store_slots_present(snapshots, config, &skipped)
+        && (!all_virtual_store_slots_present(snapshots, config, &skipped)
+            || !shared_runtimes_present(
+                wanted,
+                config,
+                workspace_root,
+                &skipped,
+                supported_architectures,
+            ))
     {
         return false;
     }
@@ -268,6 +278,10 @@ fn hoisted_location_present(root: &Path, location: &str) -> bool {
 
 /// Whether every snapshot the lockfile records still has its virtual-store
 /// slot on disk.
+///
+/// A runtime's slot is in the global virtual store, which
+/// [`shared_runtimes_present`] probes. The links to it are checked too: a
+/// package's here, and an importer's by [`importer_symlinks_intact`].
 fn all_virtual_store_slots_present(
     snapshots: &std::collections::HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::SnapshotEntry>,
     config: &Config,
@@ -277,25 +291,79 @@ fn all_virtual_store_slots_present(
         config.virtual_store_dir().to_path_buf(),
         usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
+    let in_global_store = |key: &pnpm_lockfile::PackageKey| {
+        pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
+    };
     snapshots
-        .keys()
-        .all(|key| {
-            if skipped.contains(key) {
-                return true;
-            }
+        .iter()
+        .filter(|(key, _)| !skipped.contains(key) && !in_global_store(key))
+        .all(|(key, snapshot)| {
             // The name is lockfile-controlled: join it with the same
             // traversal-rejecting helper the linkers use, and treat a
             // malformed name as not-intact so the full path's
             // structural lockfile gate rejects it.
             let slot_node_modules = layout.slot_dir(key).join("node_modules");
-            match crate::safe_join_modules_dir::safe_join_modules_dir(
-                &slot_node_modules,
-                &key.name.to_string(),
-            ) {
-                Ok(dir) => dir.is_dir(),
-                Err(_) => false,
-            }
+            let resolves = |name: &str| {
+                crate::safe_join_modules_dir::safe_join_modules_dir(&slot_node_modules, name)
+                    .is_ok_and(|dir| dir.is_dir())
+            };
+            resolves(&key.name.to_string())
+                && (!config.symlink
+                    || snapshot.dependencies
+                        .iter()
+                        .chain(snapshot.optional_dependencies.iter())
+                        .flatten()
+                        .filter_map(|(alias, dep_ref)| Some((alias, dep_ref.resolve(alias)?)))
+                        .filter(|(_, child)| !skipped.contains(child) && in_global_store(child))
+                        .all(|(alias, _)| package_complete(&slot_node_modules, &alias.to_string())))
         })
+}
+
+/// Whether every runtime the lockfile places in the global virtual store is
+/// a complete import there, for the install's supported architectures,
+/// which select each runtime's archive. Plug'n'Play without symlinks names the slot
+/// itself, so no link would reveal a missing one.
+fn shared_runtimes_present(
+    lockfile: &Lockfile,
+    config: &Config,
+    lockfile_dir: &Path,
+    skipped: &crate::SkippedSnapshots,
+    supported_architectures: Option<&pnpm_package_is_installable::SupportedArchitectures>,
+) -> bool {
+    let Some(snapshots) = lockfile.snapshots.as_ref() else { return true };
+    let runtimes: Vec<&pnpm_lockfile::PackageKey> = snapshots
+        .keys()
+        .filter(|key| {
+            !skipped.contains(key)
+                && pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
+        })
+        .collect();
+    if runtimes.is_empty() {
+        return true;
+    }
+    let layout = crate::VirtualStoreLayout::for_architectures(
+        config,
+        None,
+        Some(snapshots),
+        lockfile.packages.as_ref(),
+        None,
+        Some(lockfile_dir),
+        supported_architectures,
+    );
+    runtimes
+        .into_iter()
+        .all(|key| {
+            package_complete(&layout.slot_dir(key).join("node_modules"), &key.name.to_string())
+        })
+}
+
+/// Whether the package at `name` under `modules_dir` is a complete import.
+/// A shared slot gets its `package.json` last, and another install may have
+/// stopped before writing it.
+fn package_complete(modules_dir: &Path, name: &str) -> bool {
+    crate::safe_join_modules_dir::safe_join_modules_dir(modules_dir, name)
+        .map(|runtime| runtime.join("package.json"))
+        .is_ok_and(|manifest| manifest.is_file())
 }
 
 /// Whether every importer's direct dependencies resolve from its own
@@ -318,6 +386,7 @@ fn importer_symlinks_intact(
             }
             let importer_root =
                 crate::symlink_direct_dependencies::importer_root_dir(workspace_root, importer_id);
+            let shared_runtimes = shared_runtime_aliases(snapshot, &groups, config);
             crate::symlink_direct_dependencies::direct_dep_names_for_importer(
                 snapshot,
                 groups.iter().copied(),
@@ -332,9 +401,45 @@ fn importer_symlinks_intact(
                         dir.starts_with(workspace_root)
                             && (node_linker == NodeLinker::Hoisted || *dir == importer_root)
                     })
-                    .any(|dir| direct_dep_link_resolves(&dir.join(modules_dir_name), name))
+                    .any(|dir| {
+                        direct_link_intact(&dir.join(modules_dir_name), name, &shared_runtimes)
+                    })
             })
         })
+}
+
+/// The aliases of the importer's direct runtimes in the global virtual
+/// store.
+fn shared_runtime_aliases(
+    snapshot: &pnpm_lockfile::ProjectSnapshot,
+    groups: &[pnpm_package_manifest::DependencyGroup],
+    config: &Config,
+) -> std::collections::HashSet<String> {
+    snapshot
+        .dependencies_by_groups(groups.iter().copied())
+        .filter(|(alias, spec)| {
+            spec.version
+                .resolved_key(alias)
+                .is_some_and(|key| {
+                    pnpm_deps_restorer::runtime_in_global_virtual_store(config, &key)
+                })
+        })
+        .map(|(alias, _)| alias.to_string())
+        .collect()
+}
+
+/// Whether the importer's link `name` under `modules_dir` leads to its
+/// package, a complete import for a runtime in `shared_runtimes`.
+fn direct_link_intact(
+    modules_dir: &Path,
+    name: &str,
+    shared_runtimes: &std::collections::HashSet<String>,
+) -> bool {
+    if shared_runtimes.contains(name) {
+        package_complete(modules_dir, name)
+    } else {
+        direct_dep_link_resolves(modules_dir, name)
+    }
 }
 
 fn direct_dep_link_resolves(modules_dir: &Path, name: &str) -> bool {

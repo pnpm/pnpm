@@ -419,6 +419,9 @@ pub(super) fn configure_cache_install(
     // inside that dir (the installer picks `global_virtual_store_dir`
     // when this is on; see virtual_store_layout.rs).
     config.enable_global_virtual_store = false;
+    // A project-local install still places a runtime in the global
+    // virtual store, which the prepare dir keeps inside itself.
+    config.global_virtual_store_dir = prepare_dir.join("links");
     // Keep a cache-local lockfile so approved builds can be rebuilt.
     config.lockfile = true;
     resolve_cache_overrides(config)?;

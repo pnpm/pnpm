@@ -146,6 +146,7 @@ mod macos {
             None,
             None,
             None,
+            None,
         )
         .expect("eligible configuration must build a cache")
     }
