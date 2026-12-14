@@ -9,6 +9,11 @@ use super::{
     BuildGating,
     GvsHasher,
 };
+use crate::{
+    AllowBuildPolicy,
+    SideEffectsCacheKey,
+};
+use pnpm_config::Config;
 use pnpm_deps_path::is_runtime_dep_path;
 use pnpm_graph_hasher::join_global_virtual_store_path;
 use pnpm_lockfile::{
@@ -25,6 +30,18 @@ use std::{
     },
 };
 
+/// Whether a project-local install under `config` places the snapshot in
+/// the global virtual store: a runtime, unless the store is frozen, which
+/// an install must not write, or a patch makes the runtime the project's
+/// own.
+#[must_use]
+pub fn runtime_in_global_virtual_store(config: &Config, key: &PackageKey) -> bool {
+    !config.enable_global_virtual_store
+        && !config.frozen_store
+        && is_runtime_dep_path(&key.to_string())
+        && !crate::snapshot_has_patch(key)
+}
+
 /// The global virtual store slot of each runtime snapshot of a
 /// project-local install.
 pub(super) struct RuntimeSlots {
@@ -36,18 +53,20 @@ pub(super) struct RuntimeSlots {
 pub(super) struct HashInputs<'h> {
     pub(super) snapshots: &'h HashMap<PackageKey, SnapshotEntry>,
     pub(super) packages: Option<&'h HashMap<PackageKey, PackageMetadata>>,
-    pub(super) engine: Option<&'h str>,
-    pub(super) gating: BuildGating<'h>,
     pub(super) lockfile_dir: Option<&'h Path>,
     pub(super) platform: &'h PlatformSelector,
 }
 
 impl RuntimeSlots {
-    /// The slots hash over the whole lockfile graph, as a global virtual
-    /// store install hashes them.
-    pub(super) fn of(global_virtual_store_dir: PathBuf, inputs: Option<&HashInputs<'_>>) -> Self {
-        let suffixes = inputs.map(hash_runtime_slots).unwrap_or_default();
-        RuntimeSlots { global_virtual_store_dir, suffixes }
+    /// The slots of the runtimes [`runtime_in_global_virtual_store`]
+    /// selects.
+    ///
+    /// A runtime is never built, so its slot is hashed as a global virtual
+    /// store install hashes a package no build reaches: without the engine,
+    /// whichever caller builds the layout.
+    pub(super) fn of(config: &Config, inputs: Option<&HashInputs<'_>>) -> Self {
+        let suffixes = inputs.map(|inputs| hash_runtime_slots(config, inputs)).unwrap_or_default();
+        RuntimeSlots { global_virtual_store_dir: config.global_virtual_store_dir.clone(), suffixes }
     }
 
     /// The runtime's slot, `None` for a snapshot that is not a runtime.
@@ -65,22 +84,55 @@ impl RuntimeSlots {
     }
 }
 
-fn hash_runtime_slots(inputs: &HashInputs<'_>) -> HashMap<PackageKey, String> {
+fn hash_runtime_slots(config: &Config, inputs: &HashInputs<'_>) -> HashMap<PackageKey, String> {
     let runtimes: HashMap<PackageKey, SnapshotEntry> = inputs.snapshots
         .iter()
-        .filter(|(key, _)| is_runtime_dep_path(&key.to_string()))
+        .filter(|(key, _)| runtime_in_global_virtual_store(config, key))
         .map(|(key, snapshot)| (key.clone(), snapshot.clone()))
         .collect();
     if runtimes.is_empty() {
         return HashMap::new();
     }
+    let closure = with_dependencies(&runtimes, inputs.snapshots);
+    let no_builds = AllowBuildPolicy::default();
+    let cache_key = SideEffectsCacheKey::from_config(config);
     GvsHasher::new(
-        inputs.snapshots,
+        &closure,
         inputs.packages,
-        inputs.engine,
-        inputs.gating,
+        None,
+        BuildGating { policy: Some(&no_builds), runs_builds: false, cache_key: &cache_key },
         inputs.lockfile_dir,
         inputs.platform,
     )
     .suffixes(&runtimes)
 }
+
+/// `roots` and every snapshot they depend on, which is all a slot's hash
+/// reads.
+fn with_dependencies(
+    roots: &HashMap<PackageKey, SnapshotEntry>,
+    snapshots: &HashMap<PackageKey, SnapshotEntry>,
+) -> HashMap<PackageKey, SnapshotEntry> {
+    let mut closure = roots.clone();
+    let mut pending: Vec<PackageKey> = roots.keys().cloned().collect();
+    while let Some(key) = pending.pop() {
+        let Some(snapshot) = snapshots.get(&key) else { continue };
+        let children = snapshot.dependencies
+            .iter()
+            .chain(snapshot.optional_dependencies.iter())
+            .flatten()
+            .filter_map(|(alias, dep_ref)| dep_ref.resolve(alias));
+        for child in children {
+            if let Some(child_snapshot) = snapshots.get(&child)
+                && !closure.contains_key(&child)
+            {
+                closure.insert(child.clone(), child_snapshot.clone());
+                pending.push(child);
+            }
+        }
+    }
+    closure
+}
+
+#[cfg(test)]
+mod tests;

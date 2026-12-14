@@ -20,6 +20,7 @@
 //! [`pnpm_graph_hasher::format_global_virtual_store_path`]: pnpm_graph_hasher::format_global_virtual_store_path
 
 pub use graph_hash::BuildGating;
+pub use runtime_slots::runtime_in_global_virtual_store;
 
 mod graph_hash;
 mod runtime_slots;
@@ -257,13 +258,10 @@ impl VirtualStoreLayout {
             let hash_inputs = snapshots.map(|snapshots| runtime_slots::HashInputs {
                 snapshots,
                 packages,
-                engine,
-                gating: BuildGating::of(config, allow_build_policy, &cache_key),
                 lockfile_dir,
                 platform: &platform,
             });
-            let runtime_slots =
-                RuntimeSlots::of(config.global_virtual_store_dir.clone(), hash_inputs.as_ref());
+            let runtime_slots = RuntimeSlots::of(config, hash_inputs.as_ref());
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
                 env_hash: cache_key.env_hash,

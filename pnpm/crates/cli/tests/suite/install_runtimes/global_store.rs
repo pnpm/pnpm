@@ -15,10 +15,14 @@ use pnpm_graph_hasher::{
     host_arch,
     host_platform,
 };
+use pnpm_testing_utils_registry::fixtures::tarball_with_manifest;
 use serde_json::json;
 use std::{
     fs,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[test]
@@ -65,33 +69,38 @@ fn projects_share_one_copy_of_a_runtime() {
     );
 }
 
-#[test]
-fn store_prune_keeps_a_runtime_that_a_dependency_pins() {
+/// A project whose dependency pins a runtime, installed.
+struct PinnedRuntime {
+    root: tempfile::TempDir,
+    workspace: PathBuf,
+    /// The runtime's directory, which the dependency's slot links.
+    runtime: PathBuf,
+    _server: mockito::ServerGuard,
+    _mocks: [mockito::Mock; 3],
+}
+
+fn install_a_dependency_that_pins_a_runtime(extra_yaml: &str) -> PinnedRuntime {
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new();
     let version = "22.19.0-rc.1";
-    let _mocks = mock_node_release(&mut server, version);
+    let mocks = mock_node_release(&mut server, version);
     let workspace = prepare_workspace(
         &root,
-        format!("nodeDownloadMirrors:\n  rc: '{}/'\n", server.url()).as_str(),
+        &format!("nodeDownloadMirrors:\n  rc: '{}/'\n{extra_yaml}", server.url()),
     );
-    let dependency = workspace.join("dependency");
-    fs::create_dir(&dependency).unwrap();
-    fs::write(
-        dependency.join("package.json"),
-        json!({
-            "name": "dependency",
-            "version": "1.0.0",
-            "engines": {
-                "runtime": { "name": "node", "version": version, "onFail": "download" },
-            },
-        })
-        .to_string(),
-    )
-    .unwrap();
+    // A tarball, not a directory: a directory dependency is re-imported by
+    // every install, which would hide what a repeat install skips.
+    let manifest = json!({
+        "name": "dependency",
+        "version": "1.0.0",
+        "engines": {
+            "runtime": { "name": "node", "version": version, "onFail": "download" },
+        },
+    });
+    fs::write(workspace.join("dependency.tgz"), tarball_with_manifest(&manifest)).unwrap();
     fs::write(
         workspace.join("package.json"),
-        json!({ "dependencies": { "dependency": "file:dependency" } }).to_string(),
+        json!({ "dependencies": { "dependency": "file:dependency.tgz" } }).to_string(),
     )
     .unwrap();
     command(&workspace)
@@ -115,13 +124,44 @@ fn store_prune_keeps_a_runtime_that_a_dependency_pins() {
         .unwrap();
     dbg!(&runtime, &links);
     assert!(runtime.starts_with(&links), "the pinned runtime is not in the store");
+    PinnedRuntime { root, workspace, runtime, _server: server, _mocks: mocks }
+}
 
-    command(&workspace)
+#[test]
+fn store_prune_keeps_a_runtime_that_a_dependency_pins() {
+    let pinned = install_a_dependency_that_pins_a_runtime("");
+
+    command(&pinned.workspace)
         .with_args(["store", "prune"])
         .assert()
         .success();
 
-    assert!(runtime.join("package.json").is_file(), "store prune removed the pinned runtime");
+    assert!(
+        pinned.runtime.join("package.json").is_file(),
+        "store prune removed the pinned runtime",
+    );
+}
+
+#[test]
+fn a_frozen_repeat_install_restores_a_runtime_that_a_dependency_pins() {
+    let pinned = install_a_dependency_that_pins_a_runtime("");
+    let slot = pinned.runtime
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap();
+    fs::remove_dir_all(slot).unwrap();
+
+    command(&pinned.workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+
+    assert!(
+        pinned.runtime.join("package.json").is_file(),
+        "the repeat install left the pinned runtime missing",
+    );
+    drop(pinned.root);
 }
 
 /// The up-to-date check of a frozen install skips materialization, which

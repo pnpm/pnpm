@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 ///
 /// Under a global virtual store the slot paths depend on graph hashes
 /// the short-circuit doesn't compute. A runtime's slot is in the global
-/// virtual store in a project-local install too, so only its importer
-/// link is checked. The hoisted linker has no
+/// virtual store in a project-local install too, so only the links to it
+/// are checked. The hoisted linker has no
 /// virtual-store slots. Hoisted packages are probed at their recorded
 /// placements, then importer links are checked for both layouts.
 pub(crate) fn frozen_tree_intact(
@@ -270,6 +270,10 @@ fn hoisted_location_present(root: &Path, location: &str) -> bool {
 
 /// Whether every snapshot the lockfile records still has its virtual-store
 /// slot on disk.
+///
+/// A runtime's slot is in the global virtual store, at a path this probe
+/// does not hash. The links to it are checked instead: a package's here,
+/// and an importer's by [`importer_symlinks_intact`].
 fn all_virtual_store_slots_present(
     snapshots: &std::collections::HashMap<pnpm_lockfile::PackageKey, pnpm_lockfile::SnapshotEntry>,
     config: &Config,
@@ -279,24 +283,30 @@ fn all_virtual_store_slots_present(
         config.virtual_store_dir().to_path_buf(),
         usize::try_from(config.virtual_store_dir_max_length).unwrap_or(usize::MAX),
     );
+    let in_global_store = |key: &pnpm_lockfile::PackageKey| {
+        pnpm_deps_restorer::runtime_in_global_virtual_store(config, key)
+    };
     snapshots
-        .keys()
-        .all(|key| {
-            if skipped.contains(key) || pnpm_deps_path::is_runtime_dep_path(&key.to_string()) {
-                return true;
-            }
+        .iter()
+        .filter(|(key, _)| !skipped.contains(key) && !in_global_store(key))
+        .all(|(key, snapshot)| {
             // The name is lockfile-controlled: join it with the same
             // traversal-rejecting helper the linkers use, and treat a
             // malformed name as not-intact so the full path's
             // structural lockfile gate rejects it.
             let slot_node_modules = layout.slot_dir(key).join("node_modules");
-            match crate::safe_join_modules_dir::safe_join_modules_dir(
-                &slot_node_modules,
-                &key.name.to_string(),
-            ) {
-                Ok(dir) => dir.is_dir(),
-                Err(_) => false,
-            }
+            let resolves = |name: &str| {
+                crate::safe_join_modules_dir::safe_join_modules_dir(&slot_node_modules, name)
+                    .is_ok_and(|dir| dir.is_dir())
+            };
+            resolves(&key.name.to_string())
+                && snapshot.dependencies
+                    .iter()
+                    .chain(snapshot.optional_dependencies.iter())
+                    .flatten()
+                    .filter_map(|(alias, dep_ref)| Some((alias, dep_ref.resolve(alias)?)))
+                    .filter(|(_, child)| !skipped.contains(child) && in_global_store(child))
+                    .all(|(alias, _)| resolves(&alias.to_string()))
         })
 }
 

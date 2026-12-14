@@ -3,6 +3,7 @@
 //! derived for it.
 
 mod children;
+mod runtime_children;
 use children::{
     EntryKind,
     optional_children_match,
@@ -223,7 +224,14 @@ fn warm_slot_is_current<Reporter: self::Reporter>(
     // in pnpm's `lockfileToDepGraph`.
     let gvs_slot_is_authoritative =
         probe.layout.is_global_slot(snapshot_key) && !probe.policy.force;
-    if !current_entry_unchanged && !gvs_slot_is_authoritative {
+    if !current_entry_unchanged && !gvs_slot_is_authoritative
+        || !runtime_children::runtime_children_linked(
+            snapshot_key,
+            snapshot,
+            probe.layout,
+            probe.policy.skipped,
+        )?
+    {
         return Ok(false);
     }
     slot_contents_complete::<Reporter>(probe, snapshot_key, snapshot, current_entry_unchanged)

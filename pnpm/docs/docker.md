@@ -107,6 +107,12 @@ keep the build cache at a separate location, such as `/var/cache/pnpm`. Mounting
 a cache over `/pnpm/store` hides the managed runtime for the duration of the
 `RUN` instruction. The examples below set `--store-dir` to the cache mount.
 
+:::caution
+
+A runtime that the project pins, through [`devEngines.runtime`](./package_json.md#devenginesruntime) or a `node@runtime:` dependency, is installed into the store, and `node_modules` only links to it. With the store on a cache mount, an image that copies only `node_modules` gets a link to a runtime it does not contain. Install Node.js into the base image with `pnpm runtime set -g`, as the examples below do, or keep the store in an image layer.
+
+:::
+
 ### Example 1: Build a bundle in a Docker container
 
 Since `devDependencies` is only necessary for building the bundle, `pnpm install --prod` will be a separate stage

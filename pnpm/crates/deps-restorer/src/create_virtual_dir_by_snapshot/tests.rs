@@ -904,15 +904,23 @@ fn remove_obsolete_child_skips_traversal_through_a_dependency_symlink() {
 #[test]
 fn slot_import_opts_forces_only_when_a_mutable_source_exists() {
     let missing_source = slot_import_opts(
-        false,
-        SlotForceInputs { source_is_mutable: true, source_exists: false, force_import: false },
+        SlotForceInputs {
+            shared_slot: false,
+            source_is_mutable: true,
+            source_exists: false,
+            force_import: false,
+        },
         None,
     );
     assert!(!missing_source.force, "a missing mutable source must not force a reimport");
 
     let existing_source = slot_import_opts(
-        false,
-        SlotForceInputs { source_is_mutable: true, source_exists: true, force_import: false },
+        SlotForceInputs {
+            shared_slot: false,
+            source_is_mutable: true,
+            source_exists: true,
+            force_import: false,
+        },
         None,
     );
     assert!(existing_source.force, "an existing mutable source must still force a reimport");
@@ -923,8 +931,12 @@ fn slot_import_opts_forces_only_when_a_mutable_source_exists() {
 #[test]
 fn slot_import_opts_missing_source_overrides_force_import() {
     let force_import = slot_import_opts(
-        false,
-        SlotForceInputs { source_is_mutable: true, source_exists: false, force_import: true },
+        SlotForceInputs {
+            shared_slot: false,
+            source_is_mutable: true,
+            source_exists: false,
+            force_import: true,
+        },
         None,
     );
     assert!(!force_import.force, "force_import must not force a reimport of a missing source");

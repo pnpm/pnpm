@@ -245,8 +245,8 @@ impl CreateVirtualDirBySnapshot<'_> {
             save_path,
             cas_paths,
             slot_import_opts(
-                self.layout.is_global_slot(self.dependencies.package_key),
                 SlotForceInputs {
+                    shared_slot: self.layout.is_global_slot(self.dependencies.package_key),
                     source_is_mutable: self.source.is_mutable,
                     source_exists: self.source.source_exists,
                     force_import: self.source.force,
@@ -371,7 +371,13 @@ fn create_slot_dirs(
 /// positional: four `bool`s in a tuple stopped being safe to read at a
 /// glance once `source_exists` joined `source_is_mutable`.
 #[derive(Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "the independent facts about a slot that decide how it is imported"
+)]
 struct SlotForceInputs {
+    /// Other projects link the slot, so an import may find it filled.
+    shared_slot: bool,
     source_is_mutable: bool,
     /// See [`crate::SlotImportSource::source_exists`]. Ignored unless
     /// `source_is_mutable` is also set.
@@ -380,11 +386,11 @@ struct SlotForceInputs {
 }
 
 fn slot_import_opts(
-    shared_slot: bool,
     slot: SlotForceInputs,
     swap_lock: Option<&crate::ModulesSwapLock>,
 ) -> ImportIndexedDirOpts<'_> {
     let SlotForceInputs {
+        shared_slot,
         source_is_mutable,
         source_exists,
         force_import,
