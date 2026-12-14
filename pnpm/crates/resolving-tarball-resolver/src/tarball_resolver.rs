@@ -337,7 +337,7 @@ fn resolve_latest(query: &LatestQuery) -> Option<LatestInfo> {
     if !is_http_url(bare) {
         return None;
     }
-    Some(LatestInfo { latest_manifest: None })
+    Some(LatestInfo { latest_manifest: None, published_at: None })
 }
 
 /// The id an `http(s)` tarball spec resolves to, which the lockfile keys the

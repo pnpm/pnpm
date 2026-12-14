@@ -583,6 +583,9 @@ pub struct LatestQuery {
 #[derive(Debug, Default, Clone)]
 pub struct LatestInfo {
     pub latest_manifest: Option<SharedDependencyManifest>,
+    /// ISO-8601 publish timestamp of the latest version, when the registry
+    /// dates it.
+    pub published_at: Option<String>,
 }
 
 /// Error type the resolver seam uses. Boxed-trait-object today so each
