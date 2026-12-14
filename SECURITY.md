@@ -107,7 +107,8 @@ In particular:
   package managers.
 
 - **Registry credentials are bound to an origin, not to a path.** pnpm selects
-  the `Authorization` header from the `.npmrc` key that matches the request URL.
+  the `Authorization` header from the auth setting, such as `_authToken`, whose
+  URL key matches the request URL.
   The boundaries pnpm enforces are:
 
   - The header is not carried over to a redirect on another origin, meaning

@@ -15,7 +15,7 @@
 //! through to the registry's host. A redirect keeps the header only
 //! while it stays on the origin of the original request, see
 //! [`same_origin_redirect_auth`]. If a private registry redirects to
-//! its own subdomain, place a key at that host in `.npmrc`.
+//! its own subdomain, configure a key at that host.
 
 pub(crate) use redaction::url_without_secrets;
 pub use redaction::{
