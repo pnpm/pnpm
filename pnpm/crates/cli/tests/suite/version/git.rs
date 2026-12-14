@@ -242,6 +242,32 @@ fn from_git_rejects_a_malformed_version_tag() {
 }
 
 #[test]
+fn from_git_rejects_a_loose_version_tag() {
+    // node-semver's loose parse reads these as 1.2.0-beta, 1.2.0 and 1.2.0-1,
+    // but none is a valid version, and pnpm 11 rejected them.
+    for tag in ["v1.2.0beta", "v01.2.0", "v1.2.0-01"] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        init_git(&workspace);
+        write_manifest(&workspace, r#"{"name":"test-pkg","version":"1.0.0"}"#);
+        git_commit_all(&workspace, "init");
+        let status = Command::new("git")
+            .with_args(["tag", tag])
+            .with_current_dir(&workspace)
+            .status()
+            .expect("tag loose version");
+        assert!(status.success());
+
+        let output = pacquet_version(&workspace, &["from-git", "--no-git-tag-version"]);
+
+        assert!(!output.status.success(), "the loose version tag {tag} must fail");
+        let stderr = stderr_of(&output);
+        assert!(stderr.contains("ERR_PNPM_INVALID_VERSION_FROM_GIT"), "{stderr}");
+        assert_eq!(manifest_version(&workspace), "1.0.0");
+        drop(root);
+    }
+}
+
+#[test]
 fn from_git_respects_tag_version_prefix() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     init_git(&workspace);
