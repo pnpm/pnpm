@@ -1,8 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
-# Refresh periodically: resolve with
-#   docker buildx imagetools inspect debian:stable-slim --format '{{.Manifest.Digest}}'
-FROM debian:stable-slim@sha256:e51bfcd2226c480a5416730e0fa2c40df28b0da5ff562fc465202feeef2f1116
+# Dependabot keeps this digest current (.github/dependabot.yml).
+FROM debian:stable-slim@sha256:a64d9dbf633e2a2503afac76be521dc25d9b5765150b30d31a3914d4ae969cab
 
 ARG PNPR_VERSION
 ARG TARGETARCH
