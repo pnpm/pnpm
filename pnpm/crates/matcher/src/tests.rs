@@ -265,11 +265,9 @@ fn except_keeps_the_exceptions_of_the_ignore_list() {
 #[test]
 fn except_with_an_empty_side() {
     let selected = create_matcher(&pats(["a*"]));
-    assert!(
-        selected
-            .clone()
-            .except(create_matcher(&[]))
-            .matches("abc")
-    );
+    let without_ignores = selected
+        .clone()
+        .except(create_matcher(&[]));
+    assert!(without_ignores.matches("abc"));
     assert!(create_matcher(&[]).except(selected).is_empty());
 }

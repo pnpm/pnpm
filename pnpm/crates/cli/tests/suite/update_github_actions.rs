@@ -691,8 +691,10 @@ fn update_skips_actions_listed_in_update_ignore_deps() {
 
     let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
     assert_eq!(importer_version(&lockfile, ".", DEP), "100.1.0");
+    let received = fs::read_to_string(&workflow).expect("read workflow");
+    eprintln!("WORKFLOW:\n{received}\n");
     assert_eq!(
-        fs::read_to_string(&workflow).expect("read workflow"),
+        received,
         format!(
             concat!(
                 "jobs:\n  test:\n    steps:\n",
@@ -751,6 +753,7 @@ fn outdated_skips_actions_matched_by_update_ignore_deps() {
         .keys()
         .cloned()
         .collect::<Vec<_>>();
+    dbg!(&report);
     assert_eq!(reported, ["actions/setup-node"]);
 
     drop((root, anchor));
