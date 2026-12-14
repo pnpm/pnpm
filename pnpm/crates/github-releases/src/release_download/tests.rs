@@ -175,3 +175,56 @@ fn a_tag_is_escaped_once_and_keeps_its_slashes() {
     assert_eq!(file("v1.0.0+build").tag_path(), "v1.0.0%2Bbuild");
     assert_eq!(file("v1?x#y z").tag_path(), "v1%3Fx%23y%20z");
 }
+
+#[tokio::test]
+async fn a_redirect_within_the_api_is_followed_to_the_storage_address() {
+    let mut server = mockito::Server::new_async().await;
+    mock_release(&mut server).await;
+    server
+        .mock("GET", "/api/repos/acme/tool/releases/assets/8")
+        .with_status(301)
+        .with_header("location", &format!("{}/api/repositories/1/releases/assets/8", server.url()))
+        .create_async()
+        .await;
+    let moved = server
+        .mock("GET", "/api/repositories/1/releases/assets/8")
+        .match_header("accept", "application/octet-stream")
+        .with_status(302)
+        .with_header("location", "https://storage.example/tool.zip")
+        .create_async()
+        .await;
+    let fallback = fallback(&server);
+    let url = format!("{}/downloads/acme/tool/releases/download/v1.2.3/tool.zip", server.url());
+
+    let storage_url = fallback
+        .storage_url(&ThrottledClient::default(), &url)
+        .await
+        .unwrap();
+
+    assert_eq!(storage_url.as_deref(), Some("https://storage.example/tool.zip"));
+    moved.assert_async().await;
+}
+
+#[tokio::test]
+async fn an_api_that_keeps_redirecting_to_itself_gives_no_storage_address() {
+    let mut server = mockito::Server::new_async().await;
+    mock_release(&mut server).await;
+    let asset_path = "/api/repos/acme/tool/releases/assets/8";
+    let looping = server
+        .mock("GET", asset_path)
+        .with_status(301)
+        .with_header("location", &format!("{}{asset_path}", server.url()))
+        .expect(4)
+        .create_async()
+        .await;
+    let fallback = fallback(&server);
+    let url = format!("{}/downloads/acme/tool/releases/download/v1.2.3/tool.zip", server.url());
+
+    let storage_url = fallback
+        .storage_url(&ThrottledClient::default(), &url)
+        .await
+        .unwrap();
+
+    assert_eq!(storage_url, None);
+    looping.assert_async().await;
+}

@@ -89,8 +89,28 @@ impl ReleaseDownloadFallback {
 }
 
 impl GithubApi {
-    /// Where the API redirects a request for the bytes of the asset at `url`.
+    /// Where the API redirects a request for the bytes of the asset at
+    /// `url`, once it stops redirecting to itself, as it does for a
+    /// repository that was renamed.
     async fn asset_location(
+        &self,
+        http_client: &ThrottledClient,
+        url: &str,
+    ) -> Result<Option<String>, GithubApiError> {
+        let own_prefix = format!("{}/", self.url);
+        let mut url = url.to_string();
+        for _ in 0..=MAX_API_REDIRECTS {
+            match self.asset_redirect(http_client, &url).await? {
+                Some(location) if location.starts_with(&own_prefix) => url = location,
+                location => return Ok(location),
+            }
+        }
+        Ok(None)
+    }
+
+    /// The `Location` the API answers a request for the bytes of the asset
+    /// at `url` with, or `None` when it answers without a redirect.
+    async fn asset_redirect(
         &self,
         http_client: &ThrottledClient,
         url: &str,
@@ -121,6 +141,9 @@ impl GithubApi {
         Ok(None)
     }
 }
+
+/// How many times the API may redirect an asset request to itself.
+const MAX_API_REDIRECTS: usize = 3;
 
 /// A release file, as its download address names it.
 #[derive(Debug, PartialEq, Eq)]
