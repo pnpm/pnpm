@@ -14,6 +14,7 @@ use pnpm_resolving_npm_resolver::mirror::{
     LEGACY_PRIVATE_META_ROOT,
     PNPR_META_DIR,
     RELEASE_RECORDS_DIR,
+    columnar_sidecar_path,
     decode_registry_name,
     encode_pkg_name,
     get_registry_name,
@@ -250,7 +251,11 @@ impl CacheCommand {
             }
             let meta_files = Self::find_metadata_files(config, &dir, packages)?;
             for meta_file in &meta_files {
-                fs::remove_file(dir.join(meta_file)).into_diagnostic()?;
+                let mirror = dir.join(meta_file);
+                fs::remove_file(&mirror).into_diagnostic()?;
+                // An indexed mirror's columnar sidecar goes with it; a
+                // v1-only mirror simply has none to remove.
+                let _ = fs::remove_file(columnar_sidecar_path(&mirror));
             }
             deleted.extend(meta_files);
         }

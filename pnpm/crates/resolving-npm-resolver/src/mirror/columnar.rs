@@ -1,17 +1,17 @@
-//! The `pnpm-meta-v3` columnar index record (pnpm/tasks#328, option 3).
+//! The `pnpm-meta-v3` columnar sidecar record (pnpm/tasks#328, option 3).
 //!
 //! A binary, column-oriented index: one length-prefixed string table
-//! holds every version string (lexically sorted so a lookup is a binary
-//! search over borrowed slices), and fixed-width columns carry each
-//! version's fragment offset, fragment length and publish time in Unix
-//! nanoseconds. A load reads the bytes and bounds-checks them instead of
-//! parsing JSON, borrows version strings from the single table
-//! allocation and compares publish times as integers.
+//! holds every version string (lexically sorted), and fixed-width
+//! columns carry each version's fragment offset, fragment length and
+//! publish time in Unix nanoseconds. A load bounds-checks the bytes
+//! instead of deserializing the mirror's v1 JSON index, so a warm
+//! mirror never pays the full index parse.
 //!
 //! Layout (all integers little-endian):
 //!
 //! ```text
 //! 32 bytes sha256 of the mirror's v1 JSON index region
+//! 32 bytes sha256 of the payload below
 //! u32 name_len | name utf8
 //! u32 dist_tags_json_len | dist_tags JSON
 //! u32 homepage_json_len (0 = none) | bytes
@@ -25,10 +25,11 @@
 //! ```
 //!
 //! The leading hash ties the sidecar to the exact `.jsonl` index it was
-//! written for: a sidecar left behind by an older mirror is rejected and
-//! the load falls back to the v1 JSON index. Every offset and length is
-//! bounds-checked against the blob and the file, so a truncated or
-//! hand-edited mirror reads as a cache miss, never as garbage.
+//! written for, and the second hash covers the sidecar's own payload, so
+//! a sidecar left behind by an older mirror or edited in place is
+//! rejected and the load falls back to the v1 JSON index. Every offset
+//! and length is bounds-checked against the blob and the file, so a
+//! truncated or damaged mirror reads as a cache miss, never as garbage.
 
 pub(super) use writer::encode_index_from_meta;
 
@@ -89,11 +90,22 @@ pub(super) fn parse_v1_index(bytes: &[u8]) -> Option<IndexRecord> {
 /// fall back to the v1 index, never as garbage.
 pub(super) fn parse_columnar_index(bytes: &[u8], index_region: &[u8]) -> Option<IndexRecord> {
     let mut reader = Reader { bytes, pos: 0 };
-    let hash = reader.take(32)?;
-    if hash != Sha256::digest(index_region).as_slice() {
+    let index_hash = reader.take(32)?;
+    if index_hash != Sha256::digest(index_region).as_slice() {
+        return None;
+    }
+    let payload_hash = reader.take(32)?;
+    if payload_hash != Sha256::digest(&bytes[64..]).as_slice() {
         return None;
     }
     let header = parse_header(&mut reader)?;
+    // Every row needs at least its u16 string-table prefix plus its
+    // fixed-width column bytes, so a corrupt count is rejected against
+    // the blob size before any capacity allocation.
+    const MIN_ROW_BYTES: usize = 2 + 8 + 4 + 8;
+    if header.version_count.checked_mul(MIN_ROW_BYTES)? > bytes.len() {
+        return None;
+    }
     let versions = parse_string_table(header.version_count, header.string_table)?;
     let columns = parse_columns(&mut reader, header.version_count)?;
     let time_complete = reader.take_u8()? != 0;
@@ -210,6 +222,33 @@ fn assemble(
 /// A present-but-undecodable JSON record: the whole sidecar is rejected.
 struct InvalidRecord;
 
+/// The `time` map of a package with no version rows, where only the
+/// reserved (non-version) entries can exist.
+fn reserved_time_only(
+    reserved_time_json: Option<&[u8]>,
+    time_complete: bool,
+) -> Result<Option<HashMap<String, Value>>, InvalidRecord> {
+    Ok(match reserved_time_json {
+        Some(bytes) => Some(serde_json::from_slice(bytes).map_err(|_| InvalidRecord)?),
+        // The writer flags a supplied-but-empty map as complete, so
+        // restore it as an empty map rather than dropping it.
+        None if time_complete => Some(HashMap::new()),
+        None => None,
+    })
+}
+
+/// One version row's publish time: nanoseconds back to the original stamp.
+fn version_time(nanos: i64) -> Result<Value, InvalidRecord> {
+    // A complete map has a time for every version; an absent entry here
+    // means the sidecar was damaged (the writer never emits one), so
+    // reject it and let the v1 index keep the original.
+    if nanos == ABSENT_TIME {
+        return Err(InvalidRecord);
+    }
+    let timestamp = jiff::Timestamp::from_nanosecond(i128::from(nanos)).map_err(|_| InvalidRecord)?;
+    Ok(Value::String(pnpm_time::format_nanos(timestamp)))
+}
+
 fn assemble_time(
     reserved_time_json: Option<&[u8]>,
     versions: &[(String, u64, u32)],
@@ -217,21 +256,14 @@ fn assemble_time(
     time_complete: bool,
 ) -> Result<Option<HashMap<String, Value>>, InvalidRecord> {
     if versions.is_empty() {
-        return Ok(match reserved_time_json {
-            Some(bytes) => Some(serde_json::from_slice(bytes).map_err(|_| InvalidRecord)?),
-            None => None,
-        });
+        return reserved_time_only(reserved_time_json, time_complete);
     }
     if !time_complete {
         return Ok(None);
     }
     let mut map = HashMap::with_capacity(versions.len());
     for ((version, _, _), nanos) in versions.iter().zip(time_nanos) {
-        if *nanos != ABSENT_TIME {
-            let timestamp =
-                jiff::Timestamp::from_nanosecond(i128::from(*nanos)).map_err(|_| InvalidRecord)?;
-            map.insert(version.clone(), Value::String(pnpm_time::format_nanos(timestamp)));
-        }
+        map.insert(version.clone(), version_time(*nanos)?);
     }
     if let Some(bytes) = reserved_time_json {
         let reserved: HashMap<String, Value> =

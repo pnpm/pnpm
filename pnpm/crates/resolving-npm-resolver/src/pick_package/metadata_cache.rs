@@ -236,20 +236,33 @@ pub fn retain_packument_caches_at_exit() {
     RETAIN_AT_EXIT.store(true, Ordering::Relaxed);
 }
 
+/// Move a dropped cache's map into `pool` when `enabled` and the map is
+/// not empty, evicting the oldest entry past [`MAX_EXIT_POOL`]. Split
+/// from [`Drop`] so tests exercise the retention behavior with a local
+/// pool and local enablement state instead of mutating the process-wide
+/// flag and pool other tests share under plain `cargo test`.
+fn retain_dropped_map(
+    enabled: bool,
+    pool: &Mutex<Vec<DashMap<String, CachedPackument>>>,
+    map: DashMap<String, CachedPackument>,
+) {
+    if !enabled || map.is_empty() {
+        return;
+    }
+    let mut pool = pool.lock().unwrap_or_else(PoisonError::into_inner);
+    if pool.len() >= MAX_EXIT_POOL {
+        pool.remove(0);
+    }
+    pool.push(map);
+}
+
 impl Drop for InMemoryPackageMetaCache {
     fn drop(&mut self) {
-        if !RETAIN_AT_EXIT.load(Ordering::Relaxed) {
-            return;
-        }
-        let map = std::mem::take(&mut self.inner);
-        if map.is_empty() {
-            return;
-        }
-        let mut pool = EXIT_POOL.lock().unwrap_or_else(PoisonError::into_inner);
-        if pool.len() >= MAX_EXIT_POOL {
-            pool.remove(0);
-        }
-        pool.push(map);
+        retain_dropped_map(
+            RETAIN_AT_EXIT.load(Ordering::Relaxed),
+            &EXIT_POOL,
+            std::mem::take(&mut self.inner),
+        );
     }
 }
 

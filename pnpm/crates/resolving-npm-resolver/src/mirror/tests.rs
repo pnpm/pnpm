@@ -795,9 +795,21 @@ fn columnar_truncated_sidecar_falls_back_to_v1() {
     let pkg = fixture_package();
     save_meta_indexed(&mirror, &pkg, None, false).expect("save");
     let full = std::fs::read(&sidecar).expect("read sidecar");
-    std::fs::write(&sidecar, &full[..full.len() / 2]).expect("truncate sidecar");
-    let loaded = load_meta(&mirror).expect("v1 fallback still reads the mirror");
-    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
+    // Cuts inside the header, the string table, the fixed-width columns
+    // and the final completeness byte must each read as a miss of the
+    // sidecar, never as accepted input, while the mirror stays intact.
+    let cuts = [
+        65, // just past the two leading hashes, inside the header
+        full.len() / 2,
+        full.len() * 3 / 4,
+        full.len() - 1, // missing the final completeness byte
+    ];
+    for cut in cuts {
+        assert!(cut < full.len(), "cut {cut} must leave the sidecar truncated");
+        std::fs::write(&sidecar, &full[..cut]).expect("truncate sidecar");
+        let loaded = load_meta(&mirror).expect("v1 fallback still reads the mirror");
+        assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"), "cut: {cut}");
+    }
 }
 
 #[test]
@@ -945,4 +957,141 @@ fn columnar_sidecar_with_out_of_range_span_falls_back_to_v1() {
     assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.000Z"));
     let manifest = loaded.versions.get("1.0.0").expect("hydrate from v1 span");
     assert_eq!(manifest.dist.tarball, "https://registry/acme-1.0.0.tgz");
+}
+
+/// The sidecar must actually be selected, not silently ignored in favor
+/// of the v1 index: a hand-encoded sidecar carrying a different publish
+/// time than the v1 index proves which record the load used.
+#[test]
+fn columnar_intact_sidecar_is_selected_over_the_v1_index() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg = fixture_package();
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let raw = std::fs::read(&mirror).expect("read mirror");
+    let newline = raw
+        .iter()
+        .position(|&b| b == b'\n')
+        .expect("newline");
+    let mut fields =
+        std::str::from_utf8(&raw[..newline]).expect("utf8 magic line").split_whitespace();
+    let _magic = fields.next();
+    let headers_len: usize = fields
+        .next()
+        .expect("headers len")
+        .parse()
+        .expect("number");
+    let index_len: usize = fields
+        .next()
+        .expect("index len")
+        .parse()
+        .expect("number");
+    let index_start = newline + 1 + headers_len;
+    let index_region = &raw[index_start..index_start + index_len];
+    let index: super::MirrorIndex = serde_json::from_slice(index_region).expect("v1 index");
+    let spans = index.versions;
+    let fragments: Vec<_> = pkg.versions.fragments().collect();
+    let mut other_time = pkg.time
+        .as_deref()
+        .cloned()
+        .expect("fixture time");
+    other_time.insert(
+        "1.0.0".to_string(),
+        serde_json::Value::String("2025-03-01T00:00:00.000Z".to_string()),
+    );
+    let mut other = pkg.clone();
+    other.time = Some(std::sync::Arc::new(other_time));
+    let blob =
+        encode_index_from_meta(&other, &fragments, &spans, index_region).expect("encode sidecar");
+    std::fs::write(&sidecar, &blob).expect("write sidecar");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert_eq!(
+        loaded.published_at("1.0.0"),
+        Some("2025-03-01T00:00:00.000Z"),
+        "the sidecar's time must win over the v1 index's",
+    );
+}
+
+/// A publish time whose spelling the nanosecond column cannot reproduce
+/// must not be rewritten: the sidecar is skipped and the v1 index keeps
+/// the registry's exact string.
+#[test]
+fn columnar_noncanonical_time_spelling_skips_sidecar_and_v1_keeps_the_string() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": { "1.0.0": "2025-01-10T08:30:00Z" },
+        "versions": {
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    assert!(!sidecar.exists(), "sidecar must be skipped for noncanonical times");
+    let loaded = load_meta(&mirror).expect("v1 fallback reads the mirror");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00Z"));
+}
+
+/// A nonempty but unparsable publish time must not disappear: the
+/// sidecar is skipped and the v1 index keeps the original value.
+#[test]
+fn columnar_invalid_time_skips_sidecar_and_v1_keeps_the_string() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let sidecar = dir.path().join("acme.jsonl.v3col");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.0.0" },
+        "time": { "1.0.0": "bad-date" },
+        "versions": {
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    assert!(!sidecar.exists(), "sidecar must be skipped for invalid times");
+    let loaded = load_meta(&mirror).expect("v1 fallback reads the mirror");
+    assert_eq!(loaded.published_at("1.0.0"), Some("bad-date"));
+}
+
+/// Sub-millisecond precision must survive the round trip: the stored
+/// nanoseconds keep the original ordering when two versions publish in
+/// the same millisecond.
+#[test]
+fn columnar_submillisecond_time_precision_survives_round_trip() {
+    let dir = TempDir::new().expect("tmp dir");
+    let mirror = dir.path().join("acme.jsonl");
+    let pkg: Package = serde_json::from_value(serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "2.0.0" },
+        "time": {
+            "1.0.0": "2025-01-10T08:30:00.123900Z",
+            "2.0.0": "2025-01-10T08:30:00.123100Z"
+        },
+        "versions": {
+            "1.0.0": {
+                "name": "acme", "version": "1.0.0",
+                "dist": { "integrity": "sha512-A", "shasum": "0", "tarball": "https://registry/acme-1.0.0.tgz" }
+            },
+            "2.0.0": {
+                "name": "acme", "version": "2.0.0",
+                "dist": { "integrity": "sha512-B", "shasum": "1", "tarball": "https://registry/acme-2.0.0.tgz" }
+            }
+        }
+    }))
+    .expect("deserialize fixture");
+    save_meta_indexed(&mirror, &pkg, None, false).expect("save");
+    let loaded = load_meta(&mirror).expect("read back");
+    assert_eq!(loaded.published_at("1.0.0"), Some("2025-01-10T08:30:00.123900Z"));
+    assert_eq!(loaded.published_at("2.0.0"), Some("2025-01-10T08:30:00.123100Z"));
 }

@@ -79,7 +79,7 @@ fn build_columnar_input(
         .iter()
         .map(|(version, _, _, _)| version.as_str())
         .collect();
-    ensure_times_representable(meta.time.as_deref(), &span_keys)?;
+    ensure_times_losslessly_encodable(meta.time.as_deref(), &span_keys)?;
     let records = json_records(meta, meta.time.as_deref(), &span_keys)?;
     let versions: Vec<(String, u64, u32)> = prepared.rows
         .iter()
@@ -141,10 +141,15 @@ fn collect_entries(
         .collect()
 }
 
-/// A publish date outside the i64 nanosecond range (before ~1677 or
-/// after ~2262) cannot go into the time column; skipping the sidecar
-/// keeps the v1 index authoritative, so the exact string survives.
-fn ensure_times_representable(
+/// A publish timestamp must survive the nanosecond column losslessly:
+/// `Package::time` promises timestamps as the registry reported them, so
+/// a version's time that fails to parse, falls outside the i64
+/// nanosecond range (before ~1677 or after ~2262), or would format back
+/// to a different spelling (a noncanonical one the nanosecond column
+/// cannot reproduce, like second-only or date-only precision) makes
+/// the whole sidecar lossy. Skipping the sidecar keeps the v1 index
+/// authoritative, so the exact string survives.
+fn ensure_times_losslessly_encodable(
     time_map: Option<&HashMap<String, Value>>,
     span_keys: &std::collections::HashSet<&str>,
 ) -> Result<(), EncodeMetaError> {
@@ -161,12 +166,19 @@ fn ensure_times_representable(
         else {
             continue;
         };
-        if let Some(timestamp) = pnpm_time::parse_packument_timestamp(stamp)
-            && i64::try_from(timestamp.as_nanosecond()).is_err()
-        {
-            return Err(EncodeMetaError(serde::ser::Error::custom(
-                "publish time outside the i64 nanosecond range",
-            )));
+        let custom = |reason: &str| {
+            EncodeMetaError(serde::ser::Error::custom(format!(
+                "publish time of {version} cannot be stored losslessly: {reason}",
+            )))
+        };
+        let Some(timestamp) = pnpm_time::parse_packument_timestamp(stamp) else {
+            return Err(custom("not a parseable timestamp"));
+        };
+        if i64::try_from(timestamp.as_nanosecond()).is_err() {
+            return Err(custom("outside the i64 nanosecond range"));
+        }
+        if pnpm_time::format_nanos(timestamp) != stamp {
+            return Err(custom("formatting would change the registry's spelling"));
         }
     }
     Ok(())
@@ -228,30 +240,33 @@ fn encode_columnar_index(input: &ColumnarInput) -> Vec<u8> {
         .iter()
         .map(|(version, _, _)| 2 + version.len())
         .sum();
-    let mut out = Vec::new();
-    out.extend_from_slice(&input.index_hash);
-    put_u32(&mut out, input.name.len() as u32);
-    out.extend_from_slice(input.name.as_bytes());
-    put_u32(&mut out, input.dist_tags_json.len() as u32);
-    out.extend_from_slice(&input.dist_tags_json);
-    put_json(&mut out, input.homepage_json.as_deref());
-    put_json(&mut out, input.reserved_time_json.as_deref());
-    put_u32(&mut out, version_count as u32);
-    put_u32(&mut out, string_table_len as u32);
+    let mut payload = Vec::new();
+    put_u32(&mut payload, input.name.len() as u32);
+    payload.extend_from_slice(input.name.as_bytes());
+    put_u32(&mut payload, input.dist_tags_json.len() as u32);
+    payload.extend_from_slice(&input.dist_tags_json);
+    put_json(&mut payload, input.homepage_json.as_deref());
+    put_json(&mut payload, input.reserved_time_json.as_deref());
+    put_u32(&mut payload, version_count as u32);
+    put_u32(&mut payload, string_table_len as u32);
     for (version, _, _) in &input.versions {
-        put_u16(&mut out, version.len() as u16);
-        out.extend_from_slice(version.as_bytes());
+        put_u16(&mut payload, version.len() as u16);
+        payload.extend_from_slice(version.as_bytes());
     }
     for (_, offset, _) in &input.versions {
-        put_u64(&mut out, *offset);
+        put_u64(&mut payload, *offset);
     }
     for (_, _, len) in &input.versions {
-        put_u32(&mut out, *len);
+        put_u32(&mut payload, *len);
     }
     for nanos in &input.time_nanos {
-        put_i64(&mut out, nanos.unwrap_or(ABSENT_TIME));
+        put_i64(&mut payload, nanos.unwrap_or(ABSENT_TIME));
     }
-    out.push(u8::from(input.time_complete));
+    payload.push(u8::from(input.time_complete));
+    let mut out = Vec::with_capacity(64 + payload.len());
+    out.extend_from_slice(&input.index_hash);
+    out.extend_from_slice(&Sha256::digest(&payload));
+    out.extend_from_slice(&payload);
     out
 }
 

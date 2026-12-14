@@ -6,6 +6,7 @@ use super::{
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
+    MAX_SIDECAR_LEN,
     MetaHeaders,
     MirrorFile,
     Package,
@@ -141,25 +142,46 @@ fn load_index_and_spans(
     layout: &MirrorLayout,
     file_size: u64,
 ) -> Option<(IndexRecord, Spans)> {
-    if let Ok(sidecar) = fs::read(columnar_sidecar_path(pkg_mirror))
+    if let Some(sidecar) = read_sidecar_capped(&columnar_sidecar_path(pkg_mirror))
         && let Some(record) = parse_columnar_index(&sidecar, v1_index)
         && let Some(spans) =
-            absolute_spans(record.versions.clone(), layout.fragment_base, file_size)
+            absolute_spans(record.versions.clone(), layout.fragment_base, file_size, true)
     {
         return Some((record, spans));
     }
     let record = parse_v1_index(v1_index)?;
-    let spans = absolute_spans(record.versions.clone(), layout.fragment_base, file_size)?;
+    let spans = absolute_spans(record.versions.clone(), layout.fragment_base, file_size, false)?;
     Some((record, spans))
+}
+
+/// Read the columnar sidecar capped at [`MAX_SIDECAR_LEN`], enforced
+/// while reading (not just via a pre-read size check, so a file that
+/// grows mid-read is still bounded). An unreadable or over-limit sidecar
+/// is treated as absent, so the load falls back to the v1 index.
+fn read_sidecar_capped(path: &Path) -> Option<Vec<u8>> {
+    let file = File::open(path).ok()?;
+    let mut bytes = Vec::new();
+    file.take(u64::try_from(MAX_SIDECAR_LEN).ok()? + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > MAX_SIDECAR_LEN {
+        return None;
+    }
+    Some(bytes)
 }
 
 /// Rebase the relative spans and reject any that fall outside the file,
 /// a truncated or hand-edited mirror reads as a miss rather than
-/// handing out garbage fragments later.
+/// handing out garbage fragments later. In `strict` mode (the columnar
+/// sidecar) a row the validation drops rejects the whole index, so a
+/// damaged sidecar falls back to the intact v1 index instead of
+/// silently serving a reduced version set; the v1 path keeps its
+/// skip policy.
 pub(super) fn absolute_spans(
     versions: Vec<(String, u64, u32)>,
     fragment_base: usize,
     file_size: u64,
+    strict: bool,
 ) -> Option<Vec<(String, u64, u32)>> {
     let mut spans = Vec::with_capacity(versions.len());
     for (version, offset, len) in versions {
@@ -169,6 +191,9 @@ pub(super) fn absolute_spans(
         // corrupt index from driving huge hydration allocations, and
         // the writer never persists such fragments.
         if len > MAX_FRAGMENT_LEN {
+            if strict {
+                return None;
+            }
             continue;
         }
         let absolute = (fragment_base as u64).checked_add(offset)?;

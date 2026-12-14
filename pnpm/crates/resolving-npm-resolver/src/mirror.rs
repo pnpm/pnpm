@@ -28,11 +28,10 @@
 //! reading pacquet-written mirrors. Alongside each `.jsonl`, pacquet
 //! writes a columnar sidecar (`<name>.jsonl.v3col`, see
 //! `mirror::columnar`): version strings in one string table and
-//! fixed-width columns for the fragment span, the publish time in
-//! milliseconds and the semver rank, so pacquet's load bounds-checks
-//! bytes instead of parsing JSON and never re-parses or re-sorts
-//! versions or timestamps (pnpm/tasks#328, option 3). pnpm's two-line
-//! NDJSON format is also readable.
+//! fixed-width columns for the fragment span and the publish time in
+//! nanoseconds, so pacquet's load bounds-checks bytes instead of
+//! deserializing the JSON index (pnpm/tasks#328, option 3). pnpm's
+//! two-line NDJSON format is also readable.
 //!
 //! Offsets in the index are relative to the fragment section; the
 //! loader rebases them so each version's slot can read its span
@@ -220,6 +219,12 @@ pub enum SaveMetaError {
 const MAX_HEADERS_LEN: usize = 64 * 1024;
 const MAX_INDEX_LEN: usize = 64 * 1024 * 1024;
 
+/// Cap for reading the columnar sidecar. It scales with the version
+/// count (~32 bytes per version), so the same bound as the v1 index
+/// leaves ample headroom while capping what a tampered or stale
+/// sidecar can make one load allocate.
+const MAX_SIDECAR_LEN: usize = 64 * 1024 * 1024;
+
 /// Ceiling for a single version fragment's declared span. The span
 /// end is validated against the file size, but a sparse file makes
 /// the file size itself untrustworthy, without a per-fragment bound
@@ -270,9 +275,8 @@ pub fn get_pkg_mirror_path(
 }
 
 /// Magic + format version. The trailing space separates it from the
-/// two record lengths on the same line. Kept at `pnpm-meta-v1` so the
-/// published pnpm v12 keeps reading pacquet-written mirrors; pacquet
-/// adds a columnar sidecar (`<name>.jsonl.v3col`) for its faster load.
+/// two record lengths on the same line; see the module docs for why the
+/// value stays `pnpm-meta-v1`.
 const MIRROR_FORMAT_ID: &str = "pnpm-meta-v1";
 /// Extension of the columnar sidecar written next to each `.jsonl`.
 const COLUMNAR_SIDECAR_EXT: &str = "v3col";
@@ -390,7 +394,8 @@ fn write_columnar_sidecar(
 }
 
 /// Path of the columnar sidecar written next to `pkg_mirror`.
-pub(super) fn columnar_sidecar_path(pkg_mirror: &Path) -> PathBuf {
+#[must_use]
+pub fn columnar_sidecar_path(pkg_mirror: &Path) -> PathBuf {
     let mut name = pkg_mirror
         .file_name()
         .and_then(|n| n.to_str())
@@ -646,7 +651,14 @@ fn save_meta_with(
             .create_new(true)
             .open(&temp)
             .map_err(|error| SaveMetaError::WriteTemp { temp: temp.clone(), error })?;
-        write(&mut file).map_err(|error| SaveMetaError::WriteTemp { temp: temp.clone(), error })?;
+        let write_result = write(&mut file);
+        drop(file);
+        if let Err(error) = write_result {
+            // Best-effort cleanup so a failed write (e.g. ENOSPC) does
+            // not leave a partial temp file behind.
+            let _ = fs::remove_file(&temp);
+            return Err(SaveMetaError::WriteTemp { temp, error });
+        }
     }
     fs::rename(&temp, pkg_mirror)
         .map_err(|error| {
