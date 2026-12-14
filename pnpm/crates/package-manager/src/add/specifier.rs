@@ -89,7 +89,7 @@ pub(super) async fn resolve_added_dependency(
     );
     let types_selector =
         super::types::resolve_types_selector(package_name, &saved, manifest, inputs).await?;
-    let (manifest_specifier, mut updated_catalogs, mut warnings) = resolve_catalog_and_warnings(
+    let (manifest_specifier, updated_catalogs, mut warnings) = resolve_catalog_and_warnings(
         inputs,
         package_name,
         saved.specifier,
@@ -97,12 +97,6 @@ pub(super) async fn resolve_added_dependency(
         package_selector,
         saved.picked.as_ref(),
     )?;
-    if let Some(picked) = saved.picked
-        .as_ref()
-        .filter(|_| pins_dist_tag(package_selector, inputs.add.config.default_tag()))
-    {
-        pin_catalog_entry(&mut updated_catalogs, package_name, &picked.version);
-    }
     warnings.extend(selector.linked_peer_dependencies_warning(package_name, inputs.prefix));
     Ok(ResolvedAddedDependency {
         package_name: package_name.to_string(),
@@ -179,6 +173,11 @@ fn resolve_catalog_and_warnings(
         bare_specifier,
         &mut updated_catalogs,
     );
+    if let Some(picked) =
+        picked.filter(|_| pins_dist_tag(package_selector, inputs.add.config.default_tag()))
+    {
+        pin_catalog_entry(&mut updated_catalogs, package_name, &picked.version);
+    }
     let warnings = super::source::collect_dependency_warnings(
         outcome.warning,
         prev_specifier,
