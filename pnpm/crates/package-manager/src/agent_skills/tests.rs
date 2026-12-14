@@ -177,17 +177,18 @@ fn skills_gitignore_false_does_not_read_a_named_pipe() {
 }
 
 #[test]
-fn skills_gitignore_false_reports_an_unreadable_gitignore() {
+fn skills_gitignore_false_refuses_an_unreadable_gitignore_before_changing_links() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let skills_dir = root.path().join(".claude/skills");
     fs::create_dir_all(&skills_dir).unwrap();
+    let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
     fs::write(skills_dir.join(".gitignore"), [0xff, 0xfe]).unwrap();
-    let unlisted = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], None) };
+    let revoked = Config { skills_gitignore: Some(false), ..config(&[("foo", false)], None) };
 
-    let error = sync(root.path(), &lockfile, &unlisted, &[], None).unwrap_err();
+    let error = sync(root.path(), &lockfile, &revoked, &listed.linked, None).unwrap_err();
 
     assert!(matches!(error, AgentSkillsError::Io { .. }), "{error:?}");
-    assert!(fs::symlink_metadata(skills_dir.join("guide")).is_err());
+    assert!(skills_dir.join("guide/SKILL.md").is_file());
 }
 
 #[test]

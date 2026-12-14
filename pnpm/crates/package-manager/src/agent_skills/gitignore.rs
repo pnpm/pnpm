@@ -64,7 +64,8 @@ impl GitignoreBlock {
         if config.lists_skill_links_in_gitignore() { Self::Listed } else { Self::Removed }
     }
 
-    /// [`check_gitignores_writable`] when the sync writes the block.
+    /// Refuse what [`GitignoreBlock::sync`] would refuse, before any link
+    /// changes.
     pub(super) fn check_writable<'entry>(
         self,
         target_root: &Path,
@@ -72,7 +73,9 @@ impl GitignoreBlock {
     ) -> Result<(), AgentSkillsError> {
         match self {
             Self::Listed => check_gitignores_writable(target_root, affected),
-            Self::Removed => Ok(()),
+            Self::Removed => affected_dirs(target_root, affected)
+                .into_keys()
+                .try_for_each(|dir| regular_gitignore(&dir.join(".gitignore")).map(drop)),
         }
     }
 
@@ -90,24 +93,27 @@ impl GitignoreBlock {
 }
 
 /// Remove pnpm's ignore block from each affected directory and keep every
-/// other byte of the file. Only a regular file is read: pnpm writes its
-/// block to no other kind, and a named pipe would block.
+/// other byte of the file.
 fn remove_gitignore_blocks<'entry>(
     target_root: &Path,
     affected: impl IntoIterator<Item = &'entry String>,
 ) -> Result<(), AgentSkillsError> {
     for dir in affected_dirs(target_root, affected).into_keys() {
         let path = dir.join(".gitignore");
-        if !is_regular_file(&path)? {
-            continue;
-        }
-        let Some(existing) = read_gitignore(&path)? else { continue };
+        let Some(existing) = regular_gitignore(&path)? else { continue };
         let Some(remaining) = without_blocks(&existing) else { continue };
         let written =
             if remaining.is_empty() { fs::remove_file(&path) } else { fs::write(&path, remaining) };
         written.map_err(|source| AgentSkillsError::Io { path, source })?;
     }
     Ok(())
+}
+
+/// The text of the `.gitignore` at `path` when it is a regular file, the
+/// only kind pnpm writes its block to. Nothing else is read: a named pipe
+/// would block.
+fn regular_gitignore(path: &Path) -> Result<Option<String>, AgentSkillsError> {
+    if is_regular_file(path)? { read_gitignore(path) } else { Ok(None) }
 }
 
 /// Whether `path` is a regular file. A missing entry is not one.
