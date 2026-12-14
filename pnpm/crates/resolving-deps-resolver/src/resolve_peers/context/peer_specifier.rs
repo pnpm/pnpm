@@ -141,12 +141,20 @@ pub(in super::super) fn peer_id_pair(result: &ResolveResult) -> PeerId {
     PeerId::Pair { name, version: format!("{registry_name}:{version}") }
 }
 
-/// The resolution id without its `<name>@` prefix, which a runtime's id
-/// (`node@runtime:22.0.0`) carries and a URL or `file:` id does not.
-fn unqualified_id<'r>(result: &'r ResolveResult, name: &str) -> &'r str {
+/// The resolution id without the `<name>@` prefix of the package's own
+/// name. A runtime's id (`node@runtime:22.0.0`) and the id of a package
+/// reused from the lockfile (its key) carry one; a URL or `file:` id from a
+/// fresh resolution does not.
+fn unqualified_id<'r>(result: &'r ResolveResult, alias_name: &str) -> &'r str {
     let id = result.id.as_str();
-    id.strip_prefix(name)
-        .and_then(|rest| rest.strip_prefix('@'))
+    let manifest_name = result.package.manifest
+        .as_deref()
+        .and_then(|manifest| manifest.get("name"))
+        .and_then(serde_json::Value::as_str);
+    [manifest_name, Some(alias_name)]
+        .into_iter()
+        .flatten()
+        .find_map(|name| id.strip_prefix(name)?.strip_prefix('@'))
         .unwrap_or(id)
 }
 

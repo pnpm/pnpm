@@ -632,6 +632,30 @@ fn peer_id_pair_names_a_runtime_once() {
     assert_eq!(version, "runtime:22.0.0");
 }
 
+/// A git package reused from the lockfile has its key for an id, which a
+/// fresh resolution's URL id does not start with. Both name the peer alike.
+#[test]
+fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
+    for alias in ["git-pkg", "my-alias"] {
+        let mut result = resolve_result("git-pkg", "1.0.0");
+        result.package.name_ver = None;
+        result.alias = Some(alias.to_string());
+        result.package.manifest =
+            Some(std::sync::Arc::new(serde_json::json!({ "name": "git-pkg" })));
+        let mut fresh = result.clone();
+        fresh.id = PkgResolutionId::from("git+file:///repo#0123456".to_string());
+        result.id = PkgResolutionId::from("git-pkg@git+file:///repo#0123456".to_string());
+
+        let reused = peer_id_pair(&result);
+
+        assert_eq!(reused, peer_id_pair(&fresh), "alias {alias}");
+        let PeerId::Pair { name, version } = reused else {
+            panic!("expected a name/version pair");
+        };
+        assert_eq!((name.as_str(), version.as_str()), (alias, "git+file:///repo#0123456"));
+    }
+}
+
 #[test]
 fn peer_id_pair_leaves_an_ordinary_registry_package_bare() {
     let PeerId::Pair { name, version } = peer_id_pair(&resolve_result("foo", "1.0.0")) else {
