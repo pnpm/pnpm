@@ -73,6 +73,6 @@ fn a_local_slot_must_link_its_runtime_where_the_layout_places_it() {
     let back_in_project = runtime_children_linked(&parent, &parent_snapshot, &layout, &policy);
     assert!(
         !back_in_project.unwrap(),
-        "a link into the global store matched a runtime the project keeps"
+        "a link into the global store matched a runtime the project keeps",
     );
 }
