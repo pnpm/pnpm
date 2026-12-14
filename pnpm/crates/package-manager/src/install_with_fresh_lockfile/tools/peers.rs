@@ -42,8 +42,8 @@ impl<'l> Project<'l> {
             .map(|(_, key)| key)
             .collect();
         for (tool, key) in direct_tools(self.importer) {
-            let tree = reached_from([key], snapshots);
-            let own = regularly_reached(self.lockfile, snapshots, &tree);
+            let tree = reached_from([key.clone()], snapshots);
+            let own = regular_closure(self.lockfile, snapshots, [key]);
             let taken = tree
                 .iter()
                 .flat_map(|package| peer_edges(self.lockfile, snapshots, package))
@@ -83,9 +83,7 @@ impl<'l> Project<'l> {
             .flat_map(regular_dependencies)
             .map(|(_, key)| key)
             .collect();
-        let reached = reached_from(direct.iter().cloned(), snapshots);
-        let mut regular = regularly_reached(self.lockfile, snapshots, &reached);
-        regular.extend(direct);
+        let regular = regular_closure(self.lockfile, snapshots, direct);
         let own = reached_from(regular_dependencies(self.importer).map(|(_, key)| key), snapshots);
         for package in &own {
             let tool = peer_edges(self.lockfile, snapshots, package)
@@ -156,25 +154,31 @@ fn reached_from(
     reached
 }
 
-/// The snapshots that a package of `packages` depends on other than as a
-/// peer, which the packages therefore provide among themselves.
-fn regularly_reached(
+/// The snapshots `roots` reach through dependencies other than peers,
+/// themselves included, which they therefore provide on their own. A peer
+/// edge is not followed, so what a peer reaches does not count.
+fn regular_closure(
     lockfile: &Lockfile,
     snapshots: &HashMap<PackageKey, SnapshotEntry>,
-    packages: &HashSet<PackageKey>,
+    roots: impl IntoIterator<Item = PackageKey>,
 ) -> HashSet<PackageKey> {
-    packages
-        .iter()
-        .filter_map(|key| Some((key, snapshots.get(key)?)))
-        .flat_map(|(key, snapshot)| {
-            let peers = peer_names(lockfile, key);
+    let mut pending: Vec<PackageKey> = roots.into_iter().collect();
+    let mut reached = HashSet::new();
+    while let Some(key) = pending.pop() {
+        let Some(snapshot) = snapshots.get(&key) else { continue };
+        let peers = peer_names(lockfile, &key);
+        if !reached.insert(key) {
+            continue;
+        }
+        pending.extend(
             children(snapshot)
-                .filter(move |(alias, _)| {
+                .filter(|(alias, _)| {
                     !peers.is_some_and(|peers| peers.contains_key(&alias.to_string()))
                 })
-                .map(|(_, child)| child)
-        })
-        .collect()
+                .map(|(_, child)| child),
+        );
+    }
+    reached
 }
 
 /// The peer dependencies of the snapshot `key`, with what each resolves to.

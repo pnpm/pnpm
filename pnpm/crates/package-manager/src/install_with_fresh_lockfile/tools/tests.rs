@@ -353,3 +353,40 @@ fn the_newest_npm_alias_provides_its_package() {
 
     assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "react"), "{error}");
 }
+
+/// `host` is the project's, and only a regular cycle through the peer
+/// leads back to it, so the tool still takes it from the project.
+#[test]
+fn a_regular_cycle_through_a_peer_does_not_make_it_the_tools_own() {
+    let lockfile = lockfile(concat!(
+        "    dependencies:\n",
+        "      host: {specifier: 1.0.0, version: 1.0.0}\n",
+        "    devDependencies:\n",
+        "      cli: {specifier: 1.0.0, version: 1.0.0(host@1.0.0)}\n",
+        "    dependenciesMeta:\n",
+        "      cli: {tool: true}\n",
+        "packages:\n",
+        "  cli@1.0.0:\n",
+        "    resolution: {integrity: sha512-AAAA}\n",
+        "    peerDependencies:\n",
+        "      host: '*'\n",
+        "  host@1.0.0:\n",
+        "    resolution: {integrity: sha512-BBBB}\n",
+        "  bridge@1.0.0:\n",
+        "    resolution: {integrity: sha512-CCCC}\n",
+        "snapshots:\n",
+        "  cli@1.0.0(host@1.0.0):\n",
+        "    dependencies:\n",
+        "      host: 1.0.0\n",
+        "  host@1.0.0:\n",
+        "    dependencies:\n",
+        "      bridge: 1.0.0\n",
+        "  bridge@1.0.0:\n",
+        "    dependencies:\n",
+        "      host: 1.0.0\n",
+    ));
+
+    let error = check_tools(&lockfile, true).unwrap_err();
+
+    assert!(matches!(error, ToolError::NeedsPeers { ref peer, .. } if peer == "host"), "{error}");
+}
