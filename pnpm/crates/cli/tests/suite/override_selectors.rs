@@ -393,6 +393,7 @@ overrides:
         .flatten()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
+    dbg!(&overrides);
     assert_eq!(overrides, [("is-negative", "2.1.0"), ("is-positive", "3.1.0")]);
 
     pnpm_in(&workspace)

@@ -424,6 +424,7 @@ fn wildcard_target_with_catalog_value_expands_to_each_matching_catalog_entry() {
     let input =
         HashMap::from([("parent@^1>@scope/*:prod".to_string(), "catalog:shared".to_string())]);
     let out = parse_overrides(&input, &catalogs).unwrap();
+    dbg!(&out);
     let typed = |name| sel_typed(name, None, OverrideDependencyType::Prod);
     assert_eq!(
         out,
@@ -458,6 +459,7 @@ fn wildcard_target_with_default_catalog_value_reads_the_default_catalog() {
         catalogs_of(&[("default", &[("is-number", "6.0.0")]), ("other", &[("is-odd", "3.0.1")])]);
     let input = HashMap::from([("is-*".to_string(), "catalog:".to_string())]);
     let out = parse_overrides(&input, &catalogs).unwrap();
+    dbg!(&out);
     assert_eq!(out.len(), 1);
     assert_eq!(out[0].target_pkg, sel("is-number", None));
     assert_eq!(out[0].new_bare_specifier, "6.0.0");
@@ -469,6 +471,7 @@ fn wildcard_target_with_default_catalog_value_reads_the_default_catalog() {
 fn wildcard_target_with_a_plain_value_is_not_expanded() {
     let input = HashMap::from([("is-odd>is-*".to_string(), "6.0.0".to_string())]);
     let out = parse_overrides(&input, &Catalogs::new()).unwrap();
+    dbg!(&out);
     assert_eq!(out, vec![vo("is-odd>is-*", "6.0.0", Some(sel("is-odd", None)), sel("is-*", None))]);
 }
 
@@ -556,6 +559,7 @@ fn wildcard_expansion_skips_catalog_keys_that_are_not_exact_target_names() {
     )]);
     let input = HashMap::from([("is-*".to_string(), "catalog:".to_string())]);
     let out = parse_overrides(&input, &catalogs).unwrap();
+    dbg!(&out);
     assert_eq!(
         out.iter()
             .map(|entry| entry.target_pkg.name.as_str())

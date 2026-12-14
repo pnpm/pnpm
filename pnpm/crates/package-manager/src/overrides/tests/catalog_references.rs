@@ -81,8 +81,10 @@ fn catalog_reference_rewriter_keeps_the_catalog_reference_of_each_wildcard_expan
         overrides_catalog_reference_rewriter(&config, &catalogs, Path::new("/workspace"))
             .expect("parse overrides")
             .expect("overrides are configured");
+    let received = rewritten(&reference_rewriter, "app", declared());
+    dbg!(&received);
     assert_eq!(
-        rewritten(&reference_rewriter, "app", declared()),
+        received,
         pairs(&[("lib", "catalog:local"), ("lib-extra", "catalog:local"), ("other", "^3.0.0")]),
     );
 }
@@ -94,8 +96,7 @@ fn catalog_reference_rewriter_keeps_each_written_value_of_keys_that_differ_in_wh
         overrides_catalog_reference_rewriter(&config, &local_catalog(), Path::new("/workspace"))
             .expect("parse overrides")
             .expect("overrides are configured");
-    assert_eq!(
-        rewritten(&reference_rewriter, "app", prod_only(&[("lib", "^1.0.0")])),
-        pairs(&[("lib", "catalog:local")]),
-    );
+    let received = rewritten(&reference_rewriter, "app", prod_only(&[("lib", "^1.0.0")]));
+    dbg!(&received);
+    assert_eq!(received, pairs(&[("lib", "catalog:local")]));
 }

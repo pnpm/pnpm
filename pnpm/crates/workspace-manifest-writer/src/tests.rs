@@ -437,6 +437,7 @@ mod remove_unused_catalogs {
             None,
             &[&consumer],
         );
+        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(
             out.as_deref(),
             Some(
