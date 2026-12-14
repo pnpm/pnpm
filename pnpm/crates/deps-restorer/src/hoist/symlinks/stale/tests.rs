@@ -11,7 +11,7 @@ fn concurrent_hoists_replace_the_same_stale_dependency_link() {
     std::fs::create_dir_all(&target).unwrap();
     std::fs::create_dir_all(&modules).unwrap();
     std::fs::write(target.join("index.js"), "module.exports = 2").unwrap();
-    let layout = crate::VirtualStoreLayout::legacy(store.clone(), usize::MAX);
+    let layout = crate::VirtualStoreLayout::legacy(&store, usize::MAX);
 
     for iteration in 0..100 {
         let link = modules.join(format!("dep-{iteration}"));

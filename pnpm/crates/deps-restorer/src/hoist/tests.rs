@@ -1045,7 +1045,7 @@ fn update_stale_hoist_symlink_replaces_virtual_store_resident_symlink() {
     crate::hoist::symlinks::update_stale_hoist_symlink(
         &dep_dir,
         &dest,
-        &crate::VirtualStoreLayout::legacy(virtual_store_dir.clone(), usize::MAX),
+        &crate::VirtualStoreLayout::legacy(&virtual_store_dir, usize::MAX),
         &install_state_dir,
     )
     .expect("should replace virtual-store-resident symlink");
@@ -1086,7 +1086,7 @@ fn update_stale_hoist_symlink_replaces_internal_pnpm_symlink() {
     crate::hoist::symlinks::update_stale_hoist_symlink(
         &dep_dir,
         &dest,
-        &crate::VirtualStoreLayout::legacy(virtual_store_dir.clone(), usize::MAX),
+        &crate::VirtualStoreLayout::legacy(&virtual_store_dir, usize::MAX),
         &install_state_dir,
     )
     .expect("should replace internal-pnpm-resident symlink");
@@ -1127,7 +1127,7 @@ fn update_stale_hoist_symlink_preserves_external_symlink() {
     crate::hoist::symlinks::update_stale_hoist_symlink(
         &dep_dir,
         &dest,
-        &crate::VirtualStoreLayout::legacy(virtual_store_dir.clone(), usize::MAX),
+        &crate::VirtualStoreLayout::legacy(&virtual_store_dir, usize::MAX),
         &install_state_dir,
     )
     .expect("should preserve external symlink");
@@ -1159,7 +1159,7 @@ fn update_stale_hoist_symlink_preserves_regular_directory() {
     crate::hoist::symlinks::update_stale_hoist_symlink(
         &dep_dir,
         &dest,
-        &crate::VirtualStoreLayout::legacy(virtual_store_dir.clone(), usize::MAX),
+        &crate::VirtualStoreLayout::legacy(&virtual_store_dir, usize::MAX),
         &install_state_dir,
     )
     .expect("should preserve directory");
@@ -1190,7 +1190,7 @@ fn update_stale_hoist_symlink_is_noop_when_already_correct() {
     crate::hoist::symlinks::update_stale_hoist_symlink(
         &dep_dir,
         &dest,
-        &crate::VirtualStoreLayout::legacy(virtual_store_dir.clone(), usize::MAX),
+        &crate::VirtualStoreLayout::legacy(&virtual_store_dir, usize::MAX),
         &install_state_dir,
     )
     .expect("should leave an already-correct symlink untouched");

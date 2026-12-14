@@ -379,11 +379,11 @@ struct SlotForceInputs {
     force_import: bool,
 }
 
-fn slot_import_opts<'a>(
+fn slot_import_opts(
     shared_slot: bool,
     slot: SlotForceInputs,
-    swap_lock: Option<&'a crate::ModulesSwapLock>,
-) -> ImportIndexedDirOpts<'a> {
+    swap_lock: Option<&crate::ModulesSwapLock>,
+) -> ImportIndexedDirOpts<'_> {
     let SlotForceInputs {
         source_is_mutable,
         source_exists,

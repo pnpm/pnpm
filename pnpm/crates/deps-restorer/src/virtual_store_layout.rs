@@ -254,20 +254,19 @@ impl VirtualStoreLayout {
         let cache_key = SideEffectsCacheKey::from_config(config);
         if !config.enable_global_virtual_store {
             let platform = selected_platform(supported_architectures);
-            let runtime_slots = RuntimeSlots::of(
-                config.global_virtual_store_dir.clone(),
-                snapshots.map(|snapshots| runtime_slots::HashInputs {
-                    snapshots,
-                    packages,
-                    engine,
-                    gating: BuildGating::of(config, allow_build_policy, &cache_key),
-                    lockfile_dir,
-                    platform: &platform,
-                }),
-            );
+            let hash_inputs = snapshots.map(|snapshots| runtime_slots::HashInputs {
+                snapshots,
+                packages,
+                engine,
+                gating: BuildGating::of(config, allow_build_policy, &cache_key),
+                lockfile_dir,
+                platform: &platform,
+            });
+            let runtime_slots =
+                RuntimeSlots::of(config.global_virtual_store_dir.clone(), hash_inputs.as_ref());
             return VirtualStoreLayout {
                 engine_name: engine.map(str::to_owned),
-                env_hash: cache_key.env_hash.clone(),
+                env_hash: cache_key.env_hash,
                 package_store_dir,
                 gvs_suffixes: None,
                 virtual_store_dir_max_length,

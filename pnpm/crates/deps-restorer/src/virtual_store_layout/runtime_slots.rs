@@ -45,7 +45,7 @@ pub(super) struct HashInputs<'h> {
 impl RuntimeSlots {
     /// The slots hash over the whole lockfile graph, as a global virtual
     /// store install hashes them.
-    pub(super) fn of(global_virtual_store_dir: PathBuf, inputs: Option<HashInputs<'_>>) -> Self {
+    pub(super) fn of(global_virtual_store_dir: PathBuf, inputs: Option<&HashInputs<'_>>) -> Self {
         let suffixes = inputs.map(hash_runtime_slots).unwrap_or_default();
         RuntimeSlots { global_virtual_store_dir, suffixes }
     }
@@ -65,7 +65,7 @@ impl RuntimeSlots {
     }
 }
 
-fn hash_runtime_slots(inputs: HashInputs<'_>) -> HashMap<PackageKey, String> {
+fn hash_runtime_slots(inputs: &HashInputs<'_>) -> HashMap<PackageKey, String> {
     let runtimes: HashMap<PackageKey, SnapshotEntry> = inputs.snapshots
         .iter()
         .filter(|(key, _)| is_runtime_dep_path(&key.to_string()))
