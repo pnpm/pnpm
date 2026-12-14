@@ -149,13 +149,31 @@ fn skills_gitignore_false_removes_the_block_when_agent_skills_are_turned_off() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let gitignore = root.path().join(".claude/skills/.gitignore");
     fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
-    fs::write(&gitignore, "local\n").unwrap();
+    fs::write(&gitignore, "pnpm-*\r\nlocal").unwrap();
     let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
+    fs::write(&gitignore, "pnpm-*\r\n# pnpm\n/guide\n# pnpm end\nlocal").unwrap();
     let off = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], Some(&[])) };
 
     sync(root.path(), &lockfile, &off, &listed.linked, None).unwrap();
 
-    assert_eq!(fs::read_to_string(&gitignore).unwrap(), "local\n");
+    assert_eq!(fs::read_to_string(&gitignore).unwrap(), "pnpm-*\r\nlocal");
+}
+
+#[test]
+#[cfg_attr(not(unix), ignore = "requires the Unix mkfifo command")]
+fn skills_gitignore_false_does_not_read_a_named_pipe() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let skills_dir = root.path().join(".claude/skills");
+    fs::create_dir_all(&skills_dir).unwrap();
+    let mut mkfifo = pnpm_process::Command::new("mkfifo");
+    mkfifo.arg(skills_dir.join(".gitignore"));
+    let fifo_status = mkfifo.status().expect("run mkfifo");
+    assert!(fifo_status.success(), "mkfifo failed");
+    let unlisted = Config { skills_gitignore: Some(false), ..config(&[("foo", true)], None) };
+
+    let state = sync(root.path(), &lockfile, &unlisted, &[], None).unwrap();
+
+    assert_eq!(state.linked, [".claude/skills/guide"]);
 }
 
 #[test]

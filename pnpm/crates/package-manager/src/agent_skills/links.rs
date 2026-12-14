@@ -6,8 +6,7 @@ use super::{
     SyncAgentSkills,
     discovery::MAX_SKILL_DIR_DEPTH,
     gitignore::{
-        check_gitignores_writable,
-        sync_gitignores,
+        GitignoreBlock,
         update_gitignores,
     },
     targets::STANDARD_AGENT_DIRS,
@@ -45,8 +44,8 @@ pub(super) fn reconcile_links(
     }
     ensure_unoccupied(target_root, input.linked, &to_write, input.config.virtual_store_dir())?;
     let affected = || input.linked.iter().chain(desired.keys());
-    let lists_links = input.config.lists_skill_links_in_gitignore();
-    check_gitignores_writable(target_root, affected().filter(|_| lists_links))?;
+    let gitignore_block = GitignoreBlock::of(input.config);
+    gitignore_block.check_writable(target_root, affected())?;
     let keep = desired
         .keys()
         .chain(other_links)
@@ -55,7 +54,7 @@ pub(super) fn reconcile_links(
     prune(target_root, input.linked, &keep)?;
     let created = absent_entries(target_root, &to_write);
     materialize(target_root, &to_write)
-        .and_then(|()| sync_gitignores(target_root, affected(), &keep, lists_links))
+        .and_then(|()| gitignore_block.sync(target_root, affected(), &keep))
         .inspect_err(|_| remove_created_links(target_root, &created))
 }
 

@@ -284,12 +284,8 @@ fn sync_with_other_links(
 ) -> Result<AgentSkillsState, AgentSkillsError> {
     if input.config.agent_skills_turned_off() {
         prune(input.target_root, input.linked, other_links)?;
-        gitignore::sync_gitignores(
-            input.target_root,
-            input.linked,
-            other_links,
-            input.config.lists_skill_links_in_gitignore(),
-        )?;
+        gitignore::GitignoreBlock::of(input.config)
+            .sync(input.target_root, input.linked, other_links)?;
         return Ok(AgentSkillsState::default());
     }
     let (pending_sources, approved) = decide_approvals(input)?;

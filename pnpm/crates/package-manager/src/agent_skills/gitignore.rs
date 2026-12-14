@@ -4,6 +4,7 @@ use super::{
     AgentSkillsError,
     links::recorded_parent_is_within_root,
 };
+use pnpm_config::Config;
 use std::{
     collections::{
         BTreeMap,
@@ -26,7 +27,7 @@ const GITIGNORE_SECTION: &str = "pnpm";
 
 /// Refuse the update [`update_gitignores`] would refuse, before any link
 /// changes: the links it would leave behind are recorded nowhere.
-pub(super) fn check_gitignores_writable<'entry>(
+fn check_gitignores_writable<'entry>(
     target_root: &Path,
     affected: impl IntoIterator<Item = &'entry String>,
 ) -> Result<(), AgentSkillsError> {
@@ -48,46 +49,81 @@ fn read_gitignore(path: &Path) -> Result<Option<String>, AgentSkillsError> {
     }
 }
 
-/// [`update_gitignores`] for a sync that lists its links, and
-/// [`remove_gitignore_blocks`] for a project that opted out with
-/// `skills.gitignore: false`.
-pub(super) fn sync_gitignores<'entry>(
-    target_root: &Path,
-    affected: impl IntoIterator<Item = &'entry String>,
-    desired: &BTreeSet<String>,
-    lists_links: bool,
-) -> Result<(), AgentSkillsError> {
-    if lists_links {
-        update_gitignores(target_root, affected, desired)
-    } else {
-        remove_gitignore_blocks(target_root, affected)
+/// What a sync does with pnpm's ignore block in the affected directories.
+#[derive(Clone, Copy)]
+pub(super) enum GitignoreBlock {
+    /// Rewrite it to list the surviving links.
+    Listed,
+    /// Remove it, so no block goes stale while pnpm does not maintain
+    /// it. A project opts into this with `skills.gitignore: false`.
+    Removed,
+}
+
+impl GitignoreBlock {
+    pub(super) fn of(config: &Config) -> Self {
+        if config.lists_skill_links_in_gitignore() { Self::Listed } else { Self::Removed }
+    }
+
+    /// [`check_gitignores_writable`] when the sync writes the block.
+    pub(super) fn check_writable<'entry>(
+        self,
+        target_root: &Path,
+        affected: impl IntoIterator<Item = &'entry String>,
+    ) -> Result<(), AgentSkillsError> {
+        match self {
+            Self::Listed => check_gitignores_writable(target_root, affected),
+            Self::Removed => Ok(()),
+        }
+    }
+
+    pub(super) fn sync<'entry>(
+        self,
+        target_root: &Path,
+        affected: impl IntoIterator<Item = &'entry String>,
+        desired: &BTreeSet<String>,
+    ) -> Result<(), AgentSkillsError> {
+        match self {
+            Self::Listed => update_gitignores(target_root, affected, desired),
+            Self::Removed => remove_gitignore_blocks(target_root, affected),
+        }
     }
 }
 
-/// Remove pnpm's ignore block from each affected directory, so no block
-/// goes stale while pnpm does not maintain it. A `.gitignore` without the
-/// block is left untouched: the project manages that file.
+/// Remove pnpm's ignore block from each affected directory and keep every
+/// other byte of the file. Only a readable regular file is read: pnpm
+/// writes its block to no other kind, and a named pipe would block.
 fn remove_gitignore_blocks<'entry>(
     target_root: &Path,
     affected: impl IntoIterator<Item = &'entry String>,
 ) -> Result<(), AgentSkillsError> {
     for dir in affected_dirs(target_root, affected).into_keys() {
         let path = dir.join(".gitignore");
-        if has_removable_block(&path) {
-            update_gitignore(&path, &BTreeSet::new())?;
+        if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+            continue;
         }
+        let Ok(existing) = fs::read_to_string(&path) else { continue };
+        let Some(remaining) = without_blocks(&existing) else { continue };
+        let written =
+            if remaining.is_empty() { fs::remove_file(&path) } else { fs::write(&path, remaining) };
+        written.map_err(|source| AgentSkillsError::Io { path, source })?;
     }
     Ok(())
 }
 
-/// Whether the `.gitignore` at `path` is a readable regular file holding a
-/// `# pnpm` block. pnpm writes its block to no other kind of file.
-fn has_removable_block(path: &Path) -> bool {
-    reject_symlinked_gitignore(path).is_ok()
-        && fs::read_to_string(path)
-            .is_ok_and(|text| {
-                !pnpm_text_section::find_sections(&text, GITIGNORE_SECTION).is_empty()
-            })
+/// `existing` without its `# pnpm` blocks, or `None` when it has none.
+fn without_blocks(existing: &str) -> Option<String> {
+    let sections = pnpm_text_section::find_sections(existing, GITIGNORE_SECTION);
+    if sections.is_empty() {
+        return None;
+    }
+    let mut remaining = String::new();
+    let mut cursor = 0;
+    for section in sections {
+        remaining.push_str(&existing[cursor..section.range.start]);
+        cursor = end_of_line(existing, section.range.end);
+    }
+    remaining.push_str(&existing[cursor..]);
+    Some(remaining)
 }
 
 /// List the surviving links in pnpm's ignore block for each affected directory.
