@@ -98,7 +98,7 @@ fn remove_gitignore_blocks<'entry>(
 ) -> Result<(), AgentSkillsError> {
     for dir in affected_dirs(target_root, affected).into_keys() {
         let path = dir.join(".gitignore");
-        if !fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_file()) {
+        if !is_regular_file(&path)? {
             continue;
         }
         let Some(existing) = read_gitignore(&path)? else { continue };
@@ -108,6 +108,15 @@ fn remove_gitignore_blocks<'entry>(
         written.map_err(|source| AgentSkillsError::Io { path, source })?;
     }
     Ok(())
+}
+
+/// Whether `path` is a regular file. A missing entry is not one.
+fn is_regular_file(path: &Path) -> Result<bool, AgentSkillsError> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) => Ok(meta.is_file()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(source) => Err(AgentSkillsError::Io { path: path.to_path_buf(), source }),
+    }
 }
 
 /// `existing` without its `# pnpm` blocks, or `None` when it has none.
