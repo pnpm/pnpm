@@ -4,6 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, mock, test } from 'node:test'
 
+import { resolveRegistryConfig } from '../lib/index.js'
 import { pnpmProxyConfig, pnpmRegistryConfig } from '../lib/pnpmConfig.js'
 
 const CA = fs.readFileSync(path.join(import.meta.dirname, '../../../crates/testing-utils/src/fixtures/tls/ca.pem'), 'utf8').trim()
@@ -570,3 +571,51 @@ function writeGlobalConfigFile (home: string, name: string, content: string): st
 function escaped (pem: string): string {
   return pem.replaceAll('\n', '\\n')
 }
+
+describe('resolveRegistryConfig', () => {
+  test('pairs the workspace registry with matching user credentials only', () => {
+    const { cwd, home, project } = layout({
+      project: ['@pnpm:registry=https://other.test/', '//mirror.test/team/:_authToken=${OTHER}'],
+      user: ['//mirror.test/team/:_authToken=${TOKEN}', '//mirror.test/:_authToken=broad'],
+    })
+    fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://mirror.test/team/npm')
+    const opts = { cwd, root: project, homeDir: home, readProjectNpmrc: true, env: { TOKEN: 'example', OTHER: 'ignored', npm_config_registry: 'https://other.test/' } }
+    assert.deepEqual(resolveRegistryConfig(opts), {
+      registry: 'https://mirror.test/team/npm/',
+      headers: { authorization: 'Bearer example' },
+      authPath: '/team/',
+    })
+    for (const registry of ['https://other.test/', 'https://mirror.test:444/team/', 'http://mirror.test/team/']) {
+      assert.deepEqual(resolveRegistryConfig({ ...opts, registry }), { registry })
+    }
+  })
+
+  test('bounds workspace and project credential lookup and requires explicit project opt-in', () => {
+    const { cwd, home, project } = layout({ project: ['//mirror.test/:_auth=abc', 'ca=untrusted'] })
+    fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://mirror.test/')
+    const opts = { cwd, homeDir: home, env: {} }
+    assert.deepEqual(resolveRegistryConfig(opts), { registry: 'https://mirror.test/' })
+    assert.deepEqual(resolveRegistryConfig({ ...opts, readProjectNpmrc: true }), {
+      registry: 'https://mirror.test/', headers: { authorization: 'Basic abc' }, authPath: '/',
+    })
+    for (const root of [cwd, home]) {
+      assert.deepEqual(resolveRegistryConfig({ ...opts, root, readProjectNpmrc: true }), { registry: 'https://registry.npmjs.org/' })
+    }
+  })
+
+  test('warns without leaking workspace values and skips parsing for an override', () => {
+    const { cwd, home, project } = layout()
+    const warnings: string[] = []
+    const opts = { cwd, homeDir: home, env: {}, onWarning: (message: string) => warnings.push(message) }
+    for (const text of ['registry: ${SECRET}', 'registry: [SECRET']) {
+      fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), text)
+      assert.equal(resolveRegistryConfig(opts).registry, 'https://registry.npmjs.org/')
+      assert.equal(resolveRegistryConfig({ ...opts, registry: 'https://override.test' }).registry, 'https://override.test/')
+    }
+    assert.equal(warnings.length, 2)
+    assert.doesNotMatch(warnings.join(' '), /SECRET/)
+    for (const registry of ['https://user:SECRET@mirror.test', 'https://mirror.test/?SECRET', 'file:///SECRET']) {
+      assert.throws(() => resolveRegistryConfig({ ...opts, registry }), (err: Error) => !err.message.includes('SECRET'))
+    }
+  })
+})

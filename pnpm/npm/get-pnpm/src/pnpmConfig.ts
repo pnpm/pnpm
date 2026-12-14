@@ -3,7 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 
 import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
-import { findUp } from './projectPin.js'
+import { findWorkspaceDir } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
 import { parseYamlDocument } from './yaml.js'
 
@@ -51,16 +51,35 @@ export interface PnpmRegistryConfig {
  * @throws if the global `config.yaml` cannot be read or parsed, as pnpm does.
  */
 export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegistryConfig {
+  const { npmrcs, jsonAuth, sources } = registrySources(opts)
+  const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, opts.env ?? process.env)
+  return registryAccess(registry, sources)
+}
+
+function registrySources (opts: PnpmRegistryConfigOptions) {
   const env = opts.env ?? process.env
   const configDir = pnpmConfigDir(opts, env)
   const npmrcs = readNpmrcs(opts, env, configDir)
   const jsonAuth = readJsonAuth(readGlobalConfig(configDir)._auth, env)
   const sources = [{ dir: configDir, entries: jsonAuth.entries }, ...npmrcs]
-  const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
+  return { npmrcs, jsonAuth, sources }
+}
+
+/** Only runner-controlled files may add trusted CAs or expand environment variables. */
+export function projectRegistryAccess (registry: string, opts: PnpmRegistryConfigOptions, dir?: string): PnpmRegistryConfig {
+  const { sources } = registrySources({ ...opts, readProjectNpmrc: false })
+  const settings = [...sources]
+  if (opts.readProjectNpmrc && dir != null) {
+    settings.splice(1, 0, readNpmrc(path.join(dir, '.npmrc'), projectEntry))
+  }
+  return registryAccess(registry, sources, settings, false)
+}
+
+function registryAccess (registry: string, sources: ConfigSource[], settings = sources, allowPortFallback = true): PnpmRegistryConfig {
   const ca = certificateAuthorities(registry, sources)
   return {
     registry,
-    ...npmrcAuth(mergedSettings(sources), registry),
+    ...npmrcAuth(mergedSettings(settings), registry, allowPortFallback),
     ...(ca.length === 0 ? {} : { ca }),
   }
 }
@@ -339,7 +358,7 @@ function projectEntry (key: string, value: string, file: string): [string, strin
 
 function projectDir (cwd: string): string {
   const start = path.resolve(cwd)
-  return findUp(start, undefined, (dir) => fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) ?? start
+  return findWorkspaceDir(start) ?? start
 }
 
 function readNpmrc (file: string, parseEntry: ParseEntry): ConfigSource {
@@ -430,10 +449,10 @@ function expandExpression (expression: string, env: NodeJS.ProcessEnv): string {
   return (fallbackOnEmpty ? variable || undefined : variable) ?? fallback
 }
 
-function npmrcAuth (settings: Map<string, string>, registry: string): Pick<PnpmRegistryConfig, 'headers' | 'authPath'> {
+function npmrcAuth (settings: Map<string, string>, registry: string, allowPortFallback: boolean): Pick<PnpmRegistryConfig, 'headers' | 'authPath'> {
   const url = new URL(registry)
   if (!isUrlSecureForCredentials(url)) return {}
-  const prefixes = registryPrefixes(url)
+  const prefixes = registryPrefixes(url, allowPortFallback)
   for (const scope of [':@pnpm', '']) {
     for (const { prefix, pathname } of prefixes) {
       const authorization = npmrcAuthorization(settings, `${prefix}${scope}`)
@@ -444,9 +463,9 @@ function npmrcAuth (settings: Map<string, string>, registry: string): Pick<PnpmR
 }
 
 /** Each `//host[:port]/path/` prefix of `url`, longest first, then the same without the port. */
-function registryPrefixes (url: URL): Array<{ prefix: string, pathname: string }> {
+function registryPrefixes (url: URL, allowPortFallback: boolean): Array<{ prefix: string, pathname: string }> {
   const prefixes: Array<{ prefix: string, pathname: string }> = []
-  for (const host of new Set([url.host, url.hostname])) {
+  for (const host of allowPortFallback ? new Set([url.host, url.hostname]) : [url.host]) {
     let pathname = url.pathname
     while (true) {
       prefixes.push({ prefix: `//${host}${pathname}`, pathname })

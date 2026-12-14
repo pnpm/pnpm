@@ -221,6 +221,33 @@ signatures at all — a private mirror that re-published the package. The checks
 is still enforced either way; what is lost is the assurance that it came from
 somewhere other than the host that served the bytes.
 
+## Resolve a workspace registry
+
+Use `resolveRegistryConfig` with `downloadPnpm` for a verified install in CI.
+
+```js
+import { downloadPnpm, resolveRegistryConfig } from 'get-pnpm'
+
+const config = resolveRegistryConfig({
+  cwd: process.cwd(),
+  root: process.env.GITHUB_WORKSPACE,
+  onWarning: console.warn,
+})
+await downloadPnpm({ versionSpec: '12', dest: './tools', ...config })
+```
+
+An explicit `registry` wins. Otherwise the nearest `pnpm-workspace.yaml` up to
+`root` can set a literal `registry`. A missing setting, unreadable file or
+placeholder falls back to npm. Registry settings in the environment and
+`.npmrc` do not select the download URL.
+
+The resolver reads matching credentials from global pnpm configuration,
+`auth.ini` and the user `.npmrc`. Set `readProjectNpmrc: true` to also accept
+literal credentials from the workspace or project `.npmrc`. Only trusted
+user configuration can expand environment variables or add CAs. A custom
+port needs a credential for that port. Keep the result out of logs and
+pass both `headers` and `authPath` to the downloader.
+
 ## Development
 
 The package lives in the pnpm/pnpm workspace:
