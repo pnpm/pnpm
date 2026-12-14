@@ -20,6 +20,7 @@ use p256::{
 use pnpm_network::{
     normalize_registry_url,
     read_limited_self_delimiting_body,
+    redact_url_for_display,
     retry_async,
 };
 
@@ -377,7 +378,7 @@ async fn fetch_packument_once(
     retry_opts: RetryOpts,
     config: &Config,
 ) -> Result<Option<Packument>, PackumentFetchError> {
-    let display_url = redact_and_sanitize(packument_url);
+    let display_url = redact_url_for_display(packument_url);
     // Resolve auth against the request URL *and* the package name so a
     // `@scope:registry`-scoped token applies (plain `for_url` skips the
     // scope lookup, breaking bootstrap registries that require it).
@@ -438,7 +439,7 @@ async fn read_bounded_body(
         .map_err(|source| {
             PackumentFetchError::Body(format!(
                 "{display_url}: {}",
-                redact_and_sanitize(&source.to_string()),
+                redact_and_sanitize(&source.without_url().to_string()),
             ))
         })?;
     if body.truncated {
