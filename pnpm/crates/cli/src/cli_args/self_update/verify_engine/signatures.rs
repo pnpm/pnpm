@@ -397,7 +397,7 @@ async fn fetch_packument_once(
     .map_err(|source| {
         PackumentFetchError::Request(format!(
             "{display_url}: {}",
-            redact_and_sanitize(&source.to_string())
+            redact_and_sanitize(&source.to_string()),
         ))
     })?;
 
@@ -425,7 +425,7 @@ async fn read_bounded_body(
 ) -> Result<Vec<u8>, PackumentFetchError> {
     let oversized = |detail: String| {
         PackumentFetchError::Request(format!(
-            "{display_url} returned an oversized packument{detail}"
+            "{display_url} returned an oversized packument{detail}",
         ))
     };
     if let Some(length) = response.content_length()
@@ -438,7 +438,7 @@ async fn read_bounded_body(
         .map_err(|source| {
             PackumentFetchError::Body(format!(
                 "{display_url}: {}",
-                redact_and_sanitize(&source.to_string())
+                redact_and_sanitize(&source.to_string()),
             ))
         })?;
     if body.truncated {
