@@ -235,7 +235,7 @@ async fn verified_fetch_retries_the_checksums_and_the_signature() {
         .await
         .expect("the retries fetch both files");
 
-    assert!(!items.is_empty());
+    assert_eq!(items, parse_shasums_file(NODE_22_11_0_SHASUMS));
     for mock in shasums.iter().chain(&signature) {
         mock.assert_async().await;
     }
@@ -274,7 +274,7 @@ async fn authenticated_verified_fetch_retries_the_checksums_and_the_signature() 
     .await
     .expect("the retries fetch both files");
 
-    assert!(!items.is_empty());
+    assert_eq!(items, parse_shasums_file(NODE_22_11_0_SHASUMS));
     for mock in shasums.iter().chain(&signature) {
         mock.assert_async().await;
     }

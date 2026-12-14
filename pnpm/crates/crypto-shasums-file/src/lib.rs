@@ -80,7 +80,6 @@ pub struct ShasumsFileItem {
 #[expect(clippy::cast_possible_truncation, reason = "the disk cache bound is far below 4 GiB")]
 const MAX_SHASUMS_BYTES: usize = MAX_CACHED_SHASUMS_LEN as usize;
 
-/// The policy of the fetches that take no retry settings.
 const NO_RETRY: RetryOpts =
     RetryOpts { retries: 0, factor: 1, min_timeout: Duration::ZERO, max_timeout: Duration::ZERO };
 
