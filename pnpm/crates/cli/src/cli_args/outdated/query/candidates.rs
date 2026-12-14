@@ -35,6 +35,7 @@ use pnpm_resolving_resolver_base::{
     VersionSelectors,
 };
 use pnpm_tool_protocol::CrateToolRequest;
+use registry_name::registry_package_name;
 use std::sync::Arc;
 
 pub(super) struct OutdatedCandidate<'a> {
@@ -207,9 +208,7 @@ fn resolve_candidate(
     let package_name = if candidate.is_engine {
         candidate.alias.to_string()
     } else {
-        PackageManifest::resolve_registry_dependency(candidate.alias, &bare_specifier)
-            .0
-            .to_string()
+        registry_package_name(candidate.alias, &bare_specifier)
     };
     Ok((bare_specifier.into_owned(), package_name))
 }
@@ -481,3 +480,5 @@ fn target_package_name(
         .unwrap_or(resolved_package_name)
         .to_string()
 }
+
+mod registry_name;
