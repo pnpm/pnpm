@@ -63,6 +63,7 @@ let tarballCutsRemaining = 0
 let registryStatuses: number[] = []
 /** Registry requests left to answer with a 200 that has no body. */
 let registryEmptiesRemaining = 0
+let registryTruncationsRemaining = 0
 /** Tarball requests left to answer with a 200 that has no body. */
 let tarballEmptiesRemaining = 0
 
@@ -125,6 +126,7 @@ describe('downloadPnpmExecutable', () => {
     tarballCutsRemaining = 0
     registryStatuses = []
     registryEmptiesRemaining = 0
+    registryTruncationsRemaining = 0
     tarballEmptiesRemaining = 0
     probeRequests = 0
     npmStatuses = []
@@ -330,6 +332,27 @@ describe('downloadPnpmExecutable', () => {
 
     assert.equal(fs.readFileSync(destPath, 'utf8'), CONTENT)
     assert.equal(requests.length, 2)
+  })
+
+  test('retries a registry response whose JSON was cut short', async () => {
+    registryTruncationsRemaining = 1
+    const destPath = destIn('registry-truncated')
+
+    await downloadPnpmExecutable({ version: VERSION, registry, destPath, keys: KEYS })
+
+    assert.equal(fs.readFileSync(destPath, 'utf8'), CONTENT)
+    assert.equal(requests.length, 2)
+  })
+
+  test('gives up on a registry that keeps answering with malformed JSON', async () => {
+    registryTruncationsRemaining = 3
+    const destPath = destIn('registry-malformed')
+
+    await assert.rejects(
+      downloadPnpmExecutable({ version: VERSION, registry, destPath, keys: KEYS }),
+      /returned malformed JSON/
+    )
+    assert.equal(requests.length, 3)
   })
 
   test('retries a tarball download that came back empty', async () => {
@@ -591,6 +614,12 @@ function handleRegistryRequest (req: http.IncomingMessage, res: http.ServerRespo
     registryEmptiesRemaining--
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end()
+    return
+  }
+  if (registryTruncationsRemaining > 0) {
+    registryTruncationsRemaining--
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('{"versions":')
     return
   }
   const status = registryStatuses.shift()
