@@ -263,6 +263,14 @@ fn list_reports_the_runtime_a_workspace_project_pins() {
     let package = |fixture: &super::RuntimeFixture| json!({ "hasBin": true, "resolution": fixture.resolution, "version": fixture.version });
     let lockfile = json!({
         "lockfileVersion": "9.0",
+        "settings": {
+            "addMissingPeerTypes": true,
+            "autoDedupe": true,
+            "autoInstallPeers": true,
+            "dedupeInjectedDeps": true,
+            "excludeLinksFromLockfile": false,
+            "linkWorkspacePackages": false,
+        },
         "importers": { ".": importer(&root_runtime), "packages/app": importer(&app_runtime) },
         "packages": {
             "node@runtime:22.0.0": package(&root_runtime),

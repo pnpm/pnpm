@@ -174,7 +174,7 @@ impl UpdateSaveArgs {
     }
 }
 
-/// Whether `updateConfig.changeset` asks an update to generate a changeset.
+/// Whether `update.changeset` asks an update to generate a changeset.
 pub(super) fn changeset_enabled_by_setting(config: &Config) -> bool {
     config.update_config.changeset.unwrap_or(false)
 }

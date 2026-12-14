@@ -204,7 +204,7 @@ fn enable_update_changesets(workspace: &Path) {
     if !contents.is_empty() && !contents.ends_with('\n') {
         contents.push('\n');
     }
-    contents.push_str("updateConfig:\n  changeset: true\n");
+    contents.push_str("update:\n  changeset: true\n");
     fs::write(workspace_yaml, contents).expect("write pnpm-workspace.yaml");
 }
 

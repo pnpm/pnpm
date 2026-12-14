@@ -350,7 +350,7 @@ fn add_save_tool_saves_a_crate_tool() {
     assert_eq!(manifest["devDependencies"]["fake-tool"], "crate:fake-tool@^1.0.0");
     assert_eq!(manifest["dependenciesMeta"]["fake-tool"], serde_json::json!({ "tool": true }));
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    assert!(lockfile.contains(r#""fake-tool@crate:1.0.0": {"#), "{lockfile}");
     let cargo_manifest = root.path().join("project/Cargo.toml");
     assert!(!cargo_manifest.exists());
 }
@@ -407,7 +407,7 @@ fn add_keeps_a_pinned_crate_tool_that_minimum_release_age_would_refuse() {
     succeed(&pnpm(&root, &["add", "--save-tool", "crate:fake-tool@^1.0.0", "--lockfile-only"]));
 
     let lockfile = fs::read_to_string(root.path().join("project/pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains("fake-tool@crate:1.0.0:"), "{lockfile}");
+    assert!(lockfile.contains(r#""fake-tool@crate:1.0.0": {"#), "{lockfile}");
     index_file.assert();
 }
 
@@ -727,7 +727,7 @@ fn a_malformed_crate_tool_requirement_fails_without_fetching_the_index() {
     index.assert();
 }
 
-const LOCKED_TOOL_V1: &str = "lockfileVersion: '9.0'\nimporters:\n  .:\n    devDependencies:\n      fake-tool:\n        specifier: crate:fake-tool@^1.0.0\n        version: crate:1.0.0\npackages:\n  fake-tool@crate:1.0.0:\n    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==, type: crate}\n    version: 1.0.0\n    hasBin: true\nsnapshots:\n  fake-tool@crate:1.0.0: {}\n";
+const LOCKED_TOOL_V1: &str = "lockfileVersion: '9.0'\nsettings:\n  addMissingPeerTypes: true\n  autoDedupe: true\n  autoInstallPeers: true\n  dedupeInjectedDeps: true\n  excludeLinksFromLockfile: false\n  linkWorkspacePackages: false\nimporters:\n  .:\n    devDependencies:\n      fake-tool:\n        specifier: crate:fake-tool@^1.0.0\n        version: crate:1.0.0\npackages:\n  fake-tool@crate:1.0.0:\n    resolution: {integrity: sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==, type: crate}\n    version: 1.0.0\n    hasBin: true\nsnapshots:\n  fake-tool@crate:1.0.0: {}\n";
 
 #[test]
 fn outdated_reports_newer_crate_tool_releases() {

@@ -845,7 +845,7 @@ fn package_patched_dependencies_are_rebased_and_merged() {
             "pnpm-workspace.yaml",
             concat!(
                 "configDependencies:\n  '@pnpm/sec': 1.0.0\n",
-                "include:\n  '@pnpm/sec': [patchedDependencies, patchedDependencies.unused]\n",
+                "include:\n  '@pnpm/sec': [patchedDependencies]\n",
                 "patchedDependencies:\n  'my-pkg@1.0.0': ./patches/my-pkg.patch\n  'foo@1.0.0': ./patches/user-foo.patch\n",
             ),
         ),
@@ -903,16 +903,16 @@ fn package_patch_path_escaping_package_is_rejected() {
 }
 
 #[test]
-fn legacy_allow_unused_patches_shares_owner_with_patched_dependencies_unused() {
+fn legacy_allow_unused_patches_shares_owner_with_patched_dependencies() {
     let error = load_error(&[
         (
             "pnpm-workspace.yaml",
-            "include:\n  ./policy.yaml: [patchedDependencies.unused]\nallowUnusedPatches: true\n",
+            "include:\n  ./policy.yaml: [patchedDependencies]\nallowUnusedPatches: true\n",
         ),
         ("policy.yaml", ""),
     ]);
     assert!(
-        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "patchedDependencies.unused"),
+        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "patchedDependencies"),
         "{error:?}",
     );
 }
@@ -1065,7 +1065,7 @@ fn package_patch_unused_policy_does_not_leak_to_second_package_and_local_owner_i
             "pnpm-workspace.yaml",
             concat!(
                 "configDependencies:\n  pkg-a: 1.0.0\n  pkg-b: 1.0.0\n",
-                "include:\n  pkg-a: [patchedDependencies, patchedDependencies.unused]\n",
+                "include:\n  pkg-a: [patchedDependencies]\n",
                 "  pkg-b: [patchedDependencies]\n",
             ),
         ),
@@ -1121,7 +1121,7 @@ fn package_patch_merge_handles_null_unused_null_root_and_rules_map_edge_cases() 
             concat!(
                 "patchedDependencies: null\n",
                 "configDependencies:\n  policy: 1.0.0\n",
-                "include:\n  policy: [patchedDependencies, patchedDependencies.unused]\n",
+                "include:\n  policy: [patchedDependencies]\n",
             ),
         ),
         ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),

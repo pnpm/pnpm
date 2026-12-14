@@ -76,7 +76,9 @@ pub struct WantedLockfileSatisfactionCheck<'a> {
 /// empty lockfile, config dependencies, a workspace pnpmfile (whose
 /// hooks could rewrite manifests or force a re-resolve), or a failed
 /// workspace discovery all report `false`, sending the caller down its
-/// full (resolving) path.
+/// full (resolving) path. So does a project the lockfile has no importer
+/// for, even one without dependencies: the frozen install would not write
+/// that importer.
 pub async fn wanted_lockfile_satisfies_workspace(
     check: &WantedLockfileSatisfactionCheck<'_>,
 ) -> bool {
@@ -148,7 +150,6 @@ async fn workspace_manifests_satisfy(
             pnpmfile_hook: None,
             scope: FreshnessScope {
                 ignore_manifest_check: check.ignore_manifest_check,
-                allow_missing_dependency_free_importers: true,
                 prune_stale_importers: true,
                 ..FreshnessScope::default()
             },

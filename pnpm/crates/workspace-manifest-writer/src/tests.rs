@@ -474,19 +474,18 @@ mod remove_unused_catalogs {
         let consumer = project(serde_json::json!({ "dependencies": { "zoo": "^1.0.0" } }));
         let out = run_cleanup(
             Some(
-                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n  unused: 1.0.0\n\
-                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n    '@other/b': 3.0.0\n\
+                "catalog:\n  unused: prune\n  entries:\n    is-odd: 1.0.0\n    is-even: 1.0.0\n    not-used: 1.0.0\n\
+                 catalogs:\n  scope:\n    unused: prune\n    entries:\n      '@scope/a': 2.0.0\n      '@other/b': 3.0.0\n\
                  overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
             ),
             None,
             &[&consumer],
         );
-        eprintln!("{}", out.as_deref().unwrap_or("<none>"));
         assert_eq!(
             out.as_deref(),
             Some(
-                "catalog:\n  is-odd: 1.0.0\n  is-even: 1.0.0\n\
-                 catalogs:\n  scope:\n    '@scope/a': 2.0.0\n\
+                "catalog:\n  unused: prune\n  entries:\n    is-odd: 1.0.0\n    is-even: 1.0.0\n\
+                 catalogs:\n  scope:\n    unused: prune\n    entries:\n      '@scope/a': 2.0.0\n\
                  overrides:\n  'is-*': 'catalog:'\n  'parent>@scope/*': 'catalog:scope'\n",
             ),
         );

@@ -44,9 +44,11 @@ fn assert_gate_after_installing_foo(layout: &str, projects: [(&str, Value); 3], 
         json!({ "name": "workspace-root", "version": "0.0.0" }).to_string(),
     )
     .expect("write root package.json");
+    // A project virtual store keeps the injected copies, and the symlinks
+    // `links_to` looks for, under the workspace.
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        format!("{layout}packages:\n  - packages/*\n"),
+        format!("{layout}virtualStoreType: project\npackages:\n  - packages/*\n"),
     )
     .expect("write pnpm-workspace.yaml");
     for (name, fields) in projects {
