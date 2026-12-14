@@ -6,6 +6,7 @@ use super::{
     BinaryResolution,
     BinarySpec,
     FetchShasumsFileError,
+    FetchVerifiedNodeShasumsError,
     GetNodeArtifactAddressOptions,
     Integrity,
     LockfileResolution,
@@ -95,31 +96,38 @@ pub(super) struct MirrorClient<'a> {
     pub(super) retry_opts: RetryOpts,
 }
 
-/// Read a release's `SHASUMS256.txt`, through whichever of the four fetch
-/// paths the signature and credential settings select. `verify_signature`
-/// checks the file's detached signature against the release keys before
-/// its digests are trusted.
+/// Read a release's `SHASUMS256.txt`. `verify_signature` checks the file's
+/// detached signature against the release keys before its digests are
+/// trusted.
 async fn fetch_node_shasums(
     client: &MirrorClient<'_>,
     integrities_url: &str,
     verify_signature: bool,
 ) -> Result<Vec<ShasumsFileItem>, NodeResolverError> {
+    if verify_signature {
+        fetch_signed_node_shasums(client, integrities_url).await
+            .map_err(NodeResolverError::FetchVerifiedNodeShasums)
+    } else {
+        fetch_unsigned_node_shasums(client, integrities_url).await
+            .map_err(NodeResolverError::FetchShasumsFile)
+    }
+}
+
+async fn fetch_signed_node_shasums(
+    client: &MirrorClient<'_>,
+    integrities_url: &str,
+) -> Result<Vec<ShasumsFileItem>, FetchVerifiedNodeShasumsError> {
     let MirrorClient {
         http_client,
         auth_headers,
         cache_dir,
         retry_opts,
     } = *client;
-    match (verify_signature, auth_headers.is_empty()) {
-        (true, true) => fetch_verified_node_shasums_file_cached(
-            http_client,
-            integrities_url,
-            cache_dir,
-            retry_opts,
-        )
-        .await
-        .map_err(NodeResolverError::FetchVerifiedNodeShasums),
-        (true, false) => fetch_verified_node_shasums_file_cached_with_auth_headers(
+    if auth_headers.is_empty() {
+        fetch_verified_node_shasums_file_cached(http_client, integrities_url, cache_dir, retry_opts)
+            .await
+    } else {
+        fetch_verified_node_shasums_file_cached_with_auth_headers(
             http_client,
             integrities_url,
             cache_dir,
@@ -127,16 +135,24 @@ async fn fetch_node_shasums(
             retry_opts,
         )
         .await
-        .map_err(NodeResolverError::FetchVerifiedNodeShasums),
-        (false, true) => fetch_shasums_file_cached_with_retry(
-            http_client,
-            integrities_url,
-            cache_dir,
-            retry_opts,
-        )
-        .await
-        .map_err(NodeResolverError::FetchShasumsFile),
-        (false, false) => fetch_shasums_file_cached_with_auth_headers(
+    }
+}
+
+async fn fetch_unsigned_node_shasums(
+    client: &MirrorClient<'_>,
+    integrities_url: &str,
+) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
+    let MirrorClient {
+        http_client,
+        auth_headers,
+        cache_dir,
+        retry_opts,
+    } = *client;
+    if auth_headers.is_empty() {
+        fetch_shasums_file_cached_with_retry(http_client, integrities_url, cache_dir, retry_opts)
+            .await
+    } else {
+        fetch_shasums_file_cached_with_auth_headers(
             http_client,
             integrities_url,
             cache_dir,
@@ -144,7 +160,6 @@ async fn fetch_node_shasums(
             retry_opts,
         )
         .await
-        .map_err(NodeResolverError::FetchShasumsFile),
     }
 }
 
