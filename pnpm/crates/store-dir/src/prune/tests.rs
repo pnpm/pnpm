@@ -316,9 +316,9 @@ fn prune_keeps_slots_linked_from_a_project_local_virtual_store() {
     let store = tempdir().unwrap();
     let store_dir = StoreDir::new(store.path().to_path_buf());
     let links = store_dir.links();
-    let node = make_slot(&links, "@", "node", "runtime:22.0.0", "nodeh01");
-    let deno = make_slot(&links, "@", "deno", "runtime:2.0.0", "denoh01");
-    let unused = make_slot(&links, "@", "bun", "runtime:1.0.0", "bunh01");
+    let node = make_slot(&links, "@", "node", "22.0.0", "nodeh01");
+    let deno = make_slot(&links, "@", "deno", "2.0.0", "denoh01");
+    let unused = make_slot(&links, "@", "bun", "1.0.0", "bunh01");
 
     let project = tempdir().unwrap();
     let local_slots = project.path().join("node_modules/.pnpm");
