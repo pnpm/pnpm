@@ -27,8 +27,9 @@ updates:
         versions: [">= 3"]
     cooldown:
       default-days: 7
-  # Moves the digests pinned in the `FROM` lines to the current image of the
-  # same tag, so released images pick up base-image security updates.
+  # Refreshes the digests pinned in the `FROM` lines and proposes newer
+  # version tags, such as the next Alpine release, so released images pick up
+  # base-image security updates.
   - package-ecosystem: docker
     directories:
       - /docker
