@@ -108,9 +108,9 @@ Exotic sources are useful for development but may pose supply chain risks when u
 
 ### Remote tarball
 
-pnpm sends registry credentials for tarball downloads over HTTPS or loopback HTTP. A redirect receives credentials only within the configured registry path on the same origin.
+pnpm sends registry credentials for tarball downloads over HTTPS or loopback HTTP. An HTTPS redirect keeps the credentials only while it stays on the same origin: the same scheme, host, and port.
 
-For a remote HTTP registry, declare its HTTP URL in your global `config.yaml` or user-level `.npmrc`. This permits pnpm to send matching credentials in cleartext for package tarballs under that URL. If the project overrides your proxy settings, pnpm withholds those credentials.
+For a remote HTTP registry, declare its HTTP URL in your global `config.yaml` or user-level `.npmrc`. This permits pnpm to send matching credentials in cleartext for package tarballs under that URL. A redirect to a path outside that URL does not receive them. If the project overrides your proxy settings, pnpm withholds those credentials.
 
 The argument must be a fetchable URL starting with "http://" or "https://".
 

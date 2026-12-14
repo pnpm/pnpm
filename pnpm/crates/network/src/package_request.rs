@@ -43,9 +43,11 @@ impl PackageRequest<'_> {
         let authorize = managed
             .is_none()
             .then(|| {
-                crate::scoped_redirect_auth(self.url, |url| {
-                    self.auth.for_url_with_package(url, Some(self.package))
-                })
+                crate::redirect_auth(
+                    self.url,
+                    |url| self.auth.for_url_with_package(url, Some(self.package)),
+                    crate::RedirectScope::of(self.url),
+                )
             });
         let configure = |request: RequestBuilder, url: &str| {
             let request = request.headers(self.headers.clone());

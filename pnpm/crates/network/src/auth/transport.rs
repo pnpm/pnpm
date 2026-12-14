@@ -85,13 +85,15 @@ impl AuthHeaders {
     }
 
     /// Select a registry's transport policy once, before following archive redirects.
+    ///
+    /// Besides the cleartext case of [`redirect_auth`], a route hook decides each URL.
     pub fn tarball_authorization<'a>(
         &'a self,
         start: &'a str,
         package: &'a str,
     ) -> impl Fn(&str) -> Option<String> + 'a {
         let registry = self.http_tarball_registry(start, package);
-        scoped_redirect_auth(start, move |url| {
+        let lookup = move |url: &str| {
             if let Some(registry) = registry {
                 let target = reqwest::Url::parse(url).ok()?;
                 if within_http_registry(&target, registry) {
@@ -100,7 +102,13 @@ impl AuthHeaders {
                 return None;
             }
             self.for_secure_url_with_package(url, Some(package))
-        })
+        };
+        let scope = if self.route_hook.is_some() {
+            RedirectScope::SameSelection
+        } else {
+            RedirectScope::of(start)
+        };
+        redirect_auth(start, lookup, scope)
     }
 
     fn http_tarball_registry(&self, start: &str, package: &str) -> Option<&reqwest::Url> {
@@ -134,20 +142,44 @@ impl AuthHeaders {
     }
 }
 
-/// Keep the initial authorization on same-origin redirects within its credential scope.
-pub fn scoped_redirect_auth(
-    url: &str,
+/// Which same-origin redirects keep the header selected for the original request.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RedirectScope {
+    /// Every redirect. The server that issues it already holds the header.
+    Origin,
+    /// Only a redirect for which the lookup selects the same header again.
+    SameSelection,
+}
+
+impl RedirectScope {
+    /// A header sent in cleartext stays within the path it was selected for.
+    #[must_use]
+    pub fn of(start: &str) -> Self {
+        if is_url_secure_for_credentials(start) { Self::Origin } else { Self::SameSelection }
+    }
+}
+
+/// Keep the header that `lookup` selects for `start` on same-origin redirects within `scope`.
+pub fn redirect_auth(
+    start: &str,
     lookup: impl Fn(&str) -> Option<String>,
+    scope: RedirectScope,
 ) -> impl Fn(&str) -> Option<String> {
-    let authorization = lookup(url);
+    let authorization = lookup(start);
+    let origin = reqwest::Url::parse(start).ok().map(|url| url.origin());
     move |target| {
-        let value = authorization.as_ref()?;
-        if target == url {
-            return Some(value.clone());
+        let authorization = authorization.as_ref()?;
+        if target == start {
+            return Some(authorization.clone());
         }
-        if reqwest::Url::parse(url).ok()?.origin() != reqwest::Url::parse(target).ok()?.origin() {
+        if !reqwest::Url::parse(target).is_ok_and(|url| Some(url.origin()) == origin) {
             return None;
         }
-        lookup(target).filter(|header| header == value)
+        match scope {
+            RedirectScope::Origin => Some(authorization.clone()),
+            RedirectScope::SameSelection => {
+                lookup(target).filter(|selected| selected == authorization)
+            }
+        }
     }
 }
