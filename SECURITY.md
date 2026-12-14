@@ -106,6 +106,21 @@ In particular:
   forbidding these settings would break valid projects and diverge from upstream
   package managers.
 
+- **Registry credentials are bound to an origin, not to a path.** pnpm selects
+  the `Authorization` header from the `.npmrc` key that matches the request URL.
+  The boundaries pnpm enforces are:
+
+  - The header is not carried over to a redirect on another origin, meaning
+    another scheme, host, or port.
+  - Credentials go over cleartext HTTP only to loopback, or to a registry that
+    user-level configuration declares, and then only under that registry's path.
+
+  A path within an origin is not a boundary. A server that receives a credential
+  is trusted with it, so a redirect it issues to another path on its own origin
+  keeps the header, as it does in npm, Yarn, and Bun. A path-scoped key cannot
+  separate mutually untrusting registries that share one origin. Host them on
+  separate origins.
+
 The following are examples of reports we consider **out of scope**:
 
 - Tampering with store, lockfile, `node_modules`, or config files that the
@@ -122,6 +137,8 @@ The following are examples of reports we consider **out of scope**:
 - Repository-level configuration files (`.npmrc`, `pnpm-workspace.yaml`) setting
   static transport or TLS options (such as `strict-ssl=false` or custom registry
   URLs) without environment variable expansion.
+- The `Authorization` header following a redirect to another path on the same
+  origin.
 - Changes to a package's own `package.json`, or to files it points at, that
   alter what `pnpm pack` or `pnpm publish` produces, such as `files`,
   `publishConfig.directory`, or a symlink that setting resolves through.

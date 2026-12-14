@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-Same-origin redirects keep the `Authorization` header when no `.npmrc` key matches the redirect target [#18888](https://github.com/pnpm/pnpm/issues/18888).
+Fixed tarball and metadata requests failing with a 401 from a registry that redirects to another path on the same host. pnpm now keeps the `Authorization` header on every redirect that stays on the same origin [#18888](https://github.com/pnpm/pnpm/issues/18888).

@@ -113,6 +113,11 @@ Recurring judgement calls:
 pnpm doesn't call, may be safe to ignore; don't force a semver-breaking update to silence a
 non-exploitable warning. A misconfigured consumer is not a pnpm bug.
 
+**Hardening needs a named gain.** A change that restricts behavior for security says what an
+attacker gains without it, measured against the threat model in
+[SECURITY.md](../../../../SECURITY.md#threat-model-and-scope). If it breaks a setup that npm,
+Yarn, or Bun supports, it ships behind an opt-in setting or in a major version.
+
 **Security defaults still need a performance design.** A gate that adds a registry request per
 lockfile package needs a cache/fast path (e.g. a per-lockfile cache keyed on the lockfile hash)
 before it ships as a default.

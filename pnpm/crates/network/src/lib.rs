@@ -29,7 +29,7 @@ pub use auth::{
     redact_specifier_for_display,
     redact_url_credentials,
     redact_url_for_display,
-    scoped_redirect_auth,
+    same_origin_redirect_auth,
     strip_insecure_url_credentials,
 };
 pub use certificates::bundled_root_certs;

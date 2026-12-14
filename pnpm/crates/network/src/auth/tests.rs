@@ -782,58 +782,49 @@ fn redact_and_sanitize_multiline_collapses_when_a_newline_splits_credentials() {
 }
 
 #[test]
-fn package_request_auth_respects_path_and_origin() {
+fn redirect_keeps_authorization_only_on_the_same_origin() {
     let headers = AuthHeaders::from_creds_map([
         ("//registry.example/team/".to_owned(), "Bearer fixture".to_owned()),
         ("//registry.example/other/".to_owned(), "Bearer other".to_owned()),
     ]);
     let url = "https://registry.example/team/archive";
-    let authorize = crate::scoped_redirect_auth(url, |target| {
-        headers.decide_for_url_with_package(target, None)
-    });
-    assert_eq!(authorize("https://registry.example/team/file").as_deref(), Some("Bearer fixture"));
-    assert_eq!(
-        authorize("https://registry.example/files/archive").as_deref(),
-        Some("Bearer fixture"),
-    );
-    assert_eq!(authorize("https://registry.example/other/archive"), None);
-    assert_eq!(authorize("https://registry.example/other?download=1"), None);
-    assert_eq!(
-        authorize("https://registry.example/files?download=1").as_deref(),
-        Some("Bearer fixture"),
-    );
-    assert_eq!(authorize("https://cdn.registry.example/team/archive"), None);
-    assert_eq!(authorize("http://registry.example/team/archive"), None);
-    assert_eq!(authorize("https://registry.example:8080/team/archive"), None);
-}
-
-#[test]
-fn same_origin_redirects_respect_a_failed_token_helper() {
-    #[expect(
-        clippy::unnecessary_wraps,
-        reason = "the signature is the one `with_token_helper_runner` takes"
-    )]
-    fn runner(_: &[String]) -> std::io::Result<TokenHelperOutput> {
-        Ok(TokenHelperOutput { success: false, stdout: String::new(), stderr: "boom".to_owned() })
+    for authorize in [
+        Box::new(crate::same_origin_redirect_auth(url, headers.for_url(url)))
+            as Box<dyn Fn(&str) -> Option<String>>,
+        Box::new(headers.tarball_authorization(url, "alpha")),
+    ] {
+        for same_origin in [
+            url,
+            "https://registry.example/team/file",
+            "https://registry.example/files/archive?download=1",
+            "https://registry.example/other/archive",
+        ] {
+            assert_eq!(authorize(same_origin).as_deref(), Some("Bearer fixture"), "{same_origin}");
+        }
+        for other_origin in [
+            "https://cdn.registry.example/team/archive",
+            "http://registry.example/team/archive",
+            "https://registry.example:8080/team/archive",
+            "not a url",
+        ] {
+            assert_eq!(authorize(other_origin), None, "{other_origin}");
+        }
     }
-
-    let auth = AuthHeaders::from_parts_with_token_helpers(
-        std::iter::once(("//reg.com/team/".to_owned(), "Bearer team".to_owned())).collect(),
-        HashMap::new(),
-        token_helper_by_uri("//reg.com/helper/", &["helper"]),
-        HashMap::new(),
-    )
-    .with_token_helper_runner(runner);
-    let authorize = crate::scoped_redirect_auth("https://reg.com/team/pkg.tgz", |target| {
-        auth.decide_for_url_with_package(target, None)
-    });
-    assert_eq!(authorize("https://reg.com/helper/pkg.tgz"), None);
-    assert_eq!(authorize("https://reg.com/helper?download=1"), None);
-    assert_eq!(authorize("https://reg.com/files/pkg.tgz").as_deref(), Some("Bearer team"));
 }
 
 #[test]
-fn same_origin_redirects_respect_an_anonymous_route_hook() {
+fn redirect_without_initial_authorization_stays_anonymous() {
+    let headers = AuthHeaders::from_creds_map([(
+        "//registry.example/team/".to_owned(),
+        "Bearer fixture".to_owned(),
+    )]);
+    let authorize =
+        headers.tarball_authorization("https://registry.example/public/pkg.tgz", "alpha");
+    assert_eq!(authorize("https://registry.example/team/pkg.tgz"), None);
+}
+
+#[test]
+fn route_hook_decides_each_same_origin_redirect() {
     struct TeamOnly;
     impl UpstreamRouteHook for TeamOnly {
         fn authorize(&self, url: &str, _package: Option<&str>) -> Option<String> {

@@ -85,27 +85,35 @@ impl AuthHeaders {
     }
 
     /// Select a registry's transport policy once, before following archive redirects.
+    ///
+    /// A redirect is checked again in two cases, and keeps the header only when the check
+    /// selects the same one: a cleartext HTTP registry, whose credentials stay under the
+    /// declared registry path, and a route hook, which decides each URL.
     pub fn tarball_authorization<'a>(
         &'a self,
         start: &'a str,
         package: &'a str,
     ) -> impl Fn(&str) -> Option<String> + 'a {
         let registry = self.http_tarball_registry(start, package);
-        scoped_redirect_auth(start, move |url| {
+        let lookup = move |url: &str| {
             if let Some(registry) = registry {
-                return match reqwest::Url::parse(url) {
-                    Ok(target) if within_http_registry(&target, registry) => {
-                        self.decide_for_url_with_package(target.as_str(), Some(package))
-                    }
-                    _ => Some(None),
-                };
+                let target = reqwest::Url::parse(url).ok()?;
+                if within_http_registry(&target, registry) {
+                    return self.for_url_with_package(target.as_str(), Some(package));
+                }
+                return None;
             }
-            if !is_url_secure_for_credentials(url) {
-                self.record_route(url, Some(package));
-                return Some(None);
+            self.for_secure_url_with_package(url, Some(package))
+        };
+        let checks_each_redirect = registry.is_some() || self.route_hook.is_some();
+        let authorize = same_origin_redirect_auth(start, lookup(start));
+        move |target| {
+            let authorization = authorize(target)?;
+            if checks_each_redirect && target != start {
+                return lookup(target).filter(|selected| *selected == authorization);
             }
-            self.decide_for_url_with_package(url, Some(package))
-        })
+            Some(authorization)
+        }
     }
 
     fn http_tarball_registry(&self, start: &str, package: &str) -> Option<&reqwest::Url> {
@@ -139,24 +147,19 @@ impl AuthHeaders {
     }
 }
 
-/// Keep the initial authorization on same-origin redirects to targets no key covers. `lookup`
-/// returns `None` when no key covers a URL and `Some(None)` when pnpm sends it no credential.
-pub fn scoped_redirect_auth(
-    url: &str,
-    lookup: impl Fn(&str) -> Option<Option<String>>,
+/// Keep `authorization`, the header selected for `start`, on redirects that stay on its origin.
+///
+/// The server at `start` receives the header, so a redirect it issues to its own origin
+/// exposes the header to no new party.
+pub fn same_origin_redirect_auth(
+    start: &str,
+    authorization: Option<String>,
 ) -> impl Fn(&str) -> Option<String> {
-    let authorization = lookup(url).flatten();
+    let origin = reqwest::Url::parse(start).ok().map(|url| url.origin());
     move |target| {
-        let value = authorization.as_ref()?;
-        if target == url {
-            return Some(value.clone());
-        }
-        if reqwest::Url::parse(url).ok()?.origin() != reqwest::Url::parse(target).ok()?.origin() {
-            return None;
-        }
-        match lookup(target) {
-            None => Some(value.clone()),
-            Some(header) => header.filter(|header| header == value),
-        }
+        let authorization = authorization.as_ref()?;
+        let stays_on_origin = target == start
+            || reqwest::Url::parse(target).is_ok_and(|url| Some(url.origin()) == origin);
+        stays_on_origin.then(|| authorization.clone())
     }
 }
