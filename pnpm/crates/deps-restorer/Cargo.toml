@@ -31,6 +31,7 @@ pnpm-directory-fetcher = { workspace = true }
 pnpm-executor = { workspace = true }
 pnpm-fs = { workspace = true }
 pnpm-git-fetcher = { workspace = true }
+pnpm-github-releases = { workspace = true }
 pnpm-graph-hasher = { workspace = true }
 pnpm-hooks = { workspace = true }
 pnpm-lockfile = { workspace = true }

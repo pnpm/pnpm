@@ -74,7 +74,7 @@ A tool can only be a development dependency:
 
 An install fails when the tool has no download for the platform pnpm runs on. To skip the tool on such a platform, set [`dependenciesMeta.<alias>.optional`](./package_json.md#dependenciesmetaoptional) to `true`.
 
-`pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry or to GitHub's API.
+`pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry, and asks GitHub's API only for a download that keeps failing.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
@@ -84,6 +84,8 @@ An install fails when the tool has no download for the platform pnpm runs on. To
 [`pnpm add -g`](./global-packages.md#tools-from-their-publishers) installs a tool globally.
 
 Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
+
+When a download from `https://github.com/<owner>/<repository>/releases/download/` still answers with a server error, `408`, or `429` after the [retries](./settings/network.md#fetchretries), pnpm downloads the file through GitHub's API and checks it against the checksum in `pnpm-lock.yaml`. This takes two API requests for each file.
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, `.tar.zst`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason. A `.tar.zst` archive may use a zstd window of up to 128 MiB, the most that `zstd --long=27` uses. The [WebAssembly distribution](./webcontainers.md) does not install `.tar.zst` archives.
 

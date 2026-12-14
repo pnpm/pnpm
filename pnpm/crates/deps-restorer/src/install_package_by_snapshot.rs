@@ -1,7 +1,4 @@
-pub(crate) use runtime::{
-    archive_filter_for,
-    fetch_binary_resolution_to_cas,
-};
+pub(crate) use runtime::fetch_binary_with_release_fallback;
 pub use runtime::{
     binary_store_index_key,
     host_platform_selector,
