@@ -434,8 +434,8 @@ pub struct WorkspaceStateSettings {
     /// `skills.dirs`, recorded only when set. pnpm v11 has no such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills_dirs: Option<Vec<String>>,
-    /// `skills.gitignore`, recorded only when set. pnpm v11 has no such
-    /// setting.
+    /// `skills.gitignore`, recorded only while it is off. pnpm v11 has no
+    /// such setting.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills_gitignore: Option<bool>,
     /// Configured `tools.<name>.mirror` / `channels` runtime mirrors, recorded

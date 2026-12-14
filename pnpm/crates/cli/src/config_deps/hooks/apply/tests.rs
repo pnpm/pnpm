@@ -4,13 +4,21 @@ use pretty_assertions::assert_eq;
 use serde_json::json;
 
 #[test]
-fn a_cli_skills_field_keeps_the_skills_section_out_of_the_delta() {
-    for field in ["skillsDirs", "skillsGitignore"] {
-        let config = Config { cli_settings: [field.to_string()].into(), ..Config::default() };
+fn a_cli_skills_field_stays_out_of_the_delta() {
+    let hook_delta = json!({ "skills": { "dirs": [], "gitignore": false }, "saveExact": true });
+    for (cli_settings, kept) in [
+        (&["skillsDirs"][..], json!({ "skills": { "gitignore": false }, "saveExact": true })),
+        (&["skillsGitignore"][..], json!({ "skills": { "dirs": [] }, "saveExact": true })),
+        (&["skillsDirs", "skillsGitignore"][..], json!({ "saveExact": true })),
+    ] {
+        let config = Config {
+            cli_settings: cli_settings
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+            ..Config::default()
+        };
 
-        let delta =
-            filter_hook_delta(&config, json!({ "skills": { "dirs": [] }, "saveExact": true }));
-
-        assert_eq!(delta, json!({ "saveExact": true }), "{field}");
+        assert_eq!(filter_hook_delta(&config, hook_delta.clone()), kept, "{cli_settings:?}");
     }
 }

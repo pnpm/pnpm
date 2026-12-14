@@ -19,7 +19,7 @@ pub(super) fn agent_skills_settings(config: &Config) -> WorkspaceStateSettings {
                 .collect()
         }),
         skills_dirs: config.skills_dirs.clone(),
-        skills_gitignore: config.skills_gitignore,
+        skills_gitignore: (!config.lists_skill_links_in_gitignore()).then_some(false),
         ..Default::default()
     }
 }

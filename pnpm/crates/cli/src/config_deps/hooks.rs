@@ -552,6 +552,7 @@ fn adopt_hook_catalogs(config: &mut Config, current: &Value) -> Result<()> {
 
 mod apply;
 mod catalogs;
+mod cli_skills_fields;
 mod hook_added_overrides;
 mod map_policy_aliases;
 mod node_linker_aliases;

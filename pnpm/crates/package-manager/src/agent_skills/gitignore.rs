@@ -55,6 +55,9 @@ pub(super) fn update_gitignores<'entry>(
     desired: &BTreeSet<String>,
 ) -> Result<(), AgentSkillsError> {
     let mut by_dir = affected_dirs(target_root, affected);
+    if by_dir.is_empty() {
+        return Ok(());
+    }
     for entry in desired.iter().filter(|entry| recorded_parent_is_within_root(target_root, entry)) {
         let path = Path::new(entry);
         let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else { continue };
