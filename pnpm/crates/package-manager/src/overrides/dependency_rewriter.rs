@@ -62,16 +62,37 @@ fn build_overrides_rewriter(
     let mut parsed = pnpm_config_parse_overrides::parse_overrides_iter(map.iter(), catalogs)?;
     match catalog_values {
         CatalogValues::Dereference => {}
-        CatalogValues::Keep => {
-            for (entry, raw_value) in parsed.iter_mut().zip(map.values()) {
-                if !entry.converge && parse_catalog_protocol(raw_value).is_some() {
-                    entry.new_bare_specifier.clone_from(raw_value);
-                }
-            }
-        }
+        CatalogValues::Keep => restore_catalog_references(&mut parsed, map),
     }
     let root_dir = config.root_project_manifest_dir(workspace_dir);
     Ok(Some(VersionsOverrider::new(&parsed, root_dir).with_catalogs(catalogs)))
+}
+
+/// Write each `catalog:` value back over the specifier it resolved to.
+/// Parsing keeps the written order and yields one entry per written key,
+/// or for a catalog wildcard a run of expansions that share its selector.
+/// Parsing rejects a catalog wildcard whose selector another key repeats,
+/// so the run cannot absorb a neighbouring key.
+fn restore_catalog_references(
+    parsed: &mut [pnpm_config_parse_overrides::VersionOverride],
+    written: &indexmap::IndexMap<String, String>,
+) {
+    let mut entries = parsed.iter_mut().peekable();
+    for raw_value in written.values() {
+        let Some(first) = entries.next() else { break };
+        let run_selector =
+            first.expanded_lockfile_key.is_some().then(|| first.selector.clone());
+        let keep_reference = parse_catalog_protocol(raw_value).is_some() && !first.converge;
+        if keep_reference {
+            first.new_bare_specifier.clone_from(raw_value);
+        }
+        let Some(run_selector) = run_selector else { continue };
+        while let Some(expansion) = entries.next_if(|entry| {
+            entry.expanded_lockfile_key.is_some() && entry.selector == run_selector
+        }) {
+            expansion.new_bare_specifier.clone_from(raw_value);
+        }
+    }
 }
 
 impl DependencyRewriter for VersionsOverrider {

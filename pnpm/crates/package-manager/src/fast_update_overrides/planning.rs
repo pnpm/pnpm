@@ -83,7 +83,7 @@ pub(super) fn build_rewrite_plan(
     }
     let parsed_by_selector: HashMap<&str, &VersionOverride> = parsed_overrides
         .iter()
-        .map(|entry| (entry.selector.as_str(), entry))
+        .map(|entry| (entry.lockfile_key(), entry))
         .collect();
     let mut overrides = Vec::new();
     for (selector, new_value) in resolved_overrides {

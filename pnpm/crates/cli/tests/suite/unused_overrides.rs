@@ -78,6 +78,37 @@ fn install_reports_only_the_override_that_matched_no_dependency() {
 }
 
 #[test]
+fn install_reports_an_unused_catalog_wildcard_override_once() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let wildcard = "@pnpm.e2e/missing-*";
+    write_fixture(
+        &workspace,
+        &format!(
+            "catalog:\n  \"{MISSING}\": 1.0.0\n  \"@pnpm.e2e/missing-other\": 1.0.0\noverrides:\n  \"{wildcard}\": \"catalog:\"\n",
+        ),
+    );
+
+    let output = pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout);
+    eprintln!("STDOUT:\n{stdout}\n");
+
+    assert!(stdout.contains(&format!("1 override matched no dependency: {wildcard}")), "{stdout}");
+
+    drop((root, mock_instance));
+}
+
+#[test]
 fn install_reports_overlapping_overrides_as_a_conflict() {
     let CommandTempCwd {
         pacquet,

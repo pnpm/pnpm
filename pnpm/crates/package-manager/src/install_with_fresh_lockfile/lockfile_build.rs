@@ -164,7 +164,7 @@ pub(super) fn resolved_overrides_map(
 ) -> IndexMap<String, String> {
     parsed
         .iter()
-        .map(|entry| (entry.selector.clone(), entry.new_bare_specifier.clone()))
+        .map(|entry| (entry.lockfile_key().to_string(), entry.new_bare_specifier.clone()))
         .collect()
 }
 pub(super) fn overrides_match(

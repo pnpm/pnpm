@@ -105,7 +105,7 @@ fn override_conflict_warning(applied: &str, tied: &BTreeSet<String>) -> String {
     )
 }
 
-/// Emit one `pnpm:unused-override` per explicit override that matched no
+/// Emit one `pnpm:unused-override` per explicit override key that matched no
 /// edge, before the caller emits `resolution_done` (the reporter flushes its
 /// buffer on that stage). Only meaningful after a full resolution, since
 /// reused subtrees never stream their manifests through the overrider.
@@ -129,12 +129,14 @@ fn warn_unused_overrides_if_any<ReporterT: Reporter>(
         .flatten()
         .collect();
     let prefix = lockfile_dir.display().to_string();
+    let mut reported = HashSet::new();
     for override_entry in parsed {
         if override_entry.converge
             || override_entry.new_bare_specifier == "-"
             || applied.contains(&override_entry.selector)
             || tied.contains(&override_entry.selector)
             || !config.declares_override(&override_entry.selector)
+            || !reported.insert(override_entry.selector.as_str())
         {
             continue;
         }

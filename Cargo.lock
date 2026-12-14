@@ -5253,6 +5253,7 @@ dependencies = [
  "node-semver",
  "pnpm-catalogs-resolver",
  "pnpm-catalogs-types",
+ "pnpm-matcher",
  "pnpm-resolving-parse-wanted-dependency",
 ]
 

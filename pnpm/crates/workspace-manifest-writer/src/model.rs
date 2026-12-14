@@ -5,6 +5,7 @@
 //! and restored when the document is written.
 
 use indexmap::IndexMap;
+use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
 use pnpm_workspace::map_settings::{
     DefaultCatalog,
     MapSetting,
@@ -134,6 +135,26 @@ pub(crate) struct CatalogEntries {
     pub(crate) default: Option<IndexMap<String, String>>,
     /// `catalogs:` map of named catalogs (may include `default`).
     pub(crate) named: Option<IndexMap<String, IndexMap<String, String>>>,
+}
+
+impl CatalogEntries {
+    /// The entry names of the catalog `catalog_name`, which for the default
+    /// catalog include both of its blocks.
+    pub(crate) fn entry_names<'entries>(
+        &'entries self,
+        catalog_name: &str,
+    ) -> impl Iterator<Item = &'entries String> {
+        let default_block = self.default
+            .as_ref()
+            .filter(|_| catalog_name == DEFAULT_CATALOG_NAME);
+        let named_block = self.named
+            .as_ref()
+            .and_then(|named| named.get(catalog_name));
+        default_block
+            .into_iter()
+            .chain(named_block)
+            .flat_map(IndexMap::keys)
+    }
 }
 
 #[derive(Default)]

@@ -16,6 +16,7 @@ miette = { workspace = true }
 node-semver = { workspace = true }
 pnpm-catalogs-resolver = { workspace = true }
 pnpm-catalogs-types = { workspace = true }
+pnpm-matcher = { workspace = true }
 pnpm-resolving-parse-wanted-dependency = { workspace = true }
 
 [lints]
