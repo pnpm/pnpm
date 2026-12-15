@@ -1508,7 +1508,8 @@ with (site / 'alpha-1.0.dist-info/RECORD').open(newline='') as record:
         if not digest:
             continue
         contents = (site / path).read_bytes()
-        assert digest == 'sha256=' + base64.urlsafe_b64encode(hashlib.sha256(contents).digest()).rstrip(b'=').decode(), path
+        algorithm, _, value = digest.partition('=')
+        assert value == base64.urlsafe_b64encode(hashlib.new(algorithm, contents).digest()).rstrip(b'=').decode(), path
         assert int(size) == len(contents), path
 "#]).assert().success();
 }
