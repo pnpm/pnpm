@@ -38,29 +38,73 @@
 //! backslashes by [`PathBuf::to_string_lossy`](std::path::PathBuf) still
 //! matches.
 
+use braces::{
+    bracket_end,
+    expand_braces,
+    has_unmatched_open_brace,
+    next_close_brackets,
+};
+use std::borrow::Cow;
+
 /// A directory glob parsed once and matched against many candidate paths.
 /// The [module documentation](self) describes the syntax it accepts.
 pub struct DirGlob {
     normalized: String,
     /// One segment list per brace alternative, so `{a,b}` is matched as
     /// the two patterns it stands for.
-    alternatives: Vec<Vec<Segment>>,
+    alternatives: Vec<Alternative>,
+}
+
+struct Alternative {
+    segments: Vec<Segment>,
+    has_globstar: bool,
+}
+
+impl Alternative {
+    fn parse(pattern: &str) -> Self {
+        let mut segments = Vec::new();
+        let mut has_globstar = false;
+        for raw in pattern.split('/') {
+            let segment = Segment::parse(raw);
+            if matches!(segment, Segment::Globstar) {
+                if matches!(segments.last(), Some(Segment::Globstar)) {
+                    continue;
+                }
+                has_globstar = true;
+            }
+            segments.push(segment);
+        }
+        Self { segments, has_globstar }
+    }
+
+    fn matches<'cand>(
+        &self,
+        candidate: &'cand str,
+        segments_buf: &mut Vec<&'cand str>,
+        segments_prepared: &mut bool,
+        dp_buf: &mut Vec<bool>,
+    ) -> bool {
+        if !self.has_globstar {
+            return match_no_globstar(&self.segments, candidate);
+        }
+        if !*segments_prepared {
+            segments_buf.clear();
+            segments_buf.extend(candidate.split('/'));
+            *segments_prepared = true;
+        }
+        match_with_globstar(&self.segments, segments_buf, dp_buf)
+    }
 }
 
 impl DirGlob {
     pub fn new(pattern: &str) -> Self {
-        let normalized = normalize(pattern);
+        let normalized = normalize(pattern).into_owned();
         let alternatives = if has_unmatched_open_brace(&normalized) {
             Vec::new()
         } else {
             expand_braces(&normalized)
                 .iter()
-                .map(|alternative| {
-                    alternative
-                        .split('/')
-                        .map(Segment::parse)
-                        .collect()
-                })
+                .map(|alternative| Alternative::parse(alternative))
                 .collect()
         };
         DirGlob { normalized, alternatives }
@@ -69,263 +113,50 @@ impl DirGlob {
     /// Whether `candidate` matches this glob.
     pub fn is_match(&self, candidate: &str) -> bool {
         let candidate = normalize(candidate);
+        let mut segments_buf = Vec::new();
+        let mut dp_buf = Vec::new();
+        self.is_match_normalized(&candidate, &mut segments_buf, &mut dp_buf)
+    }
+
+    pub(crate) fn is_match_normalized<'cand>(
+        &self,
+        candidate: &'cand str,
+        segments_buf: &mut Vec<&'cand str>,
+        dp_buf: &mut Vec<bool>,
+    ) -> bool {
         if candidate == self.normalized {
             return true;
         }
-        let candidate_segments: Vec<&str> = candidate.split('/').collect();
-        self.alternatives.iter().any(|segments| match_segments(segments, &candidate_segments))
+        let mut segments_prepared = false;
+        self.alternatives
+            .iter()
+            .any(|alternative| {
+                alternative.matches(candidate, segments_buf, &mut segments_prepared, dp_buf)
+            })
     }
 }
 
 /// Normalize a glob pattern or candidate path: backslashes to `/`, then
 /// a single trailing `/` stripped.
-fn normalize(path: &str) -> String {
-    let path = path.replace('\\', "/");
-    match path.strip_suffix('/') {
-        Some(stripped) => stripped.to_string(),
-        None => path,
+pub(crate) fn normalize(path: &str) -> Cow<'_, str> {
+    if !path.contains('\\') {
+        return Cow::Borrowed(path.strip_suffix('/').unwrap_or(path));
     }
-}
-
-/// Whether a `{` in `pattern` is left open. picomatch compiles such a
-/// pattern to a regex that matches nothing, so the exact-text shortcut in
-/// [`DirGlob::is_match`] is all that is left of it: no alternative it could
-/// expand to says the same thing.
-fn has_unmatched_open_brace(pattern: &str) -> bool {
-    pattern.contains('{') && brace_spans(&pattern.chars().collect::<Vec<_>>()).unmatched_open
-}
-
-/// The most alternatives a pattern may expand to. Past this cap the braces
-/// stay literal, which bounds both the patterns held at once and the work a
-/// selector such as `{a,b}{a,b}{a,b}...` can ask for.
-const MAX_ALTERNATIVES: usize = 1024;
-
-/// The deepest brace nesting a pattern may use before its braces are taken
-/// as literal text. Real selectors nest a level or two; the limit keeps
-/// [`expand_braces`] from recursing arbitrarily deep on a malformed one.
-const MAX_BRACE_DEPTH: usize = 32;
-
-/// Expand `{a,b}` alternatives into the patterns they stand for. A pattern
-/// without an expandable group, or one whose expansion is refused by
-/// [`expand_alternatives`], yields itself.
-fn expand_braces(pattern: &str) -> Vec<String> {
-    expand_alternatives(pattern).unwrap_or_else(|| vec![pattern.to_string()])
-}
-
-/// The patterns `pattern` stands for, or `None` when expanding it would
-/// pass [`MAX_ALTERNATIVES`] or [`MAX_BRACE_DEPTH`]. Refusal propagates out
-/// of a nested group, so an alternative too wide to expand takes the whole
-/// pattern with it rather than leaving its siblings selectable.
-///
-/// One left-to-right pass carries a growing set of prefixes, so the pattern
-/// is scanned once however many groups it holds. Rescanning it per group
-/// would be quadratic, and a single-branch group such as `{a..c}` would
-/// never reach the cap that otherwise bounds the work.
-fn expand_alternatives(pattern: &str) -> Option<Vec<String>> {
-    if !pattern.contains('{') {
-        return Some(vec![pattern.to_string()]);
+    let stripped = path
+        .strip_suffix(['/', '\\'])
+        .unwrap_or(path);
+    if !stripped.contains('\\') {
+        return Cow::Borrowed(stripped);
     }
-    let chars: Vec<char> = pattern.chars().collect();
-    let spans = brace_spans(&chars);
-    if spans.max_depth > MAX_BRACE_DEPTH {
-        return None;
-    }
-
-    let mut expanded = vec![String::new()];
-    let mut literal_start = 0;
-    while let Some(group) = next_brace_group(&chars, &spans, literal_start) {
-        let mut branches = Vec::new();
-        for alternative in &group.alternatives {
-            // An alternative may hold groups of its own. Nesting is capped
-            // above, so this recursion is bounded.
-            branches.extend(expand_alternatives(alternative)?);
-            // Applying the cap as the branches accumulate refuses a group of
-            // many wide alternatives before it holds every one of them.
-            if expanded.len() * branches.len() > MAX_ALTERNATIVES {
-                return None;
-            }
-        }
-        let literal: String = chars[literal_start..group.start].iter().collect();
-        expanded = join_branches(&expanded, &literal, &branches);
-        literal_start = group.close + 1;
-    }
-
-    let tail: String = chars[literal_start..].iter().collect();
-    for alternative in &mut expanded {
-        alternative.push_str(&tail);
-    }
-    Some(expanded)
-}
-
-/// A brace group that stands for something other than its own text.
-struct BraceGroup {
-    start: usize,
-    close: usize,
-    alternatives: Vec<String>,
-}
-
-/// The first expandable group at or after `from`. Braces inside a bracket
-/// expression, braces left open, and braces holding no top-level comma are
-/// all ordinary text, so the scan continues past them.
-fn next_brace_group(chars: &[char], spans: &BraceSpans, from: usize) -> Option<BraceGroup> {
-    let mut index = from;
-    while index < chars.len() {
-        if chars[index] == '[' {
-            index = bracket_end(chars, &spans.next_close_bracket, index + 1).unwrap_or(index + 1);
-            continue;
-        }
-        let Some(close) = (chars[index] == '{')
-            .then(|| spans.closes[index])
-            .flatten()
-        else {
-            index += 1;
-            continue;
-        };
-        let content: String = chars[index + 1..close].iter().collect();
-        if let Some(alternatives) = brace_alternatives(&content) {
-            return Some(BraceGroup { start: index, close, alternatives });
-        }
-        // The braces are literal, but a group nested inside them still
-        // expands: picomatch reads `{{a,b}}` as a literal `{`, the group,
-        // and a literal `}`.
-        index += 1;
-    }
-    None
-}
-
-/// Every prefix, followed by `literal` and one of `branches`.
-fn join_branches(prefixes: &[String], literal: &str, branches: &[String]) -> Vec<String> {
-    let mut joined = Vec::with_capacity(prefixes.len() * branches.len());
-    for prefix in prefixes {
-        for branch in branches {
-            joined.push(format!("{prefix}{literal}{branch}"));
-        }
-    }
-    joined
-}
-
-/// What a brace group's `content` stands for, or `None` when it is
-/// ordinary text.
-fn brace_alternatives(content: &str) -> Option<Vec<String>> {
-    let alternatives = split_top_level(content, &[',']);
-    if !content.contains("..") || split_top_level(content, &['.', '.']).len() < 2 {
-        return (alternatives.len() > 1).then_some(alternatives);
-    }
-    // A `..` anywhere makes the whole group one character class, and each
-    // comma joins it as a member of its own rather than separating
-    // alternatives.
-    let mut members = vec![",".to_string(); alternatives.len() - 1];
-    for alternative in &alternatives {
-        let endpoints = split_top_level(alternative, &['.', '.']);
-        members.extend(
-            endpoints
-                .into_iter()
-                .filter(|endpoint| !endpoint.is_empty()),
-        );
-    }
-    // picomatch builds the class only from members it can order. One of
-    // several characters would leave the rest as stray members of a class
-    // that selects them one at a time, so it keeps the group as text, as
-    // does a group naming no member at all.
-    if members.is_empty()
-        || members
-            .iter()
-            .any(|member| member.chars().count() != 1)
-    {
-        return None;
-    }
-    members.sort();
-    // A `^` first in the class would negate it and a `]` would close it
-    // early. picomatch escapes both and keeps them members; this syntax has
-    // no escape, so leave the group as text rather than misread it.
-    if members[0] == "^"
-        || members
-            .iter()
-            .any(|member| member == "]")
-    {
-        return None;
-    }
-    Some(vec![format!("[{}]", members.join("-"))])
-}
-
-/// Split `content` on every `separator` outside a nested brace group or a
-/// bracket expression. A separator within a nested group belongs to that
-/// group, so `{{a,b}}` holds one alternative rather than two.
-fn split_top_level(content: &str, separator: &[char]) -> Vec<String> {
-    let chars: Vec<char> = content.chars().collect();
-    let spans = brace_spans(&chars);
-    let brackets = &spans.next_close_bracket;
-    let mut parts = Vec::new();
-    let mut part_start = 0;
-    let mut index = 0;
-    while index < chars.len() {
-        match chars[index] {
-            '[' => index = bracket_end(&chars, brackets, index + 1).unwrap_or(index + 1),
-            '{' => {
-                index = spans.closes[index]
-                    .map(|close| close + 1)
-                    .unwrap_or(index + 1);
-            }
-            _ if chars[index..].starts_with(separator) => {
-                parts.push(chars[part_start..index].iter().collect());
-                index += separator.len();
-                part_start = index;
-            }
-            _ => index += 1,
-        }
-    }
-    parts.push(chars[part_start..].iter().collect());
-    parts
-}
-
-/// Where a pattern's brace groups begin and end.
-struct BraceSpans {
-    /// For each `{`, the index of the `}` that closes it.
-    closes: Vec<Option<usize>>,
-    /// The [`next_close_brackets`] table for the whole pattern.
-    next_close_bracket: Vec<Option<usize>>,
-    /// Whether any `{` is left open.
-    unmatched_open: bool,
-    /// The deepest nesting any group reaches.
-    max_depth: usize,
-}
-
-/// Locate every brace group in one pass. Scanning once keeps a pattern of
-/// many unterminated `{` or `[` linear rather than rescanning the tail for
-/// each of them, and leaves no recursion for a deeply nested selector to
-/// overflow.
-fn brace_spans(chars: &[char]) -> BraceSpans {
-    let next_close_bracket = next_close_brackets(chars);
-    let mut closes = vec![None; chars.len()];
-    let mut open = Vec::new();
-    let mut max_depth = 0;
-    let mut index = 0;
-    while index < chars.len() {
-        match chars[index] {
-            '[' => {
-                index = bracket_end(chars, &next_close_bracket, index + 1).unwrap_or(index + 1);
-                continue;
-            }
-            '{' => {
-                open.push(index);
-                max_depth = max_depth.max(open.len());
-            }
-            '}' => {
-                if let Some(start) = open.pop() {
-                    closes[start] = Some(index);
-                }
-            }
-            _ => {}
-        }
-        index += 1;
-    }
-    BraceSpans { closes, next_close_bracket, unmatched_open: !open.is_empty(), max_depth }
+    Cow::Owned(stripped.replace('\\', "/"))
 }
 
 /// One `/`-delimited part of a pattern.
 enum Segment {
     /// `**`, which spans whole segments rather than characters.
     Globstar,
+    /// A segment with no wildcards or character classes.
+    Literal(String),
     Tokens(Vec<Token>),
 }
 
@@ -333,6 +164,9 @@ impl Segment {
     fn parse(segment: &str) -> Self {
         if segment == "**" {
             return Segment::Globstar;
+        }
+        if !segment.contains(['*', '?', '[']) {
+            return Segment::Literal(segment.to_string());
         }
         let chars: Vec<char> = segment.chars().collect();
         let brackets = next_close_brackets(&chars);
@@ -354,6 +188,14 @@ impl Segment {
             });
         }
         Segment::Tokens(tokens)
+    }
+
+    fn matches_non_globstar(&self, text: &str) -> bool {
+        match self {
+            Segment::Literal(literal) => literal == text,
+            Segment::Tokens(tokens) => segment_match(tokens, text),
+            Segment::Globstar => false,
+        }
     }
 }
 
@@ -442,55 +284,56 @@ impl CharClass {
     }
 }
 
-/// For each index, the next `]` at or after it, so the end of a bracket
-/// expression is a lookup rather than a scan of the tail.
-fn next_close_brackets(chars: &[char]) -> Vec<Option<usize>> {
-    let mut table = vec![None; chars.len()];
-    let mut next = None;
-    for index in (0..chars.len()).rev() {
-        if chars[index] == ']' {
-            next = Some(index);
+fn match_no_globstar(pattern: &[Segment], candidate: &str) -> bool {
+    let mut candidate_segments = candidate.split('/');
+    for segment in pattern {
+        let Some(candidate_segment) = candidate_segments.next() else {
+            return false;
+        };
+        if !segment.matches_non_globstar(candidate_segment) {
+            return false;
         }
-        table[index] = next;
     }
-    table
+    candidate_segments.next().is_none()
 }
 
-/// The index just past the `]` closing the bracket expression opened just
-/// before `start`, or `None` when it is unterminated. A `^` and then a `]`
-/// right after the `[` are part of the expression rather than its end.
-/// `next_close_bracket` is a [`next_close_brackets`] table, which makes this
-/// a lookup rather than a scan.
-fn bracket_end(
-    chars: &[char],
-    next_close_bracket: &[Option<usize>],
-    start: usize,
-) -> Option<usize> {
-    let mut index = start;
-    if chars.get(index) == Some(&'^') {
-        index += 1;
+fn match_with_globstar(pattern: &[Segment], candidate: &[&str], dp: &mut Vec<bool>) -> bool {
+    let cand_len = candidate.len();
+    dp.clear();
+    dp.resize(cand_len + 1, false);
+    dp[cand_len] = true;
+
+    for segment in pattern.iter().rev() {
+        match segment {
+            Segment::Globstar => step_globstar(dp, candidate),
+            Segment::Literal(_) | Segment::Tokens(_) => {
+                if !step_segment(dp, segment, candidate) {
+                    return false;
+                }
+            }
+        }
     }
-    if chars.get(index) == Some(&']') {
-        index += 1;
-    }
-    next_close_bracket
-        .get(index)
-        .copied()
-        .flatten()
-        .map(|close| close + 1)
+    dp[0]
 }
 
-fn match_segments(pattern: &[Segment], candidate: &[&str]) -> bool {
-    match pattern.split_first() {
-        None => candidate.is_empty(),
-        Some((Segment::Globstar, rest)) => (0..=candidate.len())
-            .take_while(|&skip| skip == 0 || !candidate[skip - 1].starts_with('.'))
-            .any(|skip| match_segments(rest, &candidate[skip..])),
-        Some((Segment::Tokens(tokens), rest)) => match candidate.split_first() {
-            Some((head, tail)) if segment_match(tokens, head) => match_segments(rest, tail),
-            _ => false,
-        },
+fn step_globstar(dp: &mut [bool], candidate: &[&str]) {
+    for cand_idx in (0..candidate.len()).rev() {
+        if !dp[cand_idx] && !candidate[cand_idx].starts_with('.') {
+            dp[cand_idx] = dp[cand_idx + 1];
+        }
     }
+}
+
+fn step_segment(dp: &mut [bool], segment: &Segment, candidate: &[&str]) -> bool {
+    let cand_len = candidate.len();
+    let mut any_matched = false;
+    for cand_idx in 0..cand_len {
+        let matched = dp[cand_idx + 1] && segment.matches_non_globstar(candidate[cand_idx]);
+        dp[cand_idx] = matched;
+        any_matched |= matched;
+    }
+    dp[cand_len] = false;
+    any_matched
 }
 
 /// Match a single pattern segment against a single candidate segment. Uses
@@ -502,19 +345,31 @@ fn segment_match(pattern: &[Token], text: &str) -> bool {
     if leading_wildcard && text.starts_with('.') {
         return false;
     }
-    let text: Vec<char> = text.chars().collect();
+    if text.is_ascii() {
+        let bytes = text.as_bytes();
+        return segment_match_chars(pattern, bytes.len(), |index| bytes[index] as char);
+    }
+    let chars: Vec<char> = text.chars().collect();
+    segment_match_chars(pattern, chars.len(), |index| chars[index])
+}
+
+fn segment_match_chars(
+    pattern: &[Token],
+    text_len: usize,
+    char_at: impl Fn(usize) -> char,
+) -> bool {
     let (mut pat, mut txt) = (0usize, 0usize);
     // The last `*` seen and the text position it was matched against, so
     // a failed match can backtrack and let the `*` consume one more char.
     let mut backtrack: Option<(usize, usize)> = None;
 
-    while txt < text.len() {
+    while txt < text_len {
         match pattern.get(pat) {
             Some(Token::Star) => {
                 backtrack = Some((pat, txt));
                 pat += 1;
             }
-            Some(Token::Char(char_pattern)) if char_pattern.matches(text[txt]) => {
+            Some(Token::Char(char_pattern)) if char_pattern.matches(char_at(txt)) => {
                 pat += 1;
                 txt += 1;
             }
@@ -533,6 +388,8 @@ fn segment_match(pattern: &[Token], text: &str) -> bool {
     }
     pat == pattern.len()
 }
+
+mod braces;
 
 #[cfg(test)]
 mod tests;
