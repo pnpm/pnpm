@@ -87,8 +87,8 @@ async fn dispatcher_falls_through_when_specifier_is_neither_local_nor_npm() {
     assert!(err.downcast_ref::<SpecNotSupportedByAnyResolverError>().is_some(), "got {err}");
 }
 
-/// A specifier whose protocol another resolver owns is never read as a path,
-/// even when the path it spells exists.
+/// A path-shaped specifier whose protocol another resolver owns fails with
+/// `ERR_PNPM_UNSUPPORTED_PROTOCOL`, even when the path it spells exists.
 #[tokio::test]
 async fn dispatcher_does_not_read_an_npm_alias_as_a_path() {
     let (_tmp, project_dir) = setup_project();
@@ -111,8 +111,8 @@ async fn dispatcher_does_not_read_an_npm_alias_as_a_path() {
         };
         let err = resolver.resolve(&wd, &opts).await.expect_err(specifier);
         assert!(
-            err.downcast_ref::<SpecNotSupportedByAnyResolverError>().is_some(),
-            "{specifier:?}: got {err}",
+            err.downcast_ref::<UnsupportedProtocolError>().is_some(),
+            "{specifier:?}: got {err:?}",
         );
     }
 }

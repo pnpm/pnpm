@@ -49,6 +49,7 @@ use crate::{
         ParseOptions,
         PathProtocolNotSupportedError,
         WantedLocalDependency,
+        is_declined_protocol_path,
         parse_local_path,
         parse_local_scheme,
     },
@@ -283,6 +284,12 @@ pub async fn resolve_from_local_path(
     match ctx.filesystem_policy {
         LocalFilesystemPolicy::HostFilesystem(_) => {}
         LocalFilesystemPolicy::WorkspaceOnly => return Ok(None),
+    }
+    let bare = wanted_dependency.bare_specifier.as_str();
+    if is_declined_protocol_path(bare)
+        && let Some(err) = UnsupportedProtocolError::detect(bare)
+    {
+        return Err(ResolveLocalError::UnsupportedProtocol(err));
     }
     let project_dir = opts.project_dir.as_path();
     let lockfile_dir = opts.lockfile_dir.as_deref().unwrap_or(project_dir);

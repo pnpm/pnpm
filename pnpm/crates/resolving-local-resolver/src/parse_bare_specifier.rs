@@ -133,12 +133,17 @@ fn scheme_kind(bare: &str) -> Option<LocalSpecKind> {
 /// with a protocol another resolver owns is never a path, even when that
 /// resolver declines it, such as `npm:foo@file:../foo`.
 fn path_kind(bare: &str) -> Option<LocalSpecKind> {
-    if has_other_protocol(bare) {
-        return None;
-    }
-    (is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare)).then(|| {
-        file_or_directory(bare)
-    })
+    (has_path_shape(bare) && !has_other_protocol(bare)).then(|| file_or_directory(bare))
+}
+
+/// Whether `bare` has a path shape but opens with a protocol another resolver
+/// owns, so that resolver declined it and it is not a path either.
+pub(crate) fn is_declined_protocol_path(bare: &str) -> bool {
+    has_path_shape(bare) && has_other_protocol(bare)
+}
+
+fn has_path_shape(bare: &str) -> bool {
+    is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare)
 }
 
 fn file_or_directory(bare: &str) -> LocalSpecKind {
