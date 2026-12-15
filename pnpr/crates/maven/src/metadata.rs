@@ -77,6 +77,13 @@ pub fn parse_artifact_metadata(bytes: &[u8]) -> Result<ArtifactMetadataXml, Mave
     Ok(ArtifactMetadataXml { group_id, artifact_id, latest, release, last_updated, versions })
 }
 
+/// Whether `value` is a Maven `lastUpdated` timestamp: 14 ASCII digits,
+/// `yyyyMMddHHmmss`.
+#[must_use]
+pub fn is_maven_timestamp(value: &str) -> bool {
+    value.len() == 14 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
 /// Parses a snapshot-level `maven-metadata.xml` document.
 pub fn parse_snapshot_metadata(bytes: &[u8]) -> Result<ParsedSnapshotMetadata, MavenError> {
     let root = parse_metadata_root(bytes)?;

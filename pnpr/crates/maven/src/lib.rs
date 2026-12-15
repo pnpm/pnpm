@@ -28,6 +28,7 @@ pub use metadata::{
     ParsedSnapshotMetadata,
     SnapshotMetadata,
     SnapshotVersion,
+    is_maven_timestamp,
     parse_artifact_metadata,
     parse_snapshot_metadata,
     render_artifact_metadata,

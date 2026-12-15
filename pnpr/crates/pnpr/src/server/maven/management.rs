@@ -39,7 +39,9 @@ use pnpr_maven::{
     ChecksumAlgorithm,
     MavenDocument,
     MavenPath,
+    ParsedSnapshotMetadata,
     SnapshotMetadata,
+    is_maven_timestamp,
     parse_artifact_metadata,
     parse_maven_path,
     parse_snapshot_metadata,
@@ -289,16 +291,32 @@ async fn put_snapshot_metadata_bytes(
     }
     let uploaded_digests = Some(ArtifactDigests::compute_all(&bytes));
     let mut parsed = parse_snapshot_metadata(&bytes).map_err(bad_request)?;
+    check_snapshot_metadata(&parsed, (group_id, artifact_id, version))?;
+    parsed.snapshot.uploaded_digests = uploaded_digests;
+    persist_snapshot_metadata(state, target, (group_id, artifact_id, version), parsed.snapshot)
+        .await?;
+    Ok(StatusCode::CREATED)
+}
+
+fn check_snapshot_metadata(
+    parsed: &ParsedSnapshotMetadata,
+    (group_id, artifact_id, version): (&str, &str, &str),
+) -> Result<(), RegistryError> {
     if parsed.group_id != group_id || parsed.artifact_id != artifact_id || parsed.version != version
     {
         return Err(bad_request(
             "snapshot maven-metadata.xml coordinates do not match upload path",
         ));
     }
-    parsed.snapshot.uploaded_digests = uploaded_digests;
-    persist_snapshot_metadata(state, target, (group_id, artifact_id, version), parsed.snapshot)
-        .await?;
-    Ok(StatusCode::CREATED)
+    if parsed.snapshot.last_updated
+        .as_deref()
+        .is_some_and(|value| !is_maven_timestamp(value))
+    {
+        return Err(bad_request(
+            "snapshot maven-metadata.xml <lastUpdated> must be yyyyMMddHHmmss",
+        ));
+    }
+    Ok(())
 }
 
 fn verify_digests_checksum(
