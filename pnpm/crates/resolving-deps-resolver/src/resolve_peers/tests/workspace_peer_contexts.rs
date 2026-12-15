@@ -634,31 +634,32 @@ fn peer_id_pair_names_a_runtime_once() {
 }
 
 /// A git package reused from the lockfile has its key for an id, which a
-/// fresh resolution's URL id does not start with. Both name the peer alike.
+/// fresh resolution's URL id does not start with. Both name the peer alike,
+/// for a git checkout and for a hosting provider's archive.
 #[test]
 fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
-    for alias in ["git-pkg", "my-alias"] {
+    let urls =
+        ["git+file:///repo#0123456", "https://codeload.github.com/owner/repo/tar.gz/0123456"];
+    for (alias, url) in ["git-pkg", "my-alias"]
+        .into_iter()
+        .flat_map(|alias| urls.map(|url| (alias, url)))
+    {
         let mut result = resolve_result("git-pkg", "1.0.0");
         result.package.name_ver = None;
         result.alias = Some(alias.to_string());
-        result.resolution = pnpm_lockfile::LockfileResolution::Git(pnpm_lockfile::GitResolution {
-            repo: "file:///repo".to_string(),
-            commit: "0123456".to_string(),
-            integrity: None,
-            path: None,
-        });
+        result.resolved_via = "git-repository".to_string();
         result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "git-pkg" })));
         let mut fresh = result.clone();
-        fresh.id = PkgResolutionId::from("git+file:///repo#0123456".to_string());
-        result.id = PkgResolutionId::from("git-pkg@git+file:///repo#0123456".to_string());
+        fresh.id = PkgResolutionId::from(url.to_string());
+        result.id = PkgResolutionId::from(format!("git-pkg@{url}"));
 
         let reused = peer_id_pair(&result);
 
-        assert_eq!(reused, peer_id_pair(&fresh), "alias {alias}");
+        assert_eq!(reused, peer_id_pair(&fresh), "alias {alias}, {url}");
         let PeerId::Pair { name, version } = reused else {
             panic!("expected a name/version pair");
         };
-        assert_eq!((name.as_str(), version.as_str()), (alias, "git+file:///repo#0123456"));
+        assert_eq!((name.as_str(), version.as_str()), (alias, url));
     }
 }
 

@@ -1,4 +1,3 @@
-use pnpm_lockfile::LockfileResolution;
 use pnpm_resolving_resolver_base::parse_strict_semver_range;
 
 use super::{
@@ -144,15 +143,16 @@ pub(in super::super) fn peer_id_pair(result: &ResolveResult) -> PeerId {
 
 /// The resolution id without the `<name>@` prefix of the package's own
 /// name, when what is left still names the package: the peer is named
-/// `peer_name` already, or the rest is a git URL. A custom resolver's id is
-/// opaque and kept verbatim.
+/// `peer_name` already, or the git resolver produced it, so the rest is the
+/// URL of a git checkout or of a hosting provider's archive. A custom
+/// resolver's id is opaque and kept verbatim.
 fn unqualified_id<'r>(result: &'r ResolveResult, peer_name: &str) -> &'r str {
     let id = result.id.as_str();
     if result.resolved_via == "custom-resolver" {
         return id;
     }
     let names_the_package =
-        |name: &&str| *name == peer_name || matches!(result.resolution, LockfileResolution::Git(_));
+        |name: &&str| *name == peer_name || result.resolved_via == "git-repository";
     result.package.manifest
         .as_deref()
         .and_then(|manifest| manifest.get("name"))
