@@ -8,6 +8,7 @@ use super::{
     PickFileChecksumError,
     ShasumsFileItem,
     ShasumsTrust,
+    fetch_moving_shasums_file_cached,
     fetch_shasums_file_cached,
     fetch_shasums_file_cached_with_auth_headers,
     fetch_shasums_file_cached_with_retry,
@@ -495,6 +496,80 @@ async fn plain_cached_fetch_does_not_keep_a_body_without_rows() {
 
     assert_eq!(row_counts, [0, 1, 1]);
     error_page.assert_async().await;
+    shasums.assert_async().await;
+}
+
+#[tokio::test]
+async fn moving_cached_fetch_does_not_keep_a_body_without_rows() {
+    let mut server = mockito::Server::new_async().await;
+    let error_page = server
+        .mock("GET", "/latest/download/SHA256SUMS")
+        .with_status(200)
+        .with_body("<html>maintenance</html>\n")
+        .expect(1)
+        .create_async()
+        .await;
+    let shasums = server
+        .mock("GET", "/latest/download/SHA256SUMS")
+        .with_status(200)
+        .with_body(format!("{}  file.tar.gz\n", "a".repeat(64)))
+        .expect(1)
+        .create_async()
+        .await;
+    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/latest/download/SHA256SUMS", server.url());
+
+    let mut row_counts = Vec::new();
+    for _ in 0..3 {
+        let items = fetch_moving_shasums_file_cached(
+            &client,
+            &url,
+            Some(cache_dir.path()),
+            std::time::Duration::from_hours(1),
+            NO_RETRY,
+        )
+        .await
+        .expect("fetch the body");
+        row_counts.push(items.len());
+    }
+
+    assert_eq!(row_counts, [0, 1, 1]);
+    error_page.assert_async().await;
+    shasums.assert_async().await;
+}
+
+#[tokio::test]
+async fn moving_cached_fetch_refetches_a_seeded_body_without_rows() {
+    let mut server = mockito::Server::new_async().await;
+    let shasums = server
+        .mock("GET", "/latest/download/SHA256SUMS")
+        .with_status(200)
+        .with_body(format!("{}  file.tar.gz\n", "a".repeat(64)))
+        .expect(1)
+        .create_async()
+        .await;
+    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
+    let client = pnpm_network::ThrottledClient::new_for_installs();
+    let url = format!("{}/latest/download/SHA256SUMS", server.url());
+    write_cached_shasums(
+        Some(cache_dir.path()),
+        ShasumsTrust::Unverified,
+        &url,
+        b"<html>maintenance</html>\n",
+    );
+
+    let items = fetch_moving_shasums_file_cached(
+        &client,
+        &url,
+        Some(cache_dir.path()),
+        std::time::Duration::from_hours(1),
+        NO_RETRY,
+    )
+    .await
+    .expect("fetch the body");
+
+    assert_eq!(items.len(), 1);
     shasums.assert_async().await;
 }
 
