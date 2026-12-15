@@ -35,7 +35,6 @@ pub(super) fn extract_tar_xz(
     Ok((paths, index))
 }
 
-/// The decoder of the xz stream `buffer`, under [`MAX_XZ_DECODER_KIB`].
 pub(crate) fn xz_decoder(buffer: &[u8]) -> lzma_rust2::XzReader<&[u8]> {
     lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB)
 }
