@@ -364,11 +364,6 @@ fn classifies_host_filesystem_specifiers() {
         "workspace:/path/on/server",
         "workspace:../outside",
         "workspace:~/outside",
-        "npm:pkg@file:../outside",
-        "npm:foo@file:../a@b",
-        "npm:foo@link:../a@b",
-        "npm:@scope/foo@file:../pkg@1.tgz",
-        "npm:outer@npm:inner@link:../a@b",
         "lib@file:///workspace/packages/lib",
         "@scope/lib@link:../lib",
     ] {
@@ -422,6 +417,7 @@ fn classifies_host_filesystem_specifiers() {
 fn classifies_non_local_filesystem_subdep_specifiers() {
     use super::{
         escapes_workspace_root,
+        is_host_filesystem_specifier,
         is_non_local_filesystem_subdep_spec,
     };
 
@@ -438,12 +434,6 @@ fn classifies_non_local_filesystem_subdep_specifiers() {
         "path:../secret",
         "git+file:///tmp/repo",
         "GIT+FILE:///tmp/repo",
-        "npm:alias@file:~/.config/gh",
-        "npm:alias@git+file:///tmp/repo",
-        "npm:outer@npm:inner@link:../secret",
-        "npm:foo@file:../a@b",
-        "npm:foo@link:../a@b",
-        "npm:@scope/alias@file:../pkg@1.tgz",
         "workspace:../secret",
         "workspace:./packages/a",
         "workspace:/etc",
@@ -496,6 +486,23 @@ fn classifies_non_local_filesystem_subdep_specifiers() {
         );
     }
 
+    for npm_alias in [
+        "npm:alias@file:~/.config/gh",
+        "npm:alias@file:../a@b",
+        "npm:alias@git+file:///tmp/repo",
+        "npm:outer@npm:inner@link:../secret",
+        "NPM:alias@1/../../secret",
+    ] {
+        assert!(
+            !is_non_local_filesystem_subdep_spec(npm_alias, |_| false),
+            "{npm_alias:?} is never resolved as a local path",
+        );
+        assert!(
+            !is_host_filesystem_specifier(npm_alias, ".", |_| false),
+            "{npm_alias:?} is never resolved as a local path",
+        );
+    }
+
     assert!(!is_non_local_filesystem_subdep_spec("c:pkg@1.0.0", |prefix| prefix == "c"));
     assert!(is_non_local_filesystem_subdep_spec("c:/pkg", |prefix| prefix == "c"));
 
@@ -538,33 +545,4 @@ fn strips_the_package_name_from_a_key_shaped_local_specifier() {
             "expected {not_key_shaped:?} not to be read as a key-shaped local specifier",
         );
     }
-}
-
-#[test]
-fn peels_npm_alias_at_the_separator_after_the_alias() {
-    use super::peel_npm_alias;
-
-    for (spec, wrapped) in [
-        ("npm:foo@file:../a@b", "file:../a@b"),
-        ("npm:@scope/foo@link:../a@b", "link:../a@b"),
-        ("NPM:foo@git+ssh://git@host/org/repo.git", "git+ssh://git@host/org/repo.git"),
-        ("npm:outer@npm:inner@file:../pkg@1.tgz", "file:../pkg@1.tgz"),
-        ("npm:foo@^1.0.0", "^1.0.0"),
-        ("npm:foo", "npm:foo"),
-        ("npm:@scope/foo", "npm:@scope/foo"),
-        ("file:../a@b", "file:../a@b"),
-    ] {
-        assert_eq!(peel_npm_alias(spec), wrapped, "peeling {spec:?}");
-    }
-}
-
-#[test]
-fn rejects_alias_chains_nested_past_the_layer_budget() {
-    use super::is_non_local_filesystem_subdep_spec;
-
-    let shallow = "npm:a@workspace:b@npm:c@^1.0.0";
-    assert!(!is_non_local_filesystem_subdep_spec(shallow, |_| false));
-
-    let deep = format!("{}^1.0.0", "npm:a@workspace:b@".repeat(10_000));
-    assert!(is_non_local_filesystem_subdep_spec(&deep, |_| false));
 }

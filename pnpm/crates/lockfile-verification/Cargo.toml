@@ -19,7 +19,6 @@ pnpm-matcher = { workspace = true }
 pnpm-reporter = { workspace = true }
 pnpm-resolving-resolver-base = { workspace = true }
 pnpm-time = { workspace = true }
-pnpm-workspace-spec = { workspace = true }
 
 jiff = { workspace = true }
 derive_more = { workspace = true }

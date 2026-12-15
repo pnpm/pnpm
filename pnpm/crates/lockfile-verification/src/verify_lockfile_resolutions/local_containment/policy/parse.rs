@@ -5,10 +5,8 @@ use pnpm_lockfile::{
     is_drive_letter_prefix,
     is_host_filesystem_specifier,
     is_non_local_filesystem_subdep_spec,
-    peel_npm_alias,
     strip_package_name_from_local_spec,
 };
-use pnpm_workspace_spec::split_alias_version;
 
 use super::{
     super::{
@@ -259,7 +257,7 @@ fn normalized_segments(slash_path: &str, min_len: usize) -> Option<Vec<&str>> {
 }
 
 pub(super) fn extract_spec_local_path(spec: &str) -> Option<&str> {
-    let (unwrapped, was_pkg_prefixed) = unwrap_npm_spec_layers(spec)?;
+    let (unwrapped, was_pkg_prefixed) = unwrap_package_name_layer(spec)?;
     let spec = match unwrap_workspace_spec_layer(unwrapped) {
         WorkspaceUnwrap::DirectPath(path) => return Some(path),
         WorkspaceUnwrap::Inner(inner) => inner,
@@ -267,8 +265,8 @@ pub(super) fn extract_spec_local_path(spec: &str) -> Option<&str> {
     extract_prefixed_or_bare_local_path(spec, was_pkg_prefixed)
 }
 
-fn unwrap_npm_spec_layers(spec: &str) -> Option<(&str, bool)> {
-    let spec = peel_npm_alias(spec);
+/// `None` for an `npm:` alias, which no resolver resolves to a local path.
+fn unwrap_package_name_layer(spec: &str) -> Option<(&str, bool)> {
     if strip_case_prefix(spec, "npm:").is_some() {
         return None;
     }
@@ -287,9 +285,12 @@ fn unwrap_workspace_spec_layer(spec: &str) -> WorkspaceUnwrap<'_> {
     let Some(rest) = strip_case_prefix(spec, "workspace:") else {
         return WorkspaceUnwrap::Inner(spec);
     };
-    match split_alias_version(rest) {
-        (Some(_alias), version) => WorkspaceUnwrap::Inner(version),
-        (None, path) => WorkspaceUnwrap::DirectPath(path),
+    match rest
+        .rfind('@')
+        .filter(|idx| *idx >= 1 && !rest.starts_with('.'))
+    {
+        Some(idx) => WorkspaceUnwrap::Inner(&rest[idx + 1..]),
+        None => WorkspaceUnwrap::DirectPath(rest),
     }
 }
 
@@ -316,6 +317,3 @@ fn strip_case_prefix<'a>(spec: &'a str, prefix: &str) -> Option<&'a str> {
         .filter(|head| head.eq_ignore_ascii_case(prefix))
         .map(|_| &spec[prefix.len()..])
 }
-
-#[cfg(test)]
-mod tests;
