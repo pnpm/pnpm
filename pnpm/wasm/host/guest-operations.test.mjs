@@ -297,3 +297,48 @@ test('fetch timeout causes cross the guest boundary without exposing cause messa
     }
   }
 })
+
+test('a failed resource close returns a nonzero status through a live worker', async () => {
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close' && request.handle === 99) throw new Error('Invalid resource handle: 99')
+    },
+    async close () {},
+  })
+  const importsUrl = new URL('./guest-imports.mjs', import.meta.url).href
+  const source = `
+    const { parentPort } = require('node:worker_threads');
+    (async () => {
+      const { createGuestImports } = await import(${JSON.stringify(importsUrl)});
+      const imports = createGuestImports(new WebAssembly.Memory({ initial: 1 }), message => parentPort.postMessage(message));
+      parentPort.postMessage({ result: { failed: imports.resource_close(99), closed: imports.resource_close(1) } });
+    })();
+  `
+  const worker = new Worker(source, { eval: true })
+  services.attach(worker)
+  try {
+    const result = await new Promise((resolve, reject) => {
+      worker.on('error', reject)
+      worker.on('message', message => { if (message.result) resolve(message.result) })
+    })
+    assert.deepEqual(result, { failed: -1, closed: 0 })
+  } finally {
+    await worker.terminate()
+    await services.close()
+  }
+})
+
+test('a failed cleanup during cancellation surfaces at shutdown', async () => {
+  const cleanupError = new Error('stream cancellation failed')
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close') throw cleanupError
+      return { handle: 7 }
+    },
+    async close () {},
+  })
+  const id = await services.dispatch('start', [{ operation: 'network.request' }])
+  assert.equal(await services.dispatch('wait', []), id)
+  assert.equal(await services.dispatch('cancel', [id]), 0)
+  await assert.rejects(services.close(), error => error instanceof AggregateError && error.errors.includes(cleanupError))
+})

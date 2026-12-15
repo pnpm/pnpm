@@ -91,12 +91,22 @@ export function createGuestOperations (services = createHostServices()) {
       const entry = pending.get(args[0])
       pending.delete(args[0])
       entry?.controller.abort()
-      if (entry?.result) await releaseResult(entry.operation, entry.result)
+      if (entry?.result) {
+        try {
+          await releaseResult(entry.operation, entry.result)
+        } catch (cleanupError) {
+          cleanupErrors.push(cleanupError)
+        }
+      }
       return 0
     }
     case 'close-resource': {
-      await services.dispatch({ operation: 'resource.close', handle: args[0] })
-      return 0
+      try {
+        await services.dispatch({ operation: 'resource.close', handle: args[0] })
+        return 0
+      } catch {
+        return -1
+      }
     }
     case 'wait': {
       while (completed.length > 0) {
