@@ -823,10 +823,57 @@ async fn a_release_record_must_describe_its_version(db: Db) {
     );
 }
 
+async fn a_batch_rejects_duplicate_package_names(db: Db) {
+    let storage = storage(&db);
+    let database = storage.sql_database();
+    let acme = storage.for_hosted("acme", Ecosystem::Npm);
+    let batch = vec![
+        document("core", &packument("core", &["1.0.0"])),
+        document("widgets", &packument("widgets", &["1.0.0"])),
+        document("core", &packument("core", &["2.0.0"])),
+    ];
+    let err = commit(database, batch, request("dup", None)).await.unwrap_err();
+    assert!(matches!(err, RegistryError::BadRequest { .. }), "{err:?}");
+    assert!(
+        acme.read_hosted_document(&npm("core")).await
+            .unwrap()
+            .is_none(),
+    );
+    assert!(
+        acme.read_hosted_document(&npm("widgets")).await
+            .unwrap()
+            .is_none(),
+    );
+    assert_eq!(database.namespace_generation("acme").await.unwrap(), 0);
+}
+
+async fn a_large_batch_commits_all_packages(db: Db) {
+    let storage = storage(&db);
+    let database = storage.sql_database();
+    let acme = storage.for_hosted("acme", Ecosystem::Npm);
+    let count = 200usize;
+    let batch: Vec<BatchDocument> = (0..count)
+        .map(|index| {
+            let name = format!("pkg-{index:03}");
+            document(&name, &packument(&name, &["1.0.0"]))
+        })
+        .collect();
+    let committed = commit(database, batch, request("large", Some("large-release")))
+        .await
+        .unwrap();
+    assert_eq!(committed.generation.value, 1);
+    assert_eq!(committed.publication, Some(1));
+    assert_eq!(read(&acme, "pkg-000").await, packument("pkg-000", &["1.0.0"]));
+    assert_eq!(read(&acme, "pkg-100").await, packument("pkg-100", &["1.0.0"]));
+    assert_eq!(read(&acme, "pkg-199").await, packument("pkg-199", &["1.0.0"]));
+}
+
 conformance! {
     a_version_is_accepted_with_its_release_record,
     a_release_record_must_describe_its_version,
     a_batch_commits_every_package_under_one_generation_or_none,
+    a_batch_rejects_duplicate_package_names,
+    a_large_batch_commits_all_packages,
     a_retried_request_gets_its_recorded_outcome,
     expired_outcomes_are_swept,
     an_unpublished_member_invalidates_the_recorded_outcome,

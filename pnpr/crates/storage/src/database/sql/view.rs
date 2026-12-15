@@ -54,7 +54,7 @@ impl PackageMetadata {
 
     pub(super) fn key(&self, name: &CanonicalPackageName) -> PackageKey {
         PackageKey {
-            namespace: self.namespace.clone(),
+            namespace: std::sync::Arc::from(self.namespace.as_str()),
             ecosystem: self.ecosystem,
             name: name.as_str().to_string(),
         }

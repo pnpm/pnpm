@@ -279,7 +279,7 @@ impl Storage {
             return Ok(None);
         }
         let version = version.to_owned();
-        self.database.read(key.namespace.clone(), Freshness::Current, move |connection, _| {
+        self.database.read(self.metadata.namespace().to_owned(), Freshness::Current, move |connection, _| {
             let (namespace, name) = key.params_in(Ecosystem::Npm);
             connection
                 .query_optional(

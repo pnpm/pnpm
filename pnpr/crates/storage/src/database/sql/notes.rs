@@ -218,8 +218,7 @@ impl super::SqlDatabase {
         namespace: &str,
         version: &str,
     ) -> Result<Option<Note>> {
-        let subject =
-            NoteSubject::version(&package_key(name, namespace.to_owned()), version.to_owned());
+        let subject = NoteSubject::version(&package_key(name, namespace), version.to_owned());
         self.read(namespace.to_string(), Freshness::Bounded, move |connection, _| {
             read_note(connection, &subject)
         })
@@ -234,7 +233,7 @@ impl super::SqlDatabase {
         name: &CanonicalPackageName,
         namespace: &str,
     ) -> Result<Vec<String>> {
-        let key = package_key(name, namespace.to_owned());
+        let key = package_key(name, namespace);
         self.read(namespace.to_string(), Freshness::Bounded, move |connection, _| {
             let (namespace, ecosystem, name) = key.params();
             connection
@@ -263,8 +262,7 @@ impl super::SqlDatabase {
         version: &str,
         change: NoteChange,
     ) -> Result<bool> {
-        let subject =
-            NoteSubject::version(&package_key(name, namespace.to_owned()), version.to_owned());
+        let subject = NoteSubject::version(&package_key(name, namespace), version.to_owned());
         self.write(move |connection| {
             change_note(connection, &subject, change.text.as_deref(), &change.principal)
         })
@@ -300,8 +298,12 @@ impl super::SqlDatabase {
     }
 }
 
-fn package_key(name: &CanonicalPackageName, namespace: String) -> PackageKey {
-    PackageKey { namespace, ecosystem: name.ecosystem(), name: name.as_str().to_string() }
+fn package_key(name: &CanonicalPackageName, namespace: &str) -> PackageKey {
+    PackageKey {
+        namespace: std::sync::Arc::from(namespace),
+        ecosystem: name.ecosystem(),
+        name: name.as_str().to_string(),
+    }
 }
 
 impl super::SqlDatabase {
@@ -315,7 +317,7 @@ impl super::SqlDatabase {
         if name.ecosystem() != Ecosystem::Npm {
             return Ok(false);
         }
-        let (key, version) = (package_key(name, namespace.to_owned()), version.to_string());
+        let (key, version) = (package_key(name, namespace), version.to_string());
         self.read(namespace.to_string(), Freshness::Bounded, move |connection, _| {
             let (namespace, name) = key.params_in(Ecosystem::Npm);
             let found = connection.query_optional(
@@ -336,7 +338,7 @@ impl super::SqlDatabase {
         name: &CanonicalPackageName,
         namespace: &str,
     ) -> Result<Vec<(String, u64)>> {
-        let key = package_key(name, namespace.to_owned());
+        let key = package_key(name, namespace);
         self.read(namespace.to_string(), Freshness::Bounded, move |connection, _| {
             let (namespace, ecosystem, name) = key.params();
             let rows = connection.query(

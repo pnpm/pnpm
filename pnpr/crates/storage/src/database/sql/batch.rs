@@ -15,6 +15,7 @@ use super::{
     to_generation,
 };
 use crate::database::ArtifactMember;
+use indexmap::IndexSet;
 use pnpr_error::{
     RegistryError,
     Result,
@@ -37,8 +38,8 @@ pub(super) struct Batch<'conn> {
     namespace: String,
     generation: u64,
     cdn_enabled: bool,
-    /// The packages the batch changed.
-    touched: Vec<PackageKey>,
+    /// The packages the batch changed, in the order they were touched.
+    touched: IndexSet<PackageKey>,
     /// The npm versions the batch accepted.
     accepted: RefCell<Vec<ArtifactMember>>,
     /// The ecosystems of the namespace that the batch must not change.
@@ -91,7 +92,7 @@ impl<'conn> Batch<'conn> {
             namespace: namespace.to_string(),
             generation: current + 1,
             cdn_enabled,
-            touched: Vec::new(),
+            touched: IndexSet::new(),
             accepted: RefCell::new(Vec::new()),
             retired,
         };
@@ -112,7 +113,7 @@ impl<'conn> Batch<'conn> {
 
     /// The writes to one package of the batch's namespace.
     pub(super) fn package<'batch>(&'batch self, key: &'batch PackageKey) -> Commit<'batch> {
-        debug_assert_eq!(key.namespace, self.namespace, "a batch writes one namespace");
+        debug_assert_eq!(&*key.namespace, self.namespace, "a batch writes one namespace");
         Commit {
             transaction: self.transaction(),
             key,
@@ -138,7 +139,7 @@ impl<'conn> Batch<'conn> {
     /// Record that the batch changed `key`.
     pub(super) fn touch(&mut self, key: &PackageKey) {
         if !self.touched.contains(key) {
-            self.touched.push(key.clone());
+            self.touched.insert(key.clone());
         }
     }
 
@@ -192,3 +193,6 @@ fn ecosystems_from(rows: Vec<Row>) -> Result<Vec<String>> {
         .map(|mut row| row.get::<String>(0))
         .collect()
 }
+
+#[cfg(test)]
+mod tests;
