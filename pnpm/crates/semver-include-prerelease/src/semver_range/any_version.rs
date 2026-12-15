@@ -42,7 +42,7 @@ pub fn is_any_version_range(range: &str) -> bool {
 }
 
 fn is_any_version_branch(branch: &str) -> bool {
-    desugar_branch(branch).is_some_and(|comparators| comparators.iter().all(String::is_empty))
+    desugar_branch(branch, "").is_some_and(|comparators| comparators.iter().all(String::is_empty))
 }
 
 /// JavaScript's `Number.MAX_SAFE_INTEGER`. A component equal to it is

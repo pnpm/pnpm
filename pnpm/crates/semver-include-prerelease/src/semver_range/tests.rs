@@ -123,6 +123,8 @@ fn ordinary_ranges_stay_valid_and_tags_stay_invalid() {
         "^1.0.0 || ^2.0.0",
         "1.2.3-alpha.1+build.2",
         "1.2+build",
+        "^vv1.2.3",
+        "~vv1.2.3",
     ] {
         assert!(is_valid_semver_range(valid), "expected valid: {valid:?}");
     }

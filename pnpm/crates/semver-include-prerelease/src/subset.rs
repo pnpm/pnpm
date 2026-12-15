@@ -14,11 +14,14 @@ use node_semver::{
     Range,
 };
 
-use crate::{
+use token::{
     glue_operators_to_versions,
-    is_valid_semver_range,
     npm_upper_bound,
 };
+
+use crate::is_valid_semver_range;
+
+mod token;
 
 type ReleaseTuple = (u64, u64, u64);
 type ReleasePoint = (u64, u64, u128);
