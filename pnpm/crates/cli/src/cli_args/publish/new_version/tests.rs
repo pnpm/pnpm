@@ -93,7 +93,7 @@ fn no_new_version_flag_validates_and_applies_as_a_noop() {
     let args = publish_args();
     args.validate_new_version().expect("no flag validates");
     let dir = tempfile::tempdir().expect("a project dir");
-    args.apply_new_version(dir.path()).expect("no flag applies as a no-op");
+    args.apply_new_version(dir.path(), None).expect("no flag applies as a no-op");
     assert!(!dir.path().join("package.json").exists());
 }
 
@@ -105,7 +105,7 @@ fn apply_new_version_rewrites_the_project_manifest() {
         .expect("write package.json");
 
     let bumped = args_with_new_version("2.0.0-alpha.1")
-        .apply_new_version(dir.path())
+        .apply_new_version(dir.path(), None)
         .expect("the version is applied");
     assert_eq!(bumped.as_deref(), Some(&HashSet::from(["pkg".to_string()])));
 
@@ -126,7 +126,8 @@ fn apply_new_version_resolves_a_relative_package_argument() {
     let mut args = args_with_new_version("3.0.0");
     args.package = Some("subpkg".to_owned());
 
-    args.apply_new_version(dir.path()).expect("the version is applied to the argument directory");
+    args.apply_new_version(dir.path(), None)
+        .expect("the version is applied to the argument directory");
 
     let written: Value = serde_json::from_str(
         &std::fs::read_to_string(package_dir.join("package.json")).expect("read package.json"),
@@ -147,7 +148,7 @@ fn apply_new_version_skips_a_nameless_manifest() {
     std::fs::write(&manifest_path, r#"{"version":"1.0.0"}"#).expect("write package.json");
 
     let bumped = args_with_new_version("2.0.0")
-        .apply_new_version(dir.path())
+        .apply_new_version(dir.path(), None)
         .expect("a nameless manifest is skipped");
 
     assert_eq!(bumped.as_deref(), Some(&HashSet::new()));
@@ -158,7 +159,7 @@ fn apply_new_version_skips_a_nameless_manifest() {
 fn apply_new_version_ignores_a_missing_manifest() {
     let dir = tempfile::tempdir().expect("an empty dir");
     args_with_new_version("2.0.0")
-        .apply_new_version(dir.path())
+        .apply_new_version(dir.path(), None)
         .expect("a missing manifest is left to the pack");
     assert!(!dir.path().join("package.json").exists());
 }
@@ -177,10 +178,114 @@ fn apply_new_version_rewrites_the_publish_directory_manifest() {
     std::fs::write(dir.path().join("dist/package.json"), r#"{"name":"pkg","version":"1.0.0"}"#)
         .expect("write dist/package.json");
 
-    args_with_new_version("2.0.0").apply_new_version(dir.path()).expect("the version is applied");
+    args_with_new_version("2.0.0")
+        .apply_new_version(dir.path(), None)
+        .expect("the version is applied");
 
     assert_eq!(read_json(&dir.path().join("package.json"))["version"], "2.0.0");
     assert_eq!(read_json(&dir.path().join("dist/package.json"))["version"], "2.0.0");
+}
+
+/// A `publishConfig.directory` outside the package fails before any
+/// manifest is written.
+#[test]
+fn apply_new_version_rejects_an_escaping_publish_directory() {
+    let dir = tempfile::tempdir().expect("a parent dir");
+    let project_dir = dir.path().join("pkg");
+    let other_dir = dir.path().join("other");
+    std::fs::create_dir(&project_dir).expect("create pkg");
+    std::fs::create_dir(&other_dir).expect("create other");
+    std::fs::write(other_dir.join("package.json"), r#"{"name":"other","version":"1.0.0"}"#)
+        .expect("write other/package.json");
+    let absolute = other_dir
+        .to_str()
+        .expect("a UTF-8 path")
+        .to_owned();
+
+    for directory in ["../other", absolute.as_str()] {
+        std::fs::write(
+            project_dir.join("package.json"),
+            json!({ "name": "pkg", "version": "1.0.0", "publishConfig": { "directory": directory } })
+                .to_string(),
+        )
+        .expect("write package.json");
+
+        let error = args_with_new_version("2.0.0")
+            .apply_new_version(&project_dir, None)
+            .expect_err("an escaping publish directory must be rejected");
+
+        assert_eq!(
+            error_code(&error).as_deref(),
+            Some("ERR_PNPM_INVALID_PUBLISH_DIRECTORY"),
+            "{directory}"
+        );
+        assert_eq!(read_json(&project_dir.join("package.json"))["version"], "1.0.0", "{directory}");
+        assert_eq!(read_json(&other_dir.join("package.json"))["version"], "1.0.0", "{directory}");
+    }
+}
+
+/// One selected project with an escaping `publishConfig.directory` stops the
+/// recursive bump before any project is written.
+#[test]
+fn set_projects_version_rejects_an_escaping_publish_directory() {
+    let dir = tempfile::tempdir().expect("a parent dir");
+    let workspace_dir = dir.path().join("workspace");
+    std::fs::create_dir(&workspace_dir).expect("create the workspace");
+    let outside_dir = dir.path().join("outside");
+    std::fs::create_dir(&outside_dir).expect("create outside");
+    std::fs::write(outside_dir.join("package.json"), r#"{"name":"outside","version":"1.0.0"}"#)
+        .expect("write outside/package.json");
+    write_workspace(
+        &workspace_dir,
+        &[
+            ("pkg-a", json!({ "name": "pkg-a", "version": "1.0.0" })),
+            (
+                "pkg-b",
+                json!({
+                    "name": "pkg-b",
+                    "version": "1.0.0",
+                    "publishConfig": { "directory": "../../../outside" },
+                }),
+            ),
+        ],
+    );
+    let config = Config::default();
+    let (mut projects, _) =
+        discover_workspace_projects(&workspace_dir, &config).expect("discover the workspace");
+    let selected =
+        select_recursive_projects(&projects, &config, &workspace_dir, AutoExcludeRoot::Disabled)
+            .expect("select the workspace")
+            .selected_dirs();
+
+    let error = set_projects_version(&mut projects, &selected, Some(&workspace_dir), "2.0.0")
+        .expect_err("an escaping publish directory must be rejected");
+
+    assert_eq!(error_code(&error).as_deref(), Some("ERR_PNPM_INVALID_PUBLISH_DIRECTORY"));
+    for manifest in ["packages/pkg-a/package.json", "packages/pkg-b/package.json"] {
+        assert_eq!(read_json(&workspace_dir.join(manifest))["version"], "1.0.0", "{manifest}");
+    }
+    assert_eq!(read_json(&outside_dir.join("package.json"))["version"], "1.0.0");
+}
+
+/// A publish directory outside the package but inside the workspace is one
+/// the pack accepts.
+#[test]
+fn set_projects_version_rewrites_a_publish_directory_inside_the_workspace() {
+    let dir = tempfile::tempdir().expect("a workspace dir");
+    write_workspace(
+        dir.path(),
+        &[(
+            "pkg",
+            json!({ "name": "pkg", "version": "1.0.0", "publishConfig": { "directory": "../../dist/pkg" } }),
+        )],
+    );
+    std::fs::create_dir_all(dir.path().join("dist/pkg")).expect("create dist/pkg");
+    std::fs::write(dir.path().join("dist/pkg/package.json"), r#"{"name":"pkg","version":"1.0.0"}"#)
+        .expect("write dist/pkg/package.json");
+
+    bump_workspace(dir.path(), "2.0.0");
+
+    assert_eq!(read_json(&dir.path().join("dist/pkg/package.json"))["version"], "2.0.0");
 }
 
 fn write_workspace(dir: &std::path::Path, packages: &[(&str, Value)]) {
@@ -218,7 +323,7 @@ fn bump_filtered_workspace(
     let selected = select_recursive_projects(&projects, &config, dir, AutoExcludeRoot::Disabled)
         .expect("select the workspace")
         .selected_dirs();
-    let bumped = set_projects_version(&mut projects, &selected, new_version)
+    let bumped = set_projects_version(&mut projects, &selected, Some(dir), new_version)
         .expect("the version is applied recursively");
     (projects, HashSet::clone(&bumped))
 }
