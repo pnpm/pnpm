@@ -74,8 +74,8 @@ impl fmt::Display for VersionPart {
 ///
 /// Runtime entries (pnpm v11's `node@runtime:` /  `deno@runtime:` /
 /// `bun@runtime:` deps) carry a `runtime:` prefix in front of the
-/// version part (e.g. `runtime:22.0.0`), spelled as the thread's
-/// [`RuntimeSpelling`] says.
+/// version part (e.g. `runtime:22.0.0`). The next lockfile format
+/// writes it as `tool:`.
 ///
 /// **NOTE:** The peer part isn't guaranteed to be correct. It is only assumed to be.
 #[derive(Debug, Display, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -105,8 +105,8 @@ pub enum Prefix {
     /// No prefix, plain semver.
     None,
     /// `runtime:`: runtime dependency specifier (`node@runtime:`,
-    /// `deno@runtime:`, `bun@runtime:`). Also read from `tool:`. Written
-    /// as the thread's [`RuntimeSpelling`] says.
+    /// `deno@runtime:`, `bun@runtime:`). Also read from `tool:`, the
+    /// spelling the next lockfile format writes.
     Runtime,
     /// `aqua:`: a tool of the aqua registry (`jq@aqua:jqlang/jq@1.8.2`).
     Aqua,
