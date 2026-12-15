@@ -141,6 +141,20 @@ fn no_proxy_matcher_leading_dot_matches_subdomains() {
 }
 
 #[test]
+fn no_proxy_matcher_ignores_ascii_case() {
+    let matcher = NoProxyMatcher::from(Some(&list(&["REGISTRY.Example.COM"])));
+    eprintln!("matcher={matcher:?}");
+    for (host, expected) in [
+        ("registry.example.com", true),
+        ("Mirror.Registry.example.com", true),
+        ("registry.example.org", false),
+    ] {
+        let got = matcher.matches_host(host);
+        assert_eq!(got, expected, "host={host}: expected match={expected}, got={got}");
+    }
+}
+
+#[test]
 fn no_proxy_matcher_empty_entries_never_match() {
     // Trailing/leading commas in `.npmrc` already get filtered in the
     // config layer's `parse_no_proxy`, but a malformed `List(vec![""])`
