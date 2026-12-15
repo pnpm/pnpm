@@ -51,22 +51,14 @@ pub(super) fn apply_epic_band_versions(
             continue;
         };
         let target = format!("{floor}.0.0");
-        for member_dir in &epic.member_dirs {
-            if !state.contains_key(member_dir) {
-                continue;
-            }
-            let Some(lane_tag) = lanes_by_dir.get(member_dir) else {
-                new_versions.insert(member_dir.clone(), target.clone());
-                continue;
-            };
-            let current = Version::parse(participants[member_dir.as_str()].current_version)
-                .expect("participants have valid versions");
-            match next_prerelease_number(&current, &target, lane_tag) {
-                Ok(next_n) => {
-                    new_versions.insert(
-                        member_dir.clone(),
-                        format!("{target}-{lane_tag}.{next_n}"),
-                    );
+        for member_dir in epic.member_dirs
+            .iter()
+            .filter(|dir| state.contains_key(*dir))
+        {
+            let current_version = participants[member_dir.as_str()].current_version;
+            match rebased_member_version(current_version, &target, lanes_by_dir.get(member_dir)) {
+                Ok(version) => {
+                    new_versions.insert(member_dir.clone(), version);
                 }
                 Err(error) => {
                     new_versions.remove(member_dir);
@@ -76,6 +68,21 @@ pub(super) fn apply_epic_band_versions(
         }
     }
     errors
+}
+
+/// The version a member re-bases to: `target` itself off every lane, or the
+/// next prerelease of `target` on its lane.
+fn rebased_member_version(
+    current_version: &str,
+    target: &str,
+    lane_tag: Option<&String>,
+) -> Result<String, VersioningError> {
+    let Some(lane_tag) = lane_tag else {
+        return Ok(target.to_string());
+    };
+    let current = Version::parse(current_version).expect("participants have valid versions");
+    let next_n = next_prerelease_number(&current, target, lane_tag)?;
+    Ok(format!("{target}-{lane_tag}.{next_n}"))
 }
 
 /// The band of member majors an epic permits, `[lead_major*100,

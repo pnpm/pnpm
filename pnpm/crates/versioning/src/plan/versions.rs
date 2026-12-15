@@ -192,7 +192,8 @@ pub(super) fn reject_unversioned_packages(
             .expect("participants have valid versions");
         let advances = new_versions
             .get(&dir)
-            .and_then(|version| Version::parse(version).ok())
+            .map(Version::parse)
+            .and_then(Result::ok)
             .is_some_and(|version| version > current);
         if !advances {
             return Err(error);
