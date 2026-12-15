@@ -231,9 +231,12 @@ class Environment:
         if key in self.occupied or destination.exists():
             raise ValueError("Python package file collision: " + str(destination.relative_to(self.root)))
         self.occupied.add(key)
-        if destination.parent not in self.directories:
+        # Keyed by the exact string: Windows Path equality ignores case,
+        # and a case-sensitive directory can hold both spellings.
+        parent = str(destination.parent)
+        if parent not in self.directories:
             destination.parent.mkdir(parents=True, exist_ok=True)
-            self.directories.add(destination.parent)
+            self.directories.add(parent)
         return destination
 
     def record(self, destination, digest, size):
