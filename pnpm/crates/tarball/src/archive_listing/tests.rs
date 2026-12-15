@@ -53,6 +53,17 @@ fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
 }
 
 #[test]
+fn a_tar_xz_with_a_damaged_trailer_is_rejected() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755)]);
+    let mut writer =
+        lzma_rust2::XzWriter::new(Vec::new(), lzma_rust2::XzOptions::with_preset(1)).unwrap();
+    writer.write_all(&tar).unwrap();
+    let archive = writer.finish().unwrap();
+    let error = list_archive_files(&archive[..archive.len() - 4], BinaryArchive::TarXz, "u");
+    assert!(matches!(error, Err(crate::TarballError::ReadTarballEntries(_))), "{error:?}");
+}
+
+#[test]
 fn a_tar_zst_lists_its_files_without_the_top_level_directory() {
     let tar = tar(&[("tool-1.0.0/tool", 0o755), ("tool-1.0.0/README.md", 0o644)]);
     let archive = zstd::encode_all(tar.as_slice(), 1).unwrap();

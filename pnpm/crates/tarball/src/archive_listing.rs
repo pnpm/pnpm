@@ -19,13 +19,10 @@ use crate::{
     },
     zip_archive::{
         read_tar_zst,
+        xz_decoder,
         zip_entry_path,
     },
 };
-
-/// Ceiling on the memory one xz block may ask the decoder for, as for
-/// extraction.
-const MAX_XZ_DECODER_KIB: u32 = 256 * 1024;
 
 /// One regular file of an archive.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -47,11 +44,14 @@ pub fn list_archive_files(
 ) -> Result<Vec<ArchiveFile>, TarballError> {
     let entries = match archive {
         BinaryArchive::Tarball => list_tar_files(flate2::read::GzDecoder::new(buffer))?,
+        // Read each compressed stream to its end, as extraction does, so that
+        // a stream extraction rejects is not locked.
         BinaryArchive::TarXz => {
-            list_tar_files(lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB))?
+            let mut tar = xz_decoder(buffer);
+            let files = list_tar_files(&mut tar)?;
+            drain_after_archive(&mut tar, TarLimits::default().max_non_payload)?;
+            files
         }
-        // Read to the end, as extraction does, so that a stream extraction
-        // rejects is not locked.
         BinaryArchive::TarZst => read_tar_zst((buffer, url), |tar| {
             let files = list_tar_files(&mut *tar)?;
             drain_after_archive(tar, TarLimits::default().max_non_payload)?;

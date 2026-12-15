@@ -28,11 +28,16 @@ pub(super) fn extract_tar_xz(
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
     limits: TarLimits,
 ) -> Result<(pnpm_fs::CasPaths, PackageFilesIndex), TarballError> {
-    let mut tar = lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB);
+    let mut tar = xz_decoder(buffer);
     let (paths, index, _) =
         extract_tarball_entries_streaming(&mut tar, limits, store_dir, ignore_file_pattern)?;
     drain_after_archive(&mut tar, limits.max_non_payload)?;
     Ok((paths, index))
+}
+
+/// The decoder of the xz stream `buffer`, under [`MAX_XZ_DECODER_KIB`].
+pub(crate) fn xz_decoder(buffer: &[u8]) -> lzma_rust2::XzReader<&[u8]> {
+    lzma_rust2::XzReader::new_mem_limit(buffer, true, MAX_XZ_DECODER_KIB)
 }
 
 #[cfg(test)]
