@@ -310,6 +310,12 @@ impl<'a> Registry<'a> {
             .ok_or_else(|| miette::miette!("Python package {name} {version} is not a wheel"))?;
         validate_wheel_identity(wheel, &self.resolution.target.tags, name, version)?;
         let files = self.ingest_wheel::<Reporter>(wheel, buffer).await?;
+        let sha512 = files
+            .iter()
+            .filter_map(|(name, file)| {
+                Some((name.clone(), pnpm_fs::file_mode::cas_path_digest(&file.path)?))
+            })
+            .collect();
         let files: BTreeMap<_, _> = files
             .into_iter()
             .map(|(name, file)| (name, file.path))
@@ -319,6 +325,7 @@ impl<'a> Registry<'a> {
         Ok(Wheel {
             filename: wheel.name.clone(),
             files,
+            sha512,
             metadata,
             direct_url: self.source_provenance(name),
         })

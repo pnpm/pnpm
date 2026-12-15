@@ -56,6 +56,10 @@ pub(super) struct Wheel {
     #[serde(skip)]
     pub(super) filename: String,
     pub(super) files: BTreeMap<String, PathBuf>,
+    /// The sha512 hex digest of each file the store already hashed, which
+    /// the installed `RECORD` reuses instead of reading the file again.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(super) sha512: BTreeMap<String, String>,
     pub(super) metadata: WheelMetadata,
     /// Where a wheel came from, which PEP 610 has
     /// the installer record rather than the backend.

@@ -4,6 +4,7 @@
 
 use crate::error::GitFetcherError;
 use pnpm_fs::file_mode::{
+    cas_path_digest,
     cas_path_is_executable,
     file_mode_of,
     is_executable,
@@ -187,31 +188,6 @@ pub(crate) fn synthesize_files_index(
         out.insert(rel.clone(), CafsFileInfo { digest, mode, size, checked_at: None });
     }
     Ok(out)
-}
-
-/// Reconstruct the hex digest of a CAS file from its path. The pnpm
-/// v11 layout puts CAS files at `<store>/v11/files/<XX>/<rest>[-exec]`
-/// where `<XX>` is the first byte of the sha512 hex digest and
-/// `<rest>` is the remaining 126 hex characters. Returns `None` when
-/// the path doesn't match that shape, so callers can surface a clear
-/// error rather than silently producing a malformed digest.
-fn cas_path_digest(path: &Path) -> Option<String> {
-    // SHA-512 produces 64 bytes / 128 hex chars. The first 2 hex
-    // chars become the shard directory; the rest become the file
-    // stem. Anything outside that exact shape is not a v11 CAS path,
-    // fail closed instead of producing a short / over-long digest
-    // that would later poison `index.db`.
-    const STEM_LEN: usize = 128 - 2;
-    let file_name = path.file_name()?.to_str()?;
-    let stem = file_name.strip_suffix("-exec").unwrap_or(file_name);
-    let shard = path.parent()?.file_name()?.to_str()?;
-    if shard.len() != 2 || !shard.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    if stem.len() != STEM_LEN || !stem.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return None;
-    }
-    Some(format!("{shard}{stem}"))
 }
 
 /// Re-wrap a CAFS write failure as a `GitFetcherError::AddFilesFromDir`.

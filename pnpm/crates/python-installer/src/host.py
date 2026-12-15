@@ -145,6 +145,11 @@ def read_headers(files, name):
     return email.parser.Parser().parsestr(Path(files[name]).read_text(encoding="utf-8"))
 
 
+def record_digest(algorithm, digest):
+    """A digest the way a RECORD row spells it."""
+    return algorithm + "=" + base64.urlsafe_b64encode(digest).rstrip(b"=").decode()
+
+
 def hash_file(source, output=None):
     digest = hashlib.sha256()
     with Path(source).open("rb") as file:
@@ -152,7 +157,7 @@ def hash_file(source, output=None):
             digest.update(contents)
             if output is not None:
                 output.write(contents)
-    return "sha256=" + base64.urlsafe_b64encode(digest.digest()).rstrip(b"=").decode()
+    return record_digest("sha256", digest.digest())
 
 
 def inspect_wheel(request):
@@ -210,6 +215,7 @@ class Environment:
         self.scripts = Path(scheme["scripts"])
         self.interpreter = self.scripts / ("python.exe" if os.name == "nt" else "python")
         self.occupied = set()
+        self.directories = set()
         self.defer_files = defer_files
         self.imports = []
 
@@ -225,7 +231,9 @@ class Environment:
         if key in self.occupied or destination.exists():
             raise ValueError("Python package file collision: " + str(destination.relative_to(self.root)))
         self.occupied.add(key)
-        destination.parent.mkdir(parents=True, exist_ok=True)
+        if destination.parent not in self.directories:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            self.directories.add(destination.parent)
         return destination
 
     def record(self, destination, digest, size):
@@ -239,18 +247,23 @@ class Environment:
         self.record_contents(destination, contents)
 
     def record_contents(self, destination, contents):
-        digest = base64.urlsafe_b64encode(hashlib.sha256(contents).digest()).rstrip(b"=").decode()
-        self.record(destination, "sha256=" + digest, len(contents))
+        self.record(destination, record_digest("sha256", hashlib.sha256(contents).digest()), len(contents))
 
-    def import_file(self, destination, source, metadata):
+    def import_file(self, destination, source, metadata, sha512):
+        """Install a file unchanged, recording the store's digest of it when pnpm passes one."""
         destination = self.reserve(destination)
         executable = bool(metadata.st_mode & 0o111)
+        digest = None if sha512 is None else record_digest("sha512", bytes.fromhex(sha512))
         if self.defer_files:
-            digest = hash_file(source)
             self.imports.append({"source": str(source), "destination": str(destination), "executable": executable, "device": metadata.st_dev, "mode": metadata.st_mode})
+            if digest is None:
+                digest = hash_file(source)
         else:
-            with destination.open("wb") as output:
-                digest = hash_file(source, output)
+            if digest is None:
+                with destination.open("wb") as output:
+                    digest = hash_file(source, output)
+            else:
+                shutil.copyfile(source, destination)
             if executable:
                 destination.chmod(0o755)
         self.record(destination, digest, metadata.st_size)
@@ -313,7 +326,7 @@ def install_wheel(environment, package):
                 contents = b"#!" + os.fsencode(environment.interpreter) + line.removesuffix(b"\r") + newline + body
             environment.write(destination, contents, executable)
         else:
-            environment.import_file(destination, source, source_metadata)
+            environment.import_file(destination, source, source_metadata, package.get("sha512", {}).get(name))
 
     entry_points = files.get(dist_info + "/entry_points.txt")
     if entry_points:
