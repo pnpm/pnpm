@@ -297,7 +297,10 @@ fn non_regular_ignore_files_and_symlinks_are_skipped_without_blocking() {
     assert_eq!(out, ["fifo/keep.js", "keep.js", "package.json", "sub/keep.js", "symfifo/keep.js"]);
 }
 
-#[cfg(any(windows, target_os = "macos"))]
+#[cfg_attr(
+    not(any(windows, target_os = "macos")),
+    ignore = "case-insensitive ignore-file lookup applies only on Windows and macOS"
+)]
 #[test]
 fn mixed_case_nested_ignore_files_apply_on_case_insensitive_filesystems() {
     let dir = tempdir().unwrap();
