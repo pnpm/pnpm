@@ -109,3 +109,13 @@ fn strict_invalid_ranges_are_never_subsets() {
     assert!(!is_semver_subset("1.2.3", "01.2.3"));
     assert!(super::ParsedSemverRange::parse("1.0.0 || 01.02.03").is_none());
 }
+
+#[test]
+fn any_version_comparator_does_not_exclude_0_0_0_prereleases() {
+    assert!(!is_semver_subset("* 0.0.0-0", "*"));
+    assert!(!is_semver_subset(">=0.0.0 0.0.0-0", ">=0.0.0"));
+    assert!(!is_semver_subset("0.x 0.0.0-0", "^0.0.0 || 0.0.1"));
+    assert!(is_semver_subset("* 0.0.0-0", "0.0.0-0"));
+    assert!(is_semver_subset("* 0.0.0-0", ">=0.0.0-0 <0.0.0"));
+    assert!(is_semver_subset(">=0.0.1 0.0.0-0", "1.0.0"));
+}
