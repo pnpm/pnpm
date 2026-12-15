@@ -89,7 +89,7 @@ where
         .collect();
     while remaining > 0 {
         if current.is_empty() {
-            for cycle in sweep.break_cycles(&indexed.adjacency, included_count) {
+            for cycle in sweep.break_cycles(&indexed.adjacency) {
                 remaining -= cycle.len();
                 order.extend(&cycle);
                 cycles.push(indexed.interner.to_nodes(&cycle));
@@ -192,32 +192,59 @@ struct Sweep<'a> {
 }
 
 impl Sweep<'_> {
-    /// Every remaining node keeps a dependency alive: cycles. Break them the
-    /// way the scan finds them, in `included` order, and return them.
+    /// Every remaining node keeps a dependency alive: cycles. Break the cycles
+    /// of each strongly connected component that waits on nothing outside
+    /// itself, dependencies first, and return them in that order.
     ///
-    /// A cycle through a node lies entirely inside the node's strongly
-    /// connected component, so only members of a non-trivial component (or
-    /// self-loops) are searched, and each search stays inside its component.
-    /// Without the filter, every node that merely leads *into* a cycle pays a
-    /// full reachability walk that finds nothing.
-    fn break_cycles(&mut self, adjacency: &[Vec<usize>], included_count: usize) -> Vec<Vec<usize>> {
+    /// A component with a remaining dependency outside it waits for a later
+    /// round, so the only edges the order drops lie inside one component.
+    /// Within a component, cycles are searched from its members in
+    /// `included` order.
+    fn break_cycles(&mut self, adjacency: &[Vec<usize>]) -> Vec<Vec<usize>> {
         let components = StronglyConnectedComponents::compute(adjacency, &self.removed);
         let mut broken: Vec<Vec<usize>> = Vec::new();
-        for id in 0..included_count {
-            if self.removed[id] || !components.may_lie_on_cycle(id, adjacency) {
+        // Each component comes after every component it has an edge to, so a
+        // dependency's cycles are broken before its dependents are checked.
+        for members in components.components() {
+            if self.waits_outside(members, adjacency, &components) {
                 continue;
             }
-            let cycle = find_cycle(id, adjacency, &self.removed, &components);
-            if cycle.is_empty() {
-                continue;
+            let mut members = members.clone();
+            members.sort_unstable();
+            for id in members {
+                if self.removed[id] || !components.may_lie_on_cycle(id, adjacency) {
+                    continue;
+                }
+                let cycle = find_cycle(id, adjacency, &self.removed, &components);
+                if cycle.is_empty() {
+                    continue;
+                }
+                for &node in &cycle {
+                    self.remove(node);
+                }
+                broken.push(cycle);
             }
-            for &node in &cycle {
-                self.remove(node);
-            }
-            broken.push(cycle);
         }
         broken
     }
+
+    /// Whether a member of the component has an edge to a remaining node of
+    /// another component.
+    fn waits_outside(
+        &self,
+        members: &[usize],
+        adjacency: &[Vec<usize>],
+        components: &StronglyConnectedComponents,
+    ) -> bool {
+        members
+            .iter()
+            .any(|&member| {
+                adjacency[member]
+                    .iter()
+                    .any(|&to| !self.removed[to] && !components.shares_component(member, to))
+            })
+    }
+
     /// Remove `id`, collecting into [`Self::next`] the parents its removal
     /// drops to degree zero.
     fn remove(&mut self, id: usize) {

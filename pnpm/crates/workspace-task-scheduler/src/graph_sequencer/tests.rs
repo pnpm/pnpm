@@ -170,6 +170,48 @@ fn ordering_resumes_after_a_cycle() {
 }
 
 #[test]
+fn cycle_depending_on_another_cycle_runs_after_it() {
+    // `a -> x` joins two separate cycles. Only edges inside a cycle may be
+    // dropped, so the x/y cycle must come before the a/b cycle even though
+    // `a` is listed first.
+    let graph_map = graph(&[("a", &["b", "x"]), ("b", &["a"]), ("x", &["y"]), ("y", &["x"])]);
+    let nodes = included(&["a", "b", "x", "y"]);
+    let result = graph_sequencer(&graph_map, &nodes);
+    dbg!(&result);
+    let position = |node: &str| {
+        result.order
+            .iter()
+            .position(|ordered| ordered == node)
+            .unwrap()
+    };
+    assert_eq!(result.order.len(), 4, "{result:?}");
+    assert!(position("x") < position("a"), "{result:?}");
+    assert!(position("y") < position("a"), "{result:?}");
+    assert_eq!(result.cycles.len(), 2, "{result:?}");
+}
+
+#[test]
+fn cycle_waits_for_an_acyclic_node_between_cycles() {
+    // `c` sits between two cycles: x/y depends on c, and c on a/b. c is not on
+    // a cycle, so x/y must wait until c is ordered.
+    let graph_map =
+        graph(&[("x", &["y", "c"]), ("y", &["x"]), ("c", &["a"]), ("a", &["b"]), ("b", &["a"])]);
+    let nodes = included(&["x", "y", "c", "a", "b"]);
+    let result = graph_sequencer(&graph_map, &nodes);
+    dbg!(&result);
+    let position = |node: &str| {
+        result.order
+            .iter()
+            .position(|ordered| ordered == node)
+            .unwrap()
+    };
+    assert_eq!(result.order.len(), 5, "{result:?}");
+    assert!(position("a") < position("c") && position("b") < position("c"), "{result:?}");
+    assert!(position("c") < position("x") && position("c") < position("y"), "{result:?}");
+    assert_eq!(result.cycles.len(), 2, "{result:?}");
+}
+
+#[test]
 fn deep_chain_sorts_in_linear_time() {
     // A dense chain where every node depends on its nine predecessors guards
     // the O(V + E) rewrite: the quadratic full scan took seconds at
@@ -276,6 +318,20 @@ fn chained_components_sort_in_linear_time() {
     assert!(!is_safe(&result));
     assert_eq!(result.cycles.len(), ring_count);
     assert_eq!(result.order.len(), ring_count * 2);
+    let first_dependency = &names[ring_count - 1].0;
+    assert!(
+        result.order[..2]
+            .iter()
+            .any(|node| node == first_dependency),
+        "each ring depends on the next one, so the last ring comes first",
+    );
+    let last_dependent = &names[0].0;
+    assert!(
+        result.order[ring_count * 2 - 2..]
+            .iter()
+            .any(|node| node == last_dependent),
+        "the first ring depends on every other ring, so it comes last",
+    );
     assert!(
         elapsed < std::time::Duration::from_secs(5),
         "chained components must sort in linear time, took {elapsed:?}",
