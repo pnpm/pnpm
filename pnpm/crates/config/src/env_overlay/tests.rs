@@ -612,8 +612,6 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "versioning",
 ];
 
-/// The overlay picks between the two spellings by environment order. The
-/// rule itself is covered in `config_env`.
 #[test]
 fn later_env_var_wins_between_spellings() {
     const ENTRIES: &[(&str, &str)] = &[
