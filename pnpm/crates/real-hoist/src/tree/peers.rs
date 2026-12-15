@@ -2,6 +2,7 @@
 
 use crate::{
     HoistOpts,
+    IndexMap,
     IndexSet,
     Lockfile,
     PkgName,
@@ -120,6 +121,17 @@ fn recorded_provider(
         .providers()
         .filter(|provider| provider.name.to_string() == peer)
         .collect();
+    choose_provider(named, snapshot, peer, lockfile)
+}
+
+/// See [`recorded_provider`]. `named` lists the suffix's providers with
+/// `peer`'s name, in suffix order.
+fn choose_provider(
+    named: Vec<PkgNameVerPeer>,
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
     if named.len() > 1
         && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
         && let Some(provider) = named
@@ -296,18 +308,21 @@ pub(super) fn unlinked_peer_providers(
             .find(|(peer, _)| from_suffix && peer == name)
             .map(|(_, key)| key.clone())
     };
-    let names: IndexSet<String> = bindings
-        .providers()
-        .map(|provider| provider.name.to_string())
-        .filter(|name| peers.contains(name))
-        .filter(|name| !has_edge(name))
-        .collect();
-    names
+    let mut by_name: IndexMap<String, Vec<PkgNameVerPeer>> = IndexMap::new();
+    for provider in bindings.providers() {
+        by_name
+            .entry(provider.name.to_string())
+            .or_default()
+            .push(provider);
+    }
+    by_name
         .into_iter()
-        .filter_map(|name| {
+        .filter(|(name, _)| peers.contains(name))
+        .filter(|(name, _)| !has_edge(name))
+        .filter_map(|(name, named)| {
             known(&name)
                 .or_else(|| {
-                    let recorded = recorded_provider(dep_key, snapshot, &name, lockfile)?;
+                    let recorded = choose_provider(named, snapshot, &name, lockfile)?;
                     Some(snapshot_key_of(recorded, snapshot, &name, lockfile))
                 })
         })

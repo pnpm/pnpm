@@ -380,12 +380,15 @@ snapshots:
 #[test]
 fn a_peer_taken_under_an_alias_is_not_linked_under_the_package_name() {
     for native in ["1.0.0", "3.0.0"] {
+        let mut providers = [format!("ts@{native}"), "ts@2.0.0".to_string()];
+        providers.sort();
+        let suffix = format!("({})", providers.join(")("));
         let yaml = format!(
             "lockfileVersion: '9.0'
 importers:
   .:
     dependencies:
-      plugin: {{specifier: 1.0.0, version: 1.0.0(ts@2.0.0)(ts@{native})}}
+      plugin: {{specifier: 1.0.0, version: 1.0.0{suffix}}}
       ts: {{specifier: 2.0.0, version: 2.0.0}}
       ts-native: {{specifier: npm:ts@{native}, version: ts@{native}}}
 packages:
@@ -398,18 +401,18 @@ packages:
   ts@2.0.0: {{resolution: {{integrity: sha512-ts2}}}}
   ts@3.0.0: {{resolution: {{integrity: sha512-ts3}}}}
 snapshots:
-  parser@1.0.0(ts@2.0.0)(ts@{native}):
+  parser@1.0.0{suffix}:
     dependencies: {{ts: 2.0.0}}
     optionalDependencies: {{ts-native: ts@{native}}}
-  plugin@1.0.0(ts@2.0.0)(ts@{native}):
-    dependencies: {{parser: 1.0.0(ts@2.0.0)(ts@{native})}}
+  plugin@1.0.0{suffix}:
+    dependencies: {{parser: 1.0.0{suffix}}}
     transitivePeerDependencies: [ts, ts-native]
   ts@1.0.0: {{}}
   ts@2.0.0: {{}}
   ts@3.0.0: {{}}
 ",
         );
-        let plugin_key = format!("plugin@1.0.0(ts@2.0.0)(ts@{native})");
+        let plugin_key = format!("plugin@1.0.0{suffix}");
         assert_eq!(provider(&yaml, &plugin_key, "ts").as_deref(), Some("ts@2.0.0"), "{native}");
         let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml"))
             .expect("parse the lockfile")
