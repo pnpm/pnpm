@@ -10,7 +10,7 @@ use std::{
 };
 
 #[test]
-fn captures_unselected_workspace_projects_reached_by_workspace_dependencies() {
+fn captures_every_workspace_project() {
     let selected_dir = PathBuf::from("/workspace/packages/selected");
     let linked_dir = PathBuf::from("/workspace/packages/linked");
     let workspace_dir = PathBuf::from("/workspace/packages/workspace");
@@ -50,15 +50,7 @@ fn captures_unselected_workspace_projects_reached_by_workspace_dependencies() {
     };
 
     assert_eq!(
-        project_dirs_to_capture(&scope, Some(&HashSet::from([selected_dir.clone()])), true),
-        vec![selected_dir.clone(), linked_dir.clone(), workspace_dir.clone()],
-    );
-
-    // The production path passes `None` when module exclusions are enabled;
-    // every workspace root must be considered so hooks cannot introduce an
-    // unselected project after this snapshot.
-    assert_eq!(
-        project_dirs_to_capture(&scope, None, true),
+        project_dirs_to_capture(&scope),
         vec![selected_dir, linked_dir, workspace_dir, unrelated_dir],
     );
 }
