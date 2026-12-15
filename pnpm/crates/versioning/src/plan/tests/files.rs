@@ -9,6 +9,7 @@ use super::{
     assert_eq,
     make_intent,
     make_project,
+    release,
     release_names,
     twins,
 };
@@ -45,6 +46,21 @@ fn a_name_shared_by_two_projects_is_ambiguous_and_must_be_referenced_by_director
     assert_eq!(plan.releases.len(), 1);
     assert_eq!(plan.releases[0].dir, "pnpm/npm/pnpm");
     assert_eq!(plan.releases[0].version.next, "12.0.1");
+}
+
+#[test]
+fn the_changelog_takes_the_highest_bump_across_name_and_directory_references() {
+    let projects = [make_project("lib", "1.0.0", &[])];
+    for releases in [[("lib", "none"), ("./lib", "minor")], [("./lib", "minor"), ("lib", "none")]] {
+        let intents = [make_intent("one", &releases)];
+        let plan = assemble(&projects, &intents, &Ledger::new(), None);
+        let lib = release(&plan, "lib");
+        assert_eq!(lib.version.next, "1.1.0");
+        assert_eq!(
+            crate::changelog::compose_changelog_section(lib),
+            "## 1.1.0\n\n### Minor Changes\n\n- summary of one\n",
+        );
+    }
 }
 
 #[test]
