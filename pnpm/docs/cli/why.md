@@ -32,12 +32,12 @@ In a workspace, `pnpm why` is recursive by default, even when run from a
 single package. The output can include dependencies used only by a sibling
 package.
 
-To limit the search to the current package and its dependencies, run
-`pnpm --filter . why <pkg>` from the package directory.
+To limit the search to the current package and the workspace packages it
+depends on, run `pnpm --filter "{.}..." why <pkg>` from the package directory.
 
 If [`recursiveInstall`](../settings/cli.md#recursiveinstall) is `false`,
-`pnpm why` searches only the current package and its dependencies by default.
-Use `pnpm -r why <pkg>` to search the entire workspace.
+`pnpm why` uses this narrower search by default. Use `pnpm -r why <pkg>` to
+search the entire workspace.
 
 ### --json
 
