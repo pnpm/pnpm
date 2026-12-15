@@ -12,6 +12,7 @@ use pnpm_lockfile::{
     SnapshotEntry,
     VersionPart,
 };
+use rustc_hash::FxHashSet;
 use std::collections::{
     HashSet,
     VecDeque,
@@ -343,24 +344,23 @@ pub(crate) fn prune_unreferenced_catalog_entries(lockfile: &mut Lockfile) {
     let Some(catalogs) = lockfile.catalogs.as_ref() else {
         return;
     };
-    let peer_references: HashSet<_> =
-        crate::fast_update_catalogs::directory_peer_catalog_references(lockfile).collect();
-    let stale: Vec<(String, String)> = catalogs
-        .iter()
-        .flat_map(|(catalog_name, entries)| {
-            entries
-                .keys()
-                .map(move |alias| (catalog_name.clone(), alias.clone()))
-        })
-        .filter(|(catalog_name, alias)| {
-            !peer_references.contains(&(catalog_name.as_str(), alias.as_str()))
-                && !crate::fast_update_catalogs::importer_references_catalog(
-                    lockfile,
-                    catalog_name,
-                    alias,
-                )
-        })
-        .collect();
+    let stale: Vec<(String, String)> = {
+        let peer_references: FxHashSet<_> =
+            crate::fast_update_catalogs::directory_peer_catalog_references(lockfile).collect();
+        let importer_references = crate::fast_update_catalogs::importer_catalog_lookup(lockfile);
+        catalogs
+            .iter()
+            .flat_map(|(catalog_name, entries)| {
+                entries
+                    .keys()
+                    .map(move |alias| (catalog_name.clone(), alias.clone()))
+            })
+            .filter(|(catalog_name, alias)| {
+                !peer_references.contains(&(catalog_name.as_str(), alias.as_str()))
+                    && !importer_references(catalog_name, alias)
+            })
+            .collect()
+    };
     if stale.is_empty() {
         return;
     }

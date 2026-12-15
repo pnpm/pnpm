@@ -6576,6 +6576,7 @@ dependencies = [
  "pnpm-package-manifest",
  "pnpm-package-name",
  "pnpm-patching",
+ "pnpm-pkg-name-split",
  "pnpm-process",
  "pnpm-real-hoist",
  "pnpm-registry",

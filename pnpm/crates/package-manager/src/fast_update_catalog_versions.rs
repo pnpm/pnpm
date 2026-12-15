@@ -9,10 +9,18 @@ use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::{
     Lockfile,
     PkgName,
+    ProjectSnapshot,
     ResolvedCatalogEntry,
 };
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
-use std::collections::BTreeMap;
+use rustc_hash::FxHashMap;
+use std::{
+    cell::LazyCell,
+    collections::{
+        BTreeMap,
+        hash_map::Entry,
+    },
+};
 
 /// Move a catalog entry to a version the lockfile does not have, without
 /// resolving the whole graph.
@@ -36,16 +44,33 @@ pub(crate) async fn try_fast_update_catalog_versions(
     if !crate::fast_update_catalogs::catalog_references_have_snapshots(context.lockfile, catalogs) {
         return None;
     }
-    let recorded = context.lockfile.catalogs.as_ref()?;
-    let peer_references =
-        crate::fast_update_catalogs::directory_peer_catalog_lookup(context.lockfile);
-    let mut entries = Vec::new();
+    let CatalogVersionPlan { bumps, updated_catalogs } =
+        plan_catalog_version_updates(context.lockfile, catalogs)?;
+    let plan = build_replacement_plan(context.lockfile, bumps)?;
+    let mut updated = apply_rewrite_plan(context, &plan).await?;
+    updated.catalogs = Some(updated_catalogs);
+    Some(updated)
+}
+
+struct CatalogVersionPlan {
+    bumps: Vec<FastOverride>,
+    updated_catalogs: BTreeMap<String, BTreeMap<String, ResolvedCatalogEntry>>,
+}
+
+fn plan_catalog_version_updates(
+    lockfile: &Lockfile,
+    catalogs: &Catalogs,
+) -> Option<CatalogVersionPlan> {
+    let recorded = lockfile.catalogs.as_ref()?;
+    let peer_references = crate::fast_update_catalogs::directory_peer_catalog_lookup(lockfile);
+    let sole_references = sole_catalog_reference_lookup(lockfile);
+    let mut bumps = Vec::new();
     let mut updated_catalogs = BTreeMap::new();
     for (catalog_name, recorded_entries) in recorded {
         let mut updated_entries = BTreeMap::new();
         for (alias, entry) in recorded_entries {
             match catalog_version_update(
-                (context.lockfile, &peer_references),
+                (&sole_references, &peer_references),
                 catalogs,
                 catalog_name,
                 alias,
@@ -55,21 +80,14 @@ pub(crate) async fn try_fast_update_catalog_versions(
                     updated_entries.insert(alias.clone(), entry);
                 }
                 CatalogVersionUpdate::Bumped { entry, bump } => {
-                    entries.push(*bump);
+                    bumps.push(*bump);
                     updated_entries.insert(alias.clone(), entry);
                 }
             }
         }
         updated_catalogs.insert(catalog_name.clone(), updated_entries);
     }
-    if entries.is_empty() {
-        return None;
-    }
-
-    let plan = build_replacement_plan(context.lockfile, entries)?;
-    let mut updated = apply_rewrite_plan(context, &plan).await?;
-    updated.catalogs = Some(updated_catalogs);
-    Some(updated)
+    (!bumps.is_empty()).then_some(CatalogVersionPlan { bumps, updated_catalogs })
 }
 
 /// What the workspace's catalogs do to one recorded catalog entry.
@@ -84,7 +102,10 @@ enum CatalogVersionUpdate {
 /// specifier is not an exact version, or something other than this catalog
 /// entry reaches the package.
 fn catalog_version_update(
-    (lockfile, peer_references): (&Lockfile, &impl Fn(&str, &str) -> bool),
+    (sole_references, peer_references): (
+        &impl Fn(&str, &PkgName) -> bool,
+        &impl Fn(&str, &str) -> bool,
+    ),
     catalogs: &Catalogs,
     catalog_name: &str,
     alias: &str,
@@ -111,7 +132,7 @@ fn catalog_version_update(
     }
     let wanted = Version::parse(specifier).ok()?;
     let name = PkgName::parse(alias).ok()?;
-    if !catalog_entry_is_sole_reference(lockfile, catalog_name, &name) {
+    if !sole_references(catalog_name, &name) {
         return None;
     }
     Some(CatalogVersionUpdate::Bumped {
@@ -125,45 +146,77 @@ fn catalog_version_update(
     })
 }
 
-/// Whether the catalog entry is the only thing in the lockfile that
-/// reaches `name`.
-fn catalog_entry_is_sole_reference(
-    lockfile: &Lockfile,
-    catalog_name: &str,
-    name: &PkgName,
-) -> bool {
-    let importers_agree = lockfile.importers
-        .values()
-        .all(|importer| {
-            [
-                importer.dependencies.as_ref(),
-                importer.dev_dependencies.as_ref(),
-                importer.optional_dependencies.as_ref(),
-            ]
+enum SoleReference<'a> {
+    Catalog(&'a str),
+    SharedOrDirect,
+}
+
+/// Lookup whether a catalog entry is the only thing in the lockfile that
+/// reaches a package, scanning importers and snapshots at most once on demand.
+fn sole_catalog_reference_lookup(lockfile: &Lockfile) -> impl Fn(&str, &PkgName) -> bool + '_ {
+    let states = LazyCell::new(|| build_sole_reference_index(lockfile));
+    move |catalog_name, name| match states.get(name) {
+        None => true,
+        Some(SoleReference::Catalog(sole)) => *sole == catalog_name,
+        Some(SoleReference::SharedOrDirect) => false,
+    }
+}
+
+fn build_sole_reference_index(lockfile: &Lockfile) -> FxHashMap<&PkgName, SoleReference<'_>> {
+    let mut states = FxHashMap::default();
+    for snapshot in lockfile.snapshots.iter().flat_map(|snapshots| snapshots.values()) {
+        for dep_name in [snapshot.dependencies.as_ref(), snapshot.optional_dependencies.as_ref()]
             .into_iter()
             .flatten()
-            .all(|dependencies| {
-                dependencies
-                    .get(name)
-                    .is_none_or(|dependency| {
-                        pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dependency.specifier)
-                            == Some(catalog_name)
-                    })
-            })
-        });
-    let no_package_depends_on_it = lockfile.snapshots
-        .as_ref()
-        .is_none_or(|snapshots| {
-            snapshots
-                .values()
-                .all(|snapshot| {
-                    [snapshot.dependencies.as_ref(), snapshot.optional_dependencies.as_ref()]
-                        .into_iter()
-                        .flatten()
-                        .all(|dependencies| !dependencies.contains_key(name))
-                })
-        });
-    importers_agree && no_package_depends_on_it
+            .flat_map(|dependencies| dependencies.keys())
+        {
+            states.insert(dep_name, SoleReference::SharedOrDirect);
+        }
+    }
+    for importer in lockfile.importers.values() {
+        record_importer_catalog_references(&mut states, importer);
+    }
+    states
+}
+
+fn record_importer_catalog_references<'a>(
+    states: &mut FxHashMap<&'a PkgName, SoleReference<'a>>,
+    importer: &'a ProjectSnapshot,
+) {
+    for (dep_name, dependency) in [
+        importer.dependencies.as_ref(),
+        importer.dev_dependencies.as_ref(),
+        importer.optional_dependencies.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .flatten()
+    {
+        record_one_importer_reference(states, dep_name, &dependency.specifier);
+    }
+}
+
+fn record_one_importer_reference<'a>(
+    states: &mut FxHashMap<&'a PkgName, SoleReference<'a>>,
+    dep_name: &'a PkgName,
+    specifier: &'a str,
+) {
+    let Some(catalog) = pnpm_catalogs_protocol_parser::parse_catalog_protocol(specifier) else {
+        states.insert(dep_name, SoleReference::SharedOrDirect);
+        return;
+    };
+    match states.entry(dep_name) {
+        Entry::Vacant(slot) => {
+            slot.insert(SoleReference::Catalog(catalog));
+        }
+        Entry::Occupied(mut slot) => {
+            if let SoleReference::Catalog(existing) = *slot.get()
+                && existing != catalog
+            {
+                slot.insert(SoleReference::SharedOrDirect);
+            }
+        }
+    }
 }
 
 #[cfg(test)]

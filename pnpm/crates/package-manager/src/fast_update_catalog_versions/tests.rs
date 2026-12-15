@@ -306,3 +306,241 @@ async fn declines_a_range_the_locked_version_still_satisfies() {
         "that change rewrites nothing and belongs to the range-only path",
     );
 }
+
+struct MultiPackageStubResolver;
+
+impl Resolver for MultiPackageStubResolver {
+    fn resolve<'a>(
+        &'a self,
+        wanted_dependency: &'a WantedDependency,
+        _opts: &'a ResolveOptions,
+    ) -> ResolveFuture<'a> {
+        let name = wanted_dependency.alias.clone().expect("alias");
+        let version = wanted_dependency.bare_specifier.clone().expect("version");
+        let manifest = Arc::new(json!({ "name": name, "version": version }));
+        Box::pin(async move {
+            Ok(Some(ResolveResult {
+                id: PkgResolutionId::from(format!("{name}@{version}")),
+                resolution: LockfileResolution::Tarball(TarballResolution {
+                    tarball: format!("https://registry.npmjs.org/{name}/-/{name}-{version}.tgz"),
+                    integrity: Some("sha512-dGFyZ2V0LTI=".parse().expect("integrity")),
+                    revision: None,
+                    git_hosted: None,
+                    path: None,
+                }),
+                resolved_via: "npm-registry".to_string(),
+                normalized_bare_specifier: None,
+                policy_violation: None,
+                package: pnpm_resolving_resolver_base::ResolvedPackageInfo {
+                    name_ver: Some(format!("{name}@{version}").parse().expect("name and version")),
+                    latest: Some(version),
+                    published_at: None,
+                    manifest: Some(manifest),
+                    non_deprecated_alternative: None,
+                },
+                alias: Some(name),
+            }))
+        })
+    }
+
+    fn resolve_latest<'a>(
+        &'a self,
+        _query: &'a LatestQuery,
+        _opts: &'a ResolveOptions,
+    ) -> ResolveLatestFuture<'a> {
+        Box::pin(async { Ok(Some(LatestInfo { latest_manifest: None })) })
+    }
+}
+
+async fn try_update_multi(lockfile: &Lockfile, catalogs: &Catalogs) -> Option<Lockfile> {
+    let resolve_options = ResolveOptions::default();
+    let registries =
+        HashMap::from([("default".to_string(), "https://registry.npmjs.org/".to_string())]);
+    try_fast_update_catalog_versions(
+        &crate::fast_update_overrides::RewriteContext {
+            lockfile,
+            resolver: &MultiPackageStubResolver,
+            resolve_options: &resolve_options,
+            manifest_hook: None,
+            registries: &registries,
+            registry_options_by_url: &std::collections::BTreeMap::new(),
+            lockfile_include_tarball_url: false,
+        },
+        catalogs,
+    )
+    .await
+}
+
+fn multi_importer_catalog_lockfile() -> Lockfile {
+    use pnpm_lockfile::{
+        ImporterDepVersion,
+        PackageMetadata,
+        ResolvedCatalogEntry,
+        ResolvedDependencySpec,
+        SnapshotEntry,
+    };
+    let mut subject: Lockfile =
+        serde_saphyr::from_str("lockfileVersion: '9.0'\nimporters: {}").expect("lockfile");
+    let mut packages = HashMap::new();
+    let mut snapshots = HashMap::new();
+    for pkg in ["@scope/cat-a", "cat-b", "cat-c", "extra-0", "extra-1"] {
+        let key: pnpm_lockfile::PackageKey = format!("{pkg}@1.0.0").parse().expect("key");
+        packages.insert(
+            key.clone(),
+            serde_json::from_value::<PackageMetadata>(json!({
+                "resolution": { "integrity": "sha512-locked" }
+            }))
+            .expect("meta"),
+        );
+        snapshots.insert(key, SnapshotEntry::default());
+    }
+    for index in 0..12usize {
+        let default_spec = if index % 2 == 0 { "catalog:" } else { "catalog:default" };
+        let deps = HashMap::from([
+            (
+                "@scope/cat-a".parse().expect("alias"),
+                ResolvedDependencySpec {
+                    specifier: default_spec.to_string(),
+                    version: ImporterDepVersion::Regular("1.0.0".parse().expect("ver")),
+                },
+            ),
+            (
+                "cat-b".parse().expect("alias"),
+                ResolvedDependencySpec {
+                    specifier: default_spec.to_string(),
+                    version: ImporterDepVersion::Regular("1.0.0".parse().expect("ver")),
+                },
+            ),
+        ]);
+        let dev_deps = HashMap::from([(
+            "cat-c".parse().expect("alias"),
+            ResolvedDependencySpec {
+                specifier: "catalog:tooling".to_string(),
+                version: ImporterDepVersion::Regular("1.0.0".parse().expect("ver")),
+            },
+        )]);
+        subject.importers.insert(
+            format!("packages/pkg-{index}"),
+            pnpm_lockfile::ProjectSnapshot {
+                dependencies: Some(deps),
+                dev_dependencies: Some(dev_deps),
+                ..Default::default()
+            },
+        );
+    }
+    subject.catalogs = Some(BTreeMap::from([
+        (
+            "default".to_string(),
+            BTreeMap::from([
+                (
+                    "@scope/cat-a".to_string(),
+                    ResolvedCatalogEntry {
+                        specifier: "1.0.0".to_string(),
+                        version: "1.0.0".to_string(),
+                    },
+                ),
+                (
+                    "cat-b".to_string(),
+                    ResolvedCatalogEntry {
+                        specifier: "1.0.0".to_string(),
+                        version: "1.0.0".to_string(),
+                    },
+                ),
+            ]),
+        ),
+        (
+            "tooling".to_string(),
+            BTreeMap::from([(
+                "cat-c".to_string(),
+                ResolvedCatalogEntry {
+                    specifier: "1.0.0".to_string(),
+                    version: "1.0.0".to_string(),
+                },
+            )]),
+        ),
+    ]));
+    subject.packages = Some(packages);
+    subject.snapshots = Some(snapshots);
+    subject
+}
+
+#[tokio::test]
+async fn bumps_multiple_catalog_entries_across_many_importers_and_snapshots() {
+    let subject = multi_importer_catalog_lockfile();
+    let catalogs = Catalogs::from([
+        (
+            "default".to_string(),
+            BTreeMap::from([
+                ("@scope/cat-a".to_string(), "2.0.0".to_string()),
+                ("cat-b".to_string(), "2.0.0".to_string()),
+            ]),
+        ),
+        ("tooling".to_string(), BTreeMap::from([("cat-c".to_string(), "2.0.0".to_string())])),
+    ]);
+
+    let updated = try_update_multi(&subject, &catalogs).await
+        .expect("all bumped catalog entries are sole references across importers and snapshots");
+
+    let recorded = updated.catalogs.as_ref().expect("catalogs");
+    assert_eq!(recorded["default"]["@scope/cat-a"].version, "2.0.0");
+    assert_eq!(recorded["default"]["cat-b"].version, "2.0.0");
+    assert_eq!(recorded["tooling"]["cat-c"].version, "2.0.0");
+    for index in 0..12usize {
+        let importer = &updated.importers[&format!("packages/pkg-{index}")];
+        assert_eq!(
+            importer.dependencies.as_ref().expect("deps")[&"@scope/cat-a".parse().expect("alias")]
+                .version
+                .to_string(),
+            "2.0.0",
+        );
+        assert_eq!(
+            importer.dev_dependencies.as_ref().expect("devDeps")[&"cat-c".parse().expect("alias")]
+                .version
+                .to_string(),
+            "2.0.0",
+        );
+    }
+}
+
+#[tokio::test]
+async fn falls_back_when_any_bumped_entry_transitions_away_from_sole_reference() {
+    let catalogs = Catalogs::from([
+        (
+            "default".to_string(),
+            BTreeMap::from([
+                ("@scope/cat-a".to_string(), "2.0.0".to_string()),
+                ("cat-b".to_string(), "2.0.0".to_string()),
+            ]),
+        ),
+        ("tooling".to_string(), BTreeMap::from([("cat-c".to_string(), "2.0.0".to_string())])),
+    ]);
+
+    let mut with_direct_importer = multi_importer_catalog_lockfile();
+    with_direct_importer.importers
+        .get_mut("packages/pkg-11")
+        .expect("importer")
+        .dependencies
+        .as_mut()
+        .expect("deps")
+        .get_mut(&"cat-b".parse().expect("alias"))
+        .expect("cat-b")
+        .specifier = "1.0.0".to_string();
+    assert!(
+        try_update_multi(&with_direct_importer, &catalogs).await.is_none(),
+        "a direct importer dependency on cat-b disqualifies fast update",
+    );
+
+    let mut with_snapshot_dep = multi_importer_catalog_lockfile();
+    with_snapshot_dep.snapshots
+        .as_mut()
+        .expect("snapshots")
+        .insert(
+            "extra-0@1.0.0".parse().expect("key"),
+            serde_json::from_value(json!({ "optionalDependencies": { "cat-c": "1.0.0" } }))
+                .expect("snapshot"),
+        );
+    assert!(
+        try_update_multi(&with_snapshot_dep, &catalogs).await.is_none(),
+        "a snapshot optionalDependency on cat-c disqualifies fast update",
+    );
+}
