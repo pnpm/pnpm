@@ -374,6 +374,25 @@ describe('pnpmProxyConfig', () => {
     assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: {} }), {})
   })
 
+  test('reads the uppercase proxy variables before the lowercase ones', () => {
+    const { home } = layout()
+
+    assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: { https_proxy: '', HTTPS_PROXY: 'http://upper.test/', no_proxy: 'lower.test', NO_PROXY: 'upper.test' } }), {
+      HTTPS_PROXY: 'http://upper.test/',
+      HTTP_PROXY: 'http://upper.test/',
+      NO_PROXY: 'upper.test',
+    })
+  })
+
+  test('an empty HTTPS_PROXY turns the proxy off, as it does in pnpm', () => {
+    const { home } = layout()
+
+    assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: { HTTPS_PROXY: '', HTTP_PROXY: 'http://proxy.test/' } }), {
+      HTTPS_PROXY: '',
+      HTTP_PROXY: '',
+    })
+  })
+
   test('takes PNPM_CONFIG_* over the global config.yaml, that over the user .npmrc, and leaves out the project .npmrc', () => {
     const { cwd, home, project } = layout({
       user: ['https-proxy=http://npmrc-https.test/', 'http-proxy=http://npmrc-http.test/', 'no-proxy=npmrc.test'],
