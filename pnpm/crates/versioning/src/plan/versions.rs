@@ -42,7 +42,7 @@ pub(super) fn compute_new_version(
     lane_tag: Option<&str>,
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
-) -> Result<String, VersioningError> {
+) -> Result<String, LaneOverflow> {
     let parsed = ParsedVersion::parse(current).expect("participants have valid versions");
     let Some(lane_tag) = lane_tag else {
         return Ok(stable_release_version(
@@ -150,7 +150,7 @@ pub(super) fn next_prerelease_number(
     current: &Version,
     target: &str,
     lane_tag: &str,
-) -> Result<u64, VersioningError> {
+) -> Result<u64, LaneOverflow> {
     if current.pre_release.is_empty() || stable_part(current) != target {
         return Ok(0);
     }
@@ -169,17 +169,30 @@ pub(super) fn next_prerelease_number(
     };
     current_n
         .checked_add(1)
-        .ok_or_else(|| VersioningError::PrereleaseOverflow {
+        .ok_or_else(|| LaneOverflow {
             current_version: current.to_string(),
             lane: lane_tag.to_string(),
         })
 }
 
-/// Packages that a planning pass could not version, each with the reason.
-/// A failed fixed group records its reason under one member only. Bump
-/// propagation may still give them a version in a later pass, so only
-/// [`reject_unversioned_packages`] turns them into a failure.
-pub(super) type VersionErrors = BTreeMap<String, VersioningError>;
+/// A lane whose prerelease number cannot advance past `current_version`.
+#[derive(Debug, Clone)]
+pub(super) struct LaneOverflow {
+    current_version: String,
+    lane: String,
+}
+
+impl From<LaneOverflow> for VersioningError {
+    fn from(LaneOverflow { current_version, lane }: LaneOverflow) -> Self {
+        VersioningError::PrereleaseOverflow { current_version, lane }
+    }
+}
+
+/// Packages that a planning pass could not version, each with the overflow
+/// that stopped it. Bump propagation may still give them a version in a
+/// later pass, so only [`reject_unversioned_packages`] turns them into a
+/// failure.
+pub(super) type VersionErrors = BTreeMap<String, LaneOverflow>;
 
 /// Fails the plan if a planned package has no version, or if a package in
 /// `errors` has a version that is not newer than its current one.
@@ -202,8 +215,8 @@ pub(super) fn reject_unversioned_packages(
         None => Ok(()),
         Some(dir) => Err(errors
             .remove(dir)
-            .or_else(|| errors.pop_first().map(|(_, error)| error))
-            .expect("a package lacks a version only after a recorded failure")),
+            .expect("a package lacks a version only after a recorded overflow")
+            .into()),
     }
 }
 
@@ -231,23 +244,23 @@ pub(super) fn apply_fixed_group_versions(
         ) else {
             continue;
         };
-        // Non-empty: the group has a bump only if a member is in `state`.
-        let members: Vec<&String> = group
-            .iter()
-            .filter(|dir| state.contains_key(*dir))
-            .collect();
         match shared_group_version(participants, group, group_bump, lanes_by_dir) {
             Ok(None) => {}
             Ok(Some(shared_version)) => {
-                for dir in &members {
-                    new_versions.insert((*dir).clone(), shared_version.clone());
+                for dir in group
+                    .iter()
+                    .filter(|dir| state.contains_key(*dir))
+                {
+                    new_versions.insert(dir.clone(), shared_version.clone());
                 }
             }
-            Err(error) => {
-                for dir in &members {
-                    new_versions.remove(*dir);
+            // Recorded for every member, including any that join the plan in
+            // a later pass.
+            Err(overflow) => {
+                for dir in group {
+                    new_versions.remove(dir);
+                    errors.insert(dir.clone(), overflow.clone());
                 }
-                errors.insert(members[0].clone(), error);
             }
         }
     }
@@ -262,7 +275,7 @@ fn shared_group_version(
     group: &[String],
     group_bump: ReleaseBumpType,
     lanes_by_dir: &BTreeMap<String, String>,
-) -> Result<Option<String>, VersioningError> {
+) -> Result<Option<String>, LaneOverflow> {
     let current_of = |dir: &String| {
         ParsedVersion::parse(participants[dir.as_str()].current_version)
             .expect("participants have valid versions")

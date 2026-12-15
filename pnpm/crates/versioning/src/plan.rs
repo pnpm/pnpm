@@ -433,6 +433,7 @@ use configuration::{
 
 mod versions;
 use versions::{
+    LaneOverflow,
     VersionErrors,
     apply_fixed_group_versions,
     bump_release_order,

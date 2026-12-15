@@ -278,6 +278,31 @@ fn an_overflow_from_an_earlier_pass_rejects_a_later_lower_re_base() {
 }
 
 #[test]
+fn a_fixed_group_overflow_holds_for_a_member_that_joins_the_plan_later() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("a", "1100.0.0-alpha.0", &[]),
+        make_project("b", "1201.1.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("lead", "major"), ("a", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        epics: vec![epic("lead", &["a", "b"])],
+        lanes: ["a", "b"]
+            .into_iter()
+            .map(|name| (name.to_string(), "alpha".to_string()))
+            .collect(),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1201.1.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
 fn a_bigger_bump_landing_later_escalates_the_stable_target_of_the_lane() {
     let projects = [make_project("cli", "2.1.0-alpha.1", &[])];
     let intents =

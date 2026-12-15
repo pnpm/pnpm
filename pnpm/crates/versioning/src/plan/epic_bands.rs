@@ -1,6 +1,7 @@
 use super::{
     BTreeMap,
     BumpState,
+    LaneOverflow,
     Participant,
     ResolvedEpic,
     Version,
@@ -76,7 +77,7 @@ fn rebased_member_version(
     current_version: &str,
     target: &str,
     lane_tag: Option<&String>,
-) -> Result<String, VersioningError> {
+) -> Result<String, LaneOverflow> {
     let Some(lane_tag) = lane_tag else {
         return Ok(target.to_string());
     };
