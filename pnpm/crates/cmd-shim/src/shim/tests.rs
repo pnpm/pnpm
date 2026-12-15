@@ -1392,8 +1392,8 @@ fn a_windows_sh_shim_picks_the_node_path_form_when_it_runs() {
     assert!(!std::path::Path::new("pwned").exists());
 }
 
-#[cfg(not(windows))]
 #[test]
+#[cfg_attr(windows, ignore = "asserts Unix NODE_PATH output")]
 fn a_unix_sh_shim_keeps_its_node_path_block() {
     let body = generate_sh_shim(
         Path::new("/proj/node_modules/foo/bin/foo.js"),
