@@ -573,6 +573,36 @@ function escaped (pem: string): string {
 }
 
 describe('resolveRegistryConfig', () => {
+  test('uses scoped environment credentials without letting the environment select a registry', () => {
+    const { cwd, home } = layout({ user: ['//mirror.test/team/:_authToken=file-token'] })
+    const env = {
+      npm_config_registry: 'https://other.test/',
+      'npm_config_//mirror.test/team/:_authToken': 'env-token',
+      'npm_config_//other.test/:_authToken': 'other-token',
+    }
+    const opts = { cwd, homeDir: home, env }
+    assert.deepEqual(resolveRegistryConfig({ ...opts, registry: 'https://mirror.test/team/npm' }), {
+      registry: 'https://mirror.test/team/npm/',
+      headers: { authorization: 'Bearer env-token' },
+      authPath: '/team/',
+    })
+    assert.deepEqual(resolveRegistryConfig(opts), { registry: 'https://registry.npmjs.org/' })
+    assert.deepEqual(resolveRegistryConfig({ ...opts, registry: 'https://mirror.test/elsewhere/' }), {
+      registry: 'https://mirror.test/elsewhere/',
+    })
+  })
+
+  test('checks the checkout itself and never reads its parent, including mixed-case Windows roots', () => {
+    const { cwd, home, project, root } = layout()
+    fs.writeFileSync(path.join(root, 'pnpm-workspace.yaml'), 'registry: https://outside.test/')
+    fs.writeFileSync(path.join(root, '.npmrc'), '//registry.npmjs.org/:_authToken=outside')
+    const boundary = process.platform === 'win32' ? project.toUpperCase() : project
+    const opts = { cwd, root: boundary, homeDir: home, env: {}, readProjectNpmrc: true }
+    assert.deepEqual(resolveRegistryConfig(opts), { registry: 'https://registry.npmjs.org/' })
+    fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://inside.test/')
+    assert.deepEqual(resolveRegistryConfig(opts), { registry: 'https://inside.test/' })
+  })
+
   test('pairs the workspace registry with matching user credentials only', () => {
     const { cwd, home, project } = layout({
       project: ['@pnpm:registry=https://other.test/', '//mirror.test/team/:_authToken=${OTHER}'],

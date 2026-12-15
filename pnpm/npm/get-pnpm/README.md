@@ -241,8 +241,9 @@ An explicit `registry` wins. Otherwise the nearest `pnpm-workspace.yaml` up to
 placeholder falls back to npm. Registry settings in the environment and
 `.npmrc` do not select the download URL.
 
-The resolver reads matching credentials from global pnpm configuration,
-`auth.ini` and the user `.npmrc`. Set `readProjectNpmrc: true` to also accept
+A scoped environment credential such as `npm_config_//mirror.test/:_authToken`
+takes precedence over the same key in a file. The resolver also reads matching
+credentials from global pnpm configuration, `auth.ini` and the user `.npmrc`. Set `readProjectNpmrc: true` to also accept
 literal credentials from the workspace or project `.npmrc`. Only trusted
 user configuration can expand environment variables or add CAs. A custom
 port needs a credential for that port. Keep the result out of logs and

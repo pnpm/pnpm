@@ -87,10 +87,6 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
 }
 
 /**
- * The `npm_config_*` variables. npm sets them for the programs it runs, a
- * `ca` array joined into one value.
- */
-/**
  * The value of `setting` under `prefix`, such as `npm_config_`, in lowercase
  * or uppercase. When both spellings are set to different values, the later
  * one in the environment wins, as in npm. An empty value reads as unset.
@@ -110,7 +106,11 @@ export function envSetting (env: NodeJS.ProcessEnv, prefix: string, setting: str
   return later
 }
 
-function envSource (env: NodeJS.ProcessEnv, cwd: string): ConfigSource {
+/**
+ * The `npm_config_*` variables. npm sets them for the programs it runs, a
+ * `ca` array joined into one value.
+ */
+export function envSource (env: NodeJS.ProcessEnv, cwd: string): ConfigSource {
   const entries: Array<[string, string]> = []
   for (const [name, value] of Object.entries(env)) {
     if (value == null || !name.toLowerCase().startsWith('npm_config_')) continue

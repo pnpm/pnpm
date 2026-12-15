@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
+import { certificateAuthorities, type ConfigSource, envSetting, envSource } from './npmConfig.js'
 import { findWorkspaceDir } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
 import { parseYamlDocument } from './yaml.js'
@@ -53,7 +53,7 @@ export interface PnpmRegistryConfig {
 export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegistryConfig {
   const { npmrcs, jsonAuth, sources } = registrySources(opts)
   const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, opts.env ?? process.env)
-  return registryAccess(registry, sources)
+  return registryAccess({ registry, caSources: sources, credentialSources: sources, allowPortFallback: true })
 }
 
 function registrySources (opts: PnpmRegistryConfigOptions) {
@@ -72,14 +72,27 @@ export function projectRegistryAccess (registry: string, opts: PnpmRegistryConfi
   if (opts.readProjectNpmrc && dir != null) {
     settings.splice(1, 0, readNpmrc(path.join(dir, '.npmrc'), projectEntry))
   }
-  return registryAccess(registry, sources, settings, false)
+  const environment = envSource(opts.env ?? process.env, opts.cwd ?? process.cwd())
+  return registryAccess({
+    registry,
+    caSources: sources,
+    credentialSources: [environment, ...settings],
+    allowPortFallback: false,
+  })
 }
 
-function registryAccess (registry: string, sources: ConfigSource[], settings = sources, allowPortFallback = true): PnpmRegistryConfig {
-  const ca = certificateAuthorities(registry, sources)
+interface RegistryAccessOptions {
+  registry: string
+  caSources: ConfigSource[]
+  credentialSources: ConfigSource[]
+  allowPortFallback: boolean
+}
+
+function registryAccess ({ registry, caSources, credentialSources, allowPortFallback }: RegistryAccessOptions): PnpmRegistryConfig {
+  const ca = certificateAuthorities(registry, caSources)
   return {
     registry,
-    ...npmrcAuth(mergedSettings(settings), registry, allowPortFallback),
+    ...npmrcAuth(mergedSettings(credentialSources), registry, allowPortFallback),
     ...(ca.length === 0 ? {} : { ca }),
   }
 }
