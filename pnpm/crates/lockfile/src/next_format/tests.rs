@@ -788,8 +788,6 @@ fn catalog_entry_with_an_odd_npm_alias_is_rejected() {
     }
 }
 
-/// A specifier that is a range or a dist-tag names no version, so a project
-/// dependency or a catalog entry written as the specifier alone is rejected.
 #[test]
 fn specifier_alone_that_names_no_version_is_rejected() {
     for specifier in ["^1.0.0", "latest", "*", "npm:foo@^1.0.0"] {
