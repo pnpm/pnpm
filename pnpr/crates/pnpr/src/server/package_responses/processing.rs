@@ -17,7 +17,10 @@ use super::{
 };
 use axum::body::Bytes;
 use jiff::Timestamp;
-use pnpr_storage::BoundedCache;
+use pnpr_storage::{
+    BoundedCache,
+    database::Generation,
+};
 use std::sync::{
     Arc,
     Mutex,
@@ -64,10 +67,25 @@ impl Default for PackumentProcessing {
     }
 }
 
+/// A packument document as read from storage.
+#[derive(Clone)]
+pub(crate) struct PackumentSource {
+    pub(crate) bytes: Bytes,
+    /// The generation a hosted document was rendered from. It identifies the
+    /// bytes, so a cache lookup does not hash them.
+    pub(crate) generation: Option<Generation>,
+}
+
+impl From<Bytes> for PackumentSource {
+    fn from(bytes: Bytes) -> Self {
+        Self { bytes, generation: None }
+    }
+}
+
 #[derive(Clone)]
 struct RenderInput {
     name: CanonicalPackageName,
-    bytes: Bytes,
+    source: PackumentSource,
     tarball_base: String,
     view: OwnedView,
     representation: Representation,
@@ -94,8 +112,8 @@ impl OwnedView {
     }
 }
 
-// The cache holds no source document, so the digests are all that tie a
-// response to the bytes it was rendered from.
+// The cache holds no source document, so `source` alone ties a response to
+// the bytes it was rendered from: their generation or their digest.
 #[derive(Clone, PartialEq, Eq, Hash)]
 struct CacheKey {
     source: String,
@@ -113,7 +131,7 @@ pub(super) struct RenderedPackument {
 
 pub(super) async fn render(
     name: &CanonicalPackageName,
-    bytes: Bytes,
+    source: PackumentSource,
     tarball_base: &str,
     view: DistView<'_>,
     state: &AppState,
@@ -121,7 +139,7 @@ pub(super) async fn render(
 ) -> Result<Arc<RenderedPackument>, RegistryError> {
     let input = RenderInput {
         name: name.clone(),
-        bytes,
+        source,
         tarball_base: tarball_base.to_string(),
         view: OwnedView {
             revision_registry: view.revision_registry.map(str::to_string),
@@ -172,7 +190,7 @@ fn input_key(
 ) -> Result<CacheKey, RegistryError> {
     cache_key(
         &input.name,
-        &input.bytes,
+        &input.source,
         &input.tarball_base,
         input.view.view(),
         input.representation,
@@ -205,7 +223,7 @@ fn render_miss(
     }
     let rendered = Arc::new(render_document(
         &input.name,
-        &input.bytes,
+        &input.source.bytes,
         &input.tarball_base,
         input.view.view(),
         state,
@@ -222,7 +240,7 @@ fn render_miss(
 
 fn cache_key(
     name: &CanonicalPackageName,
-    bytes: &[u8],
+    source: &PackumentSource,
     tarball_base: &str,
     view: DistView<'_>,
     representation: Representation,
@@ -241,10 +259,11 @@ fn cache_key(
         view.release_age.map(|filter| filter.cache_context()),
         representation as u8,
     ))?;
-    Ok(CacheKey {
-        source: super::super::ecosystem::sha256_hex(bytes),
-        context: super::super::ecosystem::sha256_hex(&context),
-    })
+    let source = match &source.generation {
+        Some(generation) => format!("generation:{generation}"),
+        None => super::super::ecosystem::sha256_hex(&source.bytes),
+    };
+    Ok(CacheKey { source, context: super::super::ecosystem::sha256_hex(&context) })
 }
 
 fn render_document(

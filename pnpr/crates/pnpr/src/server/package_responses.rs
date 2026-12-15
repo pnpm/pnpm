@@ -251,7 +251,7 @@ pub(super) fn wants_abbreviated(headers: &HeaderMap) -> bool {
 
 pub(super) async fn packument_response(
     name: &CanonicalPackageName,
-    bytes: axum::body::Bytes,
+    source: processing::PackumentSource,
     tarball_base: &str,
     view: DistView<'_>,
     state: &AppState,
@@ -263,7 +263,7 @@ pub(super) async fn packument_response(
         PackumentRequest::Write => (Representation::Write, None),
     };
     let rendered =
-        processing::render(name, bytes, tarball_base, view, state, representation).await?;
+        processing::render(name, source, tarball_base, view, state, representation).await?;
     if let Some(headers) = validators
         && is_not_modified(headers, &rendered.etag, rendered.last_modified.as_deref())
     {

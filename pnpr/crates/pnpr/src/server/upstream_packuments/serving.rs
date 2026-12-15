@@ -131,7 +131,7 @@ impl UpstreamDocument<'_> {
         let view = DistView { tar_integrities: Some(&table), ..self.response.view };
         packument_response(
             self.name,
-            bytes,
+            bytes.into(),
             self.response.tarball_base,
             view,
             self.state,
