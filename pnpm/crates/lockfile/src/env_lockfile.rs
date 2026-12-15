@@ -30,7 +30,7 @@ use crate::{
         parse_wanted_file,
     },
     load_lockfile::yaml_parse_options,
-    merge_env_lockfile_changes,
+    merge_env_lockfile_changes_into,
     save_lockfile::lockfile_write_target,
     serialize_yaml,
     yaml_documents::{
@@ -172,7 +172,7 @@ impl EnvLockfile {
         env_doc: &str,
         path: &Path,
     ) -> Result<ParsedWantedFile<Self>, LoadLockfileError> {
-        parse_wanted_file(env_doc, path, Self::parse_document, merge_env_lockfile_changes)
+        parse_wanted_file(env_doc, path, Self::parse_document, merge_env_lockfile_changes_into)
     }
 
     fn parse_document(env_doc: &str, path: &Path) -> Result<Option<Self>, LoadLockfileError> {
