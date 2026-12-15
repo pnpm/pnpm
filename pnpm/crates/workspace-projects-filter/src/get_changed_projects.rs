@@ -69,7 +69,9 @@ pub fn get_changed_projects(
         .map(|dir| (dir, None))
         .collect();
     for (changed_dir, change_type) in changed_dirs {
-        let owner = owning_project(&repo_root, &changed_dir, &project_change_types);
+        let Some(owner) = owning_project(&repo_root, &changed_dir, &project_change_types) else {
+            continue;
+        };
         let entry = project_change_types.entry(owner).or_insert(None);
         if *entry != Some(ChangeType::Source) {
             *entry = Some(change_type);
@@ -92,21 +94,18 @@ pub fn get_changed_projects(
     Ok(ChangedProjects { changed_projects, ignore_dependent_for_projects })
 }
 
+/// The nearest project at or above `changed_dir`, or `None` when no project
+/// contains it.
 fn owning_project(
     repo_root: &Path,
     changed_dir: &Path,
     project_change_types: &IndexMap<PathBuf, Option<ChangeType>>,
-) -> PathBuf {
-    let mut current = if changed_dir.as_os_str().is_empty() {
-        repo_root.to_path_buf()
-    } else {
-        repo_root.join(changed_dir)
-    };
-    while !project_change_types.contains_key(&current) {
-        let Some(parent) = current.parent() else { break };
-        current = parent.to_path_buf();
-    }
-    current
+) -> Option<PathBuf> {
+    repo_root
+        .join(changed_dir)
+        .ancestors()
+        .find(|dir| project_change_types.contains_key(*dir))
+        .map(Path::to_path_buf)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
