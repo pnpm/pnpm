@@ -541,6 +541,39 @@ snapshots:
     assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
 }
 
+/// `c` takes `f` and `f-alias` from `f@4` and depends on `f@4` under
+/// `f-other`, which it also declares as a peer. Its snapshot alone does not
+/// say which two of the three hold the suffix entries, and no other
+/// dependency binds `f`. `e` takes `f-x` from `f@3`, which sorts first in
+/// `m`'s suffix.
+#[test]
+fn an_ambiguous_binding_is_used_when_no_other_dependency_binds_the_peer() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*', f-other: 'npm:f@*'}}
+  e@1.0.0: {resolution: {integrity: sha512-e}, peerDependencies: {f-x: 'npm:f@*'}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  f@4.0.0: {resolution: {integrity: sha512-f4}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+snapshots:
+  c@1.0.0(f@4.0.0)(f@4.0.0):
+    dependencies: {f: 4.0.0, f-alias: f@4.0.0, f-other: f@4.0.0}
+  e@1.0.0(f@3.0.0):
+    dependencies: {f-x: f@3.0.0}
+  f@3.0.0: {}
+  f@4.0.0: {}
+  m@1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0):
+    dependencies: {c: 1.0.0(f@4.0.0)(f@4.0.0), e: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f, f-alias, f-x]
+";
+    let key = "m@1.0.0(f@3.0.0)(f@4.0.0)(f@4.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@4.0.0"));
+}
+
 /// `c` takes `f` and `f-alias` from two copies of `f@1.0.0` that differ in
 /// their own peers. The alias's copy sorts first in `m`'s suffix.
 #[test]

@@ -212,56 +212,86 @@ struct ProviderSearch<'search> {
     lockfile: &'search Lockfile,
 }
 
+/// What one level of a [`ProviderSearch`] finds.
+struct Level<'search> {
+    /// The smallest full key a dependency binds the peer to.
+    bound: Option<PkgNameVerPeer>,
+    /// The smallest full key a dependency may bind the peer to, when its
+    /// suffix entry may belong to another of its peers instead.
+    ambiguous: Option<PkgNameVerPeer>,
+    /// The dependencies that take the peer transitively, in key order.
+    carriers: Vec<&'search SnapshotEntry>,
+}
+
+/// How a dependency holds the provider of the peer.
+enum Binding {
+    Bound(PkgNameVerPeer),
+    /// The lockfile records the same snapshot whether the dependency takes
+    /// the peer or one of its other peers holds the provider.
+    Ambiguous(PkgNameVerPeer),
+}
+
 impl<'search> ProviderSearch<'search> {
     /// The full key the nearest dependencies of `snapshot` bind the peer
-    /// to, level by level through those that take it transitively.
+    /// to, level by level through those that take it transitively. The
+    /// nearest ambiguous binding is returned when no level holds another.
     fn run(&self, snapshot: &'search SnapshotEntry) -> Option<PkgNameVerPeer> {
         let mut seen: HashSet<PkgNameVerPeer> = HashSet::new();
-        let mut level = vec![snapshot];
-        while !level.is_empty() {
-            let (bound, carriers) = self.ask(&level, &mut seen);
-            if bound.is_some() {
-                return bound;
+        let mut fallback = None;
+        let mut carriers = vec![snapshot];
+        while !carriers.is_empty() {
+            let level = self.ask(&carriers, &mut seen);
+            if level.bound.is_some() {
+                return level.bound;
             }
-            level = carriers;
+            fallback = fallback.or(level.ambiguous);
+            carriers = level.carriers;
         }
-        None
+        fallback
     }
 
-    /// The smallest full key a dependency of `level` records, and the
-    /// dependencies that take the peer transitively, in key order.
     fn ask(
         &self,
         level: &[&'search SnapshotEntry],
         seen: &mut HashSet<PkgNameVerPeer>,
-    ) -> (Option<PkgNameVerPeer>, Vec<&'search SnapshotEntry>) {
+    ) -> Level<'search> {
         let mut bound: Vec<PkgNameVerPeer> = Vec::new();
+        let mut ambiguous: Vec<PkgNameVerPeer> = Vec::new();
         let mut carriers: Vec<(PkgNameVerPeer, &SnapshotEntry)> = Vec::new();
         let dependencies =
             level.iter().flat_map(|snapshot| dependencies_of(snapshot, self.snapshots));
         for (key, dependency) in dependencies {
-            if let Some(full) = self.bound_in(&key, dependency) {
-                bound.push(full);
-            } else if takes_transitively(dependency, self.peer) && seen.insert(key.clone()) {
+            match self.bound_in(&key, dependency) {
+                Some(Binding::Bound(full)) => {
+                    bound.push(full);
+                    continue;
+                }
+                Some(Binding::Ambiguous(full)) => ambiguous.push(full),
+                None => {}
+            }
+            if takes_transitively(dependency, self.peer) && seen.insert(key.clone()) {
                 carriers.push((key, dependency));
             }
         }
         carriers.sort_by_cached_key(|(key, _)| key.to_string());
-        let carriers = carriers
-            .into_iter()
-            .map(|(_, dependency)| dependency)
-            .collect();
-        (bound.into_iter().min_by_key(ToString::to_string), carriers)
+        Level {
+            bound: bound.into_iter().min_by_key(ToString::to_string),
+            ambiguous: ambiguous.into_iter().min_by_key(ToString::to_string),
+            carriers: carriers
+                .into_iter()
+                .map(|(_, dependency)| dependency)
+                .collect(),
+        }
     }
 
-    /// The provider's full key, when `dependency` takes the peer and binds
-    /// it to the provider. A dependency of its own on the same package says
-    /// nothing about the peer.
+    /// How `dependency` binds the peer, when it takes it. A dependency of
+    /// its own on another package says nothing about the peer.
     ///
-    /// Without a `package` to look for, a dependency whose other peers
-    /// account for every suffix entry of the provider says nothing either:
-    /// its own dependency on the provider is then a regular one.
-    fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<PkgNameVerPeer> {
+    /// Without a `package` to look for, the binding is ambiguous when the
+    /// dependency's other peers hold the same provider at least as often as
+    /// its suffix records it. A regular dependency declared as a peer then
+    /// accounts for an entry, and the lockfile does not say which.
+    fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<Binding> {
         let full = dependency_key(dependency, &self.alias)
             .filter(|full| {
                 self.package
@@ -273,9 +303,9 @@ impl<'search> ProviderSearch<'search> {
             return None;
         }
         if self.package.is_none() && self.claimed_by_other_peers((key, dependency), &peers, &full) {
-            return None;
+            return Some(Binding::Ambiguous(full));
         }
-        Some(full)
+        Some(Binding::Bound(full))
     }
 
     /// Whether `key`'s suffix records `full` no more often than the other
