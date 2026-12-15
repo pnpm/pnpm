@@ -24,7 +24,8 @@ use std::{
 };
 use tokio::fs;
 
-const MAX_ENTRIES: usize = 4096;
+/// Memory the fingerprint cache may hold, measured by [`entry_weight`].
+const CACHE_BUDGET_BYTES: usize = 32 * 1024 * 1024;
 // Recent writes can share one filesystem timestamp tick.
 const LOCAL_TIMESTAMP_STABILITY: Duration = Duration::from_secs(2);
 
@@ -130,13 +131,34 @@ fn cached_fingerprint_matches(
     {
         return false;
     }
-    cache.insert(key.to_string(), fingerprint.clone(), 1, MAX_ENTRIES);
+    let weight = entry_weight(key, fingerprint);
+    cache.insert(key.to_string(), fingerprint.clone(), weight, CACHE_BUDGET_BYTES);
     true
 }
 
 pub(crate) fn remember(key: String, fingerprint: Fingerprint) {
+    let weight = entry_weight(&key, &fingerprint);
     let mut cache = cache().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-    cache.insert(key, fingerprint, 1, MAX_ENTRIES);
+    cache.insert(key, fingerprint, weight, CACHE_BUDGET_BYTES);
+}
+
+/// Approximate heap and table bytes one entry costs. The map and the eviction
+/// queue each hold the key.
+fn entry_weight(key: &str, fingerprint: &Fingerprint) -> usize {
+    let etag = match fingerprint {
+        Fingerprint::Remote { etag, .. } => etag.len(),
+        Fingerprint::Local { .. } => 0,
+    };
+    2 * (key.len() + size_of::<String>()) + size_of::<Fingerprint>() + etag + 64
+}
+
+/// Hashing is CPU-bound, so verifications run up to one per available core.
+fn verifiers() -> &'static tokio::sync::Semaphore {
+    static VERIFIERS: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
+    VERIFIERS.get_or_init(|| {
+        let cores = std::thread::available_parallelism().map_or(1, usize::from);
+        tokio::sync::Semaphore::new(cores)
+    })
 }
 
 pub(crate) async fn verify_file(file: fs::File, key: &str) -> Result<fs::File> {
@@ -149,8 +171,7 @@ pub(crate) async fn verify_file_with_guard<Guard: Send + 'static>(
     guard: Guard,
 ) -> Result<(fs::File, Guard)> {
     let Some((expected, _)) = parse_blob_key(key) else { return Ok((file, guard)) };
-    static VERIFIERS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
-    let permit = VERIFIERS.acquire().await.expect("verification semaphore remains open");
+    let permit = verifiers().acquire().await.expect("verification semaphore remains open");
     let key = key.to_string();
     let mut reader = file.into_std().await;
     let (reader, guard) = tokio::task::spawn_blocking(move || {

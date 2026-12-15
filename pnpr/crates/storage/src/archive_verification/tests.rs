@@ -133,11 +133,27 @@ async fn aged_archives_with_preserved_modification_times_are_not_trusted() {
 #[test]
 fn frequently_verified_archives_survive_cache_eviction() {
     let fingerprint = Fingerprint::Remote { size: 10, etag: "version".to_string() };
+    let budget = super::CACHE_BUDGET_BYTES;
+    let weight = super::entry_weight("hot", &fingerprint);
     let mut cache = crate::BoundedCache::default();
-    cache.insert("hot".to_string(), fingerprint.clone(), 1, super::MAX_ENTRIES);
-    for index in 0..super::MAX_ENTRIES * 2 {
+    cache.insert("hot".to_string(), fingerprint.clone(), weight, budget);
+    for index in 0..2 * budget / weight {
         assert!(super::cached_fingerprint_matches(&mut cache, "hot", &fingerprint));
-        cache.insert(index.to_string(), fingerprint.clone(), 1, super::MAX_ENTRIES);
+        cache.insert(index.to_string(), fingerprint.clone(), weight, budget);
     }
     assert!(super::cached_fingerprint_matches(&mut cache, "hot", &fingerprint));
+}
+
+#[test]
+fn verification_cache_retains_a_large_catalog() {
+    let fingerprint =
+        |index: usize| Fingerprint::Remote { size: 1024, etag: format!("\"{index:032x}\"") };
+    let key =
+        |index: usize| format!("large-catalog-test:archives/sha512-{index:0>86}/package-1.0.0.tgz");
+    let catalog = 32_768;
+    for index in 0..catalog {
+        super::remember(key(index), fingerprint(index));
+    }
+    assert!(super::is_verified(&key(0), &fingerprint(0)));
+    assert!(super::is_verified(&key(catalog - 1), &fingerprint(catalog - 1)));
 }
