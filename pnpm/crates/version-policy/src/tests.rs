@@ -112,7 +112,7 @@ fn leading_v_counts_toward_the_version_length_limit() {
 
 #[test]
 fn non_ascii_identifier_in_union_errors() {
-    for spec in ["foo@1.2.3-\u{141}", "foo@1.2.3+\u{141}"] {
+    for spec in ["foo@1.2.3-Ł", "foo@1.2.3+Ł"] {
         let err = create_package_version_policy([spec]).expect_err(spec);
         assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "{spec}: {err:?}");
     }
