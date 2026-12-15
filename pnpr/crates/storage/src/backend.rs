@@ -126,6 +126,11 @@ pub(crate) trait HostedBackend: Debug + Send + Sync {
 
     async fn read_record(&self, namespace: &str, key: &str) -> Result<Option<Vec<u8>>>;
 
+    /// A record as a file positioned at its start, for a record too large
+    /// to hold in memory. A remote backend spools it to an unnamed file in
+    /// [`Self::local_scratch_root`], removed when the file closes.
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<std::fs::File>>;
+
     /// Whether `namespace` holds at least one record.
     async fn has_any_record(&self, namespace: &str) -> Result<bool>;
 

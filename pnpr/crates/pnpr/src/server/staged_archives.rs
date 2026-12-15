@@ -269,14 +269,14 @@ async fn receive_archive(body: Body, integrity: &str, size: u64) -> Result<Vec<u
     Ok(bytes)
 }
 
-/// The bytes of the archive `claimant` staged by `integrity`, which the
-/// attachment `filename` of a publish references.
+/// The archive `claimant` staged by `integrity`, which the attachment
+/// `filename` of a publish references, opened at its start.
 pub(super) async fn claim_staged_archive(
     storage: &Storage,
     claimant: Option<&str>,
     filename: &str,
     integrity: &str,
-) -> Result<Vec<u8>, RegistryError> {
+) -> Result<std::fs::File, RegistryError> {
     let not_staged = || {
         bad_request(format!(
             "{filename} references the staged archive {integrity}, which the publishing account \
@@ -287,7 +287,7 @@ pub(super) async fn claim_staged_archive(
     let principal = claimant.ok_or_else(not_staged)?;
     let blob_id = archive_blob_id(integrity)?;
     storage
-        .read_staged_archive(&StagedArchiveKey { principal, blob_id: &blob_id })
+        .open_staged_archive(&StagedArchiveKey { principal, blob_id: &blob_id })
         .await?
         .ok_or_else(not_staged)
 }

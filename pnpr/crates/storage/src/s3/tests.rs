@@ -422,6 +422,23 @@ async fn empty_records_can_be_created_read_replaced_and_listed() {
     );
 }
 
+#[tokio::test]
+async fn a_record_opens_as_a_spooled_file() {
+    let (store, _staging) = store_with_prefix("");
+    assert!(store.create_record(".test-records", "archive", b"archive bytes").await.unwrap());
+
+    let mut file = store
+        .open_record(".test-records", "archive")
+        .await
+        .unwrap()
+        .unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
+    assert_eq!(bytes, b"archive bytes");
+    let missing = store.open_record(".test-records", "missing").await.unwrap();
+    assert!(missing.is_none());
+}
+
 fn s3_storage_in(tmp: &tempfile::TempDir) -> crate::Storage {
     crate::Storage::new(
         &pnpr_config::HostedStoreConfig::ObjectStore {
