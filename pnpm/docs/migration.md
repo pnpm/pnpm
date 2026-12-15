@@ -104,7 +104,7 @@ pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an u
 
 pnpm 13 reports `recursiveInstall` as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete `recursiveInstall` from `pnpm-workspace.yaml`.
 
-Inside a workspace, commands that default to workspace scope (`install`, `install-test`, `ci`, `update`, `outdated`, `dedupe`, `prune`, `why`, `peers`, and at the workspace root `list`, `ll`, and `licenses list`) now always select all workspace projects by default. Pass `--no-recursive` to select only the current project, or `--filter "{.}..."` to select the current project and its workspace dependencies.
+Inside a workspace, commands that default to workspace scope (`install`, `install-test`, `ci`, `update`, `outdated`, `dedupe`, `prune`, `why`, `peers`, and at the workspace root `list`, `ll`, and `licenses list`) now select all workspace projects by default. With `sharedWorkspaceLockfile: false`, `pnpm peers` run inside a workspace member still checks only that member; pass `-r` to check the whole workspace. Elsewhere, pass `--no-recursive` to select only the current project, or `--filter "{.}..."` to select the current project and its workspace dependencies.
 
 ### Settings deprecated in pnpm 12 are removed
 
