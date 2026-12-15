@@ -458,8 +458,8 @@ fn lexical_normalize_drops_curdir_components() {
     assert_eq!(with_dot, without_dot);
 }
 
-#[cfg(windows)]
 #[test]
+#[cfg_attr(not(windows), ignore = "requires Windows path prefixes")]
 fn a_target_on_another_drive_stays_absolute() {
     let shim = Path::new(r"C:\proj\node_modules\.bin\cli");
     let target = Path::new(r"D:\store\pkg\bin\cli.js");
@@ -475,8 +475,8 @@ fn a_target_on_another_drive_stays_absolute() {
     assert!(pwsh.contains("'D:/store/pkg/bin/cli.js'"), "{pwsh}");
 }
 
-#[cfg(windows)]
 #[test]
+#[cfg_attr(not(windows), ignore = "requires Windows path prefixes")]
 fn a_target_on_the_same_drive_in_other_case_is_relative() {
     let shim = Path::new(r"c:\proj\node_modules\.bin\cli");
     let target = Path::new(r"C:\proj\node_modules\pkg\cli.js");
