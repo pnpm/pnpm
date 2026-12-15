@@ -344,6 +344,17 @@ fn record_cargo_login_takes_and_releases_the_credentials_lock() {
 }
 
 #[test]
+fn record_cargo_login_creates_a_missing_cargo_home() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let home = dir.path().join("cargo-home");
+    record_cargo_login::<Host>(Some(&home), "acme", "tok").unwrap();
+    assert_toml_eq(
+        &std::fs::read_to_string(home.join("credentials.toml")).unwrap(),
+        "[registries.acme]\ntoken = \"tok\"\n",
+    );
+}
+
+#[test]
 fn record_cargo_login_waits_for_a_concurrent_holder_of_the_lock() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = dir.path().join("credentials.toml");
@@ -357,13 +368,24 @@ fn record_cargo_login_waits_for_a_concurrent_holder_of_the_lock() {
         .unwrap();
     pnpm_fs::lock_file(&held, pnpm_fs::LockMode::Exclusive).unwrap();
 
+    let (started, is_started) = std::sync::mpsc::channel::<()>();
     let dir_path = dir.path().to_path_buf();
     let login = std::thread::spawn(move || {
+        started.send(()).unwrap();
         record_cargo_login::<Host>(Some(dir_path.as_path()), "acme", "new")
     });
-    // A held lock blocks the login: it must not have replaced the token
-    // while this thread still holds the lock.
-    assert!(!login.is_finished(), "the login wrote through a held lock");
+    is_started.recv().expect("the login thread starts");
+    // A login that ignored the lock would have replaced the whole file
+    // within this wait; while the lock stays held, the token must be the
+    // old one and the login must still be waiting.
+    for _ in 0..50 {
+        assert!(!login.is_finished(), "the login wrote through a held lock");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert_toml_eq(
+        &std::fs::read_to_string(&path).unwrap(),
+        "[registries.acme]\ntoken = \"old\"\n",
+    );
     drop(held);
     login.join().unwrap().unwrap();
     assert_toml_eq(
