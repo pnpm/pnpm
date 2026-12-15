@@ -270,6 +270,29 @@ fn parse_strict_semver_range_preserves_every_comparator_bound() {
 }
 
 #[test]
+fn a_build_token_beside_a_hyphen_range_is_stripped_like_npm() {
+    let v12 = Version::parse("1.2.0").unwrap();
+    let v123 = Version::parse("1.2.3").unwrap();
+    let v234 = Version::parse("2.3.4").unwrap();
+    let v235 = Version::parse("2.3.5").unwrap();
+    for hyphen_build in [
+        "1.2.3 - 2.3.4 +1.2.3",
+        "+1.2.3 1.2.3 - 2.3.4",
+        "1.2.3 - +build 2.3.4",
+        "1.2.3 - 2.3.4  +build",
+    ] {
+        let parsed = parse_strict_semver_range(hyphen_build).unwrap();
+        assert!(!parsed.satisfies(&v12), "for {hyphen_build:?}");
+        assert!(parsed.satisfies(&v123), "for {hyphen_build:?}");
+        assert!(parsed.satisfies(&v234), "for {hyphen_build:?}");
+        assert!(!parsed.satisfies(&v235), "for {hyphen_build:?}");
+    }
+    for unmatched_hyphen in ["1.2.3 +build - 2.3.4", "1.2.3 - 2.3.4 +a +b"] {
+        assert!(!is_valid_semver_range(unmatched_hyphen), "expected invalid: {unmatched_hyphen:?}");
+    }
+}
+
+#[test]
 fn parse_strict_semver_range_handles_empty_intersections_and_integer_overflow() {
     let v0 = Version::parse("0.0.0-0").unwrap();
     let v05 = Version::parse("0.5.0").unwrap();
