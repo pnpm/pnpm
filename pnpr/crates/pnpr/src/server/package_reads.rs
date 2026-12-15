@@ -26,7 +26,10 @@ use super::{
     not_found,
     package_responses::{
         PackumentRequest,
-        processing::admission::DocumentSource,
+        processing::{
+            PackumentSource,
+            admission::DocumentSource,
+        },
     },
     packument_response,
     read_source_packument,
@@ -388,7 +391,10 @@ async fn serve_hosted_packument(
         let view_options = DistView { tar_integrities: Some(&table), ..view_options };
         let response = packument_response(
             name,
-            axum::body::Bytes::from_owner(view.bytes),
+            PackumentSource {
+                bytes: axum::body::Bytes::from_owner(view.bytes),
+                generation: Some(view.generation.clone()),
+            },
             tarball_base,
             view_options,
             state,
