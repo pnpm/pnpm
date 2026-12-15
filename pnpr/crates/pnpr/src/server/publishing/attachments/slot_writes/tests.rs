@@ -51,12 +51,15 @@ fn tar(files: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// Larger than a pipe buffer, so the decode outlives a manifest reader that
 /// stops early.
-const LARGE_FILE: [u8; 1 << 20] = [b'x'; 1 << 20];
+fn large_file() -> Vec<u8> {
+    vec![b'x'; 1 << 20]
+}
 
 #[test]
 fn one_decode_derives_the_integrity_manifest_and_encoded_tar() {
     let manifest = br#"{"name":"example","version":"1.0.0"}"#;
-    let tar = tar(&[("package/package.json", manifest), ("package/large.txt", &LARGE_FILE)]);
+    let large = large_file();
+    let tar = tar(&[("package/package.json", manifest), ("package/large.txt", &large)]);
     let dir = TempDir::new().unwrap();
     let tar_path = dir.path().join("stored.tar.zst");
 
@@ -74,7 +77,8 @@ fn one_decode_derives_the_integrity_manifest_and_encoded_tar() {
 
 #[test]
 fn a_refused_archive_fails_after_the_decode_finishes() {
-    let tar = tar(&[("../escape.txt", b"x"), ("package/large.txt", &LARGE_FILE)]);
+    let large = large_file();
+    let tar = tar(&[("../escape.txt", b"x"), ("package/large.txt", &large)]);
 
     let Err(err) = super::tar_pass::decode_tgz(gzip(&tar).as_slice(), "example.tgz", None) else {
         panic!("an archive whose entry escapes the package root is refused");
