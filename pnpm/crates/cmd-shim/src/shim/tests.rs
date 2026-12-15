@@ -458,6 +458,31 @@ fn lexical_normalize_drops_curdir_components() {
     assert_eq!(with_dot, without_dot);
 }
 
+#[cfg(windows)]
+#[test]
+fn a_target_on_another_drive_stays_absolute() {
+    let shim = Path::new(r"C:\proj\node_modules\.bin\cli");
+    let target = Path::new(r"D:\store\pkg\bin\cli.js");
+    assert_eq!(relative_target(target, shim), "D:/store/pkg/bin/cli.js");
+
+    let sh = generate_sh_shim(target, shim, None, &[], None);
+    assert!(sh.contains("'D:/store/pkg/bin/cli.js'"), "{sh}");
+    assert!(!sh.contains("/'D:"), "{sh}");
+    let cmd = generate_cmd_shim(target, shim, None, &[], CmdShimBatch::Kept);
+    assert!(cmd.contains(r#""D:\store\pkg\bin\cli.js""#), "{cmd}");
+    assert!(!cmd.contains("%~dp0"), "{cmd}");
+    let pwsh = generate_pwsh_shim(target, shim, None, &[]);
+    assert!(pwsh.contains("'D:/store/pkg/bin/cli.js'"), "{pwsh}");
+}
+
+#[cfg(windows)]
+#[test]
+fn a_target_on_the_same_drive_in_other_case_is_relative() {
+    let shim = Path::new(r"c:\proj\node_modules\.bin\cli");
+    let target = Path::new(r"C:\proj\node_modules\pkg\cli.js");
+    assert_eq!(relative_target(target, shim), "../pkg/cli.js");
+}
+
 #[test]
 fn search_script_runtime_reads_shebang_from_real_file() {
     use tempfile::tempdir;
