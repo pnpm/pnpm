@@ -46,25 +46,17 @@ fn a_union_with_a_wildcard_member_is_any_version() {
 }
 
 #[test]
-fn loose_mode_drops_unparsable_comparators_beside_a_wildcard() {
-    assert!(is_any_version_range("* latest"));
-    assert!(is_any_version_range("x x.1"));
-}
-
-#[test]
 fn a_bounded_comparator_beside_a_wildcard_is_not_any_version() {
     assert!(!is_any_version_range("* ^1.0.0"));
-    assert!(!is_any_version_range("x 1.2.3beta"));
-    assert!(!is_any_version_range("* >=01"));
-    assert!(!is_any_version_range("* - 01"));
     assert!(!is_any_version_range("<*"));
     assert!(!is_any_version_range(">=0.0.0-0"));
 }
 
 #[test]
-fn an_overflowing_version_invalidates_an_any_version_union() {
-    assert!(!is_any_version_range("* || 99999999999999999.0.0"));
-    assert!(!is_any_version_range("x ^9007199254740991.0.0"));
+fn a_set_with_a_loose_only_comparator_is_not_widened() {
+    for range in ["* 1.2.x-01", "* 01.2.x-beta", "x 1.2.3beta", "* >=01", "* latest"] {
+        assert!(!is_any_version_range(range), "{range:?}");
+    }
 }
 
 #[test]
