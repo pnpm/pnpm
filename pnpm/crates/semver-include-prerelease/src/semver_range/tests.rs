@@ -30,6 +30,44 @@ fn an_empty_member_widens_a_union_whose_siblings_do_not_parse() {
 }
 
 #[test]
+fn wildcard_spellings_are_any_version() {
+    for range in
+        ["*", "x", "X", "*.*", "x.x.x", ">=0.0.0", ">= 0.0.0", ">=*", "<=*", "^*", "~*", "* - *"]
+    {
+        assert!(is_any_version_range(range), "{range:?}");
+    }
+}
+
+#[test]
+fn a_union_with_a_wildcard_member_is_any_version() {
+    assert!(is_any_version_range("^1.0.0 || *"));
+    assert!(is_any_version_range("x || latest"));
+    assert!(is_any_version_range("<0.0.0-0 || >=0.0.0"));
+}
+
+#[test]
+fn loose_mode_drops_unparsable_comparators_beside_a_wildcard() {
+    assert!(is_any_version_range("* latest"));
+    assert!(is_any_version_range("x x.1"));
+}
+
+#[test]
+fn a_bounded_comparator_beside_a_wildcard_is_not_any_version() {
+    assert!(!is_any_version_range("* ^1.0.0"));
+    assert!(!is_any_version_range("x 1.2.3beta"));
+    assert!(!is_any_version_range("* >=01"));
+    assert!(!is_any_version_range("* - 01"));
+    assert!(!is_any_version_range("<*"));
+    assert!(!is_any_version_range(">=0.0.0-0"));
+}
+
+#[test]
+fn an_overflowing_version_invalidates_an_any_version_union() {
+    assert!(!is_any_version_range("* || 99999999999999999.0.0"));
+    assert!(!is_any_version_range("x ^9007199254740991.0.0"));
+}
+
+#[test]
 fn bounded_ranges_are_not_any_version() {
     assert!(!is_any_version_range("^1.0.0"));
     assert!(!is_any_version_range("1.0.0"));
