@@ -95,6 +95,14 @@ test('replaces a symlinked release page without writing to its target', t => {
   assert.equal(readFileSync(path.join(f.destination, 'blog/releases/12.9.0.md'), 'utf8'), 'generated')
 })
 
+test('replaces a file in the website checkout with a directory from the artifact', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'docs/guide', 'old page')
+  f.write(f.source, 'docs/guide/topic/index.md', 'generated')
+  copyDocsArtifact(f.source, f.destination)
+  assert.equal(readFileSync(path.join(f.destination, 'docs/guide/topic/index.md'), 'utf8'), 'generated')
+})
+
 test('rejects a symlinked directory in the website checkout before changing it', t => {
   const f = fixture(t)
   const outside = path.join(path.dirname(f.destination), 'outside')

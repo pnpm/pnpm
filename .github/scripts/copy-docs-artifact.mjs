@@ -63,6 +63,7 @@ function assertNoSymlinkedParent (destination, relative) {
       throw err
     }
     if (stat.isSymbolicLink()) throw new Error(`Refusing to write through a symlink in the website checkout: ${current}`)
+    if (!stat.isDirectory()) return
   }
 }
 
