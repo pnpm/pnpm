@@ -210,7 +210,7 @@ dunce = { version = "1.0.5" }
 home = { version = "0.5.12" }
 http = { version = "1.6.0" }
 http-0-2 = { package = "http", version = "0.2.12" }
-httpdate = { version = "1.0.3" }
+httpdate = { version = "1.0.4" }
 hyper = { version = "1.13.1", default-features = false, features = ["http1"] }
 hyper-0-14 = { package = "hyper", version = "0.14.32", default-features = false, features = ["client", "runtime"] }
 # Orders packed paths the way JavaScript's `localeCompare(b, 'en')` does, so
@@ -319,8 +319,8 @@ text-block-macros = { version = "0.2.0" }
 tower = { version = "0.5.3" }
 tower-0-4 = { package = "tower", version = "0.4.13", default-features = false, features = ["util"] }
 tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-zstd", "cors", "trace"] }
-tracing = { version = "0.1.44" }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = { version = "0.1.45" }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Native IO features live in consumers' target dependencies so Cargo's feature
 # unification does not pull OS networking or process drivers into WASI builds.
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
