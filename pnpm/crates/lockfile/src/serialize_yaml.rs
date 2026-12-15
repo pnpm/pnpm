@@ -7,6 +7,7 @@
 //! rendering runs, plus the on-write normalization pnpm applies to the
 //! document as a whole.
 
+use crate::RuntimeSpelling;
 use rayon::prelude::*;
 use serde::{
     Serialize,
@@ -57,6 +58,14 @@ pub(crate) fn to_string<Document: Serialize>(
     crate::prune_time(&mut document);
     prune_directory_specifiers(&mut document);
     Ok(crate::yaml_emit::to_string(document))
+}
+
+/// [`to_string`] for a document in the next lockfile format, which spells
+/// a runtime's prefix `tool:`.
+pub(crate) fn to_next_format_string<Document: Serialize>(
+    value: &Document,
+) -> Result<String, serde_json::Error> {
+    RuntimeSpelling::Tool.scope(|| to_string(value))
 }
 
 fn prune_directory_specifiers(document: &mut serde_json::Value) {
@@ -191,9 +200,10 @@ fn stash_parallel_lowered<Value: Serialize + Sync>(
         return Ok(None);
     };
     PARALLEL_LOWERINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let spelling = RuntimeSpelling::current();
     let lowered: Result<Vec<serde_json::Value>, serde_json::Error> = entries
         .par_iter()
-        .map(|(_, value)| serde_json::to_value(value))
+        .map(|(_, value)| spelling.scope(|| serde_json::to_value(value)))
         .collect();
     let result = lowered.map(|lowered| {
         let mut map = serde_json::Map::with_capacity(entries.len());

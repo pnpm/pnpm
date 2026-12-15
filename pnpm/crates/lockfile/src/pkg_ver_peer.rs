@@ -12,6 +12,7 @@ use serde::{
 };
 use std::{
     borrow::Cow,
+    cell::Cell,
     fmt,
     str::FromStr,
 };
@@ -73,7 +74,8 @@ impl fmt::Display for VersionPart {
 ///
 /// Runtime entries (pnpm v11's `node@runtime:` /  `deno@runtime:` /
 /// `bun@runtime:` deps) carry a `runtime:` prefix in front of the
-/// version part (e.g. `runtime:22.0.0`).
+/// version part (e.g. `runtime:22.0.0`), spelled as the thread's
+/// [`RuntimeSpelling`] says.
 ///
 /// **NOTE:** The peer part isn't guaranteed to be correct. It is only assumed to be.
 #[derive(Debug, Display, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -103,9 +105,8 @@ pub enum Prefix {
     /// No prefix, plain semver.
     None,
     /// `runtime:`: runtime dependency specifier (`node@runtime:`,
-    /// `deno@runtime:`, `bun@runtime:`). Also read from `tool:`, the
-    /// spelling the next lockfile major writes, and written back as
-    /// `runtime:`.
+    /// `deno@runtime:`, `bun@runtime:`). Also read from `tool:`. Written
+    /// as the thread's [`RuntimeSpelling`] says.
     Runtime,
     /// `aqua:`: a tool of the aqua registry (`jq@aqua:jqlang/jq@1.8.2`).
     Aqua,
@@ -149,7 +150,49 @@ impl Prefix {
 
 impl fmt::Display for Prefix {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.as_str())
+        match self {
+            Prefix::Runtime => f.write_str(RuntimeSpelling::current().as_str()),
+            _ => f.write_str(self.as_str()),
+        }
+    }
+}
+
+/// How [`Prefix::Runtime`] is written on the current thread. The next
+/// lockfile format spells it `tool:`, the v9 format `runtime:`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum RuntimeSpelling {
+    Runtime,
+    Tool,
+}
+
+thread_local! {
+    static RUNTIME_SPELLING: Cell<RuntimeSpelling> = const { Cell::new(RuntimeSpelling::Runtime) };
+}
+
+impl RuntimeSpelling {
+    pub(crate) fn current() -> Self {
+        RUNTIME_SPELLING.get()
+    }
+
+    const fn as_str(self) -> &'static str {
+        match self {
+            RuntimeSpelling::Runtime => Prefix::Runtime.as_str(),
+            RuntimeSpelling::Tool => pnpm_tool_protocol::TOOL_PROTOCOL,
+        }
+    }
+
+    /// Runs `write` with this spelling on the current thread, then restores
+    /// the previous one, also when `write` panics. Work `write` hands to
+    /// other threads has to set the spelling there too.
+    pub(crate) fn scope<Output>(self, write: impl FnOnce() -> Output) -> Output {
+        struct Restore(RuntimeSpelling);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                RUNTIME_SPELLING.set(self.0);
+            }
+        }
+        let _restore = Restore(RUNTIME_SPELLING.replace(self));
+        write()
     }
 }
 
