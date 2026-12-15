@@ -30,7 +30,8 @@ const MANIFEST_NAMES = ['package.json', 'package.json5', 'package.yaml']
  *   `pnpm-workspace.yaml`, and the project the nearest one with a manifest.
  * - The workspace root and the projects its `packages` patterns match read
  *   the pin of the root's manifest. Any other project reads its own.
- * - When that manifest pins nothing, the pin of the other one applies.
+ * - When that manifest pins no package manager, the pin of the other one
+ *   applies. A manifest that pins another package manager still decides.
  * - `devEngines.packageManager` takes precedence over `packageManager`, which
  *   pnpm reads only as an exact version.
  * - A range pin comes with the version the lockfile already settled on, which
@@ -52,8 +53,11 @@ export function readProjectPin (dir: string, opts: { root?: string } = {}): Proj
   const workspaceDir = findUp(start, root, (candidate) => fs.existsSync(path.join(candidate, 'pnpm-workspace.yaml')))
   const projectDir = findUp(start, root, (candidate) => MANIFEST_NAMES.some((name) => fs.existsSync(path.join(candidate, name))))
   const sources = pinSources(workspaceDir, projectDir)
-  const primary = pinOf(readManifest(sources.primary.manifestDir))
-  if (primary == null) return pinOf(readManifest(sources.fallbackManifestDir))
+  const primaryManifest = readManifest(sources.primary.manifestDir)
+  const primary = pinOf(primaryManifest)
+  if (primary == null) {
+    return declaresPackageManager(primaryManifest) ? undefined : pinOf(readManifest(sources.fallbackManifestDir))
+  }
   if (semver.valid(primary.spec) != null || sources.primary.lockfileDir == null) return primary
   const lockedVersion = lockedPnpmVersion(sources.primary.lockfileDir, primary.spec)
   return lockedVersion == null ? primary : { ...primary, lockedVersion }
@@ -140,6 +144,10 @@ function parseYaml (file: string, content: string): unknown {
 function pinOf (manifest: Manifest | undefined): ProjectPin | undefined {
   const wanted = manifest == null ? undefined : wantedPnpm(manifest)
   return wanted == null ? undefined : { ...wanted, manifestPath: manifest!.path }
+}
+
+function declaresPackageManager (manifest: Manifest | undefined): boolean {
+  return manifest != null && (devEnginesPackageManager(manifest.value) != null || typeof manifest.value.packageManager === 'string')
 }
 
 function wantedPnpm (manifest: Manifest): Pick<ProjectPin, 'spec' | 'field'> | undefined {

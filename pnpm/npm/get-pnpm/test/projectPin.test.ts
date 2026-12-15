@@ -164,6 +164,22 @@ describe('readProjectPin', () => {
     })
   })
 
+  test('reads no pin from a member when the workspace root pins another package manager', () => {
+    const viaPackageManager = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      'package.json': manifest({ packageManager: 'yarn@4.0.0' }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+    const viaDevEngines = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      'package.json': manifest({ devEngines: { packageManager: { name: 'yarn', version: '4.0.0' } } }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+
+    assert.equal(pinOf(path.join(viaPackageManager, 'packages', 'member')), undefined)
+    assert.equal(pinOf(path.join(viaDevEngines, 'packages', 'member')), undefined)
+  })
+
   test('reads the pin and lockfile of a project the workspace does not include', () => {
     const dir = project({
       'pnpm-workspace.yaml': 'packages:\n  - packages/*\n  - "!packages/excluded"\n',
@@ -249,6 +265,16 @@ describe('readProjectPin', () => {
       field: 'devEngines.packageManager',
       manifestPath: path.join(dir, 'package.json'),
     })
+  })
+
+  test('reads no pin from a project the workspace does not include when that project pins another package manager', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      'package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+      'other/package.json': manifest({ packageManager: 'npm@11.0.0' }),
+    })
+
+    assert.equal(pinOf(path.join(dir, 'other')), undefined)
   })
 
   test('reads a pnpm-workspace.yaml of only blank lines, comments, and a document end marker as no settings', () => {
