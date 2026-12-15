@@ -339,14 +339,14 @@ async fn upstream_only_proxy_startup_preserves_staged_archives_in_shared_store()
     tokio::time::advance(Duration::from_hours(2)).await;
     tokio::task::yield_now().await;
 
-    assert_eq!(
-        hosted_storage
-            .read_staged_archive(&key)
-            .await
-            .unwrap()
-            .as_deref(),
-        Some(b"staged-tarball".as_slice()),
-    );
+    let mut staged = hosted_storage
+        .open_staged_archive(&key)
+        .await
+        .unwrap()
+        .unwrap();
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut staged, &mut bytes).unwrap();
+    assert_eq!(bytes, b"staged-tarball");
 }
 
 #[tokio::test]

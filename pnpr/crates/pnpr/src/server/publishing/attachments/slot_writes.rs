@@ -75,7 +75,7 @@ async fn write_attachment_slot(
 ) -> Result<(pnpr_storage::BlobSlot, Option<PublishedTar>), RegistryError> {
     // A staged archive is read before a slot is reserved: one that is missing
     // or expired fails the publish with nothing to clean up.
-    let (staged, permit) = staged_bytes((storage, claimant), &prepared.attachment, decodes).await?;
+    let (staged, permit) = open_staged((storage, claimant), &prepared.attachment, decodes).await?;
     let slot_storage = match (tarballs, prepared.kind) {
         (TarballStorage::Tar, AttachmentKind::Tarball) => TarballStorage::Tar,
         _ => TarballStorage::Tgz,
@@ -106,16 +106,16 @@ async fn write_attachment_slot(
     Ok((slot, Some(published_tar(prepared.version, derived))))
 }
 
-async fn staged_bytes(
+async fn open_staged(
     (storage, claimant): (&Storage, Option<&str>),
     attachment: &PendingAttachment,
     decodes: &Arc<Semaphore>,
-) -> Result<(Option<Vec<u8>>, Option<OwnedSemaphorePermit>), RegistryError> {
+) -> Result<(Option<std::fs::File>, Option<OwnedSemaphorePermit>), RegistryError> {
     let Some(integrity) = attachment.staged_integrity() else { return Ok((None, None)) };
     let permit =
         Arc::clone(decodes).acquire_owned().await.expect("the decode semaphore is never closed");
-    let bytes = claim_staged_archive(storage, claimant, &attachment.filename, integrity).await?;
-    Ok((Some(bytes), Some(permit)))
+    let archive = claim_staged_archive(storage, claimant, &attachment.filename, integrity).await?;
+    Ok((Some(archive), Some(permit)))
 }
 
 fn published_tar(version: String, derived: TarDerivation) -> PublishedTar {
@@ -180,7 +180,7 @@ impl AttachmentPaths {
 pub(super) async fn write_under_permit(
     slot: pnpr_storage::BlobSlot,
     storage: TarballStorage,
-    (attachment, staged): (PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (PendingAttachment, Option<std::fs::File>),
     kind: AttachmentKind,
     dist: Value,
     (decodes, held): (&Arc<Semaphore>, Option<OwnedSemaphorePermit>),
@@ -218,7 +218,7 @@ async fn acquire_decode_permit(
 }
 
 fn run_slot_write(
-    (attachment, staged): (PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (PendingAttachment, Option<std::fs::File>),
     kind: AttachmentKind,
     dist: &Value,
     paths: &AttachmentPaths,
@@ -242,7 +242,7 @@ fn run_slot_write(
 /// does not name its manifest unambiguously, fails with a 400: its manifest
 /// cannot be verified. `_decode` is held until the tar is read.
 fn write_and_derive_tar(
-    (attachment, staged): (&PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (&PendingAttachment, Option<std::fs::File>),
     kind: AttachmentKind,
     dist: &Value,
     tmp_path: &std::path::Path,
@@ -280,7 +280,7 @@ fn encode_stored_tar(
 }
 
 fn decode_and_write_attachment(
-    (attachment, staged): (&PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (&PendingAttachment, Option<std::fs::File>),
     kind: AttachmentKind,
     dist: &Value,
     tmp_path: &std::path::Path,
@@ -292,8 +292,9 @@ fn decode_and_write_attachment(
         (AttachmentKind::Tarball, Some(data), _) => {
             stream_decode_verify_and_write(filename, data, length, dist_ref, tmp_path)?;
         }
-        (AttachmentKind::Tarball, None, Some(bytes)) => {
-            verify_and_write(filename, bytes.as_slice(), length, dist_ref, tmp_path)?;
+        (AttachmentKind::Tarball, None, Some(archive)) => {
+            let archive = std::io::BufReader::new(archive);
+            verify_and_write(filename, archive, length, dist_ref, tmp_path)?;
         }
         (AttachmentKind::Sigstore, Some(data), _) => {
             write_sigstore_bundle(filename, data, length, tmp_path)?;

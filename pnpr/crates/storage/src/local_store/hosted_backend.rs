@@ -181,6 +181,14 @@ impl HostedBackend for Store {
         Store::read_record(self, namespace, key).await
     }
 
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<std::fs::File>> {
+        match fs::File::open(self.record_path(namespace, key)).await {
+            Ok(file) => Ok(Some(file.into_std().await)),
+            Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
+            Err(err) => Err(err.into()),
+        }
+    }
+
     async fn has_any_record(&self, namespace: &str) -> Result<bool> {
         Store::has_any_record(self, namespace).await
     }

@@ -26,6 +26,17 @@ impl S3Store {
         }
     }
 
+    pub async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<std::fs::File>> {
+        let location = self.record_key(namespace, key);
+        let result = match self.store.get(&location).await {
+            Ok(result) => result,
+            Err(object_store::Error::NotFound { .. }) => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let file = self.spool_to_staging(result, location.as_ref()).await?;
+        Ok(Some(file.into_std().await))
+    }
+
     pub async fn create_record(&self, namespace: &str, key: &str, bytes: &[u8]) -> Result<bool> {
         match self.store.put_opts(
             &self.record_key(namespace, key),
