@@ -147,7 +147,7 @@ fn frequently_verified_archives_survive_cache_eviction() {
 #[test]
 fn verification_cache_retains_a_large_catalog() {
     let fingerprint =
-        |index: usize| Fingerprint::Remote { size: 1024, etag: format!("\"{index:032x}\"") };
+        |index: usize| Fingerprint::Remote { size: 1024, etag: format!("{index:032x}") };
     let key =
         |index: usize| format!("large-catalog-test:archives/sha512-{index:0>86}/package-1.0.0.tgz");
     let catalog = 32_768;
