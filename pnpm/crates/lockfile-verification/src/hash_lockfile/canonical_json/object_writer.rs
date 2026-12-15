@@ -1,4 +1,7 @@
-use std::ops::Range;
+use std::{
+    io,
+    ops::Range,
+};
 
 use serde::{
     Serialize,
@@ -51,9 +54,9 @@ impl<'writer> ObjectWriter<'writer> {
     }
 
     fn take_root_substitute(&mut self) -> Option<Vec<u8>> {
+        let is_root = self.is_root();
         let writer = &mut *self.writer;
         let key = &writer.keys[self.pending_key.clone()];
-        let is_root = writer.depth == 1 && self.out_start == 0;
         let is_target = is_root
             && writer.root_substitute
                 .as_ref()
@@ -64,50 +67,63 @@ impl<'writer> ObjectWriter<'writer> {
         writer.root_substitute.take().map(|substitute| substitute.json)
     }
 
+    /// Whether this is the outermost value, not an object nested in it or in
+    /// an array.
+    fn is_root(&self) -> bool {
+        self.writer.depth == 1 && self.out_start == 0
+    }
+
     /// Rewrites the object's entries, written in arrival order from
-    /// `out_start`, as one object in key order.
+    /// `out_start`, as one object in key order. The root object's entries
+    /// stay where they are, for [`CanonicalWriter::finish`] to write out.
     fn close(self) -> &'writer mut CanonicalWriter {
+        let is_root = self.is_root();
         let writer = self.writer;
-        render_in_key_order(writer, self.entries_start);
-        let CanonicalWriter {
-            out, keys, entries, scratch, depth, ..
-        } = &mut *writer;
+        writer.depth -= 1;
+        let CanonicalWriter { out, keys, entries, scratch, .. } = &mut *writer;
+        let object_entries = &mut entries[self.entries_start..];
+        object_entries.sort_by(|left, right| keys[left.key.clone()].cmp(&keys[right.key.clone()]));
+        if is_root {
+            writer.sorted_root_entries = Some(std::mem::take(entries));
+            return writer;
+        }
+        scratch.clear();
+        write_object(scratch, keys, out, object_entries).expect("writing to a Vec cannot fail");
         out.truncate(self.out_start);
         out.extend_from_slice(scratch);
         keys.truncate(self.keys_start);
         entries.truncate(self.entries_start);
-        *depth -= 1;
         writer
     }
 }
 
-/// Renders the entries from `entries_start` on into `scratch` as one object,
-/// keeping the last value of a repeated key.
-fn render_in_key_order(writer: &mut CanonicalWriter, entries_start: usize) {
-    let CanonicalWriter { out, keys, entries, scratch, .. } = writer;
-    let entries = &mut entries[entries_start..];
-    entries.sort_by(|left, right| keys[left.key.clone()].cmp(&keys[right.key.clone()]));
+/// Writes `sorted_entries` as one object, keeping the last value of a
+/// repeated key.
+pub(super) fn write_object(
+    target: &mut impl io::Write,
+    keys: &str,
+    out: &[u8],
+    sorted_entries: &[Entry],
+) -> io::Result<()> {
     let key_of = |entry: &Entry| &keys[entry.key.clone()];
-    let last_of_each_key = entries
+    let last_of_each_key = sorted_entries
         .iter()
         .enumerate()
         .filter(|(index, entry)| {
-            entries
+            sorted_entries
                 .get(index + 1)
                 .is_none_or(|next| key_of(next) != key_of(entry))
         });
-    scratch.clear();
-    scratch.push(b'{');
+    target.write_all(b"{")?;
     for (position, (_, entry)) in last_of_each_key.enumerate() {
         if position > 0 {
-            scratch.push(b',');
+            target.write_all(b",")?;
         }
-        serde_json::to_writer(&mut *scratch, key_of(entry))
-            .expect("writing a string to a Vec cannot fail");
-        scratch.push(b':');
-        scratch.extend_from_slice(&out[entry.value.clone()]);
+        serde_json::to_writer(&mut *target, key_of(entry)).map_err(io::Error::from)?;
+        target.write_all(b":")?;
+        target.write_all(&out[entry.value.clone()])?;
     }
-    scratch.push(b'}');
+    target.write_all(b"}")
 }
 
 impl ser::SerializeMap for ObjectWriter<'_> {

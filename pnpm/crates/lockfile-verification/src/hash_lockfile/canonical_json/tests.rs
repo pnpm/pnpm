@@ -134,3 +134,19 @@ fn a_non_string_key_is_an_error() {
     let numbered = HashMap::from([(1_u8, "one")]);
     to_canonical_json(&numbered, None).expect_err("an integer key is rejected");
 }
+
+#[test]
+fn keys_may_be_chars_unit_variants_and_newtypes() {
+    #[derive(PartialEq, Eq, Hash, Serialize)]
+    enum Variant {
+        Zeta,
+    }
+    #[derive(PartialEq, Eq, Hash, Serialize)]
+    struct Wrapped(&'static str);
+    let chars = HashMap::from([('b', 1), ('a', 2)]);
+    let variants = HashMap::from([(Variant::Zeta, 1)]);
+    let newtypes = HashMap::from([(Wrapped("y"), 1), (Wrapped("x"), 2)]);
+    assert_eq!(canonical(&chars), via_value_tree(&chars));
+    assert_eq!(canonical(&variants), via_value_tree(&variants));
+    assert_eq!(canonical(&newtypes), via_value_tree(&newtypes));
+}

@@ -9,7 +9,10 @@
 //! ends. A repeated key keeps its last value, as a [`serde_json::Map`] insert
 //! does.
 
-use std::ops::Range;
+use std::{
+    io,
+    ops::Range,
+};
 
 use array_writer::ArrayWriter;
 use object_writer::ObjectWriter;
@@ -30,11 +33,15 @@ pub struct RootEntrySubstitute {
     pub json: Vec<u8>,
 }
 
-/// The canonical JSON of `value`.
-pub fn to_canonical_json<Value: Serialize + ?Sized>(
+/// Writes the canonical JSON of `value` to `sink`.
+///
+/// Everything but the root object's punctuation and keys is buffered: the
+/// root's entries can be written only once its last key is known.
+pub fn write_canonical_json<Value: Serialize + ?Sized>(
     value: &Value,
     root_substitute: Option<RootEntrySubstitute>,
-) -> Result<Vec<u8>, Error> {
+    sink: &mut impl io::Write,
+) -> Result<(), Error> {
     let mut writer = CanonicalWriter {
         out: Vec::new(),
         keys: String::new(),
@@ -42,9 +49,20 @@ pub fn to_canonical_json<Value: Serialize + ?Sized>(
         scratch: Vec::new(),
         depth: 0,
         root_substitute,
+        sorted_root_entries: None,
     };
     value.serialize(&mut writer)?;
-    Ok(writer.out)
+    writer.finish(sink).map_err(Error::io)
+}
+
+/// The canonical JSON of `value`.
+pub fn to_canonical_json<Value: Serialize + ?Sized>(
+    value: &Value,
+    root_substitute: Option<RootEntrySubstitute>,
+) -> Result<Vec<u8>, Error> {
+    let mut json = Vec::new();
+    write_canonical_json(value, root_substitute, &mut json)?;
+    Ok(json)
 }
 
 struct CanonicalWriter {
@@ -57,6 +75,9 @@ struct CanonicalWriter {
     /// How many objects are open.
     depth: usize,
     root_substitute: Option<RootEntrySubstitute>,
+    /// The root object's entries in key order, once it has ended. `None` for
+    /// a root that is not an object.
+    sorted_root_entries: Option<Vec<Entry>>,
 }
 
 /// An object entry: its key in [`CanonicalWriter::keys`] and its value in
@@ -67,6 +88,13 @@ struct Entry {
 }
 
 impl CanonicalWriter {
+    fn finish(self, sink: &mut impl io::Write) -> io::Result<()> {
+        match &self.sorted_root_entries {
+            Some(entries) => object_writer::write_object(sink, &self.keys, &self.out, entries),
+            None => sink.write_all(&self.out),
+        }
+    }
+
     fn json(&mut self) -> serde_json::Serializer<&mut Vec<u8>> {
         serde_json::Serializer::new(&mut self.out)
     }

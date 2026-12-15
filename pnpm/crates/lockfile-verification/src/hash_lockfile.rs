@@ -18,6 +18,7 @@
 use canonical_json::{
     RootEntrySubstitute,
     to_canonical_json,
+    write_canonical_json,
 };
 use pnpm_lockfile::Lockfile;
 use serde::Serialize;
@@ -39,17 +40,24 @@ mod canonical_json;
 /// back, which is what lets an install record the verification its
 /// successor looks up.
 #[must_use]
-#[expect(clippy::missing_panics_doc, reason = "every map in a lockfile has string keys")]
+#[expect(
+    clippy::missing_panics_doc,
+    reason = "every map in a lockfile has string keys, and `Sha256` never fails a write"
+)]
 pub fn hash_lockfile(lockfile: &Lockfile) -> String {
-    let json = to_canonical_json(lockfile, pruned_time(lockfile))
-        .expect("every map in a lockfile has string keys");
-    format!("{:x}", Sha256::digest(json))
+    let mut hasher = Sha256::new();
+    write_canonical_json(lockfile, pruned_time(lockfile), &mut hasher)
+        .expect("every map in a lockfile has string keys, and Sha256 never fails a write");
+    format!("{:x}", hasher.finalize())
 }
 
 /// The canonical JSON of the lockfile's `time:` map after
 /// [`pnpm_lockfile::prune_time`], which reads the sections lowered here.
+/// `None` when there is nothing to prune.
 fn pruned_time(lockfile: &Lockfile) -> Option<RootEntrySubstitute> {
-    let time = lockfile.time.as_ref()?;
+    let time = lockfile.time
+        .as_ref()
+        .filter(|time| !time.is_empty())?;
     let mut document = Map::new();
     document.insert("importers".into(), lower(&lockfile.importers));
     if let Some(catalogs) = &lockfile.catalogs {
