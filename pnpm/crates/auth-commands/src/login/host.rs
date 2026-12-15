@@ -64,6 +64,14 @@ impl FsLockCredentials for Host {
             .unwrap_or_default();
         name.push(".lock");
         let lock_path = path.with_file_name(name);
+        // The credential file's parent may not exist yet: a first login into
+        // a fresh `CARGO_HOME` writes into it, and the write creates the
+        // directory, but the lock comes first.
+        if let Some(parent) = lock_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
         let file = std::fs::OpenOptions::new()
             .create(true)
             .write(true)
