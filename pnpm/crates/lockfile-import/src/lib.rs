@@ -191,9 +191,13 @@ fn add_version(versions: &mut VersionsByPackageName, name: &str, version: &str) 
 
 /// Split `<name>@<spec>` at the first `@` after the leading character, keeping
 /// a scoped package name's leading `@` intact.
+///
+/// A URL with an `@` in its userinfo, such as `git+ssh://git@host/repo.git`,
+/// is not a descriptor: no package name contains `:`.
 pub(crate) fn split_descriptor(descriptor: &str) -> Option<(&str, &str)> {
     let (name, spec) = split_name_suffix(descriptor).ok()?;
-    Some((name.as_str(), spec))
+    let name = name.as_str();
+    (!name.contains(':')).then_some((name, spec))
 }
 
 #[cfg(test)]

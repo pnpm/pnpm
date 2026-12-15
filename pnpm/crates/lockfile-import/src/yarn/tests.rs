@@ -302,6 +302,10 @@ fn yarn_classic_entries_without_package_names_contribute_no_pins() {
   version "2.0.0"
 "github:owner/repo":
   version "3.0.0"
+"https://user@example.invalid/pkg.tgz":
+  version "4.0.0"
+"git+ssh://git@example.invalid/owner/repo.git":
+  version "5.0.0"
 sample@^1:
   version "1.2.3"
 "#,
