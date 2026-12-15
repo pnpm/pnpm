@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -13,6 +13,7 @@ function inTempCwd (fn) {
     return fn(dir)
   } finally {
     process.chdir(cwd)
+    rmSync(dir, { recursive: true, force: true })
   }
 }
 
