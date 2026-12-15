@@ -175,17 +175,23 @@ fn tarball_entry_mode(tarball: &Path, entry_name: &str) -> u32 {
 fn packs_a_file_whose_name_is_not_utf8() {
     use std::os::unix::ffi::OsStrExt;
     let (dir, opts) = fixture(&json!({ "name": "foo", "version": "1.0.0" }));
-    std::fs::write(
-        dir.path()
-            .join(std::ffi::OsStr::from_bytes(b"latin1-\xe9.txt")),
-        "data",
-    )
-    .unwrap();
+    let file_name = std::ffi::OsStr::from_bytes(b"latin1-\xe9.txt");
+    std::fs::write(dir.path().join(file_name), "data").unwrap();
+    std::os::unix::fs::symlink(file_name, dir.path().join("link.txt")).unwrap();
 
     api::<SilentReporter, Host>(&opts).unwrap();
 
     let tarball = dir.path().join("foo-1.0.0.tgz");
     assert_eq!(tarball_entry_content(&tarball, "package/latin1-�.txt").as_deref(), Some("data"));
+    let file = std::fs::File::open(&tarball).unwrap();
+    let mut archive = tar::Archive::new(GzDecoder::new(file));
+    let link = archive
+        .entries()
+        .unwrap()
+        .map(Result::unwrap)
+        .find(|entry| entry.path_bytes().as_ref() == b"package/link.txt")
+        .unwrap();
+    assert_eq!(link.link_name_bytes().as_deref(), Some("latin1-�.txt".as_bytes()));
 }
 
 #[test]
