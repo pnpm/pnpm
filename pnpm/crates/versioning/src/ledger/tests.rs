@@ -106,3 +106,22 @@ fn yaml_scalar_quotes_only_when_needed() {
     assert_eq!(yaml_scalar("a: b"), r#""a: b""#);
     assert_eq!(yaml_scalar("has #hash"), r#""has #hash""#);
 }
+
+#[test]
+fn null_and_boolean_spellings_are_quoted_and_round_trip() {
+    for keyword in ["~", "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE"]
+    {
+        assert_eq!(yaml_scalar(keyword), format!("\"{keyword}\""));
+        let mut ledger = Ledger::new();
+        ledger.insert(
+            "pkg@1.0.0".to_string(),
+            LedgerEntry::Attributed {
+                dir: keyword.to_string(),
+                intents: vec![keyword.to_string()],
+            },
+        );
+        let rendered = render_ledger(&ledger);
+        let parsed: Ledger = serde_saphyr::from_str(&rendered).expect("render output parses back");
+        assert_eq!(parsed, ledger);
+    }
+}

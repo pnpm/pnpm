@@ -268,12 +268,31 @@ fn needs_quoting(value: &str) -> bool {
     if value.ends_with(' ') {
         return true;
     }
-    matches!(value, "true" | "false" | "null" | "yes" | "no" | "~")
+    is_yaml_keyword(value)
         || value.chars().any(char::is_control)
         // A colon or hash that YAML would treat as a key/comment boundary.
         || value.contains(": ")
         || value.ends_with(':')
         || value.contains(" #")
+}
+
+/// The plain scalars a YAML 1.2 core-schema reader resolves to null or a
+/// boolean, plus the YAML 1.1 `yes`/`no`.
+fn is_yaml_keyword(value: &str) -> bool {
+    matches!(
+        value,
+        "~" | "null"
+            | "Null"
+            | "NULL"
+            | "true"
+            | "True"
+            | "TRUE"
+            | "false"
+            | "False"
+            | "FALSE"
+            | "yes"
+            | "no"
+    )
 }
 
 /// Which intent ids the ledger records for one project.
