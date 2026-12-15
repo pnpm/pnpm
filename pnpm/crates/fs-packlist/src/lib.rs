@@ -69,12 +69,12 @@ pub enum PacklistError {
     },
     /// Two file names that differ only in bytes that are not valid UTF-8
     /// map to the same name in the package.
-    #[display("{first:?} and {second:?} have the same name in the package: {name}")]
+    #[display("{:?} and {:?} have the same name in the package: {name}", files[0], files[1])]
     #[diagnostic(
         code(ERR_PNPM_FS_PACKLIST_NAME_COLLISION),
         help("Rename one of the files so that both names are valid UTF-8.")
     )]
-    NameCollision { name: String, first: PathBuf, second: PathBuf },
+    NameCollision { name: String, files: Box<[PathBuf; 2]> },
 }
 
 /// Version-control directory names that exclude every file under
@@ -224,7 +224,7 @@ fn insert_entry(
         out.links.insert(rel.clone(), admitted);
     }
     let first = out.files.insert(rel.clone(), path.to_path_buf())?;
-    Some(PacklistError::NameCollision { name: rel, first, second: path.to_path_buf() })
+    Some(PacklistError::NameCollision { name: rel, files: Box::new([first, path.to_path_buf()]) })
 }
 
 /// Whether `file_name` names a temporary lockfile staged by an atomic write.
