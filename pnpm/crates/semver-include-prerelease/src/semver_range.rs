@@ -182,6 +182,9 @@ fn expand_hyphen_range(branch: &str) -> Option<Cow<'_, str>> {
     let Some((from, to)) = branch.split_once(" - ") else {
         return Some(Cow::Borrowed(branch));
     };
+    // npm's hyphen pattern ends in at most one space, which a stripped trailing
+    // build token leaves behind.
+    let to = to.strip_suffix(' ').unwrap_or(to);
     let (Some(left), Some(right)) = (parse_xrange_plain(from), parse_xrange_plain(to)) else {
         return Some(Cow::Borrowed(branch));
     };
