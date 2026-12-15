@@ -479,5 +479,33 @@ pub fn is_safe_path_segment(filename: &str) -> bool {
     is_safe_segment(filename)
 }
 
+/// [`is_safe_path_segment`], and also a distinct directory on Windows: no
+/// trailing `.`, which Windows strips, and no reserved device name.
+#[must_use]
+pub fn is_portable_path_segment(segment: &str) -> bool {
+    is_safe_segment(segment) && !segment.ends_with('.') && !is_windows_device_name(segment)
+}
+
+/// Whether Windows opens `segment` as a device rather than a file, such as
+/// `con`, `NUL.txt`, or `com1.json`. The stem before the first `.` decides,
+/// ignoring ASCII case.
+#[must_use]
+pub fn is_windows_device_name(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or(segment);
+    if ["CON", "PRN", "AUX", "NUL"]
+        .iter()
+        .any(|reserved| stem.eq_ignore_ascii_case(reserved))
+    {
+        return true;
+    }
+    let bytes = stem.as_bytes();
+    bytes.len() == 4
+        && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
+        && matches!(bytes[3], b'1'..=b'9')
+}
+
 #[cfg(test)]
 mod tests;

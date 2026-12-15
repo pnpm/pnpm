@@ -143,7 +143,7 @@ impl RoutingConfig {
                 .iter()
                 .take(index)
                 .find(|(other_name, existing)| {
-                    existing.namespace == hosted.namespace
+                    existing.namespace.eq_ignore_ascii_case(&hosted.namespace)
                         && self.registries.ecosystem(other_name).unwrap_or_default() == ecosystem
                 })
             {

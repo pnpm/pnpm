@@ -43,7 +43,8 @@ pub(in super::super) fn ecosystem_package_keys(
     Ok(normalized)
 }
 
-/// Two hosted registries of the same ecosystem sharing a `namespace` would read and
+/// Two hosted registries of the same ecosystem sharing a `namespace`, compared
+/// ignoring ASCII case as a case-insensitive filesystem does, would read and
 /// write the same storage namespace, so a package published to one would
 /// surface through the other, breaking the declared-provenance isolation.
 /// Rejected at load, whether the config came from YAML or an embedder.
@@ -88,7 +89,7 @@ pub(in super::super) fn validate_registry_name(name: &str) -> Result<(), Registr
 /// characters make the URL ambiguous, and `.`, `..`, or a Windows drive prefix
 /// are path components intermediaries may normalize away.
 pub(in super::super) fn validate_artifact_owner_name(name: &str) -> Result<(), RegistryError> {
-    let safe = is_storage_segment(name)
+    let safe = pnpr_package_name::is_portable_path_segment(name)
         && !name.contains(['%', '?', '#'])
         && !name.contains(|ch: char| ch.is_whitespace() || ch.is_control());
     if safe {
@@ -97,8 +98,8 @@ pub(in super::super) fn validate_artifact_owner_name(name: &str) -> Result<(), R
     Err(RegistryError::InvalidConfig {
         reason: format!(
             "artifact owner {name:?} is not a single URL-safe path segment: it cannot be empty, \
-             `.` or `..`, start or end with `.`, or contain `/`, `\\`, `:`, `%`, `?`, `#`, whitespace, \
-             or control characters",
+             `.` or `..`, start or end with `.`, be a Windows device name, or contain `/`, `\\`, `:`, \
+             `%`, `?`, `#`, whitespace, or control characters",
         ),
     })
 }
@@ -116,19 +117,13 @@ pub(in super::super) fn validate_namespace(
     name: &str,
     namespace: &str,
 ) -> Result<(), RegistryError> {
-    if namespace.is_empty() || is_storage_segment(namespace) {
+    if namespace.is_empty() || pnpr_package_name::is_portable_path_segment(namespace) {
         return Ok(());
     }
     Err(RegistryError::InvalidConfig {
         reason: format!(
             "hosted registry {name:?} has an invalid `namespace` {namespace:?}: it must be a single path-safe \
-             segment (no `/`, `\\`, `:`, leading or trailing `.`, or traversal)",
+             segment (no `/`, `\\`, `:`, leading or trailing `.`, Windows device name, or traversal)",
         ),
     })
-}
-
-/// Windows strips a trailing `.` from a path component, so `acme.` would
-/// share the directory of `acme`.
-fn is_storage_segment(segment: &str) -> bool {
-    pnpr_package_name::is_safe_path_segment(segment) && !segment.ends_with('.')
 }

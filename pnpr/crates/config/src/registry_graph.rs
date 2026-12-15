@@ -219,7 +219,7 @@ pub(super) fn build_hosted_entry(
     if let Some((other, _)) = hosted
         .iter()
         .find(|(other_name, existing): &(&String, &HostedConfig)| {
-            existing.namespace == namespace
+            existing.namespace.eq_ignore_ascii_case(&namespace)
                 && ecosystems
                     .get(*other_name)
                     .copied()

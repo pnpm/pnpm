@@ -8085,6 +8085,7 @@ dependencies = [
  "object_store",
  "pnpr-config",
  "pnpr-error",
+ "pnpr-package-name",
  "pnpr-storage",
  "serde",
  "serde_json",

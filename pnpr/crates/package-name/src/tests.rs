@@ -1,7 +1,9 @@
 use super::{
     CanonicalPackageName,
     Ecosystem,
+    is_portable_path_segment,
     is_safe_path_segment,
+    is_windows_device_name,
 };
 
 #[test]
@@ -257,4 +259,16 @@ fn archive_entries_have_unique_relative_paths() {
     for name in ["Assets/.keep", "a/./b", "a//b", "../b", "/b", "b/", "C:/b", r"a\b"] {
         assert_eq!(paths.insert(name), None, "{name}");
     }
+}
+
+#[test]
+fn portable_segments_exclude_what_windows_aliases() {
+    for segment in ["acme.", "con", "NUL.txt", "com1", "Lpt9.json", "aux"] {
+        assert!(!is_portable_path_segment(segment), "accepted {segment:?}");
+    }
+    for segment in ["acme", "a.b", "console", "com0", "com10", "nul-1"] {
+        assert!(is_portable_path_segment(segment), "rejected {segment:?}");
+    }
+    assert!(is_windows_device_name("CON.tar.gz"));
+    assert!(!is_windows_device_name("contoso"));
 }
