@@ -3,12 +3,12 @@
 // binary, so the command runs the binary directly instead of paying Node.js
 // startup on every call. Mirrors how `@pnpm/exe` ships pnpm.
 //
-// The published `bin/pnpr` is a shebang-less placeholder: the Windows `.bin`
-// shim is generated from the bin file, so a Node launcher there would bake in a
-// `node bin/pnpr` call this script cannot rewrite (npm does not re-read
-// package.json after preinstall). The cost is that there is no fallback — when
-// build scripts are blocked (`--ignore-scripts`, pnpm/Bun defaults) the
-// placeholder stays until the build is allow-listed.
+// The published `bin/pnpr` is a shebang-less placeholder: a bin shim is
+// generated from the bin file, so a shebang there would bake in an interpreter
+// this script cannot rewrite (npm does not re-read package.json after
+// preinstall). When build scripts are blocked (`--ignore-scripts`, pnpm/Bun
+// defaults), the placeholder and `bin/pnpr.cmd` run `bin/pnpr.mjs` through
+// Node.js until the build is allow-listed.
 import console from 'node:console'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
