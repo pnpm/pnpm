@@ -105,8 +105,9 @@ pub fn parse_from(query_string: &str) -> usize {
 /// The most results any search surface returns in one page.
 pub const MAX_PAGE_SIZE: usize = 250;
 
-/// Hosted documents a search reads at once.
-pub const DOCUMENT_READ_CONCURRENCY: usize = 16;
+/// Hosted documents a search reads at once. Kept small because reads share
+/// the SQL connection pool with publishes.
+pub const DOCUMENT_READ_CONCURRENCY: usize = 4;
 
 /// The sorted hosted names that match `query` and pass `keep`.
 ///
@@ -135,14 +136,14 @@ pub async fn local_search_names(
                 .into_iter()
                 .filter(|name| keep(name))
                 .collect();
-            let selected: Vec<Option<String>> = stream::iter(kept)
+            stream::iter(kept)
                 .map(|name| async move {
                     hosted_package_has_maintainer(storage, &name, needle).await.then_some(name)
                 })
                 .buffer_unordered(DOCUMENT_READ_CONCURRENCY)
+                .filter_map(std::future::ready)
                 .collect()
-                .await;
-            selected.into_iter().flatten().collect()
+                .await
         }
     };
     matches.sort_unstable();

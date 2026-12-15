@@ -124,6 +124,7 @@ async fn search_keeps_name_order_past_the_document_read_concurrency() {
             .iter()
             .map(|object| object["package"]["name"].as_str().unwrap())
             .collect();
+        dbg!(&served, &expected);
         assert_eq!(served, expected, "query {query}");
         assert_eq!(page["total"], json!(expected.len()));
     }
