@@ -267,7 +267,8 @@ async fn add_crates_to_page(
 ) {
     let served: Vec<_> = names
         .into_iter()
-        .filter(|name| is_safe_path_segment(name) && page.push_name(name))
+        .filter(|name| is_safe_path_segment(name))
+        .filter(|name| page.push_name(name))
         .map(|name| CanonicalPackageName::from_stored(&name, ECOSYSTEM))
         .collect();
     let crates: Vec<_> = futures_util::stream::iter(served)

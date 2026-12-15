@@ -124,7 +124,8 @@ pub async fn local_search_names(
             let needle = query.to_lowercase();
             names
                 .into_iter()
-                .filter(|name| name.to_lowercase().contains(&needle) && keep(name))
+                .filter(|name| name.to_lowercase().contains(&needle))
+                .filter(|name| keep(name))
                 .collect()
         }
         SearchText::Maintainer(query) => {
