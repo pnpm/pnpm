@@ -118,10 +118,12 @@ collected.
 
 With S3 storage, upload sessions and their accepted chunks live in the bucket, so
 a client can continue an upload on another replica that shares the storage prefix
-and registry configuration. Each request stores only its new chunk. Completion
-streams the accepted chunks to local scratch for digest verification, then
-streams large blobs back to S3 in 8 MiB parts, so allow scratch space for
-concurrent requests and completed layers.
+and registry configuration. Each request stores only its new chunk, and the replica
+that received it keeps a copy in local scratch. Completion assembles the accepted
+chunks in local scratch for digest verification, downloading only the chunks
+another replica received. It then uploads blobs larger than 8 MiB to S3 in 8 MiB
+parts, four at a time. Allow scratch space for the uploads in progress and the
+completed layers.
 
 Concurrent changes to one session are rejected; a client can query the session's
 current offset and retry. A session accepts up to 10,000 nonempty chunks.

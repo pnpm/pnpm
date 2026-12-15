@@ -15,6 +15,7 @@ use object_store::{
     MultipartUpload,
     ObjectMeta,
     ObjectStore,
+    ObjectStoreExt,
     PutMode,
     PutMultipartOptions,
     PutOptions,
@@ -368,4 +369,88 @@ async fn remote_upload_record_round_trips_and_binds_principal() {
             .unwrap()
             .is_some(),
     );
+}
+
+#[tokio::test]
+async fn the_committing_replica_completes_from_its_local_chunks() {
+    use futures_util::TryStreamExt;
+    let store: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
+    let first_disk = tempfile::TempDir::new().unwrap();
+    let second_disk = tempfile::TempDir::new().unwrap();
+    let first = RemoteUploadStore::new(Arc::clone(&store), "", first_disk.path().into());
+    let second = RemoteUploadStore::new(Arc::clone(&store), "", second_disk.path().into());
+    let repository = CanonicalPackageName::parse("app", Ecosystem::Oci).unwrap();
+    let id = first
+        .begin(&repository, Some("alice"))
+        .await
+        .unwrap()
+        .id()
+        .to_string();
+    for chunk in [&b"first "[..], b"second"] {
+        let upload = first
+            .open(&repository, Some("alice"), &id)
+            .await
+            .unwrap()
+            .unwrap();
+        let mut writer = upload.append().await.unwrap();
+        writer.write_all(chunk).await.unwrap();
+        writer.finish().await.unwrap();
+    }
+    let elsewhere = second
+        .open(&repository, Some("alice"), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    elsewhere.materialize().await.unwrap();
+    assert_eq!(std::fs::read(elsewhere.path()).unwrap(), b"first second");
+
+    let chunks = backend_chunk_keys(&store, &first, &id).await;
+    assert_eq!(chunks.len(), 2);
+    for chunk in chunks {
+        store.delete(&chunk).await.unwrap();
+    }
+    let here = first
+        .open(&repository, Some("alice"), &id)
+        .await
+        .unwrap()
+        .unwrap();
+    here.materialize().await.unwrap();
+    assert_eq!(std::fs::read(here.path()).unwrap(), b"first second");
+
+    here.remote
+        .as_ref()
+        .unwrap()
+        .close()
+        .await
+        .unwrap();
+    drop(here);
+    let left: Vec<_> = std::fs::read_dir(first_disk.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(
+        store
+            .list(None)
+            .try_collect::<Vec<_>>()
+            .await
+            .unwrap()
+            .is_empty(),
+    );
+}
+
+async fn backend_chunk_keys(
+    store: &Arc<dyn ObjectStore>,
+    backend: &RemoteUploadStore,
+    id: &str,
+) -> Vec<Path> {
+    use futures_util::TryStreamExt;
+    let session = backend.key(id, "session.json");
+    store
+        .list(Some(&Path::from(format!("{}{id}", backend.prefix))))
+        .map_ok(|meta| meta.location)
+        .try_filter(|location| std::future::ready(*location != session))
+        .try_collect()
+        .await
+        .unwrap()
 }
