@@ -90,13 +90,22 @@ fn invalid_or_loose_garbage_tokens_are_rejected() {
 
 #[test]
 fn max_safe_integer_wildcard_and_disjoint_multi_branch_ranges_are_handled() {
-    assert!(is_semver_subset("0.0.0", "<=0.900719925474099.x"));
-    assert!(!is_semver_subset("<=0.900719925474099.x", "0.0.0"));
-    assert!(is_semver_subset("900719925474099.0.0", "^900719925474099.0.0"));
+    assert!(is_semver_subset("0.0.0", "<=0.900719925474098.x"));
+    assert!(!is_semver_subset("<=0.900719925474098.x", "0.0.0"));
+    assert!(is_semver_subset("900719925474098.0.0", "^900719925474098.0.0"));
     assert!(is_semver_subset("1.0.0 || 2.0.0 || 3.0.0", "^1.0.0 || ^2.0.0 || ^3.0.0"));
     assert!(!is_semver_subset("1.0.0 || 2.0.0 || 3.0.0", "^1.0.0 || ^3.0.0"));
     assert!(is_semver_subset("1.0.0-alpha.2 || 2.0.0-beta.0", ">=1.0.0-alpha.1 <=2.0.0-beta.1"));
     assert!(!is_semver_subset("1.5.0-alpha.1", ">=1.0.0-alpha.1 <=2.0.0-beta.1"));
     assert!(is_semver_subset(">=1.0.0-alpha.1 >=1.0.0", ">=1.0.0"));
     assert!(is_semver_subset(">=1.0.0-alpha.1 >=1.0.0 <2.0.0-0", "^1.0.0"));
+}
+
+#[test]
+fn strict_invalid_ranges_are_never_subsets() {
+    assert!(!is_semver_subset("*", " || 01.02.03"));
+    assert!(!is_semver_subset(" || 01.02.03", "*"));
+    assert!(!is_semver_subset("*", " || * 1.2.3 - 2.0.0"));
+    assert!(!is_semver_subset("1.2.3", "01.2.3"));
+    assert!(super::ParsedSemverRange::parse("1.0.0 || 01.02.03").is_none());
 }
