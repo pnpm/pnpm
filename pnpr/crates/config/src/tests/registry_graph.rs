@@ -165,12 +165,12 @@ fn from_yaml_str_rejects_dot_prefixed_hosted_namespace() {
     }
 }
 
-/// Windows strips a trailing dot from a path component, so `acme.` would
-/// share the storage directory of a registry whose namespace is `acme`, and
-/// opens a device name such as `con` as a device.
+/// Windows strips a trailing dot from a path component and opens a device
+/// name such as `con` as a device. Storage escapes uppercase letters, so
+/// `NUL.txt` is stored under a name that is neither.
 #[test]
 fn from_yaml_str_rejects_hosted_namespaces_windows_cannot_store() {
-    for namespace in ["acme.", "con", "NUL.txt", "com1", "a*b", "'a|b'"] {
+    for namespace in ["acme.", "con", "nul.txt", "com1", "nul.TXT"] {
         let yaml = format!(
             "storage: ./s\nregistries:\n  sneaky:\n    type: hosted\n    namespace: {namespace}\n",
         );
@@ -178,15 +178,13 @@ fn from_yaml_str_rejects_hosted_namespaces_windows_cannot_store() {
             .expect_err("a namespace Windows cannot store must be rejected");
         assert!(err.to_string().contains("path-safe"), "unexpected error for {namespace:?}: {err}");
     }
-}
-
-/// A case-insensitive filesystem stores `Acme` and `acme` in one directory.
-#[test]
-fn from_yaml_str_rejects_hosted_namespaces_differing_only_in_case() {
-    let yaml = "storage: ./s\nregistries:\n  first:\n    type: hosted\n    namespace: Acme\n  second:\n    type: hosted\n    namespace: acme\n";
-    let err = load_with_graph(yaml, Path::new("/x"), listen(), None)
-        .expect_err("namespaces differing only in case must be rejected");
-    assert!(err.to_string().contains("cannot share a namespace"), "unexpected error: {err}");
+    for namespace in ["NUL.txt", "Con", "console", "com0"] {
+        let yaml = format!(
+            "storage: ./s\nregistries:\n  fine:\n    type: hosted\n    namespace: {namespace}\n",
+        );
+        load_with_graph(&yaml, Path::new("/x"), listen(), None)
+            .unwrap_or_else(|err| panic!("rejected {namespace:?}: {err}"));
+    }
 }
 
 /// A registry name is a URL path segment and a lockfile key prefix, so a name

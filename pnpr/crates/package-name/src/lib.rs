@@ -479,17 +479,6 @@ pub fn is_safe_path_segment(filename: &str) -> bool {
     is_safe_segment(filename)
 }
 
-/// [`is_safe_path_segment`], and also a distinct directory on Windows: no
-/// trailing `.`, which Windows strips, no character Windows forbids in a
-/// name, and no reserved device name.
-#[must_use]
-pub fn is_portable_path_segment(segment: &str) -> bool {
-    is_safe_segment(segment)
-        && !segment.ends_with('.')
-        && !segment.contains(['<', '>', '"', '|', '*'])
-        && !is_windows_device_name(segment)
-}
-
 /// Whether Windows opens `segment` as a device rather than a file, such as
 /// `con`, `NUL.txt`, `com1.json`, or `LPT¹`. The stem before the first `.`
 /// decides, ignoring ASCII case.

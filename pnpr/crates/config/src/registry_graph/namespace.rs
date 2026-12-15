@@ -43,8 +43,7 @@ pub(in super::super) fn ecosystem_package_keys(
     Ok(normalized)
 }
 
-/// Two hosted registries of the same ecosystem sharing a `namespace`, compared
-/// ignoring ASCII case as a case-insensitive filesystem does, would read and
+/// Two hosted registries of the same ecosystem sharing a `namespace` would read and
 /// write the same storage namespace, so a package published to one would
 /// surface through the other, breaking the declared-provenance isolation.
 /// Rejected at load, whether the config came from YAML or an embedder.
@@ -89,7 +88,7 @@ pub(in super::super) fn validate_registry_name(name: &str) -> Result<(), Registr
 /// characters make the URL ambiguous, and `.`, `..`, or a Windows drive prefix
 /// are path components intermediaries may normalize away.
 pub(in super::super) fn validate_artifact_owner_name(name: &str) -> Result<(), RegistryError> {
-    let safe = pnpr_package_name::is_portable_path_segment(name)
+    let safe = pnpr_package_name::is_safe_path_segment(name)
         && !name.contains(['%', '?', '#'])
         && !name.contains(|ch: char| ch.is_whitespace() || ch.is_control());
     if safe {
@@ -98,8 +97,8 @@ pub(in super::super) fn validate_artifact_owner_name(name: &str) -> Result<(), R
     Err(RegistryError::InvalidConfig {
         reason: format!(
             "artifact owner {name:?} is not a single URL-safe path segment: it cannot be empty, \
-             `.` or `..`, start or end with `.`, be a Windows device name, or contain `/`, `\\`, `:`, \
-             `*`, `<`, `>`, `\"`, `|`, `%`, `?`, `#`, whitespace, or control characters",
+             `.` or `..`, start with `.`, or contain `/`, `\\`, `:`, `%`, `?`, `#`, whitespace, \
+             or control characters",
         ),
     })
 }
@@ -117,14 +116,31 @@ pub(in super::super) fn validate_namespace(
     name: &str,
     namespace: &str,
 ) -> Result<(), RegistryError> {
-    if namespace.is_empty() || pnpr_package_name::is_portable_path_segment(namespace) {
+    if namespace.is_empty()
+        || (pnpr_package_name::is_safe_path_segment(namespace) && is_stored_portably(namespace))
+    {
         return Ok(());
     }
     Err(RegistryError::InvalidConfig {
         reason: format!(
             "hosted registry {name:?} has an invalid `namespace` {namespace:?}: it must be a single path-safe \
-             segment (no `/`, `\\`, `:`, `*`, `<`, `>`, `\"`, `|`, leading or trailing `.`, Windows device name, \
-             or traversal)",
+             segment (no `/`, `\\`, `:`, leading or trailing `.`, lowercase Windows device name, or traversal)",
         ),
     })
+}
+
+/// Storage writes a namespace through `pnpr_storage::layout::encode_segment`,
+/// which keeps `[a-z0-9._-]` as written and escapes every other byte. A
+/// trailing `.`, which Windows strips, and a device-name stem spelled in those
+/// bytes, which Windows opens as a device, reach the filesystem unchanged.
+fn is_stored_portably(namespace: &str) -> bool {
+    let stem = namespace
+        .split('.')
+        .next()
+        .unwrap_or(namespace);
+    let stem_stored_as_written = stem
+        .bytes()
+        .all(|byte| matches!(byte, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'-'));
+    !namespace.ends_with('.')
+        && (!stem_stored_as_written || !pnpr_package_name::is_windows_device_name(namespace))
 }
