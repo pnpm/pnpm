@@ -41,9 +41,13 @@ Associate the credentials with the specified scope. The registry for that scope 
 
 Also write the granted token to Cargo's `credentials.toml` under `$CARGO_HOME`
 (or `<home>/.cargo`): `[registry]` when the name is `crates-io`, otherwise
-`[registries.<name>]`. The same token works for `cargo login --registry <name>`
+`[registries.<name>]`. The same token works for `cargo publish --registry <name>`
 against a registry that shares pnpm's tokens, such as a pnpr server with a
 `protocol: cargo` registry. See [Cargo dependencies](../cargo.md).
+
+Login writes the token to `credentials` when that file already exists, and to
+`credentials.toml` otherwise, so users can find it in whichever file Cargo
+reads first.
 
 Since v12.1.0, a `scope` setting in a project's
 `pnpm-workspace.yaml` is ignored with a warning. A repository must not be able

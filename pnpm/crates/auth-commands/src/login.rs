@@ -251,7 +251,8 @@ fn normalize_scope(scope: Option<&str>) -> Option<String> {
 /// Record the granted `token` in `auth.ini` / `config.yaml`, and in Cargo's
 /// credential file when `--cargo-registry` was given. The pnpm-side files are
 /// snapshotted first so a failed Cargo write restores them: a failed login
-/// leaves no half-applied state.
+/// leaves no half-applied state. A file a concurrent command saved after the
+/// login is left alone (see [`restore_unless_changed`]).
 fn persist_login<Sys: LoginHost>(
     opts: &LoginOptions<'_>,
     registry: &str,
@@ -266,15 +267,24 @@ fn persist_login<Sys: LoginHost>(
         .map_err(|error| LoginError::ReadAuthIni { path: auth_ini_path.clone(), error })?;
     let prior_config_yaml = read_snapshot::<Sys>(&config_path)
         .map_err(|error| LoginError::ReadConfigYaml { path: config_path.clone(), error })?;
-    record_login::<Sys>(opts, registry, token)?;
+    let config_written = record_login::<Sys>(opts, registry, token)?;
+    // What the login left on disk, to tell our own writes apart from a
+    // concurrent command's during the rollback.
+    let applied_auth_ini = read_snapshot::<Sys>(&auth_ini_path);
+    let applied_config_yaml = read_snapshot::<Sys>(&config_path);
     if let Some(cargo) = &opts.cargo
         && let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token)
     {
         let mut rollback_failures = Vec::new();
-        if let Err(restore_error) = restore::<Sys>(&auth_ini_path, prior_auth_ini) {
+        if let Err(restore_error) =
+            restore_unless_changed::<Sys>(&auth_ini_path, prior_auth_ini, applied_auth_ini)
+        {
             rollback_failures.push(format!("{}: {restore_error}", auth_ini_path.display()));
         }
-        if let Err(restore_error) = restore::<Sys>(&config_path, prior_config_yaml) {
+        if config_written
+            && let Err(restore_error) =
+                restore_unless_changed::<Sys>(&config_path, prior_config_yaml, applied_config_yaml)
+        {
             rollback_failures.push(format!("{}: {restore_error}", config_path.display()));
         }
         return Err(if rollback_failures.is_empty() {
@@ -314,6 +324,29 @@ fn restore<Sys: FsWrite + FsRemove>(path: &Path, prior: Option<String>) -> io::R
     }
 }
 
+/// Roll `path` back to `prior`, but only while it still holds `applied`, the
+/// state this login wrote: a concurrent command may have saved newer contents
+/// between the login and the failed Cargo write, and restoring over them
+/// would erase that write. When `applied` could not be read, restore anyway:
+/// a half-applied login is still worse than a redundant overwrite.
+fn restore_unless_changed<Sys>(
+    path: &Path,
+    prior: Option<String>,
+    applied: io::Result<Option<String>>,
+) -> io::Result<()>
+where
+    Sys: FsReadToString + FsWrite + FsRemove,
+{
+    let applied = match applied {
+        Ok(applied) => applied,
+        Err(_) => return restore::<Sys>(path, prior),
+    };
+    if read_snapshot::<Sys>(path)? == applied {
+        return restore::<Sys>(path, prior);
+    }
+    Ok(())
+}
+
 /// Record the granted `token` in `auth.ini`, and bring the global
 /// `config.yaml` in line with it (see [`config_yaml::login_fields`]).
 ///
@@ -324,7 +357,7 @@ fn record_login<Sys: FsReadToString + FsWrite>(
     opts: &LoginOptions<'_>,
     registry: &str,
     token: &str,
-) -> Result<(), LoginError> {
+) -> Result<bool, LoginError> {
     let scope = normalize_scope(opts.scope);
     let auth_ini_path = opts.config_dir.join("auth.ini");
     let (original_auth_ini, auth_ini) =
@@ -335,14 +368,15 @@ fn record_login<Sys: FsReadToString + FsWrite>(
     Sys::write(&auth_ini_path, auth_ini.as_bytes())
         .map_err(|error| LoginError::WriteAuthIni { path: auth_ini_path.clone(), error })?;
     let Some(text) = config_yaml else {
-        return Ok(());
+        return Ok(false);
     };
     Sys::write(&config_path, text.as_bytes())
         .map_err(|error| {
             // Best effort: the error the user needs is the `config.yaml` one.
             let _ = Sys::write(&auth_ini_path, original_auth_ini.as_bytes());
             LoginError::WriteConfigYaml { path: config_path, error }
-        })
+        })?;
+    Ok(true)
 }
 
 /// `auth.ini` as read (empty when missing), and with the `//host/:_authToken` key, or `//host/:<scope>:_authToken`
