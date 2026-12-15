@@ -6,7 +6,12 @@ use super::{
     yarn_status_help,
 };
 use pnpm_github_releases::GithubApi;
-use pnpm_lockfile::LockfileResolution;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PlatformAssetResolution,
+    PlatformSelector,
+    select_platform_variant,
+};
 use pretty_assertions::assert_eq;
 
 const RELEASES_URL: &str = "https://api.github.com/repos/yarnpkg/zpm/releases?per_page=100";
@@ -102,26 +107,88 @@ fn archives_become_platform_variants_with_sri_integrities() {
     );
 }
 
-/// zpm's Linux archive is a static musl build, so it must stay usable on
-/// a glibc host, until a release actually ships both, at which point the
-/// two have to be told apart.
+/// The URL of the archive a Linux host with `cpu` and `libc` installs.
+fn installed_url(variants: &[PlatformAssetResolution], cpu: &str, libc: &str) -> Option<String> {
+    let selector = PlatformSelector {
+        os: "linux".to_string(),
+        cpu: cpu.to_string(),
+        libc: Some(libc.to_string()),
+    };
+    match &select_platform_variant(variants, &selector)?.resolution {
+        LockfileResolution::Binary(binary) => Some(binary.url.clone()),
+        other => panic!("expected a binary resolution, got {other:?}"),
+    }
+}
+
+/// The download URL of the `yarn-<triple>.zip` archive in the fixture release.
+fn asset_url(triple: &str) -> String {
+    format!("https://github.com/yarnpkg/zpm/releases/download/v6.0.0-rc.19/yarn-{triple}.zip")
+}
+
+/// An extra fixture asset for `triple`, with a well-formed placeholder digest.
+fn verifiable_asset(triple: &str) -> String {
+    let url = asset_url(triple);
+    let digest = "0".repeat(64);
+    format!(
+        r#",
+              {{
+                "name": "yarn-{triple}.zip",
+                "browser_download_url": "{url}",
+                "digest": "sha256:{digest}"
+              }}"#,
+    )
+}
+
+const MUSL_X64: &str = "x86_64-unknown-linux-musl";
+const GLIBC_X64: &str = "x86_64-unknown-linux-gnu";
+
+/// zpm's Linux archive is a static musl build, so it installs on glibc
+/// and musl hosts alike.
 #[test]
-fn the_musl_constraint_is_recorded_only_when_a_glibc_build_exists() {
-    let glibc_asset = r#",
-              {
-                "name": "yarn-x86_64-unknown-linux-gnu.zip",
-                "browser_download_url": "https://github.com/yarnpkg/zpm/releases/download/v6.0.0-rc.19/yarn-x86_64-unknown-linux-gnu.zip",
-                "digest": "sha256:9618233c0b659ca716ab1c591a00aacc0facc39e7ac7119042ce6b4fd3840bce"
-              }"#;
-    let releases = parse_releases(&releases_body(glibc_asset)).expect("parse the release list");
+fn a_musl_only_archive_installs_on_glibc_and_musl_hosts() {
+    let releases = parse_releases(&releases_body("")).expect("parse the release list");
     let variants = asset_variants(&releases[0]).expect("decode the archives");
 
-    let musl: Vec<Option<String>> = variants
-        .iter()
-        .filter(|variant| variant.targets[0].os == "linux")
-        .map(|variant| variant.targets[0].libc.clone())
-        .collect();
-    assert_eq!(musl, [None, Some("musl".to_string())]);
+    assert_eq!(
+        installed_url(&variants, "x64", "glibc").as_deref(),
+        Some(asset_url(MUSL_X64).as_str()),
+    );
+    assert_eq!(
+        installed_url(&variants, "x64", "musl").as_deref(),
+        Some(asset_url(MUSL_X64).as_str()),
+    );
+}
+
+#[test]
+fn a_glibc_archive_takes_glibc_hosts_from_the_musl_one() {
+    let releases = parse_releases(&releases_body(&verifiable_asset(GLIBC_X64)))
+        .expect("parse the release list");
+    let variants = asset_variants(&releases[0]).expect("decode the archives");
+
+    assert_eq!(
+        installed_url(&variants, "x64", "glibc").as_deref(),
+        Some(asset_url(GLIBC_X64).as_str()),
+    );
+    assert_eq!(
+        installed_url(&variants, "x64", "musl").as_deref(),
+        Some(asset_url(MUSL_X64).as_str()),
+    );
+}
+
+/// A glibc archive for one CPU is no alternative for a host of another.
+#[test]
+fn a_glibc_archive_constrains_only_the_musl_archive_of_its_cpu() {
+    let musl_arm64 = "aarch64-unknown-linux-musl";
+    let extra_assets = format!("{}{}", verifiable_asset(GLIBC_X64), verifiable_asset(musl_arm64));
+    let releases = parse_releases(&releases_body(&extra_assets)).expect("parse the release list");
+    let variants = asset_variants(&releases[0]).expect("decode the archives");
+
+    let musl_arm64_url = asset_url(musl_arm64);
+    assert_eq!(
+        installed_url(&variants, "arm64", "glibc").as_deref(),
+        Some(musl_arm64_url.as_str()),
+    );
+    assert_eq!(installed_url(&variants, "arm64", "musl").as_deref(), Some(musl_arm64_url.as_str()));
 }
 
 /// A glibc build pnpm cannot verify is not a build to choose between, so
@@ -137,12 +204,14 @@ fn an_unverifiable_glibc_build_leaves_the_musl_archive_unconstrained() {
     let releases = parse_releases(&releases_body(unsigned_glibc)).expect("parse the release list");
     let variants = asset_variants(&releases[0]).expect("decode the archives");
 
-    let linux: Vec<Option<String>> = variants
-        .iter()
-        .filter(|variant| variant.targets[0].os == "linux")
-        .map(|variant| variant.targets[0].libc.clone())
-        .collect();
-    assert_eq!(linux, [None]);
+    assert_eq!(
+        installed_url(&variants, "x64", "glibc").as_deref(),
+        Some(asset_url(MUSL_X64).as_str()),
+    );
+    assert_eq!(
+        installed_url(&variants, "x64", "musl").as_deref(),
+        Some(asset_url(MUSL_X64).as_str()),
+    );
 }
 
 #[test]

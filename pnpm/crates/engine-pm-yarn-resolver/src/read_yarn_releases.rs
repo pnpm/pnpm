@@ -149,7 +149,7 @@ pub(crate) fn releases_from_github(releases: Vec<Release>) -> Vec<YarnRelease> {
 pub fn asset_variants(
     release: &YarnRelease,
 ) -> Result<Vec<PlatformAssetResolution>, ReadYarnReleasesError> {
-    let has_glibc_build = has_valid_glibc_build(release);
+    let glibc_cpus = glibc_build_cpus(release);
 
     let mut variants = Vec::new();
     for asset in &release.assets {
@@ -173,14 +173,10 @@ pub fn asset_variants(
             // runtime archives that wrap theirs in a versioned directory.
             prefix: None,
         };
-        let target = PlatformAssetTarget {
-            os: parsed.os,
-            cpu: parsed.cpu,
-            libc: (parsed.musl && has_glibc_build).then(|| "musl".to_string()),
-        };
+        let targets = asset_targets(&parsed, &glibc_cpus);
         variants.push(PlatformAssetResolution {
             resolution: LockfileResolution::Binary(binary),
-            targets: vec![target],
+            targets,
         });
     }
     if variants.is_empty() {
@@ -190,9 +186,26 @@ pub fn asset_variants(
     Ok(variants)
 }
 
-/// A musl-only release also runs on glibc hosts. Constrain it by libc
-/// only when a usable glibc asset gives those hosts an alternative.
-fn has_valid_glibc_build(release: &YarnRelease) -> bool {
+/// The hosts an archive installs on. A musl archive also runs on a glibc
+/// host. It is reserved for musl hosts only when a usable glibc archive
+/// for the same CPU gives glibc hosts an alternative.
+fn asset_targets(parsed: &YarnAssetTarget, glibc_cpus: &[String]) -> Vec<PlatformAssetTarget> {
+    let target = |libc: Option<&str>| PlatformAssetTarget {
+        os: parsed.os.clone(),
+        cpu: parsed.cpu.clone(),
+        libc: libc.map(str::to_string),
+    };
+    if !parsed.musl {
+        return vec![target(None)];
+    }
+    if glibc_cpus.contains(&parsed.cpu) {
+        return vec![target(Some("musl"))];
+    }
+    vec![target(None), target(Some("musl"))]
+}
+
+/// The CPUs of the Linux glibc archives that [`asset_variants`] keeps.
+fn glibc_build_cpus(release: &YarnRelease) -> Vec<String> {
     release.assets
         .iter()
         .filter_map(|asset| {
@@ -202,7 +215,9 @@ fn has_valid_glibc_build(release: &YarnRelease) -> bool {
             asset.digest.as_deref().and_then(sha256_digest_to_sri)?;
             Some(target)
         })
-        .any(|target| target.os == "linux" && !target.musl)
+        .filter(YarnAssetTarget::is_linux_glibc)
+        .map(|target| target.cpu)
+        .collect()
 }
 
 fn variant_url(variant: &PlatformAssetResolution) -> &str {
@@ -223,6 +238,12 @@ struct YarnAssetTarget {
     os: String,
     cpu: String,
     musl: bool,
+}
+
+impl YarnAssetTarget {
+    fn is_linux_glibc(&self) -> bool {
+        self.os == "linux" && !self.musl
+    }
 }
 
 /// Decode `yarn-<target-triple>.zip` into the host triple it covers.
