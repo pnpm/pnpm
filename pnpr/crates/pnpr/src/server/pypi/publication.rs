@@ -64,8 +64,7 @@ pub(super) async fn post_upload(
         Ok(body) => body,
         Err(err) => return private_no_cache(err.into_response()),
     };
-    let response = match upload_file(&state, &identity, registry.as_deref(), &headers, &body).await
-    {
+    let response = match upload_file(&state, &identity, registry.as_deref(), &headers, body).await {
         Ok(()) => StatusCode::OK.into_response(),
         Err(err) => super::upload_errors::response(err),
     };
@@ -77,15 +76,20 @@ pub(super) async fn upload_file(
     identity: &Identity,
     registry: Option<&str>,
     headers: &HeaderMap,
-    body: &[u8],
+    body: Bytes,
 ) -> Result<(), RegistryError> {
     let content_type = headers
         .get(header::CONTENT_TYPE)
         .map(reqwest::header::HeaderValue::to_str)
         .and_then(Result::ok)
         .ok_or_else(|| bad_request("request body must be multipart/form-data"))?;
-    let parts = multipart::parse_form(content_type, body).map_err(bad_request)?;
-    let upload = parse_upload(parts).map_err(bad_request)?;
+    let upload = {
+        let parts = multipart::parse_form(content_type, &body).map_err(bad_request)?;
+        parse_upload(&parts)
+            .map_err(bad_request)?
+            .map_content(|slice| body.slice_ref(slice))
+    };
+    drop(body);
     validate_upload(state, identity, registry, upload).await?.publish(state).await
 }
 
@@ -96,7 +100,7 @@ pub(super) async fn upload_file(
 pub(in super::super) struct PypiPublication {
     pub(super) target: PypiTarget,
     pub(super) entry: ProjectFile,
-    pub(super) content: Vec<u8>,
+    pub(super) content: Bytes,
     metadata: Option<String>,
 }
 
@@ -105,7 +109,7 @@ pub(in super::super) async fn validate_upload(
     state: &AppState,
     identity: &Identity,
     registry: Option<&str>,
-    upload: Upload,
+    upload: Upload<Bytes>,
 ) -> Result<PypiPublication, RegistryError> {
     let target = authorize_upload(state, identity, registry, &upload).await?;
     verify_upload(target, upload).await
@@ -127,7 +131,7 @@ pub(in super::super) async fn authorize_upload(
     state: &AppState,
     identity: &Identity,
     registry: Option<&str>,
-    upload: &Upload,
+    upload: &Upload<Bytes>,
 ) -> Result<PypiTarget, RegistryError> {
     let key = CanonicalPackageName::parse(&upload.name, ECOSYSTEM)?;
     let project = key.as_str();
@@ -170,7 +174,7 @@ pub(in super::super) async fn authorize_upload(
 /// entry that will record it.
 pub(in super::super) async fn verify_upload(
     target: PypiTarget,
-    upload: Upload,
+    upload: Upload<Bytes>,
 ) -> Result<PypiPublication, RegistryError> {
     tokio::task::spawn_blocking(move || verify_distribution(target, upload))
         .await
@@ -179,7 +183,7 @@ pub(in super::super) async fn verify_upload(
 
 fn verify_distribution(
     target: PypiTarget,
-    upload: Upload,
+    upload: Upload<Bytes>,
 ) -> Result<PypiPublication, RegistryError> {
     let sha256 = sha256_hex(&upload.content);
     if upload.sha256_digest
@@ -212,7 +216,7 @@ fn verify_distribution(
     Ok(PypiPublication { target, entry, content: upload.content, metadata })
 }
 
-fn verify_distribution_metadata(upload: &Upload) -> Result<String, RegistryError> {
+fn verify_distribution_metadata(upload: &Upload<Bytes>) -> Result<String, RegistryError> {
     let metadata = if upload.filename.ends_with(".tar.gz") {
         pnpr_pypi::archive::metadata_from_sdist(&upload.content, &upload.filename)
     } else {
@@ -272,7 +276,7 @@ impl PypiPublication {
         state: &AppState,
     ) -> Result<StagedPublish, RegistryError> {
         let sidecar = format!("{}.metadata", self.entry.filename);
-        let mut files = vec![(self.entry.filename.as_str(), self.content.as_slice())];
+        let mut files = vec![(self.entry.filename.as_str(), self.content.as_ref())];
         if let Some(metadata) = &self.metadata {
             files.push((sidecar.as_str(), metadata.as_bytes()));
         }

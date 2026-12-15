@@ -52,25 +52,37 @@ fn parses_text_and_file_parts() {
     assert_eq!(
         parts,
         vec![
-            FormPart { name: ":action".into(), filename: None, data: b"file_upload".to_vec() },
-            FormPart { name: "name".into(), filename: None, data: b"demo".to_vec() },
+            FormPart { name: ":action", filename: None, data: b"file_upload" },
+            FormPart { name: "name", filename: None, data: b"demo" },
             FormPart {
-                name: "content".into(),
-                filename: Some("demo-1.0.0-py3-none-any.whl".into()),
-                data: b"PK\x03\x04binary\r\n--not-a-boundary".to_vec(),
+                name: "content",
+                filename: Some("demo-1.0.0-py3-none-any.whl"),
+                data: b"PK\x03\x04binary\r\n--not-a-boundary",
             },
         ],
     );
+    let body_range = body.as_ptr_range();
+    for part in &parts {
+        assert!(body_range.contains(&part.data.as_ptr()));
+    }
 }
 
 #[test]
-fn accepts_a_preamble_and_empty_parts() {
+fn accepts_a_preamble_empty_parts_and_epilogue() {
     let mut body = b"preamble text\r\n".to_vec();
     body.extend_from_slice(&encode_form("b", &[("empty", None, b""), ("k", None, b"v")]));
+    body.extend_from_slice(b"trailing epilogue bytes");
     let parts = parse_form("multipart/form-data; boundary=b", &body).unwrap();
     assert_eq!(parts.len(), 2);
     assert_eq!(parts[0].data, b"");
     assert_eq!(parts[1].data, b"v");
+}
+
+#[test]
+fn accepts_empty_form_closing_at_start_or_after_crlf() {
+    assert_eq!(parse_form("multipart/form-data; boundary=b", b"--b--"), Ok(Vec::new()));
+    assert_eq!(parse_form("multipart/form-data; boundary=b", b"--b--\r\nextra"), Ok(Vec::new()));
+    assert_eq!(parse_form("multipart/form-data; boundary=b", b"\r\n--b--"), Ok(Vec::new()));
 }
 
 #[test]
@@ -102,14 +114,81 @@ fn rejects_malformed_bodies() {
         ),
         Err(MultipartError::MissingClosingBoundary),
     );
+    assert_eq!(
+        parse_form(content_type, b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\n--b--"),
+        Err(MultipartError::MissingClosingBoundary),
+    );
+    assert_eq!(
+        parse_form(
+            content_type,
+            b"--b\r\nContent-Disposition: form-data; name=\"\xff\"\r\n\r\ndata\r\n--b--",
+        ),
+        Err(MultipartError::HeadersNotText),
+    );
+    assert_eq!(
+        parse_form(
+            content_type,
+            b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\ndata\r\n--b",
+        ),
+        Err(MultipartError::MissingClosingBoundary),
+    );
+    assert_eq!(
+        parse_form(content_type, b"--b \r\nContent-Disposition: form-data; name=\"x\"\r\n\r\ndata",),
+        Err(MultipartError::MissingOpeningBoundary),
+    );
+    assert_eq!(
+        parse_form(
+            content_type,
+            b"--b \r\nContent-Disposition: form-data; name=\"x\"\r\n\r\ndata\r\n--b--",
+        ),
+        Ok(Vec::new()),
+    );
+    assert_eq!(
+        parse_form(
+            content_type,
+            b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\ndata\r\n--b --",
+        ),
+        Err(MultipartError::MissingClosingBoundary),
+    );
 }
 
 #[test]
-fn preserves_boundary_prefixes_in_binary_data() {
-    let data = b"--xyz\r\nstart\0\xff\r\n--xyzordinary\r\n--xyz-\r\nend";
-    let body = encode_form("xyz", &[("content", Some("demo.whl"), data)]);
+fn preserves_boundary_prefixes_and_binary_bytes_in_data() {
+    let mut data = Vec::with_capacity(512);
+    data.extend_from_slice(b"--xyz\r\nstart\0\xff\r\n--xyzordinary\r\n--xyz-\r\n--xyz \r\n--xyz\r");
+    data.extend(0u8..=255u8);
+    data.extend_from_slice(b"\r\n");
+    let mut body = b"--xyz_preamble\r\n".to_vec();
+    body.extend_from_slice(&encode_form("xyz", &[("content", Some("demo.whl"), &data)]));
     let parts = parse_form("multipart/form-data; boundary=xyz", &body).unwrap();
-    assert_eq!(parts[0].data, data);
+    assert_eq!(parts[0].data, data.as_slice());
+}
+
+#[test]
+fn parses_multi_megabyte_binary_wheel_without_copying() {
+    let mut wheel = Vec::with_capacity(4 * 1024 * 1024);
+    let chunk = b"PK\x03\x04\x00\xff\xfe\r\n--b_fake\r\n--b-\r\n--b \r\n";
+    while wheel.len() < 4 * 1024 * 1024 {
+        wheel.extend_from_slice(chunk);
+    }
+    let body = encode_form(
+        "b",
+        &[
+            (":action", None, b"file_upload"),
+            ("name", None, b"big_pkg"),
+            ("version", None, b"1.0.0"),
+            ("filetype", None, b"bdist_wheel"),
+            ("content", Some("big_pkg-1.0.0-py3-none-any.whl"), &wheel),
+        ],
+    );
+    let parts = parse_form("multipart/form-data; boundary=b", &body).unwrap();
+    assert_eq!(parts.len(), 5);
+    assert_eq!(parts[4].data.len(), wheel.len());
+    assert_eq!(parts[4].data, wheel.as_slice());
+    assert!(
+        body.as_ptr_range()
+            .contains(&parts[4].data.as_ptr()),
+    );
 }
 
 #[test]

@@ -8110,7 +8110,6 @@ dependencies = [
  "pep440_rs",
  "pnpm-network",
  "pnpr-package-name",
- "regex",
  "serde",
  "serde_json",
  "tar",
