@@ -138,7 +138,9 @@ pub fn packlist_with_options(
 ) -> Result<Vec<String>, PacklistError> {
     Ok(packlist_with_sources(pkg_dir, manifest, options)?
         .into_iter()
-        .filter(|(file, source)| *source == pkg_dir.join(file))
+        .filter(|(file, source)| {
+            source.strip_prefix(pkg_dir).is_ok() && relative_forward_slash(pkg_dir, source) == *file
+        })
         .map(|(file, _)| file)
         .collect())
 }
@@ -190,7 +192,7 @@ fn collect_own_files(
     walk_files::<Host>(pkg_dir, options, &mut |path, file_type| {
         if let Some(entry) = classify_entry(pkg_dir, path, file_type) {
             let rel = relative_forward_slash(pkg_dir, path);
-            out.files.insert(rel.clone(), pkg_dir.join(&rel));
+            out.files.insert(rel.clone(), path.to_path_buf());
             if let PackableEntry::Symlink(admitted) = entry {
                 out.links.insert(rel, admitted);
             }

@@ -169,6 +169,25 @@ fn tarball_entry_mode(tarball: &Path, entry_name: &str) -> u32 {
     panic!("entry {entry_name:?} not found in {}", tarball.display());
 }
 
+/// macOS and Windows file systems reject file names that are not valid UTF-8.
+#[cfg(target_os = "linux")]
+#[test]
+fn packs_a_file_whose_name_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+    let (dir, opts) = fixture(&json!({ "name": "foo", "version": "1.0.0" }));
+    std::fs::write(
+        dir.path()
+            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")),
+        "data",
+    )
+    .unwrap();
+
+    api::<SilentReporter, Host>(&opts).unwrap();
+
+    let tarball = dir.path().join("foo-1.0.0.tgz");
+    assert_eq!(tarball_entry_content(&tarball, "package/caf\u{FFFD}.txt").as_deref(), Some("data"));
+}
+
 #[test]
 fn injected_files_are_packed_and_supersede_an_on_disk_entry() {
     let (dir, mut opts) = fixture(&json!({ "name": "foo", "version": "1.1.0" }));
