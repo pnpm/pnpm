@@ -27,6 +27,9 @@ fn only_uniqueness_constraints_are_unique_violations() {
     assert!(is_unique_violation(&hrana(
         r#"Error { message: "constraint failed", code: "SQLITE_CONSTRAINT_UNIQUE" }"#
     )));
+    assert!(is_unique_violation(&hrana(
+        r#"Error { message: "constraint failed", code: "SQLITE_CONSTRAINT_PRIMARYKEY" }"#
+    )));
     assert!(!is_unique_violation(&hrana(
         r#"Error { message: "NOT NULL constraint failed: users.username", code: "SQLITE_CONSTRAINT" }"#
     )));
