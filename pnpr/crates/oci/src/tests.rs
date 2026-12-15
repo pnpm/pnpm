@@ -209,6 +209,32 @@ fn takes_the_media_type_from_the_request_when_the_document_omits_it() {
 }
 
 #[test]
+fn compares_the_request_media_type_without_parameters_or_case() {
+    let body = format!(
+        r#"{{"schemaVersion":2,"config":{{"digest":"{}","size":2}}}}"#,
+        digest_of("config"),
+    );
+    for content_type in [
+        "application/vnd.oci.image.manifest.v1+json; charset=utf-8",
+        " Application/VND.OCI.Image.Manifest.v1+JSON ",
+        "application/vnd.oci.image.manifest.v1+json;charset=utf-8",
+    ] {
+        let manifest = Manifest::parse(body.as_bytes(), Some(content_type)).unwrap();
+        assert_eq!(manifest.media_type(), media_type::OCI_IMAGE_MANIFEST, "{content_type}");
+    }
+    let index = format!(
+        r#"{{"schemaVersion":2,"manifests":[{{"digest":"{}","size":5}}]}}"#,
+        digest_of("child"),
+    );
+    let manifest = Manifest::parse(
+        index.as_bytes(),
+        Some("application/vnd.oci.image.index.v1+json; charset=utf-8"),
+    )
+    .unwrap();
+    assert_eq!(manifest.media_type(), media_type::OCI_IMAGE_INDEX);
+}
+
+#[test]
 fn an_index_needs_no_config_and_references_its_children() {
     let body = format!(
         r#"{{"schemaVersion":2,"mediaType":"{}","manifests":[{{"digest":"{}","size":5}}]}}"#,
