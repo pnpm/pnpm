@@ -126,7 +126,27 @@ fn prepare_packument_rewrite(
         );
     }
     validate_document_dist_tags(&hosted, packument).map_err(IntoResponse::into_response)?;
-    Ok(detect_removed_versions(&hosted, packument))
+    let removed = detect_removed_versions(&hosted, packument);
+    keep_stored_time(&hosted, &removed, packument);
+    Ok(removed)
+}
+
+/// Replace the submitted `time` with the stored one, without the entries of
+/// `removed` versions. Publish times are server-owned.
+fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
+    let Some(packument_obj) = packument.as_object_mut() else { return };
+    let Some(mut time) = hosted
+        .get("time")
+        .and_then(Value::as_object)
+        .cloned()
+    else {
+        packument_obj.remove("time");
+        return;
+    };
+    for version in removed {
+        time.shift_remove(version);
+    }
+    packument_obj.insert("time".to_string(), Value::Object(time));
 }
 
 /// Serialize against other same-package writers so the rewrite cannot

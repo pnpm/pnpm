@@ -802,3 +802,73 @@ async fn unpublishing_last_version_removes_package_from_reads_and_search() {
     assert_eq!(search_after["total"], json!(0));
     assert_eq!(search_after["objects"], json!([]));
 }
+
+#[tokio::test]
+async fn publish_and_rewrite_ignore_submitted_time() {
+    const BACKDATED: &str = "2000-01-01T00:00:00.000Z";
+    let tmp = TempDir::new().unwrap();
+    let app = router(static_config(tmp.path().to_path_buf()));
+    let (app, token) = add_user_and_get_token(app, "alice", "secret123").await;
+    let read_for_write = || async {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/npm/backdated?write=true")
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        body_json(response.into_body()).await
+    };
+
+    for version in ["1.0.0", "2.0.0"] {
+        let mut body = publish_doc("backdated", version, version.as_bytes());
+        body["time"] = json!({ "created": BACKDATED, "modified": BACKDATED, version: BACKDATED });
+        let request = Request::put("/npm/backdated")
+            .header("content-type", "application/json")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+    }
+    let published = read_for_write().await;
+    let stored_time = published["time"]
+        .as_object()
+        .unwrap()
+        .clone();
+    for key in ["created", "modified", "1.0.0", "2.0.0"] {
+        let value = stored_time[key].as_str().unwrap();
+        assert_ne!(value, BACKDATED, "time.{key} must come from the registry clock");
+    }
+
+    let mut rewrite = published.clone();
+    rewrite["versions"]
+        .as_object_mut()
+        .unwrap()
+        .remove("1.0.0");
+    rewrite["time"] = json!({ "created": BACKDATED, "modified": BACKDATED, "2.0.0": BACKDATED });
+    let request =
+        Request::put(format!("/npm/backdated/-rev/{}", rewrite["_rev"].as_str().unwrap()))
+            .header("content-type", "application/json")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::from(serde_json::to_vec(&rewrite).unwrap()))
+            .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let mut expected = stored_time;
+    expected.remove("1.0.0");
+    assert_eq!(read_for_write().await["time"], Value::Object(expected));
+}

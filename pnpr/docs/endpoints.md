@@ -591,6 +591,10 @@ pnpr rejects an invalid version with `400`, including versions in DELETE request
 Publish version keys with build metadata, such as `1.0.0+build.5`, return `400`
 with a message explaining that build metadata cannot be published.
 
+pnpr sets the `time` entries of a package from its own clock and ignores the
+`time` field of a publish document or a package-document update. A new
+version's entry and a new package's `created` are its publish time.
+
 Publishing a version that already exists is a `409`. On the S3 backend, where
 several stateless replicas can write to one bucket, concurrent writers are
 resolved by conditional writes rather than last-write-wins. A publish or
