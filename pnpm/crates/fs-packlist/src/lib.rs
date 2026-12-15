@@ -67,6 +67,14 @@ pub enum PacklistError {
         #[error(source)]
         source: std::io::Error,
     },
+    /// Two paths that differ only in bytes that are not valid UTF-8 map to the
+    /// same name in the package, as two files or as a file and a directory.
+    #[display("{:?} and {:?} both have the name {name:?} in the package", files[0], files[1])]
+    #[diagnostic(
+        code(ERR_PNPM_FS_PACKLIST_NAME_COLLISION),
+        help("Rename one of them to a different name that is valid UTF-8.")
+    )]
+    NameCollision { name: String, files: Box<[PathBuf; 2]> },
 }
 
 /// Version-control directory names that exclude every file under
@@ -138,7 +146,9 @@ pub fn packlist_with_options(
 ) -> Result<Vec<String>, PacklistError> {
     Ok(packlist_with_sources(pkg_dir, manifest, options)?
         .into_iter()
-        .filter(|(file, source)| *source == pkg_dir.join(file))
+        .filter(|(file, source)| {
+            source.strip_prefix(pkg_dir).is_ok() && relative_forward_slash(pkg_dir, source) == *file
+        })
         .map(|(file, _)| file)
         .collect())
 }
@@ -187,17 +197,55 @@ fn collect_own_files(
     options: PackageRules<'_>,
 ) -> Result<SelectedPackageFiles, PacklistError> {
     let mut out = SelectedPackageFiles::default();
+    let mut collision = None;
     walk_files::<Host>(pkg_dir, options, &mut |path, file_type| {
         if let Some(entry) = classify_entry(pkg_dir, path, file_type) {
             let rel = relative_forward_slash(pkg_dir, path);
-            out.files.insert(rel.clone(), pkg_dir.join(&rel));
-            if let PackableEntry::Symlink(admitted) = entry {
-                out.links.insert(rel, admitted);
-            }
+            let new_collision = insert_entry(&mut out, rel, path, entry);
+            collision = collision.take().or(new_collision);
         }
     })
     .map_err(|source| io_error(pkg_dir, source))?;
-    Ok(out)
+    match collision.or_else(|| find_file_directory_collision(&out.files)) {
+        Some(error) => Err(error),
+        None => Ok(out),
+    }
+}
+
+/// Add a selected entry under `rel`. Returns the collision when `rel` already
+/// holds another file.
+fn insert_entry(
+    out: &mut SelectedPackageFiles,
+    rel: String,
+    path: &Path,
+    entry: PackableEntry,
+) -> Option<PacklistError> {
+    if let PackableEntry::Symlink(admitted) = entry {
+        out.links.insert(rel.clone(), admitted);
+    }
+    let first = out.files.insert(rel.clone(), path.to_path_buf())?;
+    Some(PacklistError::NameCollision { name: rel, files: Box::new([first, path.to_path_buf()]) })
+}
+
+/// A file whose packed name is also the packed name of a directory holding
+/// other selected files. Only a name with a U+FFFD replacement can do this.
+fn find_file_directory_collision(files: &BTreeMap<String, PathBuf>) -> Option<PacklistError> {
+    files
+        .iter()
+        .filter(|(name, _)| name.contains('�'))
+        .find_map(|(name, path)| {
+            name.match_indices('/')
+                .find_map(|(end, _)| {
+                    let file = files.get(&name[..end])?;
+                    let dir = path
+                        .ancestors()
+                        .nth(name[end..].matches('/').count())?;
+                    Some(PacklistError::NameCollision {
+                        name: name[..end].to_string(),
+                        files: Box::new([file.clone(), dir.to_path_buf()]),
+                    })
+                })
+        })
 }
 
 /// Whether `file_name` names a temporary lockfile staged by an atomic write.
