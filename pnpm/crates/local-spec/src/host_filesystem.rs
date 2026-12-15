@@ -136,10 +136,11 @@ pub fn strip_package_name_from_local_spec(spec: &str) -> Option<&str> {
 /// specifier may nest.
 const MAX_WRAPPER_LAYERS: usize = 8;
 
-/// The specifier an `npm:<alias>@<specifier>` wraps, unwrapping up to
-/// [`MAX_WRAPPER_LAYERS`] nested `npm:` layers. The alias ends at the first `@` after its scope, so
-/// an `@` inside the wrapped path or URL stays part of the specifier. A layer
-/// without a specifier, such as `npm:foo`, is returned as is.
+/// The specifier an `npm:<alias>@<specifier>` wraps, unwrapping a bounded
+/// number of nested `npm:` layers. The alias ends at the first `@` after its
+/// scope, so an `@` inside the wrapped path or URL stays part of the
+/// specifier. A layer without a specifier, such as `npm:foo`, is returned as
+/// is.
 #[must_use]
 pub fn peel_npm_alias(mut spec: &str) -> &str {
     for _ in 0..MAX_WRAPPER_LAYERS {
