@@ -133,9 +133,9 @@ fn prepare_packument_rewrite(
     Ok(removed)
 }
 
-/// Replace the submitted `time` with the stored one, without the entries of
-/// `removed` versions, and set `time.modified` to the current time. Publish
-/// times are server-owned.
+/// Replace the submitted `time` with the stored one. When the rewrite removes
+/// versions, drop their entries and set `time.modified` to the current time.
+/// Publish times are server-owned.
 fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
     let Some(packument_obj) = packument.as_object_mut() else { return };
     let mut time = hosted
@@ -149,9 +149,13 @@ fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
             .map(String::as_str)
             .collect();
         time.retain(|key, _| !removed.contains(key.as_str()));
+        time.insert("modified".to_string(), Value::String(pnpr_storage::publish::now_iso()));
     }
-    time.insert("modified".to_string(), Value::String(pnpr_storage::publish::now_iso()));
-    packument_obj.insert("time".to_string(), Value::Object(time));
+    if time.is_empty() {
+        packument_obj.remove("time");
+    } else {
+        packument_obj.insert("time".to_string(), Value::Object(time));
+    }
 }
 
 /// Serialize against other same-package writers so the rewrite cannot

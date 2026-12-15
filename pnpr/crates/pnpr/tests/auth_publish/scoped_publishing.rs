@@ -884,3 +884,55 @@ async fn publish_and_rewrite_ignore_submitted_time() {
     expected.remove("modified");
     assert_eq!(rewritten, expected);
 }
+
+#[tokio::test]
+async fn a_rewrite_that_removes_no_version_keeps_the_stored_time() {
+    const BACKDATED: &str = "2000-01-01T00:00:00.000Z";
+    let tmp = TempDir::new().unwrap();
+    let app = router(static_config(tmp.path().to_path_buf()));
+    let (app, token) = add_user_and_get_token(app, "alice", "secret123").await;
+    let read_for_write = || async {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/npm/unchanged?write=true")
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        body_json(response.into_body()).await
+    };
+    let body = publish_doc("unchanged", "1.0.0", b"1.0.0");
+    let request = Request::put("/npm/unchanged")
+        .header("content-type", "application/json")
+        .header("Authorization", format!("Bearer {token}"))
+        .body(Body::from(serde_json::to_vec(&body).unwrap()))
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let published = read_for_write().await;
+
+    let mut rewrite = published.clone();
+    rewrite["time"]["modified"] = json!(BACKDATED);
+    let request =
+        Request::put(format!("/npm/unchanged/-rev/{}", rewrite["_rev"].as_str().unwrap()))
+            .header("content-type", "application/json")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::from(serde_json::to_vec(&rewrite).unwrap()))
+            .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    assert_eq!(read_for_write().await["time"], published["time"]);
+}
