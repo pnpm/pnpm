@@ -8149,6 +8149,7 @@ dependencies = [
 name = "pnpr-search"
 version = "0.0.1"
 dependencies = [
+ "futures-util",
  "pnpr-error",
  "pnpr-package-name",
  "pnpr-storage",
