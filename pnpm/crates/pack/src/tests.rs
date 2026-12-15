@@ -177,7 +177,7 @@ fn packs_a_file_whose_name_is_not_utf8() {
     let (dir, opts) = fixture(&json!({ "name": "foo", "version": "1.0.0" }));
     std::fs::write(
         dir.path()
-            .join(std::ffi::OsStr::from_bytes(b"caf\xe9.txt")),
+            .join(std::ffi::OsStr::from_bytes(b"latin1-\xe9.txt")),
         "data",
     )
     .unwrap();
@@ -185,7 +185,7 @@ fn packs_a_file_whose_name_is_not_utf8() {
     api::<SilentReporter, Host>(&opts).unwrap();
 
     let tarball = dir.path().join("foo-1.0.0.tgz");
-    assert_eq!(tarball_entry_content(&tarball, "package/caf\u{FFFD}.txt").as_deref(), Some("data"));
+    assert_eq!(tarball_entry_content(&tarball, "package/latin1-�.txt").as_deref(), Some("data"));
 }
 
 #[test]
