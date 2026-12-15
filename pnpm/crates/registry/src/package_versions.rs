@@ -354,7 +354,7 @@ impl PackageVersions {
     /// `get(version).is_some_and(|manifest| manifest.deprecated.is_some())`
     /// but without hydrating the full manifest: an unhydrated fragment
     /// is probed with a single-field deserialize (skipped entirely when
-    /// [`may_spell_deprecated_key`] rules the key out).
+    /// the fragment text cannot hold a `deprecated` key).
     ///
     /// The pick paths consult deprecation for *many* candidate
     /// versions per packument (dist-tag repopulation, the

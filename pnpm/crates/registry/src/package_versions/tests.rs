@@ -629,7 +629,7 @@ fn is_deprecated_decodes_a_key_spelled_with_unicode_escapes() {
             "dist-tags": {},
             "versions": {
                 "1.0.0": {"name": "foo", "version": "1.0.0", "\u0064eprecated": "use 2.x", "dist": {"integrity": "sha512-a", "tarball": "https://r/foo-1.0.0.tgz"}},
-                "1.1.0": {"name": "foo", "version": "1.1.0", "description": "caf\u00e9", "dist": {"integrity": "sha512-b", "tarball": "https://r/foo-1.1.0.tgz"}}
+                "1.1.0": {"name": "foo", "version": "1.1.0", "description": "\u00a9 Example", "dist": {"integrity": "sha512-b", "tarball": "https://r/foo-1.1.0.tgz"}}
             }
         }"#,
     );
