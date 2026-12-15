@@ -382,19 +382,14 @@ async fn after_all_resolved<'a>(
     log: Option<pnpm_hooks::LogFn>,
 ) -> Result<HookedLockfile<'a>, InstallWithFreshLockfileError> {
     let Some(hook) = hook else { return Ok(HookedLockfile::Unchanged(built_lockfile)) };
+    if !hook.has_after_all_resolved().await.map_err(map_after_all_resolved_error)? {
+        return Ok(HookedLockfile::Unchanged(built_lockfile));
+    }
 
     let value = serde_json::to_value(built_lockfile)
         .map_err(InstallWithFreshLockfileError::AfterAllResolvedSerialize)?;
     let ctx = pnpm_hooks::HookContext { log: log.unwrap_or_else(|| Arc::new(|_| {})), dir: None };
-    let result = hook
-        .after_all_resolved(value, ctx)
-        .await
-        .map_err(|err| match err {
-            pnpm_hooks::HookError::BadAfterAllResolvedReturn { .. } => {
-                InstallWithFreshLockfileError::BadAfterAllResolvedReturn(err)
-            }
-            other => InstallWithFreshLockfileError::AfterAllResolvedHook(other),
-        })?;
+    let result = hook.after_all_resolved(value, ctx).await.map_err(map_after_all_resolved_error)?;
 
     // `Null` means the pnpmfile has no `afterAllResolved` hook.
     Ok(if result.is_null() {
@@ -404,6 +399,15 @@ async fn after_all_resolved<'a>(
     })
 }
 
+fn map_after_all_resolved_error(err: pnpm_hooks::HookError) -> InstallWithFreshLockfileError {
+    match err {
+        pnpm_hooks::HookError::BadAfterAllResolvedReturn { .. } => {
+            InstallWithFreshLockfileError::BadAfterAllResolvedReturn(err)
+        }
+        other => InstallWithFreshLockfileError::AfterAllResolvedHook(other),
+    }
+}
+
 fn manifest_declares_peers(manifest: &PackageManifest) -> bool {
     manifest
         .value()
@@ -411,3 +415,6 @@ fn manifest_declares_peers(manifest: &PackageManifest) -> bool {
         .and_then(serde_json::Value::as_object)
         .is_some_and(|peers| !peers.is_empty())
 }
+
+#[cfg(test)]
+mod tests;
