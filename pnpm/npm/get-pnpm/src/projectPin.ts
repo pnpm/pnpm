@@ -176,12 +176,15 @@ function packageManagerPin (manifest: Manifest, packageManager: string): Pick<Pr
   return { spec: version, field: 'packageManager' }
 }
 
-/** The entry that governs pnpm: pnpm's own in a list, or else the first one. */
+/**
+ * The entry that governs pnpm: pnpm's own in a list, or else the first one.
+ * An entry without a name declares nothing, as in pnpm.
+ */
 function devEnginesPackageManager (manifest: Record<string, unknown>): Record<string, unknown> | undefined {
   const declared = isRecord(manifest.devEngines) ? manifest.devEngines.packageManager : undefined
-  if (!Array.isArray(declared)) return isRecord(declared) ? declared : undefined
-  const entries = declared.filter(isRecord)
-  return entries.find((entry) => entry.name === 'pnpm') ?? entries[0]
+  const entries = (Array.isArray(declared) ? declared : [declared]).filter(isRecord)
+  const entry = entries.find((candidate) => candidate.name === 'pnpm') ?? entries[0]
+  return typeof entry?.name === 'string' ? entry : undefined
 }
 
 function lockedPnpmVersion (lockfileDir: string, range: string): string | undefined {

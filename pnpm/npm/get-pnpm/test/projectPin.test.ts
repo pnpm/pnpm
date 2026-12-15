@@ -65,6 +65,12 @@ describe('readProjectPin', () => {
     assert.equal(pinOf(viaPackageManager), undefined)
   })
 
+  test('reads packageManager when the devEngines.packageManager entry has no name', () => {
+    const dir = project({ 'package.json': manifest({ packageManager: 'pnpm@12.1.0', devEngines: { packageManager: { version: '4.0.0' } } }) })
+
+    assert.equal(pinOf(dir)?.field, 'packageManager')
+  })
+
   test('refuses a devEngines.packageManager entry with no usable version', () => {
     const dir = project({ 'package.json': manifest({ devEngines: { packageManager: { name: 'pnpm', version: 'latest-ish' } } }) })
 
@@ -178,6 +184,16 @@ describe('readProjectPin', () => {
 
     assert.equal(pinOf(path.join(viaPackageManager, 'packages', 'member')), undefined)
     assert.equal(pinOf(path.join(viaDevEngines, 'packages', 'member')), undefined)
+  })
+
+  test('falls back to the pin of a member when the workspace root names no package manager in devEngines', () => {
+    const dir = project({
+      'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
+      'package.json': manifest({ devEngines: { packageManager: { version: '4.0.0' } } }),
+      'packages/member/package.json': manifest({ packageManager: 'pnpm@12.1.0' }),
+    })
+
+    assert.equal(pinOf(path.join(dir, 'packages', 'member'))?.manifestPath, path.join(dir, 'packages', 'member', 'package.json'))
   })
 
   test('reads the pin and lockfile of a project the workspace does not include', () => {
