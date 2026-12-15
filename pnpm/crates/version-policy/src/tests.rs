@@ -133,6 +133,14 @@ fn version_component_up_to_max_safe_integer_is_accepted() {
 }
 
 #[test]
+fn version_above_the_legacy_parser_limit_keys_and_sorts_like_npm() {
+    let policy = create_package_version_policy(["foo@9007199254740991.0.0"]).unwrap();
+    assert!(policy.matches_version("foo", "9007199254740991.0.0+build"));
+    let merged = merge_package_version_specs(["foo@1000000000000000.0.0", "foo@2.0.0"]).unwrap();
+    assert_eq!(merged, ["foo@2.0.0 || 1000000000000000.0.0"]);
+}
+
+#[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
     assert!(result.is_empty());
