@@ -223,7 +223,7 @@ async fn store_files_record_the_store_digest() {
     let wheel =
         super::super::Wheel { filename: String::new(), files, sha512, metadata, direct_url: None };
     let expected =
-        format!("{name},sha512={},{}", URL_SAFE_NO_PAD.encode(stored.hash), contents.len(),);
+        format!("{name},sha512={},{}", URL_SAFE_NO_PAD.encode(stored.hash), contents.len());
     for mode in [PackageImportMethod::Auto, PackageImportMethod::Copy] {
         let root = temporary
             .path()
