@@ -122,6 +122,7 @@ fn null_and_boolean_spellings_are_quoted_and_round_trip() {
         );
         let rendered = render_ledger(&ledger);
         let parsed: Ledger = serde_saphyr::from_str(&rendered).expect("render output parses back");
+        dbg!(&parsed, &ledger);
         assert_eq!(parsed, ledger);
     }
 }
