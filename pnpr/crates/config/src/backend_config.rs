@@ -131,9 +131,10 @@ impl AuthConfig {
     /// The checks config loading applies to `scim`, for a config built in
     /// code.
     pub fn ensure_valid_scim(&self) -> Result<(), RegistryError> {
-        self.scim
-            .as_ref()
-            .map_or(Ok(()), ScimConfig::validate)
+        match &self.scim {
+            Some(scim) => scim.validate(),
+            None => Ok(()),
+        }
     }
 }
 
