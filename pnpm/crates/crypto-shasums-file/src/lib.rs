@@ -403,7 +403,6 @@ async fn fetch_shasums_file_raw_with_auth(
     Ok(String::from_utf8_lossy(&response.body).into_owned())
 }
 
-/// One download of a Node.js release's `SHASUMS256.txt` or its signature.
 struct NodeShasumsRequest<'a> {
     http_client: &'a ThrottledClient,
     url: &'a str,

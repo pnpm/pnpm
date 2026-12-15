@@ -87,7 +87,6 @@ pub(super) async fn read_node_assets_from_mirror(
     Ok(assets)
 }
 
-/// How the resolver reaches a mirror's release files.
 pub(super) struct MirrorClient<'a> {
     pub(super) http_client: &'a ThrottledClient,
     pub(super) auth_headers: &'a AuthHeaders,
