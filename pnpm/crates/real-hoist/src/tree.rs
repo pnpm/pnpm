@@ -20,10 +20,12 @@ use super::{
     SnapshotEntry,
     VersionPart,
 };
-use std::{
-    collections::BTreeSet,
-    fmt::Write as _,
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
 };
+use std::collections::BTreeSet;
 
 /// The peers of each snapshot that the hoister handles as regular
 /// dependencies. See [`crate::repair`].
@@ -389,46 +391,25 @@ pub fn pkg_id(dep_key: &PkgNameVerPeer) -> String {
     dep_key.without_peer().to_string()
 }
 
+/// Characters `encodeURIComponent` leaves unescaped besides ASCII
+/// alphanumerics.
+const ENCODE_URI_COMPONENT: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'_')
+    .remove(b'.')
+    .remove(b'!')
+    .remove(b'~')
+    .remove(b'*')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')');
+
 /// Encode an importer id for use as a child node's `name` (and in
 /// the hoisting-limits locator keys built by
-/// `pnpm_package_manager::get_hoisting_limits`). Matches
-/// `encodeURIComponent`: percent-encode everything except
-/// `A-Z a-z 0-9 - _ . ! ~ * ' ( )`. Pacquet workspace importers are
-/// filesystem-relative paths, so the common case is alphanumeric +
-/// `/` + `-` + `_`. Encode `/` (since it would confuse
-/// `node_modules` directory parsing) and pass the rest through; if a
-/// richer set ever shows up the function can switch to a full
-/// encoder without touching call sites.
+/// `pnpm_deps_restorer::get_hoisting_limits`), the way
+/// `encodeURIComponent` does: every UTF-8 byte outside
+/// `A-Z a-z 0-9 - _ . ! ~ * ' ( )` becomes uppercase `%XX`.
 #[must_use]
 pub fn percent_encode_path(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.chars() {
-        match ch {
-            'A'..='Z'
-            | 'a'..='z'
-            | '0'..='9'
-            | '-'
-            | '_'
-            | '.'
-            | '!'
-            | '~'
-            | '*'
-            | '\''
-            | '('
-            | ')' => out.push(ch),
-            '/' => out.push_str("%2F"),
-            other => {
-                // Best-effort %xx encode for the ASCII subset we
-                // expect in importer ids. Anything else is left
-                // verbatim, pacquet's lockfile doesn't currently
-                // hand the wrapper non-ASCII paths.
-                if (other as u32) < 0x80 {
-                    write!(out, "%{:02X}", other as u32).unwrap();
-                } else {
-                    out.push(other);
-                }
-            }
-        }
-    }
-    out
+    utf8_percent_encode(text, ENCODE_URI_COMPONENT).to_string()
 }

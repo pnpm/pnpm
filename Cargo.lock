@@ -6892,6 +6892,7 @@ dependencies = [
  "derive_more",
  "indexmap 2.15.0",
  "miette 7.6.0",
+ "percent-encoding",
  "pnpm-local-spec",
  "pnpm-lockfile",
  "pretty_assertions",
