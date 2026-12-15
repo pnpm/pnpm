@@ -263,7 +263,6 @@ impl OciPublication {
     }
 }
 
-/// The live artifacts in `mapped`, keyed by filename.
 fn live_by_filename(mapped: Vec<MappedArtifact>) -> HashMap<String, MappedArtifact> {
     let mut live = HashMap::with_capacity(mapped.len());
     for artifact in mapped {
