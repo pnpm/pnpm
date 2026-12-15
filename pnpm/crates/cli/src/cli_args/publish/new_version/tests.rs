@@ -217,7 +217,7 @@ fn apply_new_version_rejects_an_escaping_publish_directory() {
         assert_eq!(
             error_code(&error).as_deref(),
             Some("ERR_PNPM_INVALID_PUBLISH_DIRECTORY"),
-            "{directory}"
+            "{directory}",
         );
         assert_eq!(read_json(&project_dir.join("package.json"))["version"], "1.0.0", "{directory}");
         assert_eq!(read_json(&other_dir.join("package.json"))["version"], "1.0.0", "{directory}");
