@@ -41,7 +41,6 @@ fn duplicate_markers_and_missing_markers_are_survivable() {
     assert_eq!(document["z"], json!(format!("{nonce}0")), "the repeat stays data");
 }
 
-/// Values lowered on rayon's threads are spelled as the writing thread says.
 #[test]
 fn parallel_lowering_keeps_the_runtime_spelling() {
     #[derive(serde::Serialize)]

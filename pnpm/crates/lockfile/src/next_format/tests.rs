@@ -2264,7 +2264,8 @@ fn integrity_that_differs_from_the_resolution_is_rejected() {
 #[test]
 fn revision_beside_a_binary_is_rejected() {
     let mut document = written_document(RUNTIME_LOCKFILE);
-    document["packages"]["node@runtime:22.0.0"]["revision"] = 1.into();
+    let entry = document["packages"].get_mut("node@tool:22.0.0").expect("the written binary entry");
+    entry["revision"] = 1.into();
     let error = parse_error(&document);
     assert!(error.contains("records a revision for node@runtime:22.0.0"), "{error}");
 }
