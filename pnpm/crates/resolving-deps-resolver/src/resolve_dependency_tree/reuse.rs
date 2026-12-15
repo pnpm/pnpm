@@ -32,7 +32,10 @@ use snapshot_children::{
     reused_children,
     reused_identity,
 };
-use subtree::subtree_fully_reusable;
+use subtree::{
+    subtree_fully_reusable,
+    synthesized_result,
+};
 
 use async_recursion::async_recursion;
 use pnpm_lockfile::{
@@ -66,7 +69,6 @@ use crate::{
         locked_key_is_current,
         locked_peer_binding_key,
         reusable_importer_dep,
-        synthesize_reused_result,
     },
     node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
@@ -253,6 +255,29 @@ pub(super) fn try_reuse_node(
     prior_key: Option<&PkgNameVerPeer>,
     depth: i32,
 ) -> Option<ReusedNode> {
+    let (key, shared) = reusable_result(ctx, wanted, prior_key, depth)?;
+    let mut result = pnpm_resolving_resolver_base::ResolveResult::clone(&shared);
+    result.alias.clone_from(&wanted.alias);
+    Some(ReusedNode { key: key.clone(), result })
+}
+
+/// Whether [`fn@try_reuse_node`] reuses this edge, without copying the
+/// synthesized result.
+pub(super) fn reuses_node(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    prior_key: Option<&PkgNameVerPeer>,
+    depth: i32,
+) -> bool {
+    reusable_result(ctx, wanted, prior_key, depth).is_some()
+}
+
+fn reusable_result<'key>(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    prior_key: Option<&'key PkgNameVerPeer>,
+    depth: i32,
+) -> Option<(&'key PkgNameVerPeer, Arc<pnpm_resolving_resolver_base::ResolveResult>)> {
     let lockfile = ctx.workspace.reuse.lockfile.as_ref()?;
     let scope = ctx.update_scope();
     if matches!(scope.reuse, UpdateReuseScope::None) && scope.max_depth.reaches(depth) {
@@ -273,8 +298,7 @@ pub(super) fn try_reuse_node(
     if !subtree_fully_reusable(ctx, lockfile, key, depth) {
         return None;
     }
-    let result = synthesize_reused_result(lockfile, key, alias)?;
-    Some(ReusedNode { key: key.clone(), result })
+    Some((key, synthesized_result(ctx, lockfile, key)?))
 }
 
 /// Whether the wanted lockfile already holds a package entry that
