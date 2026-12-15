@@ -29,9 +29,6 @@ pub fn is_host_filesystem_specifier(
     if let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") {
         return workspace_spec_escapes_root(rest, importer_dir);
     }
-    if let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") {
-        return npm_alias_wraps_local_protocol(aliased);
-    }
     if is_drive_letter_prefix(spec)
         && let Some((_, rest)) = spec.split_once(':')
     {
@@ -60,7 +57,6 @@ fn is_non_local_filesystem_subdep_ref(
     spec: &str,
     is_declared_prefix: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let spec = peel_npm_alias(spec);
     if has_non_local_forbidden_protocol(spec) || strip_package_name_from_local_spec(spec).is_some()
     {
         return true;
@@ -95,22 +91,6 @@ pub fn strip_package_name_from_local_spec(spec: &str) -> Option<&str> {
     (is_package_name && has_non_local_forbidden_protocol(rest)).then_some(rest)
 }
 
-fn peel_npm_alias(mut spec: &str) -> &str {
-    for _ in 0..8 {
-        let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") else {
-            break;
-        };
-        let Some(index) = aliased
-            .rfind('@')
-            .filter(|index| *index >= 1)
-        else {
-            break;
-        };
-        spec = &aliased[index + 1..];
-    }
-    spec
-}
-
 fn has_non_local_forbidden_protocol(spec: &str) -> bool {
     has_local_file_protocol(spec) || strip_ascii_case_prefix(spec, "path:").is_some()
 }
@@ -142,13 +122,6 @@ fn has_local_file_protocol(spec: &str) -> bool {
     strip_ascii_case_prefix(spec, "file:").is_some()
         || strip_ascii_case_prefix(spec, "link:").is_some()
         || strip_ascii_case_prefix(spec, "git+file:").is_some()
-}
-
-fn npm_alias_wraps_local_protocol(aliased: &str) -> bool {
-    match aliased.rfind('@') {
-        Some(index) if index >= 1 => has_local_file_protocol(&aliased[index + 1..]),
-        _ => false,
-    }
 }
 
 fn workspace_spec_escapes_root(rest: &str, importer_dir: &str) -> bool {
