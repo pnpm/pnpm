@@ -9,8 +9,6 @@ import { fileURLToPath } from 'node:url'
 
 const { platform, arch } = process
 
-let linuxLibc
-
 /** Directory of the published wrapper; the native binary lives next to it. */
 export const wrapperDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -181,6 +179,8 @@ export function readWrapperManifest () {
   }
   return manifest
 }
+
+let linuxLibc
 
 function detectLinuxLibc () {
   if (platform !== 'linux') {
