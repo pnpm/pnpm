@@ -2,7 +2,12 @@ use super::{
     TempDir,
     finder,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use pnpm_hooks::{
+    HookContext,
+    PnpmfileHooks as _,
+};
+use serde_json::json;
+use std::sync::Arc;
 
 fn write_pnpmfile(dir: &std::path::Path, file_name: &str, source: &str) -> std::path::PathBuf {
     let path = dir.join(file_name);
@@ -147,4 +152,32 @@ async fn node_js_hooks_detects_after_all_resolved() {
             .unwrap(),
         "missing afterAllResolved must not be reported",
     );
+}
+
+#[tokio::test]
+async fn combined_pnpmfile_hooks_after_all_resolved_runs_defined_hooks() {
+    let project_dir = TempDir::new().expect("temp dir");
+    let global_dir = TempDir::new().expect("temp dir");
+    let hooks = load_with_global(
+        &project_dir,
+        &global_dir,
+        "module.exports = { hooks: { afterAllResolved (lockfile) { lockfile.foo = 'bar'; return lockfile } } }",
+        "module.exports = { hooks: { readPackage (pkg) { return pkg } } }",
+    );
+
+    assert!(hooks.has_after_all_resolved().await.unwrap());
+    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let result = hooks
+        .after_all_resolved(json!({ "lockfileVersion": "9.0" }), ctx)
+        .await
+        .expect("run combined afterAllResolved");
+    assert_eq!(result["foo"], json!("bar"));
+
+    let no_after_all_resolved = load_with_global(
+        &project_dir,
+        &global_dir,
+        "module.exports = { hooks: { updateConfig (config) { return config } } }",
+        "module.exports = { hooks: { readPackage (pkg) { return pkg } } }",
+    );
+    assert!(!no_after_all_resolved.has_after_all_resolved().await.unwrap());
 }
