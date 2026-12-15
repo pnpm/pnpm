@@ -41,15 +41,16 @@ pub(super) async fn serve_hosted_revision_tarball(
         Ok(namespace) => namespace,
         Err(err) => return err.into_response(),
     };
+    // `serve_hosted_stored_tar` screens the version itself.
+    if revision.get() == 0 && is_tar_registry(state, source) {
+        let tar = serve_hosted_stored_tar(state, headers, &namespace, (package, version));
+        return private_no_cache(tar.await);
+    }
     if let Err(err) = ensure_osv_allowed(state, package, version) {
         return err.into_response();
     }
     if revision.get() != 0 {
         return not_found();
-    }
-    if is_tar_registry(state, source) {
-        let tar = serve_hosted_stored_tar(state, headers, &namespace, (package, version));
-        return private_no_cache(tar.await);
     }
     let storage = state.inner.storage.for_hosted(&namespace, pnpr_registry::Ecosystem::Npm);
     let original = match hosted_original(&storage, package, version).await {

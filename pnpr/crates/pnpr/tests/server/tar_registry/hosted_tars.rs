@@ -13,12 +13,14 @@ use super::{
     body_bytes,
     body_json,
     config_for,
+    enable_osv,
     get,
     gzip,
     header,
     hosted_publish_request,
     hosted_with_access,
     issue_token,
+    osv_database,
     router_with_auth,
     sha512_integrity,
     widget_tar,
@@ -249,4 +251,21 @@ async fn a_hosted_tar_registry_serves_its_stored_tar_at_revision_zero() {
     assert_eq!(replacement.status(), StatusCode::NOT_FOUND, "only revision 0 exists");
     let missing = get(&app, "/npm/@acme/widget@2.0.0+r0", None).await;
     assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_hosted_tar_registry_refuses_a_vulnerable_version_at_revision_zero() {
+    let tmp = TempDir::new().unwrap();
+    let auth = AuthState::in_memory();
+    let token = issue_token(&auth, "alice").await;
+    let osv = osv_database("@acme/widget", &["1.0.0"]);
+    let mut config = tar_acme_config(tmp.path().to_path_buf());
+    enable_osv(&mut config, osv.path());
+    let app = router_with_auth(config, auth);
+    assert_eq!(publish(&app, &token, "1.0.0", &gzip(&widget_tar())).await, StatusCode::CREATED);
+
+    for path in ["/npm/@acme/widget@1.0.0+r0", "/npm/~acme/@acme/widget@1.0.0+r0"] {
+        let response = get(&app, path, Some("zstd")).await;
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{path}");
+    }
 }
