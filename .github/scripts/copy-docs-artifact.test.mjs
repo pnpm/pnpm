@@ -103,6 +103,13 @@ test('replaces a file in the website checkout with a directory from the artifact
   assert.equal(readFileSync(path.join(f.destination, 'docs/guide/topic/index.md'), 'utf8'), 'generated')
 })
 
+test('rejects a file in place of a preserved directory before changing the checkout', t => {
+  const f = fixture(t)
+  f.write(f.destination, 'versioned_docs', 'not a directory')
+  assert.throws(() => copyDocsArtifact(f.source, f.destination), /Expected a directory in the website checkout/)
+  assert.equal(readFileSync(path.join(f.destination, 'docs/removed.md'), 'utf8'), 'old')
+})
+
 test('rejects a symlinked directory in the website checkout before changing it', t => {
   const f = fixture(t)
   const outside = path.join(path.dirname(f.destination), 'outside')
