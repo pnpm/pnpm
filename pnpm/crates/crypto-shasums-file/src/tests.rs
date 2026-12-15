@@ -520,21 +520,25 @@ async fn moving_cached_fetch_does_not_keep_a_body_without_rows() {
     let client = pnpm_network::ThrottledClient::new_for_installs();
     let url = format!("{}/latest/download/SHA256SUMS", server.url());
 
-    let mut row_counts = Vec::new();
-    for _ in 0..3 {
-        let items = fetch_moving_shasums_file_cached(
+    let fetch = || {
+        fetch_moving_shasums_file_cached(
             &client,
             &url,
             Some(cache_dir.path()),
             std::time::Duration::from_hours(1),
             NO_RETRY,
         )
-        .await
-        .expect("fetch the body");
-        row_counts.push(items.len());
-    }
+    };
 
-    assert_eq!(row_counts, [0, 1, 1]);
+    let first = fetch().await.expect("fetch the error page");
+    let cached_after_first =
+        read_cached_shasums(Some(cache_dir.path()), ShasumsTrust::Unverified, &url, None);
+    let second = fetch().await.expect("refetch the list");
+    let third = fetch().await.expect("serve the list from cache");
+
+    assert_eq!(first.len(), 0);
+    assert_eq!(cached_after_first, None);
+    assert_eq!((second.len(), third.len()), (1, 1));
     error_page.assert_async().await;
     shasums.assert_async().await;
 }
