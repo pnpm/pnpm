@@ -421,16 +421,27 @@ deleted file mode 100644
 }
 
 #[test]
-fn rejects_a_parent_dir_or_root_first_component_in_a_plain_diff() {
-    for escaping_path in ["../outside.txt", "/outside.txt"] {
+fn rejects_a_parent_dir_or_root_first_component_in_either_plain_diff_header() {
+    let mut escaping_paths = vec!["../outside.txt", "/outside.txt"];
+    if cfg!(windows) {
+        escaping_paths.extend([r"..\outside.txt", r"..\x/outside.txt", "C:/outside.txt"]);
+    }
+    let headers = escaping_paths
+        .iter()
+        .flat_map(|escaping_path| {
+            [
+                (*escaping_path, *escaping_path),
+                (*escaping_path, "b/outside.txt"),
+                ("a/outside.txt", *escaping_path),
+            ]
+        });
+    for (old_path, new_path) in headers {
         let patched = tempdir().unwrap();
         fs::write(patched.path().join("outside.txt"), "untouched\n").unwrap();
         let patch_dir = tempdir().unwrap();
         let patch = write_patch(
             patch_dir.path(),
-            &format!(
-                "--- {escaping_path}\n+++ {escaping_path}\n@@ -1 +1 @@\n-untouched\n+modified\n",
-            ),
+            &format!("--- {old_path}\n+++ {new_path}\n@@ -1 +1 @@\n-untouched\n+modified\n"),
         );
 
         let err = apply_patch_to_dir(patched.path(), &patch).expect_err("must reject the path");

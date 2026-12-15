@@ -156,6 +156,9 @@ fn read_patch_file(patch_file_path: &Path) -> Result<String, PatchApplyError> {
 impl FileApply<'_> {
     fn apply_one_file(&self, file_patch: &FilePatch<'_, str>) -> Result<(), PatchApplyError> {
         let operation = package_relative_operation(file_patch);
+        if let FileOperation::Modify { original, .. } = &operation {
+            self.reject_escaping_path(Path::new(original.as_ref()))?;
+        }
         match file_patch.patch() {
             PatchKind::Binary(binary_patch) => {
                 self.binary_operation(&operation, binary_patch, file_patch.new_mode())
@@ -259,6 +262,14 @@ impl FileApply<'_> {
     /// `..` segments, drive-letter prefixes, root components, or intermediate
     /// directory symlinks traversing outside `patched_dir`.
     fn resolve_target(&self, rel: &Path) -> Result<PathBuf, PatchApplyError> {
+        self.reject_escaping_path(rel)?;
+        self.ensure_parents_within_dir(rel)?;
+        Ok(self.patched_dir.join(rel))
+    }
+
+    /// The lexical part of [`Self::resolve_target`], for a path that names no
+    /// file to touch, such as the `---` path of a modification.
+    fn reject_escaping_path(&self, rel: &Path) -> Result<(), PatchApplyError> {
         let escapes = rel.is_absolute()
             || rel
                 .components()
@@ -271,8 +282,7 @@ impl FileApply<'_> {
         if escapes {
             return Err(self.failed(format!("patch path escapes target dir: {}", rel.display())));
         }
-        self.ensure_parents_within_dir(rel)?;
-        Ok(self.patched_dir.join(rel))
+        Ok(())
     }
 
     fn ensure_parents_within_dir(&self, rel: &Path) -> Result<(), PatchApplyError> {
