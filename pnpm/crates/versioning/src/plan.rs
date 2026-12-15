@@ -431,17 +431,22 @@ use configuration::{
 
 mod versions;
 use versions::{
-    apply_epic_band_versions,
     apply_fixed_group_versions,
     bump_release_order,
     compute_new_version,
-    enforce_epic_bands,
     enforce_max_bump,
-    epic_band,
-    epic_rebase_floor,
     max_bump_type,
     max_bump_type_of,
+    next_prerelease_number,
     range_accepts,
+};
+
+mod epic_bands;
+use epic_bands::{
+    apply_epic_band_versions,
+    enforce_epic_bands,
+    epic_band,
+    epic_rebase_floor,
 };
 
 mod propagation;
