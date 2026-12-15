@@ -4714,8 +4714,8 @@ snapshots:
 			"engines": {"node": ">= 0.4"},
 		},
 
-		"es-module-lexer@3.0.5": {
-			"integrity": "sha512-RNq2lKJw53c7z9QRHeiKeA6Ez0oikOqiBGdmxQhKDxEiOX1g5QJR4IoFVwicn8uCZcRWNrXC3NZaJihgK7aEbg==",
+		"es-module-lexer@3.0.6": {
+			"integrity": "sha512-dxejjGGOnn4W1HOwgTTXHJS6aFcjtxe78wgC5RqzukY/OtlU7xkXmWN0EwNfYvMO1obVaWVrghLsyqm8ego/qw==",
 		},
 
 		"esbuild@0.28.2": {
@@ -4839,7 +4839,7 @@ snapshots:
 				"cjs-module-lexer": "2.3.0",
 				"comment-parser": "1.4.11",
 				"debug": "4.4.3",
-				"es-module-lexer": "3.0.5",
+				"es-module-lexer": "3.0.6",
 				"eslint-import-context": "0.2.2",
 				"is-glob": "4.0.3",
 				"minimatch": "10.2.6",
