@@ -6691,6 +6691,7 @@ dependencies = [
  "miette 7.6.0",
  "node-semver",
  "pnpm-pkg-name-split",
+ "pnpm-semver-include-prerelease",
  "pretty_assertions",
  "serde",
  "sha2 0.10.9",

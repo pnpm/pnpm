@@ -57,3 +57,12 @@ fn version_with_x_is_range() {
         ParsedKey { name: Some("foo"), version: None, non_semver_version: Some("1.x.x") },
     );
 }
+
+/// npm's strict `semver.valid` rejects leading zeros, so the key is a range.
+#[test]
+fn version_with_leading_zeros_is_not_exact() {
+    assert_eq!(
+        parse_key("foo@01.02.03"),
+        ParsedKey { name: Some("foo"), version: None, non_semver_version: Some("01.02.03") },
+    );
+}

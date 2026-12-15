@@ -141,3 +141,36 @@ fn exact_match_short_circuits_ambiguity() {
 
     assert_eq!(get_patch_info(Some(&record), "foo", "2.1.0").unwrap(), Some(&p210));
 }
+
+/// Comparators separated by whitespace are a conjunction, as in npm.
+#[test]
+fn range_with_space_separated_comparators_is_a_conjunction() {
+    let patch = info("foo@1.2.3-alpha <1");
+    let record = record_with_foo(PatchGroup {
+        range: vec![PatchGroupRangeItem { version: "1.2.3-alpha <1".to_string(), patch }],
+        ..PatchGroup::default()
+    });
+    assert_eq!(get_patch_info(Some(&record), "foo", "0.0.0").expect("no conflict"), None);
+    assert_eq!(get_patch_info(Some(&record), "foo", "1.2.3").expect("no conflict"), None);
+}
+
+#[test]
+fn range_npm_strict_parser_rejects_matches_nothing() {
+    let record = record_with_foo(PatchGroup {
+        range: vec![PatchGroupRangeItem { version: "x.1.0".to_string(), patch: info("foo@x.1.0") }],
+        ..PatchGroup::default()
+    });
+    assert_eq!(get_patch_info(Some(&record), "foo", "0.0.0").expect("no conflict"), None);
+    assert_eq!(get_patch_info(Some(&record), "foo", "1.0.0").expect("no conflict"), None);
+}
+
+#[test]
+fn range_with_build_metadata_matches() {
+    let patch = info("foo@1.2+build");
+    let record = record_with_foo(PatchGroup {
+        range: vec![PatchGroupRangeItem { version: "1.2+build".to_string(), patch: patch.clone() }],
+        ..PatchGroup::default()
+    });
+    assert_eq!(get_patch_info(Some(&record), "foo", "1.2.5").expect("no conflict"), Some(&patch));
+    assert_eq!(get_patch_info(Some(&record), "foo", "1.3.0").expect("no conflict"), None);
+}
