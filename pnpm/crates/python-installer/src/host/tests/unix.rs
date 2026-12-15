@@ -197,3 +197,48 @@ async fn large_wheel_files_are_hashed_during_import() {
         assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), expected);
     }
 }
+
+#[tokio::test]
+async fn store_files_record_the_store_digest() {
+    let temporary = tempfile::tempdir().unwrap();
+    let mut files = unpacked_wheel(&temporary.path().join("wheel"), false);
+    let contents = b"stored contents\n";
+    let store = pnpm_store_dir::StoreDir::from(temporary.path().join("store"));
+    let stored = store.write_cas_file(contents, false).unwrap();
+    let name = "alpha/stored.bin";
+    files.insert(name.to_string(), stored.file.path.clone());
+    let record_path = files["alpha-1.0.dist-info/RECORD"].as_path();
+    let record = fs::read_to_string(record_path).unwrap();
+    // The wheel's own claim is ignored either way.
+    fs::write(
+        record_path,
+        format!("{name},sha256={},{}\n{record}", "A".repeat(43), contents.len()),
+    )
+    .unwrap();
+    let metadata = inspect("python3", &files).await.unwrap();
+    let sha512 = BTreeMap::from([(
+        name.to_string(),
+        pnpm_fs::file_mode::cas_path_digest(&stored.file.path).unwrap(),
+    )]);
+    let wheel =
+        super::super::Wheel { filename: String::new(), files, sha512, metadata, direct_url: None };
+    let expected =
+        format!("{name},sha512={},{}", URL_SAFE_NO_PAD.encode(stored.hash), contents.len());
+    for mode in [PackageImportMethod::Auto, PackageImportMethod::Copy] {
+        let root = temporary
+            .path()
+            .join(format!("stored-{mode:?}"));
+        install("python3", &root, [&wheel], mode).await.unwrap();
+        let script = format!(
+            "import importlib.metadata as m, sysconfig; from pathlib import Path; p = Path(sysconfig.get_path('purelib')) / '{name}'; assert p.read_bytes() == {contents:?}.encode(); print(next(row for row in m.distribution('alpha').read_text('RECORD').splitlines() if row.startswith('{name},')))",
+            contents = std::str::from_utf8(contents).unwrap(),
+        );
+        let output = tokio::process::Command::new(root.join("bin/python"))
+            .args(["-I", "-c", &script])
+            .output()
+            .await
+            .unwrap();
+        assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), expected);
+    }
+}
