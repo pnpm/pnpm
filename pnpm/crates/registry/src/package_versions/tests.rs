@@ -620,3 +620,23 @@ fn reading_every_intact_mirror_fragment_finds_nothing() {
     assert!(!versions.corrupt_mirror_fragment_found());
     assert!(!versions.is_hydrated("1.0.0"));
 }
+
+#[test]
+fn is_deprecated_decodes_a_key_spelled_with_unicode_escapes() {
+    let package = parse_package(
+        r#"{
+            "name": "foo",
+            "dist-tags": {},
+            "versions": {
+                "1.0.0": {"name": "foo", "version": "1.0.0", "\u0064eprecated": "use 2.x", "dist": {"integrity": "sha512-a", "tarball": "https://r/foo-1.0.0.tgz"}},
+                "1.1.0": {"name": "foo", "version": "1.1.0", "description": "caf\u00e9", "dist": {"integrity": "sha512-b", "tarball": "https://r/foo-1.1.0.tgz"}}
+            }
+        }"#,
+    );
+    assert!(package.versions.is_deprecated("1.0.0"));
+    assert!(!package.versions.is_deprecated("1.1.0"));
+    for version in ["1.0.0", "1.1.0"] {
+        let manifest = package.versions.get(version).unwrap();
+        assert_eq!(package.versions.is_deprecated(version), manifest.deprecated.is_some());
+    }
+}

@@ -65,6 +65,12 @@ use crate::package_version::{
     deserialize_deprecated_field,
 };
 
+/// Whether `json` may hold a `deprecated` key. A `\u` escape can spell
+/// any letter of the key, so a fragment holding one is never ruled out.
+fn may_spell_deprecated_key(json: &str) -> bool {
+    json.contains(r#""deprecated""#) || json.contains(r"\u")
+}
+
 /// Single-field view of a version manifest for
 /// [`PackageVersions::is_deprecated`], same normalization as
 /// [`PackageVersion::deprecated`], every other field skipped.
@@ -348,7 +354,7 @@ impl PackageVersions {
     /// `get(version).is_some_and(|manifest| manifest.deprecated.is_some())`
     /// but without hydrating the full manifest: an unhydrated fragment
     /// is probed with a single-field deserialize (skipped entirely when
-    /// the fragment text doesn't contain the `"deprecated"` key).
+    /// [`may_spell_deprecated_key`] rules the key out).
     ///
     /// The pick paths consult deprecation for *many* candidate
     /// versions per packument (dist-tag repopulation, the
@@ -377,7 +383,7 @@ impl PackageVersions {
             return false;
         };
         *slot.deprecated.get_or_init(|| {
-            if !json.contains(r#""deprecated""#) {
+            if !may_spell_deprecated_key(&json) {
                 return false;
             }
             let Ok(probe) = serde_json::from_str::<DeprecatedProbe>(&json) else {
