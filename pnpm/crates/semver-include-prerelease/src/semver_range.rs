@@ -33,7 +33,7 @@ use partial::{
 /// The range every any-version spelling normalizes to.
 pub const ANY_VERSION_RANGE: &str = "*";
 
-const NULL_SET_COMPARATOR: &str = "<0.0.0-0";
+pub(crate) const NULL_SET_COMPARATOR: &str = "<0.0.0-0";
 
 /// The Rust equivalent of JS `semver.validRange(range) != null`, the strict
 /// reading under which any unparsable comparator or comparator set invalidates
@@ -47,7 +47,7 @@ pub fn is_valid_semver_range(range: &str) -> bool {
     match classify_fast_token(range, is_semver_whitespace) {
         FastToken::Any | FastToken::Direct => true,
         FastToken::Reject => false,
-        FastToken::Desugar => desugar_strict_range(range).is_some(),
+        FastToken::Desugar => desugar_range(range, "").is_some(),
     }
 }
 
@@ -62,7 +62,7 @@ pub fn parse_strict_semver_range(range: &str) -> Option<Range> {
         FastToken::Reject => return None,
         FastToken::Desugar => {}
     }
-    let branches = desugar_strict_range(range)?
+    let branches = desugar_range(range, "")?
         .into_iter()
         .map(|comps| eval_branch(&comps))
         .collect::<Option<Vec<_>>>()?;
@@ -135,33 +135,50 @@ fn eval_branch(comps: &[String]) -> Option<BranchRange> {
     })
 }
 
-fn desugar_strict_range(range: &str) -> Option<Vec<Vec<String>>> {
+/// The comparator sets of `range` as JS `semver` desugars them in strict
+/// mode under `{ includePrerelease: true }`, or `None` when the strict
+/// reading rejects any of them. An empty comparator is npm's `*`, and a set
+/// holding [`NULL_SET_COMPARATOR`] matches nothing.
+pub(crate) fn desugar_include_prerelease_range(range: &str) -> Option<Vec<Vec<String>>> {
+    match classify_fast_token(range, is_semver_whitespace) {
+        FastToken::Any => Some(vec![Vec::new()]),
+        FastToken::Direct => Some(vec![vec![range.to_string()]]),
+        FastToken::Reject => None,
+        FastToken::Desugar => desugar_range(range, "-0"),
+    }
+}
+
+/// `lower_floor` is the prerelease JS `semver` appends to a lower bound it
+/// synthesizes for an omitted component: `-0` under `includePrerelease`,
+/// empty otherwise.
+fn desugar_range(range: &str, lower_floor: &str) -> Option<Vec<Vec<String>>> {
     let collapsed = collapse_whitespace(range);
     collapsed
         .split("||")
         .map(|branch| branch.trim_matches(' '))
-        .map(desugar_branch)
+        .map(|branch| desugar_branch(branch, lower_floor))
         .collect()
 }
 
-fn desugar_branch(trimmed: &str) -> Option<Vec<String>> {
+fn desugar_branch(trimmed: &str, lower_floor: &str) -> Option<Vec<String>> {
     if trimmed.is_empty() {
         return Some(vec![String::new()]);
     }
     let without_build = strip_build_substrings(trimmed);
-    let after_hyphen = expand_hyphen_range(&without_build)?;
+    let after_hyphen = expand_hyphen_range(&without_build, lower_floor)?;
     let trimmed_ops = trim_comparator_whitespace(&after_hyphen);
     let glued = glue_tilde_and_caret(&trimmed_ops);
     let expanded = glued
         .split(' ')
-        .map(expand_comparator)
+        .map(|comp| expand_comparator(comp, lower_floor))
         .collect::<Option<Vec<_>>>()?
         .join(" ");
+    let any_version_bound = format!(">=0.0.0{lower_floor}");
     expanded
         .split(' ')
         .map(|comp| {
             let trimmed_comp = comp.trim_matches(' ');
-            if trimmed_comp == ">=0.0.0" { "" } else { trimmed_comp }
+            if trimmed_comp == any_version_bound { "" } else { trimmed_comp }
         })
         .map(canonical_strict_comparator)
         .collect()
@@ -178,31 +195,34 @@ fn glue_tilde_and_caret(text: &str) -> Cow<'_, str> {
     )
 }
 
-fn expand_hyphen_range(branch: &str) -> Option<Cow<'_, str>> {
+fn expand_hyphen_range<'a>(branch: &'a str, lower_floor: &str) -> Option<Cow<'a, str>> {
     let Some((from, to)) = branch.split_once(" - ") else {
         return Some(Cow::Borrowed(branch));
     };
     let (Some(left), Some(right)) = (parse_xrange_plain(from), parse_xrange_plain(to)) else {
         return Some(Cow::Borrowed(branch));
     };
-    let lower = format_hyphen_lower(from, &left);
+    let lower = format_hyphen_lower(from, &left, lower_floor);
     let upper = format_hyphen_upper(to, &right)?;
     Some(Cow::Owned(format!("{lower} {upper}").trim_matches(' ').to_string()))
 }
 
-fn format_hyphen_lower(raw_from: &str, left: &PartialVersion<'_>) -> String {
+fn format_hyphen_lower(raw_from: &str, left: &PartialVersion<'_>, lower_floor: &str) -> String {
     match (left.major, left.minor, left.patch) {
         (Component::Wildcard, _, _) => String::new(),
-        (Component::Digits(maj), None | Some(Component::Wildcard), _) => format!(">={maj}.0.0"),
+        (Component::Digits(maj), None | Some(Component::Wildcard), _) => {
+            format!(">={maj}.0.0{lower_floor}")
+        }
         (
             Component::Digits(maj),
             Some(Component::Digits(min)),
             None | Some(Component::Wildcard),
         ) => {
-            format!(">={maj}.{min}.0")
+            format!(">={maj}.{min}.0{lower_floor}")
         }
         (Component::Digits(_), Some(Component::Digits(_)), Some(Component::Digits(_))) => {
-            format!(">={raw_from}")
+            let floor = if left.pre.is_some() { "" } else { lower_floor };
+            format!(">={raw_from}{floor}")
         }
     }
 }
@@ -231,22 +251,22 @@ fn format_hyphen_upper(raw_to: &str, right: &PartialVersion<'_>) -> Option<Strin
     }
 }
 
-fn expand_comparator(comp: &str) -> Option<String> {
-    let caret = replace_caret(comp)?;
+fn expand_comparator(comp: &str, lower_floor: &str) -> Option<String> {
+    let caret = replace_caret(comp, lower_floor)?;
     let tilde = caret
         .split(' ')
-        .map(replace_tilde)
+        .map(|comp| replace_tilde(comp, lower_floor))
         .collect::<Option<Vec<_>>>()?
         .join(" ");
     let xrange = tilde
         .split(' ')
-        .map(replace_xrange)
+        .map(|comp| replace_xrange(comp, lower_floor))
         .collect::<Option<Vec<_>>>()?
         .join(" ");
     Some(replace_first_star(xrange.trim_matches(' ')))
 }
 
-fn replace_caret(comp: &str) -> Option<String> {
+fn replace_caret(comp: &str, lower_floor: &str) -> Option<String> {
     let Some(rest) = comp.strip_prefix('^') else {
         return Some(comp.to_string());
     };
@@ -256,14 +276,14 @@ fn replace_caret(comp: &str) -> Option<String> {
     match (ver.major, ver.minor, ver.patch, ver.pre) {
         (Component::Wildcard, _, _, _) => Some(String::new()),
         (Component::Digits(maj), None | Some(Component::Wildcard), _, _) => {
-            Some(format!(">={maj}.0.0 <{}.0.0-0", inc_num(maj)?))
+            Some(format!(">={maj}.0.0{lower_floor} <{}.0.0-0", inc_num(maj)?))
         }
         (
             Component::Digits(maj),
             Some(Component::Digits(min)),
             None | Some(Component::Wildcard),
             _,
-        ) => Some(caret_partial_patch(maj, min)?),
+        ) => Some(caret_partial_patch(maj, min, lower_floor)?),
         (
             Component::Digits(maj),
             Some(Component::Digits(min)),
@@ -273,11 +293,11 @@ fn replace_caret(comp: &str) -> Option<String> {
     }
 }
 
-fn caret_partial_patch(maj: &str, min: &str) -> Option<String> {
+fn caret_partial_patch(maj: &str, min: &str, lower_floor: &str) -> Option<String> {
     if maj == "0" {
-        Some(format!(">={maj}.{min}.0 <{maj}.{}.0-0", inc_num(min)?))
+        Some(format!(">={maj}.{min}.0{lower_floor} <{maj}.{}.0-0", inc_num(min)?))
     } else {
-        Some(format!(">={maj}.{min}.0 <{}.0.0-0", inc_num(maj)?))
+        Some(format!(">={maj}.{min}.0{lower_floor} <{}.0.0-0", inc_num(maj)?))
     }
 }
 
@@ -296,7 +316,7 @@ fn caret_full(maj: &str, min: &str, pat: &str, pre: Option<&str>) -> Option<Stri
     Some(format!("{lower} {upper}"))
 }
 
-fn replace_tilde(comp: &str) -> Option<String> {
+fn replace_tilde(comp: &str, lower_floor: &str) -> Option<String> {
     let Some(rest) = comp
         .strip_prefix("~>")
         .or_else(|| comp.strip_prefix('~'))
@@ -309,14 +329,14 @@ fn replace_tilde(comp: &str) -> Option<String> {
     match (ver.major, ver.minor, ver.patch, ver.pre) {
         (Component::Wildcard, _, _, _) => Some(String::new()),
         (Component::Digits(maj), None | Some(Component::Wildcard), _, _) => {
-            Some(format!(">={maj}.0.0 <{}.0.0-0", inc_num(maj)?))
+            Some(format!(">={maj}.0.0{lower_floor} <{}.0.0-0", inc_num(maj)?))
         }
         (
             Component::Digits(maj),
             Some(Component::Digits(min)),
             None | Some(Component::Wildcard),
             _,
-        ) => Some(format!(">={maj}.{min}.0 <{maj}.{}.0-0", inc_num(min)?)),
+        ) => Some(format!(">={maj}.{min}.0{lower_floor} <{maj}.{}.0-0", inc_num(min)?)),
         (
             Component::Digits(maj),
             Some(Component::Digits(min)),
@@ -332,7 +352,7 @@ fn replace_tilde(comp: &str) -> Option<String> {
     }
 }
 
-fn replace_xrange(comp: &str) -> Option<String> {
+fn replace_xrange(comp: &str, lower_floor: &str) -> Option<String> {
     let trimmed = comp.trim_matches(' ');
     let (gtlt, after_op) = strip_gtlt_operator(trimmed);
     let Some(ver) = parse_xrange_plain(after_op) else {
@@ -353,25 +373,34 @@ fn replace_xrange(comp: &str) -> Option<String> {
             ANY_VERSION_RANGE.to_string()
         });
     };
-    format_numeric_xrange(op, maj, ver.minor)
+    format_numeric_xrange(op, maj, ver.minor, lower_floor)
 }
 
-fn format_numeric_xrange(op: &str, maj: &str, minor: Option<Component<'_>>) -> Option<String> {
+fn format_numeric_xrange(
+    op: &str,
+    maj: &str,
+    minor: Option<Component<'_>>,
+    lower_floor: &str,
+) -> Option<String> {
     match (op, minor) {
         ("", None | Some(Component::Wildcard)) => {
-            Some(format!(">={maj}.0.0 <{}.0.0-0", inc_num(maj)?))
+            Some(format!(">={maj}.0.0{lower_floor} <{}.0.0-0", inc_num(maj)?))
         }
         ("", Some(Component::Digits(min))) => {
-            Some(format!(">={maj}.{min}.0 <{maj}.{}.0-0", inc_num(min)?))
+            Some(format!(">={maj}.{min}.0{lower_floor} <{maj}.{}.0-0", inc_num(min)?))
         }
-        (">", None | Some(Component::Wildcard)) => Some(format!(">={}.0.0", inc_num(maj)?)),
-        (">", Some(Component::Digits(min))) => Some(format!(">={maj}.{}.0", inc_num(min)?)),
+        (">", None | Some(Component::Wildcard)) => {
+            Some(format!(">={}.0.0{lower_floor}", inc_num(maj)?))
+        }
+        (">", Some(Component::Digits(min))) => {
+            Some(format!(">={maj}.{}.0{lower_floor}", inc_num(min)?))
+        }
         ("<=", None | Some(Component::Wildcard)) => Some(format!("<{}.0.0-0", inc_num(maj)?)),
         ("<=", Some(Component::Digits(min))) => Some(format!("<{maj}.{}.0-0", inc_num(min)?)),
         ("<", None | Some(Component::Wildcard)) => Some(format!("<{maj}.0.0-0")),
         ("<", Some(Component::Digits(min))) => Some(format!("<{maj}.{min}.0-0")),
-        (_, None | Some(Component::Wildcard)) => Some(format!(">={maj}.0.0")),
-        (_, Some(Component::Digits(min))) => Some(format!(">={maj}.{min}.0")),
+        (_, None | Some(Component::Wildcard)) => Some(format!(">={maj}.0.0{lower_floor}")),
+        (_, Some(Component::Digits(min))) => Some(format!(">={maj}.{min}.0{lower_floor}")),
     }
 }
 

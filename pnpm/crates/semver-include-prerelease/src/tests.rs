@@ -104,7 +104,7 @@ fn matches_npm_semver_under_include_prerelease() {
         ("<18.x", "18.1.0-rc.1", false),
         ("<18.x", "19.0.0", false),
         ("<18.x", "19.0.0-rc.1", false),
-        ("<18.x.0", "17.9.9", true),
+        ("<18.x.0", "17.9.9", false),
         ("<18.x.0", "18.0.0", false),
         ("<18.x.0", "18.0.0-rc.1", false),
         ("<=18", "17.9.9", true),
@@ -195,6 +195,27 @@ fn matches_npm_semver_under_include_prerelease() {
         ("0.x", "0.1.0-rc.1", true),
         ("0.x", "0.1.1-rc.1", true),
         ("0.x", "0.1.0", true),
+        // synthesized lower bounds of other operators and hyphen ranges
+        (">1", "2.0.0-rc.1", true),
+        (">1.2", "1.3.0-rc.1", true),
+        (">=1.2", "1.2.0-rc.1", true),
+        ("1.2.3 - 2", "1.2.3-rc.1", true),
+        ("1.2.3 - 2", "2.0.0-rc.1", true),
+        ("1.2.3-rc.2 - 2", "1.2.3-rc.1", false),
+        // spellings only npm's own parser accepts
+        ("==*", "0.0.0", true),
+        ("= 1.2.3", "1.2.3", true),
+        ("1.2+build", "1.2.3-alpha.1", true),
+        ("1.2+build", "1.3.0", false),
+        // a comparator npm rejects invalidates the whole range
+        ("x.1.0", "0.0.0", false),
+        ("* || latest", "0.0.0", false),
+        (">=1.0.0 foo", "1.0.0", false),
+        ("^1.0.0 || 2.x.1", "1.0.0", false),
+        ("^1.0.0 || ^2.x.1", "1.0.0", true),
+        // a null set matches nothing, but its siblings still do
+        ("<0.0.0-0", "0.0.0-0", false),
+        ("<x || 1.x", "1.0.0-rc.1", true),
     ];
     let mut divergences = Vec::new();
     for (range, version, expected) in cases {
@@ -209,8 +230,7 @@ fn matches_npm_semver_under_include_prerelease() {
 
 /// A peer range reaches this evaluator straight from a manifest, which
 /// can name a component larger than any parser accepts. npm rejects the
-/// whole range and reports no match; a comparator `node_semver` cannot
-/// parse drops its alternative to the same answer.
+/// whole range and reports no match.
 #[test]
 fn matches_nothing_when_a_bound_names_an_out_of_range_component() {
     for range in
