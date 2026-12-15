@@ -181,3 +181,50 @@ async fn combined_pnpmfile_hooks_after_all_resolved_runs_defined_hooks() {
     );
     assert!(!no_after_all_resolved.has_after_all_resolved().await.unwrap());
 }
+
+#[tokio::test]
+async fn node_js_hooks_preserves_capability_getter_error_and_keeps_worker_alive() {
+    let tmp = TempDir::new().expect("temp dir");
+    let pnpmfile = write_pnpmfile(
+        tmp.path(),
+        "throwing-getter.cjs",
+        "module.exports = { hooks: { get afterAllResolved() { throw new Error('broken getter'); }, readPackage(pkg) { pkg.alive = true; return pkg; } } }",
+    );
+    let hooks = pnpm_hooks::node_runtime::NodeJsHooks::new(pnpmfile);
+
+    let err = hooks
+        .has_after_all_resolved()
+        .await
+        .expect_err("throwing afterAllResolved getter must fail");
+    let message = err.to_string();
+    eprintln!("ERROR:\n{message}");
+    assert!(message.contains("broken getter"));
+
+    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let pkg = hooks
+        .read_package(json!({ "name": "pkg" }), ctx)
+        .await
+        .expect("worker must remain usable after capability error");
+    assert_eq!(pkg["alive"], json!(true));
+}
+
+#[tokio::test]
+async fn node_js_hooks_caches_has_after_all_resolved_across_calls() {
+    let tmp = TempDir::new().expect("temp dir");
+    let pnpmfile = write_pnpmfile(
+        tmp.path(),
+        "counting-getter.cjs",
+        "let probes = 0; module.exports = { hooks: { get afterAllResolved() { probes += 1; return undefined; }, readPackage(pkg) { pkg.probes = probes; return pkg; } } }",
+    );
+    let hooks = pnpm_hooks::node_runtime::NodeJsHooks::new(pnpmfile);
+
+    assert!(!hooks.has_after_all_resolved().await.unwrap());
+    assert!(!hooks.has_after_all_resolved().await.unwrap());
+
+    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let pkg = hooks
+        .read_package(json!({ "name": "pkg" }), ctx)
+        .await
+        .unwrap();
+    assert_eq!(pkg["probes"], json!(1));
+}

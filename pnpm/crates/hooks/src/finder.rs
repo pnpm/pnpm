@@ -443,3 +443,6 @@ pub fn calc_pnpmfile_paths_of_plugin_deps<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

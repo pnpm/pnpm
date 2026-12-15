@@ -19,12 +19,13 @@ use tokio::sync::OnceCell;
 pub struct NodeJsHooks {
     pub file: PathBuf,
     worker: OnceCell<Result<Arc<NodeWorker>, HookError>>,
+    has_after_all_resolved: OnceCell<Result<bool, HookError>>,
 }
 
 impl NodeJsHooks {
     #[must_use]
     pub fn new(file: PathBuf) -> Self {
-        NodeJsHooks { file, worker: OnceCell::new() }
+        NodeJsHooks { file, worker: OnceCell::new(), has_after_all_resolved: OnceCell::new() }
     }
 
     /// The worker process, spawned on first use and reused thereafter. A spawn
@@ -122,7 +123,10 @@ impl crate::PnpmfileHooks for NodeJsHooks {
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
-        self.worker().await?.has_after_all_resolved().await
+        self.has_after_all_resolved
+            .get_or_init(|| async { self.worker().await?.has_after_all_resolved().await })
+            .await
+            .clone()
     }
 
     async fn has_pre_resolution(&self) -> Result<bool, HookError> {

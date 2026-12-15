@@ -62,25 +62,25 @@ async function handle(req) {
   const send = (obj) => writeProtocol(JSON.stringify(Object.assign({ id }, obj)) + '\n');
   await ensureLoaded();
   if (loadErr !== null) { send({ err: loadErr }); return; }
-  if (req.query === 'hasHooks') { send({ ok: mod != null && mod.hooks != null }); return; }
-  if (req.query === 'definedHooks') {
-    const hooks = mod != null && mod.hooks != null ? mod.hooks : {};
-    send({ ok: req.names.filter((name) => typeof hooks[name] === 'function') });
-    return;
-  }
-  if (req.query === 'hasReadPackage') {
-    send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.readPackage === 'function' });
-    return;
-  }
-  if (req.query === 'hasAfterAllResolved') {
-    send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.afterAllResolved === 'function' });
-    return;
-  }
-  if (req.query === 'hasPreResolution') {
-    send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.preResolution === 'function' });
-    return;
-  }
   try {
+    if (req.query === 'hasHooks') { send({ ok: mod != null && mod.hooks != null }); return; }
+    if (req.query === 'definedHooks') {
+      const hooks = mod != null && mod.hooks != null ? mod.hooks : {};
+      send({ ok: req.names.filter((name) => typeof hooks[name] === 'function') });
+      return;
+    }
+    if (req.query === 'hasReadPackage') {
+      send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.readPackage === 'function' });
+      return;
+    }
+    if (req.query === 'hasAfterAllResolved') {
+      send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.afterAllResolved === 'function' });
+      return;
+    }
+    if (req.query === 'hasPreResolution') {
+      send({ ok: mod != null && mod.hooks != null && typeof mod.hooks.preResolution === 'function' });
+      return;
+    }
     const fn = mod && mod.hooks && mod.hooks[req.hook];
     const context = { log: (m) => send({ log: String(m) }) };
     if (req.target === 'resolvers') {

@@ -38,15 +38,32 @@ use std::sync::{
 };
 use tempfile::tempdir;
 
+enum AfterAllResolvedSupport {
+    Absent,
+    Present,
+}
+
 struct SpyAfterAllResolvedHook {
-    has_hook: bool,
+    support: AfterAllResolvedSupport,
     calls: AtomicUsize,
     seen_lockfile: Mutex<Option<Value>>,
 }
 
 impl SpyAfterAllResolvedHook {
-    fn new(has_hook: bool) -> Arc<Self> {
-        Arc::new(Self { has_hook, calls: AtomicUsize::new(0), seen_lockfile: Mutex::new(None) })
+    fn absent() -> Arc<Self> {
+        Arc::new(Self {
+            support: AfterAllResolvedSupport::Absent,
+            calls: AtomicUsize::new(0),
+            seen_lockfile: Mutex::new(None),
+        })
+    }
+
+    fn present() -> Arc<Self> {
+        Arc::new(Self {
+            support: AfterAllResolvedSupport::Present,
+            calls: AtomicUsize::new(0),
+            seen_lockfile: Mutex::new(None),
+        })
     }
 
     fn call_count(&self) -> usize {
@@ -88,7 +105,7 @@ impl PnpmfileHooks for SpyAfterAllResolvedHook {
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
-        Ok(self.has_hook)
+        Ok(matches!(self.support, AfterAllResolvedSupport::Present))
     }
 }
 
@@ -110,7 +127,7 @@ async fn save_wanted_lockfile_skips_after_all_resolved_when_absent() {
     let dir = tempdir().unwrap();
     let target = dir.path().join("pnpm-lock.yaml");
     let lockfile = sample_lockfile();
-    let spy = SpyAfterAllResolvedHook::new(false);
+    let spy = SpyAfterAllResolvedHook::absent();
     let hook: Arc<dyn PnpmfileHooks> = Arc::clone(&spy) as Arc<dyn PnpmfileHooks>;
 
     let record =
@@ -131,7 +148,7 @@ async fn capture_wanted_lockfile_skips_after_all_resolved_when_absent() {
     let dir = tempdir().unwrap();
     let target = dir.path().join("pnpm-lock.yaml");
     let lockfile = sample_lockfile();
-    let spy = SpyAfterAllResolvedHook::new(false);
+    let spy = SpyAfterAllResolvedHook::absent();
     let hook: Arc<dyn PnpmfileHooks> = Arc::clone(&spy) as Arc<dyn PnpmfileHooks>;
     let sink: LockfileCheckSink = Arc::new(Mutex::new(None));
 
@@ -180,7 +197,7 @@ async fn save_and_capture_wanted_lockfile_invoke_after_all_resolved_when_present
     let dir = tempdir().unwrap();
     let target = dir.path().join("pnpm-lock.yaml");
     let lockfile = sample_lockfile();
-    let spy = SpyAfterAllResolvedHook::new(true);
+    let spy = SpyAfterAllResolvedHook::present();
     let hook: Arc<dyn PnpmfileHooks> = Arc::clone(&spy) as Arc<dyn PnpmfileHooks>;
 
     let record =
@@ -235,4 +252,36 @@ async fn save_wanted_lockfile_surfaces_failing_pnpmfile_from_capability_check() 
 
     eprintln!("ERROR:\n{err}");
     assert!(matches!(err, InstallWithFreshLockfileError::AfterAllResolvedHook(_)));
+}
+
+#[tokio::test]
+async fn save_and_capture_preserve_after_all_resolved_getter_errors() {
+    let dir = tempdir().unwrap();
+    let pnpmfile = dir.path().join(".pnpmfile.cjs");
+    std::fs::write(
+        &pnpmfile,
+        "module.exports = { hooks: { get afterAllResolved() { throw new Error('broken getter'); } } };",
+    )
+    .unwrap();
+    let target = dir.path().join("pnpm-lock.yaml");
+    let lockfile = sample_lockfile();
+    let hook: Arc<dyn PnpmfileHooks> = Arc::new(NodeJsHooks::new(pnpmfile));
+
+    let save_err =
+        save_wanted_lockfile(&lockfile, &target, SymlinkedLockfile::Refuse, Some(&hook), None)
+            .await
+            .expect_err("throwing getter must fail save");
+    let save_message = save_err.to_string();
+    eprintln!("SAVE ERROR:\n{save_message}");
+    assert!(matches!(save_err, InstallWithFreshLockfileError::AfterAllResolvedHook(_)));
+    assert!(save_message.contains("broken getter"));
+
+    let sink: LockfileCheckSink = Arc::new(Mutex::new(None));
+    let capture_err = capture_wanted_lockfile(&lockfile, &target, (Some(&hook), None), &sink)
+        .await
+        .expect_err("throwing getter must fail capture");
+    let capture_message = capture_err.to_string();
+    eprintln!("CAPTURE ERROR:\n{capture_message}");
+    assert!(matches!(capture_err, InstallWithFreshLockfileError::AfterAllResolvedHook(_)));
+    assert!(capture_message.contains("broken getter"));
 }
