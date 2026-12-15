@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -7,7 +7,7 @@ import { resolveBenchOutputPath } from './bench-output-path.mjs'
 
 function inTempCwd (fn) {
   const cwd = process.cwd()
-  const dir = mkdtempSync(path.join(tmpdir(), 'bench-output-path-'))
+  const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'bench-output-path-')))
   process.chdir(dir)
   try {
     return fn(dir)
