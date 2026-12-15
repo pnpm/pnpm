@@ -47,6 +47,22 @@ async fn read_package_rejects_invalid_serialized_dependencies() {
 }
 
 #[tokio::test]
+async fn read_package_rejects_invalid_serialized_dependency_field() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage (pkg) { pkg.dependencies = Object.setPrototypeOf({ bar: '1.0.0' }, { toJSON () { return { bar: 1 } } }); return pkg } } }",
+    );
+    let err = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect_err("serialized dependency ranges must be strings");
+    assert!(matches!(err, pnpm_hooks::HookError::BadReadPackageResult { .. }), "{err}");
+    assert!(err.to_string().contains("invalid range for 'bar'"), "{err}");
+}
+
+#[tokio::test]
 async fn read_package_rejects_unserializable_results() {
     let (hooks, _tmp) = cjs_hooks(
         "module.exports = { hooks: { readPackage () { const pkg = { name: 'foo' }; pkg.self = pkg; return pkg } } }",

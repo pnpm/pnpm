@@ -201,17 +201,14 @@ async function handle(req) {
       }
       validatePackageDependencies(newPkg);
       let response;
-      let serializedPkg;
       try {
         response = JSON.stringify({ id, ok: newPkg });
-        serializedPkg = JSON.parse(response).ok;
       } catch {
         throw new BadReadPackageResultError("readPackage hook did not return a serializable package manifest object.");
       }
-      if (!serializedPkg || typeof serializedPkg !== "object" || Array.isArray(serializedPkg)) {
-        throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
+      if (!dependenciesSerializeUnchanged(newPkg)) {
+        validateSerializedPackage(JSON.parse(response).ok);
       }
-      validatePackageDependencies(serializedPkg);
       writeProtocol(response + '\n');
     } else if (req.hook === 'preResolution') {
       // pnpm passes the lockfile objects themselves and ignores what the hook
@@ -269,8 +266,24 @@ function describePackage(pkg) {
   return typeof pkg.version === "string" && pkg.version ? pkg.name + "@" + pkg.version : pkg.name;
 }
 
+const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+// A validated manifest serializes to the same dependency fields unless a
+// `toJSON` on the manifest or on one of those fields rewrites them.
+function dependenciesSerializeUnchanged(pkg) {
+  if (typeof pkg.toJSON === "function") return false;
+  return DEPENDENCY_FIELDS.every((dep) => typeof pkg[dep]?.toJSON !== "function");
+}
+
+function validateSerializedPackage(pkg) {
+  if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
+    throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
+  }
+  validatePackageDependencies(pkg);
+}
+
 function validatePackageDependencies(pkg) {
-  for (const dep of ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]) {
+  for (const dep of DEPENDENCY_FIELDS) {
     const v = pkg[dep];
     if (v != null && (typeof v !== "object" || Array.isArray(v))) {
       throw new BadReadPackageResultError("readPackage hook returned package manifest object's property '" + dep + "' must be an object.");
