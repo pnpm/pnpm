@@ -381,7 +381,9 @@ pub struct FilenameError {
 
 /// Parse a wheel (`name-version(-build)?-py-abi-platform.whl`) or sdist
 /// (`name-version.tar.gz` / `.zip`) filename. The name is normalized and
-/// the version must be PEP 440.
+/// the version must be PEP 440. A wheel's build tag starts with a digit,
+/// and each of its tags is a `.`-separated set of non-empty
+/// `[A-Za-z0-9_]` tags, as the binary distribution format specifies.
 pub fn parse_distribution_filename(filename: &str) -> Result<Distribution, FilenameError> {
     let invalid = || FilenameError { filename: filename.to_string() };
     if filename.contains(['/', '\\']) {
@@ -389,10 +391,21 @@ pub fn parse_distribution_filename(filename: &str) -> Result<Distribution, Filen
     }
     let (name, version, kind) = if let Some(stem) = filename.strip_suffix(".whl") {
         let parts: Vec<&str> = stem.split('-').collect();
-        if !(parts.len() == 5 || parts.len() == 6) {
+        let (name, version, build, tags) = match parts.as_slice() {
+            [name, version, python, abi, platform] => {
+                (*name, *version, None, [*python, *abi, *platform])
+            }
+            [name, version, build, python, abi, platform] => {
+                (*name, *version, Some(*build), [*python, *abi, *platform])
+            }
+            _ => return Err(invalid()),
+        };
+        if build.is_some_and(|build| !is_build_tag(build))
+            || !tags.into_iter().all(is_compressed_tag_set)
+        {
             return Err(invalid());
         }
-        (parts[0], parts[1], DistributionKind::Wheel)
+        (name, version, DistributionKind::Wheel)
     } else if let Some(stem) = filename
         .strip_suffix(".tar.gz")
         .or_else(|| filename.strip_suffix(".zip"))
@@ -405,6 +418,24 @@ pub fn parse_distribution_filename(filename: &str) -> Result<Distribution, Filen
     let name = normalize_name(name).map_err(|_| invalid())?;
     Version::from_str(version).map_err(|_| invalid())?;
     Ok(Distribution { name, version: version.to_string(), kind })
+}
+
+fn is_build_tag(build: &str) -> bool {
+    build.starts_with(|first: char| first.is_ascii_digit())
+        && build
+            .chars()
+            .all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '.')
+}
+
+fn is_compressed_tag_set(tag_set: &str) -> bool {
+    tag_set
+        .split('.')
+        .all(|tag| {
+            !tag.is_empty()
+                && tag
+                    .chars()
+                    .all(|char| char.is_ascii_alphanumeric() || char == '_')
+        })
 }
 
 /// A legacy-API upload request that cannot be accepted.

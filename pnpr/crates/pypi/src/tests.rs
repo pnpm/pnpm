@@ -53,6 +53,12 @@ fn distribution_filenames_parse_to_project_and_version() {
     let build_tag =
         parse_distribution_filename("demo-1.0.0-1-cp312-cp312-linux_x86_64.whl").unwrap();
     assert_eq!(build_tag.version, "1.0.0");
+    for valid in [
+        "demo-1.0-1a_b.2-py3-none-any.whl",
+        "demo-1.0-py2.py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    ] {
+        assert!(parse_distribution_filename(valid).is_ok(), "{valid}");
+    }
     let sdist = parse_distribution_filename("demo_pkg-1.0.0.tar.gz").unwrap();
     assert_eq!(sdist.name, "demo-pkg");
     assert_eq!(sdist.kind, DistributionKind::Sdist);
@@ -66,6 +72,18 @@ fn distribution_filenames_parse_to_project_and_version() {
         "../demo-1.0.0.tar.gz",
         "demo-notaversion.tar.gz",
         "a/b-1.0-py3-none-any.whl",
+        "demo-1.0--none-any.whl",
+        "demo-1.0-py3--any.whl",
+        "demo-1.0-py3-none-any-.whl",
+        "demo-1.0-py3-none-.whl",
+        "demo-1.0-notdigits-py3-none-any.whl",
+        "demo-1.0--py3-none-any.whl",
+        "demo-1.0-1+x-py3-none-any.whl",
+        "demo-1.0-py2..py3-none-any.whl",
+        "demo-1.0-py3.-none-any.whl",
+        "demo-1.0-py3-none-linux x86_64.whl",
+        "-1.0.tar.gz",
+        "demo-.tar.gz",
     ] {
         assert!(parse_distribution_filename(invalid).is_err(), "{invalid}");
     }
