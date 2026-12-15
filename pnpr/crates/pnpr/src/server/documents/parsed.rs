@@ -39,7 +39,6 @@ pub(in super::super) struct ParsedDocuments {
 }
 
 impl ParsedDocuments {
-    /// The parsed form of `view`, the document of `name`.
     pub(in super::super) fn parse<Document: HostedDocument>(
         &self,
         name: &CanonicalPackageName,

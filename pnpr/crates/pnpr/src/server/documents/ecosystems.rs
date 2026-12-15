@@ -1,5 +1,3 @@
-//! The [`HostedDocument`] implementation of each ecosystem's document.
-
 use super::HostedDocument;
 use pnpr_cargo::{
     CRATE_DOCUMENT_FORMAT_VERSION,
