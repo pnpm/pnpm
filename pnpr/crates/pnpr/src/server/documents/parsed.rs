@@ -17,11 +17,9 @@ use std::{
     },
 };
 
-/// Estimated bytes of parsed documents kept in memory.
-const PARSED_BUDGET: usize = 64 * 1024 * 1024;
-/// A parsed document's estimated size per byte of its JSON. An image document
-/// with 5,000 manifests and 5,000 tags measured 1.7.
-const PARSED_BYTES_PER_SOURCE_BYTE: usize = 2;
+/// Estimated bytes of parsed documents kept in memory. Each entry is weighed
+/// by [`HostedDocument::PARSED_BYTES_PER_SOURCE_BYTE`].
+const PARSED_BUDGET: usize = 32 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct DocumentKey {
@@ -56,7 +54,8 @@ impl ParsedDocuments {
             return Ok(document);
         }
         let document = Arc::new(Document::parse(&view.bytes).map_err(RegistryError::Json)?);
-        let displaced = self.store(key, view, Arc::clone(&document) as _);
+        let weight = view.bytes.len().saturating_mul(Document::PARSED_BYTES_PER_SOURCE_BYTE);
+        let displaced = self.store(key, view, weight, Arc::clone(&document) as _);
         // Freeing a large document takes time, so it happens outside the lock
         // that reads of every other package wait on.
         drop(displaced);
@@ -67,6 +66,7 @@ impl ParsedDocuments {
         &self,
         key: DocumentKey,
         view: &PackageView,
+        weight: usize,
         document: Arc<dyn Any + Send + Sync>,
     ) -> Vec<ParsedEntry> {
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
@@ -77,7 +77,6 @@ impl ParsedDocuments {
         {
             return Vec::new();
         }
-        let weight = view.bytes.len().saturating_mul(PARSED_BYTES_PER_SOURCE_BYTE);
         cache.insert(key, (view.generation.value, document), weight, PARSED_BUDGET)
     }
 
