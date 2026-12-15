@@ -23,6 +23,9 @@ pub fn is_index(media_type: &str) -> bool {
 /// parameters, as RFC 9110 compares media types.
 #[must_use]
 pub fn essence(content_type: &str) -> String {
-    let essence = content_type.split_once(';').map_or(content_type, |(essence, _)| essence);
+    let essence = content_type
+        .split_once(';')
+        .map(|(essence, _)| essence)
+        .unwrap_or(content_type);
     essence.trim().to_ascii_lowercase()
 }
