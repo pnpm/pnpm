@@ -487,33 +487,38 @@ async function fetchHop (
  * would. Azure Artifacts answers such a request for a package it has not yet
  * cached from its upstream with a 400.
  *
- * The request still goes through the global dispatcher, looked up per request,
- * so a proxy applied by {@link useProxyFromEnv} or at startup carries it.
- * `undefined` if `globalObject` holds no global dispatcher under the key
- * Node.js uses today: `fetch` then uses its own dispatcher and sends the
- * headers, rather than failing every request.
+ * The request still goes through the global dispatcher of `globalObject`,
+ * looked up per request, so a proxy applied by {@link useProxyFromEnv} or at
+ * startup carries it. `undefined` if `globalObject` holds no global dispatcher
+ * under the key Node.js uses today: `fetch` then uses its own dispatcher and
+ * sends the headers, rather than failing every request.
  */
 export function fetchDispatcher (globalObject: object = globalThis): Dispatcher | undefined {
-  return (globalObject as Record<symbol, unknown>)[GLOBAL_DISPATCHER] == null ? undefined : withoutSecFetchHeaders
+  if (globalDispatcherIn(globalObject) == null) loadFetch()
+  if (globalDispatcherIn(globalObject) == null) return undefined
+  return {
+    dispatch (opts: { headers?: unknown }, handler: unknown): boolean {
+      const dispatcher = globalDispatcherIn(globalObject)
+      if (dispatcher == null) throw new Error('Node.js has no global fetch dispatcher')
+      return dispatcher.dispatch({ ...opts, headers: dropSecFetchHeaders(opts.headers) }, handler)
+    },
+  }
 }
 
-const withoutSecFetchHeaders: Dispatcher = {
-  dispatch (opts: { headers?: unknown }, handler: unknown): boolean {
-    return globalDispatcher().dispatch({ ...opts, headers: dropSecFetchHeaders(opts.headers) }, handler)
-  },
-}
-
-interface Dispatcher {
-  dispatch: (opts: object, handler: unknown) => boolean
+export interface Dispatcher {
+  dispatch: (opts: { headers?: unknown }, handler: unknown) => boolean
 }
 
 // The key Node.js and undici both keep the global dispatcher under.
 const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
 
-function globalDispatcher (): Dispatcher {
-  const dispatcher = (globalThis as Record<symbol, Dispatcher | undefined>)[GLOBAL_DISPATCHER]
-  if (dispatcher == null) throw new Error('Node.js has no global fetch dispatcher')
-  return dispatcher
+function globalDispatcherIn (globalObject: object): Dispatcher | undefined {
+  return (globalObject as Record<symbol, Dispatcher | undefined>)[GLOBAL_DISPATCHER]
+}
+
+/** Node.js sets up its global dispatcher when it first loads `fetch`, which constructing a `Headers` does. */
+function loadFetch (): void {
+  new Headers()
 }
 
 /** `headers` in any form a dispatcher takes, without the `sec-fetch-*` ones. */

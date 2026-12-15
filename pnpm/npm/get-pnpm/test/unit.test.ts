@@ -61,6 +61,28 @@ describe('resolveVersion', () => {
 })
 
 describe('fetchDispatcher', () => {
+  const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
+
+  function dispatchedHeaders (headers: unknown): unknown {
+    let received: unknown
+    const globalObject = {
+      [GLOBAL_DISPATCHER]: {
+        dispatch (opts: { headers?: unknown }): boolean {
+          received = opts.headers
+          return true
+        },
+      },
+    }
+    fetchDispatcher(globalObject)!.dispatch({ headers }, undefined)
+    return received
+  }
+
+  test('drops the sec-fetch headers from a request and keeps the rest', () => {
+    assert.deepEqual(dispatchedHeaders({ 'sec-fetch-mode': 'cors', 'Sec-Fetch-Site': 'none', accept: 'application/json' }), { accept: 'application/json' })
+    assert.deepEqual(dispatchedHeaders(['sec-fetch-mode', 'cors', 'authorization', 'Bearer t']), ['authorization', 'Bearer t'])
+    assert.deepEqual(dispatchedHeaders(new Map([['sec-fetch-mode', 'cors'], ['accept', '*/*']])), { accept: '*/*' })
+  })
+
   test('wraps the global dispatcher Node.js keeps', () => {
     assert.notEqual(fetchDispatcher(), undefined)
   })
