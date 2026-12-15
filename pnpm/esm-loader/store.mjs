@@ -11,7 +11,14 @@ export function loaderError (code, message) {
 export function openStore (manifestURL) {
   const manifestPath = fileURLToPath(manifestURL)
   const base = path.dirname(manifestPath)
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
+  const manifestFd = fs.openSync(manifestPath, 'r')
+  let manifest, verifiedAt
+  try {
+    verifiedAt = fs.fstatSync(manifestFd, { bigint: true }).mtimeNs
+    manifest = JSON.parse(fs.readFileSync(manifestFd, 'utf8'))
+  } finally {
+    fs.closeSync(manifestFd)
+  }
   if (!isRecord(manifest) || manifest.version !== 1 || typeof manifest.storeDir !== 'string') {
     throw loaderError('ERR_PNPM_LOADER_MANIFEST', `Invalid store manifest: ${manifestPath}`)
   }
@@ -39,7 +46,7 @@ export function openStore (manifestURL) {
     owner(filename)
     return directories.has(filename)
   }
-  const filesystem = virtualFilesystem({ file, isDirectory, virtualRoot })
+  const filesystem = virtualFilesystem({ file, isDirectory, virtualRoot, verifiedAt })
   return { packages, index, owner, filesystem, file, isDirectory, virtualRoot }
 }
 
@@ -151,7 +158,12 @@ export function within (root, filename) {
   return filename === root || filename.startsWith(`${root}${path.sep}`)
 }
 
-function virtualFilesystem ({ file, isDirectory, virtualRoot }) {
+/**
+ * @param {object} options
+ * @param {bigint} options.verifiedAt The manifest's mtime in nanoseconds. A store blob whose mtime is not
+ * newer is trusted without hashing, as `verifyStoreIntegrity` trusts unmodified store files during install.
+ */
+function virtualFilesystem ({ file, isDirectory, virtualRoot, verifiedAt }) {
   const jsonCache = new Map()
   function statSync (filename) {
     const normalized = path.resolve(filename)
@@ -171,10 +183,7 @@ function virtualFilesystem ({ file, isDirectory, virtualRoot }) {
     const entry = file(normalized)
     if (!entry) throw missing(filename)
     if (entry.source) return encoding ? entry.source.toString(encoding) : entry.source
-    const source = fs.readFileSync(entry.blob)
-    if (createHash('sha512').update(source).digest('hex') !== entry.hash) {
-      throw loaderError('ERR_PNPM_LOADER_INTEGRITY', `Store file failed integrity verification: ${entry.blob}`)
-    }
+    const source = readBlob(entry, verifiedAt)
     return encoding ? source.toString(encoding) : source
   }
   function readJsonSync (filename) {
@@ -186,6 +195,20 @@ function virtualFilesystem ({ file, isDirectory, virtualRoot }) {
     return parsed
   }
   return { statSync, readFileSync, readJsonSync }
+}
+
+function readBlob (entry, verifiedAt) {
+  const fd = fs.openSync(entry.blob, 'r')
+  try {
+    const modified = fs.fstatSync(fd, { bigint: true }).mtimeNs > verifiedAt
+    const source = fs.readFileSync(fd)
+    if (modified && createHash('sha512').update(source).digest('hex') !== entry.hash) {
+      throw loaderError('ERR_PNPM_LOADER_INTEGRITY', `Store file failed integrity verification: ${entry.blob}`)
+    }
+    return source
+  } finally {
+    fs.closeSync(fd)
+  }
 }
 
 function missing (filename) {
