@@ -67,12 +67,12 @@ pub enum PacklistError {
         #[error(source)]
         source: std::io::Error,
     },
-    /// Two file names that differ only in bytes that are not valid UTF-8
-    /// map to the same name in the package.
-    #[display("{:?} and {:?} have the same name in the package: {name}", files[0], files[1])]
+    /// Two paths that differ only in bytes that are not valid UTF-8 map to the
+    /// same name in the package, as two files or as a file and a directory.
+    #[display("{:?} and {:?} both have the name {name:?} in the package", files[0], files[1])]
     #[diagnostic(
         code(ERR_PNPM_FS_PACKLIST_NAME_COLLISION),
-        help("Rename one of the files so that both names are valid UTF-8.")
+        help("Rename one of them to a different name that is valid UTF-8.")
     )]
     NameCollision { name: String, files: Box<[PathBuf; 2]> },
 }
@@ -206,7 +206,7 @@ fn collect_own_files(
         }
     })
     .map_err(|source| io_error(pkg_dir, source))?;
-    match collision {
+    match collision.or_else(|| find_file_directory_collision(&out.files)) {
         Some(error) => Err(error),
         None => Ok(out),
     }
@@ -225,6 +225,27 @@ fn insert_entry(
     }
     let first = out.files.insert(rel.clone(), path.to_path_buf())?;
     Some(PacklistError::NameCollision { name: rel, files: Box::new([first, path.to_path_buf()]) })
+}
+
+/// A file whose packed name is also the packed name of a directory holding
+/// other selected files. Only a name with a U+FFFD replacement can do this.
+fn find_file_directory_collision(files: &BTreeMap<String, PathBuf>) -> Option<PacklistError> {
+    files
+        .iter()
+        .filter(|(name, _)| name.contains('�'))
+        .find_map(|(name, path)| {
+            name.match_indices('/')
+                .find_map(|(end, _)| {
+                    let file = files.get(&name[..end])?;
+                    let dir = path
+                        .ancestors()
+                        .nth(name[end..].matches('/').count())?;
+                    Some(PacklistError::NameCollision {
+                        name: name[..end].to_string(),
+                        files: Box::new([file.clone(), dir.to_path_buf()]),
+                    })
+                })
+        })
 }
 
 /// Whether `file_name` names a temporary lockfile staged by an atomic write.
