@@ -22,7 +22,6 @@ use super::{
     super::{
         LOCAL_SUBDEP_NOT_ALLOWED_VIOLATION_CODE,
         RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
-        candidates::file_key_mismatches_local_target,
         file_url_shape::FileShapeContext,
         local_git_shape::{
             extract_local_git_target,
@@ -31,6 +30,7 @@ use super::{
             local_git_key_raw_path,
         },
         offline_checks::strip_file_url_prefix,
+        shape_mismatch::file_key_mismatches_local_target,
     },
     LocalResolutionPolicy,
     is_deploy_entry,

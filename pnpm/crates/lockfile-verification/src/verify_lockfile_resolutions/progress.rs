@@ -81,6 +81,12 @@ impl<Reporter: self::Reporter> VerificationProgress<Reporter> {
         );
     }
 
+    /// Record entries satisfied synchronously because no active verifier
+    /// applies to them.
+    pub(super) fn mark_checked(&mut self, count: u64) {
+        self.checked += count;
+    }
+
     pub(super) fn pass(mut self) {
         self.passed = true;
     }

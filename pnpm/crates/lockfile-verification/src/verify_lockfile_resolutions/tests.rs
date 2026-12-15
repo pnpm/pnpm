@@ -232,6 +232,8 @@ impl ResolutionVerifier for CapturingVerifier {
 
 mod behavior;
 
+mod candidate_selection;
+
 mod reporting;
 
 mod lockfile;

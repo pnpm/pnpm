@@ -39,7 +39,6 @@ pub use offline_checks::{
 };
 
 use std::{
-    collections::BTreeMap,
     path::Path,
     sync::Arc,
 };
@@ -348,11 +347,12 @@ pub async fn verify_lockfile_resolutions<Reporter: self::Reporter>(
         return Ok(());
     }
 
-    let CollectedCandidates { candidates, skipped_replaced } =
-        collect_candidates_to_verify(lockfile, opts.replaced, &opts.exotic_subdeps)?;
-    let cache_target = cache_target.filter(|_| !skipped_replaced);
+    let selection =
+        collect_candidates_to_verify(lockfile, verifiers, opts.replaced, &opts.exotic_subdeps)?;
+    let total_entries = selection.total_entries();
+    let cache_target = cache_target.filter(|_| !selection.skipped_replaced);
     let registry_verified = verifiers.is_empty()
-        || candidates.is_empty()
+        || total_entries == 0
         || (opts.exotic_subdeps.is_enforced()
             && reuse_registry_verdict::<Reporter>(
                 cache_target,
@@ -361,8 +361,7 @@ pub async fn verify_lockfile_resolutions<Reporter: self::Reporter>(
                 verdict,
             ));
     if !registry_verified {
-        verify_candidates::<Reporter>(candidates, verifiers, opts.concurrency, lockfile_path_str)
-            .await?;
+        verify_candidates::<Reporter>(selection, opts.concurrency, lockfile_path_str).await?;
     }
     record_verdict(cache_target, &cache_verifiers, &mut hash_once, cache_precomputed);
     Ok(())
@@ -406,19 +405,15 @@ fn verify_packages_absent(
     Ok(())
 }
 
-struct CollectedCandidates {
-    candidates: Vec<Candidate>,
-    skipped_replaced: bool,
-}
-
 /// The lockfile entries the policy verifiers check, after the offline
 /// shape and exotic-subdep checks pass. Entries `replaced` matches are
 /// left out, and `skipped_replaced` tells whether any was.
-fn collect_candidates_to_verify(
-    lockfile: &Lockfile,
+fn collect_candidates_to_verify<'a>(
+    lockfile: &'a Lockfile,
+    verifiers: &'a [Arc<dyn ResolutionVerifier>],
     replaced: Option<ReplacedEntries<'_>>,
     exotic_subdeps: &ExoticSubdepsPolicy,
-) -> Result<CollectedCandidates, VerifyError> {
+) -> Result<CandidateSelection<'a>, VerifyError> {
     let mut skipped_replaced = false;
     if let Some(scope) = exotic_subdeps.scope() {
         let scan = collect_exotic_subdep_violations(lockfile, replaced, scope);
@@ -427,32 +422,21 @@ fn collect_candidates_to_verify(
         }
         skipped_replaced |= scan.skipped_replaced;
     }
-    let mut candidates = collect_candidates(lockfile);
-    let Some(ReplacedEntries(is_replaced)) = replaced else {
-        return Ok(CollectedCandidates { candidates, skipped_replaced });
-    };
-    let entries = candidates.len();
-    candidates.retain(|candidate| {
-        !is_replaced(ReplacedCandidate {
-            name: &candidate.name,
-            version: &candidate.version,
-            registry_name: candidate.registry_name.as_deref(),
-        })
-    });
-    skipped_replaced |= candidates.len() < entries;
-    Ok(CollectedCandidates { candidates, skipped_replaced })
+    let mut selection = collect_matching_candidates(lockfile, verifiers, replaced);
+    selection.skipped_replaced |= skipped_replaced;
+    Ok(selection)
 }
 
 async fn verify_candidates<Reporter: self::Reporter>(
-    candidates: Vec<Candidate>,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
+    selection: CandidateSelection<'_>,
     concurrency: Option<usize>,
     lockfile_path_str: Option<String>,
 ) -> Result<(), VerifyError> {
     let mut progress =
-        VerificationProgress::<Reporter>::start(candidates.len() as u64, lockfile_path_str);
+        VerificationProgress::<Reporter>::start(selection.total_entries(), lockfile_path_str);
+    progress.mark_checked(selection.unmatched_entries);
     let violations =
-        run_fan_out(candidates, verifiers, concurrency, &mut || progress.entry_checked())
+        run_fan_out_matched(selection.matched, concurrency, &mut || progress.entry_checked())
             .await
             .map_err(|message| VerifyError::RegistryMetaFetchFailed { message })?;
     if !violations.is_empty() {
@@ -565,9 +549,13 @@ pub async fn collect_resolution_policy_violations(
     if !shape_violations.is_empty() || verifiers.is_empty() {
         return Ok(shape_violations);
     }
+    let selection = collect_matching_candidates(lockfile, verifiers, None);
+    if selection.matched.is_empty() {
+        return Ok(Vec::new());
+    }
     // `Err(message)` is a transport failure the caller must surface rather than
     // treat as "no violations"; see [`run_fan_out`].
-    run_fan_out(collect_candidates(lockfile), verifiers, concurrency, &mut || {}).await
+    run_fan_out_matched(selection.matched, concurrency, &mut || {}).await
 }
 
 #[cfg(test)]
@@ -580,12 +568,13 @@ mod local_containment;
 mod local_git_shape;
 mod offline_checks;
 mod progress;
+mod shape_mismatch;
 
 use candidates::{
-    Candidate,
+    CandidateSelection,
     build_verification_error,
-    collect_candidates,
-    run_fan_out,
+    collect_matching_candidates,
+    run_fan_out_matched,
 };
 use exotic_subdeps::collect_exotic_subdep_violations;
 use offline_checks::{

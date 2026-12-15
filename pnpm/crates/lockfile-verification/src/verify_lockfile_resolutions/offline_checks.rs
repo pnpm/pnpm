@@ -259,7 +259,7 @@ pub(super) fn collect_resolution_shape_violations_with_ctx(
     let mut violations = Vec::new();
     for (key, metadata) in packages {
         let Some(reason) =
-            super::candidates::shape_mismatch_reason(key, &metadata.resolution, shape_ctx)
+            super::shape_mismatch::shape_mismatch_reason(key, &metadata.resolution, shape_ctx)
         else {
             continue;
         };

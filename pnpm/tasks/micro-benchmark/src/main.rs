@@ -59,6 +59,16 @@ struct CliArgs {
     #[clap(long)]
     full_workspace_resolution: bool,
 
+    #[clap(flatten)]
+    selected: SelectedBenchmark,
+
+    /// Compare against a baseline saved by `--save-baseline` without overwriting it.
+    #[clap(long, conflicts_with_all = ["full_workspace_resolution", "save_baseline"])]
+    compare_baseline: Option<String>,
+}
+
+#[derive(Debug, clap::Args)]
+struct SelectedBenchmark {
     /// Measure compact and full trust-history scans over 1,000 releases.
     #[clap(long, conflicts_with = "full_workspace_resolution")]
     trust_history: bool,
@@ -67,9 +77,9 @@ struct CliArgs {
     #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history"])]
     version_pick: bool,
 
-    /// Compare against a baseline saved by `--save-baseline` without overwriting it.
-    #[clap(long, conflicts_with_all = ["full_workspace_resolution", "save_baseline"])]
-    compare_baseline: Option<String>,
+    /// Measure only the lockfile-verification benchmarks.
+    #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history", "version_pick"])]
+    lockfile_verification: bool,
 }
 
 fn bench_tarball(criterion: &mut Criterion, server: &mut ServerGuard, fixtures_folder: &Path) {
@@ -306,8 +316,7 @@ fn main() {
     let CliArgs {
         save_baseline,
         full_workspace_resolution,
-        trust_history,
-        version_pick: version_pick_only,
+        selected,
         compare_baseline,
     } = CliArgs::parse();
     if full_workspace_resolution {
@@ -321,7 +330,7 @@ fn main() {
     if let Some(baseline) = save_baseline {
         criterion = criterion.save_baseline(baseline);
     }
-    if run_selected_benchmark(&mut criterion, trust_history, version_pick_only) {
+    if run_selected_benchmark(&mut criterion, &selected) {
         return;
     }
     let mut server = mockito::Server::new();
@@ -344,17 +353,17 @@ fn main() {
     workspace_sort::bench_workspace_sort(&mut criterion);
 }
 
-fn run_selected_benchmark(
-    criterion: &mut Criterion,
-    trust_history_only: bool,
-    version_pick_only: bool,
-) -> bool {
-    if trust_history_only {
+fn run_selected_benchmark(criterion: &mut Criterion, selected: &SelectedBenchmark) -> bool {
+    if selected.trust_history {
         trust_history::bench_trust_history(criterion);
         return true;
     }
-    if version_pick_only {
+    if selected.version_pick {
         version_pick::bench_version_pick(criterion);
+        return true;
+    }
+    if selected.lockfile_verification {
+        lockfile_verification::bench_local_containment(criterion);
         return true;
     }
     false
