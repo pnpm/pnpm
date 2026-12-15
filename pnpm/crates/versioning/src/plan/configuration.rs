@@ -1,3 +1,4 @@
+use crate::is_valid_lane_name;
 use pnpm_matcher::WildcardMatcher;
 
 use super::{
@@ -28,6 +29,12 @@ pub(super) fn resolve_lanes(
     };
     for (reference, lane) in &settings.lanes {
         if lane.eq_ignore_ascii_case("main") {
+            return Err(VersioningError::ReservedLaneName {
+                pkg_name: reference.clone(),
+                lane: lane.clone(),
+            });
+        }
+        if !is_valid_lane_name(lane) {
             return Err(VersioningError::InvalidLaneName {
                 pkg_name: reference.clone(),
                 lane: lane.clone(),

@@ -61,6 +61,12 @@ pub enum VersioningError {
         "versioning.lanes assigns {pkg_name} to the \"{lane}\" lane, but \"main\" is the reserved default lane. Remove the entry instead."
     )]
     #[diagnostic(code(ERR_PNPM_VERSIONING_INVALID_LANE_NAME))]
+    ReservedLaneName { pkg_name: String, lane: String },
+
+    #[display(
+        "versioning.lanes assigns {pkg_name} to the invalid lane name \"{lane}\". Lane names may contain only alphanumerics and hyphens, and cannot be purely numeric."
+    )]
+    #[diagnostic(code(ERR_PNPM_VERSIONING_INVALID_LANE_NAME))]
     InvalidLaneName { pkg_name: String, lane: String },
 
     #[display(
