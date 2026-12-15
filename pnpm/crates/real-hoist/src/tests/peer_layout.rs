@@ -510,6 +510,69 @@ snapshots:
     assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
 }
 
+/// `c` takes both `f` and `f-alias` from `f@3`, so its suffix records
+/// `f@3` once for each. `e` takes `f-other` from `f@2`, which sorts first in
+/// `m`'s suffix.
+#[test]
+fn a_peer_that_shares_its_provider_with_another_alias_stays_bound() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  e@1.0.0: {resolution: {integrity: sha512-e}, peerDependencies: {f-other: 'npm:f@*'}}
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+snapshots:
+  c@1.0.0(f@3.0.0)(f@3.0.0):
+    dependencies: {f: 3.0.0, f-alias: f@3.0.0}
+  e@1.0.0(f@2.0.0):
+    dependencies: {f-other: f@2.0.0}
+  f@2.0.0: {}
+  f@3.0.0: {}
+  m@1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0):
+    dependencies: {c: 1.0.0(f@3.0.0)(f@3.0.0), e: 1.0.0(f@2.0.0)}
+    transitivePeerDependencies: [f, f-alias, f-other]
+";
+    let key = "m@1.0.0(f@2.0.0)(f@3.0.0)(f@3.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
+}
+
+/// `c` takes `f` and `f-alias` from two copies of `f@1.0.0` that differ in
+/// their own peers. The alias's copy sorts first in `m`'s suffix.
+#[test]
+fn one_dependency_takes_two_peers_from_copies_with_different_peers() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  f@1.0.0: {resolution: {integrity: sha512-f}, peerDependencies: {r: '*'}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  r@1.0.0: {resolution: {integrity: sha512-r1}}
+  r@2.0.0: {resolution: {integrity: sha512-r2}}
+snapshots:
+  c@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {f: 1.0.0(r@2.0.0), f-alias: f@1.0.0(r@1.0.0)}
+  f@1.0.0(r@1.0.0):
+    dependencies: {r: 1.0.0}
+  f@1.0.0(r@2.0.0):
+    dependencies: {r: 2.0.0}
+  m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {c: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+    transitivePeerDependencies: [f, f-alias]
+  r@1.0.0: {}
+  r@2.0.0: {}
+";
+    let key = "m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@1.0.0(r@2.0.0)"));
+}
+
 /// `m`'s key names its transitive peer's provider as `f@1.0.0`. `a` holds
 /// `f@1.0.0(r@1.0.0)` as a dependency of its own, and `c` takes `f` as a
 /// peer bound to `f@1.0.0(r@2.0.0)`. Only `c` says what the peer is bound

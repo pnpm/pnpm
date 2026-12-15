@@ -258,9 +258,9 @@ impl<'search> ProviderSearch<'search> {
     /// it to the provider. A dependency of its own on the same package says
     /// nothing about the peer.
     ///
-    /// Without a `package` to look for, a dependency that holds the same
-    /// package under another of its peers says nothing either: its suffix
-    /// may record the package for that peer alone.
+    /// Without a `package` to look for, a dependency whose other peers
+    /// account for every suffix entry of the provider says nothing either:
+    /// its own dependency on the provider is then a regular one.
     fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<PkgNameVerPeer> {
         let full = dependency_key(dependency, &self.alias)
             .filter(|full| {
@@ -272,24 +272,40 @@ impl<'search> ProviderSearch<'search> {
         if !peers.contains(self.peer) {
             return None;
         }
-        if self.package.is_none() && self.another_peer_holds(dependency, &peers, &full) {
+        if self.package.is_none() && self.claimed_by_other_peers((key, dependency), &peers, &full) {
             return None;
         }
         Some(full)
     }
 
-    fn another_peer_holds(
+    /// Whether `key`'s suffix records `full` no more often than the other
+    /// peers of the dependency hold it. A hashed suffix names no provider, so
+    /// it claims nothing.
+    fn claimed_by_other_peers(
         &self,
-        dependency: &SnapshotEntry,
+        (key, dependency): (&PkgNameVerPeer, &SnapshotEntry),
         peers: &IndexSet<String>,
         full: &PkgNameVerPeer,
     ) -> bool {
-        let package = full.without_peer();
-        peers
+        let others = peers
             .iter()
             .filter(|name| name.as_str() != self.peer)
             .filter_map(|name| own_dependency_key(dependency, name))
-            .any(|held| held.without_peer() == package)
+            .filter(|held| held == full)
+            .count();
+        if others == 0 {
+            return false;
+        }
+        let Some(bindings) = PeerBindings::from_key(key) else { return true };
+        if matches!(bindings, PeerBindings::Hashed) {
+            return false;
+        }
+        let package = full.without_peer();
+        let recorded = bindings
+            .providers()
+            .filter(|entry| entry == full || *entry == package)
+            .count();
+        recorded <= others
     }
 }
 
