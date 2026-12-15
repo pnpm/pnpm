@@ -2,6 +2,8 @@
     clippy::disallowed_methods,
     reason = "test setup starts processes the executor does not run"
 )]
+#[cfg(unix)]
+use super::sh::write_windows_host_sh_node_path;
 use super::{
     CmdShimBatch,
     ScriptRuntime,
@@ -26,7 +28,6 @@ use super::{
         SH_SHIM_WSLPATH_LINE,
         strip_exe_suffix,
         upper_case_cmd_switch,
-        write_windows_host_sh_node_path,
     },
 };
 use crate::{
