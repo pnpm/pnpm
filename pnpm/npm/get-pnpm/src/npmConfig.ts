@@ -40,7 +40,7 @@ export interface RegistryConfig {
 export function registryConfigFromEnv (opts: RegistryConfigOptions = {}): RegistryConfig {
   const env = opts.env ?? process.env
   const cwd = opts.cwd ?? process.cwd()
-  const rawRegistry = env.npm_config_registry ?? env.NPM_CONFIG_REGISTRY ?? DEFAULT_REGISTRY
+  const rawRegistry = envSetting(env, 'npm_config_', 'registry') ?? DEFAULT_REGISTRY
   const embedded = registryAndEmbeddedAuth(rawRegistry)
   const registry = embedded.registry
   // Highest precedence first, as npm layers them.
@@ -90,6 +90,21 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
  * The `npm_config_*` variables. npm sets them for the programs it runs, a
  * `ca` array joined into one value.
  */
+/**
+ * The value of `setting` under `prefix`, such as `npm_config_`, in lowercase
+ * or uppercase. When both spellings are set, the later one in the environment
+ * wins, as in npm. An empty value reads as unset.
+ */
+export function envSetting (env: NodeJS.ProcessEnv, prefix: string, setting: string): string | undefined {
+  const lower = `${prefix}${setting}`
+  const upper = lower.toUpperCase()
+  let found: string | undefined
+  for (const [name, value] of Object.entries(env)) {
+    if (value && (name === lower || name === upper)) found = value
+  }
+  return found
+}
+
 function envSource (env: NodeJS.ProcessEnv, cwd: string): ConfigSource {
   const entries: Array<[string, string]> = []
   for (const [name, value] of Object.entries(env)) {
@@ -245,7 +260,7 @@ function registryScope (key: string, suffix: string, protocol: string): { host: 
 }
 
 function projectNpmrcs (cwd: string, env: NodeJS.ProcessEnv): NpmrcCandidate[] {
-  const configured = env.npm_config_local_prefix ?? env.NPM_CONFIG_LOCAL_PREFIX
+  const configured = envSetting(env, 'npm_config_', 'local_prefix')
   if (configured != null) {
     return [{ path: path.join(configured, '.npmrc'), ignoreUnreadable: false }]
   }
@@ -269,20 +284,19 @@ function findProjectRoot (cwd: string): string {
 }
 
 function userNpmrc (opts: RegistryConfigOptions, env: NodeJS.ProcessEnv): NpmrcCandidate {
-  const configured = env.npm_config_userconfig ?? env.NPM_CONFIG_USERCONFIG
+  const configured = envSetting(env, 'npm_config_', 'userconfig')
   return configured != null
     ? { path: configured, ignoreUnreadable: false }
     : { path: path.join(npmHomeDir(opts, env), '.npmrc'), ignoreUnreadable: true }
 }
 
 function globalNpmrc (opts: RegistryConfigOptions, env: NodeJS.ProcessEnv): NpmrcCandidate {
-  const configured = env.npm_config_globalconfig ?? env.NPM_CONFIG_GLOBALCONFIG
+  const configured = envSetting(env, 'npm_config_', 'globalconfig')
   if (configured != null) return { path: configured, ignoreUnreadable: false }
 
   const platform = opts.platform ?? process.platform
   const homeDir = npmHomeDir(opts, env)
-  const prefix = env.npm_config_prefix ??
-    env.NPM_CONFIG_PREFIX ??
+  const prefix = envSetting(env, 'npm_config_', 'prefix') ??
     (platform === 'win32'
       ? path.join(env.APPDATA ?? path.join(homeDir, 'AppData', 'Roaming'), 'npm')
       : path.dirname(path.dirname(opts.execPath ?? process.execPath)))

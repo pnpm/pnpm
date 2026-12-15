@@ -359,3 +359,10 @@ function tempDir (): string {
   tmpDirs.push(dir)
   return dir
 }
+
+test('takes the later of npm_config_registry and NPM_CONFIG_REGISTRY, skipping an empty one', () => {
+  const registry = (env: NodeJS.ProcessEnv): string => registryConfigFromEnv({ env }).registry
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: 'https://upper.test/' }), 'https://upper.test/')
+  assert.equal(registry({ NPM_CONFIG_REGISTRY: 'https://upper.test/', npm_config_registry: 'https://lower.test/' }), 'https://lower.test/')
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: '' }), 'https://lower.test/')
+})

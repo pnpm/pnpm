@@ -3,17 +3,21 @@
 
 use crate::{
     api::EnvVar,
+    config_env::{
+        EmptyEnvValue,
+        read_pnpm_config_env,
+    },
     naming_cases::{
         to_camel_case,
         to_kebab_case,
     },
-    read_pnpm_env,
 };
 use std::collections::BTreeMap;
 
-/// Read an env var by its upper-case suffix through [`read_pnpm_env`].
+/// Read an env var by its upper-case suffix. Empty values are treated as unset.
 pub(super) fn read_env<Sys: EnvVar>(suffix: &str) -> Option<String> {
-    read_pnpm_env::<Sys>(&suffix.to_lowercase(), suffix)
+    read_pnpm_config_env::<Sys>(&suffix.to_ascii_lowercase(), EmptyEnvValue::Unset)
+        .map(|var| var.value)
 }
 
 /// Read an env var by suffix, keeping an empty value as `Some("")`.
@@ -33,12 +37,9 @@ pub(super) fn read_env<Sys: EnvVar>(suffix: &str) -> Option<String> {
 ///   tags.
 /// - `nodeOptions`: `""` disables options from lower-priority settings while
 ///   leaving the child process's inherited `NODE_OPTIONS` intact.
-///
-/// The lowercase spelling wins whenever it is set, as in [`read_env`].
 pub(super) fn read_env_allow_empty<Sys: EnvVar>(suffix: &str) -> Option<String> {
-    let lower = format!("pnpm_config_{}", suffix.to_lowercase());
-    let upper = format!("PNPM_CONFIG_{suffix}");
-    Sys::var(&lower).or_else(|| Sys::var(&upper))
+    read_pnpm_config_env::<Sys>(&suffix.to_ascii_lowercase(), EmptyEnvValue::Value)
+        .map(|var| var.value)
 }
 
 /// Where a section reader gets one setting's string value.

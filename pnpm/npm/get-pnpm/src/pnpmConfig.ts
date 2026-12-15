@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { certificateAuthorities, type ConfigSource } from './npmConfig.js'
+import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
 import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
 import { parseYamlDocument } from './yaml.js'
@@ -126,11 +126,11 @@ export function pnpmProxyConfig (opts: PnpmProxyConfigOptions = {}): ProxyEnv {
   )
   const overlays: ProxySettings[] = [
     {
-      httpsProxy: pnpmSettingFromEnv(env, 'https_proxy'),
-      httpProxy: pnpmSettingFromEnv(env, 'http_proxy'),
-      noProxy: pnpmSettingFromEnv(env, 'no_proxy'),
-      noproxy: pnpmSettingFromEnv(env, 'noproxy'),
-      proxy: pnpmSettingFromEnv(env, 'proxy'),
+      httpsProxy: envSetting(env, 'pnpm_config_', 'https_proxy'),
+      httpProxy: envSetting(env, 'pnpm_config_', 'http_proxy'),
+      noProxy: envSetting(env, 'pnpm_config_', 'no_proxy'),
+      noproxy: envSetting(env, 'pnpm_config_', 'noproxy'),
+      proxy: envSetting(env, 'pnpm_config_', 'proxy'),
     },
     readGlobalConfigProxySettings(opts, env),
     {
@@ -169,10 +169,6 @@ function noProxyValue (value: unknown): string | undefined {
 }
 
 const UNSET_VALUES = new Set(['', 'false', 'null'])
-
-function pnpmSettingFromEnv (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  return env[`pnpm_config_${key}`] ?? env[`PNPM_CONFIG_${key.toUpperCase()}`]
-}
 
 /** The uppercase spelling wins, as it does in pnpm. */
 function envValue (env: NodeJS.ProcessEnv, key: string): string | undefined {
@@ -326,9 +322,7 @@ function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv):
 type ParseEntry = (key: string, value: string, file: string) => [string, string] | undefined
 
 function settingFromEnv (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const upper = key.toUpperCase()
-  return env[`pnpm_config_${key}`] || env[`PNPM_CONFIG_${upper}`] ||
-    env[`npm_config_${key}`] || env[`NPM_CONFIG_${upper}`] || undefined
+  return envSetting(env, 'pnpm_config_', key) ?? envSetting(env, 'npm_config_', key)
 }
 
 function userNpmrcPath (env: NodeJS.ProcessEnv, homeDir: string | undefined): string {
