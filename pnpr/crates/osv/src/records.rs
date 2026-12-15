@@ -25,6 +25,7 @@ use super::{
     ranges::{
         OsvRange,
         build_vulnerable_versions_str,
+        parse_explicit_alternative,
         parse_npm_range,
     },
     severity::{
@@ -186,6 +187,7 @@ struct AffectedBounds {
     raw_versions: HashSet<String>,
     exact_versions: HashSet<Version>,
     ranges: Vec<SemverRange>,
+    explicit_alternatives: HashSet<String>,
     explicit_ranges: Vec<Range>,
     range_clauses: Vec<String>,
     max_severity: Option<SeverityLevel>,
@@ -203,8 +205,12 @@ fn process_one_affected(affected: OsvAffected, bounds: &mut AffectedBounds) {
         .filter(|range_str| !range_str.is_empty());
     if let Some(explicit) = explicit {
         bounds.range_clauses.push(explicit.to_string());
-        if let Ok(parsed) = explicit.parse::<Range>() {
-            bounds.explicit_ranges.push(parsed);
+        for alternative in explicit.split("||").map(str::trim) {
+            if bounds.explicit_alternatives.insert(alternative.to_owned())
+                && let Some(parsed) = parse_explicit_alternative(alternative)
+            {
+                bounds.explicit_ranges.push(parsed);
+            }
         }
     }
     for range in &affected.ranges {
@@ -261,6 +267,7 @@ fn collect_affected_bounds(affected_list: Vec<OsvAffected>) -> AffectedBounds {
         raw_versions: HashSet::new(),
         exact_versions: HashSet::new(),
         ranges: Vec::new(),
+        explicit_alternatives: HashSet::new(),
         explicit_ranges: Vec::new(),
         range_clauses: Vec::new(),
         max_severity: None,

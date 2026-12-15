@@ -168,6 +168,30 @@ fn explicit_range_matches_beside_custom_versions() {
 }
 
 #[test]
+fn explicit_range_alternative_with_contradictory_comparators_matches_nothing() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("GHSA-contradictory.json"),
+        r#"{
+          "id": "GHSA-contradictory",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "contradictory-pkg" },
+            "database_specific": {
+              "last_known_affected_version_range": ">=1.0.0 <1.0.0 || >=5.0.0 <6.0.0"
+            }
+          }]
+        }"#,
+    )
+    .expect("write record");
+
+    let index = OsvIndex::load_from_path(dir.path()).expect("load index");
+
+    assert!(index.vulnerability_ids("contradictory-pkg", "0.5.0").is_empty());
+    assert!(index.vulnerability_ids("contradictory-pkg", "2.0.0").is_empty());
+    assert_eq!(index.vulnerability_ids("contradictory-pkg", "5.1.0"), vec!["GHSA-contradictory"],);
+}
+
+#[test]
 fn package_name_lookup_is_case_insensitive() {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(

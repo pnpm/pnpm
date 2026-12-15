@@ -97,6 +97,15 @@ fn resolve_range_limit(events: &[OsvEvent]) -> Option<(&str, Version)> {
     if unbounded { None } else { max_limit }
 }
 
+/// Parses one `||` alternative of an explicit affected range. Returns `None`
+/// for an alternative whose comparators admit no version: the pinned
+/// `node-semver` keeps such comparators as separate intervals, which would
+/// match versions on both sides.
+pub(super) fn parse_explicit_alternative(alternative: &str) -> Option<Range> {
+    let parsed: Range = alternative.parse().ok()?;
+    (!parsed.to_string().contains("||")).then_some(parsed)
+}
+
 type ToSemverEvent = fn(Version) -> SemverEvent;
 
 fn event_bound(event: &OsvEvent) -> Option<(&str, ToSemverEvent)> {
