@@ -35,7 +35,7 @@ If you already have pnpm v11.10.0 or newer, update directly to pnpm 12:
 pnpm self-update
 ```
 
-Inside a project that pins pnpm through the `packageManager` field, [`self-update`] only updates that pin instead of installing pnpm globally.
+If your project pins pnpm through `packageManager` or `devEngines.packageManager`, [`self-update`] installs the resolved version globally and then updates that pin. When Homebrew or Corepack manages pnpm, it updates the pin without changing the global installation.
 
 ## Using a standalone script
 
