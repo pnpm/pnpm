@@ -64,32 +64,44 @@ fn is_non_local_filesystem_subdep_ref(
     is_declared_prefix: &dyn Fn(&str) -> bool,
 ) -> bool {
     for _ in 0..MAX_WRAPPER_LAYERS {
-        if let Some(aliased) = strip_ascii_case_prefix(spec, "npm:")
-            && let Ok((_alias, wrapped)) = split_name_suffix(aliased)
-        {
-            spec = wrapped;
-            continue;
+        match classify_subdep_layer(spec, is_declared_prefix) {
+            SubdepLayer::Wrapped(wrapped) => spec = wrapped,
+            SubdepLayer::Verdict(is_filesystem) => return is_filesystem,
         }
-        if has_non_local_forbidden_protocol(spec)
-            || strip_package_name_from_local_spec(spec).is_some()
-        {
-            return true;
-        }
-        let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") else {
-            return is_unwrapped_filesystem_ref(spec, is_declared_prefix);
-        };
-        if is_workspace_path_suffix(rest) {
-            return true;
-        }
-        let (Some(_alias), version) = pnpm_workspace_spec::split_alias_version(rest) else {
-            return false;
-        };
-        if version == "~" {
-            return false;
-        }
-        spec = version;
     }
     true
+}
+
+enum SubdepLayer<'spec> {
+    Wrapped(&'spec str),
+    Verdict(bool),
+}
+
+fn classify_subdep_layer<'spec>(
+    spec: &'spec str,
+    is_declared_prefix: &dyn Fn(&str) -> bool,
+) -> SubdepLayer<'spec> {
+    if let Some(wrapped) = peel_one_npm_alias(spec) {
+        return SubdepLayer::Wrapped(wrapped);
+    }
+    if has_non_local_forbidden_protocol(spec) || strip_package_name_from_local_spec(spec).is_some()
+    {
+        return SubdepLayer::Verdict(true);
+    }
+    match strip_ascii_case_prefix(spec, "workspace:") {
+        Some(rest) => classify_workspace_layer(rest),
+        None => SubdepLayer::Verdict(is_unwrapped_filesystem_ref(spec, is_declared_prefix)),
+    }
+}
+
+fn classify_workspace_layer(rest: &str) -> SubdepLayer<'_> {
+    if is_workspace_path_suffix(rest) {
+        return SubdepLayer::Verdict(true);
+    }
+    match pnpm_workspace_spec::split_alias_version(rest) {
+        (Some(_alias), version) if version != "~" => SubdepLayer::Wrapped(version),
+        _ => SubdepLayer::Verdict(false),
+    }
 }
 
 fn is_unwrapped_filesystem_ref(spec: &str, is_declared_prefix: &dyn Fn(&str) -> bool) -> bool {
@@ -131,15 +143,18 @@ const MAX_WRAPPER_LAYERS: usize = 8;
 #[must_use]
 pub fn peel_npm_alias(mut spec: &str) -> &str {
     for _ in 0..MAX_WRAPPER_LAYERS {
-        let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") else {
-            break;
-        };
-        let Ok((_alias, wrapped)) = split_name_suffix(aliased) else {
+        let Some(wrapped) = peel_one_npm_alias(spec) else {
             break;
         };
         spec = wrapped;
     }
     spec
+}
+
+fn peel_one_npm_alias(spec: &str) -> Option<&str> {
+    let aliased = strip_ascii_case_prefix(spec, "npm:")?;
+    let (_alias, wrapped) = split_name_suffix(aliased).ok()?;
+    Some(wrapped)
 }
 
 fn has_non_local_forbidden_protocol(spec: &str) -> bool {
