@@ -1,3 +1,5 @@
+mod local_chunks;
+
 use super::{
     BlobUpload,
     BlobUploadWriter,
@@ -87,25 +89,6 @@ impl RemoteUploadStore {
 
     fn key(&self, id: &str, object: &str) -> Path {
         Path::from(format!("{}{id}/{object}", self.prefix))
-    }
-
-    /// Where this replica keeps its copy of a chunk it committed, so
-    /// completing the upload here reads the chunk from disk rather than
-    /// downloading it back. A chunk id names one commit's bytes, so the copy
-    /// never changes once written.
-    fn local_chunk(&self, id: &str, chunk: &str) -> PathBuf {
-        self.scratch.join(format!("{id}-{chunk}"))
-    }
-
-    async fn remove_local_chunks(&self, id: &str, chunks: &[String]) {
-        for chunk in chunks {
-            let path = self.local_chunk(id, chunk);
-            if let Err(error) = fs::remove_file(&path).await
-                && error.kind() != std::io::ErrorKind::NotFound
-            {
-                tracing::warn!(%error, path = %path.display(), "failed to remove a local upload chunk");
-            }
-        }
     }
 
     async fn read(&self, id: &str) -> Result<Option<VersionedRecord>> {
@@ -405,13 +388,8 @@ impl RemoteUpload {
 
     /// Append `chunk` to `file`, from this replica's copy when it has one.
     async fn copy_chunk(&self, chunk: &str, file: &mut fs::File) -> Result<()> {
-        match fs::File::open(self.backend.local_chunk(&self.id, chunk)).await {
-            Ok(mut local) => {
-                tokio::io::copy(&mut local, file).await?;
-                return Ok(());
-            }
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error.into()),
+        if self.backend.copy_local_chunk(&self.id, chunk, file).await? {
+            return Ok(());
         }
         let mut stream = self.backend.store
             .get(&self.backend.key(&self.id, chunk))

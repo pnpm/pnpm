@@ -426,7 +426,8 @@ async fn the_committing_replica_completes_from_its_local_chunks() {
     drop(here);
     let left: Vec<_> = std::fs::read_dir(first_disk.path())
         .unwrap()
-        .map(|entry| entry.unwrap().file_name())
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
         .collect();
     assert!(left.is_empty(), "{left:?}");
     assert!(
