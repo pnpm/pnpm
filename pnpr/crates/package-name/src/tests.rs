@@ -275,7 +275,7 @@ fn portable_segments_exclude_what_windows_aliases() {
         "a*b",
         "a<b",
         "a>b",
-        "a\"b",
+        r#"a"b"#,
         "a|b",
     ] {
         assert!(!is_portable_path_segment(segment), "accepted {segment:?}");
