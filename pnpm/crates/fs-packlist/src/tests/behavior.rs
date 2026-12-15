@@ -254,3 +254,68 @@ fn non_utf8_names_work_with_ignore_rules_and_wildcards() {
         .any(|key| key.contains("inside.js"));
     assert!(!has_inside);
 }
+
+#[cfg(unix)]
+#[test]
+fn non_regular_ignore_files_and_symlinks_are_skipped_without_blocking() {
+    use command_extra::CommandExtra;
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    super::write(root, "package.json", r#"{"name":"special-ignore","version":"1.0.0"}"#);
+    super::write(root, ".gitignore", "*.rootdrop\n");
+    super::touch(root, "keep.js");
+    super::touch(root, "drop.rootdrop");
+
+    symlink("/dev/zero", root.join(".npmignore")).unwrap();
+
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    symlink("/dev/zero", root.join("sub/.npmignore")).unwrap();
+    super::write(root, "sub/.gitignore", "*.subdrop\n");
+    super::touch(root, "sub/keep.js");
+    super::touch(root, "sub/drop.subdrop");
+
+    std::fs::create_dir_all(root.join("fifo")).unwrap();
+    let fifo_path = root.join("fifo/.npmignore");
+    let status = std::process::Command::new("mkfifo")
+        .with_arg(&fifo_path)
+        .status()
+        .unwrap();
+    assert!(status.success());
+    super::write(root, "fifo/.gitignore", "*.fifodrop\n");
+    super::touch(root, "fifo/keep.js");
+    super::touch(root, "fifo/drop.fifodrop");
+
+    std::fs::create_dir_all(root.join("symfifo")).unwrap();
+    symlink(&fifo_path, root.join("symfifo/.npmignore")).unwrap();
+    super::touch(root, "symfifo/keep.js");
+
+    let manifest = json!({ "name": "special-ignore", "version": "1.0.0" });
+    let out = packlist(root, &manifest).unwrap();
+
+    assert_eq!(out, ["fifo/keep.js", "keep.js", "package.json", "sub/keep.js", "symfifo/keep.js"]);
+}
+
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn mixed_case_nested_ignore_files_apply_on_case_insensitive_filesystems() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    super::write(root, "package.json", r#"{"name":"mixed-case","version":"1.0.0"}"#);
+    std::fs::create_dir_all(root.join("sub")).unwrap();
+    super::write(root, "sub/.NPMIGNORE", "*.secret\n");
+    super::write(root, "sub/.gitignore", "*.other\n");
+    super::touch(root, "sub/keep.js");
+    super::touch(root, "sub/drop.secret");
+    super::touch(root, "sub/file.other");
+
+    if !root.join("sub/.npmignore").exists() {
+        return;
+    }
+
+    let manifest = json!({ "name": "mixed-case", "version": "1.0.0" });
+    let out = packlist(root, &manifest).unwrap();
+
+    assert_eq!(out, vec!["package.json", "sub/file.other", "sub/keep.js"]);
+}

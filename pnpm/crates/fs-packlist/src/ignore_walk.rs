@@ -30,6 +30,7 @@ use rule::{
 };
 use std::{
     collections::BTreeSet,
+    ffi::OsString,
     fs,
     io,
     marker::PhantomData,
@@ -127,7 +128,7 @@ struct Walker<'a, Sys> {
 impl<Sys: FsReadDir + FsRead> Walker<'_, Sys> {
     fn walk_entries(
         &mut self,
-        entries: &[fs::DirEntry],
+        entries: &[ListedEntry],
         rules: &DirRules<'_>,
         depth: usize,
     ) -> io::Result<()> {
@@ -139,12 +140,11 @@ impl<Sys: FsReadDir + FsRead> Walker<'_, Sys> {
 
     fn visit_entry(
         &mut self,
-        entry: &fs::DirEntry,
+        listed: &ListedEntry,
         rules: &DirRules<'_>,
         depth: usize,
     ) -> io::Result<()> {
-        let file_name = entry.file_name();
-        let name = file_name.to_string_lossy();
+        let name = listed.name.to_string_lossy();
         if name == ".npmrc" || is_pruned(&name, depth) {
             return Ok(());
         }
@@ -153,20 +153,20 @@ impl<Sys: FsReadDir + FsRead> Walker<'_, Sys> {
         if !kept.as_file && !kept.as_dir {
             return Ok(());
         }
-        let file_type = match entry.file_type() {
+        let file_type = match listed.entry.file_type() {
             Err(error) if pnpm_fs::is_not_found(&error) => return Ok(()),
             file_type => file_type?,
         };
         if !file_type.is_dir() {
             if kept.as_file {
                 let prev_len = self.push_rel_segment(&name);
-                (self.on_file)(entry.path(), &self.rel_path, file_type);
+                (self.on_file)(listed.entry.path(), &self.rel_path, file_type);
                 self.rel_path.truncate(prev_len);
             }
             return Ok(());
         }
         if kept.as_dir {
-            self.walk_child_dir(&entry.path(), rules, &name, included, depth)?;
+            self.walk_child_dir(&listed.entry.path(), rules, &name, included, depth)?;
         }
         Ok(())
     }
@@ -334,6 +334,11 @@ enum DirPresence {
     MayBeMissing,
 }
 
+pub(super) struct ListedEntry {
+    pub(super) entry: fs::DirEntry,
+    pub(super) name: OsString,
+}
+
 /// The entries of `dir`, all read before any is visited. A listing that fails
 /// with `NotFound` part-way is read again: on macOS, listings of a directory
 /// that still exists have failed that way while another process renamed one
@@ -344,7 +349,7 @@ enum DirPresence {
 fn list_dir<Sys: FsReadDir>(
     dir: &Path,
     presence: DirPresence,
-) -> io::Result<Option<Vec<fs::DirEntry>>> {
+) -> io::Result<Option<Vec<ListedEntry>>> {
     let may_be_missing = matches!(presence, DirPresence::MayBeMissing);
     let mut attempt = 1;
     loop {
@@ -352,13 +357,25 @@ fn list_dir<Sys: FsReadDir>(
             Err(error) if may_be_missing && pnpm_fs::is_not_found(&error) => return Ok(None),
             listing => listing?,
         };
-        match listing.collect::<io::Result<Vec<_>>>() {
+        match collect_entries(listing) {
             Err(error) if pnpm_fs::is_not_found(&error) && attempt < LISTING_ATTEMPTS => {
                 attempt += 1;
             }
             entries => return entries.map(Some),
         }
     }
+}
+
+fn collect_entries(
+    listing: impl Iterator<Item = io::Result<fs::DirEntry>>,
+) -> io::Result<Vec<ListedEntry>> {
+    listing
+        .map(|item| {
+            let entry = item?;
+            let name = entry.file_name();
+            Ok(ListedEntry { entry, name })
+        })
+        .collect()
 }
 
 fn is_pruned(name: &str, depth: usize) -> bool {

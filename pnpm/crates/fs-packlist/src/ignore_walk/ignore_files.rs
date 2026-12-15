@@ -1,11 +1,12 @@
 use super::{
     FsRead,
+    ListedEntry,
     PackageRules,
     files_field,
     rule::IgnoreRule,
 };
 use std::{
-    fs,
+    ffi::OsStr,
     io,
     path::{
         Component,
@@ -59,35 +60,75 @@ pub(super) fn root_rules<Sys: FsRead>(
     Ok(matcher)
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IgnoreSource {
+    None,
+    Regular,
+    CheckMetadata,
+}
+
+impl IgnoreSource {
+    fn is_present(self) -> bool {
+        self != Self::None
+    }
+}
+
 /// Reads `.npmignore` or `.gitignore` in `dir` only if `entries` contains one,
 /// skipping stats and opens on directories that have neither.
 pub(super) fn read_dir_rules_from_entries<Sys: FsRead>(
     dir: &Path,
-    entries: &[fs::DirEntry],
+    entries: &[ListedEntry],
 ) -> io::Result<Vec<IgnoreRule>> {
-    let mut has_npmignore = false;
-    let mut has_gitignore = false;
-    for entry in entries {
-        let name = entry.file_name();
-        if name == ".npmignore" && entry_may_be_file(entry) {
-            has_npmignore = true;
-        } else if name == ".gitignore" && entry_may_be_file(entry) {
-            has_gitignore = true;
+    let mut npmignore = IgnoreSource::None;
+    let mut gitignore = IgnoreSource::None;
+    for listed in entries {
+        let npm_candidate = classify_ignore_entry(listed, ".npmignore");
+        if npm_candidate.is_present() {
+            npmignore = npm_candidate;
+            continue;
+        }
+        let git_candidate = classify_ignore_entry(listed, ".gitignore");
+        if git_candidate.is_present() {
+            gitignore = git_candidate;
         }
     }
-    if has_npmignore && let Some(content) = read_ignore_file::<Sys>(&dir.join(".npmignore"))? {
+    if npmignore.is_present()
+        && let Some(content) = read_ignore_file::<Sys>(&dir.join(".npmignore"), npmignore)?
+    {
         return Ok(parse_ignore_rules(&content));
     }
-    if has_gitignore && let Some(content) = read_ignore_file::<Sys>(&dir.join(".gitignore"))? {
+    if gitignore.is_present()
+        && let Some(content) = read_ignore_file::<Sys>(&dir.join(".gitignore"), gitignore)?
+    {
         return Ok(parse_ignore_rules(&content));
     }
     Ok(Vec::new())
 }
 
-fn entry_may_be_file(entry: &fs::DirEntry) -> bool {
-    entry
-        .file_type()
-        .is_ok_and(|file_type| file_type.is_file() || file_type.is_symlink())
+fn classify_ignore_entry(listed: &ListedEntry, expected: &str) -> IgnoreSource {
+    let exact = listed.name == expected;
+    if !exact && !matches_ignore_name_folded(&listed.name, expected) {
+        return IgnoreSource::None;
+    }
+    match listed.entry.file_type() {
+        Ok(file_type) if file_type.is_file() => {
+            if exact {
+                IgnoreSource::Regular
+            } else {
+                IgnoreSource::CheckMetadata
+            }
+        }
+        Ok(file_type) if file_type.is_symlink() => IgnoreSource::CheckMetadata,
+        Ok(_) => IgnoreSource::None,
+        Err(_) => IgnoreSource::CheckMetadata,
+    }
+}
+
+fn matches_ignore_name_folded(name: &OsStr, expected: &str) -> bool {
+    cfg!(any(windows, target_os = "macos"))
+        && name
+            .to_str()
+            .is_some_and(|text| text.eq_ignore_ascii_case(expected))
 }
 
 fn read_dir_rules<Sys: FsRead>(dir: &Path) -> io::Result<Vec<IgnoreRule>> {
@@ -95,10 +136,13 @@ fn read_dir_rules<Sys: FsRead>(dir: &Path) -> io::Result<Vec<IgnoreRule>> {
 }
 
 fn read_dir_ignore_file<Sys: FsRead>(dir: &Path) -> io::Result<DirIgnoreFile> {
-    if let Some(content) = read_ignore_file::<Sys>(&dir.join(".npmignore"))? {
+    if let Some(content) =
+        read_ignore_file::<Sys>(&dir.join(".npmignore"), IgnoreSource::CheckMetadata)?
+    {
         return Ok(DirIgnoreFile { rules: parse_ignore_rules(&content), is_npmignore: true });
     }
-    let content = read_ignore_file::<Sys>(&dir.join(".gitignore"))?.unwrap_or_default();
+    let content = read_ignore_file::<Sys>(&dir.join(".gitignore"), IgnoreSource::CheckMetadata)?
+        .unwrap_or_default();
     Ok(DirIgnoreFile { rules: parse_ignore_rules(&content), is_npmignore: false })
 }
 
@@ -114,7 +158,10 @@ fn parse_ignore_rules(content: &[u8]) -> Vec<IgnoreRule> {
 
 /// The contents of the ignore file at `path`, or `None` when it is not a file,
 /// including when it is removed before it is read.
-fn read_ignore_file<Sys: FsRead>(path: &Path) -> io::Result<Option<Vec<u8>>> {
+fn read_ignore_file<Sys: FsRead>(path: &Path, source: IgnoreSource) -> io::Result<Option<Vec<u8>>> {
+    if matches!(source, IgnoreSource::CheckMetadata) && !path.is_file() {
+        return Ok(None);
+    }
     match Sys::read(path) {
         Ok(content) => Ok(Some(content)),
         Err(error) if is_missing_or_non_file(path, &error) => Ok(None),

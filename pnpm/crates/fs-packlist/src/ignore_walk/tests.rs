@@ -3,7 +3,11 @@ use super::{
         DEFAULT_PATTERNS,
         may_match_default_rules,
     },
-    rule::IgnoreRule,
+    rule::{
+        IgnoreRule,
+        MatchScratch,
+        PathSuffix,
+    },
 };
 
 /// Each case is `(rule, path, partial, minimatch's result)`, recorded from
@@ -380,7 +384,6 @@ fn lockfile_staging_entries_are_pruned_before_visiting_even_with_a_files_allowli
 )]
 #[test]
 fn segment_pattern_fast_paths_handle_literals_affixes_wildcards_and_unicode() {
-    // Unicode case-insensitive literals, prefixes, suffixes, and multi-byte wildcards.
     let unicode_lit = IgnoreRule::parse("k");
     assert!(unicode_lit.matches("\u{212A}", false));
     assert!(IgnoreRule::parse("résumé").matches("RÉSUMÉ", false));
@@ -389,19 +392,16 @@ fn segment_pattern_fast_paths_handle_literals_affixes_wildcards_and_unicode() {
     assert!(IgnoreRule::parse("é*ü*ß").matches("ÉxÜyß", false));
     assert!(!IgnoreRule::parse("é*ü*ß").matches("ÉxÜy", false));
 
-    // ASCII-only case-insensitive rules (used for defaults and required root files).
     let ascii_lit = IgnoreRule::parse_ascii_case("k");
     assert!(ascii_lit.matches("K", false));
     assert!(!ascii_lit.matches("\u{212A}", false));
     assert!(IgnoreRule::parse_ascii_case("pre*").matches("PRE_fix", false));
     assert!(!IgnoreRule::parse_ascii_case("é*").matches("Éclair", false));
 
-    // Exact-case reinclude rules.
     let exact = IgnoreRule::reinclude_path("lib/ExactName.js");
     assert!(exact.matches("/lib/ExactName.js", false));
     assert!(!exact.matches("/lib/exactname.js", false));
 
-    // Lone `*` vs empty / wildcard / extglob.
     let star = IgnoreRule::parse("*");
     assert!(!star.matches("", false));
     assert!(star.matches("x", false));
@@ -418,6 +418,14 @@ fn multi_globstar_rules_match_accurately_with_memoization() {
     assert!(!rule.matches("a/x/./b/c", false));
     assert!(!rule.matches("a/x/../b/c", false));
     assert!(!rule.matches("a/x/b/y/d", false));
+
+    let mut scratch = MatchScratch::default();
+    let miss =
+        rule.matches_segments_base(&["a", "x", "b", "y", "d"], PathSuffix::None, &mut scratch);
+    let hit =
+        rule.matches_segments_base(&["a", "x", "b", "y", "c"], PathSuffix::None, &mut scratch);
+    assert!(!miss);
+    assert!(hit);
 }
 
 #[test]
