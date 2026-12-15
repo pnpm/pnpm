@@ -98,11 +98,54 @@ pub(crate) fn provider_of(
 ) -> Option<PkgNameVerPeer> {
     own_dependency_key(snapshot, peer)
         .or_else(|| {
-            let recorded = PeerBindings::from_key(key)?
-                .providers()
-                .find(|provider| provider.name.to_string() == peer)?;
+            let recorded = recorded_provider(key, snapshot, peer, lockfile)?;
             Some(snapshot_key_of(recorded, snapshot, peer, lockfile))
         })
+}
+
+/// The provider the key's peer suffix records for `peer`.
+///
+/// The suffix names a provider by its package name, so a peer taken under
+/// an alias (`"@typescript/native": "npm:typescript@7"`) records a provider
+/// named like another peer. When several providers have `peer`'s name, the
+/// one a dependency that takes `peer` holds under that name wins, else the
+/// first.
+fn recorded_provider(
+    key: &PkgNameVerPeer,
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
+    let named: Vec<PkgNameVerPeer> = PeerBindings::from_key(key)?
+        .providers()
+        .filter(|provider| provider.name.to_string() == peer)
+        .collect();
+    if named.len() > 1
+        && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
+        && let Some(provider) = named
+            .iter()
+            .find(|provider| provider.without_peer() == bound)
+    {
+        return Some(provider.clone());
+    }
+    named.into_iter().next()
+}
+
+/// The package, without peers, that the nearest dependencies taking `peer`
+/// bind it to.
+fn bound_by_dependencies(
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
+    let search = ProviderSearch {
+        alias: PkgName::parse(peer).ok()?,
+        peer,
+        package: None,
+        snapshots: lockfile.snapshots.as_ref()?,
+        lockfile,
+    };
+    search.run(snapshot).map(|key| key.without_peer())
 }
 
 /// The snapshot key of the provider that a peer suffix records as
@@ -134,33 +177,39 @@ fn full_provider_key(
     let search = ProviderSearch {
         alias: PkgName::parse(peer).ok()?,
         peer,
-        package: recorded.without_peer(),
+        package: Some(recorded.without_peer()),
         snapshots,
         lockfile,
     };
-    let mut seen: HashSet<PkgNameVerPeer> = HashSet::new();
-    let mut level = vec![snapshot];
-    while !level.is_empty() {
-        let (bound, carriers) = search.ask(&level, &mut seen);
-        if bound.is_some() {
-            return bound;
-        }
-        level = carriers;
-    }
-    None
+    search.run(snapshot)
 }
 
-/// What [`full_provider_key`] looks for.
+/// A peer binding that the dependencies of a snapshot record.
 struct ProviderSearch<'search> {
     alias: PkgName,
     peer: &'search str,
-    /// The provider's key without its peers.
-    package: PkgNameVerPeer,
+    /// The provider's key without its peers. `None` accepts any provider.
+    package: Option<PkgNameVerPeer>,
     snapshots: &'search HashMap<PkgNameVerPeer, SnapshotEntry>,
     lockfile: &'search Lockfile,
 }
 
 impl<'search> ProviderSearch<'search> {
+    /// The full key the nearest dependencies of `snapshot` bind the peer
+    /// to, level by level through those that take it transitively.
+    fn run(&self, snapshot: &'search SnapshotEntry) -> Option<PkgNameVerPeer> {
+        let mut seen: HashSet<PkgNameVerPeer> = HashSet::new();
+        let mut level = vec![snapshot];
+        while !level.is_empty() {
+            let (bound, carriers) = self.ask(&level, &mut seen);
+            if bound.is_some() {
+                return bound;
+            }
+            level = carriers;
+        }
+        None
+    }
+
     /// The smallest full key a dependency of `level` records, and the
     /// dependencies that take the peer transitively, in key order.
     fn ask(
@@ -192,7 +241,11 @@ impl<'search> ProviderSearch<'search> {
     /// nothing about the peer.
     fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<PkgNameVerPeer> {
         let full = dependency_key(dependency, &self.alias)
-            .filter(|full| full.without_peer() == self.package)?;
+            .filter(|full| {
+                self.package
+                    .as_ref()
+                    .is_none_or(|package| full.without_peer() == *package)
+            })?;
         base_peer_names(key, dependency, self.lockfile).contains(self.peer).then_some(full)
     }
 }
@@ -220,10 +273,10 @@ fn dependencies_of<'lockfile>(
         })
 }
 
-/// The peer providers the key's suffix records that `has_edge` does not
-/// cover: the node needs an edge to each, as a peer edge when the name is
-/// still a peer and as a regular dependency otherwise. A hashed suffix
-/// names no provider.
+/// The provider of each peer the key's suffix records that `has_edge` does
+/// not cover (see [`recorded_provider`]): the node needs an edge to each,
+/// as a peer edge when the name is still a peer and as a regular
+/// dependency otherwise. A hashed suffix names no provider.
 ///
 /// `bound` is what [`bound_peers`] gave for the snapshot. It already holds
 /// the provider of a peer the snapshot has no dependency for, which saves
@@ -243,12 +296,20 @@ pub(super) fn unlinked_peer_providers(
             .find(|(peer, _)| from_suffix && peer == name)
             .map(|(_, key)| key.clone())
     };
-    bindings
+    let names: IndexSet<String> = bindings
         .providers()
-        .map(|provider| (provider.name.to_string(), provider))
-        .filter(|(name, _)| peers.contains(name) && !has_edge(name))
-        .map(|(name, provider)| {
-            known(&name).unwrap_or_else(|| snapshot_key_of(provider, snapshot, &name, lockfile))
+        .map(|provider| provider.name.to_string())
+        .filter(|name| peers.contains(name))
+        .filter(|name| !has_edge(name))
+        .collect();
+    names
+        .into_iter()
+        .filter_map(|name| {
+            known(&name)
+                .or_else(|| {
+                    let recorded = recorded_provider(dep_key, snapshot, &name, lockfile)?;
+                    Some(snapshot_key_of(recorded, snapshot, &name, lockfile))
+                })
         })
         .collect()
 }

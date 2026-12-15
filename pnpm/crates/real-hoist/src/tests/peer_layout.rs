@@ -373,6 +373,59 @@ snapshots:
     assert_eq!(references(&child_of(&minimizer, "webpack")), ["webpack@5.0.0"], "{result:#?}");
 }
 
+/// `parser` takes `ts` as a peer and `ts-native`, an alias of `ts`, as an
+/// optional one. `plugin`'s key records both providers under the name
+/// `ts`. Only the provider bound to `ts` may be linked under that name, or
+/// the plugin nests the alias's `ts` over the project's.
+#[test]
+fn a_peer_taken_under_an_alias_is_not_linked_under_the_package_name() {
+    for native in ["1.0.0", "3.0.0"] {
+        let yaml = format!(
+            "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      plugin: {{specifier: 1.0.0, version: 1.0.0(ts@2.0.0)(ts@{native})}}
+      ts: {{specifier: 2.0.0, version: 2.0.0}}
+      ts-native: {{specifier: npm:ts@{native}, version: ts@{native}}}
+packages:
+  parser@1.0.0:
+    resolution: {{integrity: sha512-parser}}
+    peerDependencies: {{ts: '*', ts-native: 'npm:ts@*'}}
+    peerDependenciesMeta: {{ts-native: {{optional: true}}}}
+  plugin@1.0.0: {{resolution: {{integrity: sha512-plugin}}}}
+  ts@1.0.0: {{resolution: {{integrity: sha512-ts1}}}}
+  ts@2.0.0: {{resolution: {{integrity: sha512-ts2}}}}
+  ts@3.0.0: {{resolution: {{integrity: sha512-ts3}}}}
+snapshots:
+  parser@1.0.0(ts@2.0.0)(ts@{native}):
+    dependencies: {{ts: 2.0.0}}
+    optionalDependencies: {{ts-native: ts@{native}}}
+  plugin@1.0.0(ts@2.0.0)(ts@{native}):
+    dependencies: {{parser: 1.0.0(ts@2.0.0)(ts@{native})}}
+    transitivePeerDependencies: [ts, ts-native]
+  ts@1.0.0: {{}}
+  ts@2.0.0: {{}}
+  ts@3.0.0: {{}}
+",
+        );
+        let plugin_key = format!("plugin@1.0.0(ts@2.0.0)(ts@{native})");
+        assert_eq!(provider(&yaml, &plugin_key, "ts").as_deref(), Some("ts@2.0.0"), "{native}");
+        let lockfile = Lockfile::parse(&yaml, Path::new("pnpm-lock.yaml"))
+            .expect("parse the lockfile")
+            .expect("the lockfile is not empty");
+        for auto_install_peers in [false, true] {
+            let opts = HoistOpts { auto_install_peers, ..HoistOpts::default() };
+            let result = hoist(&lockfile, &opts).expect("hoist should succeed");
+            assert_eq!(references(&child_of(&result, "ts")), ["ts@2.0.0"]);
+            assert!(
+                names(&child_of(&result, "plugin")).is_empty(),
+                "native {native}, autoInstallPeers {auto_install_peers}: {result:#?}",
+            );
+        }
+    }
+}
+
 /// The key `peer` of the snapshot `key` is bound to.
 fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
     let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
