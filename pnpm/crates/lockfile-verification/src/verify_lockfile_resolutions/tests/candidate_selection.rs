@@ -23,10 +23,7 @@ use pnpm_resolving_resolver_base::{
 use tempfile::TempDir;
 
 use super::{
-    super::candidates::{
-        collect_candidates,
-        collect_matching_candidates,
-    },
+    super::candidates::collect_matching_candidates,
     ReplacedCandidate,
     ReplacedEntries,
     TWO_PKG_LOCKFILE,
@@ -102,6 +99,10 @@ impl ResolutionVerifier for PredicateVerifier {
     }
 }
 
+fn match_all(_resolution: &LockfileResolution, _ctx: VerifyCtx<'_>) -> bool {
+    true
+}
+
 fn match_none(_resolution: &LockfileResolution, _ctx: VerifyCtx<'_>) -> bool {
     false
 }
@@ -150,7 +151,16 @@ packages:
 ",
     );
 
-    let candidates = collect_candidates(&lockfile);
+    let always_match =
+        Arc::new(PredicateVerifier::new(match_all).panicking()) as Arc<dyn ResolutionVerifier>;
+    let selection =
+        collect_matching_candidates(&lockfile, std::slice::from_ref(&always_match), None);
+    assert_eq!(selection.unmatched_entries, 0);
+    assert!(!selection.skipped_replaced);
+    let candidates: Vec<_> = selection.matched
+        .iter()
+        .map(|entry| &entry.candidate)
+        .collect();
     assert_eq!(candidates.len(), 8);
 
     let build_versions: Vec<&str> = candidates
@@ -158,9 +168,15 @@ packages:
         .filter(|candidate| candidate.name.to_string() == "build-pkg")
         .map(|candidate| candidate.version.as_ref())
         .collect();
-    assert_eq!(build_versions.len(), 2);
-    assert!(build_versions.contains(&"1.0.0+build.1"));
-    assert!(build_versions.contains(&"1.0.0+build.2"));
+    assert_eq!(build_versions.len(), 2, "expected 2 build-pkg variants, got: {build_versions:?}");
+    assert!(
+        build_versions.contains(&"1.0.0+build.1"),
+        "missing 1.0.0+build.1 in: {build_versions:?}",
+    );
+    assert!(
+        build_versions.contains(&"1.0.0+build.2"),
+        "missing 1.0.0+build.2 in: {build_versions:?}",
+    );
 
     let react_count = candidates
         .iter()
@@ -244,7 +260,11 @@ snapshots:
     let verifier =
         Arc::new(PredicateVerifier::new(match_none).panicking()) as Arc<dyn ResolutionVerifier>;
     let selection = collect_matching_candidates(&lockfile, std::slice::from_ref(&verifier), None);
-    assert!(selection.matched.is_empty());
+    assert!(
+        selection.matched.is_empty(),
+        "expected no matched candidates, got: {}",
+        selection.matched.len(),
+    );
     assert_eq!(selection.unmatched_entries, 2);
     assert!(!selection.skipped_replaced);
 
@@ -363,14 +383,34 @@ snapshots:
     };
     assert_eq!(count, 1);
     assert!(breakdown.contains("charlie@3.0.0"), "breakdown: {breakdown}");
-    // first ran on acme + charlie (stopped on charlie); second didn't run on charlie after first rejected.
     assert_eq!(first.calls.load(Ordering::SeqCst), 2);
     assert_eq!(second.calls.load(Ordering::SeqCst), 0);
 
     let captured = EVENTS.lock().unwrap();
-    assert_eq!(captured.len(), 2, "expected Started + Failed, got: {captured:?}");
-    let LogEvent::LockfileVerification(failed_log) = &captured[1] else {
-        panic!("expected Failed log event, got: {:?}", captured[1]);
+    assert!(
+        captured.len() >= 2,
+        "expected Started + optional Progress + Failed, got: {captured:?}",
+    );
+    let Some(LogEvent::LockfileVerification(start_log)) = captured.first() else {
+        panic!("expected Started log event first, got: {:?}", captured.first());
+    };
+    assert!(
+        matches!(start_log.message, LockfileVerificationMessage::Started { entries: 3, .. }),
+        "expected Started(3), got: {:?}",
+        start_log.message,
+    );
+    for middle in &captured[1..captured.len() - 1] {
+        let LogEvent::LockfileVerification(progress_log) = middle else {
+            panic!("expected intermediate Progress log event, got: {middle:?}");
+        };
+        assert!(
+            matches!(progress_log.message, LockfileVerificationMessage::Progress { .. }),
+            "expected Progress between Started and Failed, got: {:?}",
+            progress_log.message,
+        );
+    }
+    let Some(LogEvent::LockfileVerification(failed_log)) = captured.last() else {
+        panic!("expected Failed log event last, got: {:?}", captured.last());
     };
     assert!(
         matches!(
@@ -398,7 +438,11 @@ async fn replaced_entries_track_skip_across_matched_and_unmatched_candidates() {
         std::slice::from_ref(&verifier),
         Some(ReplacedEntries(&is_bravo)),
     );
-    assert!(selection.matched.is_empty());
+    assert!(
+        selection.matched.is_empty(),
+        "expected no matched candidates after replacing bravo, got: {}",
+        selection.matched.len(),
+    );
     assert_eq!(selection.unmatched_entries, 1);
     assert!(selection.skipped_replaced);
 
@@ -424,9 +468,34 @@ async fn replaced_entries_track_skip_across_matched_and_unmatched_candidates() {
 
     let empty_selection =
         collect_matching_candidates(&lockfile, &[], Some(ReplacedEntries(&is_bravo)));
-    assert!(empty_selection.matched.is_empty());
+    assert!(
+        empty_selection.matched.is_empty(),
+        "expected no matched candidates with no verifiers, got: {}",
+        empty_selection.matched.len(),
+    );
     assert_eq!(empty_selection.unmatched_entries, 1);
     assert!(empty_selection.skipped_replaced);
+}
+
+#[test]
+fn dedupes_many_distinct_resolutions_under_same_name_and_version_without_quadratic_scan() {
+    use std::fmt::Write as _;
+
+    let mut raw = String::from("lockfileVersion: '9.0'\n\npackages:\n\n");
+    for idx in 0..1_200 {
+        let _ = writeln!(
+            raw,
+            "  shared@1.0.0(peer@{idx}.0.0):\n    resolution: {{tarball: https://registry.example.com/shared-{variant}.tgz, integrity: sha512-TIE61hcgbI/SlJh/0c1sT1SZbBlpg7WiZcs65WPJhoIZQPhH1SCpcGA7LgrVXT15lwN3HV4GQM/MJ9aKEn3Qfg==}}",
+            variant = idx % 800,
+        );
+    }
+    let lockfile = parse(&raw);
+    let always_match =
+        Arc::new(PredicateVerifier::new(match_all).panicking()) as Arc<dyn ResolutionVerifier>;
+    let selection =
+        collect_matching_candidates(&lockfile, std::slice::from_ref(&always_match), None);
+    assert_eq!(selection.unmatched_entries, 0);
+    assert_eq!(selection.matched.len(), 800);
 }
 
 fn match_tarball_or_bravo(resolution: &LockfileResolution, ctx: VerifyCtx<'_>) -> bool {

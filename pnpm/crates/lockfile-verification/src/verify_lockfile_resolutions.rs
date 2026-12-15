@@ -554,7 +554,7 @@ pub async fn collect_resolution_policy_violations(
         return Ok(Vec::new());
     }
     // `Err(message)` is a transport failure the caller must surface rather than
-    // treat as "no violations"; see [`run_fan_out`].
+    // treat as "no violations"; see [`run_fan_out_matched`].
     run_fan_out_matched(selection.matched, concurrency, &mut || {}).await
 }
 
@@ -568,6 +568,7 @@ mod local_containment;
 mod local_git_shape;
 mod offline_checks;
 mod progress;
+mod resolution_key;
 mod shape_mismatch;
 
 use candidates::{

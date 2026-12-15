@@ -1,9 +1,5 @@
 use std::{
     borrow::Cow,
-    collections::{
-        HashMap,
-        hash_map::Entry,
-    },
     fmt::Write as _,
 };
 
@@ -29,6 +25,7 @@ use super::{
     StreamExt,
     VerifyCtx,
     VerifyError,
+    resolution_key::ResolutionDeduper,
 };
 
 /// One `(name, version, resolution)` tuple deduplicated from
@@ -69,64 +66,6 @@ pub(super) struct CandidateSelection<'a> {
 impl CandidateSelection<'_> {
     pub(super) fn total_entries(&self) -> u64 {
         self.unmatched_entries + self.matched.len() as u64
-    }
-}
-
-#[derive(Clone, Copy)]
-struct SeenEntry<'a> {
-    build: &'a [node_semver::Identifier],
-    resolution: &'a LockfileResolution,
-}
-
-enum SeenResolutions<'a> {
-    One(SeenEntry<'a>),
-    Many(Vec<SeenEntry<'a>>),
-}
-
-fn semver_build(version: &VersionPart) -> &[node_semver::Identifier] {
-    match version {
-        VersionPart::Semver(version) | VersionPart::RegistryQualified { version, .. } => {
-            &version.build
-        }
-        VersionPart::File(_) | VersionPart::NonSemver(_) => &[],
-    }
-}
-
-fn record_unique_resolution<'a>(
-    seen: &mut HashMap<(&'a PkgName, &'a VersionPart), SeenResolutions<'a>>,
-    key: &'a PackageKey,
-    resolution: &'a LockfileResolution,
-) -> bool {
-    let build = semver_build(key.suffix.version());
-    let candidate = SeenEntry { build, resolution };
-    let slot = match seen.entry((&key.name, key.suffix.version())) {
-        Entry::Vacant(slot) => {
-            slot.insert(SeenResolutions::One(candidate));
-            return true;
-        }
-        Entry::Occupied(slot) => slot.into_mut(),
-    };
-    match slot {
-        SeenResolutions::One(existing)
-            if existing.build == build && existing.resolution == resolution =>
-        {
-            false
-        }
-        SeenResolutions::One(existing) => {
-            *slot = SeenResolutions::Many(vec![*existing, candidate]);
-            true
-        }
-        SeenResolutions::Many(list)
-            if list
-                .iter()
-                .any(|existing| existing.build == build && existing.resolution == resolution) =>
-        {
-            false
-        }
-        SeenResolutions::Many(list) => {
-            list.push(candidate);
-            true
-        }
     }
 }
 
@@ -184,35 +123,6 @@ fn matching_verifiers<'a>(
     many.push(second);
     many.extend(matched);
     Some(CandidateVerifiers::Many(many))
-}
-
-/// Walk `lockfile.packages` and dedupe by
-/// `(name, version, resolution)`.
-#[cfg_attr(not(test), expect(dead_code, reason = "exercised directly by reporting unit tests"))]
-pub(super) fn collect_candidates(lockfile: &Lockfile) -> Vec<Candidate<'_>> {
-    let Some(packages) = lockfile.packages
-        .as_ref()
-        .filter(|pkgs| !pkgs.is_empty())
-    else {
-        return Vec::new();
-    };
-    let mut seen = HashMap::with_capacity(packages.len());
-    let mut candidates = Vec::new();
-    let mut scratch = String::new();
-    for (key, metadata) in packages {
-        if !record_unique_resolution(&mut seen, key, &metadata.resolution) {
-            continue;
-        }
-        let registry_name = key.suffix.registry_qualified().map(|(registry_name, _)| registry_name);
-        let version = owned_version_cow(key, format_version_borrowed(&mut scratch, key));
-        candidates.push(Candidate {
-            name: &key.name,
-            version,
-            registry_name,
-            resolution: &metadata.resolution,
-        });
-    }
-    candidates
 }
 
 #[derive(Default)]
@@ -279,47 +189,21 @@ pub(super) fn collect_matching_candidates<'a>(
     else {
         return CandidateSelection::default();
     };
-    let mut seen = HashMap::with_capacity(packages.len());
+    let mut deduper = ResolutionDeduper::with_capacity(packages.len());
     let mut collector = CandidateCollector::default();
     for (key, metadata) in packages {
-        if record_unique_resolution(&mut seen, key, &metadata.resolution) {
+        if deduper.insert(key, &metadata.resolution) {
             collector.visit_entry(key, &metadata.resolution, verifiers, replaced);
         }
     }
     collector.finish()
 }
 
-/// Run every active verifier against every candidate with a
-/// concurrency cap. Each candidate stops at the first verifier that
-/// rejects it.
-///
-/// `on_entry_checked` is called once per candidate as its check
-/// completes, and no more once a transport failure aborts the pass.
-#[cfg_attr(not(test), expect(dead_code, reason = "exercised directly by reporting unit tests"))]
-pub(super) async fn run_fan_out(
-    candidates: Vec<Candidate<'_>>,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
-    concurrency: Option<usize>,
-    on_entry_checked: &mut (dyn FnMut() + Send),
-) -> Result<Vec<ResolutionPolicyViolation>, String> {
-    let mut matched = Vec::with_capacity(candidates.len());
-    for candidate in candidates {
-        let ctx = VerifyCtx {
-            name: candidate.name,
-            version: &candidate.version,
-            registry_name: candidate.registry_name,
-        };
-        match matching_verifiers(candidate.resolution, ctx, verifiers) {
-            Some(entry_verifiers) => {
-                matched.push(MatchedCandidate { candidate, verifiers: entry_verifiers });
-            }
-            None => on_entry_checked(),
-        }
-    }
-    run_fan_out_matched(matched, concurrency, on_entry_checked).await
-}
-
 /// Run pre-matched verifiers against each candidate with a concurrency cap.
+/// Each candidate stops at the first verifier that rejects it.
+///
+/// `on_entry_checked` is called once per matched candidate as its check
+/// completes, and no more once a transport failure aborts the pass.
 pub(super) async fn run_fan_out_matched(
     matched: Vec<MatchedCandidate<'_>>,
     concurrency: Option<usize>,
