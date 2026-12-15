@@ -263,3 +263,39 @@ fn pathless_patches_reject_ambiguous_external_id_aliases_before_writing() {
         assert!(super::resources::parse_user(&resource).is_err());
     }
 }
+
+#[tokio::test]
+async fn a_scim_token_with_surrounding_whitespace_authenticates_its_trimmed_value() {
+    use axum::{
+        body::Body,
+        http::{
+            Request,
+            StatusCode,
+        },
+    };
+    use pnpr_auth::AuthState;
+    use pnpr_config::{
+        Config,
+        ScimConfig,
+    };
+    use pnpr_fixtures::MockConfigPresets;
+    use tower::ServiceExt;
+
+    let temp = tempfile::TempDir::new().unwrap();
+    let mut config =
+        Config::static_serve("127.0.0.1:0".parse().unwrap(), temp.path().to_path_buf());
+    let token = "scim-secret-0123456789abcdef0123456789";
+    config.identity.auth.scim = Some(ScimConfig { token: format!("{token}\n").into() });
+    let (_, app) = crate::server::state_and_router(config, AuthState::in_memory(), None).unwrap();
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/-/pnpr/v0/scim/v2/Users")
+                .header("authorization", format!("Bearer {token}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+}

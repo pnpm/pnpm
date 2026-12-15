@@ -97,7 +97,8 @@ impl FromRequestParts<AppState> for ScimClient {
     type Rejection = Response;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Response> {
-        let expected = state.inner.config.identity.auth.scim.as_ref().map(|scim| &scim.token);
+        let expected =
+            state.inner.config.identity.auth.scim.as_ref().map(|scim| scim.token.trim());
         match expected {
             Some(expected) if carries_bearer_secret(&parts.headers, expected) => Ok(Self),
             _ => Err(scim_error(StatusCode::UNAUTHORIZED, "a valid SCIM bearer token is required")),

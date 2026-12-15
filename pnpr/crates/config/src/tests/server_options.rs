@@ -294,13 +294,17 @@ fn log_level_rejects_unknown_variant() {
 
 #[test]
 fn a_scim_token_must_be_long_and_stays_out_of_debug_output() {
-    let yaml = |token: &str| format!("storage: ./s\nauth:\n  scim:\n    token: {token}\n");
-    let err = Config::from_yaml_str(&yaml("short"), Path::new("/x"), listen(), None)
-        .expect_err("a short SCIM token must be rejected");
-    assert!(
-        matches!(&err, RegistryError::InvalidConfig { reason } if reason.contains("auth.scim.token")),
-        "{err}",
-    );
+    let yaml = |token: &str| format!("storage: ./s\nauth:\n  scim:\n    token: '{token}'\n");
+    for token in
+        ["short".to_owned(), " ".repeat(40), format!("{} ", "x".repeat(31)), "é".repeat(16)]
+    {
+        let err = Config::from_yaml_str(&yaml(&token), Path::new("/x"), listen(), None)
+            .expect_err(&token);
+        assert!(
+            matches!(&err, RegistryError::InvalidConfig { reason } if reason.contains("auth.scim.token")),
+            "{err}",
+        );
+    }
     let token = "a".repeat(crate::ScimConfig::MIN_TOKEN_LEN);
     let config = Config::from_yaml_str(&yaml(&token), Path::new("/x"), listen(), None).unwrap();
     let scim = config.identity.auth.scim.as_ref().expect("auth.scim is set");
