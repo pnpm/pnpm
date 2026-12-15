@@ -69,6 +69,8 @@ jobs:
               - 'pnpm/crates/deps-restorer/pnp-runtime/**'
               - 'pnpm/crates/deps-restorer/src/pnp_exports.cjs.inc'
               - 'pnpr/examples/**'
+              - 'pnpr/npm/pnpr/**'
+              - 'pnpm/npm/pnpm/pnpm'
               - '.github/workflows/ci.yml'
               - '.github/workflows/update-latest.yml'
               - '.github/scripts/**'
@@ -134,6 +136,8 @@ jobs:
         node --test .github/scripts/bump.test.mjs .github/scripts/assert-stripped.test.mjs .github/scripts/assert-windows-crt-static.test.mjs .github/scripts/update-npm-signing-keys.test.mjs
     - name: Test Cloudflare cache policy example
       run: node --test pnpr/examples/cloudflare/*.test.mjs
+    - name: Test the pnpr npm wrapper
+      run: node --test pnpr/npm/pnpr/test/*.test.mjs
     - name: Lint
       run: pn pipeline lint --include-workspace-root --full --no-cache
     - name: Check the embedded PnP resolver
