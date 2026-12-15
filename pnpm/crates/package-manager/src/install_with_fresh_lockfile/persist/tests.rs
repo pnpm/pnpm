@@ -105,7 +105,10 @@ impl PnpmfileHooks for SpyAfterAllResolvedHook {
     }
 
     async fn has_after_all_resolved(&self) -> Result<bool, HookError> {
-        Ok(matches!(self.support, AfterAllResolvedSupport::Present))
+        Ok(match self.support {
+            AfterAllResolvedSupport::Absent => false,
+            AfterAllResolvedSupport::Present => true,
+        })
     }
 }
 
