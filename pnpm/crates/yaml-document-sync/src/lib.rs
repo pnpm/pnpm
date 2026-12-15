@@ -24,11 +24,17 @@ const BYTE_ORDER_MARK: char = '\u{feff}';
 
 /// Decode a manifest, coercing scalar mapping keys to JSON property names.
 pub fn parse(text: &str) -> Result<Value, Box<Error>> {
-    let value: Option<yaml_serde::Value> = serde_saphyr::from_str(text)
+    json_value(decode(text).map_err(Error::InvalidOperation)?)
+}
+
+/// Decode YAML with YAML 1.2 booleans. YAML 1.1 rules would read keys and
+/// values such as `n`, `yes`, and `off`, which are valid package names, as
+/// booleans.
+fn decode(text: &str) -> Result<yaml_serde::Value, String> {
+    let options = serde_saphyr::options! { strict_booleans: true };
+    serde_saphyr::from_str_with_options::<Option<yaml_serde::Value>>(text, options)
+        .map(|value| value.unwrap_or(yaml_serde::Value::Null))
         .map_err(|error| error.to_string())
-        .map_err(Error::InvalidOperation)?;
-    let value = value.unwrap_or(yaml_serde::Value::Null);
-    json_value(value)
 }
 
 fn json_value(value: yaml_serde::Value) -> Result<Value, Box<Error>> {
