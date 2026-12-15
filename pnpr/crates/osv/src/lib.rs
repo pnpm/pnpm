@@ -26,7 +26,10 @@ use std::{
     sync::Arc,
 };
 
-use node_semver::Version;
+use node_semver::{
+    Range,
+    Version,
+};
 use pnpm_resolving_resolver_base::{
     PackageVersionGuard,
     PackageVersionGuardDecision,
@@ -271,6 +274,7 @@ struct Advisory {
     raw_versions: HashSet<String>,
     exact_versions: HashSet<Version>,
     ranges: Vec<SemverRange>,
+    explicit_ranges: Vec<Range>,
     bulk: BulkAdvisory,
 }
 
@@ -282,7 +286,10 @@ impl Advisory {
             }
             return self.ranges
                 .iter()
-                .any(|range| range.affects(parsed));
+                .any(|range| range.affects(parsed))
+                || self.explicit_ranges
+                    .iter()
+                    .any(|range| parsed.satisfies(range));
         }
         self.raw_versions.contains(version)
     }

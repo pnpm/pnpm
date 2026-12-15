@@ -111,6 +111,60 @@ fn explicit_versions_match_even_without_semver() {
 }
 
 #[test]
+fn explicit_range_matches_without_osv_ranges() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("GHSA-explicit.json"),
+        r#"{
+          "id": "GHSA-explicit",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "explicit-pkg" },
+            "database_specific": {
+              "last_known_affected_version_range": "<= 3.0.0"
+            }
+          }]
+        }"#,
+    )
+    .expect("write record");
+
+    let index = OsvIndex::load_from_path(dir.path()).expect("load index");
+
+    assert_eq!(index.vulnerability_ids("explicit-pkg", "2.0.0"), vec!["GHSA-explicit"]);
+    assert_eq!(index.vulnerability_ids("explicit-pkg", "3.0.0"), vec!["GHSA-explicit"]);
+    assert!(index.vulnerability_ids("explicit-pkg", "3.0.1").is_empty());
+    let advisories = index.advisories_for_version("explicit-pkg", "2.0.0");
+    assert_eq!(advisories.len(), 1);
+    assert_eq!(advisories[0].vulnerable_versions, "<= 3.0.0");
+}
+
+#[test]
+fn explicit_range_matches_beside_custom_versions() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("GHSA-explicit-custom.json"),
+        r#"{
+          "id": "GHSA-explicit-custom",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "explicit-custom-pkg" },
+            "database_specific": {
+              "last_known_affected_version_range": "<= 3.0.0"
+            },
+            "versions": ["3.0.0-custom"]
+          }]
+        }"#,
+    )
+    .expect("write record");
+
+    let index = OsvIndex::load_from_path(dir.path()).expect("load index");
+
+    assert_eq!(
+        index.vulnerability_ids("explicit-custom-pkg", "2.0.0"),
+        vec!["GHSA-explicit-custom"],
+    );
+    assert!(index.vulnerability_ids("explicit-custom-pkg", "4.0.0").is_empty());
+}
+
+#[test]
 fn package_name_lookup_is_case_insensitive() {
     let dir = tempfile::tempdir().expect("tempdir");
     fs::write(
