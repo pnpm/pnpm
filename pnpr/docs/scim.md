@@ -15,8 +15,8 @@ auth:
 ```
 
 - `token` is the secret the identity provider sends as `Authorization: Bearer
-  <token>`. It must be at least 32 characters long. Generate a random one and
-  keep it out of the committed config with
+  <token>`. It must be at least 32 characters long, not counting surrounding
+  whitespace. Generate a random one and keep it out of the committed config with
   [environment variable substitution](configuration.md#environment-variable-substitution).
 - The token authenticates only the SCIM endpoints. It is not a user token,
   and it cannot call the npm API or the admin API.

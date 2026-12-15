@@ -127,6 +127,17 @@ pub struct AuthConfig {
     pub scim: Option<ScimConfig>,
 }
 
+impl AuthConfig {
+    /// The checks config loading applies to `scim`, for a config built in
+    /// code.
+    pub fn ensure_valid_scim(&self) -> Result<(), RegistryError> {
+        match &self.scim {
+            Some(scim) => scim.validate(),
+            None => Ok(()),
+        }
+    }
+}
+
 /// How many users may sign up before registration is refused.
 #[derive(Debug, Default, Clone)]
 pub struct UsersConfig {
