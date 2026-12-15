@@ -14,7 +14,7 @@ use tempfile::tempdir;
 #[test]
 fn pwsh_escape_double_quoted_escapes_expansion_and_quotes() {
     assert_eq!(pwsh_escape_double_quoted("plain/cli.js"), "plain/cli.js");
-    assert_eq!(pwsh_escape_double_quoted("a$b`c\"d"), "a`$b``c`\"d");
+    assert_eq!(pwsh_escape_double_quoted(r#"a$b`c"d"#), r#"a`$b``c`"d"#);
     assert_eq!(pwsh_escape_double_quoted("“x”„"), "`“x`”`„");
 }
 
@@ -22,7 +22,7 @@ fn pwsh_escape_double_quoted_escapes_expansion_and_quotes() {
 fn pwsh_shim_escapes_relative_target_prog_and_node_path() {
     let runtime = ScriptRuntime { prog: Some("bin$x/node".into()), args: String::new() };
     let body = generate_pwsh_shim(
-        Path::new("/proj/pkg/bin/cli$tool`a\".js"),
+        Path::new(r#"/proj/pkg/bin/cli$tool`a".js"#),
         Path::new("/proj/.bin/cli.ps1"),
         Some(&runtime),
         &["/proj/$dir/node_modules".to_string()],

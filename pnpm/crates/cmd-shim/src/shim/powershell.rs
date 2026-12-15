@@ -3,8 +3,8 @@ use super::{
     Path,
     ScriptRuntime,
     normalize_node_path_env_var,
-    pwsh_escape_double_quoted,
     pwsh_quote,
+    quoting::pwsh_escape_double_quoted,
     shim_relative_target,
 };
 

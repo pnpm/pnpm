@@ -10,7 +10,6 @@ pub use pnpm_shell_quote::{
 };
 pub use powershell::generate_pwsh_shim;
 pub(crate) use powershell::generate_pwsh_shim_for_target;
-use quoting::pwsh_escape_double_quoted;
 pub use quoting::pwsh_quote;
 pub(crate) use relocatable::{
     is_relocatable_shim,
