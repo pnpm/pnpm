@@ -1526,7 +1526,7 @@ async fn unverified_store_files_are_hashed_for_the_installed_record() {
         .with_args(["install", "--config.verify-store-integrity=false"])
         .assert()
         .success();
-    python(root.path()).with_args(["-c", r#"
+    python(root.path()).with_args(["-c", r"
 import base64, csv, hashlib, sysconfig
 from pathlib import Path
 site = Path(sysconfig.get_path('purelib'))
@@ -1535,7 +1535,7 @@ with (site / 'alpha-1.0.dist-info/RECORD').open(newline='') as record:
 contents = (site / 'alpha-1.0.dist-info/METADATA').read_bytes()
 expected = 'sha256=' + base64.urlsafe_b64encode(hashlib.sha256(contents).digest()).rstrip(b'=').decode()
 assert rows['alpha-1.0.dist-info/METADATA'] == expected, rows
-"#]).assert().success();
+"]).assert().success();
 }
 
 #[test]
