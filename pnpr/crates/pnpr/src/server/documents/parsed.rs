@@ -53,16 +53,28 @@ impl ParsedDocuments {
             return Ok(document);
         }
         let document = Arc::new(Document::parse(&view.bytes).map_err(RegistryError::Json)?);
+        let displaced = self.store(key, view, Arc::clone(&document) as _);
+        // Freeing a large document takes time, so it happens outside the lock
+        // that reads of every other package wait on.
+        drop(displaced);
+        Ok(document)
+    }
+
+    fn store(
+        &self,
+        key: DocumentKey,
+        view: &PackageView,
+        document: Arc<dyn Any + Send + Sync>,
+    ) -> Vec<ParsedEntry> {
         let mut cache = self.cache.lock().unwrap_or_else(PoisonError::into_inner);
         // A concurrent read of a later generation may have stored it already.
         if cache
             .get(&key)
-            .is_none_or(|(cached, _)| *cached < view.generation.value)
+            .is_some_and(|(cached, _)| *cached >= view.generation.value)
         {
-            let entry: ParsedEntry = (view.generation.value, Arc::clone(&document) as _);
-            cache.insert(key, entry, view.bytes.len(), PARSED_BUDGET);
+            return Vec::new();
         }
-        Ok(document)
+        cache.insert(key, (view.generation.value, document), view.bytes.len(), PARSED_BUDGET)
     }
 
     fn cached<Document: HostedDocument>(
