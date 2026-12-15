@@ -180,7 +180,7 @@ pub(crate) fn opts<'a>(registry: &'a str, config_dir: &'a Path) -> LoginOptions<
 }
 
 /// The text [`login`] last wrote to the file named `file_name`, if any.
-fn last_write<'a>(writes: &'a [(PathBuf, String)], file_name: &str) -> Option<&'a str> {
+pub(crate) fn last_write<'a>(writes: &'a [(PathBuf, String)], file_name: &str) -> Option<&'a str> {
     writes
         .iter()
         .rev()

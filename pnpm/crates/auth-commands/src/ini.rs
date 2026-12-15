@@ -95,7 +95,7 @@ impl IniSettings {
             })
     }
 
-    #[cfg(test)]
+    /// The value of the first entry whose key equals `key`.
     pub fn get(&self, key: &str) -> Option<&str> {
         self.entries
             .iter()

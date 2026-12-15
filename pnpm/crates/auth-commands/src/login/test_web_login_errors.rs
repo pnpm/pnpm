@@ -28,6 +28,7 @@ use super::{
         PromptScript,
         ReadScript,
         client,
+        last_write,
         login_fake,
         opts,
     },
@@ -555,7 +556,14 @@ async fn should_restore_auth_ini_when_the_config_yaml_write_fails() {
     reset_login();
     set_fetch(Box::new(|| Ok(ok_token("tok"))));
     set_ini_read(Box::new(|path| {
-        Ok(if path.ends_with("auth.ini") { "kept=value\n".to_owned() } else { String::new() })
+        if path.ends_with("auth.ini") {
+            // The rollback re-reads the file, so a read must see what the
+            // login has written so far.
+            let current =
+                last_write(&login_writes(), "auth.ini").unwrap_or("kept=value\n").to_owned();
+            return Ok(current);
+        }
+        Ok(String::new())
     }));
     fail_writes_to("config.yaml");
 

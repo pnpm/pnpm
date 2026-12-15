@@ -364,3 +364,54 @@ _auth:
         vec![("_auth", Value::Null)],
     );
 }
+
+fn rollback(current: Option<&str>, prior: Option<&str>, key: &str, scope: Option<&str>) -> Value {
+    super::rollback_field(current, prior, key, "https://registry.example/", scope)
+        .expect("the documents parse")
+}
+
+#[test]
+fn a_route_a_concurrent_login_added_survives_the_rollback() {
+    let prior = "registries:\n  \"@acme\": https://registry.example/\n";
+    // This login's write plus the route a concurrent login has since saved
+    // for its own scope.
+    let current = "registries:\n  \"@acme\": https://registry.example/\n  \"@other\": https://registry.other/\n";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({
+            "@acme": "https://registry.example/",
+            "@other": "https://registry.other/",
+        }),
+    );
+}
+
+#[test]
+fn rolling_a_login_written_route_back_keeps_a_concurrent_scopes_route() {
+    // No route in the snapshot, so the login wrote one and the rollback takes
+    // it away; the concurrent login's route stays.
+    let prior = "cache-dir: /cache\n";
+    let current = "cache-dir: /cache\nregistries:\n  \"@acme\": https://registry.example/\n  \"@other\": https://registry.other/\n";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({ "@other": "https://registry.other/" }),
+    );
+}
+
+#[test]
+fn a_reroute_rolls_back_to_the_snapshot_registry_keeping_a_concurrent_scopes_route() {
+    // The snapshot routed `@acme` at both registries; the login rerouted it
+    // to `registry.example` alone, and a concurrent login has since routed
+    // `@other` at `registry.other`.
+    let prior = "registries:\n  https://registry.other/:\n    scopes:\n      - \"@acme\"\n  https://registry.example/:\n    scopes:\n      - \"@acme\"\n";
+    let current = "registries:\n  https://registry.other/:\n    scopes:\n      - \"@other\"\n  https://registry.example/:\n    scopes:\n      - \"@acme\"\n";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({
+            "https://registry.other/": { "scopes": ["@other", "@acme"] },
+            "https://registry.example/": { "scopes": ["@acme"] },
+        }),
+    );
+}

@@ -144,13 +144,13 @@ pub enum LoginError {
     },
 
     #[display(
-        "The Cargo credential write failed ({cargo_error}), and restoring the pnpm credentials \
-         after it failed too: {rollback}"
+        "The credential write failed ({write_error}), and rolling the previous credentials \
+         back after it failed too: {rollback}"
     )]
     #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_LOGIN_ROLLBACK_FAILED))]
     LoginRollbackFailed {
         #[error(not(source))]
-        cargo_error: Box<LoginError>,
+        write_error: Box<LoginError>,
         #[error(not(source))]
         rollback: String,
     },
