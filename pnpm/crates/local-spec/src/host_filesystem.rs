@@ -56,18 +56,43 @@ pub fn is_non_local_filesystem_subdep_spec(
     is_non_local_filesystem_subdep_ref(spec, &is_declared_prefix)
 }
 
+/// Unwraps `npm:` and `workspace:` alias layers iteratively, sharing one
+/// [`MAX_WRAPPER_LAYERS`] budget across both kinds. A specifier nested deeper
+/// than that is reported as forbidden.
 fn is_non_local_filesystem_subdep_ref(
-    spec: &str,
+    mut spec: &str,
     is_declared_prefix: &dyn Fn(&str) -> bool,
 ) -> bool {
-    let spec = peel_npm_alias(spec);
-    if has_non_local_forbidden_protocol(spec) || strip_package_name_from_local_spec(spec).is_some()
-    {
-        return true;
+    for _ in 0..MAX_WRAPPER_LAYERS {
+        if let Some(aliased) = strip_ascii_case_prefix(spec, "npm:")
+            && let Ok((_alias, wrapped)) = split_name_suffix(aliased)
+        {
+            spec = wrapped;
+            continue;
+        }
+        if has_non_local_forbidden_protocol(spec)
+            || strip_package_name_from_local_spec(spec).is_some()
+        {
+            return true;
+        }
+        let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") else {
+            return is_unwrapped_filesystem_ref(spec, is_declared_prefix);
+        };
+        if is_workspace_path_suffix(rest) {
+            return true;
+        }
+        let (Some(_alias), version) = pnpm_workspace_spec::split_alias_version(rest) else {
+            return false;
+        };
+        if version == "~" {
+            return false;
+        }
+        spec = version;
     }
-    if let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") {
-        return is_workspace_filesystem_suffix(rest, is_declared_prefix);
-    }
+    true
+}
+
+fn is_unwrapped_filesystem_ref(spec: &str, is_declared_prefix: &dyn Fn(&str) -> bool) -> bool {
     if is_drive_letter_prefix(spec)
         && let Some((_, rest)) = spec.split_once(':')
     {
@@ -95,13 +120,17 @@ pub fn strip_package_name_from_local_spec(spec: &str) -> Option<&str> {
     (is_package_name && has_non_local_forbidden_protocol(rest)).then_some(rest)
 }
 
-/// The specifier an `npm:<alias>@<specifier>` wraps, unwrapping up to eight
-/// nested `npm:` layers. The alias ends at the first `@` after its scope, so
+/// How many alias layers (`npm:<alias>@` or `workspace:<alias>@`) a
+/// specifier may nest.
+const MAX_WRAPPER_LAYERS: usize = 8;
+
+/// The specifier an `npm:<alias>@<specifier>` wraps, unwrapping up to
+/// [`MAX_WRAPPER_LAYERS`] nested `npm:` layers. The alias ends at the first `@` after its scope, so
 /// an `@` inside the wrapped path or URL stays part of the specifier. A layer
 /// without a specifier, such as `npm:foo`, is returned as is.
 #[must_use]
 pub fn peel_npm_alias(mut spec: &str) -> &str {
-    for _ in 0..8 {
+    for _ in 0..MAX_WRAPPER_LAYERS {
         let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") else {
             break;
         };
@@ -125,19 +154,12 @@ fn is_tilde_dir_prefix(path: &str) -> bool {
     path.starts_with("~/") || path.starts_with(r"~\")
 }
 
-fn is_workspace_filesystem_suffix(rest: &str, is_declared_prefix: &dyn Fn(&str) -> bool) -> bool {
-    if is_tilde_dir_prefix(rest)
+fn is_workspace_path_suffix(rest: &str) -> bool {
+    is_tilde_dir_prefix(rest)
         || rest.starts_with('.')
         || rest.starts_with('/')
         || rest.contains('\\')
         || is_drive_letter_prefix(rest)
-    {
-        return true;
-    }
-    let (Some(_alias), version) = pnpm_workspace_spec::split_alias_version(rest) else {
-        return false;
-    };
-    version != "~" && is_non_local_filesystem_subdep_ref(version, is_declared_prefix)
 }
 
 fn has_local_file_protocol(spec: &str) -> bool {

@@ -557,3 +557,14 @@ fn peels_npm_alias_at_the_separator_after_the_alias() {
         assert_eq!(peel_npm_alias(spec), wrapped, "peeling {spec:?}");
     }
 }
+
+#[test]
+fn rejects_alias_chains_nested_past_the_layer_budget() {
+    use super::is_non_local_filesystem_subdep_spec;
+
+    let shallow = "npm:a@workspace:b@npm:c@^1.0.0";
+    assert!(!is_non_local_filesystem_subdep_spec(shallow, |_| false));
+
+    let deep = format!("{}^1.0.0", "npm:a@workspace:b@".repeat(10_000));
+    assert!(is_non_local_filesystem_subdep_spec(&deep, |_| false));
+}
