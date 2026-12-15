@@ -16,7 +16,10 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::npm;
+use node_semver::{
+    Version,
+    npm,
+};
 use pnpm_matcher::{
     Matcher,
     create_matcher,
@@ -67,10 +70,12 @@ pub enum VersionPolicyError {
 }
 
 /// The version key for policy comparisons. Opaque dependency sources stay exact.
+/// A version either parser accepts loses its build metadata, so an exact denial
+/// also covers a lockfile version whose build only `node_semver::Version` reads.
 #[must_use]
 pub fn policy_version_key(version: &str) -> &str {
     match version.split_once('+') {
-        Some((base, _)) if npm::parse(version).is_some() => base,
+        Some((base, _)) if npm::parse(version).is_some() || Version::parse(version).is_ok() => base,
         _ => version,
     }
 }

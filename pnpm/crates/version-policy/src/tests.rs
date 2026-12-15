@@ -141,6 +141,13 @@ fn version_above_the_legacy_parser_limit_keys_and_sorts_like_npm() {
 }
 
 #[test]
+fn build_metadata_only_the_lockfile_parser_reads_is_still_dropped_for_matching() {
+    assert!(node_semver::npm::parse("1.2.3+Ł").is_none());
+    let policy = create_package_version_policy(["foo@1.2.3"]).unwrap();
+    assert!(policy.matches_version("foo", "1.2.3+Ł"));
+}
+
+#[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
     assert!(result.is_empty());
