@@ -1,4 +1,4 @@
-import { copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
+import { constants, copyFileSync, lstatSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
@@ -36,6 +36,7 @@ export function copyDocsArtifact (source, destination) {
   for (const dir of requiredDirectories) {
     if (!entries.some(file => file.startsWith(`${dir.split('/').join(path.sep)}${path.sep}`))) throw new Error(`Missing documentation artifact: ${dir}`)
   }
+  for (const relative of [...directories, ...files, ...entries]) assertNoSymlinkedParent(destination, relative)
   for (const entry of [...directories, ...files]) {
     const native = entry.split('/').join(path.sep)
     const shipped = entries.some(file => file === native || file.startsWith(`${native}${path.sep}`))
@@ -44,7 +45,24 @@ export function copyDocsArtifact (source, destination) {
   for (const relative of entries) {
     const target = path.join(destination, relative)
     mkdirSync(path.dirname(target), { recursive: true })
-    copyFileSync(path.join(source, relative), target)
+    rmSync(target, { force: true })
+    copyFileSync(path.join(source, relative), target, constants.COPYFILE_EXCL)
+  }
+}
+
+function assertNoSymlinkedParent (destination, relative) {
+  const parents = path.normalize(relative).split(path.sep).slice(0, -1)
+  let current = destination
+  for (const part of parents) {
+    current = path.join(current, part)
+    let stat
+    try {
+      stat = lstatSync(current)
+    } catch (err) {
+      if (err.code === 'ENOENT') return
+      throw err
+    }
+    if (stat.isSymbolicLink()) throw new Error(`Refusing to write through a symlink in the website checkout: ${current}`)
   }
 }
 
