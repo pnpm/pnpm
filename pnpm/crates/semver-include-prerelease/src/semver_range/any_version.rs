@@ -1,6 +1,9 @@
 //! Detects the any-version range JS `semver` normalizes to `*`.
 
-use node_semver::MAX_LENGTH;
+use node_semver::{
+    MAX_LENGTH,
+    MAX_SAFE_INTEGER,
+};
 
 use super::{
     collapse_whitespace,
@@ -45,13 +48,10 @@ fn is_any_version_branch(branch: &str) -> bool {
     desugar_branch(branch, "").is_some_and(|comparators| comparators.iter().all(String::is_empty))
 }
 
-/// JavaScript's `Number.MAX_SAFE_INTEGER`. A component equal to it is
-/// rejected too, since a caret, tilde, or x-range bound increments it.
-const JS_MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
-
 /// Whether `range` has a token longer than JS `semver` accepts for a version,
-/// or a digit run at or above [`JS_MAX_SAFE_INTEGER`]. Over-approximates the
-/// versions JS rejects.
+/// or a digit run at or above [`MAX_SAFE_INTEGER`]. Over-approximates the
+/// versions JS rejects: a component equal to it is rejected too, since a
+/// caret, tilde, or x-range bound increments it.
 fn may_hold_a_rejected_version(range: &str) -> bool {
     range
         .split(|ch| is_semver_whitespace(ch) || ch == '|')
@@ -65,7 +65,7 @@ fn has_unsafe_digit_run(token: &str) -> bool {
         .any(|digits| {
             digits
                 .parse::<u64>()
-                .map(|value| value >= JS_MAX_SAFE_INTEGER)
+                .map(|value| value >= MAX_SAFE_INTEGER)
                 .unwrap_or(true)
         })
 }

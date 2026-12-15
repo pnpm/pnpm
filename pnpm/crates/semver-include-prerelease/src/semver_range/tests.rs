@@ -176,9 +176,9 @@ fn a_comparator_set_with_an_unparsable_token_is_not_a_valid_range() {
         "x.1.0",
         "1.2-alpha",
         "1.0.0-01",
-        "^900719925474099.0.0",
-        "9007199254740991.0.0",
-        ">=1.0.0 <9007199254740991.0.0",
+        "9007199254740992.0.0",
+        "^9007199254740991.0.0",
+        "<=0.9007199254740991.x",
     ] {
         assert!(!is_valid_semver_range(invalid), "expected invalid: {invalid:?}");
         assert!(parse_strict_semver_range(invalid).is_none(), "expected None: {invalid:?}");
@@ -308,7 +308,22 @@ fn parse_strict_semver_range_handles_empty_intersections_and_integer_overflow() 
     let union_with_disjoint = parse_strict_semver_range(">2.0.0 <1.0.0 || ^3.0.0").unwrap();
     assert!(!union_with_disjoint.satisfies(&v05));
     assert!(union_with_disjoint.satisfies(&v30));
+}
 
-    assert!(is_valid_semver_range("900719925474099.0.0"));
-    assert!(parse_strict_semver_range("900719925474099.0.0").is_some());
+#[test]
+fn components_up_to_js_max_safe_integer_are_valid() {
+    for valid in [
+        "9007199254740991.0.0",
+        "0.0.9007199254740991",
+        "* 9007199254740991.0.0",
+        ">=1.0.0 <9007199254740991.0.0",
+        "~9007199254740991.0.0",
+        "^9007199254740990.0.0",
+        "<=0.9007199254740990.x",
+    ] {
+        assert!(is_valid_semver_range(valid), "expected valid: {valid:?}");
+        assert!(parse_strict_semver_range(valid).is_some(), "expected Some: {valid:?}");
+    }
+    let max = Version::parse("9007199254740991.0.0").unwrap();
+    assert!(parse_strict_semver_range("* 9007199254740991.0.0").unwrap().satisfies(&max));
 }
