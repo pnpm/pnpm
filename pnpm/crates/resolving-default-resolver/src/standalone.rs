@@ -225,6 +225,7 @@ fn build_node_resolver(config: &Config, http_client: &Arc<ThrottledClient>) -> N
     node_resolver.offline = config.offline;
     node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
+    node_resolver.retry_opts = config.retry_opts();
     node_resolver
 }
 

@@ -25,8 +25,8 @@ use pnpm_crypto_shasums_file::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
     ShasumsFileItem,
-    fetch_shasums_file_cached,
     fetch_shasums_file_cached_with_auth_headers,
+    fetch_shasums_file_cached_with_retry,
     fetch_verified_node_shasums_file_cached,
     fetch_verified_node_shasums_file_cached_with_auth_headers,
 };
@@ -41,6 +41,7 @@ use pnpm_lockfile::{
 };
 use pnpm_network::{
     AuthHeaders,
+    RetryOpts,
     ThrottledClient,
 };
 use pnpm_resolving_resolver_base::{
@@ -151,6 +152,9 @@ pub struct NodeResolver {
     /// asset lists from the mirror.
     pub cache_dir: Option<PathBuf>,
     pub platforms: VariantPlatforms,
+    /// How often a failed download of a release's `SHASUMS256.txt` or its
+    /// signature is retried.
+    pub retry_opts: RetryOpts,
 }
 
 impl NodeResolver {
@@ -172,6 +176,7 @@ impl NodeResolver {
             ignore_missing_time: true,
             cache_dir: None,
             platforms: VariantPlatforms::default(),
+            retry_opts: RetryOpts::default(),
         }
     }
 }
@@ -376,6 +381,15 @@ impl NodeResolver {
         }))
     }
 
+    fn mirror_client(&self) -> MirrorClient<'_> {
+        MirrorClient {
+            http_client: &self.http_client,
+            auth_headers: &self.auth_headers,
+            cache_dir: self.cache_dir.as_deref(),
+            retry_opts: self.retry_opts,
+        }
+    }
+
     /// Fetch the `SHASUMS256.txt` for the picked version on the active
     /// mirror, then optionally augment with musl variants from
     /// unofficial-builds when the active mirror is the official one.
@@ -390,26 +404,18 @@ impl NodeResolver {
         version: &str,
         release_channel: &str,
     ) -> Result<Vec<PlatformAssetResolution>, NodeResolverError> {
+        let client = self.mirror_client();
         let mut assets = read_node_assets_from_mirror(
-            &self.http_client,
-            &self.auth_headers,
+            &client,
             mirror,
             version,
             /* musl_only */ false,
             /* verify_signature */ release_channel == "release",
-            self.cache_dir.as_deref(),
         )
         .await?;
         if mirror == DEFAULT_NODE_MIRROR_BASE_URL {
             assets.extend(
-                read_musl_assets(
-                    &self.http_client,
-                    &self.auth_headers,
-                    UNOFFICIAL_NODE_MIRROR_BASE_URL,
-                    version,
-                    self.cache_dir.as_deref(),
-                )
-                .await?,
+                read_musl_assets(&client, UNOFFICIAL_NODE_MIRROR_BASE_URL, version).await?,
             );
         }
         Ok(assets)
@@ -557,6 +563,7 @@ mod tests;
 mod assets;
 mod locked;
 use assets::{
+    MirrorClient,
     current_platform,
     node_bins_for_current_os,
     read_musl_assets,
