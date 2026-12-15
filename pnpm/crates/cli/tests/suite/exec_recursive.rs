@@ -703,8 +703,7 @@ fn recursive_exec_without_a_filter_selecting_nothing_succeeds() {
 }
 
 /// A selector an `updateConfig` hook names is judged like a `--filter`,
-/// even when it reads the same as the `{.}...` selector pnpm adds to an
-/// install by itself.
+/// even when it names `{.}...`.
 #[test]
 fn recursive_exec_fails_when_a_hook_filter_matches_nothing() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

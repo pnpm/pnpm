@@ -175,10 +175,10 @@ fn recursive_why_uses_the_active_dedicated_lockfile() {
     write_finder_pnpmfile(&app, "'Found in app'");
     fs::write(
         workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\nrecursiveInstall: false\npackageConfigs:\n  app:\n    modulesDir: custom_modules\n",
+        "packages:\n  - packages/*\nsharedWorkspaceLockfile: false\npackageConfigs:\n  app:\n    modulesDir: custom_modules\n",
     )
-    .expect("write workspace manifest with recursiveInstall: false");
-    let local_finder = pacquet(&app, ["why", "--find-by=test-finder"])
+    .expect("write workspace manifest");
+    let local_finder = pacquet(&app, ["--no-recursive", "why", "--find-by=test-finder"])
         .output()
         .expect("run non-recursive why with project-local finder");
     assert!(local_finder.status.success(), "local finder why should succeed: {local_finder:?}");
@@ -329,11 +329,10 @@ fn why_depth_limits_output() {
 
 /// `why` is recursive by default inside a workspace, so from a member it
 /// reports the whole workspace, including a dependency only a sibling
-/// declares. `recursiveInstall: false` is what narrows it to the current
-/// project and its dependencies (pnpm's `{.}...` filter); both halves are
-/// checked against `pnpm why` in pnpm 11.
+/// declares. Passing `--filter {.}...` narrows it to the current project and
+/// its workspace dependencies.
 #[test]
-fn why_from_a_workspace_member_covers_the_workspace_until_recursive_install_is_off() {
+fn why_from_a_workspace_member_covers_the_workspace_until_filtered_to_dependencies() {
     let (_root, workspace, _anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
@@ -383,14 +382,9 @@ fn why_from_a_workspace_member_covers_the_workspace_until_recursive_install_is_o
         "the forward workspace-link closure should be retained: {linked_stdout}",
     );
 
-    fs::write(
-        workspace.join("pnpm-workspace.yaml"),
-        "packages:\n  - packages/*\nrecursiveInstall: false\n",
-    )
-    .expect("rewrite workspace manifest");
-
-    let scoped_sibling =
-        pacquet(&app, ["why", HELLO]).output().expect("query sibling dependency when scoped");
+    let scoped_sibling = pacquet(&app, ["--filter", "{.}...", "why", HELLO])
+        .output()
+        .expect("query sibling dependency when scoped");
     assert!(scoped_sibling.status.success(), "why should succeed: {scoped_sibling:?}");
     let scoped_sibling_stdout = String::from_utf8_lossy(&scoped_sibling.stdout);
     assert!(
@@ -398,8 +392,9 @@ fn why_from_a_workspace_member_covers_the_workspace_until_recursive_install_is_o
         "a scoped why leaves the sibling out: {scoped_sibling_stdout}",
     );
 
-    let scoped_linked =
-        pacquet(&app, ["why", PKG]).output().expect("query linked dependency when scoped");
+    let scoped_linked = pacquet(&app, ["--filter", "{.}...", "why", PKG])
+        .output()
+        .expect("query linked dependency when scoped");
     assert!(scoped_linked.status.success(), "why should succeed: {scoped_linked:?}");
     let scoped_linked_stdout = String::from_utf8_lossy(&scoped_linked.stdout);
     assert!(

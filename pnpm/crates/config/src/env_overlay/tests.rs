@@ -69,7 +69,6 @@ fn parity_settings_read_from_the_environment() {
                 "PNPM_CONFIG_BAIL"
                 | "PNPM_CONFIG_OPTIONAL"
                 | "PNPM_CONFIG_PACKAGE_LOCK"
-                | "PNPM_CONFIG_RECURSIVE_INSTALL"
                 | "PNPM_CONFIG_SORT" => Some("false".to_owned()),
                 "PNPM_CONFIG_EMBED_README"
                 | "PNPM_CONFIG_IGNORE_WORKSPACE_ROOT_CHECK"
@@ -91,7 +90,6 @@ fn parity_settings_read_from_the_environment() {
     assert_eq!(settings.optional, Some(false));
     assert_eq!(settings.package_lock, Some(false));
     assert_eq!(settings.pending, Some(true));
-    assert_eq!(settings.recursive_install, Some(false));
     assert_eq!(settings.reverse, Some(true));
     assert_eq!(settings.shell_emulator, Some(true));
     assert_eq!(settings.skip_manifest_obfuscation, Some(true));

@@ -387,9 +387,7 @@ fn restore_defaults_of_nulled_settings(config: &mut Config, delta: &Value, base_
     }
 }
 
-/// Apply the `filter` / `filterProd` selectors a hook set. Either one
-/// replaces the `{.}...` default, which pnpm falls back to only when
-/// nothing selected projects.
+/// Apply the `filter` / `filterProd` selectors a hook set.
 ///
 /// Relative directory selectors a hook sets are rebased from `base_dir` to
 /// [`Config::dir`] so they select the same projects when `--dir` or the
@@ -404,7 +402,6 @@ fn apply_project_selector_changes(
     if filter.is_none() && filter_prod.is_none() {
         return Ok(());
     }
-    config.filter_is_implicit = false;
     let prev_filter = config.filter.clone();
     let prev_filter_prod = config.filter_prod.clone();
     let prefix = if config.dir.as_os_str().is_empty() { base_dir } else { &config.dir };

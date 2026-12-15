@@ -33,7 +33,6 @@ Packages missing from both the installation and the store are reported with an
 `Unknown` license.
 
 At the workspace root, `pnpm licenses list` reports licenses across all workspace projects by default.
-With [`recursiveInstall: false`](../settings/cli.md#recursiveinstall), it reports the root and its workspace dependencies. Pass `-r` to include every project.
 Inside a member directory it lists only that project's dependencies. Use [`--recursive`](#--recursive--r) or [`--filter`](#--filter-package_selector)
 to include other workspace projects.
 

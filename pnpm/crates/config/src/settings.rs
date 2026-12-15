@@ -161,10 +161,6 @@ pub struct Config {
     /// Rebuild only dependencies and projects whose builds are pending.
     pub pending: bool,
 
-    /// Make an unfiltered workspace install operate recursively.
-    #[default = true]
-    pub recursive_install: bool,
-
     /// Reverse the project order of recursive commands.
     pub reverse: bool,
 
@@ -1453,11 +1449,6 @@ pub struct Config {
     /// interleaved on the command line or after an `updateConfig` hook rewrites
     /// them.
     pub filter_order: Vec<FilterSource>,
-
-    /// [`Self::filter`] holds only the `{.}...` selector pnpm adds to a
-    /// recursive-by-default install when `recursiveInstall` is off, not a
-    /// selector the user or an `updateConfig` hook named.
-    pub filter_is_implicit: bool,
 
     /// Every `--filter` selector, in order, when at least one names direct
     /// dependencies. Empty otherwise. [`Self::filter`] holds their project

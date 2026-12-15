@@ -371,7 +371,6 @@ fn extract_applies_default_parity_overrides() {
         "--config.optional=false",
         "--config.package-lock=false",
         "--config.pending=true",
-        "--config.recursive-install=false",
         "--config.reverse=true",
         "--config.shell-emulator=true",
         "--config.skip-manifest-obfuscation=true",
@@ -391,7 +390,6 @@ fn extract_applies_default_parity_overrides() {
     assert!(!config.package_lock);
     assert!(!config.lockfile);
     assert!(config.pending);
-    assert!(!config.recursive_install);
     assert!(config.reverse);
     assert!(config.shell_emulator);
     assert!(config.skip_manifest_obfuscation);
@@ -769,7 +767,7 @@ fn claimed_dotted_settings_are_not_passed_on() {
 fn claimed_dotted_settings_are_recorded_as_explicitly_set() {
     use serde_json::json;
 
-    let cases: [(&str, &str, &str, serde_json::Value); 21] = [
+    let cases: [(&str, &str, &str, serde_json::Value); 20] = [
         ("bail", "true", "bail", json!(true)),
         ("ci", "true", "ci", json!(true)),
         ("color", "always", "color", json!("always")),
@@ -778,7 +776,6 @@ fn claimed_dotted_settings_are_recorded_as_explicitly_set() {
         ("optional", "true", "optional", json!(true)),
         ("pending", "true", "pending", json!(true)),
         ("progress", "true", "progress", json!(true)),
-        ("recursive-install", "true", "recursiveInstall", json!(true)),
         ("reverse", "true", "reverse", json!(true)),
         ("shell-emulator", "true", "shellEmulator", json!(true)),
         ("skip-manifest-obfuscation", "true", "skipManifestObfuscation", json!(true)),

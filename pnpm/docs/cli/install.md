@@ -13,8 +13,9 @@ In a CI environment, installation fails if a lockfile is present but needs an
 update. To allow lockfile updates in CI, run `pnpm install --no-frozen-lockfile`.
 
 Inside a [workspace], `pnpm install` installs all dependencies in all the
-projects. If you want to disable this behavior, set the
-[`recursiveInstall`](../settings/cli.md#recursiveinstall) setting to `false`.
+projects. Pass `--no-recursive` to install only the current project, or
+`--filter {.}...` to install the current project and its workspace
+dependencies.
 
 When a workspace project changes, unchanged direct dependencies in other projects
 keep their locked versions if those versions still satisfy their declared ranges.

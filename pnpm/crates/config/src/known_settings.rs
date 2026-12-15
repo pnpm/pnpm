@@ -136,6 +136,10 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("nodePackageMapType", r#"use "nodePackageMap.type""#),
     ("npmPath", "remove it"),
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
+    (
+        "recursiveInstall",
+        r#"remove it, and pass "--filter {.}..." or "--no-recursive" if it was false"#,
+    ),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
     (
         "sideEffectsCacheReadonly",

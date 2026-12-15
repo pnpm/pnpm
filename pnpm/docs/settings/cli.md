@@ -42,15 +42,6 @@ You can instead pass `--silent` to turn off all output logs.
 Selects the log reporter. See [`--reporter`](../cli/install.md#--reportername)
 for the available reporters and terminal-dependent defaults.
 
-### recursiveInstall
-
-* Default: **true**
-* Type: **Boolean**
-
-By default, `pnpm install`, `pnpm update`, and `pnpm outdated` select all workspace projects. At the workspace root, `pnpm licenses list` does the same.
-Set this to `false` to select the current project and its workspace dependencies.
-Pass `-r` to select the whole workspace for one invocation.
-
 ### engineStrict
 
 * Default: **false**

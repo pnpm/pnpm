@@ -390,7 +390,6 @@ const BOOLEAN_SETTINGS: &[&str] = &[
     "optional",
     "packageLock",
     "pending",
-    "recursiveInstall",
     "reverse",
     "stream",
     "aggregateOutput",
