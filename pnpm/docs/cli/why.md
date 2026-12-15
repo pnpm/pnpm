@@ -25,8 +25,19 @@ Duplicate subtrees are deduplicated in the output and shown as "deduped".
 
 ### --recursive, -r
 
-Show the dependency tree for the specified package on every package in
-subdirectories or on every workspace package when executed inside a workspace.
+Show the dependency tree for every package in subdirectories or, inside a
+workspace, for every workspace package.
+
+In a workspace, `pnpm why` is recursive by default, even when run from a
+single package. The output can include dependencies used only by a sibling
+package.
+
+To limit the search to the current package and its dependencies, run
+`pnpm --filter . why <pkg>` from the package directory.
+
+If [`recursiveInstall`](../settings/cli.md#recursiveinstall) is `false`,
+`pnpm why` searches only the current package and its dependencies by default.
+Use `pnpm -r why <pkg>` to search the entire workspace.
 
 ### --json
 
