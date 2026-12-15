@@ -473,10 +473,72 @@ async function fetchHop (
       redirect: 'manual',
       signal,
       headers: { ...headersFor(url, opts), ...(accept ? { accept } : {}) },
-    })
+      dispatcher: fetchDispatcher(),
+    } as RequestInit)
   } catch (err) {
     throw new RequestFailure(`Could not reach ${url.href}: ${reasonFor(err, timeoutMs)}`, { cause: err, retryable: isRetryableError(err, timeoutMs) })
   }
+}
+
+/**
+ * The dispatcher for `fetch`, which drops the `sec-fetch-*` headers.
+ *
+ * Node's `fetch` sends `sec-fetch-mode: cors` on every request, as a browser
+ * would. Azure Artifacts answers such a request for a package it has not yet
+ * cached from its upstream with a 400.
+ *
+ * The request still goes through the global dispatcher of `globalObject`,
+ * looked up per request, so a proxy applied by {@link useProxyFromEnv} or at
+ * startup carries it. `undefined` if `globalObject` holds no global dispatcher
+ * under the key Node.js uses today: `fetch` then uses its own dispatcher and
+ * sends the headers, rather than failing every request.
+ */
+export function fetchDispatcher (globalObject: object = globalThis): Dispatcher | undefined {
+  if (globalDispatcherIn(globalObject) == null) loadFetch()
+  if (globalDispatcherIn(globalObject) == null) return undefined
+  return {
+    dispatch (opts: { headers?: unknown }, handler: unknown): boolean {
+      const dispatcher = globalDispatcherIn(globalObject)
+      if (dispatcher == null) throw new Error('Node.js has no global fetch dispatcher')
+      return dispatcher.dispatch({ ...opts, headers: dropSecFetchHeaders(opts.headers) }, handler)
+    },
+  }
+}
+
+export interface Dispatcher {
+  dispatch: (opts: { headers?: unknown }, handler: unknown) => boolean
+}
+
+// The key Node.js and undici both keep the global dispatcher under.
+const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
+
+function globalDispatcherIn (globalObject: object): Dispatcher | undefined {
+  return (globalObject as Record<symbol, Dispatcher | undefined>)[GLOBAL_DISPATCHER]
+}
+
+/** Node.js sets up its global dispatcher when it first loads `fetch`, which constructing a `Headers` does. */
+function loadFetch (): void {
+  new Headers()
+}
+
+/** `headers` in any form a dispatcher takes, without the `sec-fetch-*` ones. */
+function dropSecFetchHeaders (headers: unknown): unknown {
+  if (headers == null || typeof headers !== 'object') return headers
+  if (Array.isArray(headers)) {
+    const kept: unknown[] = []
+    for (let index = 0; index < headers.length; index += 2) {
+      if (!isSecFetchHeader(String(headers[index]))) kept.push(headers[index], headers[index + 1])
+    }
+    return kept
+  }
+  const entries = Symbol.iterator in headers
+    ? [...(headers as Iterable<[string, unknown]>)]
+    : Object.entries(headers)
+  return Object.fromEntries(entries.filter(([name]) => !isSecFetchHeader(name)))
+}
+
+function isSecFetchHeader (name: string): boolean {
+  return name.toLowerCase().startsWith('sec-fetch-')
 }
 
 /** Where the redirect `response` points; throws for a response that is not one. */

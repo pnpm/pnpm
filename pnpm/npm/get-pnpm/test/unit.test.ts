@@ -7,6 +7,7 @@ import { after, before, describe, test } from 'node:test'
 
 import { parseCliArgs, setupCommand } from '../lib/install.js'
 import { platformPackageName, type Target } from '../lib/platformPackageName.js'
+import { fetchDispatcher } from '../lib/registry.js'
 import { resolveVersion } from '../lib/resolveVersion.js'
 import { sameFileContents } from '../lib/sameFileContents.js'
 import { renderUndoHint } from '../lib/undoHint.js'
@@ -56,6 +57,38 @@ describe('resolveVersion', () => {
     assert.throws(() => resolveVersion(packument, '9'), /could not be found.*latest, latest-10, next-12/s)
     assert.throws(() => resolveVersion(packument, '^9.0.0'), /could not be found/)
     assert.throws(() => resolveVersion(packument, 'not-a-tag'), /could not be found/)
+  })
+})
+
+describe('fetchDispatcher', () => {
+  const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
+
+  function dispatchedHeaders (headers: unknown): unknown {
+    let received: unknown
+    const globalObject = {
+      [GLOBAL_DISPATCHER]: {
+        dispatch (opts: { headers?: unknown }): boolean {
+          received = opts.headers
+          return true
+        },
+      },
+    }
+    fetchDispatcher(globalObject)!.dispatch({ headers }, undefined)
+    return received
+  }
+
+  test('drops the sec-fetch headers from a request and keeps the rest', () => {
+    assert.deepEqual(dispatchedHeaders({ 'sec-fetch-mode': 'cors', 'Sec-Fetch-Site': 'none', accept: 'application/json' }), { accept: 'application/json' })
+    assert.deepEqual(dispatchedHeaders(['sec-fetch-mode', 'cors', 'authorization', 'Bearer t']), ['authorization', 'Bearer t'])
+    assert.deepEqual(dispatchedHeaders(new Map([['sec-fetch-mode', 'cors'], ['accept', '*/*']])), { accept: '*/*' })
+  })
+
+  test('wraps the global dispatcher Node.js keeps', () => {
+    assert.notEqual(fetchDispatcher(), undefined)
+  })
+
+  test('leaves fetch its own dispatcher where Node.js keeps none under the known key', () => {
+    assert.equal(fetchDispatcher({}), undefined)
   })
 })
 
