@@ -66,8 +66,8 @@ pub fn list_archive_files(
 /// One entry of an archive that extraction stores under its path.
 struct Entry {
     file: ArchiveFile,
-    /// A zip symbolic link, which extraction stores as a file holding the
-    /// link's target.
+    /// A zip symbolic link, which extraction leaves out or stores as a copy
+    /// of its target.
     is_link: bool,
 }
 
