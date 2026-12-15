@@ -63,7 +63,12 @@ fn parses_text_and_file_parts() {
     );
     let body_range = body.as_ptr_range();
     for part in &parts {
-        assert!(body_range.contains(&part.data.as_ptr()));
+        let part_ptr = part.data.as_ptr();
+        assert!(
+            body_range.contains(&part_ptr),
+            "part {:?} data pointer {part_ptr:?} is outside body range {body_range:?}",
+            part.name,
+        );
     }
 }
 
@@ -150,6 +155,13 @@ fn rejects_malformed_bodies() {
         ),
         Err(MultipartError::MissingClosingBoundary),
     );
+    assert_eq!(
+        parse_form(
+            content_type,
+            b"--b\r\nContent-Disposition: form-data; name=\"x\"\r\n\r\nabc\r012345",
+        ),
+        Err(MultipartError::MissingClosingBoundary),
+    );
 }
 
 #[test]
@@ -185,9 +197,11 @@ fn parses_multi_megabyte_binary_wheel_without_copying() {
     assert_eq!(parts.len(), 5);
     assert_eq!(parts[4].data.len(), wheel.len());
     assert_eq!(parts[4].data, wheel.as_slice());
+    let body_range = body.as_ptr_range();
+    let wheel_ptr = parts[4].data.as_ptr();
     assert!(
-        body.as_ptr_range()
-            .contains(&parts[4].data.as_ptr()),
+        body_range.contains(&wheel_ptr),
+        "wheel data pointer {wheel_ptr:?} is outside body range {body_range:?}",
     );
 }
 
