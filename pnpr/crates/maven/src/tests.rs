@@ -446,8 +446,7 @@ fn assert_strict_transitivity_from(left: &str, samples: &[&str]) {
 #[test]
 fn maven_timestamp_is_fourteen_digits() {
     assert!(is_maven_timestamp("20261207120000"));
-    for value in ["", "2026120712000", "202612071200000", "2026-12-07T1200", "202612071200\u{663}"]
-    {
+    for value in ["", "2026120712000", "202612071200000", "2026-12-07T1200", "202612071200٣"] {
         assert!(!is_maven_timestamp(value), "{value:?}");
     }
 }
