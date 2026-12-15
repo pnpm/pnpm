@@ -55,6 +55,7 @@ pub(crate) struct AppInner {
     pub(super) builds: BuildServices,
     pub(super) proxy: ProxyState,
     pub(super) packuments: PackumentProcessing,
+    pub(super) parsed_documents: Arc<super::documents::ParsedDocuments>,
     pub(super) locks: MutationLocks,
     pub(super) identity: IdentityServices,
     pub(crate) metrics: Arc<ServerMetrics>,
@@ -147,6 +148,7 @@ impl AppInner {
             builds,
             proxy: ProxyState::new(),
             packuments: PackumentProcessing::default(),
+            parsed_documents: Arc::default(),
             locks: MutationLocks {
                 packages: StripedLocks::new(),
                 referrer_migrations: StripedLocks::new(),

@@ -251,8 +251,8 @@ async fn read_hosted_version_packument(
     let requested = version_or_tag.to_string();
     let lookup = state.inner.storage
         .for_hosted(&namespace, pnpr_registry::Ecosystem::Npm)
-        .lookup_in_hosted_document(name, move |bytes| {
-            let packument: Value = serde_json::from_slice(bytes)?;
+        .lookup_in_hosted_document(name, move |view| {
+            let packument: Value = serde_json::from_slice(&view.bytes)?;
             Ok(lists_version(&packument, &requested).then_some(packument))
         })
         .await?;

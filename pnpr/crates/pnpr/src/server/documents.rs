@@ -9,11 +9,13 @@
 //! download. [`store_hosted_artifact`] makes it one, through the same commit
 //! the npm publish flow uses.
 
+pub(super) use parsed::ParsedDocuments;
 pub(super) use slot::{
     SlotAction,
     stage_hosted_slot,
 };
 
+mod parsed;
 mod slot;
 
 use super::{
@@ -62,11 +64,12 @@ use pnpr_storage::{
         HostedLookup,
     },
 };
+use std::sync::Arc;
 
 /// The per-project document a hosted registry keeps in its document slot: a
 /// crate's index entries, a Python project's file list. Read through
 /// [`read_hosted_document`] and written through [`store_hosted_artifact`].
-pub(super) trait HostedDocument: Sized {
+pub(super) trait HostedDocument: Sized + Send + Sync + 'static {
     /// The ecosystem whose surface publishes this document.
     const ECOSYSTEM: Ecosystem;
     /// The maximum format version this server build supports.
@@ -280,19 +283,20 @@ impl HostedDocument for MavenDocument {
 }
 
 /// The hosted document of `key` through `source`'s read gate: `None` when the
-/// project is absent (or masked from `identity`).
+/// project is absent (or masked from `identity`). A document already parsed
+/// at the generation read is shared, not parsed again.
 pub(super) async fn read_hosted_document<Document: HostedDocument>(
     state: &AppState,
     identity: &Identity,
     source: &str,
     key: &CanonicalPackageName,
-) -> Result<Option<Document>, RegistryError> {
+) -> Result<Option<Arc<Document>>, RegistryError> {
     let namespace = hosted_read_namespace(state, identity, source, key.as_str())?;
     state.inner.storage
         .for_hosted(&namespace, Document::ECOSYSTEM)
-        .read_hosted_document(key)
+        .read_hosted_package_view(key)
         .await?
-        .map(|bytes| Document::parse(&bytes).map_err(RegistryError::Json))
+        .map(|view| state.inner.parsed_documents.parse(key, &view))
         .transpose()
 }
 
@@ -310,10 +314,12 @@ where
     Found: Send + 'static,
 {
     let namespace = hosted_read_namespace(state, identity, source, key.as_str())?;
+    let parsed_documents = Arc::clone(&state.inner.parsed_documents);
+    let name = key.clone();
     state.inner.storage
         .for_hosted(&namespace, Document::ECOSYSTEM)
-        .lookup_in_hosted_document(key, move |bytes| {
-            let document = Document::parse(bytes).map_err(RegistryError::Json)?;
+        .lookup_in_hosted_document(key, move |view| {
+            let document = parsed_documents.parse::<Document>(&name, view)?;
             Ok(select(&document))
         })
         .await

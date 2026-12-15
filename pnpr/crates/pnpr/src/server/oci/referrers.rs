@@ -58,7 +58,7 @@ impl Request {
             Ok(document) => document,
             Err(err) => return registry_error(err),
         }
-        .unwrap_or_else(|| ImageDocument::new(repo.key.as_str().to_owned()));
+        .unwrap_or_else(|| ImageDocument::new(repo.key.as_str().to_owned()).into());
         let filter = ReferrerFilter::new(digest, &self.query);
         let page =
             match self.scan_referrers(&repo.storage, &repo.key, &document, &filter, last).await {

@@ -493,9 +493,9 @@ async fn an_unsynced_replica_reads_exact_versions_and_blobs_from_the_primary() {
     let selects = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&selects);
     let missing = reader
-        .lookup_in_view(&npm("pkg"), move |bytes| {
+        .lookup_in_view(&npm("pkg"), move |view| {
             counted.fetch_add(1, Ordering::SeqCst);
-            let doc: Value = serde_json::from_slice(bytes)?;
+            let doc: Value = serde_json::from_slice(&view.bytes)?;
             Ok(doc["versions"].get("9.9.9").map(|_| ()))
         })
         .await
@@ -555,8 +555,8 @@ async fn an_unsynced_replica_reads_exact_versions_and_blobs_from_the_primary() {
             .is_some(),
     );
     let lookup = reader
-        .lookup_in_view(&npm("pkg"), |bytes| {
-            let doc: Value = serde_json::from_slice(bytes)?;
+        .lookup_in_view(&npm("pkg"), |view| {
+            let doc: Value = serde_json::from_slice(&view.bytes)?;
             Ok(doc["versions"].get("2.0.0").map(|_| ()))
         })
         .await
