@@ -36,6 +36,7 @@ async fn publish_and_rewrite_ignore_submitted_time() {
         let value = stored_time[key].as_str().unwrap();
         assert_ne!(value, BACKDATED, "time.{key} must come from the registry clock");
     }
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
 
     let mut rewrite = published.clone();
     rewrite["versions"]
@@ -50,11 +51,9 @@ async fn publish_and_rewrite_ignore_submitted_time() {
         .unwrap()
         .clone();
     let modified = rewritten.remove("modified").unwrap();
-    let modified = modified.as_str().unwrap();
-    assert_ne!(modified, BACKDATED);
     assert!(
-        modified >= stored_time["modified"].as_str().unwrap(),
-        "the rewrite must not move time.modified back",
+        modified.as_str().unwrap() > stored_time["modified"].as_str().unwrap(),
+        "a rewrite that removes a version must move time.modified forward",
     );
     let mut expected = stored_time;
     expected.remove("1.0.0");
