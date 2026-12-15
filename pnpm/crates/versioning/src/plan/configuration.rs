@@ -28,18 +28,7 @@ pub(super) fn resolve_lanes(
         return Ok(lanes_by_dir);
     };
     for (reference, lane) in &settings.lanes {
-        if lane.eq_ignore_ascii_case("main") {
-            return Err(VersioningError::ReservedLaneName {
-                pkg_name: reference.clone(),
-                lane: lane.clone(),
-            });
-        }
-        if !is_valid_lane_name(lane) {
-            return Err(VersioningError::InvalidLaneName {
-                pkg_name: reference.clone(),
-                lane: lane.clone(),
-            });
-        }
+        check_configured_lane_name(reference, lane)?;
         for dir in resolve_config_ref(refs, reference, "versioning.lanes")? {
             if participants.contains_key(&dir) {
                 lanes_by_dir.insert(dir, lane.clone());
@@ -47,6 +36,22 @@ pub(super) fn resolve_lanes(
         }
     }
     Ok(lanes_by_dir)
+}
+
+fn check_configured_lane_name(reference: &str, lane: &str) -> Result<(), VersioningError> {
+    if lane.eq_ignore_ascii_case("main") {
+        return Err(VersioningError::ReservedLaneName {
+            pkg_name: reference.to_string(),
+            lane: lane.to_string(),
+        });
+    }
+    if !is_valid_lane_name(lane) {
+        return Err(VersioningError::InvalidLaneName {
+            pkg_name: reference.to_string(),
+            lane: lane.to_string(),
+        });
+    }
+    Ok(())
 }
 
 pub(super) fn resolve_fixed_groups(
