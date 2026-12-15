@@ -217,6 +217,32 @@ describe('verifyRegistrySignature', () => {
     }), /expired on 2020-01-01/)
   })
 
+  test('accepts a valid signature that precedes a malformed one', () => {
+    const withMalformed = [...signatures, { keyid: KEY_ID, sig: null as unknown as string }]
+    verifyRegistrySignature({ name, version, integrity, signatures: withMalformed, keys })
+  })
+
+  test('rejects when every pinned signature fails, reporting the first failure', () => {
+    const oldKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const attacker = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const rotatedKeys: SigningKey[] = [
+      {
+        keyid: 'SHA256:old-key',
+        key: oldKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+        expires: '2020-01-01T00:00:00.000Z',
+      },
+      ...keys,
+    ]
+    const expired = { keyid: 'SHA256:old-key', sig: sign(`${name}@${version}:${integrity}`, oldKey.privateKey) }
+    const forged = { keyid: KEY_ID, sig: sign(`${name}@${version}:${integrity}`, attacker.privateKey) }
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: [expired, forged], keys: rotatedKeys,
+    }), /expired on 2020-01-01/)
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: [forged, expired], keys: rotatedKeys,
+    }), /is not valid/)
+  })
+
   test('rejects a key whose expiry date cannot be read', () => {
     assert.throws(() => verifyRegistrySignature({
       name, version, integrity, signatures, keys: [{ ...keys[0]!, expires: 'not a date' }],

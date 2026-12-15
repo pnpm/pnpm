@@ -60,9 +60,13 @@ Until then, install pnpm another way: https://pnpm.io/installation`)
   // Registry signatures cover the package identity and its content hash.
   const message = `${pkg}:${opts.integrity}`
   const now = (opts.now ?? new Date()).getTime()
-  const failures = candidates.map(({ signature, key }) => checkSignature({ pkg, message, signature, key, now }))
-  if (failures.includes(undefined)) return
-  throw new Error(failures[0])
+  let firstFailure: string | undefined
+  for (const { signature, key } of candidates) {
+    const failure = checkSignature({ pkg, message, signature, key, now })
+    if (failure == null) return
+    firstFailure ??= failure
+  }
+  throw new Error(firstFailure)
 }
 
 /**
@@ -81,6 +85,10 @@ function checkSignature (
     if (expires < opts.now) {
       return `${pkg} is signed with an npm key that expired on ${key.expires}.`
     }
+  }
+  // The signature list comes from the registry; a malformed entry must not abort the other candidates.
+  if (typeof opts.signature.sig !== 'string') {
+    return `The npm registry signature for ${pkg} is not valid. Refusing to install.`
   }
   const publicKey = `-----BEGIN PUBLIC KEY-----\n${key.key}\n-----END PUBLIC KEY-----`
   if (!createVerify('SHA256').update(opts.message).verify(publicKey, opts.signature.sig, 'base64')) {
