@@ -256,8 +256,8 @@ pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
 ///   packument (or `None`); `existing` is the merge seed, which may instead
 ///   be the upstream packument, so immutability keys off `hosted`, not it.
 /// * `dist-tags`, union, new body overrides on key collision.
-/// * `time`, server-owned: the body's `time` is ignored. A version without
-///   an entry and a missing `created` take the current time, and
+/// * `time`, server-owned: the body's `time` is ignored. A version `hosted`
+///   does not list and a missing `created` take the current time, and
 ///   `time.modified` is always set to it.
 /// * Other top-level keys (`description`, `readme`, `maintainers`,
 ///   `users`, etc.) come from the new body when present, falling
@@ -281,7 +281,7 @@ pub fn merge_manifest(
 
     out.insert("formatVersion".to_string(), Value::from(PACKUMENT_FORMAT_VERSION));
 
-    stamp_time_entries(&mut out, now_iso);
+    stamp_time_entries(&mut out, hosted, now_iso);
 
     hoist_readme_from_latest(&mut out);
 
@@ -378,14 +378,26 @@ fn merge_manifest_field(
     out.insert(key.clone(), merged);
 }
 
-/// Stamp the current time on every version without a time entry and on a
-/// missing `created`, and set `time.modified` to it. pnpm reads `time.modified` for
-/// freshness checks, so it must always be present.
-fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
-    let version_ids: Vec<String> = out
+/// Stamp the current time on every version `hosted` does not list, on a
+/// hosted version without a time entry, and on a missing `created`, and set
+/// `time.modified` to it. A stored entry for a version that is not hosted is
+/// replaced, so no earlier write sets a first publish's time. pnpm reads
+/// `time.modified` for freshness checks, so it must always be present.
+fn stamp_time_entries(out: &mut Map<String, Value>, hosted: Option<&Value>, now_iso: &str) {
+    let hosted_versions = hosted
+        .and_then(|h| h.get("versions"))
+        .and_then(Value::as_object);
+    let version_ids: Vec<(String, bool)> = out
         .get("versions")
         .and_then(Value::as_object)
-        .map(|versions| versions.keys().cloned().collect())
+        .map(|versions| {
+            versions
+                .keys()
+                .map(|id| {
+                    (id.clone(), hosted_versions.is_some_and(|hosted| hosted.contains_key(id)))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let time_entry = out
         .entry("time".to_string())
@@ -393,10 +405,15 @@ fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
     let Some(time_obj) = time_entry.as_object_mut() else {
         return;
     };
-    time_obj.insert("modified".to_string(), Value::String(now_iso.to_string()));
-    time_obj.entry("created".to_string()).or_insert_with(|| Value::String(now_iso.to_string()));
-    for version_id in version_ids {
-        time_obj.entry(version_id).or_insert_with(|| Value::String(now_iso.to_string()));
+    let now = || Value::String(now_iso.to_string());
+    time_obj.insert("modified".to_string(), now());
+    time_obj.entry("created".to_string()).or_insert_with(now);
+    for (version_id, is_hosted) in version_ids {
+        if is_hosted {
+            time_obj.entry(version_id).or_insert_with(now);
+        } else {
+            time_obj.insert(version_id, now());
+        }
     }
 }
 

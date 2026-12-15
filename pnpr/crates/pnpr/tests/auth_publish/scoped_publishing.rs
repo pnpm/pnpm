@@ -868,7 +868,19 @@ async fn publish_and_rewrite_ignore_submitted_time() {
         .unwrap();
     assert_eq!(response.status(), StatusCode::CREATED);
 
+    let mut rewritten = read_for_write().await["time"]
+        .as_object()
+        .unwrap()
+        .clone();
+    let modified = rewritten.remove("modified").unwrap();
+    let modified = modified.as_str().unwrap();
+    assert_ne!(modified, BACKDATED);
+    assert!(
+        modified >= stored_time["modified"].as_str().unwrap(),
+        "the rewrite must not move time.modified back",
+    );
     let mut expected = stored_time;
     expected.remove("1.0.0");
-    assert_eq!(read_for_write().await["time"], Value::Object(expected));
+    expected.remove("modified");
+    assert_eq!(rewritten, expected);
 }

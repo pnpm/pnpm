@@ -16,6 +16,8 @@ mod immutability;
 mod unpublish;
 mod version_removal;
 
+use std::collections::HashSet;
+
 use axum::{
     body::Body,
     http::{
@@ -132,20 +134,23 @@ fn prepare_packument_rewrite(
 }
 
 /// Replace the submitted `time` with the stored one, without the entries of
-/// `removed` versions. Publish times are server-owned.
+/// `removed` versions, and set `time.modified` to the current time. Publish
+/// times are server-owned.
 fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
     let Some(packument_obj) = packument.as_object_mut() else { return };
-    let Some(mut time) = hosted
+    let mut time = hosted
         .get("time")
         .and_then(Value::as_object)
         .cloned()
-    else {
-        packument_obj.remove("time");
-        return;
-    };
-    for version in removed {
-        time.shift_remove(version);
+        .unwrap_or_default();
+    if !removed.is_empty() {
+        let removed: HashSet<&str> = removed
+            .iter()
+            .map(String::as_str)
+            .collect();
+        time.retain(|key, _| !removed.contains(key.as_str()));
     }
+    time.insert("modified".to_string(), Value::String(pnpr_storage::publish::now_iso()));
     packument_obj.insert("time".to_string(), Value::Object(time));
 }
 
