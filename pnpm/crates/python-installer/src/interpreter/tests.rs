@@ -4,6 +4,7 @@ use super::{
     Interpreters,
     VersionRequest,
     download,
+    path_outside,
     request::{
         parse_version_request,
         version_request,
@@ -166,4 +167,25 @@ async fn an_exact_requirement_reaches_the_historical_release_from_install() {
     tags.assert_async().await;
     pinned.assert_async().await;
     archive.assert_async().await;
+}
+
+#[test]
+fn the_search_path_leaves_out_the_project_and_relative_entries() {
+    let root = tempfile::tempdir().expect("test directory");
+    let project = root.path().join("project");
+    let outside = root.path().join("tools");
+    std::fs::create_dir_all(project.join("node_modules/.bin")).expect("project bin directory");
+    std::fs::create_dir_all(&outside).expect("tools directory");
+    let path = pnpm_fs::join_paths([
+        project.join("node_modules/.bin"),
+        PathBuf::new(),
+        PathBuf::from("node_modules/.bin"),
+        PathBuf::from("."),
+        outside.clone(),
+    ])
+    .expect("a joinable PATH");
+
+    let searched: Vec<PathBuf> = pnpm_fs::split_paths(&path_outside(&path, &project)).collect();
+
+    assert_eq!(searched, [outside]);
 }

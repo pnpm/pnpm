@@ -1,9 +1,9 @@
 //! The interpreters this machine offers, and how pnpm starts one.
 //!
 //! pnpm runs an interpreter by the path it located, not by the name it
-//! looked for: a name is resolved through a search path the workspace
+//! looked for: a name is resolved through a search path the project
 //! being installed is not on, since an install started from a script has
-//! the workspace's own `bin` directories on its PATH, where a dependency
+//! the project's own `bin` directories on its PATH, where a dependency
 //! can leave an executable named like an interpreter.
 
 use crate::async_process::Command;
@@ -13,7 +13,6 @@ use std::{
         BTreeMap,
         BTreeSet,
     },
-    env,
     ffi::OsString,
     fs,
     path::{
@@ -124,36 +123,33 @@ pub(super) fn interpreter_in(directory: &Path) -> PathBuf {
     }
 }
 
-/// This process's PATH, without the directories inside the workspace
-/// being installed.
+/// `path` without the directories inside `project`, the workspace being
+/// installed or, outside a workspace, the project, and without relative
+/// entries.
 ///
-/// An install started from a script has the workspace's own `bin`
+/// An install started from a script has the project's own `bin`
 /// directories on its PATH, where a dependency can leave an executable
 /// named like an interpreter. pnpm resolves no interpreter through them:
 /// installing a project must not run what the project's dependencies
-/// ship.
-pub(super) fn path_outside(workspace: Option<&Path>) -> OsString {
-    let path = env::var_os("PATH").unwrap_or_default();
-    let Some(workspace) = workspace else { return path };
-    // A PATH entry can name the workspace the way it was configured or the
-    // way the filesystem resolves it, and a workspace that cannot be
+/// ship. A relative entry, the empty one included, names a directory
+/// relative to wherever pnpm runs, which for an install is the project.
+pub(super) fn path_outside(path: &OsString, project: &Path) -> OsString {
+    // A PATH entry can name the project the way it was configured or the
+    // way the filesystem resolves it, and a project that cannot be
     // resolved at all still has the name it was configured under. Nothing
     // that names it either way is searched.
-    let spellings: Vec<PathBuf> =
-        [Some(workspace.to_path_buf()), dunce::canonicalize(workspace).ok()]
-            .into_iter()
-            .flatten()
-            .collect();
+    let spellings: Vec<PathBuf> = [Some(project.to_path_buf()), dunce::canonicalize(project).ok()]
+        .into_iter()
+        .flatten()
+        .collect();
     let inside = |directory: &Path| {
         spellings
             .iter()
-            .any(|workspace| directory.starts_with(workspace))
+            .any(|project| directory.starts_with(project))
     };
-    let outside = pnpm_fs::split_paths(&path)
+    let outside = pnpm_fs::split_paths(path)
         .filter(|directory| {
-            // An empty entry names the directory pnpm runs in, which for an
-            // install is the workspace itself.
-            !directory.as_os_str().is_empty()
+            directory.is_absolute()
                 && !inside(directory)
                 && !dunce::canonicalize(directory).is_ok_and(|directory| inside(&directory))
         });

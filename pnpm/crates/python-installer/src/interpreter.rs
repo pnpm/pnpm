@@ -50,6 +50,7 @@ use search::{
     Search,
 };
 use std::{
+    env,
     ffi::OsString,
     fmt::Write as _,
     path::Path,
@@ -96,8 +97,7 @@ pub(super) struct Interpreters<'a> {
     /// once however many projects need them.
     scanned: Option<Vec<InterpreterCommand>>,
     /// The PATH an interpreter named rather than located is resolved
-    /// through: this process's own, without the workspace being
-    /// installed.
+    /// through: this process's own, as [`path_outside`] filters it.
     path: OsString,
 }
 
@@ -109,7 +109,10 @@ impl<'a> Interpreters<'a> {
             source: download::Source::configured(config),
             probed: Vec::new(),
             scanned: None,
-            path: path_outside(config.workspace_dir.as_deref()),
+            path: path_outside(
+                &env::var_os("PATH").unwrap_or_default(),
+                config.workspace_dir.as_deref().unwrap_or(&config.dir),
+            ),
         }
     }
 
