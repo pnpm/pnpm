@@ -415,10 +415,9 @@ fn remove_ignoring_absent<Sys: FsRemove>(path: &Path) -> io::Result<()> {
 
 /// What a recorded login changed, for a later Cargo-write failure to roll
 /// back: the top-level `config.yaml` keys the login wrote, and each file as
-/// its edit read saw it. The rollback restores those contents, not an older
-/// snapshot: a concurrent write between the login's snapshot and its edit
-/// replaced the older state, and restoring that would lose the concurrent
-/// write.
+/// its edit read saw it. The rollback restores those contents: anything a
+/// concurrent command wrote after the edit read stands in the document the
+/// rollback re-reads and survives.
 struct RecordedLogin {
     changed_keys: Vec<&'static str>,
     prior_auth_ini: Option<String>,
