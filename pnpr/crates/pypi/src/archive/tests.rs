@@ -117,7 +117,7 @@ fn refuses_a_wheel_metadata_directory_with_a_repeated_suffix() {
     let bytes =
         zip_metadata(&[("demo-1.0.dist-info.dist-info/METADATA", "Name: demo\nVersion: 1.0\n")]);
     assert!(
-        metadata_from_zip(&bytes, "demo-1.0-py3-none-any.whl", DistributionKind::Wheel).is_err()
+        metadata_from_zip(&bytes, "demo-1.0-py3-none-any.whl", DistributionKind::Wheel).is_err(),
     );
 }
 
