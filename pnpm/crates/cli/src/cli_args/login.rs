@@ -3,7 +3,10 @@
 //! `pnpm-auth-commands`; this module is the thin CLI adapter that resolves
 //! config into [`LoginOptions`].
 
-use crate::cli_args::registry_client::build_registry_client;
+use crate::{
+    cargo_deps::cargo_home,
+    cli_args::registry_client::build_registry_client,
+};
 use clap::Args;
 use derive_more::{
     Display,
@@ -58,19 +61,12 @@ pub enum LoginCliError {
     NoCargoHome,
 }
 
-/// `CARGO_HOME`, or `<home>/.cargo` when it is unset, mirroring how the Cargo
-/// adapter in `cargo_deps::registry_auth` locates credentials.
-fn cargo_home() -> Option<std::path::PathBuf> {
-    std::env::var_os("CARGO_HOME")
-        .filter(|path| !path.as_os_str().is_empty())
-        .map(std::path::PathBuf::from)
-        .or_else(|| pnpm_config::home_dir().map(|home| home.join(".cargo")))
-}
-
 impl LoginArgs {
     pub async fn run<Reporter: self::Reporter>(self, config: &Config) -> miette::Result<()> {
         let cargo_home = if self.cargo_registry.is_some() {
-            let cargo_home = cargo_home();
+            // The same path rules the Cargo adapter uses to read credentials,
+            // so a login writes where a later `pnpm install` reads.
+            let cargo_home = cargo_home::<pnpm_config::Host>();
             if cargo_home.is_none() {
                 return Err(LoginCliError::NoCargoHome.into());
             }

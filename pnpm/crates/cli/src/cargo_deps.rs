@@ -8,6 +8,7 @@ pub(crate) use lockfile::{
     workspace_metadata,
     workspace_root,
 };
+pub(crate) use registry_auth::cargo_home;
 pub(crate) use sparse_registry::{
     cargo_auth_headers,
     fetch_crate_index_file,

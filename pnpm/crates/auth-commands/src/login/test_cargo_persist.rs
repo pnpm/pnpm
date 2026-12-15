@@ -1,5 +1,8 @@
 use std::{
-    cell::RefCell,
+    cell::{
+        Cell,
+        RefCell,
+    },
     io,
     path::{
         Path,
@@ -133,5 +136,59 @@ fn a_failed_cargo_write_after_pnpm_persistence_removes_an_absent_auth_ini() {
             .any(|(path, _)| path.ends_with("auth.ini")),
         "the rollback removed the created auth.ini: {:?}",
         login_writes(),
+    );
+}
+
+/// A command that saves `auth.ini` between the login and the failed Cargo
+/// write keeps its contents: the rollback restores the pre-login file only
+/// while it still holds what this login wrote.
+#[test]
+fn a_concurrent_write_between_login_and_rollback_is_not_erased() {
+    web_auth_fake!(FakeHost, RecordingReporter);
+    login_fake!(FakeHost, set_ini_read, fail_writes_to, login_writes);
+    reset();
+    reset_login();
+    const LOGGED_IN: &str = "//registry.npmjs.org/:_authToken=tok\n";
+    const SAVED_BY_ANOTHER_COMMAND: &str = "//registry.npmjs.org/:registry-config=theirs\n";
+    let auth_ini_reads = Cell::new(0);
+    set_ini_read(Box::new(move |path| {
+        if path.starts_with("/mock/cargo") {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no legacy credentials file"));
+        }
+        if !path.ends_with("auth.ini") {
+            return Ok(String::new());
+        }
+        // The first two reads snapshot the pre-login file and feed the edit;
+        // the third is the login's own applied state, the rest see the file
+        // a concurrent command has since saved.
+        let read = auth_ini_reads.get();
+        auth_ini_reads.set(read + 1);
+        match read {
+            0 | 1 => Ok("//registry.npmjs.org/:_authToken=old\n".to_owned()),
+            2 => Ok(LOGGED_IN.to_owned()),
+            _ => Ok(SAVED_BY_ANOTHER_COMMAND.to_owned()),
+        }
+    }));
+    fail_writes_to("credentials.toml");
+
+    let config_dir = Path::new("/mock/config");
+    let cargo_home = Path::new("/mock/cargo");
+    let mut options = opts("https://registry.npmjs.org/", config_dir);
+    options.cargo = Some(CargoLogin { registry: "crates-io", home: cargo_home });
+
+    let error =
+        persist_login::<FakeHost>(&options, "https://registry.npmjs.org/", "tok").unwrap_err();
+    assert!(
+        matches!(error, LoginError::WriteCargoCredentials { .. }),
+        "the write failure must surface, not a read error: {error:?}",
+    );
+    let auth_ini_writes: Vec<_> = login_writes()
+        .into_iter()
+        .filter(|(path, _)| path.ends_with("auth.ini"))
+        .collect();
+    assert_eq!(
+        auth_ini_writes.as_slice(),
+        [(config_dir.join("auth.ini"), LOGGED_IN.to_owned())].as_slice(),
+        "the rollback must not overwrite the concurrent write: {auth_ini_writes:?}",
     );
 }
