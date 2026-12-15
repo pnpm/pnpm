@@ -121,6 +121,7 @@ fn assert_prerelease_overflow(
     projects: &[WorkspaceProject],
     intents: &[crate::ChangeIntent],
     versioning: &VersioningSettings,
+    overflowing_version: &str,
 ) {
     let err = assemble_release_plan(
         projects,
@@ -133,7 +134,7 @@ fn assert_prerelease_overflow(
     .expect_err("plan must fail");
     assert!(
         matches!(&err, crate::VersioningError::PrereleaseOverflow { current_version, lane }
-            if current_version == "1.0.0-alpha.18446744073709551615" && lane == "alpha"),
+            if current_version == overflowing_version && lane == "alpha"),
         "unexpected error: {err}",
     );
 }
@@ -142,7 +143,12 @@ fn assert_prerelease_overflow(
 fn a_lane_counter_at_its_maximum_fails_the_plan() {
     let projects = [make_project("a", "1.0.0-alpha.18446744073709551615", &[])];
     let intents = [make_intent("one", &[("a", "patch")])];
-    assert_prerelease_overflow(&projects, &intents, &on_lane("a", "alpha"));
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &on_lane("a", "alpha"),
+        "1.0.0-alpha.18446744073709551615",
+    );
 }
 
 #[test]
@@ -160,7 +166,51 @@ fn a_fixed_group_member_lane_counter_at_its_maximum_fails_the_plan() {
         ]),
         ..VersioningSettings::default()
     };
-    assert_prerelease_overflow(&projects, &intents, &versioning);
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1.0.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn an_epic_re_base_in_a_later_pass_replaces_a_member_lane_counter_at_its_maximum() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("peer", "11.0.0", &[]),
+        make_project("member", "1100.0.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("peer", "major"), ("member", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["lead".to_string(), "peer".to_string()]],
+        epics: vec![epic("lead", &["member"])],
+        lanes: IndexMap::from([("member".to_string(), "alpha".to_string())]),
+        ..VersioningSettings::default()
+    };
+    let plan = assemble(&projects, &intents, &Ledger::new(), Some(&versioning));
+    assert_eq!(release(&plan, "lead").version.next, "12.0.0");
+    assert_eq!(release(&plan, "member").version.next, "1200.0.0-alpha.0");
+}
+
+#[test]
+fn an_epic_re_base_below_the_current_version_keeps_the_overflow() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("member", "1201.0.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("lead", "major"), ("member", "patch")])];
+    let versioning = VersioningSettings {
+        epics: vec![epic("lead", &["member"])],
+        lanes: IndexMap::from([("member".to_string(), "alpha".to_string())]),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1201.0.0-alpha.18446744073709551615",
+    );
 }
 
 #[test]

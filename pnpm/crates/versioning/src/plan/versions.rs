@@ -175,6 +175,32 @@ pub(super) fn next_prerelease_number(
         })
 }
 
+/// The packages a planning pass could not version, each with the reason.
+/// Bump propagation may still give them a version in a later pass, so only
+/// [`reject_unversioned_packages`] turns them into a failure.
+pub(super) type VersionErrors = BTreeMap<String, VersioningError>;
+
+/// Fails the plan for the first package in `errors` that the converged plan
+/// leaves without a version newer than its current one.
+pub(super) fn reject_unversioned_packages(
+    participants: &BTreeMap<String, Participant<'_>>,
+    errors: VersionErrors,
+    new_versions: &BTreeMap<String, String>,
+) -> Result<(), VersioningError> {
+    for (dir, error) in errors {
+        let current = Version::parse(participants[dir.as_str()].current_version)
+            .expect("participants have valid versions");
+        let advances = new_versions
+            .get(&dir)
+            .and_then(|version| Version::parse(version).ok())
+            .is_some_and(|version| version > current);
+        if !advances {
+            return Err(error);
+        }
+    }
+    Ok(())
+}
+
 pub(super) fn apply_fixed_group_versions(
     participants: &BTreeMap<String, Participant<'_>>,
     state: &BTreeMap<String, BumpState>,
@@ -182,7 +208,8 @@ pub(super) fn apply_fixed_group_versions(
     cumulative_bump: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
     fixed_groups: &[Vec<String>],
     lanes_by_dir: &BTreeMap<String, String>,
-) -> Result<(), VersioningError> {
+) -> VersionErrors {
+    let mut errors = VersionErrors::new();
     for group in fixed_groups {
         let Some(group_bump) = max_bump_type_of(
             group
@@ -193,19 +220,28 @@ pub(super) fn apply_fixed_group_versions(
         ) else {
             continue;
         };
-        let Some(shared_version) =
-            shared_group_version(participants, group, group_bump, lanes_by_dir)?
-        else {
-            continue;
-        };
-        for dir in group
+        // Non-empty: the group has a bump only if a member is in `state`.
+        let members: Vec<&String> = group
             .iter()
             .filter(|dir| state.contains_key(*dir))
-        {
-            new_versions.insert(dir.clone(), shared_version.clone());
+            .collect();
+        match shared_group_version(participants, group, group_bump, lanes_by_dir) {
+            Ok(None) => {}
+            Ok(Some(shared_version)) => {
+                for dir in &members {
+                    new_versions.insert((*dir).clone(), shared_version.clone());
+                }
+            }
+            // Every member is left unversioned, and the first carries the reason.
+            Err(error) => {
+                for dir in &members {
+                    new_versions.remove(*dir);
+                }
+                errors.insert(members[0].clone(), error);
+            }
         }
     }
-    Ok(())
+    errors
 }
 
 /// The one version every member of a fixed group releases at: the group's

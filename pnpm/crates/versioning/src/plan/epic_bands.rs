@@ -4,6 +4,7 @@ use super::{
     Participant,
     ResolvedEpic,
     Version,
+    VersionErrors,
     VersioningError,
     next_prerelease_number,
 };
@@ -43,7 +44,8 @@ pub(super) fn apply_epic_band_versions(
     new_versions: &mut BTreeMap<String, String>,
     epics: &[ResolvedEpic],
     lanes_by_dir: &BTreeMap<String, String>,
-) -> Result<(), VersioningError> {
+) -> VersionErrors {
+    let mut errors = VersionErrors::new();
     for epic in epics {
         let Some(floor) = epic_rebase_floor(epic, participants, new_versions) else {
             continue;
@@ -53,19 +55,27 @@ pub(super) fn apply_epic_band_versions(
             if !state.contains_key(member_dir) {
                 continue;
             }
-            let version = match lanes_by_dir.get(member_dir) {
-                None => target.clone(),
-                Some(lane_tag) => {
-                    let current = Version::parse(participants[member_dir.as_str()].current_version)
-                        .expect("participants have valid versions");
-                    let next_n = next_prerelease_number(&current, &target, lane_tag)?;
-                    format!("{target}-{lane_tag}.{next_n}")
-                }
+            let Some(lane_tag) = lanes_by_dir.get(member_dir) else {
+                new_versions.insert(member_dir.clone(), target.clone());
+                continue;
             };
-            new_versions.insert(member_dir.clone(), version);
+            let current = Version::parse(participants[member_dir.as_str()].current_version)
+                .expect("participants have valid versions");
+            match next_prerelease_number(&current, &target, lane_tag) {
+                Ok(next_n) => {
+                    new_versions.insert(
+                        member_dir.clone(),
+                        format!("{target}-{lane_tag}.{next_n}"),
+                    );
+                }
+                Err(error) => {
+                    new_versions.remove(member_dir);
+                    errors.insert(member_dir.clone(), error);
+                }
+            }
         }
     }
-    Ok(())
+    errors
 }
 
 /// The band of member majors an epic permits, `[lead_major*100,
