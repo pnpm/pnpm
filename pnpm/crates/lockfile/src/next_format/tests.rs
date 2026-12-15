@@ -788,6 +788,23 @@ fn catalog_entry_with_an_odd_npm_alias_is_rejected() {
     }
 }
 
+#[test]
+fn specifier_alone_that_names_no_version_is_rejected() {
+    for specifier in ["^1.0.0", "latest", "*", "npm:foo@^1.0.0"] {
+        let projects = format!(
+            r#"{{"lockfileVersion": "13.0", "projects": {{".": {{"dependencies": {{"foo": "{specifier}"}}}}}}}}"#,
+        );
+        let catalogs = format!(
+            r#"{{"lockfileVersion": "13.0", "settings": {{"catalogs": {{"default": {{"foo": "{specifier}"}}}}}}, "projects": {{".": {{}}}}}}"#,
+        );
+        for text in [projects, catalogs] {
+            let error = Lockfile::parse(&text, Path::new("pnpm-lock.yaml"))
+                .expect_err("a specifier without a version");
+            assert!(error.to_string().contains("nothing follows from the specifier"), "{error}");
+        }
+    }
+}
+
 /// A registry entry that records neither a resolution nor an integrity
 /// would install without a check, so it is an error rather than a package
 /// without metadata.
