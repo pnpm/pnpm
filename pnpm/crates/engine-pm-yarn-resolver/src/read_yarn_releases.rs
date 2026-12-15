@@ -215,7 +215,7 @@ fn glibc_build_cpus(release: &YarnRelease) -> Vec<String> {
             asset.digest.as_deref().and_then(sha256_digest_to_sri)?;
             Some(target)
         })
-        .filter(|target| target.os == "linux" && !target.musl)
+        .filter(YarnAssetTarget::is_linux_glibc)
         .map(|target| target.cpu)
         .collect()
 }
@@ -238,6 +238,12 @@ struct YarnAssetTarget {
     os: String,
     cpu: String,
     musl: bool,
+}
+
+impl YarnAssetTarget {
+    fn is_linux_glibc(&self) -> bool {
+        self.os == "linux" && !self.musl
+    }
 }
 
 /// Decode `yarn-<target-triple>.zip` into the host triple it covers.
