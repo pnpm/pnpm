@@ -17,8 +17,11 @@ use std::{
     },
 };
 
-/// Bytes of document JSON whose parsed form is kept in memory.
+/// Estimated bytes of parsed documents kept in memory.
 const PARSED_BUDGET: usize = 64 * 1024 * 1024;
+/// A parsed document's estimated size per byte of its JSON. An image document
+/// with 5,000 manifests and 5,000 tags measured 1.7.
+const PARSED_BYTES_PER_SOURCE_BYTE: usize = 2;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct DocumentKey {
@@ -74,7 +77,8 @@ impl ParsedDocuments {
         {
             return Vec::new();
         }
-        cache.insert(key, (view.generation.value, document), view.bytes.len(), PARSED_BUDGET)
+        let weight = view.bytes.len().saturating_mul(PARSED_BYTES_PER_SOURCE_BYTE);
+        cache.insert(key, (view.generation.value, document), weight, PARSED_BUDGET)
     }
 
     fn cached<Document: HostedDocument>(
