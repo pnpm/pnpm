@@ -31,11 +31,11 @@ fn a_single_set_spelling_wins_without_listing_the_environment() {
     );
     assert_eq!(
         pick_spelling(SPELLINGS, [Some(1), None], unlisted),
-        Some(("pnpm_config_store_dir", 1))
+        Some(("pnpm_config_store_dir", 1)),
     );
     assert_eq!(
         pick_spelling(SPELLINGS, [Some(1), Some(1)], unlisted),
-        Some(("pnpm_config_store_dir", 1))
+        Some(("pnpm_config_store_dir", 1)),
     );
     assert_eq!(pick_spelling::<i32, &str, Vec<&str>>(SPELLINGS, [None, None], unlisted), None);
 }
@@ -44,6 +44,6 @@ fn a_single_set_spelling_wins_without_listing_the_environment() {
 fn first_spelling_wins_when_the_environment_lists_neither() {
     assert_eq!(
         pick([Some("/lower"), Some("/upper")], &[]),
-        Some(("pnpm_config_store_dir", "/lower".to_owned()))
+        Some(("pnpm_config_store_dir", "/lower".to_owned())),
     );
 }
