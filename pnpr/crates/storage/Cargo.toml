@@ -34,6 +34,7 @@ axum = { workspace = true }
 base64 = { workspace = true }
 futures-util = { workspace = true }
 getrandom = { workspace = true }
+indexmap = { workspace = true }
 libsqlite3-sys = { workspace = true }
 node-semver = { workspace = true }
 object_store = { workspace = true }

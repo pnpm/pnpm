@@ -47,7 +47,7 @@ pub(in crate::database::sql) fn store_publish_notes(
             return Err(already_noted(&note.version));
         }
         let key = PackageKey {
-            namespace: batch.namespace().to_string(),
+            namespace: std::sync::Arc::from(batch.namespace()),
             ecosystem: note.ecosystem,
             name: note.name.clone(),
         };

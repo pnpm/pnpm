@@ -8205,6 +8205,7 @@ dependencies = [
  "base64 0.23.1",
  "futures-util",
  "getrandom 0.4.4",
+ "indexmap 2.15.0",
  "libc",
  "libsqlite3-sys",
  "node-semver",
