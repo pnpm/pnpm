@@ -103,7 +103,8 @@ impl IncludePrereleaseRange {
 fn parse_comparators(set: &[String]) -> Option<Vec<Range>> {
     set.iter()
         .filter(|comp| !comp.is_empty())
-        .map(|comp| comp.parse().ok())
+        .map(|comp| comp.parse())
+        .map(Result::ok)
         .collect()
 }
 
