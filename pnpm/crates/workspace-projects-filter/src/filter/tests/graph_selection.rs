@@ -195,3 +195,23 @@ fn leading_exclusion_followed_by_filter_prod_inclusion_reincludes_prod_closure()
     .unwrap();
     assert_eq!(project_dirs(&result), ["/ws/packages/app", "/ws/packages/lib-a", "/ws"]);
 }
+
+#[test]
+fn dependents_of_an_earlier_selector_do_not_add_dependencies_to_a_later_one() {
+    let projects = vec![
+        graph_project("/ws/a", "a", &[]),
+        graph_project("/ws/b", "b", &[("a", "workspace:*"), ("c", "workspace:*")]),
+        graph_project("/ws/c", "c", &[]),
+        graph_project("/ws/d", "d", &[]),
+    ];
+    let result = filter_projects(
+        projects,
+        &[
+            WorkspaceFilter { filter: "...a".to_string(), follow_prod_deps_only: false },
+            WorkspaceFilter { filter: "...d...".to_string(), follow_prod_deps_only: false },
+        ],
+        &filter_projects_options(),
+    )
+    .unwrap();
+    assert_eq!(project_dirs(&result), ["/ws/d", "/ws/a", "/ws/b"]);
+}

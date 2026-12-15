@@ -35,14 +35,21 @@ impl WalkState {
             pick_subgraph(forward, entry_projects, &mut self.walked_dependencies, include_root);
         }
         if flags.include_dependents {
-            pick_subgraph(reverse, entry_projects, &mut self.walked_dependents, include_root);
-        }
-        if flags.include_dependencies && flags.include_dependents {
-            let dependents: Vec<PathBuf> = self.walked_dependents
-                .iter()
-                .cloned()
-                .collect();
-            pick_subgraph(forward, &dependents, &mut self.walked_dependents_dependencies, false);
+            let mut selector_dependents = IndexSet::new();
+            pick_subgraph(reverse, entry_projects, &mut selector_dependents, include_root);
+            if flags.include_dependencies {
+                let dependents: Vec<PathBuf> = selector_dependents
+                    .iter()
+                    .cloned()
+                    .collect();
+                pick_subgraph(
+                    forward,
+                    &dependents,
+                    &mut self.walked_dependents_dependencies,
+                    false,
+                );
+            }
+            self.walked_dependents.extend(selector_dependents);
         }
         if !flags.include_dependencies && !flags.include_dependents {
             self.cherry_picked.extend(entry_projects.iter().cloned());
