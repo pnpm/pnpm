@@ -18,6 +18,8 @@ use ssri::{
 use std::{
     io::{
         self,
+        BufRead,
+        BufReader,
         Read,
     },
     sync::Arc,
@@ -263,7 +265,7 @@ fn decode_into(
     limit: u64,
 ) -> Option<pnpm_tarball::TarInspection> {
     let mut stream = DecodeStream {
-        decoder,
+        decoder: BufReader::with_capacity(DECODE_CHUNK, decoder),
         out,
         copy,
         hasher,
@@ -281,8 +283,12 @@ fn decode_into(
     (!stream.failed).then_some(inspection)
 }
 
+const DECODE_CHUNK: usize = 64 * 1024;
+
 struct DecodeStream<'a, Reader> {
-    decoder: Reader,
+    /// Buffered so every chunk is read into one buffer that is never
+    /// zero-filled, then copied out at the length decoded.
+    decoder: BufReader<Reader>,
     out: &'a mpsc::Sender<io::Result<Bytes>>,
     copy: &'a mut Option<TarCopy>,
     hasher: Option<&'a mut IntegrityOpts>,
@@ -295,8 +301,7 @@ struct DecodeStream<'a, Reader> {
 impl<Reader: Read> DecodeStream<'_, Reader> {
     fn pump_chunk(&mut self) -> Option<Bytes> {
         loop {
-            let mut buf = vec![0u8; 64 * 1024];
-            let len = match self.decoder.read(&mut buf) {
+            let len = match self.decoder.fill_buf().map(<[u8]>::len) {
                 Ok(0) if self.decoded > self.limit => {
                     let _ = self.out.blocking_send(Err(io::Error::other(format!(
                         "the tar exceeds the {}-byte decode limit",
@@ -315,14 +320,14 @@ impl<Reader: Read> DecodeStream<'_, Reader> {
                 }
             };
             self.decoded += len as u64;
-            buf.truncate(len);
+            let chunk = Bytes::copy_from_slice(&self.decoder.buffer()[..len]);
+            self.decoder.consume(len);
             if let Some(hasher) = self.hasher.as_deref_mut() {
-                hasher.input(&buf);
+                hasher.input(&chunk);
             }
             *self.copy = self.copy
                 .take()
-                .and_then(|copy| copy.write(&buf));
-            let chunk = Bytes::from(buf);
+                .and_then(|copy| copy.write(&chunk));
             if self.out
                 .blocking_send(Ok(chunk.clone()))
                 .is_err()

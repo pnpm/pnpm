@@ -1,8 +1,11 @@
 use super::{
     BlobStreamError,
+    READ_CHUNK,
     download_computing_sha512,
     integrity_checker,
     parse_integrity,
+    stream_file,
+    stream_file_and_remove,
     stream_verified_to_cache,
 };
 use crate::Storage;
@@ -328,4 +331,39 @@ async fn throttled_response(url: String) -> pnpm_network::ThrottledResponse {
     let guard = client.acquire_for_url(&url).await.expect("registry client");
     let response = guard.get(url).send().await.unwrap();
     guard.retain_for_body(response, Duration::from_secs(30))
+}
+
+fn multi_chunk_bytes() -> Vec<u8> {
+    (0..=u8::MAX)
+        .cycle()
+        .take(READ_CHUNK * 3 + 17)
+        .collect()
+}
+
+async fn collect_body(body: axum::body::Body) -> Vec<u8> {
+    let mut stream = body.into_data_stream();
+    let mut collected = Vec::new();
+    while let Some(chunk) = stream.next().await {
+        let chunk = chunk.expect("read chunk");
+        collected.extend_from_slice(&chunk);
+    }
+    collected
+}
+
+#[tokio::test]
+async fn stream_file_yields_every_byte_across_chunks() {
+    let bytes = multi_chunk_bytes();
+    assert_eq!(collect_body(stream_file(std::io::Cursor::new(bytes.clone()))).await, bytes);
+}
+
+#[tokio::test]
+async fn stream_file_and_remove_yields_every_byte_then_removes_the_file() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("blob");
+    let bytes = multi_chunk_bytes();
+    tokio::fs::write(&path, &bytes).await.unwrap();
+    let file = tokio::fs::File::open(&path).await.unwrap();
+    let body = stream_file_and_remove(file, path.clone());
+    assert_eq!(collect_body(body).await, bytes);
+    assert!(!path.exists());
 }

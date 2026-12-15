@@ -8204,6 +8204,7 @@ dependencies = [
  "async-trait",
  "axum 0.8.9",
  "base64 0.23.1",
+ "bytes",
  "futures-util",
  "getrandom 0.4.4",
  "indexmap 2.15.0",
