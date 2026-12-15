@@ -47,7 +47,7 @@ export async function request (resources, options, signal) {
     return {
       handle: resources.add(stream),
       status: response.status,
-      headers: decodedHeaders(response.headers),
+      headers: decodedHeaders(response),
       url: response.url,
     }
   } catch (error) {
@@ -60,8 +60,13 @@ export async function request (resources, options, signal) {
   }
 }
 
-function decodedHeaders (headers) {
-  const decoded = headers.get('content-encoding')?.split(',')
+/**
+ * Fetch decodes a gzip, deflate, or br body, so the encoded length and coding
+ * no longer describe the bytes the guest reads. A response without a body,
+ * such as one to HEAD or a 204 or 304, was not decoded and keeps both headers.
+ */
+function decodedHeaders ({ body, headers }) {
+  const decoded = body != null && headers.get('content-encoding')?.split(',')
     .every(encoding => ['gzip', 'deflate', 'br'].includes(encoding.trim().toLowerCase()))
   return [...headers].filter(([name]) => !decoded || (name !== 'content-encoding' && name !== 'content-length'))
 }
