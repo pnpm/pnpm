@@ -21,8 +21,11 @@ export interface PackageSignature {
  * signature is made with a key the registry publishes but the download host
  * cannot mint, and the trusted copy of that key ships inside this package.
  *
- * @throws if the package is unsigned, signed with a key that isn't trusted or
- * has expired, or the signature does not verify.
+ * Accepts the package if any of its signatures from a pinned, unexpired key
+ * verifies.
+ *
+ * @throws if the package is unsigned, signed only with keys that aren't
+ * pinned, or none of its pinned signatures verifies.
  */
 export function verifyRegistrySignature (
   opts: {
@@ -40,37 +43,48 @@ export function verifyRegistrySignature (
     throw new Error(`${pkg} carries no npm registry signature, so it cannot be verified.`)
   }
 
-  // Pick the signature by key rather than by position. A package can carry
-  // several, in no guaranteed order, and across a rotation one of them can be
-  // from a key this installer does not pin. That is not a reason to refuse a
-  // package that another, pinned key also signed.
+  // A package can carry several signatures, in no guaranteed order. Across a
+  // rotation one can be from a key this installer does not pin, or from a
+  // pinned key that has expired. Any pinned signature that verifies is enough.
   const keys = opts.keys ?? NPM_SIGNING_KEYS
-  const match = signatures
-    .map((signature) => ({ signature, key: keys.find(({ keyid }) => keyid === signature.keyid) }))
-    .find((candidate) => candidate.key != null)
-  if (match?.key == null) {
+  const candidates = signatures.flatMap((signature) => {
+    const key = keys.find(({ keyid }) => keyid === signature.keyid)
+    return key == null ? [] : [{ signature, key }]
+  })
+  if (candidates.length === 0) {
     throw new Error(`${pkg} is signed with an unexpected npm key (${signatures.map(({ keyid }) => keyid).join(', ')}).
 
 If npm has rotated its signing key, this installer needs updating.
 Until then, install pnpm another way: https://pnpm.io/installation`)
   }
-  const { signature, key } = match
+  // Registry signatures cover the package identity and its content hash.
+  const message = `${pkg}:${opts.integrity}`
+  const now = (opts.now ?? new Date()).getTime()
+  const failures = candidates.map(({ signature, key }) => checkSignature({ pkg, message, signature, key, now }))
+  if (failures.includes(undefined)) return
+  throw new Error(failures[0])
+}
 
+/**
+ * @returns why the signature does not prove the message, or `undefined` if it does.
+ */
+function checkSignature (
+  opts: { pkg: string, message: string, signature: PackageSignature, key: SigningKey, now: number }
+): string | undefined {
+  const { pkg, key } = opts
   if (key.expires != null) {
     const expires = new Date(key.expires).getTime()
     // An unreadable date must not read as "never expires".
     if (Number.isNaN(expires)) {
-      throw new Error(`${pkg} is signed with an npm key whose expiry date cannot be read (${key.expires}).`)
+      return `${pkg} is signed with an npm key whose expiry date cannot be read (${key.expires}).`
     }
-    if (expires < (opts.now ?? new Date()).getTime()) {
-      throw new Error(`${pkg} is signed with an npm key that expired on ${key.expires}.`)
+    if (expires < opts.now) {
+      return `${pkg} is signed with an npm key that expired on ${key.expires}.`
     }
   }
-
-  // Registry signatures cover the package identity and its content hash.
-  const message = `${pkg}:${opts.integrity}`
   const publicKey = `-----BEGIN PUBLIC KEY-----\n${key.key}\n-----END PUBLIC KEY-----`
-  if (!createVerify('SHA256').update(message).verify(publicKey, signature.sig, 'base64')) {
-    throw new Error(`The npm registry signature for ${pkg} is not valid. Refusing to install.`)
+  if (!createVerify('SHA256').update(opts.message).verify(publicKey, opts.signature.sig, 'base64')) {
+    return `The npm registry signature for ${pkg} is not valid. Refusing to install.`
   }
+  return undefined
 }

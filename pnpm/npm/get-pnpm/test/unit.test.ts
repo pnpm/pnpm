@@ -188,6 +188,35 @@ describe('verifyRegistrySignature', () => {
     verifyRegistrySignature({ name, version, integrity, signatures: rotated, keys })
   })
 
+  test('accepts a valid signature that follows an invalid one from the same key', () => {
+    const attacker = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const dualSigned = [
+      { keyid: KEY_ID, sig: sign(`${name}@${version}:${integrity}`, attacker.privateKey) },
+      ...signatures,
+    ]
+    verifyRegistrySignature({ name, version, integrity, signatures: dualSigned, keys })
+  })
+
+  test('accepts a signature from a current key that follows one from an expired key', () => {
+    const oldKey = generateKeyPairSync('ec', { namedCurve: 'prime256v1' })
+    const rotatedKeys: SigningKey[] = [
+      {
+        keyid: 'SHA256:old-key',
+        key: oldKey.publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+        expires: '2020-01-01T00:00:00.000Z',
+      },
+      ...keys,
+    ]
+    const rotated = [
+      { keyid: 'SHA256:old-key', sig: sign(`${name}@${version}:${integrity}`, oldKey.privateKey) },
+      ...signatures,
+    ]
+    verifyRegistrySignature({ name, version, integrity, signatures: rotated, keys: rotatedKeys })
+    assert.throws(() => verifyRegistrySignature({
+      name, version, integrity, signatures: rotated.slice(0, 1), keys: rotatedKeys,
+    }), /expired on 2020-01-01/)
+  })
+
   test('rejects a key whose expiry date cannot be read', () => {
     assert.throws(() => verifyRegistrySignature({
       name, version, integrity, signatures, keys: [{ ...keys[0]!, expires: 'not a date' }],
