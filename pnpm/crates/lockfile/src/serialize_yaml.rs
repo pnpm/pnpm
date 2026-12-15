@@ -33,6 +33,19 @@ use std::{
 pub(crate) fn to_string<Document: Serialize>(
     value: &Document,
 ) -> Result<String, serde_json::Error> {
+    RuntimeSpelling::Runtime.scope(|| to_spelled_string(value))
+}
+
+/// [`to_string`] for a document in the next lockfile format, which spells
+/// a runtime's prefix `tool:`.
+pub(crate) fn to_next_format_string<Document: Serialize>(
+    value: &Document,
+) -> Result<String, serde_json::Error> {
+    RuntimeSpelling::Tool.scope(|| to_spelled_string(value))
+}
+
+/// [`to_string`] in the spelling the caller's scope selects.
+fn to_spelled_string<Document: Serialize>(value: &Document) -> Result<String, serde_json::Error> {
     let stash_nonce = format!("{STASH_MARKER_PREFIX}{}:", next_stash_id());
     // Replace-and-restore rather than assume `None`, so a nested
     // serialization (should one ever appear) cannot clobber its
@@ -58,14 +71,6 @@ pub(crate) fn to_string<Document: Serialize>(
     crate::prune_time(&mut document);
     prune_directory_specifiers(&mut document);
     Ok(crate::yaml_emit::to_string(document))
-}
-
-/// [`to_string`] for a document in the next lockfile format, which spells
-/// a runtime's prefix `tool:`.
-pub(crate) fn to_next_format_string<Document: Serialize>(
-    value: &Document,
-) -> Result<String, serde_json::Error> {
-    RuntimeSpelling::Tool.scope(|| to_string(value))
 }
 
 fn prune_directory_specifiers(document: &mut serde_json::Value) {
@@ -201,10 +206,15 @@ fn stash_parallel_lowered<Value: Serialize + Sync>(
     };
     PARALLEL_LOWERINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let spelling = RuntimeSpelling::current();
-    let lowered: Result<Vec<serde_json::Value>, serde_json::Error> = entries
-        .par_iter()
-        .map(|(_, value)| spelling.scope(|| serde_json::to_value(value)))
-        .collect();
+    // While this thread waits for the lowering it can run other queued rayon
+    // work, which has to see the default spelling.
+    let lowered: Result<Vec<serde_json::Value>, serde_json::Error> = RuntimeSpelling::Runtime
+        .scope(|| {
+            entries
+                .par_iter()
+                .map(|(_, value)| spelling.scope(|| serde_json::to_value(value)))
+                .collect()
+        });
     let result = lowered.map(|lowered| {
         let mut map = serde_json::Map::with_capacity(entries.len());
         for ((key, _), value) in entries.iter().zip(lowered) {
