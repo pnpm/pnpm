@@ -109,6 +109,14 @@ macro_rules! login_fake {
             }
         }
 
+        impl $crate::logout::FsLockCredentials for $fake {
+            fn lock_credentials(
+                _path: &Path,
+            ) -> io::Result<$crate::logout::CredentialLock> {
+                Ok($crate::logout::CredentialLock::none())
+            }
+        }
+
         fn reset_login() {
             *PROMPT_INPUT.lock().expect("input script mutex") = None;
             *PROMPT_PASSWORD.lock().expect("password script mutex") = None;

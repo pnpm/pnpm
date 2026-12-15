@@ -14,6 +14,7 @@ use std::{
 
 use super::LoginError;
 use crate::logout::{
+    FsLockCredentials,
     FsReadToString,
     FsWrite,
 };
@@ -156,7 +157,12 @@ fn table_entry<'a>(
 /// the legacy `credentials` file when it exists, `credentials.toml` otherwise.
 /// A missing file is created; any other read failure, an unparsable file, or
 /// a failed write is an error.
-pub(super) fn record_cargo_login<Sys: FsReadToString + FsWrite>(
+///
+/// The read, edit, and write run under an exclusive advisory lock (see
+/// [`FsLockCredentials`]): the write replaces the whole file from this
+/// process's copy, so an overlapping login to another registry of the same
+/// `cargo_home` would lose its token to this write.
+pub(super) fn record_cargo_login<Sys: FsReadToString + FsWrite + FsLockCredentials>(
     cargo_home: Option<&Path>,
     registry_name: &str,
     token: &str,
@@ -165,6 +171,8 @@ pub(super) fn record_cargo_login<Sys: FsReadToString + FsWrite>(
         return Err(LoginError::NoCargoHome);
     };
     let path = effective_credentials_file::<Sys>(cargo_home)?;
+    let _lock = Sys::lock_credentials(&path)
+        .map_err(|error| LoginError::LockCargoCredentials { path: path.clone(), error })?;
     let original = match Sys::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),

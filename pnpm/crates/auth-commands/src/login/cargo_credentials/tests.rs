@@ -326,3 +326,48 @@ fn a_parse_error_does_not_quote_the_source_text() {
     assert!(!error.contains("secret-token"), "leaked source text: {error}");
     assert!(error.contains("invalid TOML"), "not a parse error: {error}");
 }
+
+#[test]
+fn record_cargo_login_takes_and_releases_the_credentials_lock() {
+    let dir = tempfile::TempDir::new().unwrap();
+    record_cargo_login::<Host>(Some(dir.path()), "acme", "tok").unwrap();
+    // The lock lives beside the credential file it guards.
+    let lock_path = dir.path().join("credentials.toml.lock");
+    assert!(lock_path.exists());
+    // The lock is released when the login returns: this acquisition and the
+    // one the login held do not conflict.
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .open(&lock_path)
+        .unwrap();
+    pnpm_fs::lock_file(&file, pnpm_fs::LockMode::Exclusive).unwrap();
+}
+
+#[test]
+fn record_cargo_login_waits_for_a_concurrent_holder_of_the_lock() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let path = dir.path().join("credentials.toml");
+    std::fs::write(&path, "[registries.acme]\ntoken = \"old\"\n").unwrap();
+    let lock_path = dir.path().join("credentials.toml.lock");
+    let held = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock_path)
+        .unwrap();
+    pnpm_fs::lock_file(&held, pnpm_fs::LockMode::Exclusive).unwrap();
+
+    let dir_path = dir.path().to_path_buf();
+    let login = std::thread::spawn(move || {
+        record_cargo_login::<Host>(Some(dir_path.as_path()), "acme", "new")
+    });
+    // A held lock blocks the login: it must not have replaced the token
+    // while this thread still holds the lock.
+    assert!(!login.is_finished(), "the login wrote through a held lock");
+    drop(held);
+    login.join().unwrap().unwrap();
+    assert_toml_eq(
+        &std::fs::read_to_string(&path).unwrap(),
+        "[registries.acme]\ntoken = \"new\"\n",
+    );
+}

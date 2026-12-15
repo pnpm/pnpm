@@ -55,6 +55,13 @@ macro_rules! login_host_fake {
                 Ok(())
             }
         }
+        impl pnpm_auth_commands::logout::FsLockCredentials for $fake {
+            fn lock_credentials(
+                _path: &Path,
+            ) -> std::io::Result<pnpm_auth_commands::logout::CredentialLock> {
+                Ok(pnpm_auth_commands::logout::CredentialLock::none())
+            }
+        }
 
         $( login_host_fake!(@helper $helper); )*
     };

@@ -72,6 +72,7 @@ use crate::{
     ini::IniSettings,
     logout::{
         DEFAULT_REGISTRY,
+        FsLockCredentials,
         FsReadToString,
         FsRemove,
         FsWrite,
@@ -148,6 +149,7 @@ pub trait LoginHost:
     + FsReadToString
     + FsRemove
     + FsWrite
+    + FsLockCredentials
     + 'static
 {
 }
@@ -166,6 +168,7 @@ impl<Sys> LoginHost for Sys where
         + FsReadToString
         + FsRemove
         + FsWrite
+        + FsLockCredentials
         + 'static
 {
 }
