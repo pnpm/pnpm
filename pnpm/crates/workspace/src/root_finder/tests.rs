@@ -151,30 +151,51 @@ fn pnpm_config_env_var_takes_precedence_over_npm_config() {
     );
 }
 
+macro_rules! ordered_env {
+    ($name:ident, $entries:expr) => {
+        struct $name;
+        impl EnvVarOs for $name {
+            fn var_os(name: &str) -> Option<OsString> {
+                let entries: &[(&str, &str)] = $entries;
+                entries
+                    .iter()
+                    .find(|(key, _)| *key == name)
+                    .map(|(_, value)| OsString::from(value))
+            }
+            fn vars_os() -> Vec<(OsString, OsString)> {
+                let entries: &[(&str, &str)] = $entries;
+                entries
+                    .iter()
+                    .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+                    .collect()
+            }
+        }
+    };
+}
+
 #[test]
 fn later_spelling_in_the_environment_wins() {
-    const ENTRIES: [(&str, &str); 2] = [
-        ("pnpm_config_workspace_dir", "/lower/root"),
-        ("PNPM_CONFIG_WORKSPACE_DIR", "/upper/root"),
-    ];
-    struct EnvWithBothSpellings;
-    impl EnvVarOs for EnvWithBothSpellings {
-        fn var_os(name: &str) -> Option<OsString> {
-            ENTRIES
-                .iter()
-                .find(|(key, _)| *key == name)
-                .map(|(_, value)| OsString::from(value))
-        }
-        fn vars_os() -> Vec<(OsString, OsString)> {
-            ENTRIES
-                .iter()
-                .map(|(key, value)| (OsString::from(key), OsString::from(value)))
-                .collect()
-        }
-    }
+    ordered_env!(
+        UpperLast,
+        &[
+            ("pnpm_config_workspace_dir", "/lower/root"),
+            ("PNPM_CONFIG_WORKSPACE_DIR", "/upper/root")
+        ]
+    );
+    ordered_env!(
+        LowerLast,
+        &[
+            ("PNPM_CONFIG_WORKSPACE_DIR", "/upper/root"),
+            ("pnpm_config_workspace_dir", "/lower/root")
+        ]
+    );
     assert_eq!(
-        find_workspace_dir_from_env_with::<EnvWithBothSpellings>(),
+        find_workspace_dir_from_env_with::<UpperLast>(),
         Some(std::path::PathBuf::from("/upper/root")),
+    );
+    assert_eq!(
+        find_workspace_dir_from_env_with::<LowerLast>(),
+        Some(std::path::PathBuf::from("/lower/root")),
     );
 }
 
