@@ -59,35 +59,40 @@ fn run_generation(run: &str) -> &str {
     &run[..RUN_GENERATION_LENGTH]
 }
 
-pub(super) fn validate_real_directory(
-    path: &Path,
-    create: bool,
-) -> Result<bool, StateStorageError> {
-    let metadata = match fs::symlink_metadata(path) {
-        Ok(metadata) => metadata,
-        Err(error) if error.kind() == io::ErrorKind::NotFound && !create => return Ok(false),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
-            match fs::create_dir(path) {
-                Ok(()) => {}
-                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(error) => {
-                    return Err(StateStorageError::io(error, "creating", path.to_path_buf()));
-                }
-            }
-            fs::symlink_metadata(path)
-                .map_err(|error| StateStorageError::io(error, "inspecting", path.to_path_buf()))?
-        }
-        Err(error) => {
-            return Err(StateStorageError::io(error, "inspecting", path.to_path_buf()));
-        }
-    };
+/// Whether `path` is a real directory. A missing `path` is `false`; a
+/// symlink or anything else at `path` is an error.
+pub(super) fn real_directory_exists(path: &Path) -> Result<bool, StateStorageError> {
+    match fs::symlink_metadata(path) {
+        Ok(metadata) => check_real_directory(path, &metadata).map(|()| true),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(StateStorageError::io(error, "inspecting", path.to_path_buf())),
+    }
+}
+
+/// Create `path` unless it exists, then check it is a real directory, as
+/// [`real_directory_exists`] does.
+pub(super) fn ensure_real_directory(path: &Path) -> Result<(), StateStorageError> {
+    if real_directory_exists(path)? {
+        return Ok(());
+    }
+    match fs::create_dir(path) {
+        Ok(()) => {}
+        Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(error) => return Err(StateStorageError::io(error, "creating", path.to_path_buf())),
+    }
+    let metadata = fs::symlink_metadata(path)
+        .map_err(|error| StateStorageError::io(error, "inspecting", path.to_path_buf()))?;
+    check_real_directory(path, &metadata)
+}
+
+fn check_real_directory(path: &Path, metadata: &fs::Metadata) -> Result<(), StateStorageError> {
     if metadata.file_type().is_symlink()
         || pnpm_fs::read_symlink_dir(path).is_ok()
         || !metadata.is_dir()
     {
         return Err(StateStorageError::UnsafePath(path.to_path_buf()));
     }
-    Ok(true)
+    Ok(())
 }
 
 pub(super) fn current_generation() -> u64 {
@@ -105,7 +110,7 @@ impl TaskRunStateContext {
     /// The run recorded as the latest one, when it belongs to this
     /// invocation and its identifier is well-formed.
     pub(super) fn resumable_latest_run(&self) -> miette::Result<Option<String>> {
-        let state_directory_exists = match self.validate_state_directory(false) {
+        let state_directory_exists = match self.state_directory_exists() {
             Ok(exists) => exists,
             Err(error) if error.is_unavailable() => return Ok(None),
             Err(error) => return Err(error.into_report()),
@@ -179,7 +184,7 @@ impl TaskRunStateContext {
         &self,
         completed: &[&TaskId],
     ) -> Result<(PathBuf, String, Option<File>), StateStorageError> {
-        self.validate_state_directory(true)?;
+        self.ensure_state_directory()?;
         let lock_path = self.state_dir.join(START_LOCK_DIR);
         let Some(lock) =
             pnpm_fs::DirLock::acquire(lock_path.clone(), LOCK_WAIT, LOCK_ABANDONED_AFTER)

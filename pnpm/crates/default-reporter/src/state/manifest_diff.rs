@@ -70,22 +70,33 @@ pub(super) fn record_missing(
     other: &HashMap<String, String>,
     added: bool,
 ) {
-    let sign = if added { '+' } else { '-' };
     for (name, version) in deps {
         if other.contains_key(name) {
             continue;
         }
-        bucket
-            .entry(format!("{sign}{name}"))
-            .or_insert_with(|| PackageDiff {
-                added,
-                from: None,
-                name: name.clone(),
-                real_name: None,
-                version: Some(version.clone()),
-                latest: None,
-                registry_package: None,
-            });
+        let diff = PackageDiff {
+            added,
+            from: None,
+            name: name.clone(),
+            real_name: None,
+            version: Some(version.clone()),
+            latest: None,
+            registry_package: None,
+        };
+        bucket.entry(diff.bucket_key()).or_insert(diff);
+    }
+}
+
+impl PackageDiff {
+    /// The key a bucket files this change under: the name, signed `+` for an
+    /// addition and `-` for a removal.
+    pub(super) fn bucket_key(&self) -> String {
+        format!("{}{}", if self.added { '+' } else { '-' }, self.name)
+    }
+
+    /// The key of the opposite change to the same dependency.
+    pub(super) fn counterpart_key(&self) -> String {
+        format!("{}{}", if self.added { '-' } else { '+' }, self.name)
     }
 }
 

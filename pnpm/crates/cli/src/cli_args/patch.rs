@@ -330,7 +330,7 @@ impl PatchPrompt for DialoguerPatchPrompt {
     }
 
     fn confirm_apply_to_all(&self) -> Result<bool, PatchError> {
-        crate::confirm_prompt::confirm("Apply this patch to all versions?", None)
+        crate::confirm_prompt::confirm("Apply this patch to all versions?")
             .into_diagnostic()
             .map_err(|err| miette!("patch apply-to-all confirmation failed: {err}"))
             .map_err(|_| PatchError::Canceled)

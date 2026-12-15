@@ -135,9 +135,8 @@ pub(super) async fn put_package_meta(
     package_meta: &PackageMeta,
     auth_header: Option<&str>,
     otp: Option<&str>,
-    is_deprecate: bool,
+    command: &str,
 ) -> miette::Result<()> {
-    let command = if is_deprecate { "deprecate" } else { "undeprecate" };
     let body = serde_json::to_string(package_meta).expect("a struct serializes");
     let (_guard, response) =
         send_with_retry(&context.http_client, url, context.retry_opts, |client| {

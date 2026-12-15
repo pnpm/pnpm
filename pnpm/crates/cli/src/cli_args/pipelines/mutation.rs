@@ -12,6 +12,7 @@ use super::{
     Path,
     PathBuf,
     Reporter,
+    RootExclusion,
     RuntimePolicy,
     State,
     ThrottledClient,
@@ -70,8 +71,7 @@ impl AddPipeline {
                 &self.prefix,
                 &self.manifest_path,
                 self.recursive_sort,
-                true,
-                false,
+                RootExclusion::Auto,
             )?
         };
         self.run_plan::<Reporter>(plan).await
@@ -210,8 +210,14 @@ fn prepare_ecosystem_add<Reporter: self::Reporter>(
     let cfg: &'static Config = cfg;
     // The npm projects the selection resolved to, which is what the
     // ecosystems in the selected directories are added to.
-    let family =
-        select_install_family::<Reporter>(cfg, prefix, manifest_path, recursive_sort, true, false)?;
+    let family = select_install_family::<Reporter>(
+        cfg,
+        prefix,
+        manifest_path,
+        recursive_sort,
+        RootExclusion::Auto,
+        false,
+    )?;
     Ok(EcosystemAddSetup { cfg, http_client, family })
 }
 
@@ -311,7 +317,7 @@ impl UpdatePipeline {
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
-            false,
+            RootExclusion::Never,
             false,
         )?;
         let standalone = family.standalone_dirs(self.cfg, &self.prefix).await?;

@@ -571,7 +571,7 @@ fn aliases_skips_dep_with_missing_manifest() {
 }
 
 #[test]
-fn read_alias_skips_missing_publish_directory() {
+fn read_resolved_alias_skips_missing_publish_directory() {
     let tmp = tempdir().unwrap();
     let project = tmp.path().join("project");
     create_dir_all(&project).unwrap();
@@ -582,10 +582,10 @@ fn read_alias_skips_missing_publish_directory() {
     )
     .unwrap();
 
-    let source = super::bins_dir::read_alias(
+    let source = super::bins_dir::read_resolved_alias(
         &tmp.path().join("node_modules"),
         "foo",
-        Some(&project.join("dist")),
+        &project.join("dist"),
     );
 
     assert!(source.is_none(), "a missing publish directory has no bins");
@@ -596,15 +596,16 @@ fn read_alias_skips_missing_publish_directory() {
 /// with `ENOTDIR` on Unix, where Windows reports it as not found.
 #[cfg(unix)]
 #[test]
-fn read_alias_reports_publish_directory_inspection_error() {
+fn read_resolved_alias_reports_publish_directory_inspection_error() {
     let tmp = tempdir().unwrap();
     let file = tmp.path().join("file");
     write_file(&file, "").unwrap();
     let target = file.join("dist");
 
-    let error = super::bins_dir::read_alias(&tmp.path().join("node_modules"), "foo", Some(&target))
-        .expect("an inspection error yields a result")
-        .expect_err("an inspection error is not a bin source");
+    let error =
+        super::bins_dir::read_resolved_alias(&tmp.path().join("node_modules"), "foo", &target)
+            .expect("an inspection error yields a result")
+            .expect_err("an inspection error is not a bin source");
 
     dbg!(&error);
     assert!(

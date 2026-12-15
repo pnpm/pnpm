@@ -302,8 +302,6 @@ async fn install_runtime(
         state,
         &format!("{name}@runtime:{version_spec}"),
         RangeSpecStyle::Patch,
-        None,
-        false,
         install_config.supported_architectures.clone(),
         [DependencyGroup::Prod],
     )

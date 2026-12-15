@@ -79,7 +79,7 @@ impl ArchiveIngestion<'_> {
         if let Some(cached) = self.load_cache::<Reporter>().await? {
             return Ok(cached);
         }
-        self.fetch::<Reporter>(false).await
+        self.fetch::<Reporter>().await
             .map(|result| CachedCasPaths {
                 files: Arc::new(result.files_map),
                 manifest: result.manifest,
@@ -226,10 +226,37 @@ impl ArchiveIngestion<'_> {
         Some(store_index_cache_key(integrity, self.package.id, self.store_projection))
     }
 
+    /// Download and extract the archive, indexing it only when the
+    /// resolution pins its integrity.
     pub(crate) async fn fetch<Reporter: self::Reporter>(
         &self,
-        record_computed_integrity: bool,
     ) -> Result<FetchedTarball, TarballError> {
+        let (tarball, computed, pkg_files_idx) = self.download::<Reporter>().await?;
+        if self.cache_key().is_none() {
+            tracing::debug!(
+                target: "pnpm::download",
+                package_url = ?self.package.url,
+                package_id = ?self.package.id,
+                "resolution carries no integrity; skipping index row for this archive",
+            );
+            return Ok(tarball);
+        }
+        self.queue_computed_rows(&computed, pkg_files_idx);
+        Ok(tarball)
+    }
+
+    /// [`Self::fetch`], indexing an unpinned archive by its computed integrity.
+    pub(crate) async fn fetch_indexing_computed<Reporter: self::Reporter>(
+        &self,
+    ) -> Result<FetchedTarball, TarballError> {
+        let (tarball, computed, pkg_files_idx) = self.download::<Reporter>().await?;
+        self.queue_computed_rows(&computed, pkg_files_idx);
+        Ok(tarball)
+    }
+
+    async fn download<Reporter: self::Reporter>(
+        &self,
+    ) -> Result<(FetchedTarball, ArchiveIntegrity, PackageFilesIndex), TarballError> {
         let cache_key = self.cache_key();
         self.check_offline_availability()?;
 
@@ -239,18 +266,7 @@ impl ArchiveIngestion<'_> {
             self.progress_reported.as_ref().zip(cache_key.as_deref()),
         )
         .await?;
-        let (tarball, computed, pkg_files_idx) = self.finalize_fetched(extracted)?;
-        if cache_key.is_some() || record_computed_integrity {
-            self.queue_computed_rows(&computed, pkg_files_idx);
-        } else {
-            tracing::debug!(
-                target: "pnpm::download",
-                package_url = ?self.package.url,
-                package_id = ?self.package.id,
-                "resolution carries no integrity; skipping index row for this archive",
-            );
-        }
-        Ok(tarball)
+        self.finalize_fetched(extracted)
     }
 
     pub(crate) async fn ingest_local_tarball<Reporter: self::Reporter>(

@@ -264,7 +264,7 @@ pub(super) fn split_parent_prefix<'root, 'pattern>(
 /// cloned for every such walk.
 pub(super) fn dot_pruning_ignore_template() -> Result<wax::Any<'static>, FindWorkspaceProjectsError>
 {
-    compile_walk_ignores(None)
+    compile_walk_ignores([DOT_COMPONENT_IGNORE_PATTERN])
         .map_err(|err| FindWorkspaceProjectsError::InvalidGlob {
             pattern: "<built-in ignore>".to_string(),
             message: err.to_string(),
@@ -278,19 +278,12 @@ pub(super) fn manifest_walk_ignores<'a>(
     let Some(dot_ignores) = positional_dot_ignores(normalized) else {
         return Ok(dot_pruning_ignore_template.clone());
     };
-    compile_walk_ignores(Some(&dot_ignores))
+    compile_walk_ignores(dot_ignores.iter().map(String::as_str))
 }
 
-fn compile_walk_ignores(
-    dot_ignores: Option<&[String]>,
+fn compile_walk_ignores<'pattern>(
+    dot_ignores: impl IntoIterator<Item = &'pattern str>,
 ) -> Result<wax::Any<'static>, wax::BuildError> {
-    let dot_ignores: Vec<&str> = match dot_ignores {
-        None => vec![DOT_COMPONENT_IGNORE_PATTERN],
-        Some(dot_ignores) => dot_ignores
-            .iter()
-            .map(String::as_str)
-            .collect(),
-    };
     let patterns = IGNORE_PATTERNS
         .iter()
         .copied()

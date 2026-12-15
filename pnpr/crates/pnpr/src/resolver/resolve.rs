@@ -109,7 +109,7 @@ pub async fn resolve(
     client: &Arc<ThrottledClient>,
     request: &ResolveRequest,
     auth_headers: &Arc<AuthHeaders>,
-    observer: Option<Arc<dyn ResolutionObserver>>,
+    observer: Arc<dyn ResolutionObserver>,
 ) -> Result<ResolveResult, ResolveError> {
     let temp = tempfile::Builder::new().prefix("pnpr-resolve-").tempdir()?;
     let dir = temp.path();

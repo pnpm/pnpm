@@ -175,8 +175,6 @@ impl RuntimeArgs {
             &request.package_name,
             RangeSpecStyle::Major,
             None,
-            false,
-            None,
             [request.dependency_group],
         )
         .await?;

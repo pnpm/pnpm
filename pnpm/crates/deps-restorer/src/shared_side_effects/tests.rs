@@ -589,21 +589,21 @@ mod restore {
         assert!(super::super::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
-            Some("https://pnpr.example/"),
+            "https://pnpr.example/",
             &supported_tags,
             &trusted_keys,
         ),);
         assert!(!super::super::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
-            Some("https://pnpr.example/"),
+            "https://pnpr.example/",
             &supported_tags,
             &BTreeMap::new(),
         ),);
         assert!(!super::super::stored_remote_side_effects_are_verified(
             &diff,
             &candidate,
-            Some("https://other-pnpr.example/"),
+            "https://other-pnpr.example/",
             &supported_tags,
             &trusted_keys,
         ),);

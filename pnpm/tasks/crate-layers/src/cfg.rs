@@ -40,8 +40,8 @@ impl Evaluator<'_> {
                 .copied()
                 .flatten()
                 .map(|value| !value),
-            "all" => combine(&operands, false),
-            "any" => combine(&operands, true),
+            "all" => evaluate_all(&operands),
+            "any" => evaluate_any(&operands),
             _ => None,
         }
     }
@@ -69,17 +69,28 @@ impl Evaluator<'_> {
     }
 }
 
-/// `all` when `deciding` is `false`, `any` when it is `true`: one operand
-/// equal to `deciding` decides the result, and every operand equal to its
-/// opposite decides the opposite.
-fn combine(operands: &[Option<bool>], deciding: bool) -> Option<bool> {
-    if operands.contains(&Some(deciding)) {
-        return Some(deciding);
+/// `all`: one `false` operand makes it `false`, and it is `true` only when
+/// every operand is.
+fn evaluate_all(operands: &[Option<bool>]) -> Option<bool> {
+    if operands.contains(&Some(false)) {
+        return Some(false);
     }
     operands
         .iter()
-        .all(|operand| *operand == Some(!deciding))
-        .then_some(!deciding)
+        .all(|operand| operand.unwrap_or(false))
+        .then_some(true)
+}
+
+/// `any`: one `true` operand makes it `true`, and it is `false` only when
+/// every operand is.
+fn evaluate_any(operands: &[Option<bool>]) -> Option<bool> {
+    if operands.contains(&Some(true)) {
+        return Some(true);
+    }
+    operands
+        .iter()
+        .all(|operand| operand.is_some_and(|value| !value))
+        .then_some(false)
 }
 
 /// Whether the attributes ending right before `tokens[item]`, skipping a

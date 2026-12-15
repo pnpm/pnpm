@@ -11,7 +11,7 @@ use super::{
 };
 use crate::{
     fetch_verified_node_shasums_file_cached,
-    fetch_verified_node_shasums_file_cached_with_auth_headers,
+    fetch_verified_node_shasums_file_with_auth_headers,
     parse_shasums_file,
 };
 
@@ -101,10 +101,9 @@ async fn authenticated_verified_fetch_retries_the_checksums_and_the_signature() 
     let auth_headers =
         AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
 
-    let items = fetch_verified_node_shasums_file_cached_with_auth_headers(
+    let items = fetch_verified_node_shasums_file_with_auth_headers(
         &client,
         &url,
-        None,
         &auth_headers,
         RETRY_ONCE,
     )

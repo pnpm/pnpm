@@ -389,12 +389,11 @@ impl ResolutionVerifier for FetchFailsFor {
         let triggers = ctx.name.to_string() == self.name;
         let message = "registry unreachable".to_string();
         Box::pin(async move {
-            if triggers {
-                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
-                ResolutionVerification::FetchFailed { message }
-            } else {
-                ResolutionVerification::Ok
+            if !triggers {
+                return ResolutionVerification::Ok;
             }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            ResolutionVerification::FetchFailed { message }
         })
     }
 

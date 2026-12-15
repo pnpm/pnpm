@@ -295,24 +295,13 @@ fn format_string_array(items: &[&str]) -> String {
     format!("[{}]", formatted.join(", "))
 }
 
-pub(super) fn format_detached_replacement(
+pub(super) fn format_detached_replacement<'key>(
     contents: &str,
     span: &Range<usize>,
     ws_key_start: usize,
     shape: DetachedShape<'_>,
-    version_spec: Option<&str>,
-    extra_fields: &[(&str, String)],
+    entries: impl IntoIterator<Item = (&'key str, String)>,
 ) -> String {
-    let mut entries = Vec::with_capacity(extra_fields.len() + usize::from(version_spec.is_some()));
-    if let Some(spec) = version_spec {
-        entries.push(("version", quoted(spec)));
-    }
-    entries.extend(
-        extra_fields
-            .iter()
-            .map(|(key, val)| (*key, val.clone())),
-    );
-
     let sep = match shape {
         DetachedShape::Inline => ", ".to_string(),
         DetachedShape::DottedInInline(raw_key) => format!(", {raw_key}."),

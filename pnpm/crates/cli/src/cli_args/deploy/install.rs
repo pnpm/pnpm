@@ -189,11 +189,11 @@ impl DeployArgs {
         base_config: &Config,
         deploy_dir: &Path,
         mode: DeployInstallMode,
-        frozen_lockfile: bool,
         source_hooks: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
         legacy_source: Option<LegacyDeploySource>,
     ) -> miette::Result<()> {
         let legacy = matches!(&mode, DeployInstallMode::Legacy { .. });
+        let frozen_lockfile = matches!(&mode, DeployInstallMode::Shared { .. });
         let extra_workspace_dirs =
             deployed_workspace_project_dirs(mode.project_package_dirs(), deploy_dir);
         let source_scope = (legacy_source_importer_ids(&mode), legacy_source_workspace_dirs(&mode));

@@ -142,7 +142,8 @@ fn refuses_source_distributions_with_another_releases_root_directory() {
 fn zip_size_limit_includes_package_files() {
     let filename = "sample-1.0.zip";
     let zip = zip_metadata(&[("sample-1.0/PKG-INFO", "abc"), ("sample-1.0/module.py", "def")]);
-    let read = |limit| super::zip_metadata(&zip, filename, DistributionKind::Sdist, Some(limit));
+    let read =
+        |limit| super::validated_zip_metadata(&zip, filename, DistributionKind::Sdist, limit);
     assert_eq!(read(6).unwrap(), b"abc");
     assert!(read(5).unwrap_err().contains("exceeds"));
 }

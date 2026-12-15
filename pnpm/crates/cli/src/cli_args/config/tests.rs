@@ -6,6 +6,7 @@
 use super::{
     ConfigFlags,
     ConfigLocation,
+    config_delete,
     config_get,
     config_list,
     config_set,
@@ -61,7 +62,7 @@ fn set_registry_global_writes_auth_ini() {
         tmp.path(),
         flags(true, None, false),
         "registry".to_owned(),
-        Some("https://npm-registry.example.com/".to_string()),
+        "https://npm-registry.example.com/".to_string(),
     )
     .unwrap();
 
@@ -80,7 +81,7 @@ fn set_cafile_global_writes_auth_ini() {
         tmp.path(),
         flags(true, None, false),
         "cafile".to_owned(),
-        Some("some-cafile".into()),
+        "some-cafile".into(),
     )
     .unwrap();
 
@@ -96,14 +97,8 @@ fn token_helper_can_only_be_written_to_global_auth_config() {
     let config_dir = tmp.path().join("global-config");
     let config = config_with_dir(&config_dir);
     for key in ["tokenHelper", "//registry.example/:tokenHelper"] {
-        config_set(
-            &config,
-            tmp.path(),
-            flags(true, None, false),
-            key.to_owned(),
-            Some("helper".into()),
-        )
-        .unwrap();
+        config_set(&config, tmp.path(), flags(true, None, false), key.to_owned(), "helper".into())
+            .unwrap();
         assert_eq!(
             read_ini(&config_dir.join("auth.ini")).get(key).map(String::as_str),
             Some("helper"),
@@ -113,7 +108,7 @@ fn token_helper_can_only_be_written_to_global_auth_config() {
             tmp.path(),
             flags(false, Some(ConfigLocation::Project), false),
             key.to_owned(),
-            Some("helper".into()),
+            "helper".into(),
         )
         .unwrap_err();
         assert!(error.to_string().contains("tokenHelper must not be configured"));
@@ -131,7 +126,7 @@ fn set_scoped_registry_project_creates_npmrc() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "@myorg:registry".to_owned(),
-        Some("https://test-registry.example.com/".to_string()),
+        "https://test-registry.example.com/".to_string(),
     )
     .unwrap();
 
@@ -156,7 +151,7 @@ fn set_per_registry_auth_project_creates_npmrc() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "//registry.example.com/:_auth".to_owned(),
-        Some("test-auth-value".to_string()),
+        "test-auth-value".to_string(),
     )
     .unwrap();
 
@@ -182,7 +177,7 @@ fn set_pnpm_key_global_writes_config_yaml_as_number() {
         tmp.path(),
         flags(true, None, false),
         "fetch-retries".to_owned(),
-        Some("1".into()),
+        "1".into(),
     )
     .unwrap();
 
@@ -205,7 +200,7 @@ fn set_registries_and_named_registries_global_writes_config_yaml() {
         tmp.path(),
         flags(true, None, true),
         "registries".to_owned(),
-        Some(registries.to_string()),
+        registries.to_string(),
     )
     .unwrap();
 
@@ -215,7 +210,7 @@ fn set_registries_and_named_registries_global_writes_config_yaml() {
         tmp.path(),
         flags(true, None, true),
         "named-registries".to_owned(),
-        Some(registries_by_prefix.to_string()),
+        registries_by_prefix.to_string(),
     )
     .unwrap();
 
@@ -236,7 +231,7 @@ fn set_macos_backup_requires_a_json_object() {
         tmp.path(),
         flags(true, None, false),
         "macos-backup".to_owned(),
-        Some("false".into()),
+        "false".into(),
     )
     .unwrap_err();
     assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
@@ -252,7 +247,7 @@ fn set_macos_backup_requires_a_json_object() {
             tmp.path(),
             flags(true, None, true),
             "macos-backup".to_owned(),
-            Some(value.into()),
+            value.into(),
         )
         .unwrap_err();
         assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
@@ -264,7 +259,7 @@ fn set_macos_backup_requires_a_json_object() {
         tmp.path(),
         flags(true, None, true),
         "macos-backup".to_owned(),
-        Some(r#"{"excludeModulesDir":false,"excludeStoreDir":true}"#.into()),
+        r#"{"excludeModulesDir":false,"excludeStoreDir":true}"#.into(),
     )
     .unwrap();
     assert_eq!(
@@ -285,7 +280,7 @@ fn set_camel_key_location_global() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Global), false),
         "fetchRetries".to_owned(),
-        Some("1".into()),
+        "1".into(),
     )
     .unwrap();
 
@@ -302,7 +297,7 @@ fn set_pnpm_key_project_writes_workspace_yaml() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "virtual-store-dir".to_owned(),
-        Some(".pnpm".into()),
+        ".pnpm".into(),
     )
     .unwrap();
 
@@ -329,7 +324,7 @@ fn set_pnpm_key_project_from_sub_package_writes_workspace_root_yaml() {
         &sub_package_dir,
         flags(false, Some(ConfigLocation::Project), false),
         "virtual-store-dir".to_owned(),
-        Some(".pnpm".into()),
+        ".pnpm".into(),
     )
     .unwrap();
 
@@ -357,7 +352,7 @@ fn set_ini_key_project_from_sub_package_keeps_npmrc_in_current_dir() {
         &sub_package_dir,
         flags(false, Some(ConfigLocation::Project), false),
         "registry".to_owned(),
-        Some("https://npm-registry.example.com/".into()),
+        "https://npm-registry.example.com/".into(),
     )
     .unwrap();
 
@@ -379,7 +374,7 @@ fn set_global_https_proxy_writes_config_yaml_not_auth_ini() {
         tmp.path(),
         flags(true, None, false),
         "https-proxy".to_owned(),
-        Some("http://proxy.example.com:8443".into()),
+        "http://proxy.example.com:8443".into(),
     )
     .unwrap();
 
@@ -401,7 +396,7 @@ fn set_global_http_proxy_writes_config_yaml() {
         tmp.path(),
         flags(true, None, false),
         "httpProxy".to_owned(),
-        Some("http://proxy.example.com:8080".into()),
+        "http://proxy.example.com:8080".into(),
     )
     .unwrap();
 
@@ -422,7 +417,7 @@ fn set_global_no_proxy_writes_config_yaml() {
         tmp.path(),
         flags(true, None, false),
         "no-proxy".to_owned(),
-        Some("localhost,127.0.0.1".into()),
+        "localhost,127.0.0.1".into(),
     )
     .unwrap();
 
@@ -445,7 +440,7 @@ fn set_key_equals_value_form() {
                 tmp.path(),
                 flags(false, Some(ConfigLocation::Project), false),
                 k,
-                Some(v),
+                v,
             )
         })
         .unwrap()
@@ -465,7 +460,7 @@ fn set_dot_leading_and_subscripted_keys() {
         std::fs::create_dir_all(&config_dir).unwrap();
         let config = config_with_dir(&config_dir);
 
-        config_set(&config, tmp.path(), flags(true, None, false), key.to_owned(), Some("1".into()))
+        config_set(&config, tmp.path(), flags(true, None, false), key.to_owned(), "1".into())
             .unwrap();
 
         assert_eq!(
@@ -490,7 +485,7 @@ fn set_object_value_with_json_writes_workspace_yaml() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "packageExtensions".to_owned(),
-        Some(extensions.to_string()),
+        extensions.to_string(),
     )
     .unwrap();
 
@@ -511,7 +506,7 @@ fn set_rejects_array_index_in_property_path() {
         tmp.path(),
         flags(true, None, false),
         "catalog[0]".to_owned(),
-        Some("19".into()),
+        "19".into(),
     )
     .unwrap_err();
     assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_DEEP_KEY");
@@ -527,7 +522,7 @@ fn set_refuses_workspace_key_in_global_config() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Global), true),
         "catalog".to_owned(),
-        Some(r#"{"react":"19"}"#.into()),
+        r#"{"react":"19"}"#.into(),
     )
     .unwrap_err();
     assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_UNSUPPORTED_YAML_CONFIG_KEY");
@@ -546,7 +541,7 @@ fn set_refuses_a_per_invocation_key_in_either_location() {
             tmp.path(),
             flags(false, Some(location), true),
             "otp".to_owned(),
-            Some("123456".into()),
+            "123456".into(),
         )
         .unwrap_err();
         assert_eq!(
@@ -566,7 +561,7 @@ fn set_refuses_kebab_workspace_key() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "package-extensions".to_owned(),
-        Some("{}".into()),
+        "{}".into(),
     )
     .unwrap_err();
     assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_UNSUPPORTED_WORKSPACE_KEY");
@@ -587,7 +582,7 @@ fn set_refuses_a_machine_level_key_in_the_project_manifest() {
             tmp.path(),
             flags(false, Some(ConfigLocation::Project), false),
             key.to_owned(),
-            Some("/tmp/somewhere".into()),
+            "/tmp/somewhere".into(),
         )
         .unwrap_err();
 
@@ -620,12 +615,11 @@ fn delete_clears_a_machine_level_key_from_the_project_manifest() {
     )
     .unwrap();
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "config-dir".to_owned(),
-        None,
     )
     .unwrap();
 
@@ -644,12 +638,11 @@ fn delete_clears_a_per_invocation_key_from_the_project_manifest() {
     std::fs::write(tmp.path().join("pnpm-workspace.yaml"), "otp: '123456'\nstoreDir: ~/store\n")
         .unwrap();
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "otp".to_owned(),
-        None,
     )
     .unwrap();
 
@@ -671,12 +664,11 @@ fn delete_clears_every_spelling_of_a_machine_level_key() {
     )
     .unwrap();
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "stateDir".to_owned(),
-        None,
     )
     .unwrap();
 
@@ -698,7 +690,7 @@ fn delete_last_yaml_key_removes_file() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "virtual-store-dir".to_owned(),
-        Some(".pnpm".into()),
+        ".pnpm".into(),
     )
     .unwrap();
     assert!(
@@ -707,12 +699,11 @@ fn delete_last_yaml_key_removes_file() {
             .exists(),
     );
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "virtual-store-dir".to_owned(),
-        None,
     )
     .unwrap();
     assert!(
@@ -735,7 +726,7 @@ fn delete_auth_key_set_and_unset() {
         "@my-company:registry=https://registry.my-company.example.com/\n",
     )
     .unwrap();
-    config_set(&config, tmp.path(), flags(true, None, false), "registry".to_owned(), None).unwrap();
+    config_delete(&config, tmp.path(), flags(true, None, false), "registry".to_owned()).unwrap();
     assert_eq!(
         read_ini(&config_dir.join("auth.ini")).get("@my-company:registry").map(String::as_str),
         Some("https://registry.my-company.example.com/"),
@@ -747,7 +738,7 @@ fn delete_auth_key_set_and_unset() {
         "registry=https://registry.my-company.example.com/\n",
     )
     .unwrap();
-    config_set(&config, tmp.path(), flags(true, None, false), "registry".to_owned(), None).unwrap();
+    config_delete(&config, tmp.path(), flags(true, None, false), "registry".to_owned()).unwrap();
     assert!(read_ini(&config_dir.join("auth.ini")).is_empty());
 }
 
@@ -765,7 +756,7 @@ fn set_unrelated_key_preserves_repeated_ca_and_comments() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "registry".to_owned(),
-        Some("https://registry.example.com/".to_string()),
+        "https://registry.example.com/".to_string(),
     )
     .unwrap();
 
@@ -791,12 +782,11 @@ fn delete_key_preserves_repeated_ca_and_comments() {
     let initial = "# Corporate CA certificates\nca=certificate-A\nca=certificate-B\n\n; Registry config\nregistry=https://registry.npmjs.org/\n";
     std::fs::write(&npmrc_path, initial).unwrap();
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "registry".to_owned(),
-        None,
     )
     .unwrap();
 
@@ -821,12 +811,11 @@ fn delete_repeated_key_removes_all_occurrences_and_preserves_comments() {
     let initial = "# Corporate CA certificates\nca=certificate-A\nca=certificate-B\n\nregistry=https://registry.npmjs.org/\n";
     std::fs::write(&npmrc_path, initial).unwrap();
 
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "ca".to_owned(),
-        None,
     )
     .unwrap();
 
@@ -855,7 +844,7 @@ fn set_ca_array_json_writes_repeated_keys_preserving_comments() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "ca".to_owned(),
-        Some(r#"["cert-1", "cert-2"]"#.to_string()),
+        r#"["cert-1", "cert-2"]"#.to_string(),
     )
     .unwrap();
 
@@ -887,7 +876,7 @@ fn set_ca_array_json_appends_unbracketed_ca_to_file_without_existing_ca() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "ca".to_owned(),
-        Some(r#"["cert-x", "cert-y"]"#.to_string()),
+        r#"["cert-x", "cert-y"]"#.to_string(),
     )
     .unwrap();
 
@@ -919,7 +908,7 @@ fn set_ca_replaces_existing_bracketed_ca_lines() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "ca".to_owned(),
-        Some("certificate-C".to_string()),
+        "certificate-C".to_string(),
     )
     .unwrap();
 
@@ -1356,7 +1345,7 @@ fn set_ini_value_with_control_char_is_rejected() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "//registry.example.com/:_authToken".to_owned(),
-        Some("token\ninjected=evil".to_string()),
+        "token\ninjected=evil".to_string(),
     )
     .unwrap_err();
 
@@ -1384,7 +1373,7 @@ fn set_preserves_existing_npmrc_mode() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "registry".to_owned(),
-        Some("https://example.com/".to_string()),
+        "https://example.com/".to_string(),
     )
     .unwrap();
 
@@ -1415,7 +1404,7 @@ fn set_does_not_follow_symlinked_npmrc_mode() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "//registry.example.com/:_authToken".to_owned(),
-        Some("secret-token".to_string()),
+        "secret-token".to_string(),
     )
     .unwrap();
 

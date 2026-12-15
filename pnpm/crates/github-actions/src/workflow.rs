@@ -58,7 +58,7 @@ async fn workflow_files(workflows: &Path) -> miette::Result<VecDeque<PathBuf>> {
         .map_err(|error| miette::miette!("Failed to read {workflows_display}: {error}"))?
     {
         let path = entry.path();
-        if matches!(path.extension().map(|value| value.as_encoded_bytes()), Some(b"yml" | b"yaml"))
+        if matches!(path.extension().map(std::ffi::OsStr::as_encoded_bytes), Some(b"yml" | b"yaml"))
         {
             queue.push_back(path);
         }
@@ -153,7 +153,7 @@ async fn resolve_local_reference(
 ) -> miette::Result<Option<PathBuf>> {
     let target = root.join(reference);
     let candidate = if matches!(
-        target.extension().map(|value| value.as_encoded_bytes()),
+        target.extension().map(std::ffi::OsStr::as_encoded_bytes),
         Some(b"yml" | b"yaml"),
     ) {
         existing_file(&target).await?.then_some(target)

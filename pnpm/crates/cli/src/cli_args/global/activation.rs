@@ -349,7 +349,7 @@ fn prepare_global_install<Sys: FsWalkFiles>(
 ) -> miette::Result<PreparedGlobalInstall> {
     let actual_bins = match get_actual_bins::<Sys>(packages, bins_to_skip) {
         Ok(actual_bins) => actual_bins,
-        Err(error) => return cleanup_failed_preparation(install_dir, None, error),
+        Err(error) => return cleanup_failed_preparation(install_dir, error),
     };
     let actual_bin_names: HashSet<String> = actual_bins.keys().cloned().collect();
     validate_required_bin_names(install_dir, bin_sets.required, &actual_bin_names)?;
@@ -365,17 +365,17 @@ fn prepare_global_install<Sys: FsWalkFiles>(
                     error,
                     format!("create global bin backup directory in {}", global_bin_dir.display()),
                 );
-                return cleanup_failed_preparation(install_dir, None, report);
+                return cleanup_failed_preparation(install_dir, report);
             }
         };
     let saved_bin_slots =
         match backup_bin_slots(&affected_bin_names, backup_dir.path(), global_bin_dir) {
             Ok(saved_bin_slots) => saved_bin_slots,
-            Err(error) => return cleanup_failed_preparation(install_dir, Some(backup_dir), error),
+            Err(error) => return cleanup_preparation_and_backup(install_dir, backup_dir, error),
         };
     let old_hash_target = match read_hash_target(hash_link) {
         Ok(old_hash_target) => old_hash_target,
-        Err(error) => return cleanup_failed_preparation(install_dir, Some(backup_dir), error),
+        Err(error) => return cleanup_preparation_and_backup(install_dir, backup_dir, error),
     };
     Ok(PreparedGlobalInstall {
         actual_bins,
@@ -395,25 +395,40 @@ fn validate_required_bin_names(
 ) -> miette::Result<()> {
     match ensure_required_bin_names(required_bin_names, actual_bin_names) {
         Ok(()) => Ok(()),
-        Err(error) => cleanup_failed_preparation(install_dir, None, error),
+        Err(error) => cleanup_failed_preparation(install_dir, error),
     }
 }
 
 fn cleanup_failed_preparation<Value>(
     install_dir: &Path,
-    backup_dir: Option<TempDir>,
+    preparation_error: miette::Report,
+) -> miette::Result<Value> {
+    finish_failed_preparation(install_dir, Vec::new(), preparation_error)
+}
+
+fn cleanup_preparation_and_backup<Value>(
+    install_dir: &Path,
+    backup_dir: TempDir,
     preparation_error: miette::Report,
 ) -> miette::Result<Value> {
     let mut cleanup_errors = Vec::new();
-    if let Some(backup_dir) = backup_dir {
-        let backup_path = backup_dir.path().to_path_buf();
-        if let Err(error) = backup_dir.close() {
-            cleanup_errors.push(format!(
-                "remove global bin backup directory at {}: {error}",
-                backup_path.display(),
-            ));
-        }
+    let backup_path = backup_dir.path().to_path_buf();
+    if let Err(error) = backup_dir.close() {
+        cleanup_errors.push(format!(
+            "remove global bin backup directory at {}: {error}",
+            backup_path.display(),
+        ));
     }
+    finish_failed_preparation(install_dir, cleanup_errors, preparation_error)
+}
+
+/// Removes the fresh install directory and returns `preparation_error`,
+/// wrapped with every cleanup step that failed, `cleanup_errors` included.
+fn finish_failed_preparation<Value>(
+    install_dir: &Path,
+    mut cleanup_errors: Vec<String>,
+    preparation_error: miette::Report,
+) -> miette::Result<Value> {
     if let Err(error) = remove_dir_all_if_exists(install_dir) {
         cleanup_errors.push(format!(
             "remove fresh global install directory at {}: {error}",

@@ -25,10 +25,10 @@ use pnpm_crypto_shasums_file::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
     ShasumsFileItem,
-    fetch_shasums_file_cached_with_auth_headers,
     fetch_shasums_file_cached_with_retry,
+    fetch_shasums_file_with_auth_headers,
     fetch_verified_node_shasums_file_cached,
-    fetch_verified_node_shasums_file_cached_with_auth_headers,
+    fetch_verified_node_shasums_file_with_auth_headers,
 };
 use pnpm_lockfile::{
     BinaryArchive,
@@ -409,7 +409,6 @@ impl NodeResolver {
             &client,
             mirror,
             version,
-            /* musl_only */ false,
             /* verify_signature */ release_channel == "release",
         )
         .await?;

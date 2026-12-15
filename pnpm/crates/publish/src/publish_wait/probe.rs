@@ -41,7 +41,7 @@ pub(super) async fn probe_package(
 ) -> Result<ProbeResult, String> {
     let url =
         join_registry(registry, &encode_package_name(name)).map_err(|error| error.to_string())?;
-    let metadata = match request(&url, name, false, network).await {
+    let metadata = match request_metadata(&url, name, network).await {
         Ok((response, _guard)) => {
             if let Some(pending) = check_status(&response)? {
                 return Ok(pending);
@@ -92,7 +92,7 @@ async fn probe_tarball(
     name: &str,
     network: &PublishNetwork<'_>,
 ) -> Result<ProbeResult, String> {
-    let (response, _guard) = match request(url, name, true, network).await {
+    let (response, _guard) = match request_tarball(url, name, network).await {
         Ok(response) => response,
         Err(error) => return transport_error(error),
     };
@@ -105,26 +105,39 @@ async fn probe_tarball(
     Ok(ProbeResult::Ready)
 }
 
-async fn request<'a>(
+async fn request_metadata<'a>(
     url: &str,
     name: &str,
-    tarball: bool,
     network: &'a PublishNetwork<'_>,
 ) -> Result<(Response, ThrottledClientGuard<'a>), reqwest::Error> {
-    let configure = |mut request: reqwest::RequestBuilder, target: &str| {
-        request = request.header(header::CACHE_CONTROL, "no-cache");
-        if !tarball {
-            request = request.header(header::ACCEPT, INSTALL_METADATA_ACCEPT);
-        }
-        if let Some(auth) = network.auth_headers.for_secure_url_with_package(target, Some(name)) {
-            request = request.header(header::AUTHORIZATION, auth);
-        }
-        request
-    };
-    if tarball {
-        network.client.head_response_with_scoped_headers(url, configure).await
-    } else {
-        network.client.get_response_with_scoped_headers(url, configure).await
+    network.client.get_response_with_scoped_headers(url, |request, target| {
+        with_probe_headers(request, target, name, network)
+            .header(header::ACCEPT, INSTALL_METADATA_ACCEPT)
+    })
+    .await
+}
+
+async fn request_tarball<'a>(
+    url: &str,
+    name: &str,
+    network: &'a PublishNetwork<'_>,
+) -> Result<(Response, ThrottledClientGuard<'a>), reqwest::Error> {
+    network.client.head_response_with_scoped_headers(url, |request, target| {
+        with_probe_headers(request, target, name, network)
+    })
+    .await
+}
+
+fn with_probe_headers(
+    request: reqwest::RequestBuilder,
+    target: &str,
+    name: &str,
+    network: &PublishNetwork<'_>,
+) -> reqwest::RequestBuilder {
+    let request = request.header(header::CACHE_CONTROL, "no-cache");
+    match network.auth_headers.for_secure_url_with_package(target, Some(name)) {
+        Some(auth) => request.header(header::AUTHORIZATION, auth),
+        None => request,
     }
 }
 

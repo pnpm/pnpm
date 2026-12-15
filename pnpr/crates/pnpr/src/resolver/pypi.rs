@@ -121,6 +121,26 @@ const MAX_WHEEL_BYTES: usize = 64 * 1024 * 1024;
 /// lands and none starts once the budget is spent.
 const MAX_TOTAL_BYTES: usize = 256 * 1024 * 1024;
 
+/// A kind of document the resolver reads from an index: what errors call
+/// it, its size cap, and the `Accept` header it is requested with.
+#[derive(Clone, Copy)]
+struct IndexDocument {
+    kind: &'static str,
+    limit: usize,
+    accept: Option<&'static str>,
+}
+
+const PROJECT_PAGE: IndexDocument = IndexDocument {
+    kind: "page",
+    limit: MAX_PAGE_BYTES,
+    accept: Some(pnpr_pypi::JSON_CONTENT_TYPE),
+};
+
+const METADATA_FILE: IndexDocument =
+    IndexDocument { kind: "metadata", limit: MAX_METADATA_BYTES, accept: None };
+
+const WHEEL: IndexDocument = IndexDocument { kind: "wheel", limit: MAX_WHEEL_BYTES, accept: None };
+
 /// Handle an `"ecosystem": "pypi"` resolve request: read what the project
 /// needs from the index, solve it, and answer with the `pylock.toml` the
 /// client writes.
@@ -275,14 +295,7 @@ impl IndexReader {
             return parse_page(&page, &source, name, target);
         }
 
-        let (page, source) = self.fetch(
-            &auth,
-            &page_url,
-            "page",
-            MAX_PAGE_BYTES,
-            Some(pnpr_pypi::JSON_CONTENT_TYPE),
-        )
-        .await?;
+        let (page, source) = self.fetch(&auth, &page_url, PROJECT_PAGE).await?;
         let page = text(page, "project page", name.as_ref())?;
         // Parsed before it is cached, so a page that is not one is not
         // served to every resolve that follows for the whole TTL.
@@ -326,13 +339,11 @@ impl IndexReader {
             return Self::cached_metadata(&document, name, version, candidate);
         }
         let document = if let Some(digests) = &candidate.core_metadata {
-            let (document, _) =
-                self.fetch(&auth, &metadata_url(&wheel_url), "metadata", MAX_METADATA_BYTES, None)
-                    .await?;
+            let (document, _) = self.fetch(&auth, &metadata_url(&wheel_url), METADATA_FILE).await?;
             verify_digest(&document, digests, "metadata file", &candidate.wheel.name)?;
             document
         } else {
-            let (wheel, _) = self.fetch(&auth, &wheel_url, "wheel", MAX_WHEEL_BYTES, None).await?;
+            let (wheel, _) = self.fetch(&auth, &wheel_url, WHEEL).await?;
             verify_digest(&wheel, &candidate.wheel.hashes, "wheel", &candidate.wheel.name)?;
             metadata_from_wheel(&wheel, &candidate.wheel.name)?
         };
@@ -366,10 +377,9 @@ impl IndexReader {
         &self,
         auth: &AuthHeaders,
         url: &url::Url,
-        kind: &str,
-        limit: usize,
-        accept: Option<&str>,
+        document: IndexDocument,
     ) -> Result<(Vec<u8>, url::Url), String> {
+        let IndexDocument { kind, limit, accept } = document;
         if !within_budget(self.bytes_held.load(Ordering::Relaxed)) {
             return Err(budget_exhausted(kind));
         }

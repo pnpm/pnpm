@@ -1,4 +1,5 @@
 use super::{
+    AccountCredential,
     CredentialKind,
     DEFAULT_BCRYPT_COST,
     LibsqlAuth,
@@ -67,20 +68,16 @@ impl LibsqlAuth {
     ) -> Result<PasswordChange> {
         crate::validation::validate_password(password)?;
         let hash = hash_bcrypt(password.to_string(), DEFAULT_BCRYPT_COST).await?;
-        self.replace_password_hash(user_id, Some(&hash)).await
+        self.replace_password_hash(user_id, AccountCredential::PasswordHash(hash)).await
     }
 
     pub(super) async fn replace_password_hash(
         &self,
         user_id: &str,
-        hash: Option<&str>,
+        credential: AccountCredential,
     ) -> Result<PasswordChange> {
-        let kind = match hash {
-            Some(hash) => CredentialKind::from_hash(hash)
-                .expect("replace_password_hash requires a supported hash")
-                .as_str(),
-            None => CredentialKind::None.as_str(),
-        };
+        let hash = credential.password_hash();
+        let kind = CredentialKind::for_optional_hash(hash).as_str();
         let updated = retry_database_conflicts(|| {
             self.pool.write(|conn| async move {
                 Ok::<_, RegistryError>(

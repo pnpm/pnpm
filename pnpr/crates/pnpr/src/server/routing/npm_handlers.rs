@@ -170,8 +170,7 @@ async fn preauthorize_publish(
     };
     let source = RegistrySource::Hosted(target.source.clone());
     if let Err(err) =
-        authorize_package_write(state, identity, &source, name.as_str(), Some(&target.namespace))
-            .await
+        authorize_package_write(state, identity, &source, name.as_str(), &target.namespace).await
     {
         return Err(err.into_response());
     }

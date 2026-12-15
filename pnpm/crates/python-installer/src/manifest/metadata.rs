@@ -83,7 +83,7 @@ impl Manifest {
             bail!("Python backend metadata differs from static project extras");
         }
         let actual = crate::build::requirement_set(&metadata.requires_dist)?;
-        let declared = crate::build::requirement_set(&project.distribution_requirements(true)?)?;
+        let declared = crate::build::requirement_set(&project.static_distribution_requirements()?)?;
         if !declared.is_subset(&actual) {
             bail!("Python backend metadata omits static project dependencies");
         }

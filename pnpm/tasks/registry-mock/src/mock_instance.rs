@@ -88,10 +88,7 @@ impl MockInstanceOptions<'_> {
         }
     }
 
-    pub(crate) async fn spawn_recording_pid(
-        self,
-        pid_tx: Option<tokio::sync::oneshot::Sender<u32>>,
-    ) -> MockInstance {
+    pub(crate) async fn spawn_recording_pid(self, record_pid: impl FnOnce(u32)) -> MockInstance {
         let MockInstanceOptions {
             port, public_url, stdout, stderr, ..
         } = self;
@@ -108,9 +105,7 @@ impl MockInstanceOptions<'_> {
             .with_stderr(stderr)
             .spawn()
             .expect("spawn pnpr");
-        if let Some(tx) = pid_tx {
-            let _ = tx.send(process.id());
-        }
+        record_pid(process.id());
         // Owning the child before the readiness wait is what lets a panicking
         // or cancelled startup still run the kill-and-wait destructor.
         let instance = MockInstance { process };
@@ -121,7 +116,7 @@ impl MockInstanceOptions<'_> {
     }
 
     pub(crate) async fn spawn(self) -> MockInstance {
-        self.spawn_recording_pid(None).await
+        self.spawn_recording_pid(drop).await
     }
 
     pub async fn spawn_if_necessary(self) -> Option<MockInstance> {

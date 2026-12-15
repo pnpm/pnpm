@@ -346,7 +346,6 @@ impl DeployArgs {
                 project_package_dirs: selected.all_package_dirs(),
                 source_lockfile_dir: source_lockfile_dir.to_path_buf(),
             },
-            false,
             source_hooks,
             legacy_source,
         ))
@@ -405,7 +404,6 @@ impl DeployArgs {
                 workspace_config: Box::new(deploy_files.workspace_config),
                 project_package_dirs: selected.all_package_dirs(),
             },
-            true,
             source_hooks,
             None,
         ))

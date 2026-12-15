@@ -89,7 +89,7 @@ pub(crate) fn read_cached_shasums(
     url: &str,
     max_age: Option<Duration>,
 ) -> Option<String> {
-    String::from_utf8(read_cached_bytes(cache_dir, trust, url, max_age)?).ok()
+    read_cached_bytes(cache_dir, trust, url, max_age).map(String::from_utf8).and_then(Result::ok)
 }
 
 /// The cached bytes for `url`, or `None` on any miss, a URL the

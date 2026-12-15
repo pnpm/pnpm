@@ -223,7 +223,7 @@ fn legacy_home_bin_files(
     for bin in get_installed_bins(info).map_err(miette::Report::new)? {
         let bin_path = pnpm_home.join(&bin.name);
         files.extend(
-            legacy_bin_files(&bin_path, &info.install_dir, Some(&bin.path))
+            legacy_bin_files(&bin_path, &info.install_dir, &bin.path)
                 .into_diagnostic()
                 .wrap_err_with(|| format!("inspect {}", bin_path.display()))?,
         );
@@ -235,11 +235,7 @@ fn legacy_home_bin_files(
 /// or shim into `legacy_dir`, or a hard link to `target`. Each file is judged
 /// on its own. Hard links are recognized only when the target resolves inside
 /// `legacy_dir`; other files at these paths are kept.
-fn legacy_bin_files(
-    bin_path: &Path,
-    legacy_dir: &Path,
-    target: Option<&Path>,
-) -> io::Result<Vec<PathBuf>> {
+fn legacy_bin_files(bin_path: &Path, legacy_dir: &Path, target: &Path) -> io::Result<Vec<PathBuf>> {
     let mut files = Vec::new();
     for extension in LEGACY_BIN_EXTENSIONS {
         let mut file = bin_path.as_os_str().to_owned();
@@ -252,7 +248,7 @@ fn legacy_bin_files(
     Ok(files)
 }
 
-fn is_legacy_bin(bin_path: &Path, legacy_dir: &Path, target: Option<&Path>) -> io::Result<bool> {
+fn is_legacy_bin(bin_path: &Path, legacy_dir: &Path, target: &Path) -> io::Result<bool> {
     let metadata = match fs::symlink_metadata(bin_path) {
         Ok(metadata) => metadata,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
@@ -266,9 +262,7 @@ fn is_legacy_bin(bin_path: &Path, legacy_dir: &Path, target: Option<&Path>) -> i
     if !metadata.is_file() {
         return Ok(false);
     }
-    if let Some(target) = target
-        && is_legacy_hard_link(bin_path, target, legacy_dir)?
-    {
+    if is_legacy_hard_link(bin_path, target, legacy_dir)? {
         return Ok(true);
     }
     if metadata.len() > MAX_SHIM_BYTES {

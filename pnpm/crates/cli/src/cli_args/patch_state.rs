@@ -199,12 +199,11 @@ fn remove_matching_state_entries(
         .collect::<Result<_, _>>()?;
     state.retain(|key, entry| {
         let matches = patches_set.contains(entry.patched_pkg.as_str()) || target_keys.contains(key);
-        if matches {
-            dirs.insert(PathBuf::from(key));
-            false
-        } else {
-            true
+        if !matches {
+            return true;
         }
+        dirs.insert(PathBuf::from(key));
+        false
     });
     save_or_remove_state_file(&path, &state)?;
     Ok(dirs)

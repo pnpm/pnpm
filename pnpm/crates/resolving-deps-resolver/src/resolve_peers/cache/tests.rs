@@ -40,11 +40,11 @@ fn materialized_nodes_referenced_by_peer_outputs_are_retained() {
         subtree_dep_paths: None,
     };
 
-    assert!(should_retain_materialized_node(&HashSet::default(), Some(&output), &referenced));
-    assert!(!should_retain_materialized_node(&HashSet::default(), Some(&output), &unreferenced,));
+    assert!(should_retain_materialized_node(&HashSet::default(), &output, &referenced));
+    assert!(!should_retain_materialized_node(&HashSet::default(), &output, &unreferenced,));
     assert!(should_retain_materialized_node(
         &HashSet::from_iter([unreferenced.clone()]),
-        None,
+        &output,
         &unreferenced,
     ),);
 }

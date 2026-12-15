@@ -49,7 +49,7 @@ pub async fn mature_pnpm_version_for_range(
 /// The install path's resolve options without the maturity exemption they
 /// grant the running pnpm, which is the version under question here.
 fn resolve_options_without_running_exemption(config: &Config) -> Result<ResolveOptions> {
-    let mut opts = engine_resolve_options(config, false)?;
+    let mut opts = engine_resolve_options(config)?;
     opts.policy.published_by_exclude = published_by_exclude(config, None)?;
     Ok(opts)
 }
@@ -85,19 +85,23 @@ fn published_by_exclude(
 }
 
 /// The resolve options carrying the maturity and trust policies of the
-/// install path. `ignore_maturity` drops `publishedBy` so the lookup
-/// returns the registry's real `latest` tag.
-pub(super) fn engine_resolve_options(
-    config: &Config,
-    ignore_maturity: bool,
-) -> Result<ResolveOptions> {
-    let published_by = if ignore_maturity { None } else { engine_release_cutoff(config)? };
+/// install path.
+pub(super) fn engine_resolve_options(config: &Config) -> Result<ResolveOptions> {
+    let published_by = engine_release_cutoff(config)?;
     // The running version is already on this machine, so hiding it behind the
     // maturity cutoff protects nothing; it only makes a dist-tag that points
     // at it fall back to an older release, downgrading the user
     // (pnpm/pnpm#13883).
-    let published_by_exclude =
-        if ignore_maturity { None } else { published_by_exclude_for_engine(config)? };
+    let published_by_exclude = published_by_exclude_for_engine(config)?;
+    let mut opts = engine_resolve_options_ignoring_maturity(config)?;
+    opts.policy.published_by = published_by;
+    opts.policy.published_by_exclude = published_by_exclude;
+    Ok(opts)
+}
+
+/// [`engine_resolve_options`] without `publishedBy`, so the lookup returns
+/// the registry's real `latest` tag.
+pub(super) fn engine_resolve_options_ignoring_maturity(config: &Config) -> Result<ResolveOptions> {
     let trust_policy = match config.trust_policy {
         pnpm_config::TrustPolicy::Off => None,
         pnpm_config::TrustPolicy::NoDowngrade => Some(pnpm_config::TrustPolicy::NoDowngrade),
@@ -116,8 +120,6 @@ pub(super) fn engine_resolve_options(
             ..Default::default()
         },
         policy: pnpm_resolving_resolver_base::ResolutionPolicyOptions {
-            published_by,
-            published_by_exclude,
             trust_policy,
             trust_policy_exclude,
             trust_policy_ignore_after: config.trust_policy_ignore_after.map(|minutes| {

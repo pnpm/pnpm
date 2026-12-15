@@ -522,13 +522,16 @@ impl AuthHeaders {
         } else {
             hook.request_headers(start, package)
         };
+        let in_start_scope = move |url: &str| {
+            hook.metadata_scope(start, package) == hook.metadata_scope(url, package)
+        };
         Some(move |url: &str| {
             if url == start {
                 return headers.clone();
             }
             if !headers.is_empty()
                 && reqwest::Url::parse(url).is_ok_and(|url| Some(url.origin()) == origin)
-                && self.metadata_scope(start, package) == self.metadata_scope(url, package)
+                && in_start_scope(url)
             {
                 return hook.request_headers(url, package);
             }

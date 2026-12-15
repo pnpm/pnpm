@@ -219,8 +219,7 @@ pub(crate) async fn standalone_project_outdated(
     }
     let name = ecosystem_project_name(dir, &run.config)
         .unwrap_or_else(|| dir.to_string_lossy().into_owned());
-    let outdated =
-        collect_ecosystem_outdated(dir, Some(name.clone()), query, &run.raw_packages, run).await?;
+    let outdated = collect_ecosystem_outdated(dir, &name, query, &run.raw_packages, run).await?;
     Ok((name, outdated))
 }
 

@@ -413,7 +413,7 @@ async fn a_write_makes_two_round_trips_however_much_it_carries() {
 
     assert!(matches!(
         metadata
-            .remove_package(&npm("core"), None, None)
+            .remove_package(&npm("core"), &HostedDocumentVersion::Unversioned, None)
             .await
             .unwrap(),
         crate::database::sql::RemovedPackage::Removed(_),

@@ -148,7 +148,7 @@ pub(super) fn calculated_specifier(
     spec: &RegistryPackageSpec,
     picked: &PickedFromRegistry,
 ) -> Option<String> {
-    revision_specifier(wanted_dependency, opts, spec, None, &spec.name, &picked.version.version)
+    revision_specifier(wanted_dependency, opts, spec, &spec.name, &picked.version.version)
         .or_else(|| {
             calc_specifier_from(wanted_dependency, opts, spec)
                 .map(|(bare_specifier, default_pin)| {
@@ -246,8 +246,35 @@ pub(crate) fn revision_specifier(
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
     spec: &RegistryPackageSpec,
-    prefix: Option<&str>,
     package_name: &str,
+    version: &Version,
+) -> Option<String> {
+    let target = revision_target(opts, spec, version)?;
+    if alias_matches(wanted_dependency, package_name) {
+        return Some(target);
+    }
+    Some(format!("npm:{package_name}@{target}"))
+}
+
+/// [`revision_specifier`] under the protocol `prefix`.
+fn prefixed_revision_specifier(
+    wanted_dependency: &WantedDependency,
+    opts: &ResolveOptions,
+    spec: &RegistryPackageSpec,
+    prefix: &str,
+    package_name: &str,
+    version: &Version,
+) -> Option<String> {
+    let target = revision_target(opts, spec, version)?;
+    if alias_matches(wanted_dependency, package_name) {
+        return Some(format!("{prefix}{target}"));
+    }
+    Some(format!("{prefix}{package_name}@{target}"))
+}
+
+fn revision_target(
+    opts: &ResolveOptions,
+    spec: &RegistryPackageSpec,
     version: &Version,
 ) -> Option<String> {
     if !opts.specifier.calc_specifier || spec.normalized_bare_specifier.is_some() {
@@ -256,16 +283,13 @@ pub(crate) fn revision_specifier(
     let RegistryRevisionSelector::Valid(revision) = spec.revision.as_ref()? else {
         return None;
     };
-    let target = format!("{version}+r{revision}");
-    let alias_matches = wanted_dependency.alias
+    Some(format!("{version}+r{revision}"))
+}
+
+fn alias_matches(wanted_dependency: &WantedDependency, package_name: &str) -> bool {
+    wanted_dependency.alias
         .as_deref()
-        .is_none_or(|alias| alias == package_name);
-    match prefix {
-        Some(prefix) if alias_matches => Some(format!("{prefix}{target}")),
-        Some(prefix) => Some(format!("{prefix}{package_name}@{target}")),
-        None if alias_matches => Some(target),
-        None => Some(format!("npm:{package_name}@{target}")),
-    }
+        .is_none_or(|alias| alias == package_name)
 }
 
 /// The resolver-time `trustPolicy='no-downgrade'` check for a fresh pick,
@@ -363,7 +387,7 @@ pub(crate) fn prefixed_calculated_specifier(
     name: &str,
     picked: &PackageVersion,
 ) -> Option<String> {
-    revision_specifier(wanted_dependency, opts, spec, Some(prefix), name, &picked.version)
+    prefixed_revision_specifier(wanted_dependency, opts, spec, prefix, name, &picked.version)
         .or_else(|| {
             calc_specifier_from(wanted_dependency, opts, spec)
                 .map(|(bare_specifier, default_pin)| {

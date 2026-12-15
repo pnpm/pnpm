@@ -481,7 +481,7 @@ pub(crate) async fn collect_importer_outdated_in_run(
     if run.config.cargo.enabled || run.config.python.enabled {
         let ecosystem_outdated = Box::pin(collect_ecosystem_outdated(
             project_dir(manifest),
-            Some(workspace),
+            &workspace,
             query,
             &run.raw_packages,
             run,

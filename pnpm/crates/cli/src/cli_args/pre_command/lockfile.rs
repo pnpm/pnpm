@@ -53,7 +53,7 @@ pub(super) fn env_lockfile_sync_from_loaded(
         return None;
     }
     let mut package_manager =
-        package_manager_to_sync_for_version(root_manifest, Some(on_fail), running_version)?;
+        package_manager_to_sync_for_version(root_manifest, on_fail, running_version)?;
     if keep_locked_range_version
         && let Some(env_lockfile) = env_lockfile
         && let Some(version) =

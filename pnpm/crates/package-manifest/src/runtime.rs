@@ -196,7 +196,7 @@ fn drop_runtime_dependencies(manifest: &mut Value, deps_field: &str, managed: &[
 /// system, so it names a version only when the entry asks pnpm to download it.
 #[must_use]
 pub fn node_version_from_engines_runtime(manifest: &Value) -> Option<String> {
-    declared_node_runtime(manifest, None).and_then(|runtime| runtime.version)
+    declared_node_runtime(manifest).and_then(|runtime| runtime.version)
 }
 
 #[must_use]
@@ -271,13 +271,10 @@ struct DeclaredNodeRuntime {
     specifier: String,
 }
 
-fn declared_node_runtime(
-    manifest: &Value,
-    on_fail_override: Option<&str>,
-) -> Option<DeclaredNodeRuntime> {
+fn declared_node_runtime(manifest: &Value) -> Option<DeclaredNodeRuntime> {
     for engines_field in ["devEngines", "engines"] {
         let Some(field) = manifest.get(engines_field) else { continue };
-        if let Some(runtime) = declared_node_runtime_in_field(field, on_fail_override) {
+        if let Some(runtime) = declared_node_runtime_in_field(field, None) {
             return Some(runtime);
         }
     }

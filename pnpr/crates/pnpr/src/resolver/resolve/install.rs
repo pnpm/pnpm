@@ -34,13 +34,13 @@ fn update_seed_policy(request: &ResolveRequest) -> pnpm_package_manager::UpdateS
 }
 
 /// Resolve using the caller's credentials and catalogs, streaming observations
-/// when requested. The input lockfile must already have passed policy verification.
+/// to `observer`. The input lockfile must already have passed policy verification.
 pub(super) struct ResolutionInstall<'a> {
     pub(super) config: &'a Config,
     pub(super) client: &'a Arc<ThrottledClient>,
     pub(super) request: &'a ResolveRequest,
     pub(super) auth_headers: &'a Arc<AuthHeaders>,
-    pub(super) observer: Option<Arc<dyn ResolutionObserver>>,
+    pub(super) observer: Arc<dyn ResolutionObserver>,
 }
 
 impl<'a> ResolutionInstall<'a> {
@@ -80,7 +80,7 @@ impl<'a> ResolutionInstall<'a> {
         install.resolution.local_filesystem_policy =
             pnpm_package_manager::LocalFilesystemPolicy::WorkspaceOnly;
         install.resolution.auth_override = Some(Arc::clone(auth_headers));
-        install.resolution.observer = observer;
+        install.resolution.observer = Some(observer);
         install.context.lockfile_path = request.lockfile.as_ref().map(|_| lockfile_path);
         install.projects.supported_architectures = None;
         install.projects.catalogs_override.clone_from(&request.catalogs);

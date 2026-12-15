@@ -80,7 +80,7 @@ impl RebuildArgs {
         no_bail: bool,
     ) -> miette::Result<()> {
         let workspace_selection =
-            select_workspace_projects(cfg, &prefix, &manifest_path, recursive_sort, false)?;
+            select_workspace_projects(cfg, &prefix, &manifest_path, recursive_sort)?;
         if workspace_selection
             .as_ref()
             .is_some_and(|selection| selection.selected_dirs.is_empty())

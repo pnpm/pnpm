@@ -250,18 +250,14 @@ impl PackageMetadata {
     }
 
     /// Remove the package's metadata while its stored document is still at
-    /// `version` (`None` for any current document). Returns the blobs its
-    /// files were mapped to.
+    /// `version`. Returns the blobs its files were mapped to.
     pub(crate) async fn remove_package(
         &self,
         name: &CanonicalPackageName,
-        version: Option<&HostedDocumentVersion>,
+        version: &HostedDocumentVersion,
         principal: Option<&str>,
     ) -> Result<removed::RemovedPackage> {
-        let expected = match version {
-            Some(version) => Expected::from_version(Some(version))?,
-            None => Expected::Any,
-        };
+        let expected = Expected::from_version(Some(version))?;
         let key = self.key(name);
         let principal = principal.map(str::to_string);
         self.database.write(move |connection| {

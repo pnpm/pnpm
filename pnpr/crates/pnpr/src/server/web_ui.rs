@@ -196,7 +196,7 @@ fn file_in(dir: &Path, relative: &str) -> Option<PathBuf> {
 }
 
 fn content_type(file: &Path) -> &'static str {
-    match file.extension().map(|value| value.as_encoded_bytes()) {
+    match file.extension().map(std::ffi::OsStr::as_encoded_bytes) {
         Some(b"html") => "text/html; charset=utf-8",
         Some(b"js" | b"mjs") => "text/javascript; charset=utf-8",
         Some(b"css") => "text/css; charset=utf-8",

@@ -78,12 +78,11 @@ pub(crate) fn remove_requirements(
 ) -> Result<()> {
     let original = fs::read_to_string(path).into_diagnostic()?;
     if let Some(updated) = rewrite_manifest_text(&original, &BTreeSet::new(), &mut |field, req| {
-        if group.is_none_or(|group| group == field) && names.contains(&req.name) {
-            removed.insert(req.name);
-            Ok(Some(Vec::new()))
-        } else {
-            Ok(None)
+        if group.is_some_and(|group| group != field) || !names.contains(&req.name) {
+            return Ok(None);
         }
+        removed.insert(req.name);
+        Ok(Some(Vec::new()))
     })? {
         pnpm_fs::write_atomic(path, updated.as_bytes()).into_diagnostic()?;
     }

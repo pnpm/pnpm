@@ -236,10 +236,9 @@ fn retain_unpatched_findings(
             .is_some_and(|set| set.contains(&ghsa_id));
         !(is_applied && is_fixed)
     });
-    if advisory.findings.is_empty() {
-        patched.increment(advisory.severity);
-        false
-    } else {
-        true
+    if !advisory.findings.is_empty() {
+        return true;
     }
+    patched.increment(advisory.severity);
+    false
 }

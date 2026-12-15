@@ -229,27 +229,30 @@ fn implicit_optional_aliases<'a>(
         .collect()
 }
 
+/// Before there is a solution the line is a prediction, and the solver
+/// reaches for the newest first, so each root selects on its newest line.
 pub(crate) fn root_feature_selections(
     registry: &Registry,
     root_dependencies: Vec<RegistryDependency>,
     preferred_versions: &PreferredVersions,
 ) -> Result<BTreeMap<PackageKey, FeatureSelection>> {
-    collect_feature_selections(registry, root_dependencies, None, preferred_versions)
+    let mut selections = BTreeMap::<PackageKey, FeatureSelection>::new();
+    for dependency in root_dependencies {
+        registry.validate_dependency_source(dependency.registry.as_deref())?;
+        registry.package(&dependency.name)?;
+        if let Some(package) = newest_line_package(registry, &dependency, preferred_versions) {
+            widen_selection(&mut selections, &dependency, &package);
+        }
+    }
+    Ok(selections)
 }
 
+/// Once there is a solution, the line it settled on is the only one a
+/// dependency asked anything of, so selections follow the solved graph.
 pub(crate) fn feature_selections_for_solution(
     registry: &Registry,
     root_dependencies: Vec<RegistryDependency>,
     solution: &SelectedDependencies<PackageKey, Version>,
-    preferred_versions: &PreferredVersions,
-) -> Result<BTreeMap<PackageKey, FeatureSelection>> {
-    collect_feature_selections(registry, root_dependencies, Some(solution), preferred_versions)
-}
-
-fn collect_feature_selections(
-    registry: &Registry,
-    root_dependencies: Vec<RegistryDependency>,
-    solution: Option<&SelectedDependencies<PackageKey, Version>>,
     preferred_versions: &PreferredVersions,
 ) -> Result<BTreeMap<PackageKey, FeatureSelection>> {
     let mut selections = BTreeMap::<PackageKey, FeatureSelection>::new();
@@ -258,23 +261,15 @@ fn collect_feature_selections(
     while let Some(dependency) = pending.pop_front() {
         registry.validate_dependency_source(dependency.registry.as_deref())?;
         let versions = registry.package(&dependency.name)?;
-        // Before there is a solution the line is a prediction, and the
-        // solver reaches for the newest first. Once there is one, the line
-        // it settled on is the only one this dependency asked anything of.
-        let package = match solution {
-            Some(solution) => selected_package_with_preferences(
-                registry,
-                &dependency,
-                solution,
-                preferred_versions,
-            ),
-            None => newest_line_package(registry, &dependency, preferred_versions),
+        let Some(package) =
+            selected_package_with_preferences(registry, &dependency, solution, preferred_versions)
+        else {
+            continue;
         };
-        let Some(package) = package else { continue };
         if !widen_selection(&mut selections, &dependency, &package) {
             continue;
         }
-        let Some(selected_version) = solution.and_then(|solution| solution.get(&package)) else {
+        let Some(selected_version) = solution.get(&package) else {
             continue;
         };
         let selected = indexed_version(versions, &dependency.name, selected_version)?;

@@ -102,39 +102,69 @@ fn apply_operation(user: &mut ScimUser, operation: &Value) -> Result<(), Registr
                     invalid("an operation without a path needs an object value".to_owned())
                 })?;
             let _ = external_id_key(values)?;
-            values
-                .iter()
-                .try_for_each(|(path, value)| set(user, path, Some(value)))
+            values.iter().try_for_each(|(path, value)| set(user, path, value))
         }
         ("add" | "replace", Some(path)) => set(
             user,
             path,
-            Some(value.ok_or_else(|| invalid("add and replace need a value".to_owned()))?),
+            value.ok_or_else(|| invalid("add and replace need a value".to_owned()))?,
         ),
-        ("remove", Some(path)) => set(user, path, None),
+        ("remove", Some(path)) => remove(user, path),
         _ => Err(invalid(format!("unsupported PATCH operation {op:?}"))),
     }
 }
 
-/// Set or, with `None`, remove the attribute at `path`.
-fn set(user: &mut ScimUser, path: &str, value: Option<&Value>) -> Result<(), RegistryError> {
+/// What a PATCH `path` names on a user.
+enum Attribute<'path> {
+    /// A filtered path, which this server leaves alone.
+    Filtered,
+    UserName,
+    Active,
+    /// A stored attribute, by its keys.
+    Stored(Vec<&'path str>),
+}
+
+fn set(user: &mut ScimUser, path: &str, value: &Value) -> Result<(), RegistryError> {
+    match attribute_at(path)? {
+        Attribute::Filtered => {}
+        Attribute::UserName => {
+            let name = value
+                .as_str()
+                .filter(|name| !name.is_empty())
+                .ok_or_else(invalid_username)?;
+            user.username = name.to_string();
+        }
+        Attribute::Active => user.active = parse_active(value)?,
+        Attribute::Stored(keys) => set_nested(&mut user.attributes, &keys, Some(value)),
+    }
+    Ok(())
+}
+
+fn remove(user: &mut ScimUser, path: &str) -> Result<(), RegistryError> {
+    match attribute_at(path)? {
+        Attribute::Filtered => {}
+        Attribute::UserName => return Err(invalid_username()),
+        Attribute::Active => user.active = false,
+        Attribute::Stored(keys) => set_nested(&mut user.attributes, &keys, None),
+    }
+    Ok(())
+}
+
+fn invalid_username() -> RegistryError {
+    invalid("userName must be a nonempty string".to_owned())
+}
+
+/// The attribute `path` names, refusing one PATCH may not change.
+fn attribute_at(path: &str) -> Result<Attribute<'_>, RegistryError> {
     let path = user_attribute_path(path);
     if path.contains('[') {
-        return Ok(());
+        return Ok(Attribute::Filtered);
     }
     if path.eq_ignore_ascii_case("userName") {
-        let name = value
-            .and_then(Value::as_str)
-            .filter(|name| !name.is_empty())
-            .ok_or_else(|| invalid("userName must be a nonempty string".to_owned()))?;
-        user.username = name.to_string();
-        return Ok(());
+        return Ok(Attribute::UserName);
     }
     if path.eq_ignore_ascii_case("active") {
-        user.active = value
-            .map(parse_active)
-            .unwrap_or(Ok(false))?;
-        return Ok(());
+        return Ok(Attribute::Active);
     }
     if MANAGED_ATTRIBUTES
         .iter()
@@ -151,8 +181,7 @@ fn set(user: &mut ScimUser, path: &str, value: Option<&Value>) -> Result<(), Reg
             reason: format!("PATCH path {path:?} nests deeper than {MAX_PATH_DEPTH} levels"),
         });
     }
-    set_nested(&mut user.attributes, &keys, value);
-    Ok(())
+    Ok(Attribute::Stored(keys))
 }
 
 /// The keys of `path` in a stored resource. An extension attribute such as

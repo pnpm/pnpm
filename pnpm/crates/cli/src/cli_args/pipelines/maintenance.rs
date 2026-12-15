@@ -9,6 +9,7 @@ use super::{
     PathBuf,
     PruneArgs,
     Reporter,
+    RootExclusion,
     RuntimePolicy,
     State,
     anchor_active_project,
@@ -52,8 +53,7 @@ impl DedupePipeline {
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
-            false,
-            false,
+            RootExclusion::Never,
         )?;
         self.run_plan::<Reporter>(plan, lockfile_path, existing).await
     }
@@ -176,8 +176,7 @@ impl PrunePipeline {
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
-            false,
-            false,
+            RootExclusion::Never,
         )?;
         self.run_plan::<Reporter>(plan).await
     }

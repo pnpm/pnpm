@@ -15,6 +15,7 @@ use crate::{
     find_current,
     global_warn,
     process::{
+        Child,
         Command,
         Stdio,
     },
@@ -233,7 +234,7 @@ impl TagDateReader for GitTagDates {
 
 fn read_tag_dates_blocking(repo_url: &str, tags: &[String]) -> Result<TagDates, String> {
     let scratch = tempfile::tempdir().map_err(|error| error.to_string())?;
-    run_git(scratch.path(), &["init", "--quiet", "--bare"], None)?;
+    run_git(scratch.path(), &["init", "--quiet", "--bare"])?;
     let refspecs = tags
         .iter()
         .map(|tag| format!("refs/tags/{tag}:refs/tags/{tag}"))
@@ -250,13 +251,12 @@ fn read_tag_dates_blocking(repo_url: &str, tags: &[String]) -> Result<TagDates, 
         repo_url,
     ];
     // One retry, like `git ls-remote`.
-    if run_git(scratch.path(), &fetch, Some(&refspecs)).is_err() {
-        run_git(scratch.path(), &fetch, Some(&refspecs))?;
+    if run_git_with_stdin(scratch.path(), &fetch, &refspecs).is_err() {
+        run_git_with_stdin(scratch.path(), &fetch, &refspecs)?;
     }
     let listing = run_git(
         scratch.path(),
         &["for-each-ref", "--format=%(creatordate:unix) %(refname:strip=2)", "refs/tags"],
-        None,
     )?;
     Ok(parse_tag_dates(&listing))
 }
@@ -271,7 +271,24 @@ fn parse_tag_dates(listing: &str) -> TagDates {
         .collect()
 }
 
-fn run_git(dir: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, String> {
+fn run_git(dir: &Path, args: &[&str]) -> Result<String, String> {
+    let mut command = git_command(dir, args);
+    command.stdin(Stdio::null());
+    let child = command.spawn().map_err(|error| error.to_string())?;
+    git_stdout(child)
+}
+
+fn run_git_with_stdin(dir: &Path, args: &[&str], input: &str) -> Result<String, String> {
+    let mut command = git_command(dir, args);
+    command.stdin(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| error.to_string())?;
+    if let Some(mut pipe) = child.stdin.take() {
+        pipe.write_all(input.as_bytes()).map_err(|error| error.to_string())?;
+    }
+    git_stdout(child)
+}
+
+fn git_command(dir: &Path, args: &[&str]) -> Command {
     let mut command = Command::new("git");
     // An inherited repository location would point these commands at the
     // user's repository instead of the scratch one.
@@ -289,15 +306,13 @@ fn run_git(dir: &Path, args: &[&str], stdin: Option<&str>) -> Result<String, Str
     command
         .current_dir(dir)
         .args(args)
-        .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(|error| error.to_string())?;
-    if let Some(input) = stdin
-        && let Some(mut pipe) = child.stdin.take()
-    {
-        pipe.write_all(input.as_bytes()).map_err(|error| error.to_string())?;
-    }
+    command
+}
+
+/// The stdout of `child` once it exits successfully, or its stderr.
+fn git_stdout(child: Child) -> Result<String, String> {
     let output = child.wait_with_output().map_err(|error| error.to_string())?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_string());

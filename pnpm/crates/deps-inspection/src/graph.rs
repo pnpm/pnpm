@@ -251,10 +251,10 @@ fn importer_edges(
         for (alias, spec) in group {
             let dep_path = spec.version.resolved_key(alias);
             let link_target = spec.version.as_link_target().map(str::to_string);
-            let target = edge_target(
+            let target = importer_edge_target(
                 dep_path.as_ref(),
                 link_target.as_deref(),
-                Some((importer_id, publish_dirs)),
+                (importer_id, publish_dirs),
                 opts.lockfile,
             );
             let edge = GraphEdge {
@@ -310,10 +310,7 @@ fn package_edges(
     for (alias, dep_ref) in entries {
         let dep_path = dep_ref.resolve(alias);
         let link_target = dep_ref.as_link_target().map(str::to_string);
-        // Links from external packages are not traversed (the
-        // TypeScript `getTreeNodeChildId` returns undefined for
-        // package parents), so no importer id is passed here.
-        let target = edge_target(dep_path.as_ref(), link_target.as_deref(), None, opts.lockfile);
+        let target = package_edge_target(dep_path.as_ref());
         if opts.only_projects && !matches!(target, Some(TreeNodeId::Importer(_))) {
             continue;
         }
@@ -329,21 +326,28 @@ fn package_edges(
     edges
 }
 
-/// The node an edge leads to. A resolvable depPath is a package node; a
-/// `link:` from an importer resolves to a sibling importer when the
-/// linked path is a workspace project or its publish directory; anything
+/// The node a package's edge leads to: the package node of a resolvable
+/// depPath. Links from external packages are not traversed (the TypeScript
+/// `getTreeNodeChildId` returns undefined for package parents), so anything
 /// else is a leaf edge (`None`).
-fn edge_target(
+fn package_edge_target(dep_path: Option<&PkgNameVerPeer>) -> Option<TreeNodeId> {
+    dep_path.cloned().map(TreeNodeId::Package)
+}
+
+/// The node an importer's edge leads to. A resolvable depPath is a package
+/// node; a `link:` resolves to a sibling importer when the linked path is a
+/// workspace project or its publish directory; anything else is a leaf edge
+/// (`None`).
+fn importer_edge_target(
     dep_path: Option<&PkgNameVerPeer>,
     link_target: Option<&str>,
-    parent_importer: Option<(&str, &HashMap<String, String>)>,
+    (parent_importer_id, publish_dirs): (&str, &HashMap<String, String>),
     lockfile: &Lockfile,
 ) -> Option<TreeNodeId> {
-    if let Some(dep_path) = dep_path {
-        return Some(TreeNodeId::Package(dep_path.clone()));
+    if let Some(target) = package_edge_target(dep_path) {
+        return Some(target);
     }
     let link_target = link_target?;
-    let (parent_importer_id, publish_dirs) = parent_importer?;
     let importer_id = normalize_importer_path(parent_importer_id, link_target)?;
     if lockfile.importers.contains_key(importer_id.as_str()) {
         return Some(TreeNodeId::Importer(importer_id));

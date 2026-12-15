@@ -72,7 +72,7 @@ fn item_layout(text: &str, key: &str, current: &[String]) -> Option<ItemLayout> 
     let (indent, item_idxs) = item_lines(text, &all, key_idx + 1..block_end_idx, current)?;
     let block_items_end = blank_run_start(
         text,
-        all.get(leading_comment_start(text, &all, key_idx + 1, block_end_idx, None))
+        all.get(leading_comment_start(text, &all, key_idx + 1, block_end_idx, |_| true))
             .map(|line| line.start)
             .unwrap_or(text.len()),
     );
@@ -208,10 +208,9 @@ fn comment_run_start(text: &str, all: &[Line], idx: usize) -> usize {
 
 /// Detect the sequence item indentation (in spaces) used under `preferred_key`
 /// or elsewhere in `text`. Defaults to 2 spaces.
-pub(super) fn detect_sequence_indent(text: &str, preferred_key: Option<&str>) -> usize {
+pub(super) fn detect_sequence_indent(text: &str, preferred_key: &str) -> usize {
     let all = lines(text);
-    if let Some(key) = preferred_key
-        && let Some(key_idx) = top_level_key_line(text, &all, key)
+    if let Some(key_idx) = top_level_key_line(text, &all, preferred_key)
         && let Some(indent) = block_sequence_indent(text, &all, key_idx)
     {
         return indent;

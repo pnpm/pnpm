@@ -132,8 +132,7 @@ fn selected_manifest_paths(
     manifest_path: &Path,
     recursive_sort: bool,
 ) -> miette::Result<Vec<PathBuf>> {
-    let Some(selection) =
-        select_workspace_projects(config, prefix, manifest_path, recursive_sort, false)?
+    let Some(selection) = select_workspace_projects(config, prefix, manifest_path, recursive_sort)?
     else {
         return Ok(vec![manifest_path.to_path_buf()]);
     };
