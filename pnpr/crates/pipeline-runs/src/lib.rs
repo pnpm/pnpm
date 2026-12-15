@@ -205,13 +205,15 @@ fn keep_newest_runs(
 }
 
 /// The identifiers key filesystem paths, so their alphabet is closed:
-/// ASCII alphanumerics plus `.`, `_`, `-`, never starting with a dot.
+/// ASCII alphanumerics plus `.`, `_`, `-`, never starting or ending with
+/// a dot. Windows strips a trailing dot, so `demo.` would alias `demo`.
 /// Anything else (separators, traversal, control characters, an empty
 /// string) is refused before it reaches a path join.
 fn validate_name(name: &str, field: &str) -> Result<()> {
     let valid = !name.is_empty()
         && name.len() <= MAX_NAME_LEN
         && !name.starts_with('.')
+        && !name.ends_with('.')
         && name
             .chars()
             .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'));
@@ -220,7 +222,7 @@ fn validate_name(name: &str, field: &str) -> Result<()> {
     }
     Err(RegistryError::BadRequest {
         reason: format!(
-            "{field} must be 1-{MAX_NAME_LEN} ASCII alphanumeric/._- characters not starting with a dot",
+            "{field} must be 1-{MAX_NAME_LEN} ASCII alphanumeric/._- characters not starting or ending with a dot",
         ),
     })
 }

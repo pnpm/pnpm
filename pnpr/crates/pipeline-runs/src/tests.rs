@@ -140,6 +140,8 @@ async fn path_shaped_identifiers_are_refused() {
         ("demo", "../escape"),
         ("demo", ""),
         (".hidden", "100-default"),
+        ("demo.", "100-default"),
+        ("demo", "100-default."),
     ] {
         let error = store
             .publish(&run(workspace, run_id))

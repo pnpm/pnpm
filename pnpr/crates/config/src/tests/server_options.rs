@@ -33,6 +33,7 @@ fn owner_policies_distinguish_readers_and_publishers() {
 fn owner_policies_reject_ambiguous_or_incomplete_declarations() {
     for declaration in [
         "    '../acme': { access: ci, publish: ci }",
+        "    'acme.': { access: ci, publish: ci }",
         "    acme: { access: ci }",
         "    acme: { access: 'ci developer', publish: ci }",
         "    acme: { access: ci, publish: 'team:' }",

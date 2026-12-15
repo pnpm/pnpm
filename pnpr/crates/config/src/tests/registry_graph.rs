@@ -165,6 +165,16 @@ fn from_yaml_str_rejects_dot_prefixed_hosted_namespace() {
     }
 }
 
+/// Windows strips a trailing dot from a path component, so `acme.` would
+/// share the storage directory of a registry whose namespace is `acme`.
+#[test]
+fn from_yaml_str_rejects_dot_suffixed_hosted_namespace() {
+    let yaml = "storage: ./s\nregistries:\n  sneaky:\n    type: hosted\n    namespace: acme.\n";
+    let err = load_with_graph(yaml, Path::new("/x"), listen(), None)
+        .expect_err("a dot-suffixed hosted namespace must be rejected");
+    assert!(err.to_string().contains("path-safe"), "unexpected error: {err}");
+}
+
 /// A registry name is a URL path segment and a lockfile key prefix, so a name
 /// outside the prefix grammar fails at load.
 #[test]
