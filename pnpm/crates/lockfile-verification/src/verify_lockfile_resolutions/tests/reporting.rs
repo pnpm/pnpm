@@ -14,9 +14,9 @@ use super::{
     TempDir,
     VerifyError,
     VerifyLockfileResolutionsOptions,
-    collect_candidates,
+    collect_matching_candidates,
     parse,
-    run_fan_out,
+    run_fan_out_matched,
     verify_lockfile_resolutions,
 };
 use pnpm_lockfile::LockfileResolution;
@@ -352,17 +352,19 @@ async fn unmatched_candidates_are_reported_as_completed() {
         crate::collect_resolution_shape_violations(&lockfile).is_empty(),
         "fixture lockfile must be shape-clean",
     );
-    let candidates = collect_candidates(&lockfile);
-    let verifier = MatchesNone::new();
-    let mut checked = 0;
-    let violations =
-        run_fan_out(candidates, &[verifier as Arc<dyn ResolutionVerifier>], None, &mut || {
-            checked += 1;
-        })
-        .await
-        .expect("no transport failures");
+    let verifier = MatchesNone::new() as Arc<dyn ResolutionVerifier>;
+    let selection = collect_matching_candidates(&lockfile, std::slice::from_ref(&verifier), None);
+    assert!(selection.matched.is_empty(), "expected no matched candidates");
+    assert_eq!(selection.unmatched_entries, 2);
+    let mut matched_checked = 0;
+    let violations = run_fan_out_matched(selection.matched, None, &mut || {
+        matched_checked += 1;
+    })
+    .await
+    .expect("no transport failures");
     assert!(violations.is_empty());
-    assert_eq!(checked, 2, "both unmatched candidates reach the callback");
+    assert_eq!(matched_checked, 0);
+    assert_eq!(selection.unmatched_entries + matched_checked, 2);
 }
 
 /// Transport-fails the named package after a short delay; other

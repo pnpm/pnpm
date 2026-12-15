@@ -35,8 +35,8 @@ use super::{
     ReplacedEntries,
     VerifyLockfileResolutionsOptions,
     candidates::{
-        collect_candidates,
-        run_fan_out,
+        collect_matching_candidates,
+        run_fan_out_matched,
     },
     collect_resolution_policy_violations,
     lockfile_verification_is_cached,
@@ -231,6 +231,8 @@ impl ResolutionVerifier for CapturingVerifier {
 }
 
 mod behavior;
+
+mod candidate_selection;
 
 mod reporting;
 
