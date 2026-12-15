@@ -246,30 +246,32 @@ fn html_escaping_covers_markup_characters() {
     assert_eq!(escape_html(r#"a&b<c>d"e'f"#), "a&amp;b&lt;c&gt;d&quot;e&#39;f");
 }
 
-fn upload_parts(action: &str) -> Vec<FormPart> {
-    super::multipart::parse_form(
-        "multipart/form-data; boundary=b",
-        &encode_form(
-            "b",
-            &[
-                (":action", None, action.as_bytes()),
-                ("protocol_version", None, b"1"),
-                ("name", None, b"Demo_Pkg"),
-                ("version", None, b"1.0.0"),
-                ("filetype", None, b"bdist_wheel"),
-                ("sha256_digest", None, b"ABCD"),
-                ("requires_python", None, b""),
-                ("metadata_version", None, b"2.1"),
-                ("content", Some("demo_pkg-1.0.0-py3-none-any.whl"), b"wheel bytes"),
-            ],
-        ),
+fn upload_parts(body: &[u8]) -> Vec<FormPart<'_>> {
+    super::multipart::parse_form("multipart/form-data; boundary=b", body).unwrap()
+}
+
+fn encoded_upload_body(action: &str) -> Vec<u8> {
+    encode_form(
+        "b",
+        &[
+            (":action", None, action.as_bytes()),
+            ("protocol_version", None, b"1"),
+            ("name", None, b"Demo_Pkg"),
+            ("version", None, b"1.0.0"),
+            ("filetype", None, b"bdist_wheel"),
+            ("sha256_digest", None, b"ABCD"),
+            ("requires_python", None, b""),
+            ("metadata_version", None, b"2.1"),
+            ("content", Some("demo_pkg-1.0.0-py3-none-any.whl"), b"wheel bytes"),
+        ],
     )
-    .unwrap()
 }
 
 #[test]
 fn upload_form_is_read_into_an_upload() {
-    let upload = parse_upload(upload_parts("file_upload")).unwrap();
+    let body = encoded_upload_body("file_upload");
+    let parts = upload_parts(&body);
+    let upload = parse_upload(&parts).unwrap();
     assert_eq!(upload.name, "Demo_Pkg");
     assert_eq!(upload.version, "1.0.0");
     assert_eq!(upload.filetype, "bdist_wheel");
@@ -277,28 +279,39 @@ fn upload_form_is_read_into_an_upload() {
     assert_eq!(upload.content, b"wheel bytes");
     assert_eq!(upload.sha256_digest.as_deref(), Some("abcd"));
     assert_eq!(upload.requires_python, None);
+    let owned = upload.map_content(ToOwned::to_owned);
+    assert_eq!(owned.content, b"wheel bytes");
 }
 
 #[test]
 fn upload_form_rejects_other_actions_and_missing_fields() {
-    assert_eq!(parse_upload(upload_parts("submit")).unwrap_err(), UploadError::NotAFileUpload);
-    let mut parts = upload_parts("file_upload");
+    let submit_body = encoded_upload_body("submit");
+    assert_eq!(parse_upload(&upload_parts(&submit_body)).unwrap_err(), UploadError::NotAFileUpload);
+    let body = encoded_upload_body("file_upload");
+    let mut parts = upload_parts(&body);
     parts.retain(|part| part.name != "content");
-    assert_eq!(parse_upload(parts).unwrap_err(), UploadError::MissingField("content"));
-    let mut parts = upload_parts("file_upload");
+    assert_eq!(parse_upload(&parts).unwrap_err(), UploadError::MissingField("content"));
+    let mut parts = upload_parts(&body);
     for part in &mut parts {
         if part.name == "content" {
             part.filename = None;
         }
     }
-    assert_eq!(parse_upload(parts).unwrap_err(), UploadError::MissingFilename);
-    let mut parts = upload_parts("file_upload");
+    assert_eq!(parse_upload(&parts).unwrap_err(), UploadError::MissingFilename);
+    let mut parts = upload_parts(&body);
     for part in &mut parts {
         if part.name == "protocol_version" {
-            part.data = b"2".to_vec();
+            part.data = b"2";
         }
     }
-    assert_eq!(parse_upload(parts).unwrap_err(), UploadError::UnsupportedProtocolVersion);
+    assert_eq!(parse_upload(&parts).unwrap_err(), UploadError::UnsupportedProtocolVersion);
+    let mut parts = upload_parts(&body);
+    for part in &mut parts {
+        if part.name == "name" {
+            part.data = b"\xff\xfe";
+        }
+    }
+    assert_eq!(parse_upload(&parts).unwrap_err(), UploadError::NotText("name"));
 }
 
 #[test]
