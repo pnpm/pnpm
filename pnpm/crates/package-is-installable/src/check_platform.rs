@@ -302,15 +302,20 @@ enum PlatformValueMatch {
     NoMatch,
 }
 
+/// A `!value` entry rejects `value` wherever it appears in `wanted`, even
+/// after an entry that names `value` outright.
 fn platform_value_match(value: &str, wanted: &[String]) -> PlatformValueMatch {
-    for entry in wanted {
-        if let Some(stripped) = entry.strip_prefix('!') {
-            if stripped == value {
-                return PlatformValueMatch::Rejected;
-            }
-        } else if entry == value {
-            return PlatformValueMatch::Matched;
-        }
+    if wanted
+        .iter()
+        .any(|entry| entry.strip_prefix('!') == Some(value))
+    {
+        return PlatformValueMatch::Rejected;
+    }
+    if wanted
+        .iter()
+        .any(|entry| entry == value)
+    {
+        return PlatformValueMatch::Matched;
     }
     PlatformValueMatch::NoMatch
 }
