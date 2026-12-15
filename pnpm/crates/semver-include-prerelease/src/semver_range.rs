@@ -141,6 +141,8 @@ fn eval_branch(comps: &[String]) -> Option<BranchRange> {
 /// holding [`NULL_SET_COMPARATOR`] matches nothing.
 pub(crate) fn desugar_include_prerelease_range(range: &str) -> Option<Vec<Vec<String>>> {
     match classify_fast_token(range, is_semver_whitespace) {
+        // `>=0.0.0` still rejects `0.0.0-rc.1` once prereleases are included.
+        FastToken::Any if range == ">=0.0.0" => Some(vec![vec![range.to_string()]]),
         FastToken::Any => Some(vec![Vec::new()]),
         FastToken::Direct => Some(vec![vec![range.to_string()]]),
         FastToken::Reject => None,

@@ -216,6 +216,12 @@ fn matches_npm_semver_under_include_prerelease() {
         // a null set matches nothing, but its siblings still do
         ("<0.0.0-0", "0.0.0-0", false),
         ("<x || 1.x", "1.0.0-rc.1", true),
+        // the any-version spellings, and an explicit floor that is not one
+        ("*", "0.0.0-rc.1", true),
+        ("", "0.0.0-rc.1", true),
+        (">=0.0.0", "0.0.0-rc.1", false),
+        (">= 0.0.0", "0.0.0-rc.1", false),
+        (">=0.0.0-0", "0.0.0-rc.1", true),
     ];
     let mut divergences = Vec::new();
     for (range, version, expected) in cases {

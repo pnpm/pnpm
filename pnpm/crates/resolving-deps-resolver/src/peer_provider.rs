@@ -44,7 +44,6 @@ use pnpm_resolving_resolver_base::{
     VersionSelectorType,
     VersionSelectors,
     get_peer_version_range,
-    is_valid_semver_range,
     parse_strict_semver_range,
 };
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
@@ -173,9 +172,7 @@ fn preferred_version_specifier(
 ) -> Option<String> {
     let non_versions = non_version_selectors(selectors);
     let range_for_match = get_peer_version_range(range);
-    let is_semver_range = is_valid_semver_range(&range_for_match);
-    if is_semver_range {
-        let parsed_range = IncludePrereleaseRange::parse(&range_for_match);
+    if let Some(parsed_range) = IncludePrereleaseRange::try_parse(&range_for_match) {
         // A version only the wanted lockfile holds is a weight whose
         // provider has moved on, so it must not outrank one this run resolved.
         let satisfying =

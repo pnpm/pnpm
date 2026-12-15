@@ -51,23 +51,25 @@ pub struct IncludePrereleaseRange {
 
 impl IncludePrereleaseRange {
     /// Parses `range` the way npm's strict parser does. A range npm
-    /// rejects, through any one of its comparators, is satisfied by
-    /// nothing.
+    /// rejects is satisfied by nothing; [`Self::try_parse`] tells it apart.
     #[must_use]
     pub fn parse(range: &str) -> Self {
-        IncludePrereleaseRange {
-            alternatives: desugar_include_prerelease_range(range)
-                .and_then(|sets| {
-                    sets.iter()
-                        .filter(|set| {
-                            !set.iter()
-                                .any(|comp| comp == NULL_SET_COMPARATOR)
-                        })
-                        .map(|set| parse_comparators(set))
-                        .collect()
-                })
-                .unwrap_or_default(),
-        }
+        Self::try_parse(range).unwrap_or(IncludePrereleaseRange { alternatives: Vec::new() })
+    }
+
+    /// Parses `range` the way npm's strict parser does, or returns `None`
+    /// when npm rejects any one of its comparators.
+    #[must_use]
+    pub fn try_parse(range: &str) -> Option<Self> {
+        let alternatives = desugar_include_prerelease_range(range)?
+            .iter()
+            .filter(|set| {
+                !set.iter()
+                    .any(|comp| comp == NULL_SET_COMPARATOR)
+            })
+            .map(|set| parse_comparators(set))
+            .collect::<Option<_>>()?;
+        Some(IncludePrereleaseRange { alternatives })
     }
 
     /// Whether `version` lies inside any one of the range's
