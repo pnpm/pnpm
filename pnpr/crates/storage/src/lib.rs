@@ -46,6 +46,7 @@ pub(crate) use self::backend::HostedBackend;
 pub use self::backend::{
     HostedDocumentForUpdate,
     HostedDocumentVersion,
+    RecordReader,
 };
 
 pub use archives::{

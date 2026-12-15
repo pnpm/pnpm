@@ -16,6 +16,21 @@ use std::{
     sync::Arc,
 };
 
+/// A blocking reader of a record's bytes. Read it on a blocking thread: a
+/// remote backend's reader waits on the network.
+pub type RecordReader = Box<dyn std::io::Read + Send>;
+
+#[cfg(test)]
+pub(crate) async fn read_record_to_end(mut reader: RecordReader) -> Vec<u8> {
+    tokio::task::spawn_blocking(move || {
+        let mut bytes = Vec::new();
+        reader.read_to_end(&mut bytes).unwrap();
+        bytes
+    })
+    .await
+    .unwrap()
+}
+
 /// The pluggable store behind a hosted registry: a local directory, an
 /// S3-compatible bucket, or anything else that can hold documents,
 /// blobs, and staged publishes.
@@ -126,10 +141,9 @@ pub(crate) trait HostedBackend: Debug + Send + Sync {
 
     async fn read_record(&self, namespace: &str, key: &str) -> Result<Option<Vec<u8>>>;
 
-    /// A record as a file positioned at its start, for a record too large
-    /// to hold in memory. A remote backend spools it to an unnamed file in
-    /// [`Self::local_scratch_root`], removed when the file closes.
-    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<std::fs::File>>;
+    /// A record as a reader of its bytes, for a record too large to hold in
+    /// memory. A remote backend streams it from the store.
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<RecordReader>>;
 
     /// Whether `namespace` holds at least one record.
     async fn has_any_record(&self, namespace: &str) -> Result<bool>;

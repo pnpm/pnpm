@@ -1,3 +1,4 @@
+use crate::RecordReader;
 use futures_util::TryStreamExt as _;
 
 use super::{
@@ -181,9 +182,9 @@ impl HostedBackend for Store {
         Store::read_record(self, namespace, key).await
     }
 
-    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<std::fs::File>> {
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<RecordReader>> {
         match fs::File::open(self.record_path(namespace, key)).await {
-            Ok(file) => Ok(Some(file.into_std().await)),
+            Ok(file) => Ok(Some(Box::new(file.into_std().await))),
             Err(err) if err.kind() == ErrorKind::NotFound => Ok(None),
             Err(err) => Err(err.into()),
         }
