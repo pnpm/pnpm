@@ -177,11 +177,15 @@ pub(super) fn set_projects_version(
 
 /// The `publishConfig.directory` of `manifest`, checked by the rule the pack
 /// applies, so an invalid one fails before any manifest is written. `None`
-/// when the manifest publishes from its own directory.
+/// when the manifest publishes from its own directory, or is nameless and so
+/// left unwritten.
 fn checked_publish_directory(
     manifest: &PackageManifest,
     workspace_dir: Option<&Path>,
 ) -> miette::Result<Option<PathBuf>> {
+    if package_name(manifest).is_none() {
+        return Ok(None);
+    }
     let Some(project_dir) = manifest.path().parent() else { return Ok(None) };
     let publish_dir =
         pnpm_pack::resolve_publish_directory(project_dir, workspace_dir, manifest.value())?;
