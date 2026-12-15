@@ -17,6 +17,9 @@ mod discovery;
 #[path = "oci_registry/manifests.rs"]
 mod manifests;
 
+#[path = "oci_registry/manifest_validation.rs"]
+mod manifest_validation;
+
 #[path = "oci_registry/upload_hint.rs"]
 mod upload_hint;
 

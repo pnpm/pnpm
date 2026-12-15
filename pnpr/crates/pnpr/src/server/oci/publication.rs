@@ -40,7 +40,10 @@ use pnpr_storage::{
         MappedArtifact,
     },
 };
-use std::collections::HashSet;
+use std::collections::{
+    HashMap,
+    HashSet,
+};
 
 pub(in crate::server) struct OciPublication {
     pub(super) key: CanonicalPackageName,
@@ -151,7 +154,8 @@ impl OciPublication {
                 .collect(),
         };
         let mut base = storage.read_hosted_document_for_publish(&self.key, &lookup).await?;
-        let references = self.check_referenced_blobs(&referenced, &mut base.artifacts)?;
+        let references =
+            self.check_referenced_blobs(&referenced, std::mem::take(&mut base.artifacts))?;
         let children = if pnpr_oci::media_type::is_index(self.manifest.media_type()) {
             referenced
         } else {
@@ -218,37 +222,15 @@ impl OciPublication {
     fn check_referenced_blobs(
         &self,
         referenced: &[Digest],
-        mapped: &mut Vec<MappedArtifact>,
+        mapped: Vec<MappedArtifact>,
     ) -> Result<Vec<ArtifactBlob>, Refusal> {
+        let mut live = live_by_filename(mapped);
+        let mut stored_sizes = HashMap::with_capacity(referenced.len());
         let mut references = Vec::with_capacity(referenced.len());
         for digest in referenced {
             let filename = digest.blob_filename();
-            let found = mapped
-                .iter()
-                .position(|mapped| {
-                    mapped.artifact == filename && mapped.row.state == BlobState::Live
-                })
-                .map(|index| mapped.swap_remove(index));
-            let Some(found) = found else {
-                return Err(Refusal::new(
-                    ErrorCode::ManifestBlobUnknown,
-                    format!("{digest} is not in this repository"),
-                ));
-            };
-            for descriptor in self.manifest
-                .references()
-                .filter(|reference| reference.digest == *digest)
-            {
-                if descriptor.size != found.row.size {
-                    return Err(Refusal::new(
-                        ErrorCode::ManifestInvalid,
-                        format!(
-                            "{digest} is {} bytes, but the manifest declares {}",
-                            found.row.size, descriptor.size,
-                        ),
-                    ));
-                }
-            }
+            let found = live.remove(&filename).ok_or_else(|| unknown_blob(digest))?;
+            stored_sizes.insert(digest, found.row.size);
             references.push(ArtifactBlob {
                 ecosystem: Ecosystem::Oci,
                 name: self.key.as_str().to_string(),
@@ -258,8 +240,41 @@ impl OciPublication {
                 size: found.row.size,
             });
         }
+        self.check_declared_sizes(&stored_sizes)?;
         Ok(references)
     }
+
+    /// Every descriptor must declare the stored size of the blob it names.
+    fn check_declared_sizes(&self, stored_sizes: &HashMap<&Digest, u64>) -> Result<(), Refusal> {
+        for descriptor in self.manifest.references() {
+            let digest = &descriptor.digest;
+            let stored = *stored_sizes.get(digest).ok_or_else(|| unknown_blob(digest))?;
+            if descriptor.size != stored {
+                return Err(Refusal::new(
+                    ErrorCode::ManifestInvalid,
+                    format!(
+                        "{digest} is {stored} bytes, but the manifest declares {}",
+                        descriptor.size,
+                    ),
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
+fn live_by_filename(mapped: Vec<MappedArtifact>) -> HashMap<String, MappedArtifact> {
+    let mut live = HashMap::with_capacity(mapped.len());
+    for artifact in mapped {
+        if artifact.row.state == BlobState::Live {
+            live.entry(artifact.artifact.clone()).or_insert(artifact);
+        }
+    }
+    live
+}
+
+fn unknown_blob(digest: &Digest) -> Refusal {
+    Refusal::new(ErrorCode::ManifestBlobUnknown, format!("{digest} is not in this repository"))
 }
 
 /// A staged index only lands on a document that holds every child manifest
