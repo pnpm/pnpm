@@ -214,7 +214,7 @@ pub(in super::super) fn apply_bumped_manifest_specs<Reporter: self::Reporter>(
         .filter(|(alias, group, _)| {
             manifest
                 .dependencies([*group])
-                .any(|(name, _)| name == alias.as_str())
+                .any(|(name, _)| name == alias)
         })
         .collect::<Vec<_>>();
     if declared.is_empty() {

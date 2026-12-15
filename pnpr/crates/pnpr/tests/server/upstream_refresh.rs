@@ -299,7 +299,7 @@ async fn backfill_cached_tarball(cached_bytes: &[u8], downloads: usize) {
     let doc = super::integrity_backfill::wait_for_pins(tmp.path(), 1).await;
     assert_eq!(doc["versions"]["1.0.0"]["dist"]["integrity"], super::sha512_integrity(bytes));
     tokio::time::timeout(Duration::from_secs(10), async {
-        while tokio::fs::read(&cache).await.unwrap().as_slice() != bytes {
+        while tokio::fs::read(&cache).await.unwrap() != bytes {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     })

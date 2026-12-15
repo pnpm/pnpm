@@ -253,7 +253,7 @@ fn format_toml_string(value: String) -> String {
 fn table_entry<'a, 'i>(table: &'a DeTable<'i>, name: &str) -> Option<&'a Spanned<DeValue<'i>>> {
     table
         .iter()
-        .find_map(|(key, value)| (key.get_ref().as_ref() == name).then_some(value))
+        .find_map(|(key, value)| (key.get_ref() == name).then_some(value))
 }
 
 fn rewrite_single_entry(

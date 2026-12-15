@@ -420,7 +420,7 @@ impl PostgresDatabase {
 fn is_unique_violation(err: &sqlx::Error) -> bool {
     err.as_database_error()
         .and_then(sqlx::error::DatabaseError::code)
-        .is_some_and(|code| code.as_ref() == "23505")
+        .is_some_and(|code| code == "23505")
 }
 
 async fn claim_user_slot(connection: &mut PgConnection, max_users: MaxUsers) -> Result<bool> {

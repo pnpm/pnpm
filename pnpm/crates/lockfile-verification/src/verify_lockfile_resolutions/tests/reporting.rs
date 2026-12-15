@@ -90,7 +90,7 @@ impl ResolutionVerifier for DelayedOk {
         let name = ctx.name.to_string();
         let delay = self.delays
             .iter()
-            .find(|(delayed, _)| *delayed == name.as_str())
+            .find(|(delayed, _)| *delayed == name)
             .map(|(_, ms)| *ms)
             .unwrap_or(0);
         Box::pin(async move {

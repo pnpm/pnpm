@@ -60,7 +60,7 @@ fn every_fixture_derives_and_compares_as_expected() {
     let mut checked = 0;
     for entry in std::fs::read_dir(fixtures_dir()).unwrap() {
         let path = entry.unwrap().path();
-        if path.extension().and_then(|ext| ext.to_str()) != Some("json") {
+        if path.extension().map(|value| value.as_encoded_bytes()) != Some(b"json") {
             continue;
         }
         let fixture: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();

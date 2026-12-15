@@ -414,7 +414,7 @@ impl TarballRouter {
             &metadata.resolution,
             &tarball_url,
         );
-        if routed_url == tarball_url.as_ref() {
+        if routed_url == tarball_url {
             return;
         }
         metadata.resolution = LockfileResolution::Tarball(TarballResolution {

@@ -324,7 +324,7 @@ fn compute_fix_claim_mode(
     let configured_changed = previous_configured.is_some_and(|prev| {
         !matches!(
             read_regular_file_if_exists(&workspace_dir.join(prev)),
-            Ok(Some(ref bytes)) if bytes.as_slice() == patch_bytes,
+            Ok(Some(ref bytes)) if bytes == patch_bytes,
         )
     });
     if dest_changed || configured_changed {

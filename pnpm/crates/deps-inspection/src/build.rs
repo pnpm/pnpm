@@ -165,7 +165,7 @@ fn hierarchy_for_project(
         && !opts.only_projects
         && let Some(modules_dir_name) = opts.unsaved_modules_dir_name
     {
-        let project_modules_dir = if importer_id.as_str() == "." {
+        let project_modules_dir = if importer_id == "." {
             state.modules_dir.clone()
         } else {
             project_dir.join(modules_dir_name)

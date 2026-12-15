@@ -29,7 +29,6 @@ use std::os::unix::fs::OpenOptionsExt;
 #[cfg(target_os = "wasi")]
 use std::os::wasi::fs::OpenOptionsExt;
 use std::{
-    ffi::OsStr,
     fs,
     fs::{
         File,
@@ -88,7 +87,7 @@ fn should_write_gh_actions_env_files<Sys: EnvVarOs>() -> bool {
 }
 
 fn is_gh_actions<Sys: EnvVarOs>() -> bool {
-    Sys::var_os("GITHUB_ACTIONS").is_some_and(|value| value == OsStr::new("true"))
+    Sys::var_os("GITHUB_ACTIONS").is_some_and(|value| value == "true")
 }
 
 /// The files are line-oriented, so a line break in a persisted value would

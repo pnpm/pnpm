@@ -266,7 +266,7 @@ fn next_walk_dir<Sys: FsReadLink>(
         return Ok(marks.reach(&target, canonical_links));
     }
     if file_type.is_dir()
-        && entry.file_name().to_string_lossy() != ".pnpm"
+        && entry.file_name() != ".pnpm"
         && canonical_links.parent() != Some(entry_path.as_path())
     {
         return Ok(Some(entry_path));
@@ -328,6 +328,6 @@ fn store_slot_of_canonical(canonical_target: &Path, canonical_links: &Path) -> O
     }
     let node_modules = parts
         .iter()
-        .position(|component| component.as_os_str() == std::ffi::OsStr::new("node_modules"))?;
+        .position(|component| component.as_os_str() == "node_modules")?;
     (node_modules > 0).then(|| parts[..node_modules].iter().collect())
 }

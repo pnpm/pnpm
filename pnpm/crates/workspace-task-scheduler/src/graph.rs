@@ -260,7 +260,7 @@ fn serialized_by_one_task_limit(graph: &TaskGraph) -> bool {
             return false;
         }
         let group = limited_group.get_or_insert(node.task_name.as_str());
-        if *group != node.task_name.as_str() {
+        if *group != node.task_name {
             return false;
         }
     }
