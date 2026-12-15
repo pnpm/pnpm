@@ -9,7 +9,6 @@ use super::{
     Participant,
     PlannedRelease,
     ReleaseBumpType,
-    ResolvedEpic,
     Version,
     VersioningError,
     VersioningSettings,
@@ -43,24 +42,30 @@ pub(super) fn compute_new_version(
     lane_tag: Option<&str>,
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
-) -> String {
+) -> Result<String, LaneOverflow> {
     let parsed = ParsedVersion::parse(current).expect("participants have valid versions");
     let Some(lane_tag) = lane_tag else {
-        return stable_release_version(current, &parsed, bump_type, cumulative_bump, first_release);
+        return Ok(stable_release_version(
+            current,
+            &parsed,
+            bump_type,
+            cumulative_bump,
+            first_release,
+        ));
     };
     let current_version = parsed.version();
     if first_release {
         // A manifest prerelease already on this lane is published verbatim; a
         // stable (or off-lane) seed debuts at the lane's first prerelease.
-        return if is_prerelease_on_lane(current_version, lane_tag) {
+        return Ok(if is_prerelease_on_lane(current_version, lane_tag) {
             current.to_string()
         } else {
             format!("{}-{lane_tag}.0", stable_part(current_version))
-        };
+        });
     }
     let target = stable_target(&parsed, cumulative_bump);
-    let next_n = next_prerelease_number(current_version, &target, lane_tag);
-    format!("{target}-{lane_tag}.{next_n}")
+    let next_n = next_prerelease_number(current_version, &target, lane_tag)?;
+    Ok(format!("{target}-{lane_tag}.{next_n}"))
 }
 
 /// The version a package off every lane releases at.
@@ -141,24 +146,83 @@ fn stable_part(version: &Version) -> String {
     format!("{}.{}.{}", version.major, version.minor, version.patch)
 }
 
-fn next_prerelease_number(current: &Version, target: &str, lane_tag: &str) -> u64 {
+pub(super) fn next_prerelease_number(
+    current: &Version,
+    target: &str,
+    lane_tag: &str,
+) -> Result<u64, LaneOverflow> {
     if current.pre_release.is_empty() || stable_part(current) != target {
-        return 0;
+        return Ok(0);
     }
     // semver parses an all-digit prerelease identifier as a number, so the
     // tag comparison must not be strict about the identifier kind.
     let current_tag = match current.pre_release.first() {
         Some(Identifier::AlphaNumeric(tag)) => tag.clone(),
         Some(Identifier::Numeric(tag)) => tag.to_string(),
-        None => return 0,
+        None => return Ok(0),
     };
     if current_tag != lane_tag {
-        return 0;
+        return Ok(0);
     }
-    match current.pre_release.get(1) {
-        Some(Identifier::Numeric(current_n)) => current_n + 1,
-        _ => 0,
+    let Some(Identifier::Numeric(current_n)) = current.pre_release.get(1) else {
+        return Ok(0);
+    };
+    current_n
+        .checked_add(1)
+        .ok_or_else(|| LaneOverflow {
+            current_version: current.to_string(),
+            lane: lane_tag.to_string(),
+        })
+}
+
+/// A lane whose prerelease number cannot advance past `current_version`.
+#[derive(Debug, Clone)]
+pub(super) struct LaneOverflow {
+    current_version: String,
+    lane: String,
+}
+
+impl From<LaneOverflow> for VersioningError {
+    fn from(LaneOverflow { current_version, lane }: LaneOverflow) -> Self {
+        VersioningError::PrereleaseOverflow { current_version, lane }
     }
+}
+
+/// Packages that a planning pass could not version, each with the overflow
+/// that stopped it. Bump propagation may still give them a version in a
+/// later pass, so only [`reject_unversioned_packages`] turns them into a
+/// failure.
+pub(super) type VersionErrors = BTreeMap<String, LaneOverflow>;
+
+/// Fails the plan if a planned package has no version, or if a package in
+/// `errors` has a version that is not newer than its current one.
+pub(super) fn reject_unversioned_packages(
+    participants: &BTreeMap<String, Participant<'_>>,
+    state: &BTreeMap<String, BumpState>,
+    mut errors: VersionErrors,
+    new_versions: &BTreeMap<String, String>,
+) -> Result<(), VersioningError> {
+    let rejected = state
+        .keys()
+        .find(|dir| {
+            let Some(new_version) = new_versions.get(*dir) else {
+                return true;
+            };
+            errors.contains_key(*dir)
+                && !advances(participants[dir.as_str()].current_version, new_version)
+        });
+    match rejected {
+        None => Ok(()),
+        Some(dir) => Err(errors
+            .remove(dir)
+            .expect("a package lacks a version only after a recorded overflow")
+            .into()),
+    }
+}
+
+fn advances(current_version: &str, new_version: &str) -> bool {
+    let current = Version::parse(current_version).expect("participants have valid versions");
+    Version::parse(new_version).is_ok_and(|version| version > current)
 }
 
 pub(super) fn apply_fixed_group_versions(
@@ -168,7 +232,8 @@ pub(super) fn apply_fixed_group_versions(
     cumulative_bump: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
     fixed_groups: &[Vec<String>],
     lanes_by_dir: &BTreeMap<String, String>,
-) {
+) -> VersionErrors {
+    let mut errors = VersionErrors::new();
     for group in fixed_groups {
         let Some(group_bump) = max_bump_type_of(
             group
@@ -179,18 +244,27 @@ pub(super) fn apply_fixed_group_versions(
         ) else {
             continue;
         };
-        let Some(shared_version) =
-            shared_group_version(participants, group, group_bump, lanes_by_dir)
-        else {
-            continue;
-        };
-        for dir in group
-            .iter()
-            .filter(|dir| state.contains_key(*dir))
-        {
-            new_versions.insert(dir.clone(), shared_version.clone());
+        match shared_group_version(participants, group, group_bump, lanes_by_dir) {
+            Ok(None) => {}
+            Ok(Some(shared_version)) => {
+                for dir in group
+                    .iter()
+                    .filter(|dir| state.contains_key(*dir))
+                {
+                    new_versions.insert(dir.clone(), shared_version.clone());
+                }
+            }
+            // Recorded for every member, including any that join the plan in
+            // a later pass.
+            Err(overflow) => {
+                for dir in group {
+                    new_versions.remove(dir);
+                    errors.insert(dir.clone(), overflow.clone());
+                }
+            }
         }
     }
+    errors
 }
 
 /// The one version every member of a fixed group releases at: the group's
@@ -201,153 +275,31 @@ fn shared_group_version(
     group: &[String],
     group_bump: ReleaseBumpType,
     lanes_by_dir: &BTreeMap<String, String>,
-) -> Option<String> {
+) -> Result<Option<String>, LaneOverflow> {
     let current_of = |dir: &String| {
         ParsedVersion::parse(participants[dir.as_str()].current_version)
             .expect("participants have valid versions")
     };
-    let highest_current = group
+    let Some(highest_current) = group
         .iter()
         .map(current_of)
-        .max_by(|left, right| left.version().cmp(right.version()))?;
+        .max_by(|left, right| left.version().cmp(right.version()))
+    else {
+        return Ok(None);
+    };
     let target = stable_target(&highest_current, group_bump);
 
     let Some(lane_tag) = group
         .first()
         .and_then(|dir| lanes_by_dir.get(dir))
     else {
-        return Some(target);
+        return Ok(Some(target));
     };
-    let next_n = group
-        .iter()
-        .map(|dir| next_prerelease_number(current_of(dir).version(), &target, lane_tag))
-        .max()
-        .unwrap_or(0);
-    Some(format!("{target}-{lane_tag}.{next_n}"))
-}
-
-/// The band floor (`new_major × 100`) an epic re-bases its members to, or
-/// `None` when no re-base is due. A re-base fires only when the lead releases
-/// to a new, higher *stable* major in this plan; a prerelease lead version
-/// (the lead on a lane) defers the re-base until its stable release.
-pub(super) fn epic_rebase_floor(
-    epic: &ResolvedEpic,
-    participants: &BTreeMap<String, Participant<'_>>,
-    new_versions: &BTreeMap<String, String>,
-) -> Option<u64> {
-    let lead = participants.get(epic.lead_dir.as_str())?;
-    let new_lead = Version::parse(new_versions.get(&epic.lead_dir)?).ok()?;
-    if !new_lead.pre_release.is_empty() {
-        return None;
+    let mut next_n = 0;
+    for dir in group {
+        next_n = next_n.max(next_prerelease_number(current_of(dir).version(), &target, lane_tag)?);
     }
-    let current_major = epic_lead_band_major(&Version::parse(lead.current_version).ok()?);
-    (new_lead.major > current_major).then_some(new_lead.major * 100)
-}
-
-fn epic_lead_band_major(version: &Version) -> u64 {
-    if !version.pre_release.is_empty() && version.minor == 0 && version.patch == 0 {
-        version.major.saturating_sub(1)
-    } else {
-        version.major
-    }
-}
-
-/// Overrides the computed version of every bumped epic member with the band
-/// floor when its lead crosses to a new stable major. A member on a lane
-/// re-bases to a prerelease of the floor; every other member to `floor.0.0`.
-pub(super) fn apply_epic_band_versions(
-    participants: &BTreeMap<String, Participant<'_>>,
-    state: &BTreeMap<String, BumpState>,
-    new_versions: &mut BTreeMap<String, String>,
-    epics: &[ResolvedEpic],
-    lanes_by_dir: &BTreeMap<String, String>,
-) {
-    for epic in epics {
-        let Some(floor) = epic_rebase_floor(epic, participants, new_versions) else {
-            continue;
-        };
-        let target = format!("{floor}.0.0");
-        for member_dir in &epic.member_dirs {
-            if !state.contains_key(member_dir) {
-                continue;
-            }
-            let version = match lanes_by_dir.get(member_dir) {
-                None => target.clone(),
-                Some(lane_tag) => {
-                    let current = Version::parse(participants[member_dir.as_str()].current_version)
-                        .expect("participants have valid versions");
-                    let next_n = next_prerelease_number(&current, &target, lane_tag);
-                    format!("{target}-{lane_tag}.{next_n}")
-                }
-            };
-            new_versions.insert(member_dir.clone(), version);
-        }
-    }
-}
-
-/// The band of member majors an epic permits, `[lead_major*100,
-/// lead_major*100+99]`, where `lead_major` is the major the plan establishes
-/// for the lead; its re-based major when the lead crosses to a new stable
-/// major, otherwise the lead's current major (a prerelease lead does not open
-/// the next band).
-pub(super) struct EpicBand {
-    pub(super) major: u64,
-    pub(super) low: u64,
-    pub(super) high: u64,
-}
-
-impl EpicBand {
-    pub(super) fn contains(&self, member_major: u64) -> bool {
-        (self.low..=self.high).contains(&member_major)
-    }
-}
-
-pub(super) fn epic_band(
-    epic: &ResolvedEpic,
-    participants: &BTreeMap<String, Participant<'_>>,
-    new_versions: &BTreeMap<String, String>,
-) -> EpicBand {
-    let major = match epic_rebase_floor(epic, participants, new_versions) {
-        Some(floor) => floor / 100,
-        None => epic_lead_band_major(
-            &Version::parse(participants[epic.lead_dir.as_str()].current_version)
-                .expect("participants have valid versions"),
-        ),
-    };
-    let low = major * 100;
-    EpicBand { major, low, high: low + 99 }
-}
-
-/// Enforces that every released member's new major stays inside its epic's
-/// band. The re-base already keeps members in band when the lead moves; this
-/// guards the other direction, an ordinary `major` intent that would carry a
-/// member over the band ceiling (`1199.x` -> `1200.0.0` while the lead is
-/// still on 11) is rejected rather than silently landing in the next band.
-pub(super) fn enforce_epic_bands(
-    epics: &[ResolvedEpic],
-    participants: &BTreeMap<String, Participant<'_>>,
-    new_versions: &BTreeMap<String, String>,
-) -> Result<(), VersioningError> {
-    for epic in epics {
-        let band = epic_band(epic, participants, new_versions);
-        for member_dir in &epic.member_dirs {
-            let Some(member_version) = new_versions.get(member_dir) else {
-                continue;
-            };
-            let member_major =
-                Version::parse(member_version).expect("participants have valid versions").major;
-            if !band.contains(member_major) {
-                return Err(VersioningError::EpicOutOfBand {
-                    pkg_name: participants[member_dir.as_str()].name.to_string(),
-                    new_version: member_version.clone(),
-                    member_major,
-                    lead: epic.lead_ref.clone(),
-                    band_major: band.major,
-                });
-            }
-        }
-    }
-    Ok(())
+    Ok(Some(format!("{target}-{lane_tag}.{next_n}")))
 }
 
 /// The range that pnpm materializes for a workspace: spec at pack time,

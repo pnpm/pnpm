@@ -14,6 +14,7 @@ use super::{
     PlannedRelease,
     ReleaseBumpType,
     ReleaseCause,
+    VersionErrors,
     VersioningError,
     apply_epic_band_versions,
     apply_fixed_group_versions,
@@ -72,38 +73,56 @@ pub(super) fn compute_versions(
     intents: &PlanIntents<'_>,
     state: &BTreeMap<String, BumpState>,
     new_versions: &mut BTreeMap<String, String>,
-) {
+) -> VersionErrors {
     let cumulative =
         |dir: &str, planned: ReleaseBumpType| cumulative_bump(ctx, intents, dir, planned);
     new_versions.clear();
-    for (dir, pkg_state) in state {
-        let participant = &ctx.workspace.participants[dir.as_str()];
-        new_versions.insert(
-            dir.clone(),
-            compute_new_version(
-                participant.current_version,
-                pkg_state.bump_type,
-                ctx.workspace.lanes_by_dir.get(dir).map(String::as_str),
-                cumulative(dir, pkg_state.bump_type),
-                ctx.opts.unpublished_dirs.contains(dir),
-            ),
-        );
-    }
-    apply_fixed_group_versions(
+    let mut errors = compute_own_versions(ctx, state, &cumulative, new_versions);
+    errors.extend(apply_fixed_group_versions(
         &ctx.workspace.participants,
         state,
         new_versions,
         &cumulative,
         &ctx.workspace.fixed_groups,
         &ctx.workspace.lanes_by_dir,
-    );
-    apply_epic_band_versions(
+    ));
+    errors.extend(apply_epic_band_versions(
         &ctx.workspace.participants,
         state,
         new_versions,
         &ctx.workspace.epics,
         &ctx.workspace.lanes_by_dir,
-    );
+    ));
+    errors
+}
+
+/// Fills `new_versions` with each package's own version and returns the
+/// packages whose own version cannot be computed.
+fn compute_own_versions(
+    ctx: &AssembleContext<'_>,
+    state: &BTreeMap<String, BumpState>,
+    cumulative: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
+    new_versions: &mut BTreeMap<String, String>,
+) -> VersionErrors {
+    let mut errors = BTreeMap::new();
+    for (dir, pkg_state) in state {
+        let participant = &ctx.workspace.participants[dir.as_str()];
+        match compute_new_version(
+            participant.current_version,
+            pkg_state.bump_type,
+            ctx.workspace.lanes_by_dir.get(dir).map(String::as_str),
+            cumulative(dir, pkg_state.bump_type),
+            ctx.opts.unpublished_dirs.contains(dir),
+        ) {
+            Ok(version) => {
+                new_versions.insert(dir.clone(), version);
+            }
+            Err(error) => {
+                errors.insert(dir.clone(), error);
+            }
+        }
+    }
+    errors
 }
 
 /// The bump a graduating package's version has to clear: the planned bump,

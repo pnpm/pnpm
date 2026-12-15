@@ -126,6 +126,17 @@ pub enum VersioningError {
     MaxBumpExceeded { pkg_name: String, bump_type: String, max_bump: String, raised_by: String },
 
     #[display(
+        "Cannot release past {current_version} on the \"{lane}\" lane: its prerelease number is the largest one a version can hold."
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW),
+        help(
+            "Set the version in package.json to a lower prerelease number, or move the package to another lane."
+        )
+    )]
+    PrereleaseOverflow { current_version: String, lane: String },
+
+    #[display(
         "The release notes composed for {} would form one publication across several registries declared with serverType: pnpr ({}), but a publication reaches one registry",
         members.join(", "),
         registries.join(", ")

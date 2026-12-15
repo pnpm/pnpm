@@ -390,12 +390,14 @@ fn assemble(
     seed_bumps(ctx, &intents, selection, &mut state);
 
     let mut new_versions: BTreeMap<String, String> = BTreeMap::new();
+    let mut unversioned = VersionErrors::new();
     loop {
-        compute_versions(ctx, &intents, &state, &mut new_versions);
+        unversioned.extend(compute_versions(ctx, &intents, &state, &mut new_versions));
         if !propagate_bumps(ctx, &new_versions, &mut state) {
             break;
         }
     }
+    reject_unversioned_packages(&ctx.workspace.participants, &state, unversioned, &new_versions)?;
 
     let releases = planned_releases(ctx, &intents, &state, &new_versions);
     assert_no_duplicate_release_identity(&releases)?;
@@ -431,17 +433,25 @@ use configuration::{
 
 mod versions;
 use versions::{
-    apply_epic_band_versions,
+    LaneOverflow,
+    VersionErrors,
     apply_fixed_group_versions,
     bump_release_order,
     compute_new_version,
-    enforce_epic_bands,
     enforce_max_bump,
-    epic_band,
-    epic_rebase_floor,
     max_bump_type,
     max_bump_type_of,
+    next_prerelease_number,
     range_accepts,
+    reject_unversioned_packages,
+};
+
+mod epic_bands;
+use epic_bands::{
+    apply_epic_band_versions,
+    enforce_epic_bands,
+    epic_band,
+    epic_rebase_floor,
 };
 
 mod propagation;

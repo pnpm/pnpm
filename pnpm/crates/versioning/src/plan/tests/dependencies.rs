@@ -117,6 +117,191 @@ fn a_package_on_a_lane_emits_tagged_versions_with_an_incrementing_counter() {
     assert_eq!(next_plan.releases[0].version.next, "2.1.0-alpha.1");
 }
 
+fn assert_prerelease_overflow(
+    projects: &[WorkspaceProject],
+    intents: &[crate::ChangeIntent],
+    versioning: &VersioningSettings,
+    overflowing_version: &str,
+) {
+    let err = assemble_release_plan(
+        projects,
+        Path::new("/ws"),
+        intents,
+        &Ledger::new(),
+        Some(versioning),
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect_err("plan must fail");
+    assert!(
+        matches!(&err, crate::VersioningError::PrereleaseOverflow { current_version, lane }
+            if current_version == overflowing_version && lane == "alpha"),
+        "unexpected error: {err}",
+    );
+}
+
+#[test]
+fn a_lane_counter_at_its_maximum_fails_the_plan() {
+    let projects = [make_project("a", "1.0.0-alpha.18446744073709551615", &[])];
+    let intents = [make_intent("one", &[("a", "patch")])];
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &on_lane("a", "alpha"),
+        "1.0.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn a_fixed_group_member_lane_counter_at_its_maximum_fails_the_plan() {
+    let projects = [
+        make_project("a", "1.0.0-alpha.18446744073709551615", &[]),
+        make_project("b", "1.0.0-alpha.3", &[]),
+    ];
+    let intents = [make_intent("one", &[("b", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        lanes: IndexMap::from([
+            ("a".to_string(), "alpha".to_string()),
+            ("b".to_string(), "alpha".to_string()),
+        ]),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1.0.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn an_epic_re_base_in_a_later_pass_replaces_a_member_lane_counter_at_its_maximum() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("peer", "11.0.0", &[]),
+        make_project("member", "1100.0.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("peer", "major"), ("member", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["lead".to_string(), "peer".to_string()]],
+        epics: vec![epic("lead", &["member"])],
+        lanes: IndexMap::from([("member".to_string(), "alpha".to_string())]),
+        ..VersioningSettings::default()
+    };
+    let plan = assemble(&projects, &intents, &Ledger::new(), Some(&versioning));
+    assert_eq!(release(&plan, "lead").version.next, "12.0.0");
+    assert_eq!(release(&plan, "member").version.next, "1200.0.0-alpha.0");
+}
+
+#[test]
+fn an_epic_re_base_below_the_current_version_keeps_the_overflow() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("member", "1201.0.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("lead", "major"), ("member", "patch")])];
+    let versioning = VersioningSettings {
+        epics: vec![epic("lead", &["member"])],
+        lanes: IndexMap::from([("member".to_string(), "alpha".to_string())]),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1201.0.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn a_fixed_group_version_replaces_a_member_lane_counter_at_its_maximum() {
+    let projects = [
+        make_project("a", "1.0.0-alpha.18446744073709551615", &[]),
+        make_project("b", "2.0.0-alpha.0", &[]),
+    ];
+    let intents = [make_intent("one", &[("a", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        lanes: IndexMap::from([
+            ("a".to_string(), "alpha".to_string()),
+            ("b".to_string(), "alpha".to_string()),
+        ]),
+        ..VersioningSettings::default()
+    };
+    let plan = assemble(&projects, &intents, &Ledger::new(), Some(&versioning));
+    assert_eq!(release(&plan, "a").version.next, "2.0.0-alpha.1");
+    assert_eq!(release(&plan, "b").version.next, "2.0.0-alpha.1");
+}
+
+#[test]
+fn an_overlapping_fixed_group_does_not_hide_a_member_left_without_a_version() {
+    let projects = [
+        make_project("a", "1.0.0-alpha.18446744073709551615", &[]),
+        make_project("b", "1.0.0-alpha.3", &[]),
+        make_project("c", "2.0.0-alpha.0", &[]),
+    ];
+    let intents = [make_intent("one", &[("a", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()], vec!["a".to_string(), "c".to_string()]],
+        lanes: ["a", "b", "c"]
+            .into_iter()
+            .map(|name| (name.to_string(), "alpha".to_string()))
+            .collect(),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1.0.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn an_overflow_from_an_earlier_pass_rejects_a_later_lower_re_base() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("member", "1201.1.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("lead", "major"), ("member", "patch")])];
+    let versioning = VersioningSettings {
+        epics: vec![epic("lead", &["member"])],
+        lanes: IndexMap::from([("member".to_string(), "alpha".to_string())]),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1201.1.0-alpha.18446744073709551615",
+    );
+}
+
+#[test]
+fn a_fixed_group_overflow_holds_for_a_member_that_joins_the_plan_later() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("a", "1100.0.0-alpha.0", &[]),
+        make_project("b", "1201.1.0-alpha.18446744073709551615", &[]),
+    ];
+    let intents = [make_intent("one", &[("lead", "major"), ("a", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        epics: vec![epic("lead", &["a", "b"])],
+        lanes: ["a", "b"]
+            .into_iter()
+            .map(|name| (name.to_string(), "alpha".to_string()))
+            .collect(),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(
+        &projects,
+        &intents,
+        &versioning,
+        "1201.1.0-alpha.18446744073709551615",
+    );
+}
+
 #[test]
 fn a_bigger_bump_landing_later_escalates_the_stable_target_of_the_lane() {
     let projects = [make_project("cli", "2.1.0-alpha.1", &[])];
