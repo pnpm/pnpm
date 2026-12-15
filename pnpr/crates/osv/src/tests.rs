@@ -188,7 +188,7 @@ fn explicit_range_alternative_with_contradictory_comparators_matches_nothing() {
 
     assert!(index.vulnerability_ids("contradictory-pkg", "0.5.0").is_empty());
     assert!(index.vulnerability_ids("contradictory-pkg", "2.0.0").is_empty());
-    assert_eq!(index.vulnerability_ids("contradictory-pkg", "5.1.0"), vec!["GHSA-contradictory"],);
+    assert_eq!(index.vulnerability_ids("contradictory-pkg", "5.1.0"), vec!["GHSA-contradictory"]);
 }
 
 #[test]

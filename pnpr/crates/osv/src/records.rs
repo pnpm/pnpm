@@ -204,14 +204,7 @@ fn process_one_affected(affected: OsvAffected, bounds: &mut AffectedBounds) {
         .map(str::trim)
         .filter(|range_str| !range_str.is_empty());
     if let Some(explicit) = explicit {
-        bounds.range_clauses.push(explicit.to_string());
-        for alternative in explicit.split("||").map(str::trim) {
-            if bounds.explicit_alternatives.insert(alternative.to_owned())
-                && let Some(parsed) = parse_explicit_alternative(alternative)
-            {
-                bounds.explicit_ranges.push(parsed);
-            }
-        }
+        ingest_explicit_range(explicit, bounds);
     }
     for range in &affected.ranges {
         if let Some(parsed) = parse_npm_range(range) {
@@ -222,6 +215,17 @@ fn process_one_affected(affected: OsvAffected, bounds: &mut AffectedBounds) {
         }
     }
     ingest_affected_versions(affected.versions, bounds);
+}
+
+fn ingest_explicit_range(explicit: &str, bounds: &mut AffectedBounds) {
+    bounds.range_clauses.push(explicit.to_string());
+    for alternative in explicit.split("||").map(str::trim) {
+        if bounds.explicit_alternatives.insert(alternative.to_owned())
+            && let Some(parsed) = parse_explicit_alternative(alternative)
+        {
+            bounds.explicit_ranges.push(parsed);
+        }
+    }
 }
 
 fn ingest_affected_versions(versions: Vec<String>, bounds: &mut AffectedBounds) {
