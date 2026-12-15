@@ -641,6 +641,12 @@ fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
         let mut result = resolve_result("git-pkg", "1.0.0");
         result.package.name_ver = None;
         result.alias = Some(alias.to_string());
+        result.resolution = pnpm_lockfile::LockfileResolution::Git(pnpm_lockfile::GitResolution {
+            repo: "file:///repo".to_string(),
+            commit: "0123456".to_string(),
+            integrity: None,
+            path: None,
+        });
         result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "git-pkg" })));
         let mut fresh = result.clone();
         fresh.id = PkgResolutionId::from("git+file:///repo#0123456".to_string());
@@ -654,6 +660,21 @@ fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
         };
         assert_eq!((name.as_str(), version.as_str()), (alias, "git+file:///repo#0123456"));
     }
+}
+
+/// Two crates of one version under one alias name two different peers.
+#[test]
+fn peer_id_pair_keeps_the_name_of_an_aliased_crate() {
+    let crate_result = |name: &str| {
+        let mut result = resolve_result("x", "1.0.0");
+        result.package.name_ver = None;
+        result.resolved_via = "crate".to_string();
+        result.package.manifest = Some(Arc::new(serde_json::json!({ "name": name })));
+        result.id = PkgResolutionId::from(format!("{name}@crate:1.0.0"));
+        result
+    };
+
+    assert_ne!(peer_id_pair(&crate_result("foo")), peer_id_pair(&crate_result("bar")));
 }
 
 /// Two custom-resolver ids that differ only by a `<name>@` prefix name two
