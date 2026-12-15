@@ -199,16 +199,15 @@ async function handle(req) {
       if (!newPkg || typeof newPkg !== "object" || Array.isArray(newPkg)) {
         throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
       }
+      const snapshot = snapshotPackageDependencies(newPkg);
+      if (snapshot) {
+        validatePackageDependencies(snapshot);
+        writeProtocol(serializeReadPackageResult(id, snapshot) + '\n');
+        return;
+      }
       validatePackageDependencies(newPkg);
-      let response;
-      try {
-        response = JSON.stringify({ id, ok: newPkg });
-      } catch {
-        throw new BadReadPackageResultError("readPackage hook did not return a serializable package manifest object.");
-      }
-      if (!dependenciesSerializeUnchanged(newPkg)) {
-        validateSerializedPackage(JSON.parse(response).ok);
-      }
+      const response = serializeReadPackageResult(id, newPkg);
+      validateSerializedPackage(JSON.parse(response).ok);
       writeProtocol(response + '\n');
     } else if (req.hook === 'preResolution') {
       // pnpm passes the lockfile objects themselves and ignores what the hook
@@ -268,11 +267,33 @@ function describePackage(pkg) {
 
 const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 
-// A validated manifest serializes to the same dependency fields unless a
-// `toJSON` on the manifest or on one of those fields rewrites them.
-function dependenciesSerializeUnchanged(pkg) {
-  if (typeof pkg.toJSON === "function") return false;
-  return DEPENDENCY_FIELDS.every((dep) => typeof pkg[dep]?.toJSON !== "function");
+// Copies the manifest with its dependency fields as plain data, so the
+// serialized response carries exactly the values that get validated. Returns
+// null when a `toJSON` method decides what the manifest or a dependency field
+// serializes to; the caller then validates the parsed response.
+function snapshotPackageDependencies(pkg) {
+  if (hasToJSON(pkg) || hasToJSON("")) return null;
+  const snapshot = { ...pkg };
+  if (hasToJSON(snapshot)) return null;
+  for (const dep of DEPENDENCY_FIELDS) {
+    const deps = snapshot[dep];
+    if (deps == null || typeof deps !== "object" || Array.isArray(deps)) continue;
+    if (hasToJSON(deps)) return null;
+    snapshot[dep] = Object.fromEntries(Object.entries(deps));
+  }
+  return snapshot;
+}
+
+function hasToJSON(value) {
+  return typeof value.toJSON === "function";
+}
+
+function serializeReadPackageResult(id, pkg) {
+  try {
+    return JSON.stringify({ id, ok: pkg });
+  } catch {
+    throw new BadReadPackageResultError("readPackage hook did not return a serializable package manifest object.");
+  }
 }
 
 function validateSerializedPackage(pkg) {

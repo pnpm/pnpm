@@ -63,6 +63,37 @@ async fn read_package_rejects_invalid_serialized_dependency_field() {
 }
 
 #[tokio::test]
+async fn read_package_rejects_self_removing_to_json() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage () { return { name: 'foo', toJSON () { delete this.toJSON; return { name: 'foo', dependencies: { bar: 1 } } } } } } }",
+    );
+    let err = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect_err("serialized dependency ranges must be strings");
+    assert!(matches!(err, pnpm_hooks::HookError::BadReadPackageResult { .. }), "{err}");
+    assert!(err.to_string().contains("invalid range for 'bar'"), "{err}");
+}
+
+#[tokio::test]
+async fn read_package_sends_the_validated_dependencies() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage () { let reads = 0; return { name: 'foo', get dependencies () { reads++; return reads === 1 ? { bar: '1.0.0' } : { bar: 1 } } } } } }",
+    );
+    let pkg = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect("the validated dependencies are sent");
+    assert_eq!(pkg["dependencies"]["bar"], "1.0.0");
+}
+
+#[tokio::test]
 async fn read_package_rejects_unserializable_results() {
     let (hooks, _tmp) = cjs_hooks(
         "module.exports = { hooks: { readPackage () { const pkg = { name: 'foo' }; pkg.self = pkg; return pkg } } }",
