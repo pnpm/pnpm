@@ -198,32 +198,41 @@ impl Sweep<'_> {
     ///
     /// A component with a remaining dependency outside it waits for a later
     /// round, so the only edges the order drops lie inside one component.
-    /// Within a component, cycles are searched from its members in
-    /// `included` order.
     fn break_cycles(&mut self, adjacency: &[Vec<usize>]) -> Vec<Vec<usize>> {
         let components = StronglyConnectedComponents::compute(adjacency, &self.removed);
         let mut broken: Vec<Vec<usize>> = Vec::new();
         // Each component comes after every component it has an edge to, so a
         // dependency's cycles are broken before its dependents are checked.
         for members in components.components() {
-            if self.waits_outside(members, adjacency, &components) {
+            if !self.waits_outside(members, adjacency, &components) {
+                broken.extend(self.break_component_cycles(members.clone(), adjacency, &components));
+            }
+        }
+        broken
+    }
+
+    /// Break the cycles inside one component, searching from its members in
+    /// `included` order.
+    fn break_component_cycles(
+        &mut self,
+        mut members: Vec<usize>,
+        adjacency: &[Vec<usize>],
+        components: &StronglyConnectedComponents,
+    ) -> Vec<Vec<usize>> {
+        members.sort_unstable();
+        let mut broken: Vec<Vec<usize>> = Vec::new();
+        for id in members {
+            if self.removed[id] || !components.may_lie_on_cycle(id, adjacency) {
                 continue;
             }
-            let mut members = members.clone();
-            members.sort_unstable();
-            for id in members {
-                if self.removed[id] || !components.may_lie_on_cycle(id, adjacency) {
-                    continue;
-                }
-                let cycle = find_cycle(id, adjacency, &self.removed, &components);
-                if cycle.is_empty() {
-                    continue;
-                }
-                for &node in &cycle {
-                    self.remove(node);
-                }
-                broken.push(cycle);
+            let cycle = find_cycle(id, adjacency, &self.removed, components);
+            if cycle.is_empty() {
+                continue;
             }
+            for &node in &cycle {
+                self.remove(node);
+            }
+            broken.push(cycle);
         }
         broken
     }
