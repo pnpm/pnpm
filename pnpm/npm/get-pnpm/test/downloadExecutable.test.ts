@@ -47,7 +47,6 @@ let mode: Mode = 'ok'
 let requests: Array<{ path: string, authorization?: string }> = []
 let npmRequests: Array<{ path: string, authorization?: string }> = []
 let cdnRequests: Array<{ path: string, authorization?: string }> = []
-/** The `sec-fetch-*` header names any fixture server received. */
 let secFetchHeaders: string[] = []
 /** `host:port` of every origin a client reached through the proxy. */
 let proxiedOrigins: string[] = []

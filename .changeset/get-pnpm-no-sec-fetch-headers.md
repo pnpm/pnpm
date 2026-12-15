@@ -3,4 +3,4 @@
 "get-pnpm": patch
 ---
 
-The download of the pnpm executable no longer sends `sec-fetch-*` request headers. Azure Artifacts answered such a request with a 400 when the executable's package was not yet cached from its upstream [#18949](https://github.com/pnpm/pnpm/issues/18949).
+pnpm can now download its executable from an Azure Artifacts feed that has not yet cached the executable's package from its upstream. The download no longer sends `sec-fetch-*` request headers, which made Azure Artifacts answer with a 400 [#18949](https://github.com/pnpm/pnpm/issues/18949).
