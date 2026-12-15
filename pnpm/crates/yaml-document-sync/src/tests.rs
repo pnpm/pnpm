@@ -1,5 +1,6 @@
 use super::{
     parse,
+    serialize,
     sync,
 };
 use serde_json::json;
@@ -86,6 +87,20 @@ fn unicode_line_separators_round_trip() {
     let target = json!({"name":"fixture","custom":{"separators":"line\u{0085}next\u{2028}paragraph\u{2029}end"}});
     let output = sync("name: fixture\n", &target).unwrap();
     assert_eq!(parse(&output).unwrap(), target);
+}
+
+#[test]
+fn serializes_unicode_line_separators_without_indentation() {
+    for value in [
+        json!({"a":"x\u{2028}y"}),
+        json!({"a":"x\u{2029}y\nz"}),
+        json!({"":{"":"\u{2028}\u{2029}"}}),
+        json!({"x\u{2028}y":["\u{2029}"]}),
+        json!("x\u{2028}y"),
+    ] {
+        let output = serialize(&value).unwrap();
+        assert_eq!(parse(&output).unwrap(), value, "{output:?}");
+    }
 }
 
 #[test]
