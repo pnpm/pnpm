@@ -148,6 +148,17 @@ fn build_metadata_only_the_lockfile_parser_reads_is_still_dropped_for_matching()
 }
 
 #[test]
+fn merge_dedups_versions_npm_compares_as_equal() {
+    let merged = merge_package_version_specs([
+        "foo@1.0.0-9007199254740993",
+        "foo@1.0.0-9007199254740992",
+        "foo@1.0.0-9007199254740993",
+    ])
+    .unwrap();
+    assert_eq!(merged, ["foo@1.0.0-9007199254740992 || 1.0.0-9007199254740993"]);
+}
+
+#[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
     assert!(result.is_empty());

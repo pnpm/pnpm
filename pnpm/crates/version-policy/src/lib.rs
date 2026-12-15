@@ -25,7 +25,10 @@ use pnpm_matcher::{
     create_matcher,
 };
 use pnpm_pkg_name_split::split_name_suffix;
-use std::collections::HashSet;
+use std::{
+    cmp::Ordering,
+    collections::HashSet,
+};
 
 /// Error from [`expand_package_version_specs`] or
 /// [`create_package_version_policy`].
@@ -177,7 +180,9 @@ fn absorb_spec(
 fn render_merged_spec(name: String, versions: Option<Vec<String>>) -> String {
     let Some(mut versions) = versions else { return name };
     versions.sort_by(|left, right| {
-        npm::compare(left, right, false).unwrap_or_else(|| left.cmp(right))
+        npm::compare(left, right, false)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| left.cmp(right))
     });
     versions.dedup();
     format!("{name}@{}", versions.join(" || "))
