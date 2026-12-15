@@ -204,7 +204,10 @@ impl Sweep<'_> {
         // Each component comes after every component it has an edge to, so a
         // dependency's cycles are broken before its dependents are checked.
         for members in components.components() {
-            if !self.waits_outside(members, adjacency, &components) {
+            // Any member answers for the whole component: it lies on a cycle
+            // exactly when the component is non-trivial or a self-loop.
+            let has_cycle = components.may_lie_on_cycle(members[0], adjacency);
+            if has_cycle && !self.waits_outside(members, adjacency, &components) {
                 broken.extend(self.break_component_cycles(members.clone(), adjacency, &components));
             }
         }
