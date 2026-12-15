@@ -4,9 +4,11 @@ use super::{
     CatalogWantedDependency,
     Catalogs,
     Cow,
+    Declaration,
     DeclaredEngineDep,
     DependencyGroup,
     HashMap,
+    ImporterOutdated,
     LatestQuery,
     Lockfile,
     OutdatedMetadata,
@@ -34,6 +36,10 @@ use pnpm_resolving_resolver_base::{
     VersionSelectors,
 };
 use pnpm_tool_protocol::CrateToolRequest;
+use resolved_candidate::{
+    ResolvedCandidate,
+    resolve_checked_candidates,
+};
 use std::sync::Arc;
 
 pub(super) struct OutdatedCandidate<'a> {
@@ -134,32 +140,17 @@ fn current_version_from_specifier(
     Ok(min_version_of_spec(package_name, specifier))
 }
 
-pub(super) async fn outdated_dependency(
+async fn outdated_dependency(
     run: &OutdatedRun,
     query: &OutdatedQuery<'_>,
     workspace: &str,
-    candidate: OutdatedCandidate<'_>,
+    resolved: ResolvedCandidate<'_>,
 ) -> miette::Result<Option<OutdatedPackage>> {
-    if matches!(query.target_version, TargetVersion::Tag(_))
-        && (candidate.is_engine || get_version_selector_type(candidate.bare_specifier).is_none())
-    {
-        // The `--tag` rewrite only rewrites a plain version, range, or tag
-        // declaration. Every other one (an engine, a catalog entry, an
-        // `npm:` alias, a named-registry or `jsr:` spec) is not offered an
-        // update that cannot apply. Querying `<alias>@<tag>` on the default
-        // registry would also read the wrong packument for most of them.
-        return Ok(None);
-    }
-    let bare_specifier =
-        dereference_catalog(&run.catalogs, candidate.alias, candidate.bare_specifier)?;
-    let resolved_package_name = if candidate.is_engine {
-        candidate.alias.to_string()
-    } else {
-        PackageManifest::resolve_registry_dependency(candidate.alias, &bare_specifier)
-            .0
-            .to_string()
-    };
-    let bare_specifier = bare_specifier.into_owned();
+    let ResolvedCandidate {
+        candidate,
+        bare_specifier,
+        package_name: resolved_package_name,
+    } = resolved;
     let latest = resolve_outdated_target(
         run,
         query,
@@ -186,6 +177,31 @@ pub(super) async fn outdated_dependency(
         });
     }
     Ok(Some(package))
+}
+
+/// The outdated dependencies among the `candidates` the query checks, and
+/// the package names those candidates declare.
+pub(super) async fn importer_outdated(
+    run: &OutdatedRun,
+    query: &OutdatedQuery<'_>,
+    workspace: &str,
+    candidates: Vec<OutdatedCandidate<'_>>,
+) -> miette::Result<ImporterOutdated> {
+    let candidates = resolve_checked_candidates(candidates, query, &run.catalogs)?;
+    let declared_package_names = candidates
+        .iter()
+        .map(|candidate| candidate.package_name.clone())
+        .collect();
+    let fetches = candidates
+        .into_iter()
+        .map(|candidate| outdated_dependency(run, query, workspace, candidate));
+    let fetched = futures_util::future::join_all(fetches).await
+        .into_iter()
+        .collect::<miette::Result<Vec<_>>>()?;
+    Ok(ImporterOutdated {
+        outdated: fetched.into_iter().flatten().collect(),
+        declared_package_names,
+    })
 }
 
 /// The trust evidence of the version `package` has installed, or `None`
@@ -397,6 +413,10 @@ fn outdated_target(
     {
         return None;
     }
+    let declaration = Declaration {
+        specifier: candidate.bare_specifier.to_string(),
+        package_name: resolved_package_name.to_string(),
+    };
     Some(OutdatedPackage {
         alias: candidate.alias.to_string(),
         package_name: target_package_name(&candidate, target_manifest, resolved_package_name),
@@ -406,21 +426,29 @@ fn outdated_target(
         target,
         github_action: false,
         metadata: OutdatedMetadata {
-            update_prefix: "",
             deprecated,
-            homepage: target_manifest
-                .get("homepage")
-                .and_then(serde_json::Value::as_str)
-                .map(str::to_string),
-            repository: target_manifest
-                .get("repository")
-                .and_then(repository_url)
-                .map(str::to_string),
             workspace: Some(workspace.to_string()),
-            display_versions: None,
-            trust: None,
+            declaration: Some(declaration),
+            ..target_links(target_manifest)
         },
     })
+}
+
+/// The `homepage` and `repository` of `target_manifest`.
+fn target_links(
+    target_manifest: &pnpm_resolving_resolver_base::SharedDependencyManifest,
+) -> OutdatedMetadata {
+    OutdatedMetadata {
+        homepage: target_manifest
+            .get("homepage")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_string),
+        repository: target_manifest
+            .get("repository")
+            .and_then(repository_url)
+            .map(str::to_string),
+        ..OutdatedMetadata::default()
+    }
 }
 
 fn repository_url(repository: &serde_json::Value) -> Option<&str> {
@@ -443,3 +471,5 @@ fn target_package_name(
         .unwrap_or(resolved_package_name)
         .to_string()
 }
+
+mod resolved_candidate;

@@ -461,7 +461,6 @@ fn recursive_outdated_reports_newer_versions_without_a_shared_lockfile() {
     assert_eq!(output.status.code(), Some(1), "outdated deps present should exit 1");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains(DEP), "report should mention the package: {stdout}");
-    assert!(stdout.contains("app"), "report should name the dependent: {stdout}");
 
     drop((root, anchor));
 }
@@ -574,6 +573,113 @@ fn outdated_recursive_aggregates_workspace_dependents() {
     drop((root, anchor));
 }
 
+/// `--format list` of a workspace whose projects declare [`DEP`] with the
+/// given ranges.
+fn recursive_outdated_list(ranges: &[(&str, &str)]) -> String {
+    let projects: Vec<(&str, String)> = ranges
+        .iter()
+        .map(|(name, range)| (*name, format!(r#"{{ "{DEP}": "{range}" }}"#)))
+        .collect();
+    recursive_outdated_list_of(&projects)
+}
+
+/// `--format list` of a workspace whose projects have the given
+/// `dependencies`.
+fn recursive_outdated_list_of(projects: &[(&str, String)]) -> String {
+    recursive_outdated_list_with_settings("", projects)
+}
+
+/// [`recursive_outdated_list_of`] with `settings` appended to
+/// `pnpm-workspace.yaml`.
+fn recursive_outdated_list_with_settings(settings: &str, projects: &[(&str, String)]) -> String {
+    let (root, workspace, anchor) = setup();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        format!("packages:\n  - packages/*\n{settings}"),
+    )
+    .expect("write workspace manifest");
+    write_manifest(&workspace, "{}");
+    for (name, dependencies) in projects {
+        let project = workspace.join("packages").join(name);
+        fs::create_dir_all(&project).expect("create workspace project");
+        fs::write(
+            project.join("package.json"),
+            format!(
+                r#"{{ "name": "{name}", "version": "1.0.0", "dependencies": {dependencies} }}"#,
+            ),
+        )
+        .expect("write project manifest");
+    }
+    pacquet(&workspace, ["install"]).assert().success();
+
+    let output = pacquet(&workspace, ["outdated", "--recursive", "--format", "list"])
+        .output()
+        .expect("run recursive outdated");
+    assert_eq!(output.status.code(), Some(1));
+    drop((root, anchor));
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn outdated_recursive_lists_no_dependents_of_a_range_every_project_shares() {
+    let stdout = recursive_outdated_list(&[("app-a", "^100.0.0"), ("app-b", "^100.0.0")]);
+    assert!(stdout.contains(DEP), "report should mention the package: {stdout}");
+    assert!(!stdout.contains("Dependents"), "one shared range needs no dependents: {stdout}");
+}
+
+#[test]
+fn outdated_recursive_names_the_outdated_project_when_another_is_up_to_date() {
+    let stdout = recursive_outdated_list(&[("app-a", "^100.0.0"), ("app-b", "101.0.0")]);
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+    assert!(!stdout.contains("app-b"), "an up-to-date project is not listed: {stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_an_aliased_declaration_of_the_package() {
+    let stdout = recursive_outdated_list_of(&[
+        ("app-a", format!(r#"{{ "dep-alias": "npm:{DEP}@^100.0.0" }}"#)),
+        ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+    ]);
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_a_catalog_alias_of_the_package() {
+    let stdout = recursive_outdated_list_with_settings(
+        &format!("catalog:\n  dep-alias: npm:{DEP}@^100.0.0\n"),
+        &[
+            ("app-a", r#"{ "dep-alias": "catalog:" }"#.to_string()),
+            ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+        ],
+    );
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+}
+
+#[test]
+fn outdated_recursive_counts_a_declaration_after_overrides() {
+    let stdout = recursive_outdated_list_with_settings(
+        &format!("overrides:\n  dep-alias: npm:{DEP}@^100.0.0\n"),
+        &[
+            ("app-a", r#"{ "dep-alias": "^1.0.0" }"#.to_string()),
+            ("app-b", format!(r#"{{ "{DEP}": "101.0.0" }}"#)),
+        ],
+    );
+    assert!(stdout.contains("Dependent: app-a"), "{stdout}");
+}
+
+#[test]
+fn outdated_recursive_lists_the_dependents_of_each_range() {
+    let stdout = recursive_outdated_list(&[
+        ("app-a", "^100.0.0"),
+        ("app-b", "^100.0.0"),
+        ("app-c", "~100.0.0"),
+    ]);
+    assert!(stdout.contains("100.1.0 =>"), "{stdout}");
+    assert!(stdout.contains("100.0.0 =>"), "{stdout}");
+    assert!(stdout.contains("Dependents: app-a, app-b"), "{stdout}");
+    assert!(stdout.contains("Dependent: app-c"), "{stdout}");
+}
+
 #[test]
 fn outdated_recursive_json_preserves_distinct_entries_for_same_package() {
     let (root, workspace, anchor) = setup();
@@ -659,7 +765,6 @@ fn outdated_recursive_reads_dedicated_project_lockfiles() {
     assert_eq!(output.status.code(), Some(1));
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(stdout.contains(DEP), "report should mention the package: {stdout}");
-    assert!(stdout.contains("app"), "report should name the dependent: {stdout}");
 
     drop((root, anchor));
 }
