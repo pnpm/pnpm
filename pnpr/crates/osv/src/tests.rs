@@ -206,6 +206,43 @@ fn out_of_order_range_events_are_normalized() {
 }
 
 #[test]
+fn range_with_an_unparsable_bound_is_not_enforced() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    fs::write(
+        dir.path().join("GHSA-partial.json"),
+        r#"{
+          "id": "GHSA-partial",
+          "affected": [{
+            "package": { "ecosystem": "npm", "name": "partial" },
+            "ranges": [
+              {
+                "type": "SEMVER",
+                "events": [ { "introduced": "1.0.0" }, { "fixed": "not-a-version" } ]
+              },
+              {
+                "type": "SEMVER",
+                "events": [ { "introduced": "2.0.0" }, { "last_affected": "bad" } ]
+              },
+              {
+                "type": "SEMVER",
+                "events": [ { "introduced": "4.0.0" }, { "fixed": "4.1.0" } ]
+              }
+            ]
+          }]
+        }"#,
+    )
+    .expect("write record");
+
+    let index = OsvIndex::load_from_path(dir.path()).expect("load index");
+
+    for version in ["1.0.0", "2.5.0", "4.1.0", "5.0.0"] {
+        assert!(!index.is_vulnerable("partial", version), "{version}");
+    }
+    assert!(index.is_vulnerable("partial", "4.0.0"));
+    assert_eq!(index.fixed_versions("partial"), ["4.1.0"]);
+}
+
+#[test]
 fn withdrawn_handling_respects_null_vs_timestamp() {
     let dir = tempfile::tempdir().expect("tempdir");
     // `withdrawn: null` is not a withdrawal, the advisory stays active.

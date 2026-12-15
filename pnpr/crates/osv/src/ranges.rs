@@ -55,14 +55,17 @@ impl ParsedNpmRange<'_> {
     }
 }
 
+/// Returns `None` if any `introduced`, `fixed`, or `last_affected` version
+/// does not parse, since the remaining events would cover other versions.
+/// An unparsable `limit` is ignored, which only widens the range.
 pub(super) fn parse_npm_range(range: &OsvRange) -> Option<ParsedNpmRange<'_>> {
     if range.kind != "SEMVER" && range.kind != "ECOSYSTEM" {
         return None;
     }
-    let mut events: Vec<(&str, SemverEvent)> = range.events
-        .iter()
-        .filter_map(semver_event_from_osv)
-        .collect();
+    let mut events: Vec<(&str, SemverEvent)> = Vec::with_capacity(range.events.len());
+    for (raw, to_event) in range.events.iter().filter_map(event_bound) {
+        events.push((raw, to_event(parse_osv_version(raw)?)));
+    }
     if events.is_empty() {
         return None;
     }
@@ -94,18 +97,17 @@ fn resolve_range_limit(events: &[OsvEvent]) -> Option<(&str, Version)> {
     if unbounded { None } else { max_limit }
 }
 
-fn semver_event_from_osv(event: &OsvEvent) -> Option<(&str, SemverEvent)> {
-    if let Some(introduced) = event.introduced.as_deref().map(str::trim) {
-        return parse_osv_version(introduced).map(|ver| (introduced, SemverEvent::Introduced(ver)));
-    }
-    if let Some(fixed) = event.fixed.as_deref().map(str::trim) {
-        return parse_osv_version(fixed).map(|ver| (fixed, SemverEvent::Fixed(ver)));
-    }
-    if let Some(last_affected) = event.last_affected.as_deref().map(str::trim) {
-        return parse_osv_version(last_affected)
-            .map(|ver| (last_affected, SemverEvent::LastAffected(ver)));
-    }
-    None
+type ToSemverEvent = fn(Version) -> SemverEvent;
+
+fn event_bound(event: &OsvEvent) -> Option<(&str, ToSemverEvent)> {
+    let (raw, to_event): (&String, ToSemverEvent) = if let Some(introduced) = &event.introduced {
+        (introduced, SemverEvent::Introduced)
+    } else if let Some(fixed) = &event.fixed {
+        (fixed, SemverEvent::Fixed)
+    } else {
+        (event.last_affected.as_ref()?, SemverEvent::LastAffected)
+    };
+    Some((raw.trim(), to_event))
 }
 
 fn parse_osv_version(raw: &str) -> Option<Version> {
@@ -122,7 +124,7 @@ fn parse_osv_version(raw: &str) -> Option<Version> {
         tracing::warn!(
             version_prefix = %prefix,
             version_len = raw.len(),
-            "ignoring OSV range event with an unparsable version; that range will not be enforced",
+            "OSV range event has an unparsable version",
         );
     }
     parsed
