@@ -615,6 +615,51 @@ test('a descriptor renumbered onto a standard stream keeps its runtime file type
   assert.equal(child.stdout, '3')
 })
 
+test('close releases guest files in standard slots and keeps inherited streams open', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'file'), '')
+  const script = `
+    import fs from 'node:fs'
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const filesystem = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    const { wasi } = filesystem
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    function open (file) {
+      const bytes = new TextEncoder().encode(file.slice(1))
+      new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+      const result = wasi.wasiImport.path_open(3, 1, 256, bytes.length, 0, 0n, 0n, 0, 16)
+      if (result !== 0) throw new Error('path_open failed: ' + result)
+      return view.getUint32(16, true)
+    }
+    function isOpen (descriptor) {
+      try {
+        fs.fstatSync(descriptor)
+        return true
+      } catch (error) {
+        if (error.code === 'EBADF') return false
+        throw error
+      }
+    }
+    const file = ${JSON.stringify(path.join(directory, 'file'))}
+    wasi.wasiImport.fd_close(0)
+    const reopened = open(file)
+    const replaced = filesystem.resolveDescriptor(reopened)
+    const moved = open(file)
+    wasi.wasiImport.fd_renumber(1, moved)
+    filesystem.close()
+    process.stderr.write(JSON.stringify({ reopened, replaced: isOpen(replaced), stdout: isOpen(1), stderr: isOpen(2) }))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, child.stderr)
+  assert.deepEqual(JSON.parse(child.stderr), { reopened: 0, replaced: false, stdout: true, stderr: true })
+})
+
 function writeStandardStreamProbe (directory, prelude = '') {
   const probe = path.join(directory, 'probe.mjs')
   fs.writeFileSync(probe, `

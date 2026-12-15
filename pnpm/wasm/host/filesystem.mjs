@@ -48,7 +48,7 @@ export function createWasiFilesystem (options, memory) {
   }, close () {
     polling.close()
     for (const descriptor of descriptors.keys()) {
-      if (descriptor > 2) wasi.wasiImport.fd_close(descriptor)
+      if (!inheritedStreams.has(descriptor)) wasi.wasiImport.fd_close(descriptor)
     }
   } }
 }
