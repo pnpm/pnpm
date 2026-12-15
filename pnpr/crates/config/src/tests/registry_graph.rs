@@ -170,7 +170,7 @@ fn from_yaml_str_rejects_dot_prefixed_hosted_namespace() {
 /// opens a device name such as `con` as a device.
 #[test]
 fn from_yaml_str_rejects_hosted_namespaces_windows_cannot_store() {
-    for namespace in ["acme.", "con", "NUL.txt", "com1"] {
+    for namespace in ["acme.", "con", "NUL.txt", "com1", "a*b", "'a|b'"] {
         let yaml = format!(
             "storage: ./s\nregistries:\n  sneaky:\n    type: hosted\n    namespace: {namespace}\n",
         );

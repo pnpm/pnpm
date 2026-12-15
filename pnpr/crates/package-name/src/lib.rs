@@ -480,15 +480,19 @@ pub fn is_safe_path_segment(filename: &str) -> bool {
 }
 
 /// [`is_safe_path_segment`], and also a distinct directory on Windows: no
-/// trailing `.`, which Windows strips, and no reserved device name.
+/// trailing `.`, which Windows strips, no character Windows forbids in a
+/// name, and no reserved device name.
 #[must_use]
 pub fn is_portable_path_segment(segment: &str) -> bool {
-    is_safe_segment(segment) && !segment.ends_with('.') && !is_windows_device_name(segment)
+    is_safe_segment(segment)
+        && !segment.ends_with('.')
+        && !segment.contains(['<', '>', '"', '|', '*'])
+        && !is_windows_device_name(segment)
 }
 
 /// Whether Windows opens `segment` as a device rather than a file, such as
-/// `con`, `NUL.txt`, or `com1.json`. The stem before the first `.` decides,
-/// ignoring ASCII case.
+/// `con`, `NUL.txt`, `com1.json`, or `LPT¹`. The stem before the first `.`
+/// decides, ignoring ASCII case.
 #[must_use]
 pub fn is_windows_device_name(segment: &str) -> bool {
     let stem = segment
@@ -501,10 +505,12 @@ pub fn is_windows_device_name(segment: &str) -> bool {
     {
         return true;
     }
-    let bytes = stem.as_bytes();
-    bytes.len() == 4
-        && (bytes[..3].eq_ignore_ascii_case(b"COM") || bytes[..3].eq_ignore_ascii_case(b"LPT"))
-        && matches!(bytes[3], b'1'..=b'9')
+    let Some(prefix) = stem.get(..3) else { return false };
+    (prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
+        && matches!(
+            &stem[3..],
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+        )
 }
 
 #[cfg(test)]

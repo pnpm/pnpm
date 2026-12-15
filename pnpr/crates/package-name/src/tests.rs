@@ -263,10 +263,24 @@ fn archive_entries_have_unique_relative_paths() {
 
 #[test]
 fn portable_segments_exclude_what_windows_aliases() {
-    for segment in ["acme.", "con", "NUL.txt", "com1", "Lpt9.json", "aux"] {
+    for segment in [
+        "acme.",
+        "con",
+        "NUL.txt",
+        "com1",
+        "Lpt9.json",
+        "aux",
+        "COM¹",
+        "lpt³.txt",
+        "a*b",
+        "a<b",
+        "a>b",
+        "a\"b",
+        "a|b",
+    ] {
         assert!(!is_portable_path_segment(segment), "accepted {segment:?}");
     }
-    for segment in ["acme", "a.b", "console", "com0", "com10", "nul-1"] {
+    for segment in ["acme", "a.b", "console", "com0", "com10", "com⁴", "nul-1"] {
         assert!(is_portable_path_segment(segment), "rejected {segment:?}");
     }
     assert!(is_windows_device_name("CON.tar.gz"));

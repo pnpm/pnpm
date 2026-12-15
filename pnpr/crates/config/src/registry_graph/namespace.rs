@@ -99,7 +99,7 @@ pub(in super::super) fn validate_artifact_owner_name(name: &str) -> Result<(), R
         reason: format!(
             "artifact owner {name:?} is not a single URL-safe path segment: it cannot be empty, \
              `.` or `..`, start or end with `.`, be a Windows device name, or contain `/`, `\\`, `:`, \
-             `%`, `?`, `#`, whitespace, or control characters",
+             `*`, `<`, `>`, `\"`, `|`, `%`, `?`, `#`, whitespace, or control characters",
         ),
     })
 }
@@ -123,7 +123,8 @@ pub(in super::super) fn validate_namespace(
     Err(RegistryError::InvalidConfig {
         reason: format!(
             "hosted registry {name:?} has an invalid `namespace` {namespace:?}: it must be a single path-safe \
-             segment (no `/`, `\\`, `:`, leading or trailing `.`, Windows device name, or traversal)",
+             segment (no `/`, `\\`, `:`, `*`, `<`, `>`, `\"`, `|`, leading or trailing `.`, Windows device name, \
+             or traversal)",
         ),
     })
 }
