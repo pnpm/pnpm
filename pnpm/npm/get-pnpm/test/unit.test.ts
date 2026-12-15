@@ -58,6 +58,19 @@ describe('resolveVersion', () => {
     assert.throws(() => resolveVersion(packument, '^9.0.0'), /could not be found/)
     assert.throws(() => resolveVersion(packument, 'not-a-tag'), /could not be found/)
   })
+
+  test('does not resolve an inherited object member', () => {
+    for (const spec of ['toString', 'constructor', 'hasOwnProperty', '__proto__', 'vtoString']) {
+      assert.throws(() => resolveVersion(packument, spec), /could not be found/, spec)
+    }
+  })
+
+  test('does not resolve a dist-tag whose value is not a string', () => {
+    const malformed = JSON.parse('{"dist-tags":{"__proto__":{},"latest":5,"latest-10":[]},"versions":{}}')
+    for (const spec of ['__proto__', 'latest', '10']) {
+      assert.throws(() => resolveVersion(malformed, spec), /could not be found/, spec)
+    }
+  })
 })
 
 describe('fetchDispatcher', () => {
