@@ -216,6 +216,39 @@ async fn a_manifest_whose_descriptor_size_is_wrong_is_refused() {
 }
 
 #[tokio::test]
+async fn a_repeated_descriptor_with_a_wrong_size_is_refused() {
+    let tmp = TempDir::new().unwrap();
+    let app = app(&tmp);
+    let auth = basic(&token(&app).await);
+    push_blob(&app, &auth, "acme/app", b"config").await;
+    push_blob(&app, &auth, "acme/app", b"layer").await;
+
+    let manifest = serde_json::to_vec(&json!({
+        "schemaVersion": 2,
+        "mediaType": "application/vnd.oci.image.manifest.v1+json",
+        "config": { "digest": digest_of(b"config"), "size": 6 },
+        "layers": [
+            { "digest": digest_of(b"layer"), "size": 5 },
+            { "digest": digest_of(b"layer"), "size": 9999 },
+        ],
+    }))
+    .unwrap();
+    let request = Request::put("/v2/acme/app/manifests/1.0")
+        .header(header::AUTHORIZATION, &auth)
+        .header(header::CONTENT_TYPE, "application/vnd.oci.image.manifest.v1+json")
+        .body(Body::from(manifest))
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let payload: Value = serde_json::from_slice(&body_bytes(response.into_body()).await).unwrap();
+    assert_eq!(payload["errors"][0]["code"], "MANIFEST_INVALID");
+}
+
+#[tokio::test]
 async fn a_reference_that_is_neither_tag_nor_digest_is_refused() {
     let tmp = TempDir::new().unwrap();
     let app = app(&tmp);
