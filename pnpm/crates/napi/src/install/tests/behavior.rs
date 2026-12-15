@@ -5,6 +5,7 @@ use super::{
     EngineMode,
     InstallOptions,
     NetworkConfigInput,
+    NoProxyOverlay,
     NoProxySetting,
     ProxyConfigInput,
     begin_stats,
@@ -82,10 +83,13 @@ fn build_overlay_maps_supported_install_options() {
     assert_eq!(proxy.https_proxy, Some("https://proxy.test".to_string()));
     assert_eq!(
         proxy.no_proxy,
-        Some(NoProxySetting::List(vec!["localhost".to_string(), "127.0.0.1".to_string()])),
+        Some(NoProxyOverlay::Set(NoProxySetting::List(vec![
+            "localhost".to_string(),
+            "127.0.0.1".to_string()
+        ]))),
     );
     let tls = overlay.tls.expect("tls");
-    assert_eq!(tls.ca, vec!["cert-a".to_string(), "cert-b".to_string()]);
+    assert_eq!(tls.ca, Some(vec!["cert-a".to_string(), "cert-b".to_string()]));
     assert_eq!(tls.cert, Some("client-cert".to_string()));
     assert_eq!(tls.key, Some("client-key".to_string()));
     assert_eq!(tls.strict_ssl, Some(false));

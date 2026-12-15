@@ -1,5 +1,6 @@
 use super::{
     NetworkConfigInput,
+    NoProxyOverlay,
     NoProxySetting,
     NodeApiProject,
     PeerIssuesOptions,
@@ -64,9 +65,9 @@ fn peer_issues_options_preserve_shared_engine_options() {
 
     let overlay = build_overlay(&install_options, false).expect("overlay");
     assert_eq!(overlay.network_concurrency, Some(12));
-    assert_eq!(overlay.proxy.unwrap().no_proxy, Some(NoProxySetting::Bypass));
+    assert_eq!(overlay.proxy.unwrap().no_proxy, Some(NoProxyOverlay::Set(NoProxySetting::Bypass)));
     let tls = overlay.tls.expect("tls");
-    assert_eq!(tls.ca, vec!["certificate".to_string()]);
+    assert_eq!(tls.ca, Some(vec!["certificate".to_string()]));
     assert_eq!(tls.strict_ssl, Some(false));
 }
 

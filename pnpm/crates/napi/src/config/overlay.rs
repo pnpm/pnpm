@@ -4,13 +4,18 @@ use super::{
     ConfigOverlay,
     HashMap,
     Host,
+    NoProxyOverlay,
     Path,
+    ProxyOverlay,
     StoreDir,
+    TlsOverlay,
     default_registry,
     nerf_dart,
     normalize_auth_key,
 };
 use pnpm_network::{
+    ProxyConfig,
+    TlsConfig,
     canonicalize_npm_registry_url,
     normalize_registry_url,
 };
@@ -46,10 +51,42 @@ pub(super) fn apply_registries(config: &mut Config, overlay: &ConfigOverlay) {
         }
     }
     if let Some(proxy) = &overlay.proxy {
-        config.proxy.clone_from(proxy);
+        apply_proxy(&mut config.proxy, proxy);
     }
     if let Some(tls) = &overlay.tls {
-        config.tls.clone_from(tls);
+        apply_tls(&mut config.tls, tls);
+    }
+}
+
+fn apply_proxy(proxy: &mut ProxyConfig, overlay: &ProxyOverlay) {
+    if let Some(https_proxy) = &overlay.https_proxy {
+        proxy.https_proxy = Some(https_proxy.clone());
+    }
+    if let Some(http_proxy) = &overlay.http_proxy {
+        proxy.http_proxy = Some(http_proxy.clone());
+    }
+    match &overlay.no_proxy {
+        Some(NoProxyOverlay::Clear) => proxy.no_proxy = None,
+        Some(NoProxyOverlay::Set(no_proxy)) => proxy.no_proxy = Some(no_proxy.clone()),
+        None => {}
+    }
+}
+
+fn apply_tls(tls: &mut TlsConfig, overlay: &TlsOverlay) {
+    if let Some(ca) = &overlay.ca {
+        tls.ca.clone_from(ca);
+    }
+    if let Some(cert) = &overlay.cert {
+        tls.cert = Some(cert.clone());
+    }
+    if let Some(key) = &overlay.key {
+        tls.key = Some(key.clone());
+    }
+    if let Some(strict_ssl) = overlay.strict_ssl {
+        tls.strict_ssl = Some(strict_ssl);
+    }
+    if let Some(local_address) = overlay.local_address {
+        tls.local_address = Some(local_address);
     }
 }
 
