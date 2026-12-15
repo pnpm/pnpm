@@ -936,3 +936,62 @@ async fn a_rewrite_that_removes_no_version_keeps_the_stored_time() {
 
     assert_eq!(read_for_write().await["time"], published["time"]);
 }
+
+#[tokio::test]
+async fn a_rewrite_that_changes_a_tag_moves_modified() {
+    let tmp = TempDir::new().unwrap();
+    let app = router(static_config(tmp.path().to_path_buf()));
+    let (app, token) = add_user_and_get_token(app, "alice", "secret123").await;
+    let read_for_write = || async {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::get("/npm/retagged?write=true")
+                    .header("Authorization", format!("Bearer {token}"))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        body_json(response.into_body()).await
+    };
+    for version in ["1.0.0", "2.0.0"] {
+        let body = publish_doc("retagged", version, version.as_bytes());
+        let request = Request::put("/npm/retagged")
+            .header("content-type", "application/json")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(Body::from(serde_json::to_vec(&body).unwrap()))
+            .unwrap();
+        let response = app
+            .clone()
+            .oneshot(request)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::CREATED);
+    }
+    let published = read_for_write().await;
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+
+    let mut rewrite = published.clone();
+    rewrite["dist-tags"]["previous"] = json!("1.0.0");
+    let request = Request::put(format!("/npm/retagged/-rev/{}", rewrite["_rev"].as_str().unwrap()))
+        .header("content-type", "application/json")
+        .header("Authorization", format!("Bearer {token}"))
+        .body(Body::from(serde_json::to_vec(&rewrite).unwrap()))
+        .unwrap();
+    let response = app
+        .clone()
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+
+    let rewritten = read_for_write().await;
+    assert_eq!(rewritten["dist-tags"]["previous"], "1.0.0");
+    assert!(
+        rewritten["time"]["modified"].as_str().unwrap()
+            > published["time"]["modified"].as_str().unwrap(),
+        "a rewrite that changes the package must move time.modified forward",
+    );
+}

@@ -133,10 +133,12 @@ fn prepare_packument_rewrite(
     Ok(removed)
 }
 
-/// Replace the submitted `time` with the stored one. When the rewrite removes
-/// versions, drop their entries and set `time.modified` to the current time.
-/// Publish times are server-owned.
+/// Replace the submitted `time` with the stored one, without the entries of
+/// `removed` versions. Publish times are server-owned. `time.modified` moves to
+/// the current time when the rewrite changes the package, so a client
+/// revalidating with the previous `Last-Modified` sees the change.
 fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
+    let changed = !removed.is_empty() || differs_outside_time(hosted, packument);
     let Some(packument_obj) = packument.as_object_mut() else { return };
     let mut time = hosted
         .get("time")
@@ -149,6 +151,8 @@ fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
             .map(String::as_str)
             .collect();
         time.retain(|key, _| !removed.contains(key.as_str()));
+    }
+    if changed {
         time.insert("modified".to_string(), Value::String(pnpr_storage::publish::now_iso()));
     }
     if time.is_empty() {
@@ -156,6 +160,19 @@ fn keep_stored_time(hosted: &Value, removed: &[String], packument: &mut Value) {
     } else {
         packument_obj.insert("time".to_string(), Value::Object(time));
     }
+}
+
+/// Whether `packument` differs from `hosted` in any top-level field other
+/// than `time` and `_rev`.
+fn differs_outside_time(hosted: &Value, packument: &Value) -> bool {
+    let (Some(hosted), Some(packument)) = (hosted.as_object(), packument.as_object()) else {
+        return true;
+    };
+    hosted
+        .keys()
+        .chain(packument.keys())
+        .filter(|key| !matches!(key.as_str(), "time" | "_rev"))
+        .any(|key| hosted.get(key) != packument.get(key))
 }
 
 /// Serialize against other same-package writers so the rewrite cannot
