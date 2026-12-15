@@ -43,9 +43,8 @@ fn walked_workspace_files<Sys: FsReadDir + FsRead>(
     let rules =
         PackageRules { workspace_dir, manifest: &manifest, include_alternate_manifests: true };
     let mut files = Vec::new();
-    walk_files::<Sys>(pkg_dir, rules, &mut |path, _| {
-        let relative = path.strip_prefix(pkg_dir).unwrap();
-        files.push(relative.to_string_lossy().replace('\\', "/"));
+    walk_files::<Sys>(pkg_dir, rules, &mut |_path, rel, _| {
+        files.push(rel.to_owned());
     })?;
     files.sort();
     Ok(files)

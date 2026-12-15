@@ -42,6 +42,7 @@ use std::{
         HashMap,
         HashSet,
         VecDeque,
+        btree_map::Entry,
     },
     ffi::OsStr,
     fs,
@@ -198,10 +199,9 @@ fn collect_own_files(
 ) -> Result<SelectedPackageFiles, PacklistError> {
     let mut out = SelectedPackageFiles::default();
     let mut collision = None;
-    walk_files::<Host>(pkg_dir, options, &mut |path, file_type| {
-        if let Some(entry) = classify_entry(pkg_dir, path, file_type) {
-            let rel = relative_forward_slash(pkg_dir, path);
-            let new_collision = insert_entry(&mut out, rel, path, entry);
+    walk_files::<Host>(pkg_dir, options, &mut |path, rel, file_type| {
+        if let Some(entry) = classify_entry(pkg_dir, &path, file_type) {
+            let new_collision = insert_entry(&mut out, rel.to_owned(), path, entry);
             collision = collision.take().or(new_collision);
         }
     })
@@ -217,14 +217,26 @@ fn collect_own_files(
 fn insert_entry(
     out: &mut SelectedPackageFiles,
     rel: String,
-    path: &Path,
+    path: PathBuf,
     entry: PackableEntry,
 ) -> Option<PacklistError> {
-    if let PackableEntry::Symlink(admitted) = entry {
-        out.links.insert(rel.clone(), admitted);
+    match out.files.entry(rel) {
+        Entry::Vacant(slot) => {
+            if let PackableEntry::Symlink(admitted) = entry {
+                out.links.insert(slot.key().clone(), admitted);
+            }
+            slot.insert(path);
+            None
+        }
+        Entry::Occupied(mut slot) => {
+            let name = slot.key().clone();
+            if let PackableEntry::Symlink(admitted) = entry {
+                out.links.insert(name.clone(), admitted);
+            }
+            let first = slot.insert(path.clone());
+            Some(PacklistError::NameCollision { name, files: Box::new([first, path]) })
+        }
     }
-    let first = out.files.insert(rel.clone(), path.to_path_buf())?;
-    Some(PacklistError::NameCollision { name: rel, files: Box::new([first, path.to_path_buf()]) })
 }
 
 /// A file whose packed name is also the packed name of a directory holding
