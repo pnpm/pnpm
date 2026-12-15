@@ -401,7 +401,7 @@ impl ResolutionFinalizer {
         if !cancel.is_cancelled()
             && let Some(key) = self.inputs.cache_scope.key().cloned()
         {
-            self.store_candidate(key, &lockfile, &allowed_picks);
+            self.store_candidate(key, lockfile, allowed_picks);
         }
         Some(done)
     }
@@ -422,7 +422,7 @@ impl ResolutionFinalizer {
         Some((!violations.is_empty()).then(|| violations_frame(&violations)))
     }
 
-    fn store_candidate(&self, key: String, lockfile: &Lockfile, allowed_picks: &[String]) {
+    fn store_candidate(&self, key: String, lockfile: Lockfile, allowed_picks: Vec<String>) {
         store_resolution_candidate(StoreCandidate {
             cache: &self.cache.entries,
             cache_ttl: self.cache.ttl,

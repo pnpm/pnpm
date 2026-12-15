@@ -1,6 +1,9 @@
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    sync::{
+        Arc,
+        Mutex,
+    },
     time::{
         Duration,
         Instant,
@@ -36,8 +39,8 @@ use super::{
 };
 
 pub(super) struct CachedResolution {
-    lockfile: Lockfile,
-    allowed_picks: Vec<String>,
+    lockfile: Arc<Lockfile>,
+    allowed_picks: Arc<[String]>,
     inserted: Instant,
     last_used: Instant,
     pub(super) footprint: Footprint,
@@ -45,8 +48,8 @@ pub(super) struct CachedResolution {
 }
 
 pub(super) struct CachedResolutionResult {
-    pub(super) lockfile: Lockfile,
-    pub(super) allowed_picks: Vec<String>,
+    pub(super) lockfile: Arc<Lockfile>,
+    pub(super) allowed_picks: Arc<[String]>,
     pub(super) footprint: ResolutionFootprint,
 }
 
@@ -81,8 +84,8 @@ pub(super) fn cached_resolution(
     let candidate = &mut candidates[candidate_index];
     candidate.last_used = Instant::now();
     Some(CachedResolutionResult {
-        lockfile: candidate.lockfile.clone(),
-        allowed_picks: candidate.allowed_picks.clone(),
+        lockfile: Arc::clone(&candidate.lockfile),
+        allowed_picks: Arc::clone(&candidate.allowed_picks),
         footprint: ResolutionFootprint::of(&candidate.footprint),
     })
 }
@@ -93,7 +96,7 @@ pub(super) fn store_resolution_with_allowed_picks(
     key: String,
     footprint: Footprint,
     secret: &[u8],
-    lockfile: &Lockfile,
+    lockfile: Lockfile,
     allowed_picks: Vec<String>,
 ) -> bool {
     if ttl.is_zero() {
@@ -102,8 +105,8 @@ pub(super) fn store_resolution_with_allowed_picks(
     let now = Instant::now();
     let descriptor_digest = footprint.digest(secret);
     let candidate = CachedResolution {
-        lockfile: lockfile.clone(),
-        allowed_picks,
+        lockfile: Arc::new(lockfile),
+        allowed_picks: allowed_picks.into(),
         inserted: now,
         last_used: now,
         footprint,
@@ -136,8 +139,8 @@ pub(super) struct StoreCandidate<'a> {
     pub(super) key: String,
     pub(super) footprint: &'a Mutex<Footprint>,
     pub(super) cache_secret: &'a [u8],
-    pub(super) lockfile: &'a Lockfile,
-    pub(super) allowed_picks: &'a [String],
+    pub(super) lockfile: Lockfile,
+    pub(super) allowed_picks: Vec<String>,
     pub(super) metrics: &'a ServerMetrics,
 }
 
@@ -156,7 +159,7 @@ pub(super) fn store_resolution_candidate(candidate: StoreCandidate<'_>) {
         footprint.clone(),
         candidate.cache_secret,
         candidate.lockfile,
-        candidate.allowed_picks.to_vec(),
+        candidate.allowed_picks,
     );
     if cached {
         candidate.metrics.resolver.record_cache_store(ResolutionFootprint::of(&footprint));

@@ -104,7 +104,7 @@ fn store_resolution(
         key,
         footprint,
         secret,
-        lockfile,
+        lockfile.clone(),
         Vec::new(),
     )
 }
