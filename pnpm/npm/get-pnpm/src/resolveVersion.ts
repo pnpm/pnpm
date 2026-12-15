@@ -19,13 +19,14 @@ export interface Packument {
  */
 export function resolveVersion (packument: Packument, spec: string): string {
   const distTags = packument['dist-tags']
-  if (distTags[spec]) return distTags[spec]
+  const tagged = ownValue(distTags, spec)
+  if (tagged) return tagged
 
   const version = spec.startsWith('v') ? spec.slice(1) : spec
-  if (packument.versions[version]) return version
+  if (ownValue(packument.versions, version)) return version
 
   if (/^\d+$/.test(version)) {
-    const majorTag = distTags[`latest-${version}`] ?? distTags[`next-${version}`]
+    const majorTag = ownValue(distTags, `latest-${version}`) ?? ownValue(distTags, `next-${version}`)
     if (majorTag) return majorTag
   }
 
@@ -33,6 +34,11 @@ export function resolveVersion (packument: Packument, spec: string): string {
   if (inRange != null) return inRange
 
   throw new Error(`Sorry! pnpm version "${spec}" could not be found. Available tags: ${Object.keys(distTags).sort().join(', ')}`)
+}
+
+/** A key that names an inherited member, such as `toString`, is absent. */
+function ownValue<Value> (record: Record<string, Value>, key: string): Value | undefined {
+  return Object.hasOwn(record, key) ? record[key] : undefined
 }
 
 /**
