@@ -473,7 +473,7 @@ async function fetchHop (
       redirect: 'manual',
       signal,
       headers: { ...headersFor(url, opts), ...(accept ? { accept } : {}) },
-      dispatcher: withoutSecFetchHeaders,
+      dispatcher: fetchDispatcher(),
     } as RequestInit)
   } catch (err) {
     throw new RequestFailure(`Could not reach ${url.href}: ${reasonFor(err, timeoutMs)}`, { cause: err, retryable: isRetryableError(err, timeoutMs) })
@@ -481,15 +481,23 @@ async function fetchHop (
 }
 
 /**
+ * The dispatcher for `fetch`, which drops the `sec-fetch-*` headers.
+ *
  * Node's `fetch` sends `sec-fetch-mode: cors` on every request, as a browser
  * would. Azure Artifacts answers such a request for a package it has not yet
- * cached from its upstream with a 400, so these headers are dropped before the
- * request leaves.
+ * cached from its upstream with a 400.
  *
  * The request still goes through the global dispatcher, looked up per request,
  * so a proxy applied by {@link useProxyFromEnv} or at startup carries it.
+ * `undefined` if `globalObject` holds no global dispatcher under the key
+ * Node.js uses today: `fetch` then uses its own dispatcher and sends the
+ * headers, rather than failing every request.
  */
-const withoutSecFetchHeaders = {
+export function fetchDispatcher (globalObject: object = globalThis): Dispatcher | undefined {
+  return (globalObject as Record<symbol, unknown>)[GLOBAL_DISPATCHER] == null ? undefined : withoutSecFetchHeaders
+}
+
+const withoutSecFetchHeaders: Dispatcher = {
   dispatch (opts: { headers?: unknown }, handler: unknown): boolean {
     return globalDispatcher().dispatch({ ...opts, headers: dropSecFetchHeaders(opts.headers) }, handler)
   },
