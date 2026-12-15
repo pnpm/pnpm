@@ -135,7 +135,7 @@ fn auth_restored(
     };
     let mut auth = object_at(now, AUTH_KEY).unwrap_or_default();
     let prior_token = object_at(was, AUTH_KEY)
-        .and_then(|prior_auth| credential_at(prior_auth, &credential_key, scope));
+        .and_then(|prior_auth| credential_at(&prior_auth, &credential_key, scope));
     match prior_token {
         Some(token) => restore_credential(&mut auth, &credential_key, scope, token),
         None => drop_credential(&mut auth, &credential_key, scope),
