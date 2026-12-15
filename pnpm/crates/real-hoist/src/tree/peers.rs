@@ -257,6 +257,10 @@ impl<'search> ProviderSearch<'search> {
     /// The provider's full key, when `dependency` takes the peer and binds
     /// it to the provider. A dependency of its own on the same package says
     /// nothing about the peer.
+    ///
+    /// Without a `package` to look for, a dependency that holds the same
+    /// package under another of its peers says nothing either: its suffix
+    /// may record the package for that peer alone.
     fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<PkgNameVerPeer> {
         let full = dependency_key(dependency, &self.alias)
             .filter(|full| {
@@ -264,7 +268,28 @@ impl<'search> ProviderSearch<'search> {
                     .as_ref()
                     .is_none_or(|package| full.without_peer() == *package)
             })?;
-        base_peer_names(key, dependency, self.lockfile).contains(self.peer).then_some(full)
+        let peers = base_peer_names(key, dependency, self.lockfile);
+        if !peers.contains(self.peer) {
+            return None;
+        }
+        if self.package.is_none() && self.another_peer_holds(dependency, &peers, &full) {
+            return None;
+        }
+        Some(full)
+    }
+
+    fn another_peer_holds(
+        &self,
+        dependency: &SnapshotEntry,
+        peers: &IndexSet<String>,
+        full: &PkgNameVerPeer,
+    ) -> bool {
+        let package = full.without_peer();
+        peers
+            .iter()
+            .filter(|name| name.as_str() != self.peer)
+            .filter_map(|name| own_dependency_key(dependency, name))
+            .any(|held| held.without_peer() == package)
     }
 }
 

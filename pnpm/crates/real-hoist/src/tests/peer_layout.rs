@@ -475,6 +475,41 @@ snapshots:
     assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@1.0.0(r@2.0.0)"));
 }
 
+/// `d` installs `f@2` and takes `f-alias` as a peer bound to `f@2`, so its
+/// suffix records `f@2` for `f-alias` alone. `c`, below the carrier `w`,
+/// binds the `f` peer to `f@3`.
+#[test]
+fn a_dependency_of_its_own_is_not_taken_for_a_peer_bound_under_another_alias() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(f@3.0.0)}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*'}}
+  d@1.0.0: {resolution: {integrity: sha512-d}, peerDependencies: {f: '*', f-alias: 'npm:f@*'}}
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  f@3.0.0: {resolution: {integrity: sha512-f3}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  w@1.0.0: {resolution: {integrity: sha512-w}}
+snapshots:
+  c@1.0.0(f@3.0.0):
+    dependencies: {f: 3.0.0}
+  d@1.0.0(f@2.0.0):
+    dependencies: {f: 2.0.0, f-alias: f@2.0.0}
+  f@2.0.0: {}
+  f@3.0.0: {}
+  m@1.0.0(f@2.0.0)(f@3.0.0):
+    dependencies: {d: 1.0.0(f@2.0.0), w: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f, f-alias]
+  w@1.0.0(f@3.0.0):
+    dependencies: {c: 1.0.0(f@3.0.0)}
+    transitivePeerDependencies: [f]
+";
+    let key = "m@1.0.0(f@2.0.0)(f@3.0.0)";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@3.0.0"));
+}
+
 /// `m`'s key names its transitive peer's provider as `f@1.0.0`. `a` holds
 /// `f@1.0.0(r@1.0.0)` as a dependency of its own, and `c` takes `f` as a
 /// peer bound to `f@1.0.0(r@2.0.0)`. Only `c` says what the peer is bound
