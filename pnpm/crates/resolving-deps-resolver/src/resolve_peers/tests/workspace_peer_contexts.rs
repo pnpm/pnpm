@@ -620,6 +620,80 @@ fn peer_id_pair_keeps_the_named_registry() {
 }
 
 #[test]
+fn peer_id_pair_names_a_runtime_once() {
+    let mut result = resolve_result("node", "22.0.0");
+    result.id = PkgResolutionId::from("node@runtime:22.0.0".to_string());
+    result.package.name_ver = None;
+    result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "node" })));
+
+    let PeerId::Pair { name, version } = peer_id_pair(&result) else {
+        panic!("expected a name/version pair");
+    };
+    assert_eq!(name, "node");
+    assert_eq!(version, "runtime:22.0.0");
+}
+
+/// A git package reused from the lockfile has its key for an id, which a
+/// fresh resolution's URL id does not start with. Both name the peer alike,
+/// for a git checkout and for a hosting provider's archive.
+#[test]
+fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
+    let urls =
+        ["git+file:///repo#0123456", "https://codeload.github.com/owner/repo/tar.gz/0123456"];
+    for (alias, url) in ["git-pkg", "my-alias"]
+        .into_iter()
+        .flat_map(|alias| urls.map(|url| (alias, url)))
+    {
+        let mut result = resolve_result("git-pkg", "1.0.0");
+        result.package.name_ver = None;
+        result.alias = Some(alias.to_string());
+        result.resolved_via = "git-repository".to_string();
+        result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "git-pkg" })));
+        let mut fresh = result.clone();
+        fresh.id = PkgResolutionId::from(url.to_string());
+        result.id = PkgResolutionId::from(format!("git-pkg@{url}"));
+
+        let reused = peer_id_pair(&result);
+
+        assert_eq!(reused, peer_id_pair(&fresh), "alias {alias}, {url}");
+        let PeerId::Pair { name, version } = reused else {
+            panic!("expected a name/version pair");
+        };
+        assert_eq!((name.as_str(), version.as_str()), (alias, url));
+    }
+}
+
+/// Two crates of one version under one alias name two different peers.
+#[test]
+fn peer_id_pair_keeps_the_name_of_an_aliased_crate() {
+    let crate_result = |name: &str| {
+        let mut result = resolve_result("x", "1.0.0");
+        result.package.name_ver = None;
+        result.resolved_via = "crate".to_string();
+        result.package.manifest = Some(Arc::new(serde_json::json!({ "name": name })));
+        result.id = PkgResolutionId::from(format!("{name}@crate:1.0.0"));
+        result
+    };
+
+    assert_ne!(peer_id_pair(&crate_result("foo")), peer_id_pair(&crate_result("bar")));
+}
+
+/// Two custom-resolver ids that differ only by a `<name>@` prefix name two
+/// different peers.
+#[test]
+fn peer_id_pair_keeps_a_custom_resolver_id_verbatim() {
+    let mut result = resolve_result("bar", "1.0.0");
+    result.package.name_ver = None;
+    result.resolved_via = "custom-resolver".to_string();
+    result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "bar" })));
+    let mut prefixed = result.clone();
+    result.id = PkgResolutionId::from("source-x".to_string());
+    prefixed.id = PkgResolutionId::from("bar@source-x".to_string());
+
+    assert_ne!(peer_id_pair(&result), peer_id_pair(&prefixed));
+}
+
+#[test]
 fn peer_id_pair_leaves_an_ordinary_registry_package_bare() {
     let PeerId::Pair { name, version } = peer_id_pair(&resolve_result("foo", "1.0.0")) else {
         panic!("expected a name/version pair");
