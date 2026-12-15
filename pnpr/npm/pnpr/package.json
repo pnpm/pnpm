@@ -26,6 +26,7 @@
   },
   "files": [
     "bin/pnpr",
+    "bin/pnpr.cmd",
     "bin/pnpr.mjs",
     "install.js",
     "LICENSE.md"

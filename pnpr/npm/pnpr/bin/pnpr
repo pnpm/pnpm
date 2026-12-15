@@ -1,4 +1,10 @@
-#!/bin/sh
+# pnpr's native binary replaces this file during installation (see
+# ../install.js). Until then this hands over to ./pnpr.mjs.
+#
+# Shebang-less on purpose: a bin shim generated from a shebang keeps running the
+# native binary through that interpreter once the binary takes this path. pnpm's
+# launcher, pnpm/npm/pnpm/pnpm in the pnpm repository, has the full reasoning.
+# Windows bin shims reach ./pnpr.cmd instead.
 if ! command -v node > /dev/null 2>&1; then
   echo "pnpr's native binary was not installed, and Node.js is not on PATH." >&2
   exit 1

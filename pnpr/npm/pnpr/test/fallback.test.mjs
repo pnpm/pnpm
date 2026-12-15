@@ -45,6 +45,21 @@ test('bin/pnpr spawns native binary when candidate is found', (t) => {
   assert.match(result.stdout, /mock pnpr running: serve --port 1234/)
 })
 
+// A shim generated from a shebang keeps that interpreter after install.js puts
+// the native binary at this path.
+test('bin/pnpr is shebang-less', () => {
+  assert.doesNotMatch(fs.readFileSync(binPnpr, 'utf8'), /^#!/)
+})
+
+// Windows bin shims run the extensionless bin, which cmd.exe resolves to the
+// `.cmd` beside it.
+test('bin/pnpr has a published .cmd placeholder', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(pnprNpmDir, 'package.json'), 'utf8'))
+  assert.equal(manifest.bin, 'bin/pnpr')
+  assert.ok(manifest.files.includes('bin/pnpr.cmd'), 'bin/pnpr.cmd must be in package.json#files')
+  assert.ok(fs.existsSync(path.join(pnprNpmDir, 'bin/pnpr.cmd')), 'bin/pnpr.cmd must exist')
+})
+
 const NO_SH = process.platform === 'win32' && 'Windows has no sh'
 const NODE_DIR = path.dirname(process.execPath)
 
