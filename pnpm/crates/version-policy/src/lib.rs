@@ -8,7 +8,7 @@
 //! - Exact version → `foo@1.0.0`, `@scope/foo@1.0.0`.
 //! - Exact-version union → `foo@1.0.0 || 2.0.0`. Each version is
 //!   parsed strictly (like the `semver` npm package's `valid`);
-//!   whitespace around `||` and within versions is trimmed.
+//!   whitespace around `||` and around each version is trimmed.
 //! - Name patterns, optionally versioned within a literal scope for exclusion policies.
 
 use derive_more::{
@@ -22,6 +22,7 @@ use pnpm_matcher::{
     create_matcher,
 };
 use pnpm_pkg_name_split::split_name_suffix;
+use pnpm_semver_include_prerelease::parse_exact_version;
 use std::collections::HashSet;
 
 /// Error from [`expand_package_version_specs`] or
@@ -487,20 +488,18 @@ impl VersionedNames {
     }
 }
 
-/// Parse `v1 || v2 || …` into a list of strict semver versions.
-/// Returns `None` if any component fails to parse, the caller
-/// surfaces that as `ERR_PNPM_INVALID_VERSION_UNION`. Whitespace
-/// around `||` and around each version is trimmed before parsing
-/// (matches Node-semver's `valid()` which trims internally).
+/// Parse `v1 || v2 || …` into a list of exact versions, each validated by
+/// [`parse_exact_version`] and printed without its build metadata.
+/// Returns `None` if any component is invalid, the caller surfaces that as
+/// `ERR_PNPM_INVALID_VERSION_UNION`.
 fn parse_exact_versions_union(versions_str: &str) -> Option<Vec<String>> {
-    let mut out: Vec<String> = Vec::new();
-    for raw in versions_str.split("||") {
-        let trimmed = raw.trim();
-        let mut version = Version::parse(trimmed).ok()?;
-        version.build.clear();
-        out.push(version.to_string());
-    }
-    Some(out)
+    versions_str
+        .split("||")
+        .map(|raw| {
+            let (_, version) = parse_exact_version(raw)?;
+            Some(Version { build: Vec::new(), ..version }.to_string())
+        })
+        .collect()
 }
 
 #[cfg(test)]

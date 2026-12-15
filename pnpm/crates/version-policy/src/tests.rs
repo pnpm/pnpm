@@ -83,6 +83,23 @@ fn mixed_valid_invalid_union_errors() {
     assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
 }
 
+/// `semver.valid` is strict: loose input that `Version::parse` would
+/// normalize into another version is not an exact version.
+#[test]
+fn loose_version_in_union_errors() {
+    for spec in
+        ["foo@1.2.3alpha", "foo@01.2.3", "foo@1.2.3-01", "foo@v 1.2.3", "foo@1.0.0 || 1.2.3foo"]
+    {
+        let err = create_package_version_policy([spec]).expect_err(spec);
+        assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "{spec}: {err:?}");
+    }
+}
+
+#[test]
+fn version_with_leading_v_or_build_metadata_expands_to_the_bare_version() {
+    assert_eq!(expand(&["foo@v1.2.3 || 2.0.0+build.01"]), ["foo@1.2.3", "foo@2.0.0"]);
+}
+
 #[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
