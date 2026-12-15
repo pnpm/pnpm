@@ -90,6 +90,28 @@ fn a_credential_is_never_read_for_another_address_or_anonymous_policy() {
 }
 
 #[test]
+fn only_addresses_on_the_api_get_its_credential() {
+    let api = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::FromEnv);
+    for url in [
+        "https://api.github.com",
+        "https://api.github.com/repos/acme/tool/releases",
+        "https://api.github.com?page=2",
+        "https://api.github.com#top",
+    ] {
+        assert!(api.is_own_url(url), "{url}");
+    }
+    for url in [
+        "https://api.github.com.example.org/repos",
+        "https://api.github.com@example.org/repos",
+        "https://api.github.com:8443/repos",
+        "https://api.github.community/repos",
+        "http://api.github.com/repos",
+    ] {
+        assert!(!api.is_own_url(url), "{url}");
+    }
+}
+
+#[test]
 fn gh_token_outranks_github_token_and_whitespace_is_ignored() {
     let both = GithubApi::new::<EnvWithBoth>(GITHUB_API_URL, GitHubAuth::FromEnv);
     assert_eq!(both.token.as_deref(), Some("gh-token"));
