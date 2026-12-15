@@ -60,21 +60,7 @@ impl SharedArtifactStore {
         caller: &(impl OwnerAccess + ?Sized),
         body: &[u8],
     ) -> Result<ResolveArtifactsResponse> {
-        let request: ResolveArtifactsRequest = serde_json::from_slice(body)
-            .map_err(|err| bad_request(format!("invalid shared artifact lookup: {err}")))?;
-        if request.candidates.len() > MAX_CANDIDATES {
-            return Err(bad_request(format!(
-                "lookup contains {} candidates; limit is {MAX_CANDIDATES}",
-                request.candidates.len(),
-            )));
-        }
-        let mut seen = HashSet::with_capacity(request.candidates.len());
-        for candidate in &request.candidates {
-            candidate.validate().map_err(|err| protocol_error(&err))?;
-            if !seen.insert(candidate.key.as_str()) {
-                return Err(bad_request("lookup contains a duplicate candidate".to_string()));
-            }
-        }
+        let request = parse_lookup(body)?;
         let limits = LookupLimits {
             budget: ResolveBudget::starting_at(serialized_size(&ResolveArtifactsResponse {
                 artifacts: Vec::new(),
@@ -173,6 +159,25 @@ impl SharedArtifactStore {
         };
         Ok(artifact_matches_candidate(&payload, candidate).then_some(ArtifactVariant { envelope }))
     }
+}
+
+fn parse_lookup(body: &[u8]) -> Result<ResolveArtifactsRequest> {
+    let request: ResolveArtifactsRequest = serde_json::from_slice(body)
+        .map_err(|err| bad_request(format!("invalid shared artifact lookup: {err}")))?;
+    if request.candidates.len() > MAX_CANDIDATES {
+        return Err(bad_request(format!(
+            "lookup contains {} candidates; limit is {MAX_CANDIDATES}",
+            request.candidates.len(),
+        )));
+    }
+    let mut seen = HashSet::with_capacity(request.candidates.len());
+    for candidate in &request.candidates {
+        candidate.validate().map_err(|err| protocol_error(&err))?;
+        if !seen.insert(candidate.key.as_str()) {
+            return Err(bad_request("lookup contains a duplicate candidate".to_string()));
+        }
+    }
+    Ok(request)
 }
 
 /// The bytes one lookup may scan and answer with, shared by the candidates
