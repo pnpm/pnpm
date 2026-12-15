@@ -435,13 +435,8 @@ async fn a_record_opens_as_a_spooled_file() {
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut file, &mut bytes).unwrap();
     assert_eq!(bytes, b"archive bytes");
-    assert!(
-        store
-            .open_record(".test-records", "missing")
-            .await
-            .unwrap()
-            .is_none()
-    );
+    let missing = store.open_record(".test-records", "missing").await.unwrap();
+    assert!(missing.is_none());
 }
 
 fn s3_storage_in(tmp: &tempfile::TempDir) -> crate::Storage {
