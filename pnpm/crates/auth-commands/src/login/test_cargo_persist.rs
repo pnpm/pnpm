@@ -428,3 +428,59 @@ fn a_concurrent_login_token_for_the_same_registry_survives_the_rollback() {
         "the only write must be the login's own: {auth_ini_writes:?}",
     );
 }
+
+/// A concurrent login's token that landed between this login's snapshot and
+/// its edit read survives the failed Cargo write: the rollback restores the
+/// edit read's contents, not the older snapshot's.
+#[test]
+fn a_concurrent_login_write_before_the_edit_read_survives_the_rollback() {
+    web_auth_fake!(FakeHost, RecordingReporter);
+    login_fake!(FakeHost, set_ini_read, fail_writes_to, login_writes);
+    reset();
+    reset_login();
+    const AFTER_THE_OTHER_LOGIN: &str = "//registry.npmjs.org/:_authToken=newer\n";
+    let auth_ini_reads = Cell::new(0);
+    set_ini_read(Box::new(move |path| {
+        if path.starts_with("/mock/cargo") {
+            return Err(io::Error::new(io::ErrorKind::NotFound, "no legacy credentials file"));
+        }
+        if !path.ends_with("auth.ini") {
+            return Ok(String::new());
+        }
+        // The first read is this login's edit read, and the concurrent login
+        // has already saved its token. Later reads see what this login wrote
+        // on top of it.
+        let read = auth_ini_reads.get();
+        auth_ini_reads.set(read + 1);
+        match read {
+            0 => Ok(AFTER_THE_OTHER_LOGIN.to_owned()),
+            _ => Ok(last_write(&login_writes(), "auth.ini")
+                .unwrap_or(AFTER_THE_OTHER_LOGIN)
+                .to_owned()),
+        }
+    }));
+    fail_writes_to("credentials.toml");
+
+    let config_dir = Path::new("/mock/config");
+    let cargo_home = Path::new("/mock/cargo");
+    let mut options = opts("https://registry.npmjs.org/", config_dir);
+    options.cargo = Some(CargoLogin { registry: "crates-io", home: cargo_home });
+
+    let error =
+        persist_login::<FakeHost>(&options, "https://registry.npmjs.org/", "tok").unwrap_err();
+    assert!(
+        matches!(error, LoginError::WriteCargoCredentials { .. }),
+        "the write failure must surface, not a read error: {error:?}",
+    );
+    assert_eq!(
+        last_write(
+            &login_writes()
+                .into_iter()
+                .filter(|(path, _)| path.ends_with("auth.ini"))
+                .collect(),
+            "auth.ini"
+        ),
+        Some("//registry.npmjs.org/:_authToken=newer\n"),
+        "the rollback must restore the edit read's token, not the older snapshot's",
+    );
+}
