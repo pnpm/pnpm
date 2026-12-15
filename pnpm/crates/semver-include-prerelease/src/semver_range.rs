@@ -8,6 +8,9 @@
 //! JavaScript `semver` separates those into loose and strict modes, and pnpm
 //! relies on both. The functions below model each reading explicitly.
 
+pub use any_version::is_any_version_range;
+
+mod any_version;
 mod partial;
 
 use std::borrow::Cow;
@@ -31,21 +34,6 @@ use partial::{
 pub const ANY_VERSION_RANGE: &str = "*";
 
 const NULL_SET_COMPARATOR: &str = "<0.0.0-0";
-
-/// Whether `range` resolves to the unbounded range, matching JS
-/// `semver.validRange(range, /* loose */ true) === "*"`.
-///
-/// Loose mode discards the comparator sets it cannot parse, so a single
-/// empty member makes the whole union unbounded however its siblings are
-/// spelled. This is the mode `version-selector-type` runs in, and so the
-/// reading a version-selector classifier wants.
-#[must_use]
-pub fn is_any_version_range(range: &str) -> bool {
-    range
-        .split("||")
-        .map(|comparator_set| comparator_set.trim_matches(is_semver_whitespace))
-        .any(str::is_empty)
-}
 
 /// The Rust equivalent of JS `semver.validRange(range) != null`, the strict
 /// reading under which any unparsable comparator or comparator set invalidates

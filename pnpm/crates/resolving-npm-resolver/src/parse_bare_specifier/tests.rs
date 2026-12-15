@@ -769,3 +769,13 @@ fn named_registry_invalid_name_error_carries_user_alias() {
     let message = err.to_string();
     assert!(message.contains("'work:'"), "expected message to mention 'work:', got {message:?}");
 }
+
+#[test]
+fn wildcard_spellings_normalize_to_any_version_range() {
+    for selector in ["x", "X", "*.*", ">=0.0.0", "^1.0.0 || x"] {
+        let spec = parse_bare_specifier(selector, Some("foo"), DEFAULT_TAG, REGISTRY)
+            .unwrap_or_else(|| panic!("expected a spec for {selector:?}"));
+        assert_eq!(spec.fetch_spec, "*", "for {selector:?}");
+        assert_eq!(spec.spec_type, RegistryPackageSpecType::Range, "for {selector:?}");
+    }
+}
