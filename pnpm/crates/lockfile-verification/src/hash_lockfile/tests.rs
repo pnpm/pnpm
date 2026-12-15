@@ -56,6 +56,13 @@ fn hash_matches_pinned_digests() {
     ] {
         assert_eq!(hash_lockfile(&parse(yaml)), expected);
     }
+    let retained_and_pruned_time = with_time(
+        "react@17.0.2: '2021-03-22T14:00:00.000Z'\n  scheduler@0.20.2: '2020-10-20T00:00:00.000Z'",
+    );
+    assert_eq!(
+        hash_lockfile(&parse(&retained_and_pruned_time)),
+        "8decd43af6e9cb387bf638271e385dcdfc852c2d90c9894dc5d859d9734aa9b0",
+    );
 }
 
 /// The lockfile's arrays are ordered data (dependency-name lists follow
@@ -129,7 +136,7 @@ fn a_retained_time_entry_flips_the_hash() {
     assert_ne!(hash_lockfile(&direct), hash_lockfile(&empty));
 }
 
-/// `entry` is either a single `depPath: date` pair or the literal `{}`.
+/// `entry` is either `depPath: date` lines or the literal `{}`.
 fn with_time(entry: &str) -> String {
     let separator = if entry == "{}" { " " } else { "\n  " };
     format!("{LOCKFILE_YAML}\ntime:{separator}{entry}\n")
