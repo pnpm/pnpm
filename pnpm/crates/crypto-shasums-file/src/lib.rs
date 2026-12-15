@@ -273,10 +273,8 @@ pub async fn fetch_moving_shasums_file_cached(
     max_age: Duration,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    if let Some(body) =
-        read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, Some(max_age))
-    {
-        return Ok(parse_shasums_file(&body));
+    if let Some(items) = read_cached_unverified_rows(cache_dir, shasums_url, Some(max_age)) {
+        return Ok(items);
     }
     let response = http_client
         .get_limited_bytes_with_secure_auth_and_retry(
@@ -304,8 +302,7 @@ pub async fn fetch_moving_shasums_file_cached(
         });
     }
     let body = String::from_utf8_lossy(&response.body).into_owned();
-    write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
-    Ok(parse_shasums_file(&body))
+    Ok(parse_and_cache_unverified_rows(cache_dir, shasums_url, &body))
 }
 
 /// Like [`fetch_shasums_file_cached`], selecting URL-scoped authorization for
@@ -339,23 +336,41 @@ async fn fetch_shasums_file_cached_inner(
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
     let cache_dir = if auth_headers.is_some() { None } else { cache_dir };
-    // A body with no rows is not a checksum list, for example a mirror's
-    // error page served with status 200. It is neither kept nor read back.
-    if let Some(body) =
-        read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)
-    {
-        let items = parse_shasums_file(&body);
-        if !items.is_empty() {
-            return Ok(items);
-        }
+    if let Some(items) = read_cached_unverified_rows(cache_dir, shasums_url, max_age) {
+        return Ok(items);
     }
     let body =
         fetch_shasums_file_raw_with_auth(http_client, shasums_url, auth_headers, retry_opts).await?;
+    Ok(parse_and_cache_unverified_rows(cache_dir, shasums_url, &body))
+}
+
+/// Reads the cached unverified body of `shasums_url` and parses it.
+///
+/// A body with no rows is not a checksum list, for example a mirror's
+/// error page served with status 200. It counts as a cache miss here and
+/// is never written by [`parse_and_cache_unverified_rows`].
+fn read_cached_unverified_rows(
+    cache_dir: Option<&Path>,
+    shasums_url: &str,
+    max_age: Option<Duration>,
+) -> Option<Vec<ShasumsFileItem>> {
+    let body = read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)?;
     let items = parse_shasums_file(&body);
+    (!items.is_empty()).then_some(items)
+}
+
+/// Parses a freshly fetched unverified body and caches it only if it has
+/// rows. See [`read_cached_unverified_rows`].
+fn parse_and_cache_unverified_rows(
+    cache_dir: Option<&Path>,
+    shasums_url: &str,
+    body: &str,
+) -> Vec<ShasumsFileItem> {
+    let items = parse_shasums_file(body);
     if !items.is_empty() {
         write_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, body.as_bytes());
     }
-    Ok(items)
+    items
 }
 
 /// Companion to [`fetch_shasums_file`] that returns the raw body so
