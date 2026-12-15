@@ -26,49 +26,33 @@ pub fn pretty_bytes(n: u64) -> String {
     format!("{whole}.{fraction:02} {}", UNITS[idx])
 }
 
-/// Port of `pretty-ms` for the magnitudes the reporter renders (sub-second
-/// through hours). Sub-second values render as `"<n>ms"`; larger values split
-/// into `d`/`h`/`m`/`s`, the seconds component carrying one decimal (trailing
-/// `.0` trimmed), joined by spaces.
+/// Port of `pretty-ms` with its default options. Sub-second values render as
+/// `"<n>ms"`. Larger values split into `y`/`d`/`h`/`m`/`s`, skipping zero
+/// components and joining the rest with spaces. Seconds keep one decimal,
+/// floored, with a trailing `.0` trimmed, so a value never rounds up into the
+/// next unit (`59_950` renders as `"59.9s"`).
 #[must_use]
-#[expect(
-    clippy::cast_precision_loss,
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    reason = "ports the JavaScript number arithmetic of `pretty-ms`, and each component is floored and non-negative"
-)]
 pub fn pretty_ms(ms: u128) -> String {
     if ms < 1000 {
         return format!("{ms}ms");
     }
-    let mut secs = ms as f64 / 1000.0;
-    let days = (secs / 86_400.0).floor();
-    secs = days.mul_add(-86_400.0, secs);
-    let hours = (secs / 3_600.0).floor();
-    secs = hours.mul_add(-3_600.0, secs);
-    let mins = (secs / 60.0).floor();
-    secs = mins.mul_add(-60.0, secs);
-
-    let mut parts = Vec::new();
-    if days > 0.0 {
-        parts.push(format!("{}d", days as u64));
-    }
-    if hours > 0.0 {
-        parts.push(format!("{}h", hours as u64));
-    }
-    if mins > 0.0 {
-        parts.push(format!("{}m", mins as u64));
-    }
-    let secs_rounded = (secs * 10.0).round() / 10.0;
-    if secs_rounded > 0.0 {
-        if (secs_rounded.fract()).abs() < f64::EPSILON {
-            parts.push(format!("{}s", secs_rounded as u64));
-        } else {
-            parts.push(format!("{secs_rounded:.1}s"));
-        }
-    }
-    if parts.is_empty() {
-        parts.push("0s".to_string());
+    let total_days = ms / 86_400_000;
+    let units = [
+        (total_days / 365, "y"),
+        (total_days % 365, "d"),
+        (ms / 3_600_000 % 24, "h"),
+        (ms / 60_000 % 60, "m"),
+    ];
+    let mut parts: Vec<String> = units
+        .into_iter()
+        .filter(|(value, _)| *value > 0)
+        .map(|(value, suffix)| format!("{value}{suffix}"))
+        .collect();
+    let deciseconds = ms % 60_000 / 100;
+    match (deciseconds / 10, deciseconds % 10) {
+        (0, 0) => {}
+        (whole, 0) => parts.push(format!("{whole}s")),
+        (whole, tenth) => parts.push(format!("{whole}.{tenth}s")),
     }
     parts.join(" ")
 }

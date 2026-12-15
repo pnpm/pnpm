@@ -12,6 +12,7 @@ use super::{
     importing_done,
     interleaved_lifecycle_events,
     pretty_bytes,
+    pretty_ms,
     progress,
     render,
     scope,
@@ -25,6 +26,22 @@ use super::{
 fn pretty_bytes_truncates_without_floating_point_drift() {
     assert_eq!(pretty_bytes(1_130), "1.13 kB");
     assert_eq!(pretty_bytes(1_130_000), "1.13 MB");
+}
+
+#[test]
+fn pretty_ms_floors_seconds_like_pretty_ms() {
+    assert_eq!(pretty_ms(0), "0ms");
+    assert_eq!(pretty_ms(999), "999ms");
+    assert_eq!(pretty_ms(1_000), "1s");
+    assert_eq!(pretty_ms(1_950), "1.9s");
+    assert_eq!(pretty_ms(59_950), "59.9s");
+    assert_eq!(pretty_ms(60_000), "1m");
+    assert_eq!(pretty_ms(60_050), "1m");
+    assert_eq!(pretty_ms(61_500), "1m 1.5s");
+    assert_eq!(pretty_ms(3_599_950), "59m 59.9s");
+    assert_eq!(pretty_ms(3_600_000), "1h");
+    assert_eq!(pretty_ms(90_061_000), "1d 1h 1m 1s");
+    assert_eq!(pretty_ms(31_536_000_000), "1y");
 }
 
 #[test]
