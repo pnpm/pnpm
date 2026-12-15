@@ -8234,6 +8234,7 @@ dependencies = [
  "tempfile",
  "tlog_tiles",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 

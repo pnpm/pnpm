@@ -46,6 +46,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true, optional = true }
 ssri = { workspace = true }
 tokio = { workspace = true }
+tokio-util = { workspace = true }
 tlog_tiles = { workspace = true }
 tempfile = { workspace = true }
 tracing = { workspace = true }

@@ -167,21 +167,14 @@ impl S3Store {
         static SCRATCH_SPACE: tokio::sync::Semaphore =
             tokio::sync::Semaphore::const_new(SCRATCH_UNITS as usize);
         let scratch = reserve_scratch_space(&SCRATCH_SPACE, result.meta.size)?;
-        let file = self.spool_to_staging(result, key).await?;
+        fs::create_dir_all(&self.staging_dir).await?;
+        let directory = self.staging_dir.clone();
+        let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(directory)).await??;
+        let file = spool_archive(result, fs::File::from_std(file), key).await?;
         let (file, (scratch, staging)) =
             archive_verification::verify_file_with_guard(file, key, (scratch, staging)).await?;
         drop(staging);
         Ok((file, scratch))
-    }
-
-    /// Write the body of `result` to an unnamed file in the staging
-    /// directory, removed when it closes, and rewind it. A body shorter or
-    /// longer than its object fails as [`RegistryError::CorruptArchive`] `key`.
-    pub(super) async fn spool_to_staging(&self, result: GetResult, key: &str) -> Result<fs::File> {
-        fs::create_dir_all(&self.staging_dir).await?;
-        let directory = self.staging_dir.clone();
-        let file = tokio::task::spawn_blocking(move || tempfile::tempfile_in(directory)).await??;
-        spool_archive(result, fs::File::from_std(file), key).await
     }
 }
 

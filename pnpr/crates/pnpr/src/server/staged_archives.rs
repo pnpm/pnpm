@@ -269,14 +269,14 @@ async fn receive_archive(body: Body, integrity: &str, size: u64) -> Result<Vec<u
     Ok(bytes)
 }
 
-/// The archive `claimant` staged by `integrity`, which the attachment
-/// `filename` of a publish references, opened at its start.
+/// A reader of the archive `claimant` staged by `integrity`, which the
+/// attachment `filename` of a publish references.
 pub(super) async fn claim_staged_archive(
     storage: &Storage,
     claimant: Option<&str>,
     filename: &str,
     integrity: &str,
-) -> Result<std::fs::File, RegistryError> {
+) -> Result<pnpr_storage::RecordReader, RegistryError> {
     let not_staged = || {
         bad_request(format!(
             "{filename} references the staged archive {integrity}, which the publishing account \

@@ -344,8 +344,13 @@ async fn upstream_only_proxy_startup_preserves_staged_archives_in_shared_store()
         .await
         .unwrap()
         .unwrap();
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut staged, &mut bytes).unwrap();
+    let bytes = tokio::task::spawn_blocking(move || {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut staged, &mut bytes).unwrap();
+        bytes
+    })
+    .await
+    .unwrap();
     assert_eq!(bytes, b"staged-tarball");
 }
 

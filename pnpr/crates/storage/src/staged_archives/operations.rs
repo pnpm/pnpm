@@ -10,6 +10,7 @@ use super::{
     unix_now,
 };
 use crate::{
+    RecordReader,
     RegistryError,
     Result,
     Storage,
@@ -186,7 +187,7 @@ impl Storage {
         Ok(())
     }
 
-    /// `key`'s archive, opened at its start while it is claimable. `None` when
+    /// A reader of `key`'s archive while it is claimable. `None` when
     /// it was never staged by this principal, has not completed, or has
     /// expired.
     /// A claimable record whose bytes are missing, which only an operator
@@ -195,7 +196,7 @@ impl Storage {
     pub async fn open_staged_archive(
         &self,
         key: &StagedArchiveKey<'_>,
-    ) -> Result<Option<std::fs::File>> {
+    ) -> Result<Option<RecordReader>> {
         let Some(record) = self.database.staged_record(key.id()).await? else {
             return Ok(None);
         };

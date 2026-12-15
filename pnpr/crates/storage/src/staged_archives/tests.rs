@@ -434,8 +434,6 @@ async fn write_record(storage: &Storage, staged: &StagedArchiveKey<'_>, record: 
 }
 
 async fn read_archive(storage: &Storage, staged: &StagedArchiveKey<'_>) -> Option<Vec<u8>> {
-    let mut archive = storage.open_staged_archive(staged).await.unwrap()?;
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(&mut archive, &mut bytes).unwrap();
-    Some(bytes)
+    let archive = storage.open_staged_archive(staged).await.unwrap()?;
+    Some(crate::backend::testing::read_record_to_end(archive).await)
 }

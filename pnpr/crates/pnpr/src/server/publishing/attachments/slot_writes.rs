@@ -24,6 +24,7 @@ use super::{
     cleanup_tmp_slots,
 };
 use crate::server::staged_archives::claim_staged_archive;
+use pnpr_storage::RecordReader;
 use std::sync::Arc;
 use tokio::sync::{
     OwnedSemaphorePermit,
@@ -110,7 +111,7 @@ async fn open_staged(
     (storage, claimant): (&Storage, Option<&str>),
     attachment: &PendingAttachment,
     decodes: &Arc<Semaphore>,
-) -> Result<(Option<std::fs::File>, Option<OwnedSemaphorePermit>), RegistryError> {
+) -> Result<(Option<RecordReader>, Option<OwnedSemaphorePermit>), RegistryError> {
     let Some(integrity) = attachment.staged_integrity() else { return Ok((None, None)) };
     let permit =
         Arc::clone(decodes).acquire_owned().await.expect("the decode semaphore is never closed");
@@ -180,7 +181,7 @@ impl AttachmentPaths {
 pub(super) async fn write_under_permit(
     slot: pnpr_storage::BlobSlot,
     storage: TarballStorage,
-    (attachment, staged): (PendingAttachment, Option<std::fs::File>),
+    (attachment, staged): (PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: Value,
     (decodes, held): (&Arc<Semaphore>, Option<OwnedSemaphorePermit>),
@@ -218,7 +219,7 @@ async fn acquire_decode_permit(
 }
 
 fn run_slot_write(
-    (attachment, staged): (PendingAttachment, Option<std::fs::File>),
+    (attachment, staged): (PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
     paths: &AttachmentPaths,
@@ -242,7 +243,7 @@ fn run_slot_write(
 /// does not name its manifest unambiguously, fails with a 400: its manifest
 /// cannot be verified. `_decode` is held until the tar is read.
 fn write_and_derive_tar(
-    (attachment, staged): (&PendingAttachment, Option<std::fs::File>),
+    (attachment, staged): (&PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
     tmp_path: &std::path::Path,
@@ -280,7 +281,7 @@ fn encode_stored_tar(
 }
 
 fn decode_and_write_attachment(
-    (attachment, staged): (&PendingAttachment, Option<std::fs::File>),
+    (attachment, staged): (&PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
     tmp_path: &std::path::Path,
