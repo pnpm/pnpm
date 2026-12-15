@@ -73,7 +73,10 @@ pub fn grant_directory_mode_beneath(path: &Path, template: &Path, extra: u32) ->
     })
 }
 
-/// Open the lock file at `path`, creating it if it is not there.
+/// Open the existing lock file at `path` for writing.
+///
+/// A missing file fails with [`io::ErrorKind::NotFound`]. Create it with
+/// [`create_new`], which sets its permission bits.
 pub fn open_lock(path: &Path) -> io::Result<File> {
     with_absolute_path(path, |path| {
         let mut descriptor = 0;

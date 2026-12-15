@@ -425,6 +425,13 @@ test('WASI creates an absolute symlink under the full host root preopen', contex
 })
 
 
+test('opening a missing lock file leaves its creation to create_new', context => {
+  const { directory, imports, guestPath } = fixture(context)
+  const file = path.join(directory, 'missing.lock')
+  assert.equal(imports.open_lock(...guestPath(file), 16), 44)
+  assert.equal(fs.existsSync(file), false)
+})
+
 test('closing a WASI descriptor releases its file lease', async context => {
   const { directory, memory, wasi, imports, guestPath } = fixture(context)
   const file = path.join(directory, 'lease')
