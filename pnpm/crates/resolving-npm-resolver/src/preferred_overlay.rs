@@ -5,6 +5,7 @@ use crate::pick_package_from_meta::{
     apply_published_by_policy,
     pick_version_by_version_range,
 };
+use node_semver::Version;
 use pnpm_registry::Package;
 use pnpm_resolving_resolver_base::{
     ResolveOptions,
@@ -132,8 +133,8 @@ pub(crate) fn warn_once_on_held_back_update(
 }
 
 /// The version [`warn_once_on_held_back_update`] would recommend, or
-/// `None` when the pick needs no warning because the baseline (see
-/// there) already agrees with it.
+/// `None` when the pick needs no warning because it is not older than
+/// the baseline (see there).
 fn held_back_preferred(
     opts: &ResolveOptions,
     spec: &RegistryPackageSpec,
@@ -169,7 +170,14 @@ fn held_back_preferred(
         preferred_version_selectors: (!non_pin_selectors.is_empty()).then_some(&non_pin_selectors),
         published_by: opts.policy.published_by,
     })?;
-    (preferred != picked_version).then_some(preferred)
+    is_newer_version(&preferred, picked_version).then_some(preferred)
+}
+
+fn is_newer_version(candidate: &str, current: &str) -> bool {
+    match (Version::parse(candidate), Version::parse(current)) {
+        (Ok(candidate), Ok(current)) => candidate > current,
+        _ => false,
+    }
 }
 
 #[cfg(test)]
