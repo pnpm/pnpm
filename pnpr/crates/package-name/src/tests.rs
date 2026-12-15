@@ -2,6 +2,7 @@ use super::{
     CanonicalPackageName,
     Ecosystem,
     is_safe_path_segment,
+    is_windows_device_name,
 };
 
 #[test]
@@ -256,5 +257,15 @@ fn archive_entries_have_unique_relative_paths() {
     assert_eq!(paths.insert("assets/.keep"), Some("assets/.keep"));
     for name in ["Assets/.keep", "a/./b", "a//b", "../b", "/b", "b/", "C:/b", r"a\b"] {
         assert_eq!(paths.insert(name), None, "{name}");
+    }
+}
+
+#[test]
+fn windows_device_names_are_recognized_by_stem() {
+    for segment in ["con", "NUL.txt", "com1", "Lpt9.json", "aux", "COM¹", "lpt³.txt"] {
+        assert!(is_windows_device_name(segment), "missed {segment:?}");
+    }
+    for segment in ["acme", "console", "com0", "com10", "com⁴", "nul-1", "contoso"] {
+        assert!(!is_windows_device_name(segment), "flagged {segment:?}");
     }
 }

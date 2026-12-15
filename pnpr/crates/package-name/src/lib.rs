@@ -479,5 +479,28 @@ pub fn is_safe_path_segment(filename: &str) -> bool {
     is_safe_segment(filename)
 }
 
+/// Whether Windows opens `segment` as a device rather than a file, such as
+/// `con`, `NUL.txt`, `com1.json`, or `LPT¹`. The stem before the first `.`
+/// decides, ignoring ASCII case.
+#[must_use]
+pub fn is_windows_device_name(segment: &str) -> bool {
+    let stem = segment
+        .split('.')
+        .next()
+        .unwrap_or(segment);
+    if ["CON", "PRN", "AUX", "NUL"]
+        .iter()
+        .any(|reserved| stem.eq_ignore_ascii_case(reserved))
+    {
+        return true;
+    }
+    let Some(prefix) = stem.get(..3) else { return false };
+    (prefix.eq_ignore_ascii_case("COM") || prefix.eq_ignore_ascii_case("LPT"))
+        && matches!(
+            &stem[3..],
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³",
+        )
+}
+
 #[cfg(test)]
 mod tests;
