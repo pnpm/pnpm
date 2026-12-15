@@ -117,6 +117,52 @@ fn a_package_on_a_lane_emits_tagged_versions_with_an_incrementing_counter() {
     assert_eq!(next_plan.releases[0].version.next, "2.1.0-alpha.1");
 }
 
+fn assert_prerelease_overflow(
+    projects: &[WorkspaceProject],
+    intents: &[crate::ChangeIntent],
+    versioning: &VersioningSettings,
+) {
+    let err = assemble_release_plan(
+        projects,
+        Path::new("/ws"),
+        intents,
+        &Ledger::new(),
+        Some(versioning),
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect_err("plan must fail");
+    assert!(
+        matches!(&err, crate::VersioningError::PrereleaseOverflow { current_version, lane }
+            if current_version == "1.0.0-alpha.18446744073709551615" && lane == "alpha"),
+        "unexpected error: {err}",
+    );
+}
+
+#[test]
+fn a_lane_counter_at_its_maximum_fails_the_plan() {
+    let projects = [make_project("a", "1.0.0-alpha.18446744073709551615", &[])];
+    let intents = [make_intent("one", &[("a", "patch")])];
+    assert_prerelease_overflow(&projects, &intents, &on_lane("a", "alpha"));
+}
+
+#[test]
+fn a_fixed_group_member_lane_counter_at_its_maximum_fails_the_plan() {
+    let projects = [
+        make_project("a", "1.0.0-alpha.18446744073709551615", &[]),
+        make_project("b", "1.0.0-alpha.3", &[]),
+    ];
+    let intents = [make_intent("one", &[("b", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        lanes: IndexMap::from([
+            ("a".to_string(), "alpha".to_string()),
+            ("b".to_string(), "alpha".to_string()),
+        ]),
+        ..VersioningSettings::default()
+    };
+    assert_prerelease_overflow(&projects, &intents, &versioning);
+}
+
 #[test]
 fn a_bigger_bump_landing_later_escalates_the_stable_target_of_the_lane() {
     let projects = [make_project("cli", "2.1.0-alpha.1", &[])];

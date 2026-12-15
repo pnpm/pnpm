@@ -72,7 +72,7 @@ pub(super) fn compute_versions(
     intents: &PlanIntents<'_>,
     state: &BTreeMap<String, BumpState>,
     new_versions: &mut BTreeMap<String, String>,
-) {
+) -> Result<(), VersioningError> {
     let cumulative =
         |dir: &str, planned: ReleaseBumpType| cumulative_bump(ctx, intents, dir, planned);
     new_versions.clear();
@@ -86,7 +86,7 @@ pub(super) fn compute_versions(
                 ctx.workspace.lanes_by_dir.get(dir).map(String::as_str),
                 cumulative(dir, pkg_state.bump_type),
                 ctx.opts.unpublished_dirs.contains(dir),
-            ),
+            )?,
         );
     }
     apply_fixed_group_versions(
@@ -96,14 +96,14 @@ pub(super) fn compute_versions(
         &cumulative,
         &ctx.workspace.fixed_groups,
         &ctx.workspace.lanes_by_dir,
-    );
+    )?;
     apply_epic_band_versions(
         &ctx.workspace.participants,
         state,
         new_versions,
         &ctx.workspace.epics,
         &ctx.workspace.lanes_by_dir,
-    );
+    )
 }
 
 /// The bump a graduating package's version has to clear: the planned bump,

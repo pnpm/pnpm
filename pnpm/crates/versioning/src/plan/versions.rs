@@ -43,24 +43,30 @@ pub(super) fn compute_new_version(
     lane_tag: Option<&str>,
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
-) -> String {
+) -> Result<String, VersioningError> {
     let parsed = ParsedVersion::parse(current).expect("participants have valid versions");
     let Some(lane_tag) = lane_tag else {
-        return stable_release_version(current, &parsed, bump_type, cumulative_bump, first_release);
+        return Ok(stable_release_version(
+            current,
+            &parsed,
+            bump_type,
+            cumulative_bump,
+            first_release,
+        ));
     };
     let current_version = parsed.version();
     if first_release {
         // A manifest prerelease already on this lane is published verbatim; a
         // stable (or off-lane) seed debuts at the lane's first prerelease.
-        return if is_prerelease_on_lane(current_version, lane_tag) {
+        return Ok(if is_prerelease_on_lane(current_version, lane_tag) {
             current.to_string()
         } else {
             format!("{}-{lane_tag}.0", stable_part(current_version))
-        };
+        });
     }
     let target = stable_target(&parsed, cumulative_bump);
-    let next_n = next_prerelease_number(current_version, &target, lane_tag);
-    format!("{target}-{lane_tag}.{next_n}")
+    let next_n = next_prerelease_number(current_version, &target, lane_tag)?;
+    Ok(format!("{target}-{lane_tag}.{next_n}"))
 }
 
 /// The version a package off every lane releases at.
@@ -141,24 +147,33 @@ fn stable_part(version: &Version) -> String {
     format!("{}.{}.{}", version.major, version.minor, version.patch)
 }
 
-fn next_prerelease_number(current: &Version, target: &str, lane_tag: &str) -> u64 {
+fn next_prerelease_number(
+    current: &Version,
+    target: &str,
+    lane_tag: &str,
+) -> Result<u64, VersioningError> {
     if current.pre_release.is_empty() || stable_part(current) != target {
-        return 0;
+        return Ok(0);
     }
     // semver parses an all-digit prerelease identifier as a number, so the
     // tag comparison must not be strict about the identifier kind.
     let current_tag = match current.pre_release.first() {
         Some(Identifier::AlphaNumeric(tag)) => tag.clone(),
         Some(Identifier::Numeric(tag)) => tag.to_string(),
-        None => return 0,
+        None => return Ok(0),
     };
     if current_tag != lane_tag {
-        return 0;
+        return Ok(0);
     }
-    match current.pre_release.get(1) {
-        Some(Identifier::Numeric(current_n)) => current_n + 1,
-        _ => 0,
-    }
+    let Some(Identifier::Numeric(current_n)) = current.pre_release.get(1) else {
+        return Ok(0);
+    };
+    current_n
+        .checked_add(1)
+        .ok_or_else(|| VersioningError::PrereleaseOverflow {
+            current_version: current.to_string(),
+            lane: lane_tag.to_string(),
+        })
 }
 
 pub(super) fn apply_fixed_group_versions(
@@ -168,7 +183,7 @@ pub(super) fn apply_fixed_group_versions(
     cumulative_bump: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
     fixed_groups: &[Vec<String>],
     lanes_by_dir: &BTreeMap<String, String>,
-) {
+) -> Result<(), VersioningError> {
     for group in fixed_groups {
         let Some(group_bump) = max_bump_type_of(
             group
@@ -180,7 +195,7 @@ pub(super) fn apply_fixed_group_versions(
             continue;
         };
         let Some(shared_version) =
-            shared_group_version(participants, group, group_bump, lanes_by_dir)
+            shared_group_version(participants, group, group_bump, lanes_by_dir)?
         else {
             continue;
         };
@@ -191,6 +206,7 @@ pub(super) fn apply_fixed_group_versions(
             new_versions.insert(dir.clone(), shared_version.clone());
         }
     }
+    Ok(())
 }
 
 /// The one version every member of a fixed group releases at: the group's
@@ -201,29 +217,31 @@ fn shared_group_version(
     group: &[String],
     group_bump: ReleaseBumpType,
     lanes_by_dir: &BTreeMap<String, String>,
-) -> Option<String> {
+) -> Result<Option<String>, VersioningError> {
     let current_of = |dir: &String| {
         ParsedVersion::parse(participants[dir.as_str()].current_version)
             .expect("participants have valid versions")
     };
-    let highest_current = group
+    let Some(highest_current) = group
         .iter()
         .map(current_of)
-        .max_by(|left, right| left.version().cmp(right.version()))?;
+        .max_by(|left, right| left.version().cmp(right.version()))
+    else {
+        return Ok(None);
+    };
     let target = stable_target(&highest_current, group_bump);
 
     let Some(lane_tag) = group
         .first()
         .and_then(|dir| lanes_by_dir.get(dir))
     else {
-        return Some(target);
+        return Ok(Some(target));
     };
-    let next_n = group
-        .iter()
-        .map(|dir| next_prerelease_number(current_of(dir).version(), &target, lane_tag))
-        .max()
-        .unwrap_or(0);
-    Some(format!("{target}-{lane_tag}.{next_n}"))
+    let mut next_n = 0;
+    for dir in group {
+        next_n = next_n.max(next_prerelease_number(current_of(dir).version(), &target, lane_tag)?);
+    }
+    Ok(Some(format!("{target}-{lane_tag}.{next_n}")))
 }
 
 /// The band floor (`new_major × 100`) an epic re-bases its members to, or
@@ -261,7 +279,7 @@ pub(super) fn apply_epic_band_versions(
     new_versions: &mut BTreeMap<String, String>,
     epics: &[ResolvedEpic],
     lanes_by_dir: &BTreeMap<String, String>,
-) {
+) -> Result<(), VersioningError> {
     for epic in epics {
         let Some(floor) = epic_rebase_floor(epic, participants, new_versions) else {
             continue;
@@ -276,13 +294,14 @@ pub(super) fn apply_epic_band_versions(
                 Some(lane_tag) => {
                     let current = Version::parse(participants[member_dir.as_str()].current_version)
                         .expect("participants have valid versions");
-                    let next_n = next_prerelease_number(&current, &target, lane_tag);
+                    let next_n = next_prerelease_number(&current, &target, lane_tag)?;
                     format!("{target}-{lane_tag}.{next_n}")
                 }
             };
             new_versions.insert(member_dir.clone(), version);
         }
     }
+    Ok(())
 }
 
 /// The band of member majors an epic permits, `[lead_major*100,

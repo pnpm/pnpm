@@ -391,7 +391,7 @@ fn assemble(
 
     let mut new_versions: BTreeMap<String, String> = BTreeMap::new();
     loop {
-        compute_versions(ctx, &intents, &state, &mut new_versions);
+        compute_versions(ctx, &intents, &state, &mut new_versions)?;
         if !propagate_bumps(ctx, &new_versions, &mut state) {
             break;
         }
