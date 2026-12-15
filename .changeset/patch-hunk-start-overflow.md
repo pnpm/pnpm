@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-Applying a patch whose hunk header names a line number too large for the platform now fails with "error applying hunk" and no longer crashes pnpm [#18963](https://github.com/pnpm/pnpm/issues/18963).
+pnpm no longer crashes when a patch file has a hunk header with an oversized line number [#18963](https://github.com/pnpm/pnpm/issues/18963).
