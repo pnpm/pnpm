@@ -231,6 +231,24 @@ fn an_attachment_carries_its_bytes_or_names_a_staged_archive() {
 }
 
 #[test]
+fn verify_and_write_reports_a_failed_read_as_a_server_error() {
+    struct FailingRead;
+    impl std::io::Read for FailingRead {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("connection reset"))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("foo-1.0.0.tgz");
+    let dist = json!({ "integrity": sri_sha512(b"hello") });
+
+    let failed = verify_and_write("foo-1.0.0.tgz", FailingRead, None, Some(&dist), &dest);
+
+    assert!(matches!(failed, Err(pnpr_error::RegistryError::Io(_))), "got: {failed:?}");
+    assert!(!dest.exists());
+}
+
+#[test]
 fn verify_and_write_checks_raw_bytes_against_the_dist() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("foo-1.0.0.tgz");

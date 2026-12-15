@@ -92,12 +92,14 @@ pub fn stream_decode_verify_and_write(
     dest: &Path,
 ) -> Result<u64, RegistryError> {
     let decoder = DecoderReader::new(Cursor::new(base64_data.as_bytes()), &BASE64);
-    verify_and_write(filename, decoder, declared_length, dist, dest)
+    write_verified(filename, (decoder, Encoding::Base64), declared_length, dist, dest)
 }
 
 /// [`stream_decode_verify_and_write`] for bytes that are not base64-encoded,
 /// such as an archive staged before the commit: hash `bytes` as they are
-/// written to `dest` and verify them against the packument's `dist`.
+/// written to `dest` and verify them against the packument's `dist`. A
+/// failure to read `bytes` is the registry's own, so it fails as
+/// [`RegistryError::Io`].
 pub fn verify_and_write(
     filename: &str,
     bytes: impl Read,
@@ -105,8 +107,28 @@ pub fn verify_and_write(
     dist: Option<&Value>,
     dest: &Path,
 ) -> Result<u64, RegistryError> {
+    write_verified(filename, (bytes, Encoding::Raw), declared_length, dist, dest)
+}
+
+/// How an attachment's source encodes its bytes.
+#[derive(Clone, Copy)]
+enum Encoding {
+    /// Base64 from the publish body: a read error is the publisher's
+    /// malformed data.
+    Base64,
+    /// The bytes themselves, read from the registry's storage.
+    Raw,
+}
+
+fn write_verified(
+    filename: &str,
+    (source, encoding): (impl Read, Encoding),
+    declared_length: Option<u64>,
+    dist: Option<&Value>,
+    dest: &Path,
+) -> Result<u64, RegistryError> {
     let expected = ExpectedAttachment::from_dist(filename, dist, declared_length)?;
-    let written = decode_and_write(bytes, dest, &expected);
+    let written = decode_and_write((source, encoding), dest, &expected);
     if written.is_err() {
         // A partial or mismatched decode leaves nothing publishable behind.
         let _ = std::fs::remove_file(dest);
@@ -186,7 +208,7 @@ impl<'a> ExpectedAttachment<'a> {
 /// Decode the attachment straight to `dest`, hashing as it goes, and verify
 /// what landed. The bytes are never held in memory whole.
 fn decode_and_write(
-    mut decoder: impl Read,
+    (mut decoder, encoding): (impl Read, Encoding),
     dest: &Path,
     expected: &ExpectedAttachment<'_>,
 ) -> Result<u64, RegistryError> {
@@ -203,7 +225,12 @@ fn decode_and_write(
     loop {
         let bytes_read = decoder
             .read(&mut buf)
-            .map_err(|err| expected.invalid(format!("EINTEGRITY: base64 decode failed: {err}")))?;
+            .map_err(|err| match encoding {
+                Encoding::Base64 => {
+                    expected.invalid(format!("EINTEGRITY: base64 decode failed: {err}"))
+                }
+                Encoding::Raw => RegistryError::Io(err),
+            })?;
         if bytes_read == 0 {
             break;
         }
