@@ -1,12 +1,17 @@
 use node_semver::Version;
 use pnpm_catalogs_types::Catalogs;
-use pnpm_lockfile::Lockfile;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgName,
+};
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
-use rustc_hash::FxHashSet;
 use std::{
     borrow::Cow,
     cell::LazyCell,
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
 };
 
 pub(crate) enum FastCatalogUpdate {
@@ -178,15 +183,15 @@ pub(crate) fn catalog_references_have_snapshots(lockfile: &Lockfile, catalogs: &
 pub(crate) fn importer_catalog_lookup(lockfile: &Lockfile) -> impl Fn(&str, &str) -> bool + '_ {
     let references = LazyCell::new(|| build_importer_catalog_index(lockfile));
     move |catalog_name, alias| {
-        let Some((scope, bare)) = split_pkg_name(alias) else {
+        let Ok((scope, bare)) = PkgName::split(alias) else {
             return true;
         };
         references.contains(&(catalog_name, scope, bare))
     }
 }
 
-fn build_importer_catalog_index(lockfile: &Lockfile) -> FxHashSet<(&str, Option<&str>, &str)> {
-    let mut references = FxHashSet::default();
+fn build_importer_catalog_index(lockfile: &Lockfile) -> HashSet<(&str, Option<&str>, &str)> {
+    let mut references = HashSet::new();
     for (alias, dependency) in lockfile.importers
         .values()
         .flat_map(|importer| {
@@ -205,29 +210,18 @@ fn build_importer_catalog_index(lockfile: &Lockfile) -> FxHashSet<(&str, Option<
         if let Some(catalog_name) =
             pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dependency.specifier)
         {
-            references.insert((catalog_name, alias.scope.as_deref(), alias.bare.as_str()));
+            let (scope, bare) = alias.as_parts();
+            references.insert((catalog_name, scope, bare));
         }
     }
     references
-}
-
-fn split_pkg_name(alias: &str) -> Option<(Option<&str>, &str)> {
-    if alias.is_empty() {
-        return None;
-    }
-    match alias.strip_prefix('@') {
-        Some(rest) => rest
-            .split_once('/')
-            .map(|(scope, bare)| (Some(scope), bare)),
-        None => Some((None, alias)),
-    }
 }
 
 pub(crate) fn directory_peer_catalog_lookup(
     lockfile: &Lockfile,
 ) -> impl Fn(&str, &str) -> bool + '_ {
     let entries =
-        LazyCell::new(|| directory_peer_catalog_references(lockfile).collect::<FxHashSet<_>>());
+        LazyCell::new(|| directory_peer_catalog_references(lockfile).collect::<HashSet<_>>());
     move |name, alias| entries.contains(&(name, alias))
 }
 

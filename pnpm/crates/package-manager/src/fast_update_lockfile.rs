@@ -12,7 +12,6 @@ use pnpm_lockfile::{
     SnapshotEntry,
     VersionPart,
 };
-use rustc_hash::FxHashSet;
 use std::collections::{
     HashSet,
     VecDeque,
@@ -345,7 +344,7 @@ pub(crate) fn prune_unreferenced_catalog_entries(lockfile: &mut Lockfile) {
         return;
     };
     let stale: Vec<(String, String)> = {
-        let peer_references: FxHashSet<_> =
+        let peer_references: HashSet<_> =
             crate::fast_update_catalogs::directory_peer_catalog_references(lockfile).collect();
         let importer_references = crate::fast_update_catalogs::importer_catalog_lookup(lockfile);
         catalogs

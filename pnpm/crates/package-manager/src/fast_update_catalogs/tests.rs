@@ -1,5 +1,6 @@
 use super::{
     FastCatalogUpdate,
+    importer_catalog_lookup,
     try_fast_update_catalogs,
 };
 use pnpm_catalogs_types::Catalogs;
@@ -329,4 +330,40 @@ importers:
         ),
         "referenced scoped named-catalog entry in later importer must reject drop",
     );
+}
+
+#[test]
+fn importer_catalog_lookup_indexes_scoped_named_and_default_references() {
+    let subject = lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  packages/a:
+    dependencies:
+      foo:
+        specifier: 'catalog:'
+        version: 1.0.0
+  packages/b:
+    devDependencies:
+      bar:
+        specifier: 'catalog:build'
+        version: 2.0.0
+  packages/c:
+    optionalDependencies:
+      '@scope/widget':
+        specifier: 'catalog:ui'
+        version: 3.0.0
+",
+    );
+
+    let lookup = importer_catalog_lookup(&subject);
+    assert!(lookup("default", "foo"));
+    assert!(lookup("build", "bar"));
+    assert!(lookup("ui", "@scope/widget"));
+    assert!(!lookup("default", "bar"));
+    assert!(!lookup("ui", "foo"));
+    assert!(!lookup("ui", "@scope/missing"));
+    assert!(!lookup("default", "foo/bar"), "unreferenced unscoped slash alias returns false");
+    assert!(lookup("default", ""), "invalid empty alias stays conservative");
+    assert!(lookup("default", "@scope"), "invalid scoped alias without bare stays conservative");
 }
