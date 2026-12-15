@@ -286,7 +286,7 @@ fn a_build_token_beside_a_hyphen_range_is_stripped_like_npm() {
         assert!(!parsed.satisfies(&v235), "for {hyphen_build:?}");
     }
     for unmatched_hyphen in ["1.2.3 +build - 2.3.4", "1.2.3 - 2.3.4 +a +b"] {
-        assert!(!is_valid_semver_range(unmatched_hyphen), "expected invalid: {unmatched_hyphen:?}",);
+        assert!(!is_valid_semver_range(unmatched_hyphen), "expected invalid: {unmatched_hyphen:?}");
     }
 }
 
