@@ -18,3 +18,14 @@ pub const DEFAULT_MANIFEST: &str = OCI_IMAGE_MANIFEST;
 pub fn is_index(media_type: &str) -> bool {
     matches!(media_type, OCI_IMAGE_INDEX | DOCKER_MANIFEST_LIST)
 }
+
+/// The `type/subtype` of a `Content-Type` value, lowercased and without
+/// parameters, as RFC 9110 compares media types.
+#[must_use]
+pub fn essence(content_type: &str) -> String {
+    let essence = content_type
+        .split_once(';')
+        .map(|(essence, _)| essence)
+        .unwrap_or(content_type);
+    essence.trim().to_ascii_lowercase()
+}
