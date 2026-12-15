@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url'
 
 const { platform, arch } = process
 
+let linuxLibc
+
 /** Directory of the published wrapper; the native binary lives next to it. */
 export const wrapperDir = path.dirname(fileURLToPath(import.meta.url))
 
@@ -184,12 +186,16 @@ function detectLinuxLibc () {
   if (platform !== 'linux') {
     return null
   }
+  if (linuxLibc !== undefined) {
+    return linuxLibc
+  }
 
   // glibc builds set `glibcVersionRuntime`; musl leaves it unset. Guarded —
   // `process.report` may be unavailable, leaving ordering to the default.
   try {
-    return process.report?.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl'
+    linuxLibc = process.report?.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl'
   } catch {
-    return null
+    linuxLibc = null
   }
+  return linuxLibc
 }
