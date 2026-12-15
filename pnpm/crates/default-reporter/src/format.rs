@@ -30,7 +30,7 @@ pub fn pretty_bytes(n: u64) -> String {
 /// `"<n>ms"`. Larger values split into `y`/`d`/`h`/`m`/`s`, skipping zero
 /// components and joining the rest with spaces. Seconds keep one decimal,
 /// floored, with a trailing `.0` trimmed, so a value never rounds up into the
-/// next unit (`59_950` renders as `"59.9s"`).
+/// next unit.
 #[must_use]
 pub fn pretty_ms(ms: u128) -> String {
     if ms < 1000 {
