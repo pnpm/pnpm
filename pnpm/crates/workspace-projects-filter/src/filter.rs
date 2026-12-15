@@ -36,6 +36,7 @@ use pnpm_workspace_projects_graph::{
 use std::{
     borrow::Cow,
     collections::HashMap,
+    ops::Range,
     path::{
         Component,
         Path,
@@ -161,7 +162,7 @@ where
 {
     let mut walk = WalkState::default();
     let mut unmatched_filters: Vec<String> = Vec::new();
-    let mut glob_cache = GlobDirCache::default();
+    let mut glob_cache = GlobDirCache::for_selectors(selectors, opts);
 
     let forward =
         |id: &Path| projects_graph.get(id).map(|node| node.dependencies.as_slice());
@@ -355,38 +356,105 @@ fn record_unmatched_filter(selector: &ProjectSelector, unmatched_filters: &mut V
     }
 }
 
-#[derive(Default)]
+enum NormalizedDirs<'graph> {
+    Uncached,
+    Pending,
+    Cached(Vec<(&'graph PathBuf, Cow<'graph, str>)>),
+}
+
 struct GlobDirCache<'graph> {
-    normalized_dirs: Option<Vec<(&'graph PathBuf, Cow<'graph, str>)>>,
+    normalized_dirs: NormalizedDirs<'graph>,
+    segments_buf: Vec<Range<usize>>,
     dp_buf: Vec<bool>,
 }
 
 impl<'graph> GlobDirCache<'graph> {
+    fn for_selectors(
+        selectors: &[&ProjectSelector],
+        opts: &FilterWorkspaceProjectsOptions,
+    ) -> Self {
+        let glob_selector_count = selectors
+            .iter()
+            .filter(|selector| {
+                selector.diff.is_none()
+                    && selector.parent_dir.is_some()
+                    && selector.use_glob_dir_filtering.unwrap_or(opts.use_glob_dir_filtering)
+            })
+            .take(2)
+            .count();
+        let normalized_dirs = if glob_selector_count >= 2 {
+            NormalizedDirs::Pending
+        } else {
+            NormalizedDirs::Uncached
+        };
+        Self { normalized_dirs, segments_buf: Vec::new(), dp_buf: Vec::new() }
+    }
+
     fn match_projects<Pkg>(
         &mut self,
         projects_graph: &'graph ProjectGraph<Pkg>,
         pattern: &Path,
     ) -> Vec<Cow<'graph, Path>> {
-        let dirs = self.normalized_dirs.get_or_insert_with(|| {
-            projects_graph
-                .keys()
-                .map(|id| {
-                    let normalized = match id.to_string_lossy() {
-                        Cow::Borrowed(text) => glob::normalize(text),
-                        Cow::Owned(text) => Cow::Owned(glob::normalize(&text).into_owned()),
-                    };
-                    (id, normalized)
-                })
-                .collect()
-        });
         let dir_glob = glob::DirGlob::new(&pattern.to_string_lossy());
-        let mut segments_buf = Vec::new();
+        if matches!(self.normalized_dirs, NormalizedDirs::Uncached) {
+            return match_projects_uncached(
+                projects_graph,
+                &dir_glob,
+                &mut self.segments_buf,
+                &mut self.dp_buf,
+            );
+        }
+        let dirs = ensure_cached_dirs(&mut self.normalized_dirs, projects_graph);
         dirs.iter()
             .filter(|(_, normalized)| {
-                dir_glob.is_match_normalized(normalized, &mut segments_buf, &mut self.dp_buf)
+                dir_glob.is_match_normalized(normalized, &mut self.segments_buf, &mut self.dp_buf)
             })
             .map(|(id, _)| Cow::Borrowed(id.as_path()))
             .collect()
+    }
+}
+
+fn match_projects_uncached<'graph, Pkg>(
+    projects_graph: &'graph ProjectGraph<Pkg>,
+    dir_glob: &glob::DirGlob,
+    segments_buf: &mut Vec<Range<usize>>,
+    dp_buf: &mut Vec<bool>,
+) -> Vec<Cow<'graph, Path>> {
+    let mut normalized_buf = String::new();
+    projects_graph
+        .keys()
+        .filter(|id| {
+            let lossy = id.to_string_lossy();
+            let normalized = glob::normalize_with_buf(&lossy, &mut normalized_buf);
+            dir_glob.is_match_normalized(normalized, segments_buf, dp_buf)
+        })
+        .map(PathBuf::as_path)
+        .map(Cow::Borrowed)
+        .collect()
+}
+
+fn ensure_cached_dirs<'cache, 'graph, Pkg>(
+    slot: &'cache mut NormalizedDirs<'graph>,
+    projects_graph: &'graph ProjectGraph<Pkg>,
+) -> &'cache [(&'graph PathBuf, Cow<'graph, str>)] {
+    if matches!(slot, NormalizedDirs::Pending) {
+        let dirs = projects_graph
+            .keys()
+            .map(|id| {
+                let normalized = match id.to_string_lossy() {
+                    Cow::Borrowed(text) => glob::normalize(text),
+                    Cow::Owned(text) => Cow::Owned(glob::normalize(&text).into_owned()),
+                };
+                (id, normalized)
+            })
+            .collect();
+        *slot = NormalizedDirs::Cached(dirs);
+    }
+    match slot {
+        NormalizedDirs::Cached(dirs) => dirs,
+        NormalizedDirs::Pending | NormalizedDirs::Uncached => {
+            unreachable!("ensure_cached_dirs only handles Pending/Cached")
+        }
     }
 }
 

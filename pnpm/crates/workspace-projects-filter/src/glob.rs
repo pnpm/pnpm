@@ -44,7 +44,10 @@ use braces::{
     has_unmatched_open_brace,
     next_close_brackets,
 };
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    ops::Range,
+};
 
 /// A directory glob parsed once and matched against many candidate paths.
 /// The [module documentation](self) describes the syntax it accepts.
@@ -57,42 +60,53 @@ pub struct DirGlob {
 
 struct Alternative {
     segments: Vec<Segment>,
-    has_globstar: bool,
+    /// Indices of the first and last `**` segment after collapsing adjacent
+    /// globstars, used to match fixed prefixes and suffixes in one pass.
+    globstar_bounds: Option<(usize, usize)>,
 }
 
 impl Alternative {
     fn parse(pattern: &str) -> Self {
         let mut segments = Vec::new();
-        let mut has_globstar = false;
+        let mut first_globstar = None;
+        let mut last_globstar = None;
         for raw in pattern.split('/') {
             let segment = Segment::parse(raw);
             if matches!(segment, Segment::Globstar) {
                 if matches!(segments.last(), Some(Segment::Globstar)) {
                     continue;
                 }
-                has_globstar = true;
+                let index = segments.len();
+                first_globstar.get_or_insert(index);
+                last_globstar = Some(index);
             }
             segments.push(segment);
         }
-        Self { segments, has_globstar }
+        Self { segments, globstar_bounds: first_globstar.zip(last_globstar) }
     }
 
-    fn matches<'cand>(
+    fn matches(
         &self,
-        candidate: &'cand str,
-        segments_buf: &mut Vec<&'cand str>,
+        candidate: &str,
+        segments_buf: &mut Vec<Range<usize>>,
         segments_prepared: &mut bool,
         dp_buf: &mut Vec<bool>,
     ) -> bool {
-        if !self.has_globstar {
+        let Some((first_globstar, last_globstar)) = self.globstar_bounds else {
             return match_no_globstar(&self.segments, candidate);
-        }
+        };
         if !*segments_prepared {
-            segments_buf.clear();
-            segments_buf.extend(candidate.split('/'));
+            fill_segment_ranges(candidate, segments_buf);
             *segments_prepared = true;
         }
-        match_with_globstar(&self.segments, segments_buf, dp_buf)
+        match_with_globstar(
+            &self.segments,
+            first_globstar,
+            last_globstar,
+            candidate,
+            segments_buf,
+            dp_buf,
+        )
     }
 }
 
@@ -118,10 +132,10 @@ impl DirGlob {
         self.is_match_normalized(&candidate, &mut segments_buf, &mut dp_buf)
     }
 
-    pub(crate) fn is_match_normalized<'cand>(
+    pub(crate) fn is_match_normalized(
         &self,
-        candidate: &'cand str,
-        segments_buf: &mut Vec<&'cand str>,
+        candidate: &str,
+        segments_buf: &mut Vec<Range<usize>>,
         dp_buf: &mut Vec<bool>,
     ) -> bool {
         if candidate == self.normalized {
@@ -149,6 +163,28 @@ pub(crate) fn normalize(path: &str) -> Cow<'_, str> {
         return Cow::Borrowed(stripped);
     }
     Cow::Owned(stripped.replace('\\', "/"))
+}
+
+/// Normalize `path` into `buf` when backslashes remain after trimming the
+/// trailing separator, borrowing `path` otherwise.
+pub(crate) fn normalize_with_buf<'a>(path: &'a str, buf: &'a mut String) -> &'a str {
+    if !path.contains('\\') {
+        return path.strip_suffix('/').unwrap_or(path);
+    }
+    let stripped = path
+        .strip_suffix(['/', '\\'])
+        .unwrap_or(path);
+    if !stripped.contains('\\') {
+        return stripped;
+    }
+    buf.clear();
+    for (index, segment) in stripped.split('\\').enumerate() {
+        if index > 0 {
+            buf.push('/');
+        }
+        buf.push_str(segment);
+    }
+    buf.as_str()
 }
 
 /// One `/`-delimited part of a pattern.
@@ -297,17 +333,71 @@ fn match_no_globstar(pattern: &[Segment], candidate: &str) -> bool {
     candidate_segments.next().is_none()
 }
 
-fn match_with_globstar(pattern: &[Segment], candidate: &[&str], dp: &mut Vec<bool>) -> bool {
-    let cand_len = candidate.len();
+fn fill_segment_ranges(candidate: &str, ranges: &mut Vec<Range<usize>>) {
+    ranges.clear();
+    let mut start = 0;
+    for (idx, &byte) in candidate.as_bytes().iter().enumerate() {
+        if byte == b'/' {
+            ranges.push(start..idx);
+            start = idx + 1;
+        }
+    }
+    ranges.push(start..candidate.len());
+}
+
+fn match_with_globstar(
+    pattern: &[Segment],
+    first_globstar: usize,
+    last_globstar: usize,
+    candidate: &str,
+    ranges: &[Range<usize>],
+    dp: &mut Vec<bool>,
+) -> bool {
+    let prefix = &pattern[..first_globstar];
+    let suffix = &pattern[last_globstar + 1..];
+    if ranges.len() < prefix.len() + suffix.len() {
+        return false;
+    }
+    if !prefix
+        .iter()
+        .zip(&ranges[..prefix.len()])
+        .all(|(pat, range)| pat.matches_non_globstar(&candidate[range.clone()]))
+    {
+        return false;
+    }
+    let middle_end = ranges.len() - suffix.len();
+    if !suffix
+        .iter()
+        .zip(&ranges[middle_end..])
+        .all(|(pat, range)| pat.matches_non_globstar(&candidate[range.clone()]))
+    {
+        return false;
+    }
+    let middle_ranges = &ranges[prefix.len()..middle_end];
+    if first_globstar == last_globstar {
+        return !middle_ranges
+            .iter()
+            .any(|range| candidate[range.clone()].starts_with('.'));
+    }
+    match_with_globstar_dp(&pattern[first_globstar..=last_globstar], candidate, middle_ranges, dp)
+}
+
+fn match_with_globstar_dp(
+    pattern: &[Segment],
+    candidate: &str,
+    ranges: &[Range<usize>],
+    dp: &mut Vec<bool>,
+) -> bool {
+    let cand_len = ranges.len();
     dp.clear();
     dp.resize(cand_len + 1, false);
     dp[cand_len] = true;
 
     for segment in pattern.iter().rev() {
         match segment {
-            Segment::Globstar => step_globstar(dp, candidate),
+            Segment::Globstar => step_globstar(dp, candidate, ranges),
             Segment::Literal(_) | Segment::Tokens(_) => {
-                if !step_segment(dp, segment, candidate) {
+                if !step_segment(dp, segment, candidate, ranges) {
                     return false;
                 }
             }
@@ -316,19 +406,25 @@ fn match_with_globstar(pattern: &[Segment], candidate: &[&str], dp: &mut Vec<boo
     dp[0]
 }
 
-fn step_globstar(dp: &mut [bool], candidate: &[&str]) {
-    for cand_idx in (0..candidate.len()).rev() {
-        if !dp[cand_idx] && !candidate[cand_idx].starts_with('.') {
+fn step_globstar(dp: &mut [bool], candidate: &str, ranges: &[Range<usize>]) {
+    for cand_idx in (0..ranges.len()).rev() {
+        if !dp[cand_idx] && !candidate[ranges[cand_idx].clone()].starts_with('.') {
             dp[cand_idx] = dp[cand_idx + 1];
         }
     }
 }
 
-fn step_segment(dp: &mut [bool], segment: &Segment, candidate: &[&str]) -> bool {
-    let cand_len = candidate.len();
+fn step_segment(
+    dp: &mut [bool],
+    segment: &Segment,
+    candidate: &str,
+    ranges: &[Range<usize>],
+) -> bool {
+    let cand_len = ranges.len();
     let mut any_matched = false;
     for cand_idx in 0..cand_len {
-        let matched = dp[cand_idx + 1] && segment.matches_non_globstar(candidate[cand_idx]);
+        let matched =
+            dp[cand_idx + 1] && segment.matches_non_globstar(&candidate[ranges[cand_idx].clone()]);
         dp[cand_idx] = matched;
         any_matched |= matched;
     }

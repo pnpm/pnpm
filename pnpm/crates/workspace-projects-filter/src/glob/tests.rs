@@ -376,44 +376,70 @@ fn windows_drive_paths_support_micromatch_wildcards() {
     assert!(!is_match(r"D:\packages\pkg-a", r"C:\packages\pkg-?"));
 }
 
+fn assert_match(candidate: &str, pattern: &str) {
+    let matched = is_match(candidate, pattern);
+    eprintln!("candidate={candidate:?}, pattern={pattern:?}, expected=true, matched={matched}");
+    assert!(matched);
+}
+
+fn assert_no_match(candidate: &str, pattern: &str) {
+    let matched = is_match(candidate, pattern);
+    eprintln!("candidate={candidate:?}, pattern={pattern:?}, expected=false, matched={matched}");
+    assert!(!matched);
+}
+
 #[test]
 fn multi_globstar_pathological_patterns_complete_without_blowup() {
     let repeating_non_match = format!("/a/{}nope", "b/c/d/e/".repeat(12));
-    assert!(!is_match(&repeating_non_match, "/a/**/b/**/c/**/d/**/e/**/f/**"));
+    assert_no_match(&repeating_non_match, "/a/**/b/**/c/**/d/**/e/**/f/**");
 
     let deep_consecutive_globstars = format!("/{}y", "x/".repeat(40));
-    assert!(!is_match(&deep_consecutive_globstars, "/**/**/**/**/**/**/x/**/**/z"));
+    assert_no_match(&deep_consecutive_globstars, "/**/**/**/**/**/**/x/**/**/z");
 
-    assert!(is_match("/a/1/b/2/3/c/d/4/e/f", "/a/**/b/**/c/**/d/**/e/**/f/**"));
-    assert!(is_match("/a/b/c/d/e/f/g/h", "/a/**/b/**/c/**/d/**/e/**/f/**"));
-    assert!(is_match("/a/x/y/b", "/a/**/**/b"));
-    assert!(is_match("/a/b", "/a/**/**/b"));
-    assert!(!is_match("/a/.hidden/b", "/a/**/**/b"));
+    assert_match("/a/1/b/2/3/c/d/4/e/f", "/a/**/b/**/c/**/d/**/e/**/f/**");
+    assert_match("/a/b/c/d/e/f/g/h", "/a/**/b/**/c/**/d/**/e/**/f/**");
+    assert_match("/a/x/y/b", "/a/**/**/b");
+    assert_match("/a/b", "/a/**/**/b");
+    assert_no_match("/a/.hidden/b", "/a/**/**/b");
 }
 
 #[test]
 fn globstar_respects_leading_dot_segments_and_explicit_dot_matches() {
-    assert!(!is_match("/a/.hidden/b", "/a/**/b"));
-    assert!(!is_match("/a/x/.hidden/b", "/a/**/b"));
-    assert!(is_match("/a/.hidden/b", "/a/**/.hidden/b"));
-    assert!(is_match("/a/x/.hidden/b", "/a/**/.hidden/b"));
-    assert!(is_match("/a/x.y/b", "/a/**/b"));
+    assert_no_match("/a/.hidden/b", "/a/**/b");
+    assert_no_match("/a/x/.hidden/b", "/a/**/b");
+    assert_match("/a/.hidden/b", "/a/**/.hidden/b");
+    assert_match("/a/x/.hidden/b", "/a/**/.hidden/b");
+    assert_match("/a/x.y/b", "/a/**/b");
 }
 
 #[test]
 fn normalized_path_edge_cases_match_consistently() {
-    assert!(is_match(r"packages\a\", "packages/a"));
-    assert!(is_match(r"packages/a\", "packages/a"));
-    assert!(is_match(r"packages\a/", "packages/a"));
-    assert!(!is_match("packages/a", "/packages/a"));
-    assert!(is_match("/packages/a/", "/packages/a"));
-    assert!(is_match("/", ""));
-    assert!(!is_match("a/b//", "a/b"));
-    assert!(!is_match("a/b//", "a/b/"));
-    assert!(is_match("a/b//", "a/b//"));
-    assert!(is_match(r"a\b\\", r"a\b\\"));
-    assert!(!is_match(r"a\b\\", r"a\b\"));
-    assert!(is_match("/packages/pkg-한글", "/packages/pkg-*"));
-    assert!(is_match("/packages/pkg-한글", "/packages/pkg-??"));
-    assert!(!is_match("/packages/pkg-한글", "/packages/pkg-?"));
+    assert_match(r"packages\a\", "packages/a");
+    assert_match(r"packages/a\", "packages/a");
+    assert_match(r"packages\a/", "packages/a");
+    assert_no_match("packages/a", "/packages/a");
+    assert_match("/packages/a/", "/packages/a");
+    assert_match("/", "");
+    assert_no_match("a/b//", "a/b");
+    assert_no_match("a/b//", "a/b/");
+    assert_match("a/b//", "a/b//");
+    assert_match(r"a\b\\", r"a\b\\");
+    assert_no_match(r"a\b\\", r"a\b\");
+    assert_match(r"\\server\share\a\", "//server/share/a");
+    assert_no_match(r"\\server\share\a", "//server/other/*");
+    assert_match("/packages/pkg-한글", "/packages/pkg-*");
+    assert_match("/packages/pkg-한글", "/packages/pkg-??");
+    assert_no_match("/packages/pkg-한글", "/packages/pkg-?");
+}
+
+#[test]
+fn globstar_prefix_and_suffix_match_and_reject_consistently() {
+    assert_match("/packages/a/b/c/sub", "/packages/a/b/c/**");
+    assert_no_match("/apps/a/b/c/sub", "/packages/a/b/c/**");
+    assert_no_match("/packages/a/b", "/packages/a/b/c/**");
+    assert_match("/packages/a/b/c/pkg/index", "/packages/a/**/pkg/index");
+    assert_no_match("/packages/a/b/c/pkg/other", "/packages/a/**/pkg/index");
+    assert_no_match("/packages/a/.hidden/pkg/index", "/packages/a/**/pkg/index");
+    assert_match("/packages/a/b/c/pkg/index", "/packages/a/**/b/**/pkg/index");
+    assert_no_match("/packages/a/b/c/pkg/other", "/packages/a/**/b/**/pkg/index");
 }

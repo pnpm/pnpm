@@ -1816,17 +1816,47 @@ fn multiple_glob_dir_selectors_reuse_normalized_paths_with_mixed_separators() {
                 ..Default::default()
             },
             ProjectSelector {
-                exclude: true,
-                parent_dir: Some(PathBuf::from(r"C:\ws\packages\**\internal")),
+                parent_dir: Some(PathBuf::from("C:/ws/apps/*")),
                 ..Default::default()
             },
             ProjectSelector {
-                parent_dir: Some(PathBuf::from("C:/ws/apps/*")),
+                exclude: true,
+                parent_dir: Some(PathBuf::from(r"C:\ws\packages\**\internal")),
                 ..Default::default()
             },
         ],
     );
     assert_eq!(result, [r"C:\ws\packages\a", r"C:\ws\packages\nested\b", "C:/ws/apps/web/"]);
+}
+
+#[test]
+fn single_glob_dir_selector_normalizes_mixed_separators() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node(r"C:\ws\packages\a\", "a", &[]),
+        node(r"\\server\share\packages\b", "b", &[]),
+        node("C:/ws/apps/web/", "web", &[]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("C:/ws/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(result, [r"C:\ws\packages\a\"]);
+
+    let unc_result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("//server/share/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(unc_result, [r"\\server\share\packages\b"]);
 }
 
 #[test]
