@@ -221,20 +221,27 @@ pub fn is_stale_stream(error: &RegistryError) -> bool {
     message.contains("STREAM_EXPIRED") || message.contains("Received an invalid baton")
 }
 
-/// Whether `error` is a violated uniqueness constraint.
+/// Whether `error` is a violated `UNIQUE` or `PRIMARY KEY` constraint.
+///
+/// The generic `SQLITE_CONSTRAINT` code also covers `NOT NULL`, `CHECK`, and
+/// `FOREIGN KEY` failures, so it counts only with `SQLite`'s uniqueness
+/// message.
 #[must_use]
 pub fn is_unique_violation(error: &LibsqlError) -> bool {
+    const SQLITE_CONSTRAINT_PRIMARYKEY: i32 = 1555;
+    const SQLITE_CONSTRAINT_UNIQUE: i32 = 2067;
     match error {
         LibsqlError::SqliteFailure(code, message)
         | LibsqlError::RemoteSqliteFailure(_, code, message) => {
-            *code == 19 || *code == 2067 || message.contains("UNIQUE constraint failed")
+            matches!(*code, SQLITE_CONSTRAINT_PRIMARYKEY | SQLITE_CONSTRAINT_UNIQUE)
+                || message.contains("UNIQUE constraint failed")
         }
         LibsqlError::Hrana(error) => {
             let message = error.to_string();
             message.contains("UNIQUE constraint failed")
                 || hrana_result_code(&message)
                     .is_some_and(|code| {
-                        matches!(code, "SQLITE_CONSTRAINT" | "SQLITE_CONSTRAINT_UNIQUE")
+                        matches!(code, "SQLITE_CONSTRAINT_PRIMARYKEY" | "SQLITE_CONSTRAINT_UNIQUE")
                     })
         }
         _ => false,
