@@ -10,6 +10,10 @@ use super::{
     nerf_dart,
     split_creds_key,
 };
+use crate::config_env::{
+    EmptyEnvValue,
+    read_pnpm_config_env,
+};
 use pnpm_network::{
     canonicalize_npm_registry_url,
     normalize_registry_url,
@@ -226,13 +230,8 @@ impl NpmrcAuth {
                 JsonAuthOrigin::File,
             );
         }
-        // Lowercase is the documented form; UPPER covers the all-caps shell
-        // convention some CI runners apply.
-        let env_value = Sys::var("pnpm_config__auth")
-            .filter(|value| !value.is_empty())
-            .or_else(|| Sys::var("PNPM_CONFIG__AUTH").filter(|value| !value.is_empty()));
-        if let Some(value) = env_value {
-            auth.apply_json_auth(serde_json::from_str(&value)?, JsonAuthOrigin::Env);
+        if let Some(var) = read_pnpm_config_env::<Sys>("_auth", EmptyEnvValue::Unset) {
+            auth.apply_json_auth(serde_json::from_str(&var.value)?, JsonAuthOrigin::Env);
         }
         auth.expand_json_auth_tokens::<Sys>();
         Ok(auth)

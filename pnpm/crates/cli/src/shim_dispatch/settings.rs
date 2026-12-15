@@ -28,6 +28,11 @@ use super::{
     wanted_package_manager,
 };
 use node_semver::Range;
+use pnpm_config::{
+    ConfigEnvVar,
+    EmptyEnvValue,
+    read_pnpm_config_env,
+};
 use std::collections::HashSet;
 
 /// The `globalShims` setting at dispatch time, so config edits take
@@ -72,7 +77,7 @@ pub(crate) enum LoadGlobalShimsSettingError {
     DirEnv(pnpm_config::UnexpandedWindowsEnvVar),
     #[display("malformed {env_name} value {value:?}: {source}")]
     Environment {
-        env_name: &'static str,
+        env_name: String,
         value: String,
         source: serde_json::Error,
     },
@@ -133,19 +138,16 @@ pub(crate) fn apply_settings_above_global_config(
     {
         shims.apply(&layer);
     }
-    for env_name in ["PNPM_CONFIG_GLOBAL_SHIMS", "pnpm_config_global_shims"] {
-        if let Ok(value) = std::env::var(env_name)
-            && !value.is_empty()
-        {
-            let layer = serde_json::from_str::<GlobalShimsSetting>(&value)
-                .map_err(|source| LoadGlobalShimsSettingError::Environment {
-                    env_name,
-                    value,
-                    source,
-                })?;
-            shims.apply(&layer);
-            break;
-        }
+    if let Some(ConfigEnvVar { name, value }) =
+        read_pnpm_config_env::<Host>("global_shims", EmptyEnvValue::Unset)
+    {
+        let layer = serde_json::from_str::<GlobalShimsSetting>(&value)
+            .map_err(|source| LoadGlobalShimsSettingError::Environment {
+                env_name: name,
+                value,
+                source,
+            })?;
+        shims.apply(&layer);
     }
     Ok(())
 }

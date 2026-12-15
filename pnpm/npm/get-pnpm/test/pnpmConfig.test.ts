@@ -441,6 +441,15 @@ describe('pnpmProxyConfig', () => {
     assert.deepEqual(pnpmProxyConfig({ homeDir: disabled.home, env: { HTTPS_PROXY: 'http://env.test/', HTTP_PROXY: 'http://env.test/' } }), {})
   })
 
+  test('takes the later of pnpm_config_https_proxy and PNPM_CONFIG_HTTPS_PROXY, skipping an empty one', () => {
+    const { cwd, home } = layout({})
+    mock.method(process, 'cwd', () => cwd)
+    const httpsProxy = (env: NodeJS.ProcessEnv): string | undefined => pnpmProxyConfig({ homeDir: home, env }).HTTPS_PROXY
+    assert.equal(httpsProxy({ pnpm_config_https_proxy: 'http://lower.test/', PNPM_CONFIG_HTTPS_PROXY: 'http://upper.test/' }), 'http://upper.test/')
+    assert.equal(httpsProxy({ PNPM_CONFIG_HTTPS_PROXY: 'http://upper.test/', pnpm_config_https_proxy: 'http://lower.test/' }), 'http://lower.test/')
+    assert.equal(httpsProxy({ pnpm_config_https_proxy: 'http://lower.test/', PNPM_CONFIG_HTTPS_PROXY: '' }), 'http://lower.test/')
+  })
+
   test('takes proxy and noproxy from the global config.yaml and PNPM_CONFIG_*, and turns the proxy off with proxy: false', () => {
     const { home } = layout({ user: ['proxy=http://npmrc-legacy.test/', 'noproxy=npmrc.test'] })
     const configHome = writeGlobalConfig(home, 'proxy: http://yaml-legacy.test/\nnoproxy: yaml.test\n')

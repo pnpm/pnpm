@@ -611,3 +611,47 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "update",
     "versioning",
 ];
+
+#[test]
+fn later_env_var_wins_between_spellings() {
+    const ENTRIES: &[(&str, &str)] = &[
+        ("pnpm_config_store_dir", "/lower"),
+        ("PNPM_CONFIG_STORE_DIR", "/upper"),
+        ("PNPM_CONFIG_SAVE_PREFIX", "^"),
+        ("pnpm_config_save_prefix", ""),
+    ];
+    struct EnvOrdered;
+    impl EnvVar for EnvOrdered {
+        fn var(name: &str) -> Option<String> {
+            ENTRIES
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| (*value).to_owned())
+        }
+        fn vars() -> Vec<(String, String)> {
+            ENTRIES
+                .iter()
+                .map(|(key, value)| ((*key).to_owned(), (*value).to_owned()))
+                .collect()
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvOrdered>().settings;
+    assert_eq!(settings.store_dir.as_deref(), Some("/upper"));
+    assert_eq!(settings.save_prefix.as_deref(), Some(""));
+}
+
+#[test]
+fn empty_env_var_falls_back_to_the_other_spelling() {
+    struct EnvEmptyUpper;
+    impl EnvVar for EnvEmptyUpper {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_store_dir" => Some("/lower".to_owned()),
+                "PNPM_CONFIG_STORE_DIR" => Some(String::new()),
+                _ => None,
+            }
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyUpper>().settings;
+    assert_eq!(settings.store_dir.as_deref(), Some("/lower"));
+}

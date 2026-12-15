@@ -63,6 +63,8 @@ globalPackagesConfig:
 
 Environment variables whose names start with `pnpm_config_` (or `PNPM_CONFIG_`) are loaded into configuration. These override settings from `pnpm-workspace.yaml` but not CLI arguments.
 
+If a setting is set under both spellings, such as `pnpm_config_registry` and `PNPM_CONFIG_REGISTRY`, the variable that comes later in the environment wins, as in npm. An empty variable counts as unset, except for settings where an empty value has a meaning, such as `savePrefix`.
+
 :::warning
 
 pnpm does not read `npm_config_*` environment variables. Use `pnpm_config_*` environment variables instead (e.g., `pnpm_config_registry` instead of `npm_config_registry`). The exceptions are:

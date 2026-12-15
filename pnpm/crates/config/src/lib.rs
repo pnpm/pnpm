@@ -69,6 +69,11 @@ pub use cli_layer::{
     CliLayer,
     CommandTarget,
 };
+pub use config_env::{
+    ConfigEnvVar,
+    EmptyEnvValue,
+    read_pnpm_config_env,
+};
 pub use global_packages::GLOBAL_PACKAGES_UNSUPPORTED_KEYS;
 pub use loading::ConfigLoadFailure;
 pub use macos_backup::MacosBackupConfig;
@@ -202,6 +207,7 @@ mod boot_config;
 mod cas;
 mod ci_detection;
 mod cli_layer;
+mod config_env;
 mod defaults;
 mod env_overlay;
 mod global_bin_check;
@@ -480,25 +486,6 @@ fn read_npmrc_file<Sys: api::FsReadFile>(path: &Path) -> Result<Option<String>, 
         Err(_) if path.is_dir() => Ok(None),
         Err(error) => Err(format!(r#"Issue while reading "{}". {error}"#, path.display())),
     }
-}
-
-/// Read `pnpm_config_<lower>`, falling back to `PNPM_CONFIG_<UPPER>`,
-/// treating an empty value as unset. Used for the env vars that have to
-/// be resolved before `.npmrc` is loaded (they decide *which*
-/// user-level `.npmrc` gets read).
-fn read_pnpm_env<Sys: EnvVar>(lower: &str, upper: &str) -> Option<String> {
-    Sys::var(&format!("pnpm_config_{lower}"))
-        .or_else(|| Sys::var(&format!("PNPM_CONFIG_{upper}")))
-        .filter(|value| !value.is_empty())
-}
-
-/// The `npm_config_<key>` / `NPM_CONFIG_<KEY>` compatibility shim, so an
-/// `npm_config_userconfig` / `NPM_CONFIG_USERCONFIG` pointing at a custom
-/// `.npmrc` (e.g. `actions/setup-node`) keeps working.
-fn read_npm_env<Sys: EnvVar>(lower: &str, upper: &str) -> Option<String> {
-    Sys::var(&format!("npm_config_{lower}"))
-        .or_else(|| Sys::var(&format!("NPM_CONFIG_{upper}")))
-        .filter(|value| !value.is_empty())
 }
 
 #[cfg(test)]
