@@ -48,6 +48,7 @@ use crate::{
         query::{
             OutdatedDisplayVersions,
             OutdatedMetadata,
+            TargetLinks,
         },
     },
     ecosystem_install::InstallContext,
@@ -197,8 +198,7 @@ fn build_cargo_outdated_package(
         metadata: OutdatedMetadata {
             update_prefix: "crate:",
             deprecated: None,
-            repository: None,
-            homepage,
+            links: TargetLinks { homepage, repository: None },
             workspace: workspace_name.map(str::to_string),
             display_versions: Some(Box::new(OutdatedDisplayVersions {
                 current: current.to_string(),

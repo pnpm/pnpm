@@ -309,10 +309,7 @@ pub(crate) struct OutdatedMetadata {
     /// Deprecation reason of the `target` version, when the registry
     /// marked it deprecated.
     pub deprecated: Option<String>,
-    /// `homepage` of the package, shown in the `--long` details column
-    /// when the registry serves it.
-    pub homepage: Option<String>,
-    pub repository: Option<String>,
+    pub links: TargetLinks,
     /// Name of the workspace project this dependency was found in, shown
     /// in the interactive update list's `Workspace` column. `None` for a
     /// project without a `name`, and for entries that belong to no
@@ -327,6 +324,14 @@ pub(crate) struct OutdatedMetadata {
     /// The trust evidence of `current` and `target`, set only when the
     /// query asked for it with [`OutdatedQuery::apply_trust_policy`].
     pub trust: Option<TrustChange>,
+}
+
+/// Where the project of the `target` version lives, as its manifest says.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct TargetLinks {
+    /// Shown in the `--long` details column when the registry serves it.
+    pub homepage: Option<String>,
+    pub repository: Option<String>,
 }
 
 /// A dependency as a project's `package.json` declares it, after overrides.
@@ -360,8 +365,7 @@ impl From<github_actions::OutdatedGitHubAction> for OutdatedPackage {
             metadata: OutdatedMetadata {
                 update_prefix: "",
                 deprecated: None,
-                homepage: Some(action.homepage),
-                repository: None,
+                links: TargetLinks { homepage: Some(action.homepage), repository: None },
                 workspace: None,
                 display_versions: None,
                 declaration: None,

@@ -11,6 +11,7 @@ use crate::{
         query::{
             OutdatedDisplayVersions,
             OutdatedMetadata,
+            TargetLinks,
         },
     },
 };
@@ -110,8 +111,7 @@ fn outdated_row(pin: &Channel, newer: &Channel, workspace: Option<String>) -> Ou
         metadata: OutdatedMetadata {
             update_prefix: "",
             deprecated: None,
-            homepage: None,
-            repository: None,
+            links: TargetLinks::default(),
             workspace,
             display_versions: Some(Box::new(OutdatedDisplayVersions {
                 current: pin.to_string(),
