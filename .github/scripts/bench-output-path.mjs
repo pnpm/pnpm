@@ -21,11 +21,11 @@ export function resolveBenchOutputPath (output) {
 }
 
 function ensureBenchDir (benchDir, output) {
-  if (!existsSync(benchDir)) {
+  const stats = lstatIfExists(benchDir)
+  if (stats == null) {
     mkdirSync(benchDir)
     return
   }
-  const stats = lstatSync(benchDir)
   if (stats.isSymbolicLink() || !stats.isDirectory()) {
     throw new Error(`Output path must be under .bench/: ${output}`)
   }
@@ -43,8 +43,18 @@ function assertNoSymlinkAncestors (benchDir, outputParent, output) {
 }
 
 function assertNotSymlink (path, output) {
-  if (existsSync(path) && lstatSync(path).isSymbolicLink()) {
+  if (lstatIfExists(path)?.isSymbolicLink()) {
     throw new Error(`Output path must be under .bench/: ${output}`)
+  }
+}
+
+// `existsSync` follows symlinks and reports a dangling one as missing.
+function lstatIfExists (path) {
+  try {
+    return lstatSync(path)
+  } catch (err) {
+    if (err.code === 'ENOENT') return undefined
+    throw err
   }
 }
 
