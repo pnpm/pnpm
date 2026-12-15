@@ -169,8 +169,11 @@ fn tarball_entry_mode(tarball: &Path, entry_name: &str) -> u32 {
     panic!("entry {entry_name:?} not found in {}", tarball.display());
 }
 
-/// macOS and Windows file systems reject file names that are not valid UTF-8.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "macOS file systems reject file names that are not valid UTF-8"
+)]
 #[test]
 fn packs_a_file_whose_name_is_not_utf8() {
     use std::os::unix::ffi::OsStrExt;

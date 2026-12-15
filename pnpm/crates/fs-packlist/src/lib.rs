@@ -67,6 +67,14 @@ pub enum PacklistError {
         #[error(source)]
         source: std::io::Error,
     },
+    /// Two file names that differ only in bytes that are not valid UTF-8
+    /// map to the same name in the package.
+    #[display("{first:?} and {second:?} have the same name in the package: {name}")]
+    #[diagnostic(
+        code(ERR_PNPM_FS_PACKLIST_NAME_COLLISION),
+        help("Rename one of the files so that both names are valid UTF-8.")
+    )]
+    NameCollision { name: String, first: PathBuf, second: PathBuf },
 }
 
 /// Version-control directory names that exclude every file under
@@ -189,17 +197,34 @@ fn collect_own_files(
     options: PackageRules<'_>,
 ) -> Result<SelectedPackageFiles, PacklistError> {
     let mut out = SelectedPackageFiles::default();
+    let mut collision = None;
     walk_files::<Host>(pkg_dir, options, &mut |path, file_type| {
         if let Some(entry) = classify_entry(pkg_dir, path, file_type) {
             let rel = relative_forward_slash(pkg_dir, path);
-            out.files.insert(rel.clone(), path.to_path_buf());
-            if let PackableEntry::Symlink(admitted) = entry {
-                out.links.insert(rel, admitted);
-            }
+            let new_collision = insert_entry(&mut out, rel, path, entry);
+            collision = collision.take().or(new_collision);
         }
     })
     .map_err(|source| io_error(pkg_dir, source))?;
-    Ok(out)
+    match collision {
+        Some(error) => Err(error),
+        None => Ok(out),
+    }
+}
+
+/// Add a selected entry under `rel`. Returns the collision when `rel` already
+/// holds another file.
+fn insert_entry(
+    out: &mut SelectedPackageFiles,
+    rel: String,
+    path: &Path,
+    entry: PackableEntry,
+) -> Option<PacklistError> {
+    if let PackableEntry::Symlink(admitted) = entry {
+        out.links.insert(rel.clone(), admitted);
+    }
+    let first = out.files.insert(rel.clone(), path.to_path_buf())?;
+    Some(PacklistError::NameCollision { name: rel, first, second: path.to_path_buf() })
 }
 
 /// Whether `file_name` names a temporary lockfile staged by an atomic write.

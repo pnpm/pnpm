@@ -28,8 +28,11 @@ fn main_field_pointing_at_always_excluded_basename_is_refused() {
     );
 }
 
-/// macOS and Windows file systems reject file names that are not valid UTF-8.
-#[cfg(target_os = "linux")]
+#[cfg(unix)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "macOS file systems reject file names that are not valid UTF-8"
+)]
 #[test]
 fn non_utf8_file_name_keeps_its_on_disk_source_path() {
     use std::os::unix::ffi::OsStrExt;
@@ -48,5 +51,28 @@ fn non_utf8_file_name_keeps_its_on_disk_source_path() {
         packlist(root, &manifest)
             .unwrap()
             .contains(&"latin1-�.txt".to_string()),
+    );
+}
+
+#[cfg(unix)]
+#[cfg_attr(
+    not(target_os = "linux"),
+    ignore = "macOS file systems reject file names that are not valid UTF-8"
+)]
+#[test]
+fn non_utf8_file_names_with_the_same_lossy_name_are_rejected() {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    touch(root, "package.json");
+    std::fs::write(root.join(std::ffi::OsStr::from_bytes(b"latin1-\xe8.txt")), "a").unwrap();
+    std::fs::write(root.join(std::ffi::OsStr::from_bytes(b"latin1-\xe9.txt")), "b").unwrap();
+
+    let manifest = json!({ "name": "x", "version": "0.0.0" });
+    let error = packlist(root, &manifest).unwrap_err();
+
+    assert!(
+        matches!(&error, crate::PacklistError::NameCollision { name, .. } if name == "latin1-�.txt"),
+        "{error}",
     );
 }
