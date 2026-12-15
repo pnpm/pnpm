@@ -892,6 +892,37 @@ mod changed_packages {
     }
 
     #[test]
+    fn changed_file_outside_every_project_has_no_owner() {
+        let workspace = TempDir::new().expect("create tempdir");
+        let workspace_dir = workspace.path();
+        init_repo(workspace_dir);
+        let pkg_a_dir = workspace_dir.join("package-a");
+        touch(&pkg_a_dir.join("file.js"));
+        commit_all(workspace_dir);
+
+        fs::write(pkg_a_dir.join("file.js"), "changed").expect("write file.js");
+        touch(&workspace_dir.join("README.md"));
+        commit_all(workspace_dir);
+
+        let changed = crate::get_changed_projects::get_changed_projects(
+            vec![pkg_a_dir.clone()],
+            "HEAD~1",
+            &crate::get_changed_projects::GetChangedProjectsOptions {
+                workspace_dir,
+                working_dir: None,
+                test_pattern: &[],
+                changed_files_ignore_pattern: &[],
+                project_dependencies: None,
+                use_glob_dir_filtering: false,
+                include_untracked: false,
+            },
+        )
+        .expect("get changed projects");
+        assert_eq!(changed.changed_projects, [pkg_a_dir]);
+        assert!(changed.ignore_dependent_for_projects.is_empty());
+    }
+
+    #[test]
     fn selection_fails_for_nonexistent_diff_branch() {
         let workspace = TempDir::new().expect("create tempdir");
         init_repo(workspace.path());
