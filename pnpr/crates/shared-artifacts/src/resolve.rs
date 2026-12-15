@@ -9,6 +9,7 @@ use std::{
 
 use futures_util::{
     StreamExt as _,
+    TryFutureExt as _,
     TryStreamExt as _,
     future::try_join_all,
     stream,
@@ -17,6 +18,7 @@ use object_store::{
     ObjectMeta,
     path::Path as ObjectPath,
 };
+use tokio::sync::Semaphore;
 
 use super::{
     ArtifactCandidate,
@@ -41,9 +43,16 @@ use super::{
     protocol_error,
 };
 
-/// Candidates one lookup resolves at once. Each costs an object-store listing
-/// and then a read of each of its variants, which run together.
+/// Candidates one lookup resolves at once, and variant reads it has in
+/// flight across them. Each candidate costs an object-store listing and then
+/// a read of each of its variants.
 pub(super) const RESOLVE_CONCURRENCY: usize = 16;
+
+/// What the candidates of one lookup share while they resolve at once.
+struct LookupLimits {
+    budget: ResolveBudget,
+    variant_reads: Semaphore,
+}
 
 impl SharedArtifactStore {
     pub async fn resolve(
@@ -66,21 +75,29 @@ impl SharedArtifactStore {
                 return Err(bad_request("lookup contains a duplicate candidate".to_string()));
             }
         }
-        let budget = ResolveBudget::starting_at(serialized_size(&ResolveArtifactsResponse {
-            artifacts: Vec::new(),
-        })?);
+        let limits = LookupLimits {
+            budget: ResolveBudget::starting_at(serialized_size(&ResolveArtifactsResponse {
+                artifacts: Vec::new(),
+            })?),
+            variant_reads: Semaphore::new(RESOLVE_CONCURRENCY),
+        };
         // Built before the stream rather than in a `map` closure: a closure
         // returning a borrowing future fails the router's `Send` check.
         let resolutions: Vec<_> = request.candidates
             .iter()
-            .map(|candidate| self.resolve_candidate(caller, candidate, &budget))
+            .enumerate()
+            .map(|(index, candidate)| {
+                self.resolve_candidate(caller, candidate, &limits)
+                    .map_ok(move |resolution| (index, resolution))
+            })
             .collect();
-        let mut resolutions = stream::iter(resolutions).buffered(RESOLVE_CONCURRENCY);
+        let mut resolved: Vec<(usize, Option<ResolvedArtifact>)> =
+            stream::iter(resolutions).buffer_unordered(RESOLVE_CONCURRENCY).try_collect().await?;
+        resolved.sort_unstable_by_key(|(index, _)| *index);
         let mut artifacts = Vec::new();
-        while let Some(resolution) = resolutions.try_next().await? {
-            let Some(resolved) = resolution else { continue };
-            budget.add_response(&resolved, !artifacts.is_empty())?;
-            artifacts.push(resolved);
+        for artifact in resolved.into_iter().filter_map(|(_, resolution)| resolution) {
+            limits.budget.add_response(&artifact, !artifacts.is_empty())?;
+            artifacts.push(artifact);
         }
         Ok(ResolveArtifactsResponse { artifacts })
     }
@@ -89,7 +106,7 @@ impl SharedArtifactStore {
         &self,
         caller: &(impl OwnerAccess + ?Sized),
         candidate: &ArtifactCandidate,
-        budget: &ResolveBudget,
+        limits: &LookupLimits,
     ) -> Result<Option<ResolvedArtifact>> {
         let owner = match owner_key(caller, &candidate.owner) {
             Ok(owner) => owner,
@@ -101,17 +118,18 @@ impl SharedArtifactStore {
         let prefix = self.object_path(&prefix);
         let entries: Vec<ObjectMeta> = self.store
             .list(Some(&prefix))
+            .map_err(RegistryError::from)
             .try_filter(|entry| ready(is_variant_file(object_name(&entry.location))))
             .take(MAX_VARIANTS_PER_CANDIDATE)
+            .and_then(|entry| ready(limits.budget.add_scan(entry.size).map(|()| entry)))
             .try_collect()
             .await?;
-        for entry in &entries {
-            budget.add_scan(entry.size)?;
-        }
         let variants: Vec<ArtifactVariant> = try_join_all(
             entries
                 .iter()
-                .map(|entry| self.read_matching_variant(&entry.location, candidate)),
+                .map(|entry| {
+                    self.read_matching_variant(&entry.location, candidate, &limits.variant_reads)
+                }),
         )
         .await?
         .into_iter()
@@ -129,7 +147,14 @@ impl SharedArtifactStore {
         &self,
         location: &ObjectPath,
         candidate: &ArtifactCandidate,
+        variant_reads: &Semaphore,
     ) -> Result<Option<ArtifactVariant>> {
+        let _permit = variant_reads
+            .acquire()
+            .await
+            .map_err(|_| RegistryError::Internal {
+                reason: "shared artifact lookup closed its read limit".to_string(),
+            })?;
         let Some(bytes) = self.read_object_path(location).await? else {
             return Ok(None);
         };
