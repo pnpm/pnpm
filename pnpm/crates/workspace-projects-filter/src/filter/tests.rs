@@ -919,7 +919,7 @@ mod changed_packages {
         )
         .expect("get changed projects");
         assert_eq!(changed.changed_projects, [pkg_a_dir]);
-        assert!(changed.ignore_dependent_for_projects.is_empty());
+        assert_eq!(changed.ignore_dependent_for_projects, Vec::<std::path::PathBuf>::new());
     }
 
     #[test]
