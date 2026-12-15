@@ -267,7 +267,7 @@ fn colored_table_borders_stay_aligned() {
 fn json_report_long_includes_latest_manifest() {
     let mut item = pkg("foo", "1.0.0", "2.0.0", DependencyGroup::Prod);
     item.metadata.deprecated = Some("do not use".to_string());
-    item.metadata.homepage = Some("https://example.com".to_string());
+    item.metadata.links.homepage = Some("https://example.com".to_string());
     let value: serde_json::Value =
         serde_json::from_str(&render_json(&[item], true)).expect("valid JSON");
     let manifest = &value["foo"]["latestManifest"];

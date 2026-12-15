@@ -336,7 +336,7 @@ fn render_details(pkg: &OutdatedPackage) -> String {
     {
         outputs.push(red(&sanitize_inline(reason)));
     }
-    if let Some(homepage) = &pkg.metadata.homepage {
+    if let Some(homepage) = &pkg.metadata.links.homepage {
         outputs.push(underline(&sanitize_inline(homepage)));
     }
     outputs.join("\n")

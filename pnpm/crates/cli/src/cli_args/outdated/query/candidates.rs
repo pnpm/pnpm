@@ -17,6 +17,7 @@ use super::{
     OutdatedRun,
     PackageManifest,
     ResolverWantedDependency,
+    TargetLinks,
     TargetVersion,
     TrustChange,
     Version,
@@ -429,16 +430,16 @@ fn outdated_target(
             deprecated,
             workspace: Some(workspace.to_string()),
             declaration: Some(declaration),
-            ..target_links(target_manifest)
+            links: target_links(target_manifest),
+            ..OutdatedMetadata::default()
         },
     })
 }
 
-/// The `homepage` and `repository` of `target_manifest`.
 fn target_links(
     target_manifest: &pnpm_resolving_resolver_base::SharedDependencyManifest,
-) -> OutdatedMetadata {
-    OutdatedMetadata {
+) -> TargetLinks {
+    TargetLinks {
         homepage: target_manifest
             .get("homepage")
             .and_then(serde_json::Value::as_str)
@@ -447,7 +448,6 @@ fn target_links(
             .get("repository")
             .and_then(repository_url)
             .map(str::to_string),
-        ..OutdatedMetadata::default()
     }
 }
 

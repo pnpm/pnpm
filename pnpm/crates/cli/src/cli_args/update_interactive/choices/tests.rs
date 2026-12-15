@@ -236,7 +236,7 @@ fn columns_line_up_across_groups() {
 #[test]
 fn the_header_row_lines_up_with_its_rows() {
     let mut package = pkg("a", "a", "1.0.0", "2.0.0", DependencyGroup::Prod);
-    package.metadata.homepage = Some("https://example.test/".to_string());
+    package.metadata.links.homepage = Some("https://example.test/".to_string());
     package.metadata.workspace = Some("web".to_string());
 
     let groups = update_choices(&[&package], true, UpdateDetails::Long);
@@ -331,7 +331,7 @@ fn two_aliases_of_one_package_are_both_offered() {
 #[test]
 fn control_characters_in_registry_metadata_are_stripped() {
     let mut package = pkg("foo", "foo\u{1b}[31m", "1.0.0", "2.0.0", DependencyGroup::Prod);
-    package.metadata.homepage = Some("https://example.test/\u{1b}[2J\nEVIL".to_string());
+    package.metadata.links.homepage = Some("https://example.test/\u{1b}[2J\nEVIL".to_string());
     let packages = [package];
 
     let groups = update_choices(&packages.iter().collect::<Vec<_>>(), false, UpdateDetails::Long);
@@ -496,7 +496,7 @@ fn with_trust(
     target: Option<TrustEvidence>,
 ) -> OutdatedPackage {
     package.metadata.trust = Some(TrustChange { current, target });
-    package.metadata.homepage = Some("https://example.test/".to_string());
+    package.metadata.links.homepage = Some("https://example.test/".to_string());
     package
 }
 
@@ -574,15 +574,15 @@ fn no_trust_column_without_trust_evidence() {
 #[test]
 fn long_uses_repository_when_homepage_is_missing_and_sanitizes_urls() {
     let mut package = pkg("foo", "foo", "1.0.0", "2.0.0", DependencyGroup::Prod);
-    package.metadata.repository = Some("https://example.com/\x1b[31mrepo\n".to_string());
+    package.metadata.links.repository = Some("https://example.com/\x1b[31mrepo\n".to_string());
     for homepage in [None, Some(String::new())] {
-        package.metadata.homepage = homepage;
+        package.metadata.links.homepage = homepage;
         let groups = update_choices(&[&package], false, UpdateDetails::Long);
         dbg!(&groups);
         assert!(groups[0].rows[1].label.ends_with("https://example.com/[31mrepo"));
         assert!(!groups[0].rows[1].label.contains(['\x1b', '\n']));
     }
-    package.metadata.repository = None;
+    package.metadata.links.repository = None;
     let groups = update_choices(&[&package], false, UpdateDetails::Long);
     assert_eq!(groups[0].rows[1].label.split_whitespace().last(), Some("2.0.0"));
 }

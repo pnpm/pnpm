@@ -323,10 +323,10 @@ fn choice_cells(choice: &Choice<'_>, columns: ChoiceColumns) -> Vec<String> {
     }
     if columns.details.shows_urls() {
         row.push(
-            package.metadata.homepage
+            package.metadata.links.homepage
                 .as_deref()
                 .filter(|url| !url.is_empty())
-                .or(package.metadata.repository.as_deref())
+                .or(package.metadata.links.repository.as_deref())
                 .map(sanitize_inline)
                 .unwrap_or_default()
                 .into_owned(),
