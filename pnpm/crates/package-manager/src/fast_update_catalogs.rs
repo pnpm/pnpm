@@ -1,10 +1,6 @@
 use node_semver::Version;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_lockfile::Lockfile;
-use pnpm_pkg_name_split::{
-    ScopeSplit,
-    split_scope,
-};
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
 use rustc_hash::FxHashSet;
 use std::{
@@ -216,10 +212,14 @@ fn build_importer_catalog_index(lockfile: &Lockfile) -> FxHashSet<(&str, Option<
 }
 
 fn split_pkg_name(alias: &str) -> Option<(Option<&str>, &str)> {
-    match split_scope(alias) {
-        Ok(ScopeSplit::Scoped { scope, bare }) => Some((Some(scope.as_str()), bare)),
-        Ok(ScopeSplit::Unscoped) => Some((None, alias)),
-        Err(_) => None,
+    if alias.is_empty() {
+        return None;
+    }
+    match alias.strip_prefix('@') {
+        Some(rest) => rest
+            .split_once('/')
+            .map(|(scope, bare)| (Some(scope), bare)),
+        None => Some((None, alias)),
     }
 }
 
