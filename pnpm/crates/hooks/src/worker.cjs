@@ -262,7 +262,8 @@ const DEPENDENCY_FIELDS = new Set(["dependencies", "devDependencies", "optionalD
 function serializeReadPackageResult(id, pkg) {
   const response = { id, ok: pkg };
   let manifest;
-  const dependencyFieldOf = new Map();
+  let dependencyField = null;
+  let dependencyMap = null;
   function validateSerializedValue(key, value) {
     if (this === response) {
       if (key === "ok") {
@@ -272,14 +273,20 @@ function serializeReadPackageResult(id, pkg) {
         manifest = value;
       }
     } else if (this === manifest) {
+      // JSON.stringify writes a property's whole value before it visits the
+      // next one, so the dependency map in progress ends at the next manifest
+      // key. The same object can appear again elsewhere as other metadata.
+      dependencyField = null;
+      dependencyMap = null;
       if (DEPENDENCY_FIELDS.has(key) && value != null) {
         if (!isJsonObject(value)) {
           throw new BadReadPackageResultError("readPackage hook returned package manifest object's property '" + key + "' must be an object.");
         }
-        dependencyFieldOf.set(value, key);
+        dependencyField = key;
+        dependencyMap = value;
       }
-    } else if (dependencyFieldOf.has(this) && typeof value !== "string") {
-      throw new BadReadPackageResultError("readPackage hook returned an invalid range for '" + key + "' in the '" + dependencyFieldOf.get(this) + "' of " + describePackage(manifest) + ". Expected a string, got " + (value === null ? "null" : typeof value) + ". To remove the dependency, delete the property.");
+    } else if (this === dependencyMap && typeof value !== "string") {
+      throw new BadReadPackageResultError("readPackage hook returned an invalid range for '" + key + "' in the '" + dependencyField + "' of " + describePackage(manifest) + ". Expected a string, got " + (value === null ? "null" : typeof value) + ". To remove the dependency, delete the property.");
     }
     return value;
   }
@@ -291,9 +298,11 @@ function serializeReadPackageResult(id, pkg) {
   }
 }
 
-// JSON.stringify writes a boxed primitive as the primitive, not as an object.
+// JSON.stringify writes a boxed primitive or a raw JSON wrapper as the value
+// it holds, not as an object.
 function isJsonObject(value) {
-  return value !== null && typeof value === "object" && !Array.isArray(value) && !isBoxedPrimitive(value);
+  return value !== null && typeof value === "object" && !Array.isArray(value) &&
+    !isBoxedPrimitive(value) && !JSON.isRawJSON?.(value);
 }
 
 function serializeHookObjectResult(id, updated, spec) {

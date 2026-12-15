@@ -141,6 +141,38 @@ async fn read_package_applies_a_self_removing_to_json_accessor() {
 }
 
 #[tokio::test]
+async fn read_package_rejects_a_raw_json_dependency_field() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage (pkg) { if (typeof JSON.rawJSON !== 'function') return { name: 'foo', dependencies: 42 }; pkg.dependencies = JSON.rawJSON('42'); return pkg } } }",
+    );
+    let err = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect_err("a raw JSON number is not a dependency map");
+    assert!(matches!(err, pnpm_hooks::HookError::BadReadPackageResult { .. }), "{err}");
+    assert!(err.to_string().contains("'dependencies' must be an object"), "{err}");
+}
+
+#[tokio::test]
+async fn read_package_checks_ranges_only_inside_dependency_fields() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage () { const shared = { bar: '1.0.0' }; return { name: 'foo', dependencies: shared, get metadata () { shared.bar = 1; return shared } } } } }",
+    );
+    let pkg = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect("the serialized dependencies are valid");
+    assert_eq!(pkg["dependencies"]["bar"], "1.0.0");
+    assert_eq!(pkg["metadata"]["bar"], 1);
+}
+
+#[tokio::test]
 async fn read_package_rejects_unserializable_results() {
     let (hooks, _tmp) = cjs_hooks(
         "module.exports = { hooks: { readPackage () { const pkg = { name: 'foo' }; pkg.self = pkg; return pkg } } }",
