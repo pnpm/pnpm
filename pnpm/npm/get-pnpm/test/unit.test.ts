@@ -217,9 +217,11 @@ describe('verifyRegistrySignature', () => {
     }), /expired on 2020-01-01/)
   })
 
-  test('accepts a valid signature that precedes a malformed one', () => {
-    const withMalformed = [...signatures, { keyid: KEY_ID, sig: null as unknown as string }]
-    verifyRegistrySignature({ name, version, integrity, signatures: withMalformed, keys })
+  test('skips a malformed signature, wherever it is', () => {
+    const malformed = { keyid: KEY_ID, sig: null as unknown as string }
+    verifyRegistrySignature({ name, version, integrity, signatures: [...signatures, malformed], keys })
+    verifyRegistrySignature({ name, version, integrity, signatures: [malformed, ...signatures], keys })
+    assert.throws(() => verifyRegistrySignature({ name, version, integrity, signatures: [malformed], keys }), /is not valid/)
   })
 
   test('rejects when every pinned signature fails, reporting the first failure', () => {
