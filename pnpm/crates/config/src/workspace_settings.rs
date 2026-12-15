@@ -269,12 +269,9 @@ impl Config {
         // there is no shared lockfile, no sibling projects, and no
         // `pnpm-workspace.yaml` settings layer. Only the flag reaches
         // this far; see [`Config::ignore_workspace`].
-        let env_workspace_dir = pnpm_workspace::WORKSPACE_DIR_ENV_VARS
-            .iter()
-            .copied()
-            .map(Sys::var_os)
-            .find_map(|variable| variable.filter(|value| !value.is_empty()))
-            .map(PathBuf::from);
+        let env_workspace_dir = pnpm_workspace::workspace_dir_from_env(Sys::var_os, || {
+            Sys::vars_os().into_iter().map(|(name, _)| name)
+        });
         let workspace_yaml = if self.ignore_workspace {
             None
         } else if self.limits_workspace_to_pnpm_home() {

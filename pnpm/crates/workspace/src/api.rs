@@ -19,6 +19,14 @@ pub trait EnvVarOs {
     /// Return the value of the named environment variable as an
     /// [`OsString`], or `None` when unset.
     fn var_os(name: &str) -> Option<OsString>;
+
+    /// Every `(name, value)` pair in environment order. Mirrors
+    /// [`std::env::vars_os`]. Defaults to an empty list for fakes that do not
+    /// need the order.
+    #[must_use]
+    fn vars_os() -> Vec<(OsString, OsString)> {
+        Vec::new()
+    }
 }
 
 /// Production provider for the capability traits in this crate.
@@ -27,5 +35,9 @@ pub struct Host;
 impl EnvVarOs for Host {
     fn var_os(name: &str) -> Option<OsString> {
         std::env::var_os(name)
+    }
+
+    fn vars_os() -> Vec<(OsString, OsString)> {
+        std::env::vars_os().collect()
     }
 }

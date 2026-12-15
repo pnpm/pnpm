@@ -84,6 +84,7 @@ pub use root_finder::{
     WORKSPACE_DIR_ENV_VARS,
     find_workspace_dir,
     find_workspace_dir_from_env,
+    workspace_dir_from_env,
 };
 pub use settings_coverage::RootSettings;
 

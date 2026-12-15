@@ -152,6 +152,33 @@ fn pnpm_config_env_var_takes_precedence_over_npm_config() {
 }
 
 #[test]
+fn later_spelling_in_the_environment_wins() {
+    const ENTRIES: [(&str, &str); 2] = [
+        ("pnpm_config_workspace_dir", "/lower/root"),
+        ("PNPM_CONFIG_WORKSPACE_DIR", "/upper/root"),
+    ];
+    struct EnvWithBothSpellings;
+    impl EnvVarOs for EnvWithBothSpellings {
+        fn var_os(name: &str) -> Option<OsString> {
+            ENTRIES
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| OsString::from(value))
+        }
+        fn vars_os() -> Vec<(OsString, OsString)> {
+            ENTRIES
+                .iter()
+                .map(|(key, value)| (OsString::from(key), OsString::from(value)))
+                .collect()
+        }
+    }
+    assert_eq!(
+        find_workspace_dir_from_env_with::<EnvWithBothSpellings>(),
+        Some(std::path::PathBuf::from("/upper/root")),
+    );
+}
+
+#[test]
 fn empty_pnpm_config_env_var_falls_back_to_npm_config() {
     struct EnvWithEmptyPnpmConfigWorkspaceDir;
     impl EnvVarOs for EnvWithEmptyPnpmConfigWorkspaceDir {

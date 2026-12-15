@@ -155,17 +155,14 @@ impl Config {
                 .is_file()
                 .then(|| (start_dir.to_path_buf(), None));
         }
-        pnpm_workspace::WORKSPACE_DIR_ENV_VARS
-            .iter()
-            .copied()
-            .map(Sys::var_os)
-            .find_map(|variable| variable.filter(|value| !value.is_empty()))
-            .map(std::path::PathBuf::from)
-            .or_else(|| {
-                crate::workspace_yaml::find_workspace_manifest(start_dir)
-                    .and_then(|manifest| manifest.parent().map(Path::to_path_buf))
-            })
-            .map(|dir| (dir, None))
+        pnpm_workspace::workspace_dir_from_env(Sys::var_os, || {
+            Sys::vars_os().into_iter().map(|(name, _)| name)
+        })
+        .or_else(|| {
+            crate::workspace_yaml::find_workspace_manifest(start_dir)
+                .and_then(|manifest| manifest.parent().map(Path::to_path_buf))
+        })
+        .map(|dir| (dir, None))
     }
 
     pub(super) fn current_inner<Sys>(

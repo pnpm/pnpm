@@ -2,6 +2,7 @@
 //! such as `pnpm_config_<setting>` or `PNPM_CONFIG_<SETTING>`.
 
 use crate::api::EnvVar;
+use pnpm_env_replace::pick_spelling;
 
 /// Whether an empty variable counts as a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,9 +23,7 @@ pub struct ConfigEnvVar {
 /// Read `setting` (lower snake case, such as `store_dir`) from
 /// `pnpm_config_<setting>` or `PNPM_CONFIG_<SETTING>`.
 ///
-/// When both spellings are set, the variable that comes later in the process
-/// environment wins, as in npm and the TypeScript pnpm. Neither spelling
-/// outranks the other.
+/// [`pick_spelling`] chooses between the two spellings.
 #[must_use]
 pub fn read_pnpm_config_env<Sys: EnvVar>(
     setting: &str,
@@ -40,38 +39,15 @@ pub(crate) fn read_config_env<Sys: EnvVar>(
     setting: &str,
     empty: EmptyEnvValue,
 ) -> Option<ConfigEnvVar> {
-    let read = |name: String| {
-        let value =
-            Sys::var(&name).filter(|value| empty == EmptyEnvValue::Value || !value.is_empty())?;
-        Some(ConfigEnvVar { name, value })
+    let lower = format!("{prefix}{setting}");
+    let upper = lower.to_ascii_uppercase();
+    let read = |name: &str| {
+        Sys::var(name).filter(|value| empty == EmptyEnvValue::Value || !value.is_empty())
     };
-    let lower = read(format!("{prefix}{setting}"));
-    let upper = read(format!("{prefix}{setting}").to_ascii_uppercase());
-    match (lower, upper) {
-        (Some(lower), Some(upper)) if lower.value != upper.value => {
-            Some(if is_later_in_env::<Sys>(&upper.name, &lower.name) { upper } else { lower })
-        }
-        (lower, upper) => lower.or(upper),
-    }
-}
-
-/// Whether `name` comes after `other` in [`EnvVar::vars`].
-///
-/// An [`EnvVar`] that lists no variables cannot order them, so `other` wins.
-fn is_later_in_env<Sys: EnvVar>(name: &str, other: &str) -> bool {
-    Sys::vars()
-        .iter()
-        .rev()
-        .find_map(|(var, _)| {
-            if var == name {
-                Some(true)
-            } else if var == other {
-                Some(false)
-            } else {
-                None
-            }
-        })
-        .unwrap_or(false)
+    let values = [read(&lower), read(&upper)];
+    let env_names = || Sys::vars().into_iter().map(|(name, _)| name);
+    let (name, value) = pick_spelling([lower.as_str(), upper.as_str()], values, env_names)?;
+    Some(ConfigEnvVar { name: name.to_owned(), value })
 }
 
 #[cfg(test)]

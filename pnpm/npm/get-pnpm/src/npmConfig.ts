@@ -92,17 +92,22 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
  */
 /**
  * The value of `setting` under `prefix`, such as `npm_config_`, in lowercase
- * or uppercase. When both spellings are set, the later one in the environment
- * wins, as in npm. An empty value reads as unset.
+ * or uppercase. When both spellings are set to different values, the later
+ * one in the environment wins, as in npm. An empty value reads as unset.
  */
 export function envSetting (env: NodeJS.ProcessEnv, prefix: string, setting: string): string | undefined {
   const lower = `${prefix}${setting}`
   const upper = lower.toUpperCase()
-  let found: string | undefined
-  for (const [name, value] of Object.entries(env)) {
-    if (value && (name === lower || name === upper)) found = value
+  // Direct lookups, because Windows matches names in any case.
+  const lowerValue = env[lower] || undefined
+  const upperValue = env[upper] || undefined
+  if (lowerValue == null || upperValue == null || lowerValue === upperValue) return lowerValue ?? upperValue
+  let later = lowerValue
+  for (const name of Object.keys(env)) {
+    if (name === lower) later = lowerValue
+    else if (name === upper) later = upperValue
   }
-  return found
+  return later
 }
 
 function envSource (env: NodeJS.ProcessEnv, cwd: string): ConfigSource {
