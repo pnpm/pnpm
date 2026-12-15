@@ -1,6 +1,5 @@
-//! npm `semver` version and range semantics, built on `node_semver`.
+//! npm `semver` range semantics, built on `node_semver`.
 
-pub use exact_version::parse_exact_version;
 pub use semver_range::{
     ANY_VERSION_RANGE,
     is_any_version_range,
@@ -24,7 +23,6 @@ use node_semver::{
     Version,
 };
 
-mod exact_version;
 mod semver_range;
 mod subset;
 mod version_change;

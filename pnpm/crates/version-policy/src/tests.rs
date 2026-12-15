@@ -101,6 +101,38 @@ fn version_with_leading_v_or_build_metadata_expands_to_the_bare_version() {
 }
 
 #[test]
+fn leading_v_counts_toward_the_version_length_limit() {
+    let build = "a".repeat(250);
+    assert_eq!(expand(&[&format!("foo@1.2.3+{build}")]), ["foo@1.2.3"]);
+    assert_eq!(expand(&[&format!("foo@v1.2.3+{}", &build[1..])]), ["foo@1.2.3"]);
+    let err =
+        create_package_version_policy([format!("foo@v1.2.3+{build}")]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn non_ascii_identifier_in_union_errors() {
+    for spec in ["foo@1.2.3-\u{141}", "foo@1.2.3+\u{141}"] {
+        let err = create_package_version_policy([spec]).expect_err(spec);
+        assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "{spec}: {err:?}");
+    }
+}
+
+#[test]
+fn union_member_is_trimmed_like_javascript() {
+    assert_eq!(expand(&["foo@\u{feff}1.2.3"]), ["foo@1.2.3"]);
+    let err = create_package_version_policy(["foo@\u{85}1.2.3"]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn version_component_up_to_max_safe_integer_is_accepted() {
+    assert_eq!(expand(&["foo@9007199254740991.0.0"]), ["foo@9007199254740991.0.0"]);
+    let err = create_package_version_policy(["foo@9007199254740992.0.0"]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
     assert!(result.is_empty());

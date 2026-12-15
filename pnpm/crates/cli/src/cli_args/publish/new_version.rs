@@ -12,7 +12,10 @@ use crate::cli_args::{
         discover_workspace_projects,
         select_recursive_projects,
     },
-    version::set_manifest_version,
+    version::{
+        parse_exact_version,
+        set_manifest_version,
+    },
 };
 use derive_more::{
     Display,
@@ -26,7 +29,6 @@ use pnpm_config::Config;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_publish::is_tarball_path;
 use pnpm_reporter::LogEvent;
-use pnpm_semver_include_prerelease::parse_exact_version;
 use pnpm_workspace::Project;
 use serde_json::Value;
 use std::{

@@ -6,6 +6,7 @@ use super::{
     package_spec::PackageSpec,
     registry_client::OtpHost,
     sanitize,
+    version::parse_exact_version,
 };
 use clap::Args;
 use derive_more::{
@@ -25,7 +26,6 @@ use pnpm_network::{
 };
 use pnpm_network_web_auth::Host as WebAuthHost;
 use pnpm_reporter::Reporter;
-use pnpm_semver_include_prerelease::parse_exact_version;
 use registry::{
     DeleteDistTagRequest,
     SetDistTagRequest,

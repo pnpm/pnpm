@@ -1,3 +1,4 @@
+pub(crate) use bump::parse_exact_version;
 pub(crate) use release::selected_projects;
 
 use crate::cli_args::{
