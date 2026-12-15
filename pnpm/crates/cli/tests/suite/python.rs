@@ -1511,6 +1511,30 @@ with (site / 'alpha-1.0.dist-info/RECORD').open(newline='') as record:
         algorithm, _, value = digest.partition('=')
         assert value == base64.urlsafe_b64encode(hashlib.new(algorithm, contents).digest()).rstrip(b'=').decode(), path
         assert int(size) == len(contents), path
+        if path == 'alpha-1.0.dist-info/METADATA':
+            assert algorithm == 'sha512', digest
+"#]).assert().success();
+}
+
+#[tokio::test]
+async fn unverified_store_files_are_hashed_for_the_installed_record() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new_async().await;
+    let _requests = serve(&mut server, "alpha", &[("1.0", wheel("alpha", "1.0", "", &[]))]).await;
+    project(root.path(), &server.url(), &["alpha"]);
+    pnpm_in(root.path())
+        .with_args(["install", "--config.verify-store-integrity=false"])
+        .assert()
+        .success();
+    python(root.path()).with_args(["-c", r#"
+import base64, csv, hashlib, sysconfig
+from pathlib import Path
+site = Path(sysconfig.get_path('purelib'))
+with (site / 'alpha-1.0.dist-info/RECORD').open(newline='') as record:
+    rows = {path: digest for path, digest, _ in csv.reader(record)}
+contents = (site / 'alpha-1.0.dist-info/METADATA').read_bytes()
+expected = 'sha256=' + base64.urlsafe_b64encode(hashlib.sha256(contents).digest()).rstrip(b'=').decode()
+assert rows['alpha-1.0.dist-info/METADATA'] == expected, rows
 "#]).assert().success();
 }
 
