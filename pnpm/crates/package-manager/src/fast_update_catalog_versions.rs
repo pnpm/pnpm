@@ -10,6 +10,8 @@ use pnpm_lockfile::{
     Lockfile,
     PkgName,
     ResolvedCatalogEntry,
+    ResolvedDependencyMap,
+    SnapshotDepRef,
 };
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
 use std::collections::{
@@ -171,7 +173,7 @@ fn all_candidates_are_sole_references(
     }
     let importers_agree = lockfile.importers
         .values()
-        .flat_map(|importer| {
+        .all(|importer| {
             [
                 importer.dependencies.as_ref(),
                 importer.dev_dependencies.as_ref(),
@@ -179,18 +181,53 @@ fn all_candidates_are_sole_references(
             ]
             .into_iter()
             .flatten()
-            .flatten()
-        })
-        .all(|(dep_name, dependency)| {
-            expected_catalogs
-                .get(dep_name)
-                .is_none_or(|&expected| {
-                    pnpm_catalogs_protocol_parser::parse_catalog_protocol(&dependency.specifier)
-                        == Some(expected)
-                })
+            .all(|dependencies| importer_map_agrees(dependencies, &expected_catalogs))
         });
     importers_agree
-        && snapshots_do_not_depend_on(lockfile, |dep_name| expected_catalogs.contains_key(dep_name))
+        && snapshots_do_not_depend_on(lockfile, |dependencies| {
+            snapshot_map_contains_any(dependencies, &expected_catalogs)
+        })
+}
+
+fn importer_map_agrees(
+    dependencies: &ResolvedDependencyMap,
+    expected_catalogs: &HashMap<&PkgName, &str>,
+) -> bool {
+    let matches_expected = |specifier: &str, expected: &str| {
+        pnpm_catalogs_protocol_parser::parse_catalog_protocol(specifier) == Some(expected)
+    };
+    if dependencies.len() <= expected_catalogs.len() {
+        dependencies
+            .iter()
+            .all(|(dep_name, dependency)| {
+                expected_catalogs
+                    .get(dep_name)
+                    .is_none_or(|&expected| matches_expected(&dependency.specifier, expected))
+            })
+    } else {
+        expected_catalogs
+            .iter()
+            .all(|(&dep_name, &expected)| {
+                dependencies
+                    .get(dep_name)
+                    .is_none_or(|dependency| matches_expected(&dependency.specifier, expected))
+            })
+    }
+}
+
+fn snapshot_map_contains_any(
+    dependencies: &HashMap<PkgName, SnapshotDepRef>,
+    expected_catalogs: &HashMap<&PkgName, &str>,
+) -> bool {
+    if dependencies.len() <= expected_catalogs.len() {
+        dependencies
+            .keys()
+            .any(|dep_name| expected_catalogs.contains_key(dep_name))
+    } else {
+        expected_catalogs
+            .keys()
+            .any(|&dep_name| dependencies.contains_key(dep_name))
+    }
 }
 
 fn catalog_entry_is_sole_reference(
@@ -217,12 +254,13 @@ fn catalog_entry_is_sole_reference(
                     })
             })
         });
-    importers_agree && snapshots_do_not_depend_on(lockfile, |dep_name| dep_name == name)
+    importers_agree
+        && snapshots_do_not_depend_on(lockfile, |dependencies| dependencies.contains_key(name))
 }
 
 fn snapshots_do_not_depend_on(
     lockfile: &Lockfile,
-    matches_candidate: impl Fn(&PkgName) -> bool,
+    has_match: impl Fn(&HashMap<PkgName, SnapshotDepRef>) -> bool,
 ) -> bool {
     lockfile.snapshots
         .as_ref()
@@ -233,7 +271,7 @@ fn snapshots_do_not_depend_on(
                     [snapshot.dependencies.as_ref(), snapshot.optional_dependencies.as_ref()]
                         .into_iter()
                         .flatten()
-                        .all(|dependencies| !dependencies.keys().any(&matches_candidate))
+                        .all(|dependencies| !has_match(dependencies))
                 })
         })
 }
