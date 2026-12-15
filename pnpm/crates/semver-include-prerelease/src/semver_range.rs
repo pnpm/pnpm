@@ -230,7 +230,7 @@ fn format_hyphen_lower(raw_from: &str, left: &PartialVersion<'_>, lower_floor: &
 }
 
 /// Under `includePrerelease` (a non-empty `lower_floor`), JS `semver` builds a
-/// full-version ceiling from its components, so `1 - =1.2.3` stays valid.
+/// full-version ceiling from its components rather than the raw endpoint.
 fn format_hyphen_upper(
     raw_to: &str,
     right: &PartialVersion<'_>,
@@ -258,7 +258,7 @@ fn format_hyphen_upper(
             Some(Component::Digits(min)),
             Some(Component::Digits(pat)),
             None,
-        ) if !lower_floor.is_empty() => Some(format!("<{maj}.{min}.{}-0", inc_num(pat)?)),
+        ) if !lower_floor.is_empty() => Some(format!("<={maj}.{min}.{pat}")),
         (Component::Digits(_), Some(Component::Digits(_)), Some(Component::Digits(_)), None) => {
             Some(format!("<={raw_to}"))
         }

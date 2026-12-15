@@ -230,6 +230,8 @@ fn matches_npm_semver_under_include_prerelease() {
         ("1 - =1.2.3", "1.2.3", true),
         ("1 - =1.2.3", "1.2.4-0", false),
         ("1.0.0 - 1.2.3", "1.2.3-rc.1", true),
+        ("1 - 1.2.900719925474099", "1.2.3", true),
+        ("1 - =1.2.3+build+again", "1.2.3", true),
     ];
     let mut divergences = Vec::new();
     for (range, version, expected) in cases {
