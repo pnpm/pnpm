@@ -674,3 +674,19 @@ fn empty_uppercase_env_var_does_not_override_lowercase_allow_empty_setting() {
     let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyUpperSavePrefix>().settings;
     assert_eq!(settings.save_prefix.as_deref(), Some("~"));
 }
+
+#[test]
+fn empty_lowercase_env_var_overrides_uppercase_allow_empty_setting() {
+    struct EnvEmptyLowerSavePrefix;
+    impl EnvVar for EnvEmptyLowerSavePrefix {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_save_prefix" => Some(String::new()),
+                "PNPM_CONFIG_SAVE_PREFIX" => Some("^".to_owned()),
+                _ => None,
+            }
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyLowerSavePrefix>().settings;
+    assert_eq!(settings.save_prefix.as_deref(), Some(""));
+}
