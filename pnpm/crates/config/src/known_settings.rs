@@ -138,7 +138,7 @@ const REMOVED_SETTINGS: &[(&str, &str)] = &[
     ("peerDependencyRules", r#"use "overrides" with ":peer""#),
     (
         "recursiveInstall",
-        r#"remove it, and pass "--filter {.}..." or "--no-recursive" if it was false"#,
+        r#"remove it, and pass --filter "{.}..." or --no-recursive if it was false"#,
     ),
     ("registrySupportsTimeField", r#"use "supportsTimeField" in "registries""#),
     (

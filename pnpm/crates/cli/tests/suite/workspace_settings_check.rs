@@ -122,7 +122,7 @@ fn a_removed_setting_is_rejected_with_its_replacement_under_a_satisfied_pin() {
         ),
         (
             "recursiveInstall: false\n",
-            r#""recursiveInstall" (a pnpm v12 setting, remove it, and pass "--filter {.}..." or "--no-recursive" if it was false)"#,
+            r#""recursiveInstall" (a pnpm v12 setting, remove it, and pass --filter "{.}..." or --no-recursive if it was false)"#,
         ),
         (
             "registrySupportsTimeField: true\n",
