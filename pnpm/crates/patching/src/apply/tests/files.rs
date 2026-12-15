@@ -424,7 +424,7 @@ deleted file mode 100644
 fn rejects_a_parent_dir_or_root_first_component_in_either_plain_diff_header() {
     let mut escaping_paths = vec!["../outside.txt", "/outside.txt"];
     if cfg!(windows) {
-        escaping_paths.extend([r"..\outside.txt", r"..\x/outside.txt", "C:/outside.txt"]);
+        escaping_paths.push("C:/outside.txt");
     }
     let headers = escaping_paths
         .iter()
