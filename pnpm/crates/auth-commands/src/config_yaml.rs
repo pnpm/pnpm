@@ -89,6 +89,180 @@ pub fn logout_fields(
         .collect())
 }
 
+/// The value rolling a login's write to `key` back to what `prior` held,
+/// computed from the document as it stands now so entries a concurrent login
+/// saved survive. For `_auth`, the credential `registry` holds for
+/// `scope` returns to its snapshot value, and only when no concurrent login
+/// has put one back in the meantime. For `registries`, the route for
+/// `scope` returns to where the snapshot pointed it, and no route another
+/// login wrote is touched. Any other key returns to its snapshot value.
+pub fn rollback_field(
+    current: Option<&str>,
+    prior: Option<&str>,
+    key: &str,
+    registry: &str,
+    scope: Option<&str>,
+) -> Result<Value, ParseConfigYamlError> {
+    let now = parse_document(current)?;
+    let was = parse_document(prior)?;
+    let scope = scope.unwrap_or(DEFAULT_SCOPE);
+    match key {
+        AUTH_KEY => Ok(auth_restored(&now, &was, registry, scope)),
+        REGISTRIES_KEY => Ok(registries_restored(&now, &was, scope)),
+        _ => Ok(now
+            .get(key)
+            .cloned()
+            .unwrap_or(Value::Null)),
+    }
+}
+
+/// The `_auth` setting with only the credential `registry` holds for `scope`
+/// rolled back to what `was` held. An absent snapshot value removes the
+/// scope; one a concurrent login has already written again stays.
+fn auth_restored(
+    now: &Map<String, Value>,
+    was: &Map<String, Value>,
+    registry: &str,
+    scope: &str,
+) -> Value {
+    let Ok(credential_key) = json_auth_credential_key(registry) else {
+        // An unrecordable registry cannot have been written, so the field
+        // holds whatever the document holds.
+        return now
+            .get(AUTH_KEY)
+            .cloned()
+            .unwrap_or(Value::Null);
+    };
+    let mut auth = object_at(now, AUTH_KEY).unwrap_or_default();
+    match credential_at(was, &credential_key, scope) {
+        Some(token) => restore_credential(&mut auth, &credential_key, scope, token),
+        None => drop_credential(&mut auth, &credential_key, scope),
+    }
+    if auth.is_empty() { Value::Null } else { Value::Object(auth) }
+}
+
+/// The credential `auth` holds for `scope` under a registry's credential key.
+fn credential_at(auth: &Map<String, Value>, credential_key: &str, scope: &str) -> Option<Value> {
+    auth.get(credential_key)
+        .and_then(|entry| entry.get(scope))
+        .cloned()
+}
+
+/// Puts `token` back as the credential `scope` holds under `credential_key`,
+/// unless the document already holds one there again: that is a concurrent
+/// login's, and restoring the snapshot's would undo its success.
+fn restore_credential(
+    auth: &mut Map<String, Value>,
+    credential_key: &str,
+    scope: &str,
+    token: Value,
+) {
+    if credential_at(auth, credential_key, scope).is_some() {
+        return;
+    }
+    let entry = auth
+        .entry(credential_key.to_owned())
+        .or_insert_with(|| Value::Object(Map::new()));
+    if let Some(scopes) = entry.as_object_mut() {
+        scopes.insert(scope.to_owned(), token);
+    }
+}
+
+/// Takes the credential `scope` holds under `credential_key` away, dropping
+/// the credential entry when nothing is left under it.
+fn drop_credential(auth: &mut Map<String, Value>, credential_key: &str, scope: &str) {
+    if let Some(scopes) = auth.get_mut(credential_key).and_then(Value::as_object_mut) {
+        scopes.remove(scope);
+        if scopes.is_empty() {
+            auth.remove(credential_key);
+        }
+    }
+}
+
+/// `registries` with only the route for `scope` rolled back to what
+/// `was` held. Routes to other scopes are never touched: a login removes the
+/// `scope` route only from registries the snapshot held it at, so any route
+/// for another scope is a concurrent login's.
+fn registries_restored(now: &Map<String, Value>, was: &Map<String, Value>, scope: &str) -> Value {
+    let mut registries = object_at(now, REGISTRIES_KEY).unwrap_or_default();
+    let was_registries = object_at(was, REGISTRIES_KEY).unwrap_or_default();
+    if registries.values().any(Value::is_string) {
+        registries_restored_flat(&mut registries, &was_registries, scope);
+    } else {
+        registries_restored_declared(&mut registries, &was_registries, scope);
+    }
+    if registries.is_empty() { Value::Null } else { Value::Object(registries) }
+}
+
+/// The `<scope>: <url>` shape: the route for the scope is one entry.
+fn registries_restored_flat(
+    registries: &mut Map<String, Value>,
+    was: &Map<String, Value>,
+    scope: &str,
+) {
+    match was.get(scope).filter(|route| route.is_string()) {
+        Some(route) => {
+            registries.insert(scope.to_owned(), route.clone());
+        }
+        None => {
+            registries.remove(scope);
+        }
+    }
+}
+
+/// The `<url>: { scopes: [...] }` shape: each registry's declaration rolls
+/// the scope's membership back on its own.
+fn registries_restored_declared(
+    registries: &mut Map<String, Value>,
+    was: &Map<String, Value>,
+    scope: &str,
+) {
+    for (url, entry) in &mut *registries {
+        let had_scope = was
+            .get(url)
+            .and_then(|declaration| declaration.get("scopes"))
+            .and_then(Value::as_array)
+            .map(|scopes| scopes.iter())
+            .is_some_and(|mut entries| entries.any(|existing| existing.as_str() == Some(scope)));
+        rollback_declaration(entry, had_scope, scope);
+    }
+    registries.retain(|_, entry| {
+        entry
+            .as_object()
+            .is_none_or(|declaration| !declaration.is_empty())
+    });
+}
+
+/// Rolls one registry declaration's `scopes` list back: the scope returns
+/// when the snapshot held it there and goes when it did not, leaving the
+/// other scopes alone. An entry left with nothing to declare stays empty;
+/// the caller drops it.
+fn rollback_declaration(entry: &mut Value, had_scope: bool, scope: &str) {
+    let Some(declaration) = entry.as_object_mut() else {
+        return;
+    };
+    let Some(scopes) = declaration.get_mut("scopes").and_then(Value::as_array_mut) else {
+        if had_scope {
+            declaration.insert(
+                "scopes".to_owned(),
+                Value::Array(vec![Value::String(scope.to_owned())]),
+            );
+        }
+        return;
+    };
+    let present = scopes
+        .iter()
+        .any(|existing| existing.as_str() == Some(scope));
+    if had_scope && !present {
+        scopes.push(Value::String(scope.to_owned()));
+    } else if !had_scope && present {
+        scopes.retain(|existing| existing.as_str() != Some(scope));
+    }
+    if scopes.is_empty() {
+        declaration.remove("scopes");
+    }
+}
+
 fn parse_document(document: Option<&str>) -> Result<Map<String, Value>, ParseConfigYamlError> {
     let Some(text) = document.filter(|text| !text.trim().is_empty()) else {
         return Ok(Map::new());

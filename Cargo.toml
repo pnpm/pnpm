@@ -325,6 +325,7 @@ tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # unification does not pull OS networking or process drivers into WASI builds.
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
 toml = { version = "1.2.3" }
+toml_edit = { version = "0.25.13" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
 tokio-util = { version = "0.7.20", features = ["io", "io-util"] }

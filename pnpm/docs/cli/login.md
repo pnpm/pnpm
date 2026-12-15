@@ -43,7 +43,7 @@ Also write the granted token to Cargo's `credentials.toml` under `$CARGO_HOME`
 (or `<home>/.cargo`): `[registry]` when the name is `crates-io`, otherwise
 `[registries.<name>]`. The same token works for `cargo publish --registry <name>`
 against a registry that shares pnpm's tokens, such as a pnpr server with a
-`protocol: cargo` registry. See [Cargo dependencies](../cargo.md).
+`ecosystem: cargo` registry. See [Cargo dependencies](../cargo.md).
 
 Login writes the token to `credentials` when that file already exists, and to
 `credentials.toml` otherwise, so users can find it in whichever file Cargo
