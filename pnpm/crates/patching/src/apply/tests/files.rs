@@ -421,6 +421,56 @@ deleted file mode 100644
 }
 
 #[test]
+fn rejects_a_parent_dir_or_root_first_component_in_either_plain_diff_header() {
+    let mut escaping_paths = vec!["../outside.txt", "/outside.txt"];
+    if cfg!(windows) {
+        escaping_paths.push("C:/outside.txt");
+    }
+    let headers = escaping_paths
+        .iter()
+        .flat_map(|escaping_path| {
+            [
+                (*escaping_path, *escaping_path),
+                (*escaping_path, "b/outside.txt"),
+                ("a/outside.txt", *escaping_path),
+            ]
+        });
+    for (old_path, new_path) in headers {
+        let patched = tempdir().unwrap();
+        fs::write(patched.path().join("outside.txt"), "untouched\n").unwrap();
+        let patch_dir = tempdir().unwrap();
+        let patch = write_patch(
+            patch_dir.path(),
+            &format!("--- {old_path}\n+++ {new_path}\n@@ -1 +1 @@\n-untouched\n+modified\n"),
+        );
+
+        let err = apply_patch_to_dir(patched.path(), &patch).expect_err("must reject the path");
+
+        let PatchApplyError::PatchFailed { message, .. } = err else {
+            panic!("expected PatchFailed, got: {err:?}");
+        };
+        assert!(message.contains("escapes target dir"), "got: {message}");
+        assert_eq!(fs::read_to_string(patched.path().join("outside.txt")).unwrap(), "untouched\n");
+    }
+}
+
+#[test]
+fn drops_the_compared_directory_from_a_plain_recursive_diff() {
+    let patched = tempdir().unwrap();
+    fs::create_dir(patched.path().join("lib")).unwrap();
+    fs::write(patched.path().join("lib/index.js"), "old\n").unwrap();
+    let patch_dir = tempdir().unwrap();
+    let patch = write_patch(
+        patch_dir.path(),
+        "--- orig/lib/index.js\n+++ new/lib/index.js\n@@ -1 +1 @@\n-old\n+new\n",
+    );
+
+    apply_patch_to_dir(patched.path(), &patch).expect("apply must succeed");
+
+    assert_eq!(fs::read_to_string(patched.path().join("lib/index.js")).unwrap(), "new\n");
+}
+
+#[test]
 fn create_on_existing_file_errors() {
     let patched = tempdir().unwrap();
     let target = patched.path().join("already-here.txt");
