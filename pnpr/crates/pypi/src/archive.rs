@@ -207,7 +207,7 @@ fn verify_metadata_directory(
         .next()
         .unwrap_or_default();
     let directory = match kind {
-        DistributionKind::Wheel => directory.trim_end_matches(".dist-info"),
+        DistributionKind::Wheel => directory.strip_suffix(".dist-info").unwrap_or(directory),
         DistributionKind::Sdist => directory,
     };
     let (name, version) = directory
