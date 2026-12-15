@@ -60,6 +60,18 @@ fn a_set_with_a_loose_only_comparator_is_not_widened() {
 }
 
 #[test]
+fn a_union_with_a_version_js_rejects_is_not_any_version() {
+    for range in
+        ["* || 99999999999999999.0.0", "x || 9007199254740992.0.0", "|| ^9007199254740991.0.0"]
+    {
+        assert!(!is_any_version_range(range), "{range:?}");
+    }
+    let long_prerelease = format!("* || 1.2.3-{}", "a".repeat(300));
+    assert!(!is_any_version_range(&long_prerelease));
+    assert!(is_any_version_range("x || 1000000000000000.0.0"));
+}
+
+#[test]
 fn bounded_ranges_are_not_any_version() {
     assert!(!is_any_version_range("^1.0.0"));
     assert!(!is_any_version_range("1.0.0"));
