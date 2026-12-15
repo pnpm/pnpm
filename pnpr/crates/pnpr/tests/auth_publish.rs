@@ -19,6 +19,9 @@ mod authentication;
 #[path = "auth_publish/manifest_verification.rs"]
 mod manifest_verification;
 
+#[path = "auth_publish/publish_times.rs"]
+mod publish_times;
+
 use crate::{
     npm,
     storage as common,

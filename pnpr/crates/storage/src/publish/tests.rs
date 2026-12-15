@@ -304,6 +304,74 @@ fn merge_preserves_existing_versions() {
 }
 
 #[test]
+fn merge_ignores_publisher_supplied_time() {
+    let now = "2025-01-02T03:04:05.678Z";
+    let existing = json!({
+        "name": "foo",
+        "versions": {
+            "1.0.0": { "version": "1.0.0" }
+        },
+        "time": {
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z"
+        }
+    });
+    let backdated = "2000-01-01T00:00:00.000Z";
+    let incoming = json!({
+        "name": "foo",
+        "versions": {
+            "1.1.0": { "version": "1.1.0" }
+        },
+        "time": {
+            "created": backdated,
+            "modified": backdated,
+            "1.0.0": backdated,
+            "1.1.0": backdated,
+            "9.9.9": backdated
+        }
+    });
+    let merged = merge_manifest(Some(&existing), &incoming, Some(&existing), now);
+    assert_eq!(
+        merged["time"],
+        json!({
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z",
+            "modified": now,
+            "1.1.0": now
+        }),
+    );
+
+    let first = merge_manifest(None, &incoming, None, now);
+    assert_eq!(first["time"], json!({ "modified": now, "created": now, "1.1.0": now }));
+}
+
+#[test]
+fn merge_stamps_a_first_publish_over_a_stored_entry() {
+    let now = "2025-01-02T03:04:05.678Z";
+    let existing = json!({
+        "name": "foo",
+        "versions": {
+            "1.0.0": { "version": "1.0.0" }
+        },
+        "time": {
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z",
+            "1.1.0": "2000-01-01T00:00:00.000Z"
+        }
+    });
+    let incoming = json!({
+        "name": "foo",
+        "versions": {
+            "1.1.0": { "version": "1.1.0" }
+        }
+    });
+    let merged = merge_manifest(Some(&existing), &incoming, Some(&existing), now);
+    assert_eq!(merged["time"]["1.1.0"], now);
+    assert_eq!(merged["time"]["1.0.0"], "2024-01-01T00:00:00.000Z");
+    assert_eq!(merged["time"]["created"], "2024-01-01T00:00:00.000Z");
+}
+
+#[test]
 fn merge_keeps_a_hosted_version_immutable_except_deprecated() {
     let hosted = json!({
         "versions": {

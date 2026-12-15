@@ -240,6 +240,8 @@ fn sha1_hex_from_integrity_opts(opts: IntegrityOpts) -> String {
     hex
 }
 
+pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
+
 /// Merge an incoming publish manifest into the existing on-disk
 /// packument. The result is what we'll write back to
 /// `<storage>/<pkg>/package.json`.
@@ -254,10 +256,9 @@ fn sha1_hex_from_integrity_opts(opts: IntegrityOpts) -> String {
 ///   packument (or `None`); `existing` is the merge seed, which may instead
 ///   be the upstream packument, so immutability keys off `hosted`, not it.
 /// * `dist-tags`, union, new body overrides on key collision.
-/// * `time`, union, new entries override on key collision.
-///   `time.modified` is always bumped to "now".
-pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
-
+/// * `time`, server-owned: the body's `time` is ignored. A version `hosted`
+///   does not list and a missing `created` take the current time, and
+///   `time.modified` is always set to it.
 /// * Other top-level keys (`description`, `readme`, `maintainers`,
 ///   `users`, etc.) come from the new body when present, falling
 ///   back to the existing packument otherwise.
@@ -280,7 +281,7 @@ pub fn merge_manifest(
 
     out.insert("formatVersion".to_string(), Value::from(PACKUMENT_FORMAT_VERSION));
 
-    stamp_time_entries(&mut out, now_iso);
+    stamp_time_entries(&mut out, hosted, now_iso);
 
     hoist_readme_from_latest(&mut out);
 
@@ -360,7 +361,7 @@ fn merge_manifest_field(
 ) {
     let merged = match key.as_str() {
         "versions" => merge_versions(out.get(key), value, hosted),
-        "dist-tags" | "time" => merge_objects(out.get(key), value),
+        "dist-tags" => merge_objects(out.get(key), value),
         "maintainers" => {
             if let Some(existing) = hosted.and_then(|h| h.get("maintainers")) {
                 existing.clone()
@@ -368,23 +369,35 @@ fn merge_manifest_field(
                 value.clone()
             }
         }
-        // Already stripped by extract_attachments; if it slips through
-        // somehow, drop it so we don't persist base64 blobs alongside the
-        // packument.
-        "_attachments" => return,
+        // `_attachments` is already stripped by extract_attachments; if it
+        // slips through, drop it so no base64 blob is persisted. `time` is
+        // server-owned, see `stamp_time_entries`.
+        "_attachments" | "time" => return,
         _ => value.clone(),
     };
     out.insert(key.clone(), merged);
 }
 
-/// Synthesize time entries for any new version that didn't get one supplied
-/// by the client. pnpm reads `time.modified` for freshness checks, so it must
-/// always be present.
-fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
-    let version_ids: Vec<String> = out
+/// Stamp the current time on every version `hosted` does not list, on a
+/// hosted version without a time entry, and on a missing `created`, and set
+/// `time.modified` to it. A stored entry for a version that is not hosted is
+/// replaced, so no earlier write sets a first publish's time. pnpm reads
+/// `time.modified` for freshness checks, so it must always be present.
+fn stamp_time_entries(out: &mut Map<String, Value>, hosted: Option<&Value>, now_iso: &str) {
+    let hosted_versions = hosted
+        .and_then(|h| h.get("versions"))
+        .and_then(Value::as_object);
+    let version_ids: Vec<(String, bool)> = out
         .get("versions")
         .and_then(Value::as_object)
-        .map(|versions| versions.keys().cloned().collect())
+        .map(|versions| {
+            versions
+                .keys()
+                .map(|id| {
+                    (id.clone(), hosted_versions.is_some_and(|hosted| hosted.contains_key(id)))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let time_entry = out
         .entry("time".to_string())
@@ -392,10 +405,15 @@ fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
     let Some(time_obj) = time_entry.as_object_mut() else {
         return;
     };
-    time_obj.insert("modified".to_string(), Value::String(now_iso.to_string()));
-    time_obj.entry("created".to_string()).or_insert_with(|| Value::String(now_iso.to_string()));
-    for version_id in version_ids {
-        time_obj.entry(version_id).or_insert_with(|| Value::String(now_iso.to_string()));
+    let now = || Value::String(now_iso.to_string());
+    time_obj.insert("modified".to_string(), now());
+    time_obj.entry("created".to_string()).or_insert_with(now);
+    for (version_id, is_hosted) in version_ids {
+        if is_hosted {
+            time_obj.entry(version_id).or_insert_with(now);
+        } else {
+            time_obj.insert(version_id, now());
+        }
     }
 }
 
