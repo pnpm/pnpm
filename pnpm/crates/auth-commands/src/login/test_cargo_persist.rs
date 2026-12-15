@@ -211,12 +211,12 @@ fn a_concurrent_write_between_login_and_rollback_is_not_erased() {
         if !path.ends_with("auth.ini") {
             return Ok(String::new());
         }
-        // The first two reads see the pre-login file; from the third on, the
-        // file is the one a concurrent command has since saved.
+        // The edit read sees the pre-login file; the rollback read sees
+        // what a concurrent command has since saved.
         let read = auth_ini_reads.get();
         auth_ini_reads.set(read + 1);
         match read {
-            0 | 1 => Ok(PRIOR.to_owned()),
+            0 => Ok(PRIOR.to_owned()),
             _ => Ok(SAVED_BY_ANOTHER_COMMAND.to_owned()),
         }
     }));
@@ -246,18 +246,17 @@ fn a_concurrent_write_between_login_and_rollback_is_not_erased() {
     );
 }
 
-/// A token a concurrent login writes between this login's snapshot and its
-/// edit read survives the rollback: the snapshot predates the write, but the
-/// rollback restores only the entry this login wrote.
+/// A token a concurrent login writes for another registry between this
+/// login's edit read and its rollback survives the rollback: the rollback
+/// rewrites only its own key and keeps the concurrent login's entry.
 #[test]
-fn a_token_a_concurrent_login_wrote_before_the_edit_survives_the_rollback() {
+fn a_concurrent_login_token_for_another_registry_survives_the_rollback() {
     web_auth_fake!(FakeHost, RecordingReporter);
     login_fake!(FakeHost, set_ini_read, fail_writes_to, login_writes);
     reset();
     reset_login();
     const PRIOR: &str = "//registry.npmjs.org/:_authToken=old\n";
-    const AFTER_THE_OTHER_LOGIN: &str =
-        "//registry.npmjs.org/:_authToken=old\n//registry.another.com/:_authToken=theirs\n";
+    const SAVED_BY_THE_OTHER_LOGIN: &str = "//registry.another.com/:_authToken=theirs\n";
     let auth_ini_reads = Cell::new(0);
     set_ini_read(Box::new(move |path| {
         if path.starts_with("/mock/cargo") {
@@ -266,18 +265,17 @@ fn a_token_a_concurrent_login_wrote_before_the_edit_survives_the_rollback() {
         if !path.ends_with("auth.ini") {
             return Ok(String::new());
         }
-        // The first read snapshots the pre-login file; by the second, the
-        // concurrent login has saved its own token; later reads see what this
-        // login wrote on top of it.
+        // The edit read sees the pre-login file; by the rollback read, the
+        // concurrent login has saved its own token on top of this login's
+        // write.
         let read = auth_ini_reads.get();
         auth_ini_reads.set(read + 1);
         match read {
             0 => Ok(PRIOR.to_owned()),
-            1 => Ok(AFTER_THE_OTHER_LOGIN.to_owned()),
             _ => {
-                let current = last_write(&login_writes(), "auth.ini")
-                    .unwrap_or(AFTER_THE_OTHER_LOGIN)
-                    .to_owned();
+                let mut current =
+                    last_write(&login_writes(), "auth.ini").unwrap_or(PRIOR).to_owned();
+                current.push_str(SAVED_BY_THE_OTHER_LOGIN);
                 Ok(current)
             }
         }
@@ -327,11 +325,11 @@ fn a_concurrent_config_yaml_key_survives_the_rollback() {
         if !path.ends_with("config.yaml") {
             return Ok(String::new());
         }
-        // The first two reads see the pre-login file; the rollback read sees
-        // the login's write plus what a concurrent command has since saved.
+        // The edit read sees the pre-login file; the rollback read sees the
+        // login's write plus what a concurrent command has since saved.
         let read = config_reads.get();
         config_reads.set(read + 1);
-        if read < 2 {
+        if read < 1 {
             return Ok(PRIOR.to_owned());
         }
         let mut saved = last_write(&login_writes(), "config.yaml")
@@ -389,10 +387,8 @@ fn a_concurrent_login_token_for_the_same_registry_survives_the_rollback() {
         if !path.ends_with("auth.ini") {
             return Ok(String::new());
         }
-        // The first read snapshots the pre-login file; by the second, the
-        // concurrent login has replaced the token with its own; later reads
-        // see it again, the concurrent login having written over this login's
-        // write too.
+        // The edit read sees the pre-login file; by the rollback read, the
+        // concurrent login has replaced the token with its own.
         let read = auth_ini_reads.get();
         auth_ini_reads.set(read + 1);
         match read {
@@ -429,9 +425,9 @@ fn a_concurrent_login_token_for_the_same_registry_survives_the_rollback() {
     );
 }
 
-/// A concurrent login's token that landed between this login's snapshot and
-/// its edit read survives the failed Cargo write: the rollback restores the
-/// edit read's contents, not the older snapshot's.
+/// A concurrent login's token that landed before this login's edit read
+/// survives the failed Cargo write: the rollback restores the edit read's
+/// contents.
 #[test]
 fn a_concurrent_login_write_before_the_edit_read_survives_the_rollback() {
     web_auth_fake!(FakeHost, RecordingReporter);
@@ -481,6 +477,6 @@ fn a_concurrent_login_write_before_the_edit_read_survives_the_rollback() {
             "auth.ini"
         ),
         Some("//registry.npmjs.org/:_authToken=newer\n"),
-        "the rollback must restore the edit read's token, not the older snapshot's",
+        "the rollback must restore the edit read's token: {auth_ini_writes:?}",
     );
 }
