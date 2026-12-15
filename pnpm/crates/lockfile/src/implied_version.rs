@@ -28,19 +28,21 @@ pub(crate) fn injected_paths<'a>(keys: impl Iterator<Item = &'a PackageKey>) -> 
 }
 
 /// The version `specifier` implies for `alias`, or `None` when it implies
-/// none, as for a range. `catalog_entry(catalog, alias)` is the specifier
-/// and version the `catalogs` section records for a `catalog:` specifier,
-/// `injected_path(name)` the path of the injected workspace package `name`,
-/// from [`InjectedPaths`], and `link_path(name)` the `link:` path from the
-/// referrer to the project `name`, from the linked importers.
+/// none, as for a range or a dist-tag. `catalog_entry(catalog, alias)` is
+/// the specifier and version the `catalogs` section records for a
+/// `catalog:` specifier, `injected_path(name)` the path of the injected
+/// workspace package `name`, from [`InjectedPaths`], and `link_path(name)`
+/// the `link:` path from the referrer to the project `name`, from the
+/// linked importers.
 ///
 /// An exact version implies itself, `npm:name@1.2.3` implies `name@1.2.3`,
-/// a `link:` or `file:` path implies itself, `catalog:` implies the
-/// catalog entry's version, as `name@version` when the entry is an `npm:`
-/// alias, and `workspace:` implies `file:<path>` when the package is
-/// injected, as `name@file:<path>` when the specifier names the package,
-/// or `link:<path>` when it is linked. A package that is both injected
-/// and linked implies nothing.
+/// a reference with a scheme, such as a `link:` or `file:` path or a tarball
+/// URL, implies itself, `catalog:` implies the catalog entry's version, as
+/// `name@version` when the entry is an `npm:` alias, and `workspace:`
+/// implies `file:<path>` when the package is injected, as
+/// `name@file:<path>` when the specifier names the package, or
+/// `link:<path>` when it is linked. A package that is both injected and
+/// linked implies nothing.
 pub(crate) fn implied_version<'path>(
     alias: &str,
     specifier: &str,
@@ -59,20 +61,36 @@ pub(crate) fn implied_version<'path>(
             None => version,
         });
     }
-    Some(
-        specifier
-            .strip_prefix("npm:")
-            .unwrap_or(specifier)
-            .to_string(),
-    )
+    let target = specifier.strip_prefix("npm:");
+    let version = match target {
+        Some(target) => alias_version(target)?,
+        None => specifier,
+    };
+    is_recorded_version(version).then(|| target.unwrap_or(specifier).to_string())
 }
 
 /// The version a catalog entry's specifier implies: the specifier itself, or
 /// the version of an `npm:name@1.2.3` alias, since a catalog entry records
-/// the alias's bare version. `None` for `npm:name` without a version.
+/// the alias's bare version. `None` for `npm:name` without a version, a
+/// range, or a dist-tag.
 pub(crate) fn catalog_implied_version(specifier: &str) -> Option<&str> {
-    let Some(target) = specifier.strip_prefix("npm:") else { return Some(specifier) };
+    let version = match specifier.strip_prefix("npm:") {
+        Some(target) => alias_version(target)?,
+        None => specifier,
+    };
+    is_recorded_version(version).then_some(version)
+}
+
+/// The version of an `npm:name@1.2.3` alias target, `None` for `npm:name`.
+fn alias_version(target: &str) -> Option<&str> {
     target.get(alias_name(target).len() + 1..)
+}
+
+/// Whether `version` can be a version the lockfile records: an exact version,
+/// or a reference with a scheme, such as a `file:` path or a tarball URL.
+/// A range or a dist-tag has no scheme.
+fn is_recorded_version(version: &str) -> bool {
+    version.contains(':') || version.parse::<node_semver::Version>().is_ok()
 }
 
 /// The package name of an `npm:` alias target, `name` or `name@range`.
