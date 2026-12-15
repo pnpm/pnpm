@@ -287,11 +287,28 @@ impl Advisory {
             return self.ranges
                 .iter()
                 .any(|range| range.affects(parsed))
-                || self.explicit_ranges
-                    .iter()
-                    .any(|range| parsed.satisfies(range));
+                || self.explicit_ranges_cover(parsed);
         }
         self.raw_versions.contains(version)
+    }
+
+    /// Matches prereleases by position alone, like [`SemverRange::affects`].
+    /// npm's `satisfies` would skip a prerelease outside its comparators'
+    /// own `major.minor.patch`.
+    fn explicit_ranges_cover(&self, version: &Version) -> bool {
+        if self.explicit_ranges.is_empty() {
+            return false;
+        }
+        if version.is_prerelease()
+            && let Ok(exact) = format!("={version}").parse::<Range>()
+        {
+            return self.explicit_ranges
+                .iter()
+                .any(|range| range.allows_any(&exact));
+        }
+        self.explicit_ranges
+            .iter()
+            .any(|range| version.satisfies(range))
     }
 }
 

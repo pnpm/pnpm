@@ -132,6 +132,9 @@ fn explicit_range_matches_without_osv_ranges() {
     assert_eq!(index.vulnerability_ids("explicit-pkg", "2.0.0"), vec!["GHSA-explicit"]);
     assert_eq!(index.vulnerability_ids("explicit-pkg", "3.0.0"), vec!["GHSA-explicit"]);
     assert!(index.vulnerability_ids("explicit-pkg", "3.0.1").is_empty());
+    assert_eq!(index.vulnerability_ids("explicit-pkg", "3.0.0-rc.1"), vec!["GHSA-explicit"]);
+    assert_eq!(index.vulnerability_ids("explicit-pkg", "1.0.0-beta.2"), vec!["GHSA-explicit"]);
+    assert!(index.vulnerability_ids("explicit-pkg", "3.0.1-beta.1").is_empty());
     let advisories = index.advisories_for_version("explicit-pkg", "2.0.0");
     assert_eq!(advisories.len(), 1);
     assert_eq!(advisories[0].vulnerable_versions, "<= 3.0.0");
