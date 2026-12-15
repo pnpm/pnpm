@@ -174,8 +174,9 @@ function pnpmSettingFromEnv (env: NodeJS.ProcessEnv, key: string): string | unde
   return env[`pnpm_config_${key}`] ?? env[`PNPM_CONFIG_${key.toUpperCase()}`]
 }
 
+/** The uppercase spelling wins, as it does in pnpm. */
 function envValue (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  return env[key] ?? env[key.toUpperCase()]
+  return env[key.toUpperCase()] ?? env[key]
 }
 
 function readGlobalConfigProxySettings (opts: PnpmProxyConfigOptions, env: NodeJS.ProcessEnv): ProxySettings {
