@@ -429,7 +429,8 @@ jobs:
         # windows-msvc links VCRUNTIME140.dll dynamically by default, and a
         # clean Windows install does not ship it, so pnpm.exe would exit
         # 0xC0000135 before main. Only the executables link the CRT statically:
-        # the NAPI cdylib is loaded into node.exe and keeps the dynamic CRT, which is why this is not in `.cargo/config.toml`.
+        # the NAPI cdylib is loaded into node.exe and keeps the dynamic CRT,
+        # which is why this is not in `.cargo/config.toml`.
         #
         # The CLI never unwinds (panic = "abort"), so Linux builds drop the
         # unwind tables rustc forces there. The NAPI addon unwinds and keeps
