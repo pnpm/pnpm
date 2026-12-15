@@ -1,4 +1,5 @@
 const readline = require('node:readline');
+const { isBoxedPrimitive } = require('node:util').types;
 let mod = null;
 let loadErr = null;
 let nextCallbackId = 0;
@@ -196,19 +197,7 @@ async function handle(req) {
       pkg.optionalDependencies = pkg.optionalDependencies ?? {};
       pkg.peerDependencies = pkg.peerDependencies ?? {};
       const newPkg = await fn(pkg, context);
-      if (!newPkg || typeof newPkg !== "object" || Array.isArray(newPkg)) {
-        throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
-      }
-      const snapshot = snapshotPackageDependencies(newPkg);
-      if (snapshot) {
-        validatePackageDependencies(snapshot);
-        writeProtocol(serializeReadPackageResult(id, snapshot) + '\n');
-        return;
-      }
-      validatePackageDependencies(newPkg);
-      const response = serializeReadPackageResult(id, newPkg);
-      validateSerializedPackage(JSON.parse(response).ok);
-      writeProtocol(response + '\n');
+      writeProtocol(serializeReadPackageResult(id, newPkg) + '\n');
     } else if (req.hook === 'preResolution') {
       // pnpm passes the lockfile objects themselves and ignores what the hook
       // returns, so only changes made to these two objects in place count.
@@ -265,56 +254,46 @@ function describePackage(pkg) {
   return typeof pkg.version === "string" && pkg.version ? pkg.name + "@" + pkg.version : pkg.name;
 }
 
-const DEPENDENCY_FIELDS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+const DEPENDENCY_FIELDS = new Set(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]);
 
-// Copies the manifest with its dependency fields as plain data, so the
-// serialized response carries exactly the values that get validated. Returns
-// null when a `toJSON` method decides what the manifest or a dependency field
-// serializes to; the caller then validates the parsed response.
-function snapshotPackageDependencies(pkg) {
-  if (hasToJSON(pkg) || hasToJSON("")) return null;
-  const snapshot = { ...pkg };
-  if (hasToJSON(snapshot)) return null;
-  for (const dep of DEPENDENCY_FIELDS) {
-    const deps = snapshot[dep];
-    if (deps == null || typeof deps !== "object" || Array.isArray(deps)) continue;
-    if (hasToJSON(deps)) return null;
-    snapshot[dep] = Object.fromEntries(Object.entries(deps));
-  }
-  return snapshot;
-}
-
-function hasToJSON(value) {
-  return typeof value.toJSON === "function";
-}
-
+// Validates the values JSON.stringify emits while it emits them, so the
+// response carries exactly what was validated, whatever getters or `toJSON`
+// methods the hook's result has.
 function serializeReadPackageResult(id, pkg) {
+  const response = { id, ok: pkg };
+  let manifest;
+  const dependencyFieldOf = new Map();
+  function validateSerializedValue(key, value) {
+    if (this === response) {
+      if (key === "ok") {
+        if (!isJsonObject(value)) {
+          throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
+        }
+        manifest = value;
+      }
+    } else if (this === manifest) {
+      if (DEPENDENCY_FIELDS.has(key) && value != null) {
+        if (!isJsonObject(value)) {
+          throw new BadReadPackageResultError("readPackage hook returned package manifest object's property '" + key + "' must be an object.");
+        }
+        dependencyFieldOf.set(value, key);
+      }
+    } else if (dependencyFieldOf.has(this) && typeof value !== "string") {
+      throw new BadReadPackageResultError("readPackage hook returned an invalid range for '" + key + "' in the '" + dependencyFieldOf.get(this) + "' of " + describePackage(manifest) + ". Expected a string, got " + (value === null ? "null" : typeof value) + ". To remove the dependency, delete the property.");
+    }
+    return value;
+  }
   try {
-    return JSON.stringify({ id, ok: pkg });
-  } catch {
+    return JSON.stringify(response, validateSerializedValue);
+  } catch (err) {
+    if (err instanceof BadReadPackageResultError) throw err;
     throw new BadReadPackageResultError("readPackage hook did not return a serializable package manifest object.");
   }
 }
 
-function validateSerializedPackage(pkg) {
-  if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) {
-    throw new BadReadPackageResultError("readPackage hook did not return a package manifest object.");
-  }
-  validatePackageDependencies(pkg);
-}
-
-function validatePackageDependencies(pkg) {
-  for (const dep of DEPENDENCY_FIELDS) {
-    const v = pkg[dep];
-    if (v != null && (typeof v !== "object" || Array.isArray(v))) {
-      throw new BadReadPackageResultError("readPackage hook returned package manifest object's property '" + dep + "' must be an object.");
-    }
-    for (const [name, range] of Object.entries(v ?? {})) {
-      if (typeof range !== "string") {
-        throw new BadReadPackageResultError("readPackage hook returned an invalid range for '" + name + "' in the '" + dep + "' of " + describePackage(pkg) + ". Expected a string, got " + (range === null ? "null" : typeof range) + ". To remove the dependency, delete the property.");
-      }
-    }
-  }
+// JSON.stringify writes a boxed primitive as the primitive, not as an object.
+function isJsonObject(value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && !isBoxedPrimitive(value);
 }
 
 function serializeHookObjectResult(id, updated, spec) {

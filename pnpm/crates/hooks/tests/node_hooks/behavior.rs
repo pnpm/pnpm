@@ -94,6 +94,53 @@ async fn read_package_sends_the_validated_dependencies() {
 }
 
 #[tokio::test]
+async fn read_package_rejects_a_throwing_getter_as_unserializable() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage () { return { name: 'foo', get description () { throw new Error('boom') } } } } }",
+    );
+    let err = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect_err("a manifest that cannot be serialized must fail");
+    assert!(matches!(err, pnpm_hooks::HookError::BadReadPackageResult { .. }), "{err}");
+    assert!(err.to_string().contains("serializable package manifest object"), "{err}");
+}
+
+#[tokio::test]
+async fn read_package_rejects_a_boxed_dependency_field() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage (pkg) { pkg.dependencies = new String('abc'); return pkg } } }",
+    );
+    let err = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect_err("a boxed string is not a dependency map");
+    assert!(matches!(err, pnpm_hooks::HookError::BadReadPackageResult { .. }), "{err}");
+    assert!(err.to_string().contains("'dependencies' must be an object"), "{err}");
+}
+
+#[tokio::test]
+async fn read_package_applies_a_self_removing_to_json_accessor() {
+    let (hooks, _tmp) = cjs_hooks(
+        "module.exports = { hooks: { readPackage () { const pkg = { name: 'foo', dependencies: { bar: '1.0.0' } }; Object.defineProperty(pkg, 'toJSON', { configurable: true, get () { delete pkg.toJSON; return () => ({ name: 'foo', dependencies: { bar: '2.0.0' } }) } }); return pkg } } }",
+    );
+    let pkg = hooks
+        .read_package(
+            serde_json::json!({ "name": "foo", "version": "1.0.0" }),
+            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+        )
+        .await
+        .expect("the serialized manifest is valid");
+    assert_eq!(pkg["dependencies"]["bar"], "2.0.0");
+}
+
+#[tokio::test]
 async fn read_package_rejects_unserializable_results() {
     let (hooks, _tmp) = cjs_hooks(
         "module.exports = { hooks: { readPackage () { const pkg = { name: 'foo' }; pkg.self = pkg; return pkg } } }",
