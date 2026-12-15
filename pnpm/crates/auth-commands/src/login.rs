@@ -252,43 +252,37 @@ fn normalize_scope(scope: Option<&str>) -> Option<String> {
 }
 
 /// Record the granted `token` in `auth.ini` / `config.yaml`, and in Cargo's
-/// credential file when `--cargo-registry` was given. The pnpm-side files are
-/// snapshotted first so a failed Cargo write rolls them back entry by entry:
-/// a failed login leaves no half-applied state, and entries a concurrent
-/// login wrote in the meantime survive (see [`LoginRollback`]).
+/// credential file when `--cargo-registry` was given. A failed Cargo write
+/// rolls the pnpm-side files back entry by entry (see [`LoginRollback`]) to
+/// what the login's edit reads saw: a failed login leaves no half-applied
+/// state, and entries a concurrent login wrote in the meantime survive.
 fn persist_login<Sys: LoginHost>(
     opts: &LoginOptions<'_>,
     registry: &str,
     token: &str,
 ) -> Result<(), LoginError> {
-    let auth_ini_path = opts.config_dir.join("auth.ini");
-    let config_path = opts.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME);
-    let scope = normalize_scope(opts.scope);
-    let token_key = auth_ini_token_key(registry, scope.as_deref());
-    let rollback =
-        LoginRollback { token, token_key: &token_key, registry, scope: scope.as_deref() };
-    // Only a missing file snapshots as absent; any other read error aborts
-    // before any file is changed, so a transient failure cannot be rolled
-    // back as an empty file.
-    let prior_auth_ini = read_snapshot::<Sys>(&auth_ini_path)
-        .map_err(|error| LoginError::ReadAuthIni { path: auth_ini_path.clone(), error })?;
-    let prior_config_yaml = read_snapshot::<Sys>(&config_path)
-        .map_err(|error| LoginError::ReadConfigYaml { path: config_path.clone(), error })?;
-    let config_keys = record_login::<Sys>(opts, registry, token)?;
-    if let Some(cargo) = &opts.cargo
-        && let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token)
-    {
+    let recorded = record_login::<Sys>(opts, registry, token)?;
+    let Some(cargo) = &opts.cargo else {
+        return Ok(());
+    };
+    if let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token) {
+        let scope = normalize_scope(opts.scope);
+        let token_key = auth_ini_token_key(registry, scope.as_deref());
+        let rollback =
+            LoginRollback { token, token_key: &token_key, registry, scope: scope.as_deref() };
+        let auth_ini_path = opts.config_dir.join("auth.ini");
+        let config_path = opts.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME);
         let mut rollback_failures = Vec::new();
         if let Err(rollback_error) =
-            rollback.auth_ini::<Sys>(&auth_ini_path, prior_auth_ini.as_deref())
+            rollback.auth_ini::<Sys>(&auth_ini_path, recorded.prior_auth_ini.as_deref())
         {
             rollback_failures.push(format!("{}: {rollback_error}", auth_ini_path.display()));
         }
-        if !config_keys.is_empty()
+        if !recorded.changed_keys.is_empty()
             && let Err(rollback_error) = rollback.config_yaml::<Sys>(
                 &config_path,
-                prior_config_yaml.as_deref(),
-                &config_keys,
+                recorded.prior_config_yaml.as_deref(),
+                &recorded.changed_keys,
             )
         {
             rollback_failures.push(format!("{}: {rollback_error}", config_path.display()));
@@ -419,34 +413,51 @@ fn remove_ignoring_absent<Sys: FsRemove>(path: &Path) -> io::Result<()> {
         .or_else(|error| if error.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(error) })
 }
 
+/// What a recorded login changed, for a later Cargo-write failure to roll
+/// back: the top-level `config.yaml` keys the login wrote, and each file as
+/// its edit read saw it. The rollback restores those contents, not an older
+/// snapshot: a concurrent write between the login's snapshot and its edit
+/// replaced the older state, and restoring that would lose the concurrent
+/// write.
+struct RecordedLogin {
+    changed_keys: Vec<&'static str>,
+    prior_auth_ini: Option<String>,
+    prior_config_yaml: Option<String>,
+}
+
 /// Record the granted `token` in `auth.ini`, and bring the global
 /// `config.yaml` in line with it (see [`config_yaml::login_fields`]).
 ///
 /// Both files are read and edited before either is written, and `auth.ini` is
 /// rolled back entry by entry when the `config.yaml` write fails, so a failed
-/// login leaves no token behind. Returns the top-level `config.yaml` keys the
-/// login changed, so a later failure can roll them back too.
+/// login leaves no token behind. Returns what the login changed and what its
+/// edits replaced, so a later failure can roll them back.
 fn record_login<Sys: FsReadToString + FsWrite + FsRemove>(
     opts: &LoginOptions<'_>,
     registry: &str,
     token: &str,
-) -> Result<Vec<&'static str>, LoginError> {
+) -> Result<RecordedLogin, LoginError> {
     let scope = normalize_scope(opts.scope);
     let token_key = auth_ini_token_key(registry, scope.as_deref());
-    let rollback =
-        LoginRollback { token, token_key: &token_key, registry, scope: scope.as_deref() };
     let auth_ini_path = opts.config_dir.join("auth.ini");
     let (original_auth_ini, auth_ini) =
         auth_ini_with_token::<Sys>(&auth_ini_path, &token_key, token)?;
     let config_path = opts.config_dir.join(GLOBAL_CONFIG_YAML_FILENAME);
-    let config_yaml = config_yaml_after_login::<Sys>(&config_path, registry, scope.as_deref())?;
+    let (original_config_yaml, changed) =
+        config_yaml_after_login::<Sys>(&config_path, registry, scope.as_deref())?;
 
     Sys::write(&auth_ini_path, auth_ini.as_bytes())
         .map_err(|error| LoginError::WriteAuthIni { path: auth_ini_path.clone(), error })?;
-    let Some((text, config_keys)) = config_yaml else {
-        return Ok(Vec::new());
+    let Some((config_text, changed_keys)) = changed else {
+        return Ok(RecordedLogin {
+            changed_keys: Vec::new(),
+            prior_auth_ini: original_auth_ini,
+            prior_config_yaml: original_config_yaml,
+        });
     };
-    if let Err(error) = Sys::write(&config_path, text.as_bytes()) {
+    if let Err(error) = Sys::write(&config_path, config_text.as_bytes()) {
+        let rollback =
+            LoginRollback { token, token_key: &token_key, registry, scope: scope.as_deref() };
         return Err(rollback_auth_ini_failure::<Sys>(
             &rollback,
             &auth_ini_path,
@@ -454,7 +465,11 @@ fn record_login<Sys: FsReadToString + FsWrite + FsRemove>(
             LoginError::WriteConfigYaml { path: config_path, error },
         ));
     }
-    Ok(config_keys)
+    Ok(RecordedLogin {
+        changed_keys,
+        prior_auth_ini: original_auth_ini,
+        prior_config_yaml: original_config_yaml,
+    })
 }
 
 /// Rolls the `auth.ini` write back after the `config.yaml` write failed,
@@ -502,13 +517,14 @@ fn auth_ini_with_token<Sys: FsReadToString>(
     Ok((original, updated))
 }
 
-/// The global `config.yaml` after a login, paired with the top-level keys the
-/// login changed, or `None` when the login leaves it as it is.
+/// The global `config.yaml` as the login's edit read saw it, paired with the
+/// top-level keys the login changed and the document it wrote, or `None`
+/// when the login leaves it as it is.
 fn config_yaml_after_login<Sys: FsReadToString>(
     path: &Path,
     registry: &str,
     scope: Option<&str>,
-) -> Result<Option<(String, Vec<&'static str>)>, LoginError> {
+) -> Result<(Option<String>, Option<(String, Vec<&'static str>)>), LoginError> {
     let original = read_config_yaml::<Sys>(path)?;
     let fields = config_yaml::login_fields(original.as_deref(), registry, scope)
         .map_err(LoginError::ParseConfigYaml)?;
@@ -532,7 +548,8 @@ fn config_yaml_after_login<Sys: FsReadToString>(
         }
     }
     let written = document.filter(|text| Some(text) != original.as_ref());
-    Ok(written.map(|text| (text, changed_keys)))
+    let changed = written.map(|text| (text, changed_keys));
+    Ok((original, changed))
 }
 
 /// Read the global `config.yaml`, treating a missing file as absent. Any

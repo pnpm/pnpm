@@ -415,3 +415,31 @@ fn a_reroute_rolls_back_to_the_snapshot_registry_keeping_a_concurrent_scopes_rou
         }),
     );
 }
+
+#[test]
+fn a_concurrent_reroute_of_the_scope_survives_the_rollback() {
+    // The snapshot routed `@acme` at `registry.other`; this login rerouted
+    // it to `registry.example`, and a concurrent login has rerouted it to
+    // `registry.third` since.
+    let prior = "registries:\n  \"@acme\": https://registry.other/\n";
+    let current = "registries:\n  \"@acme\": https://registry.third/\n";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({ "@acme": "https://registry.third/" }),
+    );
+}
+
+#[test]
+fn a_concurrent_reroute_of_a_scoped_declaration_survives_the_rollback() {
+    // The snapshot routed `@acme` at both registries; this login rerouted it
+    // to `registry.example` alone, and a concurrent login has rerouted it to
+    // `registry.third` since.
+    let prior = "registries:\n  https://registry.other/:\n    scopes:\n      - \"@acme\"\n  https://registry.example/:\n    scopes:\n      - \"@acme\"\n";
+    let current = "registries:\n  https://registry.third/:\n    scopes:\n      - \"@acme\"\n";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({ "https://registry.third/": { "scopes": ["@acme"] } }),
+    );
+}
