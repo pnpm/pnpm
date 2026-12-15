@@ -138,7 +138,7 @@ use tar_responses::{
     MAX_CONCURRENT_TAR_DECODES,
     TarSource,
     TgzTrust,
-    stored_tar_response,
+    serve_hosted_stored_tar,
     tar_decode_limit,
     tar_integrity_of,
     tar_integrity_within,

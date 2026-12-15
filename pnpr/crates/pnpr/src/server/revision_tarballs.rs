@@ -1,6 +1,6 @@
 //! The `<name>@<version>+r<revision>` route: a registry revision's tar.
 //!
-//! A hosted version serves the tar of its published `.tgz` at revision `0`.
+//! A hosted version serves its tar at revision `0` (see [`hosted`]).
 //! An upstream revision is bound to its digest in the upstream packument,
 //! fetched at `<name>@<version>+r<revision>`, gzip-encoded or as a plain tar,
 //! and is cached or served only once the whole tar matched the digest.
@@ -15,22 +15,18 @@ use super::{
     FetchOutcome,
     HeaderMap,
     Identity,
-    Integrity,
     RegistryError,
     RegistrySource,
     Response,
-    Storage,
     TarSource,
     TgzTrust,
     Upstream,
-    Value,
     authorize,
     authorized_upstream,
     ensure_osv_allowed,
     ensure_packument_version_allowed,
     extract_upstream_revision_integrity,
     header,
-    hosted_read_namespace,
     not_found,
     private_no_cache,
     read_source_packument,
@@ -43,7 +39,6 @@ use super::{
     tarball_integrity_error,
     tarball_response,
     tarball_stream_error_for_package,
-    tgz_integrity_key,
     upstream_cache_namespace,
 };
 use axum::{
@@ -51,12 +46,15 @@ use axum::{
     response::IntoResponse,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
-use pnpm_crypto_hash::has_complete_sha512_digest;
 use pnpm_lockfile::TarballRevision;
 use tokio::io::{
     AsyncReadExt,
     AsyncSeekExt,
 };
+
+mod hosted;
+
+use hosted::serve_hosted_revision_tarball;
 
 const GZIP_MAGIC: [u8; 2] = [0x1f, 0x8b];
 
@@ -413,89 +411,4 @@ pub(super) async fn revision_tarball_response(
         }
     };
     private_no_cache(response)
-}
-
-async fn serve_hosted_revision_tarball(
-    state: &AppState,
-    identity: &Identity,
-    headers: &HeaderMap,
-    source: &str,
-    (package, version, revision): (&CanonicalPackageName, &str, TarballRevision),
-) -> Response {
-    let namespace = match hosted_read_namespace(state, identity, source, package.as_str()) {
-        Ok(namespace) => namespace,
-        Err(err) => return err.into_response(),
-    };
-    if let Err(err) = ensure_osv_allowed(state, package, version) {
-        return err.into_response();
-    }
-    if revision.get() != 0 {
-        return not_found();
-    }
-    let storage = state.inner.storage.for_hosted(&namespace, pnpr_registry::Ecosystem::Npm);
-    let original = match hosted_original(&storage, package, version).await {
-        Ok(Some(original)) => original,
-        Ok(None) => return not_found(),
-        Err(err) => return err.into_response(),
-    };
-    open_hosted_revision_tarball(state, headers, &storage, package, version, original).await
-}
-
-/// The published `.tgz` of a hosted version.
-struct HostedOriginal {
-    /// The version's `.tgz` integrity, which keys the tar-integrity table and
-    /// the level-19 variant.
-    tgz_integrity: String,
-    unpacked_size: Option<u64>,
-}
-
-/// The hosted version's published `.tgz`, while its tar has a recorded
-/// `sha512` digest. A version without a recorded tar has none to serve.
-async fn hosted_original(
-    storage: &Storage,
-    package: &CanonicalPackageName,
-    version: &str,
-) -> Result<Option<HostedOriginal>, RegistryError> {
-    let Some(manifest) = storage.read_hosted_version(package, version).await? else {
-        return Ok(None);
-    };
-    let manifest = serde_json::from_str::<Value>(&manifest)?;
-    let Some(dist) = manifest.get("dist").and_then(Value::as_object) else {
-        return Ok(None);
-    };
-    let Some(tgz_integrity) = tgz_integrity_key(dist) else { return Ok(None) };
-    let table = storage.read_tar_integrities(package).await?;
-    let derived = table.get(&tgz_integrity);
-    let has_tar = derived
-        .and_then(|tar| tar.tar_integrity.parse::<Integrity>().ok())
-        .is_some_and(|tar| has_complete_sha512_digest(&tar));
-    let unpacked_size = derived
-        .and_then(|tar| tar.unpacked_size)
-        .or_else(|| dist.get("unpackedSize").and_then(Value::as_u64));
-    Ok(has_tar.then_some(HostedOriginal { tgz_integrity, unpacked_size }))
-}
-
-async fn open_hosted_revision_tarball(
-    state: &AppState,
-    headers: &HeaderMap,
-    storage: &Storage,
-    package: &CanonicalPackageName,
-    version: &str,
-    original: HostedOriginal,
-) -> Response {
-    let filename = package.tarball_name_for_version(version);
-    let (body, len) = match storage.open_hosted_blob(package, &filename).await {
-        Ok(Some(blob)) => blob,
-        Ok(None) => return not_found(),
-        Err(err) => return err.into_response(),
-    };
-    let source = TarSource {
-        name: Some(package.clone()),
-        tgz_integrity: Some(original.tgz_integrity),
-        keeps_content: true,
-        trust: TgzTrust::Verified,
-        tar_integrity_known: true,
-        decode_limit: tar_decode_limit(original.unpacked_size),
-    };
-    revision_tarball_response(state, headers, body, len, RevisionResource::Gzip(source)).await
 }

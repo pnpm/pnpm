@@ -50,10 +50,9 @@ use super::{
     not_found,
     resolve_registry_source,
     serve_bound_upstream_tarball,
-    serve_hosted_version_blob,
+    serve_hosted_stored_tar,
     serve_registry_tarball,
     serve_revision_tarball,
-    stored_tar_response,
     tar_decode_limit,
     tar_response,
     tarball_basename_for_package,
@@ -215,8 +214,7 @@ impl VersionRequest<'_> {
         }
     }
 
-    /// Serve the version's stored tar from the hosted tar registry `hosted`
-    /// (see [`CanonicalPackageName::tar_name_for_version`]).
+    /// Serve the version's stored tar from the hosted tar registry `hosted`.
     async fn serve_stored_tar(
         &self,
         headers: &HeaderMap,
@@ -228,13 +226,7 @@ impl VersionRequest<'_> {
                 Ok(namespace) => namespace,
                 Err(err) => return err.into_response(),
             };
-        let blob = name.tar_name_for_version(self.version);
-        let response =
-            serve_hosted_version_blob(self.state, &namespace, name, self.version, &blob).await;
-        if response.status() != StatusCode::OK {
-            return response;
-        }
-        stored_tar_response(self.state, headers, response)
+        serve_hosted_stored_tar(self.state, headers, &namespace, (name, self.version)).await
     }
 
     /// Whether a version served from `upstream` is screened against its

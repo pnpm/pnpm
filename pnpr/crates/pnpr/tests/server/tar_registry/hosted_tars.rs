@@ -222,3 +222,31 @@ async fn cdn_public_hosted_tar_downloads_are_cacheable() {
         assert_eq!(response.headers()[header::CACHE_CONTROL], "public, max-age=300");
     }
 }
+
+#[tokio::test]
+async fn a_hosted_tar_registry_serves_its_stored_tar_at_revision_zero() {
+    let tmp = TempDir::new().unwrap();
+    let auth = AuthState::in_memory();
+    let token = issue_token(&auth, "alice").await;
+    let app = router_with_auth(tar_acme_config(tmp.path().to_path_buf()), auth);
+    let tar = widget_tar();
+    assert_eq!(publish(&app, &token, "1.0.0", &gzip(&tar)).await, StatusCode::CREATED);
+
+    for path in ["/npm/@acme/widget@1.0.0+r0", "/npm/~acme/@acme/widget@1.0.0+r0"] {
+        let identity = get(&app, path, None).await;
+        assert_eq!(identity.status(), StatusCode::OK, "{path}");
+        assert_eq!(identity.headers()[header::CONTENT_TYPE], "application/x-tar");
+        assert_eq!(identity.headers()[header::CACHE_CONTROL], "private, no-store");
+        assert_eq!(body_bytes(identity.into_body()).await, tar, "{path}");
+
+        let zstd = get(&app, path, Some("zstd")).await;
+        assert_eq!(zstd.status(), StatusCode::OK, "{path}");
+        assert_eq!(zstd.headers()[header::CONTENT_ENCODING], "zstd");
+        let decoded = zstd::decode_all(body_bytes(zstd.into_body()).await.as_slice()).unwrap();
+        assert_eq!(decoded, tar, "{path}");
+    }
+    let replacement = get(&app, "/npm/@acme/widget@1.0.0+r1", None).await;
+    assert_eq!(replacement.status(), StatusCode::NOT_FOUND, "only revision 0 exists");
+    let missing = get(&app, "/npm/@acme/widget@2.0.0+r0", None).await;
+    assert_eq!(missing.status(), StatusCode::NOT_FOUND);
+}

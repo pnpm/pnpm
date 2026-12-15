@@ -7,7 +7,7 @@
 //! - neither: the decoded tar.
 //!
 //! A hosted tar registry stores no `.tgz`, only the level-19 tar (see
-//! [`stored_tar_response`]).
+//! [`serve_hosted_stored_tar`]).
 //!
 //! A cached upstream `.tgz` is served without a re-check against the current
 //! packument, and a client of a tar registry may have no tar hash to check what
@@ -28,9 +28,11 @@ use super::{
     CanonicalPackageName,
     HeaderMap,
     Response,
+    StatusCode,
     TarCopy,
     header,
     open_variant,
+    serve_hosted_version_blob,
 };
 use axum::body::Body;
 use decode::{
@@ -117,14 +119,26 @@ pub(super) async fn tar_response(
     }
 }
 
+/// Serve the tar of `name`@`version` that the hosted tar registry store
+/// `namespace` holds (see [`CanonicalPackageName::tar_name_for_version`]).
+pub(super) async fn serve_hosted_stored_tar(
+    state: &AppState,
+    headers: &HeaderMap,
+    namespace: &str,
+    (name, version): (&CanonicalPackageName, &str),
+) -> Response {
+    let blob = name.tar_name_for_version(version);
+    let stored = serve_hosted_version_blob(state, namespace, name, version, &blob).await;
+    if stored.status() != StatusCode::OK {
+        return stored;
+    }
+    stored_tar_response(state, headers, stored)
+}
+
 /// Serve `stored`, a hosted tar registry's level-19 zstd tar, as the request
 /// accepts: the stored bytes to a `zstd` client, else the tar decoded, which
 /// the response compression layer encodes for a `gzip` client.
-pub(super) fn stored_tar_response(
-    state: &AppState,
-    headers: &HeaderMap,
-    stored: Response,
-) -> Response {
+fn stored_tar_response(state: &AppState, headers: &HeaderMap, stored: Response) -> Response {
     match preferred_coding(headers) {
         TarCoding::Zstd => {
             let len = stored
