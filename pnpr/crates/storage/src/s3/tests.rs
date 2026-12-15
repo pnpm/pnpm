@@ -15,6 +15,8 @@ use pnpr_package_name::CanonicalPackageName;
 use std::sync::Arc;
 use tempfile::tempdir;
 
+mod streamed_records;
+
 fn store_with_prefix(prefix: &str) -> (S3Store, tempfile::TempDir) {
     let staging = tempdir().expect("tempdir");
     let inner: Arc<dyn ObjectStore> = Arc::new(InMemory::new());
@@ -420,21 +422,6 @@ async fn empty_records_can_be_created_read_replaced_and_listed() {
             .as_deref(),
         Some(&b"non-empty"[..]),
     );
-}
-
-#[tokio::test]
-async fn a_record_opens_as_a_stream() {
-    let (store, _staging) = store_with_prefix("");
-    assert!(store.create_record(".test-records", "archive", b"archive bytes").await.unwrap());
-
-    let archive = store
-        .open_record(".test-records", "archive")
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(crate::backend::testing::read_record_to_end(archive).await, b"archive bytes");
-    let missing = store.open_record(".test-records", "missing").await.unwrap();
-    assert!(missing.is_none());
 }
 
 fn s3_storage_in(tmp: &tempfile::TempDir) -> crate::Storage {
