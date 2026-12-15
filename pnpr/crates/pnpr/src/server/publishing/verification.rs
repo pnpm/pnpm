@@ -22,22 +22,16 @@ use serde_json::{
     Value,
     json,
 };
-use std::{
-    io::Read,
-    path::Path,
-};
+use std::io::Read;
 
 use super::attachments::PublishedTar;
 
-/// Read the `.tgz` written to `tgz_path` for the manifest an installer would
-/// select, decoding no more than any `.tgz` may decode to.
+/// Read the decoded tar of a published `.tgz` for the manifest an installer
+/// would select. The caller bounds the decoded size.
 pub(super) fn read_archive(
-    tgz_path: &Path,
+    tar: impl Read,
     filename: &str,
 ) -> Result<PublicationArchive, RegistryError> {
-    let tgz = std::io::BufReader::new(std::fs::File::open(tgz_path)?);
-    let limit = super::super::tar_decode_limit(None);
-    let tar = flate2::read::MultiGzDecoder::new(tgz).take(limit);
     read_publication_archive(tar)
         .map_err(|err| RegistryError::InvalidAttachment {
             filename: filename.to_string(),

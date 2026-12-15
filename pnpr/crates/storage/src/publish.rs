@@ -317,10 +317,7 @@ pub fn merge_manifest(
     // serde_json's `preserve_order` feature, without sorting, two
     // publishes of the same package can produce different bytes.
     if let Some(versions) = out.get_mut("versions").and_then(Value::as_object_mut) {
-        let sorted: BTreeMap<String, Value> = versions
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let sorted: BTreeMap<String, Value> = std::mem::take(versions).into_iter().collect();
         *versions = sorted.into_iter().collect();
     }
 

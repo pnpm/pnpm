@@ -4,9 +4,7 @@
 use super::{
     super::{
         stream_decode_verify_and_write,
-        tar_integrity_of,
         tgz_integrity_key,
-        verification::read_archive,
         verify_and_write,
         write_sigstore_bundle,
     },
@@ -225,59 +223,46 @@ fn run_slot_write(
     paths: &AttachmentPaths,
     permit: Option<&OwnedSemaphorePermit>,
 ) -> Result<Option<TarDerivation>, RegistryError> {
-    // The permit covers the encode too: it decodes the `.tgz` again.
-    let derived =
-        write_and_derive_tar((&attachment, staged), kind, dist, &paths.attachment, permit)?;
-    let Some(tar_path) = &paths.tar else { return Ok(derived) };
-    let derived = derived
+    let derived = write_and_derive_tar((&attachment, staged), kind, dist, paths, permit)?;
+    if paths.tar.is_none() {
+        return Ok(derived);
+    }
+    derived
         .filter(|derived| derived.tgz_integrity.is_some())
+        .map(Some)
         .ok_or_else(|| RegistryError::BadRequest {
             reason: format!("{} does not decode to a tar", attachment.filename),
-        })?;
-    encode_stored_tar(&paths.attachment, tar_path)?;
-    Ok(Some(derived))
+        })
 }
 
-/// Write the attachment to `tmp_path`, and for a `.tgz` derive what it
-/// decodes to. A `.tgz` that does not decode in full to a tar, or whose tar
-/// does not name its manifest unambiguously, fails with a 400: its manifest
-/// cannot be verified. `_decode` is held until the tar is read.
+/// Write the attachment to `paths.attachment`, and for a `.tgz` derive what
+/// it decodes to, encoding the tar into `paths.tar` when the registry stores
+/// tars. A `.tgz` that does not decode in full to a tar, or whose tar does not
+/// name its manifest unambiguously, fails with a 400: its manifest cannot be
+/// verified. `_decode` is held until the tar is read.
 fn write_and_derive_tar(
     (attachment, staged): (&PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
-    tmp_path: &std::path::Path,
+    paths: &AttachmentPaths,
     _decode: Option<&OwnedSemaphorePermit>,
 ) -> Result<Option<TarDerivation>, RegistryError> {
-    decode_and_write_attachment((attachment, staged), kind, dist, tmp_path)?;
+    decode_and_write_attachment((attachment, staged), kind, dist, &paths.attachment)?;
     if kind == AttachmentKind::Sigstore {
         return Ok(None);
     }
-    let tgz = std::fs::File::open(tmp_path)?;
-    let (integrity, inspection) = tar_integrity_of(std::io::BufReader::new(tgz))
-        .ok_or_else(|| RegistryError::InvalidAttachment {
-            filename: attachment.filename.clone(),
-            reason: "it does not decode to a tar within the decode limit".to_string(),
-        })?;
-    let archive = read_archive(tmp_path, &attachment.filename)?;
     let tgz_integrity = dist.as_object().and_then(tgz_integrity_key);
-    Ok(Some(TarDerivation { tgz_integrity, integrity, inspection, archive }))
-}
-
-/// Compress the tar the verified `.tgz` at `tgz_path` decodes to into
-/// `tar_path`. [`tar_integrity_of`] already decoded it within the limit.
-fn encode_stored_tar(
-    tgz_path: &std::path::Path,
-    tar_path: &std::path::Path,
-) -> Result<(), RegistryError> {
-    let tgz = std::io::BufReader::new(std::fs::File::open(tgz_path)?);
-    let tar = flate2::read::MultiGzDecoder::new(tgz);
-    let out = std::io::BufWriter::new(std::fs::File::create(tar_path)?);
-    super::super::super::tar_variants::encode_tar(tar, out, None)?
-        .into_inner()
-        .map_err(std::io::IntoInnerError::into_error)?
-        .sync_all()?;
-    Ok(())
+    // A tar registry refuses a version without a `.tgz` integrity, so its tar
+    // is not encoded.
+    let tar_path = paths.tar.as_deref().filter(|_| tgz_integrity.is_some());
+    let tgz = std::io::BufReader::new(std::fs::File::open(&paths.attachment)?);
+    let decoded = tar_pass::decode_tgz(tgz, &attachment.filename, tar_path)?;
+    Ok(Some(TarDerivation {
+        tgz_integrity,
+        integrity: decoded.integrity,
+        inspection: decoded.inspection,
+        archive: decoded.archive,
+    }))
 }
 
 fn decode_and_write_attachment(
@@ -309,6 +294,8 @@ fn decode_and_write_attachment(
     }
     Ok(())
 }
+
+mod tar_pass;
 
 #[cfg(test)]
 mod tests;
