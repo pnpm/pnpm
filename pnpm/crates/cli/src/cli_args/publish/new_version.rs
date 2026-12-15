@@ -33,7 +33,10 @@ use pnpm_workspace::Project;
 use serde_json::Value;
 use std::{
     collections::HashSet,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::Arc,
 };
 
@@ -78,7 +81,11 @@ impl PublishArgs {
     /// published from `dir`. Runs after the git checks: like
     /// `pnpm version --no-git-tag-version`, the rewrite leaves the working
     /// tree dirty on purpose.
-    pub(super) fn apply_new_version(&self, dir: &Path) -> miette::Result<Option<BumpedPackages>> {
+    pub(super) fn apply_new_version(
+        &self,
+        dir: &Path,
+        workspace_dir: Option<&Path>,
+    ) -> miette::Result<Option<BumpedPackages>> {
         let Some(new_version) = self.new_version()? else { return Ok(None) };
         let project_dir = self.package
             .as_deref()
@@ -89,7 +96,8 @@ impl PublishArgs {
         if manifest_path.exists() {
             let mut manifest = PackageManifest::from_path(manifest_path.clone())
                 .wrap_err_with(|| format!("reading {}", manifest_path.display()))?;
-            if let Some(name) = write_package_version(&mut manifest, &new_version)? {
+            let publish_dir = checked_publish_directory(&manifest, workspace_dir)?;
+            if let Some(name) = write_package_version(&mut manifest, publish_dir, &new_version)? {
                 bumped.insert(name);
             }
         }
@@ -117,28 +125,49 @@ impl PublishArgs {
         let selected_dirs = selection.selected_dirs();
         let bumped = self
             .new_version()?
-            .map(|new_version| set_projects_version(&mut projects, &selected_dirs, &new_version))
+            .map(|new_version| {
+                set_projects_version(
+                    &mut projects,
+                    &selected_dirs,
+                    config.workspace_dir.as_deref(),
+                    &new_version,
+                )
+            })
             .transpose()?;
         Ok((projects, selected_dirs, bumped))
     }
 }
 
 /// Write `new_version` into every selected project, on disk and in
-/// `projects`, as `pnpm version -r` does. A name that several workspace
+/// `projects`, as `pnpm version -r` does. Every selected publish directory is
+/// checked before the first write. A name that several workspace
 /// projects share is left out of the result unless all of them were bumped:
 /// the workspace lookup is keyed by name and cannot tell the bumped one from
 /// the others.
 pub(super) fn set_projects_version(
     projects: &mut [Project],
     selected: &SelectedProjectDirs,
+    workspace_dir: Option<&Path>,
     new_version: &str,
 ) -> miette::Result<BumpedPackages> {
+    let publish_dirs = projects
+        .iter()
+        .map(|project| {
+            selected
+                .contains(&project.root_dir)
+                .then(|| checked_publish_directory(&project.manifest, workspace_dir))
+                .transpose()
+                .map(Option::flatten)
+        })
+        .collect::<miette::Result<Vec<_>>>()?;
     let mut unbumped = HashSet::new();
     let mut bumped = HashSet::new();
-    for project in projects.iter_mut() {
+    for (project, publish_dir) in projects.iter_mut().zip(publish_dirs) {
         if !selected.contains(&project.root_dir) {
             unbumped.extend(package_name(&project.manifest));
-        } else if let Some(name) = write_package_version(&mut project.manifest, new_version)? {
+        } else if let Some(name) =
+            write_package_version(&mut project.manifest, publish_dir, new_version)?
+        {
             bumped.insert(name);
         }
     }
@@ -146,21 +175,37 @@ pub(super) fn set_projects_version(
     Ok(Arc::new(bumped))
 }
 
+/// The `publishConfig.directory` of `manifest`, checked by the rule the pack
+/// applies, so an invalid one fails before any manifest is written. `None`
+/// when the manifest publishes from its own directory, or is nameless and so
+/// left unwritten.
+fn checked_publish_directory(
+    manifest: &PackageManifest,
+    workspace_dir: Option<&Path>,
+) -> miette::Result<Option<PathBuf>> {
+    if package_name(manifest).is_none() {
+        return Ok(None);
+    }
+    let Some(project_dir) = manifest.path().parent() else { return Ok(None) };
+    let publish_dir =
+        pnpm_pack::resolve_publish_directory(project_dir, workspace_dir, manifest.value())?;
+    let has_own_directory = pnpm_package_manifest::publish_directory(manifest.value())
+        .is_some_and(|dir| !dir.is_empty());
+    Ok(has_own_directory.then_some(publish_dir))
+}
+
 /// Set and save `version` in a named `manifest`, and in the manifest of its
-/// `publishConfig.directory` when that directory already holds one, since
-/// the pack reads the published version from there. Returns the package's
-/// name, or `None` for a nameless manifest, which `pnpm version` skips too.
+/// `publish_dir` when that directory already holds one, since the pack reads
+/// the published version from there. Returns the package's name, or `None`
+/// for a nameless manifest, which `pnpm version` skips too.
 fn write_package_version(
     manifest: &mut PackageManifest,
+    publish_dir: Option<PathBuf>,
     new_version: &str,
 ) -> miette::Result<Option<String>> {
     let Some(name) = package_name(manifest) else { return Ok(None) };
     set_manifest_version(manifest, new_version.to_owned());
     save_manifest(manifest)?;
-    let publish_dir = pnpm_package_manifest::publish_directory(manifest.value())
-        .filter(|directory| !directory.is_empty())
-        .zip(manifest.path().parent())
-        .map(|(directory, project_dir)| project_dir.join(directory));
     if let Some(publish_dir) = publish_dir {
         let manifest_path = pnpm_workspace::project_manifest_path(&publish_dir);
         if manifest_path.exists() {

@@ -190,7 +190,7 @@ impl PublishArgs {
                 self.run_recursive::<Reporter>(dir, config, stage, &before_packing_hooks).await?;
             return Ok(PublishedPackages::Recursive(published));
         }
-        let bumped = self.apply_new_version(dir)?;
+        let bumped = self.apply_new_version(dir, config.workspace_dir.as_deref())?;
         let summary = self.publish_single::<Reporter>(
             dir,
             config,

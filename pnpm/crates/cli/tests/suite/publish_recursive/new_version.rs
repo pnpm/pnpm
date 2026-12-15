@@ -250,3 +250,100 @@ fn recursive_new_version_keeps_the_pre_bump_filter_selection() {
 
     drop(root);
 }
+
+#[test]
+fn recursive_new_version_rejects_a_publish_directory_outside_the_workspace() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let outside = root.path().join("outside");
+    fs::create_dir(&outside).expect("create the outside dir");
+    fs::write(outside.join("package.json"), public_pkg("outside").to_string())
+        .expect("write the outside manifest");
+    write_workspace(
+        &workspace,
+        &[
+            ("project-1", public_pkg("project-1")),
+            (
+                "project-2",
+                serde_json::json!({
+                    "name": "project-2",
+                    "version": "1.0.0",
+                    "publishConfig": { "directory": "../../outside" },
+                }),
+            ),
+        ],
+    );
+
+    let assert = clear_ci(pacquet, &workspace)
+        .with_arg("-r")
+        .with_arg("publish")
+        .with_arg("--new-version")
+        .with_arg("3.0.0")
+        .with_arg("--no-git-checks")
+        .assert()
+        .failure();
+
+    let stderr = String::from_utf8_lossy(&assert.get_output().stderr);
+    assert!(stderr.contains("ERR_PNPM_INVALID_PUBLISH_DIRECTORY"), "stderr: {stderr}");
+    for manifest in [
+        workspace.join("project-1/package.json"),
+        workspace.join("project-2/package.json"),
+        outside.join("package.json"),
+    ] {
+        let manifest: Value =
+            serde_json::from_str(&fs::read_to_string(&manifest).expect("read")).expect("parse");
+        assert_eq!(manifest["version"], "1.0.0", "{} must stay unchanged", manifest["name"]);
+    }
+
+    drop(root);
+}
+
+#[test]
+fn recursive_new_version_bumps_a_publish_directory_inside_the_workspace() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let mut server = mockito::Server::new();
+    write_workspace(
+        &workspace,
+        &[(
+            "project-1",
+            serde_json::json!({
+                "name": "project-1",
+                "version": "1.0.0",
+                "publishConfig": { "directory": "../dist/project-1" },
+            }),
+        )],
+    );
+    let dist = workspace.join("dist/project-1");
+    fs::create_dir_all(&dist).expect("create the publish dir");
+    fs::write(dist.join("package.json"), public_pkg("project-1").to_string())
+        .expect("write the publish dir manifest");
+    write_registry_npmrc(&workspace, &format!("{}/", server.url()));
+
+    server
+        .mock("GET", "/project-1")
+        .with_status(404)
+        .create();
+    let put = server
+        .mock("PUT", "/project-1")
+        .match_body(Matcher::PartialJsonString(r#"{"dist-tags":{"latest":"3.0.0"}}"#.to_owned()))
+        .with_status(200)
+        .with_body("{}")
+        .expect(1)
+        .create();
+
+    clear_ci(pacquet, &workspace)
+        .with_arg("-r")
+        .with_arg("publish")
+        .with_arg("--new-version")
+        .with_arg("3.0.0")
+        .with_arg("--no-git-checks")
+        .assert()
+        .success();
+
+    put.assert();
+    let manifest: Value =
+        serde_json::from_str(&fs::read_to_string(dist.join("package.json")).expect("read"))
+            .expect("parse");
+    assert_eq!(manifest["version"], "3.0.0");
+
+    drop(root);
+}
