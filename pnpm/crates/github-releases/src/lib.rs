@@ -188,7 +188,7 @@ impl GithubApi {
             |error| GithubApiError::Network { url: url.to_string(), error: Arc::new(error) };
         let client = http_client.acquire_for_url(url).await.map_err(network)?;
         let mut request = client.get(url);
-        if url.starts_with(&self.url) {
+        if self.is_own_url(url) {
             request = request.header("accept", "application/vnd.github+json");
             if let Some(token) = &self.token {
                 request = request.header("authorization", format!("Bearer {token}"));
@@ -199,6 +199,13 @@ impl GithubApi {
             return Err(self.status_error(url.to_string(), &response));
         }
         response.text().await.map_err(network)
+    }
+
+    /// Whether `url` is on this API. Its address must end at `/`, `?`, or
+    /// `#`, so a host that merely starts with it does not match.
+    fn is_own_url(&self, url: &str) -> bool {
+        url.strip_prefix(&self.url)
+            .is_some_and(|rest| matches!(rest.chars().next(), None | Some('/' | '?' | '#')))
     }
 
     fn status_error(&self, url: String, response: &reqwest::Response) -> GithubApiError {

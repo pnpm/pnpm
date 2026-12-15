@@ -97,11 +97,10 @@ impl GithubApi {
         http_client: &ThrottledClient,
         url: &str,
     ) -> Result<Option<String>, GithubApiError> {
-        let own_prefix = format!("{}/", self.url);
         let mut url = url.to_string();
         for _ in 0..=MAX_API_REDIRECTS {
             match self.asset_redirect(http_client, &url).await? {
-                Some(location) if location.starts_with(&own_prefix) => url = location,
+                Some(location) if self.is_own_url(&location) => url = location,
                 location => return Ok(location),
             }
         }
