@@ -215,18 +215,11 @@ fn selected_entry(
     Some((name, dir, reference))
 }
 
-/// A purely numeric lane name is rejected because semver parses an
-/// all-digit prerelease identifier as a number, which changes sorting
-/// semantics.
 fn check_lane_name(lane_name: &str) -> Result<(), LaneError> {
     if lane_name.eq_ignore_ascii_case(MAIN_LANE) {
         return Err(LaneError::ReservedLaneName { name: lane_name.to_owned() });
     }
-    let valid_name = lane_name
-        .chars()
-        .all(|character| character.is_ascii_alphanumeric() || character == '-')
-        && !lane_name.chars().all(|character| character.is_ascii_digit());
-    if !valid_name {
+    if !pnpm_versioning::is_valid_lane_name(lane_name) {
         return Err(LaneError::InvalidLaneName { name: lane_name.to_owned() });
     }
     Ok(())

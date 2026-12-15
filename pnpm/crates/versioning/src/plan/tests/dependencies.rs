@@ -486,6 +486,33 @@ fn check_versioning_invariants_rejects_the_reserved_main_lane() {
 }
 
 #[test]
+fn check_versioning_invariants_rejects_a_lane_name_that_is_no_prerelease_identifier() {
+    let projects = [make_project("pnpm", "11.15.1", &[])];
+    for lane in ["", "alpha/beta", "alpha beta", "alpha.1", "123"] {
+        let versioning = VersioningSettings {
+            lanes: IndexMap::from([("pnpm".to_string(), lane.to_string())]),
+            ..VersioningSettings::default()
+        };
+        let error = check_versioning_invariants(&projects, Path::new("/ws"), Some(&versioning))
+            .expect_err("an invalid lane name must error");
+        let message = error.to_string();
+        eprintln!("ERROR:\n{message}\n");
+        assert!(message.contains("invalid lane name"), "lane {lane:?}: {message}");
+    }
+}
+
+#[test]
+fn check_versioning_invariants_accepts_a_lane_name_with_digits_and_hyphens() {
+    let projects = [make_project("pnpm", "11.15.1", &[])];
+    let versioning = VersioningSettings {
+        lanes: IndexMap::from([("pnpm".to_string(), "rc-2".to_string())]),
+        ..VersioningSettings::default()
+    };
+    check_versioning_invariants(&projects, Path::new("/ws"), Some(&versioning))
+        .expect("a lane name of alphanumerics and hyphens is valid");
+}
+
+#[test]
 fn check_versioning_invariants_rejects_a_fixed_group_split_across_lanes() {
     let projects =
         [make_project("pnpm", "11.15.1", &[]), make_project("@pnpm/exe", "11.15.1", &[])];
