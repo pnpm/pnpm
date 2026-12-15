@@ -53,7 +53,8 @@ impl<'writer> ObjectWriter<'writer> {
     fn take_root_substitute(&mut self) -> Option<Vec<u8>> {
         let writer = &mut *self.writer;
         let key = &writer.keys[self.pending_key.clone()];
-        let is_target = writer.depth == 1
+        let is_root = writer.depth == 1 && self.out_start == 0;
+        let is_target = is_root
             && writer.root_substitute
                 .as_ref()
                 .is_some_and(|substitute| substitute.key == key);

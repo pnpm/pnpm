@@ -122,6 +122,14 @@ fn the_root_substitute_replaces_only_the_root_entry() {
 }
 
 #[test]
+fn the_root_substitute_skips_objects_in_a_root_array() {
+    let value = json!([{ "time": 1 }]);
+    let substitute = RootEntrySubstitute { key: "time", json: b"{}".to_vec() };
+    let json = to_canonical_json(&value, Some(substitute)).expect("serialize canonically");
+    assert_eq!(String::from_utf8(json).expect("JSON is UTF-8"), r#"[{"time":1}]"#);
+}
+
+#[test]
 fn a_non_string_key_is_an_error() {
     let numbered = HashMap::from([(1_u8, "one")]);
     to_canonical_json(&numbered, None).expect_err("an integer key is rejected");
