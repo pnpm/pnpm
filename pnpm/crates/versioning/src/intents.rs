@@ -135,7 +135,7 @@ pub fn read_change_intents(workspace_dir: &Path) -> Result<Vec<ChangeIntent>, Ve
         Err(source) => return Err(VersioningError::Read { path: changes_dir, source }),
     };
 
-    let mut file_names = Vec::new();
+    let mut ids = Vec::new();
     for entry in entries {
         let entry =
             entry.map_err(|source| VersioningError::Read { path: changes_dir.clone(), source })?;
@@ -143,19 +143,20 @@ pub fn read_change_intents(workspace_dir: &Path) -> Result<Vec<ChangeIntent>, Ve
             .file_name()
             .to_string_lossy()
             .into_owned();
-        if name.ends_with(".md") && !name.eq_ignore_ascii_case("readme.md") {
-            file_names.push(name);
+        if name.eq_ignore_ascii_case("readme.md") {
+            continue;
+        }
+        if let Some(id) = name.strip_suffix(".md") {
+            ids.push(id.to_owned());
         }
     }
-    file_names.sort();
+    ids.sort();
 
-    file_names
-        .into_iter()
-        .map(|file_name| {
-            let file_path = changes_dir.join(&file_name);
+    ids.into_iter()
+        .map(|id| {
+            let file_path = changes_dir.join(format!("{id}.md"));
             let content = fs::read_to_string(&file_path)
                 .map_err(|source| VersioningError::Read { path: file_path.clone(), source })?;
-            let id = file_name.trim_end_matches(".md").to_owned();
             parse_change_intent(&content, id, &file_path)
         })
         .collect()
