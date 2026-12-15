@@ -83,6 +83,81 @@ fn mixed_valid_invalid_union_errors() {
     assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
 }
 
+/// `semver.valid` is strict: loose input that `Version::parse` would
+/// normalize into another version is not an exact version.
+#[test]
+fn loose_version_in_union_errors() {
+    for spec in
+        ["foo@1.2.3alpha", "foo@01.2.3", "foo@1.2.3-01", "foo@v 1.2.3", "foo@1.0.0 || 1.2.3foo"]
+    {
+        let err = create_package_version_policy([spec]).expect_err(spec);
+        assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "{spec}: {err:?}");
+    }
+}
+
+#[test]
+fn version_with_leading_v_or_build_metadata_expands_to_the_bare_version() {
+    assert_eq!(expand(&["foo@v1.2.3 || 2.0.0+build.01"]), ["foo@1.2.3", "foo@2.0.0"]);
+}
+
+#[test]
+fn leading_v_counts_toward_the_version_length_limit() {
+    let build = "a".repeat(250);
+    assert_eq!(expand(&[&format!("foo@1.2.3+{build}")]), ["foo@1.2.3"]);
+    assert_eq!(expand(&[&format!("foo@v1.2.3+{}", &build[1..])]), ["foo@1.2.3"]);
+    let err =
+        create_package_version_policy([format!("foo@v1.2.3+{build}")]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn non_ascii_identifier_in_union_errors() {
+    for spec in ["foo@1.2.3-Ł", "foo@1.2.3+Ł"] {
+        let err = create_package_version_policy([spec]).expect_err(spec);
+        assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "{spec}: {err:?}");
+    }
+}
+
+#[test]
+fn union_member_is_trimmed_like_javascript() {
+    assert_eq!(expand(&["foo@\u{feff}1.2.3"]), ["foo@1.2.3"]);
+    let err = create_package_version_policy(["foo@\u{85}1.2.3"]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn version_component_up_to_max_safe_integer_is_accepted() {
+    assert_eq!(expand(&["foo@9007199254740991.0.0"]), ["foo@9007199254740991.0.0"]);
+    let err = create_package_version_policy(["foo@9007199254740992.0.0"]).expect_err("must reject");
+    assert!(matches!(err, VersionPolicyError::InvalidVersionUnion { .. }), "got: {err:?}");
+}
+
+#[test]
+fn version_above_the_legacy_parser_limit_keys_and_sorts_like_npm() {
+    let policy = create_package_version_policy(["foo@9007199254740991.0.0"]).unwrap();
+    assert!(policy.matches_version("foo", "9007199254740991.0.0+build"));
+    let merged = merge_package_version_specs(["foo@1000000000000000.0.0", "foo@2.0.0"]).unwrap();
+    assert_eq!(merged, ["foo@2.0.0 || 1000000000000000.0.0"]);
+}
+
+#[test]
+fn build_metadata_only_the_lockfile_parser_reads_is_still_dropped_for_matching() {
+    assert!(node_semver::npm::parse("1.2.3+Ł").is_none());
+    let policy = create_package_version_policy(["foo@1.2.3"]).unwrap();
+    assert!(policy.matches_version("foo", "1.2.3+Ł"));
+}
+
+#[test]
+fn merge_dedups_versions_npm_compares_as_equal() {
+    let merged = merge_package_version_specs([
+        "foo@1.0.0-9007199254740993",
+        "foo@1.0.0-9007199254740992",
+        "foo@1.0.0-9007199254740993",
+    ])
+    .unwrap();
+    assert_eq!(merged, ["foo@1.0.0-9007199254740992 || 1.0.0-9007199254740993"]);
+}
+
 #[test]
 fn empty_input_yields_empty_set() {
     let result = expand_package_version_specs::<_, &str>([]).unwrap();
