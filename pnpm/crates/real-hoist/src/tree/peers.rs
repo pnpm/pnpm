@@ -107,10 +107,9 @@ pub(crate) fn provider_of(
 /// The provider the key's peer suffix records for `peer`.
 ///
 /// The suffix names a provider by its package name, so a peer taken under
-/// an alias (`"@typescript/native": "npm:typescript@7"`) records a provider
-/// named like another peer. When several providers have `peer`'s name, the
-/// one a dependency that takes `peer` holds under that name wins, else the
-/// first.
+/// an alias records a provider named like another peer. When several
+/// providers have `peer`'s name, the one a dependency that takes `peer`
+/// holds under that name wins, else the first.
 fn recorded_provider(
     key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
@@ -134,17 +133,24 @@ fn choose_provider(
 ) -> Option<PkgNameVerPeer> {
     if named.len() > 1
         && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
-        && let Some(provider) = named
-            .iter()
-            .find(|provider| provider.without_peer() == bound)
     {
-        return Some(provider.clone());
+        let package = bound.without_peer();
+        let provider = named
+            .iter()
+            .find(|provider| **provider == bound)
+            .or_else(|| {
+                named
+                    .iter()
+                    .find(|provider| provider.without_peer() == package)
+            });
+        if let Some(provider) = provider {
+            return Some(provider.clone());
+        }
     }
     named.into_iter().next()
 }
 
-/// The package, without peers, that the nearest dependencies taking `peer`
-/// bind it to.
+/// The key that the nearest dependencies taking `peer` bind it to.
 fn bound_by_dependencies(
     snapshot: &SnapshotEntry,
     peer: &str,
@@ -157,7 +163,7 @@ fn bound_by_dependencies(
         snapshots: lockfile.snapshots.as_ref()?,
         lockfile,
     };
-    search.run(snapshot).map(|key| key.without_peer())
+    search.run(snapshot)
 }
 
 /// The snapshot key of the provider that a peer suffix records as
@@ -286,7 +292,7 @@ fn dependencies_of<'lockfile>(
 }
 
 /// The provider of each peer the key's suffix records that `has_edge` does
-/// not cover (see [`recorded_provider`]): the node needs an edge to each,
+/// not cover, one per peer name: the node needs an edge to each,
 /// as a peer edge when the name is still a peer and as a regular
 /// dependency otherwise. A hashed suffix names no provider.
 ///
@@ -309,16 +315,19 @@ pub(super) fn unlinked_peer_providers(
             .map(|(_, key)| key.clone())
     };
     let mut by_name: IndexMap<String, Vec<PkgNameVerPeer>> = IndexMap::new();
-    for provider in bindings.providers() {
+    let providers = bindings
+        .providers()
+        .map(|provider| (provider.name.to_string(), provider))
+        .filter(|(name, _)| peers.contains(name))
+        .filter(|(name, _)| !has_edge(name));
+    for (name, provider) in providers {
         by_name
-            .entry(provider.name.to_string())
+            .entry(name)
             .or_default()
             .push(provider);
     }
     by_name
         .into_iter()
-        .filter(|(name, _)| peers.contains(name))
-        .filter(|(name, _)| !has_edge(name))
         .filter_map(|(name, named)| {
             known(&name)
                 .or_else(|| {

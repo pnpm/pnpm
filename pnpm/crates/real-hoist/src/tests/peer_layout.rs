@@ -439,6 +439,42 @@ fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
     tree::peers::provider_of(&key, snapshot, peer, &lockfile).map(|provider| provider.to_string())
 }
 
+/// `m` carries `c`'s `f` peer and `d`'s `f-alias` peer, both bound to
+/// `f@1.0.0` with different peers of its own. The alias's provider sorts
+/// first, and only its peers tell it apart from the one `c` takes.
+#[test]
+fn an_aliased_peer_of_the_same_version_is_told_apart_by_its_peers() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      m: {specifier: 1.0.0, version: 1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))}
+packages:
+  c@1.0.0: {resolution: {integrity: sha512-c}, peerDependencies: {f: '*'}}
+  d@1.0.0: {resolution: {integrity: sha512-d}, peerDependencies: {f-alias: 'npm:f@*'}}
+  f@1.0.0: {resolution: {integrity: sha512-f}, peerDependencies: {r: '*'}}
+  m@1.0.0: {resolution: {integrity: sha512-m}}
+  r@1.0.0: {resolution: {integrity: sha512-r1}}
+  r@2.0.0: {resolution: {integrity: sha512-r2}}
+snapshots:
+  c@1.0.0(f@1.0.0(r@2.0.0)):
+    dependencies: {f: 1.0.0(r@2.0.0)}
+  d@1.0.0(f@1.0.0(r@1.0.0)):
+    dependencies: {f-alias: f@1.0.0(r@1.0.0)}
+  f@1.0.0(r@1.0.0):
+    dependencies: {r: 1.0.0}
+  f@1.0.0(r@2.0.0):
+    dependencies: {r: 2.0.0}
+  m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0)):
+    dependencies: {c: 1.0.0(f@1.0.0(r@2.0.0)), d: 1.0.0(f@1.0.0(r@1.0.0))}
+    transitivePeerDependencies: [f, f-alias]
+  r@1.0.0: {}
+  r@2.0.0: {}
+";
+    let key = "m@1.0.0(f@1.0.0(r@1.0.0))(f@1.0.0(r@2.0.0))";
+    assert_eq!(provider(yaml, key, "f").as_deref(), Some("f@1.0.0(r@2.0.0)"));
+}
+
 /// `m`'s key names its transitive peer's provider as `f@1.0.0`. `a` holds
 /// `f@1.0.0(r@1.0.0)` as a dependency of its own, and `c` takes `f` as a
 /// peer bound to `f@1.0.0(r@2.0.0)`. Only `c` says what the peer is bound
