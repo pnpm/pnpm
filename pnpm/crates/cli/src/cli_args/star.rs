@@ -74,7 +74,6 @@ pub enum StarError {
     LegacyFailed { action: &'static str, status: u16, status_text: String, body: String },
 }
 
-/// Whether a command stars or unstars the package.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum StarAction {
     Star,
