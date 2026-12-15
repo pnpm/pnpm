@@ -54,11 +54,6 @@ mod compiler_cache;
 mod blob_upload;
 
 mod resolve;
-#[cfg(test)]
-use resolve::{
-    RESOLVE_CONCURRENCY,
-    ResolveBudget,
-};
 
 use std::{
     collections::{
