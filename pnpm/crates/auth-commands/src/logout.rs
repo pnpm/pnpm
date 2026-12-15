@@ -75,6 +75,41 @@ pub trait FsRemove {
     fn remove(path: &std::path::Path) -> io::Result<()>;
 }
 
+/// An exclusive advisory lock held for the duration of a credential file's
+/// read, edit, and write. Released when dropped.
+///
+/// The lock lives in a `<file name>.lock` file beside the credential file
+/// itself, since the credential file is replaced wholesale on write and a
+/// lock on its inode would not survive that.
+pub struct CredentialLock {
+    /// The open lock file. Dropping it releases the OS lock. `None` in
+    /// tests, where no concurrent login can run.
+    _held: Option<std::fs::File>,
+}
+
+impl CredentialLock {
+    /// Wrap the held lock file.
+    #[must_use]
+    pub fn held(file: std::fs::File) -> Self {
+        Self { _held: Some(file) }
+    }
+
+    /// A lock that guards nothing, for a test provider: concurrent logins
+    /// cannot run inside one test process.
+    #[must_use]
+    pub fn none() -> Self {
+        Self { _held: None }
+    }
+}
+
+/// Take an exclusive advisory lock guarding `path` (a credential file),
+/// blocking until any other holder releases it. Only processes that take the
+/// same lock are serialized; the lock is there to avoid a race, and every
+/// writer of the file takes it.
+pub trait FsLockCredentials {
+    fn lock_credentials(path: &std::path::Path) -> io::Result<CredentialLock>;
+}
+
 /// Send the `DELETE -/user/token/<token>` request that revokes a token
 /// on the registry. The outcome the caller acts on (accepted, rejected
 /// with a status, or unreachable) is the whole contract; how the

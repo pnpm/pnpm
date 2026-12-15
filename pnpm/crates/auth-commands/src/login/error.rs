@@ -135,6 +135,14 @@ pub enum LoginError {
         error: io::Error,
     },
 
+    #[display("Failed to lock Cargo credentials at {}: {error}", path.display())]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_LOCK_CARGO_CREDENTIALS))]
+    LockCargoCredentials {
+        path: PathBuf,
+        #[error(source)]
+        error: io::Error,
+    },
+
     #[display("Cargo credentials at {} are not valid TOML: {reason}", path.display())]
     #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_INVALID_CARGO_CREDENTIALS))]
     InvalidCargoCredentials {

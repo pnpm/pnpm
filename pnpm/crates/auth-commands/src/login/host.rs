@@ -25,6 +25,8 @@ use super::prompt::{
     PromptPassword,
 };
 use crate::logout::{
+    CredentialLock,
+    FsLockCredentials,
     FsReadToString,
     FsRemove,
     FsWrite,
@@ -51,6 +53,24 @@ impl FsWrite for Host {
 impl FsRemove for Host {
     fn remove(path: &Path) -> io::Result<()> {
         std::fs::remove_file(path)
+    }
+}
+
+impl FsLockCredentials for Host {
+    fn lock_credentials(path: &Path) -> io::Result<CredentialLock> {
+        let mut name = path
+            .file_name()
+            .map(std::borrow::ToOwned::to_owned)
+            .unwrap_or_default();
+        name.push(".lock");
+        let lock_path = path.with_file_name(name);
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)?;
+        pnpm_fs::lock_file(&file, pnpm_fs::LockMode::Exclusive)?;
+        Ok(CredentialLock::held(file))
     }
 }
 
