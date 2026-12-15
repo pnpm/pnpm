@@ -468,14 +468,12 @@ fn a_concurrent_login_write_before_the_edit_read_survives_the_rollback() {
         matches!(error, LoginError::WriteCargoCredentials { .. }),
         "the write failure must surface, not a read error: {error:?}",
     );
+    let auth_ini_writes: Vec<_> = login_writes()
+        .into_iter()
+        .filter(|(path, _)| path.ends_with("auth.ini"))
+        .collect();
     assert_eq!(
-        last_write(
-            &login_writes()
-                .into_iter()
-                .filter(|(path, _)| path.ends_with("auth.ini"))
-                .collect(),
-            "auth.ini"
-        ),
+        last_write(&auth_ini_writes, "auth.ini"),
         Some("//registry.npmjs.org/:_authToken=newer\n"),
         "the rollback must restore the edit read's token: {auth_ini_writes:?}",
     );
