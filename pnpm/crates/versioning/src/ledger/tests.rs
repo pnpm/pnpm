@@ -111,7 +111,7 @@ fn yaml_scalar_quotes_only_when_needed() {
 fn null_and_boolean_spellings_are_quoted_and_round_trip() {
     for keyword in ["~", "null", "Null", "NULL", "true", "True", "TRUE", "false", "False", "FALSE"]
     {
-        assert_eq!(yaml_scalar(keyword), format!("\"{keyword}\""));
+        assert_eq!(yaml_scalar(keyword), format!(r#""{keyword}""#));
         let mut ledger = Ledger::new();
         ledger.insert(
             "pkg@1.0.0".to_string(),

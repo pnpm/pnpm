@@ -291,7 +291,7 @@ fn is_yaml_keyword(value: &str) -> bool {
             | "False"
             | "FALSE"
             | "yes"
-            | "no"
+            | "no",
     )
 }
 
