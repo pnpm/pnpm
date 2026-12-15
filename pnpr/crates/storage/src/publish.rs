@@ -257,7 +257,7 @@ pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
 ///   be the upstream packument, so immutability keys off `hosted`, not it.
 /// * `dist-tags`, union, new body overrides on key collision.
 /// * `time`, server-owned: the body's `time` is ignored. A version without
-///   an entry and a missing `created` are stamped with `now_iso`, and
+///   an entry and a missing `created` take the current time, and
 ///   `time.modified` is always set to it.
 /// * Other top-level keys (`description`, `readme`, `maintainers`,
 ///   `users`, etc.) come from the new body when present, falling
@@ -378,8 +378,8 @@ fn merge_manifest_field(
     out.insert(key.clone(), merged);
 }
 
-/// Stamp `now_iso` on every version without a time entry and on a missing
-/// `created`, and set `time.modified` to it. pnpm reads `time.modified` for
+/// Stamp the current time on every version without a time entry and on a
+/// missing `created`, and set `time.modified` to it. pnpm reads `time.modified` for
 /// freshness checks, so it must always be present.
 fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
     let version_ids: Vec<String> = out
