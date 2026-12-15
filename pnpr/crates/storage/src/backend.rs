@@ -1,3 +1,6 @@
+#[cfg(test)]
+pub(crate) mod testing;
+
 use crate::DocumentWrite;
 use async_trait::async_trait;
 use axum::body::Body;
@@ -19,17 +22,6 @@ use std::{
 /// A blocking reader of a record's bytes. Read it on a blocking thread: a
 /// remote backend's reader waits on the network.
 pub type RecordReader = Box<dyn std::io::Read + Send>;
-
-#[cfg(test)]
-pub(crate) async fn read_record_to_end(mut reader: RecordReader) -> Vec<u8> {
-    tokio::task::spawn_blocking(move || {
-        let mut bytes = Vec::new();
-        reader.read_to_end(&mut bytes).unwrap();
-        bytes
-    })
-    .await
-    .unwrap()
-}
 
 /// The pluggable store behind a hosted registry: a local directory, an
 /// S3-compatible bucket, or anything else that can hold documents,

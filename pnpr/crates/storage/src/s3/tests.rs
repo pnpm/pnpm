@@ -432,7 +432,7 @@ async fn a_record_opens_as_a_stream() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(crate::backend::read_record_to_end(archive).await, b"archive bytes");
+    assert_eq!(crate::backend::testing::read_record_to_end(archive).await, b"archive bytes");
     let missing = store.open_record(".test-records", "missing").await.unwrap();
     assert!(missing.is_none());
 }

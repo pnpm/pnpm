@@ -435,5 +435,5 @@ async fn write_record(storage: &Storage, staged: &StagedArchiveKey<'_>, record: 
 
 async fn read_archive(storage: &Storage, staged: &StagedArchiveKey<'_>) -> Option<Vec<u8>> {
     let archive = storage.open_staged_archive(staged).await.unwrap()?;
-    Some(crate::backend::read_record_to_end(archive).await)
+    Some(crate::backend::testing::read_record_to_end(archive).await)
 }
