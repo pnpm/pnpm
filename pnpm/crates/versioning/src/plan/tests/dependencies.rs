@@ -164,6 +164,26 @@ fn a_fixed_group_member_lane_counter_at_its_maximum_fails_the_plan() {
 }
 
 #[test]
+fn a_fixed_group_version_replaces_a_member_lane_counter_at_its_maximum() {
+    let projects = [
+        make_project("a", "1.0.0-alpha.18446744073709551615", &[]),
+        make_project("b", "2.0.0-alpha.0", &[]),
+    ];
+    let intents = [make_intent("one", &[("a", "patch")])];
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["a".to_string(), "b".to_string()]],
+        lanes: IndexMap::from([
+            ("a".to_string(), "alpha".to_string()),
+            ("b".to_string(), "alpha".to_string()),
+        ]),
+        ..VersioningSettings::default()
+    };
+    let plan = assemble(&projects, &intents, &Ledger::new(), Some(&versioning));
+    assert_eq!(release(&plan, "a").version.next, "2.0.0-alpha.1");
+    assert_eq!(release(&plan, "b").version.next, "2.0.0-alpha.1");
+}
+
+#[test]
 fn a_bigger_bump_landing_later_escalates_the_stable_target_of_the_lane() {
     let projects = [make_project("cli", "2.1.0-alpha.1", &[])];
     let intents =

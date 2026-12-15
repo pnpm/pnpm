@@ -76,19 +76,7 @@ pub(super) fn compute_versions(
     let cumulative =
         |dir: &str, planned: ReleaseBumpType| cumulative_bump(ctx, intents, dir, planned);
     new_versions.clear();
-    for (dir, pkg_state) in state {
-        let participant = &ctx.workspace.participants[dir.as_str()];
-        new_versions.insert(
-            dir.clone(),
-            compute_new_version(
-                participant.current_version,
-                pkg_state.bump_type,
-                ctx.workspace.lanes_by_dir.get(dir).map(String::as_str),
-                cumulative(dir, pkg_state.bump_type),
-                ctx.opts.unpublished_dirs.contains(dir),
-            )?,
-        );
-    }
+    let own_version_errors = compute_own_versions(ctx, state, &cumulative, new_versions);
     apply_fixed_group_versions(
         &ctx.workspace.participants,
         state,
@@ -103,7 +91,45 @@ pub(super) fn compute_versions(
         new_versions,
         &ctx.workspace.epics,
         &ctx.workspace.lanes_by_dir,
-    )
+    )?;
+    match own_version_errors
+        .into_iter()
+        .find(|(dir, _)| !new_versions.contains_key(*dir))
+    {
+        Some((_, error)) => Err(error),
+        None => Ok(()),
+    }
+}
+
+/// Fills `new_versions` with each package's own version and returns the
+/// packages whose own version cannot be computed. A fixed group or an epic
+/// re-base may still replace those, so the caller fails only for the ones
+/// left without a version.
+fn compute_own_versions<'s>(
+    ctx: &AssembleContext<'_>,
+    state: &'s BTreeMap<String, BumpState>,
+    cumulative: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
+    new_versions: &mut BTreeMap<String, String>,
+) -> BTreeMap<&'s str, VersioningError> {
+    let mut errors = BTreeMap::new();
+    for (dir, pkg_state) in state {
+        let participant = &ctx.workspace.participants[dir.as_str()];
+        match compute_new_version(
+            participant.current_version,
+            pkg_state.bump_type,
+            ctx.workspace.lanes_by_dir.get(dir).map(String::as_str),
+            cumulative(dir, pkg_state.bump_type),
+            ctx.opts.unpublished_dirs.contains(dir),
+        ) {
+            Ok(version) => {
+                new_versions.insert(dir.clone(), version);
+            }
+            Err(error) => {
+                errors.insert(dir.as_str(), error);
+            }
+        }
+    }
+    errors
 }
 
 /// The bump a graduating package's version has to clear: the planned bump,
