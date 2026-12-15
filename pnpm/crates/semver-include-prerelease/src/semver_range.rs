@@ -205,7 +205,7 @@ fn expand_hyphen_range<'a>(branch: &'a str, lower_floor: &str) -> Option<Cow<'a,
         return Some(Cow::Borrowed(branch));
     };
     let lower = format_hyphen_lower(from, &left, lower_floor);
-    let upper = format_hyphen_upper(to, &right)?;
+    let upper = format_hyphen_upper(to, &right, lower_floor)?;
     Some(Cow::Owned(format!("{lower} {upper}").trim_matches(' ').to_string()))
 }
 
@@ -229,7 +229,13 @@ fn format_hyphen_lower(raw_from: &str, left: &PartialVersion<'_>, lower_floor: &
     }
 }
 
-fn format_hyphen_upper(raw_to: &str, right: &PartialVersion<'_>) -> Option<String> {
+/// Under `includePrerelease` (a non-empty `lower_floor`), JS `semver` builds a
+/// full-version ceiling from its components, so `1 - =1.2.3` stays valid.
+fn format_hyphen_upper(
+    raw_to: &str,
+    right: &PartialVersion<'_>,
+    lower_floor: &str,
+) -> Option<String> {
     match (right.major, right.minor, right.patch, right.pre) {
         (Component::Wildcard, _, _, _) => Some(String::new()),
         (Component::Digits(maj), None | Some(Component::Wildcard), _, _) => {
@@ -247,6 +253,12 @@ fn format_hyphen_upper(raw_to: &str, right: &PartialVersion<'_>) -> Option<Strin
             Some(Component::Digits(pat)),
             Some(pre),
         ) => Some(format!("<={maj}.{min}.{pat}-{pre}")),
+        (
+            Component::Digits(maj),
+            Some(Component::Digits(min)),
+            Some(Component::Digits(pat)),
+            None,
+        ) if !lower_floor.is_empty() => Some(format!("<{maj}.{min}.{}-0", inc_num(pat)?)),
         (Component::Digits(_), Some(Component::Digits(_)), Some(Component::Digits(_)), None) => {
             Some(format!("<={raw_to}"))
         }

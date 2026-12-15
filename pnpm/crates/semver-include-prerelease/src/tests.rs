@@ -222,6 +222,14 @@ fn matches_npm_semver_under_include_prerelease() {
         (">=0.0.0", "0.0.0-rc.1", false),
         (">= 0.0.0", "0.0.0-rc.1", false),
         (">=0.0.0-0", "0.0.0-rc.1", true),
+        // repeated `v` prefixes and an `=` hyphen endpoint
+        ("^vv1.2.3", "1.2.3", true),
+        ("~vv1.2.3", "1.2.3", true),
+        ("vv1.2.3", "1.2.3", false),
+        (">=vv1.2.3", "1.2.3", false),
+        ("1 - =1.2.3", "1.2.3", true),
+        ("1 - =1.2.3", "1.2.4-0", false),
+        ("1.0.0 - 1.2.3", "1.2.3-rc.1", true),
     ];
     let mut divergences = Vec::new();
     for (range, version, expected) in cases {
