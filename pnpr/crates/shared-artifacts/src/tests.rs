@@ -10,6 +10,8 @@ mod quota;
 
 mod blob_upload;
 
+mod concurrent_resolve;
+
 use std::{
     collections::BTreeMap,
     fmt,
@@ -91,6 +93,7 @@ use tempfile::TempDir;
 use super::{
     ArtifactUsage,
     CompilerCacheKey,
+    RESOLVE_CONCURRENCY,
     ResolveBudget,
     SharedArtifactStore,
     artifact_operation_id,

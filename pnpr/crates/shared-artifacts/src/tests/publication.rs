@@ -32,7 +32,7 @@ use futures_util::StreamExt as _;
 fn resolve_budget_bounds_combined_scanned_and_serialized_bytes() {
     let empty_response_size =
         serde_json::to_vec(&ResolveArtifactsResponse { artifacts: Vec::new() }).unwrap().len();
-    let mut scan_budget = ResolveBudget { used_bytes: 0 };
+    let scan_budget = ResolveBudget::starting_at(0);
     scan_budget
         .add_scan(MAX_RESOLVE_RESPONSE_SIZE as u64)
         .unwrap();
@@ -49,10 +49,10 @@ fn resolve_budget_bounds_combined_scanned_and_serialized_bytes() {
             },
         }],
     };
-    let mut response_budget = ResolveBudget { used_bytes: MAX_RESOLVE_RESPONSE_SIZE };
+    let response_budget = ResolveBudget::starting_at(MAX_RESOLVE_RESPONSE_SIZE);
     assert!(response_budget.add_response(&artifact, false).is_err());
 
-    let mut combined_budget = ResolveBudget { used_bytes: empty_response_size };
+    let combined_budget = ResolveBudget::starting_at(empty_response_size);
     combined_budget
         .add_scan((MAX_RESOLVE_RESPONSE_SIZE - empty_response_size) as u64)
         .unwrap();

@@ -64,11 +64,18 @@ use std::{
         OpenOptions,
         TryLockError,
     },
+    future::ready,
     path::{
         Path,
         PathBuf,
     },
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering as AtomicOrdering,
+        },
+    },
     time::{
         Duration,
         SystemTime,
@@ -79,7 +86,12 @@ use std::{
 use bytes::Bytes;
 use futures_util::{
     StreamExt as _,
-    stream::BoxStream,
+    TryStreamExt as _,
+    future::try_join_all,
+    stream::{
+        self,
+        BoxStream,
+    },
 };
 use object_store::{
     ObjectMeta,
@@ -137,6 +149,9 @@ const ARTIFACT_LOCK_POLL_INTERVAL: Duration = Duration::from_millis(50);
 const ARTIFACT_USAGE_FILE: &str = ".locks/usage.json";
 const ARTIFACT_QUOTA_OBJECT: &str = "quota.json";
 const MAX_ACTIVE_PUBLICATIONS: usize = 1024;
+/// Candidates one lookup resolves at once. Each costs an object-store listing
+/// and then a read of each of its variants, which run together.
+const RESOLVE_CONCURRENCY: usize = 16;
 const PUBLICATION_FINISH_RETRIES: usize = 8;
 /// How long a publication may hold its registration before reclamation treats
 /// it as gone.
@@ -323,20 +338,25 @@ impl SharedArtifactStore {
             )));
         }
         let mut seen = HashSet::with_capacity(request.candidates.len());
-        let mut artifacts = Vec::new();
-        let mut budget = ResolveBudget {
-            used_bytes: serde_json::to_vec(&ResolveArtifactsResponse { artifacts: Vec::new() })?
-                .len(),
-        };
-        for candidate in request.candidates {
+        for candidate in &request.candidates {
             candidate.validate().map_err(|err| protocol_error(&err))?;
-            if !seen.insert(candidate.key.clone()) {
+            if !seen.insert(candidate.key.as_str()) {
                 return Err(bad_request("lookup contains a duplicate candidate".to_string()));
             }
-            let Some(resolved) = self.resolve_candidate(caller, &candidate, &mut budget).await?
-            else {
-                continue;
-            };
+        }
+        let budget = ResolveBudget::starting_at(serialized_size(&ResolveArtifactsResponse {
+            artifacts: Vec::new(),
+        })?);
+        // Built before the stream rather than in a `map` closure: a closure
+        // returning a borrowing future fails the router's `Send` check.
+        let resolutions: Vec<_> = request.candidates
+            .iter()
+            .map(|candidate| self.resolve_candidate(caller, candidate, &budget))
+            .collect();
+        let mut resolutions = stream::iter(resolutions).buffered(RESOLVE_CONCURRENCY);
+        let mut artifacts = Vec::new();
+        while let Some(resolution) = resolutions.try_next().await? {
+            let Some(resolved) = resolution else { continue };
             budget.add_response(&resolved, !artifacts.is_empty())?;
             artifacts.push(resolved);
         }
@@ -376,7 +396,7 @@ impl SharedArtifactStore {
         &self,
         caller: &(impl OwnerAccess + ?Sized),
         candidate: &ArtifactCandidate,
-        budget: &mut ResolveBudget,
+        budget: &ResolveBudget,
     ) -> Result<Option<ResolvedArtifact>> {
         let owner = match owner_key(caller, &candidate.owner) {
             Ok(owner) => owner,
@@ -386,34 +406,47 @@ impl SharedArtifactStore {
         let entry = entry_digest(&candidate.key, &candidate.subject);
         let prefix = format!("{owner}/entries/{entry}/");
         let prefix = self.object_path(&prefix);
-        let mut listing = self.store.list(Some(&prefix));
-        let mut variants = Vec::new();
-        let mut scanned_variants = 0;
-        while scanned_variants < MAX_VARIANTS_PER_CANDIDATE {
-            let Some(entry) = listing.next().await else { break };
-            let entry = entry?;
-            if !is_variant_file(object_name(&entry.location)) {
-                continue;
-            }
-            scanned_variants += 1;
+        let entries: Vec<ObjectMeta> = self.store
+            .list(Some(&prefix))
+            .try_filter(|entry| ready(is_variant_file(object_name(&entry.location))))
+            .take(MAX_VARIANTS_PER_CANDIDATE)
+            .try_collect()
+            .await?;
+        for entry in &entries {
             budget.add_scan(entry.size)?;
-            let Some(bytes) = self.read_object_path(&entry.location).await? else {
-                continue;
-            };
-            let Ok(envelope) = serde_json::from_slice::<SignedArtifactEnvelope>(&bytes) else {
-                continue;
-            };
-            let Ok((payload, _)) = envelope.decode_payload() else {
-                continue;
-            };
-            if artifact_matches_candidate(&payload, candidate) {
-                variants.push(ArtifactVariant { envelope });
-            }
         }
+        let variants: Vec<ArtifactVariant> = try_join_all(
+            entries
+                .iter()
+                .map(|entry| self.read_matching_variant(&entry.location, candidate)),
+        )
+        .await?
+        .into_iter()
+        .flatten()
+        .collect();
         Ok((!variants.is_empty()).then(|| ResolvedArtifact {
             key: candidate.key.clone(),
             variants,
         }))
+    }
+
+    /// The variant stored at `location` when it is a readable artifact built
+    /// for `candidate`.
+    async fn read_matching_variant(
+        &self,
+        location: &ObjectPath,
+        candidate: &ArtifactCandidate,
+    ) -> Result<Option<ArtifactVariant>> {
+        let Some(bytes) = self.read_object_path(location).await? else {
+            return Ok(None);
+        };
+        let Ok(envelope) = serde_json::from_slice::<SignedArtifactEnvelope>(&bytes) else {
+            return Ok(None);
+        };
+        let Ok((payload, _)) = envelope.decode_payload() else {
+            return Ok(None);
+        };
+        Ok(artifact_matches_candidate(&payload, candidate).then_some(ArtifactVariant { envelope }))
     }
 
     #[must_use]
@@ -546,25 +579,52 @@ fn is_access_denied(error: &object_store::Error) -> bool {
     false
 }
 
+/// The bytes one lookup may scan and answer with, shared by the candidates
+/// it resolves concurrently.
 struct ResolveBudget {
-    used_bytes: usize,
+    used_bytes: AtomicUsize,
 }
 
 impl ResolveBudget {
-    fn add_scan(&mut self, bytes: u64) -> Result<()> {
+    fn starting_at(used_bytes: usize) -> Self {
+        Self { used_bytes: AtomicUsize::new(used_bytes) }
+    }
+
+    fn add_scan(&self, bytes: u64) -> Result<()> {
         self.add(usize::try_from(bytes).unwrap_or(usize::MAX))
     }
 
-    fn add_response(&mut self, artifact: &ResolvedArtifact, needs_comma: bool) -> Result<()> {
-        let serialized_size = serde_json::to_vec(artifact)?.len() + usize::from(needs_comma);
-        self.add(serialized_size)
+    fn add_response(&self, artifact: &ResolvedArtifact, needs_comma: bool) -> Result<()> {
+        self.add(serialized_size(artifact)? + usize::from(needs_comma))
     }
 
-    fn add(&mut self, bytes: usize) -> Result<()> {
-        self.used_bytes = self.used_bytes.checked_add(bytes).ok_or_else(resolve_limit_error)?;
-        if self.used_bytes > MAX_RESOLVE_RESPONSE_SIZE {
-            return Err(resolve_limit_error());
-        }
+    fn add(&self, bytes: usize) -> Result<()> {
+        self.used_bytes
+            .try_update(AtomicOrdering::Relaxed, AtomicOrdering::Relaxed, |used| {
+                used.checked_add(bytes)
+                    .filter(|total| *total <= MAX_RESOLVE_RESPONSE_SIZE)
+            })
+            .map(drop)
+            .map_err(|_| resolve_limit_error())
+    }
+}
+
+/// The length of `value`'s JSON, counted without buffering it.
+fn serialized_size(value: &impl serde::Serialize) -> Result<usize> {
+    let mut counter = ByteCounter(0);
+    serde_json::to_writer(&mut counter, value)?;
+    Ok(counter.0)
+}
+
+struct ByteCounter(usize);
+
+impl std::io::Write for ByteCounter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0 += buf.len();
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
         Ok(())
     }
 }
