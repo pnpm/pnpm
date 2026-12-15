@@ -1796,4 +1796,93 @@ fn path_selector_with_no_match_is_reported_unmatched() {
     assert_eq!(result.unmatched_filters, ["/does-not-exist"]);
 }
 
+#[test]
+fn multiple_glob_dir_selectors_reuse_normalized_paths_with_mixed_separators() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node(r"C:\ws\packages\a", "a", &[]),
+        node(r"C:\ws\packages\nested\b", "b", &[]),
+        node(r"C:\ws\packages\nested\internal", "internal", &[]),
+        node("C:/ws/apps/web/", "web", &[]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected_with_glob(
+        &graph,
+        &[
+            ProjectSelector {
+                parent_dir: Some(PathBuf::from("C:/ws/packages/**")),
+                ..Default::default()
+            },
+            ProjectSelector {
+                parent_dir: Some(PathBuf::from("C:/ws/apps/*")),
+                ..Default::default()
+            },
+            ProjectSelector {
+                exclude: true,
+                parent_dir: Some(PathBuf::from(r"C:\ws\packages\**\internal")),
+                ..Default::default()
+            },
+        ],
+    );
+    assert_eq!(result, [r"C:\ws\packages\a", r"C:\ws\packages\nested\b", "C:/ws/apps/web/"]);
+}
+
+#[test]
+fn single_glob_dir_selector_normalizes_mixed_separators() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node(r"C:\ws\packages\a\", "a", &[]),
+        node(r"\\server\share\packages\b", "b", &[]),
+        node("C:/ws/apps/web/", "web", &[]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("C:/ws/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(result, [r"C:\ws\packages\a\"]);
+
+    let unc_result = selected_with_glob(
+        &graph,
+        &[ProjectSelector {
+            parent_dir: Some(PathBuf::from("//server/share/packages/*")),
+            ..Default::default()
+        }],
+    );
+    assert_eq!(unc_result, [r"\\server\share\packages\b"]);
+}
+
+#[test]
+fn dependency_and_dependent_traversal_across_combined_selectors() {
+    let mut graph: ProjectGraph<TestPkg> = IndexMap::new();
+    for (key, value) in [
+        node("/ws/root", "root", &["/ws/mid"]),
+        node("/ws/mid", "mid", &["/ws/leaf"]),
+        node("/ws/leaf", "leaf", &[]),
+        node("/ws/side", "side", &["/ws/mid"]),
+    ] {
+        graph.insert(key, value);
+    }
+
+    let result = selected(
+        &graph,
+        &[ProjectSelector {
+            traversal: crate::parse_project_selector::DependencyTraversal {
+                exclude_self: false,
+                include_dependencies: true,
+                include_dependents: true,
+            },
+            ..selector(Some("mid"))
+        }],
+    );
+    assert_eq!(result, ["/ws/mid", "/ws/leaf", "/ws/root", "/ws/side"]);
+}
+
 mod graph_selection;
