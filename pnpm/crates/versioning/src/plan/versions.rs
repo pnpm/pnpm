@@ -175,31 +175,41 @@ pub(super) fn next_prerelease_number(
         })
 }
 
-/// The packages a planning pass could not version, each with the reason.
-/// Bump propagation may still give them a version in a later pass, so only
+/// Packages that a planning pass could not version, each with the reason.
+/// A failed fixed group records its reason under one member only. Bump
+/// propagation may still give them a version in a later pass, so only
 /// [`reject_unversioned_packages`] turns them into a failure.
 pub(super) type VersionErrors = BTreeMap<String, VersioningError>;
 
-/// Fails the plan for the first package in `errors` that the converged plan
-/// leaves without a version newer than its current one.
+/// Fails the plan if a planned package has no version, or if a package in
+/// `errors` has a version that is not newer than its current one.
 pub(super) fn reject_unversioned_packages(
     participants: &BTreeMap<String, Participant<'_>>,
-    errors: VersionErrors,
+    state: &BTreeMap<String, BumpState>,
+    mut errors: VersionErrors,
     new_versions: &BTreeMap<String, String>,
 ) -> Result<(), VersioningError> {
-    for (dir, error) in errors {
-        let current = Version::parse(participants[dir.as_str()].current_version)
-            .expect("participants have valid versions");
-        let advances = new_versions
-            .get(&dir)
-            .map(Version::parse)
-            .and_then(Result::ok)
-            .is_some_and(|version| version > current);
-        if !advances {
-            return Err(error);
-        }
+    let rejected = state
+        .keys()
+        .find(|dir| {
+            let Some(new_version) = new_versions.get(*dir) else {
+                return true;
+            };
+            errors.contains_key(*dir)
+                && !advances(participants[dir.as_str()].current_version, new_version)
+        });
+    match rejected {
+        None => Ok(()),
+        Some(dir) => Err(errors
+            .remove(dir)
+            .or_else(|| errors.pop_first().map(|(_, error)| error))
+            .expect("a package lacks a version only after a recorded failure")),
     }
-    Ok(())
+}
+
+fn advances(current_version: &str, new_version: &str) -> bool {
+    let current = Version::parse(current_version).expect("participants have valid versions");
+    Version::parse(new_version).is_ok_and(|version| version > current)
 }
 
 pub(super) fn apply_fixed_group_versions(
@@ -233,7 +243,6 @@ pub(super) fn apply_fixed_group_versions(
                     new_versions.insert((*dir).clone(), shared_version.clone());
                 }
             }
-            // Every member is left unversioned, and the first carries the reason.
             Err(error) => {
                 for dir in &members {
                     new_versions.remove(*dir);

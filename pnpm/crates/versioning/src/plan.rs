@@ -390,13 +390,14 @@ fn assemble(
     seed_bumps(ctx, &intents, selection, &mut state);
 
     let mut new_versions: BTreeMap<String, String> = BTreeMap::new();
-    let unversioned = loop {
-        let unversioned = compute_versions(ctx, &intents, &state, &mut new_versions);
+    let mut unversioned = VersionErrors::new();
+    loop {
+        unversioned.extend(compute_versions(ctx, &intents, &state, &mut new_versions));
         if !propagate_bumps(ctx, &new_versions, &mut state) {
-            break unversioned;
+            break;
         }
-    };
-    reject_unversioned_packages(&ctx.workspace.participants, unversioned, &new_versions)?;
+    }
+    reject_unversioned_packages(&ctx.workspace.participants, &state, unversioned, &new_versions)?;
 
     let releases = planned_releases(ctx, &intents, &state, &new_versions);
     assert_no_duplicate_release_identity(&releases)?;
