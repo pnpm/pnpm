@@ -16,6 +16,7 @@ use node_semver::{
 
 use crate::{
     glue_operators_to_versions,
+    is_valid_semver_range,
     npm_upper_bound,
 };
 
@@ -57,6 +58,9 @@ impl ParsedSemverRange {
     /// comparator in any `||` branch is invalid.
     #[must_use]
     pub fn parse(input: &str) -> Option<Self> {
+        if !is_valid_semver_range(input) {
+            return None;
+        }
         let mut release_raw = Vec::new();
         let mut prerelease_raw: BTreeMap<ReleaseTuple, Vec<Interval<PrePoint>>> = BTreeMap::new();
         for alternative in input.split("||") {
