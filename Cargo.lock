@@ -6260,6 +6260,7 @@ dependencies = [
  "pnpm-resolving-resolver-base",
  "pnpm-time",
  "pnpm-wasm-host",
+ "pnpm-workspace-spec",
  "pretty_assertions",
  "serde",
  "serde-saphyr",

@@ -21,6 +21,7 @@ pub use host_filesystem::{
     escapes_workspace_root,
     is_host_filesystem_specifier,
     is_non_local_filesystem_subdep_spec,
+    peel_npm_alias,
     strip_package_name_from_local_spec,
 };
 

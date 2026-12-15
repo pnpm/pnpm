@@ -29,8 +29,8 @@ pub fn is_host_filesystem_specifier(
     if let Some(rest) = strip_ascii_case_prefix(spec, "workspace:") {
         return workspace_spec_escapes_root(rest, importer_dir);
     }
-    if let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") {
-        return npm_alias_wraps_local_protocol(aliased);
+    if strip_ascii_case_prefix(spec, "npm:").is_some() {
+        return has_local_file_protocol(peel_npm_alias(spec));
     }
     if is_drive_letter_prefix(spec)
         && let Some((_, rest)) = spec.split_once(':')
@@ -95,18 +95,20 @@ pub fn strip_package_name_from_local_spec(spec: &str) -> Option<&str> {
     (is_package_name && has_non_local_forbidden_protocol(rest)).then_some(rest)
 }
 
-fn peel_npm_alias(mut spec: &str) -> &str {
+/// The specifier an `npm:<alias>@<specifier>` wraps, unwrapping up to eight
+/// nested `npm:` layers. The alias ends at the first `@` after its scope, so
+/// an `@` inside the wrapped path or URL stays part of the specifier. A layer
+/// without a specifier, such as `npm:foo`, is returned as is.
+#[must_use]
+pub fn peel_npm_alias(mut spec: &str) -> &str {
     for _ in 0..8 {
         let Some(aliased) = strip_ascii_case_prefix(spec, "npm:") else {
             break;
         };
-        let Some(index) = aliased
-            .rfind('@')
-            .filter(|index| *index >= 1)
-        else {
+        let Ok((_alias, wrapped)) = split_name_suffix(aliased) else {
             break;
         };
-        spec = &aliased[index + 1..];
+        spec = wrapped;
     }
     spec
 }
@@ -142,13 +144,6 @@ fn has_local_file_protocol(spec: &str) -> bool {
     strip_ascii_case_prefix(spec, "file:").is_some()
         || strip_ascii_case_prefix(spec, "link:").is_some()
         || strip_ascii_case_prefix(spec, "git+file:").is_some()
-}
-
-fn npm_alias_wraps_local_protocol(aliased: &str) -> bool {
-    match aliased.rfind('@') {
-        Some(index) if index >= 1 => has_local_file_protocol(&aliased[index + 1..]),
-        _ => false,
-    }
 }
 
 fn workspace_spec_escapes_root(rest: &str, importer_dir: &str) -> bool {

@@ -30,6 +30,7 @@ pub use pnpm_local_spec::{
     is_host_filesystem_specifier,
     is_non_local_filesystem_subdep_spec,
     is_tarball_filename,
+    peel_npm_alias,
     strip_package_name_from_local_spec,
 };
 pub use project_snapshot::*;
