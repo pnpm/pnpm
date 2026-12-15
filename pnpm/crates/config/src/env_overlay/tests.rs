@@ -611,3 +611,66 @@ const SETTINGS_NOT_READ_FROM_ENV: &[&str] = &[
     "update",
     "versioning",
 ];
+
+#[test]
+fn lowercase_env_var_wins_over_uppercase() {
+    struct EnvBoth;
+    impl EnvVar for EnvBoth {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_store_dir" => Some("/lower".to_owned()),
+                "PNPM_CONFIG_STORE_DIR" => Some("/upper".to_owned()),
+                "pnpm_config_save_prefix" => Some("~".to_owned()),
+                "PNPM_CONFIG_SAVE_PREFIX" => Some("^".to_owned()),
+                _ => None,
+            }
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvBoth>().settings;
+    assert_eq!(settings.store_dir.as_deref(), Some("/lower"));
+    assert_eq!(settings.save_prefix.as_deref(), Some("~"));
+}
+
+#[test]
+fn empty_env_var_falls_back_to_the_other_spelling() {
+    struct EnvEmptyUpper;
+    impl EnvVar for EnvEmptyUpper {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_store_dir" => Some("/lower".to_owned()),
+                "PNPM_CONFIG_STORE_DIR" => Some(String::new()),
+                _ => None,
+            }
+        }
+    }
+    struct EnvEmptyLower;
+    impl EnvVar for EnvEmptyLower {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_store_dir" => Some(String::new()),
+                "PNPM_CONFIG_STORE_DIR" => Some("/upper".to_owned()),
+                _ => None,
+            }
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyUpper>().settings;
+    assert_eq!(settings.store_dir.as_deref(), Some("/lower"));
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyLower>().settings;
+    assert_eq!(settings.store_dir.as_deref(), Some("/upper"));
+}
+
+#[test]
+fn empty_uppercase_env_var_does_not_override_lowercase_allow_empty_setting() {
+    struct EnvEmptyUpperSavePrefix;
+    impl EnvVar for EnvEmptyUpperSavePrefix {
+        fn var(name: &str) -> Option<String> {
+            match name {
+                "pnpm_config_save_prefix" => Some("~".to_owned()),
+                "PNPM_CONFIG_SAVE_PREFIX" => Some(String::new()),
+                _ => None,
+            }
+        }
+    }
+    let settings = TrustedSettings::from_pnpm_config_env::<EnvEmptyUpperSavePrefix>().settings;
+    assert_eq!(settings.save_prefix.as_deref(), Some("~"));
+}

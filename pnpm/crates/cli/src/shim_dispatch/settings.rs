@@ -133,7 +133,7 @@ pub(crate) fn apply_settings_above_global_config(
     {
         shims.apply(&layer);
     }
-    for env_name in ["PNPM_CONFIG_GLOBAL_SHIMS", "pnpm_config_global_shims"] {
+    for env_name in ["pnpm_config_global_shims", "PNPM_CONFIG_GLOBAL_SHIMS"] {
         if let Ok(value) = std::env::var(env_name)
             && !value.is_empty()
         {

@@ -482,14 +482,12 @@ fn read_npmrc_file<Sys: api::FsReadFile>(path: &Path) -> Result<Option<String>, 
     }
 }
 
-/// Read `pnpm_config_<lower>`, falling back to `PNPM_CONFIG_<UPPER>`,
-/// treating an empty value as unset. Used for the env vars that have to
-/// be resolved before `.npmrc` is loaded (they decide *which*
-/// user-level `.npmrc` gets read).
+/// Read `pnpm_config_<lower>`, falling back to `PNPM_CONFIG_<UPPER>`.
+/// An empty value in either spelling reads as unset, so an exported-empty
+/// spelling falls through to the other one.
 fn read_pnpm_env<Sys: EnvVar>(lower: &str, upper: &str) -> Option<String> {
-    Sys::var(&format!("pnpm_config_{lower}"))
-        .or_else(|| Sys::var(&format!("PNPM_CONFIG_{upper}")))
-        .filter(|value| !value.is_empty())
+    let non_empty = |name: String| Sys::var(&name).filter(|value| !value.is_empty());
+    non_empty(format!("pnpm_config_{lower}")).or_else(|| non_empty(format!("PNPM_CONFIG_{upper}")))
 }
 
 /// The `npm_config_<key>` / `NPM_CONFIG_<KEY>` compatibility shim, so an
