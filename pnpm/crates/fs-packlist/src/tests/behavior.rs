@@ -297,12 +297,8 @@ fn non_regular_ignore_files_and_symlinks_are_skipped_without_blocking() {
     assert_eq!(out, ["fifo/keep.js", "keep.js", "package.json", "sub/keep.js", "symfifo/keep.js"]);
 }
 
-#[cfg_attr(
-    not(any(windows, target_os = "macos")),
-    ignore = "case-insensitive ignore-file lookup applies only on Windows and macOS"
-)]
 #[test]
-fn mixed_case_nested_ignore_files_apply_on_case_insensitive_filesystems() {
+fn mixed_case_nested_ignore_files_follow_filesystem_case_sensitivity() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     super::write(root, "package.json", r#"{"name":"mixed-case","version":"1.0.0"}"#);
@@ -313,12 +309,12 @@ fn mixed_case_nested_ignore_files_apply_on_case_insensitive_filesystems() {
     super::touch(root, "sub/drop.secret");
     super::touch(root, "sub/file.other");
 
-    if !root.join("sub/.npmignore").exists() {
-        return;
-    }
-
     let manifest = json!({ "name": "mixed-case", "version": "1.0.0" });
     let out = packlist(root, &manifest).unwrap();
 
-    assert_eq!(out, vec!["package.json", "sub/file.other", "sub/keep.js"]);
+    if root.join("sub/.npmignore").exists() {
+        assert_eq!(out, ["package.json", "sub/file.other", "sub/keep.js"]);
+    } else {
+        assert_eq!(out, ["package.json", "sub/drop.secret", "sub/keep.js"]);
+    }
 }

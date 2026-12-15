@@ -125,10 +125,8 @@ fn classify_ignore_entry(listed: &ListedEntry, expected: &str) -> IgnoreSource {
 }
 
 fn matches_ignore_name_folded(name: &OsStr, expected: &str) -> bool {
-    cfg!(any(windows, target_os = "macos"))
-        && name
-            .to_str()
-            .is_some_and(|text| text.eq_ignore_ascii_case(expected))
+    name.to_str()
+        .is_some_and(|text| text.eq_ignore_ascii_case(expected))
 }
 
 fn read_dir_rules<Sys: FsRead>(dir: &Path) -> io::Result<Vec<IgnoreRule>> {
