@@ -91,15 +91,22 @@ impl SharedArtifactStore {
                     .map_ok(move |resolution| (index, resolution))
             })
             .collect();
-        let mut resolved: Vec<(usize, Option<ResolvedArtifact>)> =
-            stream::iter(resolutions).buffer_unordered(RESOLVE_CONCURRENCY).try_collect().await?;
-        resolved.sort_unstable_by_key(|(index, _)| *index);
-        let mut artifacts = Vec::new();
-        for artifact in resolved.into_iter().filter_map(|(_, resolution)| resolution) {
-            limits.budget.add_response(&artifact, !artifacts.is_empty())?;
-            artifacts.push(artifact);
+        let mut resolutions = stream::iter(resolutions).buffer_unordered(RESOLVE_CONCURRENCY);
+        // Charged as each candidate lands, so a lookup over budget stops
+        // before resolving the candidates still queued.
+        let mut resolved = Vec::new();
+        while let Some((index, resolution)) = resolutions.try_next().await? {
+            let Some(artifact) = resolution else { continue };
+            limits.budget.add_response(&artifact, !resolved.is_empty())?;
+            resolved.push((index, artifact));
         }
-        Ok(ResolveArtifactsResponse { artifacts })
+        resolved.sort_unstable_by_key(|(index, _)| *index);
+        Ok(ResolveArtifactsResponse {
+            artifacts: resolved
+                .into_iter()
+                .map(|(_, artifact)| artifact)
+                .collect(),
+        })
     }
 
     async fn resolve_candidate(

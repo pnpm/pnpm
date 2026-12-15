@@ -1,9 +1,11 @@
 use super::{
     Arc,
     ArtifactCandidate,
+    ArtifactPayload,
     ArtifactSubject,
     AtomicBool,
     AtomicUsize,
+    BASE64,
     CopyOptions,
     Duration,
     GetOptions,
@@ -15,6 +17,7 @@ use super::{
     ObjectMeta,
     ObjectPath,
     ObjectStore,
+    ObjectStoreExt,
     Ordering,
     OwnerScope,
     PackageIdentity,
@@ -23,6 +26,7 @@ use super::{
     PutPayload,
     PutResult,
     RESOLVE_CONCURRENCY,
+    RegistryError,
     RenameOptions,
     ResolveArtifactsRequest,
     SharedArtifactStore,
@@ -30,9 +34,14 @@ use super::{
     async_trait,
     fmt,
     for_platform,
+    is_variant_file,
     publication_request,
 };
-use futures_util::stream::BoxStream;
+use base64::Engine as _;
+use futures_util::{
+    StreamExt as _,
+    stream::BoxStream,
+};
 
 /// Delays every variant read and records how many overlapped. Each read
 /// waits less than the one started before it, so reads started later finish
@@ -44,6 +53,7 @@ struct SlowVariantReads {
     started: AtomicUsize,
     in_flight: AtomicUsize,
     peak: AtomicUsize,
+    listings: AtomicUsize,
 }
 
 impl SlowVariantReads {
@@ -113,6 +123,7 @@ impl ObjectStore for SlowVariantReads {
         &self,
         prefix: Option<&ObjectPath>,
     ) -> BoxStream<'static, object_store::Result<ObjectMeta>> {
+        self.listings.fetch_add(1, Ordering::SeqCst);
         self.inner.list(prefix)
     }
 
@@ -233,4 +244,58 @@ async fn a_candidates_variants_are_read_together() {
 
     assert_eq!(resolved, vec![(input_key(0), variant_count)]);
     assert_eq!(backend.peak.load(Ordering::SeqCst), variant_count);
+}
+
+async fn variant_paths(backend: &SlowVariantReads) -> Vec<ObjectPath> {
+    backend.inner
+        .list(None)
+        .map(|meta| meta.unwrap().location)
+        .filter(|location| {
+            std::future::ready(
+                location.as_ref().contains("/entries/")
+                    && location.filename().is_some_and(is_variant_file),
+            )
+        })
+        .collect()
+        .await
+}
+
+#[tokio::test]
+async fn a_lookup_over_budget_stops_resolving_queued_candidates() {
+    let (backend, store, _scratch) = slow_store();
+    let hits = 12;
+    for index in 0..hits {
+        let mut request = publication_request(&input_key(index), "ci/linux", None);
+        let before = variant_paths(&backend).await;
+        assert!(store.publish("acme", request.clone()).await.unwrap());
+        let variant = variant_paths(&backend).await
+            .into_iter()
+            .find(|path| !before.contains(path))
+            .unwrap();
+        // As large as the builder environment allows, so these hits overflow
+        // the response budget while their scans alone do not.
+        let mut payload: ArtifactPayload =
+            serde_json::from_slice(&BASE64.decode(&request.envelope.payload).unwrap()).unwrap();
+        payload.builder_profile.environment = (0..128)
+            .map(|variable| (format!("PAD{variable}"), "x".repeat(4_096)))
+            .collect();
+        request.envelope.payload = BASE64.encode(serde_json::to_vec(&payload).unwrap());
+        backend.inner
+            .put(&variant, serde_json::to_vec(&request.envelope).unwrap().into())
+            .await
+            .unwrap();
+    }
+    let candidate_count = hits + 200;
+    let listings_before = backend.listings.load(Ordering::SeqCst);
+    let lookup =
+        ResolveArtifactsRequest { candidates: (0..candidate_count).map(candidate).collect() };
+
+    let error = store
+        .resolve("acme", &serde_json::to_vec(&lookup).unwrap())
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, RegistryError::BadRequest { .. }), "{error}");
+    let listed = backend.listings.load(Ordering::SeqCst) - listings_before;
+    assert!(listed < candidate_count / 2, "{listed} candidates were listed");
 }
