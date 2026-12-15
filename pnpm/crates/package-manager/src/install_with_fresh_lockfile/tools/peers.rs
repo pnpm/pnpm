@@ -203,11 +203,13 @@ impl<'l> PeerGraph<'l> {
         {
             return false;
         }
-        self.bound
-            .borrow_mut()
-            .entry(parent.clone())
-            .or_insert_with(|| pnpm_lockfile::BoundProviders::of_key(self.lockfile.into(), parent))
-            .binds(child)
+        if let Some(bound) = self.bound.borrow().get(parent) {
+            return bound.binds(child);
+        }
+        let bound = pnpm_lockfile::BoundProviders::of_key(self.lockfile.into(), parent);
+        let binds = bound.binds(child);
+        self.bound.borrow_mut().insert(parent.clone(), bound);
+        binds
     }
 
     /// The peer dependencies of the snapshot `key` that its key binds, with

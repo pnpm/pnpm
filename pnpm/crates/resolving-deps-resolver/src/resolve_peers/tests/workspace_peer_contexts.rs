@@ -624,6 +624,7 @@ fn peer_id_pair_names_a_runtime_once() {
     let mut result = resolve_result("node", "22.0.0");
     result.id = PkgResolutionId::from("node@runtime:22.0.0".to_string());
     result.package.name_ver = None;
+    result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "node" })));
 
     let PeerId::Pair { name, version } = peer_id_pair(&result) else {
         panic!("expected a name/version pair");
@@ -640,8 +641,7 @@ fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
         let mut result = resolve_result("git-pkg", "1.0.0");
         result.package.name_ver = None;
         result.alias = Some(alias.to_string());
-        result.package.manifest =
-            Some(std::sync::Arc::new(serde_json::json!({ "name": "git-pkg" })));
+        result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "git-pkg" })));
         let mut fresh = result.clone();
         fresh.id = PkgResolutionId::from("git+file:///repo#0123456".to_string());
         result.id = PkgResolutionId::from("git-pkg@git+file:///repo#0123456".to_string());
@@ -654,6 +654,21 @@ fn peer_id_pair_names_a_reused_git_package_as_a_fresh_one() {
         };
         assert_eq!((name.as_str(), version.as_str()), (alias, "git+file:///repo#0123456"));
     }
+}
+
+/// Two custom-resolver ids that differ only by a `<name>@` prefix name two
+/// different peers.
+#[test]
+fn peer_id_pair_keeps_a_custom_resolver_id_verbatim() {
+    let mut result = resolve_result("bar", "1.0.0");
+    result.package.name_ver = None;
+    result.resolved_via = "custom-resolver".to_string();
+    result.package.manifest = Some(Arc::new(serde_json::json!({ "name": "bar" })));
+    let mut prefixed = result.clone();
+    result.id = PkgResolutionId::from("source-x".to_string());
+    prefixed.id = PkgResolutionId::from("bar@source-x".to_string());
+
+    assert_ne!(peer_id_pair(&result), peer_id_pair(&prefixed));
 }
 
 #[test]

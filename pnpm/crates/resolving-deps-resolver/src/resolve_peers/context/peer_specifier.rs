@@ -134,7 +134,7 @@ pub(in super::super) fn peer_id_pair(result: &ResolveResult) -> PeerId {
     let version = result.package.name_ver
         .as_ref()
         .map(|name_ver| name_ver.suffix.to_string())
-        .unwrap_or_else(|| unqualified_id(result, &name).to_string());
+        .unwrap_or_else(|| unqualified_id(result).to_string());
     let Some(registry_name) = named_registry_of(result) else {
         return PeerId::Pair { name, version };
     };
@@ -142,19 +142,17 @@ pub(in super::super) fn peer_id_pair(result: &ResolveResult) -> PeerId {
 }
 
 /// The resolution id without the `<name>@` prefix of the package's own
-/// name. A runtime's id (`node@runtime:22.0.0`) and the id of a package
-/// reused from the lockfile (its key) carry one; a URL or `file:` id from a
-/// fresh resolution does not.
-fn unqualified_id<'r>(result: &'r ResolveResult, alias_name: &str) -> &'r str {
+/// name. A custom resolver's id is opaque and kept verbatim.
+fn unqualified_id(result: &ResolveResult) -> &str {
     let id = result.id.as_str();
-    let manifest_name = result.package.manifest
+    if result.resolved_via == "custom-resolver" {
+        return id;
+    }
+    result.package.manifest
         .as_deref()
         .and_then(|manifest| manifest.get("name"))
-        .and_then(serde_json::Value::as_str);
-    [manifest_name, Some(alias_name)]
-        .into_iter()
-        .flatten()
-        .find_map(|name| id.strip_prefix(name)?.strip_prefix('@'))
+        .and_then(serde_json::Value::as_str)
+        .and_then(|name| id.strip_prefix(name)?.strip_prefix('@'))
         .unwrap_or(id)
 }
 
