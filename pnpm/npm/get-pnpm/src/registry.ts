@@ -473,10 +473,59 @@ async function fetchHop (
       redirect: 'manual',
       signal,
       headers: { ...headersFor(url, opts), ...(accept ? { accept } : {}) },
-    })
+      dispatcher: withoutSecFetchHeaders,
+    } as RequestInit)
   } catch (err) {
     throw new RequestFailure(`Could not reach ${url.href}: ${reasonFor(err, timeoutMs)}`, { cause: err, retryable: isRetryableError(err, timeoutMs) })
   }
+}
+
+/**
+ * Node's `fetch` sends `sec-fetch-mode: cors` on every request, as a browser
+ * would. Azure Artifacts answers such a request for a package it has not yet
+ * cached from its upstream with a 400, so these headers are dropped before the
+ * request leaves.
+ *
+ * The request still goes through the global dispatcher, looked up per request,
+ * so a proxy applied by {@link useProxyFromEnv} or at startup carries it.
+ */
+const withoutSecFetchHeaders = {
+  dispatch (opts: { headers?: unknown }, handler: unknown): boolean {
+    return globalDispatcher().dispatch({ ...opts, headers: dropSecFetchHeaders(opts.headers) }, handler)
+  },
+}
+
+interface Dispatcher {
+  dispatch: (opts: object, handler: unknown) => boolean
+}
+
+// The key Node.js and undici both keep the global dispatcher under.
+const GLOBAL_DISPATCHER = Symbol.for('undici.globalDispatcher.1')
+
+function globalDispatcher (): Dispatcher {
+  const dispatcher = (globalThis as Record<symbol, Dispatcher | undefined>)[GLOBAL_DISPATCHER]
+  if (dispatcher == null) throw new Error('Node.js has no global fetch dispatcher')
+  return dispatcher
+}
+
+/** `headers` in any form a dispatcher takes, without the `sec-fetch-*` ones. */
+function dropSecFetchHeaders (headers: unknown): unknown {
+  if (headers == null || typeof headers !== 'object') return headers
+  if (Array.isArray(headers)) {
+    const kept: unknown[] = []
+    for (let index = 0; index < headers.length; index += 2) {
+      if (!isSecFetchHeader(String(headers[index]))) kept.push(headers[index], headers[index + 1])
+    }
+    return kept
+  }
+  const entries = Symbol.iterator in headers
+    ? [...(headers as Iterable<[string, unknown]>)]
+    : Object.entries(headers)
+  return Object.fromEntries(entries.filter(([name]) => !isSecFetchHeader(name)))
+}
+
+function isSecFetchHeader (name: string): boolean {
+  return name.toLowerCase().startsWith('sec-fetch-')
 }
 
 /** Where the redirect `response` points; throws for a response that is not one. */

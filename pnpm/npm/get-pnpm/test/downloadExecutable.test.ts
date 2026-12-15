@@ -47,6 +47,8 @@ let mode: Mode = 'ok'
 let requests: Array<{ path: string, authorization?: string }> = []
 let npmRequests: Array<{ path: string, authorization?: string }> = []
 let cdnRequests: Array<{ path: string, authorization?: string }> = []
+/** The `sec-fetch-*` header names any fixture server received. */
+let secFetchHeaders: string[] = []
 /** `host:port` of every origin a client reached through the proxy. */
 let proxiedOrigins: string[] = []
 // The servers these tests start, the only hosts the proxy forwards to.
@@ -120,6 +122,7 @@ describe('downloadPnpmExecutable', () => {
     npmRequests = []
     cdnRequests = []
     proxiedOrigins = []
+    secFetchHeaders = []
     holdSecondTarball = null
     registryResetsRemaining = 0
     tarballResetsRemaining = 0
@@ -165,6 +168,15 @@ describe('downloadPnpmExecutable', () => {
     assert.equal(cdnRequests[0]!.authorization, undefined)
   })
 
+  test('sends no sec-fetch headers, which Azure Artifacts rejects for a package it has not cached', async () => {
+    mode = 'npm-signatures'
+
+    await downloadPnpmExecutableWithNpmRegistry({ version: VERSION, registry, destPath: destIn('sec-fetch'), keys: KEYS, npmRegistry: npmRegistryUrl() })
+
+    assert.ok(requests.length > 0 && cdnRequests.length > 0 && npmRequests.length > 0)
+    assert.deepEqual(secFetchHeaders, [])
+  })
+
   test('withholds credentials scoped to the registry path from a same-origin tarball outside it', async () => {
     mode = 'same-origin-tarball'
     const headers = { authorization: 'Bearer a-token' }
@@ -188,6 +200,7 @@ describe('downloadPnpmExecutable', () => {
     assert.deepEqual(new Set(proxiedOrigins), new Set([hostOf(server), hostOf(cdn)]))
     assert.equal(requests.length, 1, 'the registry was reached through the proxy')
     assert.equal(cdnRequests.length, 1, 'the download host was reached through the proxy')
+    assert.deepEqual(secFetchHeaders, [])
   })
 
   test('leaves the proxy alone for a host NO_PROXY excludes', { skip: PROXY_UNSUPPORTED }, async () => {
@@ -583,6 +596,7 @@ async function handleCdnRequest (req: http.IncomingMessage, res: http.ServerResp
     return
   }
   cdnRequests.push({ path: req.url!, authorization: req.headers.authorization })
+  recordSecFetchHeaders(req)
   if (tarballEmptiesRemaining > 0) {
     tarballEmptiesRemaining--
     res.writeHead(200, { 'content-type': 'application/octet-stream' })
@@ -610,6 +624,7 @@ function handleRegistryRequest (req: http.IncomingMessage, res: http.ServerRespo
   }
   const url = decodeURIComponent(req.url!)
   requests.push({ path: url, authorization: req.headers.authorization })
+  recordSecFetchHeaders(req)
   if (registryEmptiesRemaining > 0) {
     registryEmptiesRemaining--
     res.writeHead(200, { 'content-type': 'application/json' })
@@ -654,9 +669,14 @@ function handleRegistryRequest (req: http.IncomingMessage, res: http.ServerRespo
 const STRIPS_VERSION_DOCUMENTS = new Set<Mode>(['no-version-document', 'npm-signatures', 'npm-bad-signature'])
 const STRIPS_ALL_SIGNATURES = new Set<Mode>(['npm-signatures', 'npm-bad-signature'])
 
+function recordSecFetchHeaders (req: http.IncomingMessage): void {
+  secFetchHeaders.push(...Object.keys(req.headers).filter((name) => name.startsWith('sec-fetch-')))
+}
+
 function handleNpmRequest (req: http.IncomingMessage, res: http.ServerResponse): void {
   const url = decodeURIComponent(req.url!)
   npmRequests.push({ path: url, authorization: req.headers.authorization })
+  recordSecFetchHeaders(req)
   const status = npmStatuses.shift()
   if (status != null) {
     res.writeHead(status)
