@@ -202,3 +202,68 @@ function writeFile (file, content) {
   fs.writeFileSync(file, content)
   fs.chmodSync(file, 0o755)
 }
+
+// A project the wrapper sits under can hold anything under the platform
+// package's name; only what was installed with the wrapper is its binary.
+test('bin/pnpr.mjs runs the platform package installed next to the wrapper, not one in an ancestor node_modules', { skip: process.platform === 'win32' }, (t) => {
+  const candidates = getBinCandidates()
+  if (candidates.length === 0) return
+
+  const root = createTempDir(t)
+  const installParent = path.join(root, 'node_modules/tool/node_modules')
+  const entry = copyWrapper(path.join(installParent, '@pnpm/pnpr'))
+  writeMockBinary(path.join(root, 'node_modules', candidates[0]), 'ancestor binary')
+  assertNoBinary(entry, /ancestor binary/)
+
+  writeMockBinary(path.join(installParent, candidates[0]), 'own binary')
+  assertRunsBinary(entry, /own binary/)
+})
+
+test('bin/pnpr.mjs installed under an unscoped alias looks only in the node_modules that holds it', { skip: process.platform === 'win32' }, (t) => {
+  const candidates = getBinCandidates()
+  if (candidates.length === 0) return
+
+  const root = createTempDir(t)
+  const entry = copyWrapper(path.join(root, 'node_modules/pnpr-alias'))
+  writeMockBinary(path.join(root, candidates[0]), 'binary outside node_modules')
+  assertNoBinary(entry, /binary outside node_modules/)
+
+  writeMockBinary(path.join(root, 'node_modules', candidates[0]), 'own binary')
+  assertRunsBinary(entry, /own binary/)
+})
+
+function createTempDir (t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpr-wrapper-'))
+  t.after(() => {
+    fs.rmSync(dir, { recursive: true, force: true })
+  })
+  return dir
+}
+
+/** Copy the wrapper's runtime files to `wrapperDir`; returns its fallback entry. */
+function copyWrapper (wrapperDir) {
+  fs.mkdirSync(path.join(wrapperDir, 'bin'), { recursive: true })
+  for (const file of ['package.json', 'install.js', 'bin/pnpr.mjs']) {
+    fs.copyFileSync(path.join(pnprNpmDir, file), path.join(wrapperDir, file))
+  }
+  return path.join(wrapperDir, 'bin/pnpr.mjs')
+}
+
+function assertNoBinary (entry, decoyOutput) {
+  const result = spawnSync(process.execPath, [entry], { encoding: 'utf8' })
+  assert.equal(result.status, 1)
+  assert.match(result.stderr, /has no native binary installed for this platform/)
+  assert.doesNotMatch(result.stdout, decoyOutput)
+}
+
+function assertRunsBinary (entry, expectedOutput) {
+  const result = spawnSync(process.execPath, [entry], { encoding: 'utf8' })
+  assert.equal(result.status, 0)
+  assert.match(result.stdout, expectedOutput)
+}
+
+function writeMockBinary (binPath, answer) {
+  fs.mkdirSync(path.dirname(binPath), { recursive: true })
+  fs.writeFileSync(binPath, `#!/bin/sh\necho "${answer}"\n`)
+  fs.chmodSync(binPath, 0o755)
+}

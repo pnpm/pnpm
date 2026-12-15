@@ -11,12 +11,10 @@
 // placeholder stays until the build is allow-listed.
 import console from 'node:console'
 import fs from 'node:fs'
-import { createRequire } from 'node:module'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
-const require = createRequire(import.meta.url)
 const ownDir = path.dirname(fileURLToPath(import.meta.url))
 const { platform, arch } = process
 
@@ -45,16 +43,47 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href === imp
   setup()
 }
 
+/**
+ * Path to the native binary of whichever platform package the package manager
+ * installed with this wrapper, or `null` when none is present.
+ *
+ * Only the wrapper's own `node_modules` and the one it was installed into are
+ * searched, which is where every package manager puts an optional dependency
+ * of the wrapper. A `require` walk would also reach the ancestors'
+ * `node_modules`, which belong to whatever project the wrapper sits under and
+ * are not to be run in its name.
+ *
+ * @returns {string | null}
+ */
 export function resolveInstalledBinary () {
-  const candidates = getBinCandidates()
-  for (const target of candidates) {
-    try {
-      return require.resolve(target)
-    } catch {
-      // Not installed for this host; try the next candidate.
+  for (const specifier of getBinCandidates()) {
+    const [scope, name, binFile] = specifier.split('/')
+    for (const modulesDir of installedModulesDirs()) {
+      const candidate = path.join(modulesDir, scope, name, binFile)
+      if (fs.statSync(candidate, { throwIfNoEntry: false })?.isFile() === true) {
+        return candidate
+      }
     }
   }
   return null
+}
+
+/**
+ * The `node_modules` nested in the wrapper, then the `node_modules` directory
+ * that holds it, whether it was installed under its own scoped name or an
+ * alias. Neither need exist.
+ *
+ * @returns {string[]}
+ */
+function installedModulesDirs () {
+  const dirs = [path.join(ownDir, 'node_modules')]
+  const parent = path.dirname(ownDir)
+  if (path.basename(parent) === 'node_modules') {
+    dirs.push(parent)
+  } else if (path.basename(parent).startsWith('@') && path.basename(path.dirname(parent)) === 'node_modules') {
+    dirs.push(path.dirname(parent))
+  }
+  return dirs
 }
 
 function setup () {
@@ -164,7 +193,7 @@ function readOwnManifest () {
   try {
     manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'))
   } catch (err) {
-    throw new Error(`Failed to read ${manifestPath}: ${err.message}`)
+    throw new Error(`Failed to read ${manifestPath}: ${err.message}`, { cause: err })
   }
   if (typeof manifest !== 'object' || manifest == null || Array.isArray(manifest)) {
     throw new Error(`Expected ${manifestPath} to contain a JSON object`)
