@@ -119,6 +119,58 @@ describe('pnpmRegistryConfig', () => {
     })
   })
 
+  test('reads config.yaml and auth.ini from PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom.example.test/',
+      '//custom.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), [
+      '_auth:',
+      '  "https://custom.example.test/":',
+      '    "@":',
+      '      authToken: yaml-token',
+    ].join('\n'))
+
+    const config = pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    })
+
+    assert.deepEqual(config, {
+      registry: 'https://custom.example.test/',
+      headers: { authorization: 'Bearer yaml-token' },
+      authPath: '/',
+    })
+  })
+
+  test('reads auth.ini from PNPM_CONFIG_HOME without config.yaml', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom-ini.example.test/',
+      '//custom-ini.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+
+    assert.deepEqual(pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      registry: 'https://custom-ini.example.test/',
+      headers: { authorization: 'Bearer auth-ini-token' },
+      authPath: '/',
+    })
+  })
+
   test('reads a key that pnpm login quoted because it holds =', () => {
     const { cwd, home } = layout()
     const configHome = writeGlobalConfigFile(home, 'auth.ini', [
@@ -393,6 +445,31 @@ describe('pnpmProxyConfig', () => {
     })
   })
 
+  test('reads proxy settings from config.yaml in PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { home } = layout()
+    const xdgConfigHome = writeGlobalConfig(home, 'httpsProxy: http://xdg.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), 'httpsProxy: http://custom.test/\nnoProxy: custom.test\n')
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://custom.test/',
+      HTTP_PROXY: 'http://custom.test/',
+      NO_PROXY: 'custom.test',
+    })
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: '', XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://xdg.test/',
+      HTTP_PROXY: 'http://xdg.test/',
+    })
+  })
+
   test('takes PNPM_CONFIG_* over the global config.yaml, that over the user .npmrc, and leaves out the project .npmrc', () => {
     const { cwd, home, project } = layout({
       user: ['https-proxy=http://npmrc-https.test/', 'http-proxy=http://npmrc-http.test/', 'no-proxy=npmrc.test'],
@@ -526,6 +603,33 @@ describe('pnpmProxyConfig', () => {
       () => pnpmProxyConfig({ homeDir: home, platform: 'win32', env: { X: '%X%%X%', LOCALAPPDATA: '%X%' } }),
       /LOCALAPPDATA contains an unexpanded environment variable: %X%/
     )
+  })
+
+  test('keeps literal percent text in Windows directory env values and expands a later reference', () => {
+    const { home } = layout()
+    const literalConfigHome = path.join(home, '100% off 50%')
+    fs.mkdirSync(literalConfigHome)
+    fs.writeFileSync(path.join(literalConfigHome, 'config.yaml'), 'httpsProxy: http://percent.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { PNPM_CONFIG_HOME: literalConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://percent.test/',
+      HTTP_PROXY: 'http://percent.test/',
+    })
+
+    const resumedConfigHome = path.join(home, '50% and base')
+    fs.mkdirSync(resumedConfigHome, { recursive: true })
+    fs.writeFileSync(path.join(resumedConfigHome, 'config.yaml'), 'httpsProxy: http://resumed.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { BASE: 'base', PNPM_CONFIG_HOME: `${path.join(home, '50% and ')}%BASE%` },
+    }), {
+      HTTPS_PROXY: 'http://resumed.test/',
+      HTTP_PROXY: 'http://resumed.test/',
+    })
   })
 
   test('bypasses the proxy for every host when the global config.yaml sets noProxy: true', () => {

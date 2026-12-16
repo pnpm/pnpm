@@ -5,6 +5,7 @@ import path from 'node:path'
 import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
 import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
+import { expandWindowsEnv } from './windowsEnv.js'
 import { parseYamlDocument } from './yaml.js'
 
 export interface PnpmRegistryConfigOptions {
@@ -282,6 +283,8 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
     const value = env[name]
     return value && platform === 'win32' ? expandWindowsEnv(name, value, env) : value || undefined
   }
+  const pnpmConfigHome = dirFromEnv('PNPM_CONFIG_HOME')
+  if (pnpmConfigHome) return pnpmConfigHome
   const xdgConfigHome = dirFromEnv('XDG_CONFIG_HOME')
   if (xdgConfigHome) return path.join(xdgConfigHome, 'pnpm')
   const homeDir = opts.homeDir ?? os.homedir()
@@ -289,34 +292,6 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
   const localAppData = platform === 'win32' ? dirFromEnv('LOCALAPPDATA') : undefined
   if (localAppData) return path.join(localAppData, 'pnpm/config')
   return path.join(homeDir, '.config/pnpm')
-}
-
-/** The longest value Windows allows in an environment variable. */
-const MAX_WINDOWS_ENV_LENGTH = 32_767
-
-/**
- * Expands the `%NAME%` references Windows leaves in a value it did not expand
- * itself, as pnpm does before using the value as a directory.
- *
- * @throws if a reference names no variable, as pnpm does.
- */
-function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
-  const lookup = (varName: string): string | undefined => {
-    const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === varName.toUpperCase())
-    return key == null ? undefined : env[key]
-  }
-  let current = value
-  // Bounded, because a variable can reference itself, even twice over.
-  for (let round = 0; round < 32 && current.includes('%'); round++) {
-    const next = current.replace(/%([^%]+)%/g, (reference, varName: string) => lookup(varName) ?? reference)
-    if (next === current || next.length > MAX_WINDOWS_ENV_LENGTH) break
-    current = next
-  }
-  const unexpanded = /%[^%]+%/.exec(current)
-  if (unexpanded != null) {
-    throw new Error(`${name} contains an unexpanded environment variable: ${unexpanded[0]}`)
-  }
-  return current
 }
 
 type ParseEntry = (key: string, value: string, file: string) => [string, string] | undefined
