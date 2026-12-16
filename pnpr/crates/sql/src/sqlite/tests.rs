@@ -16,6 +16,15 @@ fn database() -> (tempfile::TempDir, std::path::PathBuf) {
     (directory, path)
 }
 
+fn read_once(pool: &ReaderPool, path: &std::path::Path) {
+    let reader = pool.acquire(path).expect("acquire a reader");
+    let one: i64 = reader
+        .connection()
+        .query_row("SELECT 1", [], |row| row.get(0))
+        .expect("read");
+    assert_eq!(one, 1);
+}
+
 #[test]
 fn concurrent_reads_beyond_the_limit_wait_for_a_free_connection() {
     let (_directory, path) = database();
@@ -26,11 +35,7 @@ fn concurrent_reads_beyond_the_limit_wait_for_a_free_connection() {
         for _ in 0..readers {
             scope.spawn(|| {
                 start.wait();
-                let reader = pool.acquire(&path).expect("acquire a reader");
-                reader
-                    .connection()
-                    .query_row("SELECT 1", [], |_| Ok(()))
-                    .expect("read");
+                read_once(&pool, &path);
                 assert!(lock(&pool.state).open <= 2);
             });
         }
