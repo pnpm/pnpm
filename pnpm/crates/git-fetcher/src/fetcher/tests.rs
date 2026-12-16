@@ -3,7 +3,6 @@ use super::{
     GitManifestQuery,
     exec_git_with,
     is_safe_repo_arg,
-    is_valid_commit_hash,
     prepare_git_cmd,
     read_git_manifest,
     remote::extract_host,
@@ -78,11 +77,21 @@ fn allow_all_builds<'a>() -> AllowBuildRef<'a> {
 /// `repo` (with a `file://` URL prefix so `extract_host` sees it as
 /// non-shallow-eligible).
 fn make_bare_repo(tmp: &Path) -> (PathBuf, String) {
+    make_bare_repo_with_init_options(tmp, &[])
+}
+
+/// [`make_bare_repo`] in the SHA-256 object format, whose commit hashes
+/// are 64 hexadecimal characters.
+fn make_sha256_bare_repo(tmp: &Path) -> (PathBuf, String) {
+    make_bare_repo_with_init_options(tmp, &["--object-format=sha256"])
+}
+
+fn make_bare_repo_with_init_options(tmp: &Path, init_options: &[&str]) -> (PathBuf, String) {
     let work = tmp.join("work");
     let bare = tmp.join("repo.git");
     fs::create_dir_all(&work).unwrap();
 
-    exec_git(&["init", "-q", "-b", "main"], Some(&work)).unwrap();
+    exec_git(&[&["init", "-q", "-b", "main"][..], init_options].concat(), Some(&work)).unwrap();
     exec_git(&["config", "user.email", "test@example.invalid"], Some(&work)).unwrap();
     exec_git(&["config", "user.name", "Test"], Some(&work)).unwrap();
     fs::write(work.join("package.json"), r#"{"name":"pkg","version":"1.0.0","main":"index.js"}"#)
@@ -349,8 +358,6 @@ fn failing_fetcher<'a>(
 }
 
 mod behavior;
-
-mod integrity;
 
 mod authorization;
 

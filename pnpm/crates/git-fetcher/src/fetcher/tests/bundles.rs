@@ -1,6 +1,7 @@
 use super::{
     exec_git,
     make_bare_repo_with_prepare_script,
+    make_sha256_bare_repo,
 };
 use crate::{
     cache_checkout_bundles,
@@ -33,6 +34,21 @@ fn cached_bundles_restore_committed_files_without_cache_configuration_or_hooks()
         "v1",
     );
     assert_eq!(exec_git(&["status", "--porcelain"], Some(&restored)).unwrap(), "");
+}
+
+#[test]
+fn cached_bundles_restore_a_sha256_repository() {
+    let root = tempfile::tempdir().unwrap();
+    let (_, commit) = make_sha256_bare_repo(root.path());
+    assert_eq!(commit.len(), 64, "the fixture's commit is a SHA-256 hash");
+    let cache = root.path().join("cache");
+    cache_checkout_bundles(&root.path().join("work"), &cache).unwrap();
+    let restored = root.path().join("restored");
+    assert_eq!(checkout_cached_bundles(&cache, &commit, &restored).unwrap(), commit);
+    assert_eq!(
+        fs::read_to_string(restored.join("index.js")).unwrap().trim_end(),
+        "module.exports = 42;",
+    );
 }
 
 #[test]

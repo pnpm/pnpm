@@ -7,6 +7,7 @@ use super::{
     RunCommand,
     get_branches_containing_head,
     get_current_branch,
+    is_full_commit_hash,
     is_head_detached,
 };
 #[cfg(unix)]
@@ -270,4 +271,33 @@ fn a_failing_git_spawn_yields_no_branches() {
 #[test]
 fn a_branch_listing_with_no_matches_is_empty() {
     assert!(get_branches_containing_head::<GitSaysNothing>(std::path::Path::new(".")).is_empty());
+}
+
+#[test]
+fn a_full_commit_hash_is_a_sha1_or_sha256_object_name() {
+    assert!(is_full_commit_hash("c9b30e71d704cd30fa71f2edd1ecc7dcc4985493"));
+    assert!(is_full_commit_hash("C9B30E71D704CD30FA71F2EDD1ECC7DCC4985493"));
+    assert!(is_full_commit_hash(
+        "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987"
+    ));
+    assert!(is_full_commit_hash(
+        "4158440B68FD5FBF48FB41C3F7B166C7FC09BF2CDE032079D307855CA7BE6987"
+    ));
+}
+
+#[test]
+fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
+    for value in [
+        "",
+        "deadbeef",
+        "--upload-pack=touch /tmp/pwned",
+        "c9b30e71d704cd30fa71f2edd1ecc7dcc4985493 ",
+        "c9b30e71d704cd30fa71f2edd1ecc7dcc498549z",
+        "a".repeat(39).as_str(),
+        "a".repeat(41).as_str(),
+        "a".repeat(63).as_str(),
+        "a".repeat(65).as_str(),
+    ] {
+        assert!(!is_full_commit_hash(value), "{value:?} must not pass");
+    }
 }

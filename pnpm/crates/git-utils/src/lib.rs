@@ -1,7 +1,8 @@
 //! Read-only git queries shared by the commands that branch on
 //! repository state.
 //! Also the environment that keeps the git resolver's and fetcher's
-//! invocations from waiting on the terminal.
+//! invocations from waiting on the terminal, and the shape of a full
+//! commit hash every crate that checks one shares.
 //!
 //! Counterpart of pnpm's `@pnpm/network.git-utils`.
 
@@ -31,6 +32,16 @@ use std::{
         PathBuf,
     },
 };
+
+/// Whether `value` is a full commit hash: 40 hexadecimal digits in a SHA-1
+/// repository, 64 in a SHA-256 one, in either letter case.
+///
+/// A value that passes cannot begin with `-`, so git never reads it as an
+/// option.
+#[must_use]
+pub fn is_full_commit_hash(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
 
 /// Whether `cwd` is inside a git repository.
 #[must_use]

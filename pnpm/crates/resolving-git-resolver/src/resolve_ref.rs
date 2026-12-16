@@ -19,6 +19,7 @@ use node_semver::{
     Range,
     Version,
 };
+use pnpm_git_utils::is_full_commit_hash;
 use pnpm_network::redact_and_sanitize;
 
 /// Capability seam for `git ls-remote`.
@@ -99,7 +100,7 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
     let committish = is_committish(ref_);
-    if committish && ref_.len() == 40 {
+    if committish && is_full_commit_hash(ref_) {
         return Ok(ref_.to_string());
     }
     // Pass `None` for the ref filter when either `range` is set or the
@@ -124,11 +125,12 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
     Ok(parse_ls_remote(&stdout))
 }
 
-/// `true` when `ref` is a 7-40-character lowercase hex string.
+/// `true` when `ref` is a 7-64-character lowercase hex string: a commit
+/// hash of a SHA-1 or SHA-256 repository, abbreviated or full.
 fn is_committish(ref_: &str) -> bool {
     let bytes = ref_.as_bytes();
     bytes.len() >= 7
-        && bytes.len() <= 40
+        && bytes.len() <= 64
         && bytes
             .iter()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))

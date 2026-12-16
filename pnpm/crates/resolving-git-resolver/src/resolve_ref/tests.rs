@@ -58,6 +58,32 @@ async fn full_commit_returns_unchanged_without_network() {
     );
 }
 
+const SHA256_COMMIT: &str = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
+
+#[tokio::test]
+async fn full_sha256_commit_returns_unchanged_without_network() {
+    let stub = stub("");
+    let commit = resolve_ref(&stub, "https://example.com/repo.git", SHA256_COMMIT, None)
+        .await
+        .expect("resolved");
+    assert_eq!(commit, SHA256_COMMIT);
+    assert!(
+        stub.last_args
+            .lock()
+            .unwrap()
+            .is_empty(),
+        "no ls-remote for full commit",
+    );
+}
+
+/// An abbreviated SHA-256 commit may be longer than a full SHA-1 one.
+#[tokio::test]
+async fn partial_sha256_commit_longer_than_a_sha1_matches_single_ref() {
+    let stub = stub(&format!("{SHA256_COMMIT}\trefs/heads/main\n"));
+    let commit = resolve_ref(&stub, "repo", &SHA256_COMMIT[..48], None).await.unwrap();
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
 #[tokio::test]
 async fn branch_lookup_uses_refs_heads() {
     let stub = stub("4c39fbc124cd4944ee51cb082ad49320fab58121\trefs/heads/canary\n");

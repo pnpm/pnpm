@@ -1,6 +1,8 @@
+use pnpm_git_utils::is_full_commit_hash;
+
 /// Recognizes immutable archive URLs emitted by known git providers. The result
 /// gates integrity exemptions, so path shapes are matched explicitly and refs
-/// must be full commit SHAs.
+/// must be [full commit hashes](is_full_commit_hash).
 #[must_use]
 pub fn is_git_hosted_tarball_url(url: &str) -> bool {
     let Some((host, path, query)) = parse_https_url(url) else { return false };
@@ -36,7 +38,7 @@ fn parse_https_url(url: &str) -> Option<(&str, &str, Option<&str>)> {
 
 fn is_github_codeload_archive(path: &str) -> bool {
     let segments = path_segments(path);
-    segments.len() == 4 && segments[2] == "tar.gz" && is_full_commit_sha(segments[3])
+    segments.len() == 4 && segments[2] == "tar.gz" && is_full_commit_hash(segments[3])
 }
 
 fn is_bitbucket_archive(path: &str) -> bool {
@@ -45,7 +47,7 @@ fn is_bitbucket_archive(path: &str) -> bool {
         return false;
     }
     let Some(commit) = segments[3].strip_suffix(".tar.gz") else { return false };
-    is_full_commit_sha(commit)
+    is_full_commit_hash(commit)
 }
 
 fn is_gitlab_archive(path: &str, query: Option<&str>) -> bool {
@@ -57,7 +59,7 @@ fn is_gitlab_archive(path: &str, query: Option<&str>) -> bool {
         && segments[4] == "repository"
         && segments[5] == "archive.tar.gz"
     {
-        return query_param(query, "ref").is_some_and(is_full_commit_sha);
+        return query_param(query, "ref").is_some_and(is_full_commit_hash);
     }
     let Some(archive_marker_index) = segments
         .windows(2)
@@ -70,7 +72,7 @@ fn is_gitlab_archive(path: &str, query: Option<&str>) -> bool {
     }
     let commit = segments[archive_marker_index + 2];
     let archive_name = segments[archive_marker_index + 3];
-    archive_name.ends_with(".tar.gz") && is_full_commit_sha(commit)
+    archive_name.ends_with(".tar.gz") && is_full_commit_hash(commit)
 }
 
 fn path_segments(path: &str) -> Vec<&str> {
@@ -86,12 +88,4 @@ fn query_param<'query>(query: Option<&'query str>, key: &str) -> Option<&'query 
             let (part_key, value) = part.split_once('=')?;
             (part_key == key).then_some(value)
         })
-}
-
-fn is_full_commit_sha(value: &str) -> bool {
-    value.len() == 40
-        && value
-            .as_bytes()
-            .iter()
-            .all(u8::is_ascii_hexdigit)
 }

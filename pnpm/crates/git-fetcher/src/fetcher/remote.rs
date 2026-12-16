@@ -5,6 +5,7 @@ use super::{
     GitFetcherError,
     exec_git_with,
     exec_git_with_config,
+    object_format_option,
 };
 
 /// Bring `opts.commit` into `opts.dest` from the remote: a shallow fetch for
@@ -26,7 +27,11 @@ pub(super) fn download_commit(
     // `--` keeps the repository positional out of git's option parser,
     // belt and braces with the `is_safe_repo_arg` check in the caller.
     if should_use_shallow(repo, git_shallow_hosts) {
-        exec_git_with(git_bin, &["init"], Some(dest))?;
+        let init: Vec<&str> = ["init"]
+            .into_iter()
+            .chain(object_format_option(commit))
+            .collect();
+        exec_git_with(git_bin, &init, Some(dest))?;
         exec_git_with(git_bin, &["remote", "add", "origin", "--", repo], Some(dest))?;
         exec_git_with_config(
             git_bin,

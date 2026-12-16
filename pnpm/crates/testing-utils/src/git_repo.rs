@@ -99,14 +99,27 @@ impl GitRepoFixture {
     /// nested inside the workspace would be picked up as part of it.
     #[must_use]
     pub fn init(root: &Path, name: &str) -> Self {
+        Self::init_with_options(root, name, &[])
+    }
+
+    /// [`Self::init`] in the SHA-256 object format, whose commit hashes
+    /// are 64 hexadecimal characters.
+    #[must_use]
+    pub fn init_sha256(root: &Path, name: &str) -> Self {
+        Self::init_with_options(root, name, &["--object-format=sha256"])
+    }
+
+    fn init_with_options(root: &Path, name: &str, init_options: &[&str]) -> Self {
         let work = root.join(format!("{name}-src"));
         let bare = root.join(format!("{name}.git"));
         fs::create_dir_all(&work).expect("create git work tree");
         fs::create_dir_all(&bare).expect("create bare repo directory");
 
-        git(&bare, &["init", "-q", "--bare", "-b", "main", "--template="]);
+        let bare_init = ["init", "-q", "--bare", "-b", "main", "--template="];
+        git(&bare, &[&bare_init[..], init_options].concat());
         override_global_config(&bare, &[]);
-        git(&work, &["init", "-q", "-b", "main", "--template="]);
+        let work_init = ["init", "-q", "-b", "main", "--template="];
+        git(&work, &[&work_init[..], init_options].concat());
         let bare_path = bare.to_string_lossy();
         // What `git remote add origin <bare>` would write.
         let origin = [

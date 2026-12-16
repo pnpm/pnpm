@@ -128,6 +128,8 @@ pnpm add <git remote url>
 
 Installs the package from the Git repository at the given URL. Depending on the repository, pnpm either downloads a source archive from the Git host or clones the repository with Git. See [how Git dependencies are resolved](#how-git-dependencies-are-resolved).
 
+The repository may use either Git object format. A full commit hash is 40 hexadecimal characters in a SHA-1 repository and 64 in a SHA-256 repository.
+
 You may install packages from Git by:
 
 * Latest commit from default branch:

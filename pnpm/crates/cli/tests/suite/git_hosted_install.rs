@@ -173,6 +173,45 @@ fn install_from_a_git_repo() {
     drop((root, npmrc_info));
 }
 
+/// A SHA-256 repository's commits are 64 hexadecimal characters. A
+/// dependency on one installs by tag, which resolves to such a commit,
+/// and by the full commit itself.
+#[test]
+fn install_from_a_sha256_git_repo() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let repo = GitRepoFixture::init_sha256(root.path(), "is-negative");
+    repo.write_file("package.json", r#"{"name":"is-negative","version":"1.0.0"}"#);
+    let commit = repo.commit("init");
+    repo.tag("v1.0.0");
+    assert_eq!(commit.len(), 64, "the fixture's commit is a SHA-256 hash");
+
+    write_dependencies(&workspace, &[("is-negative", &repo.git_url_at("v1.0.0"))]);
+    pacquet
+        .with_args(["install"])
+        .assert()
+        .success();
+    assert!(workspace.join("node_modules/is-negative/package.json").exists());
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(git_resolution(&lockfile, "is-negative").commit, commit);
+
+    write_dependencies(&workspace, &[("is-negative", &repo.git_url_at(&commit))]);
+    pnpm_at(&workspace)
+        .with_args(["install"])
+        .assert()
+        .success();
+    let lockfile = read_lockfile(&workspace.join("pnpm-lock.yaml"));
+    assert_eq!(git_resolution(&lockfile, "is-negative").commit, commit);
+    assert_eq!(importer_specifier(&lockfile, ".", "is-negative"), repo.git_url_at(&commit));
+
+    drop((root, npmrc_info));
+}
+
 /// The name keys the lockfile entry of a git-hosted package, so a
 /// repository whose manifest has none cannot be installed.
 #[test]
