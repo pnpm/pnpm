@@ -18,7 +18,7 @@ async fn read_package_rejects_non_object_results() {
         let err = hooks
             .read_package(
                 serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-                pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+                pnpm_hooks::HookContext::silent(),
             )
             .await
             .expect_err("a non-object manifest must fail");
@@ -38,7 +38,7 @@ async fn read_package_rejects_invalid_serialized_dependencies() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("serialized dependency ranges must be strings");
@@ -54,7 +54,7 @@ async fn read_package_rejects_invalid_serialized_dependency_field() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("serialized dependency ranges must be strings");
@@ -70,7 +70,7 @@ async fn read_package_rejects_self_removing_to_json() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("serialized dependency ranges must be strings");
@@ -86,7 +86,7 @@ async fn read_package_sends_the_validated_dependencies() {
     let pkg = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect("the validated dependencies are sent");
@@ -101,7 +101,7 @@ async fn read_package_rejects_a_throwing_getter_as_unserializable() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("a manifest that cannot be serialized must fail");
@@ -117,7 +117,7 @@ async fn read_package_rejects_a_boxed_dependency_field() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("a boxed string is not a dependency map");
@@ -133,7 +133,7 @@ async fn read_package_applies_a_self_removing_to_json_accessor() {
     let pkg = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect("the serialized manifest is valid");
@@ -148,7 +148,7 @@ async fn read_package_rejects_a_raw_json_dependency_field() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("a raw JSON number is not a dependency map");
@@ -164,7 +164,7 @@ async fn read_package_checks_ranges_only_inside_dependency_fields() {
     let pkg = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect("the serialized dependencies are valid");
@@ -180,7 +180,7 @@ async fn read_package_rejects_unserializable_results() {
     let err = hooks
         .read_package(
             serde_json::json!({ "name": "foo", "version": "1.0.0" }),
-            pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+            pnpm_hooks::HookContext::silent(),
         )
         .await
         .expect_err("a cyclic manifest must fail");
@@ -223,7 +223,7 @@ async fn worker_multiplexes_concurrent_read_package_calls() {
             let updated = hooks
                 .read_package(
                     serde_json::json!({ "name": name, "version": "1.0.0" }),
-                    pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: None },
+                    pnpm_hooks::HookContext::silent(),
                 )
                 .await
                 .expect("readPackage should succeed");

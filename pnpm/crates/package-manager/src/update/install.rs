@@ -310,7 +310,7 @@ pub(super) async fn hook_selected_manifests(
     projects: &mut [pnpm_workspace::Project],
     manifest: &mut PackageManifest,
     hook: &Arc<dyn pnpm_hooks::PnpmfileHooks>,
-    log: &pnpm_hooks::LogFn,
+    log: &pnpm_hooks::HookLogFn,
     hooked_paths: &mut HashSet<PathBuf>,
 ) -> Result<(), UpdateError> {
     for project in projects.iter_mut() {

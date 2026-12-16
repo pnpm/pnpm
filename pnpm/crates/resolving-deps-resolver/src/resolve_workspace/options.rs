@@ -90,7 +90,7 @@ pub struct WorkspaceResolveHooks {
     /// `context.log(...)` sink for the `pnpmfile_hook`'s `readPackage`
     /// calls, pre-bound to the install's reporter. `None` leaves hook
     /// logging a no-op.
-    pub read_package_log: Option<pnpm_hooks::LogFn>,
+    pub read_package_log: Option<pnpm_hooks::HookLogFn>,
     /// Sink for skipped-optional-dependency notifications, pre-bound to
     /// the install's reporter (the install layer forwards each one as a
     /// `pnpm:skipped-optional-dependency` `resolution_failure` debug

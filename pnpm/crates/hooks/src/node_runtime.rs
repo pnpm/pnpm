@@ -33,6 +33,12 @@ impl NodeJsHooks {
     async fn worker(&self) -> Result<Arc<NodeWorker>, HookError> {
         self.worker.get_or_init(|| NodeWorker::spawn(&self.file)).await.clone()
     }
+
+    /// Bind `log` to this pnpmfile, so each message names where it came from.
+    fn log_fn(&self, log: crate::HookLogFn) -> crate::LogFn {
+        let file = self.file.clone();
+        Arc::new(move |message| log(&file, message))
+    }
 }
 
 #[async_trait]
@@ -43,7 +49,7 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         ctx: crate::HookContext,
     ) -> Result<crate::ReadPackageResult, HookError> {
         self.worker().await?
-            .call("readPackage", pkg, ctx.log)
+            .call("readPackage", pkg, self.log_fn(ctx.log))
             .await
             .map(Arc::new)
     }
@@ -53,7 +59,9 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         lockfile: Value,
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
-        self.worker().await?.call("afterAllResolved", lockfile, ctx.log).await
+        self.worker().await?
+            .call("afterAllResolved", lockfile, self.log_fn(ctx.log))
+            .await
     }
 
     async fn update_config(
@@ -61,7 +69,9 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         config: Value,
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
-        self.worker().await?.call("updateConfig", config, ctx.log).await
+        self.worker().await?
+            .call("updateConfig", config, self.log_fn(ctx.log))
+            .await
     }
 
     async fn before_packing(
@@ -71,7 +81,7 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         ctx: crate::HookContext,
     ) -> Result<Value, HookError> {
         self.worker().await?
-            .call_before_packing(manifest, &dir.to_string_lossy(), ctx.log)
+            .call_before_packing(manifest, &dir.to_string_lossy(), self.log_fn(ctx.log))
             .await
     }
 
@@ -105,7 +115,7 @@ impl crate::PnpmfileHooks for NodeJsHooks {
 
     async fn filter_log(&self, log: Value, ctx: crate::HookContext) -> bool {
         let Ok(worker) = self.worker().await else { return true };
-        match worker.call("filterLog", log, ctx.log).await {
+        match worker.call("filterLog", log, self.log_fn(ctx.log)).await {
             Ok(value) => value.as_bool().unwrap_or(true),
             Err(_) => true,
         }

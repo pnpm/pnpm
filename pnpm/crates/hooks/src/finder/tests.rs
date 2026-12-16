@@ -126,7 +126,7 @@ async fn combined_after_all_resolved_skips_absent_members_without_dispatching() 
         workspace_hooks_from: 2,
     };
 
-    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let ctx = HookContext::silent();
     let result = combined
         .after_all_resolved(json!({ "lockfileVersion": "9.0" }), ctx)
         .await
@@ -150,7 +150,7 @@ async fn combined_after_all_resolved_surfaces_member_capability_error() {
         workspace_hooks_from: 2,
     };
 
-    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let ctx = HookContext::silent();
     let err = combined
         .after_all_resolved(json!({ "lockfileVersion": "9.0" }), ctx)
         .await

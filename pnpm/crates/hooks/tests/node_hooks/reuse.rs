@@ -7,7 +7,6 @@ use pnpm_hooks::{
     PnpmfileHooks as _,
 };
 use serde_json::json;
-use std::sync::Arc;
 
 fn write_pnpmfile(dir: &std::path::Path, file_name: &str, source: &str) -> std::path::PathBuf {
     let path = dir.join(file_name);
@@ -166,7 +165,7 @@ async fn combined_pnpmfile_hooks_after_all_resolved_runs_defined_hooks() {
     );
 
     assert!(hooks.has_after_all_resolved().await.unwrap());
-    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let ctx = HookContext::silent();
     let result = hooks
         .after_all_resolved(json!({ "lockfileVersion": "9.0" }), ctx)
         .await
@@ -200,7 +199,7 @@ async fn node_js_hooks_preserves_capability_getter_error_and_keeps_worker_alive(
     eprintln!("ERROR:\n{message}");
     assert!(message.contains("broken getter"));
 
-    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let ctx = HookContext::silent();
     let pkg = hooks
         .read_package(json!({ "name": "pkg" }), ctx)
         .await
@@ -221,7 +220,7 @@ async fn node_js_hooks_caches_has_after_all_resolved_across_calls() {
     assert!(!hooks.has_after_all_resolved().await.unwrap());
     assert!(!hooks.has_after_all_resolved().await.unwrap());
 
-    let ctx = HookContext { log: Arc::new(|_| {}), dir: None };
+    let ctx = HookContext::silent();
     let pkg = hooks
         .read_package(json!({ "name": "pkg" }), ctx)
         .await

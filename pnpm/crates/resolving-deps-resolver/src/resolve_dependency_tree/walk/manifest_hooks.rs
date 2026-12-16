@@ -52,7 +52,7 @@ pub(super) async fn apply_manifest_hooks(
     let hook_ctx = || pnpm_hooks::HookContext {
         log: ctx.workspace.hooks.read_package_log
             .clone()
-            .unwrap_or_else(|| Arc::new(|_| {})),
+            .unwrap_or_else(|| pnpm_hooks::HookContext::silent().log),
         dir: match &result.resolution {
             pnpm_lockfile::LockfileResolution::Directory(directory_resolution) => {
                 Some(directory_resolution.directory.clone())

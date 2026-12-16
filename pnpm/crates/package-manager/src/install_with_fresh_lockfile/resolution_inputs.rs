@@ -36,7 +36,7 @@ pub(crate) struct WorkspaceLifecycleHooks {
     /// Consumed by the resolver; the caller keeps its own clone for the
     /// `afterAllResolved` hook.
     pub pnpmfile: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    pub read_package_log: Option<pnpm_hooks::LogFn>,
+    pub read_package_log: Option<pnpm_hooks::HookLogFn>,
     pub finalized_package: Option<pnpm_resolving_deps_resolver::FinalizedPackageFn>,
     pub resolved_package: Option<pnpm_resolving_deps_resolver::ResolvedPackageFn>,
     pub max_snapshots: Option<usize>,
@@ -182,5 +182,5 @@ pub(crate) struct LockfilePersistenceOptions<'a> {
     /// [`crate::Install::run_lockfile_check`].
     pub check_sink: Option<&'a crate::LockfileCheckSink>,
     pub hook: Option<&'a Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    pub log: Option<pnpm_hooks::LogFn>,
+    pub log: Option<pnpm_hooks::HookLogFn>,
 }

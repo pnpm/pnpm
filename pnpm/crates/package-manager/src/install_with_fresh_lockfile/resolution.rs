@@ -72,7 +72,7 @@ pub(super) struct ResolvedOverrides {
 
 pub(super) struct ResolvedHooks {
     pub(super) after_all_resolved_hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    pub(super) after_all_resolved_log: Option<pnpm_hooks::LogFn>,
+    pub(super) after_all_resolved_log: Option<pnpm_hooks::HookLogFn>,
 }
 
 pub(super) struct ResolutionReuse {
