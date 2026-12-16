@@ -333,8 +333,9 @@ async fn throttled_response(url: String) -> pnpm_network::ThrottledResponse {
     guard.retain_for_body(response, Duration::from_secs(30))
 }
 
+/// A prime period, so no two chunks hold the same bytes.
 fn multi_chunk_bytes() -> Vec<u8> {
-    (0..=u8::MAX)
+    (0..251_u8)
         .cycle()
         .take(READ_CHUNK * 3 + 17)
         .collect()
