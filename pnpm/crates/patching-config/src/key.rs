@@ -8,8 +8,7 @@ use pnpm_semver_include_prerelease::parse_exact_version;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ParsedKey<'a> {
     pub name: Option<&'a str>,
-    /// A strict semver version, without the leading `v` or the build metadata
-    /// it may be written with.
+    /// A strict semver version, without the leading `v` it may be written with.
     pub version: Option<&'a str>,
     pub non_semver_version: Option<&'a str>,
 }
@@ -30,19 +29,11 @@ pub fn parse_key(input: &str) -> ParsedKey<'_> {
     }
 
     match parse_exact_version(version) {
-        Some((exact, _)) => ParsedKey {
-            name: Some(name),
-            version: Some(without_build_metadata(exact)),
-            non_semver_version: None,
-        },
+        Some((exact, _)) => {
+            ParsedKey { name: Some(name), version: Some(exact), non_semver_version: None }
+        }
         None => ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) },
     }
-}
-
-/// `version` without its `+build` suffix. Semver ignores build metadata when
-/// comparing versions, and npm's `semver.valid` drops it.
-pub(crate) fn without_build_metadata(version: &str) -> &str {
-    version.split_once('+').map_or(version, |(core, _build)| core)
 }
 
 #[cfg(test)]

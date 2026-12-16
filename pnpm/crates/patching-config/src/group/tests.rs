@@ -129,16 +129,6 @@ fn exact_key_with_a_leading_v_matches_the_package_version() {
 }
 
 #[test]
-fn exact_key_matches_regardless_of_build_metadata() {
-    let entries = vec![("foo@1.2.3+build".to_string(), input(ZERO_HASH))];
-    let result = group_patched_dependencies(entries).expect("valid");
-    let patch = info("foo@1.2.3+build", ZERO_HASH);
-    for installed in ["1.2.3", "1.2.3+build", "1.2.3+other"] {
-        assert_eq!(get_patch_info(Some(&result), "foo", installed).unwrap(), Some(&patch));
-    }
-}
-
-#[test]
 fn errors_on_two_keys_for_the_same_version() {
     let entries = vec![
         ("foo@1.2.3".to_string(), input(ZERO_HASH)),
