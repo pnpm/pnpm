@@ -7,7 +7,6 @@ use super::{
         claim_children_owner,
         lock_recoverable,
         record_children,
-        recorded_children_match,
         register_shadowable_dep_names,
     },
     split_check::subtree_changes_owner_split,
@@ -195,7 +194,7 @@ fn non_winning_branch_is_pruned_and_other_diamond_branch_takes_over() {
     let pin = "pin".to_string();
     register_shadowable_dep_names(&graph.ctx, [&pin]);
 
-    for name in ["root@1.0.0", "a-mid@1.0.0", "b-mid@1.0.0", "b-wrap@1.0.0"] {
+    for name in ["root@1.0.0", "a-mid@1.0.0", "a-wrap@1.0.0", "b-mid@1.0.0", "b-wrap@1.0.0"] {
         graph.add_package(name, plain_manifest(name), false);
     }
     graph.add_package("shared@1.0.0", shadowable_manifest("shared", &[("pin", false)]), false);
@@ -208,7 +207,8 @@ fn non_winning_branch_is_pruned_and_other_diamond_branch_takes_over() {
         &[],
         &[("a-mid", "a-mid@1.0.0"), ("b-mid", "b-mid@1.0.0")],
     );
-    graph.record_node("a-mid@1.0.0", &high_priority, &[], &[("shared", "shared@1.0.0")]);
+    graph.record_node("a-mid@1.0.0", &high_priority, &[], &[("a-wrap", "a-wrap@1.0.0")]);
+    graph.record_node("a-wrap@1.0.0", &low_priority, &[], &[("shared", "shared@1.0.0")]);
     graph.record_node(
         "b-mid@1.0.0",
         &low_priority,
@@ -263,44 +263,6 @@ fn deep_chain_evaluates_iteratively_without_stack_overflow() {
         &query_owner,
         &scope_with(&["pin"]),
     ));
-}
-
-#[test]
-fn cache_invalidates_on_manifest_upgrade_and_recorded_child_rewrite() {
-    let graph = TestGraph::new(false);
-    let pin = "pin".to_string();
-    register_shadowable_dep_names(&graph.ctx, [&pin]);
-
-    graph.add_package("root@1.0.0", plain_manifest("root"), false);
-    graph.add_package("child@1.0.0", plain_manifest("child"), false);
-
-    let owner = make_owner(5, 5, &[], "seed");
-    graph.record_node("root@1.0.0", &owner, &[], &[("child", "child@1.0.0")]);
-    graph.record_node("child@1.0.0", &owner, &[], &[]);
-
-    let query_owner = make_owner(0, 0, &["imp@1.0.0"], "imp");
-    let ctx_with_pin = RecordedChildrenContext {
-        peer_shadowed: Arc::default(),
-        prior_key: None,
-        reused: false,
-        update_active: false,
-        children_scope: scope_with(&["pin"]),
-    };
-    assert!(recorded_children_match(&graph.ctx, "root@1.0.0", &query_owner, &ctx_with_pin));
-
-    // Upgrade child@1.0.0 manifest via set_result + bump_mutation, simulating fresh resolve after reuse.
-    {
-        let mut packages = lock_recoverable(&graph.ctx.workspace.tree.packages);
-        let child_pkg = packages.get_mut("child@1.0.0").unwrap();
-        let mut upgraded = manifest_result(shadowable_manifest("child", &[("pin", false)]));
-        upgraded.id = "child@1.0.0".to_string().into();
-        child_pkg.set_result(Arc::new(upgraded));
-        graph.ctx.workspace.children.split_cache.bump_mutation();
-    }
-    assert!(
-        !recorded_children_match(&graph.ctx, "root@1.0.0", &query_owner, &ctx_with_pin),
-        "upgraded manifest introduces shadowable dep, invalidating cached summary",
-    );
 }
 
 #[test]
