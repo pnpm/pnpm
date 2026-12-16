@@ -138,7 +138,7 @@ impl ExtractedLicenses {
                 && let Some(license_refs) = local_license_refs(expression)
             {
                 for license_ref in license_refs {
-                    extracted.declare(license_ref.to_string(), license_ref);
+                    extracted.declare(license_ref, license_ref);
                 }
             }
         }
@@ -184,12 +184,12 @@ impl ExtractedLicenses {
             id = format!("{base}-{count}");
         }
         self.ids_by_name.insert(name.to_string(), id.clone());
-        self.declare(id.clone(), name);
+        self.declare(&id, name);
         id
     }
 
-    fn declare(&mut self, id: String, text: &str) {
-        if self.used_ids.insert(id.clone()) {
+    fn declare(&mut self, id: &str, text: &str) {
+        if self.used_ids.insert(id.to_string()) {
             self.infos.push(serde_json::json!({
                 "licenseId": id,
                 "name": text,
