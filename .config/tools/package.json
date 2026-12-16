@@ -17,7 +17,7 @@
     "sccache": "aqua:mozilla/sccache@0.21.0",
     "taplo": "gh-release:tamasfe/taplo@0.10.0",
     "typos": "aqua:crate-ci/typos@1.53.0",
-    "vale": "aqua:vale-cli/vale@3.31.0",
+    "vale": "aqua:vale-cli/vale@3.32.0",
     "wasm-pack": "gh-release:wasm-bindgen/wasm-pack@0.15.1"
   },
   "dependenciesMeta": {
@@ -67,7 +67,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "12.29.0",
+      "version": "12.30.0",
       "onFail": "download"
     }
   }
