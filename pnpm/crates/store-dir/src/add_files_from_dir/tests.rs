@@ -424,11 +424,18 @@ fn parallel_streams_large_file_matching_buffered_cas() {
     fs::write(pkg_dir.path().join("large.bin"), &large_payload).expect("write large file");
 
     let added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("walk");
-    let expected = store_dir
+    let entry = &added.files["large.bin"];
+    let cas_path = store_dir
+        .cas_file_path_by_mode(&entry.digest, entry.mode)
+        .expect("valid large.bin CAS path");
+    assert_eq!(fs::read(&cas_path).expect("read streamed blob"), large_payload);
+
+    let (_ref_tmp, ref_store) = make_store();
+    let expected = ref_store
         .write_cas_file(&large_payload, false)
         .expect("write reference blob")
-        .index_entry(added.files["large.bin"].mode, None);
-    assert_eq!(added.files["large.bin"], expected);
+        .index_entry(entry.mode, None);
+    assert_eq!(*entry, expected);
 }
 
 #[tokio::test]
