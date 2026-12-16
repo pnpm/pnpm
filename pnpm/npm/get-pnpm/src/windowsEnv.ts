@@ -2,25 +2,55 @@
 const MAX_WINDOWS_ENV_LENGTH = 32_767
 const MAX_WINDOWS_ENV_EXPANSIONS = 32
 
-function isWindowsEnvName (name: string): boolean {
-  return name.length > 0 &&
-    !name.startsWith(' ') &&
-    !name.endsWith(' ') &&
-    /^[\w.() -]*$/.test(name)
+/**
+ * Expands the `%NAME%` references Windows leaves in a value it did not expand
+ * itself, as pnpm does before using the value as a directory.
+ *
+ * @throws if a reference names no variable, as pnpm does.
+ */
+export function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
+  const lookup = windowsEnvLookup(env)
+  const seen = new Set<string>()
+  let current = value
+  // Bounded, because a variable can reference itself, even twice over.
+  while (firstWindowsPercentVar(current) != null) {
+    if (seen.has(current) || seen.size === MAX_WINDOWS_ENV_EXPANSIONS) break
+    seen.add(current)
+    const next = substituteWindowsPercentVarsOnce(current, lookup)
+    if (next == null) break
+    current = next
+  }
+  return checkWindowsUnresolved(name, current)
 }
 
-function firstWindowsPercentVar (value: string): string | undefined {
-  let rest = value
-  while (true) {
-    const start = rest.indexOf('%')
-    if (start === -1) return undefined
-    const after = rest.slice(start + 1)
-    const end = after.indexOf('%')
-    if (end === -1) return undefined
-    const name = after.slice(0, end)
-    if (isWindowsEnvName(name)) return `%${name}%`
-    rest = after
+function checkWindowsUnresolved (name: string, value: string): string {
+  const unexpanded = firstWindowsPercentVar(value)
+  if (unexpanded == null) return value
+  throw new Error(`${name} contains an unexpanded environment variable: ${unexpanded}`)
+}
+
+function windowsEnvLookup (env: NodeJS.ProcessEnv): (varName: string) => string | undefined {
+  const keys = new Map<string, string>()
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase()
+    if (!keys.has(upper)) keys.set(upper, key)
   }
+  return (varName) => {
+    const key = keys.get(varName.toUpperCase())
+    return key == null ? undefined : env[key]
+  }
+}
+
+function substituteWindowsPercentVarsOnce (
+  value: string,
+  lookup: (varName: string) => string | undefined
+): string | undefined {
+  let state: WindowsPercentState = { next: '', changed: false, rest: value }
+  while (state.rest !== '') {
+    state = advanceWindowsPercent(state, lookup)
+    if (state.next.length > MAX_WINDOWS_ENV_LENGTH) return undefined
+  }
+  return state.changed && state.next.length <= MAX_WINDOWS_ENV_LENGTH ? state.next : undefined
 }
 
 interface WindowsPercentState {
@@ -49,53 +79,23 @@ function advanceWindowsPercent (
   }
 }
 
-function substituteWindowsPercentVarsOnce (
-  value: string,
-  lookup: (varName: string) => string | undefined
-): string | undefined {
-  let state: WindowsPercentState = { next: '', changed: false, rest: value }
-  while (state.rest !== '') {
-    state = advanceWindowsPercent(state, lookup)
-    if (state.next.length > MAX_WINDOWS_ENV_LENGTH) return undefined
-  }
-  return state.changed && state.next.length <= MAX_WINDOWS_ENV_LENGTH ? state.next : undefined
-}
-
-function windowsEnvLookup (env: NodeJS.ProcessEnv): (varName: string) => string | undefined {
-  const keys = new Map<string, string>()
-  for (const key of Object.keys(env)) {
-    const upper = key.toUpperCase()
-    if (!keys.has(upper)) keys.set(upper, key)
-  }
-  return (varName) => {
-    const key = keys.get(varName.toUpperCase())
-    return key == null ? undefined : env[key]
+function firstWindowsPercentVar (value: string): string | undefined {
+  let rest = value
+  while (true) {
+    const start = rest.indexOf('%')
+    if (start === -1) return undefined
+    const after = rest.slice(start + 1)
+    const end = after.indexOf('%')
+    if (end === -1) return undefined
+    const name = after.slice(0, end)
+    if (isWindowsEnvName(name)) return `%${name}%`
+    rest = after
   }
 }
 
-function checkWindowsUnresolved (name: string, value: string): string {
-  const unexpanded = firstWindowsPercentVar(value)
-  if (unexpanded == null) return value
-  throw new Error(`${name} contains an unexpanded environment variable: ${unexpanded}`)
-}
-
-/**
- * Expands the `%NAME%` references Windows leaves in a value it did not expand
- * itself, as pnpm does before using the value as a directory.
- *
- * @throws if a reference names no variable, as pnpm does.
- */
-export function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
-  const lookup = windowsEnvLookup(env)
-  const seen = new Set<string>()
-  let current = value
-  // Bounded, because a variable can reference itself, even twice over.
-  while (firstWindowsPercentVar(current) != null) {
-    if (seen.has(current) || seen.size === MAX_WINDOWS_ENV_EXPANSIONS) break
-    seen.add(current)
-    const next = substituteWindowsPercentVarsOnce(current, lookup)
-    if (next == null) break
-    current = next
-  }
-  return checkWindowsUnresolved(name, current)
+function isWindowsEnvName (name: string): boolean {
+  return name.length > 0 &&
+    !name.startsWith(' ') &&
+    !name.endsWith(' ') &&
+    /^[\w.() -]*$/.test(name)
 }
