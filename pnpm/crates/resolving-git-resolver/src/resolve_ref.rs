@@ -19,7 +19,6 @@ use node_semver::{
     Range,
     Version,
 };
-use pnpm_git_utils::is_full_commit_hash;
 use pnpm_network::redact_and_sanitize;
 
 /// Capability seam for `git ls-remote`.
@@ -100,7 +99,10 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
     let committish = is_committish(ref_);
-    if committish && is_full_commit_hash(ref_) {
+    // A full SHA-1 hash skips the round trip to the remote. A 64-character
+    // one can't: it names a commit only in a SHA-256 repository, and in a
+    // SHA-1 repository it can only be a branch or tag, which may move.
+    if committish && ref_.len() == 40 {
         return Ok(ref_.to_string());
     }
     // Pass `None` for the ref filter when either `range` is set or the
@@ -108,6 +110,9 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     // name to filter on in those cases.
     let filter = if range.is_some() || committish { None } else { Some(ref_) };
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
+    if committish && ref_.len() == 64 && lists_sha256_commits(&refs) {
+        return Ok(ref_.to_string());
+    }
     let commit = resolve_ref_from_refs(&refs, repo, ref_, committish, range)?;
     if committish && !commit.starts_with(ref_) {
         return Err(GitResolveRefError::AmbiguousRef { ref_: ref_.to_string(), commit });
@@ -134,6 +139,12 @@ fn is_committish(ref_: &str) -> bool {
         && bytes
             .iter()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-256
+/// repository.
+fn lists_sha256_commits(refs: &HashMap<String, String>) -> bool {
+    refs.values().any(|commit| commit.len() == 64)
 }
 
 /// Parse the `git ls-remote` stdout into `{ ref_name -> commit_sha }`.
