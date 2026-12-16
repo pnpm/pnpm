@@ -519,6 +519,7 @@
     "testcase",
     "thesys",
     "tlog",
+    "TMOUT",
     "TLSV",
     "toctou",
     "todomvc",
