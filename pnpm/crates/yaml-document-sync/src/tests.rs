@@ -289,10 +289,10 @@ fn yaml_1_2_booleans_stay_booleans() {
 }
 
 #[test]
-fn aliased_yaml_1_1_boolean_word_survives_an_edit() {
-    let source = "name: fixture\ndependencies:\n  a: &v yes\n  b: *v\n";
-    let target = json!({"name":"fixture","dependencies":{"a":"yes","b":"yes","c":"1.0.0"}});
+fn aliases_of_a_yaml_1_1_boolean_word_survive_an_edit_of_the_anchor() {
+    let source = "name: fixture\ndependencies:\n  a: &v yes\n  b: *v\n  c: *v\n";
+    let target = json!({"name":"fixture","dependencies":{"a":"1.0.0","b":"yes","c":"yes"}});
     let output = sync(source, &target).unwrap();
     assert_eq!(parse(&output).unwrap(), target);
-    assert!(output.contains("&v yes"), "{output}");
+    assert!(!output.contains("true"), "{output}");
 }
