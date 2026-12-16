@@ -271,8 +271,9 @@ jobs:
       - name: Install Node.js via pnpm (for hooks tests)
         run: pnpm runtime set node 22 --global
 
+      # These caches feed only this workflow's own jobs; no publishing workflow restores them.
       - name: Cache pnpm
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           # Cache only the CAS content. Caching the store root also archives
           # the global-virtual-store `links/` tree despite a negative path
@@ -951,7 +952,7 @@ jobs:
           tools: taplo
 
       - name: Cache the pinned formatter
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           path: |
             ~/.cache/pnpm/rustfmt
@@ -1012,7 +1013,7 @@ jobs:
       #      `dylint.toml` with no looser restore-keys. Only this cache may
       #      restore the lint library, so a pin change rebuilds it.
       - name: Cache workspace artifacts
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         timeout-minutes: 2
         continue-on-error: true
         with:
@@ -1027,7 +1028,7 @@ jobs:
             ${{ github.job }}-workspace-v2-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}-
 
       - name: Cache dylint lint library
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         timeout-minutes: 2
         continue-on-error: true
         with:
@@ -1091,7 +1092,7 @@ jobs:
       # every run. An install restored from a cache would run unchecked, and
       # any workflow on the default branch can write a cache.
       - name: Cache Creusot downloads
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         timeout-minutes: 2
         continue-on-error: true
         with:
@@ -1103,7 +1104,7 @@ jobs:
       # dependencies and the prover results could each turn a failing goal
       # into a pass, so nothing restores them.
       - name: Cache proof hints
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         timeout-minutes: 2
         continue-on-error: true
         with:
