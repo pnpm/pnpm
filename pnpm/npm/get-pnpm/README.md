@@ -221,34 +221,29 @@ signatures at all — a private mirror that re-published the package. The checks
 is still enforced either way; what is lost is the assurance that it came from
 somewhere other than the host that served the bytes.
 
-## Resolve a workspace registry
+### Credentials for a registry you choose
 
-Use `resolveRegistryConfig` with `downloadPnpm` for a verified install in CI.
+`resolveRegistryConfig` returns the registry, credentials and CA certificates
+for `downloadPnpm` or `downloadPnpmExecutable`. It reads them only from sources
+outside the project, as pnpm does when it downloads itself. A project's `.npmrc`
+and `pnpm-workspace.yaml` cannot pick the registry or receive your credentials,
+so it is safe to call on a checkout you do not trust.
 
 ```js
 import { downloadPnpm, resolveRegistryConfig } from 'get-pnpm'
 
-const config = resolveRegistryConfig({
-  cwd: process.cwd(),
-  root: process.env.GITHUB_WORKSPACE,
-  onWarning: console.warn,
+await downloadPnpm({
+  versionSpec: '12',
+  dest: './tools',
+  ...resolveRegistryConfig({ registry: 'https://registry.example.com/npm/' }),
 })
-await downloadPnpm({ versionSpec: '12', dest: './tools', ...config })
 ```
 
-An explicit `registry` wins. Otherwise the nearest `pnpm-workspace.yaml` up to
-`root` can set a literal `registry`. A missing setting, unreadable file or
-placeholder falls back to npm. Registry settings in the environment and
-`.npmrc` do not select the download URL.
-
-A scoped environment credential such as `npm_config_//mirror.test/:_authToken`
-takes precedence over the same key in a file. The resolver also reads matching
-credentials from global pnpm configuration, `auth.ini` and the user `.npmrc`.
-Set `readProjectNpmrc: true` to also accept literal credentials from the
-workspace or project `.npmrc`. Only trusted user configuration can expand
-environment variables or add CAs. A custom port needs a credential for that
-port. Keep the result out of logs and pass both `headers` and `authPath` to the
-downloader.
+Without `registry`, the registry comes from `PNPM_CONFIG_REGISTRY` or
+`NPM_CONFIG_REGISTRY`, then the global `auth.ini` and the user `.npmrc`, then
+npm. Credentials come from the `_auth` setting of the global `config.yaml`,
+variables such as `NPM_CONFIG_//registry.example.com/npm/:_authToken`, the
+global `auth.ini`, and the user `.npmrc`.
 
 ## Development
 

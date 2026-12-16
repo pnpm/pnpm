@@ -49,7 +49,7 @@ const MANIFEST_NAMES = ['package.json', 'package.json5', 'package.yaml']
 export function readProjectPin (dir: string, opts: { root?: string } = {}): ProjectPin | undefined {
   const start = path.resolve(dir)
   const root = opts.root == null ? undefined : path.resolve(opts.root)
-  const workspaceDir = findWorkspaceDir(start, root)
+  const workspaceDir = findUp(start, root, (candidate) => fs.existsSync(path.join(candidate, 'pnpm-workspace.yaml')))
   const projectDir = findUp(start, root, (candidate) => MANIFEST_NAMES.some((name) => fs.existsSync(path.join(candidate, name))))
   const sources = pinSources(workspaceDir, projectDir)
   const primary = pinOf(readManifest(sources.primary.manifestDir))
@@ -79,7 +79,7 @@ function pinSources (workspaceDir: string | undefined, projectDir: string | unde
  * `include` delegates to other files are not read, as pnpm does not read them
  * before it switches.
  */
-export function readWorkspaceManifest (workspaceDir: string): Record<string, unknown> {
+function readWorkspaceManifest (workspaceDir: string): Record<string, unknown> {
   const file = path.join(workspaceDir, 'pnpm-workspace.yaml')
   const value = parseYaml(file, fs.readFileSync(file, 'utf8'))
   return isRecord(value) ? value : {}
@@ -214,14 +214,10 @@ function valueAt (value: unknown, keys: string[]): unknown {
   return keys.reduce<unknown>((current, key) => isRecord(current) ? current[key] : undefined, value)
 }
 
-export function findWorkspaceDir (start: string, root?: string): string | undefined {
-  return findUp(start, root, (dir) => fs.existsSync(path.join(dir, 'pnpm-workspace.yaml')))
-}
-
-function findUp (start: string, root: string | undefined, matches: (dir: string) => boolean): string | undefined {
+export function findUp (start: string, root: string | undefined, matches: (dir: string) => boolean): string | undefined {
   for (let dir = start; ; dir = path.dirname(dir)) {
     if (matches(dir)) return dir
-    if ((root != null && path.relative(root, dir) === '') || path.dirname(dir) === dir) return undefined
+    if (dir === root || path.dirname(dir) === dir) return undefined
   }
 }
 

@@ -2,8 +2,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { certificateAuthorities, type ConfigSource, envSetting, envSource } from './npmConfig.js'
-import { findWorkspaceDir } from './projectPin.js'
+import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
+import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
 import { parseYamlDocument } from './yaml.js'
 
@@ -15,6 +15,8 @@ export interface PnpmRegistryConfigOptions {
    * executable itself (GHSA-j2hc-m6cf-6jm8).
    */
   readProjectNpmrc: boolean
+  /** Replaces the registry the config names. Credentials and CAs are still looked up for it. */
+  registry?: string
   cwd?: string
   env?: NodeJS.ProcessEnv
   homeDir?: string
@@ -36,8 +38,10 @@ export interface PnpmRegistryConfig {
  * for it, read the way pnpm reads them for an `@pnpm` package.
  *
  * - Sources, highest first: the `_auth` of the global `config.yaml`, the
- *   project `.npmrc` (the workspace root's, or else the one in `cwd`), the
- *   global `auth.ini`, then the user `.npmrc`. Only top-level settings count.
+ *   URL-scoped `pnpm_config_//...` and `npm_config_//...` variables (credentials
+ *   only, `pnpm_config_` wins), the project `.npmrc` (the workspace root's, or
+ *   else the one in `cwd`), the global `auth.ini`, then the user `.npmrc`.
+ *   Only top-level settings count.
  * - The registry is `@pnpm:registry`, then `registry` from the environment,
  *   then `registry`. The routes `_auth` implies (its `@pnpm` and `@` scopes)
  *   apply only where no `.npmrc` or `auth.ini` declares that registry.
@@ -51,50 +55,51 @@ export interface PnpmRegistryConfig {
  * @throws if the global `config.yaml` cannot be read or parsed, as pnpm does.
  */
 export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegistryConfig {
-  const { npmrcs, jsonAuth, sources } = registrySources(opts)
-  const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, opts.env ?? process.env)
-  return registryAccess({ registry, caSources: sources, credentialSources: sources, allowPortFallback: true })
-}
-
-function registrySources (opts: PnpmRegistryConfigOptions) {
   const env = opts.env ?? process.env
   const configDir = pnpmConfigDir(opts, env)
   const npmrcs = readNpmrcs(opts, env, configDir)
   const jsonAuth = readJsonAuth(readGlobalConfig(configDir)._auth, env)
-  const sources = [{ dir: configDir, entries: jsonAuth.entries }, ...npmrcs]
-  return { npmrcs, jsonAuth, sources }
-}
-
-/** Only runner-controlled files may add trusted CAs or expand environment variables. */
-export function projectRegistryAccess (registry: string, opts: PnpmRegistryConfigOptions, dir?: string): PnpmRegistryConfig {
-  const { sources } = registrySources({ ...opts, readProjectNpmrc: false })
-  const settings = [...sources]
-  if (opts.readProjectNpmrc && dir != null) {
-    settings.splice(1, 0, readNpmrc(path.join(dir, '.npmrc'), projectEntry))
-  }
-  const environment = envSource(opts.env ?? process.env, opts.cwd ?? process.cwd())
-  return registryAccess({
-    registry,
-    caSources: sources,
-    credentialSources: [environment, ...settings],
-    allowPortFallback: false,
-  })
-}
-
-interface RegistryAccessOptions {
-  registry: string
-  caSources: ConfigSource[]
-  credentialSources: ConfigSource[]
-  allowPortFallback: boolean
-}
-
-function registryAccess ({ registry, caSources, credentialSources, allowPortFallback }: RegistryAccessOptions): PnpmRegistryConfig {
-  const ca = certificateAuthorities(registry, caSources)
+  const jsonAuthSource = { dir: configDir, entries: jsonAuth.entries }
+  const sources = [jsonAuthSource, ...npmrcs]
+  const registry = opts.registry
+    ? normalizeRegistry(opts.registry)
+    : pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
+  const ca = certificateAuthorities(registry, sources)
   return {
     registry,
-    ...npmrcAuth(mergedSettings(credentialSources), registry, allowPortFallback),
+    ...npmrcAuth(mergedSettings([jsonAuthSource, urlScopedEnvCredentials(env, configDir), ...npmrcs]), registry),
     ...(ca.length === 0 ? {} : { ca }),
   }
+}
+
+export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'readProjectNpmrc' | 'cwd'>
+
+/**
+ * {@link pnpmRegistryConfig} from the sources outside the project only, as
+ * pnpm reads them to download itself (GHSA-j2hc-m6cf-6jm8). For a caller that
+ * runs on a checkout it does not trust, such as CI on a pull request: the
+ * project `.npmrc` and `pnpm-workspace.yaml` cannot pick the registry or
+ * attach credentials to it.
+ */
+export function resolveRegistryConfig (opts: ResolveRegistryConfigOptions = {}): PnpmRegistryConfig {
+  return pnpmRegistryConfig({ ...opts, readProjectNpmrc: false })
+}
+
+/**
+ * The credentials of the `pnpm_config_//...` and `npm_config_//...` variables.
+ * The variable name fixes the registry they are sent to, so the repository
+ * cannot redirect them. Empty values read as unset.
+ */
+function urlScopedEnvCredentials (env: NodeJS.ProcessEnv, dir: string): ConfigSource {
+  const entries: Array<[string, string]> = []
+  for (const prefix of ['npm_config_', 'pnpm_config_']) {
+    for (const [name, value] of Object.entries(env)) {
+      if (!value || !name.toLowerCase().startsWith(prefix)) continue
+      const key = name.slice(prefix.length)
+      if (key.startsWith('//')) entries.push([key, value])
+    }
+  }
+  return { dir, entries }
 }
 
 /** The `.npmrc`-shaped sources, highest first. */
@@ -371,7 +376,7 @@ function projectEntry (key: string, value: string, file: string): [string, strin
 
 function projectDir (cwd: string): string {
   const start = path.resolve(cwd)
-  return findWorkspaceDir(start) ?? start
+  return findUp(start, undefined, (dir) => fs.existsSync(path.join(dir, 'pnpm-workspace.yaml'))) ?? start
 }
 
 function readNpmrc (file: string, parseEntry: ParseEntry): ConfigSource {
@@ -462,10 +467,10 @@ function expandExpression (expression: string, env: NodeJS.ProcessEnv): string {
   return (fallbackOnEmpty ? variable || undefined : variable) ?? fallback
 }
 
-function npmrcAuth (settings: Map<string, string>, registry: string, allowPortFallback: boolean): Pick<PnpmRegistryConfig, 'headers' | 'authPath'> {
+function npmrcAuth (settings: Map<string, string>, registry: string): Pick<PnpmRegistryConfig, 'headers' | 'authPath'> {
   const url = new URL(registry)
   if (!isUrlSecureForCredentials(url)) return {}
-  const prefixes = registryPrefixes(url, allowPortFallback)
+  const prefixes = registryPrefixes(url)
   for (const scope of [':@pnpm', '']) {
     for (const { prefix, pathname } of prefixes) {
       const authorization = npmrcAuthorization(settings, `${prefix}${scope}`)
@@ -476,9 +481,9 @@ function npmrcAuth (settings: Map<string, string>, registry: string, allowPortFa
 }
 
 /** Each `//host[:port]/path/` prefix of `url`, longest first, then the same without the port. */
-function registryPrefixes (url: URL, allowPortFallback: boolean): Array<{ prefix: string, pathname: string }> {
+function registryPrefixes (url: URL): Array<{ prefix: string, pathname: string }> {
   const prefixes: Array<{ prefix: string, pathname: string }> = []
-  for (const host of allowPortFallback ? new Set([url.host, url.hostname]) : [url.host]) {
+  for (const host of new Set([url.host, url.hostname])) {
     let pathname = url.pathname
     while (true) {
       prefixes.push({ prefix: `//${host}${pathname}`, pathname })
