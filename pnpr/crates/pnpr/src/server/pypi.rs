@@ -329,7 +329,7 @@ async fn get_project_page(
         }
         source @ RegistrySource::Upstream(_) => {
             load_upstream_page(&state, &identity, &source, &key, project).await
-                .map(|page| page.map(|(document, _)| document))
+                .map(|page| page.map(|(document, _)| document.into()))
         }
         RegistrySource::Unclaimed | RegistrySource::NotFound => Ok(None),
     };

@@ -55,6 +55,7 @@ pub(crate) struct AppInner {
     pub(super) builds: BuildServices,
     pub(super) proxy: ProxyState,
     pub(super) packuments: PackumentProcessing,
+    pub(super) parsed_documents: Arc<super::documents::ParsedDocuments>,
     pub(super) locks: MutationLocks,
     pub(super) identity: IdentityServices,
     pub(crate) metrics: Arc<ServerMetrics>,
@@ -147,23 +148,30 @@ impl AppInner {
             builds,
             proxy: ProxyState::new(),
             packuments: PackumentProcessing::default(),
-            locks: MutationLocks {
-                packages: StripedLocks::new(),
-                referrer_migrations: StripedLocks::new(),
-                publish_concurrency: tokio::sync::Semaphore::new(16),
-                publish_replays,
-                staged_archive_uploads: tokio::sync::Semaphore::new(
-                    super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS,
-                ),
-                staged_archive_uploads_by_principal: super::KeyedSemaphores::new(
-                    super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS_PER_PRINCIPAL,
-                ),
-                logs: super::release_record_logs::LogIntegrationState::default(),
-            },
+            parsed_documents: Arc::default(),
+            locks: MutationLocks::new(publish_replays),
             identity,
             metrics: Arc::new(ServerMetrics::new()),
             shutting_down: std::sync::atomic::AtomicBool::new(false),
         })
+    }
+}
+
+impl MutationLocks {
+    fn new(publish_replays: ReplayStorage) -> Self {
+        Self {
+            packages: StripedLocks::new(),
+            referrer_migrations: StripedLocks::new(),
+            publish_concurrency: tokio::sync::Semaphore::new(16),
+            publish_replays,
+            staged_archive_uploads: tokio::sync::Semaphore::new(
+                super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS,
+            ),
+            staged_archive_uploads_by_principal: super::KeyedSemaphores::new(
+                super::staged_archives::MAX_CONCURRENT_STAGED_UPLOADS_PER_PRINCIPAL,
+            ),
+            logs: super::release_record_logs::LogIntegrationState::default(),
+        }
     }
 }
 

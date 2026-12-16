@@ -117,8 +117,8 @@ impl VersionRequest<'_> {
             let version = self.version.to_string();
             let tgz = self.state.inner.storage
                 .for_hosted(&namespace, pnpr_registry::Ecosystem::Npm)
-                .lookup_in_hosted_document(name, move |bytes| {
-                    Ok(version_tgz(bytes, &package, &version))
+                .lookup_in_hosted_document(name, move |view| {
+                    Ok(version_tgz(&view.bytes, &package, &version))
                 })
                 .await?
                 .found();

@@ -316,7 +316,7 @@ fn verify_digests_checksum(
 async fn read_authorized_doc(
     state: &AppState,
     target: &MavenTarget,
-) -> Result<MavenDocument, RegistryError> {
+) -> Result<std::sync::Arc<MavenDocument>, RegistryError> {
     let doc = read_hosted_document::<MavenDocument>(
         state,
         &target.publisher,

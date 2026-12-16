@@ -107,7 +107,7 @@ impl PackageMetadata {
     ) -> Result<HostedLookup<Found>>
     where
         Found: Send + 'static,
-        Select: FnMut(&[u8]) -> Result<Option<Found>> + Send + 'static,
+        Select: FnMut(&PackageView) -> Result<Option<Found>> + Send + 'static,
     {
         let key = self.key(name);
         let is_found = |lookup: &HostedLookup<Found>| matches!(lookup, HostedLookup::Found(_));
@@ -119,7 +119,7 @@ impl PackageMetadata {
             if checked.as_ref() == Some(&view.generation) {
                 return Ok(HostedLookup::Missing);
             }
-            if let Some(found) = select(&view.bytes)? {
+            if let Some(found) = select(&view)? {
                 return Ok(HostedLookup::Found(found));
             }
             checked = Some(view.generation);
