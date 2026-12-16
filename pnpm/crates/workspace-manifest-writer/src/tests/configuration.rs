@@ -223,10 +223,9 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
         SettingInput::Plain("true".to_string()),
     )
     .expect("create nested setting in comment-only file");
-    assert_eq!(
-        fs::read_to_string(&path).expect("read manifest"),
-        "# header comment\nallowBuilds:\n  esbuild: true\n",
-    );
+    let created = fs::read_to_string(&path).expect("read manifest");
+    eprintln!("CREATED:\n{created}\n");
+    assert_eq!(created, "# header comment\nallowBuilds:\n  esbuild: true\n");
 
     let seeded = "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: false # pin\n";
     fs::write(&path, seeded).expect("seed multi-section manifest");
@@ -238,8 +237,10 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
         SettingInput::Plain("true".to_string()),
     )
     .expect("update nested setting");
+    let updated = fs::read_to_string(&path).expect("read updated manifest");
+    eprintln!("UPDATED:\n{updated}\n");
     assert_eq!(
-        fs::read_to_string(&path).expect("read updated manifest"),
+        updated,
         "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
     );
 
@@ -251,8 +252,10 @@ fn update_nested_setting_preserves_comments_globs_and_aliases() {
         SettingInput::Json(serde_json::Value::Null),
     )
     .expect("removing missing field is a no-op");
+    let unchanged = fs::read_to_string(&path).expect("read unchanged manifest");
+    eprintln!("UNCHANGED:\n{unchanged}\n");
     assert_eq!(
-        fs::read_to_string(&path).expect("read unchanged manifest"),
+        unchanged,
         "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
     );
 }

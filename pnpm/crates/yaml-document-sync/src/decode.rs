@@ -131,10 +131,7 @@ impl<'de> Visitor<'de> for ManifestValueVisitor {
     }
 
     fn visit_f64<Err: de::Error>(self, value: f64) -> Result<Self::Value, Err> {
-        Number::from_f64(value)
-            .map(Value::Number)
-            .map(ManifestValue)
-            .ok_or_else(|| de::Error::custom("Manifest float values must be finite"))
+        Ok(ManifestValue(Value::from(value)))
     }
 
     fn visit_str<Err: de::Error>(self, value: &str) -> Result<Self::Value, Err> {
@@ -214,10 +211,10 @@ impl<'de> Visitor<'de> for ScalarKeySeed {
     }
 
     fn visit_f64<Err: de::Error>(self, value: f64) -> Result<Self::Value, Err> {
-        Number::from_f64(value)
-            .map(|number| number.to_string())
-            .map(Cow::Owned)
-            .ok_or_else(|| de::Error::custom("Manifest float keys must be finite"))
+        let Some(number) = Number::from_f64(value) else {
+            return Ok(Cow::Borrowed("null"));
+        };
+        Ok(Cow::Owned(number.to_string()))
     }
 
     fn visit_borrowed_str<Err: de::Error>(self, value: &'de str) -> Result<Self::Value, Err> {
@@ -411,14 +408,11 @@ impl<'de> Visitor<'de> for ValueMatcher<'_, '_> {
     }
 
     fn visit_f64<Err: de::Error>(self, value: f64) -> Result<Self::Value, Err> {
-        let Some(number) = Number::from_f64(value) else {
-            return Err(de::Error::custom("Manifest float values must be finite"));
+        let matched = match Number::from_f64(value) {
+            Some(number) => matches!(self.expected, Value::Number(expected) if *expected == number),
+            None => self.expected.is_null(),
         };
-        if matches!(self.expected, Value::Number(expected) if *expected == number) {
-            Ok(())
-        } else {
-            Err(self.fail())
-        }
+        if matched { Ok(()) } else { Err(self.fail()) }
     }
 
     fn visit_str<Err: de::Error>(self, value: &str) -> Result<Self::Value, Err> {
