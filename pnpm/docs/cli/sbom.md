@@ -17,7 +17,8 @@ Supported formats:
 A license that is not an SPDX identifier or expression, such as `UNLICENSED`,
 appears as a license name in CycloneDX. In SPDX it appears as a `LicenseRef-`
 identifier that the document's `hasExtractedLicensingInfos` maps back to the
-original text. An expression that names a `LicenseRef-` is listed the same way.
+original text. Each `LicenseRef-` that a license expression names is listed there
+too.
 `NONE` and `NOASSERTION` stay as they are.
 
 ## Usage

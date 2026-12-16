@@ -102,15 +102,15 @@ fn sbom_spdx_emits_spdx_identifiers_and_expressions_verbatim() {
 }
 
 #[test]
-fn sbom_spdx_declares_a_license_ref_the_manifest_names() {
+fn sbom_spdx_declares_the_license_refs_an_expression_names() {
     let tmp = copy_fixture("simple-sbom");
-    set_root_license(tmp.path(), "LicenseRef-Acme");
-    set_dependency_license(tmp.path(), "Acme");
+    set_root_license(tmp.path(), "Acme");
+    set_dependency_license(tmp.path(), "MIT OR LicenseRef-Acme");
 
     let document = run_sbom_json_from_store(tmp.path(), "spdx");
 
-    assert_eq!(spdx_package(&document, "simple-sbom-test")["licenseDeclared"], "LicenseRef-Acme");
-    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "LicenseRef-Acme-2");
+    assert_eq!(spdx_package(&document, "simple-sbom-test")["licenseDeclared"], "LicenseRef-Acme-2");
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT OR LicenseRef-Acme");
     assert_eq!(
         document["hasExtractedLicensingInfos"],
         serde_json::json!([
@@ -122,6 +122,21 @@ fn sbom_spdx_declares_a_license_ref_the_manifest_names() {
             { "licenseId": "LicenseRef-Acme-2", "name": "Acme", "extractedText": "Acme" },
         ]),
     );
+}
+
+#[test]
+fn sbom_spdx_declares_an_expression_with_a_document_ref_as_free_text() {
+    let tmp = copy_fixture("simple-sbom");
+    let license = "MIT OR DocumentRef-other:LicenseRef-Acme";
+    set_dependency_license(tmp.path(), license);
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "is-positive")["licenseDeclared"],
+        "LicenseRef-MIT-OR-DocumentRef-other-LicenseRef-Acme",
+    );
+    assert_eq!(document["hasExtractedLicensingInfos"][0]["extractedText"], license);
 }
 
 #[test]

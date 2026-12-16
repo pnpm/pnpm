@@ -23,7 +23,10 @@ pub(super) fn sanitize_spdx_id(value: &str) -> String {
 pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
     let root_purl = build_purl(&result.root_name, &result.root_version);
     let root_spdx_id = "SPDXRef-RootPackage";
-    let mut licenses = ExtractedLicenses::default();
+    let mut licenses = ExtractedLicenses::declaring_refs_of(
+        std::iter::once(result.root_license.as_deref())
+            .chain(result.components.iter().map(|component| component.license.as_deref())),
+    );
     let (spdx_packages, spdx_id_map) =
         spdx_packages(result, &mut licenses, &root_purl, root_spdx_id);
     let spdx_relationships = spdx_relationships(result, root_spdx_id, &spdx_id_map);
@@ -112,9 +115,10 @@ fn spdx_relationships(
     relationships
 }
 
-/// The `LicenseRef-` identifiers a document assigns to license values that
-/// are not SPDX identifiers or expressions, and the
-/// `hasExtractedLicensingInfos` entries that declare them.
+/// The `LicenseRef-` identifiers a document uses, and the
+/// `hasExtractedLicensingInfos` entries that declare them: the references
+/// that manifest expressions name, and the ones generated for license values
+/// that are not SPDX identifiers or expressions.
 #[derive(Default)]
 struct ExtractedLicenses {
     ids_by_name: HashMap<String, String>,
@@ -123,11 +127,28 @@ struct ExtractedLicenses {
 }
 
 impl ExtractedLicenses {
+    /// Declares every `LicenseRef-` that an expression among `licenses` names
+    /// before any id is generated, so a generated id never takes a reference
+    /// a manifest uses. The document does not have the text of such a
+    /// license, so its declaration carries the reference itself.
+    fn declaring_refs_of<'a>(licenses: impl IntoIterator<Item = Option<&'a str>>) -> Self {
+        let mut extracted = Self::default();
+        for license in licenses.into_iter().flatten() {
+            if let LicenseKind::Expression(expression) = license_kind(license)
+                && let Some(license_refs) = local_license_refs(expression)
+            {
+                for license_ref in license_refs {
+                    extracted.declare(license_ref.to_string(), license_ref);
+                }
+            }
+        }
+        extracted
+    }
+
     /// The `licenseDeclared` and `licenseConcluded` value for `license`.
     ///
-    /// An expression that holds a `LicenseRef-` is declared as free text too:
-    /// the manifest names a license whose text the document does not have,
-    /// and every `LicenseRef-` the document uses must be one it declares.
+    /// An expression that names a `DocumentRef-` is declared as free text: the
+    /// SBOM has no external document for the reference to point to.
     fn license_value(&mut self, license: Option<&str>) -> String {
         let Some(license) = license.filter(|license| !license.trim().is_empty()) else {
             return "NOASSERTION".to_string();
@@ -137,7 +158,7 @@ impl ExtractedLicenses {
         }
         match license_kind(license) {
             LicenseKind::Id(id) => id.to_string(),
-            LicenseKind::Expression(expression) if !holds_license_ref(expression) => {
+            LicenseKind::Expression(expression) if local_license_refs(expression).is_some() => {
                 expression.trim_matches(' ').to_string()
             }
             LicenseKind::Expression(name) | LicenseKind::Name(name) => self.license_ref(name),
@@ -162,15 +183,42 @@ impl ExtractedLicenses {
             count += 1;
             id = format!("{base}-{count}");
         }
-        self.used_ids.insert(id.clone());
         self.ids_by_name.insert(name.to_string(), id.clone());
-        self.infos.push(serde_json::json!({
-            "licenseId": id,
-            "name": name,
-            "extractedText": name,
-        }));
+        self.declare(id.clone(), name);
         id
     }
+
+    fn declare(&mut self, id: String, text: &str) {
+        if self.used_ids.insert(id.clone()) {
+            self.infos.push(serde_json::json!({
+                "licenseId": id,
+                "name": text,
+                "extractedText": text,
+            }));
+        }
+    }
+}
+
+/// The `LicenseRef-` identifiers `expression` names, or `None` when it names
+/// one this document cannot declare: a `DocumentRef-` into another document,
+/// or a reference whose prefix is not cased as SPDX writes it.
+fn local_license_refs(expression: &str) -> Option<Vec<&str>> {
+    let mut license_refs = Vec::new();
+    for token in expression
+        .split([' ', '(', ')'])
+        .filter(|token| !token.is_empty())
+    {
+        let lowercase = token.to_ascii_lowercase();
+        if lowercase.starts_with("documentref-") {
+            return None;
+        }
+        if token.starts_with("LicenseRef-") {
+            license_refs.push(token);
+        } else if lowercase.starts_with("licenseref-") {
+            return None;
+        }
+    }
+    Some(license_refs)
 }
 
 /// `NONE` or `NOASSERTION`, which SPDX accepts as a whole license field.
@@ -178,10 +226,6 @@ fn spdx_keyword(license: &str) -> Option<&'static str> {
     ["NONE", "NOASSERTION"]
         .into_iter()
         .find(|keyword| license.trim().eq_ignore_ascii_case(keyword))
-}
-
-fn holds_license_ref(expression: &str) -> bool {
-    expression.to_ascii_lowercase().contains("licenseref-")
 }
 
 /// One installed package as an SPDX package.
