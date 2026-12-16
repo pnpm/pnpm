@@ -14,12 +14,9 @@ use pnpm_registry::{
 };
 
 use super::{
-    EXIT_POOL,
+    ExitPool,
     InMemoryPackageMetaCache,
-    MAX_EXIT_POOL,
     PackageMetaCache,
-    RETAIN_AT_EXIT,
-    retain_packument_caches_at_exit,
 };
 
 fn cache_with_entry(key: &str) -> InMemoryPackageMetaCache {
@@ -41,39 +38,30 @@ fn cache_with_entry(key: &str) -> InMemoryPackageMetaCache {
     cache
 }
 
-fn pool_contains(key: &str) -> bool {
-    EXIT_POOL
+fn pool_contains(pool: &ExitPool, key: &str) -> bool {
+    pool.maps
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
         .iter()
         .any(|map| map.contains_key(key))
 }
 
-/// Resets the process-wide retention flag when the test ends, even on
-/// panic, so no other test in the same process observes it enabled.
-struct RetentionGuard;
-
-impl Drop for RetentionGuard {
-    fn drop(&mut self) {
-        RETAIN_AT_EXIT.store(false, Ordering::Relaxed);
-    }
-}
-
-// One test covers every retention state: the flag and the pool are
-// process-wide, and `cargo test` runs tests as threads of one process.
 #[test]
-fn dropped_cache_is_retained_only_when_enabled_and_pool_is_capped() {
-    drop(cache_with_entry("before-opt-in"));
-    assert!(!pool_contains("before-opt-in"), "a cache dropped before the opt-in is freed");
+fn exit_pool_retains_only_when_enabled_and_is_capped() {
+    let pool = ExitPool::new();
 
-    let _guard = RetentionGuard;
-    retain_packument_caches_at_exit();
+    let mut cache = cache_with_entry("before-opt-in");
+    pool.retain(&mut cache.inner);
+    assert!(!pool_contains(&pool, "before-opt-in"), "a disabled pool takes nothing");
+    assert!(cache.inner.contains_key("before-opt-in"), "a disabled pool leaves the map alone");
 
-    drop(cache_with_entry("first"));
-    assert!(pool_contains("first"), "the dropped cache's map moves into the exit pool");
+    pool.enabled.store(true, Ordering::Relaxed);
 
-    for _ in 0..MAX_EXIT_POOL {
-        drop(cache_with_entry("later"));
+    pool.retain(&mut cache_with_entry("first").inner);
+    assert!(pool_contains(&pool, "first"), "the map moves into the enabled pool");
+
+    for _ in 0..ExitPool::MAX_MAPS {
+        pool.retain(&mut cache_with_entry("later").inner);
     }
-    assert!(!pool_contains("first"), "the pool evicts its oldest map past {MAX_EXIT_POOL}");
+    assert!(!pool_contains(&pool, "first"), "the pool evicts its oldest map past its cap");
 }

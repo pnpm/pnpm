@@ -273,20 +273,42 @@ pub struct InMemoryPackageMetaCache {
     pub(super) inner: DashMap<String, CachedPackument>,
 }
 
-/// Whether a dropped [`InMemoryPackageMetaCache`] moves its map into
-/// [`EXIT_POOL`] instead of freeing it. Off unless a one-shot process
-/// opts in through [`retain_packument_caches_at_exit`].
-static RETAIN_AT_EXIT: AtomicBool = AtomicBool::new(false);
-
 /// The maps of dropped packument caches, retained so a process that is
 /// about to exit never pays to free them: a `static` never runs its
-/// destructor, so whatever lands here is reclaimed by the OS when the
-/// process ends instead of by millions of small `free` calls first.
-static EXIT_POOL: Mutex<Vec<DashMap<String, CachedPackument>>> = Mutex::new(Vec::new());
+/// destructor, so whatever lands in [`EXIT_POOL`] is reclaimed by the OS
+/// when the process ends instead of by millions of small `free` calls first.
+#[derive(Debug)]
+struct ExitPool {
+    /// Off unless a one-shot process opts in through
+    /// [`retain_packument_caches_at_exit`].
+    enabled: AtomicBool,
+    maps: Mutex<Vec<DashMap<String, CachedPackument>>>,
+}
 
-/// Bounds the memory [`EXIT_POOL`] holds when a process drops many
-/// caches: an evicted map frees normally, mid-process.
-const MAX_EXIT_POOL: usize = 4;
+impl ExitPool {
+    /// Bounds the memory the pool holds when a process drops many
+    /// caches: an evicted map frees normally, mid-process.
+    const MAX_MAPS: usize = 4;
+
+    const fn new() -> Self {
+        ExitPool { enabled: AtomicBool::new(false), maps: Mutex::new(Vec::new()) }
+    }
+
+    /// Moves the entries of `map` into the pool when retention is
+    /// enabled, and leaves `map` untouched otherwise.
+    fn retain(&self, map: &mut DashMap<String, CachedPackument>) {
+        if !self.enabled.load(Ordering::Relaxed) || map.is_empty() {
+            return;
+        }
+        let mut maps = self.maps.lock().unwrap_or_else(PoisonError::into_inner);
+        if maps.len() >= Self::MAX_MAPS {
+            maps.remove(0);
+        }
+        maps.push(std::mem::take(map));
+    }
+}
+
+static EXIT_POOL: ExitPool = ExitPool::new();
 
 /// Retain every dropped [`InMemoryPackageMetaCache`] instead of freeing
 /// it, for a process that exits right after its one command and would
@@ -297,23 +319,12 @@ const MAX_EXIT_POOL: usize = 4;
 /// hold their memory (and their held-open mirror files) until the host
 /// exits.
 pub fn retain_packument_caches_at_exit() {
-    RETAIN_AT_EXIT.store(true, Ordering::Relaxed);
+    EXIT_POOL.enabled.store(true, Ordering::Relaxed);
 }
 
 impl Drop for InMemoryPackageMetaCache {
     fn drop(&mut self) {
-        if !RETAIN_AT_EXIT.load(Ordering::Relaxed) {
-            return;
-        }
-        let map = std::mem::take(&mut self.inner);
-        if map.is_empty() {
-            return;
-        }
-        let mut pool = EXIT_POOL.lock().unwrap_or_else(PoisonError::into_inner);
-        if pool.len() >= MAX_EXIT_POOL {
-            pool.remove(0);
-        }
-        pool.push(map);
+        EXIT_POOL.retain(&mut self.inner);
     }
 }
 
