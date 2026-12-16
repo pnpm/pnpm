@@ -31,7 +31,10 @@ use pnpm_workspace_manifest_writer::{
 use serde_json::Value;
 use std::{
     collections::BTreeSet,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const NODE: &str = "node";
@@ -68,9 +71,8 @@ impl AddedNodePeers {
         }
     }
 
-    /// Tell the user what was written. `install_hint` asks them to run
-    /// `pnpm install`, for a command that does not resolve afterwards.
-    pub(crate) fn report(&self, install_hint: bool) {
+    /// Tell the user what was written.
+    pub(crate) fn report(&self) {
         if self.packages.is_empty() {
             return;
         }
@@ -80,16 +82,22 @@ impl AddedNodePeers {
             .collect::<Vec<_>>()
             .join(", ");
         pnpm_diagnostics::println!(
-            "The projects of this workspace use different Node.js versions. Added an optional \"node\" peer dependency to {names} in packageExtensions, so each project builds them with its own Node.js. Remove an entry if that package's build does not run Node.js."
+            r#"The projects of this workspace use different Node.js versions. Added an optional "node" peer dependency to {names} in packageExtensions, so each project builds them with its own Node.js. Remove an entry if that package's build does not run Node.js."#,
         );
         if self.project_scoped_optional_peers {
             pnpm_diagnostics::println!(
-                "Set projectScopedOptionalPeers to true, so a project without its own Node.js keeps a separate copy."
+                "Set projectScopedOptionalPeers to true, so a project without its own Node.js keeps a separate copy.",
             );
         }
-        if install_hint {
-            pnpm_diagnostics::println!("Run \"pnpm install\" to apply the change.");
+    }
+
+    /// [`Self::report`], for a command that does not resolve afterwards.
+    pub(crate) fn report_with_install_hint(&self) {
+        if self.packages.is_empty() {
+            return;
         }
+        self.report();
+        pnpm_diagnostics::println!(r#"Run "pnpm install" to apply the change."#);
     }
 }
 
@@ -105,7 +113,10 @@ pub(crate) fn add_node_peers_to_approved_builds<'selector>(
     if approved.is_empty() || config.workspace_dir.is_none() {
         return Ok(AddedNodePeers::default());
     }
-    let runtimes = workspace_node_runtimes(settings_dir, config, None)?;
+    let runtimes: BTreeSet<_> = workspace_node_runtimes(settings_dir, config)?
+        .into_iter()
+        .map(|(_, runtime)| runtime)
+        .collect();
     if runtimes.len() < 2 {
         return Ok(AddedNodePeers::default());
     }
@@ -132,28 +143,31 @@ pub(crate) fn add_node_peers_for_project_runtime(
     if approved.is_empty() {
         return Ok(AddedNodePeers::default());
     }
-    let runtimes = workspace_node_runtimes(settings_dir, config, Some((project_dir, node_range)))?;
+    let runtimes: BTreeSet<_> = workspace_node_runtimes(settings_dir, config)?
+        .into_iter()
+        .map(|(root_dir, runtime)| {
+            if is_same_dir(&root_dir, project_dir) { Some(node_range.to_string()) } else { runtime }
+        })
+        .collect();
     if runtimes.len() < 2 {
         return Ok(AddedNodePeers::default());
     }
     write_node_peers(config, settings_dir, approved)
 }
 
-/// The Node.js each workspace project uses, by the version range it asks
-/// for. `None` stands for the Node.js of the system. `replaced` overrides
-/// the range of the project in that directory.
+/// The root directory of each workspace project and the version range of
+/// the Node.js it uses. `None` stands for the Node.js of the system.
 fn workspace_node_runtimes(
     settings_dir: &Path,
     config: &Config,
-    replaced: Option<(&Path, &str)>,
-) -> miette::Result<BTreeSet<Option<String>>> {
+) -> miette::Result<Vec<(PathBuf, Option<String>)>> {
     let (projects, _) = discover_workspace_projects(settings_dir, config)?;
     let on_fail = config.runtime_on_fail.map(pnpm_config::RuntimeOnFail::as_str);
     Ok(projects
-        .iter()
-        .map(|project| match replaced {
-            Some((dir, range)) if is_same_dir(&project.root_dir, dir) => Some(range.to_string()),
-            _ => project_node_runtime(project.manifest.value(), on_fail),
+        .into_iter()
+        .map(|project| {
+            let runtime = project_node_runtime(project.manifest.value(), on_fail);
+            (project.root_dir, runtime)
         })
         .collect())
 }
@@ -162,7 +176,7 @@ fn is_same_dir(left: &Path, right: &Path) -> bool {
     left == right
         || matches!(
             (dunce::canonicalize(left), dunce::canonicalize(right)),
-            (Ok(left), Ok(right)) if left == right
+            (Ok(left), Ok(right)) if left == right,
         )
 }
 
@@ -178,7 +192,7 @@ fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<Strin
                 .find_map(|field| downloaded_node_runtime_from_dependency_field(manifest, field))
                 .map(|(specifier, _)| specifier)
         })
-        .and_then(|specifier| strip_tool_protocol(&specifier).map(|range| range.trim().to_string()))
+        .and_then(|specifier| strip_tool_protocol(&specifier).map(str::trim).map(str::to_string))
 }
 
 fn write_node_peers(
@@ -193,7 +207,8 @@ fn write_node_peers(
         .into_iter()
         .filter_map(|selector| parse_wanted_dependency(selector).alias)
         .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
-        .filter(|name| name != NODE && !has_node_peer_extension(config, name))
+        .filter(|name| name != NODE)
+        .filter(|name| !has_node_peer_extension(config, name))
         .collect();
     for name in &packages {
         // The meta first: should the second write fail, the peer is not

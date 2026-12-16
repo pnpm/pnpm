@@ -4,9 +4,13 @@ use super::{
     PermissionCapability,
     disambiguated_labels,
 };
+use crate::cli_args::runtime_build_peers::add_node_peers_to_approved_builds;
 use indexmap::IndexSet;
 use miette::IntoDiagnostic;
-use pnpm_config::SkillsPermission;
+use pnpm_config::{
+    Config,
+    SkillsPermission,
+};
 use pnpm_modules_yaml::{
     Host,
     write_modules_manifest,
@@ -98,12 +102,19 @@ pub(super) fn write_decisions(settings_dir: &Path, decisions: &Decisions) -> mie
     set_permissions(settings_dir, entries).into_diagnostic()
 }
 
-/// The selectors `decisions` approves to build.
-pub(super) fn approved_builds(decisions: &Decisions) -> impl Iterator<Item = &str> {
-    decisions
+/// Give the builds `decisions` approves an optional `node` peer, see
+/// [`add_node_peers_to_approved_builds`].
+pub(super) fn add_node_peers_to_decided_builds(
+    config: &Config,
+    settings_dir: &Path,
+    decisions: &Decisions,
+) -> miette::Result<()> {
+    let approved = decisions
         .iter()
-        .filter(|(_, decided)| decided.build == Some(true))
-        .map(|(pkg, _)| pkg.as_str())
+        .filter(|(_, decided)| decided.build.unwrap_or(false))
+        .map(|(pkg, _)| pkg.as_str());
+    add_node_peers_to_approved_builds(config, settings_dir, approved)?.report_with_install_hint();
+    Ok(())
 }
 
 /// The packages approved to build that were awaiting it. A package

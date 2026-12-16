@@ -217,7 +217,7 @@ fn prepare_add_config(
     {
         let added = add_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
         added.apply_to(cfg);
-        added.report(false);
+        added.report();
     }
     Ok((config_root, recursive_sort))
 }
@@ -227,9 +227,10 @@ fn prepare_add_config(
 fn added_node_runtime(requests: &[AddRequest]) -> Option<String> {
     let parsed = requests
         .iter()
-        .map(|request| parse_wanted_dependency(request.selector()))
+        .map(AddRequest::selector)
+        .map(parse_wanted_dependency)
         .find(|parsed| parsed.alias.as_deref() == Some("node"))?;
-    strip_tool_protocol(parsed.bare_specifier.as_deref()?).map(|range| range.trim().to_string())
+    strip_tool_protocol(parsed.bare_specifier.as_deref()?).map(str::trim).map(str::to_string)
 }
 
 fn add_global<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {
