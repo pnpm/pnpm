@@ -91,9 +91,8 @@ impl TarSinks<'_> {
     fn write(&mut self, chunk: &[u8]) {
         // The reader stops early once it has refused the archive, or once it
         // has read what may follow the end-of-archive marker.
-        if self.archive
-            .as_mut()
-            .is_some_and(|pipe| pipe.write_all(chunk).is_err())
+        if let Some(pipe) = self.archive.as_mut()
+            && pipe.write_all(chunk).is_err()
         {
             self.archive = None;
         }
@@ -112,6 +111,9 @@ impl TarSinks<'_> {
             // A failed flush leaves the reader at the end of what it read.
             let _ = pipe.flush();
         }
-        self.error.map_or(Ok(()), Err)
+        match self.error {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
     }
 }
