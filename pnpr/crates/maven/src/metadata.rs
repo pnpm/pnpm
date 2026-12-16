@@ -80,8 +80,32 @@ pub fn parse_artifact_metadata(bytes: &[u8]) -> Result<ArtifactMetadataXml, Mave
 /// Whether `value` is a Maven `lastUpdated` timestamp: 14 ASCII digits,
 /// `yyyyMMddHHmmss`.
 #[must_use]
-pub fn is_maven_timestamp(value: &str) -> bool {
+pub(crate) fn is_maven_timestamp(value: &str) -> bool {
     value.len() == 14 && value.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+impl ParsedSnapshotMetadata {
+    /// Checks an upload to `(group_id, artifact_id, version)`: the coordinates
+    /// must match, and `<lastUpdated>`, when present, must be a Maven timestamp.
+    pub fn check_upload_target(
+        &self,
+        (group_id, artifact_id, version): (&str, &str, &str),
+    ) -> Result<(), MavenError> {
+        if self.group_id != group_id || self.artifact_id != artifact_id || self.version != version {
+            return Err(MavenError::InvalidMetadata(
+                "snapshot coordinates do not match upload path".to_owned(),
+            ));
+        }
+        if self.snapshot.last_updated
+            .as_deref()
+            .is_some_and(|value| !is_maven_timestamp(value))
+        {
+            return Err(MavenError::InvalidMetadata(
+                "<lastUpdated> must be yyyyMMddHHmmss".to_owned(),
+            ));
+        }
+        Ok(())
+    }
 }
 
 /// Parses a snapshot-level `maven-metadata.xml` document.

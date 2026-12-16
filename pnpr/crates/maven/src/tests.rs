@@ -8,7 +8,7 @@ use crate::{
     SnapshotMetadata,
     SnapshotVersion,
     compare_maven_versions,
-    is_maven_timestamp,
+    metadata::is_maven_timestamp,
     parse_artifact_metadata,
     parse_checksum_text,
     parse_maven_path,
