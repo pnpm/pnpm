@@ -200,7 +200,7 @@ pub struct CliWorkspaceArgs {
 
 /// What a recursive-by-default command covers inside a workspace when
 /// neither `-r` nor a filter is given.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub enum DefaultWorkspaceScope {
     /// Every workspace project, or the `{.}...` selection when
     /// `recursiveInstall` is `false`.
