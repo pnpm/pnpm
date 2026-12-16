@@ -98,6 +98,7 @@ use super::{
         reporter_emit,
     },
     runtime::RuntimeArgs,
+    runtime_build_peers::add_node_peers_for_project_runtime,
     unlink::UnlinkArgs,
     update::UpdateArgs,
     update_notifier,
@@ -111,6 +112,7 @@ use crate::{
             selected_reporter,
         },
     },
+    engine_pm::selector::tool_install_selector,
     package_specifier::{
         EcosystemPackageSpecifier,
         PackageSpecifierPlan,
@@ -119,7 +121,11 @@ use crate::{
 };
 use miette::Context;
 use pnpm_config::Config;
-use pnpm_tool_protocol::CrateToolRequest;
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
+use pnpm_tool_protocol::{
+    CrateToolRequest,
+    strip_tool_protocol,
+};
 use std::path::{
     Path,
     PathBuf,
@@ -207,7 +213,30 @@ fn prepare_add_config(
     // root elsewhere.
     let allow_build_root = cfg.workspace_dir.clone().unwrap_or_else(|| config_root.clone());
     apply_allow_build(cfg, &args.install.allow_build, ApprovalStore::Workspace(&allow_build_root))?;
+    if !cfg.recursive
+        && !args.target.config
+        && let Some(node_range) = added_node_runtime(&args.package_names)
+    {
+        let added = add_node_peers_for_project_runtime(cfg, &allow_build_root, dir, &node_range)?;
+        added.apply_to(cfg);
+        added.report();
+    }
     Ok((config_root, recursive_sort))
+}
+
+/// The version range of the Node.js runtime among `requests`, which
+/// [`tool_install_selector`] spells out for a bare `node@<range>`. The last
+/// `node` request is the one the manifest keeps.
+fn added_node_runtime(requests: &[AddRequest]) -> Option<String> {
+    let parsed = requests
+        .iter()
+        .map(|request| match tool_install_selector(request.selector()) {
+            Some(selector) if request.may_name_a_tool() => selector,
+            _ => request.selector().to_string(),
+        })
+        .map(|selector| parse_wanted_dependency(&selector))
+        .rfind(|parsed| parsed.alias.as_deref() == Some("node"))?;
+    strip_tool_protocol(parsed.bare_specifier.as_deref()?).map(str::trim).map(str::to_string)
 }
 
 fn add_global<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<CommandFuture<'a>> {

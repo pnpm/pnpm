@@ -478,6 +478,23 @@ During install, dependencies with ignored builds that are not yet listed in `all
 
 **Crates:** since v12.29.0, a [`crate:` development dependency](../tools.md#tools-built-from-crates) is built only when `crate:<name>` or `<name>@crate:<version>` is set to `true`. `crate:cargo-nextest: true` approves every version of the crate, and `cargo-nextest@crate:0.9.100: true` approves that version alone. A rule by the bare name approves only the npm package of that name, while a denial by name or by `<name>@<version>` also denies the crate. `crate:<name>: false` denies every version of the crate. [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds) approves crates too, except denied ones. Without that approval, the install fails with `ERR_PNPM_CRATE_BUILD_NOT_APPROVED`, whatever `strictDepBuilds` says. The key is not added to `allowBuilds` for you.
 
+**Several Node.js versions:** since v12.30.0, pnpm adds an optional `node` peer dependency to an approved package in [`packageExtensions`](./dependency-resolution.md#packageextensions). It does so when the package ships a `binding.gyp` and the projects of the workspace use different Node.js versions. Each project then gets its own copy of the package, built with the Node.js of that project. A project without a [pinned Node.js](../package_json.md#devenginesruntime) uses the one the workspace root pins. If the root pins none, the project uses the Node.js of your system, which counts as one more version. pnpm adds the entry when you approve the build of an installed package with `pnpm approve-builds`. `pnpm add node@runtime:<version>` adds it for every such approved build when it gives a project another Node.js. `--allow-build` does not add it, because the package is not installed yet. If a project uses the Node.js of your system, pnpm also sets [`projectScopedOptionalPeers`](./peer-dependencies.md#projectscopedoptionalpeers) to `true`. That project then keeps a separate copy:
+
+```yaml title="pnpm-workspace.yaml"
+allowBuilds:
+  example-native: true
+packageExtensions:
+  example-native:
+    peerDependenciesMeta:
+      node:
+        optional: true
+    peerDependencies:
+      node: '*'
+projectScopedOptionalPeers: true
+```
+
+A package without a `binding.gyp` gets no entry. Add the entry yourself if its build depends on the Node.js version, see [building a dependency with a project's own tools](../tools.md#building-a-dependency-with-a-projects-own-tools). Remove an entry if the package's build does not depend on it. pnpm does not add it back on install.
+
 **Patched packages:** since v12.4.0, a [patch](../cli/patch.md) that adds an install script or a `binding.gyp` makes the package buildable, and the build goes through the same approval. When `strictDepBuilds` is `false`, an unapproved package appears under "Packages awaiting approval". When `strictDepBuilds` is `true`, the install fails with `ERR_PNPM_IGNORED_BUILDS`.
 
 :::info Migrating from older settings

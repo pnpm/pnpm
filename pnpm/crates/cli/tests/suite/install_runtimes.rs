@@ -1860,6 +1860,172 @@ fn a_runtime_taken_as_a_peer_stays_off_the_path_of_other_builds() {
     assert_eq!(found_node, "");
 }
 
+/// A workspace of `app-a` and `app-b`, which depend on a `dep` that ships a
+/// `binding.gyp` and whose approved build records the Node.js it ran with.
+/// `app-b` and the root pin the given runtimes. Installed with no scripts
+/// run, so `dep` is known to ship the `binding.gyp`. Returns the workspace
+/// and a `PATH` that holds no `node`.
+#[cfg(unix)]
+fn install_gyp_dep_workspace(
+    root: &tempfile::TempDir,
+    mirror: &str,
+    root_runtime: Option<&str>,
+    app_b_runtime: Option<&str>,
+) -> (PathBuf, PathBuf) {
+    let workspace = prepare_workspace(
+        root,
+        format!(
+            "packages:\n  - app-*\nnodeDownloadMirrors:\n  rc: '{mirror}/'\nallowBuilds:\n  'dep@file:dep': true\n",
+        )
+        .as_str(),
+    );
+    fs::create_dir_all(workspace.join("dep")).unwrap();
+    fs::write(
+        workspace.join("dep/package.json"),
+        json!({
+            "name": "dep",
+            "version": "1.0.0",
+            "scripts": { "install": format!("node {PRINT_FIXTURE_VERSION} > built-with") },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(workspace.join("dep/binding.gyp"), "{}").unwrap();
+    let runtime = |version: Option<&str>| match version {
+        Some(version) => json!({ "node": format!("runtime:{version}") }),
+        None => json!({}),
+    };
+    fs::write(
+        workspace.join("package.json"),
+        json!({ "name": "root", "devDependencies": runtime(root_runtime) }).to_string(),
+    )
+    .unwrap();
+    for (name, version) in [("app-a", None), ("app-b", app_b_runtime)] {
+        fs::create_dir(workspace.join(name)).unwrap();
+        fs::write(
+            workspace.join(name).join("package.json"),
+            json!({
+                "name": name,
+                "dependencies": { "dep": "file:../dep" },
+                "devDependencies": runtime(version),
+            })
+            .to_string(),
+        )
+        .unwrap();
+    }
+    let empty_path = root.path().join("empty-path");
+    fs::create_dir(&empty_path).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    (workspace, empty_path)
+}
+
+#[cfg(unix)]
+fn dep_built_with(workspace: &Path, app: &str, version: &str) -> PathBuf {
+    let dep = fs::canonicalize(workspace.join(app).join("node_modules/dep")).unwrap();
+    assert_eq!(fs::read_to_string(dep.join("built-with")).unwrap().trim(), version);
+    dep
+}
+
+/// A project that switches to another Node.js gives every approved build
+/// an optional `node` peer in `packageExtensions`, so each project builds the
+/// package with its own Node.js. `PATH` holds no `node`, so a build with no
+/// `node` peer fails.
+#[cfg(unix)]
+#[test]
+fn adding_a_runtime_to_a_project_gives_approved_builds_a_node_peer() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let (workspace, empty_path) =
+        install_gyp_dep_workspace(&root, &server.url(), None, Some(versions[1]));
+
+    command(&workspace.join("app-a"))
+        .with_env("PATH", &empty_path)
+        .with_args(["add", "--save-dev", &format!("node@runtime:{}", versions[0])])
+        .assert()
+        .success();
+
+    let workspace_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(workspace_yaml.contains("packageExtensions:"), "{workspace_yaml}");
+    assert!(workspace_yaml.contains("projectScopedOptionalPeers: true"), "{workspace_yaml}");
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+    for version in versions {
+        assert!(lockfile.contains(&format!("(node@runtime:{version})")), "{lockfile}");
+    }
+    assert_ne!(
+        dep_built_with(&workspace, "app-a", versions[0]),
+        dep_built_with(&workspace, "app-b", versions[1]),
+    );
+}
+
+/// A project that pins no Node.js builds the package with the one the
+/// workspace root pins, so `projectScopedOptionalPeers` stays unset.
+#[cfg(unix)]
+#[test]
+fn a_project_without_a_runtime_builds_an_approved_build_with_the_root_runtime() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let (workspace, empty_path) =
+        install_gyp_dep_workspace(&root, &server.url(), Some(versions[1]), None);
+    let workspace_yaml = || fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(!workspace_yaml().contains("packageExtensions:"), "{}", workspace_yaml());
+
+    command(&workspace.join("app-a"))
+        .with_env("PATH", &empty_path)
+        .with_args(["add", "--save-dev", &format!("node@{}", versions[0])])
+        .assert()
+        .success();
+
+    assert!(workspace_yaml().contains("packageExtensions:"), "{}", workspace_yaml());
+    assert!(!workspace_yaml().contains("projectScopedOptionalPeers"), "{}", workspace_yaml());
+    assert_ne!(
+        dep_built_with(&workspace, "app-a", versions[0]),
+        dep_built_with(&workspace, "app-b", versions[1]),
+    );
+}
+
+/// `pnpm approve-builds` writes the peer, and the install it asks for builds
+/// each project's copy with that project's Node.js.
+#[cfg(unix)]
+#[test]
+fn approving_a_build_gives_it_a_node_peer() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let (workspace, empty_path) =
+        install_gyp_dep_workspace(&root, &server.url(), Some(versions[0]), Some(versions[1]));
+
+    let output = command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_args(["approve-builds", "dep@file:dep"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
+    assert!(stdout.contains(r#"Run "pnpm install" to apply the change."#), "{stdout}");
+    let workspace_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(workspace_yaml.contains("packageExtensions:"), "{workspace_yaml}");
+
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    assert_ne!(
+        dep_built_with(&workspace, "app-a", versions[0]),
+        dep_built_with(&workspace, "app-b", versions[1]),
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {

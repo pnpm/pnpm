@@ -22,7 +22,7 @@ use std::{
 
 /// Where each listed package is installed: its virtual store slot, or
 /// the directories the hoisted linker placed it in.
-pub(super) struct PackageDirs {
+pub(crate) struct PackageDirs {
     layout: VirtualStoreLayout,
     /// The directories a `nodeLinker: hoisted` install, which leaves the
     /// virtual store empty, recorded in `.modules.yaml`, keyed by
@@ -48,7 +48,7 @@ enum CandidateMatch<'a> {
 }
 
 impl PackageDirs {
-    pub(super) fn new(
+    pub(crate) fn new(
         config: &Config,
         lockfile_dir: &Path,
         project_dir: &Path,
@@ -78,7 +78,7 @@ impl PackageDirs {
         })
     }
 
-    pub(super) fn package_dirs(
+    pub(crate) fn package_dirs(
         &self,
         key: &PackageKey,
         name: &str,
