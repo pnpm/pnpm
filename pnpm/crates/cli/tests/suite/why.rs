@@ -327,11 +327,10 @@ fn why_depth_limits_output() {
     assert!(depth1_stdout.contains(PKG), "depth=1 output shows direct parent: {depth1_stdout}");
 }
 
-/// From a workspace member, `why` covers the member and the workspace
-/// projects it depends on (the `{.}...` selection). `-r` covers the whole
-/// workspace.
+/// From a workspace member, `why` covers only that member, like `list`.
+/// `-r` covers the whole workspace.
 #[test]
-fn why_from_a_workspace_member_covers_it_and_its_workspace_dependencies() {
+fn why_from_a_workspace_member_covers_only_that_member() {
     let (_root, workspace, _anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
@@ -374,7 +373,7 @@ fn why_from_a_workspace_member_covers_it_and_its_workspace_dependencies() {
     let linked_stdout = String::from_utf8_lossy(&linked_output.stdout);
     assert!(
         linked_stdout.contains("linked@1.0.0"),
-        "why keeps the workspace projects the member depends on: {linked_stdout}",
+        "why follows the member's link to a workspace project: {linked_stdout}",
     );
 
     let recursive_output =

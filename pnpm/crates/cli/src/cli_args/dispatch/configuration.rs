@@ -26,7 +26,6 @@ use super::{
 };
 use crate::{
     cli_args::{
-        cli_command::DefaultWorkspaceScope,
         dependency_selector::InvalidDependencySelector,
         reporter::CliReporter,
     },
@@ -244,8 +243,7 @@ pub(super) struct ProjectSelectors<'a> {
     pub(super) recursive: bool,
     pub(super) recursive_from_command_line: bool,
     pub(super) no_recursive_from_command_line: bool,
-    /// `None` for a command that is not recursive by default.
-    pub(super) default_scope: Option<DefaultWorkspaceScope>,
+    pub(super) recursive_by_default_command: bool,
     pub(super) filter: &'a [String],
     pub(super) filter_prod: &'a [String],
     pub(super) filter_order: &'a [pnpm_config::FilterSource],
@@ -283,10 +281,9 @@ pub(super) fn apply_project_selectors(
     }
     if selectors.recursive_from_command_line {
         cfg.recursive_install = true;
-    } else if let Some(default_scope) = selectors.default_scope
+    } else if selectors.recursive_by_default_command
         && cfg.recursive
-        && (default_scope == DefaultWorkspaceScope::CurrentProjectAndDependencies
-            || !cfg.recursive_install)
+        && !cfg.recursive_install
         && cfg.filter.is_empty()
         && cfg.filter_prod.is_empty()
     {
