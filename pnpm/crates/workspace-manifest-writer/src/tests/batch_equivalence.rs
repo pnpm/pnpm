@@ -512,6 +512,24 @@ fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
             ],
         )]),
     );
+    let alias_dir = TempDir::new().expect("temp dir");
+    seed_manifest(&alias_dir, Some(fallback_manifest));
+    update_workspace_manifest(
+        alias_dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            updated_catalogs: Some(&catalogs(&[(
+                "default",
+                &[("alpha", "^1.1.0"), ("beta", "^2.1.0")],
+            )])),
+            ..Default::default()
+        },
+    )
+    .expect("update anchored fallback entry");
+    let alias_out = read_manifest(&alias_dir).expect("manifest");
+    eprintln!("anchored fallback:\n{alias_out}");
+    let parsed_alias: serde_json::Value = serde_saphyr::from_str(&alias_out).expect("valid yaml");
+    assert_eq!(parsed_alias["catalog"]["beta"], "^2.1.0");
+    assert_eq!(parsed_alias["catalog"]["gamma"], "^2.0.0");
 
     let patch_dir = TempDir::new().expect("temp dir");
     seed_manifest(

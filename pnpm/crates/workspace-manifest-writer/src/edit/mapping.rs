@@ -167,7 +167,8 @@ pub(super) fn target_map_mut<'a>(
 }
 
 /// Replace existing fallback entries in one document parse and one sorted
-/// splice pass, preserving YAML anchors, tags, and multi-line block scalars.
+/// splice pass, handling YAML tags and multi-line block scalars that the line
+/// editor falls back on.
 pub(super) fn replace_values_batch(
     text: &str,
     fallbacks: &[(Vec<String>, String, String)],
@@ -221,18 +222,8 @@ fn fallback_splice(
         );
     };
     let span = ws_start..feature.location.byte_span.1;
-    let value_part = &with_ws[colon_pos + 1..];
-    if value_part.trim_start().starts_with('|')
-        && specifier.contains('\n')
-        && let Some(pipe_pos) = value_part.find('|')
-    {
-        let content_indent =
-            format!("{}  ", yamlpatch::extract_leading_whitespace(document, feature));
-        let key_with_pipe = &with_ws[..=(colon_pos + 1 + pipe_pos)];
-        let body = indent_block_scalar_lines(specifier, &content_indent);
-        return (span, format!("{}\n{body}", key_with_pipe.trim_end()));
-    }
-    (span, format!("{} {}", &with_ws[..=colon_pos], render::render_value(specifier)))
+    let key_indent = yamlpatch::extract_leading_whitespace(document, feature);
+    (span, format_rendered_block_or_scalar(&with_ws[..=colon_pos], key_indent, specifier))
 }
 
 fn find_key_value_colon(
@@ -253,18 +244,27 @@ fn find_key_value_colon(
     }
 }
 
-fn indent_block_scalar_lines(value: &str, content_indent: &str) -> String {
-    value
-        .lines()
-        .map(|line| {
-            if line.trim().is_empty() {
-                String::new()
-            } else {
-                format!("{content_indent}{}", line.trim_start())
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+fn format_rendered_block_or_scalar(key_part: &str, key_indent: &str, specifier: &str) -> String {
+    if specifier.ends_with("\n\n") {
+        let quoted =
+            serde_json::to_string(specifier).expect("serializing a string scalar never fails");
+        return format!("{key_part} {quoted}");
+    }
+    let serialized = yaml_serde::to_string(&yaml_serde::Value::from(specifier))
+        .expect("serializing a string scalar to YAML never fails");
+    let trimmed = serialized.strip_suffix('\n').unwrap_or(&serialized);
+    let Some((header, body)) = trimmed.split_once('\n') else {
+        return format!("{key_part} {trimmed}");
+    };
+    let mut out = format!("{key_part} {header}");
+    for line in body.split('\n') {
+        out.push('\n');
+        if !line.is_empty() {
+            out.push_str(key_indent);
+            out.push_str(line);
+        }
+    }
+    out
 }
 
 /// Replace `dep`'s scalar value in `path` via `yamlpatch`, preserving comments
@@ -407,3 +407,6 @@ pub(super) fn format_replaced_line(content: &str, colon: usize, value_text: &str
     };
     format!("{key_text}: {value_text}{trailing}\n")
 }
+
+#[cfg(test)]
+mod tests;
