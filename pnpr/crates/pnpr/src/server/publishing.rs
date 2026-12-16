@@ -93,7 +93,6 @@ use super::{
     resolve_write_target,
     restore_tgz_integrities,
     staged_archives::StagedReferences,
-    tar_integrity_of,
     tgz_integrity_key,
 };
 

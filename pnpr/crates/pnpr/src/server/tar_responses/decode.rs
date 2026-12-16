@@ -54,9 +54,7 @@ pub(in super::super) fn tar_decode_limit(unpacked_size: Option<u64>) -> u64 {
 
 /// Compute the integrity and tar metadata of the tar a stored `.tgz`
 /// decodes to. `None` when the `.tgz` is not a sequence of gzip members.
-pub(in super::super) fn tar_integrity_of(
-    tgz: impl Read,
-) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
+fn tar_integrity_of(tgz: impl Read) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
     tar_integrity_within(tgz, MAX_DECODED_TAR_BYTES)
 }
 
@@ -80,14 +78,25 @@ pub(in super::super) fn tar_integrity_within(
     hash_within(flate2::read::MultiGzDecoder::new(tgz), limit)
 }
 
-struct HashingTarReader<Reader> {
+/// [`tar_integrity_of`], handing every decoded chunk of the tar to
+/// `on_chunk` in order as it is read.
+pub(in super::super) fn tar_integrity_of_each_chunk(
+    tgz: impl Read,
+    on_chunk: impl FnMut(&[u8]),
+) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
+    let tar = flate2::read::MultiGzDecoder::new(tgz);
+    hash_each_chunk_within(tar, MAX_DECODED_TAR_BYTES, on_chunk)
+}
+
+struct HashingTarReader<Reader, OnChunk> {
     decoder: io::Take<Reader>,
     decoded: u64,
     hasher: IntegrityOpts,
+    on_chunk: OnChunk,
     failed: bool,
 }
 
-impl<Reader: Read> Read for HashingTarReader<Reader> {
+impl<Reader: Read, OnChunk: FnMut(&[u8])> Read for HashingTarReader<Reader, OnChunk> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         loop {
             match self.decoder.read(buf) {
@@ -95,6 +104,7 @@ impl<Reader: Read> Read for HashingTarReader<Reader> {
                 Ok(len) => {
                     self.decoded += len as u64;
                     self.hasher.input(&buf[..len]);
+                    (self.on_chunk)(&buf[..len]);
                     return Ok(len);
                 }
                 Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
@@ -108,10 +118,19 @@ impl<Reader: Read> Read for HashingTarReader<Reader> {
 }
 
 fn hash_within(tar: impl Read, limit: u64) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
+    hash_each_chunk_within(tar, limit, |_| {})
+}
+
+fn hash_each_chunk_within(
+    tar: impl Read,
+    limit: u64,
+    on_chunk: impl FnMut(&[u8]),
+) -> Option<(Integrity, pnpm_tarball::TarInspection)> {
     let mut reader = HashingTarReader {
         decoder: tar.take(limit.saturating_add(1)),
         decoded: 0,
         hasher: IntegrityOpts::new().algorithm(Algorithm::Sha512),
+        on_chunk,
         failed: false,
     };
     let inspection = pnpm_tarball::inspect_tar(&mut reader);

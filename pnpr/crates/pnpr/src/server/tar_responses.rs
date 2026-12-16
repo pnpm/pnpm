@@ -18,7 +18,7 @@
 pub(super) use decode::{
     MAX_CONCURRENT_TAR_DECODES,
     tar_decode_limit,
-    tar_integrity_of,
+    tar_integrity_of_each_chunk,
     tar_integrity_within,
     tar_resource_integrity,
 };

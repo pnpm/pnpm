@@ -264,17 +264,23 @@ fn encode_level_19(tar_path: &std::path::Path) -> io::Result<Vec<u8>> {
 
 /// Compress `tar` into `out` at level 19, within the window pnpm decodes.
 /// `size`, when known, is recorded in the frame.
-pub(super) fn encode_tar<Out: Write>(
-    mut tar: impl Read,
+fn encode_tar<Out: Write>(mut tar: impl Read, out: Out, size: Option<u64>) -> io::Result<Out> {
+    let mut encoder = tar_encoder(out, size)?;
+    io::copy(&mut tar, &mut encoder)?;
+    encoder.finish()
+}
+
+/// An encoder that compresses the tar written to it into `out` as
+/// [`encode_tar`] does.
+pub(super) fn tar_encoder<Out: Write>(
     out: Out,
     size: Option<u64>,
-) -> io::Result<Out> {
+) -> io::Result<zstd::stream::write::Encoder<'static, Out>> {
     let mut encoder = zstd::stream::write::Encoder::new(out, LEVEL)?;
     encoder.window_log(WINDOW_LOG)?;
     encoder.include_contentsize(size.is_some())?;
     encoder.set_pledged_src_size(size)?;
-    io::copy(&mut tar, &mut encoder)?;
-    encoder.finish()
+    Ok(encoder)
 }
 
 #[cfg(test)]
