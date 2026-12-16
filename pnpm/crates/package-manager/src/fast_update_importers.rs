@@ -352,41 +352,36 @@ fn remove_dependencies_absent_from(
     manifest_dependencies: &ManifestDependencies<'_>,
     edits: &mut GraphEdits,
 ) {
-    let declared = |alias: &PkgName| manifest_dependencies.contains_key(alias);
-    let mut removed = HashSet::new();
-    for group in [
-        importer.dependencies.as_mut(),
-        importer.dev_dependencies.as_mut(),
-        importer.optional_dependencies.as_mut(),
-    ]
-    .into_iter()
-    .flatten()
-    {
-        group.retain(|alias, dependency| {
-            if declared(alias) {
+    let ProjectSnapshot {
+        dependencies,
+        dev_dependencies,
+        optional_dependencies,
+        specifiers,
+        ..
+    } = importer;
+    for group in [dependencies, dev_dependencies, optional_dependencies] {
+        let Some(entries) = group.as_mut() else { continue };
+        entries.retain(|alias, dependency| {
+            if manifest_dependencies.contains_key(alias) {
                 return true;
             }
             edits.dropped.record(alias, dependency);
-            removed.insert(alias.clone());
+            if let Some(specifiers) = specifiers.as_mut() {
+                remove_specifier(specifiers, alias);
+            }
             false
         });
-    }
-    for group in [
-        &mut importer.dependencies,
-        &mut importer.dev_dependencies,
-        &mut importer.optional_dependencies,
-    ] {
-        if group.as_ref().is_some_and(HashMap::is_empty) {
+        if entries.is_empty() {
             *group = None;
         }
     }
-    if let Some(specifiers) = importer.specifiers.as_mut() {
-        specifiers.retain(|alias, _| {
-            !removed
-                .iter()
-                .any(|name| name.to_string() == *alias)
-        });
-    }
+}
+
+fn remove_specifier(specifiers: &mut HashMap<String, String>, alias: &PkgName) {
+    match &alias.scope {
+        None => specifiers.remove(&alias.bare),
+        Some(_) => specifiers.remove(&alias.to_string()),
+    };
 }
 
 fn importer_dependency_mut<'a>(

@@ -333,6 +333,13 @@ fn resolved_catalogs(config: &Config) -> miette::Result<Option<Catalogs>> {
     Ok(Some(configured_catalogs(config)?))
 }
 
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::constant_branch_parameter,
+        reason = "`linked_lockfiles` passes through to the peer check; the only branch that names it is a `?` desugaring"
+    )
+)]
 fn checked_issues(
     config: &Config,
     lockfile_dir: &Path,

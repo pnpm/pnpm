@@ -117,7 +117,7 @@ impl TarballRouter {
         }
         let effective = match resolution {
             LockfileResolution::Tarball(tarball) => self
-                .upstream_endpoint_tarball_url(&tarball.tarball, Some(&name))
+                .upstream_endpoint_tarball_url(&tarball.tarball, &name)
                 .or_else(|| Some(tarball.tarball.clone())),
             _ => None,
         };
@@ -179,22 +179,14 @@ impl TarballRouter {
     ) {
         match resolution {
             LockfileResolution::Registry(_) => {
-                self.append_selected_registry(
-                    routes,
-                    (pkg_name, name_str, registry_name),
-                    None,
-                    scratch,
-                );
+                let selected = routes.select_registry(pkg_name, registry_name, None);
+                self.append_selected_registry(selected.as_deref(), name_str, scratch);
             }
             LockfileResolution::Tarball(tarball) => {
-                let reversed = self.upstream_endpoint_tarball_url(&tarball.tarball, Some(name_str));
+                let reversed = self.upstream_endpoint_tarball_url(&tarball.tarball, name_str);
                 let effective = reversed.as_deref().unwrap_or(tarball.tarball.as_str());
-                self.append_selected_registry(
-                    routes,
-                    (pkg_name, name_str, registry_name),
-                    Some(effective),
-                    scratch,
-                );
+                let selected = routes.select_registry(pkg_name, registry_name, Some(effective));
+                self.append_selected_registry(selected.as_deref(), name_str, scratch);
                 scratch.push('\x1f');
                 if let Some(reversed) = reversed.as_deref() {
                     scratch.push_str(reversed);
@@ -216,13 +208,12 @@ impl TarballRouter {
 
     fn append_selected_registry(
         &self,
-        routes: &VerificationRegistryRoutes,
-        (pkg_name, name_str, registry_name): (&PkgName, &str, Option<&str>),
-        effective_tarball_url: Option<&str>,
+        registry: Option<&str>,
+        package: &str,
         scratch: &mut String,
     ) {
-        match routes.select_registry(pkg_name, registry_name, effective_tarball_url) {
-            Some(registry) => self.append_binding_tag(scratch, &registry, name_str),
+        match registry {
+            Some(registry) => self.append_binding_tag(scratch, registry, package),
             None => scratch.push_str("\x1emissing"),
         }
     }

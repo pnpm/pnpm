@@ -199,12 +199,7 @@ fn strip_env_prefix(input: &str) -> (&str, bool) {
         return (input, false);
     }
     let trimmed = rest.trim_start();
-    if let Some(after_dash_s) = trimmed.strip_prefix("-S")
-        && (after_dash_s.is_empty() || after_dash_s.starts_with([' ', '\t']))
-    {
-        return (after_dash_s, true);
-    }
-    (trimmed, true)
+    (trimmed.strip_prefix("-S").unwrap_or(trimmed), true)
 }
 
 /// The `<command>` / `<relative path>` pairs a `bin` field declares. A string

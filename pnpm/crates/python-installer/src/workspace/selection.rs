@@ -9,6 +9,7 @@ use miette::{
 use pep508_rs::{
     ExtraName,
     PackageName,
+    Requirement,
 };
 use pnpm_python_resolver::parse_requirement;
 use std::{
@@ -32,41 +33,56 @@ impl Workspace {
         Arc::clone(self.inherited.get(root).map_or(manifest, |(_, manifest)| manifest))
     }
 
-    pub(super) fn selected_distributions(
+    pub(super) fn member_distributions(
         &self,
         manifest: &Manifest,
-        extras: Option<&BTreeSet<ExtraName>>,
     ) -> Result<BTreeMap<PackageName, BTreeSet<ExtraName>>> {
-        let Some(selection) = &self.selection else {
-            return Ok(manifest
-                .declared_distributions()?
-                .into_iter()
-                .map(|name| (name, BTreeSet::new()))
-                .collect());
-        };
-        let requirements = match extras {
-            None => {
-                manifest.requirements(selection.config, crate::manifest::DependencySelection::ALL)?
-            }
-            Some(_) => manifest
-                .distribution_requirements()?
-                .iter()
-                .map(|requirement| parse_requirement(requirement))
-                .collect::<Result<Vec<_>>>()?,
-        };
+        let Some(selection) = &self.selection else { return unselected_distributions(manifest) };
+        let requirements =
+            manifest.requirements(selection.config, crate::manifest::DependencySelection::ALL)?;
+        Ok(selection.applicable_distributions(requirements, &[]))
+    }
+
+    pub(super) fn dependency_distributions(
+        &self,
+        manifest: &Manifest,
+        extras: &BTreeSet<ExtraName>,
+    ) -> Result<BTreeMap<PackageName, BTreeSet<ExtraName>>> {
+        let Some(selection) = &self.selection else { return unselected_distributions(manifest) };
+        let requirements = manifest
+            .distribution_requirements()?
+            .iter()
+            .map(|requirement| parse_requirement(requirement))
+            .collect::<Result<Vec<_>>>()?;
         let extras = extras
-            .map(|extras| {
-                extras
-                    .iter()
-                    .cloned()
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>();
+        Ok(selection.applicable_distributions(requirements, &extras))
+    }
+}
+
+fn unselected_distributions(
+    manifest: &Manifest,
+) -> Result<BTreeMap<PackageName, BTreeSet<ExtraName>>> {
+    Ok(manifest
+        .declared_distributions()?
+        .into_iter()
+        .map(|name| (name, BTreeSet::new()))
+        .collect())
+}
+
+impl super::Selection {
+    fn applicable_distributions(
+        &self,
+        requirements: Vec<Requirement>,
+        extras: &[ExtraName],
+    ) -> BTreeMap<PackageName, BTreeSet<ExtraName>> {
         let mut names = BTreeMap::<PackageName, BTreeSet<ExtraName>>::new();
         for requirement in requirements {
-            if selection.environments
+            if self.environments
                 .iter()
-                .any(|environment| requirement.marker.evaluate(environment, &extras))
+                .any(|environment| requirement.marker.evaluate(environment, extras))
             {
                 names
                     .entry(requirement.name)
@@ -74,7 +90,7 @@ impl Workspace {
                     .extend(requirement.extras);
             }
         }
-        Ok(names)
+        names
     }
 }
 

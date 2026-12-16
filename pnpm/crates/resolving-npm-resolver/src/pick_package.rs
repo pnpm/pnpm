@@ -120,8 +120,8 @@ mod metadata_cache;
 use crate::{
     FetchMetadataError,
     mirror::{
+        MirrorProbe,
         get_pkg_mirror_path,
-        load_meta_async,
         save_meta_indexed,
     },
     pick_package_from_meta::{
@@ -275,9 +275,11 @@ async fn pick_from_metadata<Cache: PackageMetaCache>(
 ) -> Result<PickPackageResult, PickPackageError> {
     validate_package_name(&spec.name)?;
     let state = PickState::new(ctx, spec, opts);
+    let mut mirror_probe = MirrorProbe::Unprobed;
+    let epoch_before = ctx.metadata.fetch_locker.mirror_epoch(&state.cache_key);
 
     // 1. In-memory cache.
-    if let Some(result) = state.cached_pick(ctx, spec, opts).await? {
+    if let Some(result) = state.cached_pick(ctx, spec, opts, &mut mirror_probe).await? {
         return Ok(result);
     }
 
@@ -289,25 +291,25 @@ async fn pick_from_metadata<Cache: PackageMetaCache>(
     // callers may briefly duplicate a disk read; the mem-cache
     // promotion inside each path keeps that a one-wave cost.
     let mut disk_meta: Option<Arc<Package>> = None;
-    if let Some(result) = state.mirror_fast_paths(ctx, spec, opts, &mut disk_meta).await {
+    if let Some(result) =
+        state.mirror_fast_paths(ctx, spec, opts, &mut disk_meta, &mut mirror_probe).await
+    {
         return Ok(result);
     }
 
-    let limit = {
-        let entry = ctx.metadata.fetch_locker.limits
-            .entry(state.cache_key.clone())
-            .or_insert_with(|| Arc::new(Semaphore::new(1)));
-        Arc::clone(entry.value())
-    };
+    let limit = ctx.metadata.fetch_locker.limit_for(&state.cache_key);
     let _permit = limit.acquire().await.expect("packument fetch semaphore should not be closed");
-    // The pre-permit fast paths may have read the mirror before the
-    // previous permit holder rewrote it; drop that snapshot so every
-    // disk-backed pick below reads the current mirror.
-    let mut disk_meta: Option<Arc<Package>> = None;
+    // Drop pre-permit mirror state only when another permit holder bumped
+    // `mirror_epoch` (i.e. could have rewritten the mirror while we probed or
+    // waited).
+    if ctx.metadata.fetch_locker.mirror_state_stale(&state.cache_key, epoch_before) {
+        disk_meta = None;
+        mirror_probe = MirrorProbe::Unprobed;
+    }
 
     // Re-check in-memory cache after acquiring the permit, the
     // previous permit holder may have just populated it.
-    if let Some(result) = state.cached_pick(ctx, spec, opts).await? {
+    if let Some(result) = state.cached_pick(ctx, spec, opts, &mut mirror_probe).await? {
         return Ok(result);
     }
 
@@ -319,15 +321,16 @@ async fn pick_from_metadata<Cache: PackageMetaCache>(
     ) {
         DiskFirst::Never => false,
         DiskFirst::Always => true,
-        DiskFirst::UnlessUncacheable => state.mirror_may_answer(ctx).await,
+        DiskFirst::UnlessUncacheable => state.mirror_may_answer(ctx, &mut mirror_probe).await,
     };
     if disk_first
-        && let Some(result) = state.offline_disk_pick(ctx, spec, opts, &mut disk_meta).await?
+        && let Some(result) =
+            state.offline_disk_pick(ctx, spec, opts, &mut disk_meta, &mut mirror_probe).await?
     {
         return Ok(result);
     }
 
-    state.fetch_and_pick(ctx, spec, opts, disk_meta).await
+    state.fetch_and_pick(ctx, spec, opts, disk_meta, &mirror_probe).await
 }
 
 #[cfg(test)]

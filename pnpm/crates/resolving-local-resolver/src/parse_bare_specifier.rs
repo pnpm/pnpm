@@ -129,11 +129,21 @@ fn scheme_kind(bare: &str) -> Option<LocalSpecKind> {
     bare.starts_with("file:").then(|| file_or_directory(bare))
 }
 
-/// What a scheme-less specifier names, when its shape claims it.
+/// What a scheme-less specifier names, when its shape claims it. A specifier
+/// with a protocol another resolver owns is never a path, even when that
+/// resolver declines it, such as `npm:foo@file:../foo`.
 fn path_kind(bare: &str) -> Option<LocalSpecKind> {
-    (is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare)).then(|| {
-        file_or_directory(bare)
-    })
+    (has_path_shape(bare) && !has_other_protocol(bare)).then(|| file_or_directory(bare))
+}
+
+/// Whether `bare` has a path shape but opens with a protocol another resolver
+/// owns, so that resolver declined it and it is not a path either.
+pub(crate) fn is_declined_protocol_path(bare: &str) -> bool {
+    has_path_shape(bare) && has_other_protocol(bare)
+}
+
+fn has_path_shape(bare: &str) -> bool {
+    is_tarball_filename(bare) || contains_path_sep(bare) || is_filespec(bare)
 }
 
 fn file_or_directory(bare: &str) -> LocalSpecKind {
@@ -151,19 +161,14 @@ pub fn linked_directory(wanted: &WantedLocalDependency, project_dir: &Path) -> O
     if bare.starts_with("workspace:") || bare.starts_with("path:") {
         return None;
     }
-    let kind = scheme_kind(bare)
-        .or_else(|| {
-            // Another resolver claims a specifier with its own protocol, such as
-            // `npm:@scope/pkg@1` or `github:owner/repo`, before the local one.
-            (!has_other_protocol(bare)).then(|| path_kind(bare)).flatten()
-        })?;
+    let kind = scheme_kind(bare).or_else(|| path_kind(bare))?;
     (local_protocol(bare, kind, wanted.injected) == "link:").then(|| {
         local_spec_path(bare, project_dir)
     })
 }
 
-/// Whether `bare` starts with a protocol that the npm, JSR, catalog, git,
-/// or tarball resolver claims before the local one. Another `<word>:`
+/// Whether `bare` starts, in any letter case, with a protocol that the npm,
+/// JSR, catalog, git, or tarball resolver claims before the local one. Another `<word>:`
 /// prefix, such as `ab:c/d`, stays a local path, as it does for the install.
 fn has_other_protocol(bare: &str) -> bool {
     const CLAIMED: &[&str] = &[
@@ -180,7 +185,14 @@ fn has_other_protocol(bare: &str) -> bool {
         "https",
     ];
     bare.split_once(':')
-        .is_some_and(|(protocol, _)| CLAIMED.contains(&protocol) || protocol.starts_with("git+"))
+        .is_some_and(|(protocol, _)| {
+            CLAIMED
+                .iter()
+                .any(|claimed| claimed.eq_ignore_ascii_case(protocol))
+                || protocol
+                    .get(..4)
+                    .is_some_and(|head| head.eq_ignore_ascii_case("git+"))
+        })
 }
 
 /// Build the final [`LocalPackageSpec`] from a wanted dep that has

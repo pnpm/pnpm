@@ -310,6 +310,18 @@ impl<'a> Registry<'a> {
             .ok_or_else(|| miette::miette!("Python package {name} {version} is not a wheel"))?;
         validate_wheel_identity(wheel, &self.resolution.target.tags, name, version)?;
         let files = self.ingest_wheel::<Reporter>(wheel, buffer).await?;
+        // Without the integrity check, a store file edited through a hard
+        // link no longer matches the digest its path names.
+        let sha512 = if self.config.verify_store_integrity {
+            files
+                .iter()
+                .filter_map(|(name, file)| {
+                    Some((name.clone(), pnpm_fs::file_mode::cas_path_digest(&file.path)?))
+                })
+                .collect()
+        } else {
+            BTreeMap::new()
+        };
         let files: BTreeMap<_, _> = files
             .into_iter()
             .map(|(name, file)| (name, file.path))
@@ -319,6 +331,7 @@ impl<'a> Registry<'a> {
         Ok(Wheel {
             filename: wheel.name.clone(),
             files,
+            sha512,
             metadata,
             direct_url: self.source_provenance(name),
         })

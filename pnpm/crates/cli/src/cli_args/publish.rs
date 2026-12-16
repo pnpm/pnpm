@@ -162,6 +162,13 @@ impl PublishArgs {
     /// scripts, the registry request) and return the summaries instead of
     /// printing, so `publish` and `stage publish` can render them differently.
     /// `stage` sends the upload to the registry's staging endpoint.
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`stage` passes through to the publish options; the only branches that name it are `?` and `.await` desugarings"
+        )
+    )]
     pub(super) async fn publish_packages<Reporter: self::Reporter>(
         &self,
         dir: &Path,
@@ -190,7 +197,7 @@ impl PublishArgs {
                 self.run_recursive::<Reporter>(dir, config, stage, &before_packing_hooks).await?;
             return Ok(PublishedPackages::Recursive(published));
         }
-        let bumped = self.apply_new_version(dir)?;
+        let bumped = self.apply_new_version(dir, config.workspace_dir.as_deref())?;
         let summary = self.publish_single::<Reporter>(
             dir,
             config,

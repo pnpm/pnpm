@@ -8,6 +8,7 @@ use super::{
     Path,
     PathBuf,
     Reporter,
+    RootExclusion,
     RuntimePolicy,
     State,
     ThrottledClient,
@@ -133,7 +134,7 @@ impl InstallPipeline {
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
-            false,
+            RootExclusion::Never,
             certain_full_install,
         )
     }

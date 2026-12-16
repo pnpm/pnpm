@@ -4,15 +4,16 @@ use super::{
     FetchShasumsFileError,
     FetchVerifiedNodeShasumsError,
     MAX_SHASUMS_BYTES,
+    NO_RETRY,
     PickFileChecksumError,
     ShasumsFileItem,
     ShasumsTrust,
     fetch_shasums_file_cached,
-    fetch_shasums_file_cached_with_auth_headers,
     fetch_shasums_file_cached_with_retry,
+    fetch_shasums_file_with_auth_headers,
     fetch_verified_node_shasums,
     fetch_verified_node_shasums_file_cached,
-    fetch_verified_node_shasums_file_cached_with_auth_headers,
+    fetch_verified_node_shasums_file_with_auth_headers,
     is_signed_by_trusted_node_release_key,
     parse_shasums_file,
     pick_file_checksum_from_shasums_file,
@@ -201,12 +202,14 @@ async fn verified_fetch_caches_the_body_after_verification() {
     let client = pnpm_network::ThrottledClient::new_for_installs();
     let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
 
-    let fetched = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("fetch and verify");
-    let cached = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("serve from cache");
+    let fetched =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("fetch and verify");
+    let cached =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("serve from cache");
 
     assert_eq!(fetched, cached);
     shasums.assert_async().await;
@@ -232,7 +235,6 @@ async fn authenticated_verified_fetch_bypasses_the_cache() {
         .expect(2)
         .create_async()
         .await;
-    let cache_dir = tempfile::tempdir().expect("create temp cache dir");
     let client = pnpm_network::ThrottledClient::new_for_installs();
     let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
     let auth_headers = AuthHeaders::from_creds_map([
@@ -241,14 +243,9 @@ async fn authenticated_verified_fetch_bypasses_the_cache() {
     ]);
 
     for _ in 0..2 {
-        fetch_verified_node_shasums_file_cached_with_auth_headers(
-            &client,
-            &url,
-            Some(cache_dir.path()),
-            &auth_headers,
-        )
-        .await
-        .expect("fetch and verify");
+        fetch_verified_node_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
+            .await
+            .expect("fetch and verify");
     }
 
     shasums.assert_async().await;
@@ -291,7 +288,7 @@ async fn authenticated_verified_fetch_reselects_auth_after_redirects() {
     let auth_headers =
         AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
 
-    fetch_verified_node_shasums_file_cached_with_auth_headers(&client, &url, None, &auth_headers)
+    fetch_verified_node_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
         .await
         .expect("fetch redirected checksums and signature");
 
@@ -353,14 +350,9 @@ async fn auth_aware_verified_fetch_bypasses_cache_before_authenticated_redirect(
         &node_22_11_0_signature(),
     );
 
-    fetch_verified_node_shasums_file_cached_with_auth_headers(
-        &client,
-        &url,
-        Some(cache_dir.path()),
-        &auth_headers,
-    )
-    .await
-    .expect("fetch authenticated redirects instead of cached metadata");
+    fetch_verified_node_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
+        .await
+        .expect("fetch authenticated redirects instead of cached metadata");
 
     shasums_redirect.assert_async().await;
     shasums.assert_async().await;
@@ -391,7 +383,7 @@ async fn verified_fetch_does_not_cache_an_unverified_body() {
     let url = format!("{}/download/release/v22.11.0/SHASUMS256.txt", server.url());
 
     for _ in 0..2 {
-        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
             .await
             .expect_err("missing signature must fail");
     }
@@ -582,14 +574,9 @@ async fn authenticated_plain_fetch_ignores_and_preserves_the_url_cache() {
         cached_body.as_bytes(),
     );
 
-    let fetched = fetch_shasums_file_cached_with_auth_headers(
-        &client,
-        &url,
-        Some(cache_dir.path()),
-        &auth_headers,
-    )
-    .await
-    .expect("fetch authenticated body");
+    let fetched = fetch_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
+        .await
+        .expect("fetch authenticated body");
 
     assert_eq!(fetched[0].file_name, "fresh.tar.gz");
     assert_eq!(
@@ -622,7 +609,7 @@ async fn authenticated_plain_fetch_reselects_auth_after_redirects() {
     let auth_headers =
         AuthHeaders::from_creds_map([(nerf_dart(&url), "Bearer mirror-token".to_string())]);
 
-    fetch_shasums_file_cached_with_auth_headers(&client, &url, None, &auth_headers)
+    fetch_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
         .await
         .expect("fetch redirected checksums");
 
@@ -665,14 +652,9 @@ async fn auth_aware_plain_fetch_bypasses_cache_before_authenticated_redirect() {
         cached_body.as_bytes(),
     );
 
-    let fetched = fetch_shasums_file_cached_with_auth_headers(
-        &client,
-        &url,
-        Some(cache_dir.path()),
-        &auth_headers,
-    )
-    .await
-    .expect("fetch authenticated redirect instead of cached metadata");
+    let fetched = fetch_shasums_file_with_auth_headers(&client, &url, &auth_headers, NO_RETRY)
+        .await
+        .expect("fetch authenticated redirect instead of cached metadata");
 
     assert_eq!(fetched[0].file_name, "fresh.tar.gz");
     assert_eq!(
@@ -726,12 +708,14 @@ async fn seeded_verified_cache_without_valid_signature_is_refetched() {
         b"not a signature",
     );
 
-    let refetched = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("seeded entry rejected, genuine pair fetched");
-    let cached = fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()))
-        .await
-        .expect("genuine pair now serves from the cache");
+    let refetched =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("seeded entry rejected, genuine pair fetched");
+    let cached =
+        fetch_verified_node_shasums_file_cached(&client, &url, Some(cache_dir.path()), NO_RETRY)
+            .await
+            .expect("genuine pair now serves from the cache");
 
     assert_eq!(refetched, cached);
     assert!(
@@ -812,3 +796,6 @@ const NODE_22_11_0_SIGNATURE_B64: &str = concat!(
     "+meX1EoRTSZliUd/NGx7F9MwzpHrxfEDTJCHbtGwwyfbc6WuzCfRR14riE/g=",
 );
 // cspell:enable
+
+mod moving;
+mod retry;

@@ -22,23 +22,13 @@ use std::{
     io::Read,
 };
 
-struct TarballContents {
-    files: Vec<String>,
-    bundled: BTreeSet<String>,
-    manifest: Value,
-    unpacked_size: u64,
-}
-
 /// Parse a packed (gzipped or plain) tarball and return its
 /// [`PublishSummary`]. The tarball must contain a parseable
 /// `package/package.json` with a name and version.
 pub(super) fn summarize_tarball(tarball_data: &[u8]) -> miette::Result<PublishSummary> {
-    let TarballContents {
-        mut files,
-        bundled,
-        manifest,
-        unpacked_size,
-    } = read_tarball_contents(tarball_data, true)?;
+    let mut contents = FileSummary::default();
+    let manifest = read_tarball(tarball_data, |path, size| contents.push_file(path, size))?;
+    let FileSummary { mut files, bundled, unpacked_size } = contents;
 
     sort_paths_en_locale(&mut files);
     let name = manifest_string(&manifest, "name");
@@ -66,18 +56,16 @@ pub(super) fn summarize_tarball(tarball_data: &[u8]) -> miette::Result<PublishSu
 
 /// Read the published `package.json` held in a packed tarball.
 pub(super) fn read_tarball_manifest(tarball_data: &[u8]) -> miette::Result<Value> {
-    Ok(read_tarball_contents(tarball_data, false)?.manifest)
+    read_tarball(tarball_data, |_, _| {})
 }
 
-fn read_tarball_contents(
-    tarball_data: &[u8],
-    include_summary: bool,
-) -> miette::Result<TarballContents> {
+/// The tarball's validated `package/package.json`. `on_file` sees the path
+/// and size of every file entry.
+fn read_tarball(tarball_data: &[u8], mut on_file: impl FnMut(&str, u64)) -> miette::Result<Value> {
     let tar_bytes = maybe_gunzip(tarball_data)?;
     let mut archive = tar::Archive::new(tar_bytes.as_slice());
     archive.set_max_metadata_size(Some(pnpm_tarball::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
-    let mut contents = FileSummary::default();
     let mut manifest_text: Option<String> = None;
 
     let entries = archive
@@ -87,8 +75,8 @@ fn read_tarball_contents(
     for entry in entries {
         let mut entry = entry.into_diagnostic().wrap_err("read a staged tarball entry")?;
         let path = String::from_utf8_lossy(&entry.path_bytes()).into_owned();
-        if include_summary && entry.header().entry_type().is_file() {
-            contents.push_file(&path, entry.size());
+        if entry.header().entry_type().is_file() {
+            on_file(&path, entry.size());
         }
         if path == "package/package.json" {
             manifest_text = Some(read_entry_text(&mut entry)?);
@@ -103,13 +91,7 @@ fn read_tarball_contents(
         return Err(StageError::TarballManifestNotFound.into());
     }
     validate_package_identity(&name, &version)?;
-
-    Ok(TarballContents {
-        files: contents.files,
-        bundled: contents.bundled,
-        manifest,
-        unpacked_size: contents.unpacked_size,
-    })
+    Ok(manifest)
 }
 
 fn read_entry_text(entry: &mut tar::Entry<'_, &[u8]>) -> miette::Result<String> {

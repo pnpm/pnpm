@@ -235,7 +235,7 @@ impl std::fmt::Display for Shown<'_> {
         if let Some(before) = before_embedded_userinfo(&redacted) {
             return formatter.write_str(before);
         }
-        if redacted != decoded.as_ref() {
+        if redacted != decoded {
             return formatter.write_str(&redacted);
         }
         formatter.write_str(&pnpm_network::redact_and_sanitize(self.0))

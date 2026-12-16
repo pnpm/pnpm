@@ -6,6 +6,7 @@ use super::{
     groups::granted_teams,
     rejected,
     token_payload,
+    token_verifier,
     verify_workload,
     workload::{
         binding_matches,
@@ -149,7 +150,8 @@ fn verifies_signature_issuer_audience_and_times() {
     let issuer = "https://issuer.example";
     let config = config(issuer);
     let keys: CoreJsonWebKeySet = serde_json::from_value(jwks(&signing_key())).unwrap();
-    verify_workload(&config, &keys, &sign(&payload(issuer), &signing_key())).unwrap();
+    let verifier = token_verifier(&config, &keys).unwrap();
+    verify_workload(&config, &verifier, &sign(&payload(issuer), &signing_key())).unwrap();
     for (claim, value) in [
         ("iss", json!("https://attacker.example")),
         ("aud", json!("other")),
@@ -162,18 +164,18 @@ fn verifies_signature_issuer_audience_and_times() {
         let mut claims = payload(issuer);
         claims[claim] = value;
         assert!(
-            verify_workload(&config, &keys, &sign(&claims, &signing_key())).is_err(),
+            verify_workload(&config, &verifier, &sign(&claims, &signing_key())).is_err(),
             "accepted {claim}: {claims}",
         );
     }
     let other_key = SigningKey::from_bytes((&[43u8; 32]).into()).unwrap();
-    assert!(verify_workload(&config, &keys, &sign(&payload(issuer), &other_key)).is_err());
+    assert!(verify_workload(&config, &verifier, &sign(&payload(issuer), &other_key)).is_err());
     let unsigned = format!(
         "{}.{}.",
         BASE64_URL_SAFE_NO_PAD.encode(br#"{"alg":"none"}"#),
         BASE64_URL_SAFE_NO_PAD.encode(serde_json::to_vec(&payload(issuer)).unwrap()),
     );
-    assert!(verify_workload(&config, &keys, &unsigned).is_err());
+    assert!(verify_workload(&config, &verifier, &unsigned).is_err());
     for missing in ["iss", "aud", "sub", "exp", "iat"] {
         let mut claims = payload(issuer);
         claims
@@ -181,7 +183,7 @@ fn verifies_signature_issuer_audience_and_times() {
             .unwrap()
             .remove(missing);
         assert!(
-            verify_workload(&config, &keys, &sign(&claims, &signing_key())).is_err(),
+            verify_workload(&config, &verifier, &sign(&claims, &signing_key())).is_err(),
             "accepted missing {missing}",
         );
     }
@@ -508,7 +510,8 @@ fn verifies_rs256_workload_tokens() {
     let signature =
         key.sign(&CoreJwsSigningAlgorithm::RsaSsaPkcs1V15Sha256, message.as_bytes()).unwrap();
     let token = format!("{message}.{}", BASE64_URL_SAFE_NO_PAD.encode(signature));
-    verify_workload(&config(issuer), &keys, &token).unwrap();
+    verify_workload(&config(issuer), &token_verifier(&config(issuer), &keys).unwrap(), &token)
+        .unwrap();
 }
 
 #[tokio::test]

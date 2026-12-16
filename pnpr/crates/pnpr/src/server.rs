@@ -140,7 +140,7 @@ use tar_responses::{
     TgzTrust,
     stored_tar_response,
     tar_decode_limit,
-    tar_integrity_of,
+    tar_integrity_of_each_chunk,
     tar_integrity_within,
     tar_resource_integrity,
     tar_response,

@@ -233,6 +233,54 @@ impl OpenDir {
         }
         if let Some(dir) = current { Ok(Some(dir)) } else { self.try_reopen().map(Some) }
     }
+
+    /// Open a regular descendant file beneath `self` for reading without
+    /// following symbolic links at any path component or blocking on a FIFO.
+    ///
+    /// Returns `Ok(None)` when the path resolves to a symlink, directory, FIFO,
+    /// or other non-regular file, and returns `Err` for lookup failures such as
+    /// [`ErrorKind::NotFound`] or [`ErrorKind::PermissionDenied`].
+    pub fn open_descendant_file(&self, rel: &Path) -> io::Result<Option<fs::File>> {
+        let opened = match self.open_descendant_file_raw(rel) {
+            Ok(file) => file,
+            Err(error) if is_non_regular_or_symlink(&error) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        if !opened.metadata()?.file_type().is_file() {
+            return Ok(None);
+        }
+        Ok(Some(opened))
+    }
+
+    fn open_descendant_file_raw(&self, rel: &Path) -> io::Result<fs::File> {
+        #[cfg(unix)]
+        {
+            pnpm_ffi_fs::open_file_beneath_without_blocking(&self.handle, rel)
+        }
+        #[cfg(windows)]
+        {
+            pnpm_ffi_fs::open_file_beneath_without_blocking(self.pinned.root_handle(), rel)
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            let dir = fs::File::open(&self.path)?;
+            pnpm_ffi_fs::open_file_beneath_without_blocking(&dir, rel)
+        }
+    }
+}
+
+fn is_non_regular_or_symlink(error: &io::Error) -> bool {
+    let kind_matches = matches!(error.kind(), ErrorKind::IsADirectory | ErrorKind::NotADirectory);
+    #[cfg(unix)]
+    return kind_matches
+        || matches!(
+            error.raw_os_error(),
+            Some(libc::ELOOP | libc::EMLINK | libc::EXDEV | libc::ENXIO | libc::EOPNOTSUPP),
+        );
+    #[cfg(target_os = "wasi")]
+    return kind_matches || matches!(error.raw_os_error(), Some(libc::ELOOP | libc::EXDEV));
+    #[cfg(not(any(unix, target_os = "wasi")))]
+    kind_matches
 }
 
 fn validate_child_name(name: &OsStr) -> io::Result<&OsStr> {

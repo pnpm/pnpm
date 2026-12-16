@@ -461,7 +461,7 @@ impl PnprClient {
 
     /// Obtain cached handshake capability from the server.
     pub async fn ensure_handshake(&self) -> Result<&HandshakeCapability, PnprClientError> {
-        self.capability.get_or_try_init(|| self.fetch_handshake(None)).await
+        self.capability.get_or_try_init(|| self.fetch_handshake()).await
     }
 
     /// Negotiate the highest common resolver protocol version with the server.
@@ -505,14 +505,18 @@ impl PnprClient {
         Ok(())
     }
 
-    async fn fetch_handshake(
+    async fn fetch_handshake(&self) -> Result<HandshakeCapability, PnprClientError> {
+        self.send_handshake(self.handshake_request()).await
+    }
+
+    fn handshake_request(&self) -> reqwest::RequestBuilder {
+        self.http.get(format!("{}-/pnpr", self.base_url))
+    }
+
+    async fn send_handshake(
         &self,
-        timeout: Option<Duration>,
+        get: reqwest::RequestBuilder,
     ) -> Result<HandshakeCapability, PnprClientError> {
-        let mut get = self.http.get(format!("{}-/pnpr", self.base_url));
-        if let Some(timeout) = timeout {
-            get = get.timeout(timeout);
-        }
         let response = get.send().await?;
         let response = check_status(response, &format!("GET {}-/pnpr", self.base_url)).await?;
         let body: HandshakeResponse = response.json().await?;
@@ -525,7 +529,7 @@ impl PnprClient {
     /// `/-/pnpr/v0/resolve`. A server advertising no ecosystems resolves
     /// npm alone.
     pub async fn supports_ecosystem(&self, ecosystem: &str) -> Result<bool, PnprClientError> {
-        let capability = self.fetch_handshake(None).await?;
+        let capability = self.fetch_handshake().await?;
         Self::require_resolver_protocol(&capability)?;
         Ok(capability
             .protocol("resolver")

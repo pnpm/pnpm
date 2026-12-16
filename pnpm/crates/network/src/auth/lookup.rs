@@ -32,40 +32,13 @@ impl AuthHeaders {
             return Some(basic);
         }
         if let Some(scope) = package_scope(pkg_name)
-            && let Some(resolved) = self.lookup_with_port_fallback(&parsed, Some(scope))
+            && let Some(resolved) = lookup_with_port_fallback(&parsed, |parsed| {
+                self.lookup_scope_by_nerf(parsed, scope)
+            })
         {
             return resolved;
         }
-        self.lookup_with_port_fallback(&parsed, None)?
-    }
-
-    /// Look a URL's credential up, retrying without the port when the URL
-    /// carries one, pnpm's `//host:port/` and `//host/` keys both apply.
-    ///
-    /// Returns `None` when no key matched (so the caller falls through to the
-    /// next candidate) and `Some(_)` when a key matched, even `Some(None)`, a
-    /// matched `tokenHelper` that failed to resolve. A match is final: pnpm's
-    /// most-specific key owns the decision, so a failed helper must not fall
-    /// back to a shorter prefix or a different scope and send another
-    /// credential.
-    #[expect(
-        clippy::option_option,
-        reason = "`None` is no key matched, `Some(None)` a matched `tokenHelper` that failed"
-    )]
-    pub(super) fn lookup_with_port_fallback(
-        &self,
-        parsed: &ParsedUrl<'_>,
-        scope: Option<&str>,
-    ) -> Option<Option<String>> {
-        let lookup = |parsed: &ParsedUrl<'_>| match scope {
-            Some(scope) => self.lookup_scope_by_nerf(parsed, scope),
-            None => self.lookup_by_nerf(parsed),
-        };
-        if let Some(resolved) = lookup(parsed) {
-            return Some(resolved);
-        }
-        parsed.port?;
-        lookup(&parsed.with_port_stripped())
+        lookup_with_port_fallback(&parsed, |parsed| self.lookup_by_nerf(parsed))?
     }
 
     /// Walk package-scope keys for `scope` longest-prefix first. Returns
@@ -121,6 +94,30 @@ impl AuthHeaders {
         }
         None
     }
+}
+
+/// Look a URL's credential up with `lookup`, retrying without the port when
+/// the URL carries one, pnpm's `//host:port/` and `//host/` keys both apply.
+///
+/// Returns `None` when no key matched (so the caller falls through to the
+/// next candidate) and `Some(_)` when a key matched, even `Some(None)`, a
+/// matched `tokenHelper` that failed to resolve. A match is final: pnpm's
+/// most-specific key owns the decision, so a failed helper must not fall
+/// back to a shorter prefix or a different scope and send another
+/// credential.
+#[expect(
+    clippy::option_option,
+    reason = "`None` is no key matched, `Some(None)` a matched `tokenHelper` that failed"
+)]
+fn lookup_with_port_fallback(
+    parsed: &ParsedUrl<'_>,
+    lookup: impl Fn(&ParsedUrl<'_>) -> Option<Option<String>>,
+) -> Option<Option<String>> {
+    if let Some(resolved) = lookup(parsed) {
+        return Some(resolved);
+    }
+    parsed.port?;
+    lookup(&parsed.with_port_stripped())
 }
 
 impl TokenHelpers {

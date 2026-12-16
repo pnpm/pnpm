@@ -12,14 +12,23 @@
 //! caller can refuse the write.
 
 pub(crate) use allow_builds::{
-    add_undecided_allow_build,
+    add_undecided_allow_build_in_batch,
     prune_allow_builds,
+};
+pub(crate) use batch::{
+    BatchReplaceMode,
+    ManifestBatch,
 };
 pub(crate) use catalogs::{
     CatalogReferences,
     add_catalogs,
     edit_catalog_option,
     remove_unused_catalogs,
+};
+pub(crate) use inline_check::first_unsupported_inline_key;
+pub(crate) use mapping::{
+    add_config_dependencies,
+    add_overrides_batch,
 };
 pub use patched_dependencies::PatchFixClaimMode;
 pub(crate) use patched_dependencies::{
@@ -28,9 +37,9 @@ pub(crate) use patched_dependencies::{
     upsert_patched_dependency,
 };
 pub(crate) use permissions::{
-    remove_allow_build,
-    set_global_packages_permission,
-    set_permission,
+    remove_allow_build_in_batch,
+    set_global_packages_permission_in_batch,
+    set_permission_in_batch,
 };
 pub(crate) use policies::{
     prune_minimum_release_age_excludes,
@@ -59,10 +68,6 @@ use std::{
 };
 
 use indexmap::IndexMap;
-use pnpm_catalogs_types::{
-    Catalogs,
-    DEFAULT_CATALOG_NAME,
-};
 use yamlpatch::{
     Op,
     Patch,
@@ -82,65 +87,10 @@ use crate::{
     render,
 };
 
-/// Upsert one `name → specifier` entry into the top-level
-/// `configDependencies:` block, creating the block if absent. Returns
-/// whether anything changed.
-pub(crate) fn add_config_dependency(
-    manifest: &mut Manifest,
-    name: &str,
-    specifier: &str,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "configDependencies";
-    let current_matches = manifest.config_dependencies
-        .as_ref()
-        .and_then(|deps| deps.get(name))
-        .map(String::as_str)
-        == Some(specifier);
-    let changed = upsert_top_level_entry(manifest, BLOCK, name, specifier, current_matches)?;
-    if changed {
-        manifest.config_dependencies
-            .get_or_insert_with(IndexMap::new)
-            .insert(name.to_string(), specifier.to_string());
-    }
-    Ok(changed)
-}
-
-/// Upsert one `selector → specifier` entry into the top-level `overrides:`
-/// block, creating the block if absent. Returns whether anything changed.
-pub(crate) fn add_overrides(
-    manifest: &mut Manifest,
-    selector: &str,
-    specifier: &str,
-) -> Result<bool, Box<yamlpatch::Error>> {
-    const BLOCK: &str = "overrides";
-    let current_matches = manifest.overrides
-        .as_ref()
-        .and_then(|deps| deps.get(selector))
-        .map(String::as_str)
-        == Some(specifier);
-    let path = manifest.document.sections.overrides();
-    let changed = if path.len() > 1 {
-        nested::set_nested_entry(
-            manifest,
-            path,
-            selector,
-            (&render::render_value(specifier), &serde_json::Value::from(specifier)),
-        )
-    } else {
-        upsert_top_level_entry(manifest, BLOCK, selector, specifier, current_matches)?
-    };
-    if changed {
-        manifest.overrides
-            .get_or_insert_with(IndexMap::new)
-            .insert(selector.to_string(), specifier.to_string());
-    }
-    Ok(changed)
-}
-
 /// Delete the given `selectors` from the top-level `overrides:` block,
 /// dropping the whole block when nothing remains. Selectors absent from the
 /// block are ignored. Returns whether anything changed. The inverse of
-/// [`add_overrides`].
+/// [`add_overrides_batch`].
 pub(crate) fn remove_overrides(manifest: &mut Manifest, selectors: &[String]) -> bool {
     const BLOCK: &str = "overrides";
     let present: Vec<String> = match manifest.overrides.as_ref() {
@@ -244,7 +194,7 @@ fn upsert_top_level_entry(
             }
             replace_value_at(text, &[block_name], key, value)?
         } else {
-            write_entry_at(text, &[block_name], key, value)
+            write_rendered_entry_at(text, &[block_name], key, &render::render_value(value))
         };
         manifest.document.set_text(new_text);
     } else {
@@ -428,12 +378,16 @@ use sequences::{
 mod allow_builds;
 use allow_builds::render_bool;
 
+mod batch;
+
+mod entry_scan;
+
+mod inline_check;
+
 mod mapping;
 use mapping::{
     replace_value_at,
     replace_value_text_at,
-    upsert,
-    write_entry_at,
     write_rendered_entry_at,
 };
 

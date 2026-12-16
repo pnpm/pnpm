@@ -21,7 +21,6 @@ use pnpm_directory_fetcher::{
     DirectoryFetcher,
     DirectoryFetcherError,
 };
-use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     DirectoryResolution,
     LockfileResolution,
@@ -163,16 +162,9 @@ pub(super) fn fetch_directory_resolution(
     dir_resolution: &DirectoryResolution,
     files: CopyFiles,
 ) -> Result<(pnpm_fs::CasPaths, bool), InstallPackageBySnapshotError> {
-    let output = walk_directory(directory_resolution_dir(workspace_root, dir_resolution), files)
+    let output = walk_directory(dir_resolution.source_dir(workspace_root), files)
         .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
     Ok((pnpm_fs::cas_paths_from_paths(output.files_map), output.exists))
-}
-
-fn directory_resolution_dir(
-    workspace_root: &Path,
-    dir_resolution: &DirectoryResolution,
-) -> PathBuf {
-    lexical_normalize(&workspace_root.join(&dir_resolution.directory))
 }
 
 /// Swap the fetched `package.json` of a workspace package that `pnpm deploy`
@@ -460,7 +452,7 @@ impl InstallPackageBySnapshot<'_> {
         if let Some(deployed_manifests) = &config.deployed_manifests {
             use_deployed_manifest::<Reporter>(
                 deployed_manifests,
-                &directory_resolution_dir(self.ctx.workspace_root, dir_resolution),
+                &dir_resolution.source_dir(self.ctx.workspace_root),
                 files,
                 &mut cas_paths,
                 self.ctx.requester,

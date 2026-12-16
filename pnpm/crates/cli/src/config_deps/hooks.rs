@@ -11,10 +11,10 @@ use super::{
     HashMap,
     HookContext,
     HookLog,
+    HookLogFn,
     Host,
     IntoDiagnostic,
     LogEvent,
-    LogFn,
     LogLevel,
     Path,
     PathBuf,
@@ -184,7 +184,7 @@ async fn execute_update_config_hooks<Reporter: self::Reporter>(
     let mut ignored_hooks = Vec::new();
     let mut patch_fix_tracker = patch_fix_tracker::PatchFixHookTracker::new(&current);
     for (pnpmfile, hook) in pnpmfiles.iter().zip(hooks) {
-        let ctx = HookContext { log: hook_logger::<Reporter>(pnpmfile, prefix.clone()), dir: None };
+        let ctx = HookContext { log: hook_logger::<Reporter>(prefix.clone()), dir: None };
         current = hook
             .update_config(current, ctx)
             .await
@@ -530,12 +530,11 @@ pub(super) fn config_delta(input: &Value, output: &Value) -> Value {
 
 /// A `context.log(...)` sink that forwards each hook log line to the
 /// `pnpm:hook` channel, tagged with the pnpmfile it came from.
-fn hook_logger<Reporter: self::Reporter>(pnpmfile: &Path, prefix: String) -> LogFn {
-    let from = pnpmfile.to_string_lossy().into_owned();
-    Arc::new(move |message| {
+fn hook_logger<Reporter: self::Reporter>(prefix: String) -> HookLogFn {
+    Arc::new(move |pnpmfile: &Path, message| {
         Reporter::emit(&LogEvent::Hook(HookLog {
             level: LogLevel::Debug,
-            from: from.clone(),
+            from: pnpmfile.to_string_lossy().into_owned(),
             hook: "updateConfig".to_string(),
             prefix: prefix.clone(),
             message,

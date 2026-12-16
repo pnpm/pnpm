@@ -372,22 +372,18 @@ pub(super) fn view_queries<'query>(
     let (namespace, name) = key.params_in(Ecosystem::Oci);
     [
         query!(
-            "SELECT m.entry FROM oci_manifests m
-             WHERE m.namespace = ?1 AND m.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'oci' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT m.entry FROM packages p
+             JOIN oci_manifests m ON m.namespace = p.namespace AND m.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'oci' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY m.digest",
             namespace,
             name,
             unless,
         ),
         query!(
-            "SELECT t.tag, t.digest, t.updated FROM oci_tags t
-             WHERE t.namespace = ?1 AND t.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'oci' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT t.tag, t.digest, t.updated FROM packages p
+             JOIN oci_tags t ON t.namespace = p.namespace AND t.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'oci' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY t.tag",
             namespace,
             name,

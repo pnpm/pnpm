@@ -297,3 +297,212 @@ test('fetch timeout causes cross the guest boundary without exposing cause messa
     }
   }
 })
+
+test('a failed resource close returns a nonzero status through a live worker', async () => {
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close' && request.handle === 99) throw new Error('Invalid resource handle: 99')
+    },
+    async close () {},
+  })
+  const importsUrl = new URL('./guest-imports.mjs', import.meta.url).href
+  const source = `
+    const { parentPort } = require('node:worker_threads');
+    (async () => {
+      const { createGuestImports } = await import(${JSON.stringify(importsUrl)});
+      const imports = createGuestImports(new WebAssembly.Memory({ initial: 1 }), message => parentPort.postMessage(message));
+      parentPort.postMessage({ result: { failed: imports.resource_close(99), closed: imports.resource_close(1) } });
+    })();
+  `
+  const worker = new Worker(source, { eval: true })
+  services.attach(worker)
+  try {
+    const result = await new Promise((resolve, reject) => {
+      worker.on('error', reject)
+      worker.on('message', message => { if (message.result) resolve(message.result) })
+    })
+    assert.deepEqual(result, { failed: -1, closed: 0 })
+  } finally {
+    await worker.terminate()
+    await services.close()
+  }
+})
+
+test('a failed cleanup during cancellation surfaces at shutdown', async () => {
+  const cleanupError = new Error('stream cancellation failed')
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close') throw cleanupError
+      return { handle: 7 }
+    },
+    async close () {},
+  })
+  const id = await services.dispatch('start', [{ operation: 'network.request' }])
+  assert.equal(await services.dispatch('wait', []), id)
+  assert.equal(await services.dispatch('cancel', [id]), 0)
+  await assert.rejects(services.close(), error => error instanceof AggregateError && error.errors.includes(cleanupError))
+})
+
+test('Uint8Array responses serialize across empty, top-level, nested, and shared structures', async () => {
+  const shared = { bytes: Uint8Array.of(1, 2) }
+  const timestamp = new Date('2026-01-01T00:00:00.000Z')
+  const cases = [
+    { input: new Uint8Array(), expected: [] },
+    { input: Uint8Array.of(10, 20, 30), expected: [10, 20, 30] },
+    {
+      input: {
+        empty: new Uint8Array(),
+        nested: { first: shared, second: shared, items: [new Uint8Array(), Uint8Array.of(255)] },
+        buffer: Buffer.from([7, 8]),
+        timestamp,
+        custom: { toJSON (key) { return { key, bytes: Uint8Array.of(3, 4) } } },
+        label: 'ok',
+      },
+      expected: {
+        empty: [],
+        nested: { first: { bytes: [1, 2] }, second: { bytes: [1, 2] }, items: [[], [255]] },
+        buffer: { type: 'Buffer', data: [7, 8] },
+        timestamp: '2026-01-01T00:00:00.000Z',
+        custom: { key: 'custom', bytes: [3, 4] },
+        label: 'ok',
+      },
+    },
+  ]
+  for (const { input, expected } of cases) {
+    const services = createGuestOperations({
+      async dispatch () { return input },
+      async close () {},
+    })
+    try {
+      const id = await services.dispatch('start', [{ operation: 'custom.bytes' }])
+      assert.equal(await services.dispatch('wait', []), id)
+      const length = await services.dispatch('length', [id])
+      const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+      assert.deepEqual(response, { ok: true, value: expected })
+    } finally {
+      await services.close()
+    }
+  }
+})
+
+test('circular responses close their resource and deliver an error', async () => {
+  const closed = []
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close') closed.push(request.handle)
+      else {
+        const circular = { handle: 9 }
+        circular.self = circular
+        return circular
+      }
+    },
+    async close () {},
+  })
+  try {
+    const id = await services.dispatch('start', [{ operation: 'network.request' }])
+    assert.equal(await services.dispatch('wait', []), id)
+    const length = await services.dispatch('length', [id])
+    const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+    assert.equal(response.ok, false)
+    assert.match(response.error.message, /circular/i)
+    assert.deepEqual(closed, [9])
+  } finally {
+    await services.close()
+  }
+})
+
+test('getters are read once and primitive wrappers preserve their JSON unboxing', async () => {
+  let plainReads = 0
+  let binaryReads = 0
+  let arrayReads = 0
+  let toJsonGetterReads = 0
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'getters-plain') {
+        return { get count () { return ++plainReads }, label: 'ok' }
+      }
+      if (request.operation === 'getters-binary') {
+        return { get count () { return ++binaryReads }, bytes: Uint8Array.of(5, 6) }
+      }
+      if (request.operation === 'getters-mutate') {
+        return { a: 1, get b () { this.a = 2; return 0 } }
+      }
+      if (request.operation === 'getters-array') {
+        const list = [Uint8Array.of(1)]
+        Object.defineProperty(list, 1, { enumerable: true, get () { return ++arrayReads } })
+        return list
+      }
+      if (request.operation === 'tojson-self-ref') {
+        return { toJSON (key) { return key === 'value' ? { again: this } : 1 } }
+      }
+      if (request.operation === 'tojson-nested') {
+        return { toJSON () { return { label: 'keep', bytes: Uint8Array.of(1, 2), toJSON () { return 'drop' } } } }
+      }
+      if (request.operation === 'tojson-getter') {
+        return { get toJSON () { toJsonGetterReads++; return () => ({ bytes: Uint8Array.of(9) }) } }
+      }
+      if (request.operation === 'custom-array-methods') {
+        const list = [Uint8Array.of(1), Uint8Array.of(2)]
+        list.slice = null
+        list.push = null
+        return list
+      }
+      if (request.operation === 'proxy-object') {
+        return new Proxy({ bytes: Uint8Array.of(1), count: 1 }, {
+          get (target, property, receiver) {
+            return property === 'count' ? 2 : Reflect.get(target, property, receiver)
+          },
+        })
+      }
+      if (request.operation === 'proxy-array') {
+        return new Proxy([Uint8Array.of(1), 1], {
+          get (target, property, receiver) {
+            return property === '1' ? 2 : Reflect.get(target, property, receiver)
+          },
+        })
+      }
+      if (request.operation === 'proxy-prototype') {
+        const result = Object.create(new Proxy({}, {
+          getOwnPropertyDescriptor () { throw new Error('prototype descriptor trap') },
+        }))
+        result.count = 1
+        return result
+      }
+      if (request.operation === 'own-proto') {
+        return Object.assign(JSON.parse('{"__proto__":{"keep":1}}'), { bytes: Uint8Array.of(1) })
+      }
+      // eslint-disable-next-line no-new-wrappers -- Verify JSON unboxing semantics for boxed primitives with extra properties.
+      return { num: Object.assign(new Number(7), { bytes: Uint8Array.of(1) }), str: Object.assign(new String('hi'), { bytes: Uint8Array.of(2) }), bool: Object.assign(new Boolean(true), { bytes: Uint8Array.of(3) }) }
+    },
+    async close () {},
+  })
+  try {
+    for (const [operation, expected] of [
+      ['getters-plain', { ok: true, value: { count: 1, label: 'ok' } }],
+      ['getters-binary', { ok: true, value: { count: 1, bytes: [5, 6] } }],
+      ['getters-mutate', { ok: true, value: { a: 1, b: 0 } }],
+      ['getters-array', { ok: true, value: [[1], 1] }],
+      ['tojson-self-ref', { ok: true, value: { again: 1 } }],
+      ['tojson-nested', { ok: true, value: { label: 'keep', bytes: [1, 2] } }],
+      ['tojson-getter', { ok: true, value: { bytes: [9] } }],
+      ['custom-array-methods', { ok: true, value: [[1], [2]] }],
+      ['proxy-object', { ok: true, value: { bytes: [1], count: 2 } }],
+      ['proxy-array', { ok: true, value: [[1], 2] }],
+      ['proxy-prototype', { ok: true, value: { count: 1 } }],
+      ['own-proto', JSON.parse('{"ok":true,"value":{"__proto__":{"keep":1},"bytes":[1]}}')],
+      ['wrappers', { ok: true, value: { num: 7, str: 'hi', bool: true } }],
+    ]) {
+      const id = await services.dispatch('start', [{ operation }])
+      assert.equal(await services.dispatch('wait', []), id)
+      const length = await services.dispatch('length', [id])
+      const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+      assert.deepEqual(response, expected)
+    }
+    assert.equal(plainReads, 1)
+    assert.equal(binaryReads, 1)
+    assert.equal(arrayReads, 1)
+    assert.equal(toJsonGetterReads, 1)
+  } finally {
+    await services.close()
+  }
+})

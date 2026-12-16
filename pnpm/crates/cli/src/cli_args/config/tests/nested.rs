@@ -2,6 +2,7 @@ use super::{
     ConfigFlags,
     ConfigLocation,
     TempDir,
+    config_delete,
     config_set,
     config_with_dir,
     flags,
@@ -24,7 +25,7 @@ fn dotted_set_edits_only_the_named_global_field() {
         tmp.path(),
         flags(true, None, false),
         "globalPackagesConfig.virtual-store-type".into(),
-        Some("project".into()),
+        "project".into(),
     )
     .unwrap();
     assert!(std::fs::read_to_string(&path).unwrap().contains("# keep this comment"));
@@ -37,7 +38,7 @@ fn dotted_set_edits_only_the_named_global_field() {
         tmp.path(),
         flags(true, None, true),
         "globalPackagesConfig".into(),
-        Some(r#"{"virtualStoreType":"global"}"#.into()),
+        r#"{"virtualStoreType":"global"}"#.into(),
     )
     .unwrap();
     assert_eq!(
@@ -56,12 +57,11 @@ fn dotted_delete_removes_only_the_named_global_field() {
         "globalPackagesConfig:\n  trustPolicy: no-downgrade # keep this comment\n  virtualStoreType: project\n",
     )
     .unwrap();
-    config_set(
+    config_delete(
         &config,
         tmp.path(),
         ConfigFlags { global: true, ..ConfigFlags::default() },
         "globalPackagesConfig.virtualStoreType".into(),
-        None,
     )
     .unwrap();
     assert!(std::fs::read_to_string(&path).unwrap().contains("# keep this comment"));
@@ -77,23 +77,21 @@ fn dotted_delete_of_a_missing_field_writes_nothing() {
     let path = tmp.path().join("config.yaml");
     let original = "globalPackagesConfig:\n  trustPolicy: no-downgrade\n";
     std::fs::write(&path, original).unwrap();
-    config_set(
+    config_delete(
         &config_with_dir(tmp.path()),
         tmp.path(),
         ConfigFlags { global: true, ..ConfigFlags::default() },
         "globalPackagesConfig.virtualStoreType".into(),
-        None,
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
 
     let missing_dir = tmp.path().join("missing-config");
-    config_set(
+    config_delete(
         &config_with_dir(&missing_dir),
         tmp.path(),
         ConfigFlags { global: true, ..ConfigFlags::default() },
         "globalPackagesConfig.virtualStoreType".into(),
-        None,
     )
     .unwrap();
     assert!(!missing_dir.join("config.yaml").exists());
@@ -104,12 +102,11 @@ fn dotted_delete_removes_a_project_field() {
     let tmp = TempDir::new().unwrap();
     let path = tmp.path().join("pnpm-workspace.yaml");
     std::fs::write(&path, "catalog:\n  example: '1.0.0'\n  other: '2.0.0'\n").unwrap();
-    config_set(
+    config_delete(
         &config_with_dir(tmp.path()),
         tmp.path(),
         ConfigFlags { location: Some(ConfigLocation::Project), ..ConfigFlags::default() },
         "catalog.example".into(),
-        None,
     )
     .unwrap();
     assert_eq!(read_yaml(&path).unwrap(), json!({"catalog":{"other":"2.0.0"}}));
@@ -124,12 +121,11 @@ fn dotted_delete_removes_a_field_of_a_refused_project_setting() {
         "globalPackagesConfig:\n  trustPolicy: no-downgrade\n  virtualStoreType: project\n",
     )
     .unwrap();
-    config_set(
+    config_delete(
         &config_with_dir(tmp.path()),
         tmp.path(),
         ConfigFlags { location: Some(ConfigLocation::Project), ..ConfigFlags::default() },
         "globalPackagesConfig.virtualStoreType".into(),
-        None,
     )
     .unwrap();
     assert_eq!(
@@ -144,12 +140,11 @@ fn dotted_delete_under_a_setting_that_is_not_a_mapping_writes_nothing() {
     let path = tmp.path().join("config.yaml");
     for original in ["globalPackagesConfig:\n", "globalPackagesConfig: false\n"] {
         std::fs::write(&path, original).unwrap();
-        config_set(
+        config_delete(
             &config_with_dir(tmp.path()),
             tmp.path(),
             ConfigFlags { global: true, ..ConfigFlags::default() },
             "globalPackagesConfig.virtualStoreType".into(),
-            None,
         )
         .unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
@@ -162,12 +157,11 @@ fn dotted_project_delete_under_a_setting_that_is_not_a_mapping_writes_nothing() 
     let path = tmp.path().join("pnpm-workspace.yaml");
     let original = "catalog:\n";
     std::fs::write(&path, original).unwrap();
-    config_set(
+    config_delete(
         &config_with_dir(tmp.path()),
         tmp.path(),
         ConfigFlags { location: Some(ConfigLocation::Project), ..ConfigFlags::default() },
         "catalog.example".into(),
-        None,
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
@@ -182,12 +176,11 @@ fn dotted_delete_removes_a_field_from_the_file_that_owns_the_catalog() {
     let index = "include:\n  ./settings/catalog.yaml: [catalogs.tools]\n";
     std::fs::write(&root, index).unwrap();
     std::fs::write(&include, "catalogs:\n  tools:\n    existing: '2'\n    keep: '3'\n").unwrap();
-    config_set(
+    config_delete(
         &config_with_dir(tmp.path()),
         tmp.path(),
         ConfigFlags { location: Some(ConfigLocation::Project), ..ConfigFlags::default() },
         "catalogs.tools.existing".into(),
-        None,
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(&root).unwrap(), index);
@@ -203,7 +196,7 @@ fn dotted_set_creates_a_project_mapping() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "catalog.example".into(),
-        Some("1.0.0".into()),
+        "1.0.0".into(),
     )
     .unwrap();
     assert_eq!(
@@ -226,7 +219,7 @@ fn dotted_set_updates_the_file_that_owns_the_catalog() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "catalogs.tools.example".into(),
-        Some("link:./local".into()),
+        "link:./local".into(),
     )
     .unwrap();
     assert_eq!(std::fs::read_to_string(root).unwrap(), index);
@@ -246,7 +239,7 @@ fn dotted_set_refuses_to_turn_a_scalar_setting_into_a_mapping() {
             tmp.path(),
             flags(true, None, false),
             "storeDir.example".into(),
-            Some("value".into())
+            "value".into()
         )
         .is_err(),
     );
@@ -267,7 +260,7 @@ fn dotted_set_keeps_delegated_settings_with_their_owner() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "catalog.mode".into(),
-        Some("strict".into()),
+        "strict".into(),
     );
     assert!(
         result
@@ -293,7 +286,7 @@ fn dotted_set_refuses_a_second_spelling_of_the_default_catalog() {
             tmp.path(),
             flags(false, Some(ConfigLocation::Project), false),
             key.into(),
-            Some("1".into()),
+            "1".into(),
         )
         .unwrap_err();
         assert!(err.to_string().contains("default catalog"));
@@ -307,7 +300,7 @@ fn dotted_set_uses_the_field_type_for_plain_numbers() {
     let config = config_with_dir(tmp.path());
     let project = flags(false, Some(ConfigLocation::Project), false);
     for (key, raw) in [("tasks.compile.priority", "1"), ("catalog.priority", "1")] {
-        config_set(&config, tmp.path(), project, key.into(), Some(raw.into())).unwrap();
+        config_set(&config, tmp.path(), project, key.into(), raw.into()).unwrap();
     }
     let yaml = read_yaml(&tmp.path().join("pnpm-workspace.yaml")).unwrap();
     assert_eq!(yaml["tasks"]["compile"]["priority"], json!(1));
@@ -331,7 +324,7 @@ fn dotted_set_records_build_decisions_and_preserves_explicit_strings() {
             tmp.path(),
             flags(global, location, json_input),
             key.into(),
-            Some(raw.into()),
+            raw.into(),
         )
         .unwrap();
         let filename = if global { "config.yaml" } else { "pnpm-workspace.yaml" };

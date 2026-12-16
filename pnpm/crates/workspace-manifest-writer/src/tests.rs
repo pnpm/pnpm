@@ -1373,3 +1373,5 @@ mod permissions;
 mod global_packages;
 
 mod includes;
+
+mod batch_equivalence;

@@ -11,7 +11,6 @@ use super::{
     git_specifiers_are_equivalent,
 };
 use pnpm_semver_include_prerelease::{
-    ANY_VERSION_RANGE,
     is_any_version_range,
     parse_strict_semver_range,
 };
@@ -251,7 +250,7 @@ fn check_resolution_satisfies(
     importer_dep: Option<&ResolvedDependencySpec>,
 ) -> Result<(), StalenessReason> {
     // The resolver gives an any-version range the `latest` tag even when it is a prerelease.
-    if manifest_spec == ANY_VERSION_RANGE || is_any_version_range(manifest_spec) {
+    if is_any_version_range(manifest_spec) {
         return Ok(());
     }
     let (Some(dep), Some(range)) = (importer_dep, parse_strict_semver_range(manifest_spec)) else {

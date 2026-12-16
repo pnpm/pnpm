@@ -255,7 +255,7 @@ fn fresh_install_with_no_runtime_resolves_but_does_not_fetch_the_runtime() {
 
     let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
     assert!(
-        lockfile.contains(format!("node@runtime:{version}").as_str()),
+        lockfile.contains(format!("node@tool:{version}").as_str()),
         "the resolved runtime stays in the lockfile:\n{lockfile}",
     );
     assert!(

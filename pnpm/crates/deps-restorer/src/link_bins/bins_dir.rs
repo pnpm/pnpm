@@ -219,11 +219,11 @@ fn read_candidates(
     match candidates {
         BinCandidates::Aliases(names) => names
             .par_iter()
-            .filter_map(|name| read_alias(modules_dir, name, None))
+            .filter_map(|name| read_alias(modules_dir, name))
             .collect(),
         BinCandidates::Resolved(deps) => deps
             .par_iter()
-            .filter_map(|(name, target)| read_alias(modules_dir, name, Some(target)))
+            .filter_map(|(name, target)| read_resolved_alias(modules_dir, name, target))
             .collect(),
         BinCandidates::Prefetched(deps, lookup) => deps
             .par_iter()
@@ -296,7 +296,7 @@ fn read_top_level(
             .filter_map(|name| {
                 match prepared.and_then(|prepared| prepared.get(&modules_dir.join(name))) {
                     Some(prepared) => Some(Ok(prepared.source().clone())),
-                    None => read_alias(modules_dir, name, None),
+                    None => read_alias(modules_dir, name),
                 }
             })
             .collect::<Result<Vec<_>, _>>()?;
@@ -314,19 +314,24 @@ fn read_top_level(
     Ok(sources)
 }
 
-pub(super) fn read_alias(
+fn read_alias(modules_dir: &Path, name: &str) -> Option<Result<PackageBinSource, LinkBinsError>> {
+    read_dep_manifest(modules_dir, name, None)
+        .map(|result| {
+            result.map(|(location, manifest)| PackageBinSource::new(location, Arc::new(manifest)))
+        })
+}
+
+/// [`read_alias`] for an alias whose link resolves to `target`.
+pub(super) fn read_resolved_alias(
     modules_dir: &Path,
     name: &str,
-    target: Option<&Path>,
+    target: &Path,
 ) -> Option<Result<PackageBinSource, LinkBinsError>> {
-    read_dep_manifest(modules_dir, name, target)
+    read_dep_manifest(modules_dir, name, Some(target))
         .map(|result| {
             result.map(|(location, manifest)| {
-                let source = PackageBinSource::new(location, Arc::new(manifest));
-                match target {
-                    Some(target) => source.with_resolved_location(target.to_path_buf()),
-                    None => source,
-                }
+                PackageBinSource::new(location, Arc::new(manifest))
+                    .with_resolved_location(target.to_path_buf())
             })
         })
 }

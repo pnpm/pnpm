@@ -185,6 +185,7 @@ use self::{
     skills_review::review_skills,
 };
 use decisions::{
+    add_node_peers_to_decided_builds,
     capability_list,
     clear_decided,
     decisions_by_approval,
@@ -227,6 +228,7 @@ impl ApproveArgs {
                 .write_skills_dirs(config, &approval.skills_dirs)?;
         }
         write_decisions(&settings_dir, &approval.decisions)?;
+        add_node_peers_to_decided_builds(config, &settings_dir, &approval.decisions)?;
         clear_decided(pending.scan, &approval.decisions)?;
 
         let approved_config =

@@ -221,7 +221,7 @@ fn read_manifest(dir: &Path) -> Result<Value, PackError> {
 /// `workspace_dir`, or inside `project_dir` when there is no workspace.
 /// Lexical resolution keeps build outputs symlinked into the package packing
 /// (see [pnpm/pnpm#17390](https://github.com/pnpm/pnpm/issues/17390)).
-fn resolve_publish_directory(
+pub fn resolve_publish_directory(
     project_dir: &Path,
     workspace_dir: Option<&Path>,
     manifest: &Value,

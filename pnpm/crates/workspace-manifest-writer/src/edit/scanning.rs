@@ -1,11 +1,8 @@
 use std::ops::Range;
 
 use super::{
+    entry_scan::last_owned_line,
     flow,
-    spacing::{
-        ActiveBlockScalar,
-        ScalarLine,
-    },
 };
 
 /// How the value a key path names is written.
@@ -114,7 +111,7 @@ fn inline_value_start(text: &str, path: &[&str]) -> Option<usize> {
 /// Byte offset of the value written after the `key:` on the line starting
 /// at `line_start`. `None` when the line carries no value (a bare `key:`,
 /// optionally followed by a comment), which makes it block style.
-fn inline_value_on_line(text: &str, line_start: usize) -> Option<usize> {
+pub(super) fn inline_value_on_line(text: &str, line_start: usize) -> Option<usize> {
     let line_end = text[line_start..]
         .find('\n')
         .map(|offset| line_start + offset)
@@ -151,6 +148,8 @@ pub(super) struct EntryPos {
     pub(super) line_end: usize,
     /// Byte offset where this entry's whole sub-block ends (for nested maps).
     pub(super) block_end: usize,
+    /// Line index range `(key_line + 1)..block_end_line` of this entry's body.
+    pub(super) body_lines: Range<usize>,
     /// The entry and its leading comments, up to the next key's leading comments.
     pub(super) removal: Range<usize>,
 }
@@ -161,20 +160,30 @@ pub(super) struct TopLevelSpan {
     pub(super) block_end: usize,
 }
 
-pub(super) struct Line<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct Line {
     pub(super) start: usize,
-    /// Content without the trailing newline.
-    pub(super) content: &'a str,
+    pub(super) content_end: usize,
     /// Byte offset just past the line, including its newline.
     pub(super) end: usize,
 }
 
-pub(super) fn lines(text: &str) -> Vec<Line<'_>> {
+impl Line {
+    pub(super) fn content<'text>(&self, text: &'text str) -> &'text str {
+        &text[self.start..self.content_end]
+    }
+}
+
+pub(super) fn lines(text: &str) -> Vec<Line> {
     let mut out = Vec::new();
     let mut offset = 0;
     for raw in text.split_inclusive('\n') {
         let content = raw.strip_suffix('\n').unwrap_or(raw);
-        out.push(Line { start: offset, content, end: offset + raw.len() });
+        out.push(Line {
+            start: offset,
+            content_end: offset + content.len(),
+            end: offset + raw.len(),
+        });
         offset += raw.len();
     }
     out
@@ -229,7 +238,7 @@ pub(super) fn is_top_level_block_boundary(content: &str) -> bool {
 /// by whitespace, a `:` inside the value, or inside a key (quoted or not,
 /// e.g. an `allowBuilds` artifact key like `foo@https://example.com/foo.tgz`),
 /// is not the delimiter. Splitting on the first `:` would truncate such keys.
-fn line_key(content: &str) -> Option<String> {
+pub(super) fn line_key(content: &str) -> Option<String> {
     let trimmed = strip_yaml_indent(content);
     let delimiter = structural_colon_index(trimmed)?;
     let key = trimmed[..delimiter].trim_end_matches(YAML_WHITESPACE);
@@ -239,12 +248,17 @@ fn line_key(content: &str) -> Option<String> {
     Some(strip_quotes(key))
 }
 
-/// Byte offset of the YAML key/value delimiter in `line`: the first `:` that
-/// ends the line or is followed by whitespace. A `:` inside a value or key
-/// (e.g. `foo@https://...`) is not the delimiter.
+/// Byte offset of the YAML key/value delimiter in `line`: the first `:`
+/// outside a leading quoted key that ends the line or is followed by
+/// whitespace. A `:` inside a quoted key or a value (e.g. `'a: b'` or
+/// `foo@https://...`) is not the delimiter.
 pub(super) fn structural_colon_index(line: &str) -> Option<usize> {
+    let scan_from = match line.as_bytes().first() {
+        Some(&quote @ (b'"' | b'\'')) => closing_quote(line, quote)? + 1,
+        _ => 0,
+    };
     let bytes = line.as_bytes();
-    (0..bytes.len()).find(|&idx| {
+    (scan_from..bytes.len()).find(|&idx| {
         bytes[idx] == b':'
             && bytes
                 .get(idx + 1)
@@ -270,6 +284,15 @@ pub(super) fn comment_start(value: &str) -> Option<usize> {
     (scan_from..bytes.len()).find(|&idx| {
         bytes[idx] == b'#' && idx > 0 && bytes[idx - 1].is_ascii_whitespace()
     })
+}
+
+/// Whether a scalar opening with `'` or `"` closes on the same line (or is
+/// unquoted).
+pub(super) fn closes_on_line(value: &str) -> bool {
+    match value.as_bytes().first() {
+        Some(&quote @ (b'"' | b'\'')) => closing_quote(value, quote).is_some(),
+        _ => true,
+    }
 }
 
 /// Byte offset of the quote closing the scalar `value` opens with.
@@ -313,24 +336,30 @@ fn strip_quotes(key: &str) -> String {
 /// Locate the mapping reached by following `path` from the document root.
 pub(super) fn locate(text: &str, path: &[&str]) -> Option<Mapping> {
     let all = lines(text);
-    let mut lo = 0usize;
-    let mut hi = all.len();
-    let mut base_indent = 0usize;
+    locate_in_range(text, &all, 0..all.len(), 0, path)
+}
 
+/// Locate `path` within `all[range.start..range.end]` starting at `base_indent`.
+pub(super) fn locate_in_range(
+    text: &str,
+    all: &[Line],
+    range: Range<usize>,
+    mut base_indent: usize,
+    path: &[&str],
+) -> Option<Mapping> {
+    let mut lo = range.start;
+    let mut hi = range.end;
     for (depth, segment) in path.iter().enumerate() {
         let key_idx = (lo..hi).find(|&idx| {
-            structural_indent(all[idx].content) == Some(base_indent)
-                && line_key(all[idx].content).as_deref() == Some(*segment)
+            let content = all[idx].content(text);
+            structural_indent(content) == Some(base_indent)
+                && line_key(content).as_deref() == Some(*segment)
         })?;
-        // The block ends at the next structural line indented at or below
-        // `base_indent`.
-        let block_end_idx = block_end(&all, key_idx, hi, base_indent);
-        let child_indent = child_indent(&all, key_idx, block_end_idx, base_indent);
-
+        let block_end_idx = block_end(text, all, key_idx, hi, base_indent);
+        let child_indent = child_indent(text, all, key_idx, block_end_idx, base_indent);
         if depth + 1 == path.len() {
-            return Some(mapping_at(&all, key_idx, block_end_idx, child_indent));
+            return Some(mapping_at(text, all, key_idx, block_end_idx, child_indent));
         }
-
         lo = key_idx + 1;
         hi = block_end_idx;
         base_indent = child_indent;
@@ -338,10 +367,16 @@ pub(super) fn locate(text: &str, path: &[&str]) -> Option<Mapping> {
     None
 }
 
-pub(super) fn block_end(all: &[Line<'_>], key_idx: usize, hi: usize, base_indent: usize) -> usize {
+pub(super) fn block_end(
+    text: &str,
+    all: &[Line],
+    key_idx: usize,
+    hi: usize,
+    base_indent: usize,
+) -> usize {
     ((key_idx + 1)..hi)
         .find(|&idx| {
-            structural_indent(all[idx].content).is_some_and(|indent| indent <= base_indent)
+            structural_indent(all[idx].content(text)).is_some_and(|indent| indent <= base_indent)
         })
         .unwrap_or(hi)
 }
@@ -349,19 +384,21 @@ pub(super) fn block_end(all: &[Line<'_>], key_idx: usize, hi: usize, base_indent
 /// The child indent is whatever the block's first structural line
 /// uses, not a hard-coded two spaces, so a manifest written with a
 /// wider indent is still traversed correctly.
-fn child_indent(
-    all: &[Line<'_>],
+pub(super) fn child_indent(
+    text: &str,
+    all: &[Line],
     key_idx: usize,
     block_end_idx: usize,
     base_indent: usize,
 ) -> usize {
     (key_idx + 1..block_end_idx)
-        .find_map(|idx| structural_indent(all[idx].content))
+        .find_map(|idx| structural_indent(all[idx].content(text)))
         .unwrap_or(base_indent + 2)
 }
 
-fn mapping_at(
-    all: &[Line<'_>],
+pub(super) fn mapping_at(
+    text: &str,
+    all: &[Line],
     key_idx: usize,
     block_end_idx: usize,
     child_indent: usize,
@@ -370,41 +407,51 @@ fn mapping_at(
         .get(key_idx + 1)
         .map(|line| line.start)
         .unwrap_or(all[key_idx].end);
-    let entries = collect_entries(all, key_idx + 1, block_end_idx, child_indent);
+    let entries = collect_entries(text, all, key_idx + 1, block_end_idx, child_indent);
     Mapping { body_start, entry_indent: child_indent, entries }
 }
 
 /// Collect the direct child entries (key lines at `entry_indent`) within
 /// `[from, to)`, recording where each entry's own sub-block ends.
-fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize) -> Vec<EntryPos> {
+fn collect_entries(
+    text: &str,
+    all: &[Line],
+    from: usize,
+    to: usize,
+    entry_indent: usize,
+) -> Vec<EntryPos> {
     let mut entries = Vec::new();
     let mut idx = from;
     while idx < to {
-        if structural_indent(all[idx].content) != Some(entry_indent) {
+        let content = all[idx].content(text);
+        if structural_indent(content) != Some(entry_indent) {
             idx += 1;
             continue;
         }
-        let Some(key) = line_key(all[idx].content) else {
+        let Some(key) = line_key(content) else {
             idx += 1;
             continue;
         };
         let block_end_idx = ((idx + 1)..to)
             .find(|&next| {
-                structural_indent(all[next].content).is_some_and(|indent| indent <= entry_indent)
+                structural_indent(all[next].content(text))
+                    .is_some_and(|indent| indent <= entry_indent)
             })
             .unwrap_or(to);
         let block_end = all
             .get(block_end_idx)
             .map(|line| line.start)
             .unwrap_or(all[to - 1].end);
-        let last_owned_idx = last_owned_line(all, idx, block_end_idx, entry_indent);
-        let removal_start = all[leading_comment_start(all, from, idx, Some(entry_indent))].start;
+        let last_owned_idx = last_owned_line(text, all, idx, block_end_idx, entry_indent);
+        let removal_start =
+            all[leading_comment_start(text, all, from, idx, |indent| indent == entry_indent)].start;
         let removal_end = all[last_owned_idx].end;
         entries.push(EntryPos {
             key,
             line_start: all[idx].start,
             line_end: all[idx].end,
             block_end,
+            body_lines: (idx + 1)..block_end_idx,
             removal: removal_start..removal_end,
         });
         idx = block_end_idx;
@@ -412,110 +459,43 @@ fn collect_entries(all: &[Line<'_>], from: usize, to: usize, entry_indent: usize
     entries
 }
 
-struct EntryScan {
-    entry_indent: usize,
-    last_owned: usize,
-    scalar: Option<ActiveBlockScalar>,
-    saw_outer_comment: bool,
-}
-
-impl EntryScan {
-    fn new(key_idx: usize, key_content: &str, entry_indent: usize) -> Self {
-        Self {
-            entry_indent,
-            last_owned: key_idx,
-            scalar: ActiveBlockScalar::open(entry_indent, key_content),
-            saw_outer_comment: false,
-        }
-    }
-
-    fn visit(&mut self, line_idx: usize, content: &str) {
-        if let Some(active) = self.scalar.as_mut() {
-            match active.classify(content) {
-                ScalarLine::Owned => {
-                    self.last_owned = line_idx;
-                    return;
-                }
-                ScalarLine::BlankUnowned => return,
-                ScalarLine::Ended => self.scalar = None,
-            }
-        }
-        if let Some(s_indent) = structural_indent(content) {
-            self.last_owned = line_idx;
-            self.scalar = ActiveBlockScalar::open(s_indent, content);
-            self.saw_outer_comment = false;
-            return;
-        }
-        self.visit_comment(line_idx, content);
-    }
-
-    fn visit_comment(&mut self, line_idx: usize, content: &str) {
-        let trimmed = strip_yaml_indent(content);
-        if !trimmed.starts_with('#') {
-            return;
-        }
-        if content.len() - trimmed.len() <= self.entry_indent {
-            self.saw_outer_comment = true;
-        } else if !self.saw_outer_comment {
-            self.last_owned = line_idx;
-        }
-    }
-}
-
-/// Last line within `[key_idx, block_end_idx)` owned by the entry at `key_idx`.
-///
-/// Tracks block scalar bodies and comments nested deeper than `entry_indent` so
-/// `#`-leading content lines inside a removed block scalar or nested under the
-/// entry stay in its removal span instead of being absorbed by an earlier block
-/// scalar, while sibling and outer comments stay intact.
-fn last_owned_line(
-    all: &[Line<'_>],
-    key_idx: usize,
-    block_end_idx: usize,
-    entry_indent: usize,
-) -> usize {
-    let mut scan = EntryScan::new(key_idx, all[key_idx].content, entry_indent);
-    for (line_idx, line) in all[..block_end_idx]
-        .iter()
-        .enumerate()
-        .skip(key_idx + 1)
-    {
-        scan.visit(line_idx, line.content);
-    }
-    scan.last_owned
-}
-
 /// The starting offset of a top-level key's line.
 pub(super) fn top_level_span(text: &str, key: &str) -> Option<TopLevelSpan> {
     let all = lines(text);
-    let key_idx = top_level_key_line(&all, key)?;
+    let key_idx = top_level_key_line(text, &all, key)?;
+    Some(top_level_span_at(text, &all, key_idx))
+}
+
+/// Span of the top-level block starting at `key_idx` in `all`.
+pub(super) fn top_level_span_at(text: &str, all: &[Line], key_idx: usize) -> TopLevelSpan {
     // A flow collection written across several lines closes at column zero,
     // which would otherwise read as the next top-level key and leave the
     // closing bracket behind when the block is replaced or removed.
-    let body_start = inline_value_last_line(text, &all, key_idx).unwrap_or(key_idx) + 1;
+    let body_start = inline_value_last_line(text, all, key_idx).unwrap_or(key_idx) + 1;
     let next_key_idx = (body_start..all.len())
-        .find(|&idx| is_top_level_block_boundary(all[idx].content))
+        .find(|&idx| is_top_level_block_boundary(all[idx].content(text)))
         .unwrap_or(all.len());
-    let block_end_idx = leading_comment_start(&all, body_start, next_key_idx, None);
+    let block_end_idx = leading_comment_start(text, all, body_start, next_key_idx, |_| true);
     let block_end = all
         .get(block_end_idx)
         .map(|line| line.start)
         .unwrap_or_else(|| all.last().map_or(0, |line| line.end));
-    Some(TopLevelSpan { key_line_start: all[key_idx].start, block_end })
+    TopLevelSpan { key_line_start: all[key_idx].start, block_end }
 }
 
 /// Index of the line declaring the top-level key `key`.
-pub(super) fn top_level_key_line(all: &[Line<'_>], key: &str) -> Option<usize> {
+pub(super) fn top_level_key_line(text: &str, all: &[Line], key: &str) -> Option<usize> {
     all.iter()
         .position(|line| {
-            is_top_level_key(line.content) && line_key(line.content).as_deref() == Some(key)
+            let content = line.content(text);
+            is_top_level_key(content) && line_key(content).as_deref() == Some(key)
         })
 }
 
 /// Index of the line where the flow collection written inline on
 /// `key_idx`'s line closes. `None` when that line carries no inline value,
 /// its value is not a flow collection, or the collection never closes.
-fn inline_value_last_line(text: &str, all: &[Line<'_>], key_idx: usize) -> Option<usize> {
+fn inline_value_last_line(text: &str, all: &[Line], key_idx: usize) -> Option<usize> {
     let open = inline_value_on_line(text, all[key_idx].start)?;
     if !text[open..].starts_with(['{', '[']) {
         return None;
@@ -525,22 +505,23 @@ fn inline_value_last_line(text: &str, all: &[Line<'_>], key_idx: usize) -> Optio
         .position(|line| line.start <= close && close < line.end)
 }
 
+/// The first line of the comments directly above `next_key_idx`, down to
+/// `block_start`, that `counts_comment_at` accepts by their indent.
 pub(super) fn leading_comment_start(
-    all: &[Line<'_>],
+    text: &str,
+    all: &[Line],
     block_start: usize,
     next_key_idx: usize,
-    indent: Option<usize>,
+    counts_comment_at: impl Fn(usize) -> bool,
 ) -> usize {
     if next_key_idx == all.len() {
         return next_key_idx;
     }
     let mut idx = next_key_idx;
     while idx > block_start {
-        let content = all[idx - 1].content;
+        let content = all[idx - 1].content(text);
         let trimmed = strip_yaml_indent(content);
-        if !trimmed.starts_with('#')
-            || indent.is_some_and(|indent| indent != content.len() - trimmed.len())
-        {
+        if !trimmed.starts_with('#') || !counts_comment_at(content.len() - trimmed.len()) {
             break;
         }
         idx -= 1;

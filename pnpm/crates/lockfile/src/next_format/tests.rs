@@ -788,6 +788,23 @@ fn catalog_entry_with_an_odd_npm_alias_is_rejected() {
     }
 }
 
+#[test]
+fn specifier_alone_that_names_no_version_is_rejected() {
+    for specifier in ["^1.0.0", "latest", "*", "npm:foo@^1.0.0"] {
+        let projects = format!(
+            r#"{{"lockfileVersion": "13.0", "projects": {{".": {{"dependencies": {{"foo": "{specifier}"}}}}}}}}"#,
+        );
+        let catalogs = format!(
+            r#"{{"lockfileVersion": "13.0", "settings": {{"catalogs": {{"default": {{"foo": "{specifier}"}}}}}}, "projects": {{".": {{}}}}}}"#,
+        );
+        for text in [projects, catalogs] {
+            let error = Lockfile::parse(&text, Path::new("pnpm-lock.yaml"))
+                .expect_err("a specifier without a version");
+            assert!(error.to_string().contains("nothing follows from the specifier"), "{error}");
+        }
+    }
+}
+
 /// A registry entry that records neither a resolution nor an integrity
 /// would install without a check, so it is an error rather than a package
 /// without metadata.
@@ -1983,23 +2000,34 @@ const RUNTIME_LOCKFILE: &str = text_block_macros::text_block! {
     "  node@runtime:22.0.0: {}"
 };
 
-/// The next lockfile major spells a tool's keys and references `tool:`.
+/// The next lockfile major spells a tool's keys and references `tool:`. The
+/// v9 format keeps `runtime:`. Both read either spelling.
 #[test]
-fn tool_keys_read_as_runtime_keys_in_both_formats() {
+fn next_format_writes_tool_keys_and_reads_both_spellings() {
     let lockfile = parse(RUNTIME_LOCKFILE);
     let tool_spelling = |text: &str| {
-        text.replace("node@runtime:", "node@tool:")
-            .replace("version: runtime:", "version: tool:")
-            .replace(r#""version": "runtime:"#, r#""version": "tool:"#)
+        text.replace("node@runtime:", "node@tool:").replace("version: runtime:", "version: tool:")
     };
     assert_eq!(parse(&tool_spelling(RUNTIME_LOCKFILE)), lockfile);
+    let v9_text = lockfile.to_yaml_string().expect("render the v9 format");
+    assert_eq!(v9_text.matches("node@runtime:22.0.0:").count(), 2, "{v9_text}");
+    assert!(!v9_text.contains("tool:"), "{v9_text}");
 
     let (next_text, _) = written_and_read(&lockfile);
-    let next_tool_text = tool_spelling(&next_text);
-    for spelled in [r#""node@tool:22.0.0""#, r#""version": "tool:22.0.0""#] {
-        assert!(next_tool_text.contains(spelled), "{next_tool_text}");
+    for spelled in [
+        r#""node@tool:22.0.0""#,
+        r#""version": "tool:22.0.0""#,
+        r#""specifier": "runtime:^22.0.0""#,
+    ] {
+        assert!(next_text.contains(spelled), "{next_text}");
     }
-    assert_eq!(parse(&next_tool_text), as_next(lockfile));
+    assert!(!next_text.contains(r#""runtime:22.0.0"#), "{next_text}");
+    assert!(!next_text.contains("@runtime:"), "{next_text}");
+
+    let runtime_spelled = next_text
+        .replace("node@tool:", "node@runtime:")
+        .replace(r#""version": "tool:"#, r#""version": "runtime:"#);
+    assert_eq!(parse(&runtime_spelled), as_next(lockfile));
 }
 
 /// A crate tool's entry records its integrity alone: the `crate:` key says
@@ -2121,7 +2149,7 @@ const VARIATIONS_LOCKFILE: &str = text_block_macros::text_block! {
 fn written_variants(written: &str) -> Vec<serde_json::Value> {
     let document = crate::json_document::from_json_str::<serde_json::Value>(written)
         .expect("parse the written lockfile");
-    let variants = &document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"];
+    let variants = &document["packages"]["node@tool:22.0.0"]["resolution"]["variants"];
     variants
         .as_array()
         .expect("variants")
@@ -2150,7 +2178,7 @@ fn variant_with_its_integrity_in_the_resolution_is_read() {
     let (written, _) = written_and_read(&lockfile);
     let mut document = crate::json_document::from_json_str::<serde_json::Value>(&written)
         .expect("parse the written lockfile");
-    let variants = document["packages"]["node@runtime:22.0.0"]["resolution"]["variants"]
+    let variants = document["packages"]["node@tool:22.0.0"]["resolution"]["variants"]
         .as_array_mut()
         .expect("variants");
     for variant in variants {
@@ -2253,7 +2281,8 @@ fn integrity_that_differs_from_the_resolution_is_rejected() {
 #[test]
 fn revision_beside_a_binary_is_rejected() {
     let mut document = written_document(RUNTIME_LOCKFILE);
-    document["packages"]["node@runtime:22.0.0"]["revision"] = 1.into();
+    let entry = document["packages"].get_mut("node@tool:22.0.0").expect("the written binary entry");
+    entry["revision"] = 1.into();
     let error = parse_error(&document);
     assert!(error.contains("records a revision for node@runtime:22.0.0"), "{error}");
 }

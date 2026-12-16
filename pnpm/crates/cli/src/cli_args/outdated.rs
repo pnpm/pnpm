@@ -11,6 +11,7 @@ pub use query::{
 pub(crate) use query::{
     OutdatedRun,
     TrustChange,
+    collect_importer_outdated_in_run,
     collect_outdated_for_importer,
     collect_outdated_for_importer_in_run,
     ignored_dependencies_matcher,
@@ -78,6 +79,7 @@ use pnpm_resolving_resolver_base::{
     WantedDependency as ResolverWantedDependency,
 };
 use render::{
+    recursive_json_entries,
     render_json,
     render_list,
     render_recursive_json,
@@ -86,6 +88,7 @@ use render::{
     render_table,
     sort_outdated,
     sort_workspace_outdated,
+    workspace_rows,
     write_output,
 };
 use std::{
@@ -321,15 +324,29 @@ impl OutdatedArgs {
         outdated: &[OutdatedInWorkspace],
     ) -> miette::Result<()> {
         let format = self.resolve_format();
-        let output = match format {
-            OutdatedFormat::Table => render_recursive_table(outdated, self.output.long),
-            OutdatedFormat::List => render_recursive_list(outdated, self.output.long),
-            OutdatedFormat::Json => render_recursive_json(outdated, self.output.long),
+        let (output, packages): (_, Vec<&OutdatedPackage>) = if format == OutdatedFormat::Json {
+            let entries = recursive_json_entries(outdated);
+            (
+                render_recursive_json(&entries, self.output.long),
+                entries
+                    .iter()
+                    .map(|entry| entry.package)
+                    .collect(),
+            )
+        } else {
+            let rows = workspace_rows(outdated);
+            let output = if format == OutdatedFormat::Table {
+                render_recursive_table(&rows, self.output.long)
+            } else {
+                render_recursive_list(&rows, self.output.long)
+            };
+            (
+                output,
+                rows.iter()
+                    .map(|row| row.package)
+                    .collect(),
+            )
         };
-        let packages: Vec<&OutdatedPackage> = outdated
-            .iter()
-            .map(|entry| &entry.package)
-            .collect();
         let notes = self.release_notes(config, &packages).await?;
         write_output(&notes::with_notes(output, format, &packages, &notes));
         Ok(())

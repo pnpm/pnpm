@@ -133,7 +133,12 @@ pub(in super::super) fn claim_children_owner(
             Some(existing) if !owner.wins_over(&existing.owner) => {
                 (false, Arc::clone(&existing.peer_shadowed))
             }
-            _ => {
+            existing => {
+                let mutated_shadowed = match existing {
+                    Some(prev) => *prev.peer_shadowed != peer_shadowed,
+                    None => !peer_shadowed.is_empty(),
+                };
+                let is_insert = existing.is_none();
                 let peer_shadowed = Arc::new(peer_shadowed);
                 owners.insert(
                     Arc::clone(pkg_id),
@@ -142,6 +147,11 @@ pub(in super::super) fn claim_children_owner(
                         peer_shadowed: Arc::clone(&peer_shadowed),
                     },
                 );
+                if mutated_shadowed {
+                    ctx.workspace.children.split_cache.bump_mutation();
+                } else if is_insert {
+                    ctx.workspace.children.split_cache.bump_insertion();
+                }
                 (true, peer_shadowed)
             }
         }
@@ -251,12 +261,30 @@ pub(in super::super) fn record_children(
                 &edges,
             );
         }
+        note_recorded_children_epoch(ctx, children.get(pkg_id), &edges, &context);
         children.insert(Arc::clone(pkg_id), RecordedChildren { edges, context });
         recording
     };
     ctx.workspace.tree.record_children_by_id_write(pkg_id.to_string());
     ctx.workspace.note_finalization_candidate(pkg_id);
     recording
+}
+
+fn note_recorded_children_epoch(
+    ctx: &TreeCtx,
+    previous: Option<&RecordedChildren>,
+    edges: &[crate::resolved_tree::ChildEdge],
+    context: &RecordedChildrenContext,
+) {
+    match previous {
+        None => ctx.workspace.children.split_cache.bump_insertion(),
+        Some(prev)
+            if *prev.edges != *edges || prev.context.peer_shadowed != context.peer_shadowed =>
+        {
+            ctx.workspace.children.split_cache.bump_mutation();
+        }
+        Some(_) => {}
+    }
 }
 
 /// Move `pkg_id` in the reverse parent index from the children it

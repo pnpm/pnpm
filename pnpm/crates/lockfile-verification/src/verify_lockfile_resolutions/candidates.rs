@@ -1,12 +1,23 @@
+use std::{
+    borrow::Cow,
+    fmt::Write as _,
+};
+
+use pnpm_lockfile::{
+    PackageKey,
+    VersionPart,
+};
+
 use super::{
     Arc,
-    BTreeMap,
     DEFAULT_CONCURRENCY,
     FuturesUnordered,
     Lockfile,
     LockfileResolution,
     PkgName,
     RenderedViolation,
+    ReplacedCandidate,
+    ReplacedEntries,
     ResolutionPolicyViolation,
     ResolutionVerification,
     ResolutionVerifier,
@@ -14,207 +25,201 @@ use super::{
     StreamExt,
     VerifyCtx,
     VerifyError,
-    file_url_shape::{
-        FileShapeContext,
-        file_url_matches_target,
-    },
-    local_containment::roots::normalize_rel_dir,
-    local_git_shape::{
-        has_local_git_resolution,
-        is_local_git_key,
-        local_git_key_mismatches_target,
-        local_git_key_raw_path,
-    },
-    offline_checks::{
-        has_local_filesystem_resolution,
-        is_registry_shaped_resolution,
-        strip_file_url_prefix,
-    },
+    resolution_key::ResolutionDeduper,
 };
 
 /// One `(name, version, resolution)` tuple deduplicated from
 /// `lockfile.packages`.
-pub(super) struct Candidate {
-    pub(super) name: PkgName,
-    pub(super) version: String,
-    pub(super) registry_name: Option<String>,
-    pub(super) resolution: LockfileResolution,
+pub(super) struct Candidate<'a> {
+    pub(super) name: &'a PkgName,
+    pub(super) version: Cow<'a, str>,
+    pub(super) registry_name: Option<&'a str>,
+    pub(super) resolution: &'a LockfileResolution,
 }
 
-/// Walk `lockfile.packages` and dedupe by
-/// `(name, version, resolution-json)`.
-///
-/// The serialized resolution is part of the key so two entries that
-/// share a `(name, version)` but differ in *what* was resolved (npm
-/// vs git URL under the same alias) don't collapse into one.
-/// `BTreeMap` over a serialized key gives deterministic iteration
-/// order for tests; the fan-out runs across the value iter so order
-/// doesn't affect correctness, only the reproducibility of failures.
-pub(super) fn collect_candidates(lockfile: &Lockfile) -> Vec<Candidate> {
-    let Some(packages) = lockfile.packages.as_ref() else {
-        return Vec::new();
-    };
-    let mut deduped: BTreeMap<String, Candidate> = BTreeMap::new();
-    for (key, metadata) in packages {
-        let name = key.name.clone();
-        // A registry-qualified key (`<name>@<registryName>:<version>`)
-        // contributes its bare semver as the candidate version and the
-        // alias separately, so the verifier can route by registry while
-        // still checking the version against that registry's metadata.
-        let registry_name =
-            key.suffix.registry_qualified().map(|(registry_name, _)| registry_name.to_string());
-        let version = match key.suffix.registry_qualified() {
-            Some((_, version)) => version.to_string(),
-            None => key.suffix.version().to_string(),
-        };
-        // Every `LockfileResolution` variant derives `Serialize`, and
-        // the wire shape never contains non-string keys or non-finite
-        // numbers, the only way this `expect` could fire is a future
-        // variant that breaks the contract. Fail loudly rather than
-        // skipping the candidate, which would silently bypass
-        // verification for that lockfile entry.
-        let resolution_json = serde_json::to_string(&metadata.resolution)
-            .expect("LockfileResolution must serialize for candidate dedupe");
-        let key = format!(
-            "{name}@{version}@{}@{resolution_json}",
-            registry_name.as_deref().unwrap_or_default(),
-        );
-        deduped
-            .entry(key)
-            .or_insert_with(|| Candidate {
-                name,
-                version,
-                registry_name,
-                resolution: metadata.resolution.clone(),
-            });
-    }
-    deduped.into_values().collect()
+pub(super) enum CandidateVerifiers<'a> {
+    One([&'a dyn ResolutionVerifier; 1]),
+    Many(Vec<&'a dyn ResolutionVerifier>),
 }
 
-/// Check offline invariants between a `packages:` key and its resolution:
-/// - a registry-style key must have a registry-shaped resolution;
-/// - a `crate:` key must have a crate resolution, and a crate resolution a
-///   `crate:` key;
-/// - a local-filesystem resolution (`directory` or `file:` tarball) must have
-///   a `file:` key whose workspace containment agrees with its target path;
-/// - a local-git resolution must have a matching `git+file:` key.
-pub(super) fn shape_mismatch_reason(
-    key: &pnpm_lockfile::PkgNameVerPeer,
-    resolution: &pnpm_lockfile::LockfileResolution,
-    shape_ctx: FileShapeContext<'_>,
-) -> Option<&'static str> {
-    if has_registry_shape_mismatch(key, resolution) {
-        return Some("a registry-style dependency path is backed by a non-registry resolution");
+impl<'a> CandidateVerifiers<'a> {
+    fn as_slice(&self) -> &[&'a dyn ResolutionVerifier] {
+        match self {
+            Self::One(single) => single,
+            Self::Many(list) => list,
+        }
     }
-    let crate_key = key.suffix.prefix() == pnpm_lockfile::Prefix::Crate;
-    let crate_resolution = matches!(resolution, pnpm_lockfile::LockfileResolution::Crate(_));
-    if crate_key && !crate_resolution {
-        return Some("a crate dependency path is backed by a non-crate resolution");
-    }
-    if crate_resolution && !crate_key {
-        return Some("a crate resolution backs a non-crate dependency path");
-    }
-    if !matches!(key.suffix.version(), pnpm_lockfile::VersionPart::File(_))
-        && has_local_filesystem_resolution(resolution)
-    {
-        return Some("a non-file dependency path is backed by a local filesystem resolution");
-    }
-    if let pnpm_lockfile::VersionPart::File(key_path) = key.suffix.version()
-        && file_key_mismatches_local_target(key_path, resolution, shape_ctx)
-    {
-        return Some("a file dependency path does not match its local resolution target");
-    }
-    local_git_shape_mismatch_reason(key, resolution, shape_ctx)
 }
 
-fn local_git_shape_mismatch_reason(
-    key: &pnpm_lockfile::PkgNameVerPeer,
-    resolution: &pnpm_lockfile::LockfileResolution,
-    shape_ctx: FileShapeContext<'_>,
-) -> Option<&'static str> {
-    if !is_local_git_key(key) && has_local_git_resolution(resolution) {
-        return Some("a non-local-git dependency path is backed by a local git resolution");
-    }
-    if let Some(key_path) = local_git_key_raw_path(key)
-        && local_git_key_mismatches_target(key_path, resolution, shape_ctx)
-    {
-        return Some("a local git dependency path does not match its git repository target");
-    }
-    None
+pub(super) struct MatchedCandidate<'a> {
+    pub(super) candidate: Candidate<'a>,
+    pub(super) verifiers: CandidateVerifiers<'a>,
 }
 
-fn has_registry_shape_mismatch(
-    key: &pnpm_lockfile::PkgNameVerPeer,
-    resolution: &pnpm_lockfile::LockfileResolution,
+#[derive(Default)]
+pub(super) struct CandidateSelection<'a> {
+    pub(super) matched: Vec<MatchedCandidate<'a>>,
+    pub(super) unmatched_entries: u64,
+    pub(super) skipped_replaced: bool,
+}
+
+impl CandidateSelection<'_> {
+    pub(super) fn total_entries(&self) -> u64 {
+        self.unmatched_entries + self.matched.len() as u64
+    }
+}
+
+fn format_version_borrowed<'a>(scratch: &'a mut String, key: &'a PackageKey) -> &'a str {
+    match key.suffix.version() {
+        VersionPart::NonSemver(raw) => raw.as_str(),
+        VersionPart::Semver(version) | VersionPart::RegistryQualified { version, .. } => {
+            scratch.clear();
+            let _ = write!(scratch, "{version}");
+            scratch.as_str()
+        }
+        VersionPart::File(path) => {
+            scratch.clear();
+            scratch.push_str("file:");
+            scratch.push_str(path);
+            scratch.as_str()
+        }
+    }
+}
+
+fn owned_version_cow<'a>(key: &'a PackageKey, formatted: &str) -> Cow<'a, str> {
+    match key.suffix.version() {
+        VersionPart::NonSemver(raw) if key.suffix.registry_qualified().is_none() => {
+            Cow::Borrowed(raw.as_str())
+        }
+        _ => Cow::Owned(formatted.to_owned()),
+    }
+}
+
+fn is_entry_replaced(
+    replaced: Option<ReplacedEntries<'_>>,
+    name: &PkgName,
+    version: &str,
+    registry_name: Option<&str>,
 ) -> bool {
-    key.suffix.prefix() == pnpm_lockfile::Prefix::None
-        && matches!(
-            key.suffix.version(),
-            pnpm_lockfile::VersionPart::Semver(_)
-                | pnpm_lockfile::VersionPart::RegistryQualified { .. },
-        )
-        && !is_registry_shaped_resolution(resolution)
+    let Some(ReplacedEntries(is_replaced)) = replaced else { return false };
+    is_replaced(ReplacedCandidate { name, version, registry_name })
 }
 
-pub(super) fn file_key_mismatches_local_target(
-    key_path: &str,
+fn matching_verifiers<'a>(
     resolution: &LockfileResolution,
-    shape_ctx: FileShapeContext<'_>,
-) -> bool {
-    match resolution {
-        LockfileResolution::Directory(dir) => {
-            if !key_path.starts_with("//") {
-                return normalize_rel_dir(key_path) != normalize_rel_dir(&dir.directory);
-            }
-            !file_url_matches_target(key_path, &dir.directory, shape_ctx)
+    ctx: VerifyCtx<'_>,
+    verifiers: &'a [Arc<dyn ResolutionVerifier>],
+) -> Option<CandidateVerifiers<'a>> {
+    let mut matched = verifiers
+        .iter()
+        .filter(|verifier| verifier.might_verify(resolution, ctx))
+        .map(AsRef::as_ref);
+    let first = matched.next()?;
+    let Some(second) = matched.next() else {
+        return Some(CandidateVerifiers::One([first]));
+    };
+    let mut many = Vec::with_capacity(verifiers.len());
+    many.push(first);
+    many.push(second);
+    many.extend(matched);
+    Some(CandidateVerifiers::Many(many))
+}
+
+#[derive(Default)]
+struct CandidateCollector<'a> {
+    matched: Vec<MatchedCandidate<'a>>,
+    unmatched_entries: u64,
+    skipped_replaced: bool,
+    scratch_version: String,
+}
+
+impl<'a> CandidateCollector<'a> {
+    fn visit_entry(
+        &mut self,
+        key: &'a PackageKey,
+        resolution: &'a LockfileResolution,
+        verifiers: &'a [Arc<dyn ResolutionVerifier>],
+        replaced: Option<ReplacedEntries<'_>>,
+    ) {
+        let registry_name = key.suffix.registry_qualified().map(|(registry_name, _)| registry_name);
+        let version = format_version_borrowed(&mut self.scratch_version, key);
+        if is_entry_replaced(replaced, &key.name, version, registry_name) {
+            self.skipped_replaced = true;
+            return;
         }
-        LockfileResolution::Tarball(tarball) => {
-            // A remote tarball has its own URL key, so one behind a `file:`
-            // key disguises its source.
-            let Some(tar_path) = strip_file_url_prefix(&tarball.tarball) else {
-                return true;
-            };
-            if !key_path.starts_with("//") {
-                return normalize_rel_dir(key_path) != normalize_rel_dir(tar_path);
-            }
-            !file_url_matches_target(key_path, tar_path, shape_ctx)
+        let ctx = VerifyCtx { name: &key.name, version, registry_name };
+        let Some(entry_verifiers) = matching_verifiers(resolution, ctx, verifiers) else {
+            self.unmatched_entries += 1;
+            return;
+        };
+        self.matched.push(MatchedCandidate {
+            candidate: Candidate {
+                name: &key.name,
+                version: owned_version_cow(key, version),
+                registry_name,
+                resolution,
+            },
+            verifiers: entry_verifiers,
+        });
+    }
+
+    fn finish(self) -> CandidateSelection<'a> {
+        CandidateSelection {
+            matched: self.matched,
+            unmatched_entries: self.unmatched_entries,
+            skipped_replaced: self.skipped_replaced,
         }
-        LockfileResolution::Variations(variations) => variations.variants
-            .iter()
-            .any(|variant| {
-                file_key_mismatches_local_target(key_path, &variant.resolution, shape_ctx)
-            }),
-        LockfileResolution::Git(_) => true,
-        _ => false,
     }
 }
 
-/// Run every active verifier against every candidate with a
-/// concurrency cap. Each candidate stops at the first verifier that
-/// rejects it.
+/// Walk `lockfile.packages`, deduplicating by `(name, version, resolution)`,
+/// and construct candidates only for entries that at least one active verifier
+/// `might_verify`.
+pub(super) fn collect_matching_candidates<'a>(
+    lockfile: &'a Lockfile,
+    verifiers: &'a [Arc<dyn ResolutionVerifier>],
+    replaced: Option<ReplacedEntries<'_>>,
+) -> CandidateSelection<'a> {
+    if verifiers.is_empty() && replaced.is_none() {
+        return CandidateSelection::default();
+    }
+    let Some(packages) = lockfile.packages
+        .as_ref()
+        .filter(|pkgs| !pkgs.is_empty())
+    else {
+        return CandidateSelection::default();
+    };
+    let mut deduper = ResolutionDeduper::with_capacity(packages.len());
+    let mut collector = CandidateCollector::default();
+    for (key, metadata) in packages {
+        if deduper.insert(key, &metadata.resolution) {
+            collector.visit_entry(key, &metadata.resolution, verifiers, replaced);
+        }
+    }
+    collector.finish()
+}
+
+/// Run pre-matched verifiers against each candidate with a concurrency cap.
+/// Each candidate stops at the first verifier that rejects it.
 ///
-/// `on_entry_checked` is called once per candidate as its check
+/// `on_entry_checked` is called once per matched candidate as its check
 /// completes, and no more once a transport failure aborts the pass.
-pub(super) async fn run_fan_out(
-    candidates: Vec<Candidate>,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
+pub(super) async fn run_fan_out_matched(
+    matched: Vec<MatchedCandidate<'_>>,
     concurrency: Option<usize>,
     on_entry_checked: &mut (dyn FnMut() + Send),
 ) -> Result<Vec<ResolutionPolicyViolation>, String> {
+    if matched.is_empty() {
+        return Ok(Vec::new());
+    }
     let limit = concurrency.unwrap_or(DEFAULT_CONCURRENCY).max(1);
     let semaphore = Arc::new(Semaphore::new(limit));
     let futures = FuturesUnordered::new();
-    for candidate in candidates {
-        let verifiers = candidate_verifiers(&candidate, verifiers);
-        if verifiers.is_empty() {
-            on_entry_checked();
-            continue;
-        }
-
+    for entry in matched {
         let semaphore = Arc::clone(&semaphore);
         futures.push(async move {
             let _permit = semaphore.acquire().await.expect("semaphore not closed during fan-out");
-            evaluate_candidate(candidate, &verifiers).await
+            evaluate_candidate(entry.candidate, entry.verifiers.as_slice()).await
         });
     }
     drain_fan_out(futures, on_entry_checked).await
@@ -250,44 +255,27 @@ async fn drain_fan_out(
     }
 }
 
-fn candidate_verifiers(
-    candidate: &Candidate,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
-) -> Vec<Arc<dyn ResolutionVerifier>> {
-    verifiers
-        .iter()
-        .filter_map(|verifier| {
-            let ctx = VerifyCtx {
-                name: &candidate.name,
-                version: &candidate.version,
-                registry_name: candidate.registry_name.as_deref(),
-            };
-            verifier.might_verify(&candidate.resolution, ctx).then(|| Arc::clone(verifier))
-        })
-        .collect()
-}
-
 /// Outcome of evaluating one candidate against the active verifiers.
 /// `Err(message)` is a transport failure (the registry couldn't be
 /// reached to verify the entry), the runner aborts the whole pass with
 /// it rather than collecting it as a policy violation.
 async fn evaluate_candidate(
-    candidate: Candidate,
-    verifiers: &[Arc<dyn ResolutionVerifier>],
+    candidate: Candidate<'_>,
+    verifiers: &[&dyn ResolutionVerifier],
 ) -> Result<Option<ResolutionPolicyViolation>, String> {
-    for verifier in verifiers {
-        let ctx = VerifyCtx {
-            name: &candidate.name,
-            version: &candidate.version,
-            registry_name: candidate.registry_name.as_deref(),
-        };
-        match verifier.verify(&candidate.resolution, ctx).await {
+    let ctx = VerifyCtx {
+        name: candidate.name,
+        version: &candidate.version,
+        registry_name: candidate.registry_name,
+    };
+    for &verifier in verifiers {
+        match verifier.verify(candidate.resolution, ctx).await {
             ResolutionVerification::Ok => continue,
             ResolutionVerification::Err { code, reason } => {
                 return Ok(Some(ResolutionPolicyViolation {
-                    name: candidate.name,
-                    version: candidate.version,
-                    resolution: candidate.resolution,
+                    name: candidate.name.clone(),
+                    version: candidate.version.into_owned(),
+                    resolution: candidate.resolution.clone(),
                     code,
                     reason,
                 }));

@@ -203,7 +203,7 @@ fn enforce_resolution_policy(
     }
     let prompt = format!("pnpm@{version} {reason}.\nUpdate anyway?", reason = violation.reason);
     // An interrupted prompt (Esc / Ctrl-C) counts as a refusal.
-    match crate::confirm_prompt::confirm(&prompt, Some(false)) {
+    match crate::confirm_prompt::confirm_with_default(&prompt, false) {
         Ok(true) => Ok(()),
         Ok(false) | Err(_) => Err(SelfUpdateError::MinimumReleaseAgeDenied.into()),
     }
@@ -321,8 +321,6 @@ async fn verify_target_engine<Reporter: self::Reporter + 'static>(
         &env_root,
         target_version,
         target_version,
-        false,
-        false,
     ))
     .await?;
     let env = EnvLockfile::read(&env_root)

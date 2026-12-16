@@ -21,9 +21,12 @@ use super::{
     TrustedSettings,
     WorkspaceSettings,
     api::FsReadFile,
-    read_npm_env,
+    config_env::{
+        EmptyEnvValue,
+        read_config_env,
+        read_pnpm_config_env,
+    },
     read_npmrc_file,
-    read_pnpm_env,
 };
 
 /// The merged `.npmrc` view, and the same merge restricted to sources
@@ -507,15 +510,20 @@ impl Config {
         self.npmrc_auth_file
             .clone()
             .or_else(|| {
-                read_pnpm_env::<Sys>("npmrc_auth_file", "NPMRC_AUTH_FILE")
-                    .or_else(|| read_pnpm_env::<Sys>("userconfig", "USERCONFIG"))
+                read_pnpm_config_env::<Sys>("npmrc_auth_file", EmptyEnvValue::Unset)
+                    .or_else(|| read_pnpm_config_env::<Sys>("userconfig", EmptyEnvValue::Unset))
+                    .map(|var| var.value)
                     .map(PathBuf::from)
                     .or_else(|| {
                         global_settings
                             .and_then(|settings| settings.npmrc_auth_file.clone())
                             .map(PathBuf::from)
                     })
-                    .or_else(|| read_npm_env::<Sys>("userconfig", "USERCONFIG").map(PathBuf::from))
+                    // `actions/setup-node` points `npm_config_userconfig` at its `.npmrc`.
+                    .or_else(|| {
+                        read_config_env::<Sys>("npm_config_", "userconfig", EmptyEnvValue::Unset)
+                            .map(|var| PathBuf::from(var.value))
+                    })
             })
     }
 }

@@ -473,6 +473,10 @@ pub(super) fn register_seeded_package(
     if let Some(existing) = packages.get_mut(id) {
         ensure_same_registry_revision(existing, result)?;
         existing.optional = existing.optional && current_is_optional;
+        ctx.workspace.children.split_cache.note_manifest_update(
+            existing.result().package.manifest.as_ref(),
+            result.package.manifest.as_ref(),
+        );
         // A package first registered from lockfile reuse carries a synthesized
         // manifest without `dependencies`; replace it with the full manifest
         // when a fresh resolve reaches the same package id.
@@ -491,6 +495,7 @@ pub(super) fn register_seeded_package(
             is_leaf: kind.is_leaf(),
         }),
     );
+    ctx.workspace.children.split_cache.bump_insertion();
     Ok(PackageRegistration::Created(shared_id))
 }
 

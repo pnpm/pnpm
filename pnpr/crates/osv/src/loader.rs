@@ -160,9 +160,15 @@ fn record_digest(name: &str, bytes: &[u8]) -> [u8; 32] {
     hasher.finalize().into()
 }
 
+/// Part of the fingerprint, so lockfile verdicts cached under an older
+/// matcher are checked again. Bump it whenever the same records start
+/// matching different versions.
+const MATCHING_REVISION: &[u8] = b"osv matching 2";
+
 fn combine_fingerprint(mut digests: Vec<[u8; 32]>) -> String {
     digests.sort_unstable();
     let mut hasher = Sha256::new();
+    hasher.update(MATCHING_REVISION);
     for digest in &digests {
         hasher.update(digest);
     }

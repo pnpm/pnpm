@@ -10,7 +10,10 @@ use std::{
     sync::Arc,
 };
 
-use super::subtree_fully_reusable;
+use super::{
+    subtree_fully_reusable,
+    synthesized_result,
+};
 use crate::resolve_dependency_tree::{
     TreeCtx,
     lock_recoverable,
@@ -90,6 +93,20 @@ fn reusable_at(ctx: &TreeCtx, lockfile: &Lockfile, key: &str, depth: i32) -> boo
 
 fn memoised_answers(ctx: &TreeCtx) -> usize {
     lock_recoverable(&ctx.workspace.cache.lockfile_reuse.reusable).len()
+}
+
+#[test]
+fn the_subtree_check_synthesizes_each_package_once_for_every_reuse() {
+    let (ctx, lockfile) = ctx(&[]);
+    assert!(reusable(&ctx, &lockfile, "a@1.0.0"));
+    let key: PkgNameVerPeer = "c@1.0.0".parse().expect("parse the snapshot key");
+    let synthesized = lock_recoverable(&ctx.workspace.cache.lockfile_reuse.synthesized)
+        .get(&key)
+        .cloned()
+        .flatten()
+        .expect("the subtree check synthesized `c`");
+    let reused = synthesized_result(&ctx, &lockfile, &key).expect("`c` is reusable");
+    assert!(Arc::ptr_eq(&synthesized, &reused));
 }
 
 #[test]

@@ -33,6 +33,7 @@ use std::{
         Hash,
         Hasher,
     },
+    net::IpAddr,
     path::{
         Path,
         PathBuf,
@@ -58,12 +59,39 @@ use pnpm_config::{
 };
 use pnpm_network::{
     AuthHeaders,
-    ProxyConfig,
-    TlsConfig,
+    NoProxySetting,
     nerf_dart,
     normalize_auth_key,
 };
 use pnpm_store_dir::StoreDir;
+
+/// Per-field override of the resolved `ProxyConfig`. `None` keeps the
+/// resolved value.
+#[derive(Debug, Default)]
+#[expect(clippy::struct_field_names, reason = "fields mirror the JavaScript proxyConfig contract")]
+pub struct ProxyOverlay {
+    pub https_proxy: Option<String>,
+    pub http_proxy: Option<String>,
+    pub no_proxy: Option<NoProxyOverlay>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum NoProxyOverlay {
+    /// Drop the resolved bypass rules.
+    Clear,
+    Set(NoProxySetting),
+}
+
+/// Per-field override of the resolved `TlsConfig`. `None` keeps the
+/// resolved value.
+#[derive(Debug, Default)]
+pub struct TlsOverlay {
+    pub ca: Option<Vec<String>>,
+    pub cert: Option<String>,
+    pub key: Option<String>,
+    pub strict_ssl: Option<bool>,
+    pub local_address: Option<IpAddr>,
+}
 
 /// Host-supplied config values. Every field is optional: `None` keeps the
 /// value [`Config::current`] resolved from `.npmrc` / `pnpm-workspace.yaml` /
@@ -82,8 +110,8 @@ pub struct ConfigOverlay {
     pub registry: Option<String>,
     /// `{ "default": url, "@scope": url, ... }`: merged over the resolved map.
     pub registries: Option<BTreeMap<String, String>>,
-    pub proxy: Option<ProxyConfig>,
-    pub tls: Option<TlsConfig>,
+    pub proxy: Option<ProxyOverlay>,
+    pub tls: Option<TlsOverlay>,
     /// `pnpmHomeDir`: the home directory the default store location is
     /// resolved under when no config source sets `storeDir` (mirrors the
     /// `pnpmHomeDir` input of pnpm's `getStorePath`). An explicit

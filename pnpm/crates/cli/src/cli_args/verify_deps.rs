@@ -389,7 +389,7 @@ fn prompt_install(
     let message = format!(
         "Your \"node_modules\" directory is out of sync with the \"pnpm-lock.yaml\" file. This can lead to issues during scripts execution.\n\nWould you like to run {command} to update your \"node_modules\"?",
     );
-    match crate::confirm_prompt::confirm(&message, Some(true)) {
+    match crate::confirm_prompt::confirm_with_default(&message, true) {
         Ok(true) => locked_install(dir, selected_project_dirs, config, &install.args, reporter),
         Ok(false) => Ok(()),
         // The prompt was interrupted (Esc / Ctrl-C); exit like

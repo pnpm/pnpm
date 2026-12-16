@@ -69,3 +69,73 @@ fn keeps_a_catalog_entry_referenced_with_the_catalog_default_spelling() {
         "the catalog:default spelling counts as a reference to the default catalog",
     );
 }
+
+#[test]
+fn prunes_only_unreferenced_entries_across_multiple_catalogs_and_scoped_names() {
+    let lockfile = parsed_lockfile(
+        r"
+lockfileVersion: '9.0'
+catalogs:
+  default:
+    '@scope/dropped':
+      specifier: ^1.0.0
+      version: 1.0.0
+    kept-default:
+      specifier: ^1.0.0
+      version: 1.0.0
+  ui:
+    '@scope/kept-ui':
+      specifier: ^2.0.0
+      version: 2.0.0
+    dropped-ui:
+      specifier: ^2.0.0
+      version: 2.0.0
+importers:
+  packages/a:
+    dependencies:
+      '@scope/dropped':
+        specifier: 'catalog:'
+        version: 1.0.0
+      kept-default:
+        specifier: 'catalog:default'
+        version: 1.0.0
+  packages/b:
+    dependencies:
+      kept-default:
+        specifier: 'catalog:'
+        version: 1.0.0
+      '@scope/kept-ui':
+        specifier: 'catalog:ui'
+        version: 2.0.0
+packages:
+  '@scope/dropped@1.0.0':
+    resolution:
+      integrity: sha512-dropped
+  kept-default@1.0.0:
+    resolution:
+      integrity: sha512-kept-default
+  '@scope/kept-ui@2.0.0':
+    resolution:
+      integrity: sha512-kept-ui
+snapshots:
+  '@scope/dropped@1.0.0': {}
+  kept-default@1.0.0: {}
+  '@scope/kept-ui@2.0.0': {}
+",
+    );
+    let manifest_a =
+        manifest_from(json!({ "dependencies": { "kept-default": "catalog:default" } }));
+    let manifest_b = manifest_from(json!({
+        "dependencies": { "kept-default": "catalog:", "@scope/kept-ui": "catalog:ui" }
+    }));
+
+    let updated = try_fast_update_importers(
+        &lockfile,
+        &[("packages/a".to_string(), &manifest_a), ("packages/b".to_string(), &manifest_b)],
+    )
+    .expect("pruning unreferenced scoped and named catalog entries needs no resolution");
+
+    let catalogs = updated.catalogs.as_ref().expect("catalogs");
+    assert_eq!(catalogs["default"].keys().collect::<Vec<_>>(), vec!["kept-default"]);
+    assert_eq!(catalogs["ui"].keys().collect::<Vec<_>>(), vec!["@scope/kept-ui"]);
+}

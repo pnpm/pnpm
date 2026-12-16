@@ -421,18 +421,17 @@ where
             restored_backup.and_then(|()| rename_even_across_devices::<Sys>(backup, target_modules))
         }
     };
-    if let Err(error) = result {
-        tracing::warn!(
-            target: "pnpm::import_indexed_dir",
-            ?stage_modules,
-            ?target_modules,
-            %error,
-            "failed to restore preserved node_modules/ after a partial stage-and-swap",
-        );
-        false
-    } else {
-        true
-    }
+    let Err(error) = result else {
+        return true;
+    };
+    tracing::warn!(
+        target: "pnpm::import_indexed_dir",
+        ?stage_modules,
+        ?target_modules,
+        %error,
+        "failed to restore preserved node_modules/ after a partial stage-and-swap",
+    );
+    false
 }
 pub(super) fn discard_replaced_modules(preserved_modules: &PreservedModules) {
     if let PreservedModules::Merged { backup, .. } = preserved_modules

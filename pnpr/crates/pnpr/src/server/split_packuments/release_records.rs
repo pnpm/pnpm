@@ -97,7 +97,7 @@ fn immutable(mut response: Response) -> Response {
 }
 
 fn json_bytes_response(body: Vec<u8>) -> Response {
-    super::super::packument_bytes_response(body, "application/json", None)
+    super::super::packument_bytes_response(body, "application/json")
 }
 
 fn json_response(document: &Value) -> Response {

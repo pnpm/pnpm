@@ -32,6 +32,8 @@ A named package that is not awaiting approval is decided anyway, so a policy can
 
 During install, packages with ignored builds that are not yet listed in `allowBuilds` are automatically added to `pnpm-workspace.yaml` with the placeholder value `set this to true or false`, so you can manually set them to `true` or `false`.
 
+In a workspace whose projects use different Node.js versions, an approved package that ships a `binding.gyp` also gets an optional `node` peer dependency, so each project builds it with its own Node.js. See [several Node.js versions](../settings/build.md#allowbuilds). Run `pnpm install` afterwards to build the separate copies.
+
 Writing a build decision also removes the ignored legacy settings `onlyBuiltDependencies`, `onlyBuiltDependenciesFile`, `neverBuiltDependencies`, and `ignoredBuiltDependencies` from `pnpm-workspace.yaml`.
 
 ## Options

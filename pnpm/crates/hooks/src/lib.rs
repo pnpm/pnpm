@@ -1,3 +1,6 @@
+#![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
+#![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
+
 pub mod custom_fetcher_adapter;
 pub mod custom_resolver_adapter;
 pub mod finder;
@@ -109,10 +112,14 @@ pub enum HookError {
     },
 }
 
+/// Callback invoked for each `context.log(...)` a pnpmfile hook emits, with
+/// the path of the pnpmfile that emitted it.
+pub type HookLogFn = Arc<dyn Fn(&std::path::Path, String) + Send + Sync>;
+
 /// Context provided to pnpmfile hooks.
 #[derive(Clone)]
 pub struct HookContext {
-    pub log: Arc<dyn Fn(String) + Send + Sync>,
+    pub log: HookLogFn,
     /// Directory recorded by the resolution, set when the manifest being
     /// transformed was resolved from a local directory. An injected workspace
     /// project or a `file:` dependency records it relative to the lockfile
@@ -124,6 +131,14 @@ pub struct HookContext {
     /// contract (`readPackage(pkg, context)`) has no directory, matching
     /// pnpm.
     pub dir: Option<String>,
+}
+
+impl HookContext {
+    /// A context that discards `context.log(...)` calls and has no `dir`.
+    #[must_use]
+    pub fn silent() -> Self {
+        HookContext { log: Arc::new(|_: &std::path::Path, _| {}), dir: None }
+    }
 }
 
 /// Logger for preResolution hook (info/warn methods).

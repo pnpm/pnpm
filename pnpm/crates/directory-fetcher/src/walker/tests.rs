@@ -130,6 +130,43 @@ fn walk_all_files_terminates_on_symlink_cycle() {
 
 #[cfg(unix)]
 #[test]
+fn walk_all_files_lists_a_sibling_directory_link_under_both_paths() {
+    use std::os::unix::fs::symlink;
+
+    for symlinks in [Symlinks::Keep, Symlinks::Resolve] {
+        let dir = tempdir().unwrap();
+        let root = dir.path();
+        touch(root, "target/file.txt");
+        symlink("target", root.join("link")).unwrap();
+
+        let out = walk_all_files(root, symlinks, true).unwrap();
+        let rels: BTreeMap<_, _> = collect_rels(root, out);
+
+        assert_eq!(
+            rels.keys().cloned().collect::<Vec<_>>(),
+            vec!["link/file.txt".to_string(), "target/file.txt".into()],
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn walk_all_files_terminates_on_a_link_to_a_grandparent() {
+    use std::os::unix::fs::symlink;
+
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    touch(root, "a/b/file.txt");
+    symlink("..", root.join("a/b/up")).unwrap();
+
+    let out = walk_all_files(root, Symlinks::Keep, true).unwrap();
+    let rels: BTreeMap<_, _> = collect_rels(root, out);
+
+    assert_eq!(rels.keys().cloned().collect::<Vec<_>>(), vec!["a/b/file.txt".to_string()]);
+}
+
+#[cfg(unix)]
+#[test]
 fn walk_all_files_skips_broken_symlink_without_resolve_symlinks() {
     use std::os::unix::fs::symlink;
 

@@ -109,6 +109,7 @@ use axum::{
         put,
     },
 };
+use futures_util::StreamExt;
 use pnpr_cargo::{
     CrateDocument,
     IndexConfig,
@@ -264,15 +265,18 @@ async fn add_crates_to_page(
     storage: &pnpr_storage::Storage,
     names: Vec<String>,
 ) {
-    for name in names {
-        if !is_safe_path_segment(&name) {
-            continue;
-        }
-        let key = CanonicalPackageName::from_stored(&name, ECOSYSTEM);
-        if page.push_name(&name) {
-            page.objects.push(search_crate(storage, &key).await);
-        }
-    }
+    let served: Vec<_> = names
+        .into_iter()
+        .filter(|name| is_safe_path_segment(name))
+        .filter(|name| page.push_name(name))
+        .map(|name| CanonicalPackageName::from_stored(&name, ECOSYSTEM))
+        .collect();
+    let crates: Vec<_> = futures_util::stream::iter(served)
+        .map(|key| async move { search_crate(storage, &key).await })
+        .buffered(pnpr_search::DOCUMENT_READ_CONCURRENCY)
+        .collect()
+        .await;
+    page.objects.extend(crates);
 }
 
 /// One search row, read from the crate's stored document. A document that

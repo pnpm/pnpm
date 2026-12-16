@@ -109,7 +109,6 @@ fn record_optional_subdep(
             subdep_version,
             result,
             opts.verification.tarball_url_options(subdep_name),
-            false,
         )
         .map_err(ConfigDepError::LockfileForm)?,
     );

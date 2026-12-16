@@ -22,7 +22,6 @@ pub(crate) fn package_metadata(
     version: &str,
     result: &ResolveResult,
     tarball_url_options: TarballUrlOptions<'_>,
-    lockfile_include_tarball_url: bool,
 ) -> Result<PackageMetadata, LockfileFormError> {
     let manifest = result.package.manifest.as_deref();
     let TarballUrlOptions { registry, server_type } = tarball_url_options;
@@ -31,11 +30,7 @@ pub(crate) fn package_metadata(
         resolution: result.resolution.to_lockfile_form(
             name,
             version,
-            LockfileFormOptions {
-                registry,
-                server_type,
-                include_tarball_url: lockfile_include_tarball_url,
-            },
+            LockfileFormOptions { registry, server_type, include_tarball_url: false },
         )?,
         version: None,
         engines: read_engines(manifest),

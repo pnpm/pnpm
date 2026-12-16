@@ -613,7 +613,7 @@ fn rustup_tool_dependency_installs_and_sets_store_rustup_home() {
     succeed(&run_pnpm(&["install", "--no-frozen-lockfile"]));
 
     let lockfile = fs::read_to_string(project_dir.join("pnpm-lock.yaml")).unwrap();
-    assert!(lockfile.contains(r#""rustup@runtime:1.29.3": {"#), "{lockfile}");
+    assert!(lockfile.contains(r#""rustup@tool:1.29.3": {"#), "{lockfile}");
 
     let bin_name = format!("rustup{}", std::env::consts::EXE_SUFFIX);
     assert!(

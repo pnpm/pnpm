@@ -67,13 +67,13 @@ fn config_dependency_noop_when_unchanged_returns_false() {
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        !edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "1.0.0").unwrap(),
+        !edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "1.0.0")]).unwrap(),
         "re-adding the same specifier should report no change",
     );
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "2.0.0").unwrap(),
+        edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "2.0.0")]).unwrap(),
         "changing the specifier should report a change",
     );
 }
@@ -205,5 +205,61 @@ fn updates_and_removes_the_first_setting_without_losing_the_bom() {
         crate::edit_manifest_field(Some(&updated), "nodeVersion", &serde_json::Value::Null)
             .expect("remove the setting"),
         crate::ManifestEdit::Write("\u{feff}packages: []\n".to_string()),
+    );
+}
+
+#[test]
+fn update_nested_setting_preserves_comments_globs_and_aliases() {
+    use crate::{
+        SettingInput,
+        update_nested_setting,
+    };
+    use pnpm_config::YamlConfigTarget;
+
+    let dir = TempDir::new().expect("temp dir");
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&path, "# header comment\n").expect("seed comment-only manifest");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["esbuild"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("create nested setting in comment-only file");
+    let created = fs::read_to_string(&path).expect("read manifest");
+    eprintln!("CREATED:\n{created}\n");
+    assert_eq!(created, "# header comment\nallowBuilds:\n  esbuild: true\n");
+
+    let seeded = "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: false # pin\n";
+    fs::write(&path, seeded).expect("seed multi-section manifest");
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["sharp"],
+        SettingInput::Plain("true".to_string()),
+    )
+    .expect("update nested setting");
+    let updated = fs::read_to_string(&path).expect("read updated manifest");
+    eprintln!("UPDATED:\n{updated}\n");
+    assert_eq!(
+        updated,
+        "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
+    );
+
+    update_nested_setting(
+        dir.path(),
+        YamlConfigTarget::Project,
+        "allowBuilds",
+        &["missing"],
+        SettingInput::Json(serde_json::Value::Null),
+    )
+    .expect("removing missing field is a no-op");
+    let unchanged = fs::read_to_string(&path).expect("read unchanged manifest");
+    eprintln!("UNCHANGED:\n{unchanged}\n");
+    assert_eq!(
+        unchanged,
+        "packages:\n  - 'packages/*'\n  - '!**/test/**'\n# keep\nallowBuilds:\n  esbuild: true\n  sharp: true # pin\n",
     );
 }

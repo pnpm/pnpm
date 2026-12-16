@@ -7,6 +7,7 @@ use super::{
     VersionChange,
     VersionError,
 };
+use pnpm_semver_include_prerelease::parse_exact_version;
 
 /// Build the canonical cross-stack error for an invalid version from Git.
 fn invalid_version_from_git(
@@ -49,8 +50,9 @@ pub(super) fn version_from_git(
         ));
     };
 
-    Version::parse(raw_version)
-        .map_err(|_| {
+    parse_exact_version(raw_version)
+        .map(|(_, version)| version)
+        .ok_or_else(|| {
             invalid_version_from_git(
                 cwd,
                 tag_version_prefix.to_owned(),

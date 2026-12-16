@@ -181,6 +181,35 @@ fn warns_when_the_newer_version_is_mature_under_the_cutoff() {
     assert_eq!(preferred, Some("2.1.4".to_string()));
 }
 
+// <https://github.com/pnpm/pnpm/issues/19023>
+#[test]
+fn no_warning_when_the_pick_is_newer_than_the_baseline() {
+    let selectors = VersionSelectors::from([
+        (
+            "2.1.4".to_string(),
+            VersionSelectorEntry::Weighted(VersionSelectorWithWeight {
+                selector_type: VersionSelectorType::Version,
+                weight: DIRECT_DEP_SELECTOR_WEIGHT,
+            }),
+        ),
+        (
+            "~2.1.3 <2.1.4".to_string(),
+            VersionSelectorEntry::Weighted(VersionSelectorWithWeight {
+                selector_type: VersionSelectorType::Range,
+                weight: DIRECT_DEP_SELECTOR_WEIGHT,
+            }),
+        ),
+    ]);
+    let preferred = held_back_preferred(
+        &update_opts(),
+        &range_spec(),
+        Some(&selectors),
+        &make_package(),
+        "2.1.4",
+    );
+    assert_eq!(preferred, None);
+}
+
 #[test]
 fn excluded_package_keeps_the_unfiltered_baseline() {
     let policy = create_package_version_policy(["foo"]).expect("policy");

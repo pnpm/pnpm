@@ -192,7 +192,7 @@ fn set_exclude_list(manifest: &mut Manifest, list: ExcludeList, items: &[String]
 }
 
 fn replace_exclude_sequence(manifest: &mut Manifest, block: &str, items: &[String]) {
-    let indent = detect_sequence_indent(manifest.document.text(), Some(block));
+    let indent = detect_sequence_indent(manifest.document.text(), block);
     let rendered = render_top_level_sequence(block, items, indent);
     if let Some(span) = top_level_span(manifest.document.text(), block) {
         manifest.document.set_text(replace_top_level_block(

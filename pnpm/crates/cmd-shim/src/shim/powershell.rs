@@ -4,6 +4,7 @@ use super::{
     ScriptRuntime,
     normalize_node_path_env_var,
     pwsh_quote,
+    quoting::pwsh_escape_double_quoted,
     shim_relative_target,
 };
 
@@ -37,6 +38,7 @@ pub(crate) fn generate_pwsh_shim_for_target(
 
     match runtime {
         Some(ScriptRuntime { prog: Some(prog), args }) => {
+            let prog = pwsh_escape_double_quoted(prog);
             let long_prog = format!(r#""$basedir/{prog}$exe""#);
             let prog_quoted = format!(r#""{prog}$exe""#);
             writeln!(pwsh).unwrap();
@@ -97,7 +99,11 @@ fn write_pwsh_exit(pwsh: &mut String, restore_node_path: Option<&str>, exit_code
 
 fn quoted_pwsh_target(target: &Path) -> String {
     let sh_target = target.to_string_lossy().replace(std::path::MAIN_SEPARATOR, "/");
-    if target.is_absolute() { pwsh_quote(&sh_target) } else { format!(r#""$basedir/{sh_target}""#) }
+    if target.is_absolute() {
+        pwsh_quote(&sh_target)
+    } else {
+        format!(r#""$basedir/{}""#, pwsh_escape_double_quoted(&sh_target))
+    }
 }
 
 /// The shim header that also exports `NODE_PATH`, when there is one to
@@ -108,6 +114,8 @@ fn pwsh_node_path_header(node_path: &[String]) -> Option<String> {
         posix: posix_node_path,
     } = normalize_node_path_env_var(node_path, cfg!(windows));
     (!win32_node_path.is_empty()).then(|| {
+        let win32_node_path = pwsh_escape_double_quoted(&win32_node_path);
+        let posix_node_path = pwsh_escape_double_quoted(&posix_node_path);
         format!(
             "#!/usr/bin/env pwsh\n$basedir=Split-Path $MyInvocation.MyCommand.Definition -Parent\n\n$exe=\"\"\n$pathsep=\":\"\n$env_node_path=$env:NODE_PATH\n$new_node_path=\"{win32_node_path}\"\nif ($PSVersionTable.PSVersion -lt \"6.0\" -or $IsWindows) {{\n  # Fix case when both the Windows and Linux builds of Node\n  # are installed in the same directory\n  $exe=\".exe\"\n  $pathsep=\";\"\n}} else {{\n  $new_node_path=\"{posix_node_path}\"\n}}\nif ([string]::IsNullOrEmpty($env_node_path)) {{\n  $env:NODE_PATH=$new_node_path\n}} else {{\n  $env:NODE_PATH=\"$new_node_path$pathsep$env_node_path\"\n}}",
         )

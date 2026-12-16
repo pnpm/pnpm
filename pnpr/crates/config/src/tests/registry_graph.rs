@@ -165,6 +165,28 @@ fn from_yaml_str_rejects_dot_prefixed_hosted_namespace() {
     }
 }
 
+/// Windows strips a trailing dot from a path component and opens a device
+/// name such as `con` as a device. Storage escapes uppercase letters, so
+/// `NUL.txt` is stored under a name that is neither.
+#[test]
+fn from_yaml_str_rejects_hosted_namespaces_windows_cannot_store() {
+    for namespace in ["acme.", "con", "nul.txt", "com1", "nul.TXT"] {
+        let yaml = format!(
+            "storage: ./s\nregistries:\n  sneaky:\n    type: hosted\n    namespace: {namespace}\n",
+        );
+        let err = load_with_graph(&yaml, Path::new("/x"), listen(), None)
+            .expect_err("a namespace Windows cannot store must be rejected");
+        assert!(err.to_string().contains("path-safe"), "unexpected error for {namespace:?}: {err}");
+    }
+    for namespace in ["NUL.txt", "Con", "console", "com0"] {
+        let yaml = format!(
+            "storage: ./s\nregistries:\n  fine:\n    type: hosted\n    namespace: {namespace}\n",
+        );
+        load_with_graph(&yaml, Path::new("/x"), listen(), None)
+            .unwrap_or_else(|err| panic!("rejected {namespace:?}: {err}"));
+    }
+}
+
 /// A registry name is a URL path segment and a lockfile key prefix, so a name
 /// outside the prefix grammar fails at load.
 #[test]

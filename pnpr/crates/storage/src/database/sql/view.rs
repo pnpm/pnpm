@@ -54,7 +54,7 @@ impl PackageMetadata {
 
     pub(super) fn key(&self, name: &CanonicalPackageName) -> PackageKey {
         PackageKey {
-            namespace: self.namespace.clone(),
+            namespace: std::sync::Arc::from(self.namespace.as_str()),
             ecosystem: self.ecosystem,
             name: name.as_str().to_string(),
         }
@@ -107,7 +107,7 @@ impl PackageMetadata {
     ) -> Result<HostedLookup<Found>>
     where
         Found: Send + 'static,
-        Select: FnMut(&[u8]) -> Result<Option<Found>> + Send + 'static,
+        Select: FnMut(&PackageView) -> Result<Option<Found>> + Send + 'static,
     {
         let key = self.key(name);
         let is_found = |lookup: &HostedLookup<Found>| matches!(lookup, HostedLookup::Found(_));
@@ -119,7 +119,7 @@ impl PackageMetadata {
             if checked.as_ref() == Some(&view.generation) {
                 return Ok(HostedLookup::Missing);
             }
-            if let Some(found) = select(&view.bytes)? {
+            if let Some(found) = select(&view)? {
                 return Ok(HostedLookup::Found(found));
             }
             checked = Some(view.generation);
@@ -250,18 +250,14 @@ impl PackageMetadata {
     }
 
     /// Remove the package's metadata while its stored document is still at
-    /// `version` (`None` for any current document). Returns the blobs its
-    /// files were mapped to.
+    /// `version`. Returns the blobs its files were mapped to.
     pub(crate) async fn remove_package(
         &self,
         name: &CanonicalPackageName,
-        version: Option<&HostedDocumentVersion>,
+        version: &HostedDocumentVersion,
         principal: Option<&str>,
     ) -> Result<removed::RemovedPackage> {
-        let expected = match version {
-            Some(version) => Expected::from_version(Some(version))?,
-            None => Expected::Any,
-        };
+        let expected = Expected::from_version(Some(version))?;
         let key = self.key(name);
         let principal = principal.map(str::to_string);
         self.database.write(move |connection| {

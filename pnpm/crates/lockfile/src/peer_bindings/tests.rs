@@ -438,7 +438,8 @@ fn checked_in_lockfiles(dir: &Path, found: &mut Vec<PathBuf>) {
         let path = entry.path();
         let name = entry.file_name();
         if path.is_dir() {
-            if !matches!(name.to_str(), Some("node_modules" | "target" | ".git" | ".pnpm")) {
+            if !matches!(name.as_encoded_bytes(), b"node_modules" | b"target" | b".git" | b".pnpm")
+            {
                 checked_in_lockfiles(&path, found);
             }
         } else if name == "pnpm-lock.yaml" {

@@ -1,5 +1,6 @@
 use super::{
     FetchShasumsFileError,
+    MirrorClient,
     NodeResolver,
     NodeResolverError,
     assets::{
@@ -19,6 +20,7 @@ use pnpm_lockfile::{
 };
 use pnpm_network::{
     AuthHeaders,
+    RetryOpts,
     ThrottledClient,
 };
 use pnpm_resolving_resolver_base::{
@@ -32,10 +34,27 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
 };
 use pretty_assertions::assert_eq;
-use std::sync::Arc;
+use std::{
+    path::Path,
+    sync::Arc,
+    time::Duration,
+};
+
+const NO_RETRY: RetryOpts =
+    RetryOpts { retries: 0, factor: 1, min_timeout: Duration::ZERO, max_timeout: Duration::ZERO };
 
 fn resolver() -> NodeResolver {
-    NodeResolver::new(Arc::new(ThrottledClient::new_for_installs()))
+    let mut resolver = NodeResolver::new(Arc::new(ThrottledClient::new_for_installs()));
+    resolver.retry_opts = NO_RETRY;
+    resolver
+}
+
+fn mirror_client<'a>(
+    http_client: &'a ThrottledClient,
+    auth_headers: &'a AuthHeaders,
+    cache_dir: Option<&'a Path>,
+) -> MirrorClient<'a> {
+    MirrorClient { http_client, auth_headers, cache_dir, retry_opts: NO_RETRY }
 }
 
 #[tokio::test]
@@ -360,13 +379,10 @@ async fn release_asset_reader_requires_signature_when_requested() {
         .create_async()
         .await;
     let err = read_node_assets_from_mirror(
-        &ThrottledClient::new_for_installs(),
-        &AuthHeaders::default(),
+        &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         &format!("{}/download/release/", server.url()),
         "22.11.0",
-        false,
         true,
-        None,
     )
     .await
     .expect_err("stable release assets must require a SHASUMS signature");
@@ -384,18 +400,44 @@ async fn prerelease_asset_reader_does_not_require_signature() {
         .create_async()
         .await;
     let assets = read_node_assets_from_mirror(
-        &ThrottledClient::new_for_installs(),
-        &AuthHeaders::default(),
+        &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         &format!("{}/download/rc/", server.url()),
         "22.11.0",
         false,
-        false,
-        None,
     )
     .await
     .expect("unsigned channels use the raw SHASUMS file");
 
     assert_eq!(assets.len(), 1);
+}
+
+#[tokio::test]
+async fn a_failed_shasums_download_is_retried_under_the_resolver_policy() {
+    let mut server = mockito::Server::new_async().await;
+    let failure = server
+        .mock("GET", "/download/rc/v22.11.0/SHASUMS256.txt")
+        .with_status(503)
+        .expect(1)
+        .create_async()
+        .await;
+    let shasums = server
+        .mock("GET", "/download/rc/v22.11.0/SHASUMS256.txt")
+        .with_status(200)
+        .with_body(SHASUMS_WITH_ONE_NODE_ASSET)
+        .expect(1)
+        .create_async()
+        .await;
+    let mut resolver = resolver();
+    resolver.retry_opts = RetryOpts { retries: 1, ..NO_RETRY };
+
+    let assets = resolver
+        .read_node_assets(&format!("{}/download/rc/", server.url()), "22.11.0", "rc")
+        .await
+        .expect("the retry fetches the SHASUMS file");
+
+    assert_eq!(assets.len(), 1);
+    failure.assert_async().await;
+    shasums.assert_async().await;
 }
 
 #[test]
@@ -616,24 +658,18 @@ async fn asset_reader_serves_repeat_reads_from_the_cache() {
     let mirror = format!("{}/download/rc/", server.url());
 
     let fetched = read_node_assets_from_mirror(
-        &client,
-        &AuthHeaders::default(),
+        &mirror_client(&client, &AuthHeaders::default(), Some(cache_dir.path())),
         &mirror,
         "22.11.0",
         false,
-        false,
-        Some(cache_dir.path()),
     )
     .await
     .expect("fetch the asset list");
     let cached = read_node_assets_from_mirror(
-        &client,
-        &AuthHeaders::default(),
+        &mirror_client(&client, &AuthHeaders::default(), Some(cache_dir.path())),
         &mirror,
         "22.11.0",
         false,
-        false,
-        Some(cache_dir.path()),
     )
     .await
     .expect("serve the asset list from the cache");
@@ -679,11 +715,9 @@ async fn musl_reader_propagates_an_unreachable_mirror() {
     // freed by dropping an ephemeral listener can be taken by a mock
     // registry in a parallel test. `0.0.0.0` fails at once on Windows too.
     let err = read_musl_assets(
-        &ThrottledClient::new_for_installs(),
-        &AuthHeaders::default(),
+        &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         "http://0.0.0.0:1/download/release/",
         "22.11.0",
-        None,
     )
     .await
     .expect_err("an unreachable mirror fails the resolve");
@@ -717,11 +751,9 @@ async fn read_musl_assets_from_mock(
     let _mock = mock.create_async().await;
 
     read_musl_assets(
-        &ThrottledClient::new_for_installs(),
-        &AuthHeaders::default(),
+        &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         &format!("{}/download/release/", server.url()),
         "22.11.0",
-        None,
     )
     .await
 }
@@ -757,13 +789,10 @@ async fn resolves_native_win_arm64_variant_for_node_20_plus() {
     let mirror = format!("{}/download/rc/", server.url());
 
     let assets = read_node_assets_from_mirror(
-        &client,
-        &AuthHeaders::default(),
+        &mirror_client(&client, &AuthHeaders::default(), None),
         &mirror,
         "22.11.0",
         false,
-        false,
-        None,
     )
     .await
     .expect("fetch the asset list");
@@ -795,13 +824,10 @@ async fn includes_win32_arm64_target_on_win_x64_variant_for_node_under_20() {
     let mirror = format!("{}/download/rc/", server.url());
 
     let assets = read_node_assets_from_mirror(
-        &client,
-        &AuthHeaders::default(),
+        &mirror_client(&client, &AuthHeaders::default(), None),
         &mirror,
         "18.20.0",
         false,
-        false,
-        None,
     )
     .await
     .expect("fetch the asset list");

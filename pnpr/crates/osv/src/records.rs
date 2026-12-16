@@ -17,6 +17,7 @@ use super::{
     MAX_EXPLICIT_RANGE_BYTES,
     MAX_RANGES_PER_AFFECTED,
     MAX_VERSIONS_PER_AFFECTED,
+    Range,
     RegistryError,
     SemverRange,
     Version,
@@ -24,6 +25,7 @@ use super::{
     ranges::{
         OsvRange,
         build_vulnerable_versions_str,
+        parse_explicit_alternative,
         parse_npm_range,
     },
     severity::{
@@ -185,6 +187,8 @@ struct AffectedBounds {
     raw_versions: HashSet<String>,
     exact_versions: HashSet<Version>,
     ranges: Vec<SemverRange>,
+    explicit_alternatives: HashSet<String>,
+    explicit_ranges: Vec<Range>,
     range_clauses: Vec<String>,
     max_severity: Option<SeverityLevel>,
 }
@@ -200,7 +204,7 @@ fn process_one_affected(affected: OsvAffected, bounds: &mut AffectedBounds) {
         .map(str::trim)
         .filter(|range_str| !range_str.is_empty());
     if let Some(explicit) = explicit {
-        bounds.range_clauses.push(explicit.to_string());
+        ingest_explicit_range(explicit, bounds);
     }
     for range in &affected.ranges {
         if let Some(parsed) = parse_npm_range(range) {
@@ -211,6 +215,17 @@ fn process_one_affected(affected: OsvAffected, bounds: &mut AffectedBounds) {
         }
     }
     ingest_affected_versions(affected.versions, bounds);
+}
+
+fn ingest_explicit_range(explicit: &str, bounds: &mut AffectedBounds) {
+    bounds.range_clauses.push(explicit.to_string());
+    for alternative in explicit.split("||").map(str::trim) {
+        if bounds.explicit_alternatives.insert(alternative.to_owned())
+            && let Some(parsed) = parse_explicit_alternative(alternative)
+        {
+            bounds.explicit_ranges.push(parsed);
+        }
+    }
 }
 
 fn ingest_affected_versions(versions: Vec<String>, bounds: &mut AffectedBounds) {
@@ -256,6 +271,8 @@ fn collect_affected_bounds(affected_list: Vec<OsvAffected>) -> AffectedBounds {
         raw_versions: HashSet::new(),
         exact_versions: HashSet::new(),
         ranges: Vec::new(),
+        explicit_alternatives: HashSet::new(),
+        explicit_ranges: Vec::new(),
         range_clauses: Vec::new(),
         max_severity: None,
     };
@@ -277,7 +294,7 @@ pub(super) fn advisory_from_record(
             "OSV record {id} has combined affected entries exceeding the version/range limits",
         )));
     }
-    if total_versions == 0 && bounds.ranges.is_empty() {
+    if total_versions == 0 && bounds.ranges.is_empty() && bounds.explicit_ranges.is_empty() {
         return Ok(None);
     }
 
@@ -290,6 +307,7 @@ pub(super) fn advisory_from_record(
         raw_versions: bounds.raw_versions,
         exact_versions: bounds.exact_versions,
         ranges: bounds.ranges,
+        explicit_ranges: bounds.explicit_ranges,
         bulk,
     }))
 }

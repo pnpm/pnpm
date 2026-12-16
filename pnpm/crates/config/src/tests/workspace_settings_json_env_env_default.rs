@@ -626,7 +626,10 @@ pub fn empty_workspace_dir_env_var_falls_through() {
     }
     impl EnvVarOs for HostWithEmptyEnvWorkspaceDir {
         fn var_os(name: &str) -> Option<OsString> {
-            pnpm_workspace::WORKSPACE_DIR_ENV_VARS.contains(&name).then(OsString::new)
+            pnpm_workspace::WORKSPACE_DIR_ENV_VARS
+                .as_flattened()
+                .contains(&name)
+                .then(OsString::new)
         }
     }
     impl GetHomeDir for HostWithEmptyEnvWorkspaceDir {

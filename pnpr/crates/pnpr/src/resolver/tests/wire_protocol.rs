@@ -67,7 +67,7 @@ fn private_cached_resolution_keeps_routed_tarball_urls() {
         key.clone(),
         private_alias_footprint("corp"),
         b"secret",
-        &routed,
+        routed,
         allowed_picks.clone(),
     ));
     let cached = cached_resolution(
@@ -82,7 +82,7 @@ fn private_cached_resolution_keeps_routed_tarball_urls() {
 
     assert!(tarball.contains("/npm/~corp/acme/-/acme-1.0.0.tgz"));
     assert!(!tarball.contains("npm.corp.example"));
-    assert_eq!(cached.allowed_picks, allowed_picks);
+    assert_eq!(*cached.allowed_picks, *allowed_picks);
 }
 
 #[test]

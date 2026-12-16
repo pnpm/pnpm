@@ -707,6 +707,18 @@ async fn install_with_pnpmfile_reporter<Reporter: self::Reporter + 'static>(
     root_deps: &[(&str, &str)],
     pnpmfile_src: &str,
 ) -> Result<(), InstallError> {
+    install_with_pnpmfiles_reporter::<Reporter>(registry_url, root, root_deps, (pnpmfile_src, None))
+        .await
+}
+
+/// Same as [`install_with_pnpmfile_reporter`], with an optional global
+/// pnpmfile at `global_pnpmfile` loaded beside the project's.
+async fn install_with_pnpmfiles_reporter<Reporter: self::Reporter + 'static>(
+    registry_url: &str,
+    root: &std::path::Path,
+    root_deps: &[(&str, &str)],
+    (pnpmfile_src, global_pnpmfile): (&str, Option<&std::path::Path>),
+) -> Result<(), InstallError> {
     let modules_dir = root.join("node_modules");
     let virtual_store_dir = modules_dir.join(".pacquet");
 
@@ -725,6 +737,7 @@ async fn install_with_pnpmfile_reporter<Reporter: self::Reporter + 'static>(
     config.modules_dir = modules_dir;
     config.install_state_dir = virtual_store_dir;
     config.registry = registry_url.to_string();
+    config.global_pnpmfile = global_pnpmfile.map(std::path::Path::to_path_buf);
     let config = config.leak();
 
     let http_client = Default::default();

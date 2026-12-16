@@ -24,6 +24,7 @@ use derive_more::{
     Error,
 };
 use indexmap::IndexMap;
+use ini_values::collect_ini_values;
 use miette::Diagnostic;
 use pnpm_config::{
     Config,
@@ -255,13 +256,13 @@ impl ConfigArgs {
         match command {
             ConfigSubcommand::Set(args) => {
                 let (key, value) = split_set_params(args.key, args.value, "set")?;
-                config_set(config, dir, flags, key, Some(value))?;
+                config_set(config, dir, flags, key, value)?;
             }
             ConfigSubcommand::Delete(args) => {
                 let key = args.key
                     .filter(|key| !key.is_empty())
                     .ok_or_else(|| ConfigError::NoParams { subcommand: "delete".to_string() })?;
-                config_set(config, dir, flags, key, None)?;
+                config_delete(config, dir, flags, key)?;
             }
             ConfigSubcommand::Get(args) => {
                 let key = args.key
@@ -314,28 +315,44 @@ fn split_set_params(
 
 // config set / delete
 
-/// `pnpm config set` (when `value` is `Some`) / `pnpm config delete` (when
-/// `value` is `None`). Port of `configSet`.
+/// `pnpm config set`. Port of `configSet`.
 fn config_set(
     config: &Config,
     dir: &Path,
     flags: ConfigFlags,
     key: String,
-    value: Option<String>,
+    value: String,
+) -> miette::Result<()> {
+    let segments = config_key_path(key)?;
+    // JSON `null` deletes, as `pnpm config delete` does.
+    let input = if flags.json {
+        SettingInput::Json(serde_json::from_str(&value).map_err(ConfigError::InvalidJson)?)
+    } else {
+        SettingInput::Plain(value)
+    };
+    write_setting(config, dir, flags, &segments, input)
+}
+
+/// `pnpm config delete`. Port of `configSet` with no value.
+fn config_delete(
+    config: &Config,
+    dir: &Path,
+    flags: ConfigFlags,
+    key: String,
+) -> miette::Result<()> {
+    let segments = config_key_path(key)?;
+    write_setting(config, dir, flags, &segments, SettingInput::Json(Value::Null))
+}
+
+fn write_setting(
+    config: &Config,
+    dir: &Path,
+    flags: ConfigFlags,
+    segments: &[Segment],
+    input: SettingInput,
 ) -> miette::Result<()> {
     let global = resolve_global(flags);
-    let segments = config_key_path(key)?;
-
-    // The cast/parsed value. `None` (delete) and JSON `null` both delete.
-    let input = match value {
-        None => SettingInput::Json(Value::Null),
-        Some(raw) if flags.json => {
-            SettingInput::Json(serde_json::from_str(&raw).map_err(ConfigError::InvalidJson)?)
-        }
-        Some(raw) => SettingInput::Plain(raw),
-    };
-
-    let mut key = match segments.as_slice() {
+    let mut key = match segments {
         [] => return Err(ConfigError::SetEmptyKey.into()),
         [single] => segment_to_string(single),
         path => return nested::set(config, dir, flags, path, input),
@@ -487,48 +504,6 @@ fn write_ini_setting(config_path: &Path, key: &str, value: &Value) -> miette::Re
     Ok(())
 }
 
-fn validate_ini_string(key: &str, value: &str) -> Result<(), ConfigError> {
-    if has_control_char(key) || has_control_char(value) {
-        return Err(ConfigError::SetIniControlCharacter);
-    }
-    Ok(())
-}
-
-fn collect_ini_values(key: &str, value: &Value) -> Result<Vec<String>, ConfigError> {
-    if let Value::Array(items) = value {
-        let mut values = Vec::with_capacity(items.len());
-        for item in items {
-            let formatted = ini_value_string(item);
-            validate_ini_string(key, &formatted)?;
-            values.push(formatted);
-        }
-        return Ok(values);
-    }
-    let formatted = ini_value_string(value);
-    validate_ini_string(key, &formatted)?;
-    Ok(vec![formatted])
-}
-
-/// Whether `text` holds a control character. The INI writer splices `text`
-/// into a single `key=value` line, so a control character would corrupt the
-/// file; the values `config set` writes never legitimately contain one.
-fn has_control_char(text: &str) -> bool {
-    text.chars().any(char::is_control)
-}
-
-/// Render a JSON value as its INI string form. Auth values are strings; the
-/// non-string forms (only reachable for keys that are not string-only) follow
-/// the `ini` package's scalar stringification.
-fn ini_value_string(value: &Value) -> String {
-    match value {
-        Value::String(s) => s.clone(),
-        Value::Bool(b) => b.to_string(),
-        Value::Number(n) => n.to_string(),
-        Value::Null => String::new(),
-        other => other.to_string(),
-    }
-}
-
 /// `getConfigFileInfo`: route `key` to its config directory and file name.
 fn get_config_file_info<'a>(
     key: &str,
@@ -560,6 +535,7 @@ fn global_config_dir(config: &Config) -> Result<PathBuf, ConfigError> {
 }
 
 mod incomplete;
+mod ini_values;
 mod nested;
 mod set_validation;
 mod values;

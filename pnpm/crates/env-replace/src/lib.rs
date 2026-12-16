@@ -16,6 +16,7 @@
 
 pub use pnpm_env_placeholders::placeholder_ranges;
 pub use sentinel::SentinelPlaceholders;
+pub use spelling::pick_spelling;
 
 use pnpm_env_placeholders::{
     Placeholder,
@@ -23,6 +24,7 @@ use pnpm_env_placeholders::{
 };
 
 mod sentinel;
+mod spelling;
 
 /// Capability: read a process environment variable as a UTF-8 string.
 pub trait EnvVar {

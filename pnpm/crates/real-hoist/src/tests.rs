@@ -201,3 +201,5 @@ mod generated;
 mod determinism;
 
 mod generated_workspaces;
+
+mod percent_encode_path;

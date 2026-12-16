@@ -106,3 +106,13 @@ fn try_from_owned_and_cow_route_through_parse() {
         PkgName::try_from(Cow::Owned(String::new())).expect_err("empty cow must fail validation");
     assert!(matches!(cow_err, ParsePkgNameError::EmptyName));
 }
+
+#[test]
+fn split_and_as_parts_match_parse() {
+    for input in ["@foo/bar", "foo-bar", "foo/bar"] {
+        let parsed = PkgName::parse(input).expect("valid name parses");
+        assert_eq!(PkgName::split(input).expect("split succeeds"), parsed.as_parts());
+    }
+    assert!(matches!(PkgName::split("@foo"), Err(ParsePkgNameError::MissingName)));
+    assert!(matches!(PkgName::split(""), Err(ParsePkgNameError::EmptyName)));
+}

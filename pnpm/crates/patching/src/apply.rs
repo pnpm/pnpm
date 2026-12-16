@@ -24,6 +24,7 @@ use diffy::{
     },
 };
 use std::{
+    borrow::Cow,
     fs,
     io,
     path::{
@@ -155,6 +156,9 @@ fn read_patch_file(patch_file_path: &Path) -> Result<String, PatchApplyError> {
 impl FileApply<'_> {
     fn apply_one_file(&self, file_patch: &FilePatch<'_, str>) -> Result<(), PatchApplyError> {
         let operation = package_relative_operation(file_patch);
+        if let FileOperation::Modify { original, .. } = &operation {
+            self.reject_escaping_path(Path::new(original.as_ref()))?;
+        }
         match file_patch.patch() {
             PatchKind::Binary(binary_patch) => {
                 self.binary_operation(&operation, binary_patch, file_patch.new_mode())
@@ -199,15 +203,41 @@ impl FileApply<'_> {
 
 /// The record's operation with paths relative to the patched directory.
 ///
-/// Git prefixes the `diff --git`, `---` and `+++` paths with `a/` and `b/`,
-/// which are stripped, but writes `rename from` and `rename to` bare.
+/// The first component of the `---` and `+++` paths is dropped, as
+/// `git apply` and `patch -p1` do: git writes them with `a/` and `b/`, and
+/// `diff -ur old new` writes them with the compared directories. A path whose
+/// first component is `..` or a root is kept whole so that
+/// [`FileApply::resolve_target`] rejects it. Git writes `rename from` and
+/// `rename to` bare, so those are kept as written.
 pub(super) fn package_relative_operation<'patch>(
     file_patch: &'patch FilePatch<'_, str>,
 ) -> FileOperation<'patch, str> {
+    let strip = |path: &'patch Cow<'_, str>| Cow::Borrowed(strip_first_component(path));
     match file_patch.operation() {
         rename @ FileOperation::Rename { .. } => rename.clone(),
-        operation => operation.strip_prefix(1),
+        FileOperation::Modify { original, modified } => {
+            FileOperation::Modify { original: strip(original), modified: strip(modified) }
+        }
+        FileOperation::Create(path) => FileOperation::Create(strip(path)),
+        FileOperation::Delete(path) => FileOperation::Delete(strip(path)),
+        FileOperation::Copy { from, to } => {
+            FileOperation::Copy { from: strip(from), to: strip(to) }
+        }
     }
+}
+
+fn strip_first_component(path: &str) -> &str {
+    match path.split_once('/') {
+        Some((first, rest)) if is_plain_segment(first) => rest,
+        _ => path,
+    }
+}
+
+fn is_plain_segment(segment: &str) -> bool {
+    !segment.is_empty()
+        && Path::new(segment)
+            .components()
+            .all(|component| matches!(component, Component::Normal(_) | Component::CurDir))
 }
 
 /// One patch record being applied to one file of `patched_dir`.
@@ -232,6 +262,14 @@ impl FileApply<'_> {
     /// `..` segments, drive-letter prefixes, root components, or intermediate
     /// directory symlinks traversing outside `patched_dir`.
     fn resolve_target(&self, rel: &Path) -> Result<PathBuf, PatchApplyError> {
+        self.reject_escaping_path(rel)?;
+        self.ensure_parents_within_dir(rel)?;
+        Ok(self.patched_dir.join(rel))
+    }
+
+    /// The lexical part of [`Self::resolve_target`], for a path that names no
+    /// file to touch, such as the `---` path of a modification.
+    fn reject_escaping_path(&self, rel: &Path) -> Result<(), PatchApplyError> {
         let escapes = rel.is_absolute()
             || rel
                 .components()
@@ -244,8 +282,7 @@ impl FileApply<'_> {
         if escapes {
             return Err(self.failed(format!("patch path escapes target dir: {}", rel.display())));
         }
-        self.ensure_parents_within_dir(rel)?;
-        Ok(self.patched_dir.join(rel))
+        Ok(())
     }
 
     fn ensure_parents_within_dir(&self, rel: &Path) -> Result<(), PatchApplyError> {

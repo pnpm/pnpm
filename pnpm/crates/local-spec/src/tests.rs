@@ -364,7 +364,6 @@ fn classifies_host_filesystem_specifiers() {
         "workspace:/path/on/server",
         "workspace:../outside",
         "workspace:~/outside",
-        "npm:pkg@file:../outside",
         "lib@file:///workspace/packages/lib",
         "@scope/lib@link:../lib",
     ] {
@@ -418,6 +417,7 @@ fn classifies_host_filesystem_specifiers() {
 fn classifies_non_local_filesystem_subdep_specifiers() {
     use super::{
         escapes_workspace_root,
+        is_host_filesystem_specifier,
         is_non_local_filesystem_subdep_spec,
     };
 
@@ -434,9 +434,6 @@ fn classifies_non_local_filesystem_subdep_specifiers() {
         "path:../secret",
         "git+file:///tmp/repo",
         "GIT+FILE:///tmp/repo",
-        "npm:alias@file:~/.config/gh",
-        "npm:alias@git+file:///tmp/repo",
-        "npm:outer@npm:inner@link:../secret",
         "workspace:../secret",
         "workspace:./packages/a",
         "workspace:/etc",
@@ -486,6 +483,23 @@ fn classifies_non_local_filesystem_subdep_specifiers() {
         assert!(
             !is_non_local_filesystem_subdep_spec(allowed, |_| false),
             "expected {allowed:?} to be allowed past local-filesystem check",
+        );
+    }
+
+    for npm_alias in [
+        "npm:alias@file:~/.config/gh",
+        "npm:alias@file:../a@b",
+        "npm:alias@git+file:///tmp/repo",
+        "npm:outer@npm:inner@link:../secret",
+        "NPM:alias@1/../../secret",
+    ] {
+        assert!(
+            !is_non_local_filesystem_subdep_spec(npm_alias, |_| false),
+            "{npm_alias:?} is never resolved as a local path",
+        );
+        assert!(
+            !is_host_filesystem_specifier(npm_alias, ".", |_| false),
+            "{npm_alias:?} is never resolved as a local path",
         );
     }
 

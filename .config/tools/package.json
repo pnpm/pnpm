@@ -7,7 +7,7 @@
     "cargo-fixit": "crate:cargo-fixit@0.1.17",
     "cargo-insta": "gh-release:mitsuhiko/insta@1.49.0",
     "cargo-llvm-cov": "aqua:taiki-e/cargo-llvm-cov@0.9.4",
-    "cargo-nextest": "aqua:nextest-rs/nextest/cargo-nextest@0.9.152",
+    "cargo-nextest": "aqua:nextest-rs/nextest/cargo-nextest@0.9.154",
     "cargo-udeps": "gh-release:est31/cargo-udeps@0.1.61",
     "cargo-watch": "aqua:watchexec/cargo-watch@8.5.3",
     "cross": "aqua:cross-rs/cross@0.2.5",

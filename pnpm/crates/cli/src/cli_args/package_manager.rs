@@ -84,13 +84,11 @@ pub(crate) struct PackageManagerToSync {
 /// which overrides the manifest's own `onFail`.
 pub(crate) fn package_manager_to_sync_for_version(
     manifest: &Value,
-    on_fail: Option<PmOnFail>,
+    on_fail: PmOnFail,
     running_version: &str,
 ) -> Option<PackageManagerToSync> {
     let mut pm = wanted_package_manager(manifest)?;
-    if let Some(on_fail) = on_fail {
-        pm.on_fail = Some(on_fail.as_str().to_string());
-    }
+    pm.on_fail = Some(on_fail.as_str().to_string());
     let wanted_version = pm.version.as_deref()?;
     if pm.name != "pnpm" || !should_persist_package_manager_lockfile(&pm) {
         return None;

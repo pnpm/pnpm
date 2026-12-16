@@ -236,12 +236,9 @@ impl Config {
         // `pnpm-workspace.yaml` settings layer. Only the flag reaches
         // this far; see [`Config::ignore_workspace`]. A global packages
         // command stops it too; see [`Config::skips_workspace`].
-        let env_workspace_dir = pnpm_workspace::WORKSPACE_DIR_ENV_VARS
-            .iter()
-            .copied()
-            .map(Sys::var_os)
-            .find_map(|variable| variable.filter(|value| !value.is_empty()))
-            .map(PathBuf::from);
+        let env_workspace_dir = pnpm_workspace::workspace_dir_from_env(Sys::var_os, || {
+            Sys::vars_os().into_iter().map(|(name, _)| name)
+        });
         let workspace_yaml = if self.skips_workspace() {
             None
         } else if let Some(env_dir) = env_workspace_dir {

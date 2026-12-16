@@ -77,7 +77,6 @@ async fn run_reresolving_install(
             &args,
             config,
             &workspace_dir,
-            false,
             http_client,
         )
         .await;

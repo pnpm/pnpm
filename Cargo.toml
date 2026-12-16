@@ -210,7 +210,7 @@ dunce = { version = "1.0.5" }
 home = { version = "0.5.12" }
 http = { version = "1.6.0" }
 http-0-2 = { package = "http", version = "0.2.12" }
-httpdate = { version = "1.0.3" }
+httpdate = { version = "1.0.4" }
 hyper = { version = "1.13.1", default-features = false, features = ["http1"] }
 hyper-0-14 = { package = "hyper", version = "0.14.32", default-features = false, features = ["client", "runtime"] }
 # Orders packed paths the way JavaScript's `localeCompare(b, 'en')` does, so
@@ -293,7 +293,7 @@ json5 = { version = "=1.3.8" }
 jsonc-parser = { version = "0.34.2", features = ["cst"] }
 semver = { version = "1.0.28" }
 shell-words = { version = "1.1.1" }
-rustc-hash = { version = "2.1.4" }
+rustc-hash = { version = "2.1.5" }
 rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 rustls-platform-verifier = { version = "0.7.1" }
 ryu-js = { version = "1.0.4" }
@@ -319,14 +319,15 @@ text-block-macros = { version = "0.2.0" }
 tower = { version = "0.5.3" }
 tower-0-4 = { package = "tower", version = "0.4.13", default-features = false, features = ["util"] }
 tower-http = { version = "0.7.1", features = ["compression-gzip", "compression-zstd", "cors", "trace"] }
-tracing = { version = "0.1.44" }
-tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+tracing = { version = "0.1.45" }
+tracing-subscriber = { version = "0.3.24", features = ["env-filter"] }
 # Native IO features live in consumers' target dependencies so Cargo's feature
 # unification does not pull OS networking or process drivers into WASI builds.
 tokio = { version = "1.54.2", features = ["rt", "rt-multi-thread", "macros", "fs", "io-util", "sync"] }
 toml = { version = "1.2.3" }
 tlog_tiles = { version = "0.2.0" }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["tls12"] }
+tokio-util = { version = "0.7.20", features = ["io", "io-util"] }
 unicode-security = "0.1.3"
 url = { version = "2.5.9" }
 walkdir = { version = "3.1.1" }
@@ -344,7 +345,7 @@ which = { version = "8.0.7" }
 zeroize = { version = "1.9.2" }
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 zstd = { version = "0.14.5", default-features = false }
-zune-inflate = { version = "0.2.54" }
+zune-inflate = { version = "0.2.55" }
 
 # Dev dependencies
 assert_cmd = { version = "2.2.2" }
@@ -379,7 +380,7 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # SQL metadata store sends each write transaction in two round trips with it;
 # no upstream release has an equivalent.
 libsql = { git = "https://github.com/pnpm/libsql", rev = "ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4" }
-node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "d7e467fbdc3af8127ab208809a66c3946cb5d7af" }
+node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "35c62d50b64e4a945d578c0b1687f0f5dc8dd209" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.
 dashmap = { git = "https://github.com/pnpm/dashmap", rev = "4401b5c0b2626266dd5d5a9202677bca8b53e57a" }

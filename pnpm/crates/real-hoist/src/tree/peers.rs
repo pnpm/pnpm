@@ -2,6 +2,7 @@
 
 use crate::{
     HoistOpts,
+    IndexMap,
     IndexSet,
     Lockfile,
     PkgName,
@@ -98,11 +99,71 @@ pub(crate) fn provider_of(
 ) -> Option<PkgNameVerPeer> {
     own_dependency_key(snapshot, peer)
         .or_else(|| {
-            let recorded = PeerBindings::from_key(key)?
-                .providers()
-                .find(|provider| provider.name.to_string() == peer)?;
+            let recorded = recorded_provider(key, snapshot, peer, lockfile)?;
             Some(snapshot_key_of(recorded, snapshot, peer, lockfile))
         })
+}
+
+/// The provider the key's peer suffix records for `peer`.
+///
+/// The suffix names a provider by its package name, so a peer taken under
+/// an alias records a provider named like another peer. When several
+/// providers have `peer`'s name, the one a dependency that takes `peer`
+/// holds under that name wins, else the first.
+fn recorded_provider(
+    key: &PkgNameVerPeer,
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
+    let named: Vec<PkgNameVerPeer> = PeerBindings::from_key(key)?
+        .providers()
+        .filter(|provider| provider.name.to_string() == peer)
+        .collect();
+    choose_provider(named, snapshot, peer, lockfile)
+}
+
+/// See [`recorded_provider`]. `named` lists the suffix's providers with
+/// `peer`'s name, in suffix order.
+fn choose_provider(
+    named: Vec<PkgNameVerPeer>,
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
+    if named.len() > 1
+        && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
+    {
+        let package = bound.without_peer();
+        let provider = named
+            .iter()
+            .find(|provider| **provider == bound)
+            .or_else(|| {
+                named
+                    .iter()
+                    .find(|provider| provider.without_peer() == package)
+            });
+        if let Some(provider) = provider {
+            return Some(provider.clone());
+        }
+    }
+    named.into_iter().next()
+}
+
+/// The key that the nearest dependencies taking `peer` bind it to.
+fn bound_by_dependencies(
+    snapshot: &SnapshotEntry,
+    peer: &str,
+    lockfile: &Lockfile,
+) -> Option<PkgNameVerPeer> {
+    let search = ProviderSearch {
+        alias: PkgName::parse(peer).ok()?,
+        peer,
+        package: None,
+        snapshots: lockfile.snapshots.as_ref()?,
+        lockfile,
+    };
+    search.run(snapshot)
 }
 
 /// The snapshot key of the provider that a peer suffix records as
@@ -134,66 +195,147 @@ fn full_provider_key(
     let search = ProviderSearch {
         alias: PkgName::parse(peer).ok()?,
         peer,
-        package: recorded.without_peer(),
+        package: Some(recorded.without_peer()),
         snapshots,
         lockfile,
     };
-    let mut seen: HashSet<PkgNameVerPeer> = HashSet::new();
-    let mut level = vec![snapshot];
-    while !level.is_empty() {
-        let (bound, carriers) = search.ask(&level, &mut seen);
-        if bound.is_some() {
-            return bound;
-        }
-        level = carriers;
-    }
-    None
+    search.run(snapshot)
 }
 
-/// What [`full_provider_key`] looks for.
+/// A peer binding that the dependencies of a snapshot record.
 struct ProviderSearch<'search> {
     alias: PkgName,
     peer: &'search str,
-    /// The provider's key without its peers.
-    package: PkgNameVerPeer,
+    /// The provider's key without its peers. `None` accepts any provider.
+    package: Option<PkgNameVerPeer>,
     snapshots: &'search HashMap<PkgNameVerPeer, SnapshotEntry>,
     lockfile: &'search Lockfile,
 }
 
+/// What one level of a [`ProviderSearch`] finds.
+struct Level<'search> {
+    /// The smallest full key a dependency binds the peer to.
+    bound: Option<PkgNameVerPeer>,
+    /// The smallest full key a dependency may bind the peer to, when its
+    /// suffix entry may belong to another of its peers instead.
+    ambiguous: Option<PkgNameVerPeer>,
+    /// The dependencies that take the peer transitively, in key order.
+    carriers: Vec<&'search SnapshotEntry>,
+}
+
+/// How a dependency holds the provider of the peer.
+enum Binding {
+    Bound(PkgNameVerPeer),
+    /// The lockfile records the same snapshot whether the dependency takes
+    /// the peer or one of its other peers holds the provider.
+    Ambiguous(PkgNameVerPeer),
+}
+
 impl<'search> ProviderSearch<'search> {
-    /// The smallest full key a dependency of `level` records, and the
-    /// dependencies that take the peer transitively, in key order.
+    /// The full key the nearest dependencies of `snapshot` bind the peer
+    /// to, level by level through those that take it transitively. The
+    /// nearest ambiguous binding is returned when no level holds another.
+    fn run(&self, snapshot: &'search SnapshotEntry) -> Option<PkgNameVerPeer> {
+        let mut seen: HashSet<PkgNameVerPeer> = HashSet::new();
+        let mut fallback = None;
+        let mut carriers = vec![snapshot];
+        while !carriers.is_empty() {
+            let level = self.ask(&carriers, &mut seen);
+            if level.bound.is_some() {
+                return level.bound;
+            }
+            fallback = fallback.or(level.ambiguous);
+            carriers = level.carriers;
+        }
+        fallback
+    }
+
     fn ask(
         &self,
         level: &[&'search SnapshotEntry],
         seen: &mut HashSet<PkgNameVerPeer>,
-    ) -> (Option<PkgNameVerPeer>, Vec<&'search SnapshotEntry>) {
+    ) -> Level<'search> {
         let mut bound: Vec<PkgNameVerPeer> = Vec::new();
+        let mut ambiguous: Vec<PkgNameVerPeer> = Vec::new();
         let mut carriers: Vec<(PkgNameVerPeer, &SnapshotEntry)> = Vec::new();
         let dependencies =
             level.iter().flat_map(|snapshot| dependencies_of(snapshot, self.snapshots));
         for (key, dependency) in dependencies {
-            if let Some(full) = self.bound_in(&key, dependency) {
-                bound.push(full);
-            } else if takes_transitively(dependency, self.peer) && seen.insert(key.clone()) {
+            match self.bound_in(&key, dependency) {
+                Some(Binding::Bound(full)) => {
+                    bound.push(full);
+                    continue;
+                }
+                Some(Binding::Ambiguous(full)) => ambiguous.push(full),
+                None => {}
+            }
+            if takes_transitively(dependency, self.peer) && seen.insert(key.clone()) {
                 carriers.push((key, dependency));
             }
         }
         carriers.sort_by_cached_key(|(key, _)| key.to_string());
-        let carriers = carriers
-            .into_iter()
-            .map(|(_, dependency)| dependency)
-            .collect();
-        (bound.into_iter().min_by_key(ToString::to_string), carriers)
+        Level {
+            bound: bound.into_iter().min_by_key(ToString::to_string),
+            ambiguous: ambiguous.into_iter().min_by_key(ToString::to_string),
+            carriers: carriers
+                .into_iter()
+                .map(|(_, dependency)| dependency)
+                .collect(),
+        }
     }
 
-    /// The provider's full key, when `dependency` takes the peer and binds
-    /// it to the provider. A dependency of its own on the same package says
-    /// nothing about the peer.
-    fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<PkgNameVerPeer> {
+    /// How `dependency` binds the peer, when it takes it. A dependency of
+    /// its own on another package says nothing about the peer.
+    ///
+    /// Without a `package` to look for, the binding is ambiguous when the
+    /// dependency's other peers hold the same provider at least as often as
+    /// its suffix records it. A regular dependency declared as a peer then
+    /// accounts for an entry, and the lockfile does not say which.
+    fn bound_in(&self, key: &PkgNameVerPeer, dependency: &SnapshotEntry) -> Option<Binding> {
         let full = dependency_key(dependency, &self.alias)
-            .filter(|full| full.without_peer() == self.package)?;
-        base_peer_names(key, dependency, self.lockfile).contains(self.peer).then_some(full)
+            .filter(|full| {
+                self.package
+                    .as_ref()
+                    .is_none_or(|package| full.without_peer() == *package)
+            })?;
+        let peers = base_peer_names(key, dependency, self.lockfile);
+        if !peers.contains(self.peer) {
+            return None;
+        }
+        if self.package.is_none() && self.claimed_by_other_peers((key, dependency), &peers, &full) {
+            return Some(Binding::Ambiguous(full));
+        }
+        Some(Binding::Bound(full))
+    }
+
+    /// Whether `key`'s suffix records `full` no more often than the other
+    /// peers of the dependency hold it. A hashed suffix names no provider, so
+    /// it claims nothing.
+    fn claimed_by_other_peers(
+        &self,
+        (key, dependency): (&PkgNameVerPeer, &SnapshotEntry),
+        peers: &IndexSet<String>,
+        full: &PkgNameVerPeer,
+    ) -> bool {
+        let others = peers
+            .iter()
+            .filter(|name| name.as_str() != self.peer)
+            .filter_map(|name| own_dependency_key(dependency, name))
+            .filter(|held| held == full)
+            .count();
+        if others == 0 {
+            return false;
+        }
+        let Some(bindings) = PeerBindings::from_key(key) else { return true };
+        if matches!(bindings, PeerBindings::Hashed) {
+            return false;
+        }
+        let package = full.without_peer();
+        let recorded = bindings
+            .providers()
+            .filter(|entry| entry == full || *entry == package)
+            .count();
+        recorded <= others
     }
 }
 
@@ -220,10 +362,10 @@ fn dependencies_of<'lockfile>(
         })
 }
 
-/// The peer providers the key's suffix records that `has_edge` does not
-/// cover: the node needs an edge to each, as a peer edge when the name is
-/// still a peer and as a regular dependency otherwise. A hashed suffix
-/// names no provider.
+/// The provider of each peer the key's suffix records that `has_edge` does
+/// not cover, one per peer name: the node needs an edge to each,
+/// as a peer edge when the name is still a peer and as a regular
+/// dependency otherwise. A hashed suffix names no provider.
 ///
 /// `bound` is what [`bound_peers`] gave for the snapshot. It already holds
 /// the provider of a peer the snapshot has no dependency for, which saves
@@ -243,12 +385,26 @@ pub(super) fn unlinked_peer_providers(
             .find(|(peer, _)| from_suffix && peer == name)
             .map(|(_, key)| key.clone())
     };
-    bindings
+    let mut by_name: IndexMap<String, Vec<PkgNameVerPeer>> = IndexMap::new();
+    let providers = bindings
         .providers()
         .map(|provider| (provider.name.to_string(), provider))
-        .filter(|(name, _)| peers.contains(name) && !has_edge(name))
-        .map(|(name, provider)| {
-            known(&name).unwrap_or_else(|| snapshot_key_of(provider, snapshot, &name, lockfile))
+        .filter(|(name, _)| peers.contains(name))
+        .filter(|(name, _)| !has_edge(name));
+    for (name, provider) in providers {
+        by_name
+            .entry(name)
+            .or_default()
+            .push(provider);
+    }
+    by_name
+        .into_iter()
+        .filter_map(|(name, named)| {
+            known(&name)
+                .or_else(|| {
+                    let recorded = choose_provider(named, snapshot, &name, lockfile)?;
+                    Some(snapshot_key_of(recorded, snapshot, &name, lockfile))
+                })
         })
         .collect()
 }

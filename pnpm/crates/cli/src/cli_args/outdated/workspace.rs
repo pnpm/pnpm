@@ -15,6 +15,7 @@ use super::{
     PathBuf,
     Reporter,
     State,
+    collect_importer_outdated_in_run,
     collect_outdated_for_importer_in_run,
     discover_workspace_projects,
     sort_workspace_outdated,
@@ -31,17 +32,28 @@ use crate::cli_args::{
 };
 use futures_util::future::join_all;
 use miette::WrapErr;
-use std::borrow::Cow;
+use std::{
+    borrow::Cow,
+    collections::HashSet,
+};
 
 pub(super) struct OutdatedInWorkspace {
     pub(super) package: OutdatedPackage,
     pub(super) dependents: Vec<DependentProject>,
+    /// How many selected projects declare the package in `package.json`,
+    /// outdated or not. `None` for an entry with no such declaration, such
+    /// as a GitHub Action, a Rust toolchain, a Cargo crate, or a Python
+    /// package.
+    pub(super) declaring_projects: Option<usize>,
 }
 
 #[derive(Clone)]
 pub(super) struct DependentProject {
     pub(super) name: String,
     pub(super) location: PathBuf,
+    /// [`Declaration::specifier`](super::query::Declaration::specifier) of the
+    /// entry in this project.
+    pub(super) declared_specifier: Option<String>,
 }
 
 /// The directory the manifest sits in, or its path when it has no parent.
@@ -118,6 +130,32 @@ pub(super) async fn workspace_outdated(
     group_workspace_outdated(project_results)
 }
 
+/// One project's outdated dependencies.
+struct ProjectOutdated {
+    outdated: Vec<OutdatedPackage>,
+    dependent: DependentProject,
+    /// [`ImporterOutdated::declared_package_names`](super::query::ImporterOutdated::declared_package_names)
+    /// of the project.
+    declared_package_names: HashSet<String>,
+}
+
+/// The number of projects that declare each package.
+fn count_declaring_projects(projects: &[ProjectOutdated]) -> HashMap<String, usize> {
+    let mut counts: HashMap<String, usize> = HashMap::new();
+    for project in projects {
+        for package_name in &project.declared_package_names {
+            *counts.entry(package_name.clone()).or_default() += 1;
+        }
+    }
+    counts
+}
+
+/// Only an entry with a `package.json` declaration has one to count.
+fn declaring_projects(package: &OutdatedPackage, counts: &HashMap<String, usize>) -> Option<usize> {
+    let declaration = package.metadata.declaration.as_ref()?;
+    counts.get(&declaration.package_name).copied()
+}
+
 pub(super) fn no_lockfile_error(dir: &std::path::Path) -> miette::Report {
     let dir = dir.display();
     miette::miette!(
@@ -158,12 +196,20 @@ async fn collect_standalone_ecosystem_outdated(
     dirs: &[PathBuf],
     query: &OutdatedQuery<'_>,
     run: &OutdatedRun,
-) -> miette::Result<Vec<miette::Result<(Vec<OutdatedPackage>, DependentProject)>>> {
+) -> miette::Result<Vec<miette::Result<ProjectOutdated>>> {
     let mut project_results = Vec::new();
     for dir in dirs {
         let (name, outdated) = standalone_project_outdated(dir, query, run).await?;
         if !outdated.is_empty() {
-            project_results.push(Ok((outdated, DependentProject { name, location: dir.clone() })));
+            project_results.push(Ok(ProjectOutdated {
+                outdated,
+                dependent: DependentProject {
+                    name,
+                    location: dir.clone(),
+                    declared_specifier: None,
+                },
+                declared_package_names: HashSet::new(),
+            }));
         }
     }
     Ok(project_results)
@@ -179,8 +225,7 @@ pub(crate) async fn standalone_project_outdated(
     }
     let name = ecosystem_project_name(dir, &run.config)
         .unwrap_or_else(|| dir.to_string_lossy().into_owned());
-    let outdated =
-        collect_ecosystem_outdated(dir, Some(name.clone()), query, &run.raw_packages, run).await?;
+    let outdated = collect_ecosystem_outdated(dir, &name, query, &run.raw_packages, run).await?;
     Ok((name, outdated))
 }
 
@@ -197,7 +242,7 @@ async fn outdated_for_project(
     project_dir: &std::path::Path,
     project: &pnpm_workspace::Project,
     project_lockfile: Option<&Lockfile>,
-) -> miette::Result<(Vec<OutdatedPackage>, DependentProject)> {
+) -> miette::Result<ProjectOutdated> {
     let shares_one_lockfile = inputs.config.shares_one_lockfile();
     let (lockfile, importer_id) = if shares_one_lockfile {
         (
@@ -208,7 +253,7 @@ async fn outdated_for_project(
         (project_lockfile, Lockfile::ROOT_IMPORTER_KEY.to_string())
     };
     ensure_project_lockfiles(inputs, project_dir)?;
-    let project_outdated = collect_outdated_for_importer_in_run(
+    let importer = collect_importer_outdated_in_run(
         &project.manifest,
         lockfile,
         &importer_id,
@@ -225,8 +270,13 @@ async fn outdated_for_project(
             .or_else(|| ecosystem_project_name(project_dir, inputs.config))
             .unwrap_or_else(|| project_dir.to_string_lossy().into_owned()),
         location: project_dir.to_path_buf(),
+        declared_specifier: None,
     };
-    Ok((project_outdated, dependent))
+    Ok(ProjectOutdated {
+        outdated: importer.outdated,
+        dependent,
+        declared_package_names: importer.declared_package_names,
+    })
 }
 
 fn ensure_project_lockfiles(
@@ -276,21 +326,43 @@ pub(super) fn recursive_project_inputs<'a>(
 }
 
 fn group_workspace_outdated(
-    project_results: Vec<miette::Result<(Vec<OutdatedPackage>, DependentProject)>>,
+    project_results: Vec<miette::Result<ProjectOutdated>>,
 ) -> miette::Result<Vec<OutdatedInWorkspace>> {
+    let projects = project_results.into_iter().collect::<miette::Result<Vec<_>>>()?;
+    let declaring_project_counts = count_declaring_projects(&projects);
     let mut outdated: Vec<OutdatedInWorkspace> = Vec::new();
     let mut outdated_indexes: HashMap<String, usize> = HashMap::new();
-    for result in project_results {
-        let (project_outdated, dependent) = result?;
+    for ProjectOutdated {
+        outdated: project_outdated,
+        dependent,
+        ..
+    } in projects
+    {
         for package in project_outdated {
             let dependency_type: &'static str = package.belongs_to.into();
-            let key =
-                format!("{}\0{}\0{}", package.package_name, package.current_str(), dependency_type);
+            let key = format!(
+                "{}\0{}\0{}\0{}",
+                package.package_name,
+                package.current_str(),
+                package.target_str(),
+                dependency_type,
+            );
+            let dependent = DependentProject {
+                declared_specifier: package.metadata.declaration
+                    .as_ref()
+                    .map(|declaration| declaration.specifier.clone()),
+                ..dependent.clone()
+            };
             if let Some(&index) = outdated_indexes.get(&key) {
-                outdated[index].dependents.push(dependent.clone());
+                outdated[index].dependents.push(dependent);
             } else {
                 outdated_indexes.insert(key, outdated.len());
-                outdated.push(OutdatedInWorkspace { package, dependents: vec![dependent.clone()] });
+                let declaring_projects = declaring_projects(&package, &declaring_project_counts);
+                outdated.push(OutdatedInWorkspace {
+                    package,
+                    dependents: vec![dependent],
+                    declaring_projects,
+                });
             }
         }
     }
@@ -362,7 +434,9 @@ impl OutdatedArgs {
                 dependents: vec![DependentProject {
                     name: ".github".to_string(),
                     location: workspace_root.to_path_buf(),
+                    declared_specifier: None,
                 }],
+                declaring_projects: None,
             })
             .collect())
     }

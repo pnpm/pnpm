@@ -245,7 +245,7 @@ fn with_revision<'a>(
         return Err(unexpected(key, "revision"));
     };
     *nested =
-        merged(nested.take(), Some(revision)).map_err(|Conflict| conflicting(key, "revision"))?;
+        Some(merged(nested.take(), revision).map_err(|Conflict| conflicting(key, "revision"))?);
     Ok(NextResolution::Whole(Cow::Owned(whole)))
 }
 
@@ -295,8 +295,10 @@ fn with_integrity(
     let Some(integrity) = integrity else { return Ok(resolution) };
     let nested = match &mut resolution {
         LockfileResolution::Tarball(tarball) => {
-            tarball.integrity = merged(tarball.integrity.take(), Some(integrity))
-                .map_err(|Conflict| conflicting(key, "integrity"))?;
+            tarball.integrity = Some(
+                merged(tarball.integrity.take(), integrity)
+                    .map_err(|Conflict| conflicting(key, "integrity"))?,
+            );
             return Ok(resolution);
         }
         LockfileResolution::Registry(RegistryResolution { integrity, .. })
@@ -313,15 +315,12 @@ fn with_integrity(
 /// Two values written for one field differ.
 struct Conflict;
 
-/// The value written for a field, nested in the resolution, beside it, or
-/// both when they agree.
-fn merged<Value: PartialEq>(
-    nested: Option<Value>,
-    beside: Option<Value>,
-) -> Result<Option<Value>, Conflict> {
-    match (nested, beside) {
-        (Some(nested), Some(beside)) if nested != beside => Err(Conflict),
-        (nested, beside) => Ok(nested.or(beside)),
+/// The value written for a field beside the resolution, which agrees with
+/// any value nested in it.
+fn merged<Value: PartialEq>(nested: Option<Value>, beside: Value) -> Result<Value, Conflict> {
+    match nested {
+        Some(nested) if nested != beside => Err(Conflict),
+        nested => Ok(nested.unwrap_or(beside)),
     }
 }
 

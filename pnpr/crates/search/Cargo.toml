@@ -11,6 +11,7 @@ license-file = "../../LICENSE.md"
 repository.workspace = true
 
 [dependencies]
+futures-util = { workspace = true }
 pnpr-error = { workspace = true, features = ["server"] }
 pnpr-package-name = { workspace = true }
 pnpr-storage = { workspace = true }

@@ -119,9 +119,9 @@ fn marks_separate_checkout(entry: &fs::DirEntry) -> bool {
     let Ok(file_type) = entry.file_type() else {
         return false;
     };
-    match entry.file_name().to_str() {
-        Some("pnpm-workspace.yaml") => file_type.is_file(),
-        Some(".git") => file_type.is_dir(),
+    match entry.file_name().as_encoded_bytes() {
+        b"pnpm-workspace.yaml" => file_type.is_file(),
+        b".git" => file_type.is_dir(),
         _ => false,
     }
 }

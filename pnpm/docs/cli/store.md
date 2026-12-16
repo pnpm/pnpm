@@ -134,6 +134,15 @@ Since v12.7.0, `pnpm store prune` also removes private copies of pnpm or a
 runtime that a killed pnpm process left behind. pnpm makes such a copy when a
 project pins a version that another pnpm process is installing at that moment.
 
+Since v12.30.0, `pnpm store prune` also removes the package manager versions
+that no pnpm ran since the previous prune, unless a command still runs on
+them. pnpm downloads a version that a project pins into
+`<PNPM_HOME>/package-manager-store`. A removed version is
+downloaded again the next time a project uses it. Runs with `frozenStore`
+do not count as uses. Neither do runs started by pnpm versions older than
+v12.30.0, so the first prune after an upgrade can remove a version that only
+an older pnpm ran.
+
 `pnpm install` registers the project in the `projects` directory of the store, `"$(pnpm store path)/projects"`, with or without the global virtual store. Each entry is a symlink to the project directory, so `ls -l "$(pnpm store path)/projects"` lists the projects that use a store.
 
 Without the global virtual store, an install with `--frozen-store` or `enableModulesDir: false` does not write the registry. Neither do `--lockfile-only` and `--dry-run` installs.

@@ -30,11 +30,11 @@ pub fn set_config_dependencies<'a>(
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
 
-    let mut changed = false;
-    for (name, specifier) in entries {
-        changed |= edit::add_config_dependency(&mut manifest, name, specifier)
-            .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
+    if entries.is_empty() {
+        return Ok(());
     }
+    let changed = edit::add_config_dependencies(&mut manifest, entries)
+        .map_err(|source| UpdateWorkspaceManifestError::Edit { path, source })?;
     if !changed {
         return Ok(());
     }
@@ -219,12 +219,14 @@ where
         });
     }
 
-    let mut changed = false;
-    for (selector, specifier) in entries {
-        let specifier = target.specifier_from(dir, specifier);
-        changed |= edit::add_overrides(&mut manifest, selector, &specifier)
-            .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
+    if entries.is_empty() {
+        return Ok(());
     }
+    let rebased = entries
+        .into_iter()
+        .map(|(selector, specifier)| (selector, target.specifier_from(dir, specifier)));
+    let changed = edit::add_overrides_batch(&mut manifest, rebased)
+        .map_err(|source| UpdateWorkspaceManifestError::Edit { path, source })?;
     if !changed {
         return Ok(());
     }

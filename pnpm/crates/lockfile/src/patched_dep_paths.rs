@@ -156,7 +156,7 @@ struct Checker<'a> {
     indeterminate: bool,
 }
 
-/// The recorded patch keys that group on their own, and the package names
+/// The recorded patch keys that group without an error, and the package names
 /// of the ones that do not.
 fn group_recorded_patches(lockfile: &Lockfile) -> (PatchGroupRecord, HashSet<String>) {
     let mut usable = Vec::new();
@@ -169,9 +169,28 @@ fn group_recorded_patches(lockfile: &Lockfile) -> (PatchGroupRecord, HashSet<Str
             unusable.insert(parse_key(key).name.unwrap_or(key).to_string());
         }
     }
-    let groups = group_patched_dependencies(usable)
-        .expect("every key was grouped on its own without an error");
+    let duplicated = names_with_duplicate_exact_versions(&usable);
+    usable.retain(|(key, _)| !parse_key(key).name.is_some_and(|name| duplicated.contains(name)));
+    unusable.extend(duplicated);
+    let groups =
+        group_patched_dependencies(usable).expect("every remaining key groups without an error");
     (groups, unusable)
+}
+
+/// Package names with two keys for the same exact version, such as
+/// `foo@1.2.3` and `foo@v1.2.3`.
+fn names_with_duplicate_exact_versions(entries: &[(String, PatchInput)]) -> HashSet<String> {
+    let mut seen = HashSet::new();
+    let mut duplicated = HashSet::new();
+    for (key, _) in entries {
+        let parsed = parse_key(key);
+        if let (Some(name), Some(version)) = (parsed.name, parsed.version)
+            && !seen.insert((name, version))
+        {
+            duplicated.insert(name.to_string());
+        }
+    }
+    duplicated
 }
 
 impl<'a> Checker<'a> {

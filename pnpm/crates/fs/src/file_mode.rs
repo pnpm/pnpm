@@ -138,6 +138,28 @@ pub fn cas_path_is_executable(path: &Path) -> bool {
         .is_some_and(|name| name.ends_with("-exec"))
 }
 
+/// The sha512 hex digest of a CAS file's contents, read from its path
+/// `<store>/v11/files/<XX>/<rest>[-exec]`: `<XX>` is the first byte of
+/// the digest and `<rest>` the remaining 126 hex characters. `None` when
+/// the path does not have that shape.
+#[must_use]
+pub fn cas_path_digest(path: &Path) -> Option<String> {
+    // SHA-512 produces 64 bytes / 128 hex chars. The first 2 hex
+    // chars become the shard directory; the rest become the file
+    // stem. Anything outside that exact shape is not a v11 CAS path.
+    const STEM_LEN: usize = 128 - 2;
+    let file_name = path.file_name()?.to_str()?;
+    let stem = file_name.strip_suffix("-exec").unwrap_or(file_name);
+    let shard = path.parent()?.file_name()?.to_str()?;
+    if shard.len() != 2 || !shard.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    if stem.len() != STEM_LEN || !stem.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(format!("{shard}{stem}"))
+}
+
 /// Shortest digest [`is_cas_file_path`] accepts, the bound pnpm's
 /// `isCafsFile` uses.
 const CAS_DIGEST_MIN_LENGTH: usize = 40;

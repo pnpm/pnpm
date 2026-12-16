@@ -278,7 +278,7 @@ fn parse_legacy_shim_argv(rest: &[OsString]) -> Option<(&str, &Path, ShimTarget,
     let [name, shim, target, separator, args @ ..] = rest else {
         return None;
     };
-    if separator.to_str() != Some("--") {
+    if separator != "--" {
         return None;
     }
     let name = name.to_str().filter(|name| is_safe_bin_name(name))?;

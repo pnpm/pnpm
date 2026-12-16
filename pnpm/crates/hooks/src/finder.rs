@@ -254,6 +254,9 @@ impl PnpmfileHooks for CombinedPnpmfileHooks {
     ) -> Result<Value, HookError> {
         let mut changed = false;
         for hook in &self.hooks {
+            if !hook.has_after_all_resolved().await? {
+                continue;
+            }
             let result = hook.after_all_resolved(lockfile.clone(), ctx.clone()).await?;
             if !result.is_null() {
                 lockfile = result;
@@ -440,3 +443,6 @@ pub fn calc_pnpmfile_paths_of_plugin_deps<'a>(
         })
         .collect()
 }
+
+#[cfg(test)]
+mod tests;

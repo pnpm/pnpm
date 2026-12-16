@@ -56,9 +56,7 @@ use pnpm_lockfile::{
 };
 use pnpm_network::{
     NoProxySetting,
-    ProxyConfig,
     ThrottledClient,
-    TlsConfig,
 };
 use pnpm_package_manager::{
     DepsRequiringBuildSink,
@@ -78,6 +76,9 @@ use tokio::sync::Mutex;
 use crate::{
     config::{
         ConfigOverlay,
+        NoProxyOverlay,
+        ProxyOverlay,
+        TlsOverlay,
         resolve_config,
     },
     error::{

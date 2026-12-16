@@ -2,9 +2,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
-import { certificateAuthorities, type ConfigSource } from './npmConfig.js'
+import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
 import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
+import { expandWindowsEnv } from './windowsEnv.js'
 import { parseYamlDocument } from './yaml.js'
 
 export interface PnpmRegistryConfigOptions {
@@ -15,6 +16,14 @@ export interface PnpmRegistryConfigOptions {
    * executable itself (GHSA-j2hc-m6cf-6jm8).
    */
   readProjectNpmrc: boolean
+  /** Replaces the registry the config names. Credentials and CAs are still looked up for it. */
+  registry?: string
+  /**
+   * Whether to read the credentials of the URL-scoped `pnpm_config_//...` and
+   * `npm_config_//...` variables. Not together with `readProjectNpmrc`: a
+   * project `.npmrc` can pick the registry, and these are not offered to it.
+   */
+  readEnvCredentials?: boolean
   cwd?: string
   env?: NodeJS.ProcessEnv
   homeDir?: string
@@ -36,8 +45,10 @@ export interface PnpmRegistryConfig {
  * for it, read the way pnpm reads them for an `@pnpm` package.
  *
  * - Sources, highest first: the `_auth` of the global `config.yaml`, the
- *   project `.npmrc` (the workspace root's, or else the one in `cwd`), the
- *   global `auth.ini`, then the user `.npmrc`. Only top-level settings count.
+ *   URL-scoped variables when `readEnvCredentials` is set (credentials only,
+ *   `pnpm_config_` wins), the project `.npmrc` (the workspace root's, or else
+ *   the one in `cwd`), the global `auth.ini`, then the user `.npmrc`. Only
+ *   top-level settings count.
  * - The registry is `@pnpm:registry`, then `registry` from the environment,
  *   then `registry`. The routes `_auth` implies (its `@pnpm` and `@` scopes)
  *   apply only where no `.npmrc` or `auth.ini` declares that registry.
@@ -55,14 +66,44 @@ export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegist
   const configDir = pnpmConfigDir(opts, env)
   const npmrcs = readNpmrcs(opts, env, configDir)
   const jsonAuth = readJsonAuth(readGlobalConfig(configDir)._auth, env)
-  const sources = [{ dir: configDir, entries: jsonAuth.entries }, ...npmrcs]
-  const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
+  const jsonAuthSource = { dir: configDir, entries: jsonAuth.entries }
+  const sources = [jsonAuthSource, ...npmrcs]
+  const registry = opts.registry
+    ? normalizeRegistry(opts.registry)
+    : pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
   const ca = certificateAuthorities(registry, sources)
+  const envCredentials = opts.readEnvCredentials ? [urlScopedEnvCredentials(env, configDir)] : []
   return {
     registry,
-    ...npmrcAuth(mergedSettings(sources), registry),
+    ...npmrcAuth(mergedSettings([jsonAuthSource, ...envCredentials, ...npmrcs]), registry),
     ...(ca.length === 0 ? {} : { ca }),
   }
+}
+
+export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'readProjectNpmrc' | 'readEnvCredentials' | 'cwd'>
+
+/**
+ * {@link pnpmRegistryConfig} from the sources outside the project only, as
+ * pnpm reads them to download itself (GHSA-j2hc-m6cf-6jm8). For a caller that
+ * runs on a checkout it does not trust, such as CI on a pull request: the
+ * project `.npmrc` and `pnpm-workspace.yaml` cannot pick the registry or
+ * attach credentials to it.
+ */
+export function resolveRegistryConfig (opts: ResolveRegistryConfigOptions = {}): PnpmRegistryConfig {
+  return pnpmRegistryConfig({ ...opts, readProjectNpmrc: false, readEnvCredentials: true })
+}
+
+/** The credentials of the URL-scoped variables. Empty values read as unset. */
+function urlScopedEnvCredentials (env: NodeJS.ProcessEnv, dir: string): ConfigSource {
+  const entries: Array<[string, string]> = []
+  for (const prefix of ['npm_config_', 'pnpm_config_']) {
+    for (const [name, value] of Object.entries(env)) {
+      if (!value || !name.toLowerCase().startsWith(prefix)) continue
+      const key = name.slice(prefix.length)
+      if (key.startsWith('//')) entries.push([key, value])
+    }
+  }
+  return { dir, entries }
 }
 
 /** The `.npmrc`-shaped sources, highest first. */
@@ -126,11 +167,11 @@ export function pnpmProxyConfig (opts: PnpmProxyConfigOptions = {}): ProxyEnv {
   )
   const overlays: ProxySettings[] = [
     {
-      httpsProxy: pnpmSettingFromEnv(env, 'https_proxy'),
-      httpProxy: pnpmSettingFromEnv(env, 'http_proxy'),
-      noProxy: pnpmSettingFromEnv(env, 'no_proxy'),
-      noproxy: pnpmSettingFromEnv(env, 'noproxy'),
-      proxy: pnpmSettingFromEnv(env, 'proxy'),
+      httpsProxy: envSetting(env, 'pnpm_config_', 'https_proxy'),
+      httpProxy: envSetting(env, 'pnpm_config_', 'http_proxy'),
+      noProxy: envSetting(env, 'pnpm_config_', 'no_proxy'),
+      noproxy: envSetting(env, 'pnpm_config_', 'noproxy'),
+      proxy: envSetting(env, 'pnpm_config_', 'proxy'),
     },
     readGlobalConfigProxySettings(opts, env),
     {
@@ -170,12 +211,9 @@ function noProxyValue (value: unknown): string | undefined {
 
 const UNSET_VALUES = new Set(['', 'false', 'null'])
 
-function pnpmSettingFromEnv (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  return env[`pnpm_config_${key}`] ?? env[`PNPM_CONFIG_${key.toUpperCase()}`]
-}
-
+/** The uppercase spelling wins, as it does in pnpm. */
 function envValue (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  return env[key] ?? env[key.toUpperCase()]
+  return env[key.toUpperCase()] ?? env[key]
 }
 
 function readGlobalConfigProxySettings (opts: PnpmProxyConfigOptions, env: NodeJS.ProcessEnv): ProxySettings {
@@ -285,6 +323,8 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
     const value = env[name]
     return value && platform === 'win32' ? expandWindowsEnv(name, value, env) : value || undefined
   }
+  const pnpmConfigHome = dirFromEnv('PNPM_CONFIG_HOME')
+  if (pnpmConfigHome) return pnpmConfigHome
   const xdgConfigHome = dirFromEnv('XDG_CONFIG_HOME')
   if (xdgConfigHome) return path.join(xdgConfigHome, 'pnpm')
   const homeDir = opts.homeDir ?? os.homedir()
@@ -294,40 +334,10 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
   return path.join(homeDir, '.config/pnpm')
 }
 
-/** The longest value Windows allows in an environment variable. */
-const MAX_WINDOWS_ENV_LENGTH = 32_767
-
-/**
- * Expands the `%NAME%` references Windows leaves in a value it did not expand
- * itself, as pnpm does before using the value as a directory.
- *
- * @throws if a reference names no variable, as pnpm does.
- */
-function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
-  const lookup = (varName: string): string | undefined => {
-    const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === varName.toUpperCase())
-    return key == null ? undefined : env[key]
-  }
-  let current = value
-  // Bounded, because a variable can reference itself, even twice over.
-  for (let round = 0; round < 32 && current.includes('%'); round++) {
-    const next = current.replace(/%([^%]+)%/g, (reference, varName: string) => lookup(varName) ?? reference)
-    if (next === current || next.length > MAX_WINDOWS_ENV_LENGTH) break
-    current = next
-  }
-  const unexpanded = /%[^%]+%/.exec(current)
-  if (unexpanded != null) {
-    throw new Error(`${name} contains an unexpanded environment variable: ${unexpanded[0]}`)
-  }
-  return current
-}
-
 type ParseEntry = (key: string, value: string, file: string) => [string, string] | undefined
 
 function settingFromEnv (env: NodeJS.ProcessEnv, key: string): string | undefined {
-  const upper = key.toUpperCase()
-  return env[`pnpm_config_${key}`] || env[`PNPM_CONFIG_${upper}`] ||
-    env[`npm_config_${key}`] || env[`NPM_CONFIG_${upper}`] || undefined
+  return envSetting(env, 'pnpm_config_', key) ?? envSetting(env, 'npm_config_', key)
 }
 
 function userNpmrcPath (env: NodeJS.ProcessEnv, homeDir: string | undefined): string {

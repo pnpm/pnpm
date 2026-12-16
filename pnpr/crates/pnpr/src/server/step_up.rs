@@ -35,7 +35,7 @@ use super::{
         is_write_request,
         strip_registry_prefix,
     },
-    web_login::start_web_login,
+    web_login::start_renewal_web_login,
 };
 
 #[cfg(test)]
@@ -168,7 +168,7 @@ fn is_one_segment(tail: &str) -> bool {
 /// in again with.
 fn challenge(state: &AppState, write: &StaleWrite) -> Response {
     let ips = (write.client_ip, write.peer_ip);
-    let login = match start_web_login(state, None, Some(&write.session), ips) {
+    let login = match start_renewal_web_login(state, &write.session, ips) {
         Ok(login) => login,
         Err(refusal) => return refusal,
     };

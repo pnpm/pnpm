@@ -76,7 +76,7 @@ fn invalid_version_range_propagates() {
 
     let input = raw(&[("foo@link:packages/foo", "patches/foo.patch")]);
     let err = resolve_and_group(workspace.path(), &input).unwrap_err();
-    assert!(matches!(err, ResolvePatchedDependenciesError::Range(_)), "got: {err:?}");
+    assert!(matches!(err, ResolvePatchedDependenciesError::Group(_)), "got: {err:?}");
 }
 
 #[test]

@@ -6,6 +6,7 @@ use super::{
     first_hook_log,
     install_with_pnpmfile,
     install_with_pnpmfile_reporter,
+    install_with_pnpmfiles_reporter,
 };
 use pnpm_reporter::{
     HookLog,
@@ -260,6 +261,71 @@ async fn read_package_hook_log_is_forwarded_to_pnpm_hook_channel() {
     assert!(!hook_log.prefix.is_empty(), "prefix must be the project dir");
 
     drop((dir, registry));
+}
+#[tokio::test]
+async fn read_package_hook_logs_of_several_pnpmfiles_name_their_pnpmfile() {
+    static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
+    EVENTS.lock().unwrap().clear();
+
+    struct RecordingReporter;
+    impl Reporter for RecordingReporter {
+        fn emit(event: &LogEvent) {
+            EVENTS
+                .lock()
+                .unwrap()
+                .push(event.clone());
+        }
+    }
+
+    let registry = TestRegistry::start();
+    let dir = tempdir().unwrap();
+    let global_dir = tempdir().unwrap();
+    let global_pnpmfile = global_dir.path().join("global.pnpmfile.cjs");
+    std::fs::write(
+        &global_pnpmfile,
+        r"module.exports = { hooks: { readPackage (pkg, context) {
+  if (pkg.name === '@pnpm.e2e/pkg-with-1-dep') context.log('from global');
+  return pkg;
+} } }",
+    )
+    .unwrap();
+
+    install_with_pnpmfiles_reporter::<RecordingReporter>(
+        registry.url(),
+        dir.path(),
+        &[("@pnpm.e2e/pkg-with-1-dep", "100.0.0")],
+        (
+            r"module.exports = { hooks: { readPackage (pkg, context) {
+  if (pkg.name === '@pnpm.e2e/pkg-with-1-dep') context.log('from project');
+  return pkg;
+} } }",
+            Some(&global_pnpmfile),
+        ),
+    )
+    .await
+    .expect("install should succeed");
+
+    let captured = EVENTS.lock().unwrap();
+    let mut logs: Vec<(&str, &str)> = captured
+        .iter()
+        .filter_map(|event| match event {
+            LogEvent::Hook(log) if log.hook == "readPackage" => {
+                Some((log.from.as_str(), log.message.as_str()))
+            }
+            _ => None,
+        })
+        .collect();
+    logs.sort_unstable();
+    logs.dedup();
+    let project_pnpmfile = dir.path().join(".pnpmfile.cjs");
+    let mut expected = vec![
+        (project_pnpmfile.to_str().unwrap(), "from project"),
+        (global_pnpmfile.to_str().unwrap(), "from global"),
+    ];
+    expected.sort_unstable();
+    assert_eq!(logs, expected);
+
+    drop((dir, global_dir, registry));
 }
 // An `afterAllResolved`
 // hook's `context.log(...)` surfaces on the `pnpm:hook` channel.

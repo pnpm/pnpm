@@ -32,7 +32,10 @@ use std::{
     },
     fs,
     io,
-    path::Path,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[test]
@@ -164,6 +167,7 @@ struct PlanFixture {
     snapshots: HashMap<PackageKey, SnapshotEntry>,
     packages: HashMap<PackageKey, PackageMetadata>,
     layout: VirtualStoreLayout,
+    workspace_root: PathBuf,
 }
 
 impl PlanFixture {
@@ -185,7 +189,7 @@ impl PlanFixture {
             None,
             &crate::host_platform_selector(),
         );
-        PlanFixture { snapshots, packages, layout }
+        PlanFixture { snapshots, packages, layout, workspace_root: store_root.to_path_buf() }
     }
 
     fn snapshot_key(&self) -> &PackageKey {
@@ -257,6 +261,7 @@ impl PlanFixture {
                 is_hoisted: false,
                 include_optional: true,
                 rebuild,
+                workspace_root: &self.workspace_root,
             },
             snapshots: &self.snapshots,
             packages: &self.packages,
@@ -365,7 +370,8 @@ fn gvs_slot_missing_a_regular_child_link_survives() {
         None,
         &crate::host_platform_selector(),
     );
-    let fixture = PlanFixture { snapshots, packages, layout };
+    let fixture =
+        PlanFixture { snapshots, packages, layout, workspace_root: temp_dir.path().to_path_buf() };
     let parent_dir = fixture.layout
         .slot_dir(&parent_key)
         .join("node_modules")
@@ -506,9 +512,9 @@ fn existing_slot_without_gvs_still_survives_without_a_current_lockfile() {
     );
 }
 
-#[test]
-fn selected_rebuild_reuses_unselected_directory_slot() {
-    let temp_dir = tempfile::tempdir().expect("create temp directory");
+/// Two materialized `file:` directory dependencies, `dep1` and `dep2`,
+/// whose sources sit next to the workspace root.
+fn directory_deps_fixture(temp_dir: &Path) -> (PlanFixture, PackageKey, PackageKey) {
     let dep1_key: PackageKey = "dep1@file:../dep1".parse().expect("parse dep1 key");
     let dep2_key: PackageKey = "dep2@file:../dep2".parse().expect("parse dep2 key");
     let dir_metadata = |directory: &str| PackageMetadata {
@@ -525,9 +531,12 @@ fn selected_rebuild_reuses_unselected_directory_slot() {
         (dep1_key.clone(), dir_metadata("../dep1")),
         (dep2_key.clone(), dir_metadata("../dep2")),
     ]);
-    let layout = VirtualStoreLayout::legacy(temp_dir.path().join("virtual-store"), 120);
-    let fixture = PlanFixture { snapshots, packages, layout };
+    let workspace_root = temp_dir.join("workspace");
+    let layout = VirtualStoreLayout::legacy(workspace_root.join("virtual-store"), 120);
+    let fixture = PlanFixture { snapshots, packages, layout, workspace_root };
     for key in [&dep1_key, &dep2_key] {
+        fs::create_dir_all(temp_dir.join(key.name.to_string()))
+            .expect("create directory dependency source");
         let dir = fixture.layout
             .slot_dir(key)
             .join("node_modules")
@@ -535,6 +544,13 @@ fn selected_rebuild_reuses_unselected_directory_slot() {
         fs::create_dir_all(&dir).expect("materialize directory slot");
         fs::write(dir.join("package.json"), "{}").expect("write slot manifest");
     }
+    (fixture, dep1_key, dep2_key)
+}
+
+#[test]
+fn selected_rebuild_reuses_unselected_directory_slot() {
+    let temp_dir = tempfile::tempdir().expect("create temp directory");
+    let (fixture, dep1_key, _) = directory_deps_fixture(temp_dir.path());
 
     let selected_rebuild = crate::RebuildOptions {
         selected_names: Some(HashSet::from(["dep1".to_string()])),
@@ -564,4 +580,24 @@ fn selected_rebuild_reuses_unselected_directory_slot() {
 
     let normal_plan = fixture.plan_with_matching_current(false);
     assert_eq!(normal_plan.survivors.len(), 2, "a normal install re-imports every directory slot");
+}
+
+#[test]
+fn rebuild_reuses_directory_slot_whose_source_is_missing() {
+    let temp_dir = tempfile::tempdir().expect("create temp directory");
+    let (fixture, _, dep2_key) = directory_deps_fixture(temp_dir.path());
+    fs::remove_dir(temp_dir.path().join("dep1")).expect("remove dep1 source");
+
+    let full_rebuild = crate::RebuildOptions::default();
+    let survivor_keys: HashSet<&PackageKey> = fixture
+        .plan_with_rebuild(&full_rebuild)
+        .survivors
+        .iter()
+        .map(|(key, _, _)| *key)
+        .collect();
+    assert_eq!(
+        survivor_keys,
+        HashSet::from([&dep2_key]),
+        "a rebuild keeps the installed copy of a directory dependency whose source is gone",
+    );
 }

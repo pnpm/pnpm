@@ -159,17 +159,16 @@ fn check_update(
     let mut changed = workspace;
     mutate(&mut changed, mutation, importer, edge);
     let fixture = Fixture::new(&changed, settings);
-    if let Some(candidate) = fast_update(&lockfile, &fixture, settings) {
-        let candidate = model::round_trip(&candidate);
-        let full = resolve_with(&changed, &order, settings, Reuse::Install(&lockfile))
-            .expect("changed workspace resolves");
-        let expected = model::lockfile_with_settings(&full, &changed, settings);
-        assert_eq!(fixture.frozen_check(&candidate, settings), Ok(()));
-        graph::assert_equivalent(&candidate, &expected);
-        true
-    } else {
-        false
-    }
+    let Some(candidate) = fast_update(&lockfile, &fixture, settings) else {
+        return false;
+    };
+    let candidate = model::round_trip(&candidate);
+    let full = resolve_with(&changed, &order, settings, Reuse::Install(&lockfile))
+        .expect("changed workspace resolves");
+    let expected = model::lockfile_with_settings(&full, &changed, settings);
+    assert_eq!(fixture.frozen_check(&candidate, settings), Ok(()));
+    graph::assert_equivalent(&candidate, &expected);
+    true
 }
 
 #[test]

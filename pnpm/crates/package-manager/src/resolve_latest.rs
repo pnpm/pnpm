@@ -112,12 +112,9 @@ impl<'a> LatestPicker<'a> {
     /// Resolve `package_name`'s `latest` dist-tag to a concrete version. The
     /// default online path keeps the lightweight dist-tag endpoint; maturity
     /// filtering and offline modes use the install-equivalent package picker.
-    ///
-    /// `dry_run` skips the metadata cache write-back (`--lockfile-only`).
     pub(crate) async fn resolve(
         &self,
         package_name: &str,
-        dry_run: bool,
     ) -> Result<Arc<PackageVersion>, ResolveLatestError> {
         let registry = pick_registry_for_package(&self.registries, package_name, None);
         if self.policy.published_by.is_none()
@@ -135,14 +132,10 @@ impl<'a> LatestPicker<'a> {
             .map(Arc::new)
             .map_err(ResolveLatestError::Registry);
         }
-        self.pick_latest(package_name, dry_run, &registry).await
+        self.pick_latest(package_name, &registry).await
     }
 
-    fn latest_pick_options<'b>(
-        &'b self,
-        dry_run: bool,
-        registry: &'b str,
-    ) -> PickPackageOptions<'b> {
+    fn latest_pick_options<'b>(&'b self, registry: &'b str) -> PickPackageOptions<'b> {
         PickPackageOptions {
             registry,
             preferred_version_selectors: None,
@@ -158,7 +151,7 @@ impl<'a> LatestPicker<'a> {
                 trust_policy: Some(self.config.trust_policy),
             },
             request: pnpm_resolving_npm_resolver::MetadataPickRequest {
-                dry_run,
+                dry_run: false,
                 optional: false,
                 refresh_metadata: false,
                 metadata_max_age: None,
@@ -170,12 +163,11 @@ impl<'a> LatestPicker<'a> {
     async fn pick_latest(
         &self,
         package_name: &str,
-        dry_run: bool,
         registry: &str,
     ) -> Result<Arc<PackageVersion>, ResolveLatestError> {
         let spec = RegistryPackageSpec::latest_tag(package_name);
 
-        let opts = self.latest_pick_options(dry_run, registry);
+        let opts = self.latest_pick_options(registry);
         let ctx = pick_package_context(
             self.http_client,
             self.config,

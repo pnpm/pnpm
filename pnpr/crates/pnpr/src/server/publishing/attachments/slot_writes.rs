@@ -4,9 +4,7 @@
 use super::{
     super::{
         stream_decode_verify_and_write,
-        tar_integrity_of,
         tgz_integrity_key,
-        verification::read_archive,
         verify_and_write,
         write_sigstore_bundle,
     },
@@ -24,6 +22,7 @@ use super::{
     cleanup_tmp_slots,
 };
 use crate::server::staged_archives::claim_staged_archive;
+use pnpr_storage::RecordReader;
 use std::sync::Arc;
 use tokio::sync::{
     OwnedSemaphorePermit,
@@ -75,7 +74,7 @@ async fn write_attachment_slot(
 ) -> Result<(pnpr_storage::BlobSlot, Option<PublishedTar>), RegistryError> {
     // A staged archive is read before a slot is reserved: one that is missing
     // or expired fails the publish with nothing to clean up.
-    let (staged, permit) = staged_bytes((storage, claimant), &prepared.attachment, decodes).await?;
+    let (staged, permit) = open_staged((storage, claimant), &prepared.attachment, decodes).await?;
     let slot_storage = match (tarballs, prepared.kind) {
         (TarballStorage::Tar, AttachmentKind::Tarball) => TarballStorage::Tar,
         _ => TarballStorage::Tgz,
@@ -106,16 +105,16 @@ async fn write_attachment_slot(
     Ok((slot, Some(published_tar(prepared.version, derived))))
 }
 
-async fn staged_bytes(
+async fn open_staged(
     (storage, claimant): (&Storage, Option<&str>),
     attachment: &PendingAttachment,
     decodes: &Arc<Semaphore>,
-) -> Result<(Option<Vec<u8>>, Option<OwnedSemaphorePermit>), RegistryError> {
+) -> Result<(Option<RecordReader>, Option<OwnedSemaphorePermit>), RegistryError> {
     let Some(integrity) = attachment.staged_integrity() else { return Ok((None, None)) };
     let permit =
         Arc::clone(decodes).acquire_owned().await.expect("the decode semaphore is never closed");
-    let bytes = claim_staged_archive(storage, claimant, &attachment.filename, integrity).await?;
-    Ok((Some(bytes), Some(permit)))
+    let archive = claim_staged_archive(storage, claimant, &attachment.filename, integrity).await?;
+    Ok((Some(archive), Some(permit)))
 }
 
 fn published_tar(version: String, derived: TarDerivation) -> PublishedTar {
@@ -180,7 +179,7 @@ impl AttachmentPaths {
 pub(super) async fn write_under_permit(
     slot: pnpr_storage::BlobSlot,
     storage: TarballStorage,
-    (attachment, staged): (PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: Value,
     (decodes, held): (&Arc<Semaphore>, Option<OwnedSemaphorePermit>),
@@ -218,69 +217,56 @@ async fn acquire_decode_permit(
 }
 
 fn run_slot_write(
-    (attachment, staged): (PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
     paths: &AttachmentPaths,
     permit: Option<&OwnedSemaphorePermit>,
 ) -> Result<Option<TarDerivation>, RegistryError> {
-    // The permit covers the encode too: it decodes the `.tgz` again.
-    let derived =
-        write_and_derive_tar((&attachment, staged), kind, dist, &paths.attachment, permit)?;
-    let Some(tar_path) = &paths.tar else { return Ok(derived) };
-    let derived = derived
+    let derived = write_and_derive_tar((&attachment, staged), kind, dist, paths, permit)?;
+    if paths.tar.is_none() {
+        return Ok(derived);
+    }
+    derived
         .filter(|derived| derived.tgz_integrity.is_some())
+        .map(Some)
         .ok_or_else(|| RegistryError::BadRequest {
             reason: format!("{} does not decode to a tar", attachment.filename),
-        })?;
-    encode_stored_tar(&paths.attachment, tar_path)?;
-    Ok(Some(derived))
+        })
 }
 
-/// Write the attachment to `tmp_path`, and for a `.tgz` derive what it
-/// decodes to. A `.tgz` that does not decode in full to a tar, or whose tar
-/// does not name its manifest unambiguously, fails with a 400: its manifest
-/// cannot be verified. `_decode` is held until the tar is read.
+/// Write the attachment to `paths.attachment`, and for a `.tgz` derive what
+/// it decodes to, encoding the tar into `paths.tar` when the registry stores
+/// tars. A `.tgz` that does not decode in full to a tar, or whose tar does not
+/// name its manifest unambiguously, fails with a 400: its manifest cannot be
+/// verified. `_decode` is held until the tar is read.
 fn write_and_derive_tar(
-    (attachment, staged): (&PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (&PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
-    tmp_path: &std::path::Path,
+    paths: &AttachmentPaths,
     _decode: Option<&OwnedSemaphorePermit>,
 ) -> Result<Option<TarDerivation>, RegistryError> {
-    decode_and_write_attachment((attachment, staged), kind, dist, tmp_path)?;
+    decode_and_write_attachment((attachment, staged), kind, dist, &paths.attachment)?;
     if kind == AttachmentKind::Sigstore {
         return Ok(None);
     }
-    let tgz = std::fs::File::open(tmp_path)?;
-    let (integrity, inspection) = tar_integrity_of(std::io::BufReader::new(tgz))
-        .ok_or_else(|| RegistryError::InvalidAttachment {
-            filename: attachment.filename.clone(),
-            reason: "it does not decode to a tar within the decode limit".to_string(),
-        })?;
-    let archive = read_archive(tmp_path, &attachment.filename)?;
     let tgz_integrity = dist.as_object().and_then(tgz_integrity_key);
-    Ok(Some(TarDerivation { tgz_integrity, integrity, inspection, archive }))
-}
-
-/// Compress the tar the verified `.tgz` at `tgz_path` decodes to into
-/// `tar_path`. [`tar_integrity_of`] already decoded it within the limit.
-fn encode_stored_tar(
-    tgz_path: &std::path::Path,
-    tar_path: &std::path::Path,
-) -> Result<(), RegistryError> {
-    let tgz = std::io::BufReader::new(std::fs::File::open(tgz_path)?);
-    let tar = flate2::read::MultiGzDecoder::new(tgz);
-    let out = std::io::BufWriter::new(std::fs::File::create(tar_path)?);
-    super::super::super::tar_variants::encode_tar(tar, out, None)?
-        .into_inner()
-        .map_err(std::io::IntoInnerError::into_error)?
-        .sync_all()?;
-    Ok(())
+    // A tar registry refuses a version without a `.tgz` integrity, so its tar
+    // is not encoded.
+    let tar_path = paths.tar.as_deref().filter(|_| tgz_integrity.is_some());
+    let tgz = std::io::BufReader::new(std::fs::File::open(&paths.attachment)?);
+    let decoded = tar_pass::decode_tgz(tgz, &attachment.filename, tar_path)?;
+    Ok(Some(TarDerivation {
+        tgz_integrity,
+        integrity: decoded.integrity,
+        inspection: decoded.inspection,
+        archive: decoded.archive,
+    }))
 }
 
 fn decode_and_write_attachment(
-    (attachment, staged): (&PendingAttachment, Option<Vec<u8>>),
+    (attachment, staged): (&PendingAttachment, Option<RecordReader>),
     kind: AttachmentKind,
     dist: &Value,
     tmp_path: &std::path::Path,
@@ -292,8 +278,9 @@ fn decode_and_write_attachment(
         (AttachmentKind::Tarball, Some(data), _) => {
             stream_decode_verify_and_write(filename, data, length, dist_ref, tmp_path)?;
         }
-        (AttachmentKind::Tarball, None, Some(bytes)) => {
-            verify_and_write(filename, bytes.as_slice(), length, dist_ref, tmp_path)?;
+        (AttachmentKind::Tarball, None, Some(archive)) => {
+            let archive = std::io::BufReader::new(archive);
+            verify_and_write(filename, archive, length, dist_ref, tmp_path)?;
         }
         (AttachmentKind::Sigstore, Some(data), _) => {
             write_sigstore_bundle(filename, data, length, tmp_path)?;
@@ -307,6 +294,8 @@ fn decode_and_write_attachment(
     }
     Ok(())
 }
+
+mod tar_pass;
 
 #[cfg(test)]
 mod tests;

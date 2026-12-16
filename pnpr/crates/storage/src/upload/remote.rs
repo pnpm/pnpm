@@ -1,3 +1,5 @@
+mod local_chunks;
+
 use super::{
     BlobUpload,
     BlobUploadWriter,
@@ -193,6 +195,7 @@ impl RemoteUploadStore {
         }
         state.record.closed = true;
         self.write(id, &state.record, PutMode::Update(state.version)).await?;
+        self.remove_local_chunks(id, &state.record.chunks).await;
         self.remove_chunks(id).await?;
         self.remove(&self.key(id, "session.json")).await?;
         Ok(true)
@@ -311,6 +314,7 @@ impl RemoteUploadStore {
             Err(error) => return Err(error),
         }
         state.sessions.insert(id.to_string(), false);
+        self.remove_local_chunks(id, &record.record.chunks).await;
         self.remove_chunks(id).await?;
         self.remove(&meta.location).await?;
         Ok(true)
@@ -376,15 +380,24 @@ impl RemoteUpload {
         }
         let mut file = fs::File::create(path).await?;
         for chunk in &state.record.chunks {
-            let mut stream = self.backend.store
-                .get(&self.backend.key(&self.id, chunk))
-                .await?
-                .into_stream();
-            while let Some(bytes) = stream.next().await {
-                file.write_all(&bytes?).await?;
-            }
+            self.copy_chunk(chunk, &mut file).await?;
         }
         file.sync_all().await?;
+        Ok(())
+    }
+
+    /// Append `chunk` to `file`, from this replica's copy when it has one.
+    async fn copy_chunk(&self, chunk: &str, file: &mut fs::File) -> Result<()> {
+        if self.backend.copy_local_chunk(&self.id, chunk, file).await? {
+            return Ok(());
+        }
+        let mut stream = self.backend.store
+            .get(&self.backend.key(&self.id, chunk))
+            .await?
+            .into_stream();
+        while let Some(bytes) = stream.next().await {
+            file.write_all(&bytes?).await?;
+        }
         Ok(())
     }
 
@@ -413,6 +426,7 @@ impl RemoteUpload {
         record.closed = true;
         let version =
             self.backend.write(&self.id, &record, PutMode::Update(state.version.clone())).await?;
+        self.backend.remove_local_chunks(&self.id, &record.chunks).await;
         *state = VersionedRecord { record, version };
         self.backend.remove_chunks(&self.id).await?;
         self.backend.remove(&self.backend.key(&self.id, "session.json")).await
@@ -420,7 +434,7 @@ impl RemoteUpload {
 }
 
 impl RemoteChunk {
-    pub(super) async fn commit(mut self, size: u64) -> Result<u64> {
+    pub(super) async fn commit(self, size: u64) -> Result<u64> {
         if size == 0 {
             let current = self.upload.backend.read(&self.upload.id).await?;
             if current.is_none_or(|current| {
@@ -438,22 +452,22 @@ impl RemoteChunk {
         }
         let chunk = generate_upload_id();
         let key = self.upload.backend.key(&self.upload.id, &chunk);
-        let mut multipart = self.upload.backend.store.put_multipart(&key).await?;
-        send_parts(&self.path, multipart.as_mut()).await?;
-        self.snapshot.chunks.push(chunk);
-        self.snapshot.size = self.snapshot.size
+        let Self { upload, mut snapshot, version, path } = self;
+        let multipart = upload.backend.store.put_multipart(&key).await?;
+        send_parts(&path, multipart).await?;
+        let local = upload.backend.local_chunk(&upload.id, &chunk);
+        snapshot.chunks.push(chunk);
+        snapshot.size = snapshot.size
             .checked_add(size)
             .ok_or_else(|| RegistryError::BadRequest { reason: "upload size overflow".into() })?;
         // An uncertain write may have committed. Leave its chunk until session
         // expiry, when no append can make the chunk reachable anymore.
-        let version = self.upload.backend.write(
-            &self.upload.id,
-            &self.snapshot,
-            PutMode::Update(self.version),
-        )
-        .await?;
-        let offset = self.snapshot.size;
-        *self.upload.state.lock().await = VersionedRecord { record: self.snapshot, version };
+        let version = upload.backend.write(&upload.id, &snapshot, PutMode::Update(version)).await?;
+        if let Err(error) = path.persist(&local) {
+            tracing::warn!(error = %error.error, "failed to keep a local copy of an upload chunk");
+        }
+        let offset = snapshot.size;
+        *upload.state.lock().await = VersionedRecord { record: snapshot, version };
         Ok(offset)
     }
 }

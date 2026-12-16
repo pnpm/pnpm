@@ -1,5 +1,5 @@
-use node_semver::Version;
 use pnpm_pkg_name_split::split_name_suffix;
+use pnpm_semver_include_prerelease::parse_exact_version;
 
 /// Result of parsing a `patchedDependencies` key.
 ///
@@ -8,6 +8,7 @@ use pnpm_pkg_name_split::split_name_suffix;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ParsedKey<'a> {
     pub name: Option<&'a str>,
+    /// A strict semver version, without the leading `v` it may be written with.
     pub version: Option<&'a str>,
     pub non_semver_version: Option<&'a str>,
 }
@@ -27,11 +28,18 @@ pub fn parse_key(input: &str) -> ParsedKey<'_> {
         return ParsedKey::default();
     }
 
-    if Version::parse(version).is_ok() {
-        ParsedKey { name: Some(name), version: Some(version), non_semver_version: None }
-    } else {
-        ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) }
+    match exact_version_key(version) {
+        Some(exact) => {
+            ParsedKey { name: Some(name), version: Some(exact), non_semver_version: None }
+        }
+        None => ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) },
     }
+}
+
+/// The spelling an exact version is stored and looked up under: the strict
+/// semver version without its leading `v`. `None` when `version` is not one.
+pub(crate) fn exact_version_key(version: &str) -> Option<&str> {
+    parse_exact_version(version).map(|(text, _)| text)
 }
 
 #[cfg(test)]

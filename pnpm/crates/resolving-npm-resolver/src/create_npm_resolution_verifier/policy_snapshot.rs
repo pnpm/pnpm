@@ -169,15 +169,9 @@ pub(super) fn minimum_release_age_cutoff(
     opts: &VerificationReleaseAgeOptions,
     now: Option<Timestamp>,
 ) -> Option<Timestamp> {
-    let age_check_active = opts.minimum_minutes.is_some_and(|minutes| minutes > 0);
-
-    if age_check_active {
-        let minutes = opts.minimum_minutes.unwrap_or(0);
-        let now = now.unwrap_or_else(Timestamp::now);
-        pnpm_time::release_cutoff(now, minutes).unwrap_or(Timestamp::MIN).pipe(Some)
-    } else {
-        None
-    }
+    let minutes = opts.minimum_minutes.filter(|minutes| *minutes > 0)?;
+    let now = now.unwrap_or_else(Timestamp::now);
+    pnpm_time::release_cutoff(now, minutes).unwrap_or(Timestamp::MIN).pipe(Some)
 }
 
 pub(super) fn cached_policy_patterns(

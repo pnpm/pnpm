@@ -305,7 +305,8 @@ impl Storage {
 
     /// Look up an entry in the hosted package's document, reading the primary
     /// when a lagging replica lacks the package or `select` finds nothing in
-    /// its view.
+    /// its view. `select` receives the view with its generation, so a caller
+    /// can reuse what it derived from an earlier read of that generation.
     pub async fn lookup_in_hosted_document<Found, Select>(
         &self,
         name: &CanonicalPackageName,
@@ -313,7 +314,7 @@ impl Storage {
     ) -> Result<HostedLookup<Found>>
     where
         Found: Send + 'static,
-        Select: FnMut(&[u8]) -> Result<Option<Found>> + Send + 'static,
+        Select: FnMut(&PackageView) -> Result<Option<Found>> + Send + 'static,
     {
         self.metadata.lookup_in_view(name, select).await
     }

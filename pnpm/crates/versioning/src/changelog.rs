@@ -69,21 +69,21 @@ pub fn compose_changelog_section(release: &PlannedRelease) -> String {
     format!("{}\n", parts.join("\n\n"))
 }
 
-/// The bump an intent declares for this release, whichever way the intent
-/// references the project, by name (sound only when unambiguous, which plan
-/// assembly guarantees) or by directory.
+/// The highest bump an intent declares for this release across every
+/// reference to the project, by name (sound only when unambiguous, which plan
+/// assembly guarantees) or by directory. Plan assembly takes the same maximum.
 pub(crate) fn release_bump_for(
     releases: &indexmap::IndexMap<String, IntentBumpType>,
     release: &PlannedRelease,
 ) -> Option<ReleaseBumpType> {
-    for (reference, bump_type) in releases {
-        if reference == &release.name
-            || (is_dir_ref(reference) && normalize_project_dir(reference) == release.dir)
-        {
-            return bump_type.release();
-        }
-    }
-    None
+    releases
+        .iter()
+        .filter(|(reference, _)| {
+            *reference == &release.name
+                || (is_dir_ref(reference) && normalize_project_dir(reference) == release.dir)
+        })
+        .filter_map(|(_, bump_type)| bump_type.release())
+        .max()
 }
 
 /// The changelog entry an intent's `summary` becomes.

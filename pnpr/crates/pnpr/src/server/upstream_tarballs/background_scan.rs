@@ -76,7 +76,7 @@ impl BackgroundTarScans {
         self: &Arc<Self>,
         name: &CanonicalPackageName,
         tgz_key: String,
-        deferred_file: Option<(&str, &str)>,
+        (namespace, filename): (&str, &str),
     ) -> Option<InFlightScanGuard> {
         let key = (name.as_str().to_string(), tgz_key);
         {
@@ -85,9 +85,7 @@ impl BackgroundTarScans {
                 return None;
             }
             if state.in_flight.len() >= MAX_IN_FLIGHT_BACKGROUND_SCANS {
-                if let Some((namespace, filename)) = deferred_file
-                    && state.deferred_files.len() < MAX_DEFERRED_BACKGROUND_SCANS
-                {
+                if state.deferred_files.len() < MAX_DEFERRED_BACKGROUND_SCANS {
                     state.deferred_files.insert((
                         namespace.to_string(),
                         name.as_str().to_string(),
@@ -96,13 +94,11 @@ impl BackgroundTarScans {
                 }
                 return None;
             }
-            if let Some((namespace, filename)) = deferred_file {
-                state.deferred_files.remove(&(
-                    namespace.to_string(),
-                    name.as_str().to_string(),
-                    filename.to_string(),
-                ));
-            }
+            state.deferred_files.remove(&(
+                namespace.to_string(),
+                name.as_str().to_string(),
+                filename.to_string(),
+            ));
             state.in_flight.insert(key.clone());
         }
         Some(InFlightScanGuard { scans: Arc::clone(self), key: Some(key) })
@@ -222,7 +218,7 @@ impl PromotedTarballScan {
         let Some(in_flight_guard) = self.background_scans.try_claim(
             &self.name,
             self.tgz_key.clone(),
-            Some((&self.namespace, &self.filename)),
+            (&self.namespace, &self.filename),
         ) else {
             return;
         };
@@ -256,7 +252,7 @@ pub(in crate::server) fn schedule_cached_tarball_scan(
     let Some(in_flight_guard) = state.inner.proxy.background_tar_scans.try_claim(
         tarball.name,
         tgz_key.clone(),
-        Some((tarball.namespace, tarball.filename)),
+        (tarball.namespace, tarball.filename),
     ) else {
         return;
     };
@@ -300,7 +296,7 @@ pub(super) fn schedule_deferred_cached_tarball_scan(
             return;
         }
         let Some(in_flight_guard) =
-            background_scans.try_claim(&name, tgz_key.clone(), Some((&namespace, &filename)))
+            background_scans.try_claim(&name, tgz_key.clone(), (&namespace, &filename))
         else {
             return;
         };

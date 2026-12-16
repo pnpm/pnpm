@@ -126,7 +126,7 @@ fn saves_as_tool(
 /// Whether the selector asks for a dist-tag other than `latest`, whose new
 /// catalog entry [`pin_catalog_entry`] pins.
 fn pins_dist_tag(package_selector: &str, default_tag: &str) -> bool {
-    super::registry::requested_dist_tag(package_selector, Some(default_tag))
+    super::registry::requested_dist_tag_or(package_selector, default_tag)
         .is_some_and(|tag| tag != "latest")
 }
 
@@ -153,7 +153,7 @@ fn resolve_catalog_and_warnings(
     // A tag resolved locally through `linkWorkspacePackages` names no registry
     // version, so it cannot match a catalog entry.
     let requested_dist_tag =
-        picked.and_then(|_| super::registry::requested_dist_tag(package_selector, None));
+        picked.and_then(|_| super::registry::requested_dist_tag(package_selector));
     let outcome = decide_catalog_outcome(
         inputs.add.config.catalog_mode,
         inputs.owned.save_catalog_name.as_deref(),

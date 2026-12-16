@@ -60,6 +60,7 @@ pub use metadata::{
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,
     find_parent_publish_manifest,
+    is_private,
     linked_publish_directory,
     meta_optional_dependencies,
     project_manifest_path,

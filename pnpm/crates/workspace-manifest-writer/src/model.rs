@@ -481,6 +481,10 @@ impl ManifestDocument {
         &self.text
     }
 
+    pub(crate) fn take_text(&mut self) -> String {
+        std::mem::take(&mut self.text)
+    }
+
     pub(crate) fn set_text(&mut self, text: String) {
         self.text = text;
     }

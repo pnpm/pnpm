@@ -196,29 +196,35 @@ impl Narrowing {
 }
 
 impl Project {
-    fn distribution_requirements(&self, static_only: bool) -> Result<Vec<String>> {
-        let mut requirements = if static_only
-            && self.dynamic
+    fn distribution_requirements(&self) -> Result<Vec<String>> {
+        let mut requirements = self.dependencies.clone();
+        self.push_extra_requirements(&mut requirements)?;
+        Ok(requirements)
+    }
+
+    /// [`Self::distribution_requirements`] without the fields `dynamic`
+    /// leaves to the build backend.
+    fn static_distribution_requirements(&self) -> Result<Vec<String>> {
+        let is_dynamic = |name: &str| {
+            self.dynamic
                 .iter()
-                .any(|field| field == "dependencies")
-        {
-            Vec::new()
-        } else {
-            self.dependencies.clone()
+                .any(|field| field == name)
         };
-        if static_only
-            && self.dynamic
-                .iter()
-                .any(|field| field == "optional-dependencies")
-        {
-            return Ok(requirements);
+        let mut requirements =
+            if is_dynamic("dependencies") { Vec::new() } else { self.dependencies.clone() };
+        if !is_dynamic("optional-dependencies") {
+            self.push_extra_requirements(&mut requirements)?;
         }
+        Ok(requirements)
+    }
+
+    fn push_extra_requirements(&self, requirements: &mut Vec<String>) -> Result<()> {
         for (extra, dependencies) in &self.optional_dependencies {
             for dependency in dependencies {
                 requirements.push(super::workspace::requirement_for_extra(dependency, extra)?);
             }
         }
-        Ok(requirements)
+        Ok(())
     }
 
     fn ensure_static_dependencies(&self) -> Result<()> {
@@ -360,7 +366,7 @@ impl Manifest {
         if let Some(metadata) = &self.metadata {
             return Ok(metadata.requires_dist.clone());
         }
-        project.distribution_requirements(false)
+        project.distribution_requirements()
     }
 
     /// The extras this project offers.

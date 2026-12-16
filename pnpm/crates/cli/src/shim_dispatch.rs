@@ -204,7 +204,7 @@ impl ShimLaunch {
     /// interpret them (in particular, it must not load `--env-file`
     /// files named there).
     pub(crate) fn detect(argv: &[OsString]) -> Self {
-        if argv.get(1).and_then(|arg| arg.to_str()) == Some("--shim") {
+        if argv.get(1).map(|value| value.as_encoded_bytes()) == Some(b"--shim") {
             return Self::Legacy;
         }
         match native_shim::resolve_native_launch() {

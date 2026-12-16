@@ -133,6 +133,13 @@ impl NodeInstallJob {
         Ok(PreparedCiValidation { shared, ..Default::default() })
     }
 
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`selection` passes through to the CI preparation; the only branch that names it is an `.await` desugaring"
+        )
+    )]
     async fn validate_with_shared_state<Reporter: self::Reporter + 'static>(
         &self,
         selection: Option<&InstallFamilySelection>,

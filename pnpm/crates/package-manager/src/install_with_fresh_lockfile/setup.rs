@@ -250,20 +250,16 @@ pub(super) async fn build_fresh_resolver_chain<Reporter: self::Reporter + 'stati
 /// The pnpmfile's hooks and the loggers that report their use.
 pub(super) struct PnpmfileHooks {
     pub(super) pnpmfile_hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
-    pub(super) read_package_log: Option<pnpm_hooks::LogFn>,
-    pub(super) after_all_resolved_log: Option<pnpm_hooks::LogFn>,
+    pub(super) read_package_log: Option<pnpm_hooks::HookLogFn>,
+    pub(super) after_all_resolved_log: Option<pnpm_hooks::HookLogFn>,
 }
 impl PnpmfileHooks {
     fn load<Reporter: self::Reporter>(
         pnpmfile_hook: Option<Arc<dyn pnpm_hooks::PnpmfileHooks>>,
         lockfile_dir: &Path,
     ) -> Self {
-        let path = pnpmfile_hook
-            .as_ref()
-            .and_then(|hook| hook.source_path())
-            .map(Path::to_path_buf);
         let log = |name: &'static str| {
-            path.as_ref().map(|from| hook_log_fn::<Reporter>(lockfile_dir, from, name))
+            pnpmfile_hook.as_ref().map(|_| hook_log_fn::<Reporter>(lockfile_dir, name))
         };
         PnpmfileHooks {
             read_package_log: log("readPackage"),

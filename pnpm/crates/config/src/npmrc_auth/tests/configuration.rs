@@ -389,9 +389,6 @@ fn json_env_package_scope_infers_scoped_registry_route() {
 
 #[test]
 fn json_env_honors_upper_case_form() {
-    // Both `pnpm_config__auth` (documented) and `PNPM_CONFIG__AUTH` (the
-    // all-caps shell convention) are accepted, mirrors `read_pnpm_env`'s
-    // two-form lookup shape.
     static_env!(
         Env,
         &[(
@@ -404,10 +401,8 @@ fn json_env_honors_upper_case_form() {
 }
 
 #[test]
-fn json_env_lower_case_wins_over_upper_case_when_both_are_set() {
-    // Both forms are accepted; when both are set, the documented
-    // (lowercase) form wins. Mirrors `read_pnpm_env`'s two-form lookup.
-    static_env!(
+fn json_env_later_spelling_wins_when_both_are_set() {
+    static_env_with_vars!(
         Env,
         &[
             (
@@ -421,7 +416,7 @@ fn json_env_lower_case_wins_over_upper_case_when_both_are_set() {
         ]
     );
     let auth = NpmrcAuth::from_json_sources::<Env>(None).expect("valid _auth");
-    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("lower-token"));
+    assert_eq!(default_auth_token(&auth, "//registry.npmjs.org/"), Some("upper-token"));
 }
 
 #[test]

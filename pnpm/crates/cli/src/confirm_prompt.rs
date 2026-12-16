@@ -1,16 +1,24 @@
 #[cfg(not(target_family = "wasm"))]
-pub(crate) fn confirm(message: &str, default: Option<bool>) -> dialoguer::Result<bool> {
-    let prompt = dialoguer::Confirm::new().with_prompt(message);
-    let prompt = match default {
-        Some(default) => prompt.default(default),
-        None => prompt,
-    };
-    prompt.interact()
+pub(crate) fn confirm(message: &str) -> dialoguer::Result<bool> {
+    dialoguer::Confirm::new().with_prompt(message).interact()
+}
+
+#[cfg(not(target_family = "wasm"))]
+pub(crate) fn confirm_with_default(message: &str, default: bool) -> dialoguer::Result<bool> {
+    dialoguer::Confirm::new()
+        .with_prompt(message)
+        .default(default)
+        .interact()
 }
 
 #[cfg(target_family = "wasm")]
-pub(crate) fn confirm(message: &str, default: Option<bool>) -> dialoguer::Result<bool> {
-    pnpm_wasm_host::confirm(message, default).map_err(dialoguer::Error::IO)
+pub(crate) fn confirm(message: &str) -> dialoguer::Result<bool> {
+    pnpm_wasm_host::confirm(message, None).map_err(dialoguer::Error::IO)
+}
+
+#[cfg(target_family = "wasm")]
+pub(crate) fn confirm_with_default(message: &str, default: bool) -> dialoguer::Result<bool> {
+    pnpm_wasm_host::confirm(message, Some(default)).map_err(dialoguer::Error::IO)
 }
 
 #[cfg(not(target_family = "wasm"))]

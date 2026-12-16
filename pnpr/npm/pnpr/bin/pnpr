@@ -1,16 +1,74 @@
-#!/bin/sh
+# pnpr's native binary replaces this file during installation (see
+# ../install.js). Until then this hands over to ./pnpr.mjs.
+#
+# Shebang-less on purpose: a bin shim generated from a shebang keeps running the
+# native binary through that interpreter once the binary takes this path. pnpm's
+# launcher, pnpm/npm/pnpm/pnpm in the pnpm repository, has the full reasoning.
+# Windows bin shims reach ./pnpr.cmd instead.
 if ! command -v node > /dev/null 2>&1; then
   echo "pnpr's native binary was not installed, and Node.js is not on PATH." >&2
   exit 1
 fi
 
-self="$0"
-while [ -L "$self" ]; do
-  link="$(readlink "$self")"
-  case "$link" in
-    /*) self="$link" ;;
-    *) self="$(dirname "$self")/$link" ;;
+# $0 is whatever shim or symlink pnpr was launched through; ./pnpr.mjs is found
+# relative to this file. This walk is the one pnpm's own launcher uses, and
+# test/fallback.test.mjs holds the two to the same code: helpers never come from
+# a node_modules or relative PATH entry, and a symlink cycle stops after 40 hops.
+caller_path_set=${PATH+set}
+caller_path=${PATH-}
+helper_path=
+rest=$caller_path:
+while [ -n "$rest" ]; do
+  dir=${rest%%:*}
+  rest=${rest#*:}
+  case "$dir" in
+    */node_modules/*|*/node_modules) ;;
+    /*) helper_path=${helper_path:+$helper_path:}$dir ;;
   esac
 done
+PATH=${helper_path:-/}
+run_helper() {
+  if [ -x "/usr/bin/$1" ] || [ -x "/bin/$1" ] || ! command -v "$1" >/dev/null 2>&1; then command -p "$@"; else command "$@"; fi
+}
+self=$0
+case $self in
+  [A-Za-z]:\\*|\\\\*)
+    while :; do
+      case $self in
+        *\\*) self=${self%%\\*}/${self#*\\} ;;
+        *) break ;;
+      esac
+    done
+    ;;
+esac
+case $self in
+  */*) ;;
+  *) self=./$self ;;
+esac
+hops=0
+while [ -L "$self" ] && [ "$hops" -lt 40 ]; do
+  hops=$((hops + 1))
+  link=$(run_helper readlink "$self")
+  case $link in
+    /*) self=$link ;;
+    *) self=${self%/*}/$link ;;
+  esac
+done
+if [ -n "$caller_path_set" ]; then PATH=$caller_path; else unset PATH; fi
+if [ -L "$self" ] || [ ! -f "$self" ]; then
+  echo "pnpr: could not resolve $0 to a regular file within 40 symlink hops." >&2
+  exit 1
+fi
 
-exec node "$(dirname "$self")/pnpr.mjs" "$@"
+entry=${self%/*}/pnpr.mjs
+# Under MSYS and Cygwin, node is a Windows program and needs a Windows path.
+os=
+{ read -r os < /proc/version; } 2> /dev/null || :
+case $os in
+  CYGWIN*|MINGW*|MSYS*)
+    if converted=$(PATH=${helper_path:-/}; run_helper cygpath -w "$entry" 2> /dev/null) && [ -n "$converted" ]; then
+      entry=$converted
+    fi
+    ;;
+esac
+exec node "$entry" "$@"

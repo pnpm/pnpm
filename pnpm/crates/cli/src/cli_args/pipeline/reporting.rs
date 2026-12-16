@@ -102,7 +102,7 @@ impl PipelineRun<'_> {
         if self.invocation.dry_run {
             return Ok(PipelineOutcome::without_upload());
         }
-        self.conclude(report, None, 0)
+        self.conclude(report, Vec::new(), 0)
     }
 }
 

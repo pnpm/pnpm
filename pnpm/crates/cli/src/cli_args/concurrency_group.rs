@@ -273,7 +273,7 @@ pub(crate) fn render_group(name: &str, status: &GroupStatus) -> String {
         for holder in &status.holders {
             append_status_line(
                 &mut out,
-                None,
+                "",
                 holder.command.as_deref(),
                 &holder.info,
                 holder.elapsed,
@@ -286,7 +286,7 @@ pub(crate) fn render_group(name: &str, status: &GroupStatus) -> String {
         for (index, waiter) in status.waiters.iter().enumerate() {
             append_status_line(
                 &mut out,
-                Some(index + 1),
+                &format!("{}. ", index + 1),
                 waiter.command.as_deref(),
                 &waiter.info,
                 waiter.elapsed,
@@ -299,21 +299,14 @@ pub(crate) fn render_group(name: &str, status: &GroupStatus) -> String {
 
 fn append_status_line(
     out: &mut String,
-    position: Option<usize>,
+    marker: &str,
     command: Option<&str>,
     info: &str,
     elapsed: Option<Duration>,
     priority: Option<i32>,
 ) {
     let headline = sanitize_inline(command.unwrap_or(info));
-    match position {
-        Some(position) => {
-            let _ = write!(out, "\n    {position}. {headline}");
-        }
-        None => {
-            let _ = write!(out, "\n    {headline}");
-        }
-    }
+    let _ = write!(out, "\n    {marker}{headline}");
     if let Some(elapsed) = elapsed {
         let _ = write!(out, "  {}", format_elapsed(elapsed));
     }

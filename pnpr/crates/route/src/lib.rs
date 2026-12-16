@@ -319,7 +319,7 @@ impl RouteContext {
             Resolved::Concrete {
                 registry,
                 kind: ConcreteKind::Hosted,
-            } => self.classify_hosted(identity, registry, Some(package)),
+            } => self.classify_hosted(identity, registry, package),
             Resolved::Concrete {
                 registry,
                 kind: ConcreteKind::Upstream,
@@ -446,17 +446,7 @@ impl RouteContext {
     /// closed on. The descriptor is registry-qualified, the same
     /// `name@version` on two hosted registries is two different packages,
     /// so their cache entries must never share a key.
-    fn classify_hosted(
-        &self,
-        identity: &Identity,
-        registry: &str,
-        package: Option<&str>,
-    ) -> RouteClass {
-        let Some(package) = package else {
-            // A non-package fetch against pnpr itself carries no private
-            // package data to key.
-            return RouteClass::Public;
-        };
+    fn classify_hosted(&self, identity: &Identity, registry: &str, package: &str) -> RouteClass {
         let Some(rules) = self.hosted_rules.get(registry) else {
             return RouteClass::Public;
         };

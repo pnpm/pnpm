@@ -41,15 +41,13 @@ pub(super) fn create_projects(dst_dir: &Path) {
     if packages_dir.exists() {
         fs::remove_dir_all(&packages_dir).expect("clear the linked-workspace projects");
     }
-    write_project(&packages_dir.join("shared"), SHARED, &serde_json::Map::new(), false);
+    write_project(&packages_dir.join("shared"), &project_manifest(SHARED, &serde_json::Map::new()));
     for level in 0..LINKED_WORKSPACE_DEPTH {
         let dependencies = level_dependencies(level + 1);
         for index in 0..LINKED_WORKSPACE_WIDTH {
             write_project(
                 &packages_dir.join(format!("level-{level}-{index:02}")),
-                &package_name(level, index),
-                &dependencies,
-                true,
+                &peer_declaring_manifest(&package_name(level, index), &dependencies),
             );
         }
     }
@@ -68,32 +66,34 @@ fn level_dependencies(level: usize) -> serde_json::Map<String, Value> {
         .collect()
 }
 
-fn write_project(
-    dir: &Path,
-    name: &str,
-    dependencies: &serde_json::Map<String, Value>,
-    declares_peer: bool,
-) {
-    let mut manifest = serde_json::json!({
+fn project_manifest(name: &str, dependencies: &serde_json::Map<String, Value>) -> Value {
+    serde_json::json!({
         "name": name,
         "version": LINKED_WORKSPACE_VERSION,
         "private": true,
         "dependencies": dependencies,
-    });
-    if declares_peer {
-        let peer_dependencies = serde_json::Map::from_iter([(
-            SHARED.to_string(),
-            Value::String(LINKED_WORKSPACE_VERSION.to_string()),
-        )]);
-        manifest
-            .as_object_mut()
-            .expect("package manifest is an object")
-            .insert("peerDependencies".to_string(), Value::Object(peer_dependencies));
-    }
+    })
+}
+
+/// [`project_manifest`] that also declares [`SHARED`] as its peer.
+fn peer_declaring_manifest(name: &str, dependencies: &serde_json::Map<String, Value>) -> Value {
+    let mut manifest = project_manifest(name, dependencies);
+    let peer_dependencies = serde_json::Map::from_iter([(
+        SHARED.to_string(),
+        Value::String(LINKED_WORKSPACE_VERSION.to_string()),
+    )]);
+    manifest
+        .as_object_mut()
+        .expect("package manifest is an object")
+        .insert("peerDependencies".to_string(), Value::Object(peer_dependencies));
+    manifest
+}
+
+fn write_project(dir: &Path, manifest: &Value) {
     fs::create_dir_all(dir).expect("create a linked-workspace project directory");
     fs::write(
         dir.join("package.json"),
-        serde_json::to_vec(&manifest).expect("serialize a linked-workspace manifest"),
+        serde_json::to_vec(manifest).expect("serialize a linked-workspace manifest"),
     )
     .expect("write a linked-workspace manifest");
 }

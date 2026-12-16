@@ -73,10 +73,7 @@ impl ManifestTransforms {
             .iter()
             .zip(&extended)
             .map(|(project, manifest)| {
-                let ctx = pnpm_hooks::HookContext {
-                    log: Arc::new(|_| {}) as pnpm_hooks::LogFn,
-                    dir: None,
-                };
+                let ctx = pnpm_hooks::HookContext::silent();
                 crate::install::hook_one_manifest(hook, ctx, project.root_dir, manifest, false)
             });
         let hooked = self

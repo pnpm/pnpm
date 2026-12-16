@@ -1,3 +1,5 @@
+use crate::RecordReader;
+
 use super::{
     Arc,
     Body,
@@ -148,6 +150,10 @@ impl HostedBackend for S3Store {
 
     async fn read_record(&self, namespace: &str, key: &str) -> Result<Option<Vec<u8>>> {
         S3Store::read_record(self, namespace, key).await
+    }
+
+    async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<RecordReader>> {
+        S3Store::open_record(self, namespace, key).await
     }
 
     async fn has_any_record(&self, namespace: &str) -> Result<bool> {

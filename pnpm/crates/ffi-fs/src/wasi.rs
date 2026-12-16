@@ -89,6 +89,34 @@ pub fn open_for_overwrite(path: &Path) -> io::Result<File> {
     Ok(File::from(owned))
 }
 
+/// Open `name` inside `parent` for reading without following a symlink at its
+/// name or blocking on a non-regular entry.
+pub(crate) fn open_file_at_without_blocking(parent: &File, name: &Path) -> io::Result<File> {
+    use std::os::fd::{
+        FromRawFd as _,
+        OwnedFd,
+    };
+
+    let name = path_name(name)?;
+    // SAFETY: `name` is NUL-terminated and borrowed for the whole call, and
+    // the `&File` keeps `parent` open across it. The flags create nothing, so
+    // `openat` reads no variadic mode argument and none is passed.
+    let descriptor = unsafe {
+        libc::openat(
+            parent.as_raw_fd(),
+            name.as_ptr(),
+            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK,
+        )
+    };
+    if descriptor < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // SAFETY: a successful `openat` returns a descriptor that is new and
+    // owned by this call, so no other owner exists to close it.
+    let owned = unsafe { OwnedFd::from_raw_fd(descriptor) };
+    Ok(File::from(owned))
+}
+
 fn file_metadata(file: &File) -> io::Result<libc::stat> {
     let mut metadata = MaybeUninit::<libc::stat>::uninit();
     // SAFETY: the `&File` keeps the descriptor open for the whole call, and

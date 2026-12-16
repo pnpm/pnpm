@@ -38,7 +38,10 @@ pub use output::{
     to_pack_result_json,
 };
 pub use pnpm_exportable_manifest::WorkspacePackageManifest;
-pub use source::static_pack_sources;
+pub use source::{
+    resolve_publish_directory,
+    static_pack_sources,
+};
 
 mod capabilities;
 mod collation;
@@ -86,7 +89,7 @@ use pnpm_fs_packlist::{
 };
 use pnpm_hooks::{
     HookContext,
-    LogFn,
+    HookLogFn,
     PnpmfileHooks,
 };
 use pnpm_package_manifest::{

@@ -60,7 +60,7 @@ fn locked_node_platforms(workspace: &std::path::Path) -> Vec<String> {
         serde_saphyr::from_str(&fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap())
             .unwrap();
     let mut platforms: Vec<String> =
-        lockfile["packages"][format!("node@runtime:{VERSION}")]["resolution"]["variants"]
+        lockfile["packages"][format!("node@tool:{VERSION}")]["resolution"]["variants"]
             .as_array()
             .expect("node variants")
             .iter()

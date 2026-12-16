@@ -223,7 +223,14 @@ impl UnpublishArgs {
         spec: &PackageSpec,
     ) -> miette::Result<String> {
         let Some(range) = spec.version.as_deref() else {
-            return self.unpublish_all::<Sys, Reporter>(mutation, package_url, &pkg, None).await;
+            let package_name = pkg.name.clone();
+            return self.unpublish_all::<Sys, Reporter>(
+                mutation,
+                package_url,
+                &pkg,
+                |versions_list| UnpublishError::ConfirmRequired { package_name, versions_list },
+            )
+            .await;
         };
 
         let versions_to_unpublish = versions_matching_range(&pkg.versions, range);
@@ -236,8 +243,13 @@ impl UnpublishArgs {
         // Removing every version is a full unpublish, protections included.
         if versions_to_unpublish.len() == pkg.versions.len() {
             let spec = format!("{}@{range}", spec.name);
-            return self.unpublish_all::<Sys, Reporter>(mutation, package_url, &pkg, Some(&spec))
-                .await;
+            return self.unpublish_all::<Sys, Reporter>(
+                mutation,
+                package_url,
+                &pkg,
+                |versions_list| UnpublishError::RangeMatchesEveryVersion { spec, versions_list },
+            )
+            .await;
         }
 
         unpublish_versions::<Sys, Reporter>(
@@ -251,15 +263,15 @@ impl UnpublishArgs {
     }
 
     /// Delete the whole packument (`DELETE <package>/-rev/<rev>`). Refused
-    /// without `--force`; a 405 from the registry means the package may only
-    /// be deprecated, not removed. `full_range_spec` is the user's spec when
-    /// its range matches every version.
+    /// without `--force` with the error `refusal` builds from the list of
+    /// versions; a 405 from the registry means the package may only be
+    /// deprecated, not removed.
     async fn unpublish_all<Sys: OtpHost, Reporter: self::Reporter>(
         &self,
         mutation: &mut MutationContext<'_>,
         package_url: &str,
         pkg: &Packument,
-        full_range_spec: Option<&str>,
+        refusal: impl FnOnce(String) -> UnpublishError,
     ) -> miette::Result<String> {
         if !self.force {
             let versions_list = pkg.versions
@@ -267,17 +279,7 @@ impl UnpublishArgs {
                 .cloned()
                 .collect::<Vec<_>>()
                 .join(", ");
-            return Err(match full_range_spec {
-                None => UnpublishError::ConfirmRequired {
-                    package_name: pkg.name.clone(),
-                    versions_list,
-                },
-                Some(spec) => UnpublishError::RangeMatchesEveryVersion {
-                    spec: spec.to_string(),
-                    versions_list,
-                },
-            }
-            .into());
+            return Err(refusal(versions_list).into());
         }
 
         let url = format!("{package_url}/-rev/{}", rev_str(pkg.rev.as_deref()));

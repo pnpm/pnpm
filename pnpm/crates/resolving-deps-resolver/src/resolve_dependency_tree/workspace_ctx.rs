@@ -250,6 +250,8 @@ pub(crate) struct WorkspaceChildrenState {
     /// every other importer's hoist. Consumed via
     /// [`crate::HoistMissingScope`].
     first_walk_missing_by_pkg: Mutex<FirstWalkMissingCell>,
+    /// Bounded cache for [`fn@subtree_split::recorded_children_match`].
+    pub(super) split_cache: subtree_split::SplitCacheState,
 }
 
 /// The completed per-wanted result, when another caller has already
@@ -730,7 +732,10 @@ impl WorkspaceTreeCtx {
     /// reporter, project prefix, and pnpmfile path into the closure so the
     /// resolver stays reporter-agnostic.
     #[must_use]
-    pub fn with_read_package_log(mut self, read_package_log: Option<pnpm_hooks::LogFn>) -> Self {
+    pub fn with_read_package_log(
+        mut self,
+        read_package_log: Option<pnpm_hooks::HookLogFn>,
+    ) -> Self {
         self.hooks.read_package_log = read_package_log;
         self
     }

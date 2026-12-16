@@ -189,7 +189,7 @@ fn with_transitive_dependencies(
             .map(|node| node.dependencies.as_slice())
             .unwrap_or_default();
         for dependency in dependencies {
-            if (options.keeps_workspace_root || dependency.as_path() != options.workspace_root)
+            if (options.keeps_workspace_root || dependency != options.workspace_root)
                 && selected.insert(dependency.clone())
             {
                 stack.push(dependency.clone());

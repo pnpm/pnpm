@@ -4,6 +4,7 @@ use super::{
     Interpreters,
     VersionRequest,
     download,
+    path_outside,
     request::{
         parse_version_request,
         version_request,
@@ -166,4 +167,91 @@ async fn an_exact_requirement_reaches_the_historical_release_from_install() {
     tags.assert_async().await;
     pinned.assert_async().await;
     archive.assert_async().await;
+}
+
+#[test]
+fn the_search_path_leaves_out_the_project_and_relative_entries() {
+    let root = tempfile::tempdir().expect("test directory");
+    let project = root.path().join("project");
+    let outside = root.path().join("tools");
+    std::fs::create_dir_all(project.join("node_modules/.bin")).expect("project bin directory");
+    std::fs::create_dir_all(&outside).expect("tools directory");
+    let path = pnpm_fs::join_paths([
+        project.join("node_modules/.bin"),
+        PathBuf::new(),
+        PathBuf::from("node_modules/.bin"),
+        PathBuf::from("."),
+        outside.clone(),
+    ])
+    .expect("a joinable PATH");
+
+    let searched: Vec<PathBuf> = pnpm_fs::split_paths(&path_outside(&path, &project)).collect();
+
+    assert_eq!(searched, [outside]);
+}
+
+#[test]
+fn outside_a_workspace_the_search_path_leaves_out_the_project() {
+    let root = tempfile::tempdir().expect("test directory");
+    let project = root.path().join("project");
+    let outside = root.path().join("tools");
+    std::fs::create_dir_all(project.join("node_modules/.bin")).expect("project bin directory");
+    std::fs::create_dir_all(&outside).expect("tools directory");
+    let path = pnpm_fs::join_paths([project.join("node_modules/.bin"), outside.clone()])
+        .expect("a joinable PATH");
+    let mut config = Config::new();
+    config.dir = project;
+    config.workspace_dir = None;
+    let client = ThrottledClient::new_for_installs();
+
+    let interpreters = Interpreters::searching(&config, &client, &path);
+
+    let searched: Vec<PathBuf> = pnpm_fs::split_paths(&interpreters.path).collect();
+    assert_eq!(searched, [outside]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_empty_search_path_does_not_locate_what_the_working_directory_holds() {
+    use super::command::locate;
+    use std::os::unix::fs::PermissionsExt;
+    let working_directory = std::env::current_dir().expect("the working directory");
+    let interpreter = pnpm_fs::private_named_tempfile_in(&working_directory)
+        .expect("an executable in the working directory");
+    std::fs::set_permissions(interpreter.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("an executable mode");
+    let name = interpreter
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a UTF-8 file name");
+
+    assert_eq!(locate(name, &std::ffi::OsString::new()), None);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_configured_name_is_not_run_from_the_working_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let working_directory = std::env::current_dir().expect("the working directory");
+    let interpreter = pnpm_fs::private_named_tempfile_in(&working_directory)
+        .expect("an executable in the working directory");
+    std::fs::set_permissions(interpreter.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("an executable mode");
+    let name = interpreter
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a UTF-8 file name");
+    let mut config = Config::new();
+    config.python.executable = Some(name.to_string());
+    let client = ThrottledClient::new_for_installs();
+    let mut interpreters = Interpreters::searching(&config, &client, &std::ffi::OsString::new());
+
+    let error = interpreters
+        .configured::<SilentReporter>(&working_directory, None)
+        .await
+        .expect_err("a name the search path does not hold");
+
+    assert!(error.to_string().contains("not found on the search path"), "{error}");
 }

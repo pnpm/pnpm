@@ -417,9 +417,9 @@ jobs:
         if: matrix.vm != 'netbsd'
         # windows-msvc links VCRUNTIME140.dll dynamically by default, and a
         # clean Windows install does not ship it, so pnpm.exe would exit
-        # 0xC0000135 before main. Only the CLI links the CRT statically: the
-        # NAPI cdylib is loaded into node.exe and keeps the dynamic CRT, which
-        # is why this is not in `.cargo/config.toml`.
+        # 0xC0000135 before main. Only the executables link the CRT statically:
+        # the NAPI cdylib is loaded into node.exe and keeps the dynamic CRT,
+        # which is why this is not in `.cargo/config.toml`.
         #
         # The CLI never unwinds (panic = "abort"), so Linux builds drop the
         # unwind tables rustc forces there. The NAPI addon unwinds and keeps
@@ -1348,13 +1348,18 @@ jobs:
           tools: cross
 
       - name: Build with cross
+        # Links the windows-msvc CRT statically for the reason given on the
+        # CLI's build step in build-rust.
         shell: bash
         env:
           TARGET: ${{ matrix.target }}
-        run: >-
-          .github/scripts/cross-build.sh --locked -p pnpr --bin pnpr --release
-          --features backend-libsql,backend-postgres,backend-mysql
-          --target="$TARGET"
+        run: |
+          if [[ "$TARGET" == *-pc-windows-msvc ]]; then
+            export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C target-feature=+crt-static"
+          fi
+          .github/scripts/cross-build.sh --locked -p pnpr --bin pnpr --release \
+            --features backend-libsql,backend-postgres,backend-mysql \
+            --target="$TARGET"
 
       - name: Verify storage.database.url schemes on native target
         if: >-
@@ -1487,6 +1492,16 @@ jobs:
           for archive in ./*.gz; do
             tar xf "$archive"
           done
+
+      - name: Reject a dynamic VC runtime in Windows binaries
+        run: |
+          shopt -s nullglob
+          exes=(pnpr-win32-*.exe)
+          if [ ${#exes[@]} -eq 0 ]; then
+            echo "::error::no Windows pnpr binaries to check"
+            exit 1
+          fi
+          node .github/scripts/assert-windows-crt-static.mjs "${exes[@]}"
 
       - name: Reject a symbol table in ELF and Mach-O binaries
         # Every other `pnpr-*` file here has an extension: the archives, the

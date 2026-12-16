@@ -592,19 +592,17 @@ impl InstallWithFreshLockfile<'_> {
 
 /// Build the `context.log(...)` sink a pnpmfile hook forwards to: each
 /// `context.log(message)` call emits a `pnpm:hook` event through the
-/// install's reporter, carrying the project `prefix`, the pnpmfile path
-/// (`from`), and the hook name.
+/// install's reporter, carrying the project `prefix`, the path of the
+/// pnpmfile that logged (`from`), and the hook name.
 pub(crate) fn hook_log_fn<Reporter: self::Reporter>(
     prefix: &Path,
-    from: &Path,
     hook: &'static str,
-) -> pnpm_hooks::LogFn {
+) -> pnpm_hooks::HookLogFn {
     let prefix = prefix.to_string_lossy().into_owned();
-    let from = from.to_string_lossy().into_owned();
-    Arc::new(move |message: String| {
+    Arc::new(move |from: &Path, message: String| {
         Reporter::emit(&LogEvent::Hook(HookLog {
             level: LogLevel::Debug,
-            from: from.clone(),
+            from: from.to_string_lossy().into_owned(),
             hook: hook.to_string(),
             message,
             prefix: prefix.clone(),

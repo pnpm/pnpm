@@ -1,12 +1,16 @@
 use super::{
     EXEC_MASK,
     EXEC_MODE,
+    cas_path_digest,
     cas_path_is_executable,
     is_cas_file_path,
     is_executable,
 };
 use pnpm_ffi_fs::FileMode;
-use std::path::Path;
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 /// A mode from its octal literal, so each case below still reads as one.
 fn mode(bits: u32) -> FileMode {
@@ -577,4 +581,30 @@ fn grant_inherited_dir_mode_accepts_relative_dot_template() {
             .mode(),
         template_mode,
     );
+}
+
+#[test]
+fn cas_path_digest_rejects_malformed_paths() {
+    // Shard has wrong length (3 chars vs the required 2), the
+    // most common "wrong shape" failure mode for a path that
+    // accidentally ends up here from outside the CAS layout.
+    assert!(cas_path_digest(Path::new("/tmp/foo")).is_none());
+    // Non-hex shard.
+    assert!(cas_path_digest(&PathBuf::from("/tmp/zz/abc")).is_none());
+    // Right shard shape but the stem is far too short to be
+    // half of a sha512 digest, explicitly exercises the
+    // length check so a future refactor can't silently weaken
+    // it back to "any non-empty hex string".
+    assert!(cas_path_digest(&PathBuf::from("/tmp/ab/cd")).is_none());
+    // Stem one char short of the full 126.
+    let short = format!("/tmp/ab/{}", "c".repeat(125));
+    assert!(cas_path_digest(&PathBuf::from(short)).is_none());
+    // Stem one char too long.
+    let long = format!("/tmp/ab/{}", "c".repeat(127));
+    assert!(cas_path_digest(&PathBuf::from(long)).is_none());
+    // Right total length but with a non-hex byte in the stem.
+    let mut bogus_stem = "c".repeat(125);
+    bogus_stem.push('z');
+    let bad_hex = format!("/tmp/ab/{bogus_stem}");
+    assert!(cas_path_digest(&PathBuf::from(bad_hex)).is_none());
 }

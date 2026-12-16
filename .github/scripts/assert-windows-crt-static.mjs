@@ -1,4 +1,4 @@
-// Release gate for the windows-msvc CLI: the shipped pnpm.exe must not import
+// Release gate for the windows-msvc executables: a shipped .exe must not import
 // the Visual C++ runtime. A clean Windows install does not have that DLL.
 import { readFileSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'

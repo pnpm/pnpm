@@ -155,7 +155,7 @@ fn build_sorted_prefixes(
         by_raw.entry(prefix).or_default().0 = true;
     }
     for (scope, prefix) in registries {
-        if scope.as_str() != "default" {
+        if scope != "default" {
             by_raw
                 .entry(prefix.clone())
                 .or_default()

@@ -183,16 +183,20 @@ fn walk_node_modules(nm: &Path, links: Links) -> Vec<walkdir::DirEntry> {
 
 #[test]
 fn rejects_registry_package_with_host_filesystem_subdependencies() {
-    for (field, alias, bad_spec) in [
-        ("dependencies", "host-gh", "file:~/.config/gh"),
-        ("dependencies", "host-etc", "file:/etc"),
-        ("dependencies", "host-parent", "file:../secret"),
-        ("dependencies", "host-link", "link:~/.config/gh"),
-        ("dependencies", "host-ws-path", "workspace:../secret"),
-        ("dependencies", "host-git-file", "git+file:///tmp/repo"),
-        ("dependencies", "host-alias", "npm:inner@file:~/.config/gh"),
-        ("optionalDependencies", "host-opt", "file:~/.config/gh"),
-        ("peerDependencies", "host-peer", "file:~/.config/gh"),
+    const LOCAL_SUBDEP: &str = "ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED";
+    // An `npm:` alias never names a local path, so it fails resolution instead.
+    const UNSUPPORTED: &str = "ERR_PNPM_UNSUPPORTED_PROTOCOL";
+    for (field, alias, bad_spec, code) in [
+        ("dependencies", "host-gh", "file:~/.config/gh", LOCAL_SUBDEP),
+        ("dependencies", "host-etc", "file:/etc", LOCAL_SUBDEP),
+        ("dependencies", "host-parent", "file:../secret", LOCAL_SUBDEP),
+        ("dependencies", "host-link", "link:~/.config/gh", LOCAL_SUBDEP),
+        ("dependencies", "host-ws-path", "workspace:../secret", LOCAL_SUBDEP),
+        ("dependencies", "host-git-file", "git+file:///tmp/repo", LOCAL_SUBDEP),
+        ("dependencies", "host-alias", "npm:inner@file:~/.config/gh", UNSUPPORTED),
+        ("dependencies", "host-alias-path", "npm:inner@1.0.0/../../secret", UNSUPPORTED),
+        ("optionalDependencies", "host-opt", "file:~/.config/gh", LOCAL_SUBDEP),
+        ("peerDependencies", "host-peer", "file:~/.config/gh", LOCAL_SUBDEP),
     ] {
         let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
         let (home, auth_file) = setup_host_secrets(root.path());
@@ -240,8 +244,8 @@ fn rejects_registry_package_with_host_filesystem_subdependencies() {
             "install must fail for {field}.{alias}={bad_spec}; output:\n{combined}",
         );
         assert!(
-            combined.contains("ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED"),
-            "expected ERR_PNPM_LOCAL_SUBDEP_NOT_ALLOWED for {field}.{alias}={bad_spec}; got:\n{combined}",
+            combined.contains(code),
+            "expected {code} for {field}.{alias}={bad_spec}; got:\n{combined}",
         );
         assert_no_leaked_host_files(&workspace);
         drop((root, server));

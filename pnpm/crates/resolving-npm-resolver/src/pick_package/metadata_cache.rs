@@ -3,6 +3,8 @@ use std::sync::{
     PoisonError,
     atomic::{
         AtomicBool,
+        AtomicU64,
+        AtomicUsize,
         Ordering,
     },
 };
@@ -92,6 +94,32 @@ pub trait PackageMetaCache: Send + Sync {
     fn set_unverified(&self, key: String, meta: Arc<Package>, written_at: Option<Timestamp>);
 }
 
+#[derive(Debug, Default)]
+pub(super) struct FetchSlot {
+    semaphore: std::sync::OnceLock<Arc<Semaphore>>,
+    mirror_epoch: AtomicU64,
+    mirror_writes_in_flight: AtomicUsize,
+}
+
+pub(super) struct MirrorWriteGuard {
+    slot: Arc<FetchSlot>,
+}
+
+impl Drop for MirrorWriteGuard {
+    fn drop(&mut self) {
+        // Bump the epoch before clearing the in-flight count so any reader
+        // seeing zero active writers also observes the new epoch.
+        self.slot.mirror_epoch.fetch_add(1, Ordering::Release);
+        self.slot.mirror_writes_in_flight.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl FetchSlot {
+    fn semaphore(&self) -> Arc<Semaphore> {
+        Arc::clone(self.semaphore.get_or_init(|| Arc::new(Semaphore::new(1))))
+    }
+}
+
 /// The packument-fetching state one install owns, shared across every
 /// [`PickPackageContext`](super::PickPackageContext) in it so the npm and named-registry resolvers
 /// coalesce against the same in-flight set.
@@ -111,7 +139,7 @@ pub struct PackumentFetchState {
     /// the first caller acquires it and runs the disk-then-network flow,
     /// later ones wait, then re-check [`PackageMetaCache`] and short-circuit
     /// on the hit the winner just wrote, so only the first hits the network.
-    pub(super) limits: DashMap<String, Arc<Semaphore>>,
+    pub(super) limits: DashMap<String, Arc<FetchSlot>>,
     /// The packument each cache key's release-age upgrade last got a `304`
     /// for. Holding the document itself (compared by [`Arc::ptr_eq`]) rather
     /// than a bare flag keeps the answer tied to what was revalidated, so a
@@ -147,6 +175,43 @@ impl PackumentFetchState {
     /// revalidated from the registry this install.
     pub(super) fn mark_registry_verified(&self, cache_key: String) {
         self.registry_verified.insert(cache_key);
+    }
+
+    fn slot_for(&self, key: &str) -> Arc<FetchSlot> {
+        if let Some(slot) = self.limits.get(key) {
+            return Arc::clone(slot.value());
+        }
+        Arc::clone(
+            self.limits
+                .entry(key.to_string())
+                .or_insert_with(|| Arc::new(FetchSlot::default()))
+                .value(),
+        )
+    }
+
+    pub(super) fn limit_for(&self, key: &str) -> Arc<Semaphore> {
+        self.slot_for(key).semaphore()
+    }
+
+    pub(super) fn mirror_epoch(&self, key: &str) -> u64 {
+        self.limits
+            .get(key)
+            .map_or(0, |slot| slot.mirror_epoch.load(Ordering::Acquire))
+    }
+
+    pub(super) fn begin_mirror_write(&self, key: &str) -> MirrorWriteGuard {
+        let slot = self.slot_for(key);
+        slot.mirror_writes_in_flight.fetch_add(1, Ordering::AcqRel);
+        MirrorWriteGuard { slot }
+    }
+
+    pub(super) fn mirror_state_stale(&self, key: &str, epoch_before: u64) -> bool {
+        self.limits
+            .get(key)
+            .is_some_and(|slot| {
+                slot.mirror_writes_in_flight.load(Ordering::Acquire) > 0
+                    || slot.mirror_epoch.load(Ordering::Acquire) != epoch_before
+            })
     }
 
     /// Whether the packument under `cache_key` was fetched or revalidated
@@ -208,20 +273,42 @@ pub struct InMemoryPackageMetaCache {
     pub(super) inner: DashMap<String, CachedPackument>,
 }
 
-/// Whether a dropped [`InMemoryPackageMetaCache`] moves its map into
-/// [`EXIT_POOL`] instead of freeing it. Off unless a one-shot process
-/// opts in through [`retain_packument_caches_at_exit`].
-static RETAIN_AT_EXIT: AtomicBool = AtomicBool::new(false);
-
 /// The maps of dropped packument caches, retained so a process that is
 /// about to exit never pays to free them: a `static` never runs its
-/// destructor, so whatever lands here is reclaimed by the OS when the
-/// process ends instead of by millions of small `free` calls first.
-static EXIT_POOL: Mutex<Vec<DashMap<String, CachedPackument>>> = Mutex::new(Vec::new());
+/// destructor, so whatever lands in [`EXIT_POOL`] is reclaimed by the OS
+/// when the process ends instead of by millions of small `free` calls first.
+#[derive(Debug)]
+struct ExitPool {
+    /// Off unless a one-shot process opts in through
+    /// [`retain_packument_caches_at_exit`].
+    enabled: AtomicBool,
+    maps: Mutex<Vec<DashMap<String, CachedPackument>>>,
+}
 
-/// Bounds the memory [`EXIT_POOL`] holds when a process drops many
-/// caches: an evicted map frees normally, mid-process.
-const MAX_EXIT_POOL: usize = 4;
+impl ExitPool {
+    /// Bounds the memory the pool holds when a process drops many
+    /// caches: an evicted map frees normally, mid-process.
+    const MAX_MAPS: usize = 4;
+
+    const fn new() -> Self {
+        ExitPool { enabled: AtomicBool::new(false), maps: Mutex::new(Vec::new()) }
+    }
+
+    /// Moves the entries of `map` into the pool when retention is
+    /// enabled, and leaves `map` untouched otherwise.
+    fn retain(&self, map: &mut DashMap<String, CachedPackument>) {
+        if !self.enabled.load(Ordering::Relaxed) || map.is_empty() {
+            return;
+        }
+        let mut maps = self.maps.lock().unwrap_or_else(PoisonError::into_inner);
+        if maps.len() >= Self::MAX_MAPS {
+            maps.remove(0);
+        }
+        maps.push(std::mem::take(map));
+    }
+}
+
+static EXIT_POOL: ExitPool = ExitPool::new();
 
 /// Retain every dropped [`InMemoryPackageMetaCache`] instead of freeing
 /// it, for a process that exits right after its one command and would
@@ -232,23 +319,12 @@ const MAX_EXIT_POOL: usize = 4;
 /// hold their memory (and their held-open mirror files) until the host
 /// exits.
 pub fn retain_packument_caches_at_exit() {
-    RETAIN_AT_EXIT.store(true, Ordering::Relaxed);
+    EXIT_POOL.enabled.store(true, Ordering::Relaxed);
 }
 
 impl Drop for InMemoryPackageMetaCache {
     fn drop(&mut self) {
-        if !RETAIN_AT_EXIT.load(Ordering::Relaxed) {
-            return;
-        }
-        let map = std::mem::take(&mut self.inner);
-        if map.is_empty() {
-            return;
-        }
-        let mut pool = EXIT_POOL.lock().unwrap_or_else(PoisonError::into_inner);
-        if pool.len() >= MAX_EXIT_POOL {
-            pool.remove(0);
-        }
-        pool.push(map);
+        EXIT_POOL.retain(&mut self.inner);
     }
 }
 

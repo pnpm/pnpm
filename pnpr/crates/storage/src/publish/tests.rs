@@ -231,6 +231,24 @@ fn an_attachment_carries_its_bytes_or_names_a_staged_archive() {
 }
 
 #[test]
+fn verify_and_write_reports_a_failed_read_as_a_server_error() {
+    struct FailingRead;
+    impl std::io::Read for FailingRead {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            Err(std::io::Error::other("connection reset"))
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("foo-1.0.0.tgz");
+    let dist = json!({ "integrity": sri_sha512(b"hello") });
+
+    let failed = verify_and_write("foo-1.0.0.tgz", FailingRead, None, Some(&dist), &dest);
+
+    assert!(matches!(failed, Err(pnpr_error::RegistryError::Io(_))), "got: {failed:?}");
+    assert!(!dest.exists());
+}
+
+#[test]
 fn verify_and_write_checks_raw_bytes_against_the_dist() {
     let dir = tempfile::tempdir().unwrap();
     let dest = dir.path().join("foo-1.0.0.tgz");
@@ -301,6 +319,74 @@ fn merge_preserves_existing_versions() {
     assert_eq!(merged["time"]["1.0.0"], "2024-01-01T00:00:00.000Z"); // preserved
     assert_eq!(merged["time"]["1.1.0"], now); // synthesized
     assert_eq!(merged["time"]["modified"], now); // bumped
+}
+
+#[test]
+fn merge_ignores_publisher_supplied_time() {
+    let now = "2025-01-02T03:04:05.678Z";
+    let existing = json!({
+        "name": "foo",
+        "versions": {
+            "1.0.0": { "version": "1.0.0" }
+        },
+        "time": {
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z"
+        }
+    });
+    let backdated = "2000-01-01T00:00:00.000Z";
+    let incoming = json!({
+        "name": "foo",
+        "versions": {
+            "1.1.0": { "version": "1.1.0" }
+        },
+        "time": {
+            "created": backdated,
+            "modified": backdated,
+            "1.0.0": backdated,
+            "1.1.0": backdated,
+            "9.9.9": backdated
+        }
+    });
+    let merged = merge_manifest(Some(&existing), &incoming, Some(&existing), now);
+    assert_eq!(
+        merged["time"],
+        json!({
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z",
+            "modified": now,
+            "1.1.0": now
+        }),
+    );
+
+    let first = merge_manifest(None, &incoming, None, now);
+    assert_eq!(first["time"], json!({ "modified": now, "created": now, "1.1.0": now }));
+}
+
+#[test]
+fn merge_stamps_a_first_publish_over_a_stored_entry() {
+    let now = "2025-01-02T03:04:05.678Z";
+    let existing = json!({
+        "name": "foo",
+        "versions": {
+            "1.0.0": { "version": "1.0.0" }
+        },
+        "time": {
+            "created": "2024-01-01T00:00:00.000Z",
+            "1.0.0": "2024-01-01T00:00:00.000Z",
+            "1.1.0": "2000-01-01T00:00:00.000Z"
+        }
+    });
+    let incoming = json!({
+        "name": "foo",
+        "versions": {
+            "1.1.0": { "version": "1.1.0" }
+        }
+    });
+    let merged = merge_manifest(Some(&existing), &incoming, Some(&existing), now);
+    assert_eq!(merged["time"]["1.1.0"], now);
+    assert_eq!(merged["time"]["1.0.0"], "2024-01-01T00:00:00.000Z");
+    assert_eq!(merged["time"]["created"], "2024-01-01T00:00:00.000Z");
 }
 
 #[test]

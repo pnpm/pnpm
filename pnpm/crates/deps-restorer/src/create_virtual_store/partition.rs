@@ -212,13 +212,13 @@ pub(super) fn partition_snapshots<'a>(
     let mut rows = IndexRows::with_capacity_for(prefetch);
 
     for entry in skipped_entries {
-        rows.absorb(entry, prefetch, rebuilds, false);
+        rows.absorb_skipped(entry, prefetch, rebuilds);
     }
 
     // Second pass: survivors, which additionally take the warm/cold
     // partition that decides which snapshots run the link work.
     for entry in snapshot_entries {
-        rows.absorb(entry, prefetch, rebuilds, true);
+        rows.absorb_survivor(entry, prefetch, rebuilds);
         match rows.warm_entry(entry, prefetch) {
             Some(warm_entry) => warm.push(warm_entry),
             None => cold.push((entry.0, entry.1)),
@@ -272,25 +272,48 @@ impl IndexRows {
         }
     }
 
-    /// Fold one snapshot's prefetched rows in.
-    ///
-    /// Both passes share this so a skipped snapshot and a survivor can
-    /// never diverge in what they contribute.
-    fn absorb(
+    /// Fold a skipped snapshot's prefetched rows in. Its bins are taken only
+    /// when there are known bins to check them against.
+    fn absorb_skipped(
         &mut self,
         entry: &SnapshotWithCacheKey<'_>,
         prefetch: &PrefetchResult,
         rebuilds: &Rebuilds<'_>,
-        seed_known_requires_build: bool,
+    ) {
+        let Some(cache_key) = self.absorb_shared(entry, prefetch, rebuilds) else { return };
+        if rebuilds.known_bins.is_some() {
+            self.absorb_bins(entry.0, cache_key, prefetch, rebuilds);
+        }
+    }
+
+    /// Fold a survivor's prefetched rows in, seeded with its known
+    /// `requires_build`.
+    fn absorb_survivor(
+        &mut self,
+        entry: &SnapshotWithCacheKey<'_>,
+        prefetch: &PrefetchResult,
+        rebuilds: &Rebuilds<'_>,
     ) {
         let snapshot_key = entry.0;
-        if seed_known_requires_build
-            && let Some(requires_build) =
-                super::lookup_known_requires_build(rebuilds.known_requires_build, snapshot_key)
+        if let Some(requires_build) =
+            super::lookup_known_requires_build(rebuilds.known_requires_build, snapshot_key)
         {
             self.requires_build_by_snapshot.insert(snapshot_key.clone(), requires_build);
         }
-        let Some(cache_key) = entry.2.as_deref() else { return };
+        let Some(cache_key) = self.absorb_shared(entry, prefetch, rebuilds) else { return };
+        self.absorb_bins(snapshot_key, cache_key, prefetch, rebuilds);
+    }
+
+    /// The rows both passes take, so a skipped snapshot and a survivor can
+    /// never diverge in them. `None` when the snapshot has no cache key.
+    fn absorb_shared<'entry>(
+        &mut self,
+        entry: &'entry SnapshotWithCacheKey<'_>,
+        prefetch: &PrefetchResult,
+        rebuilds: &Rebuilds<'_>,
+    ) -> Option<&'entry str> {
+        let snapshot_key = entry.0;
+        let cache_key = entry.2.as_deref()?;
         self.side_effects.absorb(snapshot_key, cache_key, prefetch, rebuilds);
         if let Some(manifest) = prefetch.manifests.get(cache_key) {
             self.package_manifests
@@ -300,7 +323,7 @@ impl IndexRows {
         if let Some(&requires_build) = prefetch.requires_build.get(cache_key) {
             self.requires_build_by_snapshot.insert(snapshot_key.clone(), requires_build);
         }
-        self.absorb_bins(snapshot_key, cache_key, prefetch, rebuilds, seed_known_requires_build);
+        Some(cache_key)
     }
 
     fn absorb_bins(
@@ -309,13 +332,11 @@ impl IndexRows {
         cache_key: &str,
         prefetch: &PrefetchResult,
         rebuilds: &Rebuilds<'_>,
-        seed_known_requires_build: bool,
     ) {
         if self.requires_build_by_snapshot
             .get(snapshot_key)
             .copied()
             .unwrap_or(true)
-            || (!seed_known_requires_build && rebuilds.known_bins.is_none())
         {
             return;
         }

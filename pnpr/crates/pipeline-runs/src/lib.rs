@@ -80,8 +80,8 @@ impl PipelineRunStore {
     /// workspace is refused rather than overwritten, a results store
     /// whose history can be rewritten protects nothing.
     pub async fn publish(&self, run: &PublishPipelineRun) -> Result<()> {
-        validate_name(&run.org, "org")?;
-        validate_name(&run.workspace, "workspace")?;
+        validate_directory_name(&run.org, "org")?;
+        validate_directory_name(&run.workspace, "workspace")?;
         validate_name(&run.run_id, "runId")?;
         if run.events.len() > MAX_RUN_EVENTS {
             return Err(RegistryError::BadRequest {
@@ -121,11 +121,11 @@ impl PipelineRunStore {
     ) -> Result<Vec<PipelineRunEntry>> {
         let limit = limit.clamp(1, MAX_LIST_RUNS);
         if let Some(workspace) = workspace {
-            validate_name(workspace, "workspace")?;
+            validate_directory_name(workspace, "workspace")?;
         }
         let mut newest = BTreeSet::new();
         for org in orgs {
-            validate_name(org, "org")?;
+            validate_directory_name(org, "org")?;
             let keys = self.storage.list_pipeline_runs(org, workspace).await?;
             keep_newest_runs(&mut newest, org, keys, limit);
         }
@@ -146,8 +146,8 @@ impl PipelineRunStore {
         workspace: &str,
         run_id: &str,
     ) -> Result<Option<PublishPipelineRun>> {
-        validate_name(org, "org")?;
-        validate_name(workspace, "workspace")?;
+        validate_directory_name(org, "org")?;
+        validate_directory_name(workspace, "workspace")?;
         validate_name(run_id, "runId")?;
         let key = format!("{run_id}{RECORD_SUFFIX}");
         let key = PipelineRunKey { org, workspace, run_id: &key };
@@ -189,7 +189,8 @@ fn keep_newest_runs(
     for key in keys {
         let Some((workspace, record)) = key.split_once('/') else { continue };
         let Some(run_id) = record.strip_suffix(RECORD_SUFFIX) else { continue };
-        if validate_name(workspace, "workspace").is_err() || validate_name(run_id, "runId").is_err()
+        if validate_directory_name(workspace, "workspace").is_err()
+            || validate_name(run_id, "runId").is_err()
         {
             continue;
         }
@@ -205,24 +206,39 @@ fn keep_newest_runs(
 }
 
 /// The identifiers key filesystem paths, so their alphabet is closed:
-/// ASCII alphanumerics plus `.`, `_`, `-`, never starting with a dot.
-/// Anything else (separators, traversal, control characters, an empty
-/// string) is refused before it reaches a path join.
+/// ASCII alphanumerics plus `.`, `_`, `-`, never starting with a dot and
+/// never a Windows device name. Anything else (separators, traversal,
+/// control characters, an empty string) is refused before it reaches a
+/// path join.
 fn validate_name(name: &str, field: &str) -> Result<()> {
     let valid = !name.is_empty()
         && name.len() <= MAX_NAME_LEN
         && !name.starts_with('.')
         && name
             .chars()
-            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'));
+            .all(|ch| ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-'))
+        && !pnpr_package_name::is_windows_device_name(name);
     if valid {
         return Ok(());
     }
     Err(RegistryError::BadRequest {
         reason: format!(
-            "{field} must be 1-{MAX_NAME_LEN} ASCII alphanumeric/._- characters not starting with a dot",
+            "{field} must be 1-{MAX_NAME_LEN} ASCII alphanumeric/._- characters, not starting with a dot or naming a Windows device",
         ),
     })
+}
+
+/// [`validate_name`] for an identifier that names a directory. Windows
+/// strips a trailing dot from a directory, so `demo.` would alias `demo`.
+/// A run ID is exempt: its record file carries a suffix.
+fn validate_directory_name(name: &str, field: &str) -> Result<()> {
+    validate_name(name, field)?;
+    if name.ends_with('.') {
+        return Err(RegistryError::BadRequest {
+            reason: format!("{field} must not end with a dot"),
+        });
+    }
+    Ok(())
 }
 
 #[cfg(test)]

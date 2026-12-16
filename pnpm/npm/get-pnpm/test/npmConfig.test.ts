@@ -359,3 +359,20 @@ function tempDir (): string {
   tmpDirs.push(dir)
   return dir
 }
+
+test('takes the later of npm_config_registry and NPM_CONFIG_REGISTRY, skipping an empty one', () => {
+  const registry = (env: NodeJS.ProcessEnv): string => registryConfigFromEnv({ env }).registry
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: 'https://upper.test/' }), 'https://upper.test/')
+  assert.equal(registry({ NPM_CONFIG_REGISTRY: 'https://upper.test/', npm_config_registry: 'https://lower.test/' }), 'https://lower.test/')
+  assert.equal(registry({ npm_config_registry: 'https://lower.test/', NPM_CONFIG_REGISTRY: '' }), 'https://lower.test/')
+})
+
+test('reads a mixed-case npm_config_registry from an environment that ignores case, as on Windows', () => {
+  const stored = { Npm_Config_Registry: 'https://mixed.test/' }
+  const env = new Proxy(stored, {
+    get: (target, name) => typeof name === 'string'
+      ? Object.entries(target).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1]
+      : undefined,
+  }) as NodeJS.ProcessEnv
+  assert.equal(registryConfigFromEnv({ env }).registry, 'https://mixed.test/')
+})

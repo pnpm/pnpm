@@ -142,10 +142,6 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
             pkg,
             // dlx records the default caret range; the spec is throwaway.
             RangeSpecStyle::default(),
-            // dlx never catalogs.
-            None,
-            // dlx must download to run the bin, so never lockfile-only.
-            false,
             config.supported_architectures.clone(),
             [dlx_dependency_group(pkg)],
         )

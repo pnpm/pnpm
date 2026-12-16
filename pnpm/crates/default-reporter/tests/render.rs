@@ -7,7 +7,10 @@ use pnpm_default_reporter::{
     MaxLogLevel,
     SummaryScope,
     colors::Colors,
-    format::pretty_bytes,
+    format::{
+        pretty_bytes,
+        pretty_ms,
+    },
     state::{
         Output,
         ReporterOptions,

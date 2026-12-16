@@ -30,6 +30,7 @@ pub(crate) use selection::{
 
 use selection::{
     InstallFamily,
+    RootExclusion,
     select_install_family,
     select_install_family_plan,
 };

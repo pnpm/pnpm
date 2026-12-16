@@ -64,14 +64,19 @@ impl<Key: Clone + Eq + Hash, Value> BoundedCache<Key, Value> {
     }
 
     /// Insert an entry no heavier than `budget`, evicting oldest entries to fit.
-    pub fn insert(&mut self, key: Key, value: Value, weight: usize, budget: usize) {
+    ///
+    /// Returns the values the insert replaced or evicted, so a caller holding
+    /// a lock around the cache can drop them after releasing it.
+    pub fn insert(&mut self, key: Key, value: Value, weight: usize, budget: usize) -> Vec<Value> {
+        let mut displaced = Vec::new();
         if weight > budget {
-            return;
+            return displaced;
         }
         self.insertions += 1;
         let entry = Entry { value, weight, insertion: self.insertions };
         if let Some(replaced) = self.entries.insert(key.clone(), entry) {
             self.weight -= replaced.weight;
+            displaced.push(replaced.value);
         }
         self.weight += weight;
         self.order.push_back((key, self.insertions));
@@ -83,6 +88,7 @@ impl<Key: Clone + Eq + Hash, Value> BoundedCache<Key, Value> {
                 && let Some(evicted) = self.entries.remove(&oldest)
             {
                 self.weight -= evicted.weight;
+                displaced.push(evicted.value);
             }
         }
         // A replaced entry leaves its old position behind; drop those before
@@ -95,6 +101,7 @@ impl<Key: Clone + Eq + Hash, Value> BoundedCache<Key, Value> {
                     .is_some_and(|entry| entry.insertion == *insertion)
             });
         }
+        displaced
     }
 }
 

@@ -426,6 +426,42 @@ snapshots:
     );
 }
 
+#[test]
+fn two_keys_for_the_same_version_are_indeterminate_and_others_are_still_judged() {
+    assert_eq!(
+        status(&format!(
+            r"
+lockfileVersion: '9.0'
+patchedDependencies:
+  foo@1.0.0: {CURRENT}
+  foo@v1.0.0: {STALE}
+importers:
+  .: {{}}
+snapshots:
+  foo@1.0.0(patch_hash={CURRENT}): {{}}
+"
+        )),
+        PatchedDepPathsStatus::Indeterminate,
+    );
+    assert_eq!(
+        status(&format!(
+            r"
+lockfileVersion: '9.0'
+patchedDependencies:
+  foo@1.0.0: {CURRENT}
+  foo@v1.0.0: {STALE}
+  bar@1.0.0: {CURRENT}
+importers:
+  .: {{}}
+snapshots:
+  foo@1.0.0(patch_hash={CURRENT}): {{}}
+  bar@1.0.0(patch_hash={STALE}): {{}}
+"
+        )),
+        PatchedDepPathsStatus::Stale,
+    );
+}
+
 /// A registry-qualified key carries the semver behind its registry alias, and
 /// gets no `packages:` `version:` entry because of it, pnpm's `parse` reports
 /// that bare semver, which is what the patch keys are written against.

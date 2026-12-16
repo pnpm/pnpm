@@ -64,6 +64,8 @@ jobs:
               - 'pnpm/crates/deps-restorer/pnp-runtime/**'
               - 'pnpm/crates/deps-restorer/src/pnp_exports.cjs.inc'
               - 'pnpr/examples/**'
+              - 'pnpr/npm/pnpr/**'
+              - 'pnpm/npm/pnpm/pnpm'
               - '.github/workflows/ci.yml'
               - '.github/workflows/update-latest.yml'
               - '.github/scripts/**'
@@ -126,9 +128,11 @@ jobs:
         .github/scripts/docker-image-tags.test.sh
         /usr/bin/python3 .github/scripts/update-latest.test.py
         .agents/skills/pull-requests/scripts/resolve-pr-conflicts.test.sh
-        node --test .github/scripts/bump.test.mjs .github/scripts/assert-stripped.test.mjs .github/scripts/assert-windows-crt-static.test.mjs .github/scripts/update-npm-signing-keys.test.mjs
+        node --test .github/scripts/bench-output-path.test.mjs .github/scripts/bump.test.mjs .github/scripts/assert-stripped.test.mjs .github/scripts/assert-windows-crt-static.test.mjs .github/scripts/update-npm-signing-keys.test.mjs
     - name: Test Cloudflare cache policy example
       run: node --test pnpr/examples/cloudflare/*.test.mjs
+    - name: Test the pnpr npm wrapper
+      run: node --test pnpr/npm/pnpr/test/*.test.mjs
     - name: Lint
       run: pn pipeline lint --include-workspace-root --full --no-cache
     - name: Check the embedded PnP resolver

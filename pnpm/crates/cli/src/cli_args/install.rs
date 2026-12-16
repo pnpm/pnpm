@@ -337,6 +337,13 @@ impl InstallArgs {
         Box::pin(self.run_inner::<Reporter>(state, Some(selection), prepared)).await
     }
 
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`selection` passes through to the install; the only branches that name it are `.await` desugarings"
+        )
+    )]
     async fn run_inner<Reporter: self::Reporter + 'static>(
         self,
         state: State,

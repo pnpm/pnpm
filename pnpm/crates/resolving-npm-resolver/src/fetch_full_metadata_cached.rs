@@ -53,14 +53,14 @@ use crate::{
         FULL_FILTERED_META_DIR,
         FULL_META_DIR,
         MetaHeaders,
+        MirrorProbe,
         PNPR_META_DIR,
         clear_meta,
         find_legacy_pkg_mirror,
         get_pkg_mirror_path,
-        load_meta,
         load_meta_async,
         load_meta_headers_async,
-        save_meta_indexed_with_headers,
+        save_meta_indexed_and_load,
         save_meta_ndjson_with_headers,
         scoped_meta_dir,
     },
@@ -159,18 +159,20 @@ async fn refetch_damaged_mirror(
 
 /// [`fetch_full_metadata_cached`] without the up-front fragment check, for the
 /// resolver, which checks the versions it reads itself.
-pub(crate) async fn fetch_full_metadata_cached_lazily(
+pub(crate) async fn fetch_full_metadata_cached_lazily_with_probe(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
+    mirror_probe: &MirrorProbe,
 ) -> Result<FetchedDocument, FetchMetadataError> {
-    fetch_document_cached(pkg_name, opts, CachedFetch::MIRROR_DOCUMENT).await
+    fetch_document_cached(pkg_name, opts, CachedFetch::MIRROR_DOCUMENT, mirror_probe).await
 }
 
 pub(crate) async fn fetch_full_metadata_bypassing_cache(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
 ) -> Result<FetchedDocument, FetchMetadataError> {
-    fetch_document_cached(pkg_name, opts, CachedFetch::BYPASSING_MIRROR).await
+    fetch_document_cached(pkg_name, opts, CachedFetch::BYPASSING_MIRROR, &MirrorProbe::Unprobed)
+        .await
 }
 
 /// A document the cached fetcher returned, with the kind it asked the
@@ -237,13 +239,15 @@ async fn fetch_metadata_cached(
     opts: &FetchFullMetadataCachedOptions<'_>,
     fetch: CachedFetch,
 ) -> Result<Package, FetchMetadataError> {
-    fetch_document_cached(pkg_name, opts, fetch).await.map(|document| document.meta)
+    fetch_document_cached(pkg_name, opts, fetch, &MirrorProbe::Unprobed).await
+        .map(|document| document.meta)
 }
 
 async fn fetch_document_cached(
     pkg_name: &str,
     opts: &FetchFullMetadataCachedOptions<'_>,
     fetch: CachedFetch,
+    mirror_probe: &MirrorProbe,
 ) -> Result<FetchedDocument, FetchMetadataError> {
     let url = to_registry_url(opts.registry, pkg_name);
     let mirror_path = mirror_path_for(pkg_name, opts, &url);
@@ -263,7 +267,7 @@ async fn fetch_document_cached(
     let cache_headers = if fetch.bypass_mirror {
         None
     } else {
-        load_meta_headers_async(mirror_path.as_deref()).await
+        resolve_cache_headers(mirror_path.as_deref(), mirror_probe).await
     };
     let kind = fetch.kind(opts.full_metadata, cache_headers.as_ref());
     let attempt = FetchAttempt {
@@ -280,6 +284,17 @@ async fn fetch_document_cached(
         retry_async(&url, opts.http.retry_opts, FetchMetadataError::is_transient, || attempt.run())
             .await?;
     Ok(FetchedDocument { meta, requested: Some(kind) })
+}
+
+async fn resolve_cache_headers(
+    mirror_path: Option<&Path>,
+    mirror_probe: &MirrorProbe,
+) -> Option<MetaHeaders> {
+    match mirror_probe {
+        MirrorProbe::Missing => None,
+        MirrorProbe::Present { headers, .. } => headers.clone(),
+        MirrorProbe::Unprobed => load_meta_headers_async(mirror_path).await,
+    }
 }
 
 /// One conditional metadata fetch, re-entered from the top by each body
@@ -458,12 +473,14 @@ impl MirrorStore {
             }
             return None;
         }
-        if let Err(error) = save_meta_indexed_with_headers(path, meta, &headers) {
-            warn_mirror_write_failed(&error, path);
-            self.mirror_write.discard_after_failed_save(path);
-            return None;
+        match save_meta_indexed_and_load(path, meta, &headers) {
+            Ok(saved) => saved,
+            Err(error) => {
+                warn_mirror_write_failed(&error, path);
+                self.mirror_write.discard_after_failed_save(path);
+                None
+            }
         }
-        load_meta(path)
     }
 }
 

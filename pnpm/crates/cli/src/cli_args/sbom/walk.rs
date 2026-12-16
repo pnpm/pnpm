@@ -23,6 +23,7 @@ use super::{
     extract_author,
     extract_bugs_url,
     extract_homepage,
+    extract_license,
     extract_repository,
     integrity_string,
     normalize_link_path,
@@ -273,10 +274,7 @@ fn workspace_component(
         dep_type: if dev_only { DepType::DevOnly } else { DepType::ProdOnly },
         integrity: None,
         tarball_url: None,
-        license: ws_manifest
-            .get("license")
-            .and_then(|value| value.as_str())
-            .map(ToString::to_string),
+        license: extract_license(ws_manifest),
         description: ws_manifest
             .get("description")
             .and_then(|value| value.as_str())

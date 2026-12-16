@@ -1,8 +1,8 @@
 //! Compile the manifest allowlist into the walk's ignore rules.
 
-use super::{
+use super::rule::{
     IgnoreRule,
-    rule_matches,
+    MatchScratch,
 };
 use serde_json::Value;
 use std::{
@@ -74,7 +74,8 @@ impl FilesMatcher {
     fn named_file_rule(&mut self, entry: &str, inverse: &str) -> IgnoreRule {
         let rule = IgnoreRule::parse(inverse);
         let path = normalize_field_path(entry);
-        if !entry.starts_with('!') && rule_matches(&rule, &path, false, None) {
+        let mut scratch = MatchScratch::default();
+        if !entry.starts_with('!') && rule.matches_path_base(&path, &mut scratch) {
             self.named_files.insert(path);
         }
         rule
@@ -88,15 +89,16 @@ impl FilesMatcher {
             .skip(1)
             .filter(|(_, rule)| !rule.negate)
             .collect();
+        let mut scratch = MatchScratch::default();
         self.named_files.retain(|path| {
             let last_exclusion = exclusions
                 .iter()
                 .rev()
-                .find(|(_, rule)| rule_matches(rule, path, false, None));
+                .find(|(_, rule)| rule.matches_path_base(path, &mut scratch));
             let Some((index, _)) = last_exclusion else { return true };
             self.rules[index + 1..]
                 .iter()
-                .any(|rule| rule.negate && rule_matches(rule, path, false, None))
+                .any(|rule| rule.negate && rule.matches_path_base(path, &mut scratch))
         });
     }
 }

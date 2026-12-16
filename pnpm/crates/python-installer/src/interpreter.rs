@@ -50,6 +50,7 @@ use search::{
     Search,
 };
 use std::{
+    env,
     ffi::OsString,
     fmt::Write as _,
     path::Path,
@@ -96,20 +97,25 @@ pub(super) struct Interpreters<'a> {
     /// once however many projects need them.
     scanned: Option<Vec<InterpreterCommand>>,
     /// The PATH an interpreter named rather than located is resolved
-    /// through: this process's own, without the workspace being
-    /// installed.
+    /// through: this process's own, as [`path_outside`] filters it.
     path: OsString,
 }
 
 impl<'a> Interpreters<'a> {
     pub(super) fn new(config: &'a Config, client: &'a ThrottledClient) -> Self {
+        Self::searching(config, client, &env::var_os("PATH").unwrap_or_default())
+    }
+
+    /// The interpreters found through `path`, outside the workspace or,
+    /// when there is none, outside the project.
+    fn searching(config: &'a Config, client: &'a ThrottledClient, path: &OsString) -> Self {
         Self {
             config,
             client,
             source: download::Source::configured(config),
             probed: Vec::new(),
             scanned: None,
-            path: path_outside(config.workspace_dir.as_deref()),
+            path: path_outside(path, config.workspace_dir.as_deref().unwrap_or(&config.dir)),
         }
     }
 
@@ -252,6 +258,11 @@ impl<'a> Interpreters<'a> {
     ) -> Result<Arc<Interpreter>> {
         let executable =
             self.config.python.executable.as_ref().expect("the workspace names an interpreter");
+        // A bare name is spawned through the search path, which an empty one
+        // would turn into the directory pnpm runs in.
+        if self.path.is_empty() && !executable.contains(std::path::is_separator) {
+            bail!("{executable}: not found on the search path");
+        }
         let command = InterpreterCommand::program(executable);
         let interpreter = match self.probe(&command).await {
             Probe::Usable(interpreter) => Arc::clone(interpreter),

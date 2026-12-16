@@ -29,7 +29,7 @@ impl Storage {
     /// keep its archives swept between the periodic sweeps.
     pub async fn staged_archive_usage(&self, principal: &str) -> Result<StagedArchiveUsage> {
         let now = unix_now();
-        let entries = self.database.staged_records(Some(principal.to_string())).await?;
+        let entries = self.database.staged_records(principal.to_string()).await?;
         let mut usage = StagedArchiveUsage::default();
         for (id, record) in entries {
             if is_collectable(&record, now) {
@@ -47,7 +47,7 @@ impl Storage {
     pub async fn staged_archive_count(&self, principal: &str) -> Result<usize> {
         let now = unix_now();
         Ok(self.database
-            .staged_records(Some(principal.to_string()))
+            .staged_records(principal.to_string())
             .await?
             .iter()
             .filter(|(_, record)| is_held(record, now))
@@ -66,7 +66,7 @@ impl Storage {
         // its incarnation before it stores the bytes, so every key listed
         // here has its record by the time it is read.
         let stored = self.root.list_record_keys(STAGED_ARCHIVES_DIR).await?;
-        let entries = self.database.staged_records(None).await?;
+        let entries = self.database.all_staged_records().await?;
         let mut removed = 0;
         for (id, record) in &entries {
             if is_collectable(record, now) {

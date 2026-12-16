@@ -72,7 +72,7 @@ fn seed_store_row(config: &Config, package_key: &PackageKey) -> String {
             },
         );
     }
-    if package_key.name.bare.as_str() == "native" {
+    if package_key.name.bare == "native" {
         let content = b"native addon";
         let digest = config.store_dir.write_cas_file(content, false).expect("write addon").hash;
         files.insert(
@@ -92,7 +92,7 @@ fn seed_store_row(config: &Config, package_key: &PackageKey) -> String {
             &row_key,
             &PackageFilesIndex {
                 manifest: None,
-                requires_build: Some(package_key.name.bare.as_str() == "native"),
+                requires_build: Some(package_key.name.bare == "native"),
                 requires_prepare: None,
                 algo: "sha512".to_string(),
                 files,

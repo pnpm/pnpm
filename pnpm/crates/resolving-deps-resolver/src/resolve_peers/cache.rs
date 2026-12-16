@@ -245,7 +245,7 @@ impl Walker<'_> {
             mut output,
             missing_peers_of_children,
         } = cached;
-        self.undo_realize(node_id, preview_undo, None);
+        self.undo_realize(node_id, preview_undo);
         self.remap_discovery_cached_peers(&mut output.external_resolved_peers, parent_refs);
 
         self.record_cache_hit_missing_issues(
@@ -454,18 +454,16 @@ pub(super) fn merge_realize_undo(
 
 fn should_retain_materialized_node(
     retained_peer_node_ids: &HashSet<NodeId>,
-    output: Option<&NodeOutput>,
+    output: &NodeOutput,
     node_id: &NodeId,
 ) -> bool {
     retained_peer_node_ids.contains(node_id)
-        || output.is_some_and(|output| {
-            output.external_resolved_peers
-                .values()
-                .any(|resolved_id| resolved_id == node_id)
-                || output.auto_install_resolved_peers
-                    .values()
-                    .any(|resolved_id| resolved_id == node_id)
-        })
+        || output.external_resolved_peers
+            .values()
+            .any(|resolved_id| resolved_id == node_id)
+        || output.auto_install_resolved_peers
+            .values()
+            .any(|resolved_id| resolved_id == node_id)
 }
 
 #[cfg(test)]

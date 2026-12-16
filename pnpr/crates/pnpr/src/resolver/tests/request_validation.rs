@@ -211,7 +211,6 @@ async fn reject_local_dependency_specs_refuses_host_filesystem_specs_across_requ
         "~/local-dir",
         "workspace:/path/on/server",
         "workspace:../../../outside",
-        "npm:alias@file:../dir",
     ] {
         for body in [
             serde_json::json!({ "dependencies": { "sneaky": spec } }),
@@ -257,4 +256,9 @@ async fn reject_local_dependency_specs_refuses_host_filesystem_specs_across_requ
         "catalogs": { "default": { "is-positive": "^1.0.0" } }
     }));
     assert!(reject_local_dependency_specs(&allowed).is_none());
+
+    // No resolver reads an `npm:` alias as a path, so resolution rejects it.
+    let npm_alias =
+        parse(serde_json::json!({ "dependencies": { "aliased": "npm:alias@file:../dir" } }));
+    assert!(reject_local_dependency_specs(&npm_alias).is_none());
 }

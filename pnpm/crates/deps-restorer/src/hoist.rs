@@ -277,6 +277,9 @@ pub struct HoistResult {
     pub hoisted_workspace_aliases: Vec<(String, HoistKind, PathBuf)>,
 }
 
+/// The snapshot's dependencies the hoist traversal considers. A tool the
+/// snapshot takes as a peer is left out: hoisting it would put its commands on
+/// the `PATH` of every dependency's scripts.
 fn snapshot_children(snapshot: &SnapshotEntry) -> IndexMap<String, PackageKey> {
     let mut children = IndexMap::new();
     for dependency_map in [&snapshot.dependencies, &snapshot.optional_dependencies] {
@@ -289,9 +292,11 @@ fn snapshot_children(snapshot: &SnapshotEntry) -> IndexMap<String, PackageKey> {
             // `dep_ref.resolve` is `None` for `link:` deps,
             // workspace siblings that live outside the virtual
             // store, which are skipped here.
-            if let Some(child) = dep_ref.resolve(alias) {
-                children.insert(alias.to_string(), child);
+            let Some(child) = dep_ref.resolve(alias) else { continue };
+            if child.suffix.prefix().is_tool() {
+                continue;
             }
+            children.insert(alias.to_string(), child);
         }
     }
     children

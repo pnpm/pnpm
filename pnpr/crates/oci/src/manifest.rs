@@ -77,7 +77,7 @@ impl Manifest {
             });
         }
         if manifest.media_type.is_none() {
-            manifest.media_type = content_type.map(ToString::to_string);
+            manifest.media_type = content_type.map(media_type::essence);
         }
         let media_type =
             manifest.media_type.get_or_insert_with(|| media_type::DEFAULT_MANIFEST.to_string());

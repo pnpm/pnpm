@@ -136,8 +136,7 @@ pub(in super::super) async fn validate_publish_doc(
     // Route write to hosted target and enforce the registry's publish rule.
     let target = resolve_write_target(state, identity, registry, &name)?;
     let source = RegistrySource::Hosted(target.source.clone());
-    authorize_package_write(state, identity, &source, name.as_str(), Some(&target.namespace))
-        .await?;
+    authorize_package_write(state, identity, &source, name.as_str(), &target.namespace).await?;
 
     let storage = hosted_storage(state, Some(&target.namespace));
     check_publish_tombstone(state, identity, &storage, &name).await?;
@@ -188,7 +187,7 @@ pub(in super::super) async fn validate_staged_publish_name(
         return Err(invalid);
     }
     let storage = hosted_storage(state, Some(namespace));
-    let mut base = read_staged_base(state, &storage, Some(namespace), &doc).await?;
+    let mut base = read_staged_base(state, &storage, namespace, &doc).await?;
     prepare_publish_document(&storage, &mut doc, &mut base, &now_iso()).await?;
     Ok(())
 }
@@ -262,9 +261,9 @@ pub(in super::super) async fn stage_publish(
     state: &AppState,
     mut doc: ValidatedPublish,
     now_iso: &str,
-    namespace: Option<&str>,
+    namespace: &str,
 ) -> Result<StagedPublish, RegistryError> {
-    let storage = hosted_storage(state, namespace);
+    let storage = hosted_storage(state, Some(namespace));
 
     let mut base = read_staged_base(state, &storage, namespace, &doc).await?;
     let tombstone = check_staged_tombstone(state, &storage, &doc, base.packument.is_some()).await?;
@@ -293,7 +292,7 @@ pub(in super::super) async fn stage_publish(
         document: verified.document,
         base,
         slots: verified.slots,
-        namespace: namespace.map(str::to_string),
+        namespace: Some(namespace.to_string()),
         publisher,
         verification: verified.verification,
     })
@@ -404,11 +403,11 @@ async fn prepare_publish_document(
 async fn read_staged_base(
     state: &AppState,
     storage: &Storage,
-    namespace: Option<&str>,
+    namespace: &str,
     doc: &ValidatedPublish,
 ) -> Result<StagedBase, RegistryError> {
     let log = pnpr_storage::transparency_log::LogId {
-        namespace: namespace.unwrap_or_default().to_string(),
+        namespace: namespace.to_string(),
         ecosystem: Ecosystem::Npm,
     };
     super::super::release_record_logs::ensure_reconciled(state, &log).await?;

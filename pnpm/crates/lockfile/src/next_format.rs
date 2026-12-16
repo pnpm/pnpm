@@ -401,8 +401,10 @@ impl Lockfile {
         let implied =
             Implied { catalogs: self.catalogs.as_ref(), injected: &injected, linked: &linked };
         let importers = collapse_importers(&importers, implied, &linked);
-        crate::serialize_yaml::to_string(&document::NextDocument::new(self, &importers, &packages))
-            .map_err(crate::SaveLockfileError::SerializeYaml)
+        crate::serialize_yaml::to_next_format_string(&document::NextDocument::new(
+            self, &importers, &packages,
+        ))
+        .map_err(crate::SaveLockfileError::SerializeYaml)
     }
 }
 

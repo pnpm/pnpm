@@ -364,7 +364,6 @@ impl DeployArgs {
                 source_lockfile_dir: source_lockfile_dir.to_path_buf(),
                 deployed_manifests,
             },
-            false,
             source_hooks,
             legacy_source,
         ))
@@ -430,7 +429,6 @@ impl DeployArgs {
                 project_package_dirs: selected.all_package_dirs(),
                 deployed_manifests,
             },
-            true,
             source_hooks,
             None,
         ))

@@ -525,13 +525,12 @@ pub(super) fn local_registry_router(config: &Config, routing: &RoutingConfig) ->
         return Router::new();
     }
     let router = cargo::resolver_routes().merge(pypi::resolver_routes());
-    if routing.registries.has_ecosystem(Ecosystem::Npm) {
-        let mut packages = Router::new();
-        for base in ["", "/~{registry}"] {
-            packages = npm_package_routes(packages, base);
-        }
-        router.nest(&Ecosystem::Npm.base_path(), packages)
-    } else {
-        router
+    if !routing.registries.has_ecosystem(Ecosystem::Npm) {
+        return router;
     }
+    let mut packages = Router::new();
+    for base in ["", "/~{registry}"] {
+        packages = npm_package_routes(packages, base);
+    }
+    router.nest(&Ecosystem::Npm.base_path(), packages)
 }

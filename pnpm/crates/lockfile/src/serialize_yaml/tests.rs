@@ -98,3 +98,32 @@ customTool:
         serde_json::to_string(&cloned).expect("serialize cloned"),
     );
 }
+
+#[test]
+fn parallel_lowering_keeps_the_runtime_spelling() {
+    #[derive(serde::Serialize)]
+    struct Document {
+        #[serde(serialize_with = "super::sorted_map")]
+        versions: std::collections::HashMap<String, crate::PkgVerPeer>,
+    }
+    let runtime: crate::PkgVerPeer = "runtime:22.0.0".parse().expect("parse a runtime version");
+    let document = Document {
+        versions: (0..super::PARALLEL_LOWERING_THRESHOLD * 4)
+            .map(|index| (format!("tool-{index}"), runtime.clone()))
+            .collect(),
+    };
+    let next = super::to_next_format_string(&document).expect("serialize the document");
+    assert!(!next.contains("runtime:"), "{next}");
+    assert_eq!(next.matches("tool:22.0.0").count(), document.versions.len());
+    let v9 = super::to_string(&document).expect("serialize the document");
+    assert!(!v9.contains("tool:"), "{v9}");
+}
+
+#[test]
+fn a_v9_write_inside_a_tool_scope_keeps_the_runtime_spelling() {
+    let runtime: crate::PkgVerPeer = "runtime:22.0.0".parse().expect("parse a runtime version");
+    let written = crate::RuntimeSpelling::Tool
+        .scope(|| super::to_string(&runtime))
+        .expect("serialize the version");
+    assert_eq!(written.trim(), "runtime:22.0.0");
+}

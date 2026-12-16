@@ -8,8 +8,8 @@ pub use get_patch_info::{
     get_patch_info,
 };
 pub use group::{
+    GroupPatchedDependenciesError,
     PatchInput,
-    PatchNonSemverRangeError,
     group_patched_dependencies,
 };
 pub use hash::{

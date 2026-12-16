@@ -74,9 +74,32 @@ pub enum StarError {
     LegacyFailed { action: &'static str, status: u16, status_text: String, body: String },
 }
 
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum StarAction {
+    Star,
+    Unstar,
+}
+
+impl StarAction {
+    /// The verb [`StarError`] renders.
+    fn word(self) -> &'static str {
+        match self {
+            Self::Star => "star",
+            Self::Unstar => "unstar",
+        }
+    }
+
+    fn method(self) -> reqwest::Method {
+        match self {
+            Self::Star => reqwest::Method::PUT,
+            Self::Unstar => reqwest::Method::DELETE,
+        }
+    }
+}
+
 impl StarArgs {
     pub async fn run(&self, config: &Config) -> miette::Result<()> {
-        star_action(config, self.registry.as_deref(), &self.package_name, true).await
+        star_action(config, self.registry.as_deref(), &self.package_name, StarAction::Star).await
     }
 }
 
@@ -87,17 +110,16 @@ pub(crate) async fn star_action(
     config: &Config,
     registry_override: Option<&str>,
     package_name: &str,
-    is_star: bool,
+    action: StarAction,
 ) -> miette::Result<()> {
-    let action = action_word(is_star);
     let registries = resolve_registries_with_override(config, registry_override);
     let registry_url =
         resolve_target_registry_for_package(&registries, registry_override, package_name, None);
     let auth_header = auth_header_for_package(config, &registry_url, package_name)
-        .ok_or(StarError::Unauthorized { action })?;
+        .ok_or_else(|| StarError::Unauthorized { action: action.word() })?;
     let http_client = build_registry_client(config)?;
     let retry_opts = config.retry_opts();
-    fetch_star(&registry_url, &http_client, &auth_header, retry_opts, package_name, is_star).await
+    fetch_star(&registry_url, &http_client, &auth_header, retry_opts, package_name, action).await
 }
 
 pub(crate) async fn fetch_star(
@@ -106,9 +128,9 @@ pub(crate) async fn fetch_star(
     auth_header: &str,
     retry_opts: RetryOpts,
     package_name: &str,
-    is_star: bool,
+    action: StarAction,
 ) -> miette::Result<()> {
-    let method = if is_star { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+    let method = action.method();
     let normalized = normalize_registry_url(registry_url);
     let star_url = join_registry_endpoint(registry_url, "-/user/v1/star")
         .unwrap_or_else(|_| format!("{normalized}-/user/v1/star"));
@@ -134,7 +156,7 @@ pub(crate) async fn fetch_star(
     }
     drop(client);
 
-    fetch_alternate_star(registry_url, http_client, auth_header, retry_opts, package_name, is_star)
+    fetch_alternate_star(registry_url, http_client, auth_header, retry_opts, package_name, action)
         .await
 }
 
@@ -148,9 +170,8 @@ async fn perform_legacy_star_action(
     retry_opts: RetryOpts,
     package_name: &str,
     escaped_name: &str,
-    is_star: bool,
+    action: StarAction,
 ) -> miette::Result<()> {
-    let action = action_word(is_star);
     let username = fetch_whoami(registry_url, http_client, auth_header, retry_opts).await?;
     let normalized = normalize_registry_url(registry_url);
     let pkg_url = package_endpoint_url(registry_url, package_name)
@@ -159,7 +180,7 @@ async fn perform_legacy_star_action(
     let mut pkg_data =
         fetch_package_document(http_client, &pkg_url, auth_header, retry_opts, package_name).await?;
 
-    apply_star_to_users(&mut pkg_data, &username, is_star);
+    apply_star_to_users(&mut pkg_data, &username, action);
 
     let update_url = match pkg_data.get("_rev").and_then(Value::as_str) {
         Some(rev) => format!("{pkg_url}/-rev/{rev}"),
@@ -171,7 +192,7 @@ async fn perform_legacy_star_action(
         auth_header,
         retry_opts,
         pkg_data.to_string(),
-        action,
+        action.word(),
     )
     .await
 }
@@ -253,7 +274,7 @@ async fn fetch_package_document(
 
 /// Set or clear `pkg_data.users[username]`, creating the `users` map when it is
 /// missing or not an object, mirroring `pkgData.users = pkgData.users || {}`.
-fn apply_star_to_users(pkg_data: &mut Value, username: &str, is_star: bool) {
+fn apply_star_to_users(pkg_data: &mut Value, username: &str, action: StarAction) {
     let Some(obj) = pkg_data.as_object_mut() else { return };
     let users = obj
         .entry("users")
@@ -262,15 +283,14 @@ fn apply_star_to_users(pkg_data: &mut Value, username: &str, is_star: bool) {
         *users = Value::Object(Map::new());
     }
     let users = users.as_object_mut().expect("users was just ensured to be an object");
-    if is_star {
-        users.insert(username.to_string(), Value::Bool(true));
-    } else {
-        users.remove(username);
+    match action {
+        StarAction::Star => {
+            users.insert(username.to_string(), Value::Bool(true));
+        }
+        StarAction::Unstar => {
+            users.remove(username);
+        }
     }
-}
-
-fn action_word(is_star: bool) -> &'static str {
-    if is_star { "star" } else { "unstar" }
 }
 
 async fn fetch_alternate_star(
@@ -279,10 +299,9 @@ async fn fetch_alternate_star(
     auth_header: &str,
     retry_opts: RetryOpts,
     package_name: &str,
-    is_star: bool,
+    action: StarAction,
 ) -> miette::Result<()> {
-    let action = action_word(is_star);
-    let method = if is_star { reqwest::Method::PUT } else { reqwest::Method::DELETE };
+    let method = action.method();
     let escaped_name = escaped_package_name(package_name);
     let alt_endpoint = format!("-/user/package/{escaped_name}/star");
     let normalized = normalize_registry_url(registry_url);
@@ -319,11 +338,11 @@ async fn fetch_alternate_star(
             retry_opts,
             package_name,
             &escaped_name,
-            is_star,
+            action,
         )
         .await;
     }
-    Err(star_error(response2, action).await.into())
+    Err(star_error(response2, action.word()).await.into())
 }
 
 async fn star_error(response: reqwest::Response, action: &'static str) -> StarError {

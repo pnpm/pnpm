@@ -11,8 +11,13 @@ use std::{
     thread,
 };
 
+use pnpm_network::NoProxySetting;
+
 use super::{
     ConfigOverlay,
+    NoProxyOverlay,
+    ProxyOverlay,
+    TlsOverlay,
     build_config,
     cache_key,
     config_cache,
@@ -210,4 +215,47 @@ fn a_header_the_host_keyed_explicitly_wins_over_the_unkeyed_one() {
     let by_uri = pin_unkeyed_header(&headers, &overlay_default_registry(&overlay));
 
     assert_eq!(by_uri.get("//trusted.example.com/").map(String::as_str), Some("Bearer explicit"));
+}
+
+#[test]
+fn a_partial_network_overlay_keeps_the_resolved_tls_and_proxy_settings() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(
+        root.path().join(".npmrc"),
+        "strict-ssl=false\nhttps-proxy=http://proxy.test:8080\n",
+    )
+    .unwrap();
+    let overlay = ConfigOverlay {
+        proxy: Some(ProxyOverlay {
+            no_proxy: Some(NoProxyOverlay::Set(NoProxySetting::Bypass)),
+            ..ProxyOverlay::default()
+        }),
+        tls: Some(TlsOverlay {
+            local_address: Some("127.0.0.1".parse().unwrap()),
+            ..TlsOverlay::default()
+        }),
+        ..ConfigOverlay::default()
+    };
+
+    let config = build_config(root.path(), &overlay).unwrap();
+
+    assert_eq!(config.tls.strict_ssl, Some(false));
+    assert_eq!(config.tls.local_address, Some("127.0.0.1".parse().unwrap()));
+    assert_eq!(config.proxy.https_proxy.as_deref(), Some("http://proxy.test:8080"));
+    assert_eq!(config.proxy.no_proxy, Some(NoProxySetting::Bypass));
+}
+
+#[test]
+fn an_overlay_no_proxy_of_none_drops_the_resolved_bypass_rules() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join(".npmrc"), "no-proxy=localhost\n").unwrap();
+    let overlay = ConfigOverlay {
+        proxy: Some(ProxyOverlay {
+            no_proxy: Some(NoProxyOverlay::Clear),
+            ..ProxyOverlay::default()
+        }),
+        ..ConfigOverlay::default()
+    };
+
+    assert_eq!(build_config(root.path(), &overlay).unwrap().proxy.no_proxy, None);
 }

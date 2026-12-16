@@ -61,6 +61,12 @@ pub enum VersioningError {
         "versioning.lanes assigns {pkg_name} to the \"{lane}\" lane, but \"main\" is the reserved default lane. Remove the entry instead."
     )]
     #[diagnostic(code(ERR_PNPM_VERSIONING_INVALID_LANE_NAME))]
+    ReservedLaneName { pkg_name: String, lane: String },
+
+    #[display(
+        "versioning.lanes assigns {pkg_name} to the invalid lane name \"{lane}\". Lane names may contain only alphanumerics and hyphens, and cannot be purely numeric."
+    )]
+    #[diagnostic(code(ERR_PNPM_VERSIONING_INVALID_LANE_NAME))]
     InvalidLaneName { pkg_name: String, lane: String },
 
     #[display(
@@ -95,6 +101,12 @@ pub enum VersioningError {
     EpicFixedGroupConflict { lead: String, outsiders: String },
 
     #[display(
+        "versioning.epics contains a dependency cycle ({cycle}). Epic leads and members must form an acyclic hierarchy."
+    )]
+    #[diagnostic(code(ERR_PNPM_VERSIONING_EPIC_CYCLE))]
+    EpicCycle { cycle: String },
+
+    #[display(
         "The release plan takes {pkg_name} to {new_version}, whose major {member_major} is outside the band {}-{} of the epic led by \"{lead}\" (major {band_major}). {}",
         band_major * 100,
         band_major * 100 + 99,
@@ -118,6 +130,17 @@ pub enum VersioningError {
     )]
     #[diagnostic(code(ERR_PNPM_VERSIONING_MAX_BUMP_EXCEEDED))]
     MaxBumpExceeded { pkg_name: String, bump_type: String, max_bump: String, raised_by: String },
+
+    #[display(
+        "Cannot release past {current_version} on the \"{lane}\" lane: its prerelease number is the largest one a version can hold."
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_VERSIONING_PRERELEASE_OVERFLOW),
+        help(
+            "Set the version in package.json to a lower prerelease number, or move the package to another lane."
+        )
+    )]
+    PrereleaseOverflow { current_version: String, lane: String },
 
     #[display(
         "The release notes composed for {} would form one publication across several registries declared with serverType: pnpr ({}), but a publication reaches one registry",

@@ -1,55 +1,35 @@
 use super::{
     AllowBuildValue,
+    BatchReplaceMode,
     HashSet,
     IndexMap,
     Inline,
     Manifest,
+    ManifestBatch,
     flow,
-    insert_top_level_block,
     locate,
     locate_mapping,
-    mapping_keys,
     remove_top_level_block,
-    render,
-    write_rendered_entry_at,
 };
 
-/// Add `name: <placeholder>` to the `allowBuilds:` block, creating the
-/// block when absent. An entry that already exists is left alone whatever
-/// its value, so a recorded decision (or a placeholder a previous install
-/// wrote) survives. Returns whether the document changed.
-pub(crate) fn add_undecided_allow_build(
+/// Add `name: placeholder` into `batch`'s `allowBuilds:` block when absent.
+pub(crate) fn add_undecided_allow_build_in_batch(
+    batch: &mut ManifestBatch,
     manifest: &mut Manifest,
     name: &str,
     placeholder: &str,
+    rendered_placeholder: &str,
 ) -> bool {
     const BLOCK: &str = "allowBuilds";
-    let text = manifest.document.text();
-    if locate(text, &[BLOCK]).is_some() {
-        if mapping_keys(text, &[BLOCK])
-            .iter()
-            .any(|key| key == name)
-        {
-            return false;
-        }
-        let new_text =
-            write_rendered_entry_at(text, &[BLOCK], name, &render::render_value(placeholder));
-        manifest.document.set_text(new_text);
-    } else {
-        let block = format!(
-            "{BLOCK}:\n  {}: {}\n",
-            render::render_value(name),
-            render::render_value(placeholder),
-        );
-        let new_text = insert_top_level_block(manifest, BLOCK, &block);
-        manifest.document.set_text(new_text);
-        manifest.document.keys =
-            render::target_order(&manifest.document.keys, &[BLOCK.to_string()]);
+    let changed = batch
+        .upsert_leaf(&[BLOCK], name, rendered_placeholder, BatchReplaceMode::SkipIfPresent)
+        .unwrap_or(false);
+    if changed {
+        manifest.allow_builds
+            .get_or_insert_with(IndexMap::new)
+            .insert(name.to_string(), AllowBuildValue::String(placeholder.to_string()));
     }
-    manifest.allow_builds
-        .get_or_insert_with(IndexMap::new)
-        .insert(name.to_string(), AllowBuildValue::String(placeholder.to_string()));
-    true
+    changed
 }
 
 pub(super) fn render_bool(value: bool) -> &'static str {

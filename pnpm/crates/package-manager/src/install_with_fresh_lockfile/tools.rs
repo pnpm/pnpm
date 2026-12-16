@@ -73,20 +73,23 @@ pub enum ToolError {
 }
 
 /// Fail on the first importer of `lockfile` with a tool that is not a
-/// development dependency, is linked, takes a peer from the project, or that
-/// another package of the project takes as a peer. `root_peers` is
+/// development dependency, is linked, takes a peer from the project, or is
+/// marked in `dependenciesMeta` and taken as a peer by another package of the
+/// project. `root_peers` is
 /// `resolvePeersFromWorkspaceRoot`, under which the workspace root's direct
 /// dependencies provide peers to every project.
 pub(super) fn check_tools(lockfile: &Lockfile, root_peers: bool) -> Result<(), ToolError> {
     let root = lockfile.importers.get(Lockfile::ROOT_IMPORTER_KEY).filter(|_| root_peers);
+    let graph = peers::PeerGraph::new(lockfile);
     for (id, importer) in &lockfile.importers {
         check_marked_tools_are_dev_dependencies(id, importer)?;
         check_marked_tools_are_not_linked(id, importer)?;
+        let Some(graph) = graph.as_ref() else { continue };
         let project = peers::Project {
             id,
             importer,
             root: root.filter(|_| id != Lockfile::ROOT_IMPORTER_KEY),
-            lockfile,
+            graph,
         };
         project.check_tools_take_no_peers()?;
         project.check_tools_are_no_peers()?;

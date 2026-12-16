@@ -460,3 +460,51 @@ async fn resolver_refuses_maven_requests_as_unsupported_for_pnpm() {
     let text = String::from_utf8_lossy(&bytes);
     assert!(text.contains("maven"), "{text}");
 }
+
+#[tokio::test]
+async fn snapshot_metadata_rejects_last_updated_that_is_not_a_maven_timestamp() {
+    let tmp = TempDir::new().unwrap();
+    let config = maven_config(tmp.path().join("storage"), "http://127.0.0.1:9/repo/");
+    let auth = AuthState::in_memory();
+    let bearer = format!("Bearer {}", issue_token(&auth, "alice").await);
+    let app = router_with_auth(config, auth);
+
+    let resp = app
+        .clone()
+        .oneshot(put_req(
+            "/maven/com/example/snap-lib/1.0.0-SNAPSHOT/snap-lib-1.0.0-SNAPSHOT.jar",
+            b"snapshot-jar".to_vec(),
+            Some(&bearer),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), StatusCode::CREATED);
+
+    let snapshot_metadata = |last_updated: &str| {
+        format!(
+            r"<metadata>
+  <groupId>com.example</groupId>
+  <artifactId>snap-lib</artifactId>
+  <version>1.0.0-SNAPSHOT</version>
+  <versioning><lastUpdated>{last_updated}</lastUpdated></versioning>
+</metadata>",
+        )
+        .into_bytes()
+    };
+    for (last_updated, expected) in [
+        ("2026120712000000000000000000000000", StatusCode::BAD_REQUEST),
+        ("2026-12-07T12:00", StatusCode::BAD_REQUEST),
+        ("20261207120000", StatusCode::CREATED),
+    ] {
+        let resp = app
+            .clone()
+            .oneshot(put_req(
+                "/maven/com/example/snap-lib/1.0.0-SNAPSHOT/maven-metadata.xml",
+                snapshot_metadata(last_updated),
+                Some(&bearer),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), expected, "lastUpdated {last_updated}");
+    }
+}

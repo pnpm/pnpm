@@ -63,7 +63,8 @@ pub(super) async fn apply_resolved_remote_artifacts(
         return;
     };
     for rejected in rejected_artifacts {
-        quarantine_remote_side_effects(&rejected, inputs.groups, server, inputs.store_index_writer);
+        quarantine_remote_side_effects(&rejected, inputs.groups, server, inputs.store_index_writer)
+            .await;
     }
 
     for (input_key, artifact) in resolved {
@@ -256,11 +257,12 @@ pub(super) async fn apply_resolved_artifact(
     let staged = match stage_artifact(context, input_key, artifact, base).await {
         Ok(staged) => staged,
         Err((error, quarantine)) => {
-            report_rejected_artifact(context, input_key, artifact, group, &error, quarantine);
+            report_rejected_artifact(context, input_key, artifact, group, &error, quarantine).await;
             return;
         }
     };
-    record_group(context, group, &staged.overlay, &staged.diff, side_effects_maps_by_snapshot);
+    record_group(context, group, &staged.overlay, &staged.diff, side_effects_maps_by_snapshot)
+        .await;
 }
 /// The artifact as a side-effects diff, with every added blob staged in
 /// the CAFS, and its overlay over the group's base.
@@ -320,7 +322,7 @@ pub(super) fn remote_diff(
 }
 /// Record the overlay for every snapshot in the group, locally and in
 /// the store index.
-pub(super) fn record_group(
+pub(super) async fn record_group(
     context: &ResolvedArtifactContext<'_>,
     group: &CandidateGroup,
     overlay: &SideEffectsOverlay,
@@ -338,10 +340,11 @@ pub(super) fn record_group(
             store_index_key.clone(),
             local_cache_key.clone(),
             diff.clone(),
-        );
+        )
+        .await;
     }
 }
-pub(super) fn report_rejected_artifact(
+pub(super) async fn report_rejected_artifact(
     context: &ResolvedArtifactContext<'_>,
     input_key: &str,
     artifact: &pnpm_pnpr_client::VerifiedArtifact,
@@ -359,7 +362,8 @@ pub(super) fn report_rejected_artifact(
             context.groups,
             context.server,
             context.store_index_writer,
-        );
+        )
+        .await;
     }
     tracing::warn!(
         target: "pnpm::install",

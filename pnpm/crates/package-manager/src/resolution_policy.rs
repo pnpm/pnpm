@@ -262,6 +262,7 @@ pub(crate) fn create_configured_node_resolver(
     node_resolver.ignore_missing_time = config.minimum_release_age_ignore_missing_time;
     node_resolver.cache_dir = Some(config.cache_dir.clone());
     node_resolver.platforms = runtime_platforms(config);
+    node_resolver.retry_opts = config.retry_opts();
     node_resolver
 }
 

@@ -425,6 +425,13 @@ test('WASI creates an absolute symlink under the full host root preopen', contex
 })
 
 
+test('opening a missing lock file leaves its creation to create_new', context => {
+  const { directory, imports, guestPath } = fixture(context)
+  const file = path.join(directory, 'missing.lock')
+  assert.equal(imports.open_lock(...guestPath(file), 16), 44)
+  assert.equal(fs.existsSync(file), false)
+})
+
 test('closing a WASI descriptor releases its file lease', async context => {
   const { directory, memory, wasi, imports, guestPath } = fixture(context)
   const file = path.join(directory, 'lease')
@@ -704,6 +711,51 @@ test('a descriptor renumbered onto a standard stream keeps its runtime file type
   assert.equal(child.stdout, '3')
 })
 
+test('close releases guest files in standard slots and keeps inherited streams open', context => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-stdio-'))
+  context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+  fs.writeFileSync(path.join(directory, 'file'), '')
+  const script = `
+    import fs from 'node:fs'
+    import { createWasiFilesystem } from ${JSON.stringify(import.meta.resolve('./filesystem.mjs'))}
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared: true })
+    const filesystem = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    const { wasi } = filesystem
+    wasi.initialize({ exports: { memory } })
+    const view = new DataView(memory.buffer)
+    function open (file) {
+      const bytes = new TextEncoder().encode(file.slice(1))
+      new Uint8Array(memory.buffer, 256, bytes.length).set(bytes)
+      const result = wasi.wasiImport.path_open(3, 1, 256, bytes.length, 0, 0n, 0n, 0, 16)
+      if (result !== 0) throw new Error('path_open failed: ' + result)
+      return view.getUint32(16, true)
+    }
+    function isOpen (descriptor) {
+      try {
+        fs.fstatSync(descriptor)
+        return true
+      } catch (error) {
+        if (error.code === 'EBADF') return false
+        throw error
+      }
+    }
+    const file = ${JSON.stringify(path.join(directory, 'file'))}
+    wasi.wasiImport.fd_close(0)
+    const reopened = open(file)
+    const replaced = filesystem.resolveDescriptor(reopened)
+    const moved = open(file)
+    wasi.wasiImport.fd_renumber(1, moved)
+    filesystem.close()
+    process.stderr.write(JSON.stringify({ reopened, replaced: isOpen(replaced), stdout: isOpen(1), stderr: isOpen(2) }))
+  `
+  const child = spawnSync(process.execPath, ['--input-type=module', '--eval', script], {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    encoding: 'utf8',
+  })
+  assert.equal(child.status, 0, child.stderr)
+  assert.deepEqual(JSON.parse(child.stderr), { reopened: 0, replaced: false, stdout: true, stderr: true })
+})
+
 function writeStandardStreamProbe (directory, prelude = '') {
   const probe = path.join(directory, 'probe.mjs')
   fs.writeFileSync(probe, `
@@ -766,3 +818,55 @@ test('a standard descriptor reopened after close keeps its runtime file type', c
   assert.equal(child.status, 0, child.stderr)
   assert.deepEqual(JSON.parse(child.stdout), { opened: 0, descriptor: 0, type: 2 })
 })
+
+for (const shared of [false, true]) {
+  test(`filesystem path decoding handles ${shared ? 'SharedArrayBuffer' : 'ArrayBuffer'}, memory growth, and UTF-8 errors`, context => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-decode-'))
+    context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared })
+    const { wasi, imports, close } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    context.after(close)
+    const writeGuestBytes = (offset, value) => {
+      const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
+      new Uint8Array(memory.buffer, offset, bytes.length).set(bytes)
+      return [offset, bytes.length]
+    }
+    const file = path.join(directory, 'héllo-file')
+    assert.equal(imports.create_new(...writeGuestBytes(64, file), 0o600, 16), 0)
+    const descriptor = new DataView(memory.buffer).getUint32(16, true)
+    assert.equal(wasi.wasiImport.fd_close(descriptor), 0)
+    assert.equal(imports.lmode(...writeGuestBytes(64, file), 20), 0)
+    assert.equal(new DataView(memory.buffer).getUint32(20, true) & 0o777, 0o600)
+
+    // Grow memory so the underlying buffer changes, then decode invalid UTF-8 followed by a valid path and symlink.
+    memory.grow(1)
+    assert.equal(imports.lmode(...writeGuestBytes(65536, Uint8Array.of(0x2f, 0xff, 0xfe)), 20), errno.EIO)
+    const target = path.join(directory, 'grown-tärget')
+    const link = path.join(directory, 'grown-link')
+    assert.equal(wasi.wasiImport.path_symlink(...writeGuestBytes(65536, target), 3, ...writeGuestBytes(70000, link)), 0)
+    assert.equal(fs.readlinkSync(link), target)
+    assert.equal(imports.lmode(memory.buffer.byteLength - 4, 16, 20), errno.EFAULT)
+
+    // Exceed the 4096-byte shared scratch buffer for long guest paths and symlink targets.
+    const longSegment = 'å'.repeat(2100)
+    const longPath = `/${longSegment}/target`
+    let observedLstatPath
+    const lstatMock = context.mock.method(fs, 'lstatSync', file => {
+      observedLstatPath = file
+      return { mode: 0o100644 }
+    })
+    assert.equal(imports.lmode(...writeGuestBytes(65536, longPath), 20), 0)
+    assert.equal(observedLstatPath, longPath)
+    lstatMock.mock.restore()
+
+    let observedSymlinkTarget
+    const symlinkMock = context.mock.method(fs, 'symlinkSync', targetPath => {
+      observedSymlinkTarget = targetPath
+    })
+    const longLink = path.join(directory, 'long-link')
+    assert.equal(wasi.wasiImport.path_symlink(...writeGuestBytes(65536, longPath), 3, ...writeGuestBytes(75000, longLink)), 0)
+    assert.equal(observedSymlinkTarget, longPath)
+    symlinkMock.mock.restore()
+  })
+}

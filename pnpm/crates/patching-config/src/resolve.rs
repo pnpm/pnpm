@@ -1,7 +1,7 @@
 use crate::{
+    GroupPatchedDependenciesError,
     PatchGroupRecord,
     PatchInput,
-    PatchNonSemverRangeError,
     group_patched_dependencies,
     hash::{
         CalcPatchHashError,
@@ -26,7 +26,7 @@ pub enum ResolvePatchedDependenciesError {
     Hash(#[error(source)] CalcPatchHashError),
 
     #[diagnostic(transparent)]
-    Range(#[error(source)] PatchNonSemverRangeError),
+    Group(#[error(source)] GroupPatchedDependenciesError),
 }
 
 impl From<CalcPatchHashError> for ResolvePatchedDependenciesError {
@@ -35,9 +35,9 @@ impl From<CalcPatchHashError> for ResolvePatchedDependenciesError {
     }
 }
 
-impl From<PatchNonSemverRangeError> for ResolvePatchedDependenciesError {
-    fn from(error: PatchNonSemverRangeError) -> Self {
-        Self::Range(error)
+impl From<GroupPatchedDependenciesError> for ResolvePatchedDependenciesError {
+    fn from(error: GroupPatchedDependenciesError) -> Self {
+        Self::Group(error)
     }
 }
 

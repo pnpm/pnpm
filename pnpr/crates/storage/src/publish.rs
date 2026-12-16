@@ -92,12 +92,14 @@ pub fn stream_decode_verify_and_write(
     dest: &Path,
 ) -> Result<u64, RegistryError> {
     let decoder = DecoderReader::new(Cursor::new(base64_data.as_bytes()), &BASE64);
-    verify_and_write(filename, decoder, declared_length, dist, dest)
+    write_verified(filename, (decoder, Encoding::Base64), declared_length, dist, dest)
 }
 
 /// [`stream_decode_verify_and_write`] for bytes that are not base64-encoded,
 /// such as an archive staged before the commit: hash `bytes` as they are
-/// written to `dest` and verify them against the packument's `dist`.
+/// written to `dest` and verify them against the packument's `dist`. A
+/// failure to read `bytes` is the registry's own, so it fails as
+/// [`RegistryError::Io`].
 pub fn verify_and_write(
     filename: &str,
     bytes: impl Read,
@@ -105,8 +107,28 @@ pub fn verify_and_write(
     dist: Option<&Value>,
     dest: &Path,
 ) -> Result<u64, RegistryError> {
+    write_verified(filename, (bytes, Encoding::Raw), declared_length, dist, dest)
+}
+
+/// How an attachment's source encodes its bytes.
+#[derive(Clone, Copy)]
+enum Encoding {
+    /// Base64 from the publish body: a read error is the publisher's
+    /// malformed data.
+    Base64,
+    /// The bytes themselves, read from the registry's storage.
+    Raw,
+}
+
+fn write_verified(
+    filename: &str,
+    (source, encoding): (impl Read, Encoding),
+    declared_length: Option<u64>,
+    dist: Option<&Value>,
+    dest: &Path,
+) -> Result<u64, RegistryError> {
     let expected = ExpectedAttachment::from_dist(filename, dist, declared_length)?;
-    let written = decode_and_write(bytes, dest, &expected);
+    let written = decode_and_write((source, encoding), dest, &expected);
     if written.is_err() {
         // A partial or mismatched decode leaves nothing publishable behind.
         let _ = std::fs::remove_file(dest);
@@ -186,7 +208,7 @@ impl<'a> ExpectedAttachment<'a> {
 /// Decode the attachment straight to `dest`, hashing as it goes, and verify
 /// what landed. The bytes are never held in memory whole.
 fn decode_and_write(
-    mut decoder: impl Read,
+    (mut decoder, encoding): (impl Read, Encoding),
     dest: &Path,
     expected: &ExpectedAttachment<'_>,
 ) -> Result<u64, RegistryError> {
@@ -203,7 +225,12 @@ fn decode_and_write(
     loop {
         let bytes_read = decoder
             .read(&mut buf)
-            .map_err(|err| expected.invalid(format!("EINTEGRITY: base64 decode failed: {err}")))?;
+            .map_err(|err| match encoding {
+                Encoding::Base64 => {
+                    expected.invalid(format!("EINTEGRITY: base64 decode failed: {err}"))
+                }
+                Encoding::Raw => RegistryError::Io(err),
+            })?;
         if bytes_read == 0 {
             break;
         }
@@ -240,6 +267,8 @@ fn sha1_hex_from_integrity_opts(opts: IntegrityOpts) -> String {
     hex
 }
 
+pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
+
 /// Merge an incoming publish manifest into the existing on-disk
 /// packument. The result is what we'll write back to
 /// `<storage>/<pkg>/package.json`.
@@ -254,10 +283,9 @@ fn sha1_hex_from_integrity_opts(opts: IntegrityOpts) -> String {
 ///   packument (or `None`); `existing` is the merge seed, which may instead
 ///   be the upstream packument, so immutability keys off `hosted`, not it.
 /// * `dist-tags`, union, new body overrides on key collision.
-/// * `time`, union, new entries override on key collision.
-///   `time.modified` is always bumped to "now".
-pub const PACKUMENT_FORMAT_VERSION: u32 = 1;
-
+/// * `time`, server-owned: the body's `time` is ignored. A version `hosted`
+///   does not list and a missing `created` take the current time, and
+///   `time.modified` is always set to it.
 /// * Other top-level keys (`description`, `readme`, `maintainers`,
 ///   `users`, etc.) come from the new body when present, falling
 ///   back to the existing packument otherwise.
@@ -280,7 +308,7 @@ pub fn merge_manifest(
 
     out.insert("formatVersion".to_string(), Value::from(PACKUMENT_FORMAT_VERSION));
 
-    stamp_time_entries(&mut out, now_iso);
+    stamp_time_entries(&mut out, hosted, now_iso);
 
     hoist_readme_from_latest(&mut out);
 
@@ -289,10 +317,7 @@ pub fn merge_manifest(
     // serde_json's `preserve_order` feature, without sorting, two
     // publishes of the same package can produce different bytes.
     if let Some(versions) = out.get_mut("versions").and_then(Value::as_object_mut) {
-        let sorted: BTreeMap<String, Value> = versions
-            .iter()
-            .map(|(k, v)| (k.clone(), v.clone()))
-            .collect();
+        let sorted: BTreeMap<String, Value> = std::mem::take(versions).into_iter().collect();
         *versions = sorted.into_iter().collect();
     }
 
@@ -360,7 +385,7 @@ fn merge_manifest_field(
 ) {
     let merged = match key.as_str() {
         "versions" => merge_versions(out.get(key), value, hosted),
-        "dist-tags" | "time" => merge_objects(out.get(key), value),
+        "dist-tags" => merge_objects(out.get(key), value),
         "maintainers" => {
             if let Some(existing) = hosted.and_then(|h| h.get("maintainers")) {
                 existing.clone()
@@ -368,23 +393,35 @@ fn merge_manifest_field(
                 value.clone()
             }
         }
-        // Already stripped by extract_attachments; if it slips through
-        // somehow, drop it so we don't persist base64 blobs alongside the
-        // packument.
-        "_attachments" => return,
+        // `_attachments` is already stripped by extract_attachments; if it
+        // slips through, drop it so no base64 blob is persisted. `time` is
+        // server-owned, see `stamp_time_entries`.
+        "_attachments" | "time" => return,
         _ => value.clone(),
     };
     out.insert(key.clone(), merged);
 }
 
-/// Synthesize time entries for any new version that didn't get one supplied
-/// by the client. pnpm reads `time.modified` for freshness checks, so it must
-/// always be present.
-fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
-    let version_ids: Vec<String> = out
+/// Stamp the current time on every version `hosted` does not list, on a
+/// hosted version without a time entry, and on a missing `created`, and set
+/// `time.modified` to it. A stored entry for a version that is not hosted is
+/// replaced, so no earlier write sets a first publish's time. pnpm reads
+/// `time.modified` for freshness checks, so it must always be present.
+fn stamp_time_entries(out: &mut Map<String, Value>, hosted: Option<&Value>, now_iso: &str) {
+    let hosted_versions = hosted
+        .and_then(|h| h.get("versions"))
+        .and_then(Value::as_object);
+    let version_ids: Vec<(String, bool)> = out
         .get("versions")
         .and_then(Value::as_object)
-        .map(|versions| versions.keys().cloned().collect())
+        .map(|versions| {
+            versions
+                .keys()
+                .map(|id| {
+                    (id.clone(), hosted_versions.is_some_and(|hosted| hosted.contains_key(id)))
+                })
+                .collect()
+        })
         .unwrap_or_default();
     let time_entry = out
         .entry("time".to_string())
@@ -392,10 +429,15 @@ fn stamp_time_entries(out: &mut Map<String, Value>, now_iso: &str) {
     let Some(time_obj) = time_entry.as_object_mut() else {
         return;
     };
-    time_obj.insert("modified".to_string(), Value::String(now_iso.to_string()));
-    time_obj.entry("created".to_string()).or_insert_with(|| Value::String(now_iso.to_string()));
-    for version_id in version_ids {
-        time_obj.entry(version_id).or_insert_with(|| Value::String(now_iso.to_string()));
+    let now = || Value::String(now_iso.to_string());
+    time_obj.insert("modified".to_string(), now());
+    time_obj.entry("created".to_string()).or_insert_with(now);
+    for (version_id, is_hosted) in version_ids {
+        if is_hosted {
+            time_obj.entry(version_id).or_insert_with(now);
+        } else {
+            time_obj.insert(version_id, now());
+        }
     }
 }
 

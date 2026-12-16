@@ -138,9 +138,9 @@ impl<'a> CreateVirtualStore<'a> {
     /// caller from [`crate::PruneStaleModules`]'s result, so each
     /// install carries exactly one `added` and one `removed`.
     ///
-    /// Under the hoisted linker every snapshot survives the skip
-    /// filter (no slot to probe), and which packages are already on
-    /// disk is only known once its walker has run, so
+    /// Under the hoisted linker there is no slot to probe, and which
+    /// packages are already on disk is only known once its walker has
+    /// run, so
     /// [`crate::link_hoisted_modules()`] emits both stats there. A
     /// `virtualStoreOnly` install never runs the linker, so it keeps
     /// the count from here.
@@ -324,6 +324,7 @@ impl<'a> CreateVirtualStore<'a> {
                 is_hoisted: self.is_hoisted(),
                 include_optional: self.selection.include_optional,
                 rebuild: self.selection.rebuild,
+                workspace_root: self.ctx.workspace_root,
             },
             snapshots: wanted.snapshots,
             packages: wanted.packages,

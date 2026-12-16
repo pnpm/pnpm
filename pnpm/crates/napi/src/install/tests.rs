@@ -18,6 +18,7 @@ use super::{
 use crate::{
     config::{
         ConfigOverlay,
+        NoProxyOverlay,
         resolve_config,
     },
     reporter_bridge::{

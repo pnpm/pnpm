@@ -10,6 +10,7 @@ use super::{
     RestoredKey,
     Sid,
     child_named,
+    unbound::UnboundPeers,
 };
 use crate::{
     ImporterDepVersion,
@@ -25,10 +26,7 @@ use crate::{
     },
 };
 use rayon::prelude::*;
-use std::collections::{
-    HashMap,
-    HashSet,
-};
+use std::collections::HashMap;
 
 impl Graph<'_> {
     pub(super) fn snapshot_entries(
@@ -39,10 +37,7 @@ impl Graph<'_> {
         let unbound = self.unbound_peers(context);
         (0..self.keys.len())
             .into_par_iter()
-            .map(|sid| {
-                let below = self.unbound_below(sid, &unbound, context);
-                (keys[sid].key.clone(), self.snapshot_entry(sid, keys, context, &below))
-            })
+            .map(|sid| (keys[sid].key.clone(), self.snapshot_entry(sid, keys, &unbound, context)))
             .collect()
     }
 
@@ -50,8 +45,8 @@ impl Graph<'_> {
         &self,
         sid: Sid,
         keys: &[RestoredKey],
+        unbound: &UnboundPeers,
         context: RestoreContext<'_>,
-        unbound_below: &HashSet<String>,
     ) -> SnapshotEntry {
         let entry = self.entries[sid];
         let mut dependencies = self.restored_children(sid, entry.dependencies.as_ref(), keys);
@@ -72,7 +67,9 @@ impl Graph<'_> {
             id: entry.id.clone(),
             dependencies: non_empty(dependencies),
             optional_dependencies: non_empty(optional_dependencies),
-            transitive_peer_dependencies: transitive_peer_names(entry, unbound_below),
+            transitive_peer_dependencies: collect_transitive_peer_names(entry, |names| {
+                self.extend_unbound_below(sid, unbound, context, names);
+            }),
             patched: None,
             optional: entry.optional,
         }
@@ -162,18 +159,18 @@ fn importer_version_with_key(
 
 /// Today's `transitivePeerDependencies`: the bound transitive peers and the
 /// peers below that nothing binds, sorted.
-fn transitive_peer_names(
+pub(in crate::next_format) fn collect_transitive_peer_names(
     entry: &NextSnapshotEntry,
-    unbound_below: &HashSet<String>,
+    extend_unbound: impl FnOnce(&mut Vec<String>),
 ) -> Option<Vec<String>> {
-    let bound = entry.transitive_peer_dependencies
+    let mut names: Vec<String> = entry.transitive_peer_dependencies
         .iter()
         .flatten()
-        .map(|(name, _)| name.to_string());
-    let mut names: Vec<String> = bound.collect();
+        .map(|(name, _)| name.to_string())
+        .collect();
     match &entry.unbound_peer_dependencies {
-        Some(unbound) => names.extend(unbound.iter().cloned()),
-        None => names.extend(unbound_below.iter().cloned()),
+        Some(explicit) => names.extend(explicit.iter().cloned()),
+        None => extend_unbound(&mut names),
     }
     names.sort_unstable();
     names.dedup();

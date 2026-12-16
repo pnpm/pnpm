@@ -26,14 +26,6 @@ pub type DepTypes = HashMap<PkgNameVerPeer, DepType>;
 /// production package's optional peer is dev-only.
 #[must_use]
 pub fn detect_dep_types(lockfile: &Lockfile, peer_edges: &PeerSatisfactionEdges) -> DepTypes {
-    let mut ctx = Ctx {
-        lockfile,
-        peer_edges,
-        walked: HashSet::new(),
-        not_prod_only: HashSet::new(),
-        dep_types: HashMap::new(),
-    };
-
     let group_dep_paths = |group: fn(
         &pnpm_lockfile::ProjectSnapshot,
     ) -> Option<&pnpm_lockfile::ResolvedDependencyMap>| {
@@ -48,57 +40,60 @@ pub fn detect_dep_types(lockfile: &Lockfile, peer_edges: &PeerSatisfactionEdges)
     };
 
     let dev_dep_paths = group_dep_paths(|importer| importer.dev_dependencies.as_ref());
-    let optional_dep_paths =
+    let mut prod_dep_paths =
         group_dep_paths(|importer| importer.optional_dependencies.as_ref());
-    let prod_dep_paths = group_dep_paths(|importer| importer.dependencies.as_ref());
+    prod_dep_paths.extend(group_dep_paths(|importer| importer.dependencies.as_ref()));
 
-    detect_in_subgraph(&mut ctx, dev_dep_paths, true);
-    detect_in_subgraph(&mut ctx, optional_dep_paths, false);
-    detect_in_subgraph(&mut ctx, prod_dep_paths, false);
-    ctx.dep_types
+    let mut dep_types = DepTypes::new();
+    for dep_path in reachable_snapshots(lockfile, peer_edges, dev_dep_paths) {
+        dep_types.insert(dep_path, DepType::DevOnly);
+    }
+    for dep_path in reachable_snapshots(lockfile, peer_edges, prod_dep_paths) {
+        record_prod_reach(&mut dep_types, dep_path);
+    }
+    dep_types
 }
 
-struct Ctx<'a> {
-    lockfile: &'a Lockfile,
-    peer_edges: &'a PeerSatisfactionEdges,
-    walked: HashSet<(PkgNameVerPeer, bool)>,
-    not_prod_only: HashSet<PkgNameVerPeer>,
-    dep_types: DepTypes,
-}
-
-/// Record the type of every package `pending` reaches, however long the path to it.
-fn detect_in_subgraph(ctx: &mut Ctx<'_>, mut pending: Vec<PkgNameVerPeer>, dev: bool) {
+/// Every package with a snapshot that `pending` reaches, however long the
+/// path to it, each once.
+fn reachable_snapshots(
+    lockfile: &Lockfile,
+    peer_edges: &PeerSatisfactionEdges,
+    mut pending: Vec<PkgNameVerPeer>,
+) -> Vec<PkgNameVerPeer> {
+    let mut walked = HashSet::new();
+    let mut reached = Vec::new();
     while let Some(dep_path) = pending.pop() {
-        if !ctx.walked.insert((dep_path.clone(), dev)) {
+        if !walked.insert(dep_path.clone()) {
             continue;
         }
-        let Some(snapshot) = ctx.lockfile.snapshots
+        let Some(snapshot) = lockfile.snapshots
             .as_ref()
             .and_then(|snapshots| snapshots.get(&dep_path))
         else {
             continue;
         };
-        record_dep_type(ctx, &dep_path, dev);
         pending.extend(
-            ctx.peer_edges
+            peer_edges
                 .followed_entries(&dep_path, snapshot, true)
                 .filter_map(|(alias, dep_ref)| dep_ref.resolve(alias)),
         );
+        reached.push(dep_path);
     }
+    reached
 }
 
-/// Widen the package's recorded type for the subgraph it was reached from.
-/// A package reached both ways is `DevAndProd`; one reached only under a dev
-/// dependency stays `DevOnly` however often it is seen again.
-fn record_dep_type(ctx: &mut Ctx<'_>, dep_path: &PkgNameVerPeer, dev: bool) {
-    if dev {
-        ctx.not_prod_only.insert(dep_path.clone());
-        ctx.dep_types.insert(dep_path.clone(), DepType::DevOnly);
-    } else if ctx.dep_types.get(dep_path) == Some(&DepType::DevOnly) {
-        ctx.dep_types.insert(dep_path.clone(), DepType::DevAndProd);
-    } else if !ctx.dep_types.contains_key(dep_path) && !ctx.not_prod_only.contains(dep_path) {
-        ctx.dep_types.insert(dep_path.clone(), DepType::ProdOnly);
-    }
+/// Widen the type of a package a production dependency reaches. A package
+/// reached both ways is `DevAndProd`.
+fn record_prod_reach(dep_types: &mut DepTypes, dep_path: PkgNameVerPeer) {
+    dep_types
+        .entry(dep_path)
+        .and_modify(|dep_type| {
+            if *dep_type == DepType::DevOnly {
+                *dep_type = DepType::DevAndProd;
+            }
+        })
+        .or_insert(DepType::ProdOnly);
 }
 
 #[cfg(test)]

@@ -1,6 +1,12 @@
 use super::S3Store;
-use crate::DocumentWrite;
-use futures_util::StreamExt;
+use crate::{
+    DocumentWrite,
+    RecordReader,
+};
+use futures_util::{
+    StreamExt,
+    TryStreamExt as _,
+};
 use object_store::{
     ObjectStoreExt,
     PutMode,
@@ -10,6 +16,10 @@ use object_store::{
     path::Path as ObjectPath,
 };
 use pnpr_error::Result;
+use tokio_util::io::{
+    StreamReader,
+    SyncIoBridge,
+};
 
 impl S3Store {
     // Records (see `storage::Storage` for the namespaces and the layout
@@ -24,6 +34,16 @@ impl S3Store {
             Err(object_store::Error::NotFound { .. }) => Ok(None),
             Err(err) => Err(err.into()),
         }
+    }
+
+    pub async fn open_record(&self, namespace: &str, key: &str) -> Result<Option<RecordReader>> {
+        let result = match self.store.get(&self.record_key(namespace, key)).await {
+            Ok(result) => result,
+            Err(object_store::Error::NotFound { .. }) => return Ok(None),
+            Err(err) => return Err(err.into()),
+        };
+        let chunks = result.into_stream().map_err(std::io::Error::other);
+        Ok(Some(Box::new(SyncIoBridge::new(StreamReader::new(chunks)))))
     }
 
     pub async fn create_record(&self, namespace: &str, key: &str, bytes: &[u8]) -> Result<bool> {

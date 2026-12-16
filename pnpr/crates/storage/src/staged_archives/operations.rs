@@ -10,6 +10,7 @@ use super::{
     unix_now,
 };
 use crate::{
+    RecordReader,
     RegistryError,
     Result,
     Storage,
@@ -186,12 +187,16 @@ impl Storage {
         Ok(())
     }
 
-    /// The bytes of `key`'s archive, while it is claimable. `None` when it was
-    /// never staged by this principal, has not completed, or has expired.
+    /// A reader of `key`'s archive while it is claimable. `None` when
+    /// it was never staged by this principal, has not completed, or has
+    /// expired.
     /// A claimable record whose bytes are missing, which only an operator
     /// removing them leaves, is retired, so the publisher's next upload
     /// stores the bytes again instead of finding them staged.
-    pub async fn read_staged_archive(&self, key: &StagedArchiveKey<'_>) -> Result<Option<Vec<u8>>> {
+    pub async fn open_staged_archive(
+        &self,
+        key: &StagedArchiveKey<'_>,
+    ) -> Result<Option<RecordReader>> {
         let Some(record) = self.database.staged_record(key.id()).await? else {
             return Ok(None);
         };
@@ -199,7 +204,7 @@ impl Storage {
             return Ok(None);
         }
         let name = key.blob_id.key(record.incarnation);
-        let archive = self.root.read_record(&key.namespace(), &name).await?;
+        let archive = self.root.open_record(&key.namespace(), &name).await?;
         if archive.is_none() {
             self.retire_record(key, record).await?;
         }

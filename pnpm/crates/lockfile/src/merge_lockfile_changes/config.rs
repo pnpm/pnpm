@@ -8,7 +8,8 @@ use std::collections::BTreeMap;
 
 use super::{
     Winner,
-    take_changed,
+    assign_if_changed,
+    merge_into_btree_map,
     winner,
 };
 
@@ -107,91 +108,61 @@ fn merged_release_tools(
     (!merged.is_empty()).then_some(merged)
 }
 
-pub(super) fn merge_catalogs(
-    ours: Option<&CatalogSnapshots>,
+pub(super) fn merge_catalogs_into(
+    ours: &mut Option<CatalogSnapshots>,
     theirs: Option<&CatalogSnapshots>,
-) -> Option<CatalogSnapshots> {
-    if ours.is_none() && theirs.is_none() {
-        return None;
+) {
+    if let Some(their_catalogs) = theirs {
+        let our_catalogs = ours.get_or_insert_with(CatalogSnapshots::new);
+        merge_into_btree_map(our_catalogs, their_catalogs, |our_entries, their_entries| {
+            merge_into_btree_map(our_entries, their_entries, merge_catalog_entry_in_place);
+        });
     }
-    let mut merged: CatalogSnapshots = ours.cloned().unwrap_or_default();
-    for (catalog_name, their_entries) in theirs.cloned().unwrap_or_default() {
-        let our_entries = merged.entry(catalog_name).or_default();
-        for (dep_name, their_entry) in their_entries {
-            let entry = match our_entries.get(&dep_name) {
-                Some(our_entry) => merge_catalog_entry(our_entry, &their_entry),
-                None => their_entry,
-            };
-            our_entries.insert(dep_name, entry);
-        }
-    }
-    (!merged.is_empty()).then_some(merged)
-}
-
-fn merge_catalog_entry(
-    ours: &ResolvedCatalogEntry,
-    theirs: &ResolvedCatalogEntry,
-) -> ResolvedCatalogEntry {
-    ResolvedCatalogEntry {
-        specifier: take_changed(&ours.specifier, &theirs.specifier),
-        version: match winner(&ours.version, &theirs.version) {
-            Winner::Ours => ours.version.clone(),
-            Winner::Theirs => theirs.version.clone(),
-        },
+    if ours.as_ref().is_some_and(BTreeMap::is_empty) {
+        *ours = None;
     }
 }
 
-pub(super) fn merge_overrides(
-    ours: Option<&IndexMap<String, String>>,
+fn merge_catalog_entry_in_place(ours: &mut ResolvedCatalogEntry, theirs: &ResolvedCatalogEntry) {
+    assign_if_changed(&mut ours.specifier, &theirs.specifier);
+    if ours.version != theirs.version
+        && matches!(winner(&ours.version, &theirs.version), Winner::Theirs)
+    {
+        ours.version.clone_from(&theirs.version);
+    }
+}
+
+pub(super) fn merge_string_index_map_into(
+    ours: &mut Option<IndexMap<String, String>>,
     theirs: Option<&IndexMap<String, String>>,
-) -> Option<IndexMap<String, String>> {
-    match (ours, theirs) {
-        (None, None) => None,
-        (Some(ours), None) => (!ours.is_empty()).then(|| ours.clone()),
-        (None, Some(theirs)) => (!theirs.is_empty()).then(|| theirs.clone()),
-        (Some(ours), Some(theirs)) => {
-            let mut merged = ours.clone();
-            for (key, value) in theirs {
-                merged.insert(key.clone(), value.clone());
+) {
+    if let Some(their_map) = theirs {
+        let our_map = ours.get_or_insert_with(IndexMap::new);
+        for (key, value) in their_map {
+            if let Some(our_value) = our_map.get_mut(key) {
+                assign_if_changed(our_value, value);
+            } else {
+                our_map.insert(key.clone(), value.clone());
             }
-            (!merged.is_empty()).then_some(merged)
         }
+    }
+    if ours.as_ref().is_some_and(IndexMap::is_empty) {
+        *ours = None;
     }
 }
 
-pub(super) fn merge_patched_dependencies(
-    ours: Option<&BTreeMap<String, String>>,
+pub(super) fn merge_string_btree_map_into(
+    ours: &mut Option<BTreeMap<String, String>>,
     theirs: Option<&BTreeMap<String, String>>,
-) -> Option<BTreeMap<String, String>> {
-    match (ours, theirs) {
-        (None, None) => None,
-        (Some(ours), None) => (!ours.is_empty()).then(|| ours.clone()),
-        (None, Some(theirs)) => (!theirs.is_empty()).then(|| theirs.clone()),
-        (Some(ours), Some(theirs)) => {
-            let mut merged = ours.clone();
-            for (key, value) in theirs {
-                merged.insert(key.clone(), value.clone());
-            }
-            (!merged.is_empty()).then_some(merged)
-        }
+) {
+    if let Some(their_map) = theirs {
+        let our_map = ours.get_or_insert_with(BTreeMap::new);
+        merge_into_btree_map(our_map, their_map, |our_value, value| {
+            assign_if_changed(our_value, value);
+        });
     }
-}
-
-pub(super) fn merge_time(
-    ours: Option<&BTreeMap<String, String>>,
-    theirs: Option<&BTreeMap<String, String>>,
-) -> Option<BTreeMap<String, String>> {
-    match (ours, theirs) {
-        (None, None) => None,
-        (Some(ours), None) => (!ours.is_empty()).then(|| ours.clone()),
-        (None, Some(theirs)) => (!theirs.is_empty()).then(|| theirs.clone()),
-        (Some(ours), Some(theirs)) => {
-            let mut merged = ours.clone();
-            for (key, value) in theirs {
-                merged.insert(key.clone(), value.clone());
-            }
-            (!merged.is_empty()).then_some(merged)
-        }
+    if ours.as_ref().is_some_and(BTreeMap::is_empty) {
+        *ours = None;
     }
 }
 

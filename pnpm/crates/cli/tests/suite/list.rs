@@ -432,6 +432,69 @@ fn listing_packages_prints_tree_with_legend_and_summary() {
     );
 }
 
+/// `--dev` shows `devDependencies` only. `optionalDependencies` belong
+/// with `dependencies`, so they stay out, as in pnpm 11.
+#[test]
+fn listing_dev_only_leaves_out_optional_dependencies() {
+    let (_root, workspace, _registry) = setup_registry();
+    fs::write(
+        workspace.join("package.json"),
+        json!({
+            "name": "project",
+            "version": "0.0.0",
+            "devDependencies": { HELLO: "1.0.0" },
+            "optionalDependencies": { DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    run_ok(&workspace, &["install"]);
+    let dir = canonical(&workspace);
+
+    let dev_only = run_ok(&workspace, &["list", "--dev"]);
+    assert_eq!(
+        dev_only,
+        format!(
+            "{LEGEND}\n\nproject@0.0.0 {dir}\n│\n│   devDependencies:\n└── {HELLO}@1.0.0\n\n1 package\n"
+        ),
+    );
+
+    let why_dev = run_ok(&workspace, &["why", DEP, "--dev"]);
+    assert!(!why_dev.contains(DEP), "{why_dev}");
+}
+
+/// `--dev` leaves out the project's own `optionalDependencies` only. The
+/// optional dependencies of a dev dependency are installed with it.
+#[test]
+fn listing_dev_only_keeps_optional_children_of_dev_dependencies() {
+    const WITH_OPTIONAL: &str = "@pnpm.e2e/pkg-with-optional";
+    const OPTIONAL_CHILD: &str = "@pnpm.e2e/dep-of-optional-pkg";
+    let (_root, workspace, _registry) = setup_registry();
+    fs::write(
+        workspace.join("package.json"),
+        json!({
+            "name": "project",
+            "version": "0.0.0",
+            "devDependencies": { WITH_OPTIONAL: "1.0.0" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+    run_ok(&workspace, &["install"]);
+
+    let dev_only = run_ok(&workspace, &["list", "--dev", "--depth", "Infinity", "--parseable"]);
+    assert!(
+        dev_only
+            .lines()
+            .map(Path::new)
+            .any(|path| path.ends_with(OPTIONAL_CHILD)),
+        "{dev_only}",
+    );
+
+    let why_dev = run_ok(&workspace, &["why", OPTIONAL_CHILD, "--dev"]);
+    assert!(why_dev.contains(WITH_OPTIONAL), "{why_dev}");
+}
+
 /// Port of upstream's `listing packages of a project that has an
 /// external pnpm-lock.yaml`
 /// (`deps/inspection/commands/test/listing/index.ts`). Upstream calls

@@ -1,8 +1,13 @@
-//! Choosing the `CycloneDX` representation of a package's `license` field.
+//! Classifying a package's `license` field for the SBOM formats.
 //!
-//! `license.id` is an enum in the `CycloneDX` schema, so a value outside the
-//! SPDX license list, such as a typo or npm's own `UNLICENSED`, has to reach
-//! the BOM as `license.name` or the whole document fails validation.
+//! Both formats accept only SPDX identifiers and expressions in their license
+//! fields, so a value outside the SPDX license list, such as a typo or npm's
+//! own `UNLICENSED`, has to reach the document in the form each format keeps
+//! for free text, or the whole document fails validation:
+//!
+//! - `CycloneDX`: `license.name`, since `license.id` is an enum in its schema.
+//! - SPDX 2.3: a `LicenseRef-` identifier declared in the document's
+//!   `hasExtractedLicensingInfos`.
 //!
 //! SPDX 2.3 annex D.2 matches license and exception identifiers
 //! case-insensitively and requires the operators to be uppercase. The `spdx`
@@ -10,13 +15,32 @@
 //! canonical case and lowercase operators rejected before it parses an
 //! expression.
 
-pub(super) fn classify_license(license: &str) -> serde_json::Value {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum LicenseKind<'a> {
+    /// A canonically cased SPDX license identifier.
+    Id(&'static str),
+    /// An SPDX 2.3 license expression, as written.
+    Expression(&'a str),
+    /// Free text that is neither.
+    Name(&'a str),
+}
+
+pub(super) fn license_kind(license: &str) -> LicenseKind<'_> {
     if let Some(id) = canonical_spdx_id(license.trim_matches(' ')) {
-        serde_json::json!({ "license": { "id": id } })
+        LicenseKind::Id(id)
     } else if is_spdx_expression(license) {
-        serde_json::json!({ "expression": license })
+        LicenseKind::Expression(license)
     } else {
-        serde_json::json!({ "license": { "name": license } })
+        LicenseKind::Name(license)
+    }
+}
+
+/// The `CycloneDX` `licenses` entry for `license`.
+pub(super) fn classify_license(license: &str) -> serde_json::Value {
+    match license_kind(license) {
+        LicenseKind::Id(id) => serde_json::json!({ "license": { "id": id } }),
+        LicenseKind::Expression(expression) => serde_json::json!({ "expression": expression }),
+        LicenseKind::Name(name) => serde_json::json!({ "license": { "name": name } }),
     }
 }
 

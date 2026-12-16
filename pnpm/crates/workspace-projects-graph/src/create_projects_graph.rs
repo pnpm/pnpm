@@ -298,23 +298,19 @@ fn resolve_edge(
         }
         let range =
             if matches_any_workspace_version(&spec.version) { "*" } else { spec.version.as_str() };
-        return resolve_by_name_version(name, range, true, lookups, unmatched);
+        return resolve_workspace_spec(name, range, lookups, unmatched);
     }
 
     if let Some((name, selector)) = npm_alias_target(dep_name, raw_spec) {
         return match classify(selector) {
-            SpecKind::VersionOrRange => {
-                resolve_by_name_version(name, selector, false, lookups, unmatched)
-            }
+            SpecKind::VersionOrRange => resolve_by_name_version(name, selector, lookups, unmatched),
             SpecKind::Directory(_) | SpecKind::Skip => None,
         };
     }
 
     match classify(raw_spec) {
         SpecKind::Directory(path) => resolve_directory(importer, path, lookups),
-        SpecKind::VersionOrRange => {
-            resolve_by_name_version(dep_name, raw_spec, false, lookups, unmatched)
-        }
+        SpecKind::VersionOrRange => resolve_by_name_version(dep_name, raw_spec, lookups, unmatched),
         SpecKind::Skip => None,
     }
 }
@@ -380,31 +376,54 @@ fn resolve_directory(importer: usize, path: &str, lookups: &Lookups) -> Option<P
         .map(|&index| lookups.node_keys[index].clone())
 }
 
-fn resolve_by_name_version(
+/// Resolve a `workspace:` range to a sibling. A sibling without a
+/// version matches by name alone.
+fn resolve_workspace_spec(
     dep_name: &str,
-    raw_spec: &str,
-    is_workspace_spec: bool,
+    range: &str,
     lookups: &Lookups,
     unmatched: &mut Vec<Unmatched>,
 ) -> Option<PathBuf> {
     let candidates = lookups.by_name.get(dep_name)?;
-
-    if !lookups.link_workspace_packages.unwrap_or(true) && !is_workspace_spec {
-        unmatched.push(Unmatched { pkg_name: dep_name.to_string(), range: raw_spec.to_string() });
-        return None;
-    }
-
-    let candidate_versions: Vec<&str> = candidates
+    if candidates
         .iter()
-        .filter_map(|&index| lookups.versions[index].as_deref())
-        .collect();
-
-    if is_workspace_spec && candidate_versions.is_empty() {
+        .all(|&index| lookups.versions[index].is_none())
+    {
         let index = *candidates
             .iter()
             .find(|&&index| lookups.names[index].as_deref() == Some(dep_name))?;
         return Some(lookups.node_keys[index].clone());
     }
+    resolve_among_candidates(dep_name, range, candidates, lookups, unmatched)
+}
+
+/// Resolve a plain version or range to a sibling when
+/// `link-workspace-packages` allows it.
+fn resolve_by_name_version(
+    dep_name: &str,
+    raw_spec: &str,
+    lookups: &Lookups,
+    unmatched: &mut Vec<Unmatched>,
+) -> Option<PathBuf> {
+    let candidates = lookups.by_name.get(dep_name)?;
+    if !lookups.link_workspace_packages.unwrap_or(true) {
+        unmatched.push(Unmatched { pkg_name: dep_name.to_string(), range: raw_spec.to_string() });
+        return None;
+    }
+    resolve_among_candidates(dep_name, raw_spec, candidates, lookups, unmatched)
+}
+
+fn resolve_among_candidates(
+    dep_name: &str,
+    raw_spec: &str,
+    candidates: &[usize],
+    lookups: &Lookups,
+    unmatched: &mut Vec<Unmatched>,
+) -> Option<PathBuf> {
+    let candidate_versions: Vec<&str> = candidates
+        .iter()
+        .filter_map(|&index| lookups.versions[index].as_deref())
+        .collect();
 
     if candidate_versions.contains(&raw_spec) {
         let index = *candidates

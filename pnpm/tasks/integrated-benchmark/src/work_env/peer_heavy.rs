@@ -99,7 +99,7 @@ async fn publish_documents(registry: &str, token: &str, documents: Vec<(String, 
 
 /// Every peer-heavy package with its version's manifest, `dist` included.
 pub(super) fn peer_heavy_packages() -> Vec<(String, Value)> {
-    let provider = manifest(PEER_HEAVY_PROVIDER, &Map::new(), false);
+    let provider = with_dist(PEER_HEAVY_PROVIDER, package_fields(PEER_HEAVY_PROVIDER, &Map::new()));
     let mut packages = vec![(PEER_HEAVY_PROVIDER.to_string(), provider)];
     for level in 0..PEER_HEAVY_DEPTH {
         let dependencies: Map<String, Value> = if level + 1 == PEER_HEAVY_DEPTH {
@@ -111,7 +111,7 @@ pub(super) fn peer_heavy_packages() -> Vec<(String, Value)> {
         };
         for index in 0..PEER_HEAVY_WIDTH {
             let name = peer_heavy_package_name(level, index);
-            let manifest = manifest(&name, &dependencies, true);
+            let manifest = manifest(&name, &dependencies);
             packages.push((name, manifest));
         }
     }
@@ -149,16 +149,24 @@ fn publish_document(name: &str, mut manifest: Value) -> Value {
     })
 }
 
-/// `name`'s version manifest, with the `dist` of its archive.
-pub(super) fn manifest(name: &str, dependencies: &Map<String, Value>, has_peer: bool) -> Value {
-    let mut manifest = json!({
+/// `name`'s version manifest, which declares [`PEER_HEAVY_PROVIDER`] as its
+/// peer, with the `dist` of its archive.
+pub(super) fn manifest(name: &str, dependencies: &Map<String, Value>) -> Value {
+    let mut manifest = package_fields(name, dependencies);
+    manifest["peerDependencies"] = json!({ PEER_HEAVY_PROVIDER: PEER_HEAVY_VERSION });
+    with_dist(name, manifest)
+}
+
+fn package_fields(name: &str, dependencies: &Map<String, Value>) -> Value {
+    json!({
         "name": name,
         "version": PEER_HEAVY_VERSION,
         "dependencies": dependencies,
-    });
-    if has_peer {
-        manifest["peerDependencies"] = json!({ PEER_HEAVY_PROVIDER: PEER_HEAVY_VERSION });
-    }
+    })
+}
+
+/// `manifest` with the `dist` of its archive.
+fn with_dist(name: &str, mut manifest: Value) -> Value {
     let archive = tarball(&manifest);
     let integrity = ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha512)

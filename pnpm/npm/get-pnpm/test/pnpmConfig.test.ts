@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, mock, test } from 'node:test'
 
-import { pnpmProxyConfig, pnpmRegistryConfig } from '../lib/pnpmConfig.js'
+import { pnpmProxyConfig, pnpmRegistryConfig, resolveRegistryConfig } from '../lib/pnpmConfig.js'
 
 const CA = fs.readFileSync(path.join(import.meta.dirname, '../../../crates/testing-utils/src/fixtures/tls/ca.pem'), 'utf8').trim()
 
@@ -114,6 +114,58 @@ describe('pnpmRegistryConfig', () => {
 
     assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env: { XDG_CONFIG_HOME: configHome, TOKEN: 'auth-ini-token' } }), {
       registry: 'https://auth-ini.example.test/',
+      headers: { authorization: 'Bearer auth-ini-token' },
+      authPath: '/',
+    })
+  })
+
+  test('reads config.yaml and auth.ini from PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom.example.test/',
+      '//custom.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), [
+      '_auth:',
+      '  "https://custom.example.test/":',
+      '    "@":',
+      '      authToken: yaml-token',
+    ].join('\n'))
+
+    const config = pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    })
+
+    assert.deepEqual(config, {
+      registry: 'https://custom.example.test/',
+      headers: { authorization: 'Bearer yaml-token' },
+      authPath: '/',
+    })
+  })
+
+  test('reads auth.ini from PNPM_CONFIG_HOME without config.yaml', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom-ini.example.test/',
+      '//custom-ini.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+
+    assert.deepEqual(pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      registry: 'https://custom-ini.example.test/',
       headers: { authorization: 'Bearer auth-ini-token' },
       authPath: '/',
     })
@@ -313,6 +365,48 @@ describe('pnpmRegistryConfig', () => {
     assert.match(String(warn.mock.calls[0]?.arguments[0]), /Ignored \/\/project\.example\.test\/:_authToken from .*\.npmrc/)
   })
 
+  test('reads the URL-scoped credentials of the environment over the .npmrc files when asked to, pnpm_config_ over npm_config_', () => {
+    const { cwd, home } = layout({
+      user: ['registry=https://registry.example.test/npm/', '//registry.example.test/npm/:_authToken=user-token'],
+    })
+    const env: NodeJS.ProcessEnv = {
+      'npm_config_//registry.example.test/npm/:_authToken': 'npm-token',
+      'npm_config_//other.example.test/:_authToken': 'other-token',
+    }
+
+    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }), {
+      registry: 'https://registry.example.test/npm/',
+      headers: { authorization: 'Bearer npm-token' },
+      authPath: '/npm/',
+    })
+
+    const opts = { readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }
+    env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = 'pnpm-token'
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer pnpm-token')
+
+    env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = ''
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer npm-token')
+
+    assert.equal(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }).headers?.authorization, 'Bearer user-token')
+  })
+
+  test('looks up the credentials and CA of a registry passed in', () => {
+    const { cwd, home } = layout({
+      user: [
+        'registry=https://registry.example.test/',
+        '//mirror.example.test/npm/:_authToken=mirror-token',
+        `//mirror.example.test/npm/:ca="${escaped(CA)}"`,
+      ],
+    })
+
+    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: true, registry: 'https://mirror.example.test/npm', cwd, homeDir: home, env: {} }), {
+      registry: 'https://mirror.example.test/npm/',
+      headers: { authorization: 'Bearer mirror-token' },
+      authPath: '/npm/',
+      ca: [CA],
+    })
+  })
+
   test('reads only the top-level settings', () => {
     const { cwd, home } = layout({ user: ['[section]', 'registry=https://section.example.test/'] })
 
@@ -362,6 +456,38 @@ describe('pnpmRegistryConfig', () => {
  * A home directory and a project directory, with the current directory a
  * package inside the project.
  */
+describe('resolveRegistryConfig', () => {
+  test('leaves out the project .npmrc and pnpm-workspace.yaml', (context) => {
+    const { cwd, home, project } = layout({
+      user: ['//registry.npmjs.org/:_authToken=user-token'],
+      project: ['registry=https://project.example.test/', '//project.example.test/:_authToken=project-token'],
+    })
+    fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://workspace.example.test/\n')
+    context.mock.method(process, 'cwd', () => cwd)
+
+    assert.deepEqual(resolveRegistryConfig({ homeDir: home, env: {} }), {
+      registry: 'https://registry.npmjs.org/',
+      headers: { authorization: 'Bearer user-token' },
+      authPath: '/',
+    })
+    assert.deepEqual(resolveRegistryConfig({ registry: 'https://project.example.test/', homeDir: home, env: {} }), {
+      registry: 'https://project.example.test/',
+    })
+  })
+
+  test('takes the registry passed in over the one the environment names', () => {
+    const { home } = layout()
+    const env = { npm_config_registry: 'https://env.example.test/', 'npm_config_//mirror.example.test/:_authToken': 'env-token' }
+
+    assert.equal(resolveRegistryConfig({ homeDir: home, env }).registry, 'https://env.example.test/')
+    assert.deepEqual(resolveRegistryConfig({ registry: 'https://mirror.example.test', homeDir: home, env }), {
+      registry: 'https://mirror.example.test/',
+      headers: { authorization: 'Bearer env-token' },
+      authPath: '/',
+    })
+  })
+})
+
 describe('pnpmProxyConfig', () => {
   test('falls back to the proxy variables of the environment', () => {
     const { home } = layout()
@@ -372,6 +498,50 @@ describe('pnpmProxyConfig', () => {
       NO_PROXY: 'env.test',
     })
     assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: {} }), {})
+  })
+
+  test('reads the uppercase proxy variables before the lowercase ones', () => {
+    const { home } = layout()
+
+    assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: { https_proxy: '', HTTPS_PROXY: 'http://upper.test/', no_proxy: 'lower.test', NO_PROXY: 'upper.test' } }), {
+      HTTPS_PROXY: 'http://upper.test/',
+      HTTP_PROXY: 'http://upper.test/',
+      NO_PROXY: 'upper.test',
+    })
+  })
+
+  test('an empty HTTPS_PROXY turns the proxy off, as it does in pnpm', () => {
+    const { home } = layout()
+
+    assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: { HTTPS_PROXY: '', HTTP_PROXY: 'http://proxy.test/' } }), {
+      HTTPS_PROXY: '',
+      HTTP_PROXY: '',
+    })
+  })
+
+  test('reads proxy settings from config.yaml in PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { home } = layout()
+    const xdgConfigHome = writeGlobalConfig(home, 'httpsProxy: http://xdg.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), 'httpsProxy: http://custom.test/\nnoProxy: custom.test\n')
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://custom.test/',
+      HTTP_PROXY: 'http://custom.test/',
+      NO_PROXY: 'custom.test',
+    })
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: '', XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://xdg.test/',
+      HTTP_PROXY: 'http://xdg.test/',
+    })
   })
 
   test('takes PNPM_CONFIG_* over the global config.yaml, that over the user .npmrc, and leaves out the project .npmrc', () => {
@@ -420,6 +590,15 @@ describe('pnpmProxyConfig', () => {
 
     const disabled = layout({ user: ['proxy=false'] })
     assert.deepEqual(pnpmProxyConfig({ homeDir: disabled.home, env: { HTTPS_PROXY: 'http://env.test/', HTTP_PROXY: 'http://env.test/' } }), {})
+  })
+
+  test('takes the later of pnpm_config_https_proxy and PNPM_CONFIG_HTTPS_PROXY, skipping an empty one', () => {
+    const { cwd, home } = layout({})
+    mock.method(process, 'cwd', () => cwd)
+    const httpsProxy = (env: NodeJS.ProcessEnv): string | undefined => pnpmProxyConfig({ homeDir: home, env }).HTTPS_PROXY
+    assert.equal(httpsProxy({ pnpm_config_https_proxy: 'http://lower.test/', PNPM_CONFIG_HTTPS_PROXY: 'http://upper.test/' }), 'http://upper.test/')
+    assert.equal(httpsProxy({ PNPM_CONFIG_HTTPS_PROXY: 'http://upper.test/', pnpm_config_https_proxy: 'http://lower.test/' }), 'http://lower.test/')
+    assert.equal(httpsProxy({ pnpm_config_https_proxy: 'http://lower.test/', PNPM_CONFIG_HTTPS_PROXY: '' }), 'http://lower.test/')
   })
 
   test('takes proxy and noproxy from the global config.yaml and PNPM_CONFIG_*, and turns the proxy off with proxy: false', () => {
@@ -498,6 +677,33 @@ describe('pnpmProxyConfig', () => {
       () => pnpmProxyConfig({ homeDir: home, platform: 'win32', env: { X: '%X%%X%', LOCALAPPDATA: '%X%' } }),
       /LOCALAPPDATA contains an unexpanded environment variable: %X%/
     )
+  })
+
+  test('keeps literal percent text in Windows directory env values and expands a later reference', () => {
+    const { home } = layout()
+    const literalConfigHome = path.join(home, '100% off 50%')
+    fs.mkdirSync(literalConfigHome)
+    fs.writeFileSync(path.join(literalConfigHome, 'config.yaml'), 'httpsProxy: http://percent.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { PNPM_CONFIG_HOME: literalConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://percent.test/',
+      HTTP_PROXY: 'http://percent.test/',
+    })
+
+    const resumedConfigHome = path.join(home, '50% and base')
+    fs.mkdirSync(resumedConfigHome, { recursive: true })
+    fs.writeFileSync(path.join(resumedConfigHome, 'config.yaml'), 'httpsProxy: http://resumed.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { BASE: 'base', PNPM_CONFIG_HOME: `${path.join(home, '50% and ')}%BASE%` },
+    }), {
+      HTTPS_PROXY: 'http://resumed.test/',
+      HTTP_PROXY: 'http://resumed.test/',
+    })
   })
 
   test('bypasses the proxy for every host when the global config.yaml sets noProxy: true', () => {

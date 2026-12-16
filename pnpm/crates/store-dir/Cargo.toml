@@ -51,6 +51,9 @@ sha2 = { workspace = true, features = ["asm"] }
 pnpm-ffi-fs = { workspace = true }
 windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
 
+[target.'cfg(unix)'.dev-dependencies]
+pnpm-ffi-fs = { workspace = true }
+
 [dev-dependencies]
 junction = { workspace = true }
 pretty_assertions = { workspace = true }

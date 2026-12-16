@@ -2,6 +2,8 @@
     clippy::disallowed_methods,
     reason = "test setup starts processes the executor does not run"
 )]
+#[cfg(unix)]
+use super::sh::write_windows_host_sh_node_path;
 use super::{
     CmdShimBatch,
     ScriptRuntime,
@@ -26,7 +28,6 @@ use super::{
         SH_SHIM_WSLPATH_LINE,
         strip_exe_suffix,
         upper_case_cmd_switch,
-        write_sh_node_path,
     },
 };
 use crate::{
@@ -47,6 +48,7 @@ use std::{
 
 mod cmd_encoding;
 mod pwsh_encoding;
+mod pwsh_quoting;
 mod relocatable;
 mod replaced_batch;
 
@@ -459,6 +461,31 @@ fn lexical_normalize_drops_curdir_components() {
 }
 
 #[test]
+#[cfg_attr(not(windows), ignore = "requires Windows path prefixes")]
+fn a_target_on_another_drive_stays_absolute() {
+    let shim = Path::new(r"C:\proj\node_modules\.bin\cli");
+    let target = Path::new(r"D:\store\pkg\bin\cli.js");
+    assert_eq!(relative_target(target, shim), "D:/store/pkg/bin/cli.js");
+
+    let sh = generate_sh_shim(target, shim, None, &[], None);
+    assert!(sh.contains("'D:/store/pkg/bin/cli.js'"), "{sh}");
+    assert!(!sh.contains("/'D:"), "{sh}");
+    let cmd = generate_cmd_shim(target, shim, None, &[], CmdShimBatch::Kept);
+    assert!(cmd.contains(r#""D:\store\pkg\bin\cli.js""#), "{cmd}");
+    assert!(!cmd.contains("%~dp0"), "{cmd}");
+    let pwsh = generate_pwsh_shim(target, shim, None, &[]);
+    assert!(pwsh.contains("'D:/store/pkg/bin/cli.js'"), "{pwsh}");
+}
+
+#[test]
+#[cfg_attr(not(windows), ignore = "requires Windows path prefixes")]
+fn a_target_on_the_same_drive_in_other_case_is_relative() {
+    let shim = Path::new(r"c:\proj\node_modules\.bin\cli");
+    let target = Path::new(r"C:\proj\node_modules\pkg\cli.js");
+    assert_eq!(relative_target(target, shim), "../pkg/cli.js");
+}
+
+#[test]
 fn search_script_runtime_reads_shebang_from_real_file() {
     use tempfile::tempdir;
     let tmp = tempdir().unwrap();
@@ -742,12 +769,11 @@ fn read_head_filled_terminates_on_zero_byte_read_from_fake() {
     struct EofAfterOne;
     impl FsReadHead for EofAfterOne {
         fn read_head(_: &Path, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
-            if offset == 0 && !buf.is_empty() {
-                buf[0] = b'X';
-                Ok(1)
-            } else {
-                Ok(0) // EOF on subsequent calls
+            if offset != 0 || buf.is_empty() {
+                return Ok(0); // EOF on subsequent calls
             }
+            buf[0] = b'X';
+            Ok(1)
         }
     }
 
@@ -1329,7 +1355,7 @@ fn a_windows_sh_shim_picks_the_node_path_form_when_it_runs() {
         r"E:\hostile$(touch pwned)`touch pwned`".to_owned(),
     ];
     let mut block = String::new();
-    write_sh_node_path(&mut block, &node_path, true);
+    write_windows_host_sh_node_path(&mut block, &node_path);
 
     let run = |msys: &str, inherited: Option<&str>| {
         let command = std::process::Command::new("/bin/sh")
@@ -1367,12 +1393,19 @@ fn a_windows_sh_shim_picks_the_node_path_form_when_it_runs() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "asserts Unix NODE_PATH output")]
 fn a_unix_sh_shim_keeps_its_node_path_block() {
-    let mut block = String::new();
-    write_sh_node_path(&mut block, &["/proj/node_modules/.pnpm/node_modules".to_owned()], false);
-    assert_eq!(
-        block,
-        "if [ -z \"$NODE_PATH\" ]; then\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules'\nelse\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules':\"$NODE_PATH\"\nfi\n",
+    let body = generate_sh_shim(
+        Path::new("/proj/node_modules/foo/bin/foo.js"),
+        Path::new("/proj/node_modules/.bin/foo"),
+        None,
+        &["/proj/node_modules/.pnpm/node_modules".to_owned()],
+        None,
+    );
+    assert!(
+        body.contains("if [ -z \"$NODE_PATH\" ]; then\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules'\nelse\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules':\"$NODE_PATH\"\nfi\n",
+        ),
+        "body:\n{body}",
     );
 }
 

@@ -60,7 +60,13 @@ pub(super) fn discover_workspace_for_clean(
     let mut projects =
         initial_projects(workspace_dir, config, patterns.as_deref(), &custom_leaves)?;
     if !custom_leaves.is_empty() {
-        refine_projects(&mut projects, workspace_dir, config, patterns.as_deref(), None)?;
+        refine_projects(
+            &mut projects,
+            workspace_dir,
+            config,
+            patterns.as_deref(),
+            &RootDirIgnores::default(),
+        )?;
     }
     for root_clean_dir in &root_clean_dirs {
         if let Some(recovery_patterns) = patterns_entering_root_dir(
@@ -74,7 +80,7 @@ pub(super) fn discover_workspace_for_clean(
                 workspace_dir,
                 config,
                 Some(&recovery_patterns),
-                Some(root_clean_dir),
+                &RootDirIgnores::entering(workspace_dir, root_clean_dir)?,
             )?;
         }
     }
@@ -138,27 +144,42 @@ fn initial_projects(
     .wrap_err("finding workspace projects")
 }
 
+/// How a project search treats the root clean directory it descends into.
+#[derive(Default)]
+struct RootDirIgnores {
+    /// The entered root directory, normalized, which stays searchable.
+    entered: Option<PathBuf>,
+    /// The hoisted dependency directories under the entered root directory.
+    hoisted: Vec<PathBuf>,
+}
+
+impl RootDirIgnores {
+    fn entering(workspace_dir: &Path, root_dir: &Path) -> miette::Result<Self> {
+        Ok(Self {
+            entered: Some(lexical_normalize(root_dir)),
+            hoisted: hoisted_dirs_under_root(workspace_dir, root_dir)?,
+        })
+    }
+}
+
 fn refine_projects(
     projects: &mut Vec<Project>,
     workspace_dir: &Path,
     config: &Config,
     patterns: Option<&[String]>,
-    entered_root_dir: Option<&Path>,
+    root_dir_ignores: &RootDirIgnores,
 ) -> miette::Result<()> {
     let default_leaf = configured_modules_leaf(config);
     let workspace_norm = lexical_normalize(workspace_dir);
-    let entered_norm = entered_root_dir.map(lexical_normalize);
-    let hoisted_ignores = match entered_root_dir {
-        Some(entered) => hoisted_dirs_under_root(workspace_dir, entered)?,
-        None => Vec::new(),
-    };
     loop {
         let mut ignored_directories: Vec<PathBuf> = config
             .managed_directories()
             .into_iter()
-            .filter(|dir| entered_norm.as_deref() != Some(lexical_normalize(dir).as_path()))
+            .filter(|dir| {
+                root_dir_ignores.entered.as_deref() != Some(lexical_normalize(dir).as_path())
+            })
             .collect();
-        ignored_directories.extend(hoisted_ignores.iter().cloned());
+        ignored_directories.extend(root_dir_ignores.hoisted.iter().cloned());
         ignored_directories.extend(
             non_root_owned_modules_dirs(projects, &[], &workspace_norm, config, &default_leaf)
                 .into_values(),
