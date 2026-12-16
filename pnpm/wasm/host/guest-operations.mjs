@@ -203,8 +203,11 @@ function serializeResult (operation, result) {
 function replaceUint8Arrays (value) {
   if (value === null || typeof value !== 'object') return value
   if (types.isProxy(value)) throw useNativeReplacer
-  if (value instanceof Date || Buffer.isBuffer(value)) return value
-  if (typeof value.toJSON === 'function') throw useNativeReplacer
+  if (value instanceof Date || Buffer.isBuffer(value)) {
+    if (Object.getOwnPropertyDescriptor(value, 'toJSON')) throw useNativeReplacer
+    return value
+  }
+  if (hasToJsonHook(value)) throw useNativeReplacer
   if (value instanceof Number || value instanceof String || value instanceof Boolean) throw useNativeReplacer
   if (value instanceof Uint8Array) return Array.from(value)
   if (seenObjects.has(value)) throw new TypeError('Converting circular structure to JSON')
@@ -216,6 +219,16 @@ function replaceUint8Arrays (value) {
   return converted
 }
 
+function hasToJsonHook (value) {
+  let current = value
+  while (current !== null && current !== Object.prototype && current !== Array.prototype) {
+    const descriptor = Object.getOwnPropertyDescriptor(current, 'toJSON')
+    if (descriptor) return descriptor.get !== undefined || typeof descriptor.value === 'function'
+    current = Object.getPrototypeOf(current)
+  }
+  return false
+}
+
 function replaceArrayUint8Arrays (items) {
   let copy = null
   for (let index = 0; index < items.length; index++) {
@@ -224,10 +237,18 @@ function replaceArrayUint8Arrays (items) {
     const item = items[index]
     const converted = item !== null && typeof item === 'object' ? replaceUint8Arrays(item) : item
     if (copy === null && converted === item) continue
-    if (copy === null) copy = items.slice(0, index)
+    if (copy === null) copy = copyPrefixElements(items, index)
     copy.push(converted)
   }
   return copy ?? items
+}
+
+function copyPrefixElements (items, count) {
+  const copy = []
+  for (let index = 0; index < count; index++) {
+    copy.push(items[index])
+  }
+  return copy
 }
 
 function replaceObjectUint8Arrays (object) {

@@ -415,6 +415,7 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
   let plainReads = 0
   let binaryReads = 0
   let arrayReads = 0
+  let toJsonGetterReads = 0
   const services = createGuestOperations({
     async dispatch (request) {
       if (request.operation === 'getters-plain') {
@@ -436,6 +437,15 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       }
       if (request.operation === 'tojson-nested') {
         return { toJSON () { return { label: 'keep', bytes: Uint8Array.of(1, 2), toJSON () { return 'drop' } } } }
+      }
+      if (request.operation === 'tojson-getter') {
+        return { get toJSON () { toJsonGetterReads++; return () => ({ bytes: Uint8Array.of(9) }) } }
+      }
+      if (request.operation === 'custom-array-methods') {
+        const list = [Uint8Array.of(1), Uint8Array.of(2)]
+        list.slice = null
+        list.push = null
+        return list
       }
       if (request.operation === 'proxy-object') {
         return new Proxy({ bytes: Uint8Array.of(1), count: 1 }, {
@@ -467,6 +477,8 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       ['getters-array', { ok: true, value: [[1], 1] }],
       ['tojson-self-ref', { ok: true, value: { again: 1 } }],
       ['tojson-nested', { ok: true, value: { label: 'keep', bytes: [1, 2] } }],
+      ['tojson-getter', { ok: true, value: { bytes: [9] } }],
+      ['custom-array-methods', { ok: true, value: [[1], [2]] }],
       ['proxy-object', { ok: true, value: { bytes: [1], count: 2 } }],
       ['proxy-array', { ok: true, value: [[1], 2] }],
       ['own-proto', JSON.parse('{"ok":true,"value":{"__proto__":{"keep":1},"bytes":[1]}}')],
@@ -481,6 +493,7 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
     assert.equal(plainReads, 1)
     assert.equal(binaryReads, 1)
     assert.equal(arrayReads, 1)
+    assert.equal(toJsonGetterReads, 1)
   } finally {
     await services.close()
   }
