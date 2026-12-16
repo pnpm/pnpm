@@ -67,11 +67,8 @@ fn a_read_on_a_full_pool_waits_until_a_connection_is_released() {
                 .expect("report the finished read");
         }
     });
-    assert!(
-        finishes
-            .recv_timeout(Duration::from_millis(200))
-            .is_err()
-    );
+    let early = finishes.recv_timeout(Duration::from_millis(200));
+    assert!(early.is_err(), "a read finished while the pool was full");
     drop(held);
     finishes
         .recv_timeout(Duration::from_secs(10))
