@@ -208,7 +208,10 @@ impl CliArgs {
         {
             if matches!(
                 self.command,
-                CliCommand::List(_) | CliCommand::Ll(_) | CliCommand::Licenses(_),
+                CliCommand::List(_)
+                    | CliCommand::Ll(_)
+                    | CliCommand::Licenses(_)
+                    | CliCommand::Why(_),
             ) && dir != resolve_real_dir(&workspace_dir)
             {
                 return;
