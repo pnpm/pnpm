@@ -201,7 +201,8 @@ impl ExtractedLicenses {
 
 /// The `LicenseRef-` identifiers `expression` names, or `None` when it names
 /// one this document cannot declare: a `DocumentRef-` into another document,
-/// or a reference whose prefix is not cased as SPDX writes it.
+/// a reference whose prefix is not cased as SPDX writes it, or one with an
+/// empty suffix.
 fn local_license_refs(expression: &str) -> Option<Vec<&str>> {
     let mut license_refs = Vec::new();
     for token in expression
@@ -212,7 +213,10 @@ fn local_license_refs(expression: &str) -> Option<Vec<&str>> {
         if lowercase.starts_with("documentref-") {
             return None;
         }
-        if token.starts_with("LicenseRef-") {
+        if token
+            .strip_prefix("LicenseRef-")
+            .is_some_and(|suffix| !suffix.is_empty())
+        {
             license_refs.push(token);
         } else if lowercase.starts_with("licenseref-") {
             return None;

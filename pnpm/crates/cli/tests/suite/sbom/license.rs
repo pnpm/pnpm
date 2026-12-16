@@ -140,6 +140,26 @@ fn sbom_spdx_declares_an_expression_with_a_document_ref_as_free_text() {
 }
 
 #[test]
+fn sbom_spdx_declares_a_license_ref_without_a_suffix_as_free_text() {
+    let tmp = copy_fixture("simple-sbom");
+
+    for (license, expected) in [
+        ("LicenseRef-", "LicenseRef-LicenseRef-"),
+        ("MIT OR LicenseRef-", "LicenseRef-MIT-OR-LicenseRef-"),
+    ] {
+        set_dependency_license(tmp.path(), license);
+
+        let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+        assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], expected);
+        assert_eq!(
+            document["hasExtractedLicensingInfos"],
+            serde_json::json!([{ "licenseId": expected, "name": license, "extractedText": license }]),
+        );
+    }
+}
+
+#[test]
 fn sbom_spdx_keeps_keywords_and_skips_blank_licenses() {
     let tmp = copy_fixture("simple-sbom");
 
