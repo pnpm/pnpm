@@ -56,6 +56,18 @@ impl ParentPkgAliases {
         }
         false
     }
+
+    /// Visit each level's alias set from innermost to root, stopping early
+    /// when `visit` returns `false`.
+    pub(crate) fn for_each_level(&self, mut visit: impl FnMut(&HashSet<String>) -> bool) {
+        let mut level = Some(self);
+        while let Some(current) = level {
+            if !visit(&current.names) {
+                break;
+            }
+            level = current.parent.as_deref();
+        }
+    }
 }
 
 /// The names `manifest` resolves as its own dependencies, which it
