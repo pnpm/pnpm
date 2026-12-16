@@ -1,20 +1,16 @@
 use super::super::HashMap;
 
 /// Compact bitset over interned shadowable alias indices. Up to 128 aliases fit
-/// inline with zero heap allocation; larger workspaces spill into boxed words.
+/// inline with zero heap allocation; larger workspaces spill into heap words.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub(super) struct AliasMask {
     inline: u128,
-    extra: Option<Box<[u64]>>,
+    extra: Vec<u64>,
 }
 
 impl AliasMask {
     pub(super) fn is_empty(&self) -> bool {
-        self.inline == 0
-            && self.extra
-                .as_deref()
-                .map(|words| words.iter())
-                .is_none_or(|mut iter| iter.all(|&word| word == 0))
+        self.inline == 0 && self.extra.iter().all(|&word| word == 0)
     }
 
     pub(super) fn set(&mut self, bit: usize) {
@@ -24,44 +20,32 @@ impl AliasMask {
         }
         let word_idx = (bit - 128) / 64;
         let bit_idx = (bit - 128) % 64;
-        let mut words = self.extra
-            .take()
-            .map(Vec::from)
-            .unwrap_or_default();
-        if words.len() <= word_idx {
-            words.resize(word_idx + 1, 0);
+        if self.extra.len() <= word_idx {
+            self.extra.resize(word_idx + 1, 0);
         }
-        words[word_idx] |= 1u64 << bit_idx;
-        self.extra = Some(words.into_boxed_slice());
+        self.extra[word_idx] |= 1u64 << bit_idx;
     }
 
     pub(super) fn or_assign(&mut self, other: &Self) {
         self.inline |= other.inline;
-        let Some(other_words) = other.extra.as_deref() else {
+        if other.extra.is_empty() {
             return;
-        };
-        let mut words = self.extra
-            .take()
-            .map(Vec::from)
-            .unwrap_or_default();
-        if words.len() < other_words.len() {
-            words.resize(other_words.len(), 0);
         }
-        for (dst, &src) in words.iter_mut().zip(other_words) {
+        if self.extra.len() < other.extra.len() {
+            self.extra.resize(other.extra.len(), 0);
+        }
+        for (dst, &src) in self.extra.iter_mut().zip(&other.extra) {
             *dst |= src;
         }
-        self.extra = Some(words.into_boxed_slice());
     }
 
     pub(super) fn intersects(&self, other: &Self) -> bool {
         if (self.inline & other.inline) != 0 {
             return true;
         }
-        let (Some(left), Some(right)) = (self.extra.as_deref(), other.extra.as_deref()) else {
-            return false;
-        };
-        left.iter()
-            .zip(right)
+        self.extra
+            .iter()
+            .zip(&other.extra)
             .any(|(&a, &b)| (a & b) != 0)
     }
 
@@ -69,16 +53,12 @@ impl AliasMask {
         if (self.inline & !allowed.inline) != 0 {
             return true;
         }
-        let Some(words) = self.extra.as_deref() else {
-            return false;
-        };
-        let allowed_words = allowed.extra.as_deref().unwrap_or(&[]);
-        words
+        self.extra
             .iter()
             .enumerate()
             .any(|(idx, &word)| {
                 (word
-                    & !allowed_words
+                    & !allowed.extra
                         .get(idx)
                         .copied()
                         .unwrap_or(0))
@@ -93,20 +73,18 @@ impl AliasMask {
             out.push(bit);
             inline &= inline - 1;
         }
-        push_extra_bits(self.extra.as_deref(), other.and_then(|rhs| rhs.extra.as_deref()), out);
+        let other_extra = other
+            .map(|rhs| rhs.extra.as_slice())
+            .unwrap_or(&[]);
+        push_extra_bits(&self.extra, other_extra, out);
     }
 }
 
-fn push_extra_bits(left: Option<&[u64]>, right: Option<&[u64]>, out: &mut Vec<usize>) {
-    let left_words = left.unwrap_or(&[]);
-    let right_words = right.unwrap_or(&[]);
-    let len = left_words.len().max(right_words.len());
+fn push_extra_bits(left: &[u64], right: &[u64], out: &mut Vec<usize>) {
+    let len = left.len().max(right.len());
     for word_idx in 0..len {
-        let mut word = left_words
-            .get(word_idx)
-            .copied()
-            .unwrap_or(0)
-            | right_words
+        let mut word = left.get(word_idx).copied().unwrap_or(0)
+            | right
                 .get(word_idx)
                 .copied()
                 .unwrap_or(0);

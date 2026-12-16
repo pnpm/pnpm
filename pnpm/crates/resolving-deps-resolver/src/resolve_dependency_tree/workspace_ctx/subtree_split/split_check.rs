@@ -15,15 +15,15 @@ use super::{
         cmp_same_depth_paths,
         owner_wins_or_ties,
     },
-    split_summary::{
+    split_cache::{
         CachedNode,
-        NodeSplitDesc,
         SplitCache,
         SplitEpochs,
         SubtreeEvalInput,
-        SubtreeSummary,
+    },
+    split_summary::{
+        load_leaf_cached_node,
         load_subtree_eval_input,
-        node_split_desc,
     },
 };
 use std::cmp::Ordering;
@@ -73,8 +73,23 @@ struct SplitCandidate {
     pkg_id: Arc<str>,
     depth: i32,
     parent_path_idx: usize,
-    scope_mask: AliasMask,
-    children_scope_mask: AliasMask,
+    scope_mask: Arc<AliasMask>,
+    children_scope_mask: Arc<AliasMask>,
+}
+
+struct PendingParent {
+    parent_depth: i32,
+    parent_path_idx: usize,
+    parent_scope: Arc<AliasMask>,
+    node: Arc<CachedNode>,
+}
+
+#[derive(Default)]
+struct LevelBuffers {
+    current: Vec<SplitCandidate>,
+    next: Vec<SplitCandidate>,
+    nodes: Vec<(usize, Arc<CachedNode>)>,
+    parents: Vec<PendingParent>,
 }
 
 struct BfsWorkspace<'ctx> {
@@ -94,6 +109,8 @@ fn run_fast_bfs(
     eval: SubtreeEvalInput,
 ) -> BfsOutcome {
     let mut guard = AncestorGuard::new(&owner.parent_path, Arc::from(pkg_id));
+    let root_node = eval.root_node;
+    let root_scope_mask = eval.root_scope_mask;
     let mut work = BfsWorkspace {
         ctx,
         owner,
@@ -103,40 +120,38 @@ fn run_fast_bfs(
         surviving_buf: Vec::new(),
         winners_buf: Vec::new(),
     };
-    let mut current_level = Vec::new();
-    let mut next_level = Vec::new();
-    let root_input = PushChildrenInput {
+    let mut bufs = LevelBuffers::default();
+    let root_parent = PushChildrenInput {
         parent_depth: owner.depth,
         parent_path_idx: 0,
-        parent_scope: &eval.root_scope_mask,
-        node: &eval.root_node,
+        parent_scope: &root_scope_mask,
+        node: &root_node,
     };
     let outcome = {
         let state = &ctx.workspace.children.split_cache;
         let epochs = state.epochs();
         let cache = state.lock_cache();
-        push_children_with_cache(&work, &cache, epochs, &guard, &root_input, &mut current_level)
+        push_children_with_cache(&work, &cache, epochs, &guard, &root_parent, &mut bufs.current)
     };
     if matches!(outcome, BfsOutcome::Restart) {
         return BfsOutcome::Restart;
     }
-    run_bfs_levels(&mut work, &mut guard, &mut current_level, &mut next_level)
+    run_bfs_levels(&mut work, &mut guard, &mut bufs)
 }
 
 fn run_bfs_levels(
     work: &mut BfsWorkspace<'_>,
     guard: &mut AncestorGuard<'_>,
-    current_level: &mut Vec<SplitCandidate>,
-    next_level: &mut Vec<SplitCandidate>,
+    bufs: &mut LevelBuffers,
 ) -> BfsOutcome {
-    while !current_level.is_empty() {
-        next_level.clear();
-        level_winner_indices(&guard.arena, current_level, &mut work.winners_buf);
-        let outcome = advance_split_level(work, guard, current_level, next_level);
+    while !bufs.current.is_empty() {
+        bufs.next.clear();
+        level_winner_indices(&guard.arena, &bufs.current, &mut work.winners_buf);
+        let outcome = advance_split_level(work, guard, bufs);
         if !matches!(outcome, BfsOutcome::Unchanged) {
             return outcome;
         }
-        std::mem::swap(current_level, next_level);
+        std::mem::swap(&mut bufs.current, &mut bufs.next);
     }
     BfsOutcome::Unchanged
 }
@@ -144,22 +159,21 @@ fn run_bfs_levels(
 fn advance_split_level(
     work: &mut BfsWorkspace<'_>,
     guard: &mut AncestorGuard<'_>,
-    current_level: &[SplitCandidate],
-    next_level: &mut Vec<SplitCandidate>,
+    bufs: &mut LevelBuffers,
 ) -> BfsOutcome {
-    filter_owned_winners(work, &guard.arena, current_level);
+    filter_owned_winners(work, &guard.arena, &bufs.current);
     if work.surviving_buf.is_empty() {
         return BfsOutcome::Unchanged;
     }
     loop {
-        match try_advance_level_cached(work, guard, current_level, next_level) {
+        match try_advance_level_cached(work, guard, bufs) {
             Ok(outcome) => return outcome,
             Err(LevelCacheMiss::Restart) => return BfsOutcome::Restart,
             Err(LevelCacheMiss::Missing(pkg_id)) => {
                 if let Err(outcome) = warm_missing_node(work, &pkg_id) {
                     return outcome;
                 }
-                next_level.clear();
+                bufs.next.clear();
             }
         }
     }
@@ -168,22 +182,12 @@ fn advance_split_level(
 fn try_advance_level_cached(
     work: &BfsWorkspace<'_>,
     guard: &mut AncestorGuard<'_>,
-    current_level: &[SplitCandidate],
-    next_level: &mut Vec<SplitCandidate>,
+    bufs: &mut LevelBuffers,
 ) -> Result<BfsOutcome, LevelCacheMiss> {
-    let state = &work.ctx.workspace.children.split_cache;
-    let epochs = state.epochs();
-    let cache = state.lock_cache();
-    if cache.alias_epoch != work.alias_epoch {
-        return Err(LevelCacheMiss::Restart);
-    }
-    for &cand_idx in &work.surviving_buf {
-        let cand = &current_level[cand_idx];
-        let Some(cached) =
-            lookup_cached_node(&cache, work.fallback_nodes.as_ref(), &cand.pkg_id, epochs)
-        else {
-            return Err(LevelCacheMiss::Missing(Arc::clone(&cand.pkg_id)));
-        };
+    collect_level_nodes(work, bufs)?;
+    bufs.parents.clear();
+    for (cand_idx, cached) in bufs.nodes.drain(..) {
+        let cand = &bufs.current[cand_idx];
         if cached.desc.changes_split(&cand.scope_mask) {
             return Ok(BfsOutcome::Changed);
         }
@@ -191,20 +195,68 @@ fn try_advance_level_cached(
             continue;
         }
         let path_idx = guard.push(cand.parent_path_idx, Arc::clone(&cand.pkg_id));
-        let input = PushChildrenInput {
+        bufs.parents.push(PendingParent {
             parent_depth: cand.depth,
             parent_path_idx: path_idx,
-            parent_scope: &cand.children_scope_mask,
+            parent_scope: Arc::clone(&cand.children_scope_mask),
             node: cached,
+        });
+    }
+    push_pending_parents(work, guard, bufs)?;
+    Ok(BfsOutcome::Unchanged)
+}
+
+fn collect_level_nodes(
+    work: &BfsWorkspace<'_>,
+    bufs: &mut LevelBuffers,
+) -> Result<(), LevelCacheMiss> {
+    bufs.nodes.clear();
+    let state = &work.ctx.workspace.children.split_cache;
+    let epochs = state.epochs();
+    let cache = state.lock_cache();
+    if cache.alias_epoch != work.alias_epoch {
+        return Err(LevelCacheMiss::Restart);
+    }
+    for &cand_idx in &work.surviving_buf {
+        let pkg_id = &bufs.current[cand_idx].pkg_id;
+        let Some(cached) = lookup_cached_node(&cache, work.fallback_nodes.as_ref(), pkg_id, epochs)
+        else {
+            return Err(LevelCacheMiss::Missing(Arc::clone(pkg_id)));
+        };
+        bufs.nodes.push((cand_idx, Arc::clone(cached)));
+    }
+    Ok(())
+}
+
+fn push_pending_parents(
+    work: &BfsWorkspace<'_>,
+    guard: &AncestorGuard<'_>,
+    bufs: &mut LevelBuffers,
+) -> Result<(), LevelCacheMiss> {
+    if bufs.parents.is_empty() {
+        return Ok(());
+    }
+    let state = &work.ctx.workspace.children.split_cache;
+    let epochs = state.epochs();
+    let cache = state.lock_cache();
+    if cache.alias_epoch != work.alias_epoch {
+        return Err(LevelCacheMiss::Restart);
+    }
+    for parent in bufs.parents.drain(..) {
+        let input = PushChildrenInput {
+            parent_depth: parent.parent_depth,
+            parent_path_idx: parent.parent_path_idx,
+            parent_scope: &parent.parent_scope,
+            node: &parent.node,
         };
         if matches!(
-            push_children_with_cache(work, &cache, epochs, guard, &input, next_level),
+            push_children_with_cache(work, &cache, epochs, guard, &input, &mut bufs.next),
             BfsOutcome::Restart,
         ) {
             return Err(LevelCacheMiss::Restart);
         }
     }
-    Ok(BfsOutcome::Unchanged)
+    Ok(())
 }
 
 fn lookup_cached_node<'cache>(
@@ -212,15 +264,13 @@ fn lookup_cached_node<'cache>(
     fallback_nodes: Option<&'cache HashMap<Arc<str>, Arc<CachedNode>>>,
     pkg_id: &str,
     epochs: SplitEpochs,
-) -> Option<&'cache CachedNode> {
+) -> Option<&'cache Arc<CachedNode>> {
     fallback_nodes
         .and_then(|nodes| nodes.get(pkg_id))
-        .map(Arc::as_ref)
         .or_else(|| {
             cache.nodes
                 .get(pkg_id)
                 .filter(|node| node.summary.is_valid(epochs, cache.alias_epoch))
-                .map(Arc::as_ref)
         })
 }
 
@@ -282,62 +332,13 @@ fn load_single_node_for_bfs(
         }
         return Ok(eval.root_node);
     }
-    load_leaf_node_for_bfs(work, pkg_id)
-}
-
-fn load_leaf_node_for_bfs(
-    work: &BfsWorkspace<'_>,
-    pkg_id: &Arc<str>,
-) -> Result<Arc<CachedNode>, BfsOutcome> {
-    let manifest = lock_recoverable(&work.ctx.workspace.tree.packages)
-        .get(pkg_id)
-        .and_then(|pkg| {
-            pkg.result().package.manifest
-                .as_ref()
-                .map(Arc::clone)
-        });
-    let standing = lock_recoverable(&work.ctx.workspace.children.owner_by_id)
-        .get(pkg_id)
-        .map(|entry| Arc::clone(&entry.peer_shadowed));
-    let mut cache = work.ctx.workspace.children.split_cache.lock_cache();
-    if cache.alias_epoch != work.alias_epoch {
-        return Err(BfsOutcome::Restart);
-    }
-    let Some(standing) = standing else {
-        return Ok(Arc::new(empty_leaf_cached_node()));
-    };
-    let auto_install_peers = work.ctx.workspace.policy.auto_install_peers;
-    let (desc, grew) = node_split_desc(
-        manifest.as_deref(),
-        Some(&*standing),
-        &mut cache.aliases,
-        auto_install_peers,
-    );
-    if grew {
-        cache.alias_epoch += 1;
-        return Err(BfsOutcome::Restart);
-    }
-    Ok(Arc::new(CachedNode {
-        desc,
-        own_edge_aliases: AliasMask::default(),
-        summary: SubtreeSummary::default(),
-        edges: None,
-    }))
-}
-
-fn empty_leaf_cached_node() -> CachedNode {
-    CachedNode {
-        desc: NodeSplitDesc::default(),
-        own_edge_aliases: AliasMask::default(),
-        summary: SubtreeSummary::default(),
-        edges: None,
-    }
+    load_leaf_cached_node(work.ctx, pkg_id, work.alias_epoch).ok_or(BfsOutcome::Restart)
 }
 
 struct PushChildrenInput<'node> {
     parent_depth: i32,
     parent_path_idx: usize,
-    parent_scope: &'node AliasMask,
+    parent_scope: &'node Arc<AliasMask>,
     node: &'node CachedNode,
 }
 
@@ -358,8 +359,7 @@ fn push_children_with_cache(
     if cache.alias_epoch != work.alias_epoch {
         return BfsOutcome::Restart;
     }
-    let mut children_scope = input.parent_scope.clone();
-    children_scope.or_assign(&input.node.own_edge_aliases);
+    let children_scope = children_scope_for(input.parent_scope, &input.node.own_edge_aliases);
     for edge in edges {
         if guard.contains(input.parent_path_idx, &edge.pkg_id) {
             continue;
@@ -374,11 +374,23 @@ fn push_children_with_cache(
             pkg_id: Arc::clone(&edge.pkg_id),
             depth: input.parent_depth + 1,
             parent_path_idx: input.parent_path_idx,
-            scope_mask: input.parent_scope.clone(),
-            children_scope_mask: children_scope.clone(),
+            scope_mask: Arc::clone(input.parent_scope),
+            children_scope_mask: Arc::clone(&children_scope),
         });
     }
     BfsOutcome::Unchanged
+}
+
+fn children_scope_for(
+    parent_scope: &Arc<AliasMask>,
+    own_edge_aliases: &AliasMask,
+) -> Arc<AliasMask> {
+    if own_edge_aliases.is_empty() {
+        return Arc::clone(parent_scope);
+    }
+    let mut extended = (**parent_scope).clone();
+    extended.or_assign(own_edge_aliases);
+    Arc::new(extended)
 }
 
 fn level_winner_indices(

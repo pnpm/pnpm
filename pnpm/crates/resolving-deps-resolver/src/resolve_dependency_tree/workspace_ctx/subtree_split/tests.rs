@@ -331,18 +331,70 @@ fn handles_more_than_128_distinct_shadowable_aliases() {
         &scope_with(&["peer-135"]),
     ));
 
-    // Also exercise FastBfs when an internal edge provides one of the >128 aliases.
+    // Also exercise FastBfs when an internal edge provides one of the >128 aliases
+    // and passes an extended mask through an intermediate node.
     let next_seed = make_owner(4, 5, &[], "seed");
+    graph.add_package("mid@1.0.0", plain_manifest("mid"), false);
+    graph.add_package("hop@1.0.0", plain_manifest("hop"), false);
+    graph.add_package("pin@1.0.0", plain_manifest("pin"), true);
     graph.record_node(
         "root@1.0.0",
         &next_seed,
         &[],
         &[("peer-135", "pin@1.0.0"), ("mid", "mid@1.0.0")],
     );
-    graph.record_node("mid@1.0.0", &next_seed, &[], &[("heavy", "heavy@1.0.0")]);
-    graph.add_package("mid@1.0.0", plain_manifest("mid"), false);
-    graph.add_package("pin@1.0.0", plain_manifest("pin"), true);
+    graph.record_node("mid@1.0.0", &next_seed, &[], &[("hop", "hop@1.0.0")]);
+    graph.record_node("hop@1.0.0", &next_seed, &[], &[("heavy", "heavy@1.0.0")]);
     assert!(subtree_changes_owner_split(&graph.ctx, "root@1.0.0", &query, &scope_with(&[])));
+}
+
+#[test]
+fn wide_package_with_duplicate_and_batched_targets_matches_reference() {
+    let graph = TestGraph::new(false);
+    let pin = "pin".to_string();
+    register_shadowable_dep_names(&graph.ctx, [&pin]);
+
+    let child_count = 100usize;
+    graph.add_package("root@1.0.0", plain_manifest("root"), false);
+    graph.add_package("leaf@1.0.0", shadowable_manifest("leaf", &[("pin", false)]), false);
+    let seed = make_owner(5, 5, &[], "seed");
+    let mut root_edges = Vec::new();
+    for idx in 0..child_count {
+        let id = format!("wide-{idx:03}@1.0.0");
+        let manifest = if idx + 1 == child_count {
+            shadowable_manifest(&id, &[("pin", false)])
+        } else {
+            plain_manifest(&id)
+        };
+        graph.add_package(&id, manifest, false);
+        graph.record_node(&id, &seed, &[], &[]);
+        root_edges.push((format!("dep-{idx:03}"), id.clone()));
+        // Duplicate target with distinct alias exercises O(1) child deduplication.
+        root_edges.push((format!("dup-{idx:03}"), id));
+    }
+    // Leave `leaf@1.0.0` unrecorded in `by_id` to exercise leaf fallback warming.
+    root_edges.push(("leaf".to_string(), "leaf@1.0.0".to_string()));
+    let edge_refs: Vec<(&str, &str)> = root_edges
+        .iter()
+        .map(|(alias, pkg)| (alias.as_str(), pkg.as_str()))
+        .collect();
+    graph.record_node("root@1.0.0", &seed, &[], &edge_refs);
+
+    let leaf_arc: Arc<str> = Arc::from("leaf@1.0.0");
+    claim_children_owner(&graph.ctx, &leaf_arc, 6, &Arc::default(), HashSet::default());
+
+    let query = make_owner(0, 0, &["imp@1.0.0"], "imp");
+    assert_eq!(
+        subtree_changes_owner_split(&graph.ctx, "root@1.0.0", &query, &scope_with(&[])),
+        reference_subtree_changes_owner_split(&graph.ctx, "root@1.0.0", &query, &scope_with(&[])),
+    );
+    assert!(subtree_changes_owner_split(&graph.ctx, "root@1.0.0", &query, &scope_with(&["pin"]),));
+    assert!(reference_subtree_changes_owner_split(
+        &graph.ctx,
+        "root@1.0.0",
+        &query,
+        &scope_with(&["pin"]),
+    ));
 }
 
 #[test]

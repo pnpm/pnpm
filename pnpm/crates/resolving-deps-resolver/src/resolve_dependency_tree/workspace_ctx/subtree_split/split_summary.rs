@@ -11,6 +11,14 @@ use super::{
         AliasMask,
         ShadowableAliasIndex,
     },
+    split_cache::{
+        CachedNode,
+        NodeSplitDesc,
+        SplitCache,
+        SplitEpochs,
+        SubtreeEvalInput,
+        SubtreeSummary,
+    },
     subgraph::{
         RawSubgraphNode,
         collect_recorded_subgraph,
@@ -23,158 +31,6 @@ use crate::{
     resolved_tree::ChildEdge,
 };
 use serde_json::Value;
-use std::sync::{
-    Mutex,
-    atomic::{
-        AtomicU64,
-        Ordering as AtomicOrdering,
-    },
-};
-
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
-pub(super) struct SplitEpochs {
-    pub(super) mutation: u64,
-    pub(super) insertion: u64,
-}
-
-#[derive(Default)]
-pub(in crate::resolve_dependency_tree) struct SplitCacheState {
-    mutation_epoch: AtomicU64,
-    insertion_epoch: AtomicU64,
-    cache: Mutex<SplitCache>,
-}
-
-impl SplitCacheState {
-    pub(in crate::resolve_dependency_tree) fn bump_mutation(&self) {
-        self.mutation_epoch.fetch_add(1, AtomicOrdering::Release);
-    }
-
-    pub(in crate::resolve_dependency_tree) fn bump_insertion(&self) {
-        self.insertion_epoch.fetch_add(1, AtomicOrdering::Release);
-    }
-
-    pub(in crate::resolve_dependency_tree) fn note_manifest_update(
-        &self,
-        previous: Option<&Arc<Value>>,
-        next: Option<&Arc<Value>>,
-    ) {
-        let changed = match (previous, next) {
-            (Some(old_manifest), Some(new_manifest)) => !Arc::ptr_eq(old_manifest, new_manifest),
-            (None, None) => false,
-            _ => true,
-        };
-        if changed {
-            self.bump_mutation();
-        }
-    }
-
-    pub(super) fn epochs(&self) -> SplitEpochs {
-        SplitEpochs {
-            mutation: self.mutation_epoch.load(AtomicOrdering::Acquire),
-            insertion: self.insertion_epoch.load(AtomicOrdering::Acquire),
-        }
-    }
-
-    pub(super) fn lock_cache(&self) -> std::sync::MutexGuard<'_, SplitCache> {
-        lock_recoverable(&self.cache)
-    }
-}
-
-#[derive(Default)]
-pub(super) struct SplitCache {
-    pub(super) alias_epoch: u64,
-    pub(super) aliases: ShadowableAliasIndex,
-    pub(super) nodes: HashMap<Arc<str>, Arc<CachedNode>>,
-}
-
-impl SplitCache {
-    pub(super) fn valid_node(&self, pkg_id: &str, epochs: SplitEpochs) -> Option<Arc<CachedNode>> {
-        self.nodes
-            .get(pkg_id)
-            .filter(|node| node.summary.is_valid(epochs, self.alias_epoch))
-            .map(Arc::clone)
-    }
-}
-
-#[derive(Debug, Default, Clone)]
-pub(super) struct NodeSplitDesc {
-    pub(super) always_mismatch: bool,
-    pub(super) must_be_present: AliasMask,
-    pub(super) must_be_absent: AliasMask,
-}
-
-impl NodeSplitDesc {
-    pub(super) fn may_change(&self) -> bool {
-        self.always_mismatch
-            || !self.must_be_present.is_empty()
-            || !self.must_be_absent.is_empty()
-    }
-
-    pub(super) fn changes_split(&self, scope_mask: &AliasMask) -> bool {
-        self.always_mismatch
-            || self.must_be_present.has_bits_not_in(scope_mask)
-            || self.must_be_absent.intersects(scope_mask)
-    }
-}
-
-#[derive(Debug, Default, Clone)]
-pub(super) struct SubtreeSummary {
-    pub(super) any_always_mismatch: bool,
-    pub(super) union_must_be_present: AliasMask,
-    pub(super) union_must_be_absent: AliasMask,
-    pub(super) internal_aliases: AliasMask,
-    pub(super) epochs: SplitEpochs,
-    pub(super) is_complete: bool,
-    pub(super) alias_epoch: u64,
-}
-
-impl SubtreeSummary {
-    pub(super) fn may_change(&self) -> bool {
-        self.any_always_mismatch
-            || !self.union_must_be_present.is_empty()
-            || !self.union_must_be_absent.is_empty()
-    }
-
-    pub(super) fn is_valid(&self, cur: SplitEpochs, alias_epoch: u64) -> bool {
-        self.alias_epoch == alias_epoch
-            && self.epochs.mutation == cur.mutation
-            && (self.is_complete || self.epochs.insertion == cur.insertion)
-    }
-
-    pub(super) fn definitely_safe(&self, root_scope_mask: &AliasMask) -> bool {
-        !self.any_always_mismatch
-            && !self.union_must_be_present.has_bits_not_in(root_scope_mask)
-            && !self.union_must_be_absent.intersects(root_scope_mask)
-            && !self.union_must_be_absent.intersects(&self.internal_aliases)
-    }
-
-    pub(super) fn fold_node_desc(&mut self, desc: &NodeSplitDesc) {
-        self.any_always_mismatch |= desc.always_mismatch;
-        self.union_must_be_present.or_assign(&desc.must_be_present);
-        self.union_must_be_absent.or_assign(&desc.must_be_absent);
-    }
-
-    pub(super) fn fold_summary(&mut self, child: &Self) {
-        self.any_always_mismatch |= child.any_always_mismatch;
-        self.union_must_be_present.or_assign(&child.union_must_be_present);
-        self.union_must_be_absent.or_assign(&child.union_must_be_absent);
-        self.internal_aliases.or_assign(&child.internal_aliases);
-    }
-}
-
-pub(super) struct CachedNode {
-    pub(super) desc: NodeSplitDesc,
-    pub(super) own_edge_aliases: AliasMask,
-    pub(super) summary: SubtreeSummary,
-    pub(super) edges: Option<Arc<Vec<ChildEdge>>>,
-}
-
-pub(super) struct SubtreeEvalInput {
-    pub(super) root_node: Arc<CachedNode>,
-    pub(super) root_scope_mask: AliasMask,
-    pub(super) alias_epoch: u64,
-    pub(super) fallback_nodes: Option<HashMap<Arc<str>, Arc<CachedNode>>>,
-}
 
 #[derive(Clone, Copy)]
 struct SubtreeBuildMeta {
@@ -193,7 +49,8 @@ pub(super) fn load_subtree_eval_input(
     {
         let cache = state.lock_cache();
         if let Some(root_node) = cache.valid_node(pkg_id, epochs) {
-            let root_scope_mask = root_scope_mask_for(children_scope, &cache.aliases, &root_node);
+            let root_scope_mask =
+                Arc::new(root_scope_mask_for(children_scope, &cache.aliases, &root_node));
             return Some(SubtreeEvalInput {
                 root_node,
                 root_scope_mask,
@@ -267,6 +124,12 @@ fn collect_stable_subgraph(
     Some((before, nodes))
 }
 
+struct InternedSubtree {
+    descs: Vec<NodeSplitDesc>,
+    own_aliases: Vec<AliasMask>,
+    alias_epoch: u64,
+}
+
 fn materialize_cached_subtree(
     ctx: &TreeCtx,
     pkg_id: &str,
@@ -275,24 +138,83 @@ fn materialize_cached_subtree(
     meta: SubtreeBuildMeta,
 ) -> SubtreeEvalInput {
     let auto_install_peers = ctx.workspace.policy.auto_install_peers;
+    let interned = match intern_or_reuse_cached(
+        ctx,
+        pkg_id,
+        children_scope,
+        nodes,
+        auto_install_peers,
+        meta,
+    ) {
+        Ok(hit) => return hit,
+        Err(interned) => interned,
+    };
+    let built = assemble_cached_nodes(
+        nodes,
+        interned.descs,
+        interned.own_aliases,
+        meta,
+        interned.alias_epoch,
+    );
+    let root_node = Arc::clone(&built[0]);
+    let mut cache = ctx.workspace.children.split_cache.lock_cache();
+    let root_scope_mask = Arc::new(root_scope_mask_for(children_scope, &cache.aliases, &root_node));
+    let can_store = meta.cacheable && cache.alias_epoch == interned.alias_epoch;
+    let eval_epoch = if can_store { cache.alias_epoch } else { interned.alias_epoch };
+    let fallback_nodes = store_or_fallback(&mut cache, nodes, built, can_store);
+    SubtreeEvalInput { root_node, root_scope_mask, alias_epoch: eval_epoch, fallback_nodes }
+}
+
+fn intern_or_reuse_cached(
+    ctx: &TreeCtx,
+    pkg_id: &str,
+    children_scope: &ParentPkgAliases,
+    nodes: &[RawSubgraphNode],
+    auto_install_peers: bool,
+    meta: SubtreeBuildMeta,
+) -> Result<SubtreeEvalInput, InternedSubtree> {
     let mut cache = ctx.workspace.children.split_cache.lock_cache();
     if meta.cacheable
         && let Some(root_node) = cache.valid_node(pkg_id, meta.epochs)
     {
-        let root_scope_mask = root_scope_mask_for(children_scope, &cache.aliases, &root_node);
-        return SubtreeEvalInput {
+        let root_scope_mask =
+            Arc::new(root_scope_mask_for(children_scope, &cache.aliases, &root_node));
+        return Ok(SubtreeEvalInput {
             root_node,
             root_scope_mask,
             alias_epoch: cache.alias_epoch,
             fallback_nodes: None,
-        };
+        });
     }
-    let built = build_cached_nodes(&mut cache, nodes, auto_install_peers, meta);
-    let root_node = Arc::clone(&built[0]);
-    let root_scope_mask = root_scope_mask_for(children_scope, &cache.aliases, &root_node);
-    let alias_epoch = cache.alias_epoch;
-    let fallback_nodes = store_or_fallback(&mut cache, nodes, built, meta.cacheable);
-    SubtreeEvalInput { root_node, root_scope_mask, alias_epoch, fallback_nodes }
+    Err(intern_subtree_masks(&mut cache, nodes, auto_install_peers))
+}
+
+fn intern_subtree_masks(
+    cache: &mut SplitCache,
+    nodes: &[RawSubgraphNode],
+    auto_install_peers: bool,
+) -> InternedSubtree {
+    let mut descs = Vec::with_capacity(nodes.len());
+    let mut grew_aliases = false;
+    for node in nodes {
+        let standing = node.owner_shadowed.as_deref().or(node.recorded_shadowed.as_deref());
+        let (desc, grew) = node_split_desc(
+            node.manifest.as_deref(),
+            standing,
+            &mut cache.aliases,
+            auto_install_peers,
+        );
+        grew_aliases |= grew;
+        descs.push(desc);
+    }
+    if grew_aliases {
+        cache.alias_epoch += 1;
+    }
+    let own_aliases = nodes
+        .iter()
+        .map(|node| edge_alias_mask(node.edges.as_deref().map(Vec::as_slice), &cache.aliases))
+        .collect();
+    InternedSubtree { descs, own_aliases, alias_epoch: cache.alias_epoch }
 }
 
 fn store_or_fallback(
@@ -316,37 +238,18 @@ fn store_or_fallback(
     )
 }
 
-fn build_cached_nodes(
-    cache: &mut SplitCache,
+fn assemble_cached_nodes(
     nodes: &[RawSubgraphNode],
-    auto_install_peers: bool,
+    descs: Vec<NodeSplitDesc>,
+    own_aliases: Vec<AliasMask>,
     meta: SubtreeBuildMeta,
+    alias_epoch: u64,
 ) -> Vec<Arc<CachedNode>> {
-    let mut descs = Vec::with_capacity(nodes.len());
-    let mut grew_aliases = false;
-    for node in nodes {
-        let standing = node.owner_shadowed.as_deref().or(node.recorded_shadowed.as_deref());
-        let (desc, grew) = node_split_desc(
-            node.manifest.as_deref(),
-            standing,
-            &mut cache.aliases,
-            auto_install_peers,
-        );
-        grew_aliases |= grew;
-        descs.push(desc);
-    }
-    if grew_aliases {
-        cache.alias_epoch += 1;
-    }
-    let own_aliases: Vec<AliasMask> = nodes
-        .iter()
-        .map(|node| edge_alias_mask(node.edges.as_deref().map(Vec::as_slice), &cache.aliases))
-        .collect();
     let mut summaries = compute_subtree_summaries(nodes, &descs, &own_aliases);
     for summary in &mut summaries {
         summary.epochs = meta.epochs;
         summary.is_complete = meta.all_complete;
-        summary.alias_epoch = cache.alias_epoch;
+        summary.alias_epoch = alias_epoch;
     }
     nodes
         .iter()
@@ -406,4 +309,56 @@ fn edge_alias_mask(edges: Option<&[ChildEdge]>, aliases: &ShadowableAliasIndex) 
         }
     }
     mask
+}
+
+/// Load a standalone node not present in `children.by_id` (e.g. a leaf). Returns
+/// `None` if interning its peers advances `alias_epoch`, requiring a BFS restart.
+pub(super) fn load_leaf_cached_node(
+    ctx: &TreeCtx,
+    pkg_id: &Arc<str>,
+    expected_alias_epoch: u64,
+) -> Option<Arc<CachedNode>> {
+    let manifest = lock_recoverable(&ctx.workspace.tree.packages)
+        .get(pkg_id)
+        .and_then(|pkg| {
+            pkg.result().package.manifest
+                .as_ref()
+                .map(Arc::clone)
+        });
+    let standing = lock_recoverable(&ctx.workspace.children.owner_by_id)
+        .get(pkg_id)
+        .map(|entry| Arc::clone(&entry.peer_shadowed));
+    let mut cache = ctx.workspace.children.split_cache.lock_cache();
+    if cache.alias_epoch != expected_alias_epoch {
+        return None;
+    }
+    let Some(standing) = standing else {
+        return Some(Arc::new(empty_leaf_cached_node()));
+    };
+    let auto_install_peers = ctx.workspace.policy.auto_install_peers;
+    let (desc, grew) = node_split_desc(
+        manifest.as_deref(),
+        Some(&*standing),
+        &mut cache.aliases,
+        auto_install_peers,
+    );
+    if grew {
+        cache.alias_epoch += 1;
+        return None;
+    }
+    Some(Arc::new(CachedNode {
+        desc,
+        own_edge_aliases: AliasMask::default(),
+        summary: SubtreeSummary::default(),
+        edges: None,
+    }))
+}
+
+fn empty_leaf_cached_node() -> CachedNode {
+    CachedNode {
+        desc: NodeSplitDesc::default(),
+        own_edge_aliases: AliasMask::default(),
+        summary: SubtreeSummary::default(),
+        edges: None,
+    }
 }

@@ -1,7 +1,8 @@
-pub(in crate::resolve_dependency_tree) use split_summary::SplitCacheState;
+pub(in crate::resolve_dependency_tree) use split_cache::SplitCacheState;
 
 mod alias_mask;
 mod path_chain;
+mod split_cache;
 mod split_check;
 mod split_summary;
 mod subgraph;

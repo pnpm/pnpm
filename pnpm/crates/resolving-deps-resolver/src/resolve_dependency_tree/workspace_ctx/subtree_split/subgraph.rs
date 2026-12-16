@@ -19,60 +19,73 @@ pub(super) struct RawSubgraphNode {
     pub(super) is_complete: bool,
 }
 
+const SUBGRAPH_LOCK_BATCH: usize = 64;
+
+struct SubgraphCollectState {
+    index_by_id: HashMap<Arc<str>, usize>,
+    nodes: Vec<RawSubgraphNode>,
+    seen_stamp: Vec<usize>,
+}
+
 pub(super) fn collect_recorded_subgraph(
     ctx: &TreeCtx,
     root_id: &str,
 ) -> Option<Vec<RawSubgraphNode>> {
-    let by_id = lock_recoverable(&ctx.workspace.children.by_id);
-    if !by_id.contains_key(root_id) {
-        return None;
-    }
-    let mut index_by_id: HashMap<Arc<str>, usize> = HashMap::default();
-    let mut nodes = Vec::new();
+    let mut state = SubgraphCollectState {
+        index_by_id: HashMap::default(),
+        nodes: Vec::new(),
+        seen_stamp: Vec::new(),
+    };
     let root_arc = Arc::<str>::from(root_id);
-    index_by_id.insert(Arc::clone(&root_arc), 0);
-    nodes.push(empty_raw_node(root_arc));
+    state.index_by_id.insert(Arc::clone(&root_arc), 0);
+    state.nodes.push(empty_raw_node(root_arc));
+    state.seen_stamp.push(0);
     let mut cursor = 0usize;
-    while cursor < nodes.len() {
-        expand_raw_node(&by_id, &mut index_by_id, &mut nodes, cursor);
-        cursor += 1;
+    while cursor < state.nodes.len() {
+        let by_id = lock_recoverable(&ctx.workspace.children.by_id);
+        if cursor == 0 && !by_id.contains_key(root_id) {
+            return None;
+        }
+        let batch_end = cursor + SUBGRAPH_LOCK_BATCH;
+        while cursor < state.nodes.len() && cursor < batch_end {
+            expand_raw_node(&by_id, &mut state, cursor);
+            cursor += 1;
+        }
     }
-    Some(nodes)
+    Some(state.nodes)
 }
 
 fn expand_raw_node(
     by_id: &HashMap<Arc<str>, RecordedChildren>,
-    index_by_id: &mut HashMap<Arc<str>, usize>,
-    nodes: &mut Vec<RawSubgraphNode>,
+    state: &mut SubgraphCollectState,
     cursor: usize,
 ) {
-    let Some(recorded) = by_id.get(&nodes[cursor].pkg_id) else {
+    let Some(recorded) = by_id.get(&state.nodes[cursor].pkg_id) else {
         return;
     };
     let edges = Arc::clone(&recorded.edges);
-    nodes[cursor].recorded_shadowed = Some(Arc::clone(&recorded.context.peer_shadowed));
+    state.nodes[cursor].recorded_shadowed = Some(Arc::clone(&recorded.context.peer_shadowed));
+    let stamp = cursor + 1;
     let mut child_indices = Vec::with_capacity(edges.len());
     for edge in edges.iter() {
-        let child_idx = intern_raw_node(index_by_id, nodes, &edge.pkg_id);
-        if !child_indices.contains(&child_idx) {
+        let child_idx = intern_raw_node(state, &edge.pkg_id);
+        if state.seen_stamp[child_idx] != stamp {
+            state.seen_stamp[child_idx] = stamp;
             child_indices.push(child_idx);
         }
     }
-    nodes[cursor].edges = Some(edges);
-    nodes[cursor].child_indices = child_indices;
+    state.nodes[cursor].edges = Some(edges);
+    state.nodes[cursor].child_indices = child_indices;
 }
 
-fn intern_raw_node(
-    index_by_id: &mut HashMap<Arc<str>, usize>,
-    nodes: &mut Vec<RawSubgraphNode>,
-    pkg_id: &Arc<str>,
-) -> usize {
-    if let Some(&idx) = index_by_id.get(pkg_id) {
+fn intern_raw_node(state: &mut SubgraphCollectState, pkg_id: &Arc<str>) -> usize {
+    if let Some(&idx) = state.index_by_id.get(pkg_id) {
         return idx;
     }
-    let idx = nodes.len();
-    index_by_id.insert(Arc::clone(pkg_id), idx);
-    nodes.push(empty_raw_node(Arc::clone(pkg_id)));
+    let idx = state.nodes.len();
+    state.index_by_id.insert(Arc::clone(pkg_id), idx);
+    state.nodes.push(empty_raw_node(Arc::clone(pkg_id)));
+    state.seen_stamp.push(0);
     idx
 }
 

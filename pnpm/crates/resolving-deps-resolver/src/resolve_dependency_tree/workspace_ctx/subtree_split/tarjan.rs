@@ -1,7 +1,7 @@
 use super::{
     super::HashSet,
     alias_mask::AliasMask,
-    split_summary::{
+    split_cache::{
         NodeSplitDesc,
         SubtreeSummary,
     },
