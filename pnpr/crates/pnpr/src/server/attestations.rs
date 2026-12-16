@@ -19,6 +19,7 @@ use pnpr_error::RegistryError;
 use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
+    is_safe_path_segment,
 };
 use pnpr_policy::Identity;
 use pnpr_storage::publish::extract_predicate_type;
@@ -103,11 +104,9 @@ async fn serve_attestations(
 
 fn parse_attestation_spec(spec: &str) -> Option<(&str, &str)> {
     let (raw_pkg, version) = spec.rsplit_once('@')?;
-    if raw_pkg.is_empty()
-        || version.is_empty()
-        || version.contains(['/', '\\', '?', '#'])
-        || version.contains("..")
-    {
+    // The version reaches the upstream URL verbatim, so it must not carry an
+    // escape the upstream would decode into a version other than the screened one.
+    if raw_pkg.is_empty() || !is_safe_path_segment(version) || version.contains("..") {
         return None;
     }
     Some((raw_pkg, version))
