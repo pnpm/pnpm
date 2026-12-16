@@ -1821,7 +1821,7 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
         let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
         assert!(
             lockfile.contains(&format!(r#""version": "tool:{version}""#)),
-            "{case}\n{lockfile}"
+            "{case}\n{lockfile}",
         );
         let lifecycle_marker = app.join("node_modules/dep/lifecycle-ran");
         assert!(lifecycle_marker.exists(), "{case}: missing {lifecycle_marker:?}");

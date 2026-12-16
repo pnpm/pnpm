@@ -115,11 +115,7 @@ pub(super) async fn workspace_outdated(
         usize::try_from(inputs.config.workspace_concurrency).unwrap_or(usize::MAX).max(1);
     let mut project_results = Vec::with_capacity(project_inputs.len());
     for batch in project_inputs.chunks(concurrency) {
-        let queries = batch
-            .iter()
-            .map(|(dir, project, lockfile)| {
-                outdated_for_project(inputs, dir, project, lockfile.as_ref())
-            });
+        let queries = batch.iter().map(|project_input| outdated_for_project(inputs, project_input));
         project_results.extend(join_all(queries).await);
     }
     if !standalone_dirs.is_empty() {
@@ -239,9 +235,11 @@ pub(super) struct ProjectOutdatedInputs<'a> {
 
 async fn outdated_for_project(
     inputs: &ProjectOutdatedInputs<'_>,
-    project_dir: &std::path::Path,
-    project: &pnpm_workspace::Project,
-    project_lockfile: Option<&Lockfile>,
+    (project_dir, project, project_lockfile): &(
+        &PathBuf,
+        &pnpm_workspace::Project,
+        Option<Lockfile>,
+    ),
 ) -> miette::Result<ProjectOutdated> {
     let shares_one_lockfile = inputs.config.shares_one_lockfile();
     let (lockfile, importer_id) = if shares_one_lockfile {
@@ -250,7 +248,7 @@ async fn outdated_for_project(
             pnpm_workspace::importer_id_from_root_dir(inputs.lockfile_root, project_dir),
         )
     } else {
-        (project_lockfile, Lockfile::ROOT_IMPORTER_KEY.to_string())
+        (project_lockfile.as_ref(), Lockfile::ROOT_IMPORTER_KEY.to_string())
     };
     ensure_project_lockfiles(inputs, project_dir)?;
     let importer = collect_importer_outdated_in_run(

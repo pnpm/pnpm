@@ -190,7 +190,7 @@ fn local_shadows_picked(
         .is_some_and(|versions| versions.contains_key(&picked.version.to_string()));
     let target_match = workspace.target
         .as_ref()
-        .filter(|target| target.name == picked.name.as_str());
+        .filter(|target| target.name == picked.name);
     let preferred = target_match.is_some() && inputs.add.config.prefer_workspace_packages;
     let higher_or_equal = target_match
         .map(|target| target.version.as_str())
