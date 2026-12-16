@@ -155,7 +155,7 @@ impl ArchiveIngestion<'_> {
         .await?;
         let (tarball, computed, pkg_files_idx) = self.finalize_fetched(extracted)?;
         if self.cache_key().is_some() {
-            self.queue_computed_rows(&computed, pkg_files_idx);
+            self.queue_computed_rows(&computed, pkg_files_idx).await;
         }
         Ok(tarball.files_map)
     }
@@ -180,7 +180,7 @@ impl ArchiveIngestion<'_> {
         .await?;
         self.project_files(&mut paths, &mut index)?;
         if let Some(index_key) = self.cache_key() {
-            self.queue_index_row(index_key, index, None);
+            self.queue_index_row(index_key, index, None).await;
         }
         Ok(paths)
     }
@@ -241,7 +241,7 @@ impl ArchiveIngestion<'_> {
             );
             return Ok(tarball);
         }
-        self.queue_computed_rows(&computed, pkg_files_idx);
+        self.queue_computed_rows(&computed, pkg_files_idx).await;
         Ok(tarball)
     }
 
@@ -250,7 +250,7 @@ impl ArchiveIngestion<'_> {
         &self,
     ) -> Result<FetchedTarball, TarballError> {
         let (tarball, computed, pkg_files_idx) = self.download::<Reporter>().await?;
-        self.queue_computed_rows(&computed, pkg_files_idx);
+        self.queue_computed_rows(&computed, pkg_files_idx).await;
         Ok(tarball)
     }
 
@@ -288,7 +288,7 @@ impl ArchiveIngestion<'_> {
         .await?;
         emit_progress_fetched::<Reporter>(self.package.id, self.requester, progress_key);
         let (tarball, computed, pkg_files_idx) = self.finalize_fetched(extracted)?;
-        self.queue_computed_rows(&computed, pkg_files_idx);
+        self.queue_computed_rows(&computed, pkg_files_idx).await;
         Ok(FetchedLocalTarball { tarball, sha1_integrity })
     }
 
@@ -444,13 +444,13 @@ impl ArchiveIngestion<'_> {
         &self,
         integrity: &ArchiveIntegrity,
         mut pkg_files_idx: PackageFilesIndex,
-    ) {
+    ) -> impl Future<Output = ()> + '_ {
         let index_key =
             self.store_projection.store_index_key(&integrity.resource.to_string(), self.package.id);
         let alias = integrity.tag_row(&mut pkg_files_idx, |tar| {
             self.store_projection.store_index_key(&tar.to_string(), self.package.id)
         });
-        self.queue_index_row(index_key, pkg_files_idx, alias);
+        self.queue_index_row(index_key, pkg_files_idx, alias)
     }
 
     fn queue_index_row(
@@ -458,18 +458,21 @@ impl ArchiveIngestion<'_> {
         index_key: String,
         pkg_files_idx: PackageFilesIndex,
         alias: Option<String>,
-    ) {
-        let Some(writer) = &self.store.index_writer else {
+    ) -> impl Future<Output = ()> + '_ {
+        let fut = if let Some(writer) = &self.store.index_writer {
+            Some(writer.queue_with_alias(index_key, pkg_files_idx, alias))
+        } else {
             tracing::warn!(
                 target: "pnpm::download",
                 ?index_key,
                 "no shared store-index writer; skipping index row for this archive",
             );
-            return;
+            None
         };
-        if let Some(alias) = alias {
-            writer.queue_alias(alias, index_key.clone());
+        async move {
+            if let Some(fut) = fut {
+                fut.await;
+            }
         }
-        writer.queue(index_key, pkg_files_idx);
     }
 }

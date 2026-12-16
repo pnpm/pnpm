@@ -304,7 +304,7 @@ pub(crate) fn queue_files_index(
 ) {
     if let Some(writer) = writer {
         let manifest = read_project_manifest_from_cas_paths(cas_paths);
-        writer.queue(
+        writer.queue_blocking(
             files_index_file.to_string(),
             PackageFilesIndex {
                 requires_build: Some(requires_build_from_files(

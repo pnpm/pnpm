@@ -183,7 +183,7 @@ fn overlay_blob_path(
         overlay.files.get(file_path).map(|file| file.path.clone())
     }
 }
-pub(super) fn quarantine_remote_side_effects(
+pub(super) async fn quarantine_remote_side_effects(
     rejected: &RejectedArtifact,
     groups: &BTreeMap<String, CandidateGroup>,
     channel: &str,
@@ -197,7 +197,8 @@ pub(super) fn quarantine_remote_side_effects(
                 store_index_key.clone(),
                 channel.to_string(),
                 rejected.envelope_digest.clone(),
-            );
+            )
+            .await;
         }
     }
     tracing::warn!(

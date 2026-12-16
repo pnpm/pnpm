@@ -11,31 +11,36 @@ use super::{
     StoreIndexError,
     StoreIndexFormat,
 };
+
 mod pending;
+mod queue;
+
 use pending::apply_write_msg;
+use queue::{
+    MAX_BATCH_SIZE,
+    QueueLimits,
+    QueueSender,
+};
 
 /// Handle producers use to hand rows off to the batched writer task. Clone
 /// cheaply via [`Arc`] to share across tokio tasks.
 ///
-/// The design follows a queue-and-flush pattern: producers don't touch
-/// `SQLite`, they just push `(key, value)` onto an unbounded channel. A single
-/// [`spawn_blocking`][tokio::task::spawn_blocking] task drains the channel,
-/// collects each non-blocking burst into a batch, and flushes it with one
-/// `BEGIN IMMEDIATE` ... `COMMIT`. That turns the per-snapshot
-/// `Connection::open` + 7-PRAGMA + solo-INSERT pattern into one open + N
-/// transactions, amortizes the WAL commit fsync across the batch, and
-/// leaves tokio's blocking pool alone (one writer thread, not one per
-/// tarball).
+/// The design follows a bounded queue-and-flush pattern: producers don't
+/// touch `SQLite`, they push `(key, value)` onto a bounded channel and await
+/// capacity when the writer lags. A single
+/// [`spawn_blocking`][tokio::task::spawn_blocking] task drains up to a batch
+/// of messages at a time and flushes it with one `BEGIN IMMEDIATE` ...
+/// `COMMIT`, amortizing the WAL commit fsync across the batch while bounding
+/// queued memory and leaving tokio's blocking pool alone.
 pub struct StoreIndexWriter {
-    tx: tokio::sync::mpsc::UnboundedSender<WriteMsg>,
+    sender: Option<QueueSender>,
     disabled: bool,
-    /// One-shot log guard for the "channel closed" case in [`Self::queue`].
+    /// One-shot log guard for the "channel closed" case when queuing messages.
     /// A dead writer (task panicked, [`StoreIndex::open`] failed) means
-    /// every subsequent `queue` call fails, without this guard that
-    /// spams 1352+ identical warnings into the install log. Once the
-    /// first failure has been logged, further failures go silent;
-    /// subsequent installs will still observe the missing index rows
-    /// and re-download, which is the only actionable signal anyway.
+    /// every subsequent send fails; without this guard that spams identical
+    /// warnings into the install log. Once the first failure has been logged,
+    /// further failures go silent; subsequent installs will still observe the
+    /// missing index rows and re-download, which is the only actionable signal.
     pub(super) warn_on_send_failure: AtomicBool,
 }
 
@@ -101,12 +106,6 @@ enum WriteMsg {
     },
 }
 
-/// Batch cap for [`StoreIndexWriter`]. Big enough that a 1352-snapshot
-/// install flushes in a handful of transactions (so the fsync cost is
-/// amortized), small enough that a single failing row doesn't cost
-/// thousands of predecessors' worth of redo work on rollback.
-const MAX_BATCH_SIZE: usize = 256;
-
 #[derive(Clone, Copy)]
 enum WriteErrorPolicy {
     Continue,
@@ -157,28 +156,36 @@ impl StoreIndexWriter {
         index_format: StoreIndexFormat,
         write_error_policy: WriteErrorPolicy,
     ) -> (Arc<StoreIndexWriter>, tokio::task::JoinHandle<Result<(), StoreIndexError>>) {
+        Self::spawn_with_limits(store_dir, index_format, write_error_policy, QueueLimits::DEFAULT)
+    }
+
+    fn spawn_with_limits(
+        store_dir: &StoreDir,
+        index_format: StoreIndexFormat,
+        write_error_policy: WriteErrorPolicy,
+        limits: QueueLimits,
+    ) -> (Arc<StoreIndexWriter>, tokio::task::JoinHandle<Result<(), StoreIndexError>>) {
         let store_root = store_dir.root().to_path_buf();
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<WriteMsg>();
+        let (sender, receiver) = queue::channel(limits);
         let handle = tokio::task::spawn_blocking(move || -> Result<(), StoreIndexError> {
             StoreIndex::apply_format(&store_root, index_format)?;
             let mut index = StoreIndex::open(&store_root)?;
             let mut batch: Vec<WriteMsg> = Vec::with_capacity(MAX_BATCH_SIZE);
-            while let Some(first) = rx.blocking_recv() {
-                batch.push(first);
-                drain_queued(&mut rx, &mut batch);
+            while receiver.recv_batch_blocking(&mut batch, MAX_BATCH_SIZE) {
                 flush_batch(&mut index, &mut batch, write_error_policy)
                     .or_else(|error| handle_batch_write_error(error, write_error_policy))?;
             }
             Ok(())
         });
-        (
-            Arc::new(StoreIndexWriter {
-                tx,
-                disabled: false,
-                warn_on_send_failure: AtomicBool::new(true),
-            }),
-            handle,
-        )
+        (Arc::new(Self::from_sender(sender)), handle)
+    }
+
+    fn from_sender(sender: QueueSender) -> Self {
+        StoreIndexWriter {
+            sender: Some(sender),
+            disabled: false,
+            warn_on_send_failure: AtomicBool::new(true),
+        }
     }
 
     /// [`StoreIndexWriter::spawn_in_format`], or
@@ -223,8 +230,8 @@ impl StoreIndexWriter {
         }
     }
 
-    /// Spawn a writer that never opens `index.db`; it drains every
-    /// queued message and drops it.
+    /// Spawn a writer that never opens `index.db` and drops every queued
+    /// message without allocating queue slots.
     ///
     /// Used when `frozenStore` is enabled: the store is opened read-only,
     /// so there is nothing to write back. Producers keep queuing rows
@@ -237,14 +244,10 @@ impl StoreIndexWriter {
     #[must_use]
     pub fn spawn_disabled()
     -> (Arc<StoreIndexWriter>, tokio::task::JoinHandle<Result<(), StoreIndexError>>) {
-        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<WriteMsg>();
-        let handle = tokio::spawn(async move {
-            while rx.recv().await.is_some() {}
-            Ok::<(), StoreIndexError>(())
-        });
+        let handle = tokio::spawn(std::future::ready(Ok(())));
         (
             Arc::new(StoreIndexWriter {
-                tx,
+                sender: None,
                 disabled: true,
                 warn_on_send_failure: AtomicBool::new(true),
             }),
@@ -266,24 +269,6 @@ fn handle_batch_write_error(
             tracing::warn!(target: "pnpm::store_index", ?error, "batched store-index write failed; dropping this batch and continuing");
             Ok(())
         }
-    }
-}
-
-/// Drain whatever else is already queued to maximize batch size without ever
-/// blocking on the channel, a single `recv` by the caller is the only
-/// blocking wait per transaction. Capped at [`MAX_BATCH_SIZE`] so a producer
-/// storm doesn't grow an unbounded buffer on the writer side.
-fn drain_queued(
-    rx: &mut tokio::sync::mpsc::UnboundedReceiver<WriteMsg>,
-    batch: &mut Vec<WriteMsg>,
-) {
-    while batch.len() < MAX_BATCH_SIZE {
-        // `Empty` / `Disconnected` both mean "nothing more to drain right
-        // now", the caller flushes the current batch and loops back; if the
-        // channel is disconnected its `blocking_recv` returns `None` next and
-        // the task exits cleanly.
-        let Ok(item) = rx.try_recv() else { break };
-        batch.push(item);
     }
 }
 
@@ -312,20 +297,45 @@ fn flush_batch(
 }
 
 impl StoreIndexWriter {
-    /// Queue one `(key, value)` to be flushed in the next transaction.
+    /// Queue one `(key, value)` to be flushed in the next transaction, awaiting
+    /// capacity if the bounded queue is full.
     ///
     /// Silently drops the entry if the writer task has exited (closed
     /// channel). Matches pnpm's graceful-degradation on failed writes:
     /// the install in flight still completes, the next install misses on
     /// this cache-key and re-downloads.
-    pub fn queue(&self, key: String, value: PackageFilesIndex) {
-        self.send_msg(WriteMsg::Replace { key, value });
+    pub fn queue(&self, key: String, value: PackageFilesIndex) -> impl Future<Output = ()> + '_ {
+        self.send_async(Box::new(WriteMsg::Replace { key, value }))
+    }
+
+    /// Blocking counterpart to [`Self::queue`] for synchronous worker threads.
+    pub fn queue_blocking(&self, key: String, value: PackageFilesIndex) {
+        self.send_blocking(WriteMsg::Replace { key, value });
     }
 
     /// Queue an alias: once flushed, a lookup of `alias` reads the row at
     /// `target`. See [`StoreIndex::set_aliases`].
-    pub fn queue_alias(&self, alias: String, target: String) {
-        self.send_msg(WriteMsg::Alias { alias, target });
+    pub fn queue_alias(&self, alias: String, target: String) -> impl Future<Output = ()> + '_ {
+        self.send_async(Box::new(WriteMsg::Alias { alias, target }))
+    }
+
+    /// Queue an optional alias and its target row together, consuming the
+    /// payload before returning the future so callers do not retain it across
+    /// an `.await`.
+    pub fn queue_with_alias(
+        &self,
+        key: String,
+        value: PackageFilesIndex,
+        alias: Option<String>,
+    ) -> impl Future<Output = ()> + '_ {
+        let alias_fut = alias.map(|alias| self.queue_alias(alias, key.clone()));
+        let row_fut = self.queue(key, value);
+        async move {
+            if let Some(alias_fut) = alias_fut {
+                alias_fut.await;
+            }
+            row_fut.await;
+        }
     }
 
     /// Queue a side-effects R/M/W: the writer task loads the row,
@@ -344,7 +354,7 @@ impl StoreIndexWriter {
         cache_key: String,
         current_files: HashMap<String, CafsFileInfo>,
     ) {
-        self.send_msg(WriteMsg::SideEffectsUpload {
+        self.send_blocking(WriteMsg::SideEffectsUpload {
             key,
             cache_key,
             current_files,
@@ -358,8 +368,11 @@ impl StoreIndexWriter {
         cache_key: String,
         current_files: HashMap<String, CafsFileInfo>,
     ) -> Option<SideEffectsDiff> {
+        if self.disabled {
+            return None;
+        }
         let (response, result) = std::sync::mpsc::sync_channel(1);
-        self.send_msg(WriteMsg::SideEffectsUpload {
+        self.send_blocking(WriteMsg::SideEffectsUpload {
             key,
             cache_key,
             current_files,
@@ -372,13 +385,21 @@ impl StoreIndexWriter {
     /// queued but not yet committed. `None` when there is no such row or the
     /// writer is not running.
     pub(crate) fn read_file_paths(&self, key: String) -> Option<Vec<String>> {
+        if self.disabled {
+            return None;
+        }
         let (response, result) = std::sync::mpsc::sync_channel(1);
-        self.send_msg(WriteMsg::ReadFilePaths { key, response });
+        self.send_blocking(WriteMsg::ReadFilePaths { key, response });
         result.recv().ok().flatten()
     }
 
-    pub fn queue_remote_side_effects(&self, key: String, cache_key: String, diff: SideEffectsDiff) {
-        self.send_msg(WriteMsg::RemoteSideEffects { key, cache_key, diff });
+    pub fn queue_remote_side_effects(
+        &self,
+        key: String,
+        cache_key: String,
+        diff: SideEffectsDiff,
+    ) -> impl Future<Output = ()> + '_ {
+        self.send_async(Box::new(WriteMsg::RemoteSideEffects { key, cache_key, diff }))
     }
 
     /// Wait for this side-effects invalidation to persist on the writer thread.
@@ -387,12 +408,12 @@ impl StoreIndexWriter {
         key: String,
         cache_key: String,
     ) -> Result<(), StoreIndexError> {
-        if self.disabled {
+        let Some(sender) = &self.sender else {
             return Err(StoreIndexError::WriterUnavailable);
-        }
+        };
         let (response, result) = std::sync::mpsc::sync_channel(1);
-        self.tx
-            .send(WriteMsg::InvalidateSideEffects { key, cache_key, response })
+        sender
+            .send_blocking(WriteMsg::InvalidateSideEffects { key, cache_key, response })
             .map_err(|_| StoreIndexError::WriterUnavailable)?;
         result.recv().map_err(|_| StoreIndexError::WriterUnavailable)?
     }
@@ -402,17 +423,36 @@ impl StoreIndexWriter {
         key: String,
         channel: String,
         envelope_digest: String,
-    ) {
-        self.send_msg(WriteMsg::QuarantineRemoteSideEffects { key, channel, envelope_digest });
+    ) -> impl Future<Output = ()> + '_ {
+        self.send_async(Box::new(WriteMsg::QuarantineRemoteSideEffects {
+            key,
+            channel,
+            envelope_digest,
+        }))
     }
 
-    fn send_msg(&self, msg: WriteMsg) {
-        if let Err(error) = self.tx.send(msg)
-            && self.warn_on_send_failure.swap(false, Ordering::Relaxed)
-        {
+    async fn send_async(&self, msg: Box<WriteMsg>) {
+        let Some(sender) = &self.sender else {
+            return;
+        };
+        if sender.send_async(msg).await.is_err() {
+            self.warn_closed();
+        }
+    }
+
+    fn send_blocking(&self, msg: WriteMsg) {
+        let Some(sender) = &self.sender else {
+            return;
+        };
+        if sender.send_blocking(msg).is_err() {
+            self.warn_closed();
+        }
+    }
+
+    fn warn_closed(&self) {
+        if self.warn_on_send_failure.swap(false, Ordering::Relaxed) {
             tracing::warn!(
                 target: "pnpm::store_index",
-                ?error,
                 "store-index writer channel closed; dropping queued row (further failures silenced)",
             );
         }
