@@ -88,7 +88,7 @@ impl SegmentPattern {
     pub(super) fn parse(segment: &str, literal_case: LiteralCase) -> Self {
         let chars: Vec<char> = segment.chars().collect();
         let mut parser = Parser::new(&chars, literal_case);
-        let nodes = parser.parse_sequence(false);
+        let nodes = parser.parse_sequence(&[]);
         let has_extglob = nodes
             .iter()
             .any(|node| matches!(node, Node::Extglob(..)));

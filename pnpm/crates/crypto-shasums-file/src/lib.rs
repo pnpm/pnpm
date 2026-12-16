@@ -289,7 +289,11 @@ pub async fn fetch_moving_shasums_file_cached(
     max_age: Duration,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    if let Some(items) = read_cached_unverified_rows(cache_dir, shasums_url, Some(max_age)) {
+    if let Some(items) =
+        read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, Some(max_age))
+            .as_deref()
+            .and_then(cached_unverified_rows)
+    {
         return Ok(items);
     }
     let response = http_client
@@ -341,7 +345,10 @@ async fn fetch_shasums_file_cached_inner(
     auth_headers: &AuthHeaders,
     retry_opts: RetryOpts,
 ) -> Result<Vec<ShasumsFileItem>, FetchShasumsFileError> {
-    if let Some(items) = read_cached_unverified_rows(cache_dir, shasums_url, None) {
+    if let Some(items) = read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, None)
+        .as_deref()
+        .and_then(cached_unverified_rows)
+    {
         return Ok(items);
     }
     let body =
@@ -349,23 +356,18 @@ async fn fetch_shasums_file_cached_inner(
     Ok(parse_and_cache_unverified_rows(cache_dir, shasums_url, &body))
 }
 
-/// Reads the cached unverified body of `shasums_url` and parses it.
+/// Parses a cached unverified body.
 ///
 /// A body with no rows is not a checksum list, for example a mirror's
 /// error page served with status 200. It counts as a cache miss here and
 /// is never written by [`parse_and_cache_unverified_rows`].
-fn read_cached_unverified_rows(
-    cache_dir: Option<&Path>,
-    shasums_url: &str,
-    max_age: Option<Duration>,
-) -> Option<Vec<ShasumsFileItem>> {
-    let body = read_cached_shasums(cache_dir, ShasumsTrust::Unverified, shasums_url, max_age)?;
-    let items = parse_shasums_file(&body);
+fn cached_unverified_rows(body: &str) -> Option<Vec<ShasumsFileItem>> {
+    let items = parse_shasums_file(body);
     (!items.is_empty()).then_some(items)
 }
 
 /// Parses a freshly fetched unverified body and caches it only if it has
-/// rows. See [`read_cached_unverified_rows`].
+/// rows. See [`cached_unverified_rows`].
 fn parse_and_cache_unverified_rows(
     cache_dir: Option<&Path>,
     shasums_url: &str,

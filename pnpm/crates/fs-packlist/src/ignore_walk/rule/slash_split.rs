@@ -15,8 +15,9 @@ pub(super) fn split_on_slash_runs_into<'a>(
         push_with_added_leading_slash(path, out);
         return;
     }
-    let preserve_unc = is_unc_root(path);
-    push_collapsed_parts(path, true, preserve_unc, out);
+    // The empty part before a leading slash, and the second of a UNC root's.
+    let kept_leading_parts = if is_unc_root(path) { 2 } else { 1 };
+    push_collapsed_parts(path, kept_leading_parts, out);
 }
 
 fn push_with_added_leading_slash<'a>(path: &'a str, out: &mut Vec<&'a str>) {
@@ -31,10 +32,10 @@ fn push_with_added_leading_slash<'a>(path: &'a str, out: &mut Vec<&'a str>) {
         if preserve_unc {
             out.push("");
         }
-        push_collapsed_parts(after_slash, false, false, out);
+        push_collapsed_parts(after_slash, 0, out);
         return;
     }
-    push_collapsed_parts(path, false, false, out);
+    push_collapsed_parts(path, 0, out);
 }
 
 fn is_unc_root(path: &str) -> bool {
@@ -45,17 +46,13 @@ fn is_unc_root(path: &str) -> bool {
             .is_some_and(|suffix| !suffix.starts_with('/'))
 }
 
-fn push_collapsed_parts<'a>(
-    path: &'a str,
-    keep_first: bool,
-    keep_second: bool,
-    out: &mut Vec<&'a str>,
-) {
+/// Pushes the non-empty parts of `path`, its last part, and its first
+/// `kept_leading_parts` parts even when they are empty.
+fn push_collapsed_parts<'a>(path: &'a str, kept_leading_parts: usize, out: &mut Vec<&'a str>) {
     let mut parts = path.split('/').enumerate().peekable();
     while let Some((index, part)) = parts.next() {
         let is_last = parts.peek().is_none();
-        if !part.is_empty() || (keep_first && index == 0) || is_last || (keep_second && index == 1)
-        {
+        if !part.is_empty() || index < kept_leading_parts || is_last {
             out.push(part);
         }
     }

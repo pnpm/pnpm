@@ -11,6 +11,9 @@ use super::{
 /// cannot exhaust the stack while it is parsed.
 const MAX_EXTGLOB_NESTING: usize = 8;
 
+/// The chars that end one alternative of an extglob.
+const EXTGLOB_DELIMITERS: [char; 2] = ['|', ')'];
+
 pub(super) struct Parser<'a> {
     chars: &'a [char],
     pos: usize,
@@ -24,11 +27,11 @@ impl<'a> Parser<'a> {
         Self { chars, pos: 0, nesting: 0, literal_case }
     }
 
-    /// Parses until the end, or inside an extglob until an unconsumed `|` or `)`.
-    pub(super) fn parse_sequence(&mut self, in_extglob: bool) -> Vec<Node> {
+    /// Parses until the end or an unconsumed char of `delimiters`.
+    pub(super) fn parse_sequence(&mut self, delimiters: &[char]) -> Vec<Node> {
         let mut nodes = Vec::new();
         while let Some(&current) = self.chars.get(self.pos) {
-            if in_extglob && (current == '|' || current == ')') {
+            if delimiters.contains(&current) {
                 break;
             }
             let node = self.parse_node(current);
@@ -91,7 +94,7 @@ impl<'a> Parser<'a> {
     fn parse_alternatives(&mut self) -> Option<Vec<Vec<Node>>> {
         let mut alternatives = Vec::new();
         loop {
-            alternatives.push(self.parse_sequence(true));
+            alternatives.push(self.parse_sequence(&EXTGLOB_DELIMITERS));
             match self.chars.get(self.pos)? {
                 '|' => self.pos += 1,
                 ')' => {

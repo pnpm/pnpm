@@ -13,6 +13,7 @@ use serde_json::{
 use super::{
     RootEntrySubstitute,
     to_canonical_json,
+    write_canonical_json,
 };
 
 fn via_value_tree<Input: Serialize>(input: &Input) -> String {
@@ -22,7 +23,7 @@ fn via_value_tree<Input: Serialize>(input: &Input) -> String {
 }
 
 fn canonical<Input: Serialize>(input: &Input) -> String {
-    let json = to_canonical_json(input, None).expect("serialize canonically");
+    let json = to_canonical_json(input).expect("serialize canonically");
     String::from_utf8(json).expect("JSON is UTF-8")
 }
 
@@ -114,7 +115,8 @@ fn a_repeated_key_keeps_its_last_value() {
 fn the_root_substitute_replaces_only_the_root_entry() {
     let value = json!({ "time": { "a": 1 }, "nested": { "time": { "b": 2 } } });
     let substitute = RootEntrySubstitute { key: "time", json: b"{}".to_vec() };
-    let json = to_canonical_json(&value, Some(substitute)).expect("serialize canonically");
+    let mut json = Vec::new();
+    write_canonical_json(&value, Some(substitute), &mut json).expect("serialize canonically");
     assert_eq!(
         String::from_utf8(json).expect("JSON is UTF-8"),
         r#"{"nested":{"time":{"b":2}},"time":{}}"#,
@@ -125,14 +127,15 @@ fn the_root_substitute_replaces_only_the_root_entry() {
 fn the_root_substitute_skips_objects_in_a_root_array() {
     let value = json!([{ "time": 1 }]);
     let substitute = RootEntrySubstitute { key: "time", json: b"{}".to_vec() };
-    let json = to_canonical_json(&value, Some(substitute)).expect("serialize canonically");
+    let mut json = Vec::new();
+    write_canonical_json(&value, Some(substitute), &mut json).expect("serialize canonically");
     assert_eq!(String::from_utf8(json).expect("JSON is UTF-8"), r#"[{"time":1}]"#);
 }
 
 #[test]
 fn a_non_string_key_is_an_error() {
     let numbered = HashMap::from([(1_u8, "one")]);
-    to_canonical_json(&numbered, None).expect_err("an integer key is rejected");
+    to_canonical_json(&numbered).expect_err("an integer key is rejected");
 }
 
 #[test]
