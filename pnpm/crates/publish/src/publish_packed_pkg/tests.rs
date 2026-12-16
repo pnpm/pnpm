@@ -160,10 +160,12 @@ fn rejects_restricted_access_for_unscoped_package() {
 
 #[test]
 fn rejects_private_package() {
-    let manifest = json!({ "name": "pkg", "version": "1.0.0", "private": true });
-    let err = build_publish_document(&manifest, b"x", &registry(), None, "latest", &hashes())
-        .unwrap_err();
-    assert!(matches!(err, super::PublishPackedPkgError::Private));
+    for private in [json!(true), json!("yes"), json!(1)] {
+        let manifest = json!({ "name": "pkg", "version": "1.0.0", "private": private });
+        let err = build_publish_document(&manifest, b"x", &registry(), None, "latest", &hashes())
+            .unwrap_err();
+        assert!(matches!(err, super::PublishPackedPkgError::Private), "{private}");
+    }
 }
 
 #[test]

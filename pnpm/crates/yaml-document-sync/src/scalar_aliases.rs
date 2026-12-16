@@ -270,8 +270,7 @@ fn surviving_values(
         };
         let Some(feature) = feature else { continue };
         let literal = document.extract(&feature);
-        let value: yaml_serde::Value =
-            serde_saphyr::from_str(literal).map_err(|error| error.to_string()).map_err(invalid)?;
+        let value = crate::decode(literal).map_err(invalid)?;
         if value.is_mapping() || value.is_sequence() {
             continue;
         }
@@ -375,8 +374,7 @@ fn tagged_scalar(
         raw.to_string()
     };
     let literal = format!("{} {value_text}", &text[tag.clone()]);
-    let value =
-        serde_saphyr::from_str(&literal).map_err(|error| error.to_string()).map_err(invalid)?;
+    let value = crate::decode(&literal).map_err(invalid)?;
     Ok(Some(TaggedScalar { value, literal }))
 }
 
@@ -389,9 +387,7 @@ fn scalar_replacement(
         .as_ref()
         .map(|tag| tag.start.min(definition.anchor.start))
         .unwrap_or(definition.anchor.start);
-    let value: yaml_serde::Value = serde_saphyr::from_str(&text[start..definition.value.end])
-        .map_err(|error| error.to_string())
-        .map_err(invalid)?;
+    let value = crate::decode(&text[start..definition.value.end]).map_err(invalid)?;
     Ok(match &value {
         yaml_serde::Value::String(_)
             if definition.tag.is_none() && !definition.block && !literal.contains(['\n', '\r']) =>

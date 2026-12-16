@@ -281,3 +281,37 @@ fn scalar_aliases_under_nested_noncanonical_keys_are_independent() {
     assert!(output.contains("0x2a:"), "{output}");
     assert!(output.contains("TRUE:"), "{output}");
 }
+
+#[test]
+fn yaml_1_1_boolean_words_stay_strings() {
+    let words = ["y", "Y", "n", "N", "yes", "Yes", "no", "No", "NO", "on", "On", "off", "OFF"];
+    for word in words {
+        let manifest = json!({"dependencies": {word: word}});
+        assert_eq!(parse(&format!("dependencies:\n  {word}: {word}\n")).unwrap(), manifest);
+        assert_eq!(parse(&serialize(&manifest).unwrap()).unwrap(), manifest, "{word}");
+        let synced = sync("name: fixture\ndependencies: {}\n", &manifest).unwrap();
+        assert_eq!(parse(&synced).unwrap(), manifest, "{word}");
+    }
+}
+
+#[test]
+fn yaml_1_2_booleans_stay_booleans() {
+    assert_eq!(
+        parse("private: true\ncustom:\n  true: false\n").unwrap(),
+        json!({"private": true, "custom": {"true": false}}),
+    );
+}
+
+#[test]
+fn aliased_yaml_1_1_boolean_words_survive_edits() {
+    let source = "name: fixture\ndependencies:\n  a: &v yes\n  b: *v\n  c: *v\n";
+    for dependencies in [
+        json!({"a":"yes","b":"yes","c":"yes","d":"1.0.0"}),
+        json!({"a":"no","b":"yes","c":"yes"}),
+        json!({"a":"yes","b":true,"c":"yes"}),
+    ] {
+        let target = json!({"name":"fixture","dependencies":dependencies});
+        let output = sync(source, &target).unwrap();
+        assert_eq!(parse(&output).unwrap(), target, "{output}");
+    }
+}

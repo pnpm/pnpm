@@ -425,7 +425,7 @@ impl WorkspacePackageManifest {
                 .and_then(Value::as_str)
                 .unwrap_or_default()
                 .to_string(),
-            private: manifest.get("private") == Some(&Value::Bool(true)),
+            private: pnpm_package_manifest::is_private(manifest),
         }
     }
 

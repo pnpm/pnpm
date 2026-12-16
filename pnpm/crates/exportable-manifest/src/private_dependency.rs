@@ -119,12 +119,12 @@ impl PrivateWorkspaceDependencies {
         published: &Value,
         bundled: &[String],
     ) -> Result<(), PrivateWorkspaceDependencyError> {
+        if self.packages.is_empty() || pnpm_package_manifest::is_private(published) {
+            return Ok(());
+        }
         let Some(published) = published.as_object() else {
             return Ok(());
         };
-        if self.packages.is_empty() || is_private(published) {
-            return Ok(());
-        }
         let Some(dependencies) = published.get("dependencies").and_then(Value::as_object) else {
             return Ok(());
         };
@@ -213,10 +213,6 @@ fn names_another_source(spec: &str) -> bool {
         .next()
         .unwrap_or_default();
     first_member.contains(':') || first_member.contains('/')
-}
-
-fn is_private(manifest: &Map<String, Value>) -> bool {
-    manifest.get("private") == Some(&Value::Bool(true))
 }
 
 #[cfg(test)]
