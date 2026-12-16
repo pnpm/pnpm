@@ -103,14 +103,13 @@ impl TokenBackend for LibsqlAuth {
              WHERE t.token_hash = ?1",
         );
         let query = query.as_str();
-        let now = unix_millis();
         self.pool.read(|conn| async move {
             let rows = conn.query(query, params![token_hash]).await?;
             let record = first_row(rows, |row| {
                 Ok(row_to_keyed_record(row)?.1.with_owner_name(row.get::<String>(9)?))
             })
             .await?;
-            Ok(record.and_then(|record| unexpired(record, now)))
+            Ok(record.and_then(|record| unexpired(record, unix_millis())))
         })
         .await
     }

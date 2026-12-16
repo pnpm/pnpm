@@ -515,8 +515,8 @@ pub trait TokenBackend: Send + Sync {
     /// [`Self::lookup`] drops. Returns `Ok(None)` for a token that was never
     /// issued, was revoked, or expired.
     async fn lookup_record(&self, raw: &str) -> Result<Option<TokenRecord>> {
-        let now = unix_millis();
         let record = self.find_by_key(&sha256_hex(raw.as_bytes())).await?;
+        let now = unix_millis();
         if let Some(ref r) = record
             && r.expires_at.is_some_and(|exp| exp <= now)
         {
