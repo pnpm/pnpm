@@ -18,9 +18,10 @@ use super::{
     pick_from_meta_offline,
     pick_stable_cached_range_version,
     route::{
-        MirrorShortcuts,
+        MirrorFastPathPlan,
         RouteInputs,
         RouteRequest,
+        headers_allow_unvalidated_mirror,
         unvalidated_mirror_is_fresh,
     },
 };
@@ -51,42 +52,36 @@ impl PickState<'_> {
             *mirror_probe = MirrorProbe::Missing;
             return None;
         }
-        let base_inputs = self.route_inputs(ctx, spec, opts, None);
-        let shortcuts = MirrorShortcuts::decide(&base_inputs)?;
-        let may_try_unvalidated = base_inputs.may_check_unvalidated_mirror();
-        let cutoff = base_inputs.written_after();
-        if shortcuts.exact_version
+        let plan = MirrorFastPathPlan::decide(&self.route_inputs(ctx, spec, opts, None))?;
+        if plan.exact_version
             && let Some(result) =
                 self.version_spec_pick(ctx, spec, opts, disk_meta, mirror_probe).await
         {
             return Some(result);
         }
-        if shortcuts.dominant_lockfile_version
+        if plan.dominant_lockfile_version
             && let Some(result) =
                 self.dominant_version_pick(ctx, spec, opts, disk_meta, mirror_probe).await
         {
             return Some(result);
         }
-        if may_try_unvalidated
-            && self.unvalidated_mirror_allowed(ctx, spec, opts, mirror_probe).await
+        if plan.may_check_unvalidated_mirror
+            && self.unvalidated_mirror_allowed(ctx, mirror_probe).await
             && let Some(result) =
                 self.fresh_unvalidated_mirror_pick(ctx, spec, opts, disk_meta, mirror_probe).await
         {
             return Some(result);
         }
-        self.published_by_pick(ctx, spec, opts, cutoff?, disk_meta, mirror_probe).await
+        self.published_by_pick(ctx, spec, opts, plan.written_after?, disk_meta, mirror_probe).await
     }
 
     async fn unvalidated_mirror_allowed<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
-        spec: &RegistryPackageSpec,
-        opts: &PickPackageOptions<'_>,
         mirror_probe: &mut MirrorProbe,
     ) -> bool {
         let headers = self.ensure_mirror_headers(mirror_probe).await;
-        let inputs = self.route_inputs(ctx, spec, opts, headers);
-        MirrorShortcuts::decide(&inputs).is_some_and(|shortcuts| shortcuts.unvalidated_mirror)
+        headers_allow_unvalidated_mirror(ctx.cache_policy.network, headers)
     }
 
     pub(super) async fn ensure_mirror_headers<'probe>(
@@ -133,7 +128,7 @@ impl PickState<'_> {
         }
     }
 
-    /// [`MirrorShortcuts::exact_version`]: the disk cache already has the
+    /// [`MirrorFastPathPlan::exact_version`]: the disk cache already has the
     /// exact pinned version.
     ///
     /// The fast picker can throw `MissingTime` when publishedBy is active
@@ -196,7 +191,7 @@ impl PickState<'_> {
         disk_meta.clone()
     }
 
-    /// [`MirrorShortcuts::dominant_lockfile_version`], as long as the
+    /// [`MirrorFastPathPlan::dominant_lockfile_version`], as long as the
     /// mirror's own pick agrees.
     pub(super) async fn dominant_version_pick<Cache: PackageMetaCache>(
         &self,
@@ -228,7 +223,7 @@ impl PickState<'_> {
         Some(PickPackageResult { meta: picked_meta, picked_package: Some(picked) })
     }
 
-    /// [`MirrorShortcuts::unvalidated_mirror`]: a mirror that already
+    /// [`MirrorFastPathPlan::may_check_unvalidated_mirror`]: a mirror that already
     /// satisfies the range skips the full download.
     pub(super) async fn fresh_unvalidated_mirror_pick<Cache: PackageMetaCache>(
         &self,
@@ -342,8 +337,14 @@ impl PickState<'_> {
         disk_meta: &mut Option<Arc<Package>>,
         mirror_probe: &mut MirrorProbe,
     ) -> Result<Option<PickPackageResult>, PickPackageError> {
-        let meta = self.mirror_meta(disk_meta, mirror_probe).await;
+        let mut meta = self.mirror_meta(disk_meta, mirror_probe).await;
         if ctx.cache_policy.network.forbids_registry() {
+            if meta.is_none() && mirror_probe.is_missing() {
+                // Another process may have created the mirror between a
+                // pre-permit probe and failing offline.
+                *mirror_probe = MirrorProbe::Unprobed;
+                meta = self.mirror_meta(disk_meta, mirror_probe).await;
+            }
             let Some(meta) = meta else {
                 return Err(self.no_offline_meta_error(ctx, spec, opts).await);
             };

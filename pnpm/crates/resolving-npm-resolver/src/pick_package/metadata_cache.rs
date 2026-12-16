@@ -1,5 +1,6 @@
 use std::sync::atomic::{
     AtomicU64,
+    AtomicUsize,
     Ordering,
 };
 
@@ -92,6 +93,20 @@ pub trait PackageMetaCache: Send + Sync {
 pub(super) struct FetchSlot {
     semaphore: std::sync::OnceLock<Arc<Semaphore>>,
     mirror_epoch: AtomicU64,
+    mirror_writes_in_flight: AtomicUsize,
+}
+
+pub(super) struct MirrorWriteGuard {
+    slot: Arc<FetchSlot>,
+}
+
+impl Drop for MirrorWriteGuard {
+    fn drop(&mut self) {
+        // Bump the epoch before clearing the in-flight count so any reader
+        // seeing zero active writers also observes the new epoch.
+        self.slot.mirror_epoch.fetch_add(1, Ordering::Release);
+        self.slot.mirror_writes_in_flight.fetch_sub(1, Ordering::Release);
+    }
 }
 
 impl FetchSlot {
@@ -157,15 +172,20 @@ impl PackumentFetchState {
         self.registry_verified.insert(cache_key);
     }
 
-    pub(super) fn limit_for(&self, key: &str) -> Arc<Semaphore> {
+    fn slot_for(&self, key: &str) -> Arc<FetchSlot> {
         if let Some(slot) = self.limits.get(key) {
-            return slot.semaphore();
+            return Arc::clone(slot.value());
         }
-        self.limits
-            .entry(key.to_string())
-            .or_insert_with(|| Arc::new(FetchSlot::default()))
-            .value()
-            .semaphore()
+        Arc::clone(
+            self.limits
+                .entry(key.to_string())
+                .or_insert_with(|| Arc::new(FetchSlot::default()))
+                .value(),
+        )
+    }
+
+    pub(super) fn limit_for(&self, key: &str) -> Arc<Semaphore> {
+        self.slot_for(key).semaphore()
     }
 
     pub(super) fn mirror_epoch(&self, key: &str) -> u64 {
@@ -174,17 +194,19 @@ impl PackumentFetchState {
             .map_or(0, |slot| slot.mirror_epoch.load(Ordering::Acquire))
     }
 
-    pub(super) fn bump_mirror_epoch(&self, key: &str) {
-        if let Some(slot) = self.limits.get(key) {
-            slot.mirror_epoch.fetch_add(1, Ordering::Release);
-            return;
-        }
+    pub(super) fn begin_mirror_write(&self, key: &str) -> MirrorWriteGuard {
+        let slot = self.slot_for(key);
+        slot.mirror_writes_in_flight.fetch_add(1, Ordering::AcqRel);
+        MirrorWriteGuard { slot }
+    }
+
+    pub(super) fn mirror_state_stale(&self, key: &str, epoch_before: u64) -> bool {
         self.limits
-            .entry(key.to_string())
-            .or_insert_with(|| Arc::new(FetchSlot::default()))
-            .value()
-            .mirror_epoch
-            .fetch_add(1, Ordering::Release);
+            .get(key)
+            .is_some_and(|slot| {
+                slot.mirror_writes_in_flight.load(Ordering::Acquire) > 0
+                    || slot.mirror_epoch.load(Ordering::Acquire) != epoch_before
+            })
     }
 
     /// Whether the packument under `cache_key` was fetched or revalidated

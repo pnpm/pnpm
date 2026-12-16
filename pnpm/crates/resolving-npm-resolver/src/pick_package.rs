@@ -275,13 +275,12 @@ async fn pick_from_metadata<Cache: PackageMetaCache>(
     validate_package_name(&spec.name)?;
     let state = PickState::new(ctx, spec, opts);
     let mut mirror_probe = MirrorProbe::Unprobed;
+    let epoch_before = ctx.metadata.fetch_locker.mirror_epoch(&state.cache_key);
 
     // 1. In-memory cache.
     if let Some(result) = state.cached_pick(ctx, spec, opts, &mut mirror_probe).await? {
         return Ok(result);
     }
-
-    let epoch_before = ctx.metadata.fetch_locker.mirror_epoch(&state.cache_key);
 
     // Read-only mirror fast paths, tried *before* the per-name fetch
     // semaphore: a version-pinned pick (or a publishedBy-fresh mirror)
@@ -302,7 +301,7 @@ async fn pick_from_metadata<Cache: PackageMetaCache>(
     // Drop pre-permit mirror state only when another permit holder bumped
     // `mirror_epoch` (i.e. could have rewritten the mirror while we probed or
     // waited).
-    if ctx.metadata.fetch_locker.mirror_epoch(&state.cache_key) != epoch_before {
+    if ctx.metadata.fetch_locker.mirror_state_stale(&state.cache_key, epoch_before) {
         disk_meta = None;
         mirror_probe = MirrorProbe::Unprobed;
     }

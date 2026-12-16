@@ -102,12 +102,12 @@ impl PickState<'_> {
         bypass_cache: bool,
         mirror_probe: &MirrorProbe,
     ) -> Result<Arc<Package>, FetchMetadataError> {
+        let _write_guard = ctx.metadata.fetch_locker.begin_mirror_write(&self.cache_key);
         let document = if bypass_cache {
             fetch_full_metadata_bypassing_cache(spec_name, fetch_opts).await
         } else {
             fetch_full_metadata_cached_lazily_with_probe(spec_name, fetch_opts, mirror_probe).await
         };
-        ctx.metadata.fetch_locker.bump_mirror_epoch(&self.cache_key);
         let document = document?;
         let meta = Arc::new(document.meta);
         if document.requested == Some(DocumentKind::FullInAbbreviatedMirror) {
