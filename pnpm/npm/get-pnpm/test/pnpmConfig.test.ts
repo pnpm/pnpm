@@ -119,6 +119,36 @@ describe('pnpmRegistryConfig', () => {
     })
   })
 
+  test('reads config.yaml and auth.ini from PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom.example.test/',
+      '//custom.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), [
+      '_auth:',
+      '  "https://custom.example.test/":',
+      '    "@":',
+      '      authToken: yaml-token',
+    ].join('\n'))
+
+    const config = pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    })
+
+    assert.deepEqual(config, {
+      registry: 'https://custom.example.test/',
+      headers: { authorization: 'Bearer yaml-token' },
+      authPath: '/',
+    })
+  })
+
   test('reads a key that pnpm login quoted because it holds =', () => {
     const { cwd, home } = layout()
     const configHome = writeGlobalConfigFile(home, 'auth.ini', [
@@ -390,6 +420,31 @@ describe('pnpmProxyConfig', () => {
     assert.deepEqual(pnpmProxyConfig({ homeDir: home, env: { HTTPS_PROXY: '', HTTP_PROXY: 'http://proxy.test/' } }), {
       HTTPS_PROXY: '',
       HTTP_PROXY: '',
+    })
+  })
+
+  test('reads proxy settings from config.yaml in PNPM_CONFIG_HOME over XDG_CONFIG_HOME', () => {
+    const { home } = layout()
+    const xdgConfigHome = writeGlobalConfig(home, 'httpsProxy: http://xdg.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'config.yaml'), 'httpsProxy: http://custom.test/\nnoProxy: custom.test\n')
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://custom.test/',
+      HTTP_PROXY: 'http://custom.test/',
+      NO_PROXY: 'custom.test',
+    })
+
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: '', XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://xdg.test/',
+      HTTP_PROXY: 'http://xdg.test/',
     })
   })
 

@@ -282,6 +282,8 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
     const value = env[name]
     return value && platform === 'win32' ? expandWindowsEnv(name, value, env) : value || undefined
   }
+  const pnpmConfigHome = dirFromEnv('PNPM_CONFIG_HOME')
+  if (pnpmConfigHome) return pnpmConfigHome
   const xdgConfigHome = dirFromEnv('XDG_CONFIG_HOME')
   if (xdgConfigHome) return path.join(xdgConfigHome, 'pnpm')
   const homeDir = opts.homeDir ?? os.homedir()
