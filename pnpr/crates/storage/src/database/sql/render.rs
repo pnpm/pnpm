@@ -223,13 +223,13 @@ fn version_entries_query<'query>(key: &'query PackageKey, unless: &'query i64) -
     let (namespace, name) = key.params_in(Ecosystem::Npm);
     query!(
         "SELECT v.version, v.published_at, a.generation, m.profile
-         FROM npm_versions v
-         JOIN npm_accepted_manifests m USING (namespace, name, version)
-         LEFT JOIN npm_annotations a USING (namespace, name, version)
-         WHERE v.namespace = ?1 AND v.name = ?2
-           AND NOT EXISTS (
-             SELECT 1 FROM packages p
-             WHERE p.namespace = ?1 AND p.ecosystem = 'npm' AND p.name = ?2 AND p.generation = ?3)
+         FROM packages p
+         JOIN npm_versions v ON v.namespace = p.namespace AND v.name = p.name
+         JOIN npm_accepted_manifests m
+           ON m.namespace = v.namespace AND m.name = v.name AND m.version = v.version
+         LEFT JOIN npm_annotations a
+           ON a.namespace = v.namespace AND a.name = v.name AND a.version = v.version
+         WHERE p.namespace = ?1 AND p.ecosystem = 'npm' AND p.name = ?2 AND p.generation <> ?3
          ORDER BY v.version",
         namespace,
         name,
@@ -240,11 +240,9 @@ fn version_entries_query<'query>(key: &'query PackageKey, unless: &'query i64) -
 fn tags_query<'query>(key: &'query PackageKey, unless: &'query i64) -> Query<'query> {
     let (namespace, name) = key.params_in(Ecosystem::Npm);
     query!(
-        "SELECT t.tag, t.version FROM npm_tags t
-         WHERE t.namespace = ?1 AND t.name = ?2
-           AND NOT EXISTS (
-             SELECT 1 FROM packages p
-             WHERE p.namespace = ?1 AND p.ecosystem = 'npm' AND p.name = ?2 AND p.generation = ?3)",
+        "SELECT t.tag, t.version FROM packages p
+         JOIN npm_tags t ON t.namespace = p.namespace AND t.name = p.name
+         WHERE p.namespace = ?1 AND p.ecosystem = 'npm' AND p.name = ?2 AND p.generation <> ?3",
         namespace,
         name,
         unless,

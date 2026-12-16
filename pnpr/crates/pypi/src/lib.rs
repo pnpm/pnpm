@@ -15,18 +15,27 @@ pub mod archive;
 pub mod multipart;
 
 pub use core_metadata::CoreMetadata;
+pub use distribution::{
+    Distribution,
+    DistributionKind,
+    FilenameError,
+    parse_distribution_filename,
+};
 pub use pnpr_package_name::PythonNameError as NameError;
 pub use project_file::ProjectFile;
 
 mod core_metadata;
+mod distribution;
 mod project_file;
 
 use derive_more::{
     Display,
     Error,
 };
+use distribution::parse_distribution;
 use pep440_rs::Version;
 use pnpr_package_name::canonicalize_python_name;
+use project_file::JsonFile;
 use serde::{
     Deserialize,
     Serialize,
@@ -174,8 +183,8 @@ impl ProjectDocument {
     pub fn versions(&self) -> Vec<String> {
         let mut versions: Vec<Version> = self.files
             .iter()
-            .filter_map(|file| parse_distribution_filename(&file.filename).ok())
-            .filter_map(|distribution| Version::from_str(&distribution.version).ok())
+            .filter_map(|file| parse_distribution(&file.filename).ok())
+            .map(|(_, version)| version)
             .collect();
         versions.sort();
         versions.dedup();
@@ -188,17 +197,16 @@ impl ProjectDocument {
     /// The PEP 691 JSON page, with every file served from
     /// `<file_base>/<filename>`.
     #[must_use]
-    pub fn render_json(&self, file_base: &str) -> Value {
-        let files: Vec<Value> = self.files
-            .iter()
-            .map(|file| file.render_json(file_base))
-            .collect();
-        json!({
-            "meta": { "api-version": API_VERSION },
-            "name": self.name,
-            "versions": self.versions(),
-            "files": files,
-        })
+    pub fn render_json<'document>(&'document self, file_base: &str) -> JsonPage<'document> {
+        JsonPage {
+            meta: JsonMeta { api_version: API_VERSION },
+            name: &self.name,
+            versions: self.versions(),
+            files: self.files
+                .iter()
+                .map(|file| file.render_json(file_base))
+                .collect(),
+        }
     }
 
     /// The PEP 503 HTML page, with every file served from
@@ -235,6 +243,21 @@ impl ProjectDocument {
         html.push_str("</body>\n</html>\n");
         html
     }
+}
+
+/// A PEP 691 JSON project page, borrowed from its [`ProjectDocument`].
+#[derive(Debug, Serialize)]
+pub struct JsonPage<'document> {
+    meta: JsonMeta,
+    name: &'document str,
+    versions: Vec<String>,
+    files: Vec<JsonFile<'document>>,
+}
+
+#[derive(Debug, Serialize)]
+struct JsonMeta {
+    #[serde(rename = "api-version")]
+    api_version: &'static str,
 }
 
 fn file_url(file_base: &str, filename: &str) -> String {
@@ -353,89 +376,6 @@ fn quality(accept: &str, media: &str) -> Option<f32> {
             Some(weight)
         })
         .fold(None, |best: Option<f32>, q| Some(best.map_or(q, |best| best.max(q))))
-}
-
-/// The kind of distribution a filename denotes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DistributionKind {
-    Wheel,
-    Sdist,
-}
-
-/// The project and version a distribution filename encodes.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Distribution {
-    /// The normalized project name.
-    pub name: String,
-    /// The version as spelled in the filename.
-    pub version: String,
-    pub kind: DistributionKind,
-}
-
-/// A filename that is not a wheel or sdist.
-#[derive(Debug, Display, Error, Clone, PartialEq, Eq)]
-#[display("{filename:?} is not a wheel or source distribution filename")]
-pub struct FilenameError {
-    pub filename: String,
-}
-
-/// Parse a wheel (`name-version(-build)?-py-abi-platform.whl`) or sdist
-/// (`name-version.tar.gz` / `.zip`) filename. The name is normalized and
-/// the version must be PEP 440. A wheel's build tag starts with a digit,
-/// and each of its tags is a `.`-separated set of non-empty
-/// `[A-Za-z0-9_]` tags, as the binary distribution format specifies.
-pub fn parse_distribution_filename(filename: &str) -> Result<Distribution, FilenameError> {
-    let invalid = || FilenameError { filename: filename.to_string() };
-    if filename.contains(['/', '\\']) {
-        return Err(invalid());
-    }
-    let (name, version, kind) = if let Some(stem) = filename.strip_suffix(".whl") {
-        let parts: Vec<&str> = stem.split('-').collect();
-        let (name, version, build, tags) = match parts.as_slice() {
-            [name, version, python, abi, platform] => {
-                (*name, *version, None, [*python, *abi, *platform])
-            }
-            [name, version, build, python, abi, platform] => {
-                (*name, *version, Some(*build), [*python, *abi, *platform])
-            }
-            _ => return Err(invalid()),
-        };
-        if build.is_some_and(|build| !is_build_tag(build))
-            || !tags.into_iter().all(is_compressed_tag_set)
-        {
-            return Err(invalid());
-        }
-        (name, version, DistributionKind::Wheel)
-    } else if let Some(stem) = filename
-        .strip_suffix(".tar.gz")
-        .or_else(|| filename.strip_suffix(".zip"))
-    {
-        let (name, version) = stem.rsplit_once('-').ok_or_else(invalid)?;
-        (name, version, DistributionKind::Sdist)
-    } else {
-        return Err(invalid());
-    };
-    let name = normalize_name(name).map_err(|_| invalid())?;
-    Version::from_str(version).map_err(|_| invalid())?;
-    Ok(Distribution { name, version: version.to_string(), kind })
-}
-
-fn is_build_tag(build: &str) -> bool {
-    build.starts_with(|first: char| first.is_ascii_digit())
-        && build
-            .chars()
-            .all(|char| char.is_ascii_alphanumeric() || char == '_' || char == '.')
-}
-
-fn is_compressed_tag_set(tag_set: &str) -> bool {
-    tag_set
-        .split('.')
-        .all(|tag| {
-            !tag.is_empty()
-                && tag
-                    .chars()
-                    .all(|char| char.is_ascii_alphanumeric() || char == '_')
-        })
 }
 
 /// A legacy-API upload request that cannot be accepted.
