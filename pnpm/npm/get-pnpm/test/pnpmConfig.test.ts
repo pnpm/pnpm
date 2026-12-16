@@ -621,7 +621,7 @@ describe('resolveRegistryConfig', () => {
   })
 
   test('bounds workspace and project credential lookup and requires explicit project opt-in', () => {
-    const { cwd, home, project } = layout({ project: ['//mirror.test/:_auth=abc', 'ca=untrusted'] })
+    const { cwd, home, project } = layout({ project: ['//mirror.test/:_auth=abc', `ca="${escaped(CA)}"`] })
     fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://mirror.test/')
     const opts = { cwd, homeDir: home, env: {} }
     assert.deepEqual(resolveRegistryConfig(opts), { registry: 'https://mirror.test/' })
