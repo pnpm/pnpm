@@ -289,12 +289,9 @@ async fn put_snapshot_metadata_bytes(
     }
     let uploaded_digests = Some(ArtifactDigests::compute_all(&bytes));
     let mut parsed = parse_snapshot_metadata(&bytes).map_err(bad_request)?;
-    if parsed.group_id != group_id || parsed.artifact_id != artifact_id || parsed.version != version
-    {
-        return Err(bad_request(
-            "snapshot maven-metadata.xml coordinates do not match upload path",
-        ));
-    }
+    parsed
+        .check_upload_target((group_id, artifact_id, version))
+        .map_err(bad_request)?;
     parsed.snapshot.uploaded_digests = uploaded_digests;
     persist_snapshot_metadata(state, target, (group_id, artifact_id, version), parsed.snapshot)
         .await?;
