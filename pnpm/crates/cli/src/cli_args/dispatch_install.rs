@@ -225,7 +225,8 @@ fn prepare_add_config(
 }
 
 /// The version range of the Node.js runtime among `requests`, which
-/// [`tool_install_selector`] spells out for a bare `node@<range>`.
+/// [`tool_install_selector`] spells out for a bare `node@<range>`. The last
+/// `node` request is the one the manifest keeps.
 fn added_node_runtime(requests: &[AddRequest]) -> Option<String> {
     let parsed = requests
         .iter()
@@ -234,7 +235,7 @@ fn added_node_runtime(requests: &[AddRequest]) -> Option<String> {
             _ => request.selector().to_string(),
         })
         .map(|selector| parse_wanted_dependency(&selector))
-        .find(|parsed| parsed.alias.as_deref() == Some("node"))?;
+        .rfind(|parsed| parsed.alias.as_deref() == Some("node"))?;
     strip_tool_protocol(parsed.bare_specifier.as_deref()?).map(str::trim).map(str::to_string)
 }
 

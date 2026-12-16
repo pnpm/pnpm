@@ -179,6 +179,18 @@ fn a_package_without_a_binding_gyp_gets_no_peer() {
 }
 
 #[test]
+fn an_approval_of_several_versions_covers_the_installed_one() {
+    let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep@1.0.0 || 2.0.0"])
+        .map(drop)
+        .unwrap();
+
+    let yaml = workspace_yaml(dir.path());
+    assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
+}
+
+#[test]
 fn an_approval_of_another_version_gets_no_peer() {
     let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
     let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();

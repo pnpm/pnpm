@@ -21,7 +21,10 @@ use pnpm_config::{
     PeerDependencyMeta,
     YamlConfigTarget,
 };
-use pnpm_deps_restorer::project_host_requirements;
+use pnpm_deps_restorer::{
+    AllowBuildPolicy,
+    project_host_requirements,
+};
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::BINDING_GYP;
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
@@ -118,7 +121,7 @@ pub(crate) fn add_node_peers_to_approved_builds<'selector>(
         return Ok(AddedNodePeers::default());
     }
     let runtimes = workspace_node_runtimes(settings_dir, config)?;
-    write_node_peers(config, settings_dir, approved, &distinct_runtimes(runtimes, settings_dir))
+    write_node_peers(config, settings_dir, &approved, &distinct_runtimes(runtimes, settings_dir))
 }
 
 /// [`add_node_peers_to_approved_builds`] for every build `config` approves,
@@ -152,7 +155,7 @@ pub(crate) fn add_node_peers_for_project_runtime(
             (root_dir, runtime)
         })
         .collect();
-    write_node_peers(config, settings_dir, approved, &distinct_runtimes(runtimes, settings_dir))
+    write_node_peers(config, settings_dir, &approved, &distinct_runtimes(runtimes, settings_dir))
 }
 
 /// The Node.js versions the projects in `runtimes` run. A project that
@@ -209,7 +212,7 @@ fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<Strin
 fn write_node_peers(
     config: &Config,
     settings_dir: &Path,
-    approved: Vec<&str>,
+    approved: &[&str],
     runtimes: &BTreeSet<Option<String>>,
 ) -> miette::Result<AddedNodePeers> {
     if runtimes.len() < 2 {
@@ -218,7 +221,7 @@ fn write_node_peers(
     if is_owned_by_config_dependency(settings_dir, PACKAGE_EXTENSIONS).into_diagnostic()? {
         return Ok(AddedNodePeers::default());
     }
-    let packages = gyp_packages(config, settings_dir, &peerless_packages(config, approved))?;
+    let packages = gyp_packages(config, settings_dir, approved)?;
     // Only a project on the system Node.js has no `node` of its own or of
     // the root for the peer to resolve to.
     let project_scoped_optional_peers = !packages.is_empty()
@@ -254,70 +257,77 @@ fn write_node_peers(
     Ok(AddedNodePeers { packages, project_scoped_optional_peers })
 }
 
-/// An approved build selector and the package it names.
-struct ApprovedPackage<'selector> {
-    selector: &'selector str,
-    name: String,
-}
-
 /// The packages the `approved` selectors name that `packageExtensions`
 /// gives no `node` peer yet.
-fn peerless_packages<'selector>(
-    config: &Config,
-    approved: Vec<&'selector str>,
-) -> Vec<ApprovedPackage<'selector>> {
+fn peerless_packages(config: &Config, approved: &[&str]) -> BTreeSet<String> {
     approved
-        .into_iter()
-        .filter_map(|selector| {
-            let name = parse_wanted_dependency(selector).alias?;
-            Some(ApprovedPackage { selector, name })
-        })
-        .filter(|package| pnpm_package_name::is_valid_old_npm_package_name(&package.name))
-        .filter(|package| package.name != NODE)
-        .filter(|package| !has_node_peer_extension(config, &package.name))
+        .iter()
+        .filter_map(|selector| parse_wanted_dependency(selector).alias)
+        .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
+        .filter(|name| name != NODE)
+        .filter(|name| !has_node_peer_extension(config, name))
         .collect()
 }
 
-/// The names of the `approved` packages whose selector covers an installed
-/// package that ships a [`BINDING_GYP`].
+/// The [`peerless_packages`] of `approved` an installed copy of which the
+/// selectors approve and ships a [`BINDING_GYP`].
 fn gyp_packages(
     config: &Config,
     settings_dir: &Path,
-    approved: &[ApprovedPackage<'_>],
+    approved: &[&str],
 ) -> miette::Result<BTreeSet<String>> {
-    if approved.is_empty() {
-        return Ok(BTreeSet::new());
+    let names = peerless_packages(config, approved);
+    if names.is_empty() {
+        return Ok(names);
     }
     let Some(lockfile) =
         Lockfile::load_current_from_install_state_dir(&config.install_state_dir).into_diagnostic()?
     else {
         return Ok(BTreeSet::new());
     };
-    // The settings directory is not where a relocated `lockfileDir` or a
-    // dedicated lockfile installs.
-    let install_dir = config.modules_dir.parent().unwrap_or(settings_dir);
-    let lockfile_dir = config.lockfile_dir_for(install_dir);
-    let layout = lockfile_layout(config, lockfile_dir, &lockfile)?;
-    let package_dirs = PackageDirs::new(config, lockfile_dir, install_dir, layout)?;
+    let policy = approval_policy(approved)?;
+    let package_dirs = installed_package_dirs(config, settings_dir, &lockfile)?;
     Ok(lockfile.snapshots
         .iter()
         .flatten()
-        .map(|(key, _)| (key, key.name.to_string(), key.without_peer().to_string()))
-        .filter(|(_, name, id)| {
-            approved
-                .iter()
-                .filter(|package| package.name == *name)
-                .any(|package| package.selector == name || package.selector == id)
+        .map(|(key, _)| (key, key.name.to_string()))
+        .filter(|(_, name)| names.contains(name))
+        .filter(|(key, _)| {
+            policy
+                .check(&key.without_peer().to_string())
+                .unwrap_or(false)
         })
-        .filter(|(key, name, _)| {
+        .filter(|(key, name)| {
             package_dirs
                 .package_dirs(key, name, &key.suffix.version().to_string())
                 .iter()
                 .map(|dir| dir.join(BINDING_GYP))
                 .any(|binding_gyp| binding_gyp.exists())
         })
-        .map(|(_, name, _)| name)
+        .map(|(_, name)| name)
         .collect())
+}
+
+/// The build policy of the `approved` selectors alone.
+fn approval_policy(approved: &[&str]) -> miette::Result<AllowBuildPolicy> {
+    let approvals = approved
+        .iter()
+        .map(|selector| ((*selector).to_string(), true))
+        .collect();
+    AllowBuildPolicy::from_approvals(&approvals, false).into_diagnostic()
+}
+
+/// Where the packages of `lockfile` are installed. `settings_dir` is not
+/// where a relocated `lockfileDir` or a dedicated lockfile installs.
+fn installed_package_dirs(
+    config: &Config,
+    settings_dir: &Path,
+    lockfile: &Lockfile,
+) -> miette::Result<PackageDirs> {
+    let install_dir = config.modules_dir_anchor().unwrap_or(settings_dir);
+    let lockfile_dir = config.lockfile_dir_for(install_dir);
+    let layout = lockfile_layout(config, lockfile_dir, lockfile)?;
+    PackageDirs::new(config, lockfile_dir, install_dir, layout)
 }
 
 /// Whether a `packageExtensions` entry of `config` already gives `name` a
