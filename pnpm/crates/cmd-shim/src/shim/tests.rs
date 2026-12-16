@@ -47,6 +47,7 @@ use std::{
 
 mod cmd_encoding;
 mod pwsh_encoding;
+mod pwsh_quoting;
 mod relocatable;
 mod replaced_batch;
 
