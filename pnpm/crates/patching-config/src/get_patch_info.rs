@@ -1,6 +1,9 @@
-use crate::types::{
-    ExtendedPatchInfo,
-    PatchGroupRecord,
+use crate::{
+    key::exact_version_key,
+    types::{
+        ExtendedPatchInfo,
+        PatchGroupRecord,
+    },
 };
 use derive_more::{
     Display,
@@ -51,7 +54,7 @@ pub fn get_patch_info<'a>(
         return Ok(None);
     };
 
-    if let Some(exact) = group.exact.get(pkg_version) {
+    if let Some(exact) = group.exact.get(exact_version_key(pkg_version).unwrap_or(pkg_version)) {
         return Ok(Some(exact));
     }
 

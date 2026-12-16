@@ -28,12 +28,18 @@ pub fn parse_key(input: &str) -> ParsedKey<'_> {
         return ParsedKey::default();
     }
 
-    match parse_exact_version(version) {
-        Some((exact, _)) => {
+    match exact_version_key(version) {
+        Some(exact) => {
             ParsedKey { name: Some(name), version: Some(exact), non_semver_version: None }
         }
         None => ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) },
     }
+}
+
+/// The spelling an exact version is stored and looked up under: the strict
+/// semver version without its leading `v`. `None` when `version` is not one.
+pub(crate) fn exact_version_key(version: &str) -> Option<&str> {
+    parse_exact_version(version).map(|(text, _)| text)
 }
 
 #[cfg(test)]

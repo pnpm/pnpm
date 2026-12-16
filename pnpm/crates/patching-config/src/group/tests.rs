@@ -128,6 +128,18 @@ fn exact_key_with_a_leading_v_matches_the_package_version() {
     assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3").unwrap(), Some(&patch));
 }
 
+/// A tarball dependency keeps its manifest's version, which may carry a
+/// leading `v`.
+#[test]
+fn exact_key_matches_an_installed_version_with_a_leading_v() {
+    for key in ["foo@1.2.3", "foo@v1.2.3"] {
+        let entries = vec![(key.to_string(), input(ZERO_HASH))];
+        let result = group_patched_dependencies(entries).expect("valid");
+        let patch = info(key, ZERO_HASH);
+        assert_eq!(get_patch_info(Some(&result), "foo", "v1.2.3").unwrap(), Some(&patch), "{key}");
+    }
+}
+
 /// An exact key names one build. A version that differs only in build
 /// metadata is a different package as far as an exact key is concerned.
 #[test]
