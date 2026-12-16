@@ -553,7 +553,7 @@ async fn cancelling_delayed_blob_slot_write_removes_file_after_creation() {
         if !crate::blob_write::is_active_temp(&staged_path) {
             break;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
     }
     assert!(!crate::blob_write::is_active_temp(&staged_path));
     assert!(!staged_path.exists());
