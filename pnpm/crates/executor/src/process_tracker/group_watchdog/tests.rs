@@ -9,6 +9,7 @@ use std::{
         BufReader,
         Write as _,
     },
+    os::unix::process::ExitStatusExt as _,
     process::Stdio,
     thread::sleep,
     time::Duration,
@@ -57,14 +58,23 @@ fn an_inherited_tmout_does_not_end_the_watch() {
     writeln!(lifeline, "+{}", leader.id()).expect("watch the group");
 
     sleep(Duration::from_millis(2500));
-    let still_running = leader
+    let leader_running = leader
         .try_wait()
         .expect("poll the group leader")
+        .is_none();
+    let watchdog_running = watchdog
+        .try_wait()
+        .expect("poll the watchdog")
         .is_none();
 
     drop(lifeline);
     let _ = watchdog.wait();
-    let _ = leader.kill();
-    let _ = leader.wait();
-    assert!(still_running, "the group should outlive `TMOUT`");
+    let killed_by_watchdog = leader
+        .wait()
+        .expect("wait for the group leader")
+        .signal()
+        == Some(libc::SIGKILL);
+    assert!(leader_running, "the group should outlive `TMOUT`");
+    assert!(watchdog_running, "the watchdog should outlive `TMOUT`");
+    assert!(killed_by_watchdog, "the watchdog should still kill the group at end of input");
 }
