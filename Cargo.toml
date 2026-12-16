@@ -380,7 +380,7 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # SQL metadata store sends each write transaction in two round trips with it;
 # no upstream release has an equivalent.
 libsql = { git = "https://github.com/pnpm/libsql", rev = "ab8a7516c7d32d6fdd0f68d59956c6233f9f11d4" }
-node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "9f976176362eefc950c68ed605fde1786215d15d" }
+node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "a6297b5bafe3f1590c8d94bd54d3b27d976aecd9" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.
 dashmap = { git = "https://github.com/pnpm/dashmap", rev = "4401b5c0b2626266dd5d5a9202677bca8b53e57a" }
