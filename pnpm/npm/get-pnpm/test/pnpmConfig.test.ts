@@ -149,6 +149,28 @@ describe('pnpmRegistryConfig', () => {
     })
   })
 
+  test('reads auth.ini from PNPM_CONFIG_HOME without config.yaml', () => {
+    const { cwd, home } = layout()
+    const xdgConfigHome = writeGlobalConfigFile(home, 'auth.ini', 'registry=https://xdg.example.test/\n')
+    const configHome = path.join(home, 'custom-pnpm')
+    fs.mkdirSync(configHome)
+    fs.writeFileSync(path.join(configHome, 'auth.ini'), [
+      'registry=https://custom-ini.example.test/',
+      '//custom-ini.example.test/:_authToken=auth-ini-token',
+    ].join('\n'))
+
+    assert.deepEqual(pnpmRegistryConfig({
+      readProjectNpmrc: true,
+      cwd,
+      homeDir: home,
+      env: { PNPM_CONFIG_HOME: configHome, XDG_CONFIG_HOME: xdgConfigHome },
+    }), {
+      registry: 'https://custom-ini.example.test/',
+      headers: { authorization: 'Bearer auth-ini-token' },
+      authPath: '/',
+    })
+  })
+
   test('reads a key that pnpm login quoted because it holds =', () => {
     const { cwd, home } = layout()
     const configHome = writeGlobalConfigFile(home, 'auth.ini', [
