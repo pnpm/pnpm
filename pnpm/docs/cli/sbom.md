@@ -14,6 +14,11 @@ Supported formats:
 - **CycloneDX 1.7** (JSON)
 - **SPDX 2.3** (JSON)
 
+A license that is not an SPDX identifier or expression, such as `UNLICENSED`,
+appears as a license name in CycloneDX. In SPDX it appears as a `LicenseRef-`
+identifier that the document's `hasExtractedLicensingInfos` maps back to the
+original text.
+
 ## Usage
 
 ```sh

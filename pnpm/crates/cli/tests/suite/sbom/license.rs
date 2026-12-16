@@ -55,6 +55,53 @@ fn sbom_cyclonedx_emits_spdx_identifiers_and_expressions() {
 }
 
 #[test]
+fn sbom_spdx_declares_non_spdx_licenses_as_license_refs() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "Proprietary License");
+    set_dependency_license(tmp.path(), "Proprietary-License");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    let root = spdx_package(&document, "simple-sbom-test");
+    assert_eq!(root["licenseDeclared"], "LicenseRef-Proprietary-License");
+    assert_eq!(root["licenseConcluded"], "LicenseRef-Proprietary-License");
+    let dependency = spdx_package(&document, "is-positive");
+    assert_eq!(dependency["licenseDeclared"], "LicenseRef-Proprietary-License-2");
+    assert_eq!(dependency["licenseConcluded"], "LicenseRef-Proprietary-License-2");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Proprietary-License",
+                "name": "Proprietary License",
+                "extractedText": "Proprietary License",
+            },
+            {
+                "licenseId": "LicenseRef-Proprietary-License-2",
+                "name": "Proprietary-License",
+                "extractedText": "Proprietary-License",
+            },
+        ]),
+    );
+}
+
+#[test]
+fn sbom_spdx_emits_spdx_identifiers_and_expressions_verbatim() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "(MIT OR Apache-2.0)");
+    set_dependency_license(tmp.path(), "mit");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "simple-sbom-test")["licenseDeclared"],
+        "(MIT OR Apache-2.0)"
+    );
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT");
+    assert!(document.get("hasExtractedLicensingInfos").is_none());
+}
+
+#[test]
 fn sbom_reads_the_legacy_license_fields_of_a_dependency() {
     let tmp = copy_fixture("simple-sbom");
 

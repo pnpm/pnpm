@@ -7,6 +7,10 @@ use super::{
     base64_to_hex,
     build_purl,
     generate_uuid_v4,
+    license::{
+        LicenseKind,
+        license_kind,
+    },
 };
 
 pub(super) fn sanitize_spdx_id(value: &str) -> String {
@@ -26,7 +30,9 @@ pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
 
     let mut spdx_id_map: HashMap<&str, String> = HashMap::new();
     spdx_id_map.insert(&root_purl, root_spdx_id.to_string());
-    let mut spdx_packages = vec![spdx_root_package(result, &root_purl, root_spdx_id, root_purpose)];
+    let mut licenses = ExtractedLicenses::default();
+    let mut spdx_packages =
+        vec![spdx_root_package(result, &mut licenses, &root_purl, root_spdx_id, root_purpose)];
     for (index, component) in result.components.iter().enumerate() {
         let spdx_id = format!(
             "SPDXRef-Package-{}-{}-{index}",
@@ -34,14 +40,14 @@ pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
             sanitize_spdx_id(&component.version),
         );
         spdx_id_map.insert(&component.purl, spdx_id.clone());
-        spdx_packages.push(spdx_component_package(component, &spdx_id));
+        spdx_packages.push(spdx_component_package(component, &mut licenses, &spdx_id));
     }
     let spdx_relationships = spdx_relationships(result, root_spdx_id, &spdx_id_map);
 
     let timestamp = pnpm_time::format_seconds(jiff::Timestamp::now());
     let doc_namespace = spdx_document_namespace(result);
 
-    let doc = serde_json::json!({
+    let mut doc = serde_json::json!({
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
@@ -54,6 +60,9 @@ pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
         "packages": spdx_packages,
         "relationships": spdx_relationships,
     });
+    if !licenses.infos.is_empty() {
+        doc["hasExtractedLicensingInfos"] = serde_json::Value::Array(licenses.infos);
+    }
 
     if compact {
         serde_json::to_string(&doc).expect("JSON serialization")
@@ -94,9 +103,60 @@ fn spdx_relationships(
     relationships
 }
 
+/// The `LicenseRef-` identifiers a document assigns to license values that
+/// are not SPDX identifiers or expressions, and the
+/// `hasExtractedLicensingInfos` entries that declare them.
+#[derive(Default)]
+struct ExtractedLicenses {
+    ids_by_name: HashMap<String, String>,
+    used_ids: HashSet<String>,
+    infos: Vec<serde_json::Value>,
+}
+
+impl ExtractedLicenses {
+    /// The `licenseDeclared` and `licenseConcluded` value for `license`.
+    fn license_value(&mut self, license: Option<&str>) -> String {
+        let Some(license) = license else {
+            return "NOASSERTION".to_string();
+        };
+        match license_kind(license) {
+            LicenseKind::Id(id) => id.to_string(),
+            LicenseKind::Expression(expression) => expression.trim_matches(' ').to_string(),
+            LicenseKind::Name(name) => self.license_ref(name),
+        }
+    }
+
+    /// Two names that sanitize to the same identifier get a numeric suffix,
+    /// so each `LicenseRef-` still names one text.
+    fn license_ref(&mut self, name: &str) -> String {
+        if let Some(id) = self.ids_by_name.get(name) {
+            return id.clone();
+        }
+        let base = format!("LicenseRef-{}", sanitize_spdx_id(name.trim()));
+        let mut id = base.clone();
+        let mut count = 1;
+        while self.used_ids.contains(&id) {
+            count += 1;
+            id = format!("{base}-{count}");
+        }
+        self.used_ids.insert(id.clone());
+        self.ids_by_name.insert(name.to_string(), id.clone());
+        self.infos.push(serde_json::json!({
+            "licenseId": id,
+            "name": name,
+            "extractedText": name,
+        }));
+        id
+    }
+}
+
 /// One installed package as an SPDX package.
-fn spdx_component_package(component: &SbomComponent, spdx_id: &str) -> serde_json::Value {
-    let comp_license = component.license.as_deref().unwrap_or("NOASSERTION");
+fn spdx_component_package(
+    component: &SbomComponent,
+    licenses: &mut ExtractedLicenses,
+    spdx_id: &str,
+) -> serde_json::Value {
+    let comp_license = licenses.license_value(component.license.as_deref());
     let download_loc = component.tarball_url.as_deref().unwrap_or("NOASSERTION");
     let mut pkg = serde_json::json!({
         "SPDXID": spdx_id,
@@ -133,11 +193,12 @@ fn spdx_component_package(component: &SbomComponent, spdx_id: &str) -> serde_jso
 /// The SPDX package describing the project the SBOM is for.
 fn spdx_root_package(
     result: &SbomResult,
+    licenses: &mut ExtractedLicenses,
     root_purl: &str,
     root_spdx_id: &str,
     root_purpose: &str,
 ) -> serde_json::Value {
-    let license_value = result.root_license.as_deref().unwrap_or("NOASSERTION");
+    let license_value = licenses.license_value(result.root_license.as_deref());
     let mut root_package = serde_json::json!({
         "SPDXID": root_spdx_id,
         "name": result.root_name,
