@@ -230,15 +230,19 @@ packageExtensions:
       node: '*'
 ```
 
-Each project pins its Node.js in its own `package.json`:
+Each project pins its Node.js with [`devEngines.runtime`](./package_json.md#devenginesruntime) in its own `package.json`:
 
 ```json title="app-a/package.json"
 {
   "dependencies": {
     "example-native": "^1.0.0"
   },
-  "devDependencies": {
-    "node": "runtime:22.11.0"
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "22.11.0",
+      "onFail": "download"
+    }
   }
 }
 ```
