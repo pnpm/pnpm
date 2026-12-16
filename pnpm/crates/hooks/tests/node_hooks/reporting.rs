@@ -44,7 +44,7 @@ async fn worker_forwards_read_package_context_log() {
 
     assert_eq!(
         logs.lock().unwrap().as_slice(),
-        &[(hooks.file.clone(), "hello from foo".to_string())]
+        &[(hooks.file.clone(), "hello from foo".to_string())],
     );
 }
 
@@ -55,7 +55,7 @@ async fn combined_pnpmfiles_name_the_pnpmfile_that_logged() {
     let write = |dir: &TempDir, label: &str| {
         let path = dir.path().join(".pnpmfile.cjs");
         let source = format!(
-            "module.exports = {{ hooks: {{ readPackage (pkg, context) {{ context.log('{label}'); return pkg; }} }} }}"
+            "module.exports = {{ hooks: {{ readPackage (pkg, context) {{ context.log('{label}'); return pkg; }} }} }}",
         );
         std::fs::write(&path, source).expect("write pnpmfile");
         path

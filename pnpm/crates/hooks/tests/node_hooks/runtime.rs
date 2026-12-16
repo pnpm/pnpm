@@ -93,14 +93,14 @@ function filterLog(log) {
         "message": "test debug"
     });
 
-    assert!(hooks.filter_log(debug_log, pnpm_hooks::HookContext::silent()).await,);
+    assert!(hooks.filter_log(debug_log, pnpm_hooks::HookContext::silent()).await);
 
     let warn_log = serde_json::json!({
         "level": "warn",
         "message": "test warn"
     });
 
-    assert!(!hooks.filter_log(warn_log, pnpm_hooks::HookContext::silent()).await,);
+    assert!(!hooks.filter_log(warn_log, pnpm_hooks::HookContext::silent()).await);
 }
 
 #[tokio::test]
