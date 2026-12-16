@@ -36,6 +36,12 @@ fn seed_manifest(dir: &TempDir, original: Option<&str>) {
     }
 }
 
+fn assert_manifests_eq(batched: Option<&str>, seq: Option<&str>) {
+    eprintln!("batched:\n{}", batched.unwrap_or("<missing>"));
+    eprintln!("sequential:\n{}", seq.unwrap_or("<missing>"));
+    assert_eq!(batched, seq);
+}
+
 fn assert_allow_builds_equiv(original: Option<&str>, entries: &[(&str, bool)]) {
     let batched_dir = TempDir::new().expect("temp dir");
     seed_manifest(&batched_dir, original);
@@ -49,7 +55,18 @@ fn assert_allow_builds_equiv(original: Option<&str>, entries: &[(&str, bool)]) {
 
     let batched = read_manifest(&batched_dir);
     let seq = read_manifest(&seq_dir);
-    assert_eq!(batched, seq);
+    assert_manifests_eq(batched.as_deref(), seq.as_deref());
+    let text = batched.expect("manifest exists");
+    for &(name, allowed) in entries {
+        assert!(text.contains(name), "missing {name} in:\n{text}");
+        if entries
+            .iter()
+            .rfind(|&&(item, _)| item == name)
+            .is_some_and(|&(_, last)| last == allowed)
+        {
+            assert!(text.contains(&format!("{allowed}")), "missing {allowed} for {name}");
+        }
+    }
 }
 
 fn assert_scaffold_equiv(original: Option<&str>, names: &[&str]) {
@@ -65,7 +82,11 @@ fn assert_scaffold_equiv(original: Option<&str>, names: &[&str]) {
 
     let batched = read_manifest(&batched_dir);
     let seq = read_manifest(&seq_dir);
-    assert_eq!(batched, seq);
+    assert_manifests_eq(batched.as_deref(), seq.as_deref());
+    let text = batched.expect("manifest exists");
+    for &name in names {
+        assert!(text.contains(name), "missing {name} in:\n{text}");
+    }
 }
 
 fn assert_permissions_equiv(original: Option<&str>, entries: &[(&str, PermissionValue)]) {
@@ -87,7 +108,11 @@ fn assert_permissions_equiv(original: Option<&str>, entries: &[(&str, Permission
 
     let batched = read_manifest(&batched_dir);
     let seq = read_manifest(&seq_dir);
-    assert_eq!(batched, seq);
+    assert_manifests_eq(batched.as_deref(), seq.as_deref());
+    let text = batched.expect("manifest exists");
+    for (name, _) in entries {
+        assert!(text.contains(name), "missing {name} in:\n{text}");
+    }
 }
 
 fn assert_catalogs_equiv(original: Option<&str>, updated: &Catalogs) {
@@ -120,7 +145,13 @@ fn assert_catalogs_equiv(original: Option<&str>, updated: &Catalogs) {
 
     let batched = read_manifest(&batched_dir);
     let seq = read_manifest(&seq_dir);
-    assert_eq!(batched, seq);
+    assert_manifests_eq(batched.as_deref(), seq.as_deref());
+    let text = batched.expect("manifest exists");
+    for entries in updated.values() {
+        for dep in entries.keys() {
+            assert!(text.contains(dep), "missing {dep} in:\n{text}");
+        }
+    }
 }
 
 #[test]
@@ -350,7 +381,9 @@ fn config_deps_overrides_and_patches_batch_match_single_entry_writes() {
         for item in entries {
             set_config_dependencies(seq_dir.path(), [item]).expect("single");
         }
-        assert_eq!(read_manifest(&batched_dir), read_manifest(&seq_dir));
+        let batched = read_manifest(&batched_dir);
+        let seq = read_manifest(&seq_dir);
+        assert_manifests_eq(batched.as_deref(), seq.as_deref());
     }
 
     for original in [
@@ -367,7 +400,9 @@ fn config_deps_overrides_and_patches_batch_match_single_entry_writes() {
         for item in entries {
             set_overrides(seq_dir.path(), [item]).expect("single");
         }
-        assert_eq!(read_manifest(&batched_dir), read_manifest(&seq_dir));
+        let batched = read_manifest(&batched_dir);
+        let seq = read_manifest(&seq_dir);
+        assert_manifests_eq(batched.as_deref(), seq.as_deref());
     }
 
     let patches = IndexMap::from([
@@ -382,5 +417,117 @@ fn config_deps_overrides_and_patches_batch_match_single_entry_writes() {
     let first = IndexMap::from([("zeta@1.0.0".to_string(), "patches/zeta.patch".to_string())]);
     set_patched_dependencies(seq_dir.path(), &first).expect("single");
     set_patched_dependencies(seq_dir.path(), &patches).expect("second");
-    assert_eq!(read_manifest(&batched_dir), read_manifest(&seq_dir));
+    let batched = read_manifest(&batched_dir);
+    let seq = read_manifest(&seq_dir);
+    assert_manifests_eq(batched.as_deref(), seq.as_deref());
+}
+
+#[test]
+fn overlapping_replace_and_insert_with_trailing_blank_lines_do_not_panic() {
+    let dir = TempDir::new().expect("temp dir");
+    let blank_between = "allowBuilds:\n  a: false\n\n  z: true\n";
+    seed_manifest(&dir, Some(blank_between));
+    set_allow_builds(dir.path(), [("a", true), ("b", true)]).expect("replace then insert");
+    let out = read_manifest(&dir).expect("manifest");
+    eprintln!("replace then insert:\n{out}");
+    assert_eq!(out, "allowBuilds:\n  a: true\n  b: true\n  z: true\n");
+
+    let dir_rev = TempDir::new().expect("temp dir");
+    seed_manifest(&dir_rev, Some(blank_between));
+    set_allow_builds(dir_rev.path(), [("b", true), ("a", true)]).expect("insert then replace");
+    let out_rev = read_manifest(&dir_rev).expect("manifest");
+    eprintln!("insert then replace:\n{out_rev}");
+    assert_eq!(out_rev, "allowBuilds:\n  a: true\n  b: true\n\n  z: true\n");
+
+    let dir_eof_block = TempDir::new().expect("temp dir");
+    seed_manifest(&dir_eof_block, Some("allowBuilds:\n  a: false\n\npackages:\n  - '*'\n"));
+    set_allow_builds(dir_eof_block.path(), [("a", true), ("b", true)])
+        .expect("replace last entry before blank line");
+    let out_eof_block = read_manifest(&dir_eof_block).expect("manifest");
+    eprintln!("last entry before blank line:\n{out_eof_block}");
+    assert_eq!(out_eof_block, "allowBuilds:\n  a: true\n  b: true\npackages:\n  - '*'\n");
+
+    let dir_perm = TempDir::new().expect("temp dir");
+    seed_manifest(
+        &dir_perm,
+        Some("permissions:\n  foo:\n    skills: false\n\nallowBuilds:\n  sharp: true\n"),
+    );
+    set_permissions(
+        dir_perm.path(),
+        [
+            ("foo", PermissionValue::Skills(SkillsPermission::All(true))),
+            ("sharp", PermissionValue::Build(true)),
+            ("zzz", PermissionValue::Build(true)),
+        ],
+    )
+    .expect("permissions replace + insert + remove allowBuilds");
+    let out_perm = read_manifest(&dir_perm).expect("manifest");
+    eprintln!("permissions clamped eof:\n{out_perm}");
+    assert_eq!(
+        out_perm,
+        "permissions:\n  foo:\n    skills: true\n  sharp:\n    build: true\n  zzz:\n    build: true\n",
+    );
+}
+
+#[test]
+fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
+    let flow_dir = TempDir::new().expect("temp dir");
+    seed_manifest(&flow_dir, Some("catalogs: { a: { x: 1.0.0 },   b: { y: 2.0.0 } }\n"));
+    let flow_updated = catalogs(&[("a", &[("x", "^1.1.0")])]);
+    update_workspace_manifest(
+        flow_dir.path(),
+        &UpdateWorkspaceManifestOptions {
+            updated_catalogs: Some(&flow_updated),
+            ..Default::default()
+        },
+    )
+    .expect("nested flow update");
+    let flow_out = read_manifest(&flow_dir).expect("manifest");
+    eprintln!("nested flow:\n{flow_out}");
+    assert_eq!(flow_out, "catalogs: { a: { x: ^1.1.0 },   b: { y: 2.0.0 } }\n");
+
+    let fallback_manifest = concat!(
+        "catalog:\n",
+        "  alpha: |\n",
+        "    ^1.0.0\n",
+        "  beta: &b ^2.0.0\n",
+        "  gamma: *b\n",
+    );
+    assert_catalogs_equiv(
+        Some(fallback_manifest),
+        &catalogs(&[("default", &[("alpha", "^1.1.0"), ("beta", "^2.1.0"), ("zeta", "1.0.0")])]),
+    );
+
+    let patch_dir = TempDir::new().expect("temp dir");
+    seed_manifest(
+        &patch_dir,
+        Some(concat!(
+            "patchedDependencies:\n",
+            "  a@1.0.0:\n",
+            "    path: patches/a.patch\n",
+            "    unused: ignore\n",
+            "\n",
+            "  z@1.0.0: patches/z.patch\n",
+        )),
+    );
+    let mixed_patches = IndexMap::from([
+        ("a@1.0.0".to_string(), "patches/a-new.patch".to_string()),
+        ("b@1.0.0".to_string(), "patches/b.patch".to_string()),
+        ("z@1.0.0".to_string(), "patches/z.patch".to_string()),
+    ]);
+    set_patched_dependencies(patch_dir.path(), &mixed_patches).expect("mixed patches");
+    let patch_out = read_manifest(&patch_dir).expect("manifest");
+    eprintln!("mixed patches:\n{patch_out}");
+    assert_eq!(
+        patch_out,
+        concat!(
+            "patchedDependencies:\n",
+            "  a@1.0.0:\n",
+            "    path: patches/a-new.patch\n",
+            "    unused: ignore\n",
+            "  b@1.0.0: patches/b.patch\n",
+            "\n",
+            "  z@1.0.0: patches/z.patch\n",
+        ),
+    );
 }

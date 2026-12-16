@@ -67,7 +67,7 @@ pub(crate) fn add_catalogs(
             );
         }
     }
-    batch.finish(manifest, fallbacks)?;
+    batch.finish(manifest, &fallbacks)?;
     Ok(changed)
 }
 

@@ -15,7 +15,6 @@ use self::{
     apply::apply_in_top_target,
     block_map::{
         BlockMapState,
-        InsertionAnchor,
         ReplaceMode,
     },
     flow_map::FlowMap,
@@ -28,7 +27,7 @@ use super::{
     entry_scan::top_level_keys,
     insert_top_level_block,
     lines,
-    mapping::replace_value_at,
+    mapping::replace_values_batch,
     scanning::{
         block_end,
         child_indent,
@@ -118,7 +117,7 @@ impl ManifestBatch {
         if let Some(created) = self.created_top.get(block) {
             return created.contains_key(key);
         }
-        match self.open_top(block, InsertionAnchor::RemovalEnd) {
+        match self.open_top(block) {
             Some(TopTarget::Block(block_map)) => block_map.contains_key(key),
             Some(TopTarget::Flow(flow_map)) => flow_map.contains_key(key),
             None => false,
@@ -137,8 +136,6 @@ impl ManifestBatch {
         let Some((&top, rest)) = path.split_first() else {
             return Some(false);
         };
-        let top_anchor =
-            if rest.is_empty() { InsertionAnchor::RemovalEnd } else { InsertionAnchor::BlockEnd };
         if !self.top_keys.contains_key(top) {
             let mut block = self.created_top.get_or_insert(top);
             for &seg in rest {
@@ -150,20 +147,14 @@ impl ManifestBatch {
             return Some(block.upsert_leaf_with_mode(key, value_text.to_string(), mode));
         }
         let was_emptied = self.allow_builds_emptied;
-        let target = open_top(
-            &self.original,
-            &self.all,
-            &self.top_keys,
-            &mut self.touched_top,
-            top,
-            top_anchor,
-        )?;
-        let (result, last_slot_used) =
+        let target =
+            open_top(&self.original, &self.all, &self.top_keys, &mut self.touched_top, top)?;
+        let outcome =
             apply_in_top_target(&self.original, &self.all, target, rest, key, value_text, mode);
-        if last_slot_used && !was_emptied {
+        if outcome.used_trailing_slot && !was_emptied {
             self.trailing_before_empty = true;
         }
-        result
+        outcome.result
     }
 
     pub(crate) fn set_nested_entry(
@@ -185,7 +176,7 @@ impl ManifestBatch {
     }
 
     pub(crate) fn remove_from_top_block(&mut self, block: &str, key: &str) -> bool {
-        match self.open_top(block, InsertionAnchor::RemovalEnd) {
+        match self.open_top(block) {
             Some(TopTarget::Block(block_map)) => block_map.remove_existing(key),
             Some(TopTarget::Flow(flow_map)) => flow_map.remove(key),
             None => false,
@@ -205,7 +196,7 @@ impl ManifestBatch {
     pub(crate) fn finish(
         self,
         manifest: &mut Manifest,
-        fallbacks: Vec<(Vec<String>, String, String)>,
+        fallbacks: &[(Vec<String>, String, String)],
     ) -> Result<(), Box<yamlpatch::Error>> {
         let text = self.build_spliced_text();
         manifest.document.set_text(text);
@@ -216,19 +207,15 @@ impl ManifestBatch {
             manifest.document.set_text(new_text);
             manifest.document.keys = render::target_order(&manifest.document.keys, &[key]);
         }
-        for (path, key, specifier) in fallbacks {
-            let path_refs: Vec<&str> = path
-                .iter()
-                .map(String::as_str)
-                .collect();
-            let updated = replace_value_at(manifest.document.text(), &path_refs, &key, &specifier)?;
+        if !fallbacks.is_empty() {
+            let updated = replace_values_batch(manifest.document.text(), fallbacks)?;
             manifest.document.set_text(updated);
         }
         Ok(())
     }
 
-    fn open_top(&mut self, key: &str, anchor: InsertionAnchor) -> Option<TopTarget<'_>> {
-        open_top(&self.original, &self.all, &self.top_keys, &mut self.touched_top, key, anchor)
+    fn open_top(&mut self, key: &str) -> Option<TopTarget<'_>> {
+        open_top(&self.original, &self.all, &self.top_keys, &mut self.touched_top, key)
     }
 
     fn recorded_nested_value(&mut self, path: &[&str], key: &str) -> Option<serde_json::Value> {
@@ -278,23 +265,20 @@ impl ManifestBatch {
     }
 
     fn build_spliced_text(&self) -> String {
-        let (ab_start, trailing_override) = self.allow_builds_removal_bounds();
+        let bounds = self.allow_builds_removal_bounds();
         let mut splices = Vec::new();
         for (key, action) in &self.touched_top {
             match action {
                 TopBlockAction::Block(block) => {
-                    let override_offset = trailing_override
-                        .as_ref()
-                        .filter(|(target_key, _)| target_key == key)
-                        .map(|(_, offset)| *offset);
-                    block.push_splices(&self.original, &mut splices, override_offset);
+                    let (override_offset, clamp_end) = bounds.block_limits(key);
+                    block.push_splices(&self.original, &mut splices, override_offset, clamp_end);
                 }
-                TopBlockAction::Flow(flow_map) if flow_map.is_dirty() => {
-                    splices.push((flow_map.span().clone(), flow_map.render()));
+                TopBlockAction::Flow(flow_map) => {
+                    flow_map.push_splices(&mut splices);
                 }
-                TopBlockAction::Flow(_) => {}
                 TopBlockAction::Removed(span) => {
-                    let start = if key == "allowBuilds" { ab_start } else { span.key_line_start };
+                    let start =
+                        if key == "allowBuilds" { bounds.ab_start } else { span.key_line_start };
                     splices.push((start..span.block_end, String::new()));
                 }
             }
@@ -302,19 +286,24 @@ impl ManifestBatch {
         apply_splices(&self.original, splices)
     }
 
-    fn allow_builds_removal_bounds(&self) -> (usize, Option<(String, usize)>) {
+    fn allow_builds_removal_bounds(&self) -> AllowBuildsRemovalBounds {
         let Some(TopBlockAction::Removed(ab_span)) = self.touched_top.get("allowBuilds") else {
-            return (0, None);
+            return AllowBuildsRemovalBounds { ab_start: 0, trailing: None, clamp: None };
         };
         if ab_span.block_end != self.original.len() {
-            return (ab_span.key_line_start, None);
+            return AllowBuildsRemovalBounds {
+                ab_start: ab_span.key_line_start,
+                trailing: None,
+                clamp: None,
+            };
         }
         let sep_start = separator_run_start(&self.original, ab_span.key_line_start);
-        if sep_start == ab_span.key_line_start {
-            return (sep_start, None);
-        }
-        if self.trailing_before_empty {
-            return (ab_span.key_line_start, None);
+        if sep_start == ab_span.key_line_start || self.trailing_before_empty {
+            return AllowBuildsRemovalBounds {
+                ab_start: ab_span.key_line_start,
+                trailing: None,
+                clamp: None,
+            };
         }
         let preceding = self.touched_top
             .iter()
@@ -322,11 +311,35 @@ impl ManifestBatch {
                 let TopBlockAction::Block(block) = action else {
                     return None;
                 };
-                (block.last_block_end() == Some(ab_span.key_line_start)
-                    && block.last_slot_nonempty())
-                .then(|| (key.clone(), sep_start))
+                (block.last_block_end() == Some(ab_span.key_line_start)).then(|| {
+                    (key.clone(), block.last_slot_nonempty())
+                })
             });
-        (sep_start, preceding)
+        let clamp = preceding
+            .as_ref()
+            .map(|(key, _)| (key.clone(), sep_start));
+        let trailing = preceding.and_then(|(key, nonempty)| nonempty.then_some((key, sep_start)));
+        AllowBuildsRemovalBounds { ab_start: sep_start, trailing, clamp }
+    }
+}
+
+struct AllowBuildsRemovalBounds {
+    ab_start: usize,
+    trailing: Option<(String, usize)>,
+    clamp: Option<(String, usize)>,
+}
+
+impl AllowBuildsRemovalBounds {
+    fn block_limits(&self, key: &str) -> (Option<usize>, Option<usize>) {
+        let override_offset = self.trailing
+            .as_ref()
+            .filter(|(target_key, _)| target_key == key)
+            .map(|(_, offset)| *offset);
+        let clamp_end = self.clamp
+            .as_ref()
+            .filter(|(target_key, _)| target_key == key)
+            .map(|(_, limit)| *limit);
+        (override_offset, clamp_end)
     }
 }
 
@@ -336,11 +349,10 @@ fn open_top<'state>(
     top_keys: &HashMap<String, usize>,
     touched_top: &'state mut HashMap<String, TopBlockAction>,
     key: &str,
-    anchor: InsertionAnchor,
 ) -> Option<TopTarget<'state>> {
     if !touched_top.contains_key(key) {
         let &key_idx = top_keys.get(key)?;
-        let action = open_top_action(original, all, key_idx, anchor)?;
+        let action = open_top_action(original, all, key_idx)?;
         touched_top.insert(key.to_string(), action);
     }
     match touched_top.get_mut(key)? {
@@ -350,12 +362,7 @@ fn open_top<'state>(
     }
 }
 
-fn open_top_action(
-    text: &str,
-    all: &[Line],
-    key_idx: usize,
-    anchor: InsertionAnchor,
-) -> Option<TopBlockAction> {
+fn open_top_action(text: &str, all: &[Line], key_idx: usize) -> Option<TopBlockAction> {
     if let Some(offset) = inline_value_on_line(text, all[key_idx].start) {
         let collection = flow::parse(text, offset).filter(|col| col.kind() == flow::Kind::Mapping)?;
         return Some(TopBlockAction::Flow(FlowMap::from_collection(text, &collection)));
@@ -363,7 +370,7 @@ fn open_top_action(
     let end_idx = block_end(text, all, key_idx, all.len(), 0);
     let indent = child_indent(text, all, key_idx, end_idx, 0);
     let mapping = mapping_at(text, all, key_idx, end_idx, indent);
-    Some(TopBlockAction::Block(BlockMapState::from_mapping(mapping, anchor)))
+    Some(TopBlockAction::Block(BlockMapState::from_mapping(mapping)))
 }
 
 fn apply_splices(original: &str, mut splices: Vec<(Range<usize>, String)>) -> String {
@@ -378,6 +385,7 @@ fn apply_splices(original: &str, mut splices: Vec<(Range<usize>, String)>) -> St
     let mut out = String::with_capacity(original.len() + extra);
     let mut cursor = 0;
     for (range, replacement) in splices {
+        assert!(range.start >= cursor, "overlapping splices in ManifestBatch");
         out.push_str(&original[cursor..range.start]);
         out.push_str(&replacement);
         cursor = range.end;

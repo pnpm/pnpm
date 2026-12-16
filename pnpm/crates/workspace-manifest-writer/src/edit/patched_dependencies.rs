@@ -104,7 +104,7 @@ pub(crate) fn add_patched_dependencies(
         changed |=
             upsert_patched_in_batch(&mut batch, manifest, section_path, key, path, &mut fallbacks);
     }
-    batch.finish(manifest, fallbacks)?;
+    batch.finish(manifest, &fallbacks)?;
     if patched_dependencies.is_empty()
         && manifest.patched_dependencies.non_scalars.is_empty()
     {

@@ -37,12 +37,6 @@ pub(crate) enum ReplaceMode {
 }
 
 #[derive(Clone, Copy)]
-pub(super) enum InsertionAnchor {
-    RemovalEnd,
-    BlockEnd,
-}
-
-#[derive(Clone, Copy)]
 enum EntryTarget {
     Existing(usize),
     Inserted { slot: usize, idx: usize },
@@ -69,7 +63,6 @@ pub(super) struct ExistingEntry {
 pub(super) struct BlockMapState {
     body_start: usize,
     entry_indent: usize,
-    anchor: InsertionAnchor,
     existing: Vec<ExistingEntry>,
     key_index: HashMap<String, EntryTarget>,
     slots: Vec<Vec<NewEntry>>,
@@ -77,7 +70,7 @@ pub(super) struct BlockMapState {
 }
 
 impl BlockMapState {
-    pub(super) fn from_mapping(mapping: Mapping, anchor: InsertionAnchor) -> Self {
+    pub(super) fn from_mapping(mapping: Mapping) -> Self {
         let count = mapping.entries.len();
         let mut keys = Vec::with_capacity(count);
         let mut existing = Vec::with_capacity(count);
@@ -98,7 +91,6 @@ impl BlockMapState {
         Self {
             body_start: mapping.body_start,
             entry_indent: mapping.entry_indent,
-            anchor,
             existing,
             key_index,
             slots,
@@ -151,7 +143,14 @@ impl BlockMapState {
                 Some(true)
             }
             EntryTarget::Existing(idx) => {
-                replace_existing_entry(text, &mut self.existing[idx], value_text, mode)
+                let next_slot_empty = self.slots[idx + 1].is_empty();
+                replace_existing_entry(
+                    text,
+                    &mut self.existing[idx],
+                    value_text,
+                    mode,
+                    next_slot_empty,
+                )
             }
         }
     }
@@ -161,7 +160,6 @@ impl BlockMapState {
         text: &str,
         all: &[Line],
         key: &str,
-        child_anchor: InsertionAnchor,
     ) -> Option<ChildTarget<'state>> {
         if let Some(&target) = self.key_index.get(key) {
             return match target {
@@ -169,13 +167,9 @@ impl BlockMapState {
                     NewEntry::SubBlock { block, .. } => Some(ChildTarget::New(block)),
                     NewEntry::Leaf { .. } => None,
                 },
-                EntryTarget::Existing(idx) => open_existing_child(
-                    text,
-                    all,
-                    &mut self.existing[idx],
-                    self.entry_indent,
-                    child_anchor,
-                ),
+                EntryTarget::Existing(idx) => {
+                    open_existing_child(text, all, &mut self.existing[idx], self.entry_indent)
+                }
             };
         }
         let slot = self.order.slot_for(key, self.existing.len());
@@ -196,22 +190,27 @@ impl BlockMapState {
         text: &str,
         splices: &mut Vec<(Range<usize>, String)>,
         trailing_offset_override: Option<usize>,
-    ) {
+        clamp_end: Option<usize>,
+    ) -> usize {
+        let mut min_next_offset = 0usize;
         for (slot_idx, slot) in self.slots.iter().enumerate() {
             if !slot.is_empty() {
-                let mut offset = self.slot_offset(slot_idx);
-                if slot_idx == self.existing.len()
-                    && let Some(overridden) = trailing_offset_override
-                {
-                    offset = overridden;
-                }
-                let rendered = self.render_slot(text, offset, slot);
-                splices.push((offset..offset, rendered));
+                min_next_offset = self.push_slot_splices(
+                    text,
+                    slot_idx,
+                    slot,
+                    splices,
+                    trailing_offset_override,
+                    clamp_end,
+                    min_next_offset,
+                );
             }
             if let Some(entry) = self.existing.get(slot_idx) {
-                push_entry_splices(text, entry, splices);
+                min_next_offset =
+                    min_next_offset.max(push_entry_splices(text, entry, splices, clamp_end));
             }
         }
+        min_next_offset
     }
 
     fn insert_leaf(&mut self, key: &str, value_text: String) {
@@ -221,30 +220,73 @@ impl BlockMapState {
         self.slots[slot].push(NewEntry::Leaf { key: key.to_string(), value_text });
     }
 
-    fn slot_offset(&self, slot_idx: usize) -> usize {
-        if slot_idx == 0 {
-            return self.body_start;
-        }
-        let prev = &self.existing[slot_idx - 1];
-        match self.anchor {
-            InsertionAnchor::RemovalEnd => prev.removal_end,
-            InsertionAnchor::BlockEnd => prev.block_end,
-        }
-    }
-
-    fn render_slot(&self, text: &str, offset: usize, slot: &[NewEntry]) -> String {
+    #[expect(clippy::too_many_arguments, reason = "internal splice layout pass")]
+    fn push_slot_splices(
+        &self,
+        text: &str,
+        slot_idx: usize,
+        slot: &[NewEntry],
+        splices: &mut Vec<(Range<usize>, String)>,
+        trailing_offset_override: Option<usize>,
+        clamp_end: Option<usize>,
+        min_next_offset: usize,
+    ) -> usize {
         let mut order: Vec<usize> = (0..slot.len()).collect();
         self.order.sort_by_key(&mut order, |&idx| slot[idx].key());
+        let first_subblock = order
+            .iter()
+            .position(|&idx| matches!(slot[idx], NewEntry::SubBlock { .. }));
+        if slot_idx == 0 {
+            let offset = clamp_offset(self.body_start.max(min_next_offset), clamp_end);
+            return self.emit_slice(text, offset, &order, slot, splices);
+        }
+        if slot_idx == self.existing.len()
+            && let Some(overridden) = trailing_offset_override
+        {
+            let offset = clamp_offset(overridden.max(min_next_offset), clamp_end);
+            return self.emit_slice(text, offset, &order, slot, splices);
+        }
+        let prev = &self.existing[slot_idx - 1];
+        if prev.removal_end < prev.block_end
+            && let Some(split) = first_subblock
+        {
+            let mut end = min_next_offset;
+            if split > 0 {
+                let leaf_offset = clamp_offset(prev.removal_end.max(end), clamp_end);
+                end = end.max(self.emit_slice(text, leaf_offset, &order[..split], slot, splices));
+            }
+            let block_offset = clamp_offset(prev.block_end.max(end), clamp_end);
+            return end.max(self.emit_slice(text, block_offset, &order[split..], slot, splices));
+        }
+        let anchor_offset =
+            if first_subblock.is_some() { prev.block_end } else { prev.removal_end };
+        let offset = clamp_offset(anchor_offset.max(min_next_offset), clamp_end);
+        self.emit_slice(text, offset, &order, slot, splices)
+    }
+
+    fn emit_slice(
+        &self,
+        text: &str,
+        offset: usize,
+        indices: &[usize],
+        slot: &[NewEntry],
+        splices: &mut Vec<(Range<usize>, String)>,
+    ) -> usize {
         let spaces = " ".repeat(self.entry_indent);
         let mut out = String::new();
         if offset == text.len() && !text.is_empty() && !text.ends_with('\n') {
             out.push('\n');
         }
-        for idx in order {
+        for &idx in indices {
             slot[idx].render_into(&spaces, &mut out);
         }
-        out
+        splices.push((offset..offset, out));
+        offset
     }
+}
+
+fn clamp_offset(offset: usize, clamp_end: Option<usize>) -> usize {
+    clamp_end.map_or(offset, |limit| offset.min(limit))
 }
 
 pub(super) enum ChildTarget<'state> {
@@ -258,6 +300,7 @@ fn replace_existing_entry(
     entry: &mut ExistingEntry,
     value_text: &str,
     mode: ReplaceMode,
+    next_slot_empty: bool,
 ) -> Option<bool> {
     match mode {
         ReplaceMode::SkipIfPresent => Some(false),
@@ -269,7 +312,11 @@ fn replace_existing_entry(
                 + structural_colon_index(&content[indent_len..])
                     .expect("entry line has a delimiter");
             let new_line = format_replaced_line(content, colon, value_text);
-            let span_end = entry.block_end.max(entry.line_end);
+            let span_end = if next_slot_empty {
+                entry.block_end.max(entry.line_end)
+            } else {
+                entry.removal_end.max(entry.line_end)
+            };
             entry.edit =
                 ExistingEdit::Replaced { range: entry.line_start..span_end, text: new_line };
             Some(true)
@@ -332,7 +379,6 @@ fn open_existing_child<'state>(
     all: &[Line],
     entry: &'state mut ExistingEntry,
     parent_indent: usize,
-    child_anchor: InsertionAnchor,
 ) -> Option<ChildTarget<'state>> {
     if matches!(entry.edit, ExistingEdit::Unchanged) {
         if let Some(offset) = inline_value_on_line(text, entry.line_start) {
@@ -348,10 +394,7 @@ fn open_existing_child<'state>(
                 .unwrap_or(parent_indent + 2);
             let mapping =
                 crate::edit::scanning::mapping_at(text, all, key_idx, end_idx, child_indent);
-            entry.edit = ExistingEdit::SubBlock(Box::new(BlockMapState::from_mapping(
-                mapping,
-                child_anchor,
-            )));
+            entry.edit = ExistingEdit::SubBlock(Box::new(BlockMapState::from_mapping(mapping)));
         }
     }
     match &mut entry.edit {
@@ -365,18 +408,21 @@ fn push_entry_splices(
     text: &str,
     entry: &ExistingEntry,
     splices: &mut Vec<(Range<usize>, String)>,
-) {
+    clamp_end: Option<usize>,
+) -> usize {
     match &entry.edit {
+        ExistingEdit::Unchanged => 0,
         ExistingEdit::Replaced { range, text: replacement } => {
-            splices.push((range.clone(), replacement.clone()));
+            let end = clamp_offset(range.end, clamp_end);
+            splices.push((range.start..end, replacement.clone()));
+            end
         }
         ExistingEdit::Removed => {
-            splices.push((entry.line_start..entry.block_end, String::new()));
+            let end = clamp_offset(entry.block_end, clamp_end);
+            splices.push((entry.line_start..end, String::new()));
+            end
         }
-        ExistingEdit::SubBlock(child) => child.push_splices(text, splices, None),
-        ExistingEdit::SubFlow(flow_map) if flow_map.is_dirty() => {
-            splices.push((flow_map.span().clone(), flow_map.render()));
-        }
-        ExistingEdit::Unchanged | ExistingEdit::SubFlow(_) => {}
+        ExistingEdit::SubBlock(child) => child.push_splices(text, splices, None, clamp_end),
+        ExistingEdit::SubFlow(flow_map) => flow_map.push_splices(splices),
     }
 }

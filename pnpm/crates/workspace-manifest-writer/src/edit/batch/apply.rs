@@ -2,12 +2,17 @@ use super::{
     TopTarget,
     block_map::{
         ChildTarget,
-        InsertionAnchor,
         ReplaceMode,
     },
     flow_map::FlowMap,
 };
 use crate::edit::Line;
+
+/// Outcome of applying one leaf upsert inside an existing top-level target.
+pub(super) struct TopApplyOutcome {
+    pub(super) result: Option<bool>,
+    pub(super) used_trailing_slot: bool,
+}
 
 pub(super) fn apply_in_top_target(
     text: &str,
@@ -17,25 +22,24 @@ pub(super) fn apply_in_top_target(
     key: &str,
     value_text: &str,
     mode: ReplaceMode,
-) -> (Option<bool>, bool) {
+) -> TopApplyOutcome {
     let Some((&first, tail)) = rest.split_first() else {
         return apply_top_leaf(text, target, key, value_text, mode);
     };
     match target {
-        TopTarget::Flow(flow_map) => {
-            (apply_in_flow_chain(flow_map, first, tail, key, value_text, mode), false)
-        }
+        TopTarget::Flow(flow_map) => TopApplyOutcome {
+            result: apply_in_flow_chain(text, flow_map, first, tail, key, value_text, mode),
+            used_trailing_slot: false,
+        },
         TopTarget::Block(block) => {
             let had_trailing = block.last_slot_nonempty();
-            let child_anchor = if tail.is_empty() {
-                InsertionAnchor::RemovalEnd
-            } else {
-                InsertionAnchor::BlockEnd
-            };
             let res = block
-                .navigate_child(text, all, first, child_anchor)
+                .navigate_child(text, all, first)
                 .and_then(|child| apply_in_child(text, all, child, tail, key, value_text, mode));
-            (res, !had_trailing && block.last_slot_nonempty())
+            TopApplyOutcome {
+                result: res,
+                used_trailing_slot: !had_trailing && block.last_slot_nonempty(),
+            }
         }
     }
 }
@@ -46,18 +50,25 @@ fn apply_top_leaf(
     key: &str,
     value_text: &str,
     mode: ReplaceMode,
-) -> (Option<bool>, bool) {
+) -> TopApplyOutcome {
     match target {
         TopTarget::Block(block) => {
             let had_trailing = block.last_slot_nonempty();
             let res = block.upsert_leaf(text, key, value_text, mode);
-            (res, !had_trailing && block.last_slot_nonempty())
+            TopApplyOutcome {
+                result: res,
+                used_trailing_slot: !had_trailing && block.last_slot_nonempty(),
+            }
         }
-        TopTarget::Flow(flow_map) => (Some(upsert_in_flow(flow_map, key, value_text, mode)), false),
+        TopTarget::Flow(flow_map) => TopApplyOutcome {
+            result: Some(upsert_in_flow(flow_map, key, value_text, mode)),
+            used_trailing_slot: false,
+        },
     }
 }
 
 fn apply_in_flow_chain(
+    text: &str,
     flow_map: &mut FlowMap,
     first: &str,
     tail: &[&str],
@@ -65,9 +76,9 @@ fn apply_in_flow_chain(
     value_text: &str,
     mode: ReplaceMode,
 ) -> Option<bool> {
-    let mut child = flow_map.navigate_nested(first)?;
+    let mut child = flow_map.navigate_nested(text, first)?;
     for &seg in tail {
-        child = child.navigate_nested(seg)?;
+        child = child.navigate_nested(text, seg)?;
     }
     Some(upsert_in_flow(child, key, value_text, mode))
 }
@@ -81,16 +92,11 @@ fn apply_in_child(
     value_text: &str,
     mode: ReplaceMode,
 ) -> Option<bool> {
-    for (idx, &seg) in tail.iter().enumerate() {
-        let next_anchor = if idx + 1 == tail.len() {
-            InsertionAnchor::RemovalEnd
-        } else {
-            InsertionAnchor::BlockEnd
-        };
+    for &seg in tail {
         child = match child {
-            ChildTarget::ExistingBlock(block) => block.navigate_child(text, all, seg, next_anchor)?,
+            ChildTarget::ExistingBlock(block) => block.navigate_child(text, all, seg)?,
             ChildTarget::ExistingFlow(flow_map) => {
-                ChildTarget::ExistingFlow(flow_map.navigate_nested(seg)?)
+                ChildTarget::ExistingFlow(flow_map.navigate_nested(text, seg)?)
             }
             ChildTarget::New(block) => ChildTarget::New(block.get_or_create_subblock(seg)?),
         };

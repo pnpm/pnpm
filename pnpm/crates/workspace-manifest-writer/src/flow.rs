@@ -78,20 +78,19 @@ impl Collection {
             })
     }
 
-    /// `(decoded_key, key_prefix_with_colon, raw_entry, raw_value)` for every
+    /// `(decoded_key, key_prefix_with_colon, raw_entry, value_span)` for every
     /// entry of a flow mapping.
     pub(crate) fn mapping_raw_entries<'text>(
         &self,
         text: &'text str,
-    ) -> impl Iterator<Item = (&str, &'text str, &'text str, &'text str)> {
+    ) -> impl Iterator<Item = (&str, &'text str, &'text str, Range<usize>)> {
         self.entries
             .iter()
             .filter_map(|entry| {
                 let key = entry.key.as_deref()?;
                 let key_prefix = text[entry.span.start..entry.value.start].trim_end();
                 let raw_entry = &text[entry.span.clone()];
-                let raw_value = &text[entry.value.clone()];
-                Some((key, key_prefix, raw_entry, raw_value))
+                Some((key, key_prefix, raw_entry, entry.value.clone()))
             })
     }
 

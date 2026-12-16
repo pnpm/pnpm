@@ -147,7 +147,7 @@ fn record_permission_decisions(
             );
         }
     }
-    let _ = batch.finish(manifest, Vec::new());
+    let _ = batch.finish(manifest, &[]);
     changed
 }
 
@@ -458,7 +458,7 @@ fn record_permissions(manifest: &mut Manifest, entries: Vec<(&str, PermissionVal
             }
         }
     }
-    let _ = batch.finish(manifest, Vec::new());
+    let _ = batch.finish(manifest, &[]);
     changed
 }
 
@@ -514,7 +514,7 @@ where
             &rendered_placeholder,
         );
     }
-    let _ = batch.finish(&mut manifest, Vec::new());
+    let _ = batch.finish(&mut manifest, &[]);
     if !changed {
         return Ok(());
     }

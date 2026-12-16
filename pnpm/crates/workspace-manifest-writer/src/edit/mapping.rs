@@ -52,7 +52,7 @@ pub(crate) fn add_config_dependencies<'a>(
             .insert(name.to_string(), specifier.to_string());
         changed = true;
     }
-    batch.finish(manifest, fallbacks)?;
+    batch.finish(manifest, &fallbacks)?;
     Ok(changed)
 }
 
@@ -75,7 +75,7 @@ pub(crate) fn add_overrides_batch<'a>(
             &mut fallbacks,
         );
     }
-    batch.finish(manifest, fallbacks)?;
+    batch.finish(manifest, &fallbacks)?;
     Ok(changed)
 }
 
@@ -166,6 +166,45 @@ pub(super) fn target_map_mut<'a>(
 
 /// Replace an existing entry's value in place at an explicit mapping path,
 /// preserving the key's comments and the document's untouched bytes.
+pub(super) fn replace_values_batch(
+    text: &str,
+    fallbacks: &[(Vec<String>, String, String)],
+) -> Result<String, Box<yamlpatch::Error>> {
+    if fallbacks.is_empty() {
+        return Ok(text.to_string());
+    }
+    // Keep only the final fallback per `(path, key)` so a single
+    // `yamlpatch::apply_yaml_patches` pass never emits conflicting patches.
+    let mut latest = std::collections::HashMap::new();
+    for (idx, (path, key, _)) in fallbacks.iter().enumerate() {
+        latest.insert((path.as_slice(), key.as_str()), idx);
+    }
+    let document =
+        Document::new(text.to_string()).map_err(yamlpatch::Error::from).map_err(Box::new)?;
+    let patches: Vec<Patch> = fallbacks
+        .iter()
+        .enumerate()
+        .filter(|&(idx, (path, key, _))| latest.get(&(path.as_slice(), key.as_str())) == Some(&idx))
+        .map(|(_, (path, key, specifier))| {
+            let components: Vec<Component> = path
+                .iter()
+                .map(String::as_str)
+                .chain(std::iter::once(key.as_str()))
+                .map(std::convert::Into::into)
+                .map(Component::Key)
+                .collect();
+            Patch {
+                route: Route::from(components),
+                operation: Op::Replace(yaml_serde::Value::from(specifier.as_str())),
+            }
+        })
+        .collect();
+    let patched = yamlpatch::apply_yaml_patches(&document, &patches).map_err(Box::new)?;
+    Ok(patched.source().to_string())
+}
+
+/// Replace `dep`'s scalar value in `path` via `yamlpatch`, preserving comments
+/// and handling YAML constructs the line editor falls back on.
 pub(super) fn replace_value_at(
     text: &str,
     path: &[&str],
