@@ -1,16 +1,42 @@
 use super::{
     AddFilesFromDirError,
     BundledPackageDirs,
+    PendingEntry,
+    PendingFileSource,
+    PendingKind,
     add_files_from_dir,
     add_files_from_dir_with_bundled,
+    collect_pending_entries,
+    ingest::{
+        PARALLEL_INGEST_THRESHOLD,
+        STREAM_FILE_THRESHOLD,
+        ingest_parallel,
+        ingest_serial,
+    },
 };
 #[cfg(unix)]
 use crate::SYMLINK_MODE;
-use crate::StoreDir;
+use crate::{
+    CafsFileInfo,
+    HASH_ALGORITHM,
+    PackageFilesIndex,
+    StoreDir,
+    StoreIndex,
+    StoreIndexWriter,
+    upload_with_diff,
+};
 use pretty_assertions::assert_eq;
 #[cfg(unix)]
-use std::os::unix::fs as unix_fs;
+use std::os::unix::fs::{
+    self as unix_fs,
+    PermissionsExt,
+};
 use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
     fs,
     path::Path,
 };
@@ -263,4 +289,279 @@ fn missing_root_errors() {
     let missing = parent.path().join("does-not-exist");
     let err = add_files_from_dir(&store_dir, &missing);
     assert!(matches!(err, Err(AddFilesFromDirError::CanonicalizeRoot { .. })));
+}
+
+fn sorted_files(files: HashMap<String, CafsFileInfo>) -> BTreeMap<String, CafsFileInfo> {
+    files.into_iter().collect()
+}
+
+fn assert_cas_blobs_exist(store_dir: &StoreDir, files: &BTreeMap<String, CafsFileInfo>) {
+    for (rel, info) in files {
+        let cas_path = store_dir
+            .cas_file_path_by_mode(&info.digest, info.mode)
+            .unwrap_or_else(|| panic!("valid CAS path for {rel}"));
+        assert!(cas_path.is_file(), "missing CAS blob for {rel} at {}", cas_path.display());
+    }
+}
+
+fn populate_large_mixed_tree(pkg_dir: &Path, count: usize) {
+    for index in 0..count {
+        let bucket = index % 10;
+        let payload = if index % 7 == 0 {
+            String::new()
+        } else if index % 5 == 0 {
+            "shared-content-across-multiple-entries\n".to_string()
+        } else {
+            format!("file-{index}-payload-{}\n", index * 31)
+        };
+        let rel = format!("src/mod_{bucket}/file_{index}.js");
+        write(&pkg_dir.join(rel), &payload);
+    }
+    write(&pkg_dir.join("node_modules/bundled/index.js"), "bundled-ok\n");
+    write(&pkg_dir.join("node_modules/unbundled/index.js"), "ignored\n");
+}
+
+#[cfg(unix)]
+fn add_unix_mixed_entries(pkg_dir: &Path, outside: &Path) {
+    let bin = pkg_dir.join("bin/tool");
+    write(&bin, "#!/bin/sh\necho ok\n");
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).expect("chmod exec");
+    unix_fs::symlink("../src/mod_0/file_0.js", pkg_dir.join("bin/link.js"))
+        .expect("create relative symlink");
+    unix_fs::symlink("src/mod_1", pkg_dir.join("mod1-link")).expect("create dir symlink");
+    unix_fs::symlink(pkg_dir.join("src/mod_2/file_2.js"), pkg_dir.join("abs-link.js"))
+        .expect("create absolute inside symlink");
+    write(&outside.join("secret.txt"), "outside\n");
+    unix_fs::symlink(outside.join("secret.txt"), pkg_dir.join("leak.txt"))
+        .expect("create outside symlink");
+}
+
+#[test]
+fn parallel_matches_serial_across_mixed_tree() {
+    let pkg_dir = tempdir().expect("create pkg dir");
+    let outside = tempdir().expect("create outside dir");
+    let _ = &outside;
+    populate_large_mixed_tree(pkg_dir.path(), 400);
+    #[cfg(unix)]
+    add_unix_mixed_entries(pkg_dir.path(), outside.path());
+
+    let bundled = BundledPackageDirs::from_files(["node_modules/bundled/index.js"]);
+    let (pending, has_unrecorded) =
+        collect_pending_entries(pkg_dir.path(), bundled).expect("collect pending");
+    assert!(pending.len() >= PARALLEL_INGEST_THRESHOLD);
+    let ordered_paths: Vec<&str> = pending
+        .iter()
+        .map(|entry| entry.relative_subpath.as_str())
+        .collect();
+    let mut sorted_paths = ordered_paths.clone();
+    sorted_paths.sort_unstable();
+    assert_eq!(ordered_paths, sorted_paths);
+
+    let (_tmp_serial, store_serial) = make_store();
+    let (_tmp_parallel, store_parallel) = make_store();
+    let serial_files = sorted_files(ingest_serial(&store_serial, &pending).expect("serial ingest"));
+    let parallel_files =
+        sorted_files(ingest_parallel(&store_parallel, &pending).expect("parallel ingest"));
+    assert_eq!(parallel_files, serial_files);
+    assert_cas_blobs_exist(&store_parallel, &parallel_files);
+
+    let (_tmp_e2e, store_e2e) = make_store();
+    let e2e = add_files_from_dir_with_bundled(
+        &store_e2e,
+        pkg_dir.path(),
+        BundledPackageDirs::from_files(["node_modules/bundled/index.js"]),
+    )
+    .expect("e2e walk");
+    assert_eq!(e2e.has_unrecorded_symlinks, has_unrecorded);
+    assert_eq!(sorted_files(e2e.files), parallel_files);
+    #[cfg(unix)]
+    {
+        assert!(has_unrecorded);
+        assert_eq!(parallel_files["bin/link.js"].mode, SYMLINK_MODE);
+        assert_eq!(parallel_files["mod1-link"].mode, SYMLINK_MODE);
+        assert_eq!(parallel_files["bin/tool"].mode & 0o111, 0o111);
+        assert_eq!(
+            parallel_files["abs-link.js"].digest,
+            parallel_files["src/mod_2/file_2.js"].digest,
+        );
+        assert!(!parallel_files.contains_key("leak.txt"));
+    }
+    assert!(parallel_files.contains_key("node_modules/bundled/index.js"));
+    assert!(!parallel_files.contains_key("node_modules/unbundled/index.js"));
+}
+
+#[test]
+fn threshold_boundary_and_hundreds_of_files() {
+    for count in [PARALLEL_INGEST_THRESHOLD - 1, PARALLEL_INGEST_THRESHOLD, 500] {
+        let (_tmp, store_dir) = make_store();
+        let pkg_dir = tempdir().expect("create pkg dir");
+        for index in 0..count {
+            write(
+                &pkg_dir
+                    .path()
+                    .join(format!("dir_{}/item_{index}.txt", index % 8)),
+                &format!("v{index}"),
+            );
+        }
+        let added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("walk");
+        assert_eq!(added.files.len(), count);
+        let sorted = sorted_files(added.files);
+        assert_cas_blobs_exist(&store_dir, &sorted);
+    }
+}
+
+#[test]
+fn parallel_streams_large_file_matching_buffered_cas() {
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..PARALLEL_INGEST_THRESHOLD {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("small_{index}.txt")),
+            &format!("s{index}"),
+        );
+    }
+    let large_len = usize::try_from(STREAM_FILE_THRESHOLD).expect("threshold fits usize") + 1024;
+    let large_payload = vec![b'x'; large_len];
+    fs::write(pkg_dir.path().join("large.bin"), &large_payload).expect("write large file");
+
+    let added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("walk");
+    let expected = store_dir
+        .write_cas_file(&large_payload, false)
+        .expect("write reference blob")
+        .index_entry(added.files["large.bin"].mode, None);
+    assert_eq!(added.files["large.bin"], expected);
+}
+
+#[tokio::test]
+async fn parallel_upload_with_diff_reuses_cached_entries() {
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..200 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("lib/f_{index}.js")),
+            &format!("content-{index}\n"),
+        );
+    }
+
+    let base_added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("base hash");
+    let base_index = PackageFilesIndex {
+        manifest: None,
+        requires_build: Some(true),
+        requires_prepare: None,
+        algo: HASH_ALGORITHM.to_string(),
+        files: base_added.files,
+        side_effects: None,
+        remote_side_effects_quarantine: None,
+        tar_integrity: None,
+    };
+    let index = StoreIndex::open(store_dir.root()).expect("open index");
+    index.set("large-pkg-key", &base_index).expect("seed base index");
+    drop(index);
+
+    write(&pkg_dir.path().join("lib/f_0.js"), "modified-0\n");
+    write(&pkg_dir.path().join("lib/f_1.js"), "modified-1\n");
+    fs::remove_file(pkg_dir.path().join("lib/f_2.js")).expect("delete f_2");
+    fs::remove_file(pkg_dir.path().join("lib/f_3.js")).expect("delete f_3");
+    write(&pkg_dir.path().join("build/new_a.node"), "new-a\n");
+    write(&pkg_dir.path().join("build/new_b.node"), "new-b\n");
+    #[cfg(unix)]
+    fs::set_permissions(pkg_dir.path().join("lib/f_4.js"), fs::Permissions::from_mode(0o755))
+        .expect("chmod f_4");
+
+    let (writer, writer_task) = StoreIndexWriter::spawn(&store_dir);
+    let diff = upload_with_diff(&store_dir, pkg_dir.path(), "large-pkg-key", "engine", &writer)
+        .expect("upload_with_diff")
+        .expect("diff computed");
+    drop(writer);
+    writer_task.await.expect("join writer").expect("flush writer");
+
+    let added_keys: BTreeSet<String> = diff.added
+        .expect("added entries")
+        .into_keys()
+        .collect();
+    let expected_added: BTreeSet<String> =
+        ["build/new_a.node", "build/new_b.node", "lib/f_0.js", "lib/f_1.js"]
+            .into_iter()
+            .chain(cfg!(unix).then_some("lib/f_4.js"))
+            .map(str::to_string)
+            .collect();
+    assert_eq!(added_keys, expected_added);
+    assert_eq!(diff.deleted, Some(vec!["lib/f_2.js".to_string(), "lib/f_3.js".to_string()]));
+}
+
+#[test]
+fn unchecked_non_regular_entry_is_skipped() {
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    let subdir = pkg_dir.path().join("subdir");
+    fs::create_dir_all(&subdir).expect("create subdir");
+
+    let entries = vec![PendingEntry {
+        relative_subpath: "subdir".to_string(),
+        kind: PendingKind::File { read_path: subdir, source: PendingFileSource::Unchecked },
+    }];
+    let files = ingest_serial(&store_dir, &entries).expect("ingest unchecked dir");
+    assert!(files.is_empty(), "non-regular entry should be skipped, got: {files:?}");
+}
+
+#[test]
+fn parallel_propagates_write_cas_error() {
+    let tmp = tempdir().expect("create store tmp");
+    let store_dir = StoreDir::from(tmp.path().to_path_buf());
+    fs::create_dir_all(store_dir.root()).expect("create store root");
+    // Blocking `<store>/files` with a regular file forces `WriteCas` to fail.
+    fs::write(store_dir.root().join("files"), "not-a-dir").expect("create blocking file");
+
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..64 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("f_{index}.txt")),
+            &format!("p{index}"),
+        );
+    }
+
+    let err = add_files_from_dir(&store_dir, pkg_dir.path());
+    assert!(
+        matches!(err, Err(AddFilesFromDirError::WriteCas(_))),
+        "expected WriteCas error, got: {err:?}",
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn parallel_propagates_read_file_error() {
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..100 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("f_{index}.txt")),
+            &format!("p{index}"),
+        );
+    }
+    let blocked = pkg_dir.path().join("sub/unreadable.txt");
+    write(&blocked, "secret");
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).expect("chmod 000");
+
+    let expected_path = dunce::canonicalize(pkg_dir.path())
+        .expect("canonicalize pkg dir")
+        .join("sub/unreadable.txt");
+    let err = add_files_from_dir(&store_dir, pkg_dir.path());
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644)).expect("restore permissions");
+    assert!(
+        matches!(
+            err,
+            Err(AddFilesFromDirError::ReadFile { ref path, ref source })
+                if path == &expected_path && source.kind() == std::io::ErrorKind::PermissionDenied
+        ),
+        "expected PermissionDenied ReadFile error for {}, got: {err:?}",
+        expected_path.display(),
+    );
 }
