@@ -1,11 +1,12 @@
 use super::{
     BelongsTo,
     Config,
-    Include,
     LicenseInfo,
     LicensedDependency,
     LicensesArgs,
     LicensesDependencyOptions,
+    LicensesInclude,
+    OptionalInclusion,
     collect_dependencies,
     compare_package_names,
     extract_license_author,
@@ -76,21 +77,48 @@ fn test_include_logic() {
     let include = opts.include(true);
     assert!(include.dependencies);
     assert!(include.dev_dependencies);
-    assert!(include.optional_dependencies);
+    assert!(include.into_included_dependencies().optional_dependencies);
+    assert!(include.includes_project_optional_dependencies());
 
     let opts_prod =
         LicensesDependencyOptions { prod: true, dev: false, no_optional: false, optional: false };
     let include_prod = opts_prod.include(true);
     assert!(include_prod.dependencies);
     assert!(!include_prod.dev_dependencies);
-    assert!(include_prod.optional_dependencies);
+    assert!(include_prod.into_included_dependencies().optional_dependencies);
+    assert!(include_prod.includes_project_optional_dependencies());
+
+    let opts_dev =
+        LicensesDependencyOptions { prod: false, dev: true, no_optional: false, optional: false };
+    let include_dev = opts_dev.include(true);
+    assert!(!include_dev.dependencies);
+    assert!(include_dev.dev_dependencies);
+    assert!(include_dev.into_included_dependencies().optional_dependencies);
+    assert!(!include_dev.includes_project_optional_dependencies());
+
+    let opts_dev_no_optional =
+        LicensesDependencyOptions { prod: false, dev: true, no_optional: true, optional: false };
+    let include_dev_no_optional = opts_dev_no_optional.include(true);
+    assert!(!include_dev_no_optional.dependencies);
+    assert!(include_dev_no_optional.dev_dependencies);
+    assert!(!include_dev_no_optional.into_included_dependencies().optional_dependencies);
+    assert!(!include_dev_no_optional.includes_project_optional_dependencies());
+
+    let opts_optional =
+        LicensesDependencyOptions { prod: false, dev: false, no_optional: false, optional: true };
+    let include_optional = opts_optional.include(true);
+    assert!(!include_optional.dependencies);
+    assert!(!include_optional.dev_dependencies);
+    assert!(include_optional.into_included_dependencies().optional_dependencies);
+    assert!(include_optional.includes_project_optional_dependencies());
 
     let opts_no_optional =
         LicensesDependencyOptions { prod: false, dev: false, no_optional: true, optional: false };
     let include_no_optional = opts_no_optional.include(true);
     assert!(include_no_optional.dependencies);
     assert!(include_no_optional.dev_dependencies);
-    assert!(!include_no_optional.optional_dependencies);
+    assert!(!include_no_optional.into_included_dependencies().optional_dependencies);
+    assert!(!include_no_optional.includes_project_optional_dependencies());
 }
 
 #[tokio::test]
@@ -212,8 +240,11 @@ snapshots:
 ",
     )
     .unwrap();
-    let include =
-        Include { dependencies: true, dev_dependencies: true, optional_dependencies: true };
+    let include = LicensesInclude {
+        dependencies: true,
+        dev_dependencies: true,
+        optional: OptionalInclusion::WithProd,
+    };
 
     let dependencies = collect_dependencies(
         &lockfile,
@@ -403,7 +434,7 @@ snapshots:
   peer-c@1.0.0: {}
 ";
 
-fn optional_peer_dependencies(include: Include) -> Vec<(String, BelongsTo)> {
+fn optional_peer_dependencies(include: LicensesInclude) -> Vec<(String, BelongsTo)> {
     let lockfile: Lockfile = serde_saphyr::from_str(OPTIONAL_PEER_LOCKFILE).unwrap();
     let mut dependencies = collect_dependencies(
         &lockfile,
@@ -421,10 +452,10 @@ fn optional_peer_dependencies(include: Include) -> Vec<(String, BelongsTo)> {
 
 #[test]
 fn a_prod_listing_leaves_out_an_optional_peer_only_a_dev_dependency_provides() {
-    let dependencies = optional_peer_dependencies(Include {
+    let dependencies = optional_peer_dependencies(LicensesInclude {
         dependencies: true,
         dev_dependencies: false,
-        optional_dependencies: true,
+        optional: OptionalInclusion::WithProd,
     });
     assert_eq!(
         dependencies,
@@ -437,10 +468,10 @@ fn a_prod_listing_leaves_out_an_optional_peer_only_a_dev_dependency_provides() {
 
 #[test]
 fn a_dev_dependency_that_satisfies_an_optional_peer_stays_dev() {
-    let dependencies = optional_peer_dependencies(Include {
+    let dependencies = optional_peer_dependencies(LicensesInclude {
         dependencies: true,
         dev_dependencies: true,
-        optional_dependencies: true,
+        optional: OptionalInclusion::WithProd,
     });
     assert_eq!(
         dependencies,

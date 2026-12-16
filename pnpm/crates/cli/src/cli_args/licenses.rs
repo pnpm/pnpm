@@ -18,6 +18,8 @@ use crate::cli_args::{
 };
 use clap::Args;
 use dependencies::{
+    LicensesInclude,
+    OptionalInclusion,
     collect_dependencies,
     compare_package_names,
     compare_versions,
@@ -121,20 +123,20 @@ pub struct LicensesDependencyOptions {
 use pnpm_modules_yaml::IncludedDependencies as Include;
 
 impl LicensesDependencyOptions {
-    fn include(&self, include_optional: bool) -> Include {
-        // Mirrored from pnpm `licenses` logic (and sbom.rs).
-        let mut dependencies = !self.dev;
-        let mut dev_dependencies = !self.prod;
-        let mut optional_dependencies =
-            resolve_bool_override(self.optional, self.no_optional, include_optional);
-
+    fn include(&self, include_optional: bool) -> LicensesInclude {
         if self.optional {
-            dependencies = false;
-            dev_dependencies = false;
-            optional_dependencies = true;
+            return LicensesInclude {
+                dependencies: false,
+                dev_dependencies: false,
+                optional: OptionalInclusion::Explicit,
+            };
         }
-
-        Include { dependencies, dev_dependencies, optional_dependencies }
+        let optional = if resolve_bool_override(false, self.no_optional, include_optional) {
+            OptionalInclusion::WithProd
+        } else {
+            OptionalInclusion::None
+        };
+        LicensesInclude { dependencies: !self.dev, dev_dependencies: !self.prod, optional }
     }
 }
 

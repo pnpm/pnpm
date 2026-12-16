@@ -16,20 +16,64 @@ use super::{
     platform_is_supported_with_inference,
 };
 
+/// How `pnpm licenses` handles `optionalDependencies`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum OptionalInclusion {
+    /// Exclude all `optionalDependencies`.
+    None,
+    /// Follow optional dependencies of selected packages, and include the
+    /// project's own `optionalDependencies` only with production `dependencies`.
+    WithProd,
+    /// Include the project's own `optionalDependencies` even when production
+    /// `dependencies` are excluded (`--optional`).
+    Explicit,
+}
+
+/// Dependency groups selected by `pnpm licenses` flags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct LicensesInclude {
+    pub(super) dependencies: bool,
+    pub(super) dev_dependencies: bool,
+    pub(super) optional: OptionalInclusion,
+}
+
+impl LicensesInclude {
+    pub(super) fn into_included_dependencies(self) -> Include {
+        let optional_dependencies = match self.optional {
+            OptionalInclusion::None => false,
+            OptionalInclusion::WithProd | OptionalInclusion::Explicit => true,
+        };
+        Include {
+            dependencies: self.dependencies,
+            dev_dependencies: self.dev_dependencies,
+            optional_dependencies,
+        }
+    }
+
+    pub(super) fn includes_project_optional_dependencies(self) -> bool {
+        match self.optional {
+            OptionalInclusion::None => false,
+            OptionalInclusion::WithProd => self.dependencies,
+            OptionalInclusion::Explicit => true,
+        }
+    }
+}
+
 pub(super) fn collect_dependencies(
     lockfile: &Lockfile,
     importer_ids: impl IntoIterator<Item = impl AsRef<str>>,
-    include: Include,
+    include: LicensesInclude,
     installability: &InstallabilityOptions<'_>,
     peer_edge_options: PeerEdgeOptions,
 ) -> HashMap<PackageKey, BelongsTo> {
+    let groups = include.into_included_dependencies();
     let peer_edges = PeerSatisfactionEdges::of_lockfile(lockfile, peer_edge_options);
     let no_peer_edges = PeerSatisfactionEdges::default();
     let walk = ClosureWalk {
         lockfile,
-        include,
+        include: groups,
         installability,
-        skipped_peer_edges: if include.excludes_a_group() { &peer_edges } else { &no_peer_edges },
+        skipped_peer_edges: if groups.excludes_a_group() { &peer_edges } else { &no_peer_edges },
     };
     let mut belongs_to: HashMap<PackageKey, BelongsTo> = HashMap::new();
     let mut stack: Vec<(PackageKey, BelongsTo)> = Vec::new();
@@ -102,7 +146,7 @@ impl ClosureWalk<'_> {
 /// the command includes.
 fn queue_importer_deps(
     importer: &pnpm_lockfile::ProjectSnapshot,
-    include: Include,
+    include: LicensesInclude,
     stack: &mut Vec<(PackageKey, BelongsTo)>,
 ) {
     let mut queue_deps = |deps: Option<&ResolvedDependencyMap>, kind: BelongsTo| {
@@ -118,7 +162,7 @@ fn queue_importer_deps(
     if include.dev_dependencies {
         queue_deps(importer.dev_dependencies.as_ref(), BelongsTo::Dev);
     }
-    if include.optional_dependencies {
+    if include.includes_project_optional_dependencies() {
         queue_deps(importer.optional_dependencies.as_ref(), BelongsTo::Optional);
     }
 }

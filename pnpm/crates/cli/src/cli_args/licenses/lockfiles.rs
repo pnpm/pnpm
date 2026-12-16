@@ -1,6 +1,6 @@
 use super::{
     BelongsTo,
-    Include,
+    LicensesInclude,
     PackageDirs,
     collect_dependencies,
     compare_package_names,
@@ -40,7 +40,7 @@ impl LicensedPackages {
         config: &Config,
         dir: &Path,
         recursive: bool,
-        include: Include,
+        include: LicensesInclude,
     ) -> miette::Result<Self> {
         let walk = LockfileWalk {
             config,
@@ -80,7 +80,7 @@ impl LicensedPackages {
 struct LockfileWalk<'a> {
     config: &'a Config,
     dir: &'a Path,
-    include: Include,
+    include: LicensesInclude,
     installability: InstallabilityOptions<'a>,
 }
 
