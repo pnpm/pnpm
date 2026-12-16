@@ -1,5 +1,6 @@
 use super::{
     RecursionLimit,
+    TreeDependencyArgs,
     parse_depth,
     render::{
         ProjectHierarchy,
@@ -23,6 +24,37 @@ fn parse_depth_accepts_infinity_and_minus_one() {
     assert_eq!(parse_depth("0").unwrap(), RecursionLimit::Levels(0));
     assert_eq!(parse_depth("3").unwrap(), RecursionLimit::Levels(3));
     assert!(parse_depth("-2").is_err());
+}
+
+/// Parse `pnpm list` dependency-group flags the way the CLI does.
+fn tree_args(flags: &[&str]) -> TreeDependencyArgs {
+    #[derive(clap::Parser)]
+    struct Cli {
+        #[clap(flatten)]
+        args: TreeDependencyArgs,
+    }
+    let argv = std::iter::once("pnpm").chain(flags.iter().copied());
+    <Cli as clap::Parser>::parse_from(argv).args
+}
+
+#[test]
+fn dev_only_leaves_out_optional_dependencies() {
+    let dev_only = tree_args(&["--dev"]).include(true);
+    assert!(!dev_only.dependencies);
+    assert!(dev_only.dev_dependencies);
+    assert!(!dev_only.optional_dependencies, "--dev shows devDependencies only");
+
+    let dev_with_optional = tree_args(&["--dev", "--optional"]).include(true);
+    assert!(!dev_with_optional.optional_dependencies, "--dev --optional still leaves them out");
+
+    let prod_only = tree_args(&["--prod"]).include(true);
+    assert!(prod_only.dependencies);
+    assert!(!prod_only.dev_dependencies);
+    assert!(prod_only.optional_dependencies, "--prod keeps optionalDependencies");
+
+    assert!(!tree_args(&["--prod", "--no-optional"]).include(true).optional_dependencies);
+    assert!(tree_args(&[]).include(true).optional_dependencies);
+    assert!(!tree_args(&[]).include(false).optional_dependencies);
 }
 
 fn dep(alias: &str, name: &str, version: &str, path: &str) -> DependencyNode {

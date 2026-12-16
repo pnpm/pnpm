@@ -144,6 +144,21 @@ pub struct TreeDependencyArgs {
     pub optional: bool,
 }
 
+impl TreeDependencyArgs {
+    /// The dependency groups to show. `optionalDependencies` belong with
+    /// `dependencies`, so `--dev` leaves them out even with `--optional`.
+    pub(crate) fn include(&self, include_optional: bool) -> IncludedDependencies {
+        let has_both = self.production == self.dev;
+        let dependencies = has_both || self.production;
+        IncludedDependencies {
+            dependencies,
+            dev_dependencies: has_both || self.dev,
+            optional_dependencies: dependencies
+                && resolve_bool_override(self.optional, self.no_optional, include_optional),
+        }
+    }
+}
+
 #[derive(Debug, Clone, clap::Args)]
 pub struct ListGraphArgs {
     /// Max display depth of the dependency tree. `0` lists direct
@@ -182,19 +197,6 @@ impl ListArgs {
             ReportAs::Json
         } else {
             ReportAs::Tree
-        }
-    }
-
-    fn include(&self, include_optional: bool) -> IncludedDependencies {
-        let has_both = self.dependencies.production == self.dependencies.dev;
-        IncludedDependencies {
-            dependencies: has_both || self.dependencies.production,
-            dev_dependencies: has_both || self.dependencies.dev,
-            optional_dependencies: resolve_bool_override(
-                self.dependencies.optional,
-                self.dependencies.no_optional,
-                include_optional,
-            ),
         }
     }
 
@@ -296,7 +298,7 @@ impl ListArgs {
         request: &TreeRequest<'_>,
     ) -> miette::Result<Vec<(PathBuf, DependenciesHierarchy)>> {
         let params = request.params;
-        let include = self.include(config.optional);
+        let include = self.dependencies.include(config.optional);
         let root_ids = importer_root_ids(env.current_lockfile, lockfile_dir, project_dirs);
         let graph = build_dependency_graph(
             root_ids,
