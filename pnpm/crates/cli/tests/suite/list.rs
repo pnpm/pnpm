@@ -483,7 +483,12 @@ fn listing_dev_only_keeps_optional_children_of_dev_dependencies() {
     run_ok(&workspace, &["install"]);
 
     let dev_only = run_ok(&workspace, &["list", "--dev", "--depth", "Infinity", "--parseable"]);
-    assert!(dev_only.contains(OPTIONAL_CHILD), "{dev_only}");
+    assert!(
+        dev_only
+            .lines()
+            .any(|line| Path::new(line).ends_with(OPTIONAL_CHILD)),
+        "{dev_only}"
+    );
 
     let why_dev = run_ok(&workspace, &["why", OPTIONAL_CHILD, "--dev"]);
     assert!(why_dev.contains(WITH_OPTIONAL), "{why_dev}");
