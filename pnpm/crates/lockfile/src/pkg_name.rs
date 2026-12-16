@@ -42,6 +42,23 @@ pub enum ParsePkgNameError {
 }
 
 impl PkgName {
+    /// Borrow the `(scope, bare)` parts of this package name.
+    #[must_use]
+    pub fn as_parts(&self) -> (Option<&str>, &str) {
+        (self.scope.as_deref(), self.bare.as_str())
+    }
+
+    /// Split `input` into `(scope, bare)` without allocating, rejecting the
+    /// same malformed names as [`PkgName::parse`].
+    pub fn split(input: &str) -> Result<(Option<&str>, &str), ParsePkgNameError> {
+        match split_scope(input) {
+            Ok(ScopeSplit::Scoped { scope, bare }) => Ok((Some(scope.as_str()), bare)),
+            Ok(ScopeSplit::Unscoped) => Ok((None, input)),
+            Err(SplitScopeError::MissingBare) => Err(ParsePkgNameError::MissingName),
+            Err(SplitScopeError::Empty) => Err(ParsePkgNameError::EmptyName),
+        }
+    }
+
     /// Parse [`PkgName`] from a string input.
     pub fn parse<Input>(input: Input) -> Result<Self, ParsePkgNameError>
     where
