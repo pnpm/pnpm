@@ -55,12 +55,8 @@ use preferred_versions::PreferenceTable;
 
 mod release_age;
 
-use std::sync::{
-    Arc,
-    LazyLock,
-};
+use std::sync::Arc;
 
-use dashmap::DashMap;
 use derive_more::{
     Display,
     Error,
