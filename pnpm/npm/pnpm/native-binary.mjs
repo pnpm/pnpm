@@ -180,16 +180,22 @@ export function readWrapperManifest () {
   return manifest
 }
 
+let linuxLibc
+
 function detectLinuxLibc () {
   if (platform !== 'linux') {
     return null
+  }
+  if (linuxLibc !== undefined) {
+    return linuxLibc
   }
 
   // glibc builds set `glibcVersionRuntime`; musl leaves it unset. Guarded —
   // `process.report` may be unavailable, leaving ordering to the default.
   try {
-    return process.report?.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl'
+    linuxLibc = process.report?.getReport().header.glibcVersionRuntime ? 'glibc' : 'musl'
   } catch {
-    return null
+    linuxLibc = null
   }
+  return linuxLibc
 }

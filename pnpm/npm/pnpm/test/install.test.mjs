@@ -185,18 +185,15 @@ test('pnpm replaces Node shims after rebuilding a previously blocked install', {
 test('linux riscv64 resolves the glibc package, and nothing under musl', async (t) => {
   const { setLibc } = fakeHost(t, 'linux', 'riscv64')
 
-  // `native-binary.mjs` reads process.platform and process.arch at module
-  // scope, so it has to be imported again once they are faked. The libc is
-  // read per call, so one import covers both cases.
-  const { getBinCandidates: candidates } = await import('../native-binary.mjs?riscv64')
-
   setLibc('glibc')
+  const { getBinCandidates: candidates } = await import('../native-binary.mjs?riscv64-glibc')
   assert.deepEqual(candidates(), ['@pnpm/exe.linux-riscv64/pnpm'])
 
   // No musl binary is released for riscv64, and the glibc one cannot run
   // there, so the installer reports an unsupported platform instead.
   setLibc('musl')
-  assert.deepEqual(candidates(), [])
+  const { getBinCandidates: muslCandidates } = await import('../native-binary.mjs?riscv64-musl')
+  assert.deepEqual(muslCandidates(), [])
 })
 
 test('linux ppc64, s390x and loong64 resolve their glibc packages', async (t) => {
@@ -262,14 +259,37 @@ test('netbsd x64 resolves the native package', async (t) => {
 
 test('an architecture released for both libcs still offers the other as a fallback', async (t) => {
   const { setLibc } = fakeHost(t, 'linux', 'x64')
-  const { getBinCandidates: candidates } = await import('../native-binary.mjs?x64')
 
   setLibc('glibc')
+  const { getBinCandidates: candidates } = await import('../native-binary.mjs?x64-glibc')
   assert.deepEqual(candidates(), ['@pnpm/exe.linux-x64/pnpm', '@pnpm/exe.linux-x64-musl/pnpm'])
 
   setLibc('musl')
-  assert.deepEqual(candidates(), ['@pnpm/exe.linux-x64-musl/pnpm', '@pnpm/exe.linux-x64/pnpm'])
+  const { getBinCandidates: muslCandidates } = await import('../native-binary.mjs?x64-musl')
+  assert.deepEqual(muslCandidates(), ['@pnpm/exe.linux-x64-musl/pnpm', '@pnpm/exe.linux-x64/pnpm'])
 })
+
+for (const libc of ['glibc', 'musl', 'unprobeable']) {
+  test(`linux libc detection is lazy and cached when ${libc}`, async (t) => {
+    fakeHost(t, 'linux', 'x64')
+    const getReport = t.mock.fn(() => {
+      if (libc === 'unprobeable') throw new Error('report unavailable')
+      return { header: libc === 'glibc' ? { glibcVersionRuntime: '2.39' } : {} }
+    })
+    Object.defineProperty(process, 'report', { value: { getReport }, configurable: true })
+    const { getBinCandidates: candidates, hostTarget } = await import(`../native-binary.mjs?cached-${libc}`)
+
+    assert.equal(getReport.mock.callCount(), 0)
+    const expected = libc === 'musl'
+      ? ['@pnpm/exe.linux-x64-musl/pnpm', '@pnpm/exe.linux-x64/pnpm']
+      : ['@pnpm/exe.linux-x64/pnpm', '@pnpm/exe.linux-x64-musl/pnpm']
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.deepEqual(candidates(), expected)
+      assert.equal(hostTarget(), libc === 'musl' ? 'linux-x64-musl' : 'linux-x64')
+    }
+    assert.equal(getReport.mock.callCount(), 1)
+  })
+}
 
 /**
  * Install the wrapper fixture with npm into a prefix of its own, globally by
