@@ -60,6 +60,10 @@ impl PinnedChain {
     pub(super) fn path(&self) -> &Path {
         &self.pinned_path
     }
+
+    pub(super) fn root_handle(&self) -> &fs::File {
+        self.handles.last().expect("pinned chain always holds the root target handle")
+    }
 }
 
 pub(super) fn open_root(path: &Path) -> io::Result<PinnedChain> {

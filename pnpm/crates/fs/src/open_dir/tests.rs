@@ -657,3 +657,46 @@ fn detaching_a_readonly_file_preserves_both_attributes() {
     assert_eq!(fs::read_to_string(&original).unwrap(), "shared");
     fs::set_permissions(&original, writable).unwrap();
 }
+
+#[test]
+fn open_descendant_file_confines_symlinks_and_skips_non_regular_entries() {
+    let root = tempdir().unwrap();
+    create_tree(root.path());
+    fs::write(root.path().join("real/hello.txt"), "hello").unwrap();
+    let dir = OpenDir::open(root.path()).unwrap();
+
+    let opened = dir
+        .open_descendant_file(Path::new("real/hello.txt"))
+        .unwrap()
+        .expect("regular file opens");
+    let contents = io::read_to_string(opened).unwrap();
+    assert_eq!(contents, "hello");
+
+    assert!(
+        dir.open_descendant_file(Path::new("link/hello.txt"))
+            .unwrap()
+            .is_none(),
+    );
+    assert!(
+        dir.open_descendant_file(Path::new("real"))
+            .unwrap()
+            .is_none(),
+    );
+    assert_eq!(
+        dir.open_descendant_file(Path::new("real/missing.txt"))
+            .unwrap_err()
+            .kind(),
+        io::ErrorKind::NotFound,
+    );
+
+    #[cfg(unix)]
+    {
+        let fifo_path = root.path().join("real/fifo");
+        pnpm_ffi_fs::create_fifo(&fifo_path, pnpm_ffi_fs::FileMode::from_mode(0o644)).unwrap();
+        assert!(
+            dir.open_descendant_file(Path::new("real/fifo"))
+                .unwrap()
+                .is_none(),
+        );
+    }
+}

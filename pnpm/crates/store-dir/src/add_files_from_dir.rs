@@ -9,7 +9,6 @@
 
 use crate::{
     CafsFileInfo,
-    SYMLINK_MODE,
     StoreDir,
     WriteCasFileError,
     normalize_symlink_target,
@@ -19,12 +18,6 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-#[cfg(not(target_os = "wasi"))]
-use pnpm_fs::file_mode::file_mode_of;
-use pnpm_fs::{
-    FileMode,
-    file_mode::is_executable,
-};
 use std::{
     collections::{
         HashMap,
@@ -38,6 +31,8 @@ use std::{
     },
 };
 
+mod ingest;
+
 /// Result of [`add_files_from_dir()`]. The map's key is the file's
 /// path *relative to `pkg_root`*, with forward-slash separators, so the
 /// resulting `FilesIndex` round-trips through pnpm without
@@ -46,7 +41,7 @@ use std::{
 pub struct AddedFiles {
     pub files: HashMap<String, CafsFileInfo>,
     /// Whether the walk followed a symlink it could not record as a
-    /// [`SYMLINK_MODE`] entry.
+    /// [`crate::SYMLINK_MODE`] entry.
     pub has_unrecorded_symlinks: bool,
 }
 
@@ -92,7 +87,7 @@ pub enum AddFilesFromDirError {
 /// CAFS, producing an `AddedFiles { files }` map.
 ///
 /// On Unix a symlink whose target [`normalize_symlink_target`] accepts is
-/// recorded as a [`SYMLINK_MODE`] entry instead of being followed. Other
+/// recorded as a [`crate::SYMLINK_MODE`] entry instead of being followed. Other
 /// symlinks are followed when they stay inside the package.
 ///
 /// Cycle-safe: `WalkCtx.visited` is a *recursion-stack* set;
@@ -117,34 +112,68 @@ pub(crate) fn add_files_from_dir_with_bundled(
     pkg_root: &Path,
     bundled: Option<BundledPackageDirs>,
 ) -> Result<AddedFiles, AddFilesFromDirError> {
+    let collected = collect_pending_entries(pkg_root, bundled)?;
+    let files = ingest::ingest_pending(store_dir, &collected)?;
+    Ok(AddedFiles { files, has_unrecorded_symlinks: collected.has_unrecorded_symlinks })
+}
+
+pub(super) struct CollectedEntries {
+    pub(super) pending: Vec<PendingEntry>,
+    pub(super) canonical_root: PathBuf,
+    pub(super) root_dir: pnpm_fs::OpenDir,
+    pub(super) has_unrecorded_symlinks: bool,
+}
+
+pub(super) fn collect_pending_entries(
+    pkg_root: &Path,
+    bundled: Option<BundledPackageDirs>,
+) -> Result<CollectedEntries, AddFilesFromDirError> {
     let canonical_root = dunce::canonicalize(pkg_root)
         .map_err(|source| AddFilesFromDirError::CanonicalizeRoot {
             root: pkg_root.to_path_buf(),
             source,
         })?;
+    let root_dir = pnpm_fs::OpenDir::open(&canonical_root)
+        .map_err(|source| AddFilesFromDirError::ReadDir { dir: canonical_root.clone(), source })?;
     let mut ctx = WalkCtx {
-        files: HashMap::new(),
+        pending: Vec::new(),
         has_unrecorded_symlinks: false,
         canonical_root: canonical_root.clone(),
         visited: HashSet::from([canonical_root.clone()]),
-        store_dir,
         bundled,
     };
-    walk(&mut ctx, pkg_root, "", &canonical_root)?;
-    Ok(AddedFiles { files: ctx.files, has_unrecorded_symlinks: ctx.has_unrecorded_symlinks })
+    walk(&mut ctx, &canonical_root, "", &canonical_root)?;
+    // Sort by relative path so ingestion order and CAS population are
+    // deterministic regardless of filesystem `read_dir` order.
+    ctx.pending.sort_by(|left, right| left.relative_subpath.cmp(&right.relative_subpath));
+    Ok(CollectedEntries {
+        pending: ctx.pending,
+        canonical_root,
+        root_dir,
+        has_unrecorded_symlinks: ctx.has_unrecorded_symlinks,
+    })
 }
 
-struct WalkCtx<'a> {
-    files: HashMap<String, CafsFileInfo>,
+pub(super) struct PendingEntry {
+    pub(super) relative_subpath: String,
+    pub(super) kind: PendingKind,
+}
+
+pub(super) enum PendingKind {
+    File { relative_to_root: PathBuf },
+    Symlink { target: String },
+}
+
+struct WalkCtx {
+    pending: Vec<PendingEntry>,
     has_unrecorded_symlinks: bool,
     canonical_root: PathBuf,
     visited: HashSet<PathBuf>,
-    store_dir: &'a StoreDir,
     bundled: Option<BundledPackageDirs>,
 }
 
 fn walk(
-    ctx: &mut WalkCtx<'_>,
+    ctx: &mut WalkCtx,
     dir: &Path,
     relative_dir: &str,
     current_real_path: &Path,
@@ -168,22 +197,19 @@ fn walk(
             continue;
         }
 
-        let Some(target) = resolve_entry(
+        match resolve_entry(
             ctx,
             &entry,
             current_real_path,
             (relative_dir, &relative_subpath),
             &name,
-        )?
-        else {
-            continue;
-        };
-        match target {
-            EntryTarget::Directory(real_dir) => {
+        )? {
+            EntryAction::Skip => {}
+            EntryAction::Directory(real_dir) => {
                 walk_subdirectory(ctx, &real_dir, relative_dir, &name, &relative_subpath)?;
             }
-            EntryTarget::File { read_path, meta } => {
-                ingest_file(ctx, &read_path, meta.as_ref(), relative_subpath)?;
+            EntryAction::Pending(kind) => {
+                ctx.pending.push(PendingEntry { relative_subpath, kind });
             }
         }
     }
@@ -233,7 +259,7 @@ fn bundled_package_dir(path: &str) -> Option<&str> {
     (package_dir.matches('/').count() == segments).then_some(package_dir)
 }
 
-fn is_included_node_modules_entry(ctx: &WalkCtx<'_>, relative_dir: &str, path: &str) -> bool {
+fn is_included_node_modules_entry(ctx: &WalkCtx, relative_dir: &str, path: &str) -> bool {
     if relative_dir != "node_modules"
         && !relative_dir.starts_with("node_modules/")
         && path != "node_modules"
@@ -245,83 +271,87 @@ fn is_included_node_modules_entry(ctx: &WalkCtx<'_>, relative_dir: &str, path: &
         .is_some_and(|bundled| bundled.contains(path))
 }
 
-/// What an entry resolves to, or `None` when it points outside the package
-/// root and is skipped.
-enum EntryTarget {
+enum EntryAction {
+    Skip,
     Directory(PathBuf),
-    /// Path to read the payload from, and the target's metadata when
-    /// resolving the entry already stat'ed it.
-    ///
-    /// For a symlink this is the *resolved* target path. Reading from the
-    /// resolved path closes a TOCTOU where the symlink could be retargeted
-    /// between the containment check and the read, otherwise letting us
-    /// ingest data from outside `pkg_root`.
-    File {
-        read_path: PathBuf,
-        meta: Option<fs::Metadata>,
-    },
+    Pending(PendingKind),
 }
 
 fn resolve_entry(
-    ctx: &mut WalkCtx<'_>,
+    ctx: &mut WalkCtx,
     entry: &fs::DirEntry,
     current_real_path: &Path,
     (relative_dir, relative_subpath): (&str, &str),
     name: &str,
-) -> Result<Option<EntryTarget>, AddFilesFromDirError> {
+) -> Result<EntryAction, AddFilesFromDirError> {
     let absolute = entry.path();
     let file_type = entry
         .file_type()
         .map_err(|source| AddFilesFromDirError::Stat { path: absolute.clone(), source })?;
 
     if file_type.is_dir() {
-        return Ok(Some(EntryTarget::Directory(current_real_path.join(name))));
+        return Ok(EntryAction::Directory(current_real_path.join(entry.file_name())));
     }
     if !file_type.is_symlink() {
-        return Ok(Some(EntryTarget::File { read_path: absolute, meta: None }));
+        let real_path = current_real_path.join(entry.file_name());
+        return Ok(EntryAction::Pending(PendingKind::File {
+            relative_to_root: relative_to_canonical_root(&ctx.canonical_root, &real_path),
+        }));
     }
 
     if relative_dir.is_empty() && name == "node_modules" {
-        return Ok(None);
+        return Ok(EntryAction::Skip);
     }
-    if cfg!(any(unix, target_os = "wasi")) && record_symlink(ctx, &absolute, relative_subpath)? {
-        return Ok(None);
+    if cfg!(any(unix, target_os = "wasi"))
+        && let Some(target) = recordable_symlink_target(&absolute, relative_subpath)?
+    {
+        return Ok(EntryAction::Pending(PendingKind::Symlink { target }));
     }
-    ctx.has_unrecorded_symlinks = true;
-    let Ok(real) = dunce::canonicalize(&absolute) else { return Ok(None) };
-    if !real.starts_with(&ctx.canonical_root) {
-        return Ok(None);
-    }
-    let meta = fs::metadata(&real)
-        .map_err(|source| AddFilesFromDirError::Stat { path: real.clone(), source })?;
-    if meta.is_dir() {
-        return Ok(Some(EntryTarget::Directory(real)));
-    }
-    Ok(Some(EntryTarget::File { read_path: real, meta: Some(meta) }))
+    resolve_followed_symlink(ctx, &absolute)
 }
 
-/// Record the symlink at `absolute` as a [`SYMLINK_MODE`] entry, reporting
-/// whether its target could be recorded.
-fn record_symlink(
-    ctx: &mut WalkCtx<'_>,
+/// Read and normalize a symlink target when it can be recorded as a
+/// [`crate::SYMLINK_MODE`] entry.
+fn recordable_symlink_target(
     absolute: &Path,
     relative_subpath: &str,
-) -> Result<bool, AddFilesFromDirError> {
+) -> Result<Option<String>, AddFilesFromDirError> {
     let target = fs::read_link(absolute)
         .map_err(|source| AddFilesFromDirError::ReadLink {
             path: absolute.to_path_buf(),
             source,
         })?;
-    let Some(target) =
-        target.to_str().and_then(|target| normalize_symlink_target(relative_subpath, target))
-    else {
-        return Ok(false);
-    };
-    let written = ctx.store_dir
-        .write_cas_file(target.as_bytes(), false)
-        .map_err(AddFilesFromDirError::WriteCas)?;
-    ctx.files.insert(relative_subpath.to_string(), written.index_entry(SYMLINK_MODE, None));
-    Ok(true)
+    Ok(target.to_str().and_then(|target| normalize_symlink_target(relative_subpath, target)))
+}
+
+/// Canonicalize an unrecordable symlink, dropping entries that escape
+/// `pkg_root`. Storing the path relative to `canonical_root` keeps later
+/// parallel ingestion confined to the opened root handle without following
+/// any symlink.
+fn resolve_followed_symlink(
+    ctx: &mut WalkCtx,
+    absolute: &Path,
+) -> Result<EntryAction, AddFilesFromDirError> {
+    ctx.has_unrecorded_symlinks = true;
+    let Ok(real) = dunce::canonicalize(absolute) else { return Ok(EntryAction::Skip) };
+    if !real.starts_with(&ctx.canonical_root) {
+        return Ok(EntryAction::Skip);
+    }
+    let meta = fs::metadata(&real)
+        .map_err(|source| AddFilesFromDirError::Stat { path: real.clone(), source })?;
+    if meta.is_dir() {
+        return Ok(EntryAction::Directory(real));
+    }
+    Ok(EntryAction::Pending(PendingKind::File {
+        relative_to_root: relative_to_canonical_root(&ctx.canonical_root, &real),
+    }))
+}
+
+fn relative_to_canonical_root(canonical_root: &Path, real_path: &Path) -> PathBuf {
+    real_path
+        .strip_prefix(canonical_root)
+        .expect("resolved walk path stays beneath canonical package root")
+        .to_path_buf()
 }
 
 /// Recurse via the resolved directory so a symlinked sub-directory's
@@ -329,7 +359,7 @@ fn record_symlink(
 /// rationale for file reads. A directory already on the walk's path is a
 /// symlink cycle and is skipped.
 fn walk_subdirectory(
-    ctx: &mut WalkCtx<'_>,
+    ctx: &mut WalkCtx,
     real_dir: &Path,
     relative_dir: &str,
     name: &str,
@@ -343,71 +373,6 @@ fn walk_subdirectory(
     ctx.visited.insert(real_dir.to_path_buf());
     walk(ctx, real_dir, relative_subpath, real_dir)?;
     ctx.visited.remove(real_dir);
-    Ok(())
-}
-
-/// The permission bits to record for the file at `read_path`.
-///
-/// WASI reports a file's mode through the host rather than through its
-/// metadata, so the two platforms read it from different places.
-#[cfg_attr(
-    not(target_os = "wasi"),
-    expect(
-        clippy::unnecessary_wraps,
-        reason = "only WASI reads the mode through the host, which can fail"
-    )
-)]
-fn ingested_file_mode(
-    meta: &fs::Metadata,
-    read_path: &Path,
-) -> Result<FileMode, AddFilesFromDirError> {
-    #[cfg(not(target_os = "wasi"))]
-    return {
-        let _ = read_path;
-        Ok(file_mode_of(meta))
-    };
-    #[cfg(target_os = "wasi")]
-    {
-        let _ = meta;
-        let permissions = pnpm_fs::copy_permissions(read_path)
-            .map_err(|source| AddFilesFromDirError::Stat {
-                path: read_path.to_path_buf(),
-                source,
-            })?;
-        Ok(FileMode::from_mode(permissions.mode() & 0o777))
-    }
-}
-
-fn ingest_file(
-    ctx: &mut WalkCtx<'_>,
-    read_path: &Path,
-    meta: Option<&fs::Metadata>,
-    relative_subpath: String,
-) -> Result<(), AddFilesFromDirError> {
-    let stat;
-    let meta = if let Some(meta) = meta {
-        meta
-    } else {
-        stat = fs::metadata(read_path)
-            .map_err(|source| AddFilesFromDirError::Stat {
-                path: read_path.to_path_buf(),
-                source,
-            })?;
-        &stat
-    };
-    if !meta.is_file() {
-        return Ok(());
-    }
-    let buffer = fs::read(read_path)
-        .map_err(|source| AddFilesFromDirError::ReadFile {
-            path: read_path.to_path_buf(),
-            source,
-        })?;
-    let mode = ingested_file_mode(meta, read_path)?;
-    let written = ctx.store_dir
-        .write_cas_file(&buffer, is_executable(mode))
-        .map_err(AddFilesFromDirError::WriteCas)?;
-    ctx.files.insert(relative_subpath, written.index_entry(mode.mode(), None));
     Ok(())
 }
 
