@@ -516,6 +516,10 @@ fn auth_ini_with_token<Sys: FsReadToString>(
     Ok((original, updated))
 }
 
+/// The edited global `config.yaml` document, paired with the top-level keys
+/// the login changed.
+type ConfigYamlEdit = (String, Vec<&'static str>);
+
 /// The global `config.yaml` as the login's edit read saw it, paired with the
 /// top-level keys the login changed and the document it wrote, or `None`
 /// when the login leaves it as it is.
@@ -523,7 +527,7 @@ fn config_yaml_after_login<Sys: FsReadToString>(
     path: &Path,
     registry: &str,
     scope: Option<&str>,
-) -> Result<(Option<String>, Option<(String, Vec<&'static str>)>), LoginError> {
+) -> Result<(Option<String>, Option<ConfigYamlEdit>), LoginError> {
     let original = read_config_yaml::<Sys>(path)?;
     let fields = config_yaml::login_fields(original.as_deref(), registry, scope)
         .map_err(LoginError::ParseConfigYaml)?;

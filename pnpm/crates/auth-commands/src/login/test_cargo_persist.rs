@@ -270,14 +270,12 @@ fn a_concurrent_login_token_for_another_registry_survives_the_rollback() {
         // write.
         let read = auth_ini_reads.get();
         auth_ini_reads.set(read + 1);
-        match read {
-            0 => Ok(PRIOR.to_owned()),
-            _ => {
-                let mut current =
-                    last_write(&login_writes(), "auth.ini").unwrap_or(PRIOR).to_owned();
-                current.push_str(SAVED_BY_THE_OTHER_LOGIN);
-                Ok(current)
-            }
+        if read == 0 {
+            Ok(PRIOR.to_owned())
+        } else {
+            let mut current = last_write(&login_writes(), "auth.ini").unwrap_or(PRIOR).to_owned();
+            current.push_str(SAVED_BY_THE_OTHER_LOGIN);
+            Ok(current)
         }
     }));
     fail_writes_to("credentials.toml");
