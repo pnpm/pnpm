@@ -16,6 +16,14 @@ export interface PnpmRegistryConfigOptions {
    * executable itself (GHSA-j2hc-m6cf-6jm8).
    */
   readProjectNpmrc: boolean
+  /** Replaces the registry the config names. Credentials and CAs are still looked up for it. */
+  registry?: string
+  /**
+   * Whether to read the credentials of the URL-scoped `pnpm_config_//...` and
+   * `npm_config_//...` variables. Not together with `readProjectNpmrc`: a
+   * project `.npmrc` can pick the registry, and these are not offered to it.
+   */
+  readEnvCredentials?: boolean
   cwd?: string
   env?: NodeJS.ProcessEnv
   homeDir?: string
@@ -37,8 +45,10 @@ export interface PnpmRegistryConfig {
  * for it, read the way pnpm reads them for an `@pnpm` package.
  *
  * - Sources, highest first: the `_auth` of the global `config.yaml`, the
- *   project `.npmrc` (the workspace root's, or else the one in `cwd`), the
- *   global `auth.ini`, then the user `.npmrc`. Only top-level settings count.
+ *   URL-scoped variables when `readEnvCredentials` is set (credentials only,
+ *   `pnpm_config_` wins), the project `.npmrc` (the workspace root's, or else
+ *   the one in `cwd`), the global `auth.ini`, then the user `.npmrc`. Only
+ *   top-level settings count.
  * - The registry is `@pnpm:registry`, then `registry` from the environment,
  *   then `registry`. The routes `_auth` implies (its `@pnpm` and `@` scopes)
  *   apply only where no `.npmrc` or `auth.ini` declares that registry.
@@ -56,14 +66,44 @@ export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegist
   const configDir = pnpmConfigDir(opts, env)
   const npmrcs = readNpmrcs(opts, env, configDir)
   const jsonAuth = readJsonAuth(readGlobalConfig(configDir)._auth, env)
-  const sources = [{ dir: configDir, entries: jsonAuth.entries }, ...npmrcs]
-  const registry = pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
+  const jsonAuthSource = { dir: configDir, entries: jsonAuth.entries }
+  const sources = [jsonAuthSource, ...npmrcs]
+  const registry = opts.registry
+    ? normalizeRegistry(opts.registry)
+    : pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
   const ca = certificateAuthorities(registry, sources)
+  const envCredentials = opts.readEnvCredentials ? [urlScopedEnvCredentials(env, configDir)] : []
   return {
     registry,
-    ...npmrcAuth(mergedSettings(sources), registry),
+    ...npmrcAuth(mergedSettings([jsonAuthSource, ...envCredentials, ...npmrcs]), registry),
     ...(ca.length === 0 ? {} : { ca }),
   }
+}
+
+export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'readProjectNpmrc' | 'readEnvCredentials' | 'cwd'>
+
+/**
+ * {@link pnpmRegistryConfig} from the sources outside the project only, as
+ * pnpm reads them to download itself (GHSA-j2hc-m6cf-6jm8). For a caller that
+ * runs on a checkout it does not trust, such as CI on a pull request: the
+ * project `.npmrc` and `pnpm-workspace.yaml` cannot pick the registry or
+ * attach credentials to it.
+ */
+export function resolveRegistryConfig (opts: ResolveRegistryConfigOptions = {}): PnpmRegistryConfig {
+  return pnpmRegistryConfig({ ...opts, readProjectNpmrc: false, readEnvCredentials: true })
+}
+
+/** The credentials of the URL-scoped variables. Empty values read as unset. */
+function urlScopedEnvCredentials (env: NodeJS.ProcessEnv, dir: string): ConfigSource {
+  const entries: Array<[string, string]> = []
+  for (const prefix of ['npm_config_', 'pnpm_config_']) {
+    for (const [name, value] of Object.entries(env)) {
+      if (!value || !name.toLowerCase().startsWith(prefix)) continue
+      const key = name.slice(prefix.length)
+      if (key.startsWith('//')) entries.push([key, value])
+    }
+  }
+  return { dir, entries }
 }
 
 /** The `.npmrc`-shaped sources, highest first. */

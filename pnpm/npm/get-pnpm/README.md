@@ -221,6 +221,31 @@ signatures at all — a private mirror that re-published the package. The checks
 is still enforced either way; what is lost is the assurance that it came from
 somewhere other than the host that served the bytes.
 
+### Credentials for a registry you choose
+
+`resolveRegistryConfig` returns the registry, credentials and CA certificates
+for `downloadPnpm` or `downloadPnpmExecutable`. It reads them only from sources
+outside the project, as pnpm does when it downloads itself. A project's `.npmrc`
+and `pnpm-workspace.yaml` cannot pick the registry or receive your credentials,
+so it is safe to call on a checkout you do not trust.
+
+```js
+import { downloadPnpm, resolveRegistryConfig } from 'get-pnpm'
+
+await downloadPnpm({
+  versionSpec: '12',
+  dest: './tools',
+  ...resolveRegistryConfig({ registry: 'https://registry.example.com/npm/' }),
+})
+```
+
+Without `registry`, the registry is chosen as pnpm chooses it for its own
+packages: `@pnpm:registry`, then `PNPM_CONFIG_REGISTRY` or
+`NPM_CONFIG_REGISTRY`, then `registry`, from the global `auth.ini`, the user
+`.npmrc` and the `_auth` setting of the global `config.yaml`, then npm.
+Credentials come from the same files and from variables such as
+`NPM_CONFIG_//registry.example.com/npm/:_authToken`.
+
 ## Development
 
 The package lives in the pnpm/pnpm workspace:

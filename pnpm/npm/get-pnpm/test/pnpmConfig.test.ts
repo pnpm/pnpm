@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, mock, test } from 'node:test'
 
-import { pnpmProxyConfig, pnpmRegistryConfig } from '../lib/pnpmConfig.js'
+import { pnpmProxyConfig, pnpmRegistryConfig, resolveRegistryConfig } from '../lib/pnpmConfig.js'
 
 const CA = fs.readFileSync(path.join(import.meta.dirname, '../../../crates/testing-utils/src/fixtures/tls/ca.pem'), 'utf8').trim()
 
@@ -365,6 +365,48 @@ describe('pnpmRegistryConfig', () => {
     assert.match(String(warn.mock.calls[0]?.arguments[0]), /Ignored \/\/project\.example\.test\/:_authToken from .*\.npmrc/)
   })
 
+  test('reads the URL-scoped credentials of the environment over the .npmrc files when asked to, pnpm_config_ over npm_config_', () => {
+    const { cwd, home } = layout({
+      user: ['registry=https://registry.example.test/npm/', '//registry.example.test/npm/:_authToken=user-token'],
+    })
+    const env: NodeJS.ProcessEnv = {
+      'npm_config_//registry.example.test/npm/:_authToken': 'npm-token',
+      'npm_config_//other.example.test/:_authToken': 'other-token',
+    }
+
+    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }), {
+      registry: 'https://registry.example.test/npm/',
+      headers: { authorization: 'Bearer npm-token' },
+      authPath: '/npm/',
+    })
+
+    const opts = { readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }
+    env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = 'pnpm-token'
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer pnpm-token')
+
+    env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = ''
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer npm-token')
+
+    assert.equal(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }).headers?.authorization, 'Bearer user-token')
+  })
+
+  test('looks up the credentials and CA of a registry passed in', () => {
+    const { cwd, home } = layout({
+      user: [
+        'registry=https://registry.example.test/',
+        '//mirror.example.test/npm/:_authToken=mirror-token',
+        `//mirror.example.test/npm/:ca="${escaped(CA)}"`,
+      ],
+    })
+
+    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: true, registry: 'https://mirror.example.test/npm', cwd, homeDir: home, env: {} }), {
+      registry: 'https://mirror.example.test/npm/',
+      headers: { authorization: 'Bearer mirror-token' },
+      authPath: '/npm/',
+      ca: [CA],
+    })
+  })
+
   test('reads only the top-level settings', () => {
     const { cwd, home } = layout({ user: ['[section]', 'registry=https://section.example.test/'] })
 
@@ -414,6 +456,38 @@ describe('pnpmRegistryConfig', () => {
  * A home directory and a project directory, with the current directory a
  * package inside the project.
  */
+describe('resolveRegistryConfig', () => {
+  test('leaves out the project .npmrc and pnpm-workspace.yaml', (context) => {
+    const { cwd, home, project } = layout({
+      user: ['//registry.npmjs.org/:_authToken=user-token'],
+      project: ['registry=https://project.example.test/', '//project.example.test/:_authToken=project-token'],
+    })
+    fs.writeFileSync(path.join(project, 'pnpm-workspace.yaml'), 'registry: https://workspace.example.test/\n')
+    context.mock.method(process, 'cwd', () => cwd)
+
+    assert.deepEqual(resolveRegistryConfig({ homeDir: home, env: {} }), {
+      registry: 'https://registry.npmjs.org/',
+      headers: { authorization: 'Bearer user-token' },
+      authPath: '/',
+    })
+    assert.deepEqual(resolveRegistryConfig({ registry: 'https://project.example.test/', homeDir: home, env: {} }), {
+      registry: 'https://project.example.test/',
+    })
+  })
+
+  test('takes the registry passed in over the one the environment names', () => {
+    const { home } = layout()
+    const env = { npm_config_registry: 'https://env.example.test/', 'npm_config_//mirror.example.test/:_authToken': 'env-token' }
+
+    assert.equal(resolveRegistryConfig({ homeDir: home, env }).registry, 'https://env.example.test/')
+    assert.deepEqual(resolveRegistryConfig({ registry: 'https://mirror.example.test', homeDir: home, env }), {
+      registry: 'https://mirror.example.test/',
+      headers: { authorization: 'Bearer env-token' },
+      authPath: '/',
+    })
+  })
+})
+
 describe('pnpmProxyConfig', () => {
   test('falls back to the proxy variables of the environment', () => {
     const { home } = layout()
