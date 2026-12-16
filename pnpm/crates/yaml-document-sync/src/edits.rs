@@ -13,9 +13,20 @@ use yamlpath::{
 
 pub(super) type Edit = (Range<usize>, String);
 
-pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(), Box<Error>> {
+pub(super) fn apply(document: &mut Document, edits: Vec<Edit>) -> Result<(), Box<Error>> {
     if edits.is_empty() {
         return Ok(());
+    }
+    let text = apply_text(document.source(), edits)?;
+    #[cfg(test)]
+    crate::counters::inc_document_new();
+    *document = Document::new(text).map_err(Error::from)?;
+    Ok(())
+}
+
+pub(super) fn apply_text(source: &str, mut edits: Vec<Edit>) -> Result<String, Box<Error>> {
+    if edits.is_empty() {
+        return Ok(source.to_string());
     }
     edits.sort_by_key(|(range, _)| range.start);
     let mut merged: Vec<Edit> = Vec::new();
@@ -30,7 +41,6 @@ pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(),
             merged.push((range, text));
         }
     }
-    let source = document.source();
     let mut text = String::with_capacity(source.len());
     let mut offset = 0;
     for (range, replacement) in merged {
@@ -42,8 +52,7 @@ pub(super) fn apply(document: &mut Document, mut edits: Vec<Edit>) -> Result<(),
         offset = range.end;
     }
     text.push_str(&source[offset..]);
-    *document = Document::new(text).map_err(Error::from)?;
-    Ok(())
+    Ok(text)
 }
 
 pub(super) fn replace(

@@ -20,8 +20,17 @@ pub(crate) struct SourceKeys {
 
 impl SourceKeys {
     pub(crate) fn new(text: &str, original: &Value) -> Result<Self, Box<Error>> {
+        #[cfg(test)]
+        crate::counters::inc_source_keys();
+        Self::from_mapping_paths(original, mapping_paths(text)?)
+    }
+
+    pub(crate) fn from_mapping_paths(
+        original: &Value,
+        paths: Vec<Vec<Component<'static>>>,
+    ) -> Result<Self, Box<Error>> {
         let mut keys = Self::default();
-        for mut path in mapping_paths(text)? {
+        for mut path in paths {
             let Some(Component::Key(source)) = path.pop() else { continue };
             let Some(mapping) = keys.value_at(original, &path).and_then(Value::as_object) else {
                 continue;

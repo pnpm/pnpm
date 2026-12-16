@@ -1,7 +1,10 @@
 use super::{
+    counters,
+    decode,
     parse,
     serialize,
     sync,
+    sync_parsed,
 };
 use serde_json::json;
 
@@ -314,4 +317,193 @@ fn aliased_yaml_1_1_boolean_words_survive_edits() {
         let output = sync(source, &target).unwrap();
         assert_eq!(parse(&output).unwrap(), target, "{output}");
     }
+}
+
+#[test]
+fn sync_parsed_matches_sync_and_minimizes_parses() {
+    let source = "packages:\n  - 'packages/*'\n  - '!**/test/**'\ncatalog:\n  react: ^18.0.0\n  zod: ^3.0.0\nallowBuilds:\n  esbuild: true\n  sharp: false\n";
+    let original = parse(source).unwrap();
+    let mut single_phase_target = original.clone();
+    single_phase_target["allowBuilds"]["sharp"] = json!(true);
+
+    counters::reset();
+    let via_sync = sync(source, &single_phase_target).unwrap();
+    assert_eq!(
+        counters::snapshot(),
+        counters::Counts {
+            parse: 1,
+            full_verify: 0,
+            scoped_verify: 1,
+            document_new: 1,
+            source_keys: 0
+        },
+    );
+
+    counters::reset();
+    let via_sync_parsed = sync_parsed(source, &original, &single_phase_target).unwrap();
+    assert_eq!(
+        counters::snapshot(),
+        counters::Counts {
+            parse: 0,
+            full_verify: 0,
+            scoped_verify: 1,
+            document_new: 1,
+            source_keys: 0
+        },
+    );
+    assert_eq!(via_sync_parsed, via_sync);
+    assert_eq!(parse(&via_sync_parsed).unwrap(), single_phase_target);
+
+    let mut multi_phase_target = single_phase_target.clone();
+    multi_phase_target["allowBuilds"]["canvas"] = json!(false);
+    counters::reset();
+    let multi_output = sync_parsed(source, &original, &multi_phase_target).unwrap();
+    assert_eq!(
+        counters::snapshot(),
+        counters::Counts {
+            parse: 0,
+            full_verify: 0,
+            scoped_verify: 1,
+            document_new: 2,
+            source_keys: 0
+        },
+    );
+    assert_eq!(parse(&multi_output).unwrap(), multi_phase_target);
+
+    counters::reset();
+    let noop = sync_parsed(source, &original, &original).unwrap();
+    assert_eq!(counters::snapshot(), counters::Counts::default());
+    assert_eq!(noop, source);
+}
+
+#[test]
+fn sync_parsed_handles_bom_empty_comments_and_collection_anchors() {
+    for (source, mutate) in [
+        ("\u{feff}# empty\n", json!({"name": "fixture"})),
+        ("# comment\n", json!({"allowBuilds": {"esbuild": true}})),
+    ] {
+        let original = parse(source).unwrap();
+        assert!(original.is_null());
+        assert_eq!(
+            sync_parsed(source, &original, &mutate).unwrap(),
+            sync(source, &mutate).unwrap(),
+        );
+    }
+
+    let source = "name: fixture\ndefaults: &deps\n  alpha: 1.0.0\ndependencies: *deps\n";
+    let original = parse(source).unwrap();
+    let mut target = original.clone();
+    target["name"] = json!("renamed");
+    counters::reset();
+    let output = sync_parsed(source, &original, &target).unwrap();
+    let counts = counters::snapshot();
+    assert_eq!(counts.parse, 0);
+    // Collection-only anchors skip `ScalarAliases`'s `SourceKeys`; only `collection_aliases` builds it once.
+    assert_eq!(counts.source_keys, 1);
+    assert_eq!(counts.full_verify, 1);
+    assert_eq!(counts.scoped_verify, 0);
+    assert_eq!(parse(&output).unwrap(), target);
+}
+
+#[test]
+fn verify_matches_agrees_with_parse_across_types_and_errors() {
+    for (yaml, expected, matches) in [
+        ("", json!(null), true),
+        ("# comment\n", json!(null), true),
+        ("null\n", json!({}), false),
+        ("true\n", json!(true), true),
+        ("yes\n", json!("yes"), true),
+        ("yes\n", json!(true), false),
+        ("items:\n  - 1\n  - 1.5\n", json!({"items": [1, 1.5]}), true),
+        ("items:\n  - 1\n", json!({"items": [1, 2]}), false),
+        ("items:\n  - 1\n  - 2\n", json!({"items": [1]}), false),
+        ("a: 1\nb: 2\n", json!({"a": 1}), false),
+        ("a: 1\n", json!({"a": 1, "b": 2}), false),
+        ("a: !!binary SGVsbG8=\n", json!({"a": "Hello"}), true),
+        (
+            "42: answer\nnull: empty\nTRUE: yes\n",
+            json!({"42": "answer", "null": "empty", "true": "yes"}),
+            true,
+        ),
+    ] {
+        assert_eq!(decode::verify_matches(yaml, &expected).unwrap(), matches, "{yaml:?}");
+    }
+
+    for (invalid_yaml, expected) in [
+        ("metadata:\n  ~ : first\n  'null': second\n", json!({"metadata": {"null": "first"}})),
+        ("metadata:\n  [1]: non-scalar\n", json!({"metadata": {}})),
+        ("bad: !!binary not-base64!\n", json!({"bad": "x"})),
+        ("bad: .nan\n", json!({"bad": 0.0})),
+    ] {
+        assert!(parse(invalid_yaml).is_err(), "{invalid_yaml:?}");
+        assert!(decode::verify_matches(invalid_yaml, &expected).is_err(), "{invalid_yaml:?}");
+    }
+}
+
+#[test]
+fn rejects_edits_that_do_not_round_trip_to_target() {
+    // Editing a value merged via `<<: *defaults` cannot be detached by `yamlpath`
+    // and would silently change the merged mapping without round-trip verification.
+    let merge_source =
+        "name: fixture\ndefaults: &defaults\n  one: 1\nmerged:\n  <<: *defaults\n  two: 2\n";
+    let mut merge_target = parse(merge_source).unwrap();
+    merge_target["defaults"]["one"] = json!(99);
+    let error = sync(merge_source, &merge_target).unwrap_err();
+    assert!(
+        error.to_string().contains("The YAML edit did not produce the requested manifest"),
+        "{error}",
+    );
+
+    // Replacing an explicitly tagged scalar replaces the tag as well when the type changes.
+    let tag_source = "name: fixture\ncount: !!str 42\n";
+    let mut tag_target = parse(tag_source).unwrap();
+    tag_target["count"] = json!(42);
+    let output = sync(tag_source, &tag_target).unwrap();
+    assert_eq!(parse(&output).unwrap(), tag_target);
+}
+
+#[test]
+fn scoped_verification_falls_back_when_boundary_is_not_clean() {
+    // Trailing inline comment after a flow value sits outside `pair_end`,
+    // forcing fallback to full verification while still succeeding.
+    let source = "packages:\n  - 'packages/*'\nallowBuilds: { esbuild: true } # keep\n";
+    let mut target = parse(source).unwrap();
+    target["allowBuilds"]["sharp"] = json!(true);
+    counters::reset();
+    let output = sync(source, &target).unwrap();
+    let counts = counters::snapshot();
+    assert_eq!(counts.scoped_verify, 0);
+    assert_eq!(counts.full_verify, 1);
+    assert_eq!(parse(&output).unwrap(), target);
+    assert!(output.contains("# keep"), "{output}");
+}
+
+#[test]
+fn scoped_verification_falls_back_when_slice_parse_disagrees_on_keep_chomp() {
+    for (source, expected_scoped, expected_full) in [
+        ("section:\n  notes: |+\n    keep\n\n  flag: old\n\nother: value\n", 1, 0),
+        ("section:\n  flag: old\n  notes: |+\n    keep\n\n\nother: value\n", 0, 1),
+    ] {
+        let mut target = parse(source).unwrap();
+        target["section"]["flag"] = json!("new");
+        counters::reset();
+        let output = sync(source, &target).unwrap();
+        let counts = counters::snapshot();
+        assert_eq!(counts.scoped_verify, expected_scoped, "{output}");
+        assert_eq!(counts.full_verify, expected_full, "{output}");
+        assert_eq!(parse(&output).unwrap(), target, "{output}");
+    }
+}
+
+#[test]
+fn verify_single_entry_matches_handles_match_mismatch_and_errors() {
+    assert!(decode::verify_single_entry_matches("a: 1\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("a: 2\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("b: 1\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("a: 1\nb: 2\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("{}\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("\n", "a", &json!(null)).unwrap());
+    assert!(decode::verify_single_entry_matches("a: 1\na: 2\n", "a", &json!(1)).is_err());
+    assert!(decode::verify_single_entry_matches("a: -42\n", "a", &json!(-42)).unwrap());
+    assert!(decode::verify_single_entry_matches("a: -1.5\n", "a", &json!(-1.5)).unwrap());
 }
