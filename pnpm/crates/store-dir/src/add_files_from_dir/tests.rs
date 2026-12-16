@@ -421,7 +421,19 @@ fn parallel_streams_large_file_matching_buffered_cas() {
     }
     let large_len = usize::try_from(STREAM_FILE_THRESHOLD).expect("threshold fits usize") + 1024;
     let large_payload = vec![b'x'; large_len];
-    fs::write(pkg_dir.path().join("large.bin"), &large_payload).expect("write large file");
+    let large_path = pkg_dir.path().join("large.bin");
+    fs::write(&large_path, &large_payload).expect("write large file");
+    #[cfg(unix)]
+    fs::set_permissions(&large_path, fs::Permissions::from_mode(0o644)).expect("chmod 0o644");
+
+    #[cfg(unix)]
+    let large_exec_payload = vec![b'y'; large_len];
+    #[cfg(unix)]
+    {
+        let exec_path = pkg_dir.path().join("large.sh");
+        fs::write(&exec_path, &large_exec_payload).expect("write large exec file");
+        fs::set_permissions(&exec_path, fs::Permissions::from_mode(0o755)).expect("chmod 0o755");
+    }
 
     let added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("walk");
     let entry = &added.files["large.bin"];
@@ -430,12 +442,34 @@ fn parallel_streams_large_file_matching_buffered_cas() {
         .expect("valid large.bin CAS path");
     assert_eq!(fs::read(&cas_path).expect("read streamed blob"), large_payload);
 
+    let expected_mode =
+        pnpm_fs::file_mode::file_mode_of(&fs::metadata(&large_path).expect("stat large.bin"))
+            .mode();
     let (_ref_tmp, ref_store) = make_store();
     let expected = ref_store
         .write_cas_file(&large_payload, false)
         .expect("write reference blob")
-        .index_entry(entry.mode, None);
+        .index_entry(expected_mode, None);
     assert_eq!(*entry, expected);
+
+    #[cfg(unix)]
+    {
+        let exec_entry = &added.files["large.sh"];
+        let exec_cas_path = store_dir
+            .cas_file_path_by_mode(&exec_entry.digest, exec_entry.mode)
+            .expect("valid large.sh CAS path");
+        assert!(exec_cas_path.to_string_lossy().ends_with("-exec"));
+        assert_eq!(fs::read(&exec_cas_path).expect("read streamed exec blob"), large_exec_payload);
+        let expected_exec_mode = pnpm_fs::file_mode::file_mode_of(
+            &fs::metadata(pkg_dir.path().join("large.sh")).expect("stat large.sh"),
+        )
+        .mode();
+        let expected_exec = ref_store
+            .write_cas_file(&large_exec_payload, true)
+            .expect("write reference exec blob")
+            .index_entry(expected_exec_mode, None);
+        assert_eq!(*exec_entry, expected_exec);
+    }
 }
 
 #[tokio::test]
@@ -597,8 +631,6 @@ fn post_walk_outside_symlink_swap_is_rejected() {
 
     let collected = collect_pending_entries(pkg_dir.path(), None).expect("collect");
 
-    // Replace both a collected file and a collected parent directory with
-    // outside-pointing symlinks after the walk finishes.
     fs::remove_file(&victim_file).expect("remove victim file");
     unix_fs::symlink(&secret, &victim_file).expect("replace file with outside symlink");
     fs::remove_dir_all(pkg_dir.path().join("sub")).expect("remove sub dir");

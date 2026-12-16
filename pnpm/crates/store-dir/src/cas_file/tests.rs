@@ -447,12 +447,10 @@ fn write_cas_file_from_file_avoids_temp_files_on_warm_hit_and_stages_misses_in_s
     fs::create_dir_all(&shard_dir).unwrap();
     let files_dir = store_dir.files_dir();
 
-    // First write through `write_cas_file_from_file` (cold miss) preserves empty `files/` entries.
     let mut file = fs::File::open(&source_path).unwrap();
     let first = store_dir.write_cas_file_from_file(&mut file, false).unwrap();
     assert_eq!(first.size, content.len() as u64);
     assert_eq!(fs::read(&first.file.path).unwrap(), content);
-    // `files/` must contain only the single shard directory, with no temp files staged in `files/`.
     assert_eq!(fs::read_dir(files_dir).unwrap().count(), 1);
     assert_eq!(fs::read_dir(&shard_dir).unwrap().count(), 1);
 
