@@ -236,7 +236,13 @@ pub(super) async fn launcher_interpreters(path: &OsString) -> Vec<InterpreterCom
 /// run: pnpm starts an interpreter it located rather than a name, which
 /// Windows would also look for beside the process and in the directory it
 /// runs from.
+///
+/// An empty search path locates nothing. Read as PATH, it is one empty
+/// entry, which names the directory pnpm runs in.
 pub(super) fn locate(name: &str, path: &OsString) -> Option<String> {
+    if path.is_empty() {
+        return None;
+    }
     let located = which::which_in_global(name, Some(path)).ok()?.next()?;
     dunce::canonicalize(located)
         .ok()?

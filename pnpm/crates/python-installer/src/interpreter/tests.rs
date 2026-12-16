@@ -3,6 +3,7 @@ use super::{
     InterpreterCommand,
     Interpreters,
     VersionRequest,
+    command::locate,
     download,
     path_outside,
     request::{
@@ -208,4 +209,22 @@ fn outside_a_workspace_the_search_path_leaves_out_the_project() {
 
     let searched: Vec<PathBuf> = pnpm_fs::split_paths(&interpreters.path).collect();
     assert_eq!(searched, [outside]);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_empty_search_path_does_not_locate_what_the_working_directory_holds() {
+    use std::os::unix::fs::PermissionsExt;
+    let working_directory = std::env::current_dir().expect("the working directory");
+    let interpreter = pnpm_fs::private_named_tempfile_in(&working_directory)
+        .expect("an executable in the working directory");
+    std::fs::set_permissions(interpreter.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("an executable mode");
+    let name = interpreter
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a UTF-8 file name");
+
+    assert_eq!(locate(name, &std::ffi::OsString::new()), None);
 }
