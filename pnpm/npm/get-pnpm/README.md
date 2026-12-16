@@ -243,11 +243,12 @@ placeholder falls back to npm. Registry settings in the environment and
 
 A scoped environment credential such as `npm_config_//mirror.test/:_authToken`
 takes precedence over the same key in a file. The resolver also reads matching
-credentials from global pnpm configuration, `auth.ini` and the user `.npmrc`. Set `readProjectNpmrc: true` to also accept
-literal credentials from the workspace or project `.npmrc`. Only trusted
-user configuration can expand environment variables or add CAs. A custom
-port needs a credential for that port. Keep the result out of logs and
-pass both `headers` and `authPath` to the downloader.
+credentials from global pnpm configuration, `auth.ini` and the user `.npmrc`.
+Set `readProjectNpmrc: true` to also accept literal credentials from the
+workspace or project `.npmrc`. Only trusted user configuration can expand
+environment variables or add CAs. A custom port needs a credential for that
+port. Keep the result out of logs and pass both `headers` and `authPath` to the
+downloader.
 
 ## Development
 
