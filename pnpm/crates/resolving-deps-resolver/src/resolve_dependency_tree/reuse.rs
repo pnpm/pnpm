@@ -501,6 +501,7 @@ fn register_reused_package(
             is_leaf,
         }),
     );
+    ctx.workspace.children.split_cache.bump_insertion();
     PackageRegistration::Created(shared_id)
 }
 
