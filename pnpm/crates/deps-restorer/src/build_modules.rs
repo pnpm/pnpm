@@ -338,6 +338,15 @@ impl RebuildOptions {
             None => self.selected_names.is_none() || self.settles_dependency(&key.to_string()),
         }
     }
+
+    /// Whether the rebuild re-imports the `file:` directory dependency
+    /// installed under `key` from `source_dir`. Only a selected one whose
+    /// source still exists is re-imported. A deployed project copied away
+    /// from its workspace keeps the copy it was deployed with.
+    #[must_use]
+    pub(crate) fn reimports_directory(&self, key: &PackageKey, source_dir: &Path) -> bool {
+        self.selects_snapshot(key) && source_dir.exists()
+    }
 }
 
 /// Run lifecycle scripts for all packages that require a build.

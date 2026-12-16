@@ -411,9 +411,11 @@ fn prev_graph_includes_orphan_even_when_now_incompatible() {
 #[test]
 fn selected_rebuild_marks_unselected_directory_dep_present() {
     let temp_dir = tempfile::tempdir().expect("create temp directory");
-    let lockfile_dir = temp_dir.path().to_path_buf();
+    let lockfile_dir = temp_dir.path().join("workspace");
     let modules = lockfile_dir.join("node_modules");
     for name in ["dep1", "dep2"] {
+        std::fs::create_dir_all(temp_dir.path().join(name))
+            .expect("create directory dependency source");
         let dir = modules.join(name);
         std::fs::create_dir_all(&dir).expect("create hoisted package dir");
         std::fs::write(
@@ -494,6 +496,21 @@ fn selected_rebuild_marks_unselected_directory_dep_present() {
     )
     .expect("full rebuild walk succeeds");
     assert!(!full.graph[&modules.join("dep2")].present, "full rebuild re-imports directory deps");
+
+    std::fs::remove_dir(temp_dir.path().join("dep1")).expect("remove dep1 source");
+    let without_source = lockfile_to_hoisted_dep_graph(
+        &lockfile,
+        Some(&lockfile),
+        &LockfileToHoistedDepGraphOptions {
+            rebuild: Some(crate::HoistedRebuild { selection: &full_rebuild, policy: &policy }),
+            ..base_opts.clone()
+        },
+    )
+    .expect("rebuild walk without a source succeeds");
+    assert!(
+        without_source.graph[&modules.join("dep1")].present,
+        "a rebuild keeps the installed copy of a directory dep whose source is gone",
+    );
 
     let normal = lockfile_to_hoisted_dep_graph(&lockfile, Some(&lockfile), &base_opts)
         .expect("normal install walk succeeds");

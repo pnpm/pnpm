@@ -67,6 +67,40 @@ fn deploy_builds_a_workspace_project_it_converts_to_a_file_dependency() {
 }
 
 #[test]
+fn rebuild_in_a_deploy_target_runs_without_the_source_workspace() {
+    for node_linker in ["isolated", "hoisted"] {
+        let CommandTempCwd { root, workspace, npmrc_info, .. } =
+            CommandTempCwd::init().add_mocked_registry();
+        let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+        write_workspace_with_built_lib(&workspace);
+        let node_linker_arg = format!("--config.node-linker={node_linker}");
+
+        pnpm_cmd(&workspace)
+            .with_arg("install")
+            .assert()
+            .success();
+        pnpm_cmd(&workspace)
+            .with_args(["--filter", "app", "deploy", "--prod", &node_linker_arg, "out"])
+            .assert()
+            .success();
+        let deployed_build_output = workspace.join("out/node_modules/lib/built.txt");
+        fs::remove_file(&deployed_build_output).unwrap();
+        fs::remove_dir_all(workspace.join("packages/lib")).unwrap();
+
+        pnpm_cmd(&workspace.join("out"))
+            .with_args(["rebuild", &node_linker_arg])
+            .assert()
+            .success();
+
+        assert!(
+            deployed_build_output.exists(),
+            "the rebuild should run the deployed copy's build with {node_linker}",
+        );
+        drop((root, mock_instance));
+    }
+}
+
+#[test]
 fn deploy_keeps_an_explicit_denial_of_a_workspace_project_build() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
