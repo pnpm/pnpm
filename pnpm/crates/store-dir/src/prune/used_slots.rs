@@ -153,7 +153,12 @@ fn subdirs(dirs: &[PathBuf]) -> Result<Vec<PathBuf>, PruneError> {
 /// either, so the slot counts as unused.
 fn is_in_use(slot: &Path) -> Result<bool, PruneError> {
     let path = slot.join(SLOT_IN_USE_FILE);
-    let in_use = match File::open(&path) {
+    // Write access, because NFS emulates `flock` with locks that need it.
+    let in_use = match fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(&path)
+    {
         Ok(file) => file,
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
         Err(error) => return Err(PruneError::ReadSweepDir { path, error }),
