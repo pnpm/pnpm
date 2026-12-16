@@ -101,3 +101,38 @@ fn a_tgz_that_is_not_gzip_has_no_tar() {
         "{err:?}",
     );
 }
+
+#[test]
+fn an_undecodable_tgz_is_reported_before_a_tar_that_cannot_be_stored() {
+    let dir = TempDir::new().unwrap();
+    let unwritable = dir
+        .path()
+        .join("missing-dir")
+        .join("stored.tar.zst");
+
+    let Err(err) =
+        super::tar_pass::decode_tgz(b"not gzip".as_slice(), "example.tgz", Some(&unwritable))
+    else {
+        panic!("a .tgz that is not gzip has no tar");
+    };
+
+    assert!(matches!(err, RegistryError::InvalidAttachment { .. }), "{err:?}");
+}
+
+#[test]
+fn a_tar_that_cannot_be_stored_fails_a_valid_tgz() {
+    let tar = tar(&[("package/package.json", br#"{"name":"example","version":"1.0.0"}"#)]);
+    let dir = TempDir::new().unwrap();
+    let unwritable = dir
+        .path()
+        .join("missing-dir")
+        .join("stored.tar.zst");
+
+    let Err(err) =
+        super::tar_pass::decode_tgz(gzip(&tar).as_slice(), "example.tgz", Some(&unwritable))
+    else {
+        panic!("a tar that cannot be stored fails the publish");
+    };
+
+    assert!(matches!(err, RegistryError::Io(_)), "{err:?}");
+}

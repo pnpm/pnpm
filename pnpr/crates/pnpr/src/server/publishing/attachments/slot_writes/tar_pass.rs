@@ -35,19 +35,23 @@ pub(super) struct DecodedTgz {
 
 /// Decode `tgz` once, within the decode limit any `.tgz` has, and encode its
 /// tar into `tar_path` when given. The manifest is read on a second thread
-/// from a pipe that the decode feeds.
+/// from a pipe that the decode feeds. A tar that does not decode or a refused
+/// archive is reported before any failure to encode the tar.
 pub(super) fn decode_tgz(
     tgz: impl Read,
     filename: &str,
     tar_path: Option<&Path>,
 ) -> Result<DecodedTgz, RegistryError> {
-    let mut encoder = tar_path.map(open_encoder).transpose()?;
+    let mut encoder = tar_path.map(open_encoder);
     let (pipe_reader, pipe_writer) = io::pipe()?;
     let (hashed, archive, written) = std::thread::scope(|scope| {
         let archive = scope.spawn(move || read_archive(BufReader::new(pipe_reader), filename));
         let mut sinks = TarSinks {
             archive: Some(BufWriter::new(pipe_writer)),
-            encoder: encoder.as_mut(),
+            encoder: encoder
+                .as_mut()
+                .map(Result::as_mut)
+                .and_then(Result::ok),
             error: None,
         };
         let hashed = tar_integrity_of_each_chunk(tgz, |chunk| sinks.write(chunk));
@@ -62,7 +66,7 @@ pub(super) fn decode_tgz(
         reason: format!("reading the manifest of {filename} panicked"),
     })??;
     written?;
-    if let Some(encoder) = encoder {
+    if let Some(encoder) = encoder.transpose()? {
         encoder
             .finish()?
             .into_inner()
