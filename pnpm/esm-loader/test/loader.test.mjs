@@ -99,16 +99,33 @@ test('enforces declared dependencies, exports, and ESM file extensions', context
   assert.match(setup.run("import 'example'", { failure: true }).stderr, /resolve/)
 })
 
-test('verifies store integrity before executing a module', context => {
+test('verifies a store file modified after the manifest before executing it', context => {
   const setup = fixture(context)
   const files = setup.add('example@1', { 'package.json': esm, 'index.js': 'export default 1' })
   setup.manifest.packages['.'].dependencies.example = 'example@1'
-  const hash = files['index.js']
-  setup.write(`store/files/${hash.slice(0, 2)}/${hash.slice(2)}`, "throw new Error('tampered source ran')")
+  const blob = tamperBlob(setup, files['index.js'], "throw new Error('tampered source ran')")
+  const later = new Date(Date.now() + 60_000)
+  fs.utimesSync(blob, later, later)
   const result = setup.run("import 'example'", { failure: true })
   assert.match(result.stderr, /ERR_PNPM_LOADER_INTEGRITY/)
   assert.doesNotMatch(result.stderr, /tampered source ran/)
 })
+
+test('trusts a store file not modified since the manifest was written', context => {
+  const setup = fixture(context)
+  const files = setup.add('example@1', { 'package.json': esm, 'index.js': 'export default 1' })
+  setup.manifest.packages['.'].dependencies.example = 'example@1'
+  const blob = tamperBlob(setup, files['index.js'], 'console.log("unhashed")')
+  const earlier = new Date(Date.now() - 60_000)
+  fs.utimesSync(blob, earlier, earlier)
+  assert.equal(setup.run("import 'example'").stdout.trim(), 'unhashed')
+})
+
+function tamperBlob (setup, hash, source) {
+  const blob = `store/files/${hash.slice(0, 2)}/${hash.slice(2)}`
+  setup.write(blob, source)
+  return path.join(setup.root, blob)
+}
 
 test('rejects traversal in manifests and module requests', context => {
   const setup = fixture(context)
