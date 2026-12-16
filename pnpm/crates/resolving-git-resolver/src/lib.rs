@@ -51,6 +51,7 @@ pub use parse_bare_specifier::{
     git_spec_committish_and_path,
     parse_bare_specifier,
 };
+pub use pnpm_git_utils::is_full_commit_hash;
 pub use resolve_ref::{
     GitCommandRunner,
     GitResolveRefError,

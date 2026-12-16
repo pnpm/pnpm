@@ -6,12 +6,12 @@ use super::{
         workspace_path_matches_target,
     },
 };
-use pnpm_git_utils::is_full_commit_hash;
 use pnpm_local_spec::{
     bare_path_is_unambiguous,
     is_tarball_filename,
 };
 use pnpm_resolving_deps_resolver::locked_child_admits;
+use pnpm_resolving_git_resolver::is_full_commit_hash;
 use pnpm_resolving_local_resolver::{
     local_spec_path,
     recorded_local_path,

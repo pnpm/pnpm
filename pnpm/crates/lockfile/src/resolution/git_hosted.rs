@@ -1,8 +1,6 @@
-use pnpm_git_utils::is_full_commit_hash;
-
 /// Recognizes immutable archive URLs emitted by known git providers. The result
 /// gates integrity exemptions, so path shapes are matched explicitly and refs
-/// must be [full commit hashes](is_full_commit_hash).
+/// must be full commit hashes.
 #[must_use]
 pub fn is_git_hosted_tarball_url(url: &str) -> bool {
     let Some((host, path, query)) = parse_https_url(url) else { return false };
@@ -88,4 +86,10 @@ fn query_param<'query>(query: Option<&'query str>, key: &str) -> Option<&'query 
             let (part_key, value) = part.split_once('=')?;
             (part_key == key).then_some(value)
         })
+}
+
+/// A copy of `is_full_commit_hash` in `pnpm-git-utils`: the model layer's
+/// budget in `.config/crate-layers.toml` leaves this crate no room to depend on it.
+fn is_full_commit_hash(value: &str) -> bool {
+    matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }

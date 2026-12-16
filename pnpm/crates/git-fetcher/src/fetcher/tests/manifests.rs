@@ -215,10 +215,9 @@ async fn read_git_manifest_checks_out_a_sha256_commit() {
     let rewrite = [format!("url.{file_url}.insteadOf={shallow_url}")];
     let none: &[String] = &[];
 
-    for (repo, git_shallow_hosts, git_config) in [
-        (file_url.as_str(), none, none),
-        (shallow_url, &shallow_hosts[..], &rewrite[..]),
-    ] {
+    for (repo, git_shallow_hosts, git_config) in
+        [(file_url.as_str(), none, none), (shallow_url, &shallow_hosts[..], &rewrite[..])]
+    {
         let manifest = read_git_manifest(GitManifestQuery {
             source_cache: &crate::GitSourceCache::default(),
             repo,

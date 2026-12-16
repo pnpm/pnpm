@@ -57,7 +57,6 @@ pnpm-executor = { workspace = true }
 pnpm-process = { path = "../process" }
 pnpm-fs = { workspace = true }
 pnpm-git-fetcher = { workspace = true }
-pnpm-git-utils = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-lockfile-preferred-versions = { workspace = true }
 pnpm-lockfile-verification = { workspace = true }
