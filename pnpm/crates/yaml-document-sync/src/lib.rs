@@ -142,5 +142,25 @@ fn inline(value: &Value) -> Result<String, Box<Error>> {
 
 /// Serialize a new YAML document.
 pub fn serialize(value: &Value) -> Result<String, Box<Error>> {
+    // `yaml_serde` writes U+2028 and U+2029 as line breaks followed by indentation,
+    // which YAML 1.2 parsers keep as content. `serde_saphyr` escapes them.
+    if contains_unicode_line_separator(value) {
+        return serde_saphyr::to_string(value)
+            .map_err(|error| error.to_string())
+            .map_err(Error::InvalidOperation)
+            .map_err(Box::new);
+    }
     yaml_serde::to_string(value).map_err(Error::from).map_err(Box::new)
+}
+
+fn contains_unicode_line_separator(value: &Value) -> bool {
+    let is_separator = |text: &str| text.contains(['\u{2028}', '\u{2029}']);
+    match value {
+        Value::String(text) => is_separator(text),
+        Value::Array(values) => values.iter().any(contains_unicode_line_separator),
+        Value::Object(mapping) => mapping
+            .iter()
+            .any(|(key, value)| is_separator(key) || contains_unicode_line_separator(value)),
+        Value::Null | Value::Bool(_) | Value::Number(_) => false,
+    }
 }
