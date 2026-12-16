@@ -8,7 +8,9 @@ use super::{
     body_bytes,
     body_json,
     config_for,
+    enable_osv,
     json,
+    osv_database,
     router,
     sha512_integrity,
 };
@@ -285,4 +287,50 @@ async fn immutable_tarballs_refresh_metadata_without_a_publish_time() {
     }
     timed.assert_async().await;
     archive.assert_async().await;
+}
+
+#[tokio::test]
+async fn upstream_attestations_are_screened_like_the_version() {
+    let mut upstream = mockito::Server::new_async().await;
+    let _packument = upstream
+        .mock("GET", "/foo")
+        .with_body(packument(&upstream.url()).to_string())
+        .create_async()
+        .await;
+    let mature = upstream
+        .mock("GET", "/-/npm/v1/attestations/foo@1.0.0")
+        .with_header("content-type", "application/json")
+        .with_body(r#"{"attestations":[]}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let young = upstream
+        .mock("GET", "/-/npm/v1/attestations/foo@1.1.0")
+        .expect(0)
+        .create_async()
+        .await;
+
+    let tmp = TempDir::new().unwrap();
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
+    let policy =
+        pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
+    config.routing.upstreams.get_mut("npmjs").unwrap().release_age = Some(Arc::new(policy));
+    let app = router(config.clone());
+
+    let served = get(&app, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
+    assert_eq!(served.status(), StatusCode::OK);
+    let refused = get(&app, "/npm/-/npm/v1/attestations/foo@1.1.0").await;
+    assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+    let message = String::from_utf8(body_bytes(refused.into_body()).await).unwrap();
+    assert!(message.contains("minimumReleaseAge"), "{message}");
+
+    let osv = osv_database("foo", &["1.0.0"]);
+    enable_osv(&mut config, osv.path());
+    let screened = router(config);
+    let vulnerable = get(&screened, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
+    assert_eq!(vulnerable.status(), StatusCode::FORBIDDEN);
+
+    mature.assert_async().await;
+    young.assert_async().await;
 }
