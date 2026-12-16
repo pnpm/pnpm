@@ -68,7 +68,7 @@ fn sbom_reads_the_legacy_license_fields_of_a_dependency() {
             serde_json::json!([{ "license": { "id": "ISC" } }]),
         ),
     ] {
-        write_dependency_manifest(tmp.path(), legacy_fields);
+        write_dependency_manifest(tmp.path(), &legacy_fields);
 
         let bom = cyclonedx_bom(tmp.path(), "1.6");
 
@@ -96,12 +96,12 @@ fn set_root_license(workspace: &Path, license: &str) {
 }
 
 fn set_dependency_license(workspace: &Path, license: &str) {
-    write_dependency_manifest(workspace, serde_json::json!({ "license": license }));
+    write_dependency_manifest(workspace, &serde_json::json!({ "license": license }));
 }
 
 /// Plants the installed copy of the fixture's only dependency, whose manifest
 /// carries `license_fields` next to its name and version.
-fn write_dependency_manifest(workspace: &Path, license_fields: serde_json::Value) {
+fn write_dependency_manifest(workspace: &Path, license_fields: &serde_json::Value) {
     let package_dir =
         workspace.join("node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive");
     fs::create_dir_all(&package_dir).expect("create the package directory");
