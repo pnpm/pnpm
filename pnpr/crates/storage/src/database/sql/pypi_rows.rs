@@ -367,22 +367,18 @@ pub(super) fn view_queries<'query>(
     let (namespace, name) = key.params_in(Ecosystem::Pypi);
     [
         query!(
-            "SELECT f.yanked, f.yank_reason, f.entry FROM pypi_files f
-             WHERE f.namespace = ?1 AND f.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'pypi' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT f.yanked, f.yank_reason, f.entry FROM packages p
+             JOIN pypi_files f ON f.namespace = p.namespace AND f.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'pypi' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY f.position",
             namespace,
             name,
             unless,
         ),
         query!(
-            "SELECT r.filename FROM pypi_removed_files r
-             WHERE r.namespace = ?1 AND r.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'pypi' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT r.filename FROM packages p
+             JOIN pypi_removed_files r ON r.namespace = p.namespace AND r.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'pypi' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY r.filename",
             namespace,
             name,

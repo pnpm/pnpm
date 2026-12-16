@@ -8,10 +8,6 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use serde_json::{
-    Value,
-    json,
-};
 use std::{
     collections::BTreeMap,
     fmt::Write as _,
@@ -64,20 +60,37 @@ pub struct ProjectFile {
     pub data_dist_info_metadata: Option<CoreMetadata>,
 }
 
+/// A file entry of a PEP 691 JSON page: [`ProjectFile`] with its URL on this
+/// server and [`ProjectFile::metadata`] as `core-metadata`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) struct JsonFile<'file> {
+    filename: &'file str,
+    url: String,
+    hashes: &'file BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    requires_python: Option<&'file str>,
+    yanked: &'file Yanked,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    size: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    upload_time: Option<&'file str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    core_metadata: Option<&'file CoreMetadata>,
+}
+
 impl ProjectFile {
-    pub(super) fn render_json(&self, file_base: &str) -> Value {
-        let mut entry = serde_json::to_value(self).expect("project file serializes");
-        entry["url"] = json!(file_url(file_base, &self.filename));
-        for metadata_key in ["core-metadata", "dist-info-metadata", "data-dist-info-metadata"] {
-            entry
-                .as_object_mut()
-                .expect("project file is an object")
-                .remove(metadata_key);
+    pub(super) fn render_json<'file>(&'file self, file_base: &str) -> JsonFile<'file> {
+        JsonFile {
+            filename: &self.filename,
+            url: file_url(file_base, &self.filename),
+            hashes: &self.hashes,
+            requires_python: self.requires_python.as_deref(),
+            yanked: &self.yanked,
+            size: self.size,
+            upload_time: self.upload_time.as_deref(),
+            core_metadata: self.metadata(),
         }
-        if let Some(metadata) = self.metadata() {
-            entry["core-metadata"] = json!(metadata);
-        }
-        entry
     }
 
     /// The file's lowercase hex SHA-256, when the index published one.

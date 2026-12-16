@@ -126,7 +126,7 @@ fn document() -> ProjectDocument {
 
 #[test]
 fn project_document_renders_pep_691_json() {
-    let json = document().render_json("http://pnpr.test/~pypi/files/demo-pkg");
+    let json = rendered_json(&document(), "http://pnpr.test/~pypi/files/demo-pkg");
     assert_eq!(
         json,
         json!({
@@ -341,7 +341,7 @@ fn file_urls_encode_filename_delimiters() {
     let expected =
         "https://pnpr.test/files/demo-pkg/demo_pkg-1.0.0%2Blocal-py3-none-a%23b%3Fc%2520%20d.whl";
     assert_eq!(
-        document.render_json("https://pnpr.test/files/demo-pkg")["files"][0]["url"],
+        rendered_json(&document, "https://pnpr.test/files/demo-pkg")["files"][0]["url"],
         expected,
     );
     assert!(
@@ -368,7 +368,7 @@ fn core_metadata_roundtrips_and_renders_boolean_and_legacy_declarations() {
         let document = ProjectDocument::parse(&serde_json::to_vec(&page).unwrap()).unwrap();
         let restored = ProjectDocument::parse(&document.to_bytes()).unwrap();
         assert_eq!(
-            restored.render_json("/files/sample-pkg")["files"][0]["core-metadata"],
+            rendered_json(&restored, "/files/sample-pkg")["files"][0]["core-metadata"],
             declaration,
         );
         let html = restored.render_html("/files/sample-pkg");
@@ -388,7 +388,7 @@ fn malformed_optional_metadata_does_not_hide_project_files() {
          "dist-info-metadata": false, "data-dist-info-metadata": false},
     ]});
     let document = ProjectDocument::parse(&serde_json::to_vec(&page).unwrap()).unwrap();
-    let rendered = document.render_json("/files/sample-pkg");
+    let rendered = rendered_json(&document, "/files/sample-pkg");
     assert_eq!(
         rendered["files"]
             .as_array()
@@ -412,7 +412,7 @@ fn current_metadata_declaration_takes_precedence_over_legacy_availability() {
         "data-dist-info-metadata": true,
     }]});
     let document = ProjectDocument::parse(&serde_json::to_vec(&page).unwrap()).unwrap();
-    assert_eq!(document.render_json("/files/sample-pkg")["files"][0]["core-metadata"], false);
+    assert_eq!(rendered_json(&document, "/files/sample-pkg")["files"][0]["core-metadata"], false);
     let html = document.render_html("/files/sample-pkg");
     assert!(!html.contains("data-core-metadata"), "{html}");
     assert!(!html.contains("data-dist-info-metadata"), "{html}");
@@ -427,7 +427,7 @@ fn metadata_advertisements_use_the_strongest_supported_digest() {
             "filename": "sample_pkg-1.0-py3-none-any.whl", "core-metadata": hashes,
         }]});
         let document = ProjectDocument::parse(&serde_json::to_vec(&page).unwrap()).unwrap();
-        let rendered = document.render_json("/files/sample-pkg");
+        let rendered = rendered_json(&document, "/files/sample-pkg");
         let html = document.render_html("/files/sample-pkg");
         if hashes.get("sha512").is_some() {
             assert_eq!(rendered["files"][0]["core-metadata"], hashes);
@@ -439,4 +439,8 @@ fn metadata_advertisements_use_the_strongest_supported_digest() {
         assert!(!html.contains("data-core-metadata"), "{html}");
         assert!(!html.contains("data-dist-info-metadata"), "{html}");
     }
+}
+
+fn rendered_json(document: &ProjectDocument, file_base: &str) -> serde_json::Value {
+    serde_json::to_value(document.render_json(file_base)).expect("JSON page serializes")
 }

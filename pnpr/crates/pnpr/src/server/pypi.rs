@@ -202,7 +202,7 @@ fn html_response(headers: &HeaderMap, html: String) -> Response {
         .expect("static-shape response always builds")
 }
 
-fn json_page_response(json: &serde_json::Value) -> Response {
+fn json_page_response(json: &impl serde::Serialize) -> Response {
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, JSON_CONTENT_TYPE)

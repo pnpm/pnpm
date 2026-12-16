@@ -132,22 +132,18 @@ pub(in crate::database::sql) fn view_queries<'query>(
     let (namespace, name) = key.params_in(Ecosystem::Maven);
     [
         query!(
-            "SELECT v.version, v.snapshot FROM maven_versions v
-             WHERE v.namespace = ?1 AND v.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'maven' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT v.version, v.snapshot FROM packages p
+             JOIN maven_versions v ON v.namespace = p.namespace AND v.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'maven' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY v.position",
             namespace,
             name,
             unless,
         ),
         query!(
-            "SELECT f.version, f.filename, f.entry FROM maven_files f
-             WHERE f.namespace = ?1 AND f.name = ?2
-               AND NOT EXISTS (
-                 SELECT 1 FROM packages p
-                 WHERE p.namespace = ?1 AND p.ecosystem = 'maven' AND p.name = ?2 AND p.generation = ?3)
+            "SELECT f.version, f.filename, f.entry FROM packages p
+             JOIN maven_files f ON f.namespace = p.namespace AND f.name = p.name
+             WHERE p.namespace = ?1 AND p.ecosystem = 'maven' AND p.name = ?2 AND p.generation <> ?3
              ORDER BY f.position",
             namespace,
             name,
