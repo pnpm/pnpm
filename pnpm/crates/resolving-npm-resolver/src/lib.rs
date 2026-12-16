@@ -120,6 +120,7 @@ pub use pick_package::{
     PnprFormatPolicy,
     persist_meta_to_mirror,
     pick_package,
+    retain_packument_caches_at_exit,
     shared_in_memory_cache,
     shared_packument_fetch_locker,
     shared_picked_manifest_cache,

@@ -349,7 +349,7 @@ fn assemble_info(meta: &pnpm_registry::Package, picked: &pnpm_registry::PackageV
     info.insert("distTags".to_string(), dist_tags.clone());
     info.insert("dist-tags".to_string(), dist_tags);
     if let Some(time) = &meta.time {
-        info.insert("time".to_string(), serde_json::to_value(time).unwrap_or(Value::Null));
+        info.insert("time".to_string(), serde_json::to_value(&**time).unwrap_or(Value::Null));
     }
 
     Value::Object(info)

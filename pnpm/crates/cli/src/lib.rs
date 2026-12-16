@@ -480,6 +480,25 @@ fn configure_cli_args(args: &mut CliArgs) -> miette::Result<()> {
     Ok(())
 }
 
+/// Whether a command retains its packument caches at exit: only the
+/// commands whose main work is resolving the dependency graph.
+///
+/// Every other command frees its caches on drop. A command that goes on
+/// to run a user's script or program would otherwise hold a cache it
+/// dropped earlier for as long as that process lives.
+fn retains_packument_caches(command: &cli_args::cli_command::CliCommand) -> bool {
+    use cli_args::cli_command::CliCommand;
+    matches!(
+        command,
+        CliCommand::Add(_)
+            | CliCommand::Dedupe(_)
+            | CliCommand::Import(_)
+            | CliCommand::Install(_)
+            | CliCommand::Remove(_)
+            | CliCommand::Update(_),
+    )
+}
+
 fn run_cli_command(
     args: CliArgs,
     invocation: &cli_args::pre_command::Invocation,
@@ -492,6 +511,9 @@ fn run_cli_command(
     // command leaves running outlives pnpm as it would outlive the command
     // run without pnpm, whether it succeeded or failed.
     pnpm_executor::arm_process_tree_cleanup();
+    if retains_packument_caches(&args.command) {
+        pnpm_resolving_npm_resolver::retain_packument_caches_at_exit();
+    }
     let result = block_on_runtime(
         "pacquet-main",
         args.run(invocation, config_overrides, typed_command, preloaded_config),

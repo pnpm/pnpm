@@ -127,7 +127,7 @@ fn load_indexed_meta_with_probe(
         records.index.name,
         records.index.dist_tags,
         versions,
-        records.index.time,
+        records.index.time.map(Arc::new),
         records.headers,
         records.index.homepage,
     );
@@ -138,7 +138,7 @@ pub(super) fn build_loaded_package(
     name: String,
     dist_tags: HashMap<String, String>,
     versions: PackageVersions,
-    time: Option<HashMap<String, Value>>,
+    time: Option<Arc<HashMap<String, Value>>>,
     headers: MetaHeaders,
     homepage: Option<String>,
 ) -> Package {
