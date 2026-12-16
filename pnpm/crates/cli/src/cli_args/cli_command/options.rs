@@ -2,6 +2,7 @@ use super::{
     CliArgs,
     CliCommand,
     CommandFactory,
+    DefaultWorkspaceScope,
     Diagnostic,
     Display,
     Error,
@@ -205,10 +206,15 @@ impl CliArgs {
             && self.command.recursive_by_default()
             && let Ok(Some(workspace_dir)) = pnpm_workspace::find_workspace_dir(&dir)
         {
-            if matches!(self.command, CliCommand::List(_) | CliCommand::Ll(_))
-                && dir != resolve_real_dir(&workspace_dir)
-            {
-                return;
+            if dir != resolve_real_dir(&workspace_dir) {
+                match self.command {
+                    CliCommand::List(_) | CliCommand::Ll(_) => return,
+                    CliCommand::Why(_) => {
+                        self.workspace.default_scope =
+                            DefaultWorkspaceScope::CurrentProjectAndDependencies;
+                    }
+                    _ => {}
+                }
             }
             self.workspace.recursive = true;
         }

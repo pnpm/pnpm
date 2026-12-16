@@ -3,6 +3,7 @@ use super::{
     add::AddArgs,
     cli_command::{
         CliCommand,
+        DefaultWorkspaceScope,
         options::WorkspaceRootError,
     },
     config::{

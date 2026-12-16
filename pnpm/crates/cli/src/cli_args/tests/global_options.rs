@@ -2,6 +2,7 @@ use super::{
     CliArgs,
     CliCommand,
     ColorMode,
+    DefaultWorkspaceScope,
     GLOBAL_SUBCOMMAND_ARGV,
     LogLevelSetting,
     Parser,
@@ -507,6 +508,34 @@ fn list_stays_non_recursive_in_workspace_subdirectory() {
             "{command} should not be promoted to recursive in a workspace subdirectory",
         );
     }
+}
+
+#[test]
+fn why_in_workspace_subdirectory_covers_current_project_and_dependencies() {
+    let workspace = tempfile::tempdir().expect("creates workspace");
+    std::fs::write(workspace.path().join("pnpm-workspace.yaml"), "packages:\n  - 'packages/*'\n")
+        .expect("writes workspace manifest");
+    let pkg_dir = workspace.path().join("packages/pkg");
+    std::fs::create_dir_all(&pkg_dir).expect("creates package dir");
+    std::fs::write(pkg_dir.join("package.json"), r#"{"name": "pkg", "version": "1.0.0"}"#)
+        .expect("writes package.json");
+
+    let mut parsed = CliArgs::try_parse_from([
+        "pacquet",
+        "--dir",
+        pkg_dir.to_str().expect("UTF-8 path"),
+        "why",
+        "foo",
+    ])
+    .expect("parses");
+
+    parsed.promote_recursive_by_default();
+
+    assert!(parsed.workspace.recursive);
+    assert_eq!(
+        parsed.workspace.default_scope,
+        DefaultWorkspaceScope::CurrentProjectAndDependencies,
+    );
 }
 
 #[test]

@@ -188,12 +188,27 @@ pub struct CliWorkspaceArgs {
     pub recursive_from_command_line: bool,
     #[clap(skip)]
     pub no_recursive_from_command_line: bool,
+    #[clap(skip)]
+    pub default_scope: DefaultWorkspaceScope,
     #[clap(flatten)]
     pub selection: WorkspaceSelectionArgs,
     #[clap(flatten)]
     pub ordering: WorkspaceOrderingArgs,
     #[clap(flatten)]
     pub execution: WorkspaceExecutionArgs,
+}
+
+/// What a recursive-by-default command covers inside a workspace when
+/// neither `-r` nor a filter is given.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum DefaultWorkspaceScope {
+    /// Every workspace project, or the `{.}...` selection when
+    /// `recursiveInstall` is `false`.
+    #[default]
+    Workspace,
+    /// The `{.}...` selection: the current project and the workspace
+    /// projects it depends on.
+    CurrentProjectAndDependencies,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
