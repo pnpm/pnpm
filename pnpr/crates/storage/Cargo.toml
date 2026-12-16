@@ -32,6 +32,7 @@ pnpm-transparency-log = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
+bytes = { workspace = true }
 futures-util = { workspace = true }
 getrandom = { workspace = true }
 indexmap = { workspace = true }
