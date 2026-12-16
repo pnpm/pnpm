@@ -50,7 +50,7 @@ impl StoreDir {
     ) -> Result<usize, PruneError> {
         let _store_lock = self.lock_for_prune().map_err(PruneError::StoreLock)?;
         let links_dir = self.links();
-        let used_slots = used_slots(&links_dir)?;
+        let used_slots = used_slots(links_dir.clone())?;
         let roots: Vec<PathBuf> = used_slots
             .iter()
             .map(|slot| slot.join("node_modules"))
@@ -70,22 +70,26 @@ impl StoreDir {
 }
 
 /// The slots under `links_dir` that hold a [`SLOT_USED_FILE`].
-fn used_slots(links_dir: &Path) -> Result<Vec<PathBuf>, PruneError> {
-    let mut slots = Vec::new();
-    for scope in list_subdirs(links_dir)? {
-        let scope_dir = links_dir.join(scope);
-        for name in list_subdirs(&scope_dir)? {
-            let name_dir = scope_dir.join(name);
-            for version in list_subdirs(&name_dir)? {
-                let version_dir = name_dir.join(version);
-                for hash in list_subdirs(&version_dir)? {
-                    let slot = version_dir.join(hash);
-                    if slot.join(SLOT_USED_FILE).is_file() {
-                        slots.push(slot);
-                    }
-                }
-            }
-        }
+fn used_slots(links_dir: PathBuf) -> Result<Vec<PathBuf>, PruneError> {
+    let mut dirs = vec![links_dir];
+    // A slot is `<scope>/<name>/<version>/<hash>`.
+    for _ in 0..4 {
+        dirs = subdirs(&dirs)?;
     }
-    Ok(slots)
+    Ok(dirs
+        .into_iter()
+        .filter(|slot| slot.join(SLOT_USED_FILE).is_file())
+        .collect())
+}
+
+fn subdirs(dirs: &[PathBuf]) -> Result<Vec<PathBuf>, PruneError> {
+    let mut subdirs = Vec::new();
+    for dir in dirs {
+        subdirs.extend(
+            list_subdirs(dir)?
+                .into_iter()
+                .map(|name| dir.join(name)),
+        );
+    }
+    Ok(subdirs)
 }
