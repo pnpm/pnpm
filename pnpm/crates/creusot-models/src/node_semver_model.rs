@@ -69,7 +69,7 @@ pub fn precedence(version: Version) -> VersionKey {
 /// number that [`Version::parse`] accepts.
 #[logic(open)]
 pub fn max_safe_integer() -> Int {
-    pearlite! { 900_719_925_474_099 }
+    pearlite! { 9_007_199_254_740_991 }
 }
 
 /// Whether the major, minor and patch numbers of `version` are at most

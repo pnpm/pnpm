@@ -89,7 +89,7 @@ fn a_non_semver_version_that_is_not_a_range_keeps_the_protocol() {
         "file:../other || 1.2.3",
         "01",
         "1.01",
-        "900719925474100",
+        "9007199254740992",
         "*",
         "dev",
     ] {

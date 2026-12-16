@@ -19,7 +19,7 @@ use proptest::{
 };
 
 /// `node_semver_model::max_safe_integer`.
-const MAX_SAFE_INTEGER: u64 = 900_719_925_474_099;
+const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
 
 /// `node_semver_model::IdentifierKey`.
 type IdentifierKey = (bool, (u64, Vec<char>));
@@ -118,7 +118,7 @@ fn version_texts() -> impl Strategy<Value = String> {
             (MAX_SAFE_INTEGER - 2..=MAX_SAFE_INTEGER + 2).prop_map(|number| number.to_string());
         let anything = any::<u64>().prop_map(|number| number.to_string());
         let too_large =
-            select(vec!["9007199254740991", "18446744073709551616"]).prop_map(str::to_owned);
+            select(vec!["9007199254740992", "18446744073709551616"]).prop_map(str::to_owned);
         prop_oneof![small, near_max_safe, anything, too_large]
     };
     let prefix = select(vec!["", "v", "=", " "]);

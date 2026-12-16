@@ -90,9 +90,9 @@ fn invalid_or_loose_garbage_tokens_are_rejected() {
 
 #[test]
 fn max_safe_integer_wildcard_and_disjoint_multi_branch_ranges_are_handled() {
-    assert!(is_semver_subset("0.0.0", "<=0.900719925474098.x"));
-    assert!(!is_semver_subset("<=0.900719925474098.x", "0.0.0"));
-    assert!(is_semver_subset("900719925474098.0.0", "^900719925474098.0.0"));
+    assert!(is_semver_subset("0.0.0", "<=0.9007199254740990.x"));
+    assert!(!is_semver_subset("<=0.9007199254740990.x", "0.0.0"));
+    assert!(is_semver_subset("9007199254740990.0.0", "^9007199254740990.0.0"));
     assert!(is_semver_subset("1.0.0 || 2.0.0 || 3.0.0", "^1.0.0 || ^2.0.0 || ^3.0.0"));
     assert!(!is_semver_subset("1.0.0 || 2.0.0 || 3.0.0", "^1.0.0 || ^3.0.0"));
     assert!(is_semver_subset("1.0.0-alpha.2 || 2.0.0-beta.0", ">=1.0.0-alpha.1 <=2.0.0-beta.1"));
