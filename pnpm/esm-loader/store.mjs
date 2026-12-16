@@ -200,8 +200,9 @@ function virtualFilesystem ({ file, isDirectory, virtualRoot, verifiedAt }) {
 function readBlob (entry, verifiedAt) {
   const fd = fs.openSync(entry.blob, 'r')
   try {
-    const modified = fs.fstatSync(fd, { bigint: true }).mtimeNs > verifiedAt
     const source = fs.readFileSync(fd)
+    // Checked after the read, so a write that races the read bumps the mtime first.
+    const modified = fs.fstatSync(fd, { bigint: true }).mtimeNs > verifiedAt
     if (modified && createHash('sha512').update(source).digest('hex') !== entry.hash) {
       throw loaderError('ERR_PNPM_LOADER_INTEGRITY', `Store file failed integrity verification: ${entry.blob}`)
     }
