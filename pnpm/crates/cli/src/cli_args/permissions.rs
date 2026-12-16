@@ -338,9 +338,6 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
         store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
     store.write_permission_decisions(&approval.decisions)?;
-    if let ApprovalStore::Workspace(settings_dir) = store {
-        add_node_peers_to_decided_builds(config, settings_dir, &approval.decisions)?;
-    }
     clear_decided(pending.scan, &approval.decisions)?;
 
     let approved_config = store.config_with_approvals(config)?;

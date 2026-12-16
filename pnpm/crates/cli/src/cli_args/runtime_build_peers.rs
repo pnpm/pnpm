@@ -21,12 +21,9 @@ use pnpm_config::{
     PeerDependencyMeta,
     YamlConfigTarget,
 };
+use pnpm_deps_restorer::project_host_requirements;
 use pnpm_lockfile::Lockfile;
-use pnpm_package_manifest::{
-    BINDING_GYP,
-    downloaded_node_runtime_from_dependency_field,
-    downloaded_node_specifier_from_engine_field,
-};
+use pnpm_package_manifest::BINDING_GYP;
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_tool_protocol::strip_tool_protocol;
 use pnpm_workspace_manifest_writer::{
@@ -203,16 +200,10 @@ fn is_same_dir(left: &Path, right: &Path) -> bool {
 /// The version range of the Node.js pnpm downloads for the project of
 /// `manifest`, or `None` when the project pins none.
 fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<String> {
-    ["devEngines", "engines"]
-        .into_iter()
-        .find_map(|field| downloaded_node_specifier_from_engine_field(manifest, field, on_fail))
-        .or_else(|| {
-            ["dependencies", "devDependencies", "optionalDependencies"]
-                .into_iter()
-                .find_map(|field| downloaded_node_runtime_from_dependency_field(manifest, field))
-                .map(|(specifier, _)| specifier)
-        })
-        .and_then(|specifier| strip_tool_protocol(&specifier).map(str::trim).map(str::to_string))
+    let requirements = project_host_requirements(manifest, on_fail)?;
+    let specifier =
+        requirements.dependencies_node_specifier.or(requirements.dev_dependencies_node_specifier)?;
+    strip_tool_protocol(&specifier).map(str::trim).map(str::to_string)
 }
 
 fn write_node_peers(
@@ -227,7 +218,21 @@ fn write_node_peers(
     if is_owned_by_config_dependency(settings_dir, PACKAGE_EXTENSIONS).into_diagnostic()? {
         return Ok(AddedNodePeers::default());
     }
-    let packages = retain_gyp_packages(config, settings_dir, peerless_packages(config, approved))?;
+    let packages = gyp_packages(config, settings_dir, &peerless_packages(config, approved))?;
+    // Only a project on the system Node.js has no `node` of its own or of
+    // the root for the peer to resolve to.
+    let project_scoped_optional_peers = !packages.is_empty()
+        && runtimes.contains(&None)
+        && config.dedupe_peer_dependents
+        && !config.project_scoped_optional_peers
+        && !is_owned_by_config_dependency(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS)
+            .into_diagnostic()?;
+    // Before the peers: a run that fails in between writes the setting
+    // again, which a run that finds the peers written would not.
+    if project_scoped_optional_peers {
+        update_workspace_setting(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS, &Value::Bool(true))
+            .into_diagnostic()?;
+    }
     for name in &packages {
         // The meta first: should the second write fail, the peer is not
         // left required.
@@ -246,62 +251,72 @@ fn write_node_peers(
             SettingInput::Plain("*".to_string()),
         )?;
     }
-    // Only a project on the system Node.js has no `node` of its own or of
-    // the root for the peer to resolve to.
-    let project_scoped_optional_peers = !packages.is_empty()
-        && runtimes.contains(&None)
-        && config.dedupe_peer_dependents
-        && !config.project_scoped_optional_peers
-        && !is_owned_by_config_dependency(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS)
-            .into_diagnostic()?;
-    if project_scoped_optional_peers {
-        update_workspace_setting(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS, &Value::Bool(true))
-            .into_diagnostic()?;
-    }
     Ok(AddedNodePeers { packages, project_scoped_optional_peers })
+}
+
+/// An approved build selector and the package it names.
+struct ApprovedPackage<'selector> {
+    selector: &'selector str,
+    name: String,
 }
 
 /// The packages the `approved` selectors name that `packageExtensions`
 /// gives no `node` peer yet.
-fn peerless_packages(config: &Config, approved: Vec<&str>) -> BTreeSet<String> {
+fn peerless_packages<'selector>(
+    config: &Config,
+    approved: Vec<&'selector str>,
+) -> Vec<ApprovedPackage<'selector>> {
     approved
         .into_iter()
-        .filter_map(|selector| parse_wanted_dependency(selector).alias)
-        .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
-        .filter(|name| name != NODE)
-        .filter(|name| !has_node_peer_extension(config, name))
+        .filter_map(|selector| {
+            let name = parse_wanted_dependency(selector).alias?;
+            Some(ApprovedPackage { selector, name })
+        })
+        .filter(|package| pnpm_package_name::is_valid_old_npm_package_name(&package.name))
+        .filter(|package| package.name != NODE)
+        .filter(|package| !has_node_peer_extension(config, &package.name))
         .collect()
 }
 
-/// The `names` an installed package of which ships a [`BINDING_GYP`].
-fn retain_gyp_packages(
+/// The names of the `approved` packages whose selector covers an installed
+/// package that ships a [`BINDING_GYP`].
+fn gyp_packages(
     config: &Config,
-    lockfile_dir: &Path,
-    names: BTreeSet<String>,
+    settings_dir: &Path,
+    approved: &[ApprovedPackage<'_>],
 ) -> miette::Result<BTreeSet<String>> {
-    if names.is_empty() {
-        return Ok(names);
+    if approved.is_empty() {
+        return Ok(BTreeSet::new());
     }
     let Some(lockfile) =
         Lockfile::load_current_from_install_state_dir(&config.install_state_dir).into_diagnostic()?
     else {
         return Ok(BTreeSet::new());
     };
+    // The settings directory is not where a relocated `lockfileDir` or a
+    // dedicated lockfile installs.
+    let install_dir = config.modules_dir.parent().unwrap_or(settings_dir);
+    let lockfile_dir = config.lockfile_dir_for(install_dir);
     let layout = lockfile_layout(config, lockfile_dir, &lockfile)?;
-    let package_dirs = PackageDirs::new(config, lockfile_dir, lockfile_dir, layout)?;
+    let package_dirs = PackageDirs::new(config, lockfile_dir, install_dir, layout)?;
     Ok(lockfile.snapshots
         .iter()
         .flatten()
-        .map(|(key, _)| (key, key.name.to_string()))
-        .filter(|(_, name)| names.contains(name))
-        .filter(|(key, name)| {
+        .map(|(key, _)| (key, key.name.to_string(), key.without_peer().to_string()))
+        .filter(|(_, name, id)| {
+            approved
+                .iter()
+                .filter(|package| package.name == *name)
+                .any(|package| package.selector == name || package.selector == id)
+        })
+        .filter(|(key, name, _)| {
             package_dirs
                 .package_dirs(key, name, &key.suffix.version().to_string())
                 .iter()
                 .map(|dir| dir.join(BINDING_GYP))
                 .any(|binding_gyp| binding_gyp.exists())
         })
-        .map(|(_, name)| name)
+        .map(|(_, name, _)| name)
         .collect())
 }
 

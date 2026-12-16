@@ -32,7 +32,7 @@ fn workspace(projects: &[(&str, Option<&str>)], yaml: &str) -> (tempfile::TempDi
     for (name, node) in projects {
         write_project(dir.path(), name, *node);
     }
-    install_package(dir.path(), "native-dep", true);
+    install_gyp_package(dir.path(), "native-dep");
     let config = Config {
         modules_dir: dir.path().join("node_modules"),
         install_state_dir: dir.path().join("node_modules/.pnpm"),
@@ -45,13 +45,10 @@ fn workspace(projects: &[(&str, Option<&str>)], yaml: &str) -> (tempfile::TempDi
 
 /// Lay out `name@1.0.0` as an isolated install into `dir` leaves it, and
 /// record it in the current lockfile.
-fn install_package(dir: &Path, name: &str, binding_gyp: bool) {
+fn install_package(dir: &Path, name: &str) {
     let install_state_dir = dir.join("node_modules/.pnpm");
     let package_dir = install_state_dir.join(format!("{name}@1.0.0/node_modules/{name}"));
     fs::create_dir_all(&package_dir).unwrap();
-    if binding_gyp {
-        fs::write(package_dir.join("binding.gyp"), "{}").unwrap();
-    }
     let lockfile_path = install_state_dir.join("lock.yaml");
     let lockfile = fs::read_to_string(&lockfile_path)
         .unwrap_or_else(|_| {
@@ -62,6 +59,12 @@ fn install_package(dir: &Path, name: &str, binding_gyp: bool) {
         &format!("  {name}@1.0.0:\n    resolution: {{integrity: sha512-AAAA}}\nsnapshots:\n"),
     );
     fs::write(lockfile_path, format!("{lockfile}  {name}@1.0.0: {{}}\n")).unwrap();
+}
+
+fn install_gyp_package(dir: &Path, name: &str) {
+    install_package(dir, name);
+    let package_dir = dir.join(format!("node_modules/.pnpm/{name}@1.0.0/node_modules/{name}"));
+    fs::write(package_dir.join("binding.gyp"), "{}").unwrap();
 }
 
 fn workspace_yaml(dir: &Path) -> Value {
@@ -96,7 +99,7 @@ fn approving_a_build_in_a_workspace_with_two_node_versions_adds_an_optional_node
 fn a_project_on_the_system_node_counts_as_another_node_version() {
     let (dir, config) = workspace(&[("app-a", Some("24.0.0")), ("app-b", None)], "");
 
-    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep@1.2.3"]).map(drop).unwrap();
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep@1.0.0"]).map(drop).unwrap();
 
     let yaml = workspace_yaml(dir.path());
     assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
@@ -160,7 +163,7 @@ fn approving_a_build_in_a_workspace_with_one_node_version_writes_nothing() {
 #[test]
 fn a_package_without_a_binding_gyp_gets_no_peer() {
     let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
-    install_package(dir.path(), "script-dep", false);
+    install_package(dir.path(), "script-dep");
 
     add_node_peers_to_approved_builds(
         &config,
@@ -173,6 +176,37 @@ fn a_package_without_a_binding_gyp_gets_no_peer() {
     let yaml = workspace_yaml(dir.path());
     let extensions = yaml["packageExtensions"].as_object().unwrap();
     assert_eq!(extensions.keys().collect::<Vec<_>>(), ["native-dep"]);
+}
+
+#[test]
+fn an_approval_of_another_version_gets_no_peer() {
+    let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep@2.0.0"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}
+
+#[test]
+fn a_node_dependency_wins_over_the_engine_runtime_of_a_project() {
+    let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+    pin_root_runtime(dir.path(), "24.0.0");
+    fs::write(
+        dir.path().join("app-a/package.json"),
+        json!({
+            "name": "app-a",
+            "devEngines": { "runtime": { "name": "node", "version": "22.0.0", "onFail": "download" } },
+            "devDependencies": { "node": "runtime:24.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
 }
 
 #[test]

@@ -1924,8 +1924,6 @@ fn install_gyp_dep_workspace(
     (workspace, empty_path)
 }
 
-/// The directory of the `dep` that `app` installs, checked to be built with
-/// the Node.js `version`.
 #[cfg(unix)]
 fn dep_built_with(workspace: &Path, app: &str, version: &str) -> PathBuf {
     let dep = fs::canonicalize(workspace.join(app).join("node_modules/dep")).unwrap();
@@ -1982,12 +1980,46 @@ fn a_project_without_a_runtime_builds_an_approved_build_with_the_root_runtime() 
 
     command(&workspace.join("app-a"))
         .with_env("PATH", &empty_path)
-        .with_args(["add", "--save-dev", &format!("node@runtime:{}", versions[0])])
+        .with_args(["add", "--save-dev", &format!("node@{}", versions[0])])
         .assert()
         .success();
 
     assert!(workspace_yaml().contains("packageExtensions:"), "{}", workspace_yaml());
     assert!(!workspace_yaml().contains("projectScopedOptionalPeers"), "{}", workspace_yaml());
+    assert_ne!(
+        dep_built_with(&workspace, "app-a", versions[0]),
+        dep_built_with(&workspace, "app-b", versions[1]),
+    );
+}
+
+/// `pnpm approve-builds` writes the peer, and the install it asks for builds
+/// each project's copy with that project's Node.js.
+#[cfg(unix)]
+#[test]
+fn approving_a_build_gives_it_a_node_peer() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let (workspace, empty_path) =
+        install_gyp_dep_workspace(&root, &server.url(), Some(versions[0]), Some(versions[1]));
+
+    let output = command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_args(["approve-builds", "dep@file:dep"])
+        .assert()
+        .success();
+    let stdout = String::from_utf8_lossy(&output.get_output().stdout).into_owned();
+    assert!(stdout.contains(r#"Run "pnpm install" to apply the change."#), "{stdout}");
+    let workspace_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(workspace_yaml.contains("packageExtensions:"), "{workspace_yaml}");
+
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_arg("install")
+        .assert()
+        .success();
+
     assert_ne!(
         dep_built_with(&workspace, "app-a", versions[0]),
         dep_built_with(&workspace, "app-b", versions[1]),
