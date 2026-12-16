@@ -341,11 +341,17 @@ impl RebuildOptions {
 
     /// Whether the rebuild re-imports the `file:` directory dependency
     /// installed under `key` from `source_dir`. Only a selected one whose
-    /// source still exists is re-imported.
+    /// source is not gone is re-imported.
     #[must_use]
     pub(crate) fn reimports_directory(&self, key: &PackageKey, source_dir: &Path) -> bool {
-        self.selects_snapshot(key) && source_dir.exists()
+        self.selects_snapshot(key) && !directory_source_is_gone(source_dir)
     }
+}
+
+/// Whether `source_dir` is known not to exist. A source that cannot be
+/// inspected is not gone, so its fetch reports the error.
+pub(crate) fn directory_source_is_gone(source_dir: &Path) -> bool {
+    matches!(source_dir.try_exists(), Ok(false))
 }
 
 /// Run lifecycle scripts for all packages that require a build.
