@@ -33,7 +33,7 @@ fn is_git_hosted_tarball_url_rejects_false_positives() {
         format!("https://codeload.github.com/foo/bar/tar.gz/{GIT_SHA256_COMMIT}"),
         format!("https://bitbucket.org/foo/bar/get/{GIT_SHA256_COMMIT}.tar.gz"),
         format!(
-            "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz"
+            "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz",
         ),
     ] {
         assert!(!is_git_hosted_tarball_url(&url), "{url}");
