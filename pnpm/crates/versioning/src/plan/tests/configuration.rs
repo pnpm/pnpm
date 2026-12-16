@@ -67,3 +67,45 @@ fn check_versioning_invariants_surfaces_malformed_configuration() {
         .expect_err("unknown lead must error");
     assert!(error.to_string().contains("is not a releasable workspace project"));
 }
+
+#[test]
+fn cyclic_epics_are_a_configuration_error() {
+    let projects = [
+        make_project("a", "0.0.0", &[]),
+        make_project("b", "0.0.0", &[]),
+        make_project("c", "0.0.0", &[]),
+    ];
+    let intents = [super::make_intent("one", &[("a", "major"), ("b", "major"), ("c", "major")])];
+    let versioning = VersioningSettings {
+        epics: vec![epic("a", &["b"]), epic("b", &["c"]), epic("c", &["a"])],
+        ..VersioningSettings::default()
+    };
+    let err = assemble_release_plan(
+        &projects,
+        Path::new("/ws"),
+        &intents,
+        &Ledger::new(),
+        Some(&versioning),
+        &AssembleReleasePlanOptions::default(),
+    )
+    .expect_err("cyclic epics must fail configuration validation");
+    let message = err.to_string();
+    eprintln!("ERROR:\n{message}\n");
+    assert!(message.contains("dependency cycle"));
+}
+
+#[test]
+fn overlapping_epics_sharing_the_same_lead_are_allowed() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("lib-core", "1100.0.0", &[]),
+        make_project("lib-extra", "1100.0.0", &[]),
+    ];
+    let versioning = VersioningSettings {
+        epics: vec![epic("lead", &["lib-*"]), epic("lead", &["lib-core"])],
+        ..VersioningSettings::default()
+    };
+    let violations = check_versioning_invariants(&projects, Path::new("/ws"), Some(&versioning))
+        .expect("same-lead overlapping epics must be accepted");
+    assert_eq!(violations.len(), 0);
+}

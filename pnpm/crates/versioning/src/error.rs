@@ -101,6 +101,12 @@ pub enum VersioningError {
     EpicFixedGroupConflict { lead: String, outsiders: String },
 
     #[display(
+        "versioning.epics contains a dependency cycle ({cycle}). Epic leads and members must form an acyclic hierarchy."
+    )]
+    #[diagnostic(code(ERR_PNPM_VERSIONING_EPIC_CYCLE))]
+    EpicCycle { cycle: String },
+
+    #[display(
         "The release plan takes {pkg_name} to {new_version}, whose major {member_major} is outside the band {}-{} of the epic led by \"{lead}\" (major {band_major}). {}",
         band_major * 100,
         band_major * 100 + 99,

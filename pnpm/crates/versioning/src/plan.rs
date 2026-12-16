@@ -27,16 +27,13 @@ use node_semver::{
     Identifier,
     Version,
 };
+use pnpm_semver_increment::ParsedVersion;
 
 use crate::{
     error::VersioningError,
-    intents::{
-        ChangeIntent,
-        IntentBumpType,
-    },
+    intents::ChangeIntent,
     ledger::{
         Ledger,
-        PackageConsumption,
         build_consumption_index,
         normalize_project_dir,
     },
@@ -166,18 +163,12 @@ pub fn assemble_release_plan(
         assert_internal_deps_use_workspace_protocol(&workspace.participants)?;
     }
     let consumption = build_consumption_index(ledger, |name| workspace.refs.name_to_dirs(name))?;
+    let indices = build_plan_indices(&workspace, intents, &intent_bumps, &consumption);
 
-    let ctx = AssembleContext {
-        workspace: &workspace,
-        intent_bumps: &intent_bumps,
-        consumption: &consumption,
-        intents,
-        versioning,
-        opts,
-    };
+    let ctx = AssembleContext { workspace: &workspace, versioning, opts };
     let mut selection = opts.filter.clone();
     loop {
-        let plan = assemble(&ctx, selection.as_ref())?;
+        let plan = assemble(&ctx, &indices, selection.as_ref())?;
         let Some(selected) = &mut selection else {
             return Ok(plan);
         };
@@ -281,9 +272,7 @@ fn push_epic_band_violations(
         member_dirs.sort();
         for member_dir in member_dirs {
             let member = &workspace.participants[member_dir.as_str()];
-            let member_major = Version::parse(member.current_version)
-                .expect("participants have valid versions")
-                .major;
+            let member_major = member.parsed_version.version().major;
             if !band.contains(member_major) {
                 violations.push(VersioningInvariantViolation {
                     code: VersioningInvariantCode::EpicOutOfBand,
@@ -332,6 +321,7 @@ struct Participant<'a> {
     dir: String,
     root_dir: &'a Path,
     current_version: &'a str,
+    parsed_version: ParsedVersion,
     internal_deps: Vec<InternalDep<'a>>,
 }
 
@@ -360,46 +350,23 @@ struct ResolvedEpic {
 
 struct AssembleContext<'a> {
     workspace: &'a ResolvedWorkspace<'a>,
-    /// Per intent id: the participant dirs it releases and their bump types.
-    intent_bumps: &'a HashMap<String, BTreeMap<String, IntentBumpType>>,
-    consumption: &'a HashMap<String, PackageConsumption>,
-    intents: &'a [ChangeIntent],
     versioning: Option<&'a VersioningSettings>,
     opts: &'a AssembleReleasePlanOptions,
 }
 
-impl AssembleContext<'_> {
-    fn intent_bump_for(&self, intent: &ChangeIntent, dir: &str) -> Option<IntentBumpType> {
-        self.intent_bumps
-            .get(&intent.id)
-            .and_then(|by_dir| by_dir.get(dir))
-            .copied()
-    }
-}
-
 fn assemble(
     ctx: &AssembleContext<'_>,
+    indices: &PlanIndices<'_>,
     selection: Option<&HashSet<String>>,
 ) -> Result<ReleasePlan, VersioningError> {
-    let intents = PlanIntents {
-        pending_by_dir: collect_pending_intents(ctx),
-        lane_consumed_by_dir: collect_lane_consumed_intents(ctx),
-    };
-
     let mut state: BTreeMap<String, BumpState> = BTreeMap::new();
-    seed_bumps(ctx, &intents, selection, &mut state);
+    let dirty_bump_dirs = seed_bumps(ctx, &indices.intents, selection, &mut state);
 
     let mut new_versions: BTreeMap<String, String> = BTreeMap::new();
-    let mut unversioned = VersionErrors::new();
-    loop {
-        unversioned.extend(compute_versions(ctx, &intents, &state, &mut new_versions));
-        if !propagate_bumps(ctx, &new_versions, &mut state) {
-            break;
-        }
-    }
+    let unversioned = solve_fixpoint(ctx, indices, dirty_bump_dirs, &mut state, &mut new_versions);
     reject_unversioned_packages(&ctx.workspace.participants, &state, unversioned, &new_versions)?;
 
-    let releases = planned_releases(ctx, &intents, &state, &new_versions);
+    let releases = planned_releases(ctx, &indices.intents, &state, &new_versions);
     assert_no_duplicate_release_identity(&releases)?;
     if ctx.opts.snapshot_suffix.is_none() {
         enforce_epic_bands(&ctx.workspace.epics, &ctx.workspace.participants, &new_versions)?;
@@ -433,35 +400,40 @@ use configuration::{
 
 mod versions;
 use versions::{
+    FixedGroupOutcome,
     LaneOverflow,
     VersionErrors,
-    apply_fixed_group_versions,
     bump_release_order,
+    compute_fixed_group_version,
     compute_new_version,
     enforce_max_bump,
-    max_bump_type,
     max_bump_type_of,
     next_prerelease_number,
-    range_accepts,
     reject_unversioned_packages,
 };
 
 mod epic_bands;
 use epic_bands::{
-    apply_epic_band_versions,
     enforce_epic_bands,
     epic_band,
     epic_rebase_floor,
+    rebased_member_version,
 };
+
+mod indices;
+use indices::{
+    PlanIndices,
+    PlanIntents,
+    build_plan_indices,
+};
+
+mod fixpoint;
+use fixpoint::solve_fixpoint;
 
 mod propagation;
 use propagation::{
-    PlanIntents,
     assert_no_duplicate_release_identity,
-    collect_lane_consumed_intents,
-    collect_pending_intents,
-    compute_versions,
+    bump_at_least,
     planned_releases,
-    propagate_bumps,
     seed_bumps,
 };

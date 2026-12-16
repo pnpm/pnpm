@@ -1,3 +1,4 @@
+use crate::intents::IntentBumpType;
 use pnpm_semver_include_prerelease::parse_strict_semver_range;
 use pnpm_semver_increment::ParsedVersion;
 
@@ -5,7 +6,6 @@ use super::{
     BTreeMap,
     BumpState,
     Identifier,
-    IntentBumpType,
     Participant,
     PlannedRelease,
     ReleaseBumpType,
@@ -24,12 +24,6 @@ pub(super) fn bump_release_order(bump_type: IntentBumpType) -> u8 {
     }
 }
 
-pub(super) fn max_bump_type(
-    types: impl Iterator<Item = IntentBumpType>,
-) -> Option<ReleaseBumpType> {
-    max_bump_type_of(types.filter_map(IntentBumpType::release))
-}
-
 pub(super) fn max_bump_type_of(
     types: impl Iterator<Item = ReleaseBumpType>,
 ) -> Option<ReleaseBumpType> {
@@ -37,17 +31,18 @@ pub(super) fn max_bump_type_of(
 }
 
 pub(super) fn compute_new_version(
-    current: &str,
+    participant: &Participant<'_>,
     bump_type: ReleaseBumpType,
     lane_tag: Option<&str>,
     cumulative_bump: ReleaseBumpType,
     first_release: bool,
 ) -> Result<String, LaneOverflow> {
-    let parsed = ParsedVersion::parse(current).expect("participants have valid versions");
+    let parsed = &participant.parsed_version;
+    let current = participant.current_version;
     let Some(lane_tag) = lane_tag else {
         return Ok(stable_release_version(
             current,
-            &parsed,
+            parsed,
             bump_type,
             cumulative_bump,
             first_release,
@@ -63,7 +58,7 @@ pub(super) fn compute_new_version(
             format!("{}-{lane_tag}.0", stable_part(current_version))
         });
     }
-    let target = stable_target(&parsed, cumulative_bump);
+    let target = stable_target(parsed, cumulative_bump);
     let next_n = next_prerelease_number(current_version, &target, lane_tag)?;
     Ok(format!("{target}-{lane_tag}.{next_n}"))
 }
@@ -209,7 +204,7 @@ pub(super) fn reject_unversioned_packages(
                 return true;
             };
             errors.contains_key(*dir)
-                && !advances(participants[dir.as_str()].current_version, new_version)
+                && !advances(participants[dir.as_str()].parsed_version.version(), new_version)
         });
     match rejected {
         None => Ok(()),
@@ -220,51 +215,35 @@ pub(super) fn reject_unversioned_packages(
     }
 }
 
-fn advances(current_version: &str, new_version: &str) -> bool {
-    let current = Version::parse(current_version).expect("participants have valid versions");
-    Version::parse(new_version).is_ok_and(|version| version > current)
+fn advances(current: &Version, new_version: &str) -> bool {
+    Version::parse(new_version).is_ok_and(|version| version > *current)
 }
 
-pub(super) fn apply_fixed_group_versions(
+pub(super) enum FixedGroupOutcome {
+    Empty,
+    Version(String),
+    Overflow(LaneOverflow),
+}
+
+pub(super) fn compute_fixed_group_version(
     participants: &BTreeMap<String, Participant<'_>>,
     state: &BTreeMap<String, BumpState>,
-    new_versions: &mut BTreeMap<String, String>,
     cumulative_bump: &dyn Fn(&str, ReleaseBumpType) -> ReleaseBumpType,
-    fixed_groups: &[Vec<String>],
+    group: &[String],
     lanes_by_dir: &BTreeMap<String, String>,
-) -> VersionErrors {
-    let mut errors = VersionErrors::new();
-    for group in fixed_groups {
-        let Some(group_bump) = max_bump_type_of(
-            group
-                .iter()
-                .filter_map(|dir| {
-                    state.get(dir).map(|entry| cumulative_bump(dir, entry.bump_type))
-                }),
-        ) else {
-            continue;
-        };
-        match shared_group_version(participants, group, group_bump, lanes_by_dir) {
-            Ok(None) => {}
-            Ok(Some(shared_version)) => {
-                for dir in group
-                    .iter()
-                    .filter(|dir| state.contains_key(*dir))
-                {
-                    new_versions.insert(dir.clone(), shared_version.clone());
-                }
-            }
-            // Recorded for every member, including any that join the plan in
-            // a later pass.
-            Err(overflow) => {
-                for dir in group {
-                    new_versions.remove(dir);
-                    errors.insert(dir.clone(), overflow.clone());
-                }
-            }
-        }
+) -> FixedGroupOutcome {
+    let Some(group_bump) = max_bump_type_of(
+        group
+            .iter()
+            .filter_map(|dir| state.get(dir).map(|entry| cumulative_bump(dir, entry.bump_type))),
+    ) else {
+        return FixedGroupOutcome::Empty;
+    };
+    match shared_group_version(participants, group, group_bump, lanes_by_dir) {
+        Ok(None) => FixedGroupOutcome::Empty,
+        Ok(Some(shared_version)) => FixedGroupOutcome::Version(shared_version),
+        Err(overflow) => FixedGroupOutcome::Overflow(overflow),
     }
-    errors
 }
 
 /// The one version every member of a fixed group releases at: the group's
@@ -276,10 +255,7 @@ fn shared_group_version(
     group_bump: ReleaseBumpType,
     lanes_by_dir: &BTreeMap<String, String>,
 ) -> Result<Option<String>, LaneOverflow> {
-    let current_of = |dir: &String| {
-        ParsedVersion::parse(participants[dir.as_str()].current_version)
-            .expect("participants have valid versions")
-    };
+    let current_of = |dir: &String| &participants[dir.as_str()].parsed_version;
     let Some(highest_current) = group
         .iter()
         .map(current_of)
@@ -287,7 +263,7 @@ fn shared_group_version(
     else {
         return Ok(None);
     };
-    let target = stable_target(&highest_current, group_bump);
+    let target = stable_target(highest_current, group_bump);
 
     let Some(lane_tag) = group
         .first()
@@ -345,14 +321,6 @@ pub(crate) fn updated_workspace_spec(
     } else {
         Some(format!("{spec} || {next}"))
     }
-}
-
-pub(super) fn range_accepts(range: &str, version: &str) -> bool {
-    let (Some(range), Ok(version)) = (parse_strict_semver_range(range), Version::parse(version))
-    else {
-        return false;
-    };
-    version.satisfies(&range)
 }
 
 pub(super) fn enforce_max_bump(

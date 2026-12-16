@@ -1,4 +1,7 @@
-use crate::is_valid_lane_name;
+use crate::{
+    intents::IntentBumpType,
+    is_valid_lane_name,
+};
 use pnpm_matcher::WildcardMatcher;
 
 use super::{
@@ -6,7 +9,6 @@ use super::{
     ChangeIntent,
     HashMap,
     HashSet,
-    IntentBumpType,
     Participant,
     ProjectRefIndex,
     ResolvedEpic,
@@ -177,7 +179,8 @@ pub(super) fn validate_epics(
     epics: &[ResolvedEpic],
     fixed_groups: &[Vec<String>],
 ) -> Result<(), VersioningError> {
-    assert_epics_disjoint(epics)?;
+    let epic_of_member = assert_epics_disjoint(epics)?;
+    assert_epics_acyclic(epics, &epic_of_member)?;
     for epic in epics {
         for group in fixed_groups {
             assert_fixed_group_fits_epic(epic, group)?;
@@ -188,23 +191,83 @@ pub(super) fn validate_epics(
 
 /// A directory can belong to at most one epic: two leads would each rebase
 /// it to a different band.
-fn assert_epics_disjoint(epics: &[ResolvedEpic]) -> Result<(), VersioningError> {
-    let mut epic_of_member: HashMap<&str, &str> = HashMap::new();
-    for epic in epics {
+fn assert_epics_disjoint(epics: &[ResolvedEpic]) -> Result<HashMap<&str, usize>, VersioningError> {
+    let mut epic_of_member: HashMap<&str, usize> = HashMap::new();
+    for (epic_idx, epic) in epics.iter().enumerate() {
         for member_dir in &epic.member_dirs {
-            if let Some(other) = epic_of_member.get(member_dir.as_str())
-                && *other != epic.lead_ref
+            if let Some(&other_idx) = epic_of_member.get(member_dir.as_str())
+                && epics[other_idx].lead_dir != epic.lead_dir
             {
                 return Err(VersioningError::EpicOverlap {
                     member_dir: member_dir.clone(),
-                    first_lead: (*other).to_string(),
+                    first_lead: epics[other_idx].lead_ref.clone(),
                     second_lead: epic.lead_ref.clone(),
                 });
             }
-            epic_of_member.insert(member_dir.as_str(), &epic.lead_ref);
+            epic_of_member.insert(member_dir.as_str(), epic_idx);
+        }
+    }
+    Ok(epic_of_member)
+}
+
+fn assert_epics_acyclic(
+    epics: &[ResolvedEpic],
+    epic_of_member: &HashMap<&str, usize>,
+) -> Result<(), VersioningError> {
+    let mut visited_in_walk: Vec<Option<usize>> = vec![None; epics.len()];
+    for start_idx in 0..epics.len() {
+        if visited_in_walk[start_idx].is_some() {
+            continue;
+        }
+        if let Some(cycle_start) =
+            walk_epic_ancestors(start_idx, epics, epic_of_member, &mut visited_in_walk)
+        {
+            let cycle = format_epic_cycle(cycle_start, epics, epic_of_member);
+            return Err(VersioningError::EpicCycle { cycle });
         }
     }
     Ok(())
+}
+
+fn walk_epic_ancestors(
+    start_idx: usize,
+    epics: &[ResolvedEpic],
+    epic_of_member: &HashMap<&str, usize>,
+    visited_in_walk: &mut [Option<usize>],
+) -> Option<usize> {
+    let mut current = Some(start_idx);
+    while let Some(epic_idx) = current {
+        if visited_in_walk[epic_idx] == Some(start_idx) {
+            return Some(epic_idx);
+        }
+        if visited_in_walk[epic_idx].is_some() {
+            return None;
+        }
+        visited_in_walk[epic_idx] = Some(start_idx);
+        current = epic_of_member
+            .get(epics[epic_idx].lead_dir.as_str())
+            .copied();
+    }
+    None
+}
+
+fn format_epic_cycle(
+    cycle_start: usize,
+    epics: &[ResolvedEpic],
+    epic_of_member: &HashMap<&str, usize>,
+) -> String {
+    let mut chain = Vec::new();
+    let mut current = cycle_start;
+    loop {
+        chain.push(epics[current].lead_ref.as_str());
+        current = epic_of_member[epics[current].lead_dir.as_str()];
+        if current == cycle_start {
+            break;
+        }
+    }
+    chain.reverse();
+    chain.push(chain[0]);
+    chain.join(" -> ")
 }
 
 /// A fixed group that reaches into an epic has to lie inside it: its

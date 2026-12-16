@@ -26,6 +26,7 @@ pnpm-network = { workspace = true }
 pnpm-reporter = { workspace = true }
 pnpm-store-dir = { workspace = true }
 pnpm-tarball = { workspace = true }
+pnpm-versioning = { workspace = true }
 pnpm-lockfile = { workspace = true }
 pnpm-lockfile-verification = { workspace = true }
 pnpm-workspace-projects-graph = { workspace = true }
@@ -33,6 +34,7 @@ pnpm-workspace-task-scheduler = { workspace = true }
 
 clap = { workspace = true }
 criterion = { workspace = true }
+indexmap = { workspace = true }
 flate2 = { workspace = true }
 futures-util = { workspace = true }
 mockito = { workspace = true }

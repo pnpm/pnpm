@@ -1,11 +1,9 @@
 use super::{
     BTreeMap,
-    BumpState,
     LaneOverflow,
     Participant,
     ResolvedEpic,
     Version,
-    VersionErrors,
     VersioningError,
     next_prerelease_number,
 };
@@ -24,8 +22,10 @@ pub(super) fn epic_rebase_floor(
     if !new_lead.pre_release.is_empty() {
         return None;
     }
-    let current_major = epic_lead_band_major(&Version::parse(lead.current_version).ok()?);
-    (new_lead.major > current_major).then_some(new_lead.major * 100)
+    let current_major = epic_lead_band_major(lead.parsed_version.version());
+    (new_lead.major > current_major)
+        .then(|| new_lead.major.checked_mul(100))
+        .flatten()
 }
 
 fn epic_lead_band_major(version: &Version) -> u64 {
@@ -36,53 +36,17 @@ fn epic_lead_band_major(version: &Version) -> u64 {
     }
 }
 
-/// Overrides the computed version of every bumped epic member with the band
-/// floor when its lead crosses to a new stable major. A member on a lane
-/// re-bases to a prerelease of the floor; every other member to `floor.0.0`.
-pub(super) fn apply_epic_band_versions(
-    participants: &BTreeMap<String, Participant<'_>>,
-    state: &BTreeMap<String, BumpState>,
-    new_versions: &mut BTreeMap<String, String>,
-    epics: &[ResolvedEpic],
-    lanes_by_dir: &BTreeMap<String, String>,
-) -> VersionErrors {
-    let mut errors = VersionErrors::new();
-    for epic in epics {
-        let Some(floor) = epic_rebase_floor(epic, participants, new_versions) else {
-            continue;
-        };
-        let target = format!("{floor}.0.0");
-        for member_dir in epic.member_dirs
-            .iter()
-            .filter(|dir| state.contains_key(*dir))
-        {
-            let current_version = participants[member_dir.as_str()].current_version;
-            match rebased_member_version(current_version, &target, lanes_by_dir.get(member_dir)) {
-                Ok(version) => {
-                    new_versions.insert(member_dir.clone(), version);
-                }
-                Err(error) => {
-                    new_versions.remove(member_dir);
-                    errors.insert(member_dir.clone(), error);
-                }
-            }
-        }
-    }
-    errors
-}
-
 /// The version a member re-bases to: `target` itself off every lane, or the
 /// next prerelease of `target` on its lane.
-fn rebased_member_version(
-    current_version: &str,
+pub(super) fn rebased_member_version(
+    current: &Version,
     target: &str,
     lane_tag: Option<&String>,
 ) -> Result<String, LaneOverflow> {
     let Some(lane_tag) = lane_tag else {
         return Ok(target.to_string());
     };
-    let current = Version::parse(current_version).expect("participants have valid versions");
-    let next_n = next_prerelease_number(&current, target, lane_tag)?;
+    let next_n = next_prerelease_number(current, target, lane_tag)?;
     Ok(format!("{target}-{lane_tag}.{next_n}"))
 }
 
@@ -110,10 +74,7 @@ pub(super) fn epic_band(
 ) -> EpicBand {
     let major = match epic_rebase_floor(epic, participants, new_versions) {
         Some(floor) => floor / 100,
-        None => epic_lead_band_major(
-            &Version::parse(participants[epic.lead_dir.as_str()].current_version)
-                .expect("participants have valid versions"),
-        ),
+        None => epic_lead_band_major(participants[epic.lead_dir.as_str()].parsed_version.version()),
     };
     let low = major * 100;
     EpicBand { major, low, high: low + 99 }
@@ -131,22 +92,50 @@ pub(super) fn enforce_epic_bands(
 ) -> Result<(), VersioningError> {
     for epic in epics {
         let band = epic_band(epic, participants, new_versions);
-        for member_dir in &epic.member_dirs {
-            let Some(member_version) = new_versions.get(member_dir) else {
-                continue;
-            };
-            let member_major =
-                Version::parse(member_version).expect("participants have valid versions").major;
-            if !band.contains(member_major) {
-                return Err(VersioningError::EpicOutOfBand {
-                    pkg_name: participants[member_dir.as_str()].name.to_string(),
-                    new_version: member_version.clone(),
-                    member_major,
-                    lead: epic.lead_ref.clone(),
-                    band_major: band.major,
-                });
+        enforce_epic_band(epic, &band, participants, new_versions)?;
+    }
+    Ok(())
+}
+
+fn enforce_epic_band(
+    epic: &ResolvedEpic,
+    band: &EpicBand,
+    participants: &BTreeMap<String, Participant<'_>>,
+    new_versions: &BTreeMap<String, String>,
+) -> Result<(), VersioningError> {
+    if new_versions.len() < epic.member_dirs.len() {
+        for (member_dir, member_version) in new_versions {
+            if epic.member_dirs.contains(member_dir) {
+                check_member_in_band(epic, band, participants, member_dir, member_version)?;
             }
+        }
+        return Ok(());
+    }
+    for member_dir in &epic.member_dirs {
+        if let Some(member_version) = new_versions.get(member_dir) {
+            check_member_in_band(epic, band, participants, member_dir, member_version)?;
         }
     }
     Ok(())
+}
+
+fn check_member_in_band(
+    epic: &ResolvedEpic,
+    band: &EpicBand,
+    participants: &BTreeMap<String, Participant<'_>>,
+    member_dir: &str,
+    member_version: &str,
+) -> Result<(), VersioningError> {
+    let member_major =
+        Version::parse(member_version).expect("participants have valid versions").major;
+    if band.contains(member_major) {
+        return Ok(());
+    }
+    Err(VersioningError::EpicOutOfBand {
+        pkg_name: participants[member_dir].name.to_string(),
+        new_version: member_version.to_string(),
+        member_major,
+        lead: epic.lead_ref.clone(),
+        band_major: band.major,
+    })
 }
