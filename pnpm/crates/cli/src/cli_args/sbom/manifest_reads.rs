@@ -8,6 +8,7 @@ use super::{
     extract_bugs_url,
     extract_description,
     extract_homepage,
+    extract_license,
     extract_repository,
     safe_read_package_json_from_dir,
 };
@@ -60,10 +61,7 @@ impl ManifestReads {
         let Ok(Some(manifest)) = manifest else {
             return;
         };
-        component.license = manifest
-            .get("license")
-            .and_then(|value| value.as_str())
-            .map(ToString::to_string);
+        component.license = extract_license(&manifest);
         component.description = extract_description(&manifest);
         component.author = extract_author(&manifest);
         component.homepage = extract_homepage(&manifest);

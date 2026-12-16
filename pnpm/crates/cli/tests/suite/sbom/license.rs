@@ -50,6 +50,32 @@ fn sbom_cyclonedx_emits_spdx_identifiers_and_expressions() {
     }
 }
 
+#[test]
+fn sbom_reads_the_legacy_license_fields_of_a_dependency() {
+    let tmp = copy_fixture("simple-sbom");
+
+    for (legacy_fields, expected) in [
+        (
+            serde_json::json!({ "licenses": [{ "type": "MIT", "url": "https://example.com/MIT" }] }),
+            serde_json::json!([{ "license": { "id": "MIT" } }]),
+        ),
+        (
+            serde_json::json!({ "licenses": [{ "type": "MIT" }, { "type": "Apache-2.0" }] }),
+            serde_json::json!([{ "expression": "(MIT OR Apache-2.0)" }]),
+        ),
+        (
+            serde_json::json!({ "license": { "type": "ISC" } }),
+            serde_json::json!([{ "license": { "id": "ISC" } }]),
+        ),
+    ] {
+        write_dependency_manifest(tmp.path(), legacy_fields);
+
+        let bom = cyclonedx_bom(tmp.path(), "1.6");
+
+        assert_eq!(cyclonedx_component(&bom, "is-positive")["licenses"], expected);
+    }
+}
+
 fn cyclonedx_bom(workspace: &Path, spec_version: &str) -> serde_json::Value {
     let output = pacquet(
         workspace,
@@ -70,14 +96,25 @@ fn set_root_license(workspace: &Path, license: &str) {
 }
 
 fn set_dependency_license(workspace: &Path, license: &str) {
+    write_dependency_manifest(workspace, serde_json::json!({ "license": license }));
+}
+
+/// Plants the installed copy of the fixture's only dependency, whose manifest
+/// carries `license_fields` next to its name and version.
+fn write_dependency_manifest(workspace: &Path, license_fields: serde_json::Value) {
     let package_dir =
         workspace.join("node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive");
     fs::create_dir_all(&package_dir).expect("create the package directory");
-    let manifest = serde_json::json!({
-        "name": "is-positive",
-        "version": "3.1.0",
-        "license": license,
-    });
+    let mut manifest = serde_json::json!({ "name": "is-positive", "version": "3.1.0" });
+    manifest
+        .as_object_mut()
+        .expect("manifest object")
+        .extend(
+            license_fields
+                .as_object()
+                .expect("license fields object")
+                .clone(),
+        );
     fs::write(package_dir.join("package.json"), manifest.to_string())
         .expect("write the package manifest");
 }
