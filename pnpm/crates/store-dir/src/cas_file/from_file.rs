@@ -3,7 +3,7 @@ use super::{
     WriteCasFileFromReaderError,
     WrittenFile,
     commit_or_repair_temp_file_locked,
-    readers_have_equal_contents,
+    readers_have_equal_contents_with,
     stream_into_temp_file,
     write_cas_error,
 };
@@ -36,13 +36,15 @@ use std::{
 };
 
 impl StoreDir {
-    /// Stream a seekable regular `file` into the store directory without
-    /// buffering its contents in memory or writing a temp file on warm hits.
+    /// Stream a seekable regular `file` from its start into the store directory
+    /// without buffering its contents in memory or writing a temp file on warm
+    /// hits.
     pub fn write_cas_file_from_file(
         &self,
         file: &mut fs::File,
         executable: bool,
     ) -> Result<WrittenFile, WriteCasFileFromReaderError> {
+        file.rewind().map_err(WriteCasFileFromReaderError::Read)?;
         let (file_hash, size) = hash_seekable_file(file)?;
         let file_path = self.cas_file_path(file_hash, executable);
         self.ensure_shard_dir(&file_path, file_hash[0])
@@ -70,7 +72,37 @@ fn hash_seekable_file(file: &mut fs::File) -> Result<(FileHash, u64), WriteCasFi
     Ok((hasher.finalize(), size))
 }
 
-fn commit_seekable_file(
+enum ExistingBlobState {
+    LiveHit(Option<FileMode>),
+    NotLive(Option<fs::Metadata>),
+}
+
+fn check_existing_blob(
+    file: &mut fs::File,
+    file_hash: FileHash,
+    file_path: &Path,
+    size: u64,
+) -> ExistingBlobState {
+    let existing_meta = fs::symlink_metadata(file_path).ok();
+    let mut compare_hasher = Sha512::new();
+    let existing_is_live =
+        existing_blob_is_live(existing_meta.as_ref(), file_path, size, |existing| {
+            file.rewind().is_ok()
+                && readers_have_equal_contents_with(file, existing, |chunk| {
+                    compare_hasher.update(chunk);
+                })
+                && compare_hasher.finalize() == file_hash
+        });
+    if existing_is_live {
+        ExistingBlobState::LiveHit(
+            existing_meta.as_ref().and_then(pnpm_fs::file_mode::metadata_mode),
+        )
+    } else {
+        ExistingBlobState::NotLive(existing_meta)
+    }
+}
+
+pub(super) fn commit_seekable_file(
     file: &mut fs::File,
     file_hash: FileHash,
     executable: bool,
@@ -80,14 +112,10 @@ fn commit_seekable_file(
     let lock = cas_write_lock(file_path);
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
-    let existing_meta = fs::symlink_metadata(file_path).ok();
-    let existing_is_live =
-        existing_blob_is_live(existing_meta.as_ref(), file_path, size, |existing| {
-            file.rewind().is_ok() && readers_have_equal_contents(file, existing)
-        });
-    if existing_is_live {
-        return Ok(existing_meta.as_ref().and_then(pnpm_fs::file_mode::metadata_mode));
-    }
+    let existing_meta = match check_existing_blob(file, file_hash, file_path, size) {
+        ExistingBlobState::LiveHit(mode) => return Ok(mode),
+        ExistingBlobState::NotLive(meta) => meta,
+    };
 
     file.rewind().map_err(WriteCasFileFromReaderError::Read)?;
     // Stage in the shard directory so new blobs inherit shard permissions.

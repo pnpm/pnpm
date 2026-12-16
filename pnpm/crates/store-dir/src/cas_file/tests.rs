@@ -531,3 +531,62 @@ fn write_cas_file_from_file_cold_miss_stages_in_shard_matching_write_cas_file() 
         files_mtime_before,
     );
 }
+
+#[test]
+fn write_cas_file_from_file_rewinds_and_supports_repeated_calls() {
+    use std::{
+        fs,
+        io::{
+            Seek,
+            SeekFrom,
+        },
+    };
+    use tempfile::tempdir;
+
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let content = b"abcdef";
+    let source_path = dir.path().join("source.txt");
+    fs::write(&source_path, content).unwrap();
+
+    let mut handle = fs::File::open(&source_path).unwrap();
+    handle.seek(SeekFrom::Start(2)).unwrap();
+    let first = store_dir.write_cas_file_from_file(&mut handle, false).unwrap();
+    let second = store_dir.write_cas_file_from_file(&mut handle, false).unwrap();
+
+    assert_eq!(first.file.path, store_dir.cas_file_path(Sha512::digest(content), false));
+    assert_eq!(second.file.path, first.file.path);
+    assert_eq!(fs::read(&first.file.path).unwrap(), content);
+}
+
+#[cfg(any(unix, windows))]
+#[test]
+fn commit_seekable_file_rejects_same_length_hardlinked_mutation_on_warm_hit() {
+    use std::fs;
+    use tempfile::tempdir;
+
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let original = vec![b'A'; 1024];
+    let replacement = vec![b'B'; 1024];
+    let seed_path = dir.path().join("seed.bin");
+    fs::write(&seed_path, &original).unwrap();
+    let mut seed_handle = fs::File::open(&seed_path).unwrap();
+    let seeded = store_dir.write_cas_file_from_file(&mut seed_handle, false).unwrap();
+
+    let link_path = dir.path().join("hardlink.bin");
+    fs::hard_link(&seeded.file.path, &link_path).unwrap();
+    let mut handle = fs::File::open(&link_path).unwrap();
+    fs::write(&link_path, &replacement).unwrap();
+
+    let hash_a = Sha512::digest(&original);
+    let err = super::from_file::commit_seekable_file(
+        &mut handle,
+        hash_a,
+        false,
+        original.len() as u64,
+        &seeded.file.path,
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("source file changed"), "unexpected error: {err}");
+}

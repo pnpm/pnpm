@@ -342,6 +342,14 @@ fn files_have_equal_contents(left: &Path, right: &Path) -> bool {
 }
 
 pub(super) fn readers_have_equal_contents(left: &mut fs::File, right: &mut fs::File) -> bool {
+    readers_have_equal_contents_with(left, right, |_| {})
+}
+
+pub(super) fn readers_have_equal_contents_with(
+    left: &mut fs::File,
+    right: &mut fs::File,
+    mut on_chunk: impl FnMut(&[u8]),
+) -> bool {
     let mut reader_a = io::BufReader::with_capacity(COPY_BUFFER_SIZE, left);
     let mut reader_b = io::BufReader::with_capacity(COPY_BUFFER_SIZE, right);
     loop {
@@ -355,6 +363,7 @@ pub(super) fn readers_have_equal_contents(left: &mut fs::File, right: &mut fs::F
         if chunk_a[..len] != chunk_b[..len] {
             return false;
         }
+        on_chunk(&chunk_a[..len]);
         reader_a.consume(len);
         reader_b.consume(len);
     }
