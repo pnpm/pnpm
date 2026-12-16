@@ -52,7 +52,7 @@ struct MirrorIndexRef<'a> {
     #[serde(rename = "distTags")]
     dist_tags: &'a HashMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    time: &'a Option<HashMap<String, Value>>,
+    time: Option<&'a HashMap<String, Value>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     homepage: &'a Option<String>,
     versions: &'a [(String, u64, u32)],
@@ -162,7 +162,7 @@ fn encode_index_json(
     serde_json::to_string(&MirrorIndexRef {
         name: &meta.name,
         dist_tags: &meta.dist_tags,
-        time: &meta.time,
+        time: meta.time.as_deref(),
         homepage: &meta.homepage,
         versions: spans,
     })

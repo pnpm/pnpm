@@ -1,7 +1,12 @@
-use std::sync::atomic::{
-    AtomicU64,
-    AtomicUsize,
-    Ordering,
+use std::sync::{
+    Mutex,
+    PoisonError,
+    atomic::{
+        AtomicBool,
+        AtomicU64,
+        AtomicUsize,
+        Ordering,
+    },
 };
 
 use super::{
@@ -268,6 +273,61 @@ pub struct InMemoryPackageMetaCache {
     pub(super) inner: DashMap<String, CachedPackument>,
 }
 
+/// The maps of dropped packument caches, retained so a process that is
+/// about to exit never pays to free them: a `static` never runs its
+/// destructor, so whatever lands in [`EXIT_POOL`] is reclaimed by the OS
+/// when the process ends instead of by millions of small `free` calls first.
+#[derive(Debug)]
+struct ExitPool {
+    /// Off unless a one-shot process opts in through
+    /// [`retain_packument_caches_at_exit`].
+    enabled: AtomicBool,
+    maps: Mutex<Vec<DashMap<String, CachedPackument>>>,
+}
+
+impl ExitPool {
+    /// Bounds the memory the pool holds when a process drops many
+    /// caches: an evicted map frees normally, mid-process.
+    const MAX_MAPS: usize = 4;
+
+    const fn new() -> Self {
+        ExitPool { enabled: AtomicBool::new(false), maps: Mutex::new(Vec::new()) }
+    }
+
+    /// Moves the entries of `map` into the pool when retention is
+    /// enabled, and leaves `map` untouched otherwise.
+    fn retain(&self, map: &mut DashMap<String, CachedPackument>) {
+        if !self.enabled.load(Ordering::Relaxed) || map.is_empty() {
+            return;
+        }
+        let mut maps = self.maps.lock().unwrap_or_else(PoisonError::into_inner);
+        if maps.len() >= Self::MAX_MAPS {
+            maps.remove(0);
+        }
+        maps.push(std::mem::take(map));
+    }
+}
+
+static EXIT_POOL: ExitPool = ExitPool::new();
+
+/// Retain every dropped [`InMemoryPackageMetaCache`] instead of freeing
+/// it, for a process that exits right after its one command and would
+/// otherwise spend the end of the run freeing the cache's allocations.
+///
+/// Only a one-shot process (the CLI) should call this: a long-lived
+/// host keeps running after its installs, and retained caches would
+/// hold their memory (and their held-open mirror files) until the host
+/// exits.
+pub fn retain_packument_caches_at_exit() {
+    EXIT_POOL.enabled.store(true, Ordering::Relaxed);
+}
+
+impl Drop for InMemoryPackageMetaCache {
+    fn drop(&mut self) {
+        EXIT_POOL.retain(&mut self.inner);
+    }
+}
+
 impl PackageMetaCache for InMemoryPackageMetaCache {
     fn get(&self, key: &str) -> Option<CachedPackument> {
         self.inner
@@ -294,3 +354,6 @@ impl PackageMetaCache for InMemoryPackageMetaCache {
 pub fn shared_in_memory_cache() -> Arc<InMemoryPackageMetaCache> {
     Arc::new(InMemoryPackageMetaCache::default())
 }
+
+#[cfg(test)]
+mod tests;
