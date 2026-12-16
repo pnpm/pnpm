@@ -412,7 +412,7 @@ impl SnapshotReusePolicy<'_> {
             && matches!(
                 resolution,
                 Some(LockfileResolution::Directory(directory))
-                    if !self.directory_source(directory).exists()
+                    if !self.directory_source(directory).exists(),
             )
     }
 
