@@ -3,8 +3,13 @@ use super::{
     lock,
 };
 use std::{
-    sync::Barrier,
+    sync::{
+        Arc,
+        Barrier,
+        mpsc,
+    },
     thread,
+    time::Duration,
 };
 
 fn database() -> (tempfile::TempDir, std::path::PathBuf) {
@@ -43,6 +48,35 @@ fn concurrent_reads_beyond_the_limit_wait_for_a_free_connection() {
     let state = lock(&pool.state);
     assert!(state.open <= 2);
     assert_eq!(state.idle.len(), state.open);
+}
+
+#[test]
+fn a_read_on_a_full_pool_waits_until_a_connection_is_released() {
+    let (_directory, path) = database();
+    let pool = Arc::new(ReaderPool::with_limit(1));
+    let held = pool.acquire(&path).expect("acquire the only reader");
+    let (finished, finishes) = mpsc::channel();
+    // Detached, so a read that never wakes fails the test instead of hanging it.
+    thread::spawn({
+        let pool = Arc::clone(&pool);
+        let path = path.clone();
+        move || {
+            read_once(&pool, &path);
+            finished
+                .send(())
+                .expect("report the finished read");
+        }
+    });
+    assert!(
+        finishes
+            .recv_timeout(Duration::from_millis(200))
+            .is_err()
+    );
+    drop(held);
+    finishes
+        .recv_timeout(Duration::from_secs(10))
+        .expect("the waiting read finishes");
+    assert_eq!(lock(&pool.state).open, 1);
 }
 
 #[test]
