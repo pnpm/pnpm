@@ -21,7 +21,7 @@ pub(super) fn apply_write_msg(
     msg: WriteMsg,
 ) {
     match msg {
-        WriteMsg::Replace { key, value } => {
+        WriteMsg::Replace { key, value, .. } => {
             pending.insert(key, value);
         }
         WriteMsg::SideEffectsUpload {

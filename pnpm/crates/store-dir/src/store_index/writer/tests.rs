@@ -1,6 +1,5 @@
 use super::{
     StoreIndexWriter,
-    WriteErrorPolicy,
     WriteMsg,
     apply_write_msg,
     pending::invalidate_side_effects,
@@ -123,7 +122,7 @@ fn side_effects_invalidation_does_not_queue_unchanged_rows() {
         apply_write_msg(
             &index,
             &mut pending,
-            WriteMsg::Replace { key: key.to_string(), value: replacement },
+            WriteMsg::Replace { key: key.to_string(), value: replacement, alias: None },
         );
         invalidate_side_effects(&index, &mut pending, key, "test-engine").unwrap();
         dbg!(&pending);
@@ -141,7 +140,7 @@ fn side_effects_invalidation_preserves_pending_uploads_and_ignores_algorithm_mis
     apply_write_msg(
         &index,
         &mut pending,
-        WriteMsg::Replace { key: key.to_string(), value: sample_index() },
+        WriteMsg::Replace { key: key.to_string(), value: sample_index(), alias: None },
     );
     for cache_key in ["test-engine", "other-engine"] {
         apply_write_msg(
@@ -238,9 +237,11 @@ async fn bounded_queue_applies_backpressure_by_count_and_resumes_on_drain() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn bounded_queue_applies_backpressure_by_byte_budget() {
-    let pkg = index_with_file_count(10);
-    let one_msg_bytes =
-        estimated_msg_bytes(&WriteMsg::Replace { key: "k-0".to_string(), value: pkg.clone() });
+    let one_msg_bytes = estimated_msg_bytes(&WriteMsg::Replace {
+        key: "k-0".to_string(),
+        value: index_with_file_count(10),
+        alias: None,
+    });
     let max_bytes = one_msg_bytes * 2 + one_msg_bytes / 2;
     let (sender, receiver) = channel(QueueLimits { max_len: 64, max_bytes });
     let writer = Arc::new(StoreIndexWriter::from_sender(sender));
@@ -267,8 +268,7 @@ async fn bounded_queue_applies_backpressure_by_byte_budget() {
     assert!(receiver.recv_batch_blocking(&mut batch, 1));
     third_send.await.unwrap();
     let stats = stats_sender.stats();
-    dbg!(&stats, max_bytes);
-    assert!(stats.peak_bytes <= max_bytes);
+    assert!(stats.peak_bytes <= max_bytes, "{stats:?} max_bytes={max_bytes}");
 
     drop(writer);
     while receiver.recv_batch_blocking(&mut batch, 4) {}
@@ -278,8 +278,11 @@ async fn bounded_queue_applies_backpressure_by_byte_budget() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn oversized_single_message_is_admitted_without_deadlock() {
     let oversized = index_with_file_count(40);
-    let oversized_bytes =
-        estimated_msg_bytes(&WriteMsg::Replace { key: "big".to_string(), value: oversized });
+    let oversized_bytes = estimated_msg_bytes(&WriteMsg::Replace {
+        key: "big".to_string(),
+        value: oversized,
+        alias: None,
+    });
     let max_bytes = oversized_bytes / 4;
     let (sender, receiver) = channel(QueueLimits { max_len: 16, max_bytes });
     let writer = Arc::new(StoreIndexWriter::from_sender(sender));
@@ -418,33 +421,173 @@ async fn multi_batch_burst_flushes_and_persists_all_rows_before_drain_returns() 
     assert_eq!(seen.load(Ordering::Relaxed), total_rows);
 }
 
-impl PackageFilesIndex {
-    fn clone(&self) -> Self {
-        Self {
-            manifest: self.manifest.clone(),
-            requires_build: self.requires_build,
-            requires_prepare: self.requires_prepare,
-            algo: self.algo.clone(),
-            files: self.files.clone(),
-            side_effects: self.side_effects.clone(),
-            remote_side_effects_quarantine: self.remote_side_effects_quarantine.clone(),
-            tar_integrity: self.tar_integrity.clone(),
+#[tokio::test]
+async fn write_error_policy_continue_survives_failed_batch_for_subsequent_rows() {
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let index = StoreIndex::open(store_dir.root()).unwrap();
+    index
+        .sqlite_conn()
+        .execute_batch(
+            "CREATE TRIGGER fail_k1_insert BEFORE INSERT ON package_index
+             WHEN NEW.key = 'k-1'
+             BEGIN
+                 SELECT RAISE(ABORT, 'injected batch write failure');
+             END;",
+        )
+        .unwrap();
+
+    let (writer, task) = StoreIndexWriter::spawn_in_format(&store_dir, StoreIndexFormat::Sqlite);
+    writer.queue("k-1".to_string(), sample_index()).await;
+
+    let mut attempts = 0usize;
+    loop {
+        let probe = Arc::clone(&writer);
+        let paths = tokio::task::spawn_blocking(move || probe.read_file_paths("k-1".to_string()))
+            .await
+            .unwrap();
+        if paths.is_none() {
+            break;
         }
+        attempts += 1;
+        assert!(attempts < 1_000, "batch 1 did not drain within 1000 yields");
+        tokio::task::yield_now().await;
     }
+
+    writer.queue("k-2".to_string(), sample_index()).await;
+    drop(writer);
+    task.await.unwrap().unwrap();
+
+    assert!(index.get("k-1").unwrap().is_none(), "failed row k-1 must not exist");
+    assert!(index.get("k-2").unwrap().is_some(), "subsequent row k-2 must persist");
 }
 
-#[test]
-fn write_error_policy_continue_survives_failed_batch_for_subsequent_rows() {
+#[tokio::test]
+async fn write_error_policy_return_propagates_write_error() {
     let dir = tempdir().unwrap();
-    let index = StoreIndex::open(dir.path()).unwrap();
-    let mut batch = vec![WriteMsg::Replace { key: "k".to_string(), value: sample_index() }];
-    let mut writable = StoreIndex::open(dir.path()).unwrap();
-    writable
+    let store_dir = StoreDir::new(dir.path());
+    let index = StoreIndex::open(store_dir.root()).unwrap();
+    index
         .sqlite_conn()
-        .execute_batch("PRAGMA query_only=ON")
+        .execute_batch(
+            "CREATE TRIGGER fail_k1_insert BEFORE INSERT ON package_index
+             WHEN NEW.key = 'k-1'
+             BEGIN
+                 SELECT RAISE(ABORT, 'injected batch write failure');
+             END;",
+        )
         .unwrap();
-    let err =
-        super::flush_batch(&mut writable, &mut batch, WriteErrorPolicy::Continue).unwrap_err();
-    assert!(matches!(err, StoreIndexError::Write { .. }));
-    drop(index);
+
+    let (writer, task) = StoreIndexWriter::spawn_checked(&store_dir, StoreIndexFormat::Sqlite);
+    writer.queue("k-1".to_string(), sample_index()).await;
+    drop(writer);
+    let err = task.await.unwrap().unwrap_err();
+    assert!(matches!(err, StoreIndexError::Write { .. }), "expected Write error, got: {err:?}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn manifest_heavy_index_triggers_byte_budget_backpressure() {
+    let mut heavy = index_with_file_count(0);
+    heavy.manifest = Some(serde_json::json!({
+        "name": "manifest-heavy",
+        "readme": "x".repeat(4096),
+        "scripts": { "build": "y".repeat(2048) }
+    }));
+    let one_msg_bytes = estimated_msg_bytes(&WriteMsg::Replace {
+        key: "heavy-0".to_string(),
+        value: heavy,
+        alias: None,
+    });
+    assert!(one_msg_bytes > 6144, "manifest payload must be accounted for: {one_msg_bytes}");
+
+    let mut pkg_one = index_with_file_count(0);
+    pkg_one.manifest = Some(serde_json::json!({
+        "name": "manifest-heavy",
+        "readme": "x".repeat(4096),
+        "scripts": { "build": "y".repeat(2048) }
+    }));
+    let mut pkg_two = index_with_file_count(0);
+    pkg_two.manifest = pkg_one.manifest.clone();
+
+    let (sender, receiver) = channel(QueueLimits { max_len: 64, max_bytes: one_msg_bytes });
+    let writer = Arc::new(StoreIndexWriter::from_sender(sender));
+    let stats_sender = writer.sender.as_ref().expect("enabled sender");
+    writer.queue("heavy-0".to_string(), pkg_one).await;
+
+    let started = Arc::new(AtomicBool::new(false));
+    let started_ref = Arc::clone(&started);
+    let blocked_writer = Arc::clone(&writer);
+    let second_send = tokio::spawn(async move {
+        started_ref.store(true, Ordering::Release);
+        blocked_writer.queue("heavy-1".to_string(), pkg_two).await;
+    });
+    while !started.load(Ordering::Acquire) {
+        tokio::task::yield_now().await;
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(!second_send.is_finished(), "2nd manifest-heavy send should wait on byte budget");
+
+    let mut batch = Vec::new();
+    assert!(receiver.recv_batch_blocking(&mut batch, 1));
+    second_send.await.unwrap();
+    let stats = stats_sender.stats();
+    assert!(stats.peak_bytes <= one_msg_bytes, "{stats:?} max_bytes={one_msg_bytes}");
+
+    drop(writer);
+    while receiver.recv_batch_blocking(&mut batch, 2) {}
+    assert_eq!(batch.len(), 2);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cancelling_queue_with_alias_never_leaves_orphaned_alias() {
+    let (sender, receiver) = channel(QueueLimits { max_len: 1, max_bytes: usize::MAX });
+    let writer = Arc::new(StoreIndexWriter::from_sender(sender));
+    writer.queue("filler".to_string(), sample_index()).await;
+
+    let started = Arc::new(AtomicBool::new(false));
+    let started_ref = Arc::clone(&started);
+    let blocked_writer = Arc::clone(&writer);
+    let send_with_alias = tokio::spawn(async move {
+        started_ref.store(true, Ordering::Release);
+        blocked_writer.queue_with_alias(
+            "target".to_string(),
+            sample_index(),
+            Some("alias".to_string()),
+        )
+        .await;
+    });
+    while !started.load(Ordering::Acquire) {
+        tokio::task::yield_now().await;
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(!send_with_alias.is_finished(), "queue_with_alias must wait when queue is full");
+
+    send_with_alias.abort();
+    let _ = send_with_alias.await;
+
+    drop(writer);
+    let mut batch = Vec::new();
+    while receiver.recv_batch_blocking(&mut batch, 4) {}
+    assert_eq!(batch.len(), 1, "cancelled queue_with_alias must leave neither alias nor row");
+}
+
+#[tokio::test]
+async fn queue_with_alias_persists_row_and_alias_together() {
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let (writer, task) = StoreIndexWriter::spawn_checked(&store_dir, StoreIndexFormat::Sqlite);
+    writer.queue_with_alias(
+        "target-key".to_string(),
+        sample_index(),
+        Some("alias-key".to_string()),
+    )
+    .await;
+    drop(writer);
+    task.await.unwrap().unwrap();
+
+    let index = StoreIndex::open(store_dir.root()).unwrap();
+    let target_row = index.get("target-key").unwrap();
+    assert!(target_row.is_some());
+    let alias_target = index.alias_target("alias-key").unwrap();
+    assert_eq!(alias_target.as_deref(), Some("target-key"));
 }

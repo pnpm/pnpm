@@ -55,6 +55,7 @@ enum WriteMsg {
     Replace {
         key: String,
         value: PackageFilesIndex,
+        alias: Option<String>,
     },
     /// Read-modify-write the row at `key`: load the existing row
     /// (from the same writer task's pending state or, on a miss,
@@ -283,6 +284,12 @@ fn flush_batch(
     for msg in batch.drain(..) {
         match msg {
             WriteMsg::Alias { alias, target } => aliases.push((alias, target)),
+            WriteMsg::Replace { key, value, alias } => {
+                if let Some(alias) = alias {
+                    aliases.push((alias, key.clone()));
+                }
+                pending.insert(key, value);
+            }
             msg => apply_write_msg(index, &mut pending, msg),
         }
     }
@@ -305,12 +312,12 @@ impl StoreIndexWriter {
     /// the install in flight still completes, the next install misses on
     /// this cache-key and re-downloads.
     pub fn queue(&self, key: String, value: PackageFilesIndex) -> impl Future<Output = ()> + '_ {
-        self.send_async(Box::new(WriteMsg::Replace { key, value }))
+        self.send_async(Box::new(WriteMsg::Replace { key, value, alias: None }))
     }
 
     /// Blocking counterpart to [`Self::queue`] for synchronous worker threads.
     pub fn queue_blocking(&self, key: String, value: PackageFilesIndex) {
-        self.send_blocking(WriteMsg::Replace { key, value });
+        self.send_blocking(WriteMsg::Replace { key, value, alias: None });
     }
 
     /// Queue an alias: once flushed, a lookup of `alias` reads the row at
@@ -319,23 +326,16 @@ impl StoreIndexWriter {
         self.send_async(Box::new(WriteMsg::Alias { alias, target }))
     }
 
-    /// Queue an optional alias and its target row together, consuming the
-    /// payload before returning the future so callers do not retain it across
-    /// an `.await`.
+    /// Queue an optional alias and its target row together as a single queued
+    /// item so cancelling a pending send cannot orphan the alias without the
+    /// row.
     pub fn queue_with_alias(
         &self,
         key: String,
         value: PackageFilesIndex,
         alias: Option<String>,
     ) -> impl Future<Output = ()> + '_ {
-        let alias_fut = alias.map(|alias| self.queue_alias(alias, key.clone()));
-        let row_fut = self.queue(key, value);
-        async move {
-            if let Some(alias_fut) = alias_fut {
-                alias_fut.await;
-            }
-            row_fut.await;
-        }
+        self.send_async(Box::new(WriteMsg::Replace { key, value, alias }))
     }
 
     /// Queue a side-effects R/M/W: the writer task loads the row,
