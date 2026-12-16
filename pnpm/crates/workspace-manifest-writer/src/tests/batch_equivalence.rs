@@ -488,6 +488,8 @@ fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
 
     let fallback_manifest = concat!(
         "catalog:\n",
+        "  'a: b': |\n",
+        "    ^0.9.0\n",
         "  alpha: |\n",
         "    ^1.0.0\n",
         "  beta: &b ^2.0.0\n",
@@ -501,6 +503,7 @@ fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
         &catalogs(&[(
             "default",
             &[
+                ("a: b", "^0.9.1"),
                 ("alpha", "^1.1.0"),
                 ("beta", "^2.1.0"),
                 ("delta", "^3.1.0"),

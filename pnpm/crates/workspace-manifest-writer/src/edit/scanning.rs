@@ -248,12 +248,17 @@ pub(super) fn line_key(content: &str) -> Option<String> {
     Some(strip_quotes(key))
 }
 
-/// Byte offset of the YAML key/value delimiter in `line`: the first `:` that
-/// ends the line or is followed by whitespace. A `:` inside a value or key
-/// (e.g. `foo@https://...`) is not the delimiter.
+/// Byte offset of the YAML key/value delimiter in `line`: the first `:`
+/// outside a leading quoted key that ends the line or is followed by
+/// whitespace. A `:` inside a quoted key or a value (e.g. `'a: b'` or
+/// `foo@https://...`) is not the delimiter.
 pub(super) fn structural_colon_index(line: &str) -> Option<usize> {
+    let scan_from = match line.as_bytes().first() {
+        Some(&quote @ (b'"' | b'\'')) => closing_quote(line, quote)? + 1,
+        _ => 0,
+    };
     let bytes = line.as_bytes();
-    (0..bytes.len()).find(|&idx| {
+    (scan_from..bytes.len()).find(|&idx| {
         bytes[idx] == b':'
             && bytes
                 .get(idx + 1)

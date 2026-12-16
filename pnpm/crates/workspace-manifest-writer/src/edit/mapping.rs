@@ -195,25 +195,32 @@ pub(super) fn replace_values_batch(
             .collect();
         let route = Route::from(components);
         let feature = yamlpatch::route_to_feature_pretty(&route, &document).map_err(Box::new)?;
-        splices.push(fallback_splice(&document, &feature, specifier));
+        let exact = yamlpatch::route_to_feature_exact(&route, &document).map_err(Box::new)?;
+        splices.push(fallback_splice(&document, &feature, exact.as_ref(), specifier));
     }
-    Ok(apply_splices(text, splices))
+    let mut out = apply_splices(text, splices);
+    if !out.ends_with('\n') {
+        out.push('\n');
+    }
+    Document::new(out.clone()).map_err(yamlpatch::Error::from).map_err(Box::new)?;
+    Ok(out)
 }
 
 fn fallback_splice(
     document: &Document,
     feature: &yamlpath::Feature,
+    exact: Option<&yamlpath::Feature>,
     specifier: &str,
 ) -> (Range<usize>, String) {
-    let current = document.extract(feature);
     let with_ws = document.extract_with_leading_whitespace(feature);
-    let rendered = render::render_value(specifier);
-    let Some(colon_pos) = with_ws.find(':') else {
-        return (feature.location.byte_span.0..feature.location.byte_span.1, rendered);
+    let ws_start = feature.location.byte_span.0 - (with_ws.len() - document.extract(feature).len());
+    let Some(colon_pos) = find_key_value_colon(with_ws, ws_start, feature, exact) else {
+        return (
+            feature.location.byte_span.0..feature.location.byte_span.1,
+            render::render_value(specifier),
+        );
     };
-    let ws_start = feature.location.byte_span.0 - (with_ws.len() - current.len());
     let span = ws_start..feature.location.byte_span.1;
-    let key_part = &with_ws[..=colon_pos];
     let value_part = &with_ws[colon_pos + 1..];
     if value_part.trim_start().starts_with('|')
         && specifier.contains('\n')
@@ -225,7 +232,25 @@ fn fallback_splice(
         let body = indent_block_scalar_lines(specifier, &content_indent);
         return (span, format!("{}\n{body}", key_with_pipe.trim_end()));
     }
-    (span, format!("{key_part} {rendered}"))
+    (span, format!("{} {}", &with_ws[..=colon_pos], render::render_value(specifier)))
+}
+
+fn find_key_value_colon(
+    with_ws: &str,
+    ws_start: usize,
+    feature: &yamlpath::Feature,
+    exact: Option<&yamlpath::Feature>,
+) -> Option<usize> {
+    match exact {
+        Some(val_feature)
+            if val_feature.location.byte_span.0 > feature.location.byte_span.0 =>
+        {
+            let prefix_end = (val_feature.location.byte_span.0 - ws_start).min(with_ws.len());
+            with_ws[..prefix_end].rfind(':')
+        }
+        Some(_) => None,
+        None => with_ws.rfind(':'),
+    }
 }
 
 fn indent_block_scalar_lines(value: &str, content_indent: &str) -> String {
