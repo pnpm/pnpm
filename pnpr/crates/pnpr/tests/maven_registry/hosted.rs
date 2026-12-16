@@ -487,7 +487,7 @@ async fn snapshot_metadata_rejects_last_updated_that_is_not_a_maven_timestamp() 
   <artifactId>snap-lib</artifactId>
   <version>1.0.0-SNAPSHOT</version>
   <versioning><lastUpdated>{last_updated}</lastUpdated></versioning>
-</metadata>"
+</metadata>",
         )
         .into_bytes()
     };
