@@ -88,7 +88,15 @@ pub(crate) fn prune_cas_with_references(
     referenced: &HashSet<PathBuf>,
 ) -> Result<PruneCasStats, PruneCasError> {
     remove_tmp(store_dir)?;
+    remove_unlinked_files(store_dir, referenced)
+}
 
+/// Remove the content-addressable files that have no hard links outside
+/// the store and are not `referenced`, with the index rows that need them.
+pub(crate) fn remove_unlinked_files(
+    store_dir: &StoreDir,
+    referenced: &HashSet<PathBuf>,
+) -> Result<PruneCasStats, PruneCasError> {
     let mut stats = PruneCasStats::default();
     let mut removed_files = RemovedFiles::default();
     for shard in read_entries(store_dir.files_dir())? {

@@ -75,6 +75,7 @@ use pnpm_reporter::{
 use pnpm_store_dir::{
     PrivateInstall,
     StoreDir,
+    mark_slot_used,
 };
 use serde_json::Value;
 use std::{
@@ -189,6 +190,26 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
     let package = registry_engine_packages(pm, version)?;
     let _store_lock =
         config.store_dir.lock_for_use().wrap_err("lock the package-manager engine store")?;
+    let engine = find_or_install_engine::<Reporter>(config, pm, env, version, package).await?;
+    // Marked under the store lock, so a prune cannot remove the slot
+    // between finding it and marking it.
+    if engine.private_install.is_none()
+        && let Some(slot) = engine.bin_dir.parent()
+    {
+        mark_slot_used(slot)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("mark {} as used", slot.display()))?;
+    }
+    Ok(engine)
+}
+
+async fn find_or_install_engine<Reporter: self::Reporter + 'static>(
+    config: &'static Config,
+    pm: PackageManager,
+    env: &EnvLockfile,
+    version: &str,
+    package: EnginePackages,
+) -> miette::Result<InstalledEngine> {
     // An engine already in its slot, with its bins linked, skips both the
     // signature check and the install.
     if let Some(engine) = linked_engine_bins(config, env, package, version) {
@@ -310,17 +331,26 @@ async fn install_then_link<Installed>(
     link(installed).map_err(|error| skipped_downloads.explain(error))
 }
 
-/// Remove the private engine installs no process holds any more. The
-/// engine store is not the store `pnpm store prune` sweeps, so its
-/// leftovers are swept here.
-pub(crate) fn remove_orphaned_private_engine_installs(config: &Config) -> miette::Result<()> {
+/// Remove the package manager versions that no pnpm ran since the last
+/// prune, and the private installs no process holds. `pnpm store prune`
+/// sweeps another store, so this one is swept here.
+pub(crate) fn prune_package_manager_store(config: &Config) -> miette::Result<()> {
     let Some(global_pkg_dir) = &config.global_pkg_dir else {
         return Ok(());
     };
-    StoreDir::new(package_manager_engine_store_root(global_pkg_dir))
-        .prune_private_installs()
+    // An older pnpm, which does not mark slots, may have started this
+    // process from one.
+    let running: Vec<PathBuf> = std::env::current_exe().into_iter().collect();
+    let removed = StoreDir::new(package_manager_engine_store_root(global_pkg_dir))
+        .prune_slots_unused_since_last_prune(&running)
         .map_err(miette::Report::new)
-        .wrap_err("remove the private package manager installs left behind")?;
+        .wrap_err("prune the package manager store")?;
+    if removed > 0 {
+        pnpm_diagnostics::eprintln!(
+            "Removed {removed} package{} from the package manager store",
+            if removed == 1 { "" } else { "s" },
+        );
+    }
     Ok(())
 }
 

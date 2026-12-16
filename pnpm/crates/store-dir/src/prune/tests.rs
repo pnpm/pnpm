@@ -748,3 +748,55 @@ fn prune_keeps_crate_tool_generations_when_current_pointer_cannot_be_read() {
     assert!(result.is_err(), "{result:?}");
     assert!(gen_dir.is_dir());
 }
+
+#[test]
+fn prune_of_unused_slots_keeps_slots_used_since_last_prune_and_their_dependencies() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let links = store_dir.links();
+    let used = make_slot(&links, "@", "used", "1.0.0", "usedh01");
+    let dependency = make_slot(&links, "@", "dependency", "1.0.0", "deph01");
+    symlink_dir(&dependency.join("node_modules/dependency"), &used.join("node_modules/dependency"))
+        .unwrap();
+    let unused = make_slot(&links, "@", "unused", "1.0.0", "unusedh01");
+    let running = make_slot(&links, "@", "running", "1.0.0", "runningh01");
+    crate::mark_slot_used(&used).unwrap();
+
+    let running_exe = running.join("node_modules/running/package.json");
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[running_exe])
+        .expect("prune");
+
+    assert_eq!(removed, 1);
+    assert!(used.exists(), "a slot used since the last prune survives");
+    assert!(dependency.exists(), "the slot a used slot links survives");
+    assert!(running.exists(), "a slot that runs now survives");
+    assert!(!unused.exists(), "a slot unused since the last prune goes");
+
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune again");
+
+    assert_eq!(removed, 3, "the prune clears the marks, so the next prune removes the rest");
+    assert!(!used.exists());
+    assert!(!dependency.exists());
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_the_held_private_installs_and_tmp() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let held = store_dir.create_private_install("pnpm-9.3.0").unwrap();
+    let orphan = store_dir.tmp().join("private/pnpm-9.3.0-orphan");
+    fs::create_dir_all(&orphan).unwrap();
+    let lock = store_dir.tmp().join("engine-locks/package-manager-env.lock");
+    fs::create_dir_all(&lock).unwrap();
+
+    store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert!(held.dir().exists(), "a private install in use survives");
+    assert!(!orphan.exists(), "a private install no process holds goes");
+    assert!(lock.exists(), "a lock another process may hold survives");
+}

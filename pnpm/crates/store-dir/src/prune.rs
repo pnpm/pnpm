@@ -49,6 +49,9 @@ mod crate_slots;
 mod crate_tools;
 mod mark;
 mod python_environments;
+mod used_slots;
+
+pub use used_slots::mark_slot_used;
 
 /// What the installs of the registered projects use, which
 /// [`StoreDir::prune_keeping`] keeps.

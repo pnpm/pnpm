@@ -111,7 +111,7 @@ pub(crate) fn read_current_crate_tool_generation(tool_dir: &Path) -> io::Result<
     Ok(Some(name.to_os_string()))
 }
 
-fn create_marker_file(path: &Path) -> io::Result<()> {
+pub(crate) fn create_marker_file(path: &Path) -> io::Result<()> {
     match fs::OpenOptions::new()
         .write(true)
         .create_new(true)
