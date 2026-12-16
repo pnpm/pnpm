@@ -229,6 +229,11 @@ impl VersionArgs {
                 <Reporter as pnpm_reporter::Reporter>::emit,
             )?;
         }
+        // Check every selected version before bumping any, so an invalid one
+        // can't leave the packages before it already bumped.
+        for pkg_dir in selection.selected.keys() {
+            check_current_version(pkg_dir)?;
+        }
         let mut changes = Vec::new();
         for pkg_dir in selection.selected.keys() {
             if let Some(change) = self.bump_package_version::<Reporter>(pkg_dir, bump, config, dir)?
@@ -462,6 +467,18 @@ struct VersionChange {
     new_version: String,
     path: PathBuf,
     manifest_path: PathBuf,
+}
+
+/// Fail with `ERR_PNPM_INVALID_VERSION` when the package at `pkg_dir` has a
+/// version that `pnpm version` can't bump.
+fn check_current_version(pkg_dir: &Path) -> miette::Result<()> {
+    let manifest_path = pnpm_workspace::project_manifest_path(pkg_dir);
+    let manifest = PackageManifest::from_path(manifest_path.clone())
+        .wrap_err_with(|| format!("reading {}", manifest_path.display()))?;
+    if let Some((_, current)) = package_version_identity(&manifest) {
+        parse_current_version(pkg_dir, &current)?;
+    }
+    Ok(())
 }
 
 fn package_version_identity(manifest: &PackageManifest) -> Option<(String, String)> {

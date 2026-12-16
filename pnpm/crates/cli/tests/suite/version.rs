@@ -1707,6 +1707,23 @@ fn recursive_bumps_every_workspace_package() {
 }
 
 #[test]
+fn recursive_loose_version_fails_before_any_package_is_bumped() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let (pkg_a, pkg_b) = write_two_package_workspace(&workspace);
+    write_manifest(&pkg_b, r#"{"name":"pkg-b","version":"01.2.0"}"#);
+
+    let output =
+        pacquet_recursive_version(&workspace, &["-r", "version", "patch", "--no-git-checks"]);
+
+    assert!(!output.status.success(), "a loose version in pkg-b must fail");
+    let stderr = stderr_of(&output);
+    assert!(stderr.contains("ERR_PNPM_INVALID_VERSION"), "{stderr}");
+    assert_eq!(manifest_version(&pkg_a), "1.0.0", "pkg-a must not be bumped");
+    assert_eq!(manifest_version(&pkg_b), "01.2.0");
+    drop(root);
+}
+
+#[test]
 fn recursive_filter_bumps_only_the_selected_package() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let (pkg_a, pkg_b) = write_two_package_workspace(&workspace);
