@@ -22,13 +22,12 @@ use jiff::Timestamp;
 
 pub(super) fn verify_workload(
     config: &OidcProvider,
-    jwks: &CoreJsonWebKeySet,
+    verifier: &CoreIdTokenVerifier<'static>,
     raw: &str,
 ) -> Result<()> {
     let token: CoreIdToken = raw.parse().map_err(|_| rejected())?;
-    let verifier = token_verifier(config, jwks)?;
     token
-        .claims(&verifier, |_: Option<&Nonce>| Ok(()))
+        .claims(verifier, |_: Option<&Nonce>| Ok(()))
         .map_err(|_| rejected())?;
     validate_claims(config, &token_payload(raw)?)
 }

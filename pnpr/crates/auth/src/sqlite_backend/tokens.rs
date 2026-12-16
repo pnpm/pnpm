@@ -66,7 +66,6 @@ impl TokenBackend for SqliteAuth {
 
     async fn lookup_record(&self, raw: &str) -> Result<Option<TokenRecord>> {
         let token_hash = sha256_hex(raw.as_bytes());
-        let now = unix_millis();
         self.read(move |connection| {
             let Some(mut row) = connection.query_optional(
                 &format!(
@@ -81,7 +80,7 @@ impl TokenBackend for SqliteAuth {
             };
             let owner_name: String = row.get(9)?;
             let (_, record) = decode_token(row)?;
-            let expired = record.expires_at.is_some_and(|expires_at| expires_at <= now);
+            let expired = record.expires_at.is_some_and(|expires_at| expires_at <= unix_millis());
             Ok((!expired).then(|| record.with_owner_name(owner_name)))
         })
         .await
