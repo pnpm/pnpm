@@ -93,3 +93,19 @@ fn cyclic_epics_are_a_configuration_error() {
     eprintln!("ERROR:\n{message}\n");
     assert!(message.contains("dependency cycle"));
 }
+
+#[test]
+fn overlapping_epics_sharing_the_same_lead_are_allowed() {
+    let projects = [
+        make_project("lead", "11.0.0", &[]),
+        make_project("lib-core", "1100.0.0", &[]),
+        make_project("lib-extra", "1100.0.0", &[]),
+    ];
+    let versioning = VersioningSettings {
+        epics: vec![epic("lead", &["lib-*"]), epic("lead", &["lib-core"])],
+        ..VersioningSettings::default()
+    };
+    let violations = check_versioning_invariants(&projects, Path::new("/ws"), Some(&versioning))
+        .expect("same-lead overlapping epics must be accepted");
+    assert_eq!(violations.len(), 0);
+}

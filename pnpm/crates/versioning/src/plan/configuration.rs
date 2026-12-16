@@ -196,7 +196,7 @@ fn assert_epics_disjoint(epics: &[ResolvedEpic]) -> Result<HashMap<&str, usize>,
     for (epic_idx, epic) in epics.iter().enumerate() {
         for member_dir in &epic.member_dirs {
             if let Some(&other_idx) = epic_of_member.get(member_dir.as_str())
-                && other_idx != epic_idx
+                && epics[other_idx].lead_dir != epic.lead_dir
             {
                 return Err(VersioningError::EpicOverlap {
                     member_dir: member_dir.clone(),
