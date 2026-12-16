@@ -222,6 +222,7 @@ function replaceUint8Arrays (value) {
 function hasToJsonHook (value) {
   let current = value
   while (current !== null && current !== Object.prototype && current !== Array.prototype) {
+    if (types.isProxy(current)) return true
     const descriptor = Object.getOwnPropertyDescriptor(current, 'toJSON')
     if (descriptor) return descriptor.get !== undefined || typeof descriptor.value === 'function'
     current = Object.getPrototypeOf(current)

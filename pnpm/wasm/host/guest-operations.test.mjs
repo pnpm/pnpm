@@ -461,6 +461,13 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
           },
         })
       }
+      if (request.operation === 'proxy-prototype') {
+        const result = Object.create(new Proxy({}, {
+          getOwnPropertyDescriptor () { throw new Error('prototype descriptor trap') },
+        }))
+        result.count = 1
+        return result
+      }
       if (request.operation === 'own-proto') {
         return Object.assign(JSON.parse('{"__proto__":{"keep":1}}'), { bytes: Uint8Array.of(1) })
       }
@@ -481,6 +488,7 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       ['custom-array-methods', { ok: true, value: [[1], [2]] }],
       ['proxy-object', { ok: true, value: { bytes: [1], count: 2 } }],
       ['proxy-array', { ok: true, value: [[1], 2] }],
+      ['proxy-prototype', { ok: true, value: { count: 1 } }],
       ['own-proto', JSON.parse('{"ok":true,"value":{"__proto__":{"keep":1},"bytes":[1]}}')],
       ['wrappers', { ok: true, value: { num: 7, str: 'hi', bool: true } }],
     ]) {
