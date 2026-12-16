@@ -315,7 +315,7 @@ jobs:
             echo "SCCACHE_DIR=$RUNNER_TEMP/sccache"
             echo "SCCACHE_CACHE_SIZE=2G"
             echo "SCCACHE_IDLE_TIMEOUT=0"
-            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/sccache/sccache"
+            echo "RUSTC_WRAPPER=$GITHUB_WORKSPACE/.config/tools/node_modules/.bin/sccache"
             echo "CARGO_INCREMENTAL=0"
           } >> "$GITHUB_ENV"
 
