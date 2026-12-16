@@ -196,7 +196,6 @@ impl BlockMapState {
         for (slot_idx, slot) in self.slots.iter().enumerate() {
             if !slot.is_empty() {
                 min_next_offset = self.push_slot_splices(
-                    text,
                     slot_idx,
                     slot,
                     splices,
@@ -220,10 +219,8 @@ impl BlockMapState {
         self.slots[slot].push(NewEntry::Leaf { key: key.to_string(), value_text });
     }
 
-    #[expect(clippy::too_many_arguments, reason = "internal splice layout pass")]
     fn push_slot_splices(
         &self,
-        text: &str,
         slot_idx: usize,
         slot: &[NewEntry],
         splices: &mut Vec<(Range<usize>, String)>,
@@ -238,13 +235,13 @@ impl BlockMapState {
             .position(|&idx| matches!(slot[idx], NewEntry::SubBlock { .. }));
         if slot_idx == 0 {
             let offset = clamp_offset(self.body_start.max(min_next_offset), clamp_end);
-            return self.emit_slice(text, offset, &order, slot, splices);
+            return self.emit_slice(offset, &order, slot, splices);
         }
         if slot_idx == self.existing.len()
             && let Some(overridden) = trailing_offset_override
         {
             let offset = clamp_offset(overridden.max(min_next_offset), clamp_end);
-            return self.emit_slice(text, offset, &order, slot, splices);
+            return self.emit_slice(offset, &order, slot, splices);
         }
         let prev = &self.existing[slot_idx - 1];
         if prev.removal_end < prev.block_end
@@ -253,20 +250,19 @@ impl BlockMapState {
             let mut end = min_next_offset;
             if split > 0 {
                 let leaf_offset = clamp_offset(prev.removal_end.max(end), clamp_end);
-                end = end.max(self.emit_slice(text, leaf_offset, &order[..split], slot, splices));
+                end = end.max(self.emit_slice(leaf_offset, &order[..split], slot, splices));
             }
             let block_offset = clamp_offset(prev.block_end.max(end), clamp_end);
-            return end.max(self.emit_slice(text, block_offset, &order[split..], slot, splices));
+            return end.max(self.emit_slice(block_offset, &order[split..], slot, splices));
         }
         let anchor_offset =
             if first_subblock.is_some() { prev.block_end } else { prev.removal_end };
         let offset = clamp_offset(anchor_offset.max(min_next_offset), clamp_end);
-        self.emit_slice(text, offset, &order, slot, splices)
+        self.emit_slice(offset, &order, slot, splices)
     }
 
     fn emit_slice(
         &self,
-        text: &str,
         offset: usize,
         indices: &[usize],
         slot: &[NewEntry],
@@ -274,9 +270,6 @@ impl BlockMapState {
     ) -> usize {
         let spaces = " ".repeat(self.entry_indent);
         let mut out = String::new();
-        if offset == text.len() && !text.is_empty() && !text.ends_with('\n') {
-            out.push('\n');
-        }
         for &idx in indices {
             slot[idx].render_into(&spaces, &mut out);
         }
@@ -286,7 +279,10 @@ impl BlockMapState {
 }
 
 fn clamp_offset(offset: usize, clamp_end: Option<usize>) -> usize {
-    clamp_end.map_or(offset, |limit| offset.min(limit))
+    match clamp_end {
+        Some(limit) => offset.min(limit),
+        None => offset,
+    }
 }
 
 pub(super) enum ChildTarget<'state> {
@@ -347,6 +343,10 @@ fn format_scalar_replacement(
         || !closes_on_line(after)
     {
         return None;
+    }
+    if after.starts_with('#') {
+        let gap = &content[prefix.len() + 1..content.len() - after.len()];
+        return Some(format!("{prefix}: {value_text}{gap}{after}{line_ending}"));
     }
     if let Some(comment_idx) = comment_start(after) {
         let before = &after[..comment_idx];

@@ -387,6 +387,14 @@ fn apply_splices(original: &str, mut splices: Vec<(Range<usize>, String)>) -> St
     for (range, replacement) in splices {
         assert!(range.start >= cursor, "overlapping splices in ManifestBatch");
         out.push_str(&original[cursor..range.start]);
+        if range.start == range.end
+            && range.start == original.len()
+            && !replacement.is_empty()
+            && !out.is_empty()
+            && !out.ends_with('\n')
+        {
+            out.push('\n');
+        }
         out.push_str(&replacement);
         cursor = range.end;
     }

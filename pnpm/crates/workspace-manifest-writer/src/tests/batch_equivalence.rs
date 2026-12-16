@@ -530,4 +530,20 @@ fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
             "  z@1.0.0: patches/z.patch\n",
         ),
     );
+
+    let no_eof_nl_dir = TempDir::new().expect("temp dir");
+    seed_manifest(&no_eof_nl_dir, Some("allowBuilds:\n  esbuild: false"));
+    set_allow_builds(no_eof_nl_dir.path(), [("esbuild", true), ("sharp", false)])
+        .expect("replace eof without newline then insert");
+    let no_eof_nl_out = read_manifest(&no_eof_nl_dir).expect("manifest");
+    eprintln!("no eof newline replace+insert:\n{no_eof_nl_out}");
+    assert_eq!(no_eof_nl_out, "allowBuilds:\n  esbuild: true\n  sharp: false\n");
+
+    let null_comment_dir = TempDir::new().expect("temp dir");
+    seed_manifest(&null_comment_dir, Some("configDependencies:\n  foo: # retained comment\n"));
+    set_config_dependencies(null_comment_dir.path(), [("foo", "1.0.0")])
+        .expect("replace null config entry with comment");
+    let null_comment_out = read_manifest(&null_comment_dir).expect("manifest");
+    eprintln!("null comment replacement:\n{null_comment_out}");
+    assert_eq!(null_comment_out, "configDependencies:\n  foo: 1.0.0 # retained comment\n");
 }
