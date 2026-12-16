@@ -13,6 +13,8 @@ import { createPoll } from './poll.mjs'
 import { errno } from './wasi-errno.mjs'
 
 const wasiFileType = { unknown: 0, blockDevice: 1, directory: 3, regularFile: 4, socketStream: 6, symbolicLink: 7 }
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true })
+const sharedUtf8Scratch = new Uint8Array(4096)
 const readRights = 2n | 4n | 16n | 32n | 2097152n
 const writeRights = readRights | 1n | 64n | 4194304n
 // Node does not expose Linux O_PATH through fs.constants.
@@ -114,7 +116,7 @@ function trackAbsoluteSymlinks (wasi, state, { options, memory }) {
       return symlink(target, length, descriptor, link, linkLength)
     }
     try {
-      state.symlinkTarget = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(new Uint8Array(memory.buffer, target >>> 0, length >>> 0)))
+      state.symlinkTarget = decodeGuestUtf8(memory, target, length)
       return symlink(target + 1, length - 1, descriptor, link, linkLength)
     } catch (error) {
       return errorNumber(error)
@@ -224,7 +226,7 @@ function moveInheritedStream (inheritedStreams, source, destination) {
 
 function createFilesystemImports ({ memory, resolveDescriptor, open, rootDescriptor, options, locks, sqliteFiles }) {
   function guestPath (pointer, length) {
-    const value = new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(new Uint8Array(memory.buffer, pointer >>> 0, length >>> 0)))
+    const value = decodeGuestUtf8(memory, pointer, length)
     if (!value.startsWith('/') || value.includes('\0')) throw Object.assign(new Error('Expected an absolute guest path'), { code: 'EINVAL' })
     const root = options.preopens?.['/']
     if (root !== '/') throw Object.assign(new Error('Filesystem extensions require the host root preopen'), { code: 'EACCES' })
@@ -440,4 +442,15 @@ function checked (operation) {
 function errorNumber (error) {
   if (error instanceof RangeError) return errno.EFAULT
   return errno[error.code] ?? errno.EIO
+}
+
+function decodeGuestUtf8 (memory, pointer, length) {
+  const view = new Uint8Array(memory.buffer, pointer >>> 0, length >>> 0)
+  if (view.buffer instanceof ArrayBuffer) return utf8Decoder.decode(view)
+  if (view.byteLength <= sharedUtf8Scratch.length) {
+    const copy = sharedUtf8Scratch.subarray(0, view.byteLength)
+    copy.set(view)
+    return utf8Decoder.decode(copy)
+  }
+  return utf8Decoder.decode(view.slice())
 }

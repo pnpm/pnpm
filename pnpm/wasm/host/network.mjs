@@ -1,5 +1,7 @@
 import { createStream } from './resources.mjs'
 
+const maxTimeoutMs = 0x7fffffff
+
 export async function request (resources, options, signal) {
   let url
   try {
@@ -13,8 +15,8 @@ export async function request (resources, options, signal) {
   }
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? 60000
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new RangeError('Invalid HTTP timeout')
-  if (options.totalTimeoutMs != null && (!Number.isInteger(options.totalTimeoutMs) || options.totalTimeoutMs < 1)) {
+  if (!isValidTimeout(timeoutMs)) throw new RangeError('Invalid HTTP timeout')
+  if (options.totalTimeoutMs != null && !isValidTimeout(options.totalTimeoutMs)) {
     throw new RangeError('Invalid HTTP total timeout')
   }
   const totalTimer = options.totalTimeoutMs == null ? null
@@ -32,17 +34,8 @@ export async function request (resources, options, signal) {
       signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
     })
     const reader = response.body?.getReader()
-    const stream = createStream(
-      async () => {
-        const chunk = await readWithTimeout(reader, controller, timeoutMs)
-        if (chunk.done) clearTimeout(totalTimer)
-        return chunk
-      },
-      () => {
-        clearTimeout(totalTimer)
-        controller.abort()
-      },
-    )
+    const streamReader = createStreamReader(reader, { controller, timeoutMs, totalTimer })
+    const stream = createStream(streamReader.read, streamReader.close)
     signal?.throwIfAborted()
     return {
       handle: resources.add(stream),
@@ -71,11 +64,54 @@ function decodedHeaders ({ body, headers }) {
   return [...headers].filter(([name]) => !decoded || (name !== 'content-encoding' && name !== 'content-length'))
 }
 
-async function readWithTimeout (reader, controller, timeoutMs) {
-  const timer = setTimeout(() => controller.abort(new Error('HTTP response timed out')), timeoutMs)
-  try {
-    return await reader?.read() ?? { done: true }
-  } finally {
-    clearTimeout(timer)
+function createStreamReader (reader, { controller, timeoutMs, totalTimer }) {
+  let readTimer = null
+  let readDeadline = 0
+  let reading = false
+
+  function clearTimers () {
+    clearTimeout(totalTimer)
+    if (readTimer === null) return
+    clearTimeout(readTimer)
+    readTimer = null
   }
+
+  function onReadTimeout () {
+    readTimer = null
+    if (!reading) return
+    const remaining = readDeadline - performance.now()
+    if (remaining > 0) {
+      readTimer = setTimeout(onReadTimeout, Math.ceil(remaining))
+      return
+    }
+    controller.abort(new Error('HTTP response timed out'))
+  }
+
+  async function read () {
+    if (!reader) {
+      clearTimers()
+      return { done: true }
+    }
+    reading = true
+    readDeadline = performance.now() + timeoutMs
+    if (readTimer === null) readTimer = setTimeout(onReadTimeout, timeoutMs)
+    else readTimer.ref?.()
+    try {
+      const chunk = await reader.read()
+      if (chunk.done) clearTimers()
+      return chunk
+    } catch (error) {
+      clearTimers()
+      throw error
+    } finally {
+      reading = false
+      readTimer?.unref?.()
+    }
+  }
+
+  return { read, close () { clearTimers(); controller.abort() } }
+}
+
+function isValidTimeout (value) {
+  return Number.isInteger(value) && value >= 1 && value <= maxTimeoutMs
 }
