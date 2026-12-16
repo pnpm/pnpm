@@ -672,7 +672,7 @@ fn a_pinned_source_child_is_resolved_again_unless_frozen_on_the_same_source() {
         (
             format!("github:kevva/is-positive#{SHA256_COMMIT}"),
             format!("github:kevva/is-positive#{}", "1".repeat(64)),
-            format!("https://codeload.github.com/kevva/is-positive/tar.gz/{SHA256_COMMIT}"),
+            format!("git+https://github.com/kevva/is-positive.git#{SHA256_COMMIT}"),
         ),
     ];
     for (locked_spec, other_spec, locked_ref) in cases {

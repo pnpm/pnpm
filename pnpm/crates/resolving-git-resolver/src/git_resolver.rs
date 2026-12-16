@@ -446,12 +446,20 @@ fn ref_resolution_error(
 
 /// Pick between a tarball and a git resolution; see [`GitProbe`] for
 /// the rule and its fail-safe direction.
+///
+/// A SHA-256 commit always gets a git resolution. An archive URL does not
+/// show its repository's object format, and in a SHA-1 repository a
+/// 64-character hex name is a branch or tag, so
+/// [`is_git_hosted_tarball_url`](pnpm_lockfile::is_git_hosted_tarball_url)
+/// takes only a 40-character one for a commit.
 async fn pick_resolution<Probe: GitProbe + ?Sized>(
     spec: &HostedPackageSpec,
     probe: &Probe,
     commit: &str,
 ) -> LockfileResolution {
-    if let Some(hosted) = spec.hosted.as_ref() {
+    if commit.len() == 40
+        && let Some(hosted) = spec.hosted.as_ref()
+    {
         let mut hosted = hosted.clone();
         hosted.committish = Some(commit.to_string());
         if let Some(tarball) = hosted.tarball(HostedOpts::default())

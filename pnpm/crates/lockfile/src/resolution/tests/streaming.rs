@@ -27,20 +27,17 @@ fn is_git_hosted_tarball_url_rejects_false_positives() {
     ));
     assert!(!is_git_hosted_tarball_url("https://bitbucket.org/foo/bar/get/main.tar.gz"));
 
-    // A SHA-256 repository's commits are as immutable, and longer.
-    assert!(is_git_hosted_tarball_url(&format!(
-        "https://codeload.github.com/foo/bar/tar.gz/{GIT_SHA256_COMMIT}"
-    )));
-    assert!(is_git_hosted_tarball_url(&format!(
-        "https://bitbucket.org/foo/bar/get/{GIT_SHA256_COMMIT}.tar.gz"
-    )));
-    assert!(is_git_hosted_tarball_url(&format!(
-        "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz"
-    )));
-    assert!(!is_git_hosted_tarball_url(&format!(
-        "https://codeload.github.com/foo/bar/tar.gz/{}",
-        &GIT_SHA256_COMMIT[..63],
-    )));
+    // A URL does not show its repository's object format, and in a SHA-1
+    // repository a 64-character hex name is a branch or tag.
+    for url in [
+        format!("https://codeload.github.com/foo/bar/tar.gz/{GIT_SHA256_COMMIT}"),
+        format!("https://bitbucket.org/foo/bar/get/{GIT_SHA256_COMMIT}.tar.gz"),
+        format!(
+            "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz"
+        ),
+    ] {
+        assert!(!is_git_hosted_tarball_url(&url), "{url}");
+    }
 
     // Host lookalikes. The authority is compared whole, so neither a
     // `user@` prefix (where the real host is what follows the `@`) nor a
