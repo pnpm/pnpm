@@ -260,8 +260,6 @@ async fn read_package_hook_log_is_forwarded_to_pnpm_hook_channel() {
 
     drop((dir, registry));
 }
-// With a global pnpmfile loaded beside the project's, each `readPackage`
-// hook's `context.log(...)` still surfaces, naming the pnpmfile that logged.
 #[tokio::test]
 async fn read_package_hook_logs_of_several_pnpmfiles_name_their_pnpmfile() {
     static EVENTS: Mutex<Vec<LogEvent>> = Mutex::new(Vec::new());
