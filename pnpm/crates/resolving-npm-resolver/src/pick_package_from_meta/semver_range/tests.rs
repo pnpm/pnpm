@@ -119,17 +119,25 @@ fn eviction_prefers_cold_entries_over_referenced_entries_within_single_shard() {
 #[test]
 fn concurrent_lookups_and_churn_stay_bounded_and_consistent() {
     let cache = Arc::new(RangeCache::new());
+    let hot_cases: Arc<[_]> = (0..16_usize)
+        .map(|index| {
+            let range = format!("^{index}.0.0");
+            let expected = parse_range(&range);
+            (range, expected)
+        })
+        .collect();
     let handles: Vec<_> = (0..8_usize)
         .map(|worker_id| {
             let cache = Arc::clone(&cache);
+            let hot_cases = Arc::clone(&hot_cases);
             thread::spawn(move || {
                 for step in 0..3_000_usize {
-                    let hot = format!("^{}.0.0", step % 16);
-                    assert!(cache.get_or_parse(&hot).is_some());
+                    let (hot, expected_hot) = &hot_cases[step % 16];
+                    assert_eq!(cache.get_or_parse(hot), *expected_hot);
                     let cold = format!(">={worker_id}.{step}.0 <{worker_id}.{}.0", step + 1);
-                    assert!(cache.get_or_parse(&cold).is_some());
+                    assert_eq!(cache.get_or_parse(&cold), parse_range(&cold));
                     let invalid = format!("invalid-{worker_id}-{step}");
-                    assert!(cache.get_or_parse(&invalid).is_none());
+                    assert_eq!(cache.get_or_parse(&invalid), None);
                 }
             })
         })
