@@ -1599,6 +1599,34 @@ fn invalid_manifest_version_fails() {
 }
 
 #[test]
+fn loose_manifest_version_fails() {
+    for version in ["1.2.0beta", "01.2.0", "1.2.0-01"] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        write_manifest(&workspace, &format!(r#"{{"name":"test-pkg","version":"{version}"}}"#));
+
+        let output = pacquet_version(&workspace, &["patch"]);
+
+        assert!(!output.status.success(), "a loose manifest version {version:?} must fail");
+        let stderr = stderr_of(&output);
+        assert!(stderr.contains("ERR_PNPM_INVALID_VERSION"), "{stderr}");
+        assert_eq!(manifest_version(&workspace), version);
+        drop(root);
+    }
+}
+
+#[test]
+fn manifest_version_with_a_leading_v_is_bumped() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(&workspace, r#"{"name":"test-pkg","version":"v1.2.0"}"#);
+
+    let output = pacquet_version(&workspace, &["patch"]);
+
+    assert!(output.status.success(), "{}", stderr_of(&output));
+    assert_eq!(manifest_version(&workspace), "1.2.1");
+    drop(root);
+}
+
+#[test]
 fn lifecycle_scripts_run_in_order_around_the_bump() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let log_script = concat!(
@@ -1687,6 +1715,23 @@ fn recursive_bumps_every_workspace_package() {
     // The versionless workspace root is skipped, not failed on.
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(!stdout.contains("my-workspace"), "{stdout}");
+    drop(root);
+}
+
+#[test]
+fn recursive_loose_version_fails_before_any_package_is_bumped() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let (pkg_a, pkg_b) = write_two_package_workspace(&workspace);
+    write_manifest(&pkg_b, r#"{"name":"pkg-b","version":"01.2.0"}"#);
+
+    let output =
+        pacquet_recursive_version(&workspace, &["-r", "version", "patch", "--no-git-checks"]);
+
+    assert!(!output.status.success(), "a loose version in pkg-b must fail");
+    let stderr = stderr_of(&output);
+    assert!(stderr.contains("ERR_PNPM_INVALID_VERSION"), "{stderr}");
+    assert_eq!(manifest_version(&pkg_a), "1.0.0", "pkg-a must not be bumped");
+    assert_eq!(manifest_version(&pkg_b), "01.2.0");
     drop(root);
 }
 
