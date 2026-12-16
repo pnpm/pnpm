@@ -259,6 +259,8 @@ fn walk_hoisted_graph(
 /// Marks a present package absent when its source is mutable, so the
 /// linker imports it again. A selected rebuild refreshes only the
 /// packages it selects and leaves the build output of the others alone.
+/// A package with no fetched files keeps its installed copy, as a rebuild
+/// of a directory dependency whose source is gone does.
 fn mark_refreshed_copies_absent(
     inputs: &HoistedLinkerInputs<'_>,
     walked: &mut crate::hoisted_dep_graph::LockfileToDepGraphResult,
@@ -267,13 +269,14 @@ fn mark_refreshed_copies_absent(
         return;
     };
     for node in walked.graph.values_mut() {
+        let Some(files) = files_by_pkg_id.get(&node.package.pkg_id_with_patch_hash) else {
+            continue;
+        };
         let selected = inputs.prior.rebuild.is_none_or(|rebuild| {
             rebuild.settles_dependency(node.package.dep_path.as_str())
         });
-        let refreshed = files_by_pkg_id
-            .get(&node.package.pkg_id_with_patch_hash)
-            .is_some_and(crate::HoistedPackageFiles::refreshes_installed_copy);
-        if selected && (refreshed || built_for_another_target(inputs, node)) {
+        if selected && (files.refreshes_installed_copy() || built_for_another_target(inputs, node))
+        {
             node.present = false;
         }
     }
