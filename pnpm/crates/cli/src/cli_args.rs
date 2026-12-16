@@ -87,6 +87,7 @@ pub mod restart;
 pub mod root;
 pub mod run;
 pub mod runtime;
+pub(crate) mod runtime_build_peers;
 pub mod sanitize;
 pub mod sbom;
 pub(crate) mod script_override;

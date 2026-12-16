@@ -184,7 +184,9 @@ use self::{
     named_approval::named_approval,
     skills_review::review_skills,
 };
+use crate::cli_args::runtime_build_peers::add_node_peers_to_approved_builds;
 use decisions::{
+    approved_builds,
     capability_list,
     clear_decided,
     decisions_by_approval,
@@ -227,6 +229,12 @@ impl ApproveArgs {
                 .write_skills_dirs(config, &approval.skills_dirs)?;
         }
         write_decisions(&settings_dir, &approval.decisions)?;
+        add_node_peers_to_approved_builds(
+            config,
+            &settings_dir,
+            approved_builds(&approval.decisions),
+        )?
+        .report(true);
         clear_decided(pending.scan, &approval.decisions)?;
 
         let approved_config =
@@ -336,6 +344,14 @@ pub(crate) async fn prompt_approve_install_permissions<Reporter: self::Reporter 
         store.write_skills_dirs(config, &approval.skills_dirs)?;
     }
     store.write_permission_decisions(&approval.decisions)?;
+    if let ApprovalStore::Workspace(settings_dir) = store {
+        add_node_peers_to_approved_builds(
+            config,
+            settings_dir,
+            approved_builds(&approval.decisions),
+        )?
+        .report(true);
+    }
     clear_decided(pending.scan, &approval.decisions)?;
 
     let approved_config = store.config_with_approvals(config)?;

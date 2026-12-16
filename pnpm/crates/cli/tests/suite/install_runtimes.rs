@@ -1860,6 +1860,83 @@ fn a_runtime_taken_as_a_peer_stays_off_the_path_of_other_builds() {
     assert_eq!(found_node, "");
 }
 
+/// A project that switches to another Node.js gives every approved build
+/// an optional `node` peer in `packageExtensions`, so each project builds the
+/// package with its own Node.js. `PATH` holds no `node`, so a build with no
+/// `node` peer fails.
+#[cfg(unix)]
+#[test]
+fn adding_a_runtime_to_a_project_gives_approved_builds_a_node_peer() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let workspace = prepare_workspace(
+        &root,
+        format!(
+            "packages:\n  - app-*\nnodeDownloadMirrors:\n  rc: '{}/'\nallowBuilds:\n  'dep@file:dep': true\n",
+            server.url(),
+        )
+        .as_str(),
+    );
+    fs::create_dir_all(workspace.join("dep")).unwrap();
+    fs::write(
+        workspace.join("dep/package.json"),
+        json!({
+            "name": "dep",
+            "version": "1.0.0",
+            "scripts": { "install": format!("node {PRINT_FIXTURE_VERSION} > built-with") },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
+    let apps = ["app-a", "app-b"].map(|name| {
+        let app = workspace.join(name);
+        fs::create_dir(&app).unwrap();
+        fs::write(
+            app.join("package.json"),
+            json!({ "name": name, "dependencies": { "dep": "file:../dep" } }).to_string(),
+        )
+        .unwrap();
+        app
+    });
+    fs::write(
+        apps[1].join("package.json"),
+        json!({
+            "name": "app-b",
+            "dependencies": { "dep": "file:../dep" },
+            "devDependencies": { "node": format!("runtime:{}", versions[1]) },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let empty_path = root.path().join("empty-path");
+    fs::create_dir(&empty_path).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
+
+    command(&apps[0])
+        .with_env("PATH", &empty_path)
+        .with_args(["add", "--save-dev", &format!("node@runtime:{}", versions[0])])
+        .assert()
+        .success();
+
+    let workspace_yaml = fs::read_to_string(workspace.join("pnpm-workspace.yaml")).unwrap();
+    assert!(workspace_yaml.contains("packageExtensions:"), "{workspace_yaml}");
+    assert!(workspace_yaml.contains("projectScopedOptionalPeers: true"), "{workspace_yaml}");
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+    for version in versions {
+        assert!(lockfile.contains(&format!("(node@runtime:{version})")), "{lockfile}");
+    }
+    let [first, second] = std::array::from_fn(|index| {
+        let dep = fs::canonicalize(apps[index].join("node_modules/dep")).unwrap();
+        let built_with = fs::read_to_string(dep.join("built-with")).unwrap();
+        assert_eq!(built_with.trim(), versions[index]);
+        dep
+    });
+    assert_ne!(first, second);
+}
+
 #[cfg(unix)]
 #[test]
 fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {

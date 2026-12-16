@@ -1,0 +1,164 @@
+use super::{
+    add_node_peers_for_project_runtime,
+    add_node_peers_to_approved_builds,
+};
+use pnpm_config::Config;
+use pretty_assertions::assert_eq;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs,
+    path::Path,
+};
+
+fn write_project(dir: &Path, name: &str, node: Option<&str>) {
+    let project = dir.join(name);
+    fs::create_dir_all(&project).unwrap();
+    let mut manifest = json!({ "name": name });
+    if let Some(version) = node {
+        manifest["devEngines"] =
+            json!({ "runtime": { "name": "node", "version": version, "onFail": "download" } });
+    }
+    fs::write(project.join("package.json"), manifest.to_string()).unwrap();
+}
+
+fn workspace(projects: &[(&str, Option<&str>)], yaml: &str) -> (tempfile::TempDir, Config) {
+    let dir = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("pnpm-workspace.yaml"), format!("packages:\n  - app-*\n{yaml}"))
+        .unwrap();
+    fs::write(dir.path().join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
+    for (name, node) in projects {
+        write_project(dir.path(), name, *node);
+    }
+    let config = Config {
+        workspace_dir: Some(dir.path().to_path_buf()),
+        workspace_package_patterns: Some(vec!["app-*".to_string()]),
+        ..Config::default()
+    };
+    (dir, config)
+}
+
+fn workspace_yaml(dir: &Path) -> Value {
+    let text = fs::read_to_string(dir.join("pnpm-workspace.yaml")).unwrap();
+    serde_saphyr::from_str(&text).unwrap()
+}
+
+#[test]
+fn approving_a_build_in_a_workspace_with_two_node_versions_adds_an_optional_node_peer() {
+    let (dir, mut config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+
+    let added = add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).unwrap();
+    added.apply_to(&mut config);
+
+    let yaml = workspace_yaml(dir.path());
+    assert_eq!(
+        yaml["packageExtensions"],
+        json!({
+            "native-dep": {
+                "peerDependenciesMeta": { "node": { "optional": true } },
+                "peerDependencies": { "node": "*" },
+            },
+        }),
+    );
+    assert_eq!(yaml["projectScopedOptionalPeers"], json!(true));
+    assert!(config.project_scoped_optional_peers);
+    let extension = &config.package_extensions.as_ref().unwrap()["native-dep"];
+    assert_eq!(extension.peer_dependencies.as_ref().unwrap()["node"], "*");
+}
+
+#[test]
+fn a_project_on_the_system_node_counts_as_another_node_version() {
+    let (dir, config) = workspace(&[("app-a", Some("24.0.0")), ("app-b", None)], "");
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep@1.2.3"]).map(drop).unwrap();
+
+    let yaml = workspace_yaml(dir.path());
+    assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
+}
+
+#[test]
+fn approving_a_build_in_a_workspace_with_one_node_version_writes_nothing() {
+    let (dir, config) = workspace(&[("app-a", Some("24.0.0")), ("app-b", Some("24.0.0"))], "");
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    // The root project has no runtime, but every project shares one here.
+    fs::write(
+        dir.path().join("package.json"),
+        json!({
+            "name": "root",
+            "devEngines": { "runtime": { "name": "node", "version": "24.0.0", "onFail": "download" } },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}
+
+#[test]
+fn an_existing_node_peer_extension_is_kept() {
+    let (dir, mut config) = workspace(
+        &[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))],
+        "projectScopedOptionalPeers: true\npackageExtensions:\n  native-dep@1:\n    peerDependencies:\n      node: '>=22'\n",
+    );
+    config.project_scoped_optional_peers = true;
+    config.package_extensions = Some(
+        serde_json::from_value(
+            json!({ "native-dep@1": { "peerDependencies": { "node": ">=22" } } }),
+        )
+        .unwrap(),
+    );
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}
+
+#[test]
+fn switching_a_project_to_another_node_version_adds_the_peer_to_every_approved_build() {
+    let (dir, mut config) = workspace(&[("app-a", Some("24.0.0")), ("app-b", Some("24.0.0"))], "");
+    fs::write(
+        dir.path().join("package.json"),
+        json!({
+            "name": "root",
+            "devEngines": { "runtime": { "name": "node", "version": "24.0.0", "onFail": "download" } },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    config.allow_builds.insert("native-dep".to_string(), true);
+    config.allow_builds.insert("denied-dep".to_string(), false);
+
+    let unchanged = add_node_peers_for_project_runtime(
+        &config,
+        dir.path(),
+        &dir.path().join("app-a"),
+        "24.0.0",
+    )
+    .unwrap();
+    unchanged.apply_to(&mut config);
+    assert_eq!(config.package_extensions, None);
+
+    add_node_peers_for_project_runtime(&config, dir.path(), &dir.path().join("app-a"), "22")
+        .map(drop)
+        .unwrap();
+
+    let yaml = workspace_yaml(dir.path());
+    assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
+    assert_eq!(yaml["packageExtensions"].get("denied-dep"), None);
+}
+
+#[test]
+fn a_project_outside_a_workspace_gets_no_peer() {
+    let (dir, mut config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+    config.workspace_dir = None;
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}

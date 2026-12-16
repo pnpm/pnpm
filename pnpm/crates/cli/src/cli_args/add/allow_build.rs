@@ -1,4 +1,7 @@
-use crate::cli_args::approve_builds::ApprovalStore;
+use crate::cli_args::{
+    approve_builds::ApprovalStore,
+    runtime_build_peers::add_node_peers_to_approved_builds,
+};
 use derive_more::{
     Display,
     Error,
@@ -109,6 +112,18 @@ pub(crate) fn apply_allow_build(
             .iter()
             .map(|&AllowBuildSelector { name, allowed }| (name, allowed)),
     )?;
+    if let ApprovalStore::Workspace(settings_dir) = store {
+        let added = add_node_peers_to_approved_builds(
+            config,
+            settings_dir,
+            selectors
+                .iter()
+                .filter(|selector| selector.allowed)
+                .map(|selector| selector.name),
+        )?;
+        added.apply_to(config);
+        added.report(false);
+    }
     for AllowBuildSelector { name, allowed } in selectors {
         if matches!(store, ApprovalStore::Workspace(_)) {
             config.workspace_permission_selectors.insert(name.to_string());

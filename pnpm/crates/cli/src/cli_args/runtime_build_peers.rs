@@ -1,0 +1,243 @@
+//! The optional `node` peer that `packageExtensions` gives an approved build
+//! when the projects of a workspace run more than one Node.js. A package that
+//! takes `node` as a peer gets one copy per Node.js, each built with that
+//! Node.js.
+//!
+//! pnpm cannot tell whether a build script runs Node.js, so the peer is a
+//! visible `pnpm-workspace.yaml` entry the user may remove. It is written only
+//! when a build is approved or a project's Node.js changes, never on install,
+//! so a removed entry stays removed.
+
+use crate::cli_args::recursive::discover_workspace_projects;
+use miette::IntoDiagnostic;
+use pnpm_config::{
+    Config,
+    PackageExtension,
+    PeerDependencyMeta,
+    YamlConfigTarget,
+};
+use pnpm_package_manifest::{
+    downloaded_node_runtime_from_dependency_field,
+    downloaded_node_specifier_from_engine_field,
+};
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
+use pnpm_tool_protocol::strip_tool_protocol;
+use pnpm_workspace_manifest_writer::{
+    SettingInput,
+    is_owned_by_config_dependency,
+    update_nested_setting,
+    update_workspace_setting,
+};
+use serde_json::Value;
+use std::{
+    collections::BTreeSet,
+    path::Path,
+};
+
+const NODE: &str = "node";
+const PACKAGE_EXTENSIONS: &str = "packageExtensions";
+const PROJECT_SCOPED_OPTIONAL_PEERS: &str = "projectScopedOptionalPeers";
+
+/// What [`add_node_peers_to_approved_builds`] wrote to `pnpm-workspace.yaml`.
+#[derive(Debug, Default)]
+#[must_use]
+pub(crate) struct AddedNodePeers {
+    packages: BTreeSet<String>,
+    project_scoped_optional_peers: bool,
+}
+
+impl AddedNodePeers {
+    /// Lay the written settings over `config`, for an install that resolves
+    /// after the write.
+    pub(crate) fn apply_to(&self, config: &mut Config) {
+        if self.packages.is_empty() {
+            return;
+        }
+        let extensions = config.package_extensions.get_or_insert_default();
+        for name in &self.packages {
+            let extension = extensions.entry(name.clone()).or_default();
+            extension.peer_dependencies
+                .get_or_insert_default()
+                .insert(NODE.to_string(), "*".to_string());
+            extension.peer_dependencies_meta
+                .get_or_insert_default()
+                .insert(NODE.to_string(), PeerDependencyMeta { optional: Some(true) });
+        }
+        if self.project_scoped_optional_peers {
+            config.project_scoped_optional_peers = true;
+        }
+    }
+
+    /// Tell the user what was written. `install_hint` asks them to run
+    /// `pnpm install`, for a command that does not resolve afterwards.
+    pub(crate) fn report(&self, install_hint: bool) {
+        if self.packages.is_empty() {
+            return;
+        }
+        let names = self.packages
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>()
+            .join(", ");
+        pnpm_diagnostics::println!(
+            "The projects of this workspace use different Node.js versions. Added an optional \"node\" peer dependency to {names} in packageExtensions, so each project builds them with its own Node.js. Remove an entry if that package's build does not run Node.js."
+        );
+        if self.project_scoped_optional_peers {
+            pnpm_diagnostics::println!(
+                "Set projectScopedOptionalPeers to true, so a project without its own Node.js keeps a separate copy."
+            );
+        }
+        if install_hint {
+            pnpm_diagnostics::println!("Run \"pnpm install\" to apply the change.");
+        }
+    }
+}
+
+/// Give each of the `approved` build selectors an optional `node` peer in
+/// the `packageExtensions` of `settings_dir`'s `pnpm-workspace.yaml`, when
+/// the workspace's projects use more than one Node.js.
+pub(crate) fn add_node_peers_to_approved_builds<'selector>(
+    config: &Config,
+    settings_dir: &Path,
+    approved: impl IntoIterator<Item = &'selector str>,
+) -> miette::Result<AddedNodePeers> {
+    let approved: Vec<&str> = approved.into_iter().collect();
+    if approved.is_empty() || config.workspace_dir.is_none() {
+        return Ok(AddedNodePeers::default());
+    }
+    let runtimes = workspace_node_runtimes(settings_dir, config, None)?;
+    if runtimes.len() < 2 {
+        return Ok(AddedNodePeers::default());
+    }
+    write_node_peers(config, settings_dir, approved)
+}
+
+/// [`add_node_peers_to_approved_builds`] for every build `config` approves,
+/// when the project in `project_dir` switches to the Node.js `node_range`
+/// asks for.
+pub(crate) fn add_node_peers_for_project_runtime(
+    config: &Config,
+    settings_dir: &Path,
+    project_dir: &Path,
+    node_range: &str,
+) -> miette::Result<AddedNodePeers> {
+    if config.workspace_dir.is_none() {
+        return Ok(AddedNodePeers::default());
+    }
+    let approved: Vec<&str> = config.allow_builds
+        .iter()
+        .filter(|(_, allowed)| **allowed)
+        .map(|(selector, _)| selector.as_str())
+        .collect();
+    if approved.is_empty() {
+        return Ok(AddedNodePeers::default());
+    }
+    let runtimes = workspace_node_runtimes(settings_dir, config, Some((project_dir, node_range)))?;
+    if runtimes.len() < 2 {
+        return Ok(AddedNodePeers::default());
+    }
+    write_node_peers(config, settings_dir, approved)
+}
+
+/// The Node.js each workspace project uses, by the version range it asks
+/// for. `None` stands for the Node.js of the system. `replaced` overrides
+/// the range of the project in that directory.
+fn workspace_node_runtimes(
+    settings_dir: &Path,
+    config: &Config,
+    replaced: Option<(&Path, &str)>,
+) -> miette::Result<BTreeSet<Option<String>>> {
+    let (projects, _) = discover_workspace_projects(settings_dir, config)?;
+    let on_fail = config.runtime_on_fail.map(pnpm_config::RuntimeOnFail::as_str);
+    Ok(projects
+        .iter()
+        .map(|project| match replaced {
+            Some((dir, range)) if is_same_dir(&project.root_dir, dir) => Some(range.to_string()),
+            _ => project_node_runtime(project.manifest.value(), on_fail),
+        })
+        .collect())
+}
+
+fn is_same_dir(left: &Path, right: &Path) -> bool {
+    left == right
+        || matches!(
+            (dunce::canonicalize(left), dunce::canonicalize(right)),
+            (Ok(left), Ok(right)) if left == right
+        )
+}
+
+/// The version range of the Node.js pnpm downloads for the project of
+/// `manifest`, or `None` when the project uses the Node.js of the system.
+fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<String> {
+    ["devEngines", "engines"]
+        .into_iter()
+        .find_map(|field| downloaded_node_specifier_from_engine_field(manifest, field, on_fail))
+        .or_else(|| {
+            ["dependencies", "devDependencies", "optionalDependencies"]
+                .into_iter()
+                .find_map(|field| downloaded_node_runtime_from_dependency_field(manifest, field))
+                .map(|(specifier, _)| specifier)
+        })
+        .and_then(|specifier| strip_tool_protocol(&specifier).map(|range| range.trim().to_string()))
+}
+
+fn write_node_peers(
+    config: &Config,
+    settings_dir: &Path,
+    approved: Vec<&str>,
+) -> miette::Result<AddedNodePeers> {
+    if is_owned_by_config_dependency(settings_dir, PACKAGE_EXTENSIONS).into_diagnostic()? {
+        return Ok(AddedNodePeers::default());
+    }
+    let packages: BTreeSet<String> = approved
+        .into_iter()
+        .filter_map(|selector| parse_wanted_dependency(selector).alias)
+        .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
+        .filter(|name| name != NODE && !has_node_peer_extension(config, name))
+        .collect();
+    for name in &packages {
+        // The meta first: should the second write fail, the peer is not
+        // left required.
+        update_nested_setting(
+            settings_dir,
+            YamlConfigTarget::Project,
+            PACKAGE_EXTENSIONS,
+            &[name, "peerDependenciesMeta", NODE, "optional"],
+            SettingInput::Json(Value::Bool(true)),
+        )?;
+        update_nested_setting(
+            settings_dir,
+            YamlConfigTarget::Project,
+            PACKAGE_EXTENSIONS,
+            &[name, "peerDependencies", NODE],
+            SettingInput::Plain("*".to_string()),
+        )?;
+    }
+    let project_scoped_optional_peers = !packages.is_empty()
+        && config.dedupe_peer_dependents
+        && !config.project_scoped_optional_peers
+        && !is_owned_by_config_dependency(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS)
+            .into_diagnostic()?;
+    if project_scoped_optional_peers {
+        update_workspace_setting(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS, &Value::Bool(true))
+            .into_diagnostic()?;
+    }
+    Ok(AddedNodePeers { packages, project_scoped_optional_peers })
+}
+
+/// Whether a `packageExtensions` entry of `config` already gives `name` a
+/// `node` peer.
+fn has_node_peer_extension(config: &Config, name: &str) -> bool {
+    config.package_extensions
+        .iter()
+        .flatten()
+        .filter(|(selector, _)| parse_wanted_dependency(selector).alias.as_deref() == Some(name))
+        .any(|(_, extension): (_, &PackageExtension)| {
+            extension.peer_dependencies
+                .as_ref()
+                .is_some_and(|peers| peers.contains_key(NODE))
+        })
+}
+
+#[cfg(test)]
+mod tests;

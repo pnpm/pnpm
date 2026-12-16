@@ -98,6 +98,14 @@ pub(super) fn write_decisions(settings_dir: &Path, decisions: &Decisions) -> mie
     set_permissions(settings_dir, entries).into_diagnostic()
 }
 
+/// The selectors `decisions` approves to build.
+pub(super) fn approved_builds(decisions: &Decisions) -> impl Iterator<Item = &str> {
+    decisions
+        .iter()
+        .filter(|(_, decided)| decided.build == Some(true))
+        .map(|(pkg, _)| pkg.as_str())
+}
+
 /// The packages approved to build that were awaiting it. A package
 /// approved before it was installed has nothing to rebuild.
 pub(super) fn pending_builds_approved(
