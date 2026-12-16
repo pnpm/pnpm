@@ -142,22 +142,24 @@ pub(crate) fn remember(key: String, fingerprint: Fingerprint) {
     cache.insert(key, fingerprint, weight, CACHE_BUDGET_BYTES);
 }
 
-/// Approximate heap and table bytes one entry costs. The map and the eviction
-/// queue each hold the key.
+/// Approximate heap and table bytes one entry costs. The map holds the key
+/// once, and the eviction queue holds up to two records per live entry
+/// before it compacts, because each cache hit re-queues the key.
 fn entry_weight(key: &str, fingerprint: &Fingerprint) -> usize {
     let etag = match fingerprint {
         Fingerprint::Remote { etag, .. } => etag.len(),
         Fingerprint::Local { .. } => 0,
     };
-    2 * (key.len() + size_of::<String>()) + size_of::<Fingerprint>() + etag + 64
+    3 * (key.len() + size_of::<String>()) + size_of::<Fingerprint>() + etag + 64
 }
 
-/// Hashing is CPU-bound, so verifications run up to one per available core.
+// Hashing is CPU-bound, so verifications run up to one per available core,
+// and never fewer than four at a time.
 fn verifiers() -> &'static tokio::sync::Semaphore {
     static VERIFIERS: OnceLock<tokio::sync::Semaphore> = OnceLock::new();
     VERIFIERS.get_or_init(|| {
-        let cores = std::thread::available_parallelism().map_or(1, usize::from);
-        tokio::sync::Semaphore::new(cores)
+        let cores = std::thread::available_parallelism().map(usize::from).unwrap_or(1);
+        tokio::sync::Semaphore::new(cores.max(4))
     })
 }
 
