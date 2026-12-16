@@ -3,7 +3,10 @@ mod upload_sweep;
 
 use self::{
     cache_claim::claim_ephemeral_cache_dir,
-    upload_sweep::sweep_abandoned_uploads,
+    upload_sweep::{
+        spawn_periodic_upload_sweep,
+        sweep_abandoned_uploads,
+    },
 };
 use std::{
     future::IntoFuture,
@@ -474,6 +477,7 @@ async fn start_server(
     );
     if inner.config.features.registry.enabled {
         spawn_periodic_archive_temp_sweep(inner);
+        spawn_periodic_upload_sweep(inner);
     }
     let app = wrap(app);
     tracing::info!(target: "pnpr::startup", event = "listening", %listen, "pnpr listening");
