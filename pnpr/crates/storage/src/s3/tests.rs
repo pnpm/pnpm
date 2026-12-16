@@ -231,6 +231,7 @@ struct Recorded {
 struct RecordedMultipart {
     recorded: Arc<std::sync::Mutex<Recorded>>,
     fail_part: bool,
+    fail_complete: bool,
 }
 
 #[async_trait::async_trait]
@@ -262,6 +263,12 @@ impl object_store::MultipartUpload for RecordedMultipart {
     }
 
     async fn complete(&mut self) -> object_store::Result<object_store::PutResult> {
+        if self.fail_complete {
+            return Err(object_store::Error::Generic {
+                store: "test",
+                source: std::io::Error::other("complete failed").into(),
+            });
+        }
         self.recorded.lock().unwrap().completed = true;
         Ok(object_store::PutResult {
             e_tag: None,
@@ -627,4 +634,19 @@ async fn archive_verification_does_not_trust_another_stores_etag() {
     let (second, _second_staging) = store_with_prefix("");
     upload(&second, &key, b"tampered").await;
     assert!(second.open_archive(&key).await.is_err());
+}
+
+#[tokio::test]
+async fn multipart_aborts_when_completion_fails() {
+    let temp = tempfile::NamedTempFile::new().unwrap();
+    temp.as_file()
+        .set_len(super::MULTIPART_PART_BYTES as u64 + 1)
+        .unwrap();
+    let upload = RecordedMultipart { fail_complete: true, ..Default::default() };
+    let recorded = Arc::clone(&upload.recorded);
+    assert!(super::send_parts(temp.path(), Box::new(upload)).await.is_err());
+    let recorded = recorded.lock().unwrap();
+    assert_eq!(recorded.sizes.len(), 2);
+    assert!(recorded.aborted);
+    assert!(!recorded.completed);
 }

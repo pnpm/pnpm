@@ -111,8 +111,9 @@ pub fn cache_staging_tmp_base(cache_root: &Path) -> PathBuf {
     cache_root.join(STAGING_SUBDIR).join("archive")
 }
 
-/// Send `tmp_path` as parts, [`MULTIPART_CONCURRENCY`] at a time, and complete
-/// the upload. A failed upload is aborted.
+/// Send `tmp_path` in parallel parts and complete the upload. A failed upload is
+/// aborted: here when reading or queueing fails, and by
+/// [`WriteMultipart::finish`] when a trailing part or completion fails.
 pub(crate) async fn send_parts(tmp_path: &Path, upload: Box<dyn MultipartUpload>) -> Result<()> {
     let mut write = WriteMultipart::new_with_chunk_size(upload, MULTIPART_PART_BYTES);
     if let Err(error) = queue_parts(tmp_path, &mut write).await {
@@ -128,13 +129,13 @@ pub(crate) async fn send_parts(tmp_path: &Path, upload: Box<dyn MultipartUpload>
 async fn queue_parts(tmp_path: &Path, write: &mut WriteMultipart) -> Result<()> {
     let mut file = fs::File::open(tmp_path).await?;
     loop {
+        write.wait_for_capacity(MULTIPART_CONCURRENCY).await?;
         let mut part = vec![0u8; MULTIPART_PART_BYTES];
         let filled = read_part(&mut file, &mut part).await?;
         if filled == 0 {
             return Ok(());
         }
         part.truncate(filled);
-        write.wait_for_capacity(MULTIPART_CONCURRENCY).await?;
         write.put(part.into());
     }
 }
