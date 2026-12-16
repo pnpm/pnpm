@@ -1,6 +1,13 @@
 mod cache_claim;
+mod upload_sweep;
 
-use self::cache_claim::claim_ephemeral_cache_dir;
+use self::{
+    cache_claim::claim_ephemeral_cache_dir,
+    upload_sweep::{
+        spawn_periodic_upload_sweep,
+        sweep_abandoned_uploads,
+    },
+};
 use std::{
     future::IntoFuture,
     net::SocketAddr,
@@ -81,33 +88,6 @@ pub async fn prepare_storage(config: &Config) -> pnpr_error::Result<()> {
     claim_ephemeral_cache_dir(config).await?;
     storage.reset_cache_from_other_layout().await?;
     crate::cache_maintenance::sync_cache_secret_on_startup(config).await
-}
-
-/// Reclaim blob uploads abandoned before an unclean shutdown, and any left
-/// by a client that never came back. Only image pushes create these, so this
-/// is a no-op for a registry serving no hosted image ecosystem.
-async fn sweep_abandoned_uploads(config: &Config) -> pnpr_error::Result<()> {
-    let mut namespaces: Vec<&str> = config.routing.hosted
-        .iter()
-        .filter(|(name, _)| config.routing.registries.ecosystem(name) == Some(Ecosystem::Oci))
-        .map(|(_, hosted)| hosted.namespace.as_str())
-        .collect();
-    if namespaces.is_empty() {
-        return Ok(());
-    }
-    let storage = Storage::from_config(&config.storage)?;
-    namespaces.sort_unstable();
-    namespaces.dedup();
-    for namespace in namespaces {
-        let swept = storage
-            .for_hosted(namespace, Ecosystem::Oci)
-            .sweep_blob_uploads(pnpr_storage::upload::UPLOAD_MAX_AGE)
-            .await?;
-        if swept > 0 {
-            tracing::info!(swept, namespace, "reclaimed abandoned blob uploads");
-        }
-    }
-    Ok(())
 }
 
 /// Remove the archive staging files a process left behind when it stopped
@@ -497,6 +477,7 @@ async fn start_server(
     );
     if inner.config.features.registry.enabled {
         spawn_periodic_archive_temp_sweep(inner);
+        spawn_periodic_upload_sweep(inner);
     }
     let app = wrap(app);
     tracing::info!(target: "pnpr::startup", event = "listening", %listen, "pnpr listening");

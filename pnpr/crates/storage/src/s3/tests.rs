@@ -219,19 +219,39 @@ fn prefix_normalizes() {
 }
 
 #[derive(Debug, Default)]
-struct RecordedMultipart {
+struct Recorded {
     sizes: Vec<usize>,
-    fail_part: bool,
+    in_flight: usize,
+    max_in_flight: usize,
     completed: bool,
     aborted: bool,
+}
+
+#[derive(Debug, Default)]
+struct RecordedMultipart {
+    recorded: Arc<std::sync::Mutex<Recorded>>,
+    fail_part: bool,
+    fail_complete: bool,
 }
 
 #[async_trait::async_trait]
 impl object_store::MultipartUpload for RecordedMultipart {
     fn put_part(&mut self, data: PutPayload) -> object_store::UploadPart {
-        self.sizes.push(data.content_length());
+        self.recorded
+            .lock()
+            .unwrap()
+            .sizes
+            .push(data.content_length());
+        let recorded = Arc::clone(&self.recorded);
         let fail = self.fail_part;
         Box::pin(async move {
+            {
+                let mut recorded = recorded.lock().unwrap();
+                recorded.in_flight += 1;
+                recorded.max_in_flight = recorded.max_in_flight.max(recorded.in_flight);
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            recorded.lock().unwrap().in_flight -= 1;
             if fail {
                 return Err(object_store::Error::Generic {
                     store: "test",
@@ -243,7 +263,13 @@ impl object_store::MultipartUpload for RecordedMultipart {
     }
 
     async fn complete(&mut self) -> object_store::Result<object_store::PutResult> {
-        self.completed = true;
+        if self.fail_complete {
+            return Err(object_store::Error::Generic {
+                store: "test",
+                source: std::io::Error::other("complete failed").into(),
+            });
+        }
+        self.recorded.lock().unwrap().completed = true;
         Ok(object_store::PutResult {
             e_tag: None,
             version: None,
@@ -252,31 +278,39 @@ impl object_store::MultipartUpload for RecordedMultipart {
     }
 
     async fn abort(&mut self) -> object_store::Result<()> {
-        self.aborted = true;
+        self.recorded.lock().unwrap().aborted = true;
         Ok(())
     }
 }
 
 #[tokio::test]
-async fn multipart_streams_large_files_in_bounded_parts_and_aborts_failures() {
+async fn multipart_streams_large_files_in_bounded_parallel_parts_and_aborts_failures() {
     let temp = tempfile::NamedTempFile::new().unwrap();
-    let size = super::MAX_SINGLE_PUT_BYTES + 1;
+    let size = (super::MULTIPART_PART_BYTES * (super::MULTIPART_CONCURRENCY * 2)) as u64 + 1;
     temp.as_file().set_len(size).unwrap();
-    let mut upload = RecordedMultipart::default();
-    super::send_parts(temp.path(), &mut upload).await.unwrap();
-    assert!(upload.completed);
-    assert!(!upload.aborted);
-    assert_eq!(upload.sizes.iter().sum::<usize>() as u64, size);
-    assert_eq!(upload.sizes.last(), Some(&1));
-    assert!(
-        upload.sizes[..upload.sizes.len() - 1]
-            .iter()
-            .all(|size| *size == super::MULTIPART_PART_BYTES),
-    );
-    let mut failed = RecordedMultipart { fail_part: true, ..Default::default() };
-    assert!(super::send_parts(temp.path(), &mut failed).await.is_err());
-    assert!(failed.aborted);
-    assert!(!failed.completed);
+    let upload = RecordedMultipart::default();
+    let recorded = Arc::clone(&upload.recorded);
+    super::send_parts(temp.path(), Box::new(upload)).await.unwrap();
+    {
+        let recorded = recorded.lock().unwrap();
+        assert!(recorded.completed);
+        assert!(!recorded.aborted);
+        assert_eq!(recorded.sizes.iter().sum::<usize>() as u64, size);
+        assert_eq!(recorded.sizes.last(), Some(&1));
+        assert!(
+            recorded.sizes[..recorded.sizes.len() - 1]
+                .iter()
+                .all(|size| *size == super::MULTIPART_PART_BYTES),
+        );
+        assert!(recorded.max_in_flight > 1);
+        assert!(recorded.max_in_flight <= super::MULTIPART_CONCURRENCY);
+    }
+    let failed = RecordedMultipart { fail_part: true, ..Default::default() };
+    let recorded = Arc::clone(&failed.recorded);
+    assert!(super::send_parts(temp.path(), Box::new(failed)).await.is_err());
+    let recorded = recorded.lock().unwrap();
+    assert!(recorded.aborted);
+    assert!(!recorded.completed);
 }
 
 #[tokio::test]
@@ -600,4 +634,19 @@ async fn archive_verification_does_not_trust_another_stores_etag() {
     let (second, _second_staging) = store_with_prefix("");
     upload(&second, &key, b"tampered").await;
     assert!(second.open_archive(&key).await.is_err());
+}
+
+#[tokio::test]
+async fn multipart_aborts_when_completion_fails() {
+    let temp = tempfile::NamedTempFile::new().unwrap();
+    temp.as_file()
+        .set_len(super::MULTIPART_PART_BYTES as u64 + 1)
+        .unwrap();
+    let upload = RecordedMultipart { fail_complete: true, ..Default::default() };
+    let recorded = Arc::clone(&upload.recorded);
+    assert!(super::send_parts(temp.path(), Box::new(upload)).await.is_err());
+    let recorded = recorded.lock().unwrap();
+    assert_eq!(recorded.sizes.len(), 2);
+    assert!(recorded.aborted);
+    assert!(!recorded.completed);
 }
