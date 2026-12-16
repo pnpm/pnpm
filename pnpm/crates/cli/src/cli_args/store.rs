@@ -12,7 +12,7 @@ mod status;
 
 use crate::{
     cli_args::dlx::clean_expired_dlx_cache,
-    engine_pm::install::remove_orphaned_private_engine_installs,
+    engine_pm::install::prune_package_manager_store,
 };
 use clap::{
     Args,
@@ -116,6 +116,6 @@ fn prune(config: &Config) -> miette::Result<()> {
             in_use_files::in_use(&config.store_dir)
         })
         .wrap_err("pruning store")?;
-    remove_orphaned_private_engine_installs(config)?;
+    prune_package_manager_store(config)?;
     Ok(())
 }
