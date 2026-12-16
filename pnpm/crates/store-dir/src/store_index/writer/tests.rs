@@ -2,17 +2,18 @@ use super::{
     StoreIndexWriter,
     WriteMsg,
     apply_write_msg,
+    estimate::estimated_msg_bytes,
     pending::invalidate_side_effects,
     queue::{
         MAX_BATCH_SIZE,
         QueueLimits,
         channel,
-        estimated_msg_bytes,
     },
 };
 use crate::store_index::{
     CafsFileInfo,
     PackageFilesIndex,
+    RemoteSideEffectsOrigin,
     SideEffectsDiff,
     StoreDir,
     StoreIndex,
@@ -21,9 +22,17 @@ use crate::store_index::{
     store_index_key,
     tests::sample_index,
 };
+use pnpm_shared_artifact_protocol::{
+    BuilderProfile,
+    OwnerScope,
+    SignedArtifactEnvelope,
+};
 use pretty_assertions::assert_eq;
 use std::{
-    collections::HashMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     future::Future,
     pin::pin,
     sync::{
@@ -590,4 +599,82 @@ async fn queue_with_alias_persists_row_and_alias_together() {
     assert!(target_row.is_some());
     let alias_target = index.alias_target("alias-key").unwrap();
     assert_eq!(alias_target.as_deref(), Some("target-key"));
+}
+
+fn heavy_remote_diff() -> SideEffectsDiff {
+    let environment = (0..8)
+        .map(|index| (format!("ENV_VAR_{index}"), "v".repeat(1024)))
+        .collect::<BTreeMap<_, _>>();
+    SideEffectsDiff {
+        added: None,
+        deleted: None,
+        remote_origin: Some(RemoteSideEffectsOrigin {
+            channel: "default".to_string(),
+            owner: OwnerScope::Organization { name: "pnpm".to_string() },
+            signer_key_id: "key-1".to_string(),
+            builder_profile: BuilderProfile {
+                image_digest: Some("sha256:abc".to_string()),
+                architecture_baseline: "x86_64".to_string(),
+                environment,
+            },
+            envelope: SignedArtifactEnvelope {
+                algorithm: "ed25519".to_string(),
+                key_id: "key-1".to_string(),
+                payload: "p".repeat(4096),
+                signature: "sig".to_string(),
+            },
+            verification: "verified".to_string(),
+        }),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn remote_origin_heavy_diff_triggers_byte_budget_backpressure() {
+    let one_msg_bytes = estimated_msg_bytes(&WriteMsg::RemoteSideEffects {
+        key: "pkg-0".to_string(),
+        cache_key: "cache-0".to_string(),
+        diff: heavy_remote_diff(),
+    });
+    assert!(
+        one_msg_bytes > 12_288,
+        "remote origin builder_profile + envelope must be accounted for: {one_msg_bytes}",
+    );
+
+    let (sender, receiver) = channel(QueueLimits { max_len: 64, max_bytes: one_msg_bytes });
+    let writer = Arc::new(StoreIndexWriter::from_sender(sender));
+    let stats_sender = writer.sender.as_ref().expect("enabled sender");
+    writer.queue_remote_side_effects(
+        "pkg-0".to_string(),
+        "cache-0".to_string(),
+        heavy_remote_diff(),
+    )
+    .await;
+
+    let started = Arc::new(AtomicBool::new(false));
+    let started_ref = Arc::clone(&started);
+    let blocked_writer = Arc::clone(&writer);
+    let second_send = tokio::spawn(async move {
+        started_ref.store(true, Ordering::Release);
+        blocked_writer.queue_remote_side_effects(
+            "pkg-1".to_string(),
+            "cache-1".to_string(),
+            heavy_remote_diff(),
+        )
+        .await;
+    });
+    while !started.load(Ordering::Acquire) {
+        tokio::task::yield_now().await;
+    }
+    std::thread::sleep(Duration::from_millis(20));
+    assert!(!second_send.is_finished(), "2nd remote-origin diff should wait on byte budget");
+
+    let mut batch = Vec::new();
+    assert!(receiver.recv_batch_blocking(&mut batch, 1));
+    second_send.await.unwrap();
+    let stats = stats_sender.stats();
+    assert!(stats.peak_bytes <= one_msg_bytes, "{stats:?} max_bytes={one_msg_bytes}");
+
+    drop(writer);
+    while receiver.recv_batch_blocking(&mut batch, 2) {}
+    assert_eq!(batch.len(), 2);
 }

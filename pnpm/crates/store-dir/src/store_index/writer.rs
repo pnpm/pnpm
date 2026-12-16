@@ -12,6 +12,7 @@ use super::{
     StoreIndexFormat,
 };
 
+mod estimate;
 mod pending;
 mod queue;
 
