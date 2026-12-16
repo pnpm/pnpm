@@ -316,7 +316,7 @@ async fn upstream_attestations_are_screened_like_the_version() {
     let policy =
         pnpr_config::ReleaseAgePolicy::new("npmjs", Duration::from_hours(72), Vec::new()).unwrap();
     config.routing.upstreams.get_mut("npmjs").unwrap().release_age = Some(Arc::new(policy));
-    let app = router(config.clone());
+    let app = router(config);
 
     let served = get(&app, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
     assert_eq!(served.status(), StatusCode::OK);
@@ -326,10 +326,14 @@ async fn upstream_attestations_are_screened_like_the_version() {
     assert!(message.contains("minimumReleaseAge"), "{message}");
 
     let osv = osv_database("foo", &["1.0.0"]);
+    let mut config = config_for(&upstream.url(), tmp.path().to_path_buf());
+    config.features.resolver.enabled = false;
     enable_osv(&mut config, osv.path());
     let screened = router(config);
     let vulnerable = get(&screened, "/npm/-/npm/v1/attestations/foo@1.0.0").await;
     assert_eq!(vulnerable.status(), StatusCode::FORBIDDEN);
+    let escaped = get(&screened, "/npm/-/npm/v1/attestations/foo@1%252E0%252E0").await;
+    assert_eq!(escaped.status(), StatusCode::NOT_FOUND);
 
     mature.assert_async().await;
     young.assert_async().await;
