@@ -1599,6 +1599,22 @@ fn invalid_manifest_version_fails() {
 }
 
 #[test]
+fn loose_manifest_version_fails() {
+    for version in ["1.2.0beta", "01.2.0", "1.2.0-01"] {
+        let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+        write_manifest(&workspace, &format!(r#"{{"name":"test-pkg","version":"{version}"}}"#));
+
+        let output = pacquet_version(&workspace, &["patch"]);
+
+        assert!(!output.status.success(), "a loose manifest version {version:?} must fail");
+        let stderr = stderr_of(&output);
+        assert!(stderr.contains("ERR_PNPM_INVALID_VERSION"), "{stderr}");
+        assert_eq!(manifest_version(&workspace), version);
+        drop(root);
+    }
+}
+
+#[test]
 fn lifecycle_scripts_run_in_order_around_the_bump() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let log_script = concat!(
