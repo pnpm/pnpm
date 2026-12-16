@@ -43,11 +43,41 @@ pub(crate) fn decode_scalar(text: &str) -> Result<yaml_serde::Value, String> {
 /// Verify that `text` decodes to `expected` without allocating an intermediate
 /// value tree.
 pub(crate) fn verify_matches(text: &str, expected: &Value) -> Result<bool, Box<Error>> {
+    verify_with(text, VerifyTarget::Document(expected))
+}
+
+/// Verify that `text` decodes to a single-entry mapping `{ expected_key: expected_value }`
+/// without cloning `expected_value` or allocating an intermediate value tree.
+pub(crate) fn verify_single_entry_matches(
+    text: &str,
+    expected_key: &str,
+    expected_value: &Value,
+) -> Result<bool, Box<Error>> {
+    verify_with(text, VerifyTarget::SingleEntry { key: expected_key, value: expected_value })
+}
+
+#[derive(Clone, Copy)]
+enum VerifyTarget<'data> {
+    Document(&'data Value),
+    SingleEntry { key: &'data str, value: &'data Value },
+}
+
+fn verify_with(text: &str, target: VerifyTarget<'_>) -> Result<bool, Box<Error>> {
     let options = serde_saphyr::options! { strict_booleans: true };
     let mismatch = Cell::new(false);
     let result =
         serde_saphyr::with_deserializer_from_str_with_options(text, options, |deserializer| {
-            OptionValueMatcher { expected, mismatch: &mismatch }.deserialize(deserializer)
+            match target {
+                VerifyTarget::Document(expected) => {
+                    OptionValueMatcher { expected, mismatch: &mismatch }.deserialize(deserializer)
+                }
+                VerifyTarget::SingleEntry { key, value } => SingleEntryMatcher {
+                    expected_key: key,
+                    expected_value: value,
+                    mismatch: &mismatch,
+                }
+                .deserialize(deserializer),
+            }
         });
     match result {
         Ok(matched) => Ok(matched),
@@ -249,6 +279,88 @@ impl<'de> Visitor<'de> for OptionValueMatcher<'_, '_> {
     }
 }
 
+struct SingleEntryMatcher<'key, 'val, 'flag> {
+    expected_key: &'key str,
+    expected_value: &'val Value,
+    mismatch: &'flag Cell<bool>,
+}
+
+impl<'de> DeserializeSeed<'de> for SingleEntryMatcher<'_, '_, '_> {
+    type Value = bool;
+
+    fn deserialize<Deser: Deserializer<'de>>(
+        self,
+        deserializer: Deser,
+    ) -> Result<Self::Value, Deser::Error> {
+        deserializer.deserialize_option(self)
+    }
+}
+
+impl<'de> Visitor<'de> for SingleEntryMatcher<'_, '_, '_> {
+    type Value = bool;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an optional single-entry YAML mapping")
+    }
+
+    fn visit_none<Err: de::Error>(self) -> Result<Self::Value, Err> {
+        Ok(false)
+    }
+
+    fn visit_some<Deser: Deserializer<'de>>(
+        self,
+        deserializer: Deser,
+    ) -> Result<Self::Value, Deser::Error> {
+        deserializer.deserialize_map(SingleEntryMapVisitor {
+            expected_key: self.expected_key,
+            expected_value: self.expected_value,
+            mismatch: self.mismatch,
+        })
+    }
+}
+
+struct SingleEntryMapVisitor<'key, 'val, 'flag> {
+    expected_key: &'key str,
+    expected_value: &'val Value,
+    mismatch: &'flag Cell<bool>,
+}
+
+impl<'de> Visitor<'de> for SingleEntryMapVisitor<'_, '_, '_> {
+    type Value = bool;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a single-entry YAML mapping")
+    }
+
+    fn visit_map<Access: MapAccess<'de>>(
+        self,
+        mut map: Access,
+    ) -> Result<Self::Value, Access::Error> {
+        let Some(key) = map.next_key_seed(ScalarKeySeed)? else {
+            return Ok(false);
+        };
+        if key != self.expected_key {
+            return Err(mismatch_error(self.mismatch));
+        }
+        map.next_value_seed(ValueMatcher {
+            expected: self.expected_value,
+            mismatch: self.mismatch,
+        })?;
+        if let Some(extra_key) = map.next_key_seed(ScalarKeySeed)? {
+            if extra_key == self.expected_key {
+                return Err(de::Error::custom(format!("Duplicate manifest key {extra_key:?}")));
+            }
+            return Err(mismatch_error(self.mismatch));
+        }
+        Ok(true)
+    }
+}
+
+fn mismatch_error<Err: de::Error>(mismatch: &Cell<bool>) -> Err {
+    mismatch.set(true);
+    Err::custom("YAML value mismatch")
+}
+
 struct ValueMatcher<'val, 'flag> {
     expected: &'val Value,
     mismatch: &'flag Cell<bool>,
@@ -256,8 +368,7 @@ struct ValueMatcher<'val, 'flag> {
 
 impl ValueMatcher<'_, '_> {
     fn fail<Err: de::Error>(&self) -> Err {
-        self.mismatch.set(true);
-        Err::custom("YAML value mismatch")
+        mismatch_error(self.mismatch)
     }
 }
 

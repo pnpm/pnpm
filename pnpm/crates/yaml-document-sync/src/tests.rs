@@ -477,3 +477,29 @@ fn scoped_verification_falls_back_when_boundary_is_not_clean() {
     assert_eq!(parse(&output).unwrap(), target);
     assert!(output.contains("# keep"), "{output}");
 }
+
+#[test]
+fn scoped_verification_falls_back_when_slice_parse_disagrees_on_keep_chomp() {
+    for (source, section_key) in [
+        ("section:\n  notes: |+\n    keep\n\n  flag: old\n\nother: value\n", "section"),
+        ("section:\n  flag: old\n  notes: |+\n    keep\n\n\nother: value\n", "section"),
+    ] {
+        let mut target = parse(source).unwrap();
+        target[section_key]["flag"] = json!("new");
+        let output = sync(source, &target).unwrap();
+        assert_eq!(parse(&output).unwrap(), target, "{output}");
+    }
+}
+
+#[test]
+fn verify_single_entry_matches_handles_match_mismatch_and_errors() {
+    assert!(decode::verify_single_entry_matches("a: 1\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("a: 2\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("b: 1\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("a: 1\nb: 2\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("{}\n", "a", &json!(1)).unwrap());
+    assert!(!decode::verify_single_entry_matches("\n", "a", &json!(null)).unwrap());
+    assert!(decode::verify_single_entry_matches("a: 1\na: 2\n", "a", &json!(1)).is_err());
+    assert!(decode::verify_single_entry_matches("a: -42\n", "a", &json!(-42)).unwrap());
+    assert!(decode::verify_single_entry_matches("a: -1.5\n", "a", &json!(-1.5)).unwrap());
+}

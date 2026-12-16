@@ -96,11 +96,11 @@ fn verify_synced(
     scoped: Option<&patch::ScopedSlice>,
 ) -> Result<bool, Box<Error>> {
     if let Some(scoped) = scoped
-        && let Some(matched) = verify_scoped_slice(original_text, edited_text, target, scoped)
+        && verify_scoped_slice(original_text, edited_text, target, scoped).unwrap_or(false)
     {
         #[cfg(test)]
         counters::inc_scoped_verify();
-        return Ok(matched);
+        return Ok(true);
     }
     #[cfg(test)]
     counters::inc_full_verify();
@@ -122,8 +122,7 @@ fn verify_scoped_slice(
         return None;
     }
     let expected_value = target.get(&scoped.key)?;
-    let expected = serde_json::Map::from_iter([(scoped.key.clone(), expected_value.clone())]);
-    decode::verify_matches(slice, &Value::Object(expected)).ok()
+    decode::verify_single_entry_matches(slice, &scoped.key, expected_value).ok()
 }
 
 fn scoped_slice_str<'a>(
