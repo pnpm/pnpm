@@ -480,13 +480,17 @@ fn scoped_verification_falls_back_when_boundary_is_not_clean() {
 
 #[test]
 fn scoped_verification_falls_back_when_slice_parse_disagrees_on_keep_chomp() {
-    for (source, section_key) in [
-        ("section:\n  notes: |+\n    keep\n\n  flag: old\n\nother: value\n", "section"),
-        ("section:\n  flag: old\n  notes: |+\n    keep\n\n\nother: value\n", "section"),
+    for (source, expected_scoped, expected_full) in [
+        ("section:\n  notes: |+\n    keep\n\n  flag: old\n\nother: value\n", 1, 0),
+        ("section:\n  flag: old\n  notes: |+\n    keep\n\n\nother: value\n", 0, 1),
     ] {
         let mut target = parse(source).unwrap();
-        target[section_key]["flag"] = json!("new");
+        target["section"]["flag"] = json!("new");
+        counters::reset();
         let output = sync(source, &target).unwrap();
+        let counts = counters::snapshot();
+        assert_eq!(counts.scoped_verify, expected_scoped, "{output}");
+        assert_eq!(counts.full_verify, expected_full, "{output}");
         assert_eq!(parse(&output).unwrap(), target, "{output}");
     }
 }
