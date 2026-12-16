@@ -23,38 +23,19 @@ pub(super) fn sanitize_spdx_id(value: &str) -> String {
 pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
     let root_purl = build_purl(&result.root_name, &result.root_version);
     let root_spdx_id = "SPDXRef-RootPackage";
-    let root_purpose = match result.root_type {
-        SbomComponentType::Library => "LIBRARY",
-        SbomComponentType::Application => "APPLICATION",
-    };
-
-    let mut spdx_id_map: HashMap<&str, String> = HashMap::new();
-    spdx_id_map.insert(&root_purl, root_spdx_id.to_string());
     let mut licenses = ExtractedLicenses::default();
-    let mut spdx_packages =
-        vec![spdx_root_package(result, &mut licenses, &root_purl, root_spdx_id, root_purpose)];
-    for (index, component) in result.components.iter().enumerate() {
-        let spdx_id = format!(
-            "SPDXRef-Package-{}-{}-{index}",
-            sanitize_spdx_id(&component.name),
-            sanitize_spdx_id(&component.version),
-        );
-        spdx_id_map.insert(&component.purl, spdx_id.clone());
-        spdx_packages.push(spdx_component_package(component, &mut licenses, &spdx_id));
-    }
+    let (spdx_packages, spdx_id_map) =
+        spdx_packages(result, &mut licenses, &root_purl, root_spdx_id);
     let spdx_relationships = spdx_relationships(result, root_spdx_id, &spdx_id_map);
-
-    let timestamp = pnpm_time::format_seconds(jiff::Timestamp::now());
-    let doc_namespace = spdx_document_namespace(result);
 
     let mut doc = serde_json::json!({
         "spdxVersion": "SPDX-2.3",
         "dataLicense": "CC0-1.0",
         "SPDXID": "SPDXRef-DOCUMENT",
         "name": result.root_name,
-        "documentNamespace": doc_namespace,
+        "documentNamespace": spdx_document_namespace(result),
         "creationInfo": {
-            "created": timestamp,
+            "created": pnpm_time::format_seconds(jiff::Timestamp::now()),
             "creators": ["Tool: pnpm"],
         },
         "packages": spdx_packages,
@@ -69,6 +50,34 @@ pub(super) fn serialize_spdx(result: &SbomResult, compact: bool) -> String {
     } else {
         serde_json::to_string_pretty(&doc).expect("JSON serialization")
     }
+}
+
+/// The root package followed by one package per component, and the SPDX id
+/// each purl was given.
+fn spdx_packages<'a>(
+    result: &'a SbomResult,
+    licenses: &mut ExtractedLicenses,
+    root_purl: &'a str,
+    root_spdx_id: &str,
+) -> (Vec<serde_json::Value>, HashMap<&'a str, String>) {
+    let root_purpose = match result.root_type {
+        SbomComponentType::Library => "LIBRARY",
+        SbomComponentType::Application => "APPLICATION",
+    };
+    let mut spdx_id_map: HashMap<&str, String> = HashMap::new();
+    spdx_id_map.insert(root_purl, root_spdx_id.to_string());
+    let mut spdx_packages =
+        vec![spdx_root_package(result, licenses, root_purl, root_spdx_id, root_purpose)];
+    for (index, component) in result.components.iter().enumerate() {
+        let spdx_id = format!(
+            "SPDXRef-Package-{}-{}-{index}",
+            sanitize_spdx_id(&component.name),
+            sanitize_spdx_id(&component.version),
+        );
+        spdx_id_map.insert(&component.purl, spdx_id.clone());
+        spdx_packages.push(spdx_component_package(component, licenses, &spdx_id));
+    }
+    (spdx_packages, spdx_id_map)
 }
 
 /// The document's relationships: it describes the root package, and each
