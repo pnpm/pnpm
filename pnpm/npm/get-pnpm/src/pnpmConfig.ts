@@ -5,6 +5,7 @@ import path from 'node:path'
 import { certificateAuthorities, type ConfigSource, envSetting } from './npmConfig.js'
 import { findUp } from './projectPin.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type ProxyEnv, type RequestHeaders } from './registry.js'
+import { expandWindowsEnv } from './windowsEnv.js'
 import { parseYamlDocument } from './yaml.js'
 
 export interface PnpmRegistryConfigOptions {
@@ -291,97 +292,6 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
   const localAppData = platform === 'win32' ? dirFromEnv('LOCALAPPDATA') : undefined
   if (localAppData) return path.join(localAppData, 'pnpm/config')
   return path.join(homeDir, '.config/pnpm')
-}
-
-/** The longest value Windows allows in an environment variable. */
-const MAX_WINDOWS_ENV_LENGTH = 32_767
-
-function isWindowsEnvName (name: string): boolean {
-  return name.length > 0 &&
-    !name.startsWith(' ') &&
-    !name.endsWith(' ') &&
-    /^[A-Za-z0-9_.() -]*$/.test(name)
-}
-
-function firstWindowsPercentVar (value: string): string | undefined {
-  let rest = value
-  while (true) {
-    const start = rest.indexOf('%')
-    if (start === -1) return undefined
-    const after = rest.slice(start + 1)
-    const end = after.indexOf('%')
-    if (end === -1) return undefined
-    const name = after.slice(0, end)
-    if (isWindowsEnvName(name)) return `%${name}%`
-    rest = after
-  }
-}
-
-function substituteWindowsPercentVarsOnce (
-  value: string,
-  lookup: (varName: string) => string | undefined
-): string | undefined {
-  let next = ''
-  let changed = false
-  let rest = value
-  while (true) {
-    const start = rest.indexOf('%')
-    if (start === -1) {
-      next += rest
-      break
-    }
-    next += rest.slice(0, start)
-    const after = rest.slice(start + 1)
-    const end = after.indexOf('%')
-    if (end === -1) {
-      next += rest.slice(start)
-      rest = ''
-      break
-    }
-    const name = after.slice(0, end)
-    if (!isWindowsEnvName(name)) {
-      next += '%'
-      rest = after
-      continue
-    }
-    const replacement = lookup(name)
-    if (replacement != null) {
-      next += replacement
-      changed = true
-    } else {
-      next += `%${name}%`
-    }
-    if (next.length > MAX_WINDOWS_ENV_LENGTH) return undefined
-    rest = after.slice(end + 1)
-  }
-  return changed && next.length <= MAX_WINDOWS_ENV_LENGTH ? next : undefined
-}
-
-/**
- * Expands the `%NAME%` references Windows leaves in a value it did not expand
- * itself, as pnpm does before using the value as a directory.
- *
- * @throws if a reference names no variable, as pnpm does.
- */
-function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
-  const lookup = (varName: string): string | undefined => {
-    const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === varName.toUpperCase())
-    return key == null ? undefined : env[key]
-  }
-  let current = value
-  const seen = new Set<string>()
-  // Bounded, because a variable can reference itself, even twice over.
-  while (true) {
-    if (firstWindowsPercentVar(current) == null) return current
-    if (seen.has(current) || seen.size === 32) break
-    seen.add(current)
-    const next = substituteWindowsPercentVarsOnce(current, lookup)
-    if (next == null) break
-    current = next
-  }
-  const unexpanded = firstWindowsPercentVar(current)
-  if (unexpanded == null) return current
-  throw new Error(`${name} contains an unexpanded environment variable: ${unexpanded}`)
 }
 
 type ParseEntry = (key: string, value: string, file: string) => [string, string] | undefined
