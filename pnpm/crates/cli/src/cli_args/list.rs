@@ -145,16 +145,16 @@ pub struct TreeDependencyArgs {
 }
 
 impl TreeDependencyArgs {
-    /// The dependency groups to show. `optionalDependencies` belong with
-    /// `dependencies`, so `--dev` leaves them out even with `--optional`.
     pub(crate) fn include(&self, include_optional: bool) -> IncludedDependencies {
         let has_both = self.production == self.dev;
-        let dependencies = has_both || self.production;
         IncludedDependencies {
-            dependencies,
+            dependencies: has_both || self.production,
             dev_dependencies: has_both || self.dev,
-            optional_dependencies: dependencies
-                && resolve_bool_override(self.optional, self.no_optional, include_optional),
+            optional_dependencies: resolve_bool_override(
+                self.optional,
+                self.no_optional,
+                include_optional,
+            ),
         }
     }
 }

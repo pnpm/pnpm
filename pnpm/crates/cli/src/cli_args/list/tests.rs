@@ -38,22 +38,23 @@ fn tree_args(flags: &[&str]) -> TreeDependencyArgs {
 }
 
 #[test]
-fn dev_only_leaves_out_optional_dependencies() {
+fn dev_only_leaves_out_project_optional_dependencies() {
     let dev_only = tree_args(&["--dev"]).include(true);
     assert!(!dev_only.dependencies);
     assert!(dev_only.dev_dependencies);
-    assert!(!dev_only.optional_dependencies, "--dev shows devDependencies only");
+    assert!(!dev_only.includes_project_optional_dependencies());
+    assert!(dev_only.optional_dependencies, "optional children of devDependencies stay");
 
     let dev_with_optional = tree_args(&["--dev", "--optional"]).include(true);
-    assert!(!dev_with_optional.optional_dependencies, "--dev --optional still leaves them out");
+    assert!(!dev_with_optional.includes_project_optional_dependencies());
 
     let prod_only = tree_args(&["--prod"]).include(true);
     assert!(prod_only.dependencies);
     assert!(!prod_only.dev_dependencies);
-    assert!(prod_only.optional_dependencies, "--prod keeps optionalDependencies");
+    assert!(prod_only.includes_project_optional_dependencies());
 
     assert!(!tree_args(&["--prod", "--no-optional"]).include(true).optional_dependencies);
-    assert!(tree_args(&[]).include(true).optional_dependencies);
+    assert!(tree_args(&[]).include(true).includes_project_optional_dependencies());
     assert!(!tree_args(&[]).include(false).optional_dependencies);
 }
 

@@ -2,4 +2,4 @@
 "pnpm": patch
 ---
 
-`pnpm list --dev` and `pnpm why --dev` now show `devDependencies` only. They also listed `optionalDependencies`, which belong with `dependencies`, so `--dev` now leaves them out, even with `--optional`.
+`pnpm list --dev` and `pnpm why --dev` no longer show the project's own `optionalDependencies`, even with `--optional`. They still show the optional dependencies of dev dependencies.

@@ -216,7 +216,7 @@ fn field_map(
             DependenciesField::DevDependencies,
         ),
         (
-            include.optional_dependencies,
+            include.includes_project_optional_dependencies(),
             importer.optional_dependencies.as_ref(),
             DependenciesField::OptionalDependencies,
         ),

@@ -98,7 +98,9 @@ pub struct DependentsOptions {
     pub include_dependencies: Option<bool>,
     /// Whether to follow `devDependencies` edges. Defaults to `true`.
     pub include_dev_dependencies: Option<bool>,
-    /// Whether to follow `optionalDependencies` edges. Defaults to `true`.
+    /// Whether to follow `optionalDependencies` edges. A project's own
+    /// `optionalDependencies` also need `include_dependencies`. Defaults to
+    /// `true`.
     pub include_optional_dependencies: Option<bool>,
     /// Registry routes (`{ default: url, '@scope': url }`), used to
     /// reconstruct tarball URLs. Defaults to the public npm registry.
