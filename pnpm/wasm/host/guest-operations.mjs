@@ -5,6 +5,8 @@ import { RESPONSE_CAPACITY } from './protocol.mjs'
 
 const textEncoder = new TextEncoder()
 const seenObjects = new Set()
+const useNativeReplacer = Symbol('useNativeReplacer')
+const uint8ArrayReplacer = (_key, value) => value instanceof Uint8Array ? Array.from(value) : value
 
 export function createGuestOperations (services = createHostServices()) {
   const pending = new Map()
@@ -186,43 +188,42 @@ function serializeResult (operation, result) {
   }
   let normalized
   try {
-    normalized = replaceUint8Arrays(result.value, 'value')
-  } finally {
+    normalized = replaceUint8Arrays(result.value)
+  } catch (error) {
     seenObjects.clear()
+    if (error === useNativeReplacer) return textEncoder.encode(JSON.stringify(result, uint8ArrayReplacer))
+    throw error
   }
+  seenObjects.clear()
   const payload = normalized === result.value ? result : { ...result, value: normalized }
   return textEncoder.encode(JSON.stringify(payload))
 }
 
-function replaceUint8Arrays (value, key = '') {
+function replaceUint8Arrays (value) {
   if (value === null || typeof value !== 'object') return value
   if (value instanceof Date || Buffer.isBuffer(value)) return value
+  if (typeof value.toJSON === 'function') throw useNativeReplacer
+  if (value instanceof Number || value instanceof String || value instanceof Boolean) throw useNativeReplacer
+  if (value instanceof Uint8Array) return Array.from(value)
   if (seenObjects.has(value)) throw new TypeError('Converting circular structure to JSON')
   seenObjects.add(value)
-  try {
-    if (typeof value.toJSON === 'function') {
-      const jsonValue = value.toJSON(key)
-      if (jsonValue !== value) return replaceUint8Arrays(jsonValue, key)
-    }
-    if (value instanceof Number || value instanceof String || value instanceof Boolean) return value
-    if (value instanceof Uint8Array) return Array.from(value)
-    return Array.isArray(value)
-      ? replaceArrayUint8Arrays(value)
-      : replaceObjectUint8Arrays(value)
-  } finally {
-    seenObjects.delete(value)
-  }
+  const converted = Array.isArray(value)
+    ? replaceArrayUint8Arrays(value)
+    : replaceObjectUint8Arrays(value)
+  seenObjects.delete(value)
+  return converted
 }
 
 function replaceArrayUint8Arrays (items) {
   let copy = null
   for (let index = 0; index < items.length; index++) {
-    const item = items[index]
-    if (item === null || typeof item !== 'object') continue
-    const converted = replaceUint8Arrays(item, String(index))
-    if (converted === item) continue
-    if (copy === null) copy = items.slice()
-    copy[index] = converted
+    const descriptor = Object.getOwnPropertyDescriptor(items, index)
+    if (descriptor?.get !== undefined) throw useNativeReplacer
+    const item = descriptor ? descriptor.value : items[index]
+    const converted = item !== null && typeof item === 'object' ? replaceUint8Arrays(item) : item
+    if (copy === null && converted === item) continue
+    if (copy === null) copy = items.slice(0, index)
+    copy.push(converted)
   }
   return copy ?? items
 }
@@ -234,10 +235,10 @@ function replaceObjectUint8Arrays (object) {
     const key = keys[index]
     const descriptor = Object.getOwnPropertyDescriptor(object, key)
     if (!descriptor) continue
-    const isGetter = descriptor.get !== undefined
-    const property = isGetter ? object[key] : descriptor.value
-    const converted = property !== null && typeof property === 'object' ? replaceUint8Arrays(property, key) : property
-    if (copy === null && !isGetter && converted === property) continue
+    if (descriptor.get !== undefined) throw useNativeReplacer
+    const property = descriptor.value
+    const converted = property !== null && typeof property === 'object' ? replaceUint8Arrays(property) : property
+    if (copy === null && converted === property) continue
     if (copy === null) copy = copyPrefixProperties(object, keys, index)
     copy[key] = converted
   }

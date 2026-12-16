@@ -108,7 +108,6 @@ test('stream reader keeps one timer across chunks and schedules remaining time o
   const resources = createResources()
   t.after(() => resources.closeAll())
   const response = await request(resources, { url: 'http://127.0.0.1/stream', timeoutMs: 100 })
-  // Header timer is scheduled during fetch and cleared on response arrival.
   assert.equal(scheduled.length, 1)
   assert.deepEqual(cleared, [1])
 
@@ -120,11 +119,9 @@ test('stream reader keeps one timer across chunks and schedules remaining time o
     const chunk = await stream.read(65536)
     assert.deepEqual(chunk, { bytes: Uint8Array.of(index), done: false })
   }
-  // All 20 reads shared the single read timer created on the first read.
   assert.equal(scheduled.length, 2)
   assert.equal(scheduled[1].delay, 100)
 
-  // Advance after starting a read so the timer callback observes remaining time and reschedules deterministically.
   const pendingRead = stream.read(65536)
   now += 50
   scheduled[1].callback()

@@ -414,6 +414,7 @@ test('circular responses close their resource and deliver an error', async () =>
 test('getters are read once and primitive wrappers preserve their JSON unboxing', async () => {
   let plainReads = 0
   let binaryReads = 0
+  let arrayReads = 0
   const services = createGuestOperations({
     async dispatch (request) {
       if (request.operation === 'getters-plain') {
@@ -421,6 +422,20 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       }
       if (request.operation === 'getters-binary') {
         return { get count () { return ++binaryReads }, bytes: Uint8Array.of(5, 6) }
+      }
+      if (request.operation === 'getters-mutate') {
+        return { a: 1, get b () { this.a = 2; return 0 } }
+      }
+      if (request.operation === 'getters-array') {
+        const list = [Uint8Array.of(1)]
+        Object.defineProperty(list, 1, { enumerable: true, get () { return ++arrayReads } })
+        return list
+      }
+      if (request.operation === 'tojson-self-ref') {
+        return { toJSON (key) { return key === 'value' ? { again: this } : 1 } }
+      }
+      if (request.operation === 'tojson-nested') {
+        return { toJSON () { return { label: 'keep', bytes: Uint8Array.of(1, 2), toJSON () { return 'drop' } } } }
       }
       // eslint-disable-next-line no-new-wrappers -- Verify JSON unboxing semantics for boxed primitives with extra properties.
       return { num: Object.assign(new Number(7), { bytes: Uint8Array.of(1) }), str: Object.assign(new String('hi'), { bytes: Uint8Array.of(2) }), bool: Object.assign(new Boolean(true), { bytes: Uint8Array.of(3) }) }
@@ -431,6 +446,10 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
     for (const [operation, expected] of [
       ['getters-plain', { ok: true, value: { count: 1, label: 'ok' } }],
       ['getters-binary', { ok: true, value: { count: 1, bytes: [5, 6] } }],
+      ['getters-mutate', { ok: true, value: { a: 1, b: 0 } }],
+      ['getters-array', { ok: true, value: [[1], 1] }],
+      ['tojson-self-ref', { ok: true, value: { again: 1 } }],
+      ['tojson-nested', { ok: true, value: { label: 'keep', bytes: [1, 2] } }],
       ['wrappers', { ok: true, value: { num: 7, str: 'hi', bool: true } }],
     ]) {
       const id = await services.dispatch('start', [{ operation }])
@@ -441,6 +460,7 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
     }
     assert.equal(plainReads, 1)
     assert.equal(binaryReads, 1)
+    assert.equal(arrayReads, 1)
   } finally {
     await services.close()
   }
