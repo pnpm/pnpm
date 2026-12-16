@@ -258,28 +258,21 @@ async fn write_variant(job: &VariantJob) -> io::Result<()> {
 fn encode_level_19(tar_path: &std::path::Path) -> io::Result<Vec<u8>> {
     let mut tar = Vec::new();
     std::fs::File::open(tar_path)?.read_to_end(&mut tar)?;
-    let size = tar.len() as u64;
-    encode_tar(tar.as_slice(), Vec::new(), Some(size))
-}
-
-/// Compress `tar` into `out` at level 19, within the window pnpm decodes.
-/// `size`, when known, is recorded in the frame.
-fn encode_tar<Out: Write>(mut tar: impl Read, out: Out, size: Option<u64>) -> io::Result<Out> {
-    let mut encoder = tar_encoder(out, size)?;
-    io::copy(&mut tar, &mut encoder)?;
+    let mut encoder = tar_encoder(Vec::new())?;
+    encoder.include_contentsize(true)?;
+    encoder.set_pledged_src_size(Some(tar.len() as u64))?;
+    io::copy(&mut tar.as_slice(), &mut encoder)?;
     encoder.finish()
 }
 
-/// An encoder that compresses the tar written to it into `out` as
-/// [`encode_tar`] does.
+/// An encoder that compresses the tar written to it into `out` at level 19,
+/// within the window pnpm decodes. The frame records no content size.
 pub(super) fn tar_encoder<Out: Write>(
     out: Out,
-    size: Option<u64>,
 ) -> io::Result<zstd::stream::write::Encoder<'static, Out>> {
     let mut encoder = zstd::stream::write::Encoder::new(out, LEVEL)?;
     encoder.window_log(WINDOW_LOG)?;
-    encoder.include_contentsize(size.is_some())?;
-    encoder.set_pledged_src_size(size)?;
+    encoder.include_contentsize(false)?;
     Ok(encoder)
 }
 

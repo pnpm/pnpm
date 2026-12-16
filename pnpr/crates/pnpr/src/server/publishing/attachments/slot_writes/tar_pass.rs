@@ -79,7 +79,7 @@ pub(super) fn decode_tgz(
 fn open_encoder(
     tar_path: &Path,
 ) -> io::Result<zstd::stream::write::Encoder<'static, BufWriter<File>>> {
-    tar_encoder(BufWriter::new(File::create(tar_path)?), None)
+    tar_encoder(BufWriter::new(File::create(tar_path)?))
 }
 
 /// Where the decoded tar goes besides the hash.
