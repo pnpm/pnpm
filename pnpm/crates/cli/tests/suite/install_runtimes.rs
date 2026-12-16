@@ -1572,7 +1572,7 @@ fn build_tarball(name: &str, version: &str, node_extras: bool) -> Vec<u8> {
     append_tar(
         &mut tar,
         format!("{prefix}/{}", runtime_bin_path(name, "linux")).as_str(),
-        b"#!/bin/sh\nexit 0\n",
+        format!("#!/bin/sh\necho {version}\n").as_bytes(),
         0o755,
     );
     if node_extras {
@@ -1795,4 +1795,72 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
         let lifecycle_marker = app.join("node_modules/dep/lifecycle-ran");
         assert!(lifecycle_marker.exists(), "{case}: missing {lifecycle_marker:?}");
     }
+}
+
+/// Projects that pin different runtimes each get their own copy of a
+/// package that takes the runtime as a peer, built with their own runtime.
+#[cfg(unix)]
+#[test]
+fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let versions = ["24.0.0-rc.3", "24.0.0-rc.4"];
+    let _mocks = mock_node_releases(&mut server, &versions, None);
+    let workspace = prepare_workspace(
+        &root,
+        format!(
+            "packages:\n  - app-*\nnodeDownloadMirrors:\n  rc: '{}/'\nallowBuilds:\n  'dep@file:dep': true\n",
+            server.url(),
+        )
+        .as_str(),
+    );
+    fs::create_dir_all(workspace.join("dep")).unwrap();
+    fs::write(
+        workspace.join("dep/package.json"),
+        json!({
+            "name": "dep",
+            "version": "1.0.0",
+            "peerDependencies": { "node": "*" },
+            "scripts": { "install": "node > built-with" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
+    let apps = versions.map(|version| {
+        let app = workspace.join(format!("app-{version}"));
+        fs::create_dir(&app).unwrap();
+        fs::write(
+            app.join("package.json"),
+            json!({
+                "name": format!("app-{version}"),
+                "dependencies": { "dep": "file:../dep" },
+                "devDependencies": { "node": format!("runtime:{version}") },
+            })
+            .to_string(),
+        )
+        .unwrap();
+        app
+    });
+    let empty_path = root.path().join("empty-path");
+    fs::create_dir(&empty_path).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
+
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+    for version in versions {
+        assert!(lockfile.contains(&format!("(node@runtime:{version})")), "{lockfile}");
+    }
+    let [first, second] = std::array::from_fn(|index| {
+        let dep = fs::canonicalize(apps[index].join("node_modules/dep")).unwrap();
+        let built_with = fs::read_to_string(dep.join("built-with")).unwrap();
+        assert_eq!(built_with.trim(), versions[index]);
+        dep
+    });
+    assert_ne!(first, second);
 }
