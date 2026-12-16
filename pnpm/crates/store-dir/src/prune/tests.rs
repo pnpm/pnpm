@@ -760,7 +760,7 @@ fn prune_of_unused_slots_keeps_slots_used_since_last_prune_and_their_dependencie
         .unwrap();
     let unused = make_slot(&links, "@", "unused", "1.0.0", "unusedh01");
     let running = make_slot(&links, "@", "running", "1.0.0", "runningh01");
-    crate::mark_slot_used(&used).unwrap();
+    drop(crate::use_slot(&used).unwrap());
 
     let running_exe = running.join("node_modules/running/package.json");
     let removed = store_dir
@@ -780,6 +780,27 @@ fn prune_of_unused_slots_keeps_slots_used_since_last_prune_and_their_dependencie
     assert_eq!(removed, 3, "the prune clears the marks, so the next prune removes the rest");
     assert!(!used.exists());
     assert!(!dependency.exists());
+}
+
+#[test]
+fn prune_of_unused_slots_keeps_a_slot_in_use_after_clearing_its_mark() {
+    let store = tempdir().unwrap();
+    let store_dir = StoreDir::new(store.path().to_path_buf());
+    let slot = make_slot(&store_dir.links(), "@", "running", "1.0.0", "runningh01");
+    let slot_in_use = crate::use_slot(&slot).unwrap();
+
+    for _ in 0..2 {
+        store_dir
+            .prune_slots_unused_since_last_prune(&[])
+            .expect("prune");
+        assert!(slot.exists(), "a slot in use survives every prune");
+    }
+
+    drop(slot_in_use);
+    store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+    assert!(!slot.exists(), "a slot no longer in use and unused since the last prune goes");
 }
 
 #[test]

@@ -28,6 +28,7 @@ fn the_main_command_runs_the_native_program_instead_of_its_bin() {
         program: program.clone(),
         bin_dirs: vec![bin_dir],
         _private_installs: vec![],
+        _slot_in_use: None,
     };
 
     assert_eq!(engine.command("pnpm"), program);

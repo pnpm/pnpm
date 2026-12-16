@@ -74,12 +74,14 @@ use pnpm_reporter::{
 };
 use pnpm_store_dir::{
     PrivateInstall,
+    SlotInUse,
     StoreDir,
-    mark_slot_used,
+    use_slot,
 };
 use serde_json::Value;
 use std::{
     fs,
+    io,
     path::{
         Path,
         PathBuf,
@@ -97,6 +99,9 @@ pub(crate) struct InstalledEngine {
     /// slot was held. It is removed when dropped, and the engine runs from
     /// it, so it lives for as long as the engine may run.
     pub(crate) private_install: Option<PrivateInstall>,
+    /// Keeps the engine's global-virtual-store slot from `pnpm store prune`
+    /// while the engine may run.
+    pub(crate) slot_in_use: Option<SlotInUse>,
 }
 
 impl InstalledEngine {
@@ -191,16 +196,36 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
     let _store_lock =
         config.store_dir.lock_for_use().wrap_err("lock the package-manager engine store")?;
     let engine = find_or_install_engine::<Reporter>(config, pm, env, version, package).await?;
-    // Marked under the store lock, so a prune cannot remove the slot
-    // between finding it and marking it.
-    if engine.private_install.is_none()
-        && let Some(slot) = engine.bin_dir.parent()
-    {
-        mark_slot_used(slot)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("mark {} as used", slot.display()))?;
+    if engine.private_install.is_some() {
+        return Ok(engine);
     }
-    Ok(engine)
+    // Under the store lock, so a prune cannot remove the slot between
+    // finding it and holding it.
+    let slot_in_use = engine.bin_dir
+        .parent()
+        .map(hold_engine_slot)
+        .transpose()?
+        .flatten();
+    Ok(InstalledEngine { slot_in_use, ..engine })
+}
+
+/// Hold the engine's slot so `pnpm store prune` keeps it. `None` when the
+/// engine store is read-only: nothing can prune it then.
+fn hold_engine_slot(slot: &Path) -> miette::Result<Option<SlotInUse>> {
+    match use_slot(slot) {
+        Ok(slot_in_use) => Ok(Some(slot_in_use)),
+        Err(error)
+            if matches!(
+                error.kind(),
+                io::ErrorKind::ReadOnlyFilesystem | io::ErrorKind::PermissionDenied,
+            ) =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error)
+            .into_diagnostic()
+            .wrap_err_with(|| format!("mark {} as in use", slot.display())),
+    }
 }
 
 async fn find_or_install_engine<Reporter: self::Reporter + 'static>(
@@ -411,7 +436,7 @@ fn link_engine_bins(
     linked_bins::mark_current(&bin_dir)
         .into_diagnostic()
         .wrap_err("record the linked package manager bins")?;
-    Ok(InstalledEngine { bin_dir, native_binary, private_install: None })
+    Ok(InstalledEngine { bin_dir, native_binary, private_install: None, slot_in_use: None })
 }
 
 /// The global-virtual-store slot the selected engine wrapper resolves to, or `None`

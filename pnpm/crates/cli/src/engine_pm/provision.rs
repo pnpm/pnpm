@@ -24,7 +24,10 @@ use crate::{
 use miette::Context;
 use pnpm_config::Config;
 use pnpm_reporter::Reporter;
-use pnpm_store_dir::PrivateInstall;
+use pnpm_store_dir::{
+    PrivateInstall,
+    SlotInUse,
+};
 use std::{
     ffi::OsStr,
     path::{
@@ -51,6 +54,9 @@ pub(crate) struct ProvisionedEngine {
     /// removed when dropped, so they live for as long as the engine may
     /// run.
     pub(crate) _private_installs: Vec<PrivateInstall>,
+    /// Keeps the engine's global-virtual-store slot from `pnpm store prune`
+    /// while the engine may run.
+    pub(crate) _slot_in_use: Option<SlotInUse>,
 }
 
 impl ProvisionedEngine {
@@ -130,6 +136,7 @@ async fn provision_binary(
         program: runtime.bin,
         bin_dirs,
         _private_installs: runtime.private_install.into_iter().collect(),
+        _slot_in_use: None,
     })
 }
 
@@ -167,7 +174,12 @@ async fn provision_from_registry<Reporter: self::Reporter + 'static>(
         bin_dirs.extend(node.bin.parent().map(Path::to_path_buf));
         private_installs.extend(node.private_install);
     }
-    Ok(ProvisionedEngine { program, bin_dirs, _private_installs: private_installs })
+    Ok(ProvisionedEngine {
+        program,
+        bin_dirs,
+        _private_installs: private_installs,
+        _slot_in_use: engine.slot_in_use,
+    })
 }
 
 /// A `node` for a JavaScript engine to run on, or `None` when the engine

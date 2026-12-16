@@ -1,10 +1,11 @@
 //! Prune a store whose global-virtual-store slots no project registers, such
 //! as pnpm's store of package manager versions.
 //!
-//! Whatever runs a package from such a store marks the package's slot with
-//! [`mark_slot_used`]. [`StoreDir::prune_slots_unused_since_last_prune`]
-//! keeps the marked slots and the slots they link, removes the rest, and
-//! clears the marks, so the next prune keeps only what ran in between.
+//! Whatever runs a package from such a store calls [`use_slot`] on the
+//! package's slot. [`StoreDir::prune_slots_unused_since_last_prune`] keeps
+//! the slots used since the last prune, the slots still in use, and the
+//! slots they link. It removes the rest and clears the marks, so the next
+//! prune keeps only what ran in between.
 
 use super::{
     PruneError,
@@ -17,8 +18,13 @@ use crate::{
     StoreDir,
     crate_slots::create_marker_file,
 };
+use pnpm_fs::LockMode;
 use std::{
     collections::HashSet,
+    fs::{
+        File,
+        TryLockError,
+    },
     io,
     path::{
         Path,
@@ -30,16 +36,33 @@ use std::{
 /// that records a package of the slot ran since the last prune.
 const SLOT_USED_FILE: &str = "used";
 
-/// Record that a package of the slot at `slot` ran since the last prune.
-pub fn mark_slot_used(slot: &Path) -> io::Result<()> {
-    create_marker_file(&slot.join(SLOT_USED_FILE))
+/// The file in a slot whose shared OS lock marks the slot in use.
+const SLOT_IN_USE_FILE: &str = "in-use";
+
+/// A slot that a package runs from, kept by every prune until the handle is
+/// dropped.
+#[derive(Debug)]
+pub struct SlotInUse {
+    /// `None` on a filesystem that cannot hold the lock, where the slot is
+    /// kept by its [`SLOT_USED_FILE`] alone.
+    _in_use: Option<File>,
+}
+
+/// Record that a package of the slot at `slot` ran since the last prune, and
+/// keep the slot until the returned handle is dropped.
+pub fn use_slot(slot: &Path) -> io::Result<SlotInUse> {
+    create_marker_file(&slot.join(SLOT_USED_FILE))?;
+    let in_use = pnpm_fs::open_secure_lock_file(&slot.join(SLOT_IN_USE_FILE))?;
+    let in_use = pnpm_fs::lock_file(&in_use, LockMode::Shared).is_ok().then_some(in_use);
+    Ok(SlotInUse { _in_use: in_use })
 }
 
 impl StoreDir {
-    /// Remove every slot that neither a slot marked by [`mark_slot_used`] nor
-    /// a path in `running` links, then the content-addressable files and the
-    /// private installs that nothing uses any more, and clear the marks.
-    /// `running` holds paths inside slots that run now, such as this
+    /// Remove every slot that is reachable neither from a slot used since
+    /// the last prune or still in use (see [`use_slot`]) nor from a path in
+    /// `running`. Then remove the private installs and the
+    /// content-addressable files that nothing uses any more, and clear the
+    /// marks. `running` holds paths inside slots that run now, such as this
     /// process's executable. Returns how many slots went.
     ///
     /// The store's `tmp/` is kept apart from the private installs: other
@@ -50,36 +73,49 @@ impl StoreDir {
     ) -> Result<usize, PruneError> {
         let _store_lock = self.lock_for_prune().map_err(PruneError::StoreLock)?;
         let links_dir = self.links();
-        let used_slots = used_slots(links_dir.clone())?;
-        let roots: Vec<PathBuf> = used_slots
+        let KeptSlots { used, in_use } = kept_slots(links_dir.clone())?;
+        let roots: Vec<PathBuf> = used
             .iter()
+            .chain(&in_use)
             .map(|slot| slot.join("node_modules"))
             .chain(running.iter().cloned())
             .collect();
         let reachable = mark::mark_reachable_slots::<mark::Host>(&links_dir, &[], &roots, &[])?;
         let removed = remove_unreachable_packages(&links_dir, &reachable)?;
-        crate::prune_cas::remove_unlinked_files(self, &HashSet::new())
-            .map_err(PruneError::PruneCas)?;
         self.remove_orphaned_private_installs()
             .map_err(|error| PruneError::RemoveSlot { path: self.tmp(), error })?;
-        for slot in &used_slots {
+        crate::prune_cas::remove_unlinked_files(self, &HashSet::new())
+            .map_err(PruneError::PruneCas)?;
+        for slot in &used {
             remove_file(&slot.join(SLOT_USED_FILE))?;
         }
         Ok(removed)
     }
 }
 
-/// The slots under `links_dir` that hold a [`SLOT_USED_FILE`].
-fn used_slots(links_dir: PathBuf) -> Result<Vec<PathBuf>, PruneError> {
-    let mut dirs = vec![links_dir];
+/// The slots that a prune keeps along with the slots they link.
+struct KeptSlots {
+    /// The slots with a [`SLOT_USED_FILE`].
+    used: Vec<PathBuf>,
+    /// The slots without one that a process holds in use.
+    in_use: Vec<PathBuf>,
+}
+
+fn kept_slots(links_dir: PathBuf) -> Result<KeptSlots, PruneError> {
+    let mut slots = vec![links_dir];
     // A slot is `<scope>/<name>/<version>/<hash>`.
     for _ in 0..4 {
-        dirs = subdirs(&dirs)?;
+        slots = subdirs(&slots)?;
     }
-    Ok(dirs
-        .into_iter()
-        .filter(|slot| slot.join(SLOT_USED_FILE).is_file())
-        .collect())
+    let mut kept = KeptSlots { used: Vec::new(), in_use: Vec::new() };
+    for slot in slots {
+        if slot.join(SLOT_USED_FILE).is_file() {
+            kept.used.push(slot);
+        } else if is_in_use(&slot)? {
+            kept.in_use.push(slot);
+        }
+    }
+    Ok(kept)
 }
 
 fn subdirs(dirs: &[PathBuf]) -> Result<Vec<PathBuf>, PruneError> {
@@ -92,4 +128,20 @@ fn subdirs(dirs: &[PathBuf]) -> Result<Vec<PathBuf>, PruneError> {
         );
     }
     Ok(subdirs)
+}
+
+/// Whether a process holds the lock on the [`SLOT_IN_USE_FILE`] of `slot`.
+/// Where the filesystem cannot hold OS locks, no holder could take one
+/// either, so the slot counts as unused.
+fn is_in_use(slot: &Path) -> Result<bool, PruneError> {
+    let path = slot.join(SLOT_IN_USE_FILE);
+    let in_use = match File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(PruneError::ReadSweepDir { path, error }),
+    };
+    Ok(matches!(
+        pnpm_fs::try_lock_file(&in_use, LockMode::Exclusive),
+        Err(TryLockError::WouldBlock),
+    ))
 }

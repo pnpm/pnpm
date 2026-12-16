@@ -20,7 +20,10 @@
 //! on the hot install path); parallelism can be added later if
 //! profiling shows it's worth the complexity.
 
-pub use used_slots::mark_slot_used;
+pub use used_slots::{
+    SlotInUse,
+    use_slot,
+};
 
 use crate::{
     GetRegisteredProjectsError,

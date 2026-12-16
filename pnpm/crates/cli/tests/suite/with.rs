@@ -357,8 +357,6 @@ fn a_held_engine_lock_installs_the_engine_privately() {
     drop((root, mock_instance));
 }
 
-/// `pnpm store prune` keeps a pnpm version that ran since the previous prune,
-/// and removes it once a prune finds it unused.
 #[test]
 fn store_prune_removes_the_pnpm_versions_unused_since_the_previous_prune() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
