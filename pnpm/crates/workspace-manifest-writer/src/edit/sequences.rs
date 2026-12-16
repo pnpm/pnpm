@@ -65,42 +65,52 @@ struct ItemLayout {
 /// its whole value.
 fn item_layout(text: &str, key: &str, current: &[String]) -> Option<ItemLayout> {
     let all = lines(text);
-    let key_idx = top_level_key_line(&all, key)?;
+    let key_idx = top_level_key_line(text, &all, key)?;
     let block_end_idx = (key_idx + 1..all.len())
-        .find(|&idx| is_top_level_block_boundary(all[idx].content))
+        .find(|&idx| is_top_level_block_boundary(all[idx].content(text)))
         .unwrap_or(all.len());
-    let (indent, item_idxs) = item_lines(&all, key_idx + 1..block_end_idx, current)?;
+    let (indent, item_idxs) = item_lines(text, &all, key_idx + 1..block_end_idx, current)?;
     let block_items_end = blank_run_start(
         text,
-        all.get(leading_comment_start(&all, key_idx + 1, block_end_idx, None))
+        all.get(leading_comment_start(text, &all, key_idx + 1, block_end_idx, None))
             .map(|line| line.start)
             .unwrap_or(text.len()),
     );
+    let spans = item_spans(text, &all, &item_idxs, block_items_end);
+    Some(ItemLayout {
+        spans,
+        indent,
+        newline: newline_of(&text[all[key_idx].start..block_items_end]),
+    })
+}
+
+fn item_spans(
+    text: &str,
+    all: &[Line],
+    item_idxs: &[usize],
+    block_items_end: usize,
+) -> Vec<(usize, usize)> {
     let starts: Vec<usize> =
         item_idxs
             .iter()
             .enumerate()
-            .map(|(position, &idx)| {
-                if position == 0 { all[idx].start } else { all[comment_run_start(&all, idx)].start }
+            .map(|(pos, &idx)| {
+                if pos == 0 { all[idx].start } else { all[comment_run_start(text, all, idx)].start }
             })
             .collect();
-    Some(ItemLayout {
-        spans: starts
-            .iter()
-            .enumerate()
-            .map(|(position, &start)| {
-                (
-                    start,
-                    starts
-                        .get(position + 1)
-                        .copied()
-                        .unwrap_or(block_items_end),
-                )
-            })
-            .collect(),
-        indent,
-        newline: newline_of(&text[all[key_idx].start..block_items_end]),
-    })
+    starts
+        .iter()
+        .enumerate()
+        .map(|(pos, &start)| {
+            (
+                start,
+                starts
+                    .get(pos + 1)
+                    .copied()
+                    .unwrap_or(block_items_end),
+            )
+        })
+        .collect()
 }
 
 fn newline_of(block: &str) -> &'static str {
@@ -112,17 +122,18 @@ fn newline_of(block: &str) -> &'static str {
 /// is one whole `- item` line, since anything else breaks the pairing or
 /// leaves part of a value where the span logic would read comments.
 fn item_lines(
-    all: &[Line<'_>],
+    text: &str,
+    all: &[Line],
     body: Range<usize>,
     current: &[String],
 ) -> Option<(usize, Vec<usize>)> {
     let indent = body
         .clone()
-        .find_map(|idx| structural_indent(all[idx].content))?;
+        .find_map(|idx| structural_indent(all[idx].content(text)))?;
     let item_idxs: Vec<usize> = body
         .filter(|&idx| {
-            structural_indent(all[idx].content) == Some(indent)
-                && is_sequence_item_line(all[idx].content)
+            let content = all[idx].content(text);
+            structural_indent(content) == Some(indent) && is_sequence_item_line(content)
         })
         .collect();
     if item_idxs.is_empty() || item_idxs.len() != current.len() {
@@ -131,7 +142,7 @@ fn item_lines(
     item_idxs
         .iter()
         .zip(current)
-        .all(|(&idx, entry)| holds_whole_value(all[idx].content, entry))
+        .all(|(&idx, entry)| holds_whole_value(all[idx].content(text), entry))
         .then_some((indent, item_idxs))
 }
 
@@ -187,9 +198,9 @@ fn holds_whole_value(content: &str, entry: &str) -> bool {
 /// the item line at `idx`: the run belongs to the entry below it, so it opens
 /// that entry's span. Only valid while a structural line sits above the run,
 /// the previous item, in the one caller.
-fn comment_run_start(all: &[Line<'_>], idx: usize) -> usize {
+fn comment_run_start(text: &str, all: &[Line], idx: usize) -> usize {
     let mut start = idx;
-    while structural_indent(all[start - 1].content).is_none() {
+    while structural_indent(all[start - 1].content(text)).is_none() {
         start -= 1;
     }
     start
@@ -200,14 +211,14 @@ fn comment_run_start(all: &[Line<'_>], idx: usize) -> usize {
 pub(super) fn detect_sequence_indent(text: &str, preferred_key: Option<&str>) -> usize {
     let all = lines(text);
     if let Some(key) = preferred_key
-        && let Some(key_idx) = top_level_key_line(&all, key)
-        && let Some(indent) = block_sequence_indent(&all, key_idx)
+        && let Some(key_idx) = top_level_key_line(text, &all, key)
+        && let Some(indent) = block_sequence_indent(text, &all, key_idx)
     {
         return indent;
     }
     for (idx, line) in all.iter().enumerate() {
-        if is_top_level_key(line.content)
-            && let Some(indent) = block_sequence_indent(&all, idx)
+        if is_top_level_key(line.content(text))
+            && let Some(indent) = block_sequence_indent(text, &all, idx)
         {
             return indent;
         }
@@ -215,13 +226,14 @@ pub(super) fn detect_sequence_indent(text: &str, preferred_key: Option<&str>) ->
     2
 }
 
-fn block_sequence_indent(all: &[Line<'_>], key_idx: usize) -> Option<usize> {
+fn block_sequence_indent(text: &str, all: &[Line], key_idx: usize) -> Option<usize> {
     let end_idx = (key_idx + 1..all.len())
-        .find(|&idx| is_top_level_block_boundary(all[idx].content))
+        .find(|&idx| is_top_level_block_boundary(all[idx].content(text)))
         .unwrap_or(all.len());
     for line in &all[key_idx + 1..end_idx] {
-        if is_sequence_item_line(line.content) {
-            return Some(structural_indent(line.content).unwrap_or(0));
+        let content = line.content(text);
+        if is_sequence_item_line(content) {
+            return Some(structural_indent(content).unwrap_or(0));
         }
     }
     None

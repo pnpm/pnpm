@@ -62,6 +62,39 @@ impl Collection {
             .position(|entry| entry.key.as_deref() == Some(key))
     }
 
+    /// Byte range of the collection, brackets included.
+    pub(crate) fn span(&self) -> &Range<usize> {
+        &self.span
+    }
+
+    /// The `(key, value_start_offset)` pairs for a mapping collection.
+    pub(crate) fn value_starts(&self) -> impl Iterator<Item = (&str, usize)> {
+        self.entries
+            .iter()
+            .filter_map(|entry| {
+                entry.key
+                    .as_deref()
+                    .map(|key| (key, entry.value.start))
+            })
+    }
+
+    /// `(decoded_key, key_prefix_with_colon, raw_entry, raw_value)` for every
+    /// entry of a flow mapping.
+    pub(crate) fn mapping_raw_entries<'text>(
+        &self,
+        text: &'text str,
+    ) -> impl Iterator<Item = (&str, &'text str, &'text str, &'text str)> {
+        self.entries
+            .iter()
+            .filter_map(|entry| {
+                let key = entry.key.as_deref()?;
+                let key_prefix = text[entry.span.start..entry.value.start].trim_end();
+                let raw_entry = &text[entry.span.clone()];
+                let raw_value = &text[entry.value.clone()];
+                Some((key, key_prefix, raw_entry, raw_value))
+            })
+    }
+
     /// Byte offset where `key`'s value starts, for descending into a
     /// collection nested in this one.
     pub(crate) fn value_start(&self, key: &str) -> Option<usize> {

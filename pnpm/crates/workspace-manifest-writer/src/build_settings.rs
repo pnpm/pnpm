@@ -13,6 +13,7 @@ use super::{
     has_control_char,
     read_manifest_at,
     read_owning_manifest,
+    render,
     unsupported_inline_key,
     write_or_remove_manifest,
     write_or_remove_manifest_with,
@@ -121,10 +122,15 @@ fn record_permission_decisions(
     manifest: &mut Manifest,
     permissions: &std::collections::BTreeMap<String, PackagePermissions>,
 ) -> bool {
+    if permissions.is_empty() {
+        return false;
+    }
+    let mut batch = edit::ManifestBatch::new(manifest);
     let mut changed = false;
     for (name, entry) in permissions {
         if let Some(allowed) = entry.build.as_ref().and_then(AllowBuild::decided) {
-            changed |= edit::set_global_packages_permission(
+            changed |= edit::set_global_packages_permission_in_batch(
+                &mut batch,
                 manifest,
                 name,
                 "build",
@@ -132,7 +138,8 @@ fn record_permission_decisions(
             );
         }
         if let Some(skills) = entry.skills.as_ref() {
-            changed |= edit::set_global_packages_permission(
+            changed |= edit::set_global_packages_permission_in_batch(
+                &mut batch,
                 manifest,
                 name,
                 "skills",
@@ -140,6 +147,7 @@ fn record_permission_decisions(
             );
         }
     }
+    let _ = batch.finish(manifest, Vec::new());
     changed
 }
 
@@ -426,25 +434,31 @@ fn validate_permission_entries(
 /// Upsert `entries`, sending build decisions to `allowBuilds` unless the
 /// document already has `permissions`. Returns whether anything changed.
 fn record_permissions(manifest: &mut Manifest, entries: Vec<(&str, PermissionValue)>) -> bool {
+    if entries.is_empty() {
+        return false;
+    }
     let builds_in_permissions = manifest.document.keys
         .iter()
         .any(|key| key == "permissions");
+    let mut batch = edit::ManifestBatch::new(manifest);
     let mut changed = false;
     for (name, value) in entries {
         match &value {
-            PermissionValue::Build(allowed) => {
-                if !builds_in_permissions {
-                    changed |= edit::add_allow_build(manifest, name, *allowed);
-                    continue;
-                }
-                changed |= edit::set_permission(manifest, name, "build", &value);
-                changed |= edit::remove_allow_build(manifest, name);
+            PermissionValue::Build(allowed) if !builds_in_permissions => {
+                changed |= edit::add_allow_build_in_batch(&mut batch, manifest, name, *allowed);
+            }
+            PermissionValue::Build(_) => {
+                changed |=
+                    edit::set_permission_in_batch(&mut batch, manifest, name, "build", &value);
+                changed |= edit::remove_allow_build_in_batch(&mut batch, manifest, name);
             }
             PermissionValue::Skills(_) => {
-                changed |= edit::set_permission(manifest, name, "skills", &value);
+                changed |=
+                    edit::set_permission_in_batch(&mut batch, manifest, name, "skills", &value);
             }
         }
     }
+    let _ = batch.finish(manifest, Vec::new());
     changed
 }
 
@@ -472,25 +486,35 @@ where
     let path = target.path.clone();
 
     let names: Vec<&str> = names.into_iter().collect();
-    if !names.is_empty()
-        && let Some(key) = unsupported_inline_key(manifest.document.text(), &[&["allowBuilds"]])
-    {
+    if names.is_empty() {
+        return Ok(());
+    }
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), &[&["allowBuilds"]]) {
         return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
     }
-
-    let mut changed = false;
-    for name in names {
+    if let Some(name) = names.iter().find(|name| has_control_char(name)) {
         // Same guard as `set_allow_builds`: the block-style splice writes
         // the entry on one line, so a control character in `name` would
         // corrupt the document.
-        if has_control_char(name) {
-            return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-                path,
-                value: name.to_string(),
-            });
-        }
-        changed |= edit::add_undecided_allow_build(&mut manifest, name, UNDECIDED_ALLOW_BUILD);
+        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
+            path,
+            value: (*name).to_string(),
+        });
     }
+
+    let rendered_placeholder = render::render_value(UNDECIDED_ALLOW_BUILD);
+    let mut batch = edit::ManifestBatch::new(&mut manifest);
+    let mut changed = false;
+    for name in names {
+        changed |= edit::add_undecided_allow_build_in_batch(
+            &mut batch,
+            &mut manifest,
+            name,
+            UNDECIDED_ALLOW_BUILD,
+            &rendered_placeholder,
+        );
+    }
+    let _ = batch.finish(&mut manifest, Vec::new());
     if !changed {
         return Ok(());
     }
