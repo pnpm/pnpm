@@ -59,7 +59,7 @@ fn a_rebuild_finds_a_directory_source_where_the_fetch_does() {
     let workspace_root = temp_dir.path().join("workspace");
     std::os::unix::fs::symlink(temp_dir.path().join("real/workspace"), &workspace_root).unwrap();
     let directory = pnpm_lockfile::DirectoryResolution { directory: "../example".to_owned() };
-    let source = crate::install_package_by_snapshot::directory_source(&workspace_root, &directory);
+    let source = directory.source_dir(&workspace_root);
     let key: PackageKey = "example@file:../example".parse().unwrap();
 
     assert!(RebuildOptions::default().reimports_directory(&key, &source));

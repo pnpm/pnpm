@@ -11,10 +11,7 @@ pub use tarball_resolution::{
     unverified_fetch_is_allowed,
 };
 
-pub(crate) use fetch::{
-    directory_source,
-    walk_directory,
-};
+pub(crate) use fetch::walk_directory;
 
 pub(crate) fn running_pnpm_execpath() -> Option<&'static std::path::Path> {
     PNPM_EXECPATH.as_deref()

@@ -16,7 +16,6 @@ use pnpm_directory_fetcher::{
     DirectoryFetchOutput,
     DirectoryFetcherError,
 };
-use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     DirectoryResolution,
     LockfileResolution,
@@ -154,17 +153,9 @@ pub(super) fn fetch_directory_resolution(
     dir_resolution: &DirectoryResolution,
     files: CopyFiles,
 ) -> Result<(pnpm_fs::CasPaths, bool), InstallPackageBySnapshotError> {
-    let output = walk_directory(directory_source(workspace_root, dir_resolution), files)
+    let output = walk_directory(dir_resolution.source_dir(workspace_root), files)
         .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
     Ok((pnpm_fs::cas_paths_from_paths(output.files_map), output.exists))
-}
-
-/// The source directory a directory resolution is fetched from.
-pub(crate) fn directory_source(
-    workspace_root: &Path,
-    dir_resolution: &DirectoryResolution,
-) -> PathBuf {
-    lexical_normalize(&workspace_root.join(&dir_resolution.directory))
 }
 
 /// The directory fetch every directory resolution goes through.
