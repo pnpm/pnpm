@@ -204,6 +204,7 @@ function replaceUint8Arrays (value, key = '') {
       const jsonValue = value.toJSON(key)
       if (jsonValue !== value) return replaceUint8Arrays(jsonValue, key)
     }
+    if (value instanceof Number || value instanceof String || value instanceof Boolean) return value
     if (value instanceof Uint8Array) return Array.from(value)
     return Array.isArray(value)
       ? replaceArrayUint8Arrays(value)
@@ -227,13 +228,27 @@ function replaceArrayUint8Arrays (items) {
 }
 
 function replaceObjectUint8Arrays (object) {
+  const keys = Object.keys(object)
   let copy = null
-  for (const [key, property] of Object.entries(object)) {
-    if (property === null || typeof property !== 'object') continue
-    const converted = replaceUint8Arrays(property, key)
-    if (converted === property) continue
-    if (copy === null) copy = { ...object }
+  for (let index = 0; index < keys.length; index++) {
+    const key = keys[index]
+    const descriptor = Object.getOwnPropertyDescriptor(object, key)
+    if (!descriptor) continue
+    const isGetter = descriptor.get !== undefined
+    const property = isGetter ? object[key] : descriptor.value
+    const converted = property !== null && typeof property === 'object' ? replaceUint8Arrays(property, key) : property
+    if (copy === null && !isGetter && converted === property) continue
+    if (copy === null) copy = copyPrefixProperties(object, keys, index)
     copy[key] = converted
   }
   return copy ?? object
+}
+
+function copyPrefixProperties (object, keys, count) {
+  const copy = {}
+  for (let index = 0; index < count; index++) {
+    const key = keys[index]
+    copy[key] = object[key]
+  }
+  return copy
 }

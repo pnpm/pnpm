@@ -51,7 +51,7 @@ async function requestHeaders (options) {
   return new Map(response.headers)
 }
 
-test('multi-chunk responses reuse a single read timer across chunks and extend the deadline', async t => {
+test('multi-chunk responses complete when chunks stay within timeoutMs across a longer total transfer', async t => {
   const localServer = createServer((_req, res) => {
     res.writeHead(200)
     let count = 0
@@ -75,12 +75,6 @@ test('multi-chunk responses reuse a single read timer across chunks and extend t
     timeoutMs: 80,
     totalTimeoutMs: 1000,
   })
-  const originalSetTimeout = globalThis.setTimeout
-  let readTimersCreated = 0
-  t.mock.method(globalThis, 'setTimeout', (...args) => {
-    readTimersCreated++
-    return originalSetTimeout(...args)
-  })
 
   const stream = resources.get(response.handle, 'stream')
   const chunks = []
@@ -91,7 +85,64 @@ test('multi-chunk responses reuse a single read timer across chunks and extend t
     chunks.push(Buffer.from(bytes))
   }
   assert.equal(Buffer.concat(chunks).toString(), 'chunk-0;chunk-1;chunk-2;chunk-3;')
-  assert.ok(readTimersCreated <= 2, `Expected single-timer rescheduling across 4 chunks, got ${readTimersCreated}`)
+})
+
+test('stream reader keeps one timer across chunks and schedules remaining time on reschedule', async t => {
+  let now = 1000
+  t.mock.method(performance, 'now', () => now)
+  const scheduled = []
+  const cleared = []
+  let nextTimerId = 1
+  t.mock.method(globalThis, 'setTimeout', (callback, delay) => {
+    const timer = { id: nextTimerId++, callback, delay, ref () {}, unref () {} }
+    scheduled.push(timer)
+    return timer
+  })
+  t.mock.method(globalThis, 'clearTimeout', timer => {
+    if (timer) cleared.push(timer.id)
+  })
+  let controller
+  const body = new ReadableStream({ start (value) { controller = value } })
+  t.mock.method(globalThis, 'fetch', async () => new Response(body, { status: 200 }))
+
+  const resources = createResources()
+  t.after(() => resources.closeAll())
+  const response = await request(resources, { url: 'http://127.0.0.1/stream', timeoutMs: 100 })
+  // Header timer is scheduled during fetch and cleared on response arrival.
+  assert.equal(scheduled.length, 1)
+  assert.deepEqual(cleared, [1])
+
+  const stream = resources.get(response.handle, 'stream')
+  for (let index = 0; index < 20; index++) {
+    now += 5
+    controller.enqueue(Uint8Array.of(index))
+    // eslint-disable-next-line no-await-in-loop -- Consume stream chunks sequentially under controlled clock.
+    const chunk = await stream.read(65536)
+    assert.deepEqual(chunk, { bytes: Uint8Array.of(index), done: false })
+  }
+  // All 20 reads shared the single read timer created on the first read.
+  assert.equal(scheduled.length, 2)
+  assert.equal(scheduled[1].delay, 100)
+
+  // Advance after starting a read so the timer callback observes remaining time and reschedules deterministically.
+  const pendingRead = stream.read(65536)
+  now += 50
+  scheduled[1].callback()
+  assert.equal(scheduled.length, 3)
+  assert.equal(scheduled[2].delay, 50)
+  controller.enqueue(Uint8Array.of(99))
+  assert.deepEqual(await pendingRead, { bytes: Uint8Array.of(99), done: false })
+
+  controller.close()
+  assert.deepEqual(await stream.read(65536), { bytes: new Uint8Array(), done: true })
+  assert.ok(cleared.includes(scheduled[2].id))
+})
+
+test('HTTP timeouts exceeding Node 32-bit timer range are rejected', async t => {
+  const resources = createResources()
+  t.after(() => resources.closeAll())
+  await assert.rejects(request(resources, { url: 'http://127.0.0.1/', timeoutMs: 0x80000000 }), RangeError)
+  await assert.rejects(request(resources, { url: 'http://127.0.0.1/', totalTimeoutMs: 0x80000000 }), RangeError)
 })
 
 test('multi-chunk response stalls after the first chunk and times out', async t => {

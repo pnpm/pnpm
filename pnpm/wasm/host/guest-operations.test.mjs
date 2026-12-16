@@ -410,3 +410,38 @@ test('circular responses close their resource and deliver an error', async () =>
     await services.close()
   }
 })
+
+test('getters are read once and primitive wrappers preserve their JSON unboxing', async () => {
+  let plainReads = 0
+  let binaryReads = 0
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'getters-plain') {
+        return { get count () { return ++plainReads }, label: 'ok' }
+      }
+      if (request.operation === 'getters-binary') {
+        return { get count () { return ++binaryReads }, bytes: Uint8Array.of(5, 6) }
+      }
+      // eslint-disable-next-line no-new-wrappers -- Verify JSON unboxing semantics for boxed primitives with extra properties.
+      return { num: Object.assign(new Number(7), { bytes: Uint8Array.of(1) }), str: Object.assign(new String('hi'), { bytes: Uint8Array.of(2) }), bool: Object.assign(new Boolean(true), { bytes: Uint8Array.of(3) }) }
+    },
+    async close () {},
+  })
+  try {
+    for (const [operation, expected] of [
+      ['getters-plain', { ok: true, value: { count: 1, label: 'ok' } }],
+      ['getters-binary', { ok: true, value: { count: 1, bytes: [5, 6] } }],
+      ['wrappers', { ok: true, value: { num: 7, str: 'hi', bool: true } }],
+    ]) {
+      const id = await services.dispatch('start', [{ operation }])
+      assert.equal(await services.dispatch('wait', []), id)
+      const length = await services.dispatch('length', [id])
+      const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+      assert.deepEqual(response, expected)
+    }
+    assert.equal(plainReads, 1)
+    assert.equal(binaryReads, 1)
+  } finally {
+    await services.close()
+  }
+})

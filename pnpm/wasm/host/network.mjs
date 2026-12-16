@@ -1,5 +1,7 @@
 import { createStream } from './resources.mjs'
 
+const maxTimeoutMs = 0x7fffffff
+
 export async function request (resources, options, signal) {
   let url
   try {
@@ -13,8 +15,8 @@ export async function request (resources, options, signal) {
   }
   const controller = new AbortController()
   const timeoutMs = options.timeoutMs ?? 60000
-  if (!Number.isInteger(timeoutMs) || timeoutMs < 1) throw new RangeError('Invalid HTTP timeout')
-  if (options.totalTimeoutMs != null && (!Number.isInteger(options.totalTimeoutMs) || options.totalTimeoutMs < 1)) {
+  if (!isValidTimeout(timeoutMs)) throw new RangeError('Invalid HTTP timeout')
+  if (options.totalTimeoutMs != null && !isValidTimeout(options.totalTimeoutMs)) {
     throw new RangeError('Invalid HTTP total timeout')
   }
   const totalTimer = options.totalTimeoutMs == null ? null
@@ -108,4 +110,8 @@ function createStreamReader (reader, { controller, timeoutMs, totalTimer }) {
   }
 
   return { read, close () { clearTimers(); controller.abort() } }
+}
+
+function isValidTimeout (value) {
+  return Number.isInteger(value) && value >= 1 && value <= maxTimeoutMs
 }
