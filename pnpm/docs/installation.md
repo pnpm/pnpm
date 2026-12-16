@@ -35,7 +35,7 @@ If you already have pnpm v11.10.0 or newer, update directly to pnpm 12:
 pnpm self-update
 ```
 
-If your project pins pnpm through `packageManager` or `devEngines.packageManager`, [`self-update`] also updates that pin. A pnpm older than v11.28.0 updates only the pin there. Run the command outside the project to update the global installation.
+Inside a project that pins pnpm through `packageManager` or `devEngines.packageManager`, [`self-update`] updates the pin and the globally installed pnpm. pnpm v11.27 and older update the pin and leave the globally installed pnpm as it is. With one of those versions, run the command outside the project to update the globally installed pnpm.
 
 ## Using a standalone script
 
