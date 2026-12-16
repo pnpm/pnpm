@@ -66,3 +66,29 @@ fn version_with_leading_zeros_is_not_exact() {
         ParsedKey { name: Some("foo"), version: None, non_semver_version: Some("01.02.03") },
     );
 }
+
+#[test]
+fn exact_version_drops_a_leading_v() {
+    assert_eq!(
+        parse_key("foo@v1.2.3"),
+        ParsedKey { name: Some("foo"), version: Some("1.2.3"), non_semver_version: None },
+    );
+}
+
+/// `Version::parse` accepts a numeric prerelease identifier with a leading
+/// zero and normalizes it away.
+#[test]
+fn prerelease_with_leading_zero_is_not_exact() {
+    assert_eq!(
+        parse_key("foo@1.2.3-01"),
+        ParsedKey { name: Some("foo"), version: None, non_semver_version: Some("1.2.3-01") },
+    );
+}
+
+#[test]
+fn exact_version_keeps_build_metadata() {
+    assert_eq!(
+        parse_key("foo@v1.2.3+build.1"),
+        ParsedKey { name: Some("foo"), version: Some("1.2.3+build.1"), non_semver_version: None },
+    );
+}

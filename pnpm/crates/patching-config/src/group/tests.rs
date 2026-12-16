@@ -1,5 +1,7 @@
 use crate::{
+    get_patch_info::get_patch_info,
     group::{
+        GroupPatchedDependenciesError,
         PatchInput,
         group_patched_dependencies,
     },
@@ -108,7 +110,75 @@ fn groups_by_name_match_type_and_version() {
 fn errors_on_invalid_version_range() {
     let entries = vec![("foo@link:packages/foo".to_string(), input(ZERO_HASH))];
     let err = group_patched_dependencies(entries).expect_err("non-semver range must error");
-    assert_eq!(err.non_semver_version, "link:packages/foo");
+    assert!(
+        matches!(
+            &err,
+            GroupPatchedDependenciesError::NonSemverRange { non_semver_version }
+                if non_semver_version == "link:packages/foo",
+        ),
+        "{err:?}",
+    );
+}
+
+#[test]
+fn exact_key_with_a_leading_v_matches_the_package_version() {
+    let entries = vec![("foo@v1.2.3".to_string(), input(ZERO_HASH))];
+    let result = group_patched_dependencies(entries).expect("valid");
+    let patch = info("foo@v1.2.3", ZERO_HASH);
+    assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3").unwrap(), Some(&patch));
+}
+
+/// A tarball dependency keeps its manifest's version, which may carry a
+/// leading `v`.
+#[test]
+fn exact_key_matches_an_installed_version_with_a_leading_v() {
+    for key in ["foo@1.2.3", "foo@v1.2.3"] {
+        let entries = vec![(key.to_string(), input(ZERO_HASH))];
+        let result = group_patched_dependencies(entries).expect("valid");
+        let patch = info(key, ZERO_HASH);
+        assert_eq!(get_patch_info(Some(&result), "foo", "v1.2.3").unwrap(), Some(&patch), "{key}");
+    }
+}
+
+/// An exact key names one build. A version that differs only in build
+/// metadata is a different package as far as an exact key is concerned.
+#[test]
+fn exact_key_does_not_match_another_build() {
+    let entries = vec![("foo@1.2.3+build".to_string(), input(ZERO_HASH))];
+    let result = group_patched_dependencies(entries).expect("valid");
+    let patch = info("foo@1.2.3+build", ZERO_HASH);
+    assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3+build").unwrap(), Some(&patch));
+    for installed in ["1.2.3", "1.2.3+other"] {
+        assert_eq!(get_patch_info(Some(&result), "foo", installed).unwrap(), None, "{installed}");
+    }
+}
+
+#[test]
+fn errors_on_two_keys_for_the_same_version() {
+    let entries = vec![
+        ("foo@1.2.3".to_string(), input(ZERO_HASH)),
+        ("foo@v1.2.3".to_string(), input(ZERO_HASH)),
+    ];
+    let err = group_patched_dependencies(entries).expect_err("duplicate version must error");
+    assert!(
+        matches!(
+            &err,
+            GroupPatchedDependenciesError::DuplicateVersion { name, version, first_key, second_key }
+                if name == "foo" && version == "1.2.3" && first_key == "foo@1.2.3"
+                    && second_key == "foo@v1.2.3",
+        ),
+        "{err:?}",
+    );
+}
+
+/// `is_valid_semver_range` accepts `||` as any version, so the lookup has to
+/// read it the same way.
+#[test]
+fn range_accepted_by_validation_matches_at_lookup() {
+    let entries = vec![("foo@||".to_string(), input(ZERO_HASH))];
+    let result = group_patched_dependencies(entries).expect("valid");
+    let patch = info("foo@||", ZERO_HASH);
+    assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3").unwrap(), Some(&patch));
 }
 
 #[test]
@@ -133,10 +203,17 @@ fn patch_group_default_is_empty() {
 /// The version segment is checked with npm's strict `semver.validRange`.
 #[test]
 fn rejects_ranges_npm_strict_parser_rejects() {
-    for version in ["x.1.0", "01.02.03"] {
+    for version in ["x.1.0", "01.02.03", "1.2.3-01"] {
         let entries = vec![(format!("foo@{version}"), input(ZERO_HASH))];
         let err = group_patched_dependencies(entries).expect_err("strict-invalid range must error");
-        assert_eq!(err.non_semver_version, version);
+        assert!(
+            matches!(
+                &err,
+                GroupPatchedDependenciesError::NonSemverRange { non_semver_version }
+                    if non_semver_version == version,
+            ),
+            "{err:?}",
+        );
     }
 }
 
