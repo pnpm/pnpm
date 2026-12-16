@@ -70,6 +70,12 @@ async fn full_sha256_commit_of_a_sha256_remote_returns_unchanged() {
 }
 
 #[tokio::test]
+async fn full_sha256_commit_of_a_remote_that_lists_no_refs_returns_unchanged() {
+    let commit = resolve_ref(&stub(""), "repo", SHA256_COMMIT, None).await.unwrap();
+    assert_eq!(commit, SHA256_COMMIT);
+}
+
+#[tokio::test]
 async fn long_hex_branch_of_a_sha1_remote_resolves_to_its_commit() {
     let sha1_commit = "0123456789".repeat(4);
     for name in [&SHA256_COMMIT[..41], SHA256_COMMIT] {

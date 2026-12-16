@@ -142,17 +142,18 @@ fn is_committish(ref_: &str) -> bool {
 }
 
 /// Whether `ref_`, a lowercase hex string, can be a commit hash of the remote
-/// that listed `refs`. Past 40 characters it can only in a SHA-256 repository:
-/// in a SHA-1 repository it is a branch or tag name.
+/// that listed `refs`. Past 40 characters it cannot in a SHA-1 repository,
+/// where it is a branch or tag name. A remote that lists no refs has no
+/// branch or tag to name.
 fn can_be_commit_hash(ref_: &str, refs: &HashMap<String, String>) -> bool {
-    ref_.len() <= 40 || lists_sha256_commits(refs)
+    ref_.len() <= 40 || !lists_sha1_commits(refs)
 }
 
-/// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-256
+/// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-1
 /// repository.
-fn lists_sha256_commits(refs: &HashMap<String, String>) -> bool {
+fn lists_sha1_commits(refs: &HashMap<String, String>) -> bool {
     refs.values()
-        .any(|commit| commit.len() == 64)
+        .any(|commit| commit.len() == 40)
 }
 
 /// Parse the `git ls-remote` stdout into `{ ref_name -> commit_sha }`.
