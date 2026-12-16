@@ -173,9 +173,6 @@ fn install_from_a_git_repo() {
     drop((root, npmrc_info));
 }
 
-/// A SHA-256 repository's commits are 64 hexadecimal characters. A
-/// dependency on one installs by tag, which resolves to such a commit,
-/// and by the full commit itself.
 #[test]
 fn install_from_a_sha256_git_repo() {
     let CommandTempCwd {

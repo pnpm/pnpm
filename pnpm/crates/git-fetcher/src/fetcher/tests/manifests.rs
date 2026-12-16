@@ -200,8 +200,6 @@ async fn read_git_manifest_reads_the_name_from_the_checkout() {
     assert_eq!(manifest.get("version").and_then(Value::as_str), Some("1.0.0"));
 }
 
-/// Both ways of bringing a commit in, a clone and a shallow fetch into a
-/// fresh repository, check out a commit of a SHA-256 repository.
 #[tokio::test(flavor = "multi_thread")]
 async fn read_git_manifest_checks_out_a_sha256_commit() {
     let tmp = tempdir().unwrap();
