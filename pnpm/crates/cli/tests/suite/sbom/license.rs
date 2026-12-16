@@ -95,7 +95,7 @@ fn sbom_spdx_emits_spdx_identifiers_and_expressions_verbatim() {
 
     assert_eq!(
         spdx_package(&document, "simple-sbom-test")["licenseDeclared"],
-        "(MIT OR Apache-2.0)"
+        "(MIT OR Apache-2.0)",
     );
     assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT");
     assert!(document.get("hasExtractedLicensingInfos").is_none());
