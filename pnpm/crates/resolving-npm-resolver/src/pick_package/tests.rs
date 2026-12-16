@@ -20,6 +20,8 @@ mod version_selection;
 
 mod offline_store_pick;
 
+mod mirror_probe_reads;
+
 use std::sync::Arc;
 
 use pnpm_network::{

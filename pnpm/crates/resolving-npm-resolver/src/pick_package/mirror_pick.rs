@@ -13,7 +13,6 @@ use super::{
     cached_meta_misses_preferred_version,
     dominant_lockfile_version,
     get_file_mtime,
-    load_meta_async,
     pick_from_meta,
     pick_from_meta_fast,
     pick_from_meta_offline,
@@ -30,8 +29,10 @@ use crate::{
     metadata_cache_policy::mirror_may_answer,
     mirror::{
         MetaHeaders,
+        MirrorProbe,
         find_legacy_pkg_mirror,
-        load_meta_headers_async,
+        load_meta_with_probe_async,
+        probe_meta_headers_async,
     },
 };
 
@@ -44,28 +45,68 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<PickPackageResult> {
-        let headers = load_meta_headers_async(self.pkg_mirror.as_deref()).await;
-        let inputs = self.route_inputs(ctx, spec, opts, headers.as_ref());
-        let shortcuts = MirrorShortcuts::decide(&inputs)?;
+        if self.pkg_mirror.is_none() {
+            *mirror_probe = MirrorProbe::Missing;
+            return None;
+        }
+        let base_inputs = self.route_inputs(ctx, spec, opts, None);
+        let shortcuts = MirrorShortcuts::decide(&base_inputs)?;
+        let may_try_unvalidated = base_inputs.may_check_unvalidated_mirror();
+        let cutoff = base_inputs.written_after();
         if shortcuts.exact_version
-            && let Some(result) = self.version_spec_pick(ctx, spec, opts, disk_meta).await
+            && let Some(result) =
+                self.version_spec_pick(ctx, spec, opts, disk_meta, mirror_probe).await
         {
             return Some(result);
         }
         if shortcuts.dominant_lockfile_version
-            && let Some(result) = self.dominant_version_pick(ctx, spec, opts, disk_meta).await
-        {
-            return Some(result);
-        }
-        if shortcuts.unvalidated_mirror
             && let Some(result) =
-                self.fresh_unvalidated_mirror_pick(ctx, spec, opts, disk_meta).await
+                self.dominant_version_pick(ctx, spec, opts, disk_meta, mirror_probe).await
         {
             return Some(result);
         }
-        let cutoff = inputs.written_after()?;
-        self.published_by_pick(ctx, spec, opts, cutoff, disk_meta).await
+        if may_try_unvalidated
+            && self.unvalidated_mirror_allowed(ctx, spec, opts, mirror_probe).await
+            && let Some(result) =
+                self.fresh_unvalidated_mirror_pick(ctx, spec, opts, disk_meta, mirror_probe).await
+        {
+            return Some(result);
+        }
+        self.published_by_pick(ctx, spec, opts, cutoff?, disk_meta, mirror_probe).await
+    }
+
+    async fn unvalidated_mirror_allowed<Cache: PackageMetaCache>(
+        &self,
+        ctx: &PickPackageContext<'_, Cache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+        mirror_probe: &mut MirrorProbe,
+    ) -> bool {
+        let headers = self.ensure_mirror_headers(mirror_probe).await;
+        let inputs = self.route_inputs(ctx, spec, opts, headers);
+        MirrorShortcuts::decide(&inputs).is_some_and(|shortcuts| shortcuts.unvalidated_mirror)
+    }
+
+    pub(super) async fn ensure_mirror_headers<'probe>(
+        &self,
+        mirror_probe: &'probe mut MirrorProbe,
+    ) -> Option<&'probe MetaHeaders> {
+        if matches!(mirror_probe, MirrorProbe::Unprobed) {
+            *mirror_probe = probe_meta_headers_async(self.pkg_mirror.as_deref()).await;
+        }
+        mirror_probe.headers()
+    }
+
+    fn mirror_mtime(&self, mirror_probe: &MirrorProbe) -> Option<Timestamp> {
+        match mirror_probe {
+            MirrorProbe::Missing => None,
+            MirrorProbe::Present { mtime: Some(mtime), .. } => Some(*mtime),
+            MirrorProbe::Unprobed | MirrorProbe::Present { mtime: None, .. } => {
+                self.pkg_mirror.as_deref().and_then(get_file_mtime)
+            }
+        }
     }
 
     pub(super) fn route_inputs<'inputs, Cache: PackageMetaCache>(
@@ -106,8 +147,9 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<PickPackageResult> {
-        let meta = self.mirror_meta(disk_meta).await?;
+        let meta = self.mirror_meta(disk_meta, mirror_probe).await?;
         if !meta.versions.contains_key(&spec.fetch_spec) {
             return None;
         }
@@ -127,19 +169,30 @@ impl PickState<'_> {
     pub(super) async fn mirror_may_answer<Cache: PackageMetaCache>(
         &self,
         ctx: &PickPackageContext<'_, Cache>,
+        mirror_probe: &mut MirrorProbe,
     ) -> bool {
-        let headers = load_meta_headers_async(self.pkg_mirror.as_deref()).await;
-        mirror_may_answer(ctx.cache_policy.network, headers.as_ref())
+        if ctx.cache_policy.network.reads_cache_first() {
+            return true;
+        }
+        let headers = self.ensure_mirror_headers(mirror_probe).await;
+        mirror_may_answer(ctx.cache_policy.network, headers)
     }
 
     /// The mirror, loaded once and reused by every fast path.
     pub(super) async fn mirror_meta(
         &self,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<Arc<Package>> {
-        if disk_meta.is_none() {
-            *disk_meta = load_meta_async(self.pkg_mirror.as_deref()).await.map(Arc::new);
+        if let Some(meta) = disk_meta.as_ref() {
+            return Some(Arc::clone(meta));
         }
+        if mirror_probe.is_missing() {
+            return None;
+        }
+        let (loaded, probe) = load_meta_with_probe_async(self.pkg_mirror.as_deref()).await;
+        *mirror_probe = probe;
+        *disk_meta = loaded.map(Arc::new);
         disk_meta.clone()
     }
 
@@ -151,9 +204,10 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<PickPackageResult> {
         dominant_lockfile_version(&spec.fetch_spec, opts.preferred_version_selectors)?;
-        let meta = self.mirror_meta(disk_meta).await?;
+        let meta = self.mirror_meta(disk_meta, mirror_probe).await?;
         let stable_version = pick_stable_cached_range_version(
             &meta,
             &spec.fetch_spec,
@@ -182,12 +236,13 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<PickPackageResult> {
-        let mtime = self.pkg_mirror.as_deref().and_then(get_file_mtime)?;
+        let mtime = self.mirror_mtime(mirror_probe)?;
         if !unvalidated_mirror_is_fresh(mtime, Timestamp::now()) {
             return None;
         }
-        let meta = self.mirror_meta(disk_meta).await?;
+        let meta = self.mirror_meta(disk_meta, mirror_probe).await?;
         if cached_meta_misses_preferred_version(
             &meta,
             &spec.fetch_spec,
@@ -221,12 +276,16 @@ impl PickState<'_> {
         opts: &PickPackageOptions<'_>,
         cutoff: Timestamp,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Option<PickPackageResult> {
-        let mtime = self.pkg_mirror.as_deref().and_then(get_file_mtime)?;
+        if matches!(mirror_probe, MirrorProbe::Unprobed) {
+            self.ensure_mirror_headers(mirror_probe).await;
+        }
+        let mtime = self.mirror_mtime(mirror_probe)?;
         if mtime < cutoff {
             return None;
         }
-        let meta = self.mirror_meta(disk_meta).await?;
+        let meta = self.mirror_meta(disk_meta, mirror_probe).await?;
         let Ok((picked_meta, Some(picked))) =
             pick_from_meta_fast(&self.picker_opts, spec, Arc::clone(&meta), opts.blocked_versions)
         else {
@@ -281,8 +340,9 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
     ) -> Result<Option<PickPackageResult>, PickPackageError> {
-        let meta = self.mirror_meta(disk_meta).await;
+        let meta = self.mirror_meta(disk_meta, mirror_probe).await;
         if ctx.cache_policy.network.forbids_registry() {
             let Some(meta) = meta else {
                 return Err(self.no_offline_meta_error(ctx, spec, opts).await);

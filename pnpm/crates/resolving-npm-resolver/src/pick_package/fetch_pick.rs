@@ -13,10 +13,13 @@ use crate::{
     FetchMetadataError,
     fetch_full_metadata_cached::{
         fetch_full_metadata_bypassing_cache,
-        fetch_full_metadata_cached_lazily,
+        fetch_full_metadata_cached_lazily_with_probe,
     },
     metadata_cache_policy::DocumentKind,
-    mirror::load_meta_async,
+    mirror::{
+        MirrorProbe,
+        load_meta_async,
+    },
     pick_package_from_meta::RegistryPackageSpec,
 };
 
@@ -39,15 +42,23 @@ impl PickState<'_> {
         spec: &RegistryPackageSpec,
         opts: &PickPackageOptions<'_>,
         mut disk_meta: Option<Arc<Package>>,
+        mirror_probe: &MirrorProbe,
     ) -> Result<PickPackageResult, PickPackageError> {
         let fetch_opts = self.cached_fetch_options(ctx, opts.registry);
         let mut bypass_cache = false;
         loop {
-            let meta = match self.fetch_packument(ctx, &spec.name, &fetch_opts, bypass_cache).await
+            let meta = match self.fetch_packument(
+                ctx,
+                &spec.name,
+                &fetch_opts,
+                bypass_cache,
+                mirror_probe,
+            )
+            .await
             {
                 Ok(meta) => meta,
                 Err(error) => {
-                    let disk = self.disk_fallback(&error, disk_meta.take()).await;
+                    let disk = self.disk_fallback(&error, disk_meta.take(), mirror_probe).await;
                     return self.handle_fetch_fallback(error, disk, spec, opts);
                 }
             };
@@ -89,12 +100,15 @@ impl PickState<'_> {
         spec_name: &str,
         fetch_opts: &FetchFullMetadataCachedOptions<'_>,
         bypass_cache: bool,
+        mirror_probe: &MirrorProbe,
     ) -> Result<Arc<Package>, FetchMetadataError> {
         let document = if bypass_cache {
             fetch_full_metadata_bypassing_cache(spec_name, fetch_opts).await
         } else {
-            fetch_full_metadata_cached_lazily(spec_name, fetch_opts).await
-        }?;
+            fetch_full_metadata_cached_lazily_with_probe(spec_name, fetch_opts, mirror_probe).await
+        };
+        ctx.metadata.fetch_locker.bump_mirror_epoch(&self.cache_key);
+        let document = document?;
         let meta = Arc::new(document.meta);
         if document.requested == Some(DocumentKind::FullInAbbreviatedMirror) {
             ctx.metadata.fetch_locker.mark_release_age_upgrade_checked(
@@ -178,6 +192,7 @@ impl PickState<'_> {
         &self,
         error: &FetchMetadataError,
         disk_meta: Option<Arc<Package>>,
+        mirror_probe: &MirrorProbe,
     ) -> Option<Arc<Package>> {
         let public_scope = matches!(self.scope, MetadataCacheScope::Public);
         if matches!(error, FetchMetadataError::Unpublished { .. })
@@ -187,6 +202,7 @@ impl PickState<'_> {
         }
         match disk_meta {
             Some(meta) => Some(meta),
+            None if mirror_probe.is_missing() => None,
             None => load_meta_async(self.pkg_mirror.as_deref()).await.map(Arc::new),
         }
     }

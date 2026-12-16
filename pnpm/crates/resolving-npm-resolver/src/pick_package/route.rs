@@ -56,7 +56,7 @@ pub(super) struct RouteRequest {
 impl RouteInputs<'_> {
     /// Whether a range pick could be settled from the mirror at all: every
     /// option that makes the answer depend on fresh metadata rules it out.
-    fn range_pick_is_stable(&self) -> bool {
+    pub(super) fn range_pick_is_stable(&self) -> bool {
         let request = self.request;
         request.spec_type == RegistryPackageSpecType::Range
             && !self.network.reads_cache_first()
@@ -66,6 +66,12 @@ impl RouteInputs<'_> {
             && self.policy.trust_policy != Some(TrustPolicy::NoDowngrade)
             && !request.has_blocked_versions
             && !self.policy.release_age_applies_to(self.pkg_name)
+    }
+
+    /// Whether the unvalidated-mirror shortcut can ever apply before inspecting
+    /// the mirror's header record.
+    pub(super) fn may_check_unvalidated_mirror(&self) -> bool {
+        self.range_pick_is_stable() && self.public_scope
     }
 
     /// Whether a pick from a stale mirror is the one the registry would give.

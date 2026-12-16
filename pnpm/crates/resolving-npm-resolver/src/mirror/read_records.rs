@@ -2,6 +2,7 @@ use super::{
     Arc,
     DerivedPackuments,
     File,
+    HashMap,
     MAX_FRAGMENT_LEN,
     MAX_HEADERS_LEN,
     MAX_INDEX_LEN,
@@ -12,40 +13,157 @@ use super::{
     PackageVersions,
     Path,
     Read,
+    Value,
     fs,
     parse_format_line,
     raise_open_file_limit_once,
+    read_mirror_headers,
 };
 
+/// Result of probing a package mirror file's existence and headers.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) enum MirrorProbe {
+    /// The mirror file has not been checked on disk yet.
+    #[default]
+    Unprobed,
+    /// No mirror path is configured, or the mirror file does not exist.
+    Missing,
+    /// The mirror file exists on disk; `headers` is `Some` when its header line parsed.
+    Present { headers: Option<MetaHeaders>, mtime: Option<jiff::Timestamp> },
+}
+
+impl MirrorProbe {
+    pub(crate) fn headers(&self) -> Option<&MetaHeaders> {
+        match self {
+            MirrorProbe::Present { headers, .. } => headers.as_ref(),
+            MirrorProbe::Unprobed | MirrorProbe::Missing => None,
+        }
+    }
+
+    pub(crate) fn into_headers(self) -> Option<MetaHeaders> {
+        match self {
+            MirrorProbe::Present { headers, .. } => headers,
+            MirrorProbe::Unprobed | MirrorProbe::Missing => None,
+        }
+    }
+
+    pub(crate) fn is_missing(&self) -> bool {
+        matches!(self, MirrorProbe::Missing)
+    }
+}
+
+pub(super) fn probe_meta_headers(pkg_mirror: &Path) -> MirrorProbe {
+    #[cfg(test)]
+    super::test_stats::record_header_probe(pkg_mirror);
+    let mut file = match File::open(pkg_mirror) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return MirrorProbe::Missing,
+        Err(_) => return MirrorProbe::Present { headers: None, mtime: None },
+    };
+    let mtime = file_mtime(&file);
+    let headers = read_mirror_headers(&mut file);
+    MirrorProbe::Present { headers, mtime }
+}
+
 pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Option<Package> {
+    load_meta_with_probe_with_hold_cap(pkg_mirror, hold_cap).0
+}
+
+pub(super) fn load_meta_with_probe_with_hold_cap(
+    pkg_mirror: &Path,
+    hold_cap: usize,
+) -> (Option<Package>, MirrorProbe) {
+    #[cfg(test)]
+    super::test_stats::record_meta_load(pkg_mirror);
     raise_open_file_limit_once();
-    let mut file = File::open(pkg_mirror).ok()?;
+    let mut file = match File::open(pkg_mirror) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            return (None, MirrorProbe::Missing);
+        }
+        Err(_) => return (None, MirrorProbe::Present { headers: None, mtime: None }),
+    };
+    let mtime = file_mtime(&file);
     // The magic line plus the two length fields fit well inside this.
     let mut prefix = [0u8; 256];
-    let filled = read_prefix(&mut file, &mut prefix)?;
-    let Some(layout) = mirror_layout(&prefix[..filled])? else {
-        return load_legacy_ndjson_meta(pkg_mirror);
+    let Some(filled) = read_prefix(&mut file, &mut prefix) else {
+        return (None, MirrorProbe::Present { headers: None, mtime });
     };
-    let (headers, index, file_size) = read_mirror_records(&mut file, &prefix[..filled], &layout)?;
-    let spans = absolute_spans(index.versions, layout.fragment_base, file_size)?;
+    let Some(layout) = mirror_layout(&prefix[..filled]) else {
+        return (None, MirrorProbe::Present { headers: None, mtime });
+    };
+    let Some(layout) = layout else {
+        let (meta, headers) = match load_legacy_ndjson_meta_with_headers(pkg_mirror) {
+            Some((meta, headers)) => (Some(meta), Some(headers)),
+            None => (None, None),
+        };
+        return (meta, MirrorProbe::Present { headers, mtime });
+    };
+    load_indexed_meta_with_probe(file, &prefix[..filled], &layout, hold_cap, mtime)
+}
+
+fn load_indexed_meta_with_probe(
+    mut file: File,
+    prefix: &[u8],
+    layout: &MirrorLayout,
+    hold_cap: usize,
+    mtime: Option<jiff::Timestamp>,
+) -> (Option<Package>, MirrorProbe) {
+    let Some((headers, index, file_size)) = read_mirror_records(&mut file, prefix, layout) else {
+        return (None, MirrorProbe::Present { headers: None, mtime });
+    };
+    let probe = MirrorProbe::Present { headers: Some(headers.clone()), mtime };
+    let Some(spans) = absolute_spans(index.versions, layout.fragment_base, file_size) else {
+        return (None, probe);
+    };
     let versions = match MirrorFile::try_hold(file, hold_cap) {
         Ok(held) => PackageVersions::from_file_spans(&held, spans),
-        Err(file) => buffer_fragments(&file, spans)?,
+        Err(file) => match buffer_fragments(&file, spans) {
+            Some(versions) => versions,
+            None => return (None, probe),
+        },
     };
-
-    let mut meta = Package {
-        name: index.name,
-        dist_tags: index.dist_tags,
+    let meta = build_loaded_package(
+        index.name,
+        index.dist_tags,
         versions,
-        time: index.time,
+        index.time,
+        headers,
+        index.homepage,
+    );
+    (Some(meta), probe)
+}
+
+pub(super) fn build_loaded_package(
+    name: String,
+    dist_tags: HashMap<String, String>,
+    versions: PackageVersions,
+    time: Option<HashMap<String, Value>>,
+    headers: MetaHeaders,
+    homepage: Option<String>,
+) -> Package {
+    let mut meta = Package {
+        name,
+        dist_tags,
+        versions,
+        time,
         modified: headers.modified,
         etag: headers.etag,
-        homepage: index.homepage,
+        homepage,
         mutex: Arc::default(),
         derived: DerivedPackuments::default(),
     };
     meta.drop_incomplete_publish_times();
-    Some(meta)
+    meta
+}
+
+fn file_mtime(file: &File) -> Option<jiff::Timestamp> {
+    file.metadata()
+        .ok()?
+        .modified()
+        .ok()?
+        .try_into()
+        .ok()
 }
 
 /// Where the headers and index records sit in a mirror file, per its
@@ -168,17 +286,19 @@ pub(super) fn buffer_fragments(
 
 /// A legacy NDJSON mirror: the whole body after the header line is the
 /// packument.
-pub(super) fn load_legacy_ndjson_meta(pkg_mirror: &Path) -> Option<Package> {
+pub(super) fn load_legacy_ndjson_meta_with_headers(
+    pkg_mirror: &Path,
+) -> Option<(Package, MetaHeaders)> {
     let contents = fs::read(pkg_mirror).ok()?;
     let newline = contents
         .iter()
         .position(|&byte| byte == b'\n')?;
     let headers: MetaHeaders = serde_json::from_slice(&contents[..newline]).ok()?;
     let mut meta: Package = serde_json::from_slice(&contents[newline + 1..]).ok()?;
-    meta.etag = headers.etag;
-    meta.modified = meta.modified.or(headers.modified);
+    meta.etag.clone_from(&headers.etag);
+    meta.modified = meta.modified.or_else(|| headers.modified.clone());
     meta.drop_incomplete_publish_times();
-    Some(meta)
+    Some((meta, headers))
 }
 
 /// Fill `prefix` from the head of the file, returning how many bytes

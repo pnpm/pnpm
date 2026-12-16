@@ -1,3 +1,8 @@
+use std::sync::atomic::{
+    AtomicU64,
+    Ordering,
+};
+
 use super::{
     Arc,
     DashMap,
@@ -83,6 +88,18 @@ pub trait PackageMetaCache: Send + Sync {
     fn set_unverified(&self, key: String, meta: Arc<Package>, written_at: Option<Timestamp>);
 }
 
+#[derive(Debug, Default)]
+pub(super) struct FetchSlot {
+    semaphore: std::sync::OnceLock<Arc<Semaphore>>,
+    mirror_epoch: AtomicU64,
+}
+
+impl FetchSlot {
+    fn semaphore(&self) -> Arc<Semaphore> {
+        Arc::clone(self.semaphore.get_or_init(|| Arc::new(Semaphore::new(1))))
+    }
+}
+
 /// The packument-fetching state one install owns, shared across every
 /// [`PickPackageContext`](super::PickPackageContext) in it so the npm and named-registry resolvers
 /// coalesce against the same in-flight set.
@@ -102,7 +119,7 @@ pub struct PackumentFetchState {
     /// the first caller acquires it and runs the disk-then-network flow,
     /// later ones wait, then re-check [`PackageMetaCache`] and short-circuit
     /// on the hit the winner just wrote, so only the first hits the network.
-    pub(super) limits: DashMap<String, Arc<Semaphore>>,
+    pub(super) limits: DashMap<String, Arc<FetchSlot>>,
     /// The packument each cache key's release-age upgrade last got a `304`
     /// for. Holding the document itself (compared by [`Arc::ptr_eq`]) rather
     /// than a bare flag keeps the answer tied to what was revalidated, so a
@@ -138,6 +155,36 @@ impl PackumentFetchState {
     /// revalidated from the registry this install.
     pub(super) fn mark_registry_verified(&self, cache_key: String) {
         self.registry_verified.insert(cache_key);
+    }
+
+    pub(super) fn limit_for(&self, key: &str) -> Arc<Semaphore> {
+        if let Some(slot) = self.limits.get(key) {
+            return slot.semaphore();
+        }
+        self.limits
+            .entry(key.to_string())
+            .or_insert_with(|| Arc::new(FetchSlot::default()))
+            .value()
+            .semaphore()
+    }
+
+    pub(super) fn mirror_epoch(&self, key: &str) -> u64 {
+        self.limits
+            .get(key)
+            .map_or(0, |slot| slot.mirror_epoch.load(Ordering::Acquire))
+    }
+
+    pub(super) fn bump_mirror_epoch(&self, key: &str) {
+        if let Some(slot) = self.limits.get(key) {
+            slot.mirror_epoch.fetch_add(1, Ordering::Release);
+            return;
+        }
+        self.limits
+            .entry(key.to_string())
+            .or_insert_with(|| Arc::new(FetchSlot::default()))
+            .value()
+            .mirror_epoch
+            .fetch_add(1, Ordering::Release);
     }
 
     /// Whether the packument under `cache_key` was fetched or revalidated
