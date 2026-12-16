@@ -327,12 +327,8 @@ fn why_depth_limits_output() {
     assert!(depth1_stdout.contains(PKG), "depth=1 output shows direct parent: {depth1_stdout}");
 }
 
-/// `why` is recursive by default inside a workspace, so from a member it
-/// reports the whole workspace, including a dependency only a sibling
-/// declares. Passing `--filter {.}...` narrows it to the current project and
-/// its workspace dependencies.
 #[test]
-fn why_from_a_workspace_member_covers_the_workspace_until_filtered_to_dependencies() {
+fn why_from_a_workspace_member_covers_only_that_member() {
     let (_root, workspace, _anchor) = setup();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
         .expect("write workspace manifest");
@@ -368,38 +364,23 @@ fn why_from_a_workspace_member_covers_the_workspace_until_filtered_to_dependenci
     let sibling_output = pacquet(&app, ["why", HELLO]).output().expect("query sibling dependency");
     assert!(sibling_output.status.success(), "why should succeed: {sibling_output:?}");
     let sibling_stdout = String::from_utf8_lossy(&sibling_output.stdout);
-    assert!(
-        sibling_stdout.contains("sibling@1.0.0"),
-        "a recursive why reports the sibling's own dependency: {sibling_stdout}",
-    );
+    assert!(sibling_stdout.is_empty(), "why leaves the sibling out: {sibling_stdout}");
 
     let linked_output = pacquet(&app, ["why", PKG]).output().expect("query linked dependency");
     assert!(linked_output.status.success(), "why should succeed: {linked_output:?}");
     let linked_stdout = String::from_utf8_lossy(&linked_output.stdout);
-    assert!(linked_stdout.contains(PKG), "linked dependency should be reported: {linked_stdout}");
     assert!(
         linked_stdout.contains("linked@1.0.0"),
-        "the forward workspace-link closure should be retained: {linked_stdout}",
+        "why follows the member's link to a workspace project: {linked_stdout}",
     );
 
-    let scoped_sibling = pacquet(&app, ["--filter", "{.}...", "why", HELLO])
-        .output()
-        .expect("query sibling dependency when scoped");
-    assert!(scoped_sibling.status.success(), "why should succeed: {scoped_sibling:?}");
-    let scoped_sibling_stdout = String::from_utf8_lossy(&scoped_sibling.stdout);
+    let recursive_output =
+        pacquet(&app, ["why", "-r", HELLO]).output().expect("query sibling dependency recursively");
+    assert!(recursive_output.status.success(), "why -r should succeed: {recursive_output:?}");
+    let recursive_stdout = String::from_utf8_lossy(&recursive_output.stdout);
     assert!(
-        scoped_sibling_stdout.is_empty(),
-        "a scoped why leaves the sibling out: {scoped_sibling_stdout}",
-    );
-
-    let scoped_linked = pacquet(&app, ["--filter", "{.}...", "why", PKG])
-        .output()
-        .expect("query linked dependency when scoped");
-    assert!(scoped_linked.status.success(), "why should succeed: {scoped_linked:?}");
-    let scoped_linked_stdout = String::from_utf8_lossy(&scoped_linked.stdout);
-    assert!(
-        scoped_linked_stdout.contains("linked@1.0.0"),
-        "a scoped why keeps the forward workspace-link closure: {scoped_linked_stdout}",
+        recursive_stdout.contains("sibling@1.0.0"),
+        "why -r reports the sibling's own dependency: {recursive_stdout}",
     );
 }
 
