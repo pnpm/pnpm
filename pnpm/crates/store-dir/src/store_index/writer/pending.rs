@@ -21,7 +21,7 @@ pub(super) fn apply_write_msg(
     msg: WriteMsg,
 ) {
     match msg {
-        WriteMsg::Replace { key, value } => {
+        WriteMsg::Replace { key, value, .. } => {
             pending.insert(key, value);
         }
         WriteMsg::SideEffectsUpload {
@@ -33,7 +33,7 @@ pub(super) fn apply_write_msg(
             let diff = load_pending_row(index, pending, &key)
                 .and_then(|row| record_local_side_effects(row, &key, cache_key, &current_files));
             if let Some(response) = response {
-                let _ = response.send(diff);
+                let _ = response.send(diff.cloned());
             }
         }
         WriteMsg::ReadFilePaths { key, response } => {
@@ -63,12 +63,13 @@ pub(super) fn apply_write_msg(
 /// Diff the built package against the row's own files and record the result
 /// under `cache_key`. A row written with another hash algorithm cannot be
 /// diffed against.
-fn record_local_side_effects(
-    row: &mut PackageFilesIndex,
+fn record_local_side_effects<'row>(
+    row: &'row mut PackageFilesIndex,
     key: &str,
     cache_key: String,
     current_files: &HashMap<String, CafsFileInfo>,
-) -> Option<SideEffectsDiff> {
+) -> Option<&'row SideEffectsDiff> {
+    use std::collections::hash_map::Entry;
     if row.algo != crate::upload::HASH_ALGORITHM {
         tracing::warn!(
             target: "pnpm::store_index",
@@ -79,8 +80,14 @@ fn record_local_side_effects(
         return None;
     }
     let diff = crate::upload::calculate_diff(&row.files, current_files);
-    row.side_effects.get_or_insert_with(HashMap::new).insert(cache_key, diff.clone());
-    Some(diff)
+    let side_effects = row.side_effects.get_or_insert_with(HashMap::new);
+    Some(match side_effects.entry(cache_key) {
+        Entry::Occupied(mut entry) => {
+            entry.insert(diff);
+            entry.into_mut()
+        }
+        Entry::Vacant(entry) => entry.insert(diff),
+    })
 }
 
 /// Remember a rejected remote envelope so it is not re-fetched, keeping only

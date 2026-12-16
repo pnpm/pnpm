@@ -222,12 +222,13 @@ impl AddOne<'_> {
         let lockfile_aliases = lockfile_entries
             .store_index_keys(integrities.into_iter().flatten())
             .map(str::to_owned);
-        registry_aliases
+        let aliases = registry_aliases
             .chain(lockfile_aliases)
             .filter(|alias| *alias != row_key)
-            .collect::<FxHashSet<_>>()
-            .into_iter()
-            .for_each(|alias| self.store.index_writer.queue_alias(alias, row_key.clone()));
+            .collect::<FxHashSet<_>>();
+        for alias in aliases {
+            self.store.index_writer.queue_alias(alias, row_key.clone()).await;
+        }
         Ok(())
     }
 

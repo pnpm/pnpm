@@ -126,7 +126,7 @@ async fn the_writer_switches_a_new_store_to_the_requested_format() {
     let key = store_index_key("sha512-a", "lodash@4.17.21");
 
     let (writer, task) = StoreIndexWriter::spawn_in_format(&store_dir, StoreIndexFormat::Files);
-    writer.queue(key.clone(), sample_index());
+    writer.queue(key.clone(), sample_index()).await;
     drop(writer);
     task.await.unwrap().unwrap();
 
@@ -160,7 +160,7 @@ async fn a_writer_keeps_the_format_the_store_has() {
     let key = store_index_key("sha512-a", "lodash@4.17.21");
 
     let (writer, task) = StoreIndexWriter::spawn_in_format(&store_dir, StoreIndexFormat::Sqlite);
-    writer.queue(key.clone(), sample_index());
+    writer.queue(key.clone(), sample_index()).await;
     drop(writer);
     task.await.unwrap().unwrap();
 

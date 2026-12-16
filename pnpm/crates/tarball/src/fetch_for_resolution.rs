@@ -495,7 +495,7 @@ impl FetchTarballForResolution<'_> {
         apply_placeholder_manifest(self.store.dir, &mut cas_paths, &mut pkg_files_idx)?;
         let root_manifest = pkg_files_idx.manifest.clone();
         let manifest = self.resolution_manifest(&cas_paths, root_manifest.as_ref()).await?;
-        self.record_store_index_row(&integrity, pkg_files_idx);
+        self.record_store_index_row(&integrity, pkg_files_idx).await;
         Ok(ExtractedWithValidators {
             body: ExtractedTarball {
                 integrity,
@@ -525,24 +525,31 @@ impl FetchTarballForResolution<'_> {
         &self,
         integrity: &ArchiveIntegrity,
         mut pkg_files_idx: PackageFilesIndex,
-    ) {
-        if self.manifest_subdir.is_some() {
-            return;
-        }
-        let index_key = store_index_key(&integrity.resource.to_string(), self.package.id);
-        if let Some(writer) = &self.store.index_writer {
-            if let Some(alias) = integrity.tag_row(&mut pkg_files_idx, |tar| {
-                store_index_key(&tar.to_string(), self.package.id)
-            }) {
-                writer.queue_alias(alias, index_key.clone());
+    ) -> impl Future<Output = ()> + '_ {
+        let index_key = self.manifest_subdir
+            .is_none()
+            .then(|| store_index_key(&integrity.resource.to_string(), self.package.id));
+        let fut = match (index_key, &self.store.index_writer) {
+            (None, _) => None,
+            (Some(index_key), None) => {
+                tracing::warn!(
+                    target: "pnpm::download",
+                    ?index_key,
+                    "no shared store-index writer; skipping index row for this resolve-time tarball",
+                );
+                None
             }
-            writer.queue(index_key, pkg_files_idx);
-        } else {
-            tracing::warn!(
-                target: "pnpm::download",
-                ?index_key,
-                "no shared store-index writer; skipping index row for this resolve-time tarball",
-            );
+            (Some(index_key), Some(writer)) => {
+                let alias = integrity.tag_row(&mut pkg_files_idx, |tar| {
+                    store_index_key(&tar.to_string(), self.package.id)
+                });
+                Some(writer.queue_with_alias(index_key, pkg_files_idx, alias))
+            }
+        };
+        async move {
+            if let Some(fut) = fut {
+                fut.await;
+            }
         }
     }
 }

@@ -284,7 +284,7 @@ async fn check_bundled_dependency_upload(base_row_committed: bool) {
     }
     let (writer, task) = StoreIndexWriter::spawn(&store_dir);
     if !base_row_committed {
-        writer.queue(index_key.to_string(), base_index);
+        writer.queue(index_key.to_string(), base_index).await;
     }
 
     let diff = upload_with_diff(&store_dir, pkg_dir.path(), index_key, "test-engine", &writer)
