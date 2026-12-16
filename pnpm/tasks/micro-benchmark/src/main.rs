@@ -3,6 +3,7 @@
 mod lockfile_verification;
 mod trust_history;
 mod version_pick;
+mod versioning_plan;
 mod workspace_resolution;
 mod workspace_sort;
 
@@ -68,6 +69,10 @@ struct CliArgs {
 }
 
 #[derive(Debug, clap::Args)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "mutually exclusive CLI flags for each benchmark suite"
+)]
 struct SelectedBenchmark {
     /// Measure compact and full trust-history scans over 1,000 releases.
     #[clap(long, conflicts_with = "full_workspace_resolution")]
@@ -80,6 +85,10 @@ struct SelectedBenchmark {
     /// Measure only the lockfile-verification benchmarks.
     #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history", "version_pick"])]
     lockfile_verification: bool,
+
+    /// Measure only the versioning release-plan benchmarks.
+    #[clap(long, conflicts_with_all = ["full_workspace_resolution", "trust_history", "version_pick", "lockfile_verification"])]
+    versioning_plan: bool,
 }
 
 fn bench_tarball(criterion: &mut Criterion, server: &mut ServerGuard, fixtures_folder: &Path) {
@@ -349,6 +358,7 @@ fn main() {
     bench_lockfile(&mut criterion, &lockfile_dir);
     lockfile_verification::bench_local_containment(&mut criterion);
     version_pick::bench_version_pick(&mut criterion);
+    versioning_plan::bench_versioning_plan(&mut criterion);
     workspace_resolution::bench_workspace_resolution(&mut criterion);
     workspace_sort::bench_workspace_sort(&mut criterion);
 }
@@ -364,6 +374,10 @@ fn run_selected_benchmark(criterion: &mut Criterion, selected: &SelectedBenchmar
     }
     if selected.lockfile_verification {
         lockfile_verification::bench_local_containment(criterion);
+        return true;
+    }
+    if selected.versioning_plan {
+        versioning_plan::bench_versioning_plan(criterion);
         return true;
     }
     false

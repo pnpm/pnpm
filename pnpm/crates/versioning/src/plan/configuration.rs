@@ -1,4 +1,7 @@
-use crate::is_valid_lane_name;
+use crate::{
+    intents::IntentBumpType,
+    is_valid_lane_name,
+};
 use pnpm_matcher::WildcardMatcher;
 
 use super::{
@@ -6,7 +9,6 @@ use super::{
     ChangeIntent,
     HashMap,
     HashSet,
-    IntentBumpType,
     Participant,
     ProjectRefIndex,
     ResolvedEpic,

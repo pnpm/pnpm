@@ -1,4 +1,5 @@
 use pnpm_semver_include_prerelease::is_valid_semver_range;
+use pnpm_semver_increment::ParsedVersion;
 
 use super::{
     BTreeMap,
@@ -7,7 +8,6 @@ use super::{
     InternalDep,
     Participant,
     Path,
-    Version,
     VersioningError,
     VersioningSettings,
     WorkspaceProject,
@@ -156,7 +156,10 @@ fn releasable_participants<'a>(
             continue;
         };
         let dir = to_project_dir(workspace_dir, &project.root_dir);
-        if Version::parse(version).is_err() || ignored_dirs.contains(&dir) {
+        let Ok(parsed_version) = ParsedVersion::parse(version) else {
+            continue;
+        };
+        if ignored_dirs.contains(&dir) {
             continue;
         }
         participants.insert(
@@ -166,6 +169,7 @@ fn releasable_participants<'a>(
                 dir,
                 root_dir: &project.root_dir,
                 current_version: version,
+                parsed_version,
                 internal_deps: Vec::new(),
             },
         );
