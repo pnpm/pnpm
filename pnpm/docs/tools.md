@@ -66,7 +66,7 @@ An install fails when the tool:
 * is listed in `dependencies` or `optionalDependencies`. A tool can only be a development dependency.
 * is a `link:` dependency. A tool is installed from a package, not linked from a directory.
 * takes a peer dependency from the project's own dependencies. pnpm installs the tool apart from the project, so the project cannot provide its peers. A peer that the tool's own dependencies provide, or that [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers) installs for it, is fine. Install a tool that needs the project's packages as a regular dependency.
-* is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool. This applies to npm packages marked as tools. A package can take a runtime, or a `crate:`, `aqua:`, or `gh-release:` tool, as a peer dependency.
+* is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool. This applies to npm packages marked as tools. A package can take a runtime, or a `crate:`, `aqua:`, or `gh-release:` tool, as a peer dependency. See [building a dependency with a project's own tools](#building-a-dependency-with-a-projects-own-tools).
 
 A package that the project's code or configuration imports is not a tool. For example, `eslint` is not a tool in a project whose `eslint.config.js` imports it, and neither is `vitest` when `vitest.config.ts` imports `vitest/config`.
 
@@ -213,3 +213,44 @@ pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo inst
 [`pnpm outdated`](./cli/outdated.md) lists newer releases of the crate, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves its requirement to the newest stable release and keeps its operator. A complete version stays exact.
 
 pnpm keeps each build in the store, so another project that installs the same release links it without building again. `pnpm install --force` builds it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the build.
+
+## Building a dependency with a project's own tools
+
+The build scripts of a dependency run with the Node.js that the workspace root pins. If the root pins none, they run with the Node.js of your system. The projects that install the dependency share that one build, even when they pin different Node.js versions.
+
+To build the dependency once per Node.js version, make `node` a peer dependency of it. Use [`packageExtensions`](./settings/dependency-resolution.md#packageextensions) when the package does not declare the peer itself:
+
+```yaml title="pnpm-workspace.yaml"
+packageExtensions:
+  example-native:
+    peerDependenciesMeta:
+      node:
+        optional: true
+    peerDependencies:
+      node: '*'
+```
+
+Each project pins its Node.js in its own `package.json`:
+
+```json title="app-a/package.json"
+{
+  "dependencies": {
+    "example-native": "^1.0.0"
+  },
+  "devDependencies": {
+    "node": "runtime:22.11.0"
+  }
+}
+```
+
+After `pnpm install`:
+
+* Each Node.js version gets its own copy of `example-native`. `pnpm-lock.yaml` lists the copies with the peer in parentheses, such as `example-native@1.0.0(node@runtime:22.11.0)`.
+* The build scripts of a copy run with the Node.js of its peer.
+* A project that pins no Node.js gets the copy built with the Node.js that the workspace root pins.
+
+If the root pins no Node.js either, set [`projectScopedOptionalPeers`](./settings/peer-dependencies.md#projectscopedoptionalpeers) to `true`. Without it, a project on the Node.js of your system can get the copy built for another project's Node.js.
+
+pnpm writes these settings for you in [one case](./settings/build.md#allowbuilds): when you approve the build of a package that ships a `binding.gyp`.
+
+The same works for a tool other than Node.js. For example, a dependency whose build script runs `jq` can take `jq` as a peer. A project that lists `"jq": "aqua:jqlang/jq@^1.8.2"` in `devDependencies` then builds its copy with that `jq`.
