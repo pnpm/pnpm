@@ -281,14 +281,43 @@ fn rollback_declaration(
         return;
     };
     let Some(scopes) = declaration.get_mut("scopes").and_then(Value::as_array_mut) else {
-        if had_scope && !rerouted_elsewhere {
-            declaration.insert(
-                "scopes".to_owned(),
-                Value::Array(vec![Value::String(scope.to_owned())]),
-            );
-        }
+        restore_snapshot_scope(declaration, had_scope, scope, rerouted_elsewhere);
         return;
     };
+    rollback_stored_scope(scopes, had_scope, scope, is_login_registry, rerouted_elsewhere);
+    if scopes.is_empty() {
+        declaration.remove("scopes");
+    }
+}
+
+/// Restores the snapshot's membership when the declaration holds no `scopes`
+/// list: it returns unless a concurrent login has rerouted the scope
+/// elsewhere.
+fn restore_snapshot_scope(
+    declaration: &mut Map<String, Value>,
+    had_scope: bool,
+    scope: &str,
+    rerouted_elsewhere: bool,
+) {
+    if had_scope && !rerouted_elsewhere {
+        declaration.insert(
+            "scopes".to_owned(),
+            Value::Array(vec![Value::String(scope.to_owned())]),
+        );
+    }
+}
+
+/// Rolls one stored `scopes` list back. A membership the login wrote (at its
+/// own registry, absent from the snapshot) goes; a membership anything else
+/// wrote is that login's success and stays. The snapshot's membership returns
+/// only while no concurrent login holds the scope elsewhere.
+fn rollback_stored_scope(
+    scopes: &mut Vec<Value>,
+    had_scope: bool,
+    scope: &str,
+    is_login_registry: bool,
+    rerouted_elsewhere: bool,
+) {
     let present = scopes
         .iter()
         .any(|existing| existing.as_str() == Some(scope));
@@ -298,9 +327,6 @@ fn rollback_declaration(
         }
     } else if !had_scope && present && is_login_registry {
         scopes.retain(|existing| existing.as_str() != Some(scope));
-    }
-    if scopes.is_empty() {
-        declaration.remove("scopes");
     }
 }
 
