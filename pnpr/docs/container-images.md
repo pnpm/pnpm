@@ -131,13 +131,14 @@ Completion freezes the chunk list and digest before promotion; if promotion
 fails, retry completion with that digest and an empty body. Frozen sessions
 reject further chunks and cancellation, and expire after 24 hours of inactivity.
 
-pnpr removes upload sessions idle for more than 24 hours, chunks and local copies
-included, at startup and every hour while it runs. Configure the bucket's
+On S3 storage, pnpr removes upload sessions idle for more than 24 hours, chunks
+and local copies included, at startup and every hour while it runs. Configure the bucket's
 lifecycle policy to abort incomplete multipart uploads as well, since a process
 killed mid-request cannot send its abort.
 
 Filesystem storage keeps upload sessions local, so every request for one session
-must reach the same instance.
+must reach the same instance. It removes uploads idle for more than 24 hours at
+startup.
 
 ## Reclaiming space
 

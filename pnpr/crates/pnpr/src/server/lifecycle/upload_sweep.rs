@@ -1,7 +1,10 @@
 use crate::Config;
 use pnpr_config::RoutingConfig;
 use pnpr_package_name::Ecosystem;
-use pnpr_storage::Storage;
+use pnpr_storage::{
+    Storage,
+    upload::UPLOAD_MAX_AGE,
+};
 use std::sync::Arc;
 
 /// Reclaim blob uploads abandoned before an unclean shutdown. Only image
@@ -13,11 +16,21 @@ pub(super) async fn sweep_abandoned_uploads(config: &Config) -> pnpr_error::Resu
     if namespaces.is_empty() {
         return Ok(());
     }
-    sweep_uploads_in(&Storage::from_config(&config.storage)?, &namespaces).await
+    let storage = Storage::from_config(&config.storage)?;
+    for namespace in &namespaces {
+        let swept = storage
+            .for_hosted(namespace, Ecosystem::Oci)
+            .sweep_blob_uploads(UPLOAD_MAX_AGE)
+            .await?;
+        report_upload_sweep(swept, namespace);
+    }
+    Ok(())
 }
 
-/// Sweep abandoned blob uploads every hour, in the hosted image namespaces of
-/// the graph the server serves at each pass.
+/// Sweep abandoned object-store blob uploads every hour, in the hosted image
+/// namespaces of the graph the server serves at each pass. See
+/// [`Storage::sweep_object_store_blob_uploads`] for why filesystem uploads
+/// wait for the next startup.
 pub(super) fn spawn_periodic_upload_sweep(inner: &Arc<crate::server::AppInner>) {
     let inner = Arc::downgrade(inner);
     tokio::spawn(async move {
@@ -27,8 +40,17 @@ pub(super) fn spawn_periodic_upload_sweep(inner: &Arc<crate::server::AppInner>) 
             interval.tick().await;
             let Some(inner) = inner.upgrade() else { break };
             let namespaces = oci_namespaces(&inner.current_routing());
-            if let Err(err) = sweep_uploads_in(&inner.storage, &namespaces).await {
-                tracing::warn!(error = %err, "sweeping abandoned blob uploads failed");
+            for namespace in &namespaces {
+                match inner.storage
+                    .for_hosted(namespace, Ecosystem::Oci)
+                    .sweep_object_store_blob_uploads(UPLOAD_MAX_AGE)
+                    .await
+                {
+                    Ok(swept) => report_upload_sweep(swept, namespace),
+                    Err(err) => {
+                        tracing::warn!(error = %err, namespace, "sweeping abandoned blob uploads failed");
+                    }
+                }
             }
         }
     });
@@ -45,15 +67,8 @@ fn oci_namespaces(routing: &RoutingConfig) -> Vec<String> {
     namespaces
 }
 
-async fn sweep_uploads_in(storage: &Storage, namespaces: &[String]) -> pnpr_error::Result<()> {
-    for namespace in namespaces {
-        let swept = storage
-            .for_hosted(namespace, Ecosystem::Oci)
-            .sweep_blob_uploads(pnpr_storage::upload::UPLOAD_MAX_AGE)
-            .await?;
-        if swept > 0 {
-            tracing::info!(swept, namespace, "reclaimed abandoned blob uploads");
-        }
+fn report_upload_sweep(swept: usize, namespace: &str) {
+    if swept > 0 {
+        tracing::info!(swept, namespace, "reclaimed abandoned blob uploads");
     }
-    Ok(())
 }
