@@ -821,3 +821,16 @@ fn prune_of_unused_slots_keeps_the_held_private_installs_and_tmp() {
     assert!(!orphan.exists(), "a private install no process holds goes");
     assert!(lock.exists(), "a lock another process may hold survives");
 }
+
+#[test]
+fn prune_of_unused_slots_leaves_an_absent_store_absent() {
+    let parent = tempdir().unwrap();
+    let store_dir = StoreDir::new(parent.path().join("store"));
+
+    let removed = store_dir
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert_eq!(removed, 0);
+    assert!(!store_dir.root().exists());
+}

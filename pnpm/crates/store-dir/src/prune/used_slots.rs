@@ -9,7 +9,6 @@
 
 use super::{
     PruneError,
-    list_subdirs,
     mark,
     remove_file,
     remove_unreachable_packages,
@@ -22,6 +21,7 @@ use pnpm_fs::LockMode;
 use std::{
     collections::HashSet,
     fs::{
+        self,
         File,
         TryLockError,
     },
@@ -71,6 +71,11 @@ impl StoreDir {
         &self,
         running: &[PathBuf],
     ) -> Result<usize, PruneError> {
+        // Sweeping the files opens the store index, which would create a
+        // store that no package manager was ever installed into.
+        if !self.root().exists() {
+            return Ok(0);
+        }
         let _store_lock = self.lock_for_prune().map_err(PruneError::StoreLock)?;
         let links_dir = self.links();
         let KeptSlots { used, in_use } = kept_slots(links_dir.clone())?;
@@ -118,14 +123,27 @@ fn kept_slots(links_dir: PathBuf) -> Result<KeptSlots, PruneError> {
     Ok(kept)
 }
 
+// Fails on any entry it cannot read, where the sweep's listing skips it:
+// a slot missed here would lose the protection of its marks.
 fn subdirs(dirs: &[PathBuf]) -> Result<Vec<PathBuf>, PruneError> {
     let mut subdirs = Vec::new();
     for dir in dirs {
-        subdirs.extend(
-            list_subdirs(dir)?
-                .into_iter()
-                .map(|name| dir.join(name)),
-        );
+        let read_error = |error| PruneError::ReadSweepDir { path: dir.clone(), error };
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(read_error(error)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(read_error)?;
+            if entry
+                .file_type()
+                .map_err(read_error)?
+                .is_dir()
+            {
+                subdirs.push(entry.path());
+            }
+        }
     }
     Ok(subdirs)
 }

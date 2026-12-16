@@ -196,7 +196,8 @@ async fn install_engine_from_env_with_config<Reporter: self::Reporter + 'static>
     let _store_lock =
         config.store_dir.lock_for_use().wrap_err("lock the package-manager engine store")?;
     let engine = find_or_install_engine::<Reporter>(config, pm, env, version, package).await?;
-    if engine.private_install.is_some() {
+    // A frozen store records no use, as it does for `crate:` tool builds.
+    if engine.private_install.is_some() || config.frozen_store {
         return Ok(engine);
     }
     // Under the store lock, so a prune cannot remove the slot between
