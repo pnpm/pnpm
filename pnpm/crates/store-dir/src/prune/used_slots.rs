@@ -15,7 +15,10 @@ use super::{
 };
 use crate::{
     StoreDir,
+    StoreIndex,
+    StoreIndexError,
     crate_slots::create_marker_file,
+    decode_package_files_index,
 };
 use pnpm_fs::LockMode;
 use std::{
@@ -73,7 +76,11 @@ impl StoreDir {
     ) -> Result<usize, PruneError> {
         // Sweeping the files opens the store index, which would create a
         // store that no package manager was ever installed into.
-        if !self.root().exists() {
+        let root_exists = self
+            .root()
+            .try_exists()
+            .map_err(|error| PruneError::ReadSweepDir { path: self.root().to_path_buf(), error })?;
+        if !root_exists {
             return Ok(0);
         }
         let _store_lock = self.lock_for_prune().map_err(PruneError::StoreLock)?;
@@ -89,13 +96,66 @@ impl StoreDir {
         let removed = remove_unreachable_packages(&links_dir, &reachable)?;
         self.remove_orphaned_private_installs()
             .map_err(|error| PruneError::RemoveSlot { path: self.tmp(), error })?;
-        crate::prune_cas::remove_unlinked_files(self, &HashSet::new())
-            .map_err(PruneError::PruneCas)?;
+        let kept_files = self.files_of_packages_in(&reachable)?;
+        crate::prune_cas::remove_unlinked_files(self, &kept_files).map_err(PruneError::PruneCas)?;
         for slot in &used {
             remove_file(&slot.join(SLOT_USED_FILE))?;
         }
         Ok(removed)
     }
+}
+
+impl StoreDir {
+    /// The store files of the index rows of the packages that the `slots`
+    /// (`<scope>/<name>/<version>/<hash>`) hold. A package imported by copy or
+    /// clone holds no hard link to them.
+    fn files_of_packages_in(
+        &self,
+        slots: &HashSet<PathBuf>,
+    ) -> Result<HashSet<PathBuf>, PruneError> {
+        let package_ids: HashSet<String> = slots
+            .iter()
+            .filter_map(|slot| package_id(slot))
+            .collect();
+        let mut files = HashSet::new();
+        if package_ids.is_empty() || !StoreIndex::exists(self.root()) {
+            return Ok(files);
+        }
+        let index_error = |error| PruneError::InUseFiles(io::Error::other(error));
+        StoreIndex::open_readonly_in(self)
+            .map_err(index_error)?
+            .for_each_raw(|key, data| {
+                let is_kept = key
+                    .split_once('\t')
+                    .is_some_and(|(_, package_id)| package_ids.contains(package_id));
+                if is_kept {
+                    let package = decode_package_files_index(&data)?;
+                    files.extend(
+                        package
+                            .all_files()
+                            .filter_map(|file| self.cas_file_path_by_mode(&file.digest, file.mode)),
+                    );
+                }
+                Ok::<_, StoreIndexError>(())
+            })
+            .map_err(index_error)?;
+        Ok(files)
+    }
+}
+
+/// The `<name>@<version>` of the registry package in the slot at
+/// `<scope>/<name>/<version>/<hash>`. An unscoped package sits under the `@`
+/// scope.
+fn package_id(slot: &Path) -> Option<String> {
+    let mut components = slot
+        .components()
+        .map(|component| component.as_os_str().to_str());
+    let (scope, name, version) = (components.next()??, components.next()??, components.next()??);
+    Some(if scope == "@" {
+        format!("{name}@{version}")
+    } else {
+        format!("{scope}/{name}@{version}")
+    })
 }
 
 /// The slots that a prune keeps along with the slots they link.

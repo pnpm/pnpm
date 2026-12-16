@@ -834,3 +834,42 @@ fn prune_of_unused_slots_leaves_an_absent_store_absent() {
     assert_eq!(removed, 0);
     assert!(!store_dir.root().exists());
 }
+
+#[test]
+fn prune_of_unused_slots_keeps_the_store_files_of_kept_packages_without_hard_links() {
+    let root = tempdir().unwrap();
+    let store = StoreDir::new(root.path().join("store"));
+    let kept_slot = make_slot(&store.links(), "@", "kept", "1.0.0", "kepth01");
+    make_slot(&store.links(), "@pnpm", "gone", "1.0.0", "goneh01");
+    drop(crate::use_slot(&kept_slot).unwrap());
+    let digest = |head: &str| format!("{head}{}", "a".repeat(126));
+    let kept_file = store.file_path_by_hex_str(&digest("01"), "");
+    let gone_file = store.file_path_by_hex_str(&digest("02"), "");
+    let index = crate::StoreIndex::open_in(&store).unwrap();
+    for (key, path, digest) in [
+        ("sha512-kept\tkept@1.0.0", &kept_file, digest("01")),
+        ("sha512-gone\t@pnpm/gone@1.0.0", &gone_file, digest("02")),
+    ] {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, "{}").unwrap();
+        let file = crate::CafsFileInfo { digest, mode: 0o644, size: 2, checked_at: None };
+        let row = crate::PackageFilesIndex {
+            files: std::iter::once(("package.json".to_string(), file)).collect(),
+            ..crate::PackageFilesIndex::default()
+        };
+        index.set(key, &row).unwrap();
+    }
+    drop(index);
+
+    store
+        .prune_slots_unused_since_last_prune(&[])
+        .expect("prune");
+
+    assert!(kept_file.exists(), "a kept slot's package keeps its store files");
+    assert!(!gone_file.exists(), "a removed slot's package loses its store files");
+    let keys = crate::StoreIndex::open_in(&store)
+        .unwrap()
+        .keys()
+        .unwrap();
+    assert_eq!(keys, ["sha512-kept\tkept@1.0.0"]);
+}
