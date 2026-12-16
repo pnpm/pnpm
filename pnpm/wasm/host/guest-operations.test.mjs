@@ -355,6 +355,7 @@ test('Uint8Array responses serialize across empty, top-level, nested, and shared
         nested: { first: shared, second: shared, items: [new Uint8Array(), Uint8Array.of(255)] },
         buffer: Buffer.from([7, 8]),
         timestamp,
+        custom: { toJSON (key) { return { key, bytes: Uint8Array.of(3, 4) } } },
         label: 'ok',
       },
       expected: {
@@ -362,6 +363,7 @@ test('Uint8Array responses serialize across empty, top-level, nested, and shared
         nested: { first: { bytes: [1, 2] }, second: { bytes: [1, 2] }, items: [[], [255]] },
         buffer: { type: 'Buffer', data: [7, 8] },
         timestamp: '2026-01-01T00:00:00.000Z',
+        custom: { key: 'custom', bytes: [3, 4] },
         label: 'ok',
       },
     },

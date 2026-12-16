@@ -1,3 +1,5 @@
+import { Buffer } from 'node:buffer'
+
 import { createHostServices } from './operations.mjs'
 import { RESPONSE_CAPACITY } from './protocol.mjs'
 
@@ -184,7 +186,7 @@ function serializeResult (operation, result) {
   }
   let normalized
   try {
-    normalized = replaceUint8Arrays(result.value)
+    normalized = replaceUint8Arrays(result.value, 'value')
   } finally {
     seenObjects.clear()
   }
@@ -192,17 +194,23 @@ function serializeResult (operation, result) {
   return textEncoder.encode(JSON.stringify(payload))
 }
 
-function replaceUint8Arrays (value) {
+function replaceUint8Arrays (value, key = '') {
   if (value === null || typeof value !== 'object') return value
-  if (typeof value.toJSON === 'function') return value
-  if (value instanceof Uint8Array) return Array.from(value)
+  if (value instanceof Date || Buffer.isBuffer(value)) return value
   if (seenObjects.has(value)) throw new TypeError('Converting circular structure to JSON')
   seenObjects.add(value)
-  const converted = Array.isArray(value)
-    ? replaceArrayUint8Arrays(value)
-    : replaceObjectUint8Arrays(value)
-  seenObjects.delete(value)
-  return converted
+  try {
+    if (typeof value.toJSON === 'function') {
+      const jsonValue = value.toJSON(key)
+      if (jsonValue !== value) return replaceUint8Arrays(jsonValue, key)
+    }
+    if (value instanceof Uint8Array) return Array.from(value)
+    return Array.isArray(value)
+      ? replaceArrayUint8Arrays(value)
+      : replaceObjectUint8Arrays(value)
+  } finally {
+    seenObjects.delete(value)
+  }
 }
 
 function replaceArrayUint8Arrays (items) {
@@ -210,7 +218,7 @@ function replaceArrayUint8Arrays (items) {
   for (let index = 0; index < items.length; index++) {
     const item = items[index]
     if (item === null || typeof item !== 'object') continue
-    const converted = replaceUint8Arrays(item)
+    const converted = replaceUint8Arrays(item, String(index))
     if (converted === item) continue
     if (copy === null) copy = items.slice()
     copy[index] = converted
@@ -222,7 +230,7 @@ function replaceObjectUint8Arrays (object) {
   let copy = null
   for (const [key, property] of Object.entries(object)) {
     if (property === null || typeof property !== 'object') continue
-    const converted = replaceUint8Arrays(property)
+    const converted = replaceUint8Arrays(property, key)
     if (converted === property) continue
     if (copy === null) copy = { ...object }
     copy[key] = converted

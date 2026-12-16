@@ -32,7 +32,7 @@ export async function request (resources, options, signal) {
       signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
     })
     const reader = response.body?.getReader()
-    const streamReader = createStreamReader(reader, controller, timeoutMs, totalTimer)
+    const streamReader = createStreamReader(reader, { controller, timeoutMs, totalTimer })
     const stream = createStream(streamReader.read, streamReader.close)
     signal?.throwIfAborted()
     return {
@@ -62,7 +62,7 @@ function decodedHeaders ({ body, headers }) {
   return [...headers].filter(([name]) => !decoded || (name !== 'content-encoding' && name !== 'content-length'))
 }
 
-function createStreamReader (reader, controller, timeoutMs, totalTimer) {
+function createStreamReader (reader, { controller, timeoutMs, totalTimer }) {
   let readTimer = null
   let readDeadline = 0
   let reading = false
