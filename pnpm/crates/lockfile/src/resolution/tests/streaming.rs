@@ -1,6 +1,7 @@
 use super::{
     ARTIFACTORY_REGISTRY,
     GIT_COMMIT,
+    GIT_SHA256_COMMIT,
     RegistryServerType,
     TarballUrlOptions,
     assert_eq,
@@ -25,6 +26,18 @@ fn is_git_hosted_tarball_url_rejects_false_positives() {
         "https://gitlab.com/api/v4/projects/foo%2Fbar/repository/archive.tar.gz",
     ));
     assert!(!is_git_hosted_tarball_url("https://bitbucket.org/foo/bar/get/main.tar.gz"));
+
+    // A URL does not show its repository's object format, and in a SHA-1
+    // repository a 64-character hex name is a branch or tag.
+    for url in [
+        format!("https://codeload.github.com/foo/bar/tar.gz/{GIT_SHA256_COMMIT}"),
+        format!("https://bitbucket.org/foo/bar/get/{GIT_SHA256_COMMIT}.tar.gz"),
+        format!(
+            "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz",
+        ),
+    ] {
+        assert!(!is_git_hosted_tarball_url(&url), "{url}");
+    }
 
     // Host lookalikes. The authority is compared whole, so neither a
     // `user@` prefix (where the real host is what follows the `@`) nor a

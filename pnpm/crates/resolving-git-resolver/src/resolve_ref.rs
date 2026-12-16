@@ -98,15 +98,21 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     ref_: &str,
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
-    let committish = is_committish(ref_);
-    if committish && ref_.len() == 40 {
+    let looks_committish = is_committish(ref_);
+    // A full SHA-1 hash skips the round trip to the remote. Longer hex can't:
+    // only the remote's object format says whether it is a commit hash.
+    if looks_committish && ref_.len() == 40 {
         return Ok(ref_.to_string());
     }
     // Pass `None` for the ref filter when either `range` is set or the
     // ref looks like a committish: there is no single canonical ref
     // name to filter on in those cases.
-    let filter = if range.is_some() || committish { None } else { Some(ref_) };
+    let filter = if range.is_some() || looks_committish { None } else { Some(ref_) };
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
+    let committish = looks_committish && can_be_commit_hash(ref_, &refs);
+    if committish && ref_.len() == 64 {
+        return Ok(ref_.to_string());
+    }
     let commit = resolve_ref_from_refs(&refs, repo, ref_, committish, range)?;
     if committish && !commit.starts_with(ref_) {
         return Err(GitResolveRefError::AmbiguousRef { ref_: ref_.to_string(), commit });
@@ -124,14 +130,30 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
     Ok(parse_ls_remote(&stdout))
 }
 
-/// `true` when `ref` is a 7-40-character lowercase hex string.
+/// `true` when `ref` is a 7-64-character lowercase hex string, the shape of
+/// a SHA-1 or SHA-256 commit hash, abbreviated or full.
 fn is_committish(ref_: &str) -> bool {
     let bytes = ref_.as_bytes();
     bytes.len() >= 7
-        && bytes.len() <= 40
+        && bytes.len() <= 64
         && bytes
             .iter()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether `ref_`, a lowercase hex string, can be a commit hash of the remote
+/// that listed `refs`. Past 40 characters it cannot in a SHA-1 repository,
+/// where it is a branch or tag name. A remote that lists no refs has no
+/// branch or tag to name.
+fn can_be_commit_hash(ref_: &str, refs: &HashMap<String, String>) -> bool {
+    ref_.len() <= 40 || !lists_sha1_commits(refs)
+}
+
+/// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-1
+/// repository.
+fn lists_sha1_commits(refs: &HashMap<String, String>) -> bool {
+    refs.values()
+        .any(|commit| commit.len() == 40)
 }
 
 /// Parse the `git ls-remote` stdout into `{ ref_name -> commit_sha }`.

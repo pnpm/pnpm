@@ -160,13 +160,14 @@ If its specifier does not ask for SSH (for example "github:owner/repo"), the loc
     #[diagnostic(code(ERR_PNPM_GIT_CHECKOUT_FAILED))]
     CheckoutMismatch { expected: String, received: String },
 
-    /// `resolution.commit` is not a 40-character hexadecimal SHA. A
+    /// `resolution.commit` is not a
+    /// [full commit hash](pnpm_git_utils::is_full_commit_hash). A
     /// commit value beginning with `-` would otherwise be parsed by
     /// `git fetch` / `git checkout` as an option (e.g. `--upload-pack`),
     /// allowing a malicious lockfile to execute arbitrary commands on
     /// SSH or local-file transports.
     #[display(
-        "Invalid git commit hash {commit:?} for repository {:?}. Expected a 40-character hexadecimal SHA.",
+        "Invalid git commit hash {commit:?} for repository {:?}. Expected a 40-character or 64-character hexadecimal SHA.",
         pnpm_network::redact_and_sanitize(repo)
     )]
     #[diagnostic(code(ERR_PNPM_INVALID_GIT_COMMIT))]

@@ -56,6 +56,7 @@ use pnpm_fs_packlist::{
     PacklistOptions,
     packlist_with_sources,
 };
+use pnpm_git_utils::is_full_commit_hash;
 use pnpm_network::{
     redact_and_sanitize,
     redact_and_sanitize_multiline,
@@ -427,7 +428,7 @@ pub struct CheckoutOptions<'a> {
 /// different reasons.
 pub fn checkout_commit(opts: &CheckoutOptions<'_>) -> Result<(), GitFetcherError> {
     let &CheckoutOptions { repo, commit, git_bin, dest, .. } = opts;
-    if !is_valid_commit_hash(commit) {
+    if !is_full_commit_hash(commit) {
         return Err(GitFetcherError::InvalidCommit {
             commit: commit.to_string(),
             repo: repo.to_string(),
@@ -522,8 +523,13 @@ pub async fn read_git_manifest(
     })
 }
 
-fn is_valid_commit_hash(commit: &str) -> bool {
-    commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit())
+/// The `git init` option that makes a new repository hold the object format
+/// of `commit`, a [full commit hash](is_full_commit_hash).
+///
+/// `None` for a SHA-1 commit: git creates SHA-1 repositories by default, and a
+/// git too old to know `--object-format` still runs a bare `git init`.
+fn object_format_option(commit: &str) -> Option<&'static str> {
+    (commit.len() == 64).then_some("--object-format=sha256")
 }
 
 /// True iff `repo` is safe to pass to git as a repository positional.
