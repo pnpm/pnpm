@@ -1,11 +1,17 @@
-use super::WatchdogAddress;
+use super::{
+    WATCHDOG_SCRIPT,
+    WatchdogAddress,
+};
 use crate::process::Command;
 use std::{
     io::{
         BufRead,
         BufReader,
+        Write as _,
     },
     process::Stdio,
+    thread::sleep,
+    time::Duration,
 };
 
 /// A pid that names a process other than pnpm's child, as the watchdog's
@@ -29,4 +35,36 @@ fn a_pid_that_is_not_a_child_is_not_addressed() {
     let _ = parent.wait();
     pnpm_ffi_signal::signal_target(pnpm_ffi_signal::Target::Process(grandchild), libc::SIGKILL);
     assert!(matches!(address, WatchdogAddress::Gone), "a grandchild should not be addressed");
+}
+
+/// A `TMOUT` inherited from the environment does not end the watch of a
+/// group that outlives it ([pnpm/pnpm#19149](https://github.com/pnpm/pnpm/issues/19149)).
+#[test]
+fn an_inherited_tmout_does_not_end_the_watch() {
+    let mut leader = Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .spawn()
+        .expect("spawn the group leader");
+    let mut watchdog = Command::new("bash")
+        .args(["-c", WATCHDOG_SCRIPT])
+        .env("TMOUT", "1")
+        .stdin(Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("spawn the watchdog under bash");
+    let mut lifeline = watchdog.stdin.take().expect("piped stdin");
+    writeln!(lifeline, "+{}", leader.id()).expect("watch the group");
+
+    sleep(Duration::from_millis(2500));
+    let still_running = leader
+        .try_wait()
+        .expect("poll the group leader")
+        .is_none();
+
+    drop(lifeline);
+    let _ = watchdog.wait();
+    let _ = leader.kill();
+    let _ = leader.wait();
+    assert!(still_running, "the group should outlive `TMOUT`");
 }
