@@ -11,6 +11,8 @@ mod metadata_cache_filtered_write_failure;
 
 mod release_age_upgrade;
 
+mod mirror_persist_view;
+
 use mockito::Matcher;
 use pnpm_network::{
     AuthHeaders,

@@ -27,7 +27,7 @@ use crate::{
 /// conditional revalidation. After this age the mirror is fetched again.
 pub(crate) const UNVALIDATED_MIRROR_MAX_AGE: SignedDuration = SignedDuration::from_mins(5);
 
-/// What [`MirrorShortcuts::decide`] reads.
+/// What [`MirrorFastPathPlan::decide`] reads.
 #[derive(Clone, Copy)]
 pub(super) struct RouteInputs<'a> {
     pub network: NetworkPolicy,
@@ -54,9 +54,8 @@ pub(super) struct RouteRequest {
 }
 
 impl RouteInputs<'_> {
-    /// Whether a range pick could be settled from the mirror at all: every
-    /// option that makes the answer depend on fresh metadata rules it out.
-    fn range_pick_is_stable(&self) -> bool {
+    /// Whether the range conditions independent of `minimumReleaseAge` hold.
+    fn base_range_pick_is_stable(&self) -> bool {
         let request = self.request;
         request.spec_type == RegistryPackageSpecType::Range
             && !self.network.reads_cache_first()
@@ -65,7 +64,20 @@ impl RouteInputs<'_> {
             && !request.update_checksums
             && self.policy.trust_policy != Some(TrustPolicy::NoDowngrade)
             && !request.has_blocked_versions
-            && !self.policy.release_age_applies_to(self.pkg_name)
+    }
+
+    /// Whether a range pick could be settled from the mirror at all: every
+    /// option that makes the answer depend on fresh metadata rules it out.
+    pub(super) fn range_pick_is_stable(&self) -> bool {
+        self.base_range_pick_is_stable() && !self.policy.release_age_applies_to(self.pkg_name)
+    }
+
+    /// Whether [`Self::written_after`] can ever apply before evaluating the
+    /// release-age exclusion policy.
+    fn may_apply_written_after(&self) -> bool {
+        let range_offline = self.network.forbids_registry()
+            && self.request.spec_type == RegistryPackageSpecType::Range;
+        self.policy.published_by.is_some() && !range_offline
     }
 
     /// Whether a pick from a stale mirror is the one the registry would give.
@@ -80,61 +92,68 @@ impl RouteInputs<'_> {
 
     /// The `minimumReleaseAge` cutoff when a mirror written at or after it
     /// may answer the pick: such a mirror cannot be missing a mature version.
-    /// The last mirror read, asked only after [`MirrorShortcuts::decide`]
+    /// The last mirror read, asked only after [`MirrorFastPathPlan::decide`]
     /// let the mirror answer and the reads it returned missed.
     pub(super) fn written_after(&self) -> Option<Timestamp> {
-        let cutoff = self.policy.published_by?;
-        let range_offline = self.network.forbids_registry()
-            && self.request.spec_type == RegistryPackageSpecType::Range;
-        (!range_offline && self.policy.release_age_applies_to(self.pkg_name)).then_some(cutoff)
+        self.may_apply_written_after()
+            .then(|| {
+                self.policy.published_by.filter(|_| {
+                    self.policy.release_age_applies_to(self.pkg_name)
+                })
+            })
+            .flatten()
     }
 }
 
-/// The mirror reads a pick tries before taking the fetch permit, in order.
-/// [`RouteInputs::written_after`] is the last of them.
+/// The non-header mirror-fast-path decisions for one pick, computed with at
+/// most one evaluation of the release-age exclusion policy.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct MirrorShortcuts {
-    /// A pinned version the mirror holds.
+pub(super) struct MirrorFastPathPlan {
     pub exact_version: bool,
-    /// A range whose lockfile version dominates every other selector.
     pub dominant_lockfile_version: bool,
-    /// A public mirror stored without an `ETag`, while
-    /// [`unvalidated_mirror_is_fresh`] holds. A private route still
-    /// contacts the registry so a `401` is not hidden behind the mirror.
-    ///
-    /// The only shortcut whose pick depends on the mirror being current, so
-    /// the only one closed by [`mirror_may_answer`]. The others pick the same
-    /// version whatever was published after the mirror was written.
-    pub unvalidated_mirror: bool,
+    pub may_check_unvalidated_mirror: bool,
+    pub written_after: Option<Timestamp>,
 }
 
-impl MirrorShortcuts {
-    /// `None` when the mirror may not answer the pick at all.
+impl MirrorFastPathPlan {
     pub(super) fn decide(inputs: &RouteInputs<'_>) -> Option<Self> {
         let RouteInputs {
             network,
             request,
             public_scope,
-            mirror,
+            policy,
             ..
         } = *inputs;
         if request.refresh_metadata && !network.reads_cache_first() {
             return None;
         }
-        let stable_range = inputs.range_pick_is_stable();
-        let mirror_has_no_etag =
-            mirror.is_some_and(|headers| headers.etag.as_deref().is_none_or(str::is_empty));
-        Some(MirrorShortcuts {
-            exact_version: request.spec_type == RegistryPackageSpecType::Version
-                && !request.include_latest_tag
-                && !request.update_checksums,
-            dominant_lockfile_version: stable_range,
-            unvalidated_mirror: stable_range
-                && public_scope
-                && mirror_has_no_etag
-                && mirror_may_answer(network, mirror),
+        let base_range_stable = inputs.base_range_pick_is_stable();
+        let may_written_after = inputs.may_apply_written_after();
+        let release_age_applies = (base_range_stable || may_written_after)
+            && policy.release_age_applies_to(inputs.pkg_name);
+        let dominant_lockfile_version = base_range_stable && !release_age_applies;
+        Some(MirrorFastPathPlan {
+            exact_version: exact_version_shortcut(request),
+            dominant_lockfile_version,
+            may_check_unvalidated_mirror: dominant_lockfile_version && public_scope,
+            written_after: policy.published_by.filter(|_| may_written_after && release_age_applies),
         })
     }
+}
+
+fn exact_version_shortcut(request: RouteRequest) -> bool {
+    request.spec_type == RegistryPackageSpecType::Version
+        && !request.include_latest_tag
+        && !request.update_checksums
+}
+
+pub(super) fn headers_allow_unvalidated_mirror(
+    network: NetworkPolicy,
+    mirror: Option<&MetaHeaders>,
+) -> bool {
+    let mirror_has_no_etag =
+        mirror.is_some_and(|headers| headers.etag.as_deref().is_none_or(str::is_empty));
+    mirror_has_no_etag && mirror_may_answer(network, mirror)
 }
 
 /// What a pick from an in-memory entry must pass before it is served.
@@ -184,7 +203,7 @@ impl CacheHitCheck {
 }
 
 /// Whether a mirror written at `mtime` is young enough for
-/// [`MirrorShortcuts::unvalidated_mirror`].
+/// [`headers_allow_unvalidated_mirror`].
 ///
 /// The age is compared in both directions. A mirror dated far in the future,
 /// for example after the clock was set back, has an unknown age and is not

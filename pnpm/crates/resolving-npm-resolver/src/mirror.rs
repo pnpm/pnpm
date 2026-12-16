@@ -48,6 +48,8 @@
 
 #[cfg(test)]
 pub(crate) mod save_fail;
+#[cfg(test)]
+pub(crate) mod test_stats;
 
 pub use headers::MetaHeaders;
 pub use legacy::{
@@ -56,6 +58,7 @@ pub use legacy::{
     find_legacy_pkg_mirror,
     get_legacy_pkg_mirror_paths,
 };
+pub(crate) use read_records::MirrorProbe;
 pub use registry_key::{
     EncodeRegistryError,
     decode_registry_name,
@@ -69,11 +72,21 @@ pub use release_records::{
     RecordKind,
     release_record_path,
 };
+pub(crate) use write_records::save_meta_indexed_and_load;
 
 mod read_records;
 use read_records::{
     held_mirror_file_cap,
     load_meta_with_hold_cap,
+    load_meta_with_probe_with_hold_cap,
+    probe_meta_headers,
+};
+
+mod write_records;
+use write_records::{
+    TempOpenMode,
+    save_meta_with,
+    write_indexed_mirror,
 };
 
 mod registry_key;
@@ -94,7 +107,6 @@ use std::{
     },
     io::{
         self,
-        BufWriter,
         Read,
         Write,
     },
@@ -305,50 +317,8 @@ pub fn save_meta_indexed_with_headers(
     meta: &Package,
     headers: &MetaHeaders,
 ) -> Result<(), SaveMetaError> {
-    let headers =
-        serde_json::to_string(headers).map_err(EncodeMetaError).map_err(SaveMetaError::Encode)?;
-
-    // A version manifest past the loader's fragment bound would be
-    // persisted only to be skipped on every read; omit it so the saved and
-    // served views agree.
-    let fragments: Vec<_> = meta.versions
-        .fragments()
-        .filter(|(_, json)| u32::try_from(json.len()).is_ok_and(|len| len <= MAX_FRAGMENT_LEN))
-        .collect();
-    let mut offset = 0;
-    #[expect(
-        clippy::cast_possible_truncation,
-        reason = "`fragments` keeps only a fragment whose length fits `u32`"
-    )]
-    let spans = fragments
-        .iter()
-        .map(|(version, json)| {
-            let span = ((*version).clone(), offset, json.len() as u32);
-            offset += json.len() as u64;
-            span
-        })
-        .collect();
-
-    let index = serde_json::to_string(&MirrorIndex {
-        name: meta.name.clone(),
-        dist_tags: meta.dist_tags.clone(),
-        time: meta.time.clone(),
-        homepage: meta.homepage.clone(),
-        versions: spans,
-    })
-    .map_err(EncodeMetaError)
-    .map_err(SaveMetaError::Encode)?;
-
-    save_meta_with(pkg_mirror, |file| {
-        let mut writer = BufWriter::new(file);
-        writeln!(writer, "{MIRROR_FORMAT_ID} {} {}", headers.len(), index.len())?;
-        writer.write_all(headers.as_bytes())?;
-        writer.write_all(index.as_bytes())?;
-        for (_, json) in &fragments {
-            writer.write_all(json.as_bytes())?;
-        }
-        writer.flush()
-    })
+    write_indexed_mirror(pkg_mirror, meta, headers, TempOpenMode::WriteOnly)?;
+    Ok(())
 }
 
 /// Atomically persist `meta` at `pkg_mirror` in pnpm's two-line
@@ -561,11 +531,34 @@ pub async fn load_meta_async(pkg_mirror: Option<&Path>) -> Option<Package> {
     tokio::task::spawn_blocking(move || load_meta(&pkg_mirror)).await.ok().flatten()
 }
 
+/// Load a mirror together with its [`MirrorProbe`] state in one blocking task.
+pub(crate) async fn load_meta_with_probe_async(
+    pkg_mirror: Option<&Path>,
+) -> (Option<Package>, MirrorProbe) {
+    let Some(pkg_mirror) = pkg_mirror else {
+        return (None, MirrorProbe::Missing);
+    };
+    let pkg_mirror = pkg_mirror.to_path_buf();
+    let hold_cap = held_mirror_file_cap();
+    tokio::task::spawn_blocking(move || load_meta_with_probe_with_hold_cap(&pkg_mirror, hold_cap))
+        .await
+        .unwrap_or((None, MirrorProbe::Present { headers: None, mtime: None }))
+}
+
+/// Probe a mirror file's presence, mtime, and headers without reading the index.
+pub(crate) async fn probe_meta_headers_async(pkg_mirror: Option<&Path>) -> MirrorProbe {
+    let Some(pkg_mirror) = pkg_mirror else {
+        return MirrorProbe::Missing;
+    };
+    let pkg_mirror = pkg_mirror.to_path_buf();
+    tokio::task::spawn_blocking(move || probe_meta_headers(&pkg_mirror)).await
+        .unwrap_or(MirrorProbe::Present { headers: None, mtime: None })
+}
+
 /// Async sibling of [`load_meta_headers`]. Same rationale as
 /// [`load_meta_async`].
 pub async fn load_meta_headers_async(pkg_mirror: Option<&Path>) -> Option<MetaHeaders> {
-    let pkg_mirror = pkg_mirror?.to_path_buf();
-    tokio::task::spawn_blocking(move || load_meta_headers(&pkg_mirror)).await.ok().flatten()
+    probe_meta_headers_async(pkg_mirror).await.into_headers()
 }
 
 /// Atomic write: serialize to a sibling temp file, then `rename` it
@@ -574,37 +567,7 @@ pub async fn load_meta_headers_async(pkg_mirror: Option<&Path>) -> Option<MetaHe
 /// The rename is the only atomic step; an observer sees either the
 /// old contents or the new ones, never a torn body line.
 pub fn save_meta(pkg_mirror: &Path, contents: &[u8]) -> Result<(), SaveMetaError> {
-    save_meta_with(pkg_mirror, |file| file.write_all(contents))
-}
-
-/// [`save_meta`] with the contents produced by `write` into the temp file.
-fn save_meta_with(
-    pkg_mirror: &Path,
-    write: impl FnOnce(&mut File) -> io::Result<()>,
-) -> Result<(), SaveMetaError> {
-    #[cfg(test)]
-    if let Some(error) = save_fail::forced_mirror_save_error(pkg_mirror) {
-        return Err(error);
-    }
-    let dir = pkg_mirror.parent().unwrap_or_else(|| Path::new("."));
-    fs::create_dir_all(dir)
-        .map_err(|error| SaveMetaError::CreateDir { dir: dir.to_path_buf(), error })?;
-    let temp = temp_sibling_path(pkg_mirror);
-    {
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)
-            .map_err(|error| SaveMetaError::WriteTemp { temp: temp.clone(), error })?;
-        write(&mut file).map_err(|error| SaveMetaError::WriteTemp { temp: temp.clone(), error })?;
-    }
-    fs::rename(&temp, pkg_mirror)
-        .map_err(|error| {
-            // Best-effort cleanup so a stale temp doesn't accumulate on
-            // a rename failure (e.g. cross-device move on an unusual mount).
-            let _ = fs::remove_file(&temp);
-            SaveMetaError::Rename { temp, target: pkg_mirror.to_path_buf(), error }
-        })?;
+    save_meta_with(pkg_mirror, TempOpenMode::WriteOnly, |file| file.write_all(contents))?;
     Ok(())
 }
 

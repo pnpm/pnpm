@@ -1,3 +1,9 @@
+use std::sync::atomic::{
+    AtomicU64,
+    AtomicUsize,
+    Ordering,
+};
+
 use super::{
     Arc,
     DashMap,
@@ -83,6 +89,32 @@ pub trait PackageMetaCache: Send + Sync {
     fn set_unverified(&self, key: String, meta: Arc<Package>, written_at: Option<Timestamp>);
 }
 
+#[derive(Debug, Default)]
+pub(super) struct FetchSlot {
+    semaphore: std::sync::OnceLock<Arc<Semaphore>>,
+    mirror_epoch: AtomicU64,
+    mirror_writes_in_flight: AtomicUsize,
+}
+
+pub(super) struct MirrorWriteGuard {
+    slot: Arc<FetchSlot>,
+}
+
+impl Drop for MirrorWriteGuard {
+    fn drop(&mut self) {
+        // Bump the epoch before clearing the in-flight count so any reader
+        // seeing zero active writers also observes the new epoch.
+        self.slot.mirror_epoch.fetch_add(1, Ordering::Release);
+        self.slot.mirror_writes_in_flight.fetch_sub(1, Ordering::Release);
+    }
+}
+
+impl FetchSlot {
+    fn semaphore(&self) -> Arc<Semaphore> {
+        Arc::clone(self.semaphore.get_or_init(|| Arc::new(Semaphore::new(1))))
+    }
+}
+
 /// The packument-fetching state one install owns, shared across every
 /// [`PickPackageContext`](super::PickPackageContext) in it so the npm and named-registry resolvers
 /// coalesce against the same in-flight set.
@@ -102,7 +134,7 @@ pub struct PackumentFetchState {
     /// the first caller acquires it and runs the disk-then-network flow,
     /// later ones wait, then re-check [`PackageMetaCache`] and short-circuit
     /// on the hit the winner just wrote, so only the first hits the network.
-    pub(super) limits: DashMap<String, Arc<Semaphore>>,
+    pub(super) limits: DashMap<String, Arc<FetchSlot>>,
     /// The packument each cache key's release-age upgrade last got a `304`
     /// for. Holding the document itself (compared by [`Arc::ptr_eq`]) rather
     /// than a bare flag keeps the answer tied to what was revalidated, so a
@@ -138,6 +170,43 @@ impl PackumentFetchState {
     /// revalidated from the registry this install.
     pub(super) fn mark_registry_verified(&self, cache_key: String) {
         self.registry_verified.insert(cache_key);
+    }
+
+    fn slot_for(&self, key: &str) -> Arc<FetchSlot> {
+        if let Some(slot) = self.limits.get(key) {
+            return Arc::clone(slot.value());
+        }
+        Arc::clone(
+            self.limits
+                .entry(key.to_string())
+                .or_insert_with(|| Arc::new(FetchSlot::default()))
+                .value(),
+        )
+    }
+
+    pub(super) fn limit_for(&self, key: &str) -> Arc<Semaphore> {
+        self.slot_for(key).semaphore()
+    }
+
+    pub(super) fn mirror_epoch(&self, key: &str) -> u64 {
+        self.limits
+            .get(key)
+            .map_or(0, |slot| slot.mirror_epoch.load(Ordering::Acquire))
+    }
+
+    pub(super) fn begin_mirror_write(&self, key: &str) -> MirrorWriteGuard {
+        let slot = self.slot_for(key);
+        slot.mirror_writes_in_flight.fetch_add(1, Ordering::AcqRel);
+        MirrorWriteGuard { slot }
+    }
+
+    pub(super) fn mirror_state_stale(&self, key: &str, epoch_before: u64) -> bool {
+        self.limits
+            .get(key)
+            .is_some_and(|slot| {
+                slot.mirror_writes_in_flight.load(Ordering::Acquire) > 0
+                    || slot.mirror_epoch.load(Ordering::Acquire) != epoch_before
+            })
     }
 
     /// Whether the packument under `cache_key` was fetched or revalidated

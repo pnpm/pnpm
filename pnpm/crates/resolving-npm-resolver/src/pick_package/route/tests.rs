@@ -1,14 +1,34 @@
 use super::{
     CacheHitCheck,
     DiskFirst,
-    MirrorShortcuts,
+    MirrorFastPathPlan,
     PackumentSource,
     RouteInputs,
     RouteRequest,
     UNVALIDATED_MIRROR_MAX_AGE,
     fetch_failure_falls_back,
+    headers_allow_unvalidated_mirror,
     unvalidated_mirror_is_fresh,
 };
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct MirrorShortcuts {
+    exact_version: bool,
+    dominant_lockfile_version: bool,
+    unvalidated_mirror: bool,
+}
+
+impl MirrorShortcuts {
+    fn decide(inputs: &RouteInputs<'_>) -> Option<Self> {
+        let plan = MirrorFastPathPlan::decide(inputs)?;
+        Some(MirrorShortcuts {
+            exact_version: plan.exact_version,
+            dominant_lockfile_version: plan.dominant_lockfile_version,
+            unvalidated_mirror: plan.may_check_unvalidated_mirror
+                && headers_allow_unvalidated_mirror(inputs.network, inputs.mirror),
+        })
+    }
+}
 use crate::{
     PackagePickPolicy,
     mirror::MetaHeaders,
@@ -135,6 +155,43 @@ fn a_package_excluded_from_the_release_age_keeps_the_range_shortcuts() {
         PackagePickPolicy { published_by_exclude: Some(&exclude), ..release_age_policy() };
     let decided = MirrorShortcuts::decide(&range_pick(&excluded, None));
     assert_eq!(decided, Some(RANGE_SHORTCUTS));
+}
+
+#[test]
+fn mirror_fast_path_plan_matches_individual_route_decisions() {
+    let exclude = create_package_version_policy([PKG_NAME]).unwrap();
+    let release_age = release_age_policy();
+    let excluded = PackagePickPolicy { published_by_exclude: Some(&exclude), ..release_age };
+    let cases = [
+        ("range no policy", range_pick(&NO_POLICY, None)),
+        ("range release age", range_pick(&release_age, None)),
+        ("range excluded", range_pick(&excluded, None)),
+        (
+            "range private excluded",
+            RouteInputs { public_scope: false, ..range_pick(&excluded, None) },
+        ),
+        (
+            "range offline release age",
+            RouteInputs { network: NetworkPolicy::Offline, ..range_pick(&release_age, None) },
+        ),
+        ("version release age", version_pick(&release_age, None)),
+        (
+            "version refresh",
+            with_request(version_pick(&release_age, None), |request| {
+                request.refresh_metadata = true;
+            }),
+        ),
+    ];
+    for (name, inputs) in cases {
+        let expected = MirrorShortcuts::decide(&inputs)
+            .map(|shortcuts| MirrorFastPathPlan {
+                exact_version: shortcuts.exact_version,
+                dominant_lockfile_version: shortcuts.dominant_lockfile_version,
+                may_check_unvalidated_mirror: inputs.range_pick_is_stable() && inputs.public_scope,
+                written_after: inputs.written_after(),
+            });
+        assert_eq!(MirrorFastPathPlan::decide(&inputs), expected, "{name}");
+    }
 }
 
 #[test]
