@@ -38,7 +38,6 @@ fn detect_dep_types(
 ) -> HashMap<PackageKey, DepType> {
     let snapshots = lockfile.snapshots.as_ref();
     let mut dep_types: HashMap<PackageKey, DepType> = HashMap::new();
-    let mut walked: HashSet<(PackageKey, bool)> = HashSet::new();
 
     let dev_keys =
         importer_roots(lockfile, |importer| std::slice::from_ref(&importer.dev_dependencies));
@@ -48,8 +47,14 @@ fn detect_dep_types(
         importer_roots(lockfile, |importer| std::slice::from_ref(&importer.optional_dependencies));
     let prod_keys = [prod_keys, optional_keys].concat();
 
-    detect_dep_types_walk(snapshots, &mut dep_types, &mut walked, dev_keys, true, transitive);
-    detect_dep_types_walk(snapshots, &mut dep_types, &mut walked, prod_keys, false, transitive);
+    for key in reachable_keys(snapshots, dev_keys, transitive) {
+        dep_types.insert(key, DepType::DevOnly);
+    }
+    // A package the dev walk reached and the prod walk reaches too is
+    // production, not dev-only.
+    for key in reachable_keys(snapshots, prod_keys, transitive) {
+        dep_types.insert(key, DepType::ProdOnly);
+    }
     dep_types
 }
 
@@ -70,42 +75,26 @@ fn importer_roots<'a>(
         .collect()
 }
 
-fn detect_dep_types_walk(
+/// Every package `initial_keys` reach, each listed once.
+fn reachable_keys(
     snapshots: Option<&HashMap<PackageKey, SnapshotEntry>>,
-    dep_types: &mut HashMap<PackageKey, DepType>,
-    walked: &mut HashSet<(PackageKey, bool)>,
     initial_keys: Vec<PackageKey>,
-    is_dev: bool,
     transitive: TransitiveEdges<'_>,
-) {
+) -> Vec<PackageKey> {
+    let mut walked: HashSet<PackageKey> = HashSet::new();
+    let mut reached = Vec::new();
     let mut queue = initial_keys;
 
     while let Some(key) = queue.pop() {
-        if !walked.insert((key.clone(), is_dev)) {
+        if !walked.insert(key.clone()) {
             continue;
         }
-        record_dep_type(dep_types, &key, is_dev);
-
-        let Some(snapshot) = snapshots.and_then(|snapshots| snapshots.get(&key)) else {
-            continue;
-        };
-
-        queue.extend(transitive.children(&key, snapshot));
+        if let Some(snapshot) = snapshots.and_then(|snapshots| snapshots.get(&key)) {
+            queue.extend(transitive.children(&key, snapshot));
+        }
+        reached.push(key);
     }
-}
-
-/// Record what a package is reachable as. A package the dev walk already
-/// recorded and the prod walk reaches too is production, not dev-only.
-fn record_dep_type(dep_types: &mut HashMap<PackageKey, DepType>, key: &PackageKey, is_dev: bool) {
-    if is_dev {
-        dep_types.entry(key.clone()).or_insert(DepType::DevOnly);
-        return;
-    }
-    if dep_types.get(key) == Some(&DepType::DevOnly) {
-        dep_types.insert(key.clone(), DepType::ProdOnly);
-        return;
-    }
-    dep_types.entry(key.clone()).or_insert(DepType::ProdOnly);
+    reached
 }
 
 pub(super) fn collect_components(

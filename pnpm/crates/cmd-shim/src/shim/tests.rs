@@ -2,6 +2,8 @@
     clippy::disallowed_methods,
     reason = "test setup starts processes the executor does not run"
 )]
+#[cfg(unix)]
+use super::sh::write_windows_host_sh_node_path;
 use super::{
     CmdShimBatch,
     ScriptRuntime,
@@ -26,7 +28,6 @@ use super::{
         SH_SHIM_WSLPATH_LINE,
         strip_exe_suffix,
         upper_case_cmd_switch,
-        write_sh_node_path,
     },
 };
 use crate::{
@@ -768,12 +769,11 @@ fn read_head_filled_terminates_on_zero_byte_read_from_fake() {
     struct EofAfterOne;
     impl FsReadHead for EofAfterOne {
         fn read_head(_: &Path, offset: u64, buf: &mut [u8]) -> io::Result<usize> {
-            if offset == 0 && !buf.is_empty() {
-                buf[0] = b'X';
-                Ok(1)
-            } else {
-                Ok(0) // EOF on subsequent calls
+            if offset != 0 || buf.is_empty() {
+                return Ok(0); // EOF on subsequent calls
             }
+            buf[0] = b'X';
+            Ok(1)
         }
     }
 
@@ -1355,7 +1355,7 @@ fn a_windows_sh_shim_picks_the_node_path_form_when_it_runs() {
         r"E:\hostile$(touch pwned)`touch pwned`".to_owned(),
     ];
     let mut block = String::new();
-    write_sh_node_path(&mut block, &node_path, true);
+    write_windows_host_sh_node_path(&mut block, &node_path);
 
     let run = |msys: &str, inherited: Option<&str>| {
         let command = std::process::Command::new("/bin/sh")
@@ -1393,12 +1393,19 @@ fn a_windows_sh_shim_picks_the_node_path_form_when_it_runs() {
 }
 
 #[test]
+#[cfg_attr(windows, ignore = "asserts Unix NODE_PATH output")]
 fn a_unix_sh_shim_keeps_its_node_path_block() {
-    let mut block = String::new();
-    write_sh_node_path(&mut block, &["/proj/node_modules/.pnpm/node_modules".to_owned()], false);
-    assert_eq!(
-        block,
-        "if [ -z \"$NODE_PATH\" ]; then\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules'\nelse\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules':\"$NODE_PATH\"\nfi\n",
+    let body = generate_sh_shim(
+        Path::new("/proj/node_modules/foo/bin/foo.js"),
+        Path::new("/proj/node_modules/.bin/foo"),
+        None,
+        &["/proj/node_modules/.pnpm/node_modules".to_owned()],
+        None,
+    );
+    assert!(
+        body.contains("if [ -z \"$NODE_PATH\" ]; then\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules'\nelse\n  export NODE_PATH='/proj/node_modules/.pnpm/node_modules':\"$NODE_PATH\"\nfi\n",
+        ),
+        "body:\n{body}",
     );
 }
 

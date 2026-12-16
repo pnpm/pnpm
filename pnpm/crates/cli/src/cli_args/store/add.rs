@@ -231,20 +231,27 @@ fn store_resolve_options(dir: &Path) -> ResolveOptions {
 /// the rest, which leaves this line as the only place the cause
 /// is reported, so it carries the code the top-level handler
 /// would otherwise have printed.
-fn report_add_failure<Reporter: self::Reporter>(error: &miette::Report, tarball: Option<&str>) {
-    let code = error
+fn report_add_failure<Reporter: self::Reporter>(error: &miette::Report) {
+    let code = error_code_prefix(error);
+    emit_global_warning::<Reporter>(&format!("{code}{error}"));
+}
+
+/// [`report_add_failure`] for a specifier that names `tarball`, which the
+/// warning shows redacted.
+fn report_tarball_add_failure<Reporter: self::Reporter>(error: &miette::Report, tarball: &str) {
+    let code = error_code_prefix(error);
+    let display = redact_specifier_for_display(tarball);
+    let cause = redact_and_sanitize(&error.to_string().replace(tarball, &display));
+    Reporter::emit(&LogEvent::TarballWarning(TarballWarningLog {
+        log: GlobalLog { level: LogLevel::Warn, message: format!("{display}: {code}{cause}") },
+        tarball: display,
+    }));
+}
+
+fn error_code_prefix(error: &miette::Report) -> String {
+    error
         .code()
-        .map_or_else(String::new, |code| format!("{code}: "));
-    if let Some(tarball) = tarball {
-        let display = redact_specifier_for_display(tarball);
-        let cause = redact_and_sanitize(&error.to_string().replace(tarball, &display));
-        Reporter::emit(&LogEvent::TarballWarning(TarballWarningLog {
-            log: GlobalLog { level: LogLevel::Warn, message: format!("{display}: {code}{cause}") },
-            tarball: display,
-        }));
-    } else {
-        emit_global_warning::<Reporter>(&format!("{code}{error}"));
-    }
+        .map_or_else(String::new, |code| format!("{code}: "))
 }
 
 /// Everything one specifier's resolve-and-fetch needs. Grouped so the
@@ -313,7 +320,7 @@ impl<'a> AddOne<'a> {
             has_failures: !expanded.empty_directories.is_empty(),
         };
         for empty_directory in expanded.empty_directories {
-            report_add_failure::<Reporter>(&miette::Report::new(empty_directory), None);
+            report_add_failure::<Reporter>(&miette::Report::new(empty_directory));
         }
         futures_util::stream::iter(expanded.packages)
             .map(|package| async move { self.add_one::<Reporter>(&package).await })
@@ -338,7 +345,7 @@ impl<'a> AddOne<'a> {
                 let tarball =
                     has_http_scheme(package) || pnpm_local_spec::is_tarball_filename(package);
                 if tarball {
-                    report_add_failure::<Reporter>(error, Some(package));
+                    report_tarball_add_failure::<Reporter>(error, package);
                 } else {
                     emit_global_warning::<Reporter>(&format!(
                         "{}: {error}",
@@ -353,7 +360,7 @@ impl<'a> AddOne<'a> {
                 package: package.to_owned(),
                 resolved_via: resolved.resolved_via,
             };
-            report_add_failure::<Reporter>(&error.into(), None);
+            report_add_failure::<Reporter>(&error.into());
             return None;
         };
 
@@ -364,7 +371,7 @@ impl<'a> AddOne<'a> {
         };
         self.fetch_archive::<Reporter>(&archive, &resolved.resolved_via, integrity)
             .await
-            .inspect_err(|error| report_add_failure::<Reporter>(error, Some(package_url)))
+            .inspect_err(|error| report_tarball_add_failure::<Reporter>(error, package_url))
             .ok()?;
         Some(package_id)
     }

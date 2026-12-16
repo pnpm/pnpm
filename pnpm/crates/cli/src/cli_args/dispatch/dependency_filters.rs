@@ -44,47 +44,51 @@ pub(super) struct SelectorBase<'a> {
     pub(super) workspace_root: &'a Path,
 }
 
-/// The project part of each of `selectors`. With `dependency_filters`, every
-/// selector is also appended there, and the list is cleared when none of them
-/// names dependencies. Without it, a selector that names dependencies is
-/// rejected, as `--filter-prod` does.
-pub(super) fn project_parts(
+/// The project part of each `--filter` selector. Every selector is also
+/// appended to `dependency_filters`, and the list is cleared when none of
+/// them names dependencies.
+pub(super) fn filter_project_parts(
     selectors: &[String],
-    mut dependency_filters: Option<&mut Vec<DependencyFilter>>,
+    dependency_filters: &mut Vec<DependencyFilter>,
     base: &SelectorBase<'_>,
 ) -> Result<Vec<String>, InvalidDependencySelector> {
     let mut project_parts = Vec::with_capacity(selectors.len());
     for selector in selectors {
         let split = split_dependency_selector(selector)?;
-        let names_dependencies = split.dependencies.is_some();
-        match dependency_filters.as_deref_mut() {
-            Some(dependency_filters) => {
-                let dependency_part = &selector[split.project.len()..];
-                let project = protect_dependency_delimiter(&rebase_project_selector(
-                    split.project,
-                    base.prefix,
-                    base.workspace_root,
-                ));
-                dependency_filters.push(DependencyFilter {
-                    selector: selector.clone(),
-                    from_workspace_root: format!("{project}{dependency_part}"),
-                    names_dependencies,
-                });
-            }
-            None if names_dependencies => {
-                return Err(InvalidDependencySelector {
-                    selector: selector.clone(),
-                    reason: "only --filter selects dependencies",
-                });
-            }
-            None => {}
-        }
+        let dependency_part = &selector[split.project.len()..];
+        let project = protect_dependency_delimiter(&rebase_project_selector(
+            split.project,
+            base.prefix,
+            base.workspace_root,
+        ));
+        dependency_filters.push(DependencyFilter {
+            selector: selector.clone(),
+            from_workspace_root: format!("{project}{dependency_part}"),
+            names_dependencies: split.dependencies.is_some(),
+        });
         project_parts.push(split.project.to_string());
     }
-    if let Some(dependency_filters) = dependency_filters
-        && !dependency_filters.iter().any(|filter| filter.names_dependencies)
-    {
+    if !dependency_filters.iter().any(|filter| filter.names_dependencies) {
         dependency_filters.clear();
+    }
+    Ok(project_parts)
+}
+
+/// The project part of each `--filter-prod` selector. A selector that names
+/// dependencies is rejected.
+pub(super) fn filter_prod_project_parts(
+    selectors: &[String],
+) -> Result<Vec<String>, InvalidDependencySelector> {
+    let mut project_parts = Vec::with_capacity(selectors.len());
+    for selector in selectors {
+        let split = split_dependency_selector(selector)?;
+        if split.dependencies.is_some() {
+            return Err(InvalidDependencySelector {
+                selector: selector.clone(),
+                reason: "only --filter selects dependencies",
+            });
+        }
+        project_parts.push(split.project.to_string());
     }
     Ok(project_parts)
 }

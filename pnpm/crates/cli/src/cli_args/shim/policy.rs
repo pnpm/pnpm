@@ -43,48 +43,59 @@ use std::{
     },
 };
 
-/// Record (or clear) `package`'s entry in the global `config.yaml`'s
-/// `globalShims` record, which is what the dispatcher consults at run
-/// time. The shim files and the setting are written together: a shim the
-/// setting disables would sit on `PATH` doing nothing but shadowing.
+/// Record `package`'s entry in the global `config.yaml`'s `globalShims`
+/// record, which is what the dispatcher consults at run time. The shim
+/// files and the setting are written together: a shim the setting disables
+/// would sit on `PATH` doing nothing but shadowing.
 pub(super) fn set_policy(
     config: &Config,
-    package: &str,
-    policy: Option<ShimPolicyValue>,
+    package: String,
+    policy: ShimPolicyValue,
 ) -> miette::Result<()> {
+    let config_dir = global_config_dir(config)?;
+    let mut entries = recorded_entries(&config_dir)?;
+    entries.insert(package, policy);
+    write_entries(&config_dir, entries)
+}
+
+/// Clear `package`'s entry from the `globalShims` record, as
+/// [`set_policy`] writes it.
+pub(super) fn clear_policy(config: &Config, package: &str) -> miette::Result<()> {
     let config_dir = global_config_dir(config)?;
     // A global off switch holds no entries to clear, and replacing it
     // with an empty record would turn the built-in shims back on.
-    if policy.is_none() && shims_disabled_globally(&config_dir)? {
+    if shims_disabled_globally(&config_dir)? {
         return Ok(());
     }
     let mut entries = recorded_entries(&config_dir)?;
-    match policy {
-        Some(policy) => {
-            entries.insert(package.to_string(), policy);
+    match entries.get(package) {
+        // Clearing an entry that switches a *built-in* shim off would
+        // switch it on: that entry is the only thing holding it back,
+        // and `pnpm shim rm` does not enable things. For anything
+        // else, an off entry is the user's to take back.
+        Some(policy) if !policy.dispatches() && dispatches_by_default(package) => {
+            return Ok(());
         }
-        None => match entries.get(package) {
-            // Clearing an entry that switches a *built-in* shim off would
-            // switch it on: that entry is the only thing holding it back,
-            // and `pnpm shim rm` does not enable things. For anything
-            // else, an off entry is the user's to take back.
-            Some(policy) if !policy.dispatches() && dispatches_by_default(package) => {
-                return Ok(());
-            }
-            // Clearing an entry the record does not hold changes nothing,
-            // and writing anyway would spell the built-in defaults out
-            // into the user's configuration as though they had chosen
-            // them.
-            None => return Ok(()),
-            Some(_) => {
-                entries.remove(package);
-            }
-        },
+        // Clearing an entry the record does not hold changes nothing,
+        // and writing anyway would spell the built-in defaults out
+        // into the user's configuration as though they had chosen
+        // them.
+        None => return Ok(()),
+        Some(_) => {
+            entries.remove(package);
+        }
     }
+    write_entries(&config_dir, entries)
+}
+
+fn write_entries(
+    config_dir: &Path,
+    entries: std::collections::HashMap<String, ShimPolicyValue>,
+) -> miette::Result<()> {
     let value = serde_json::to_value(GlobalShimsSetting::Entries(entries))
         .into_diagnostic()
         .wrap_err("serialize the globalShims setting")?;
-    fs::create_dir_all(&config_dir)
+    fs::create_dir_all(config_dir)
         .into_diagnostic()
         .wrap_err_with(|| format!("create {}", config_dir.display()))?;
     update_manifest_field(&config_dir.join(GLOBAL_CONFIG_YAML_FILENAME), "globalShims", &value)
@@ -123,7 +134,7 @@ pub(crate) fn record_package_manager_shims<'a>(
         {
             continue;
         }
-        set_policy(config, package, Some(ShimPolicyValue::Named(NamedShimPolicy::Auto)))?;
+        set_policy(config, package.to_string(), ShimPolicyValue::Named(NamedShimPolicy::Auto))?;
         added.insert(package.to_string());
     }
     Ok(added)

@@ -211,7 +211,7 @@ impl Storage {
         version: &HostedDocumentVersion,
         principal: Option<&str>,
     ) -> Result<PackageRemoval> {
-        let ids = match self.metadata.remove_package(name, Some(version), principal).await? {
+        let ids = match self.metadata.remove_package(name, version, principal).await? {
             crate::database::sql::RemovedPackage::Removed(ids) => ids,
             crate::database::sql::RemovedPackage::NotFound => return Ok(PackageRemoval::NotFound),
             crate::database::sql::RemovedPackage::Conflict => return Ok(PackageRemoval::Conflict),

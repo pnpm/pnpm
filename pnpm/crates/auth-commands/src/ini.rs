@@ -57,7 +57,7 @@ impl IniSettings {
     pub fn set(&mut self, key: &str, value: &str) {
         let mut updated = false;
         self.entries.retain_mut(|(entry_key, entry_value)| {
-            if entry_key.as_str() != key {
+            if entry_key != key {
                 return true;
             }
             if updated {

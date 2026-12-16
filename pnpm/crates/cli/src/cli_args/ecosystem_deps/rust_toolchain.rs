@@ -65,7 +65,7 @@ type PinAndNewer = Option<(Channel, Channel)>;
 /// a pinned release does not move inside its range.
 pub(super) async fn collect_rust_toolchain_outdated(
     project_dir: &Path,
-    workspace_name: Option<String>,
+    workspace_name: &str,
     query: &OutdatedQuery<'_>,
     run: &OutdatedRun,
 ) -> Result<Option<OutdatedPackage>> {
@@ -77,7 +77,7 @@ pub(super) async fn collect_rust_toolchain_outdated(
     }
     let Some(file) = governing_file(&run.config, project_dir) else { return Ok(None) };
     let Some((pin, newer)) = pin_and_newer_release(&file, run).await? else { return Ok(None) };
-    Ok(Some(outdated_row(&pin, &newer, workspace_name)))
+    Ok(Some(outdated_row(&pin, &newer, Some(workspace_name.to_string()))))
 }
 
 async fn pin_and_newer_release(file: &Path, run: &OutdatedRun) -> Result<PinAndNewer> {

@@ -32,7 +32,10 @@ use crate::{
     cli_args::config_warnings::emit_config_warning,
     config_overrides::apply_store_dir_override,
 };
-use engine_policy::engine_resolve_options;
+use engine_policy::{
+    engine_resolve_options,
+    engine_resolve_options_ignoring_maturity,
+};
 use env_installer_context::EnvInstallerContext;
 
 use miette::{
@@ -154,6 +157,13 @@ pub async fn prepare<Reporter: self::Reporter>(
 ///
 /// A caller that reads back what it recorded, to install or verify it, wants
 /// [`sync_package_manager_dependencies`] instead.
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::constant_branch_parameter,
+        reason = "`force_resync` passes through to the resolver; the only branch that names it is an `.await` desugaring"
+    )
+)]
 pub async fn record_running_package_manager_pin(
     config: &Config,
     root_dir: &Path,
@@ -193,15 +203,12 @@ pub async fn record_running_package_manager_pin(
 
 /// Resolve pnpm's own engine dependencies into the env lockfile's
 /// `packageManagerDependencies` block before the wanted lockfile is
-/// loaded. `force_resync` discards recorded entries and re-resolves them
-/// even when they look up to date.
+/// loaded.
 pub async fn sync_package_manager_dependencies(
     config: &Config,
     root_dir: &Path,
     wanted_specifier: &str,
     pnpm_version: &str,
-    frozen_lockfile: bool,
-    force_resync: bool,
 ) -> Result<EnvLockfile> {
     sync_engine_dependencies(
         &config.for_boot(),
@@ -209,8 +216,8 @@ pub async fn sync_package_manager_dependencies(
         pnpm_engine_packages(pnpm_version),
         wanted_specifier,
         pnpm_version,
-        frozen_lockfile,
-        force_resync,
+        false,
+        false,
     )
     .await
 }
@@ -282,7 +289,7 @@ pub async fn resolve_engine_version(
     package: &str,
     bare_specifier: &str,
 ) -> Result<Option<ResolvedEngine>> {
-    resolve_engine(config, package, bare_specifier, false).await
+    resolve_engine(config, package, bare_specifier, engine_resolve_options).await
 }
 
 /// Resolve as [`resolve_engine_version`], but without the `minimumReleaseAge`
@@ -294,19 +301,19 @@ pub async fn resolve_engine_version_ignoring_maturity(
     package: &str,
     bare_specifier: &str,
 ) -> Result<Option<ResolvedEngine>> {
-    resolve_engine(config, package, bare_specifier, true).await
+    resolve_engine(config, package, bare_specifier, engine_resolve_options_ignoring_maturity).await
 }
 
 async fn resolve_engine(
     config: &Config,
     package: &str,
     bare_specifier: &str,
-    ignore_maturity: bool,
+    resolve_options: fn(&Config) -> Result<ResolveOptions>,
 ) -> Result<Option<ResolvedEngine>> {
     let boot_config = config.for_boot();
     let config = &*boot_config;
     let context = EnvInstallerContext::for_package_manager(config)?;
-    let opts = engine_resolve_options(config, ignore_maturity)?;
+    let opts = resolve_options(config)?;
     resolve_engine_with(&context, package, bare_specifier, &opts).await
 }
 

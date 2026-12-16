@@ -124,7 +124,7 @@ fn effective_server_type(opts: TarballUrlOptions<'_>) -> Option<RegistryServerTy
         };
         DEFAULT_REGISTRY_SERVER_TYPES
             .iter()
-            .find(|(default_registry, _)| *default_registry == registry.as_ref())
+            .find(|(default_registry, _)| *default_registry == registry)
             .map(|(_, server_type)| *server_type)
     })
 }

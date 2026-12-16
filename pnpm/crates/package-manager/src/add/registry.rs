@@ -55,7 +55,7 @@ pub(super) async fn pick_latest_range(
             )
         })
         .await?
-        .resolve(package_name, false)
+        .resolve(package_name)
         .await
         .map_err(|error| AddError::ResolveLatest { name: package_name.to_string(), error })?;
     Ok(calc_version_range(&latest.version, None, None, inputs.add.range_spec_style))
@@ -222,15 +222,31 @@ pub(super) fn is_registry_style_specifier(
     parse_bare_specifier(specifier, Some(package_name), "latest", registry)
         .is_some_and(|parsed| parsed.normalized_bare_specifier.is_none())
 }
-/// The dist-tag `package_selector` requests, such as `legacy` in
-/// `foo@legacy`, or `default_tag` when it names no version.
-pub(super) fn requested_dist_tag<'a>(
+/// The dist-tag `package_selector` names, such as `legacy` in `foo@legacy`.
+pub(super) fn requested_dist_tag(package_selector: &str) -> Option<&str> {
+    is_aliased(package_selector)
+        .then(|| version_specifier(package_selector))
+        .flatten()
+        .and_then(dist_tag)
+}
+/// The dist-tag `package_selector` requests, or `default_tag` when it names
+/// no version.
+pub(super) fn requested_dist_tag_or<'a>(
     package_selector: &'a str,
-    default_tag: Option<&'a str>,
+    default_tag: &'a str,
 ) -> Option<&'a str> {
-    pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency(package_selector).alias?;
-    let specifier = super::specifier::split_name_spec(package_selector).1
-        .filter(|specifier| !specifier.is_empty())
-        .or(default_tag)?;
+    is_aliased(package_selector)
+        .then(|| version_specifier(package_selector).unwrap_or(default_tag))
+        .and_then(dist_tag)
+}
+fn is_aliased(package_selector: &str) -> bool {
+    pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency(package_selector)
+        .alias
+        .is_some()
+}
+fn version_specifier(package_selector: &str) -> Option<&str> {
+    super::specifier::split_name_spec(package_selector).1.filter(|specifier| !specifier.is_empty())
+}
+fn dist_tag(specifier: &str) -> Option<&str> {
     (!specifier.contains(':') && node_semver::Range::parse(specifier).is_err()).then_some(specifier)
 }

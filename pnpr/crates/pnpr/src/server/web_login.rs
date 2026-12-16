@@ -90,31 +90,51 @@ pub(super) struct WebLoginStart {
     pub(super) notice: HeaderValue,
 }
 
-/// Start a CLI web login for the client at `ip_address`, addressed through
-/// `registry`. With `renews`, its sign-in is to renew that browser session.
-/// `Err` is the response that refuses it.
+/// Start a CLI web login for the client at `ips`, addressed through
+/// `registry`. `Err` is the response that refuses it.
 pub(super) fn start_web_login(
     state: &AppState,
     registry: Option<&str>,
-    renews: Option<&str>,
-    (ip_address, peer_ip): (Option<IpAddr>, Option<IpAddr>),
+    ips: (Option<IpAddr>, Option<IpAddr>),
 ) -> Result<WebLoginStart, Response> {
+    admit_web_login(state, ips)?;
+    let tokens =
+        state.inner.identity.oidc.create_web_login().map_err(IntoResponse::into_response)?;
+    web_login_start(state, registry, &tokens)
+}
+
+/// [`start_web_login`] whose sign-in renews the browser session `session`.
+pub(super) fn start_renewal_web_login(
+    state: &AppState,
+    session: &str,
+    ips: (Option<IpAddr>, Option<IpAddr>),
+) -> Result<WebLoginStart, Response> {
+    admit_web_login(state, ips)?;
+    let tokens = state.inner.identity.oidc
+        .create_renewal_web_login(session)
+        .map_err(IntoResponse::into_response)?;
+    web_login_start(state, None, &tokens)
+}
+
+fn admit_web_login(
+    state: &AppState,
+    (ip_address, peer_ip): (Option<IpAddr>, Option<IpAddr>),
+) -> Result<(), Response> {
     if login_providers(state).is_empty() {
         return Err(not_found());
     }
-    if let Err(retry_after) =
-        state.inner.identity.login_rate_limiter.check_and_record_web_login(ip_address, peer_ip)
-    {
-        return Err(super::user_accounts::login_throttled_response(state, retry_after));
-    }
-    let oidc = &state.inner.identity.oidc;
-    let tokens = match renews {
-        Some(session) => oidc.create_renewal_web_login(session),
-        None => oidc.create_web_login(),
-    }
-    .map_err(IntoResponse::into_response)?;
+    state.inner.identity.login_rate_limiter
+        .check_and_record_web_login(ip_address, peer_ip)
+        .map_err(|retry_after| super::user_accounts::login_throttled_response(state, retry_after))
+}
+
+fn web_login_start(
+    state: &AppState,
+    registry: Option<&str>,
+    tokens: &pnpr_auth::oidc::WebLoginTokens,
+) -> Result<WebLoginStart, Response> {
     let (login_url, done_url) =
-        build_login_urls(&state.inner.config.http.public_url(), registry, &tokens);
+        build_login_urls(&state.inner.config.http.public_url(), registry, tokens);
     let notice = format!("Enter the code {} in the browser to sign in", tokens.user_code);
     let notice = HeaderValue::from_str(&notice)
         .map_err(|_| {
@@ -136,7 +156,7 @@ pub(crate) async fn post_v1_login(
     peer_addr: PeerAddrExtension,
 ) -> Response {
     let ips = resolve_rate_limit_ips(client_ip, peer_addr);
-    let login = match start_web_login(&state, registry.as_deref(), None, ips) {
+    let login = match start_web_login(&state, registry.as_deref(), ips) {
         Ok(login) => login,
         Err(refusal) => return refusal,
     };

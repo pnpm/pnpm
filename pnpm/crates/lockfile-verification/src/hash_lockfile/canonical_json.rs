@@ -56,12 +56,9 @@ pub fn write_canonical_json<Value: Serialize + ?Sized>(
 }
 
 /// The canonical JSON of `value`.
-pub fn to_canonical_json<Value: Serialize + ?Sized>(
-    value: &Value,
-    root_substitute: Option<RootEntrySubstitute>,
-) -> Result<Vec<u8>, Error> {
+pub fn to_canonical_json<Value: Serialize + ?Sized>(value: &Value) -> Result<Vec<u8>, Error> {
     let mut json = Vec::new();
-    write_canonical_json(value, root_substitute, &mut json)?;
+    write_canonical_json(value, None, &mut json)?;
     Ok(json)
 }
 

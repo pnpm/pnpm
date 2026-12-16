@@ -125,20 +125,19 @@ fn merge_existing_patched_dependencies(
 }
 
 fn wrap_patch_rules(rules: Mapping, unused: Option<Value>, mode: SectionWrapMode) -> Value {
-    if unused.is_some()
-        || (matches!(mode, SectionWrapMode::PreserveSection)
+    if unused.is_none()
+        && !(matches!(mode, SectionWrapMode::PreserveSection)
             && rules.get("rules").is_some_and(Value::is_mapping))
-        || is_patched_dependencies_section(&rules)
+        && !is_patched_dependencies_section(&rules)
     {
-        let mut section = Mapping::new();
-        section.insert(Value::String("rules".to_string()), Value::Mapping(rules));
-        if let Some(unused) = unused {
-            section.insert(Value::String("unused".to_string()), unused);
-        }
-        Value::Mapping(section)
-    } else {
-        Value::Mapping(rules)
+        return Value::Mapping(rules);
     }
+    let mut section = Mapping::new();
+    section.insert(Value::String("rules".to_string()), Value::Mapping(rules));
+    if let Some(unused) = unused {
+        section.insert(Value::String("unused".to_string()), unused);
+    }
+    Value::Mapping(section)
 }
 
 fn scoped_patch_rules(rules: Mapping, unused: Option<&Value>) -> Mapping {

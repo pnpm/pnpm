@@ -28,14 +28,6 @@ use crate::{
     state::command_lockfile,
 };
 
-fn manifest_root(manifest: &pnpm_package_manifest::PackageManifest) -> std::path::PathBuf {
-    manifest
-        .path()
-        .parent()
-        .expect("manifest path always has a parent directory")
-        .to_path_buf()
-}
-
 /// The workspace's packages when the update runs inside one.
 fn discovered_workspace_packages(
     workspace_root: Option<&Path>,
@@ -83,11 +75,22 @@ fn update_actions_root(
     match (selection, &state.config.workspace_dir) {
         (Some(selection), _) => selection.workspace_root.clone(),
         (None, Some(workspace_dir)) => workspace_dir.clone(),
-        (None, None) => manifest_root(&state.manifest),
+        (None, None) => state.manifest
+            .path()
+            .parent()
+            .expect("manifest path always has a parent directory")
+            .to_path_buf(),
     }
 }
 
 impl UpdateArgs {
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "update steps take the `Option`"
+        )
+    )]
     pub(super) async fn run_inner<Reporter: self::Reporter + 'static>(
         self,
         state: State,

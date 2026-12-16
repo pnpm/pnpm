@@ -97,7 +97,7 @@ impl Storage {
             if let Some(refused) = refused_write(&*transaction, &id, &content, expected)? {
                 return Ok(refused);
             }
-            let was_public = gives_public_read(&*transaction, Some(&id))?;
+            let was_public = gives_public_read(&*transaction, &id)?;
             delete_grant(&*transaction, &id)?;
             insert_grant(&*transaction, &id, &content)?;
             purge_public_reads(&*transaction, was_public || is_public(&content.subjects))?;
@@ -120,7 +120,7 @@ impl Storage {
             if let Some(refused) = refused_replacement(&*transaction, &grants, expected)? {
                 return Ok(refused);
             }
-            let public = gives_public_read(&*transaction, None)?
+            let public = any_gives_public_read(&*transaction)?
                 || grants.iter().any(|grant| is_public(&grant.content.subjects));
             replace_all(&*transaction, &grants)?;
             purge_public_reads(&*transaction, public)?;
@@ -150,7 +150,7 @@ impl Storage {
             if let Some(team) = unknown_subject_team(&*transaction, &subjects)? {
                 return Ok(GrantWrite::UnknownTeam(team));
             }
-            let was_public = gives_public_read(&*transaction, Some(&id))?;
+            let was_public = gives_public_read(&*transaction, &id)?;
             transaction.execute("DELETE FROM grant_subjects WHERE grant_id = ?1", params![&id])?;
             insert_subjects(&*transaction, &id, &subjects)?;
             purge_public_reads(&*transaction, was_public || is_public(&subjects))?;
@@ -173,7 +173,7 @@ impl Storage {
             if !grant_exists(&*transaction, &id)? {
                 return Ok(GrantWrite::NotFound);
             }
-            let was_public = gives_public_read(&*transaction, Some(&id))?;
+            let was_public = gives_public_read(&*transaction, &id)?;
             delete_grant(&*transaction, &id)?;
             purge_public_reads(&*transaction, was_public)?;
             let generation = advance_directory(&*transaction)?;
@@ -234,21 +234,26 @@ fn is_public(subjects: &[(String, String)]) -> bool {
         })
 }
 
-/// Whether the grant `id`, or any grant when `None`, lets a caller read
-/// without signing in.
-fn gives_public_read(connection: &dyn Connection, id: Option<&str>) -> Result<bool> {
-    const PUBLIC: &str = "action = 'read' AND subject IN ('$all', '$anonymous')";
-    let found = match id {
-        Some(id) => connection.query_optional(
-            &format!("SELECT 1 FROM grant_subjects WHERE grant_id = ?1 AND {PUBLIC} LIMIT 1"),
+const PUBLIC_READ: &str = "action = 'read' AND subject IN ('$all', '$anonymous')";
+
+/// Whether the grant `id` lets a caller read without signing in.
+fn gives_public_read(connection: &dyn Connection, id: &str) -> Result<bool> {
+    Ok(connection
+        .query_optional(
+            &format!("SELECT 1 FROM grant_subjects WHERE grant_id = ?1 AND {PUBLIC_READ} LIMIT 1"),
             params![id],
-        )?,
-        None => connection.query_optional(
-            &format!("SELECT 1 FROM grant_subjects WHERE {PUBLIC} LIMIT 1"),
+        )?
+        .is_some())
+}
+
+/// Whether any grant lets a caller read without signing in.
+fn any_gives_public_read(connection: &dyn Connection) -> Result<bool> {
+    Ok(connection
+        .query_optional(
+            &format!("SELECT 1 FROM grant_subjects WHERE {PUBLIC_READ} LIMIT 1"),
             params![],
-        )?,
-    };
-    Ok(found.is_some())
+        )?
+        .is_some())
 }
 
 /// Invalidate every CDN-cached response when a write changed a grant that

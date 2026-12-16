@@ -13,32 +13,51 @@ use std::io::{
 pub const MAX_METADATA_BYTES: usize = 8 * 1024 * 1024;
 const ARCHIVE_LIMIT: u64 = 512 * 1024 * 1024;
 
+type ByteArchive<'bytes> = zip::ZipArchive<Cursor<&'bytes [u8]>>;
+
 /// Read the sole top-level distribution metadata file from a ZIP archive.
 pub fn metadata_from_zip(
     bytes: &[u8],
     filename: &str,
     kind: DistributionKind,
 ) -> Result<Vec<u8>, String> {
-    zip_metadata(bytes, filename, kind, Some(ARCHIVE_LIMIT))
+    validated_zip_metadata(bytes, filename, kind, ARCHIVE_LIMIT)
 }
 
 /// Read only the metadata document when resolving a wheel from an upstream index.
 pub fn metadata_from_wheel(bytes: &[u8], filename: &str) -> Result<Vec<u8>, String> {
-    zip_metadata(bytes, filename, DistributionKind::Wheel, None)
+    let (mut archive, index) = open_metadata(bytes, filename, DistributionKind::Wheel)?;
+    read_metadata_entry(&mut archive, index, filename)
 }
 
-fn zip_metadata(
+/// Read the metadata document after checking the whole archive against `limit`.
+fn validated_zip_metadata(
     bytes: &[u8],
     filename: &str,
     kind: DistributionKind,
-    limit: Option<u64>,
+    limit: u64,
 ) -> Result<Vec<u8>, String> {
-    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+    let (mut archive, index) = open_metadata(bytes, filename, kind)?;
+    validate_zip(&mut archive, index, limit)?;
+    read_metadata_entry(&mut archive, index, filename)
+}
+
+fn open_metadata<'bytes>(
+    bytes: &'bytes [u8],
+    filename: &str,
+    kind: DistributionKind,
+) -> Result<(ByteArchive<'bytes>, usize), String> {
+    let archive = zip::ZipArchive::new(Cursor::new(bytes))
         .map_err(|err| format!("read archive {filename}: {err}"))?;
     let index = metadata_index(&archive, filename, kind)?;
-    if let Some(limit) = limit {
-        validate_zip(&mut archive, index, limit)?;
-    }
+    Ok((archive, index))
+}
+
+fn read_metadata_entry(
+    archive: &mut ByteArchive<'_>,
+    index: usize,
+    filename: &str,
+) -> Result<Vec<u8>, String> {
     let entry = archive.by_index(index).map_err(|err| err.to_string())?;
     if !entry.is_file() {
         return Err(format!("{filename} must carry a regular metadata file"));
@@ -52,7 +71,7 @@ fn zip_metadata(
 }
 
 fn metadata_index(
-    archive: &zip::ZipArchive<Cursor<&[u8]>>,
+    archive: &ByteArchive<'_>,
     filename: &str,
     kind: DistributionKind,
 ) -> Result<usize, String> {
@@ -77,7 +96,7 @@ fn metadata_index(
 }
 
 fn validate_zip(
-    archive: &mut zip::ZipArchive<Cursor<&[u8]>>,
+    archive: &mut ByteArchive<'_>,
     metadata_index: usize,
     limit: u64,
 ) -> Result<(), String> {

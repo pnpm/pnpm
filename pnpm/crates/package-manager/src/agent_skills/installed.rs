@@ -79,7 +79,10 @@ pub fn resync_global_agent_skills(
     install_dir: &Path,
     other_links: &BTreeSet<String>,
 ) -> Result<(), ResyncAgentSkillsError> {
-    resync_agent_skills(config, install_dir, None, Some(other_links)).map(drop)
+    resync_agent_skills(config, install_dir, None, |input, _| {
+        sync_alongside_other_links(input, other_links)
+    })
+    .map(drop)
 }
 
 /// [`resync_installed_agent_skills`] for an install rooted at
@@ -109,14 +112,14 @@ pub(crate) fn resync_agent_skills_dep_paths_at(
     workspace_root: &Path,
     current_lockfile: Option<&Lockfile>,
 ) -> Result<Vec<String>, ResyncAgentSkillsError> {
-    resync_agent_skills(config, workspace_root, current_lockfile, None)
+    resync_agent_skills(config, workspace_root, current_lockfile, sync_recording_pending)
 }
 
 fn resync_agent_skills(
     config: &Config,
     workspace_root: &Path,
     current_lockfile: Option<&Lockfile>,
-    other_links: Option<&BTreeSet<String>>,
+    sync: impl FnOnce(&SyncAgentSkills<'_>, &Modules) -> Result<AgentSkillsState, AgentSkillsError>,
 ) -> Result<Vec<String>, ResyncAgentSkillsError> {
     let Some(mut modules) = pnpm_modules_yaml::read_modules_manifest::<Host>(&config.modules_dir)
         .map_err(ResyncAgentSkillsError::ReadModules)?
@@ -132,7 +135,7 @@ fn resync_agent_skills(
         let Some(lockfile) = loaded.as_ref() else { return Ok(Vec::new()) };
         lockfile
     };
-    let state = sync_installed_skills(config, workspace_root, lockfile, &modules, other_links)?;
+    let state = sync_installed_skills(config, workspace_root, lockfile, &modules, sync)?;
     let pending_dep_paths = state.pending.clone();
     if state.update_modules(&mut modules) {
         pnpm_modules_yaml::write_modules_manifest::<Host>(&config.modules_dir, modules)
@@ -146,7 +149,7 @@ fn sync_installed_skills(
     workspace_root: &Path,
     lockfile: &Lockfile,
     modules: &Modules,
-    other_links: Option<&BTreeSet<String>>,
+    sync: impl FnOnce(&SyncAgentSkills<'_>, &Modules) -> Result<AgentSkillsState, AgentSkillsError>,
 ) -> Result<AgentSkillsState, ResyncAgentSkillsError> {
     let target_root = config.agent_skills_target_root.as_deref().unwrap_or(workspace_root);
     let recorded = modules.linked_skills.as_deref().unwrap_or_default();
@@ -167,20 +170,30 @@ fn sync_installed_skills(
         target_root,
         hoisted_locations: modules.hoisted_locations.as_ref(),
     };
-    let state = match other_links {
-        Some(other_links) if config.agent_skills_target_root.is_some() => {
-            sync_with_other_links(&input, &canonical_entries(target_root, other_links))
-        }
-        Some(other_links) => sync_with_other_links(&input, other_links),
-        None => sync_or_record_pending(
-            &input,
-            &RecordedSkills {
-                linked: recorded,
-                has_unlinked_skills: modules.has_unlinked_skills.unwrap_or(false),
-            },
-        ),
-    };
-    state.map_err(ResyncAgentSkillsError::Sync)
+    sync(&input, modules).map_err(ResyncAgentSkillsError::Sync)
+}
+
+fn sync_recording_pending(
+    input: &SyncAgentSkills<'_>,
+    modules: &Modules,
+) -> Result<AgentSkillsState, AgentSkillsError> {
+    sync_or_record_pending(
+        input,
+        &RecordedSkills {
+            linked: modules.linked_skills.as_deref().unwrap_or_default(),
+            has_unlinked_skills: modules.has_unlinked_skills.unwrap_or(false),
+        },
+    )
+}
+
+fn sync_alongside_other_links(
+    input: &SyncAgentSkills<'_>,
+    other_links: &BTreeSet<String>,
+) -> Result<AgentSkillsState, AgentSkillsError> {
+    if input.config.agent_skills_target_root.is_none() {
+        return sync_with_other_links(input, other_links);
+    }
+    sync_with_other_links(input, &canonical_entries(input.target_root, other_links))
 }
 
 /// `entries` identified by their directories, as [`canonical_recorded_entry`]

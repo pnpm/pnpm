@@ -84,7 +84,6 @@ use std::{
         BTreeMap,
         HashMap,
     },
-    ffi::OsStr,
     fs,
     io,
     path::{

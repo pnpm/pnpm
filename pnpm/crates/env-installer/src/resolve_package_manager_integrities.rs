@@ -171,7 +171,6 @@ async fn record_package(
         &package.version,
         &package.result,
         opts.verification.tarball_url_options(&package.name),
-        false,
     )
     .map_err(ConfigDepError::LockfileForm)?;
     metadata.resolution = strip_registry_tarball_url(metadata.resolution);

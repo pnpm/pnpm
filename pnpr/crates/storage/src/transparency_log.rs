@@ -175,7 +175,7 @@ impl Storage {
             let head = integrated_head(log, &origin, state.head)?;
             check_sequenced_at_least_head(log, sequenced, head.size)?;
             if sequenced == head.size {
-                match self.publish_checkpoint(log, None, &head, &signer).await? {
+                match self.publish_checkpoint(log, &head, &head, &signer).await? {
                     CheckpointStatus::Published(stored) => return Ok((head, stored)),
                     CheckpointStatus::BehindStored(stored) => {
                         verified_checkpoint = self.reconcile_behind_stored(
@@ -195,7 +195,7 @@ impl Storage {
             let tree_head = self.integrate_batch(log, &head, &entries).await?;
             database.advance_log_head(log, tree_head.size, tree_head.hash.0).await?;
             if let CheckpointStatus::BehindStored(stored) =
-                self.publish_checkpoint(log, Some(&head), &tree_head, &signer).await?
+                self.publish_checkpoint(log, &head, &tree_head, &signer).await?
             {
                 verified_checkpoint =
                     self.reconcile_behind_stored(log, key, sequenced, verified_checkpoint, stored)

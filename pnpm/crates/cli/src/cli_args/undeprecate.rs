@@ -2,7 +2,7 @@ use super::deprecate::{
     DeprecateContext,
     DeprecateError,
     parse_package_spec,
-    update_deprecation,
+    undeprecate_versions,
 };
 use crate::cli_args::package_spec::PackageSpec;
 use clap::Args;
@@ -36,7 +36,7 @@ impl UndeprecateArgs {
         let spec = &self.params[0];
         let PackageSpec { name: package_name, version } = parse_package_spec(spec)?;
 
-        let output = update_deprecation(&context, None, &package_name, version.as_deref()).await?;
+        let output = undeprecate_versions(&context, &package_name, version.as_deref()).await?;
         Ok(Some(output))
     }
 }

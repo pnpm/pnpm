@@ -58,7 +58,7 @@ struct Definition {
 
 impl ScalarAliases {
     pub fn expand(text: &str) -> Result<(String, Self), Box<yamlpatch::Error>> {
-        Self::expand_inner(text, None)
+        Self::expand_inner(text, |_| Ok(()))
     }
 
     pub(crate) fn expand_changed(
@@ -66,12 +66,16 @@ impl ScalarAliases {
         original: &serde_json::Value,
         target: &serde_json::Value,
     ) -> Result<(String, Self), Box<yamlpatch::Error>> {
-        Self::expand_inner(text, Some((original, target)))
+        Self::expand_inner(text, |definitions| {
+            let changed = changed_scalar_paths(text, original, target)?;
+            definitions.retain(|id, _| changed.contains(id));
+            Ok(())
+        })
     }
 
     fn expand_inner(
         text: &str,
-        values: Option<(&serde_json::Value, &serde_json::Value)>,
+        select: impl FnOnce(&mut HashMap<usize, Definition>) -> Result<(), Box<yamlpatch::Error>>,
     ) -> Result<(String, Self), Box<yamlpatch::Error>> {
         if !text.contains('&') {
             return Ok((text.to_string(), Self::default()));
@@ -85,10 +89,7 @@ impl ScalarAliases {
             *names.entry(name.clone()).or_default() += 1;
         }
         let mut definitions = scalar_definitions(text, &anchors)?;
-        if let Some((original, target)) = values {
-            let changed = changed_scalar_paths(text, original, target)?;
-            definitions.retain(|id, _| changed.contains(id));
-        }
+        select(&mut definitions)?;
         if definitions.is_empty() {
             return Ok((text.to_string(), Self::default()));
         }

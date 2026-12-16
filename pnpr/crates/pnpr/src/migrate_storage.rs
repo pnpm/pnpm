@@ -297,7 +297,7 @@ async fn verify_uploaded_log_record(
             "uploaded transparency-log record '{key}' not found in target store"
         ));
     };
-    if bytes.as_slice() == expected_bytes {
+    if bytes == expected_bytes {
         Ok(())
     } else {
         Err(miette::miette!(

@@ -442,7 +442,7 @@ fn push_missing_signatures(lines: &mut Vec<String>, missing: &[SignatureIssue]) 
         plural(count, "signature"),
     ));
     lines.push(String::new());
-    lines.push(issue_table(missing, false));
+    lines.push(missing_signature_table(missing));
     lines.push(String::new());
 }
 
@@ -459,7 +459,7 @@ fn push_invalid_signatures(lines: &mut Vec<String>, invalid: &[SignatureIssue]) 
         plural(count, "signature"),
     ));
     lines.push(String::new());
-    lines.push(issue_table(invalid, true));
+    lines.push(invalid_signature_table(invalid));
     lines.push(String::new());
     lines.push(
         if count == 1 {
@@ -472,22 +472,40 @@ fn push_invalid_signatures(lines: &mut Vec<String>, invalid: &[SignatureIssue]) 
     lines.push(String::new());
 }
 
-fn issue_table(issues: &[SignatureIssue], with_reason: bool) -> String {
+fn missing_signature_table(issues: &[SignatureIssue]) -> String {
+    issue_table(
+        issues
+            .iter()
+            .map(|issue| vec![issue_package(issue), issue.registry.clone()]),
+    )
+}
+
+fn invalid_signature_table(issues: &[SignatureIssue]) -> String {
+    issue_table(
+        issues
+            .iter()
+            .map(|issue| {
+                let reason = issue.reason
+                    .clone()
+                    .unwrap_or_else(|| "Invalid registry signature".to_string());
+                vec![issue_package(issue), issue.registry.clone(), reason]
+            }),
+    )
+}
+
+fn issue_package(issue: &SignatureIssue) -> String {
+    red(&format!("{}@{}", issue.name, issue.version))
+}
+
+fn issue_table(rows: impl Iterator<Item = Vec<String>>) -> String {
     use tabled::{
         builder::Builder,
         settings::Style,
     };
 
     let mut builder = Builder::default();
-    for issue in issues {
-        let package = red(&format!("{}@{}", issue.name, issue.version));
-        if with_reason {
-            let reason =
-                issue.reason.clone().unwrap_or_else(|| "Invalid registry signature".to_string());
-            builder.push_record(vec![package, issue.registry.clone(), reason]);
-        } else {
-            builder.push_record(vec![package, issue.registry.clone()]);
-        }
+    for row in rows {
+        builder.push_record(row);
     }
     let mut table = builder.build();
     table.with(Style::modern());

@@ -172,7 +172,7 @@ impl TarballRouter {
         tarball_url: &str,
     ) -> String {
         let name = package_key.name.to_string();
-        let reversed = self.upstream_endpoint_tarball_url(tarball_url, Some(&name));
+        let reversed = self.upstream_endpoint_tarball_url(tarball_url, &name);
         let effective_url = reversed.as_deref().unwrap_or(tarball_url);
         if !is_registry_package_resolution(package_key, resolution) {
             let version = package_key.suffix.version().to_string();
@@ -262,7 +262,7 @@ impl TarballRouter {
     pub(in super::super) fn reverse_routed_tarball_mapper(&self) -> ReverseRoutedTarballUrl {
         let router = self.clone();
         Arc::new(move |package, tarball_url| {
-            router.upstream_endpoint_tarball_url(tarball_url, Some(package))
+            router.upstream_endpoint_tarball_url(tarball_url, package)
         })
     }
 
@@ -323,7 +323,7 @@ impl TarballRouter {
             published_tarball,
         );
         let accepted_routed_url = self
-            .upstream_endpoint_tarball_url(lockfile_tarball, Some(package))
+            .upstream_endpoint_tarball_url(lockfile_tarball, package)
             .is_some()
             .then(|| self.context.upstream_registry(&self.identity, alias, Some(package)))
             .flatten()
@@ -414,7 +414,7 @@ impl TarballRouter {
             &metadata.resolution,
             &tarball_url,
         );
-        if routed_url == tarball_url.as_ref() {
+        if routed_url == tarball_url {
             return;
         }
         metadata.resolution = LockfileResolution::Tarball(TarballResolution {
@@ -438,7 +438,7 @@ impl TarballRouter {
             };
             let name = package_key.name.to_string();
             if let Some(tarball_url) =
-                self.upstream_endpoint_tarball_url(&resolution.tarball, Some(&name))
+                self.upstream_endpoint_tarball_url(&resolution.tarball, &name)
             {
                 resolution.tarball = tarball_url;
             }

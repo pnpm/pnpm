@@ -86,7 +86,7 @@ const DIRECTORY_FLAGS: libc::c_int =
 /// Open the directory `name` inside `parent`, refusing a symlink at `name`.
 pub fn open_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let name = entry_name(name)?;
-    adopt(open_at(parent, &name, DIRECTORY_FLAGS, None))
+    adopt(open_at(parent, &name, DIRECTORY_FLAGS))
 }
 
 /// Open `directory` again through itself, for a handle whose read position
@@ -97,7 +97,7 @@ pub fn open_directory_at(parent: &File, name: &OsStr) -> io::Result<File> {
 /// even once a link stands in that path.
 pub fn reopen_directory(directory: &File) -> io::Result<File> {
     let name = path_argument(OsStr::new("."))?;
-    adopt(open_at(directory, &name, DIRECTORY_FLAGS, None))
+    adopt(open_at(directory, &name, DIRECTORY_FLAGS))
 }
 
 /// Open the directory `name` inside `parent` for traversal, falling back to
@@ -108,14 +108,14 @@ pub fn open_directory_for_traversal(
     name: &OsStr,
 ) -> io::Result<(File, DirectoryAccess)> {
     let name = entry_name(name)?;
-    let readable = open_at(parent, &name, DIRECTORY_FLAGS, None);
+    let readable = open_at(parent, &name, DIRECTORY_FLAGS);
     if readable >= 0 {
         return Ok((adopt(readable)?, DirectoryAccess::Readable));
     }
     if io::Error::last_os_error().kind() != io::ErrorKind::PermissionDenied {
         return Err(io::Error::last_os_error());
     }
-    let search = open_at(parent, &name, search_only_flags(), None);
+    let search = open_at(parent, &name, search_only_flags());
     Ok((adopt(search)?, DirectoryAccess::SearchOnly))
 }
 
@@ -151,7 +151,7 @@ pub fn create_directory_at(parent: &File, name: &OsStr, mode: FileMode) -> io::R
 /// `name`.
 pub fn open_file_at(parent: &File, name: &OsStr) -> io::Result<File> {
     let name = entry_name(name)?;
-    adopt(open_at(parent, &name, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC, None))
+    adopt(open_at(parent, &name, libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC))
 }
 
 /// Open the file `name` inside `parent` for reading without waiting on a
@@ -160,22 +160,22 @@ pub fn open_file_at(parent: &File, name: &OsStr) -> io::Result<File> {
 pub fn open_file_at_without_blocking(parent: &File, name: &OsStr) -> io::Result<File> {
     let name = entry_name(name)?;
     let flags = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_CLOEXEC | libc::O_NONBLOCK;
-    adopt(open_at(parent, &name, flags, None))
+    adopt(open_at(parent, &name, flags))
 }
 
 /// Create the file `name` inside `parent` at `mode`, failing if anything
 /// already occupies the name.
 pub fn create_file_at(parent: &File, name: &OsStr, mode: FileMode) -> io::Result<File> {
     let name = entry_name(name)?;
-    let flags = libc::O_WRONLY | libc::O_CREAT | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
-    adopt(open_at(parent, &name, flags, Some(mode.narrow())))
+    let flags = libc::O_WRONLY | libc::O_EXCL | libc::O_NOFOLLOW | libc::O_CLOEXEC;
+    adopt(create_at(parent, &name, flags, mode.narrow()))
 }
 
 /// Open or create a file for reading and writing without truncating it or
 /// following a symlink at its name. The mode applies only to a new file.
 pub fn open_or_create_file_at(parent: &File, name: &OsStr, mode: FileMode) -> io::Result<File> {
     let name = entry_name(name)?;
-    let file = adopt(open_at(parent, &name, READ_WRITE_FLAGS | libc::O_CREAT, Some(mode.narrow())));
+    let file = adopt(create_at(parent, &name, READ_WRITE_FLAGS, mode.narrow()));
     #[cfg(target_os = "macos")]
     let file = file.or_else(|error| open_after_concurrent_create(error, parent, &name));
     file
@@ -191,7 +191,7 @@ fn open_after_concurrent_create(
     name: &CString,
 ) -> io::Result<File> {
     if error.kind() == io::ErrorKind::NotFound {
-        return adopt(open_at(parent, name, READ_WRITE_FLAGS, None));
+        return adopt(open_at(parent, name, READ_WRITE_FLAGS));
     }
     Err(error)
 }
@@ -427,27 +427,26 @@ fn entry_time(seconds: libc::time_t, nanoseconds: libc::c_long) -> SystemTime {
         .unwrap_or(SystemTime::UNIX_EPOCH)
 }
 
-/// `openat`'s variadic mode argument is read only for a flag set that
-/// creates, so it is passed only then: supplying it otherwise would read
-/// a register the call does not set.
-fn open_at(
-    parent: &File,
-    name: &CString,
-    flags: libc::c_int,
-    mode: Option<libc::mode_t>,
-) -> libc::c_int {
-    match mode {
-        // SAFETY: `name` is NUL-terminated and borrowed for the whole call,
-        // and the `&File` keeps the parent descriptor open across it. The
-        // flags include `O_CREAT`, which is the case in which `openat`
-        // reads its variadic mode argument, so one is supplied.
-        Some(mode) => unsafe {
-            libc::openat(parent.as_raw_fd(), name.as_ptr(), flags, libc::c_uint::from(mode))
-        },
-        // SAFETY: as above, and the flags create nothing, so `openat` reads
-        // no variadic argument and none is passed.
-        None => unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) },
-    }
+/// `openat` for `flags` that create nothing. `openat` reads its variadic
+/// mode argument only for a flag set that creates, so none is passed:
+/// supplying it would read a register the call does not set.
+fn open_at(parent: &File, name: &CString, flags: libc::c_int) -> libc::c_int {
+    // SAFETY: `name` is NUL-terminated and borrowed for the whole call, and
+    // the `&File` keeps the parent descriptor open across it. Every caller
+    // passes flags without `O_CREAT`, so `openat` reads no variadic argument
+    // and none is passed.
+    unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags) }
+}
+
+/// `openat` with `O_CREAT` added to `flags`, creating a missing entry at
+/// `mode`.
+fn create_at(parent: &File, name: &CString, flags: libc::c_int, mode: libc::mode_t) -> libc::c_int {
+    let flags = flags | libc::O_CREAT;
+    // SAFETY: `name` is NUL-terminated and borrowed for the whole call, and
+    // the `&File` keeps the parent descriptor open across it. The flags
+    // include `O_CREAT`, the case in which `openat` reads its variadic mode
+    // argument, so one is supplied.
+    unsafe { libc::openat(parent.as_raw_fd(), name.as_ptr(), flags, libc::c_uint::from(mode)) }
 }
 
 /// Adopt the descriptor an `open` reported, so that it is closed exactly

@@ -54,24 +54,33 @@ impl SqlDatabase {
             .await
     }
 
-    /// Every record of `principal`, or of every principal for `None`, that
-    /// no sweep took, read from the primary. A taken record only keeps its
-    /// incarnation from being reused, which no caller of this needs.
+    /// Every record of `principal` that no sweep took, read from the
+    /// primary. A taken record only keeps its incarnation from being reused,
+    /// which no caller of this needs.
     pub(crate) async fn staged_records(
         self: &Arc<Self>,
-        principal: Option<String>,
+        principal: String,
     ) -> Result<Vec<StagedEntry>> {
         self.read(String::new(), Freshness::Current, move |connection, _| {
-            connection
-                .query(
-                    "SELECT principal, blob_id, incarnation, staged_at, size, state
-                     FROM staged_archives
-                     WHERE (?1 IS NULL OR principal = ?1) AND state != 'gone'",
-                    params![principal],
-                )?
-                .into_iter()
-                .map(entry_from)
-                .collect()
+            entries_from(connection.query(
+                "SELECT principal, blob_id, incarnation, staged_at, size, state
+                 FROM staged_archives
+                 WHERE principal = ?1 AND state != 'gone'",
+                params![principal],
+            )?)
+        })
+        .await
+    }
+
+    /// [`Self::staged_records`] of every principal.
+    pub(crate) async fn all_staged_records(self: &Arc<Self>) -> Result<Vec<StagedEntry>> {
+        self.read(String::new(), Freshness::Current, move |connection, _| {
+            entries_from(connection.query(
+                "SELECT principal, blob_id, incarnation, staged_at, size, state
+                 FROM staged_archives
+                 WHERE state != 'gone'",
+                params![],
+            )?)
         })
         .await
     }
@@ -138,6 +147,12 @@ fn write(transaction: &dyn Connection, id: &StagedId, record: &StagedRecord) -> 
             record.state.as_str(),
         ],
     )
+}
+
+fn entries_from(rows: Vec<Row>) -> Result<Vec<StagedEntry>> {
+    rows.into_iter()
+        .map(entry_from)
+        .collect()
 }
 
 fn entry_from(mut row: Row) -> Result<StagedEntry> {

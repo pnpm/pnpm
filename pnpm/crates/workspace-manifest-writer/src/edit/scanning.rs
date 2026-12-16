@@ -444,7 +444,7 @@ fn collect_entries(
             .unwrap_or(all[to - 1].end);
         let last_owned_idx = last_owned_line(text, all, idx, block_end_idx, entry_indent);
         let removal_start =
-            all[leading_comment_start(text, all, from, idx, Some(entry_indent))].start;
+            all[leading_comment_start(text, all, from, idx, |indent| indent == entry_indent)].start;
         let removal_end = all[last_owned_idx].end;
         entries.push(EntryPos {
             key,
@@ -475,7 +475,7 @@ pub(super) fn top_level_span_at(text: &str, all: &[Line], key_idx: usize) -> Top
     let next_key_idx = (body_start..all.len())
         .find(|&idx| is_top_level_block_boundary(all[idx].content(text)))
         .unwrap_or(all.len());
-    let block_end_idx = leading_comment_start(text, all, body_start, next_key_idx, None);
+    let block_end_idx = leading_comment_start(text, all, body_start, next_key_idx, |_| true);
     let block_end = all
         .get(block_end_idx)
         .map(|line| line.start)
@@ -505,12 +505,14 @@ fn inline_value_last_line(text: &str, all: &[Line], key_idx: usize) -> Option<us
         .position(|line| line.start <= close && close < line.end)
 }
 
+/// The first line of the comments directly above `next_key_idx`, down to
+/// `block_start`, that `counts_comment_at` accepts by their indent.
 pub(super) fn leading_comment_start(
     text: &str,
     all: &[Line],
     block_start: usize,
     next_key_idx: usize,
-    indent: Option<usize>,
+    counts_comment_at: impl Fn(usize) -> bool,
 ) -> usize {
     if next_key_idx == all.len() {
         return next_key_idx;
@@ -519,9 +521,7 @@ pub(super) fn leading_comment_start(
     while idx > block_start {
         let content = all[idx - 1].content(text);
         let trimmed = strip_yaml_indent(content);
-        if !trimmed.starts_with('#')
-            || indent.is_some_and(|indent| indent != content.len() - trimmed.len())
-        {
+        if !trimmed.starts_with('#') || !counts_comment_at(content.len() - trimmed.len()) {
             break;
         }
         idx -= 1;

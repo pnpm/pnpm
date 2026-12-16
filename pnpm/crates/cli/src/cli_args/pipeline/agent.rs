@@ -177,32 +177,35 @@ fn materialize(
     revision: &str,
 ) -> miette::Result<()> {
     if dirs.checkout.join(".git").exists() {
-        git_ok(Some(&dirs.checkout), &["fetch", "origin", &invocation.polling.branch])?;
+        git_ok_in(&dirs.checkout, &["fetch", "origin", &invocation.polling.branch])?;
     } else {
-        git_ok(
-            None,
-            &[
-                "clone",
-                "--branch",
-                &invocation.polling.branch,
-                "--",
-                &invocation.polling.repo,
-                &dirs.checkout.to_string_lossy(),
-            ],
-        )?;
+        git_ok(&[
+            "clone",
+            "--branch",
+            &invocation.polling.branch,
+            "--",
+            &invocation.polling.repo,
+            &dirs.checkout.to_string_lossy(),
+        ])?;
     }
-    git_ok(Some(&dirs.checkout), &["reset", "--hard", "HEAD"])?;
-    git_ok(Some(&dirs.checkout), &["clean", "-fd"])?;
-    git_ok(Some(&dirs.checkout), &["checkout", "--force", "--detach", revision])
+    git_ok_in(&dirs.checkout, &["reset", "--hard", "HEAD"])?;
+    git_ok_in(&dirs.checkout, &["clean", "-fd"])?;
+    git_ok_in(&dirs.checkout, &["checkout", "--force", "--detach", revision])
 }
 
-fn git_ok(cwd: Option<&Path>, args: &[&str]) -> miette::Result<()> {
+fn git_ok_in(cwd: &Path, args: &[&str]) -> miette::Result<()> {
     let mut command = Command::new("git");
-    command.args(args);
-    if let Some(cwd) = cwd {
-        command.current_dir(cwd);
-    }
+    command.current_dir(cwd);
+    run_git(command, args)
+}
+
+fn git_ok(args: &[&str]) -> miette::Result<()> {
+    run_git(Command::new("git"), args)
+}
+
+fn run_git(mut command: Command, args: &[&str]) -> miette::Result<()> {
     let output = command
+        .args(args)
         .output()
         .map_err(|error| miette::miette!("running git {args:?}: {error}"))?;
     if output.status.success() {

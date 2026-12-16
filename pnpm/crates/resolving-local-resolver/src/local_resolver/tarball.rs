@@ -6,7 +6,6 @@ use pnpm_lockfile::{
 };
 use pnpm_package_name::is_valid_old_npm_package_name;
 use pnpm_tarball::{
-    LocalTarballMetadata,
     TarballError,
     read_local_tarball_metadata,
 };
@@ -67,7 +66,7 @@ async fn resolve_local_tarball(
 ) -> Result<LocalResolveResult, ResolveLocalError> {
     match ctx.filesystem_policy {
         LocalFilesystemPolicy::HostFilesystem(LocalTarballResolution::DeferToFetcher) => {
-            return Ok(tarball_resolve_result(spec, None));
+            return Ok(tarball_resolve_result(spec, None, tarball_resolution(spec)));
         }
         LocalFilesystemPolicy::HostFilesystem(LocalTarballResolution::ReadMetadata) => {}
         LocalFilesystemPolicy::WorkspaceOnly => {
@@ -92,29 +91,34 @@ async fn resolve_local_tarball(
     if metadata.has_manifest_entry {
         check_bundled_package_name(metadata.manifest.as_ref(), &spec.normalized_bare_specifier)?;
     }
-    Ok(tarball_resolve_result(spec, Some(metadata)))
+    Ok(tarball_resolve_result(
+        spec,
+        metadata.manifest.map(Arc::new),
+        TarballResolution { integrity: Some(metadata.integrity), ..tarball_resolution(spec) },
+    ))
 }
 
 fn tarball_resolve_result(
     spec: &LocalPackageSpec,
-    metadata: Option<LocalTarballMetadata>,
+    manifest: Option<Arc<serde_json::Value>>,
+    resolution: TarballResolution,
 ) -> LocalResolveResult {
-    let (manifest, integrity) = match metadata {
-        Some(metadata) => (metadata.manifest.map(Arc::new), Some(metadata.integrity)),
-        None => (None, None),
-    };
     LocalResolveResult {
         id: spec.id.clone(),
         manifest,
         normalized_bare_specifier: Some(spec.normalized_bare_specifier.clone()),
-        resolution: LockfileResolution::Tarball(TarballResolution {
-            tarball: spec.id.as_str().to_string(),
-            integrity,
-            revision: None,
-            git_hosted: None,
-            path: None,
-        }),
+        resolution: LockfileResolution::Tarball(resolution),
         resolved_via: spec.resolved_via,
+    }
+}
+
+fn tarball_resolution(spec: &LocalPackageSpec) -> TarballResolution {
+    TarballResolution {
+        tarball: spec.id.as_str().to_string(),
+        integrity: None,
+        revision: None,
+        git_hosted: None,
+        path: None,
     }
 }
 

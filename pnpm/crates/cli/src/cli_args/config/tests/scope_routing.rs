@@ -3,6 +3,7 @@ use super::{
     ConfigLocation,
     TempDir,
     Value,
+    config_delete,
     config_get,
     config_list,
     config_set,
@@ -41,14 +42,8 @@ fn set_get_and_delete_global_tools_round_trip() {
             "mirror": "https://mirror.example.com/python"
         }
     });
-    config_set(
-        &config,
-        tmp.path(),
-        flags(true, None, true),
-        "tools".to_owned(),
-        Some(tools.to_string()),
-    )
-    .unwrap();
+    config_set(&config, tmp.path(), flags(true, None, true), "tools".to_owned(), tools.to_string())
+        .unwrap();
 
     assert_eq!(read_yaml(&config_dir.join("config.yaml")).unwrap(), json!({ "tools": tools }));
 
@@ -67,7 +62,7 @@ fn set_get_and_delete_global_tools_round_trip() {
     let listed: Value = serde_json::from_str(&config_list(&loaded)).unwrap();
     assert_eq!(listed["tools"]["node"]["mirror"], got["node"]["mirror"]);
 
-    config_set(&config, tmp.path(), flags(true, None, false), "tools".to_owned(), None).unwrap();
+    config_delete(&config, tmp.path(), flags(true, None, false), "tools".to_owned()).unwrap();
     assert!(!config_dir.join("config.yaml").exists());
 }
 
@@ -82,7 +77,7 @@ fn set_global_tools_rejects_invalid_values_without_writing_config_yaml() {
         tmp.path(),
         flags(true, None, false),
         "tools".to_owned(),
-        Some("https://mirror.example.com".into()),
+        "https://mirror.example.com".into(),
     )
     .unwrap_err();
     assert_eq!(scalar_err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
@@ -99,7 +94,7 @@ fn set_global_tools_rejects_invalid_values_without_writing_config_yaml() {
             tmp.path(),
             flags(true, None, true),
             "tools".to_owned(),
-            Some(invalid_json.into()),
+            invalid_json.into(),
         )
         .unwrap_err();
         assert_eq!(
@@ -121,7 +116,7 @@ fn set_project_tools_refuses_and_points_to_global_config_set() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "tools".to_owned(),
-        Some(r#"{"node":{"mirror":"https://mirror.example.com/node/download"}}"#.into()),
+        r#"{"node":{"mirror":"https://mirror.example.com/node/download"}}"#.into(),
     )
     .unwrap_err();
 
@@ -149,7 +144,7 @@ fn global_block_exotic_subdeps_and_exclude_links_from_lockfile_round_trip() {
         tmp.path(),
         flags(true, None, false),
         "blockExoticSubdeps".to_owned(),
-        Some("true".into()),
+        "true".into(),
     )
     .unwrap();
     config_set(
@@ -157,7 +152,7 @@ fn global_block_exotic_subdeps_and_exclude_links_from_lockfile_round_trip() {
         tmp.path(),
         flags(true, None, false),
         "excludeLinksFromLockfile".to_owned(),
-        Some("true".into()),
+        "true".into(),
     )
     .unwrap();
 
@@ -188,7 +183,7 @@ fn global_pm_on_fail_and_runtime_on_fail_round_trip() {
         tmp.path(),
         flags(true, None, false),
         "pm-on-fail".to_owned(),
-        Some("ignore".into()),
+        "ignore".into(),
     )
     .unwrap();
     config_set(
@@ -196,7 +191,7 @@ fn global_pm_on_fail_and_runtime_on_fail_round_trip() {
         tmp.path(),
         flags(true, None, false),
         "runtime-on-fail".to_owned(),
-        Some("error".into()),
+        "error".into(),
     )
     .unwrap();
 
@@ -221,14 +216,8 @@ fn max_sockets_coerces_to_number_and_round_trips_in_both_spellings() {
     let config_dir = tmp.path().join("global-config");
     let config = config_with_dir(&config_dir);
 
-    config_set(
-        &config,
-        tmp.path(),
-        flags(true, None, false),
-        "maxSockets".to_owned(),
-        Some("5".into()),
-    )
-    .unwrap();
+    config_set(&config, tmp.path(), flags(true, None, false), "maxSockets".to_owned(), "5".into())
+        .unwrap();
     assert_eq!(read_yaml(&config_dir.join("config.yaml")).unwrap(), json!({ "maxSockets": 5 }));
 
     let loaded_global = load_global_only_config(&config_dir);
@@ -242,7 +231,7 @@ fn max_sockets_coerces_to_number_and_round_trips_in_both_spellings() {
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "maxSockets".to_owned(),
-        Some("8".into()),
+        "8".into(),
     )
     .unwrap();
     assert_eq!(
@@ -264,7 +253,7 @@ fn delete_global_clears_unsupported_and_refused_keys_without_failing() {
     let config = config_with_dir(&config_dir);
 
     for key in ["node-linker", "autoInstallPeers", "config-dir"] {
-        config_set(&config, tmp.path(), flags(true, None, false), key.to_owned(), None).unwrap();
+        config_delete(&config, tmp.path(), flags(true, None, false), key.to_owned()).unwrap();
     }
 
     assert_eq!(read_yaml(&config_dir.join("config.yaml")), Some(json!({ "storeDir": "~/store" })));
@@ -280,7 +269,7 @@ fn set_global_unsupported_key_gives_accurate_hint_for_refused_vs_workspace_keys(
         tmp.path(),
         flags(true, None, false),
         "dir".to_owned(),
-        Some("/tmp/x".into()),
+        "/tmp/x".into(),
     )
     .unwrap_err();
     assert_eq!(
@@ -294,7 +283,7 @@ fn set_global_unsupported_key_gives_accurate_hint_for_refused_vs_workspace_keys(
         tmp.path(),
         flags(true, None, false),
         "config-dir".to_owned(),
-        Some("/tmp/x".into()),
+        "/tmp/x".into(),
     )
     .unwrap_err();
     assert_eq!(cfg_dir_err.help().unwrap().to_string(), "This is not a pnpm setting");
@@ -304,7 +293,7 @@ fn set_global_unsupported_key_gives_accurate_hint_for_refused_vs_workspace_keys(
         tmp.path(),
         flags(true, None, false),
         "node-linker".to_owned(),
-        Some("hoisted".into()),
+        "hoisted".into(),
     )
     .unwrap_err();
     assert_eq!(
@@ -323,7 +312,7 @@ fn set_structured_setting_with_env_placeholder_preserves_placeholder_and_loads()
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "nodePackageMap".to_owned(),
-        Some(r#"{"mode":"${PNPM_TEST_UNSET_MAP_MODE:-load}"}"#.into()),
+        r#"{"mode":"${PNPM_TEST_UNSET_MAP_MODE:-load}"}"#.into(),
     )
     .unwrap();
 
@@ -349,7 +338,7 @@ fn set_registry_maps_with_env_placeholder_rejected_in_project_and_allowed_global
             tmp.path(),
             flags(false, Some(ConfigLocation::Project), true),
             key.to_owned(),
-            Some(payload.into()),
+            payload.into(),
         )
         .unwrap_err();
         assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
@@ -359,14 +348,8 @@ fn set_registry_maps_with_env_placeholder_rejected_in_project_and_allowed_global
                 .exists(),
         );
 
-        config_set(
-            &config,
-            tmp.path(),
-            flags(true, None, true),
-            key.to_owned(),
-            Some(payload.into()),
-        )
-        .unwrap();
+        config_set(&config, tmp.path(), flags(true, None, true), key.to_owned(), payload.into())
+            .unwrap();
     }
     assert!(TrustedSettings::load_global(&config_dir).unwrap().is_some());
 }
@@ -386,7 +369,7 @@ fn set_structured_string_with_multiple_trailing_newlines_round_trips() {
         tmp.path(),
         flags(true, None, true),
         "remote-cache".to_owned(),
-        Some(payload.to_string()),
+        payload.to_string(),
     )
     .unwrap();
 
@@ -420,7 +403,7 @@ fn set_side_effects_cache_rejects_project_trust_material_and_allows_global_and_b
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), true),
         "sideEffectsCache".to_owned(),
-        Some(signed.to_string()),
+        signed.to_string(),
     )
     .unwrap_err();
     assert_eq!(err.code().unwrap().to_string(), "ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE");
@@ -436,7 +419,7 @@ fn set_side_effects_cache_rejects_project_trust_material_and_allows_global_and_b
         tmp.path(),
         flags(false, Some(ConfigLocation::Project), false),
         "sideEffectsCache".to_owned(),
-        Some("true".into()),
+        "true".into(),
     )
     .unwrap();
     assert_eq!(
@@ -449,7 +432,7 @@ fn set_side_effects_cache_rejects_project_trust_material_and_allows_global_and_b
         tmp.path(),
         flags(true, None, true),
         "sideEffectsCache".to_owned(),
-        Some(signed.to_string()),
+        signed.to_string(),
     )
     .unwrap();
     assert!(TrustedSettings::load_global(&config_dir).unwrap().is_some());
@@ -484,7 +467,7 @@ fn list_and_get_censor_global_cache_signing_keys() {
             tmp.path(),
             flags(true, None, true),
             key.to_owned(),
-            Some(payload.to_string()),
+            payload.to_string(),
         )
         .unwrap();
     }
@@ -558,7 +541,7 @@ fn set_global_remote_cache_sections_writes_owner_only_permissions() {
             tmp.path(),
             flags(true, None, true),
             key.to_owned(),
-            Some(payload.to_string()),
+            payload.to_string(),
         )
         .unwrap();
         let mode = std::fs::metadata(&config_path)
@@ -575,7 +558,7 @@ fn set_global_remote_cache_sections_writes_owner_only_permissions() {
             tmp.path(),
             flags(true, None, true),
             key.to_owned(),
-            Some(payload.to_string()),
+            payload.to_string(),
         )
         .unwrap();
         let tightened = std::fs::metadata(&config_path)
@@ -590,7 +573,7 @@ fn set_global_remote_cache_sections_writes_owner_only_permissions() {
             tmp.path(),
             flags(true, None, false),
             "store-dir".to_owned(),
-            Some("/s".into()),
+            "/s".into(),
         )
         .unwrap();
         let preserved = std::fs::metadata(&config_path)

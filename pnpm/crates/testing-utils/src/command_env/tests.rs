@@ -96,7 +96,7 @@ fn spawned_pnpm_keeps_the_test_runners_isolated_npmrc() {
 fn env_value(command: &Command, name: &str) -> Option<std::ffi::OsString> {
     command
         .get_envs()
-        .find(|(key, _)| *key == OsStr::new(name))
+        .find(|(key, _)| *key == name)
         .and_then(|(_, value)| value)
         .map(OsStr::to_os_string)
 }

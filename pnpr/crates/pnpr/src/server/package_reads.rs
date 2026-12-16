@@ -420,7 +420,7 @@ async fn authorize_write_read(
     if matches!(identity, Identity::Anonymous) {
         return Err(RegistryError::Unauthenticated { resource: name.as_str().to_owned() });
     }
-    super::authorize_package_write(state, identity, source, name.as_str(), Some(namespace)).await
+    super::authorize_package_write(state, identity, source, name.as_str(), namespace).await
 }
 
 pub(super) async fn serve_hosted_tarball(

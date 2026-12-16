@@ -60,8 +60,8 @@ fn codes_in(text: &str) -> BTreeSet<String> {
 fn is_skipped_dir(entry: &DirEntry) -> bool {
     entry.file_type().is_dir()
         && matches!(
-            entry.file_name().to_str(),
-            Some("docs" | "node_modules" | "target" | "test" | "tests"),
+            entry.file_name().as_encoded_bytes(),
+            b"docs" | b"node_modules" | b"target" | b"test" | b"tests",
         )
 }
 

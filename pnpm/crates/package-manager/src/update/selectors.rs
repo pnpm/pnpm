@@ -245,7 +245,7 @@ pub(super) fn update_target_name(
         .filter_map(|selector| {
             real_package_name_of(Some(matched), Some(selector.version.as_deref()?))
         })
-        .find(|name| name.as_ref() != matched)
+        .find(|name| name != matched)
         .or_else(|| real_package_name_of(Some(matched), Some(previous)))
         .map(std::borrow::Cow::into_owned)
         .unwrap_or_else(|| matched.to_string())

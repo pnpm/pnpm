@@ -94,7 +94,7 @@ pub(crate) fn declared_python_dep_names(
 
 pub(crate) async fn collect_python_outdated(
     project_dir: &Path,
-    workspace_name: Option<String>,
+    workspace_name: &str,
     query: &OutdatedQuery<'_>,
     config: &Config,
     http_client: &ThrottledClient,
@@ -126,7 +126,7 @@ pub(crate) async fn collect_python_outdated(
     }
     Ok(merged
         .into_iter()
-        .map(|entry| into_outdated_package(&entry, workspace_name.as_deref()))
+        .map(|entry| into_outdated_package(&entry, Some(workspace_name)))
         .collect())
 }
 

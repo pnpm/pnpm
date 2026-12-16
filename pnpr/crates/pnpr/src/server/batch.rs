@@ -243,7 +243,7 @@ impl ValidatedEntry {
     async fn stage(self, state: &AppState, now: &str) -> Result<StagedPublish, RegistryError> {
         match self {
             ValidatedEntry::Npm(doc, namespace) => {
-                stage_publish(state, *doc, now, Some(&namespace)).await
+                stage_publish(state, *doc, now, &namespace).await
             }
             ValidatedEntry::Cargo(publication) => publication.stage(state).await,
             ValidatedEntry::Maven(publication) => publication.stage(state).await,

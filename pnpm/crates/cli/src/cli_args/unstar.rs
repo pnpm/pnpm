@@ -1,4 +1,7 @@
-use crate::cli_args::star::star_action;
+use crate::cli_args::star::{
+    StarAction,
+    star_action,
+};
 use clap::Parser;
 use pnpm_config::Config;
 
@@ -13,6 +16,6 @@ pub struct UnstarArgs {
 
 impl UnstarArgs {
     pub async fn run(&self, config: &Config) -> miette::Result<()> {
-        star_action(config, self.registry.as_deref(), &self.package_name, false).await
+        star_action(config, self.registry.as_deref(), &self.package_name, StarAction::Unstar).await
     }
 }

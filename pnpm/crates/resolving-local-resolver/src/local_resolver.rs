@@ -341,17 +341,18 @@ async fn resolve_spec(
         }));
     }
 
-    let manifest = directory_manifest(ctx.filesystem_policy, &spec, opts, path_shaped_specifier)?;
-
-    Ok(Some(LocalResolveResult {
-        id: spec.id.clone(),
-        manifest: Some(std::sync::Arc::new(manifest)),
-        normalized_bare_specifier: Some(spec.normalized_bare_specifier),
-        resolution: LockfileResolution::Directory(DirectoryResolution {
-            directory: spec.dependency_path,
-        }),
-        resolved_via: spec.resolved_via,
-    }))
+    directory_manifest(ctx.filesystem_policy, &spec, opts, path_shaped_specifier)
+        .map(|manifest| {
+            Some(LocalResolveResult {
+                id: spec.id.clone(),
+                manifest: Some(std::sync::Arc::new(manifest)),
+                normalized_bare_specifier: Some(spec.normalized_bare_specifier),
+                resolution: LockfileResolution::Directory(DirectoryResolution {
+                    directory: spec.dependency_path,
+                }),
+                resolved_via: spec.resolved_via,
+            })
+        })
 }
 
 /// The manifest [`local_directory_manifest`] describes the directory of `spec`

@@ -313,9 +313,8 @@ impl<'a> Change<'a> {
 /// another package, stays two lines.
 pub(super) fn bucket_changes(bucket: &HashMap<String, PackageDiff>) -> Vec<Change<'_>> {
     let counterpart = |diff: &PackageDiff| {
-        let sign = if diff.added { '-' } else { '+' };
         bucket
-            .get(&format!("{sign}{}", diff.name))
+            .get(&diff.counterpart_key())
             .filter(|other| {
                 registry_package(diff).is_some()
                     && registry_package(diff) == registry_package(other)
@@ -346,15 +345,14 @@ fn record_root_change(buckets: &mut DiffBuckets, kind: DepKind, entry: PackageDi
     let Some(bucket) = buckets.get_mut(diff_key(kind)) else {
         return;
     };
-    let opposite_key = format!("{}{}", if entry.added { '-' } else { '+' }, entry.name);
+    let opposite_key = entry.counterpart_key();
     if let Some(prev) = bucket.get(&opposite_key)
         && prev.version == entry.version
     {
         bucket.remove(&opposite_key);
         return;
     }
-    let entry_key = format!("{}{}", if entry.added { '+' } else { '-' }, entry.name);
-    bucket.insert(entry_key, entry);
+    bucket.insert(entry.bucket_key(), entry);
 }
 
 fn apply_manifest_pair_diff(buckets: &mut DiffBuckets, initial: &Value, updated: &Value) {

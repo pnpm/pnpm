@@ -323,6 +323,13 @@ impl NodeJsCustomFetcher {
     /// the worker fills in: with `callbacks`, it substitutes a CAFS handle and
     /// the native tarball fetchers before calling the hook; without them, the
     /// hook sees `null` in both and answers with a `delegate` envelope instead.
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`callbacks` passes through to the worker; the only branch that names it is an `.await` desugaring"
+        )
+    )]
     async fn call_fetch(
         &self,
         resolution: Value,

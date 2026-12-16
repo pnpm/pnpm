@@ -8,9 +8,13 @@ use crate::{
 };
 use clap::Args;
 use miette::Context;
-use pnpm_package_manager::ProjectMutation;
+use pnpm_package_manager::{
+    Install,
+    ProjectMutation,
+};
 use pnpm_package_manifest::DependencyGroup;
 use pnpm_reporter::Reporter;
+use std::path::Path;
 
 #[derive(Debug, Clone, Args)]
 pub struct FetchArgs {
@@ -26,15 +30,39 @@ pub struct FetchArgs {
 }
 
 impl FetchArgs {
-    /// `selection` narrows a shared workspace lockfile to the importers a
-    /// `--filter` selected; `None` fetches every importer.
+    /// Fetches every importer of the lockfile.
     pub(crate) async fn run<Reporter: self::Reporter + 'static>(
         self,
         state: State,
-        selection: Option<&InstallFamilySelection>,
     ) -> miette::Result<()> {
         fetch_locked_package_manager::<Reporter>(state.config, state.lockfile_dir()).await?;
         let lockfile_path = state.lockfile_path();
+        self.fetch_install(&state, &lockfile_path)
+            .run::<Reporter>()
+            .await
+            .wrap_err("fetching dependencies")
+    }
+
+    /// Fetches the importers of a shared workspace lockfile that a
+    /// `--filter` selected.
+    pub(crate) async fn run_selected<Reporter: self::Reporter + 'static>(
+        self,
+        state: State,
+        selection: &InstallFamilySelection,
+    ) -> miette::Result<()> {
+        fetch_locked_package_manager::<Reporter>(state.config, state.lockfile_dir()).await?;
+        let lockfile_path = state.lockfile_path();
+        self.fetch_install(&state, &lockfile_path)
+            .run_selected::<Reporter>(workspace_install_selection(selection))
+            .await
+            .wrap_err("fetching dependencies")
+    }
+
+    fn fetch_install<'a>(
+        &self,
+        state: &'a State,
+        lockfile_path: &'a Path,
+    ) -> Install<'a, impl IntoIterator<Item = DependencyGroup> + use<>> {
         let mut fetch_config = (*state.config).clone();
         fetch_config.virtual_store_only = true;
         fetch_config.enable_modules_dir = true;
@@ -54,11 +82,7 @@ impl FetchArgs {
         base_install.lockfile_policy.frozen = true;
         base_install.lockfile_policy.ignore_manifest_check = true;
         base_install.execution.mutation = ProjectMutation::Fetch;
-        base_install.context.lockfile_path = Some(&lockfile_path);
-        match selection.map(workspace_install_selection) {
-            Some(selection) => base_install.run_selected::<Reporter>(selection).await,
-            None => base_install.run::<Reporter>().await,
-        }
-        .wrap_err("fetching dependencies")
+        base_install.context.lockfile_path = Some(lockfile_path);
+        base_install
     }
 }

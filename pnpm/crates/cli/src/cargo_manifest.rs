@@ -49,6 +49,7 @@ use spans::{
 };
 use std::{
     fs,
+    iter,
     ops::Range,
     path::Path,
 };
@@ -300,8 +301,7 @@ fn replace_workspace_entry(
         span,
         ws_span.start,
         shape.detached(),
-        Some(version_spec),
-        &detached.extra_fields,
+        iter::once(("version", quoted(version_spec))).chain(detached.extra_fields),
     );
     let mut edits = vec![(ws_span, replacement)];
     if let Some(feat_edit) = detached.merged_features_edit {
@@ -327,8 +327,7 @@ fn replace_version_and_workspace(
             span,
             ws_span.start,
             shape.detached(),
-            None,
-            &detached.extra_fields,
+            detached.extra_fields,
         );
         (ws_span, replacement)
     };

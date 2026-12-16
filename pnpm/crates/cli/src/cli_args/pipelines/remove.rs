@@ -9,6 +9,7 @@ use super::{
     PathBuf,
     RemoveArgs,
     Reporter,
+    RootExclusion,
     RuntimePolicy,
     State,
     anchor_active_project,
@@ -37,7 +38,7 @@ impl RemovePipeline {
             &self.prefix,
             &self.manifest_path,
             self.recursive_sort,
-            false,
+            RootExclusion::Never,
             false,
         )?;
         if matches!(family.plan, InstallFamilyPlan::Single)

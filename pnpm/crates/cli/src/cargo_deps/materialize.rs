@@ -237,6 +237,13 @@ pub(super) async fn materialize<Reporter: self::Reporter + 'static>(
     Ok((link_name, slot))
 }
 
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::constant_branch_parameter,
+        reason = "`package_checksum` is serialized, not branched on; the lint reads the `?` after the serialization as a branch"
+    )
+)]
 pub(super) fn add_cargo_checksum(
     store_dir: &StoreDir,
     cas_paths: &mut pnpm_fs::CasPaths,

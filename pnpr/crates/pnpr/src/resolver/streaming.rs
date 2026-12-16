@@ -212,7 +212,7 @@ async fn run_bounded_resolve(task: &StreamedResolve) -> BoundedResolveOutcome {
         &task.client,
         &task.inputs.request,
         &task.inputs.request_auth,
-        Some(Arc::clone(&task.observer)),
+        Arc::clone(&task.observer),
     );
     let mut resolve_fut = std::pin::pin!(resolve_call);
     let notified = task.graph_limit.notified();

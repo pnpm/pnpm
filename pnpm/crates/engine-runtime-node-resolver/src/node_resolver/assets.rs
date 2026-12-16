@@ -17,10 +17,10 @@ use super::{
     RetryOpts,
     ShasumsFileItem,
     ThrottledClient,
-    fetch_shasums_file_cached_with_auth_headers,
     fetch_shasums_file_cached_with_retry,
+    fetch_shasums_file_with_auth_headers,
     fetch_verified_node_shasums_file_cached,
-    fetch_verified_node_shasums_file_cached_with_auth_headers,
+    fetch_verified_node_shasums_file_with_auth_headers,
     get_node_artifact_address,
 };
 use crate::normalize_arch::node_major;
@@ -39,12 +39,12 @@ pub(super) async fn read_musl_assets(
     unofficial_mirror: &str,
     version: &str,
 ) -> Result<Vec<PlatformAssetResolution>, NodeResolverError> {
-    match read_node_assets_from_mirror(
+    match read_node_assets_matching(
         client,
         unofficial_mirror,
         version,
-        /* musl_only */ true,
         /* verify_signature */ false,
+        |parsed| parsed.is_musl,
     )
     .await
     {
@@ -62,15 +62,25 @@ pub(super) async fn read_musl_assets(
 /// Rows are matched against the nodejs.org artifact pattern
 /// `node-v<version>-<platform>-<arch>(-musl)?.(tar.gz|zip)`.
 /// Files that don't match (e.g. `.pkg`, `.msi`, source tarballs) are
-/// dropped. When `musl_only` is true, glibc builds are filtered out
-/// so the asset list only carries the musl-specific variants the
-/// caller asked for.
+/// dropped.
 pub(super) async fn read_node_assets_from_mirror(
     client: &MirrorClient<'_>,
     node_mirror_base_url: &str,
     version: &str,
-    musl_only: bool,
     verify_signature: bool,
+) -> Result<Vec<PlatformAssetResolution>, NodeResolverError> {
+    read_node_assets_matching(client, node_mirror_base_url, version, verify_signature, |_| true)
+        .await
+}
+
+/// [`read_node_assets_from_mirror`], keeping only the artifacts `keep`
+/// accepts. A rejected row is dropped before it is decoded.
+async fn read_node_assets_matching(
+    client: &MirrorClient<'_>,
+    node_mirror_base_url: &str,
+    version: &str,
+    verify_signature: bool,
+    keep: impl Fn(&NodeFileName) -> bool,
 ) -> Result<Vec<PlatformAssetResolution>, NodeResolverError> {
     // The URL is pinned to one released version, which is what makes it
     // eligible for the SHASUMS disk cache.
@@ -79,7 +89,7 @@ pub(super) async fn read_node_assets_from_mirror(
     let mut assets = Vec::new();
     for item in items {
         let Some(parsed) = parse_node_file_name(&item.file_name, version) else { continue };
-        if musl_only && !parsed.is_musl {
+        if !keep(&parsed) {
             continue;
         }
         assets.push(node_platform_asset(&item, parsed, version, node_mirror_base_url)?);
@@ -126,10 +136,9 @@ async fn fetch_signed_node_shasums(
         fetch_verified_node_shasums_file_cached(http_client, integrities_url, cache_dir, retry_opts)
             .await
     } else {
-        fetch_verified_node_shasums_file_cached_with_auth_headers(
+        fetch_verified_node_shasums_file_with_auth_headers(
             http_client,
             integrities_url,
-            cache_dir,
             auth_headers,
             retry_opts,
         )
@@ -151,14 +160,8 @@ async fn fetch_unsigned_node_shasums(
         fetch_shasums_file_cached_with_retry(http_client, integrities_url, cache_dir, retry_opts)
             .await
     } else {
-        fetch_shasums_file_cached_with_auth_headers(
-            http_client,
-            integrities_url,
-            cache_dir,
-            auth_headers,
-            retry_opts,
-        )
-        .await
+        fetch_shasums_file_with_auth_headers(http_client, integrities_url, auth_headers, retry_opts)
+            .await
     }
 }
 

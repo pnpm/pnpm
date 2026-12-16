@@ -382,7 +382,6 @@ async fn release_asset_reader_requires_signature_when_requested() {
         &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         &format!("{}/download/release/", server.url()),
         "22.11.0",
-        false,
         true,
     )
     .await
@@ -404,7 +403,6 @@ async fn prerelease_asset_reader_does_not_require_signature() {
         &mirror_client(&ThrottledClient::new_for_installs(), &AuthHeaders::default(), None),
         &format!("{}/download/rc/", server.url()),
         "22.11.0",
-        false,
         false,
     )
     .await
@@ -664,7 +662,6 @@ async fn asset_reader_serves_repeat_reads_from_the_cache() {
         &mirror,
         "22.11.0",
         false,
-        false,
     )
     .await
     .expect("fetch the asset list");
@@ -672,7 +669,6 @@ async fn asset_reader_serves_repeat_reads_from_the_cache() {
         &mirror_client(&client, &AuthHeaders::default(), Some(cache_dir.path())),
         &mirror,
         "22.11.0",
-        false,
         false,
     )
     .await
@@ -797,7 +793,6 @@ async fn resolves_native_win_arm64_variant_for_node_20_plus() {
         &mirror,
         "22.11.0",
         false,
-        false,
     )
     .await
     .expect("fetch the asset list");
@@ -832,7 +827,6 @@ async fn includes_win32_arm64_target_on_win_x64_variant_for_node_under_20() {
         &mirror_client(&client, &AuthHeaders::default(), None),
         &mirror,
         "18.20.0",
-        false,
         false,
     )
     .await

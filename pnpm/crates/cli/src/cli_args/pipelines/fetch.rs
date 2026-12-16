@@ -2,6 +2,7 @@ use super::{
     DedicatedProjectRuns,
     DedicatedProjects,
     InstallFamilyPlan,
+    RootExclusion,
     State,
     anchor_active_project,
     select_install_family_plan,
@@ -26,8 +27,7 @@ pub(crate) async fn run_fetch<Rep: Reporter + 'static>(
             prefix,
             manifest_path,
             recursive_sort,
-            false,
-            false,
+            RootExclusion::Never,
         )?
     } else {
         InstallFamilyPlan::Single
@@ -42,7 +42,7 @@ pub(crate) async fn run_fetch<Rep: Reporter + 'static>(
             }
             let state = State::init(manifest_path.to_path_buf(), config, true)
                 .wrap_err("initialize the state")?;
-            args.run::<Rep>(state, Some(&selection)).await
+            args.run_selected::<Rep>(state, &selection).await
         }
         InstallFamilyPlan::Single => {
             fetch_active_lockfile::<Rep>(args, config, manifest_path).await
@@ -74,7 +74,7 @@ async fn fetch_dedicated_projects<Rep: Reporter + 'static>(
     }
     .run::<Rep, _, _>(|state| {
         let args = args.clone();
-        Box::pin(args.run::<Rep>(state, None))
+        Box::pin(args.run::<Rep>(state))
     })
     .await
 }
@@ -93,5 +93,5 @@ async fn fetch_active_lockfile<Rep: Reporter + 'static>(
     };
     let state =
         State::init(manifest_path.to_path_buf(), config, true).wrap_err("initialize the state")?;
-    args.run::<Rep>(state, None).await
+    args.run::<Rep>(state).await
 }

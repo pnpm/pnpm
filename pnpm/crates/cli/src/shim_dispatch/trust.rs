@@ -104,5 +104,5 @@ pub(super) fn prompt_for_trust(project_key: &str, name: &str) -> Option<bool> {
     let prompt = format!(
         "The project at \"{project_key}\" provides its own \"{name}\", which will be used instead of the globally installed one.\nDo you trust this project?",
     );
-    crate::confirm_prompt::confirm(&prompt, Some(false)).ok()
+    crate::confirm_prompt::confirm_with_default(&prompt, false).ok()
 }

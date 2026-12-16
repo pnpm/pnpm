@@ -69,7 +69,7 @@ fn pruned_time(lockfile: &Lockfile) -> Option<RootEntrySubstitute> {
     document.insert("time".into(), lower(time));
     let mut document = Value::Object(document);
     pnpm_lockfile::prune_time(&mut document);
-    let json = to_canonical_json(&document["time"], None).expect("time keys are strings");
+    let json = to_canonical_json(&document["time"]).expect("time keys are strings");
     Some(RootEntrySubstitute { key: "time", json })
 }
 

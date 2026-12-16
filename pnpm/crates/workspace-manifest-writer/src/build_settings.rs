@@ -54,7 +54,7 @@ pub fn set_allow_builds<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
-    update_allow_builds(dir, entries, false)
+    update_allow_builds(dir, entries, &[])
 }
 
 /// Record `globalPackagesConfig.permissions` decisions in the global
@@ -271,13 +271,13 @@ pub fn set_allow_builds_clearing_legacy<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
-    update_allow_builds(dir, entries, true)
+    update_allow_builds(dir, entries, LEGACY_BUILD_SETTINGS)
 }
 
 fn update_allow_builds<'a, Entries>(
     dir: &Path,
     entries: Entries,
-    clear_legacy_settings: bool,
+    removed_fields: &[&str],
 ) -> Result<(), UpdateWorkspaceManifestError>
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
@@ -303,10 +303,8 @@ where
             .map(|(name, allowed)| (name, PermissionValue::Build(allowed)))
             .collect(),
     );
-    if clear_legacy_settings {
-        for key in LEGACY_BUILD_SETTINGS {
-            changed |= edit::remove_top_level_field(&mut manifest, key);
-        }
+    for key in removed_fields {
+        changed |= edit::remove_top_level_field(&mut manifest, key);
     }
     if !changed {
         return Ok(());

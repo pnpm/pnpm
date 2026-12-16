@@ -134,7 +134,7 @@ fn is_legacy_bin_accepts_a_shim_that_runs_the_legacy_project_relative_to_itself(
     )
     .expect("write the sh shim");
 
-    assert!(is_legacy_bin(&shim, &legacy_dir, None).unwrap());
+    assert!(is_legacy_bin(&shim, &legacy_dir, &legacy_dir.join("missing")).unwrap());
 }
 
 #[test]
@@ -153,7 +153,7 @@ fn is_legacy_bin_accepts_a_cmd_shim_with_backslashes_and_an_absolute_target() {
     let content = format!("@node \"{target}\" %*\r\n");
     fs::write(&shim, content).expect("write the cmd shim");
 
-    assert!(is_legacy_bin(&shim, &legacy_dir, None).unwrap());
+    assert!(is_legacy_bin(&shim, &legacy_dir, &legacy_dir.join("missing")).unwrap());
 }
 
 #[cfg(unix)]
@@ -164,7 +164,7 @@ fn is_legacy_bin_accepts_a_symlink_into_the_legacy_project() {
     std::os::unix::fs::symlink("global/5/node_modules/typescript/bin/tsc", &link)
         .expect("link into the legacy project");
 
-    assert!(is_legacy_bin(&link, &legacy_dir, None).unwrap());
+    assert!(is_legacy_bin(&link, &legacy_dir, &legacy_dir.join("missing")).unwrap());
 }
 
 #[test]
@@ -179,9 +179,10 @@ fn is_legacy_bin_keeps_a_shim_of_the_current_layout_and_an_unrelated_file() {
     let unrelated = home.join("my-script");
     fs::write(&unrelated, "#!/bin/sh\necho hi\n").expect("write an unrelated script");
 
-    assert!(!is_legacy_bin(&current, &legacy_dir, None).unwrap());
-    assert!(!is_legacy_bin(&unrelated, &legacy_dir, None).unwrap());
-    assert!(!is_legacy_bin(&home.join("missing"), &legacy_dir, None).unwrap());
+    let no_target = legacy_dir.join("missing");
+    assert!(!is_legacy_bin(&current, &legacy_dir, &no_target).unwrap());
+    assert!(!is_legacy_bin(&unrelated, &legacy_dir, &no_target).unwrap());
+    assert!(!is_legacy_bin(&home.join("missing"), &legacy_dir, &no_target).unwrap());
 }
 
 #[test]
@@ -195,7 +196,8 @@ fn legacy_bin_files_lists_only_the_files_that_point_into_the_legacy_project() {
     fs::write(home.join("tool.exe"), "MZ").expect("write an unrelated executable");
     fs::write(home.join("tool"), "#!/bin/sh\necho mine\n").expect("write an unrelated script");
 
-    let files = legacy_bin_files(&home.join("tool"), &legacy_dir, None).unwrap();
+    let files =
+        legacy_bin_files(&home.join("tool"), &legacy_dir, &legacy_dir.join("missing")).unwrap();
 
     assert_eq!(files, [home.join("tool.cmd")]);
 }
@@ -212,14 +214,11 @@ fn legacy_bin_files_identifies_hard_links_by_identity() {
     let unrelated = home.join("tool.exe.cmd");
     fs::write(&unrelated, "user script").expect("write an unrelated sibling");
 
+    assert_eq!(legacy_bin_files(&bin, &legacy_dir, &target).unwrap(), std::slice::from_ref(&bin));
+    assert_eq!(legacy_bin_files(&home.join("tool"), &legacy_dir, &target).unwrap(), [bin]);
+    assert_eq!(legacy_bin_files(&copy, &legacy_dir, &target).unwrap(), Vec::<PathBuf>::new());
     assert_eq!(
-        legacy_bin_files(&bin, &legacy_dir, Some(&target)).unwrap(),
-        std::slice::from_ref(&bin),
-    );
-    assert_eq!(legacy_bin_files(&home.join("tool"), &legacy_dir, Some(&target)).unwrap(), [bin]);
-    assert_eq!(legacy_bin_files(&copy, &legacy_dir, Some(&target)).unwrap(), Vec::<PathBuf>::new());
-    assert_eq!(
-        legacy_bin_files(&copy, &legacy_dir, Some(&legacy_dir.join("missing"))).unwrap(),
+        legacy_bin_files(&copy, &legacy_dir, &legacy_dir.join("missing")).unwrap(),
         Vec::<PathBuf>::new(),
     );
 }
@@ -232,12 +231,12 @@ fn legacy_bin_files_preserves_a_home_executable_reached_through_symlinks() {
     fs::write(&bin, "user executable").unwrap();
     let target = legacy_dir.join("node_modules/tool");
     std::os::unix::fs::symlink(&bin, &target).unwrap();
-    assert_eq!(legacy_bin_files(&bin, &legacy_dir, Some(&target)).unwrap(), Vec::<PathBuf>::new());
+    assert_eq!(legacy_bin_files(&bin, &legacy_dir, &target).unwrap(), Vec::<PathBuf>::new());
 
     let linked_dir = legacy_dir.join("node_modules/linked");
     std::os::unix::fs::symlink(&home, &linked_dir).unwrap();
     assert_eq!(
-        legacy_bin_files(&bin, &legacy_dir, Some(&linked_dir.join("tool"))).unwrap(),
+        legacy_bin_files(&bin, &legacy_dir, &linked_dir.join("tool")).unwrap(),
         Vec::<PathBuf>::new(),
     );
 }

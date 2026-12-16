@@ -300,13 +300,14 @@ impl Workspace {
         let mut seen = BTreeMap::<PackageName, Target>::new();
         let mut frontier = Vec::new();
         for (root, manifest) in members {
-            frontier.extend(self.targets(root, manifest, None)?);
+            frontier.extend(self.targets(root, manifest, self.member_distributions(manifest)?)?);
         }
         while let Some((name, target)) = frontier.pop() {
             if let Some(chosen) = seen.get_mut(&name) {
                 if chosen.merge(&target, &name, lock_root)? {
                     let manifest = self.load(&target.root)?;
-                    frontier.extend(self.targets(&target.root, &manifest, Some(&chosen.extras))?);
+                    let distributions = self.dependency_distributions(&manifest, &chosen.extras)?;
+                    frontier.extend(self.targets(&target.root, &manifest, distributions)?);
                 }
                 continue;
             }
@@ -322,7 +323,8 @@ impl Workspace {
             let mut project = read_project(&name, &target, &manifest, lock_root)?;
             self.project_requirements(&mut project, &target.root, &manifest)?;
             local.push(project);
-            frontier.extend(self.targets(&target.root, &manifest, Some(&target.extras))?);
+            let distributions = self.dependency_distributions(&manifest, &target.extras)?;
+            frontier.extend(self.targets(&target.root, &manifest, distributions)?);
         }
         Ok(local)
     }
@@ -334,16 +336,16 @@ impl Workspace {
         }
     }
 
-    /// Which of a project's requirements name a project on disk, and where
-    /// each one lives.
+    /// Which of a project's `distributions` name a project on disk, and
+    /// where each one lives.
     fn targets(
         &self,
         root: &Path,
         manifest: &Manifest,
-        extras: Option<&BTreeSet<ExtraName>>,
+        distributions: BTreeMap<PackageName, BTreeSet<ExtraName>>,
     ) -> Result<Vec<(PackageName, Target)>> {
         let mut targets = Vec::new();
-        for (name, extras) in self.selected_distributions(manifest, extras)? {
+        for (name, extras) in distributions {
             match self.source(root, manifest, &name) {
                 Some(Declared { declaration, by }) => {
                     let source = sole_source(declaration, &name, &by.join("pyproject.toml"))?;

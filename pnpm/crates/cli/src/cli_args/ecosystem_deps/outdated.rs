@@ -127,7 +127,7 @@ pub(crate) fn ecosystem_project_name(project_dir: &Path, config: &Config) -> Opt
 
 pub(crate) async fn collect_ecosystem_outdated(
     project_dir: &Path,
-    workspace_name: Option<String>,
+    workspace_name: &str,
     query: &OutdatedQuery<'_>,
     raw_packages: &[String],
     run: &OutdatedRun,
@@ -142,13 +142,12 @@ pub(crate) async fn collect_ecosystem_outdated(
     {
         let cargo_query = query_for_ecosystem(query, raw_packages, cargo_matcher.as_ref());
         out.extend(
-            collect_rust_toolchain_outdated(project_dir, workspace_name.clone(), &cargo_query, run)
-                .await?,
+            collect_rust_toolchain_outdated(project_dir, workspace_name, &cargo_query, run).await?,
         );
         out.extend(
             collect_cargo_outdated(
                 project_dir,
-                workspace_name.clone(),
+                workspace_name,
                 &cargo_query,
                 &run.config,
                 &run.http_client,

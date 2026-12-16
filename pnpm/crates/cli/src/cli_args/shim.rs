@@ -66,6 +66,7 @@ use pnpm_global::bin_slot_exists;
 use pnpm_package_name::is_valid_old_npm_package_name;
 
 use policy::{
+    clear_policy,
     global_config_dir,
     set_policy,
     shims_disabled_globally,
@@ -270,7 +271,7 @@ fn publish_virtual_shims(publication: &VirtualShimPublication<'_>) -> miette::Re
     // Commit the governing records first. If publishing a shim later
     // fails, a retry can repair it without rollback racing a process
     // that replaced the public bin slot.
-    set_policy(config, package, Some(ShimPolicyValue::Named(NamedShimPolicy::Auto)))?;
+    set_policy(config, package.to_string(), ShimPolicyValue::Named(NamedShimPolicy::Auto))?;
     record_virtual_shim_state(bin_dir, package, bins.to_vec())?;
     for bin in bins {
         install_native_shim(bin_dir, bin, &ShimTarget::Virtual(package.to_string()))
@@ -316,7 +317,7 @@ pub(crate) fn remove_shims<'a>(
                 .wrap_err_with(|| format!("remove the {bin} shim"))?;
         }
         remove_virtual_shim_state(bin_dir, package)?;
-        set_policy(config, package, None)?;
+        clear_policy(config, package)?;
         // Without its shims, the global Rust toolchain has nothing to run it.
         if package == RUST_SHIM_PACKAGE {
             remove_global_toolchain(bin_dir)

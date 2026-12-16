@@ -54,10 +54,31 @@ impl SqlDatabase {
         .await
     }
 
-    pub(crate) async fn write_staged_record(
+    /// Write the staged record `id` only if it does not exist yet.
+    pub(crate) async fn create_staged_record(
         self: &Arc<Self>,
         id: &str,
-        expected: Option<i64>,
+        body: &[u8],
+    ) -> std::result::Result<Option<MetadataRecord>, RecordWriteError> {
+        self.write_staged_record(id, |current| current.is_none(), body).await
+    }
+
+    /// Rewrite the staged record `id` only while it is at generation `expected`.
+    pub(crate) async fn replace_staged_record_if_current(
+        self: &Arc<Self>,
+        id: &str,
+        expected: i64,
+        body: &[u8],
+    ) -> std::result::Result<Option<MetadataRecord>, RecordWriteError> {
+        self.write_staged_record(id, move |current| current == Some(expected), body).await
+    }
+
+    /// Write the staged record `id` if `admits` accepts its current
+    /// generation, `None` when it does not exist. Returns `None` when refused.
+    async fn write_staged_record(
+        self: &Arc<Self>,
+        id: &str,
+        admits: impl Fn(Option<i64>) -> bool + Send + 'static,
         body: &[u8],
     ) -> std::result::Result<Option<MetadataRecord>, RecordWriteError> {
         let id = id.to_string();
@@ -66,7 +87,7 @@ impl SqlDatabase {
         let committing = Arc::clone(&commit_started);
         self.write(move |connection| {
             let transaction = WriteTransaction::begin(connection)?;
-            let Some(generation) = next_staged_generation(&*transaction, &id, expected)? else {
+            let Some(generation) = next_staged_generation(&*transaction, &id, &admits)? else {
                 return Ok(None);
             };
             let parameters = [Param::Text(&id), Param::Integer(generation), Param::Blob(&body)];
@@ -141,7 +162,7 @@ pub(super) fn advance_record_generation(connection: &dyn Connection) -> Result<i
 fn next_staged_generation(
     connection: &dyn Connection,
     id: &str,
-    expected: Option<i64>,
+    admits: &impl Fn(Option<i64>) -> bool,
 ) -> Result<Option<i64>> {
     let queries = [
         Query::new("SELECT generation FROM staged_metadata WHERE id = ?1", vec![Param::Text(id)]),
@@ -155,7 +176,7 @@ fn next_staged_generation(
         .next()
         .map(|mut row| row.get::<i64>(0))
         .transpose()?;
-    if current != expected {
+    if !admits(current) {
         return Ok(None);
     }
     let mut row = results

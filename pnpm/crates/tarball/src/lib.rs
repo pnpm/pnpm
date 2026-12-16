@@ -496,7 +496,7 @@ impl<'a> IngestTarballToStore<'a> {
     pub async fn fetch_and_extract<Reporter: self::Reporter>(
         &self,
     ) -> Result<FetchedTarball, TarballError> {
-        self.ingestion(false).fetch::<Reporter>(true).await
+        self.ingestion(false).fetch_indexing_computed::<Reporter>().await
     }
 
     /// Ingest the local tarball at `path` in a single read, returning its

@@ -49,8 +49,6 @@ pub(crate) async fn add_package<Reporter, DependencyGroupList>(
     state: State,
     package_name: &str,
     range_spec_style: RangeSpecStyle,
-    save_catalog_name: Option<String>,
-    lockfile_only: bool,
     supported_architectures: Option<pnpm_package_is_installable::SupportedArchitectures>,
     dependency_groups: DependencyGroupList,
 ) -> miette::Result<()>
@@ -63,8 +61,8 @@ where
         state,
         &package_names,
         range_spec_style,
-        save_catalog_name,
-        lockfile_only,
+        None,
+        false,
         supported_architectures,
         AddGroups {
             save_target: Some(dependency_groups),

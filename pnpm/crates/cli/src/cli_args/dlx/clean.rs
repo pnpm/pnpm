@@ -4,7 +4,6 @@ use pnpm_fs::{
 };
 
 use super::{
-    OsStr,
     Path,
     PathBuf,
     SystemTime,
@@ -77,7 +76,7 @@ fn clean_orphans(cache_path: &Path, max_age_minutes: u64, now: SystemTime) -> io
     let link_target = dunce::canonicalize(cache_path.join("pkg")).ok();
     for entry in fs::read_dir(cache_path)? {
         let entry = entry?;
-        if entry.file_name() == OsStr::new("pkg") {
+        if entry.file_name() == "pkg" {
             continue;
         }
         let path = entry.path();

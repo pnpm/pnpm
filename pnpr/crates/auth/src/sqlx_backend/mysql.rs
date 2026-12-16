@@ -408,7 +408,7 @@ fn is_unique_violation(err: &sqlx::Error) -> bool {
     err.as_database_error()
         .is_some_and(|err| {
             err.code()
-                .is_some_and(|code| code.as_ref() == "23000" || code.as_ref() == "1062")
+                .is_some_and(|code| code == "23000" || code == "1062")
         })
 }
 

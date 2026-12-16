@@ -242,7 +242,7 @@ pub(crate) fn link_hoisted_modules_with_sources<Reporter: self::Reporter>(
             .par_iter()
             .map(|(project_dir, deps_hierarchy)| {
                 let modules_dir = opts.modules_dirs.of(project_dir);
-                link_all_pkgs_in_order::<Reporter>(deps_hierarchy, &modules_dir, true, opts)
+                link_project_pkgs_in_order::<Reporter>(deps_hierarchy, &modules_dir, opts)
             })
             .collect::<Result<Vec<LinkedLevel>, _>>()
     })?
@@ -269,6 +269,22 @@ pub(crate) fn link_hoisted_modules_with_sources<Reporter: self::Reporter>(
     Ok(bins)
 }
 
+/// Phase 2 + 3 for a project's own `node_modules`: [`link_all_pkgs_in_order`],
+/// except that the project's `.bin` holds back no bins, since it is linked
+/// again after the builds anyway.
+fn link_project_pkgs_in_order<Reporter: self::Reporter>(
+    hierarchy: &DepHierarchy,
+    modules_dir: &Path,
+    opts: &LinkHoistedModulesOpts<'_>,
+) -> Result<LinkedLevel, LinkHoistedModulesError> {
+    let mut linked = import_level::<Reporter>(hierarchy, opts)?;
+    let mut bins = link_hierarchy_bins(hierarchy, modules_dir, opts)?;
+    bins.held_back_bins_dirs.clear();
+    linked.bins.merge(bins);
+    linked.bins.merge(link_bundled_bins(hierarchy, opts)?);
+    Ok(linked)
+}
+
 /// Phase 2 + 3: recursively import packages then link bins for
 /// each `<parent>/node_modules/.bin`.
 ///
@@ -284,40 +300,36 @@ pub(crate) fn link_hoisted_modules_with_sources<Reporter: self::Reporter>(
 fn link_all_pkgs_in_order<Reporter: self::Reporter>(
     hierarchy: &DepHierarchy,
     modules_dir: &Path,
-    is_project_root: bool,
     opts: &LinkHoistedModulesOpts<'_>,
 ) -> Result<LinkedLevel, LinkHoistedModulesError> {
-    // Phase 2: import this level's packages + recurse into each
-    // one's children. `par_iter` is sufficient, the side effects
-    // are on disk and target disjoint directories.
-    let mut linked = hierarchy.0
+    let mut linked = import_level::<Reporter>(hierarchy, opts)?;
+    linked.bins.merge(link_hierarchy_bins(hierarchy, modules_dir, opts)?);
+    linked.bins.merge(link_bundled_bins(hierarchy, opts)?);
+    Ok(linked)
+}
+
+/// Phase 2: import this level's packages and recurse into each one's
+/// children. `par_iter` is sufficient, the side effects are on disk and
+/// target disjoint directories.
+fn import_level<Reporter: self::Reporter>(
+    hierarchy: &DepHierarchy,
+    opts: &LinkHoistedModulesOpts<'_>,
+) -> Result<LinkedLevel, LinkHoistedModulesError> {
+    let levels = hierarchy.0
         .par_iter()
         .map(|(dir, sub_hierarchy)| {
             let node = opts.graph
                 .get(dir)
                 .ok_or_else(|| LinkHoistedModulesError::MissingGraphNode { dir: dir.clone() })?;
             let here = u64::from(import_node::<Reporter>(node, opts)?);
-            let below = link_all_pkgs_in_order::<Reporter>(
-                sub_hierarchy,
-                &dir.join("node_modules"),
-                false,
-                opts,
-            )?;
+            let below =
+                link_all_pkgs_in_order::<Reporter>(sub_hierarchy, &dir.join("node_modules"), opts)?;
             Ok(LinkedLevel { imported: here, ..LinkedLevel::default() }.merge(below))
         })
-        .collect::<Result<Vec<LinkedLevel>, LinkHoistedModulesError>>()?
+        .collect::<Result<Vec<LinkedLevel>, LinkHoistedModulesError>>()?;
+    Ok(levels
         .into_iter()
-        .fold(LinkedLevel::default(), LinkedLevel::merge);
-
-    let mut bins = link_hierarchy_bins(hierarchy, modules_dir, opts)?;
-    // A project's `.bin` is linked again after the builds anyway.
-    if is_project_root {
-        bins.held_back_bins_dirs.clear();
-    }
-    linked.bins.merge(bins);
-    linked.bins.merge(link_bundled_bins(hierarchy, opts)?);
-
-    Ok(linked)
+        .fold(LinkedLevel::default(), LinkedLevel::merge))
 }
 
 /// A nested `node_modules` whose `.bin` held back a bin while the builds that

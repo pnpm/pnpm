@@ -375,10 +375,16 @@ async fn try_resolve_json_with(
         &Arc::new(ThrottledClient::new_for_installs()),
         &request,
         &Arc::new(AuthHeaders::default()),
-        None,
+        Arc::new(IgnoreResolutions),
     )
     .await
     .map(|result| result.lockfile)
+}
+
+struct IgnoreResolutions;
+
+impl pnpm_package_manager::ResolutionObserver for IgnoreResolutions {
+    fn on_resolved(&self, _hint: pnpm_package_manager::ResolvedPackageHint<'_>) {}
 }
 
 fn assert_workspace_link(lockfile: &Lockfile, importer: &str, alias: &str, expected_target: &str) {

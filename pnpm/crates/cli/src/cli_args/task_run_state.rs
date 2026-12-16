@@ -1,7 +1,8 @@
 use journal::{
     current_generation,
+    ensure_real_directory,
+    real_directory_exists,
     remove_state_file,
-    validate_real_directory,
 };
 use miette::{
     IntoDiagnostic,
@@ -257,12 +258,20 @@ impl TaskRunStateContext {
         self.state_dir.join(format!("{}.{run}{FINISHED_SUFFIX}", self.invocation))
     }
 
-    fn validate_state_directory(&self, create: bool) -> Result<bool, StateStorageError> {
-        let node_modules_dir = self.state_dir.parent().expect("task state directory has a parent");
-        if !validate_real_directory(node_modules_dir, create)? {
+    fn state_directory_exists(&self) -> Result<bool, StateStorageError> {
+        if !real_directory_exists(self.node_modules_dir())? {
             return Ok(false);
         }
-        validate_real_directory(&self.state_dir, create)
+        real_directory_exists(&self.state_dir)
+    }
+
+    fn ensure_state_directory(&self) -> Result<(), StateStorageError> {
+        ensure_real_directory(self.node_modules_dir())?;
+        ensure_real_directory(&self.state_dir)
+    }
+
+    fn node_modules_dir(&self) -> &Path {
+        self.state_dir.parent().expect("task state directory has a parent")
     }
 }
 

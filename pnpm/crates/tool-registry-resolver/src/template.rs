@@ -101,24 +101,42 @@ impl Parser<'_> {
 
     /// `a | f x` passes the value of `a` to `f` as its last argument.
     fn pipeline(&mut self) -> Option<Value> {
-        let mut value = self.command(None)?;
+        let mut value = self.first_command()?;
         while self.take(&Token::Pipe) {
-            value = self.command(Some(value))?;
+            value = self.piped_command(value)?;
         }
         Some(value)
     }
 
-    fn command(&mut self, piped: Option<Value>) -> Option<Value> {
+    fn first_command(&mut self) -> Option<Value> {
+        let Some(function) = self.function_name() else {
+            return self.term();
+        };
+        let arguments = self.arguments()?;
+        call(&function, arguments)
+    }
+
+    fn piped_command(&mut self, piped: Value) -> Option<Value> {
+        let function = self.function_name()?;
+        let mut arguments = self.arguments()?;
+        arguments.push(piped);
+        call(&function, arguments)
+    }
+
+    fn function_name(&mut self) -> Option<String> {
         let Some(Token::Word(function)) = self.peek().cloned() else {
-            return if piped.is_none() { self.term() } else { None };
+            return None;
         };
         self.position += 1;
+        Some(function)
+    }
+
+    fn arguments(&mut self) -> Option<Vec<Value>> {
         let mut arguments = Vec::new();
         while !matches!(self.peek(), None | Some(Token::Pipe | Token::CloseParen)) {
             arguments.push(self.term()?);
         }
-        arguments.extend(piped);
-        call(&function, arguments)
+        Some(arguments)
     }
 
     fn term(&mut self) -> Option<Value> {

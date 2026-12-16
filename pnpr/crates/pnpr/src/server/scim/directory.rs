@@ -256,35 +256,45 @@ pub(super) fn fail_closed_on_unsynced_deactivation(
     }
 }
 
-async fn sync_scim_state(
+/// Record that `user_id` reached `lifecycle` at `generation`, then reload the
+/// SCIM directory.
+async fn sync_scim_lifecycle(
     state: &AppState,
     user_id: &str,
     generation: u64,
-    applied: Option<pnpr_auth::AccountLifecycle>,
+    lifecycle: pnpr_auth::AccountLifecycle,
 ) {
-    let managed = &state.inner.identity.managed;
-    let Some(scim) = &managed.scim else {
+    let Some(scim) = &state.inner.identity.managed.scim else {
         return;
     };
-    if let Some(lifecycle) = applied {
-        if scim.since_generation() < generation {
-            let is_active = match lifecycle {
-                pnpr_auth::AccountLifecycle::Active => true,
-                pnpr_auth::AccountLifecycle::Deactivated => false,
-            };
-            scim.active_by_id
-                .write()
-                .unwrap_or_else(PoisonError::into_inner)
-                .insert(user_id.to_string(), is_active);
-        }
-        match lifecycle {
-            pnpr_auth::AccountLifecycle::Active => {}
-            pnpr_auth::AccountLifecycle::Deactivated => {
-                state.inner.identity.oidc.revoke_user_sessions(user_id);
-            }
+    if scim.since_generation() < generation {
+        let is_active = match lifecycle {
+            pnpr_auth::AccountLifecycle::Active => true,
+            pnpr_auth::AccountLifecycle::Deactivated => false,
+        };
+        scim.active_by_id
+            .write()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(user_id.to_string(), is_active);
+    }
+    match lifecycle {
+        pnpr_auth::AccountLifecycle::Active => {}
+        pnpr_auth::AccountLifecycle::Deactivated => {
+            state.inner.identity.oidc.revoke_user_sessions(user_id);
         }
     }
+    reload_scim_directory(state, scim).await;
+}
+
+/// Reload the SCIM directory after a write that applied no lifecycle.
+async fn sync_scim_directory(state: &AppState) {
+    if let Some(scim) = &state.inner.identity.managed.scim {
+        reload_scim_directory(state, scim).await;
+    }
+}
+
+async fn reload_scim_directory(state: &AppState, scim: &ScimState) {
     if !reload_directory(state, scim).await {
-        managed.schedule_retry();
+        state.inner.identity.managed.schedule_retry();
     }
 }

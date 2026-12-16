@@ -191,7 +191,7 @@ fn claim_env_file(
     if let Some(path) = strip_env_file_prefix(&argv[index]) {
         return Some((path, 1));
     }
-    if argv[index].to_str() != Some("--env-file") {
+    if argv[index] != "--env-file" {
         return None;
     }
     let value = argv

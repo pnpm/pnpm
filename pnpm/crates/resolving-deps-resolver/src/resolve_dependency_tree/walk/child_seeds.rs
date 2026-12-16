@@ -345,7 +345,7 @@ pub(super) fn overlay_lookup_names<'edge>(
 ) -> [Option<Cow<'edge, str>>; 2] {
     let alias = alias.filter(|alias| !alias.is_empty());
     let real_name = real_package_name_of(alias, bare_specifier)
-        .filter(|real_name| alias.is_none_or(|alias| alias != real_name.as_ref()));
+        .filter(|real_name| alias.is_none_or(|alias| alias != real_name));
     [alias.map(Cow::Borrowed), real_name]
 }
 

@@ -162,6 +162,13 @@ impl PublishArgs {
     /// scripts, the registry request) and return the summaries instead of
     /// printing, so `publish` and `stage publish` can render them differently.
     /// `stage` sends the upload to the registry's staging endpoint.
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`stage` passes through to the publish options; the only branches that name it are `?` and `.await` desugarings"
+        )
+    )]
     pub(super) async fn publish_packages<Reporter: self::Reporter>(
         &self,
         dir: &Path,

@@ -52,7 +52,7 @@ fn env_key_matches(key: &OsStr, name: &str) -> bool {
 
 #[cfg(not(windows))]
 fn env_key_matches(key: &OsStr, name: &str) -> bool {
-    key == OsStr::new(name)
+    key == name
 }
 
 #[test]

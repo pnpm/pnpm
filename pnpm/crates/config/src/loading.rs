@@ -165,6 +165,13 @@ impl Config {
         .map(|dir| (dir, None))
     }
 
+    #[cfg_attr(
+        dylint_lib = "perfectionist",
+        expect(
+            perfectionist::constant_branch_parameter,
+            reason = "`for_self_update` passes through to the loader; the only branch that names it is a `match` on the result"
+        )
+    )]
     pub(super) fn current_inner<Sys>(
         mut self,
         start_dir: &std::path::Path,
