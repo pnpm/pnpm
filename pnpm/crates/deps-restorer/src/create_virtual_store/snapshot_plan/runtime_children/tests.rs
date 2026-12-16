@@ -15,6 +15,7 @@ use pnpm_lockfile::{
 use std::{
     collections::HashMap,
     fs,
+    path::Path,
 };
 
 #[test]
@@ -48,6 +49,7 @@ fn a_local_slot_must_link_its_runtime_where_the_layout_places_it() {
         is_hoisted: false,
         include_optional: true,
         rebuild: None,
+        workspace_root: Path::new("."),
     };
     let linked = || runtime_children_linked(&parent, &parent_snapshot, &layout, &policy).unwrap();
     let link = layout.slot_dir(&parent).join("node_modules/node");

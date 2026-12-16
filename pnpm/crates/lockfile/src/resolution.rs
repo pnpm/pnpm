@@ -158,6 +158,15 @@ pub struct DirectoryResolution {
     pub directory: String,
 }
 
+impl DirectoryResolution {
+    /// The directory this resolution names, relative to `lockfile_dir`,
+    /// with `..` resolved lexically rather than through symlinks.
+    #[must_use]
+    pub fn source_dir(&self, lockfile_dir: &std::path::Path) -> std::path::PathBuf {
+        pnpm_fs::lexical_normalize(&lockfile_dir.join(&self.directory))
+    }
+}
+
 /// For git repository.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]

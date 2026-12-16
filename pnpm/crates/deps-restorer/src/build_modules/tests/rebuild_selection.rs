@@ -30,3 +30,37 @@ fn name_rebuild_selection_keeps_all_matching_versions_and_peer_variants() {
         assert_eq!(options.settles_dependency(key), key.starts_with("example@"));
     }
 }
+
+#[test]
+fn a_rebuild_reimports_a_directory_source_unless_it_is_gone() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    let key: PackageKey = "example@file:../example".parse().unwrap();
+    let options = RebuildOptions::default();
+
+    assert!(options.reimports_directory(&key, temp_dir.path()));
+    assert!(!options.reimports_directory(&key, &temp_dir.path().join("missing")));
+    // A path through a regular file cannot be inspected on Unix.
+    #[cfg(unix)]
+    {
+        let file = temp_dir.path().join("file");
+        std::fs::write(&file, "").unwrap();
+        assert!(options.reimports_directory(&key, &file.join("source")));
+    }
+}
+
+/// The fetch resolves `..` lexically, so a source next to a symlinked
+/// workspace root exists even though the root's target has no such sibling.
+#[cfg(unix)]
+#[test]
+fn a_rebuild_finds_a_directory_source_where_the_fetch_does() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(temp_dir.path().join("real/workspace")).unwrap();
+    std::fs::create_dir(temp_dir.path().join("example")).unwrap();
+    let workspace_root = temp_dir.path().join("workspace");
+    std::os::unix::fs::symlink(temp_dir.path().join("real/workspace"), &workspace_root).unwrap();
+    let directory = pnpm_lockfile::DirectoryResolution { directory: "../example".to_owned() };
+    let source = directory.source_dir(&workspace_root);
+    let key: PackageKey = "example@file:../example".parse().unwrap();
+
+    assert!(RebuildOptions::default().reimports_directory(&key, &source));
+}

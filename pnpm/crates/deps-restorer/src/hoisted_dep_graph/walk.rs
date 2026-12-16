@@ -384,11 +384,12 @@ fn record_injected_location(
             .push(dir.to_path_buf());
     }
 }
-/// Mutable directory dependencies need a fresh copy unless a selected rebuild
-/// leaves them out. Other packages must match both the previous recorded
-/// location and the on-disk manifest version, and retain their resolution. A
-/// patched package is no exception: `reference` carries its `patch_hash`, so a
-/// changed patch is recorded under another key.
+/// Mutable directory dependencies need a fresh copy unless a rebuild does not
+/// re-import them, see [`crate::RebuildOptions::reimports_directory`]. Other
+/// packages must match both the previous recorded location and the on-disk
+/// manifest version, and retain their resolution. A patched package is no
+/// exception: `reference` carries its `patch_hash`, so a changed patch is
+/// recorded under another key.
 pub(super) fn package_is_reusable(
     state: &WalkState<'_>,
     resolved: &ResolvedReference<'_>,
@@ -397,11 +398,19 @@ pub(super) fn package_is_reusable(
     modules: &Path,
     dir: &Path,
 ) -> bool {
-    let is_directory = matches!(resolved.metadata.resolution, LockfileResolution::Directory(_));
-    let reuse_directory = is_directory
-        && state.opts.rebuild.is_some_and(|rebuild| {
-            !rebuild.selection.selects_snapshot(&resolved.pkg_key)
-        });
+    let directory = match &resolved.metadata.resolution {
+        LockfileResolution::Directory(directory) => Some(directory),
+        _ => None,
+    };
+    let is_directory = directory.is_some();
+    let reuse_directory = directory.is_some_and(|directory| {
+        state.opts.rebuild.is_some_and(|rebuild| {
+            !rebuild.selection.reimports_directory(
+                &resolved.pkg_key,
+                &directory.source_dir(state.opts.modules_dirs.lockfile_dir()),
+            )
+        })
+    });
     !state.opts.force
         && (!is_directory || reuse_directory)
         && state.opts.current_hoisted_locations.is_some_and(|locations| {
