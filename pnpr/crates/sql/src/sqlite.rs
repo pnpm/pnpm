@@ -192,7 +192,6 @@ impl ReaderPool {
         }
     }
 
-    /// Return `connection` to the idle list, or account for a closed one.
     fn release(&self, connection: Option<rusqlite::Connection>) {
         let mut state = lock(&self.state);
         match connection {
