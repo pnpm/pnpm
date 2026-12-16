@@ -437,6 +437,23 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       if (request.operation === 'tojson-nested') {
         return { toJSON () { return { label: 'keep', bytes: Uint8Array.of(1, 2), toJSON () { return 'drop' } } } }
       }
+      if (request.operation === 'proxy-object') {
+        return new Proxy({ bytes: Uint8Array.of(1), count: 1 }, {
+          get (target, property, receiver) {
+            return property === 'count' ? 2 : Reflect.get(target, property, receiver)
+          },
+        })
+      }
+      if (request.operation === 'proxy-array') {
+        return new Proxy([Uint8Array.of(1), 1], {
+          get (target, property, receiver) {
+            return property === '1' ? 2 : Reflect.get(target, property, receiver)
+          },
+        })
+      }
+      if (request.operation === 'own-proto') {
+        return Object.assign(JSON.parse('{"__proto__":{"keep":1}}'), { bytes: Uint8Array.of(1) })
+      }
       // eslint-disable-next-line no-new-wrappers -- Verify JSON unboxing semantics for boxed primitives with extra properties.
       return { num: Object.assign(new Number(7), { bytes: Uint8Array.of(1) }), str: Object.assign(new String('hi'), { bytes: Uint8Array.of(2) }), bool: Object.assign(new Boolean(true), { bytes: Uint8Array.of(3) }) }
     },
@@ -450,6 +467,9 @@ test('getters are read once and primitive wrappers preserve their JSON unboxing'
       ['getters-array', { ok: true, value: [[1], 1] }],
       ['tojson-self-ref', { ok: true, value: { again: 1 } }],
       ['tojson-nested', { ok: true, value: { label: 'keep', bytes: [1, 2] } }],
+      ['proxy-object', { ok: true, value: { bytes: [1], count: 2 } }],
+      ['proxy-array', { ok: true, value: [[1], 2] }],
+      ['own-proto', JSON.parse('{"ok":true,"value":{"__proto__":{"keep":1},"bytes":[1]}}')],
       ['wrappers', { ok: true, value: { num: 7, str: 'hi', bool: true } }],
     ]) {
       const id = await services.dispatch('start', [{ operation }])

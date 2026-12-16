@@ -1,4 +1,5 @@
 import { Buffer } from 'node:buffer'
+import { types } from 'node:util'
 
 import { createHostServices } from './operations.mjs'
 import { RESPONSE_CAPACITY } from './protocol.mjs'
@@ -201,6 +202,7 @@ function serializeResult (operation, result) {
 
 function replaceUint8Arrays (value) {
   if (value === null || typeof value !== 'object') return value
+  if (types.isProxy(value)) throw useNativeReplacer
   if (value instanceof Date || Buffer.isBuffer(value)) return value
   if (typeof value.toJSON === 'function') throw useNativeReplacer
   if (value instanceof Number || value instanceof String || value instanceof Boolean) throw useNativeReplacer
@@ -219,7 +221,7 @@ function replaceArrayUint8Arrays (items) {
   for (let index = 0; index < items.length; index++) {
     const descriptor = Object.getOwnPropertyDescriptor(items, index)
     if (descriptor?.get !== undefined) throw useNativeReplacer
-    const item = descriptor ? descriptor.value : items[index]
+    const item = items[index]
     const converted = item !== null && typeof item === 'object' ? replaceUint8Arrays(item) : item
     if (copy === null && converted === item) continue
     if (copy === null) copy = items.slice(0, index)
@@ -236,7 +238,7 @@ function replaceObjectUint8Arrays (object) {
     const descriptor = Object.getOwnPropertyDescriptor(object, key)
     if (!descriptor) continue
     if (descriptor.get !== undefined) throw useNativeReplacer
-    const property = descriptor.value
+    const property = object[key]
     const converted = property !== null && typeof property === 'object' ? replaceUint8Arrays(property) : property
     if (copy === null && converted === property) continue
     if (copy === null) copy = copyPrefixProperties(object, keys, index)
@@ -246,7 +248,7 @@ function replaceObjectUint8Arrays (object) {
 }
 
 function copyPrefixProperties (object, keys, count) {
-  const copy = {}
+  const copy = Object.create(null)
   for (let index = 0; index < count; index++) {
     const key = keys[index]
     copy[key] = object[key]
