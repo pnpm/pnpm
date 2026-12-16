@@ -112,20 +112,29 @@ pub(crate) fn add_files_from_dir_with_bundled(
     pkg_root: &Path,
     bundled: Option<BundledPackageDirs>,
 ) -> Result<AddedFiles, AddFilesFromDirError> {
-    let (pending, has_unrecorded_symlinks) = collect_pending_entries(pkg_root, bundled)?;
-    let files = ingest::ingest_pending(store_dir, &pending)?;
-    Ok(AddedFiles { files, has_unrecorded_symlinks })
+    let collected = collect_pending_entries(pkg_root, bundled)?;
+    let files = ingest::ingest_pending(store_dir, &collected)?;
+    Ok(AddedFiles { files, has_unrecorded_symlinks: collected.has_unrecorded_symlinks })
+}
+
+pub(super) struct CollectedEntries {
+    pub(super) pending: Vec<PendingEntry>,
+    pub(super) canonical_root: PathBuf,
+    pub(super) root_dir: pnpm_fs::OpenDir,
+    pub(super) has_unrecorded_symlinks: bool,
 }
 
 pub(super) fn collect_pending_entries(
     pkg_root: &Path,
     bundled: Option<BundledPackageDirs>,
-) -> Result<(Vec<PendingEntry>, bool), AddFilesFromDirError> {
+) -> Result<CollectedEntries, AddFilesFromDirError> {
     let canonical_root = dunce::canonicalize(pkg_root)
         .map_err(|source| AddFilesFromDirError::CanonicalizeRoot {
             root: pkg_root.to_path_buf(),
             source,
         })?;
+    let root_dir = pnpm_fs::OpenDir::open(&canonical_root)
+        .map_err(|source| AddFilesFromDirError::ReadDir { dir: canonical_root.clone(), source })?;
     let mut ctx = WalkCtx {
         pending: Vec::new(),
         has_unrecorded_symlinks: false,
@@ -133,11 +142,16 @@ pub(super) fn collect_pending_entries(
         visited: HashSet::from([canonical_root.clone()]),
         bundled,
     };
-    walk(&mut ctx, pkg_root, "", &canonical_root)?;
+    walk(&mut ctx, &canonical_root, "", &canonical_root)?;
     // Sort by relative path so ingestion order and CAS population are
     // deterministic regardless of filesystem `read_dir` order.
     ctx.pending.sort_by(|left, right| left.relative_subpath.cmp(&right.relative_subpath));
-    Ok((ctx.pending, ctx.has_unrecorded_symlinks))
+    Ok(CollectedEntries {
+        pending: ctx.pending,
+        canonical_root,
+        root_dir,
+        has_unrecorded_symlinks: ctx.has_unrecorded_symlinks,
+    })
 }
 
 pub(super) struct PendingEntry {
@@ -146,20 +160,8 @@ pub(super) struct PendingEntry {
 }
 
 pub(super) enum PendingKind {
-    File { read_path: PathBuf, source: PendingFileSource },
+    File { relative_to_root: PathBuf },
     Symlink { target: String },
-}
-
-pub(super) enum PendingFileSource {
-    /// `DirEntry::file_type` already reported a regular file, so the worker
-    /// opens it once and reads `fstat` from the open handle.
-    RegularFile,
-    /// `DirEntry::file_type` was unknown or a special entry; stat before opening
-    /// so non-regular entries such as FIFOs are skipped without blocking.
-    Unchecked,
-    /// Resolving an unrecordable symlink already canonicalized `read_path` and
-    /// fetched its target metadata.
-    Resolved(fs::Metadata),
 }
 
 struct WalkCtx {
@@ -291,12 +293,10 @@ fn resolve_entry(
         return Ok(EntryAction::Directory(current_real_path.join(name)));
     }
     if !file_type.is_symlink() {
-        let source = if file_type.is_file() {
-            PendingFileSource::RegularFile
-        } else {
-            PendingFileSource::Unchecked
-        };
-        return Ok(EntryAction::Pending(PendingKind::File { read_path: absolute, source }));
+        let real_path = current_real_path.join(name);
+        return Ok(EntryAction::Pending(PendingKind::File {
+            relative_to_root: relative_to_canonical_root(&ctx.canonical_root, &real_path),
+        }));
     }
 
     if relative_dir.is_empty() && name == "node_modules" {
@@ -325,8 +325,9 @@ fn recordable_symlink_target(
 }
 
 /// Canonicalize an unrecordable symlink, dropping entries that escape
-/// `pkg_root`. Reading from the resolved path closes a TOCTOU where the
-/// symlink could be retargeted between the containment check and the read.
+/// `pkg_root`. Storing the path relative to `canonical_root` keeps later
+/// parallel ingestion confined to the opened root handle without following
+/// any symlink.
 fn resolve_followed_symlink(
     ctx: &mut WalkCtx,
     absolute: &Path,
@@ -342,9 +343,15 @@ fn resolve_followed_symlink(
         return Ok(EntryAction::Directory(real));
     }
     Ok(EntryAction::Pending(PendingKind::File {
-        read_path: real,
-        source: PendingFileSource::Resolved(meta),
+        relative_to_root: relative_to_canonical_root(&ctx.canonical_root, &real),
     }))
+}
+
+fn relative_to_canonical_root(canonical_root: &Path, real_path: &Path) -> PathBuf {
+    real_path
+        .strip_prefix(canonical_root)
+        .expect("resolved walk path stays beneath canonical package root")
+        .to_path_buf()
 }
 
 /// Recurse via the resolved directory so a symlinked sub-directory's

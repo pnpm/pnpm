@@ -1,3 +1,5 @@
+mod from_file;
+
 use crate::{
     CafsFileInfo,
     FileHash,
@@ -32,6 +34,7 @@ use std::{
     fs,
     io::{
         self,
+        BufRead as _,
         Read,
         Write,
     },
@@ -213,7 +216,11 @@ impl StoreDir {
     }
 
     /// Ensure the shard directory (`files/XX/`) exists.
-    fn ensure_shard_dir(&self, file_path: &Path, shard_byte: u8) -> Result<(), WriteCasFileError> {
+    pub(super) fn ensure_shard_dir(
+        &self,
+        file_path: &Path,
+        shard_byte: u8,
+    ) -> Result<(), WriteCasFileError> {
         if !self.shard_already_ensured(shard_byte) {
             let parent = file_path.parent().expect("CAS file path always has a parent shard dir");
             ensure_parent_dir(parent).map_err(WriteCasFileError::WriteFile)?;
@@ -223,7 +230,7 @@ impl StoreDir {
     }
 }
 
-fn write_cas_error(error: EnsureFileError) -> WriteCasFileFromReaderError {
+pub(super) fn write_cas_error(error: EnsureFileError) -> WriteCasFileFromReaderError {
     WriteCasFileFromReaderError::Write(WriteCasFileError::WriteFile(error))
 }
 
@@ -252,18 +259,30 @@ fn commit_streamed_temp_file(
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
     let existing_meta = fs::symlink_metadata(file_path).ok();
-    let existing_is_regular = existing_meta
-        .as_ref()
-        .map(fs::Metadata::file_type)
-        .is_some_and(|file_type| file_type.is_file());
     let existing_is_live = existing_meta
         .as_ref()
         .filter(|meta| meta.file_type().is_file())
         .is_some_and(|meta| meta.len() == size)
         && files_have_equal_contents(tmp_path, file_path);
-    if existing_is_live || (existing_is_regular && repair_in_place(tmp_path, file_path, size)) {
+    if existing_is_live {
         let _ = fs::remove_file(tmp_path);
         return Ok(existing_meta.as_ref().and_then(pnpm_fs::file_mode::metadata_mode));
+    }
+    commit_or_repair_temp_file_locked(tmp_path, tmp_mode, file_path, existing_meta.as_ref(), size)
+}
+
+pub(super) fn commit_or_repair_temp_file_locked(
+    tmp_path: &Path,
+    tmp_mode: Option<FileMode>,
+    file_path: &Path,
+    existing_meta: Option<&fs::Metadata>,
+    size: u64,
+) -> Result<Option<FileMode>, WriteCasFileFromReaderError> {
+    let existing_is_regular =
+        existing_meta.map(fs::Metadata::file_type).is_some_and(|file_type| file_type.is_file());
+    if existing_is_regular && repair_in_place(tmp_path, file_path, size) {
+        let _ = fs::remove_file(tmp_path);
+        return Ok(existing_meta.and_then(pnpm_fs::file_mode::metadata_mode));
     }
     if let Err(error) = rename_with_retry(tmp_path, file_path) {
         let _ = fs::remove_file(tmp_path);
@@ -293,7 +312,7 @@ fn repair_in_place(tmp_path: &Path, file_path: &Path, size: u64) -> bool {
 /// content hash and byte count.
 ///
 /// The caller removes the temp file on every error.
-fn stream_into_temp_file(
+pub(super) fn stream_into_temp_file(
     reader: &mut dyn Read,
     file: fs::File,
     tmp_path: &Path,
@@ -344,19 +363,21 @@ fn stream_into_temp_file(
 /// and its `BufWriter`. 128 KB keeps syscall count low without a
 /// per-file allocation worth worrying about, the streaming path only
 /// runs for large entries.
-const COPY_BUFFER_SIZE: usize = 128 * 1024;
+pub(super) const COPY_BUFFER_SIZE: usize = 128 * 1024;
 
 /// Stream-compare two files' contents without loading either into
 /// memory. Any open or read failure counts as "not equal"; every
 /// caller's recovery for inequality (an atomic rename over the target)
 /// is safe in each such state, so distinguishing them buys nothing.
 fn files_have_equal_contents(left: &Path, right: &Path) -> bool {
-    use std::io::BufRead;
+    let Ok(mut file_a) = fs::File::open(left) else { return false };
+    let Ok(mut file_b) = fs::File::open(right) else { return false };
+    readers_have_equal_contents(&mut file_a, &mut file_b)
+}
 
-    let Ok(file_a) = fs::File::open(left) else { return false };
-    let Ok(file_b) = fs::File::open(right) else { return false };
-    let mut reader_a = io::BufReader::with_capacity(COPY_BUFFER_SIZE, file_a);
-    let mut reader_b = io::BufReader::with_capacity(COPY_BUFFER_SIZE, file_b);
+pub(super) fn readers_have_equal_contents(left: &mut fs::File, right: &mut fs::File) -> bool {
+    let mut reader_a = io::BufReader::with_capacity(COPY_BUFFER_SIZE, left);
+    let mut reader_b = io::BufReader::with_capacity(COPY_BUFFER_SIZE, right);
     loop {
         let (Ok(chunk_a), Ok(chunk_b)) = (reader_a.fill_buf(), reader_b.fill_buf()) else {
             return false;

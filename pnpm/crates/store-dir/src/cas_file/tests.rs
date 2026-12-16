@@ -425,3 +425,111 @@ fn a_cas_write_reports_the_mode_of_the_blob() {
     assert_eq!(buffered.mode(), Some(pnpm_fs::FileMode::from_mode(0o640)));
     assert_eq!(streamed.mode(), Some(pnpm_fs::FileMode::from_mode(0o640)));
 }
+
+#[test]
+fn write_cas_file_from_file_avoids_temp_files_on_warm_hit_and_stages_misses_in_shard() {
+    use std::fs;
+    use tempfile::tempdir;
+
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let source_path = dir.path().join("source.bin");
+    let content = vec![0x5a_u8; 256 * 1024 + 17];
+    fs::write(&source_path, &content).unwrap();
+
+    // Pre-create `files/` and the destination shard so we can verify neither
+    // receives a temp file on warm hits and misses stage in the shard itself.
+    let expected_path = store_dir.cas_file_path(Sha512::digest(&content), false);
+    let shard_dir = expected_path
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    fs::create_dir_all(&shard_dir).unwrap();
+    let files_dir = store_dir.files_dir();
+
+    // First write through `write_cas_file_from_file` (cold miss) preserves empty `files/` entries.
+    let mut file = fs::File::open(&source_path).unwrap();
+    let first = store_dir.write_cas_file_from_file(&mut file, false).unwrap();
+    assert_eq!(first.size, content.len() as u64);
+    assert_eq!(fs::read(&first.file.path).unwrap(), content);
+    // `files/` must contain only the single shard directory, with no temp files staged in `files/`.
+    assert_eq!(fs::read_dir(files_dir).unwrap().count(), 1);
+    assert_eq!(fs::read_dir(&shard_dir).unwrap().count(), 1);
+
+    // Warm hit: re-ingesting identical bytes reuses the existing inode
+    // without touching either `files/` or `files/XX/`.
+    #[cfg(unix)]
+    let inode_before =
+        std::os::unix::fs::MetadataExt::ino(&fs::metadata(&first.file.path).unwrap());
+    let files_mtime_before = fs::metadata(files_dir)
+        .unwrap()
+        .modified()
+        .unwrap();
+    let shard_mtime_before = fs::metadata(&shard_dir)
+        .unwrap()
+        .modified()
+        .unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    let mut second_handle = fs::File::open(&source_path).unwrap();
+    let second = store_dir.write_cas_file_from_file(&mut second_handle, false).unwrap();
+    assert_eq!(second.hash, first.hash);
+    assert_eq!(fs::read_dir(&shard_dir).unwrap().count(), 1);
+    assert_eq!(
+        fs::metadata(files_dir)
+            .unwrap()
+            .modified()
+            .unwrap(),
+        files_mtime_before,
+    );
+    assert_eq!(
+        fs::metadata(&shard_dir)
+            .unwrap()
+            .modified()
+            .unwrap(),
+        shard_mtime_before,
+    );
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&fs::metadata(&second.file.path).unwrap()),
+        inode_before,
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn write_cas_file_from_file_cold_miss_stages_in_shard_matching_write_cas_file() {
+    use std::fs;
+    use tempfile::tempdir;
+
+    let dir = tempdir().unwrap();
+    let store_dir = StoreDir::new(dir.path());
+    let content = b"cold-miss-in-shard";
+    let source_path = dir.path().join("source.txt");
+    fs::write(&source_path, content).unwrap();
+
+    let expected_path = store_dir.cas_file_path(Sha512::digest(content), false);
+    let shard_dir = expected_path
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    fs::create_dir_all(&shard_dir).unwrap();
+    let files_dir = store_dir.files_dir();
+    let files_mtime_before = fs::metadata(files_dir)
+        .unwrap()
+        .modified()
+        .unwrap();
+    // Ensure filesystem timestamp granularity detects any write to `shard_dir` vs `files/`.
+    std::thread::sleep(std::time::Duration::from_millis(20));
+
+    let mut handle = fs::File::open(&source_path).unwrap();
+    let written = store_dir.write_cas_file_from_file(&mut handle, false).unwrap();
+    assert_eq!(written.file.path, expected_path);
+    assert_eq!(
+        fs::metadata(files_dir)
+            .unwrap()
+            .modified()
+            .unwrap(),
+        files_mtime_before,
+    );
+}

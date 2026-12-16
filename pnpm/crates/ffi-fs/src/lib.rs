@@ -21,7 +21,10 @@ pub use advisory_lock::{
     Blocking,
     lock_file,
 };
-pub use confined_open::open_directory_beneath;
+pub use confined_open::{
+    open_directory_beneath,
+    open_file_beneath_without_blocking,
+};
 #[cfg(unix)]
 pub use dir_entries::directory_entry_names;
 #[cfg(all(unix, not(target_os = "linux")))]

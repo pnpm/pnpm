@@ -1,9 +1,6 @@
 use super::{
     AddFilesFromDirError,
     BundledPackageDirs,
-    PendingEntry,
-    PendingFileSource,
-    PendingKind,
     add_files_from_dir,
     add_files_from_dir_with_bundled,
     collect_pending_entries,
@@ -346,10 +343,9 @@ fn parallel_matches_serial_across_mixed_tree() {
     add_unix_mixed_entries(pkg_dir.path(), outside.path());
 
     let bundled = BundledPackageDirs::from_files(["node_modules/bundled/index.js"]);
-    let (pending, has_unrecorded) =
-        collect_pending_entries(pkg_dir.path(), bundled).expect("collect pending");
-    assert!(pending.len() >= PARALLEL_INGEST_THRESHOLD);
-    let ordered_paths: Vec<&str> = pending
+    let collected = collect_pending_entries(pkg_dir.path(), bundled).expect("collect pending");
+    assert!(collected.pending.len() >= PARALLEL_INGEST_THRESHOLD);
+    let ordered_paths: Vec<&str> = collected.pending
         .iter()
         .map(|entry| entry.relative_subpath.as_str())
         .collect();
@@ -359,9 +355,10 @@ fn parallel_matches_serial_across_mixed_tree() {
 
     let (_tmp_serial, store_serial) = make_store();
     let (_tmp_parallel, store_parallel) = make_store();
-    let serial_files = sorted_files(ingest_serial(&store_serial, &pending).expect("serial ingest"));
+    let serial_files =
+        sorted_files(ingest_serial(&store_serial, &collected).expect("serial ingest"));
     let parallel_files =
-        sorted_files(ingest_parallel(&store_parallel, &pending).expect("parallel ingest"));
+        sorted_files(ingest_parallel(&store_parallel, &collected).expect("parallel ingest"));
     assert_eq!(parallel_files, serial_files);
     assert_cas_blobs_exist(&store_parallel, &parallel_files);
 
@@ -372,11 +369,11 @@ fn parallel_matches_serial_across_mixed_tree() {
         BundledPackageDirs::from_files(["node_modules/bundled/index.js"]),
     )
     .expect("e2e walk");
-    assert_eq!(e2e.has_unrecorded_symlinks, has_unrecorded);
+    assert_eq!(e2e.has_unrecorded_symlinks, collected.has_unrecorded_symlinks);
     assert_eq!(sorted_files(e2e.files), parallel_files);
     #[cfg(unix)]
     {
-        assert!(has_unrecorded);
+        assert!(collected.has_unrecorded_symlinks);
         assert_eq!(parallel_files["bin/link.js"].mode, SYMLINK_MODE);
         assert_eq!(parallel_files["mod1-link"].mode, SYMLINK_MODE);
         assert_eq!(parallel_files["bin/tool"].mode & 0o111, 0o111);
@@ -494,17 +491,16 @@ async fn parallel_upload_with_diff_reuses_cached_entries() {
 }
 
 #[test]
-fn unchecked_non_regular_entry_is_skipped() {
+fn non_regular_entry_replaced_with_directory_is_skipped() {
     let (_tmp, store_dir) = make_store();
     let pkg_dir = tempdir().expect("create pkg dir");
-    let subdir = pkg_dir.path().join("subdir");
-    fs::create_dir_all(&subdir).expect("create subdir");
+    let swapped = pkg_dir.path().join("entry");
+    write(&swapped, "temp");
+    let collected = collect_pending_entries(pkg_dir.path(), None).expect("collect");
+    fs::remove_file(&swapped).expect("remove regular file");
+    fs::create_dir_all(&swapped).expect("replace with directory");
 
-    let entries = vec![PendingEntry {
-        relative_subpath: "subdir".to_string(),
-        kind: PendingKind::File { read_path: subdir, source: PendingFileSource::Unchecked },
-    }];
-    let files = ingest_serial(&store_dir, &entries).expect("ingest unchecked dir");
+    let files = ingest_serial(&store_dir, &collected).expect("ingest swapped dir");
     assert!(files.is_empty(), "non-regular entry should be skipped, got: {files:?}");
 }
 
@@ -533,7 +529,6 @@ fn parallel_propagates_write_cas_error() {
     );
 }
 
-#[cfg(unix)]
 #[test]
 fn parallel_propagates_read_file_error() {
     let (_tmp, store_dir) = make_store();
@@ -546,22 +541,100 @@ fn parallel_propagates_read_file_error() {
             &format!("p{index}"),
         );
     }
-    let blocked = pkg_dir.path().join("sub/unreadable.txt");
-    write(&blocked, "secret");
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).expect("chmod 000");
+    let missing = pkg_dir.path().join("sub/missing.txt");
+    write(&missing, "ephemeral");
+    let collected = collect_pending_entries(pkg_dir.path(), None).expect("collect");
+    let expected_path = collected.canonical_root.join("sub/missing.txt");
+    fs::remove_file(&missing).expect("remove file before parallel ingestion");
 
-    let expected_path = dunce::canonicalize(pkg_dir.path())
-        .expect("canonicalize pkg dir")
-        .join("sub/unreadable.txt");
-    let err = add_files_from_dir(&store_dir, pkg_dir.path());
-    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644)).expect("restore permissions");
+    let err = ingest_parallel(&store_dir, &collected);
     assert!(
         matches!(
             err,
             Err(AddFilesFromDirError::ReadFile { ref path, ref source })
-                if path == &expected_path && source.kind() == std::io::ErrorKind::PermissionDenied
+                if path == &expected_path && source.kind() == std::io::ErrorKind::NotFound
         ),
-        "expected PermissionDenied ReadFile error for {}, got: {err:?}",
+        "expected NotFound ReadFile error for {}, got: {err:?}",
         expected_path.display(),
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn post_walk_outside_symlink_swap_is_rejected() {
+    use sha2::{
+        Digest,
+        Sha512,
+    };
+
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    let outside = tempdir().expect("create outside dir");
+    let secret = outside.path().join("secret.txt");
+    let secret_bytes = "TOP_SECRET_OUTSIDE_FILE";
+    write(&secret, secret_bytes);
+    write(&outside.path().join("dir/nested.txt"), secret_bytes);
+
+    for index in 0..64 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("f_{index}.txt")),
+            &format!("ok-{index}"),
+        );
+    }
+    let victim_file = pkg_dir.path().join("victim.txt");
+    let victim_dir_file = pkg_dir.path().join("sub/nested.txt");
+    write(&victim_file, "initial");
+    write(&victim_dir_file, "initial-dir");
+
+    let collected = collect_pending_entries(pkg_dir.path(), None).expect("collect");
+
+    // Replace both a collected file and a collected parent directory with
+    // outside-pointing symlinks after the walk finishes.
+    fs::remove_file(&victim_file).expect("remove victim file");
+    unix_fs::symlink(&secret, &victim_file).expect("replace file with outside symlink");
+    fs::remove_dir_all(pkg_dir.path().join("sub")).expect("remove sub dir");
+    unix_fs::symlink(outside.path().join("dir"), pkg_dir.path().join("sub"))
+        .expect("replace dir with outside symlink");
+
+    let files = ingest_parallel(&store_dir, &collected).expect("ingest parallel");
+    assert_eq!(files.len(), 64);
+    assert!(!files.contains_key("victim.txt"));
+    assert!(!files.contains_key("sub/nested.txt"));
+    let secret_cas = store_dir.cas_file_path(Sha512::digest(secret_bytes.as_bytes()), false);
+    assert!(!secret_cas.exists(), "outside secret must never enter CAFS");
+}
+
+#[cfg(unix)]
+#[test]
+fn fifo_entries_direct_and_post_walk_are_skipped_without_blocking() {
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..64 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("f_{index}.txt")),
+            &format!("ok-{index}"),
+        );
+    }
+    let pre_fifo = pkg_dir.path().join("pre.fifo");
+    pnpm_ffi_fs::create_fifo(&pre_fifo, pnpm_ffi_fs::FileMode::from_mode(0o644))
+        .expect("create pre-walk fifo");
+
+    let e2e = add_files_from_dir(&store_dir, pkg_dir.path()).expect("e2e walk skips fifo");
+    assert_eq!(e2e.files.len(), 64);
+    assert!(!e2e.files.contains_key("pre.fifo"));
+
+    let victim = pkg_dir.path().join("swapped.fifo");
+    write(&victim, "regular-before-walk");
+    let collected = collect_pending_entries(pkg_dir.path(), None).expect("collect");
+    fs::remove_file(&victim).expect("remove victim");
+    pnpm_ffi_fs::create_fifo(&victim, pnpm_ffi_fs::FileMode::from_mode(0o644))
+        .expect("replace victim with fifo");
+
+    let files = ingest_parallel(&store_dir, &collected).expect("parallel ingest skips fifo");
+    assert_eq!(files.len(), 64);
+    assert!(!files.contains_key("swapped.fifo"));
 }
