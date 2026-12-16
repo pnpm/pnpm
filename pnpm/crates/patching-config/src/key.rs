@@ -1,5 +1,6 @@
 use node_semver::Version;
 use pnpm_pkg_name_split::split_name_suffix;
+use pnpm_semver_include_prerelease::is_valid_semver_range;
 
 /// Result of parsing a `patchedDependencies` key.
 ///
@@ -27,11 +28,17 @@ pub fn parse_key(input: &str) -> ParsedKey<'_> {
         return ParsedKey::default();
     }
 
-    if Version::parse(version).is_ok() {
+    if is_strict_semver_version(version) {
         ParsedKey { name: Some(name), version: Some(version), non_semver_version: None }
     } else {
         ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) }
     }
+}
+
+/// npm's strict `semver.valid`. [`Version::parse`] alone also accepts loose
+/// spellings such as `01.02.03`, which the strict range parser rejects.
+fn is_strict_semver_version(version: &str) -> bool {
+    Version::parse(version).is_ok() && is_valid_semver_range(version)
 }
 
 #[cfg(test)]

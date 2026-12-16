@@ -129,3 +129,27 @@ fn patch_group_default_is_empty() {
     assert!(group.range.is_empty());
     assert_eq!(group.all, None);
 }
+
+/// The version segment is checked with npm's strict `semver.validRange`.
+#[test]
+fn rejects_ranges_npm_strict_parser_rejects() {
+    for version in ["x.1.0", "01.02.03"] {
+        let entries = vec![(format!("foo@{version}"), input(ZERO_HASH))];
+        let err = group_patched_dependencies(entries).expect_err("strict-invalid range must error");
+        assert_eq!(err.non_semver_version, version);
+    }
+}
+
+#[test]
+fn accepts_ranges_npm_strict_parser_accepts() {
+    for version in ["==*", "1.2+build"] {
+        let key = format!("foo@{version}");
+        let entries = vec![(key.clone(), input(ZERO_HASH))];
+        let result = group_patched_dependencies(entries).expect("valid npm range");
+        let group = result.get("foo").expect("foo group");
+        assert_eq!(
+            group.range,
+            [PatchGroupRangeItem { version: version.to_string(), patch: info(&key, ZERO_HASH) }],
+        );
+    }
+}

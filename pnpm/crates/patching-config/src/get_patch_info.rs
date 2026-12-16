@@ -7,10 +7,8 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::{
-    Range,
-    Version,
-};
+use node_semver::Version;
+use pnpm_semver_include_prerelease::parse_strict_semver_range;
 
 /// Raised when a `name@version` pair satisfies more than one
 /// configured version range. The user must add an exact-version
@@ -39,9 +37,8 @@ pub struct PatchKeyConflictError {
 /// 2. unique satisfying range (error if more than one)
 /// 3. wildcard (`all`)
 ///
-/// If the configured ranges fail to parse as semver, those entries
-/// are silently skipped, an unparsable range is treated as
-/// non-matching.
+/// Ranges are read with npm's strict parser. A range it rejects matches
+/// nothing.
 pub fn get_patch_info<'a>(
     patch_file_groups: Option<&'a PatchGroupRecord>,
     pkg_name: &str,
@@ -67,9 +64,9 @@ pub fn get_patch_info<'a>(
 
     let satisfied: Vec<&'a crate::types::PatchGroupRangeItem> = group.range
         .iter()
-        .filter(|item| match Range::parse(&item.version) {
-            Ok(range) => range.satisfies(&parsed_version),
-            Err(_) => false,
+        .filter(|item| {
+            parse_strict_semver_range(&item.version)
+                .is_some_and(|range| range.satisfies(&parsed_version))
         })
         .collect();
 

@@ -11,7 +11,7 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use node_semver::Range;
+use pnpm_semver_include_prerelease::is_valid_semver_range;
 
 /// Input to [`group_patched_dependencies`]: the
 /// `pnpm.patchedDependencies` map after hashes have been computed.
@@ -27,8 +27,8 @@ pub struct PatchInput {
 }
 
 /// Raised when a `patchedDependencies` key's version segment is
-/// non-empty, not a valid semver version, and not a valid semver
-/// range. Surfaces as `ERR_PNPM_PATCH_NON_SEMVER_RANGE`.
+/// non-empty, not a valid semver version, and not a range npm's strict
+/// `semver.validRange` accepts. Surfaces as `ERR_PNPM_PATCH_NON_SEMVER_RANGE`.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display("{non_semver_version} is not a valid semantic version range.")]
 #[diagnostic(code(ERR_PNPM_PATCH_NON_SEMVER_RANGE))]
@@ -59,7 +59,7 @@ where
                 group.exact.insert(version.to_string(), extended);
             }
             (Some(name), None, Some(non_semver_version)) => {
-                if Range::parse(non_semver_version).is_err() {
+                if !is_valid_semver_range(non_semver_version) {
                     return Err(PatchNonSemverRangeError {
                         non_semver_version: non_semver_version.to_string(),
                     });
