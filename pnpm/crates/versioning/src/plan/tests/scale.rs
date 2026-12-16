@@ -65,6 +65,8 @@ fn large_monorepo_fixture()
         .collect();
     intents.push(make_intent("intent-epic", &[("pkg-300", "major")]));
     intents.push(make_intent("intent-fixed", &[("pkg-120", "minor")]));
+    // Reverse input order so assertions distinguish input order from lexical sorting.
+    intents.reverse();
 
     // pkg-59 is on lane alpha with minor consumed and a pending patch -> 2.1.0-alpha.2.
     // pkg-100 graduated off its lane with minor consumed and no pending intents -> 2.1.0.
@@ -89,7 +91,6 @@ fn large_monorepo_release_plan_preserves_exact_versions_causes_deps_and_intent_o
     let (projects, intents, consumed, versioning) = large_monorepo_fixture();
     let plan = assemble(&projects, &intents, &consumed, Some(&versioning));
 
-    // Lane package preserves cumulative bump + excludes already-consumed intent from changelog.
     let pkg_59 = release(&plan, "pkg-59");
     assert_eq!(pkg_59.version.next, "2.1.0-alpha.2");
     assert!(
@@ -99,7 +100,7 @@ fn large_monorepo_release_plan_preserves_exact_versions_causes_deps_and_intent_o
         "lane-consumed intent must wait for graduation",
     );
 
-    // Fixed group propagates to all members and carries Fixed cause.
+    // pkg-121 also receives direct intent bumps in large_monorepo_fixture.
     for name in ["pkg-120", "pkg-121", "pkg-122"] {
         let member = release(&plan, name);
         assert_eq!(member.version.next, "1.1.0");
@@ -108,23 +109,28 @@ fn large_monorepo_release_plan_preserves_exact_versions_causes_deps_and_intent_o
     dbg!(pkg_121_causes);
     assert!(pkg_121_causes.contains(&ReleaseCause::Fixed));
 
-    // Epic lead crossing major re-bases all members to band floor.
     assert_eq!(release(&plan, "pkg-300").version.next, "12.0.0");
     assert_eq!(release(&plan, "pkg-301").version.next, "1200.0.0");
     assert_eq!(release(&plan, "pkg-302").version.next, "1200.0.0");
 
-    // Changelog intent order matches input slice order for every planned release.
+    let input_order: Vec<&str> = intents
+        .iter()
+        .map(|intent| intent.id.as_str())
+        .collect();
     for planned in &plan.releases {
         let ids: Vec<&str> = planned.intents
             .iter()
             .map(|intent| intent.id.as_str())
             .collect();
-        let mut sorted = ids.clone();
-        sorted.sort_unstable();
-        assert_eq!(ids, sorted, "intent order drifted for {}", planned.name);
+        let present: HashSet<&str> = ids.iter().copied().collect();
+        let expected: Vec<&str> = input_order
+            .iter()
+            .copied()
+            .filter(|id| present.contains(id))
+            .collect();
+        assert_eq!(ids, expected, "intent order drifted for {}", planned.name);
     }
 
-    // Releases are sorted deterministically by (name, dir).
     let names = release_names(&plan);
     let mut sorted_names = names.clone();
     sorted_names.sort_unstable();
@@ -270,4 +276,54 @@ fn large_epic_rejects_single_out_of_band_member_without_scanning_full_epic() {
     let message = err.to_string();
     eprintln!("ERROR:\n{message}\n");
     assert!(message.contains("outside the band 1100-1199"));
+}
+
+#[test]
+fn nested_epics_rebase_inner_members_when_outer_lead_joins_later() {
+    let projects = [
+        make_project("outer", "1.0.0", &[]),
+        make_project("peer", "1.0.0", &[]),
+        make_project("middle", "100.0.0", &[]),
+        make_project("inner", "10000.0.0", &[]),
+    ];
+    let intents =
+        [make_intent("one", &[("peer", "major"), ("middle", "major"), ("inner", "major")])];
+    // Put inner epic first so a later outer rebase must re-visit it in the same round.
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["peer".to_string(), "outer".to_string()]],
+        epics: vec![epic("middle", &["inner"]), epic("outer", &["middle"])],
+        ..VersioningSettings::default()
+    };
+
+    let plan = assemble(&projects, &intents, &Ledger::new(), Some(&versioning));
+    assert_eq!(release(&plan, "outer").version.next, "2.0.0");
+    assert_eq!(release(&plan, "middle").version.next, "200.0.0");
+    assert_eq!(release(&plan, "inner").version.next, "20000.0.0");
+}
+
+#[test]
+fn fixed_group_member_bumped_by_dependency_closes_group_before_version_check() {
+    let projects = [
+        make_project("a", "1.0.0", &[]),
+        make_project("b", "1.0.1-alpha.0", &[("a", "workspace:*")]),
+        make_project("c", "1.0.1-alpha.0", &[]),
+        make_project("d", "1.0.0", &[("b", "workspace:^2.0.0-alpha.0")]),
+    ];
+    let intents =
+        [make_intent("a-patch", &[("a", "patch")]), make_intent("c-major", &[("c", "major")])];
+    let consumed = ledger(&[("c@1.0.1-alpha.0", &["c-major"])]);
+    let versioning = VersioningSettings {
+        fixed: vec![vec!["b".to_string(), "c".to_string()]],
+        lanes: ["b", "c"]
+            .into_iter()
+            .map(|name| (name.to_string(), "alpha".to_string()))
+            .collect(),
+        ..VersioningSettings::default()
+    };
+
+    let plan = assemble(&projects, &intents, &consumed, Some(&versioning));
+    assert_eq!(release(&plan, "b").version.next, "2.0.0-alpha.0");
+    assert_eq!(release(&plan, "c").version.next, "2.0.0-alpha.0");
+    let names = release_names(&plan);
+    assert_eq!(names, vec!["a", "b", "c"]);
 }

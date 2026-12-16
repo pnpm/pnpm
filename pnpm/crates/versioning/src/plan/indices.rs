@@ -1,7 +1,11 @@
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
-    HashMap,
+use std::{
+    cell::OnceCell,
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+        HashSet,
+    },
 };
 
 use node_semver::{
@@ -49,30 +53,56 @@ impl PlanIntents<'_> {
     }
 }
 
+enum ParsedDepRange {
+    Unconstrained,
+    Invalid,
+    Range(Range),
+}
+
 pub(super) struct DependentEdge<'a> {
     pub(super) dependent_dir: &'a str,
     pub(super) target_name: &'a str,
-    accepted_range: Option<Range>,
+    spec: &'a str,
+    target_current_version: &'a str,
+    accepted_range: OnceCell<ParsedDepRange>,
 }
 
 impl DependentEdge<'_> {
     pub(super) fn accepts(&self, parsed_version: Option<&Version>) -> bool {
-        match (&self.accepted_range, parsed_version) {
-            (Some(range), Some(version)) => version.satisfies(range),
-            _ => false,
+        let accepted = self.accepted_range.get_or_init(|| {
+            let Some(materialized) =
+                materialize_workspace_range(self.spec, self.target_current_version)
+            else {
+                return ParsedDepRange::Unconstrained;
+            };
+            match parse_strict_semver_range(&materialized) {
+                Some(range) => ParsedDepRange::Range(range),
+                None => ParsedDepRange::Invalid,
+            }
+        });
+        match (accepted, parsed_version) {
+            (ParsedDepRange::Unconstrained, _) => true,
+            (ParsedDepRange::Invalid, _) | (_, None) => false,
+            (ParsedDepRange::Range(range), Some(version)) => version.satisfies(range),
         }
     }
 }
 
 /// Reverse dependency adjacency index keyed by dependency target directory,
-/// with each workspace range materialized and parsed once.
+/// built and parsed lazily as targets participate in propagation.
 pub(super) struct ReverseDepIndex<'a> {
-    dependents_by_target: HashMap<&'a str, Vec<DependentEdge<'a>>>,
+    participants: &'a BTreeMap<String, Participant<'a>>,
+    dependents_by_target: OnceCell<HashMap<&'a str, Vec<DependentEdge<'a>>>>,
 }
 
 impl<'a> ReverseDepIndex<'a> {
+    fn new(participants: &'a BTreeMap<String, Participant<'a>>) -> Self {
+        Self { participants, dependents_by_target: OnceCell::new() }
+    }
+
     pub(super) fn edges_for(&self, target_dir: &str) -> &[DependentEdge<'a>] {
         self.dependents_by_target
+            .get_or_init(|| build_reverse_dep_map(self.participants))
             .get(target_dir)
             .map(Vec::as_slice)
             .unwrap_or(&[])
@@ -82,6 +112,7 @@ impl<'a> ReverseDepIndex<'a> {
 /// Reverse lookup from participant directory to fixed groups and epics.
 pub(super) struct GroupIndex<'a> {
     fixed_groups_by_dir: HashMap<&'a str, Vec<usize>>,
+    component_of_group: Vec<usize>,
     fixed_group_components: Vec<Vec<usize>>,
     epics_by_lead_dir: HashMap<&'a str, Vec<usize>>,
     epic_by_member_dir: HashMap<&'a str, usize>,
@@ -93,7 +124,12 @@ impl GroupIndex<'_> {
             return;
         };
         for &group_idx in groups {
-            dirty.extend(&self.fixed_group_components[group_idx]);
+            let component = &self.fixed_group_components[self.component_of_group[group_idx]];
+            if let Some(&first_group) = component.first()
+                && !dirty.contains(&first_group)
+            {
+                dirty.extend(component);
+            }
         }
     }
 
@@ -106,8 +142,11 @@ impl GroupIndex<'_> {
         }
     }
 
-    pub(super) fn epic_of_member(&self, dir: &str) -> Option<usize> {
-        self.epic_by_member_dir.get(dir).copied()
+    pub(super) fn epics_led_by(&self, dir: &str) -> &[usize] {
+        self.epics_by_lead_dir
+            .get(dir)
+            .map(Vec::as_slice)
+            .unwrap_or(&[])
     }
 }
 
@@ -125,7 +164,7 @@ pub(super) fn build_plan_indices<'a>(
 ) -> PlanIndices<'a> {
     PlanIndices {
         intents: collect_plan_intents(intents, intent_bumps, consumption),
-        reverse_deps: build_reverse_dep_index(&workspace.participants),
+        reverse_deps: ReverseDepIndex::new(&workspace.participants),
         groups: build_group_index(&workspace.fixed_groups, &workspace.epics),
     }
 }
@@ -189,17 +228,16 @@ fn record_participant_intent<'a>(
     entry.max_bump = entry.max_bump.max(release_bump);
 }
 
-fn build_reverse_dep_index<'a>(
+fn build_reverse_dep_map<'a>(
     participants: &'a BTreeMap<String, Participant<'a>>,
-) -> ReverseDepIndex<'a> {
+) -> HashMap<&'a str, Vec<DependentEdge<'a>>> {
     let mut dependents_by_target: HashMap<&'a str, Vec<DependentEdge<'a>>> = HashMap::new();
     for participant in participants.values() {
         for dep in &participant.internal_deps {
-            let Some(target) = participants.get(dep.target_dir.as_str()) else {
+            if !dep.spec.starts_with("workspace:") {
                 continue;
-            };
-            let Some(materialized) = materialize_workspace_range(dep.spec, target.current_version)
-            else {
+            }
+            let Some(target) = participants.get(dep.target_dir.as_str()) else {
                 continue;
             };
             dependents_by_target
@@ -208,11 +246,13 @@ fn build_reverse_dep_index<'a>(
                 .push(DependentEdge {
                     dependent_dir: participant.dir.as_str(),
                     target_name: dep.target_name.as_str(),
-                    accepted_range: parse_strict_semver_range(&materialized),
+                    spec: dep.spec,
+                    target_current_version: target.current_version,
+                    accepted_range: OnceCell::new(),
                 });
         }
     }
-    ReverseDepIndex { dependents_by_target }
+    dependents_by_target
 }
 
 fn build_group_index<'a>(
@@ -228,7 +268,8 @@ fn build_group_index<'a>(
             }
         }
     }
-    let fixed_group_components = build_fixed_group_components(fixed_groups, &fixed_groups_by_dir);
+    let (component_of_group, fixed_group_components) =
+        build_fixed_group_components(fixed_groups, &fixed_groups_by_dir);
 
     let mut epics_by_lead_dir: HashMap<&'a str, Vec<usize>> = HashMap::new();
     let mut epic_by_member_dir: HashMap<&'a str, usize> = HashMap::new();
@@ -244,6 +285,7 @@ fn build_group_index<'a>(
 
     GroupIndex {
         fixed_groups_by_dir,
+        component_of_group,
         fixed_group_components,
         epics_by_lead_dir,
         epic_by_member_dir,
@@ -253,9 +295,11 @@ fn build_group_index<'a>(
 fn build_fixed_group_components(
     fixed_groups: &[Vec<String>],
     fixed_groups_by_dir: &HashMap<&str, Vec<usize>>,
-) -> Vec<Vec<usize>> {
-    let mut components = vec![Vec::new(); fixed_groups.len()];
+) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let mut component_of_group = vec![0; fixed_groups.len()];
+    let mut components = Vec::new();
     let mut visited = vec![false; fixed_groups.len()];
+    let mut visited_dirs = HashSet::new();
     for start_idx in 0..fixed_groups.len() {
         if visited[start_idx] {
             continue;
@@ -265,25 +309,32 @@ fn build_fixed_group_components(
             fixed_groups,
             fixed_groups_by_dir,
             &mut visited,
+            &mut visited_dirs,
         );
+        let component_idx = components.len();
         for &group_idx in &component {
-            components[group_idx].clone_from(&component);
+            component_of_group[group_idx] = component_idx;
         }
+        components.push(component);
     }
-    components
+    (component_of_group, components)
 }
 
-fn collect_fixed_group_component(
+fn collect_fixed_group_component<'a>(
     start_idx: usize,
-    fixed_groups: &[Vec<String>],
-    fixed_groups_by_dir: &HashMap<&str, Vec<usize>>,
+    fixed_groups: &'a [Vec<String>],
+    fixed_groups_by_dir: &HashMap<&'a str, Vec<usize>>,
     visited: &mut [bool],
+    visited_dirs: &mut HashSet<&'a str>,
 ) -> Vec<usize> {
     let mut component = BTreeSet::from([start_idx]);
     let mut queue = vec![start_idx];
     visited[start_idx] = true;
     while let Some(group_idx) = queue.pop() {
         for dir in &fixed_groups[group_idx] {
+            if !visited_dirs.insert(dir.as_str()) {
+                continue;
+            }
             enqueue_overlapping_groups(
                 fixed_groups_by_dir.get(dir.as_str()),
                 visited,
