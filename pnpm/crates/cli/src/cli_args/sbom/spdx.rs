@@ -124,14 +124,23 @@ struct ExtractedLicenses {
 
 impl ExtractedLicenses {
     /// The `licenseDeclared` and `licenseConcluded` value for `license`.
+    ///
+    /// An expression that holds a `LicenseRef-` is declared as free text too:
+    /// the manifest names a license whose text the document does not have,
+    /// and every `LicenseRef-` the document uses must be one it declares.
     fn license_value(&mut self, license: Option<&str>) -> String {
-        let Some(license) = license else {
+        let Some(license) = license.filter(|license| !license.trim().is_empty()) else {
             return "NOASSERTION".to_string();
         };
+        if let Some(keyword) = spdx_keyword(license) {
+            return keyword.to_string();
+        }
         match license_kind(license) {
             LicenseKind::Id(id) => id.to_string(),
-            LicenseKind::Expression(expression) => expression.trim_matches(' ').to_string(),
-            LicenseKind::Name(name) => self.license_ref(name),
+            LicenseKind::Expression(expression) if !holds_license_ref(expression) => {
+                expression.trim_matches(' ').to_string()
+            }
+            LicenseKind::Expression(name) | LicenseKind::Name(name) => self.license_ref(name),
         }
     }
 
@@ -141,7 +150,12 @@ impl ExtractedLicenses {
         if let Some(id) = self.ids_by_name.get(name) {
             return id.clone();
         }
-        let base = format!("LicenseRef-{}", sanitize_spdx_id(name.trim()));
+        let trimmed = name.trim();
+        let suffix = trimmed
+            .strip_prefix("LicenseRef-")
+            .filter(|suffix| !suffix.is_empty())
+            .unwrap_or(trimmed);
+        let base = format!("LicenseRef-{}", sanitize_spdx_id(suffix));
         let mut id = base.clone();
         let mut count = 1;
         while self.used_ids.contains(&id) {
@@ -157,6 +171,17 @@ impl ExtractedLicenses {
         }));
         id
     }
+}
+
+/// `NONE` or `NOASSERTION`, which SPDX accepts as a whole license field.
+fn spdx_keyword(license: &str) -> Option<&'static str> {
+    ["NONE", "NOASSERTION"]
+        .into_iter()
+        .find(|keyword| license.trim().eq_ignore_ascii_case(keyword))
+}
+
+fn holds_license_ref(expression: &str) -> bool {
+    expression.to_ascii_lowercase().contains("licenseref-")
 }
 
 /// One installed package as an SPDX package.

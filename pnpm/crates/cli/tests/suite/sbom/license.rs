@@ -98,7 +98,48 @@ fn sbom_spdx_emits_spdx_identifiers_and_expressions_verbatim() {
         "(MIT OR Apache-2.0)",
     );
     assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT");
-    assert!(document.get("hasExtractedLicensingInfos").is_none());
+    assert!(document.get("hasExtractedLicensingInfos").is_none(), "{document:#}");
+}
+
+#[test]
+fn sbom_spdx_declares_a_license_ref_the_manifest_names() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "LicenseRef-Acme");
+    set_dependency_license(tmp.path(), "Acme");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(spdx_package(&document, "simple-sbom-test")["licenseDeclared"], "LicenseRef-Acme");
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "LicenseRef-Acme-2");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Acme",
+                "name": "LicenseRef-Acme",
+                "extractedText": "LicenseRef-Acme",
+            },
+            { "licenseId": "LicenseRef-Acme-2", "name": "Acme", "extractedText": "Acme" },
+        ]),
+    );
+}
+
+#[test]
+fn sbom_spdx_keeps_keywords_and_skips_blank_licenses() {
+    let tmp = copy_fixture("simple-sbom");
+
+    for (license, expected) in
+        [("NONE", "NONE"), ("noassertion", "NOASSERTION"), (" \t", "NOASSERTION")]
+    {
+        set_dependency_license(tmp.path(), license);
+
+        let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+        let package = spdx_package(&document, "is-positive");
+        assert_eq!(package["licenseDeclared"], expected, "license {license:?}");
+        assert_eq!(package["licenseConcluded"], expected, "license {license:?}");
+        assert!(document.get("hasExtractedLicensingInfos").is_none(), "{document:#}");
+    }
 }
 
 #[test]
