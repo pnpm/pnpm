@@ -128,6 +128,19 @@ fn exact_key_with_a_leading_v_matches_the_package_version() {
     assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3").unwrap(), Some(&patch));
 }
 
+/// An exact key names one build. A version that differs only in build
+/// metadata is a different package as far as an exact key is concerned.
+#[test]
+fn exact_key_does_not_match_another_build() {
+    let entries = vec![("foo@1.2.3+build".to_string(), input(ZERO_HASH))];
+    let result = group_patched_dependencies(entries).expect("valid");
+    let patch = info("foo@1.2.3+build", ZERO_HASH);
+    assert_eq!(get_patch_info(Some(&result), "foo", "1.2.3+build").unwrap(), Some(&patch));
+    for installed in ["1.2.3", "1.2.3+other"] {
+        assert_eq!(get_patch_info(Some(&result), "foo", installed).unwrap(), None, "{installed}");
+    }
+}
+
 #[test]
 fn errors_on_two_keys_for_the_same_version() {
     let entries = vec![
