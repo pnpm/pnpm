@@ -296,12 +296,6 @@ function pnpmConfigDir (opts: { homeDir?: string, platform?: NodeJS.Platform }, 
 /** The longest value Windows allows in an environment variable. */
 const MAX_WINDOWS_ENV_LENGTH = 32_767
 
-/**
- * Expands the `%NAME%` references Windows leaves in a value it did not expand
- * itself, as pnpm does before using the value as a directory.
- *
- * @throws if a reference names no variable, as pnpm does.
- */
 function isWindowsEnvName (name: string): boolean {
   return name.length > 0 &&
     !name.startsWith(' ') &&
@@ -363,6 +357,12 @@ function substituteWindowsPercentVarsOnce (
   return changed && next.length <= MAX_WINDOWS_ENV_LENGTH ? next : undefined
 }
 
+/**
+ * Expands the `%NAME%` references Windows leaves in a value it did not expand
+ * itself, as pnpm does before using the value as a directory.
+ *
+ * @throws if a reference names no variable, as pnpm does.
+ */
 function expandWindowsEnv (name: string, value: string, env: NodeJS.ProcessEnv): string {
   const lookup = (varName: string): string | undefined => {
     const key = Object.keys(env).find((candidate) => candidate.toUpperCase() === varName.toUpperCase())

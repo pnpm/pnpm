@@ -619,13 +619,13 @@ describe('pnpmProxyConfig', () => {
       HTTP_PROXY: 'http://percent.test/',
     })
 
-    const resumedConfigHome = path.join(home, '50% and ', home.slice(1))
+    const resumedConfigHome = path.join(home, '50% and base')
     fs.mkdirSync(resumedConfigHome, { recursive: true })
     fs.writeFileSync(path.join(resumedConfigHome, 'config.yaml'), 'httpsProxy: http://resumed.test/\n')
     assert.deepEqual(pnpmProxyConfig({
       homeDir: home,
       platform: 'win32',
-      env: { BASE: home, PNPM_CONFIG_HOME: `${path.join(home, '50% and ')}%BASE%` },
+      env: { BASE: 'base', PNPM_CONFIG_HOME: `${path.join(home, '50% and ')}%BASE%` },
     }), {
       HTTPS_PROXY: 'http://resumed.test/',
       HTTP_PROXY: 'http://resumed.test/',
