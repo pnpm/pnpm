@@ -1,8 +1,8 @@
 //! Read-only git queries shared by the commands that branch on
 //! repository state.
 //! Also the environment that keeps the git resolver's and fetcher's
-//! invocations from waiting on the terminal, and the shape of a full
-//! commit hash every crate that checks one shares.
+//! invocations from waiting on the terminal, and the check for a full
+//! commit hash.
 //!
 //! Counterpart of pnpm's `@pnpm/network.git-utils`.
 

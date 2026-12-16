@@ -167,7 +167,7 @@ If its specifier does not ask for SSH (for example "github:owner/repo"), the loc
     /// allowing a malicious lockfile to execute arbitrary commands on
     /// SSH or local-file transports.
     #[display(
-        "Invalid git commit hash {commit:?} for repository {:?}. Expected a full commit hash of 40 hexadecimal characters, or 64 in a SHA-256 repository.",
+        "Invalid git commit hash {commit:?} for repository {:?}. Expected a 40-character or 64-character hexadecimal SHA.",
         pnpm_network::redact_and_sanitize(repo)
     )]
     #[diagnostic(code(ERR_PNPM_INVALID_GIT_COMMIT))]

@@ -76,11 +76,9 @@ fn initialize_repository(commit: &str, dest: &Path) -> Result<(), GitFetcherErro
     let empty = tempfile::tempdir().map_err(GitFetcherError::Io)?;
     let template = empty.path().to_string_lossy();
     let dest_arg = dest.to_string_lossy();
-    let init: Vec<&str> = ["init", "--template", &*template]
-        .into_iter()
-        .chain(object_format_option(commit))
-        .chain(["--", &*dest_arg])
-        .collect();
+    let mut init = vec!["init", "--template", &*template];
+    init.extend(object_format_option(commit));
+    init.extend(["--", &*dest_arg]);
     exec_git_with(Path::new("git"), &init, None)?;
     let hooks = dest.join(".git/disabled-hooks");
     git(&["config", "core.hooksPath", &hooks.to_string_lossy()], dest)?;

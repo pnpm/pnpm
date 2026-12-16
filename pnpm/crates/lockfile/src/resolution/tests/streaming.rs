@@ -1,6 +1,7 @@
 use super::{
     ARTIFACTORY_REGISTRY,
     GIT_COMMIT,
+    GIT_SHA256_COMMIT,
     RegistryServerType,
     TarballUrlOptions,
     assert_eq,
@@ -27,19 +28,18 @@ fn is_git_hosted_tarball_url_rejects_false_positives() {
     assert!(!is_git_hosted_tarball_url("https://bitbucket.org/foo/bar/get/main.tar.gz"));
 
     // A SHA-256 repository's commits are as immutable, and longer.
-    let sha256_commit = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
     assert!(is_git_hosted_tarball_url(&format!(
-        "https://codeload.github.com/foo/bar/tar.gz/{sha256_commit}"
+        "https://codeload.github.com/foo/bar/tar.gz/{GIT_SHA256_COMMIT}"
     )));
     assert!(is_git_hosted_tarball_url(&format!(
-        "https://bitbucket.org/foo/bar/get/{sha256_commit}.tar.gz"
+        "https://bitbucket.org/foo/bar/get/{GIT_SHA256_COMMIT}.tar.gz"
     )));
     assert!(is_git_hosted_tarball_url(&format!(
-        "https://gitlab.com/foo/bar/-/archive/{sha256_commit}/bar-{sha256_commit}.tar.gz"
+        "https://gitlab.com/foo/bar/-/archive/{GIT_SHA256_COMMIT}/bar-{GIT_SHA256_COMMIT}.tar.gz"
     )));
     assert!(!is_git_hosted_tarball_url(&format!(
         "https://codeload.github.com/foo/bar/tar.gz/{}",
-        &sha256_commit[..63],
+        &GIT_SHA256_COMMIT[..63],
     )));
 
     // Host lookalikes. The authority is compared whole, so neither a

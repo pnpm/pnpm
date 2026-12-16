@@ -115,11 +115,13 @@ impl GitRepoFixture {
         fs::create_dir_all(&work).expect("create git work tree");
         fs::create_dir_all(&bare).expect("create bare repo directory");
 
-        let bare_init = ["init", "-q", "--bare", "-b", "main", "--template="];
-        git(&bare, &[&bare_init[..], init_options].concat());
+        let mut bare_init = vec!["init", "-q", "--bare", "-b", "main", "--template="];
+        bare_init.extend_from_slice(init_options);
+        git(&bare, &bare_init);
         override_global_config(&bare, &[]);
-        let work_init = ["init", "-q", "-b", "main", "--template="];
-        git(&work, &[&work_init[..], init_options].concat());
+        let mut work_init = vec!["init", "-q", "-b", "main", "--template="];
+        work_init.extend_from_slice(init_options);
+        git(&work, &work_init);
         let bare_path = bare.to_string_lossy();
         // What `git remote add origin <bare>` would write.
         let origin = [

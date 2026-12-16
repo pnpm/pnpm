@@ -91,7 +91,9 @@ fn make_bare_repo_with_init_options(tmp: &Path, init_options: &[&str]) -> (PathB
     let bare = tmp.join("repo.git");
     fs::create_dir_all(&work).unwrap();
 
-    exec_git(&[&["init", "-q", "-b", "main"][..], init_options].concat(), Some(&work)).unwrap();
+    let mut init = vec!["init", "-q", "-b", "main"];
+    init.extend_from_slice(init_options);
+    exec_git(&init, Some(&work)).unwrap();
     exec_git(&["config", "user.email", "test@example.invalid"], Some(&work)).unwrap();
     exec_git(&["config", "user.name", "Test"], Some(&work)).unwrap();
     fs::write(work.join("package.json"), r#"{"name":"pkg","version":"1.0.0","main":"index.js"}"#)
