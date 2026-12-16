@@ -60,9 +60,8 @@ pub(super) fn probe_meta_headers(pkg_mirror: &Path) -> MirrorProbe {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return MirrorProbe::Missing,
         Err(_) => return MirrorProbe::Present { headers: None, mtime: None },
     };
-    let mtime = file_mtime(&file);
     let headers = read_mirror_headers(&mut file);
-    MirrorProbe::Present { headers, mtime }
+    MirrorProbe::Present { headers, mtime: None }
 }
 
 pub(super) fn load_meta_with_hold_cap(pkg_mirror: &Path, hold_cap: usize) -> Option<Package> {
@@ -83,23 +82,22 @@ pub(super) fn load_meta_with_probe_with_hold_cap(
         }
         Err(_) => return (None, MirrorProbe::Present { headers: None, mtime: None }),
     };
-    let mtime = file_mtime(&file);
     // The magic line plus the two length fields fit well inside this.
     let mut prefix = [0u8; 256];
     let Some(filled) = read_prefix(&mut file, &mut prefix) else {
-        return (None, MirrorProbe::Present { headers: None, mtime });
+        return (None, MirrorProbe::Present { headers: None, mtime: None });
     };
     let Some(layout) = mirror_layout(&prefix[..filled]) else {
-        return (None, MirrorProbe::Present { headers: None, mtime });
+        return (None, MirrorProbe::Present { headers: None, mtime: None });
     };
     let Some(layout) = layout else {
         let (meta, headers) = match load_legacy_ndjson_meta_with_headers(pkg_mirror) {
             Some((meta, headers)) => (Some(meta), Some(headers)),
             None => (None, None),
         };
-        return (meta, MirrorProbe::Present { headers, mtime });
+        return (meta, MirrorProbe::Present { headers, mtime: None });
     };
-    load_indexed_meta_with_probe(file, &prefix[..filled], &layout, hold_cap, mtime)
+    load_indexed_meta_with_probe(file, &prefix[..filled], &layout, hold_cap)
 }
 
 fn load_indexed_meta_with_probe(
@@ -107,13 +105,15 @@ fn load_indexed_meta_with_probe(
     prefix: &[u8],
     layout: &MirrorLayout,
     hold_cap: usize,
-    mtime: Option<jiff::Timestamp>,
 ) -> (Option<Package>, MirrorProbe) {
-    let Some((headers, index, file_size)) = read_mirror_records(&mut file, prefix, layout) else {
-        return (None, MirrorProbe::Present { headers: None, mtime });
+    let Some(records) = read_mirror_records(&mut file, prefix, layout) else {
+        return (None, MirrorProbe::Present { headers: None, mtime: None });
     };
-    let probe = MirrorProbe::Present { headers: Some(headers.clone()), mtime };
-    let Some(spans) = absolute_spans(index.versions, layout.fragment_base, file_size) else {
+    let probe =
+        MirrorProbe::Present { headers: Some(records.headers.clone()), mtime: records.mtime };
+    let Some(spans) =
+        absolute_spans(records.index.versions, layout.fragment_base, records.file_size)
+    else {
         return (None, probe);
     };
     let versions = match MirrorFile::try_hold(file, hold_cap) {
@@ -124,12 +124,12 @@ fn load_indexed_meta_with_probe(
         },
     };
     let meta = build_loaded_package(
-        index.name,
-        index.dist_tags,
+        records.index.name,
+        records.index.dist_tags,
         versions,
-        index.time,
-        headers,
-        index.homepage,
+        records.index.time,
+        records.headers,
+        records.index.homepage,
     );
     (Some(meta), probe)
 }
@@ -155,15 +155,6 @@ pub(super) fn build_loaded_package(
     };
     meta.drop_incomplete_publish_times();
     meta
-}
-
-fn file_mtime(file: &File) -> Option<jiff::Timestamp> {
-    file.metadata()
-        .ok()?
-        .modified()
-        .ok()?
-        .try_into()
-        .ok()
 }
 
 /// Where the headers and index records sit in a mirror file, per its
@@ -201,16 +192,29 @@ pub(super) fn mirror_layout(prefix: &[u8]) -> Option<Option<MirrorLayout>> {
     }))
 }
 
+struct MirrorRecords {
+    headers: MetaHeaders,
+    index: MirrorIndex,
+    file_size: u64,
+    mtime: Option<jiff::Timestamp>,
+}
+
 /// Read the rest of the headers + index records, requiring the whole
 /// region to fit inside the actual file before allocating a buffer for
 /// it; the file's fragment section is only buffered on the held-handle
 /// fallback.
-pub(super) fn read_mirror_records(
+fn read_mirror_records(
     file: &mut File,
     prefix: &[u8],
     layout: &MirrorLayout,
-) -> Option<(MetaHeaders, MirrorIndex, u64)> {
-    let file_size = file.metadata().ok()?.len();
+) -> Option<MirrorRecords> {
+    let file_meta = file.metadata().ok()?;
+    let file_size = file_meta.len();
+    let mtime = file_meta
+        .modified()
+        .ok()
+        .map(jiff::Timestamp::try_from)
+        .and_then(Result::ok);
     if u64::try_from(layout.fragment_base).ok()? > file_size {
         return None;
     }
@@ -224,7 +228,7 @@ pub(super) fn read_mirror_records(
         serde_json::from_slice(prefixed.get(layout.headers_start..layout.index_start)?).ok()?;
     let index: MirrorIndex =
         serde_json::from_slice(prefixed.get(layout.index_start..layout.fragment_base)?).ok()?;
-    Some((headers, index, file_size))
+    Some(MirrorRecords { headers, index, file_size, mtime })
 }
 
 /// Rebase the relative spans and reject any that fall outside the file,
