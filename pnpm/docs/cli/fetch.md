@@ -83,9 +83,10 @@ COPY patches patches
 COPY packages/foo/package.json packages/foo/
 COPY packages/bar/package.json packages/bar/
 
-# Runtimes supporting the Dockerfile:1.7 syntax can use `COPY --parents` to
-# copy multiple manifests without enumerating them, but will still invalidate 
-# caches if any package.json file in the workspace is modified
+# Runtimes supporting Dockerfile 1.20+ syntax (`# syntax=docker/dockerfile:1`)
+# can use `COPY --parents` to copy multiple manifests without enumerating them,
+# but this still invalidates caches if any package.json file in the workspace
+# is modified
 COPY --parents packages/*/package.json ./
 
 # We also need to copy in anything needed to run our own `postinstall` scripts,
@@ -133,9 +134,11 @@ EXPOSE 8080
 CMD [ "node", "server.js" ]
 ```
 
-This works for both simple and monorepo projects. `--offline` forces
-pnpm not to communicate with the package registry as all needed packages are
-already present in the virtual store.
+This works for both single-package and monorepo projects. For a single-package
+project, omit `--filter-prod '{packages/backend-api}...'` and run
+`pnpm fetch --prod` followed by `pnpm install --offline --prod`. `--offline`
+forces pnpm not to communicate with the package registry as all needed packages
+are already present in the virtual store.
 
 As long as the lockfile or workspace config is not changed, the build cache 
 is valid up to the layer, so `RUN pnpm install --offline --filter-prod ...`

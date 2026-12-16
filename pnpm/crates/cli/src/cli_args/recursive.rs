@@ -30,6 +30,7 @@ pub use summary::{
     write_recursive_summary,
 };
 pub use unmatched::UnmatchedFilters;
+pub(crate) use unmatched::unmatched_filters;
 
 mod dependencies;
 mod execution_args;
@@ -92,7 +93,6 @@ use std::{
         PathBuf,
     },
 };
-pub(crate) use unmatched::unmatched_filters;
 
 /// `Cannot find package {resume_from}`: raised by both recursive `run`
 /// and recursive `exec` when `--resume-from` names a package that is not

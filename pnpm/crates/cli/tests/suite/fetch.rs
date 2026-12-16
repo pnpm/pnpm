@@ -1101,19 +1101,19 @@ fn filtered_fetch_without_manifests_resolves_path_and_graph_selectors() {
         workspace
             .join("packages/a/node_modules")
             .join(PROD_DEP)
-            .exists()
+            .exists(),
     );
     assert!(
         workspace
             .join("packages/b/node_modules")
             .join(DEV_DEP)
-            .exists()
+            .exists(),
     );
     assert!(
         workspace
             .join("packages/c/node_modules")
             .join(OPTIONAL_DEP)
-            .exists()
+            .exists(),
     );
     drop((root, mock_instance));
 }
@@ -1224,13 +1224,10 @@ fn filtered_prod_fetch_without_manifests_combines_filter_prod_and_prod_flags() {
         .assert()
         .success();
 
-    // Prod deps of `a` and its prod workspace dependency `b` are fetched.
     assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
     assert!(virtual_dep(&docker_dir, DEV_DEP).exists());
-    // Dev deps of root, `a`, and `b`, plus prod deps of dev-linked `c`, are all skipped.
     assert!(!virtual_dep(&docker_dir, OPTIONAL_DEP).exists());
 
-    // Offline prod install succeeds using only that fetched store.
     pnpm_at(&workspace)
         .with_args([
             "--filter-prod",
@@ -1248,13 +1245,85 @@ fn filtered_prod_fetch_without_manifests_combines_filter_prod_and_prod_flags() {
         workspace
             .join("packages/a/node_modules")
             .join(PROD_DEP)
-            .exists()
+            .exists(),
     );
     assert!(
         workspace
             .join("packages/b/node_modules")
             .join(DEV_DEP)
-            .exists()
+            .exists(),
     );
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_with_manifests_passes_real_manifest_to_read_package_hook() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let _docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    let marker = root.path().join("seen-names.txt");
+    let marker_json = serde_json::to_string(&marker).unwrap();
+    fs::write(
+        workspace.join(".pnpmfile.mjs"),
+        format!(
+            "import fs from 'node:fs';\n\
+             export const hooks = {{\n\
+               readPackage(pkg) {{\n\
+                 if (pkg.name) fs.appendFileSync({marker_json}, pkg.name + '\\n');\n\
+                 return pkg;\n\
+               }}\n\
+             }};\n",
+        ),
+    )
+    .unwrap();
+
+    let store = root.path().join("hook-store");
+    pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/a", "fetch", "--store-dir"])
+        .with_arg(&store)
+        .assert()
+        .success();
+    let seen = fs::read_to_string(&marker).expect("readPackage hook should record package names");
+    assert!(seen.lines().any(|line| line == "a"), "expected package name `a` in:\n{seen}");
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_without_lockfile_preserves_unmatched_selector_behavior() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "private": true,
+            "dependencies": { PROD_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let pkg_a = workspace.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::write(
+        pkg_a.join("package.json"),
+        serde_json::json!({ "name": "a", "dependencies": { PROD_DEP: "100.0.0" } }).to_string(),
+    )
+    .unwrap();
+
+    pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/missing", "fetch"])
+        .assert()
+        .success();
+
+    let output = pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/missing", "--fail-if-no-match", "fetch"])
+        .output()
+        .expect("run pnpm fetch");
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("No projects matched the filters"), "stdout:\n{stdout}");
     drop((root, mock_instance));
 }

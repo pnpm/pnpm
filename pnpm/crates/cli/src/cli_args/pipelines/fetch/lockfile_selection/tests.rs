@@ -1,4 +1,5 @@
-use super::{
+use super::graph::{
+    LockfileGraphOptions,
     LockfileGraphs,
     build_lockfile_projects_and_graphs,
 };
@@ -62,7 +63,12 @@ packages:
         all_graph,
         prod_graph,
         has_missing_manifest,
-    } = build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), true, false);
+    } = build_lockfile_projects_and_graphs(
+        &lockfile,
+        root,
+        HashMap::new(),
+        LockfileGraphOptions { include_prod_graph: true, include_specifiers: false },
+    );
     let prod_graph = prod_graph.expect("prod graph requested");
     assert!(has_missing_manifest);
 
@@ -120,12 +126,20 @@ importers:
     let root = Path::new("/workspace");
     let app_dir = root.join("packages/app");
 
-    let without_specifiers =
-        build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, false);
+    let without_specifiers = build_lockfile_projects_and_graphs(
+        &lockfile,
+        root,
+        HashMap::new(),
+        LockfileGraphOptions::default(),
+    );
     assert!(without_specifiers.all_graph[&app_dir].package.merged_dependencies(false).is_empty());
 
-    let with_specifiers =
-        build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, true);
+    let with_specifiers = build_lockfile_projects_and_graphs(
+        &lockfile,
+        root,
+        HashMap::new(),
+        LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
+    );
     let node = &with_specifiers.all_graph[&app_dir].package;
 
     let all = node.merged_dependencies(false);
@@ -140,7 +154,7 @@ importers:
     assert!(
         !prod_only
             .iter()
-            .any(|(name, _)| name == "vitest")
+            .any(|(name, _)| name == "vitest"),
     );
     assert_eq!(prod_only.len(), 2);
 }
@@ -164,7 +178,12 @@ importers:
     let root = temp_dir.path();
     let app_dir = root.join("packages/app");
 
-    let graphs = build_lockfile_projects_and_graphs(&lockfile, root, HashMap::new(), false, true);
+    let graphs = build_lockfile_projects_and_graphs(
+        &lockfile,
+        root,
+        HashMap::new(),
+        LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
+    );
     let config = Config {
         catalogs: Some(BTreeMap::from([(
             "default".to_string(),

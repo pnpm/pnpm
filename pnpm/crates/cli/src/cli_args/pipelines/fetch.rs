@@ -4,6 +4,7 @@ use super::{
     DedicatedProjectRuns,
     DedicatedProjects,
     InstallFamilyPlan,
+    InstallFamilySelection,
     RootExclusion,
     State,
     anchor_active_project,
@@ -12,6 +13,7 @@ use super::{
 use crate::cli_args::fetch::FetchArgs;
 use miette::Context;
 use pnpm_config::Config;
+use pnpm_lockfile::LazyLockfile;
 use pnpm_reporter::Reporter;
 use std::path::Path;
 
@@ -48,30 +50,54 @@ async fn fetch_filtered_shared_lockfile<Rep: Reporter + 'static>(
 ) -> miette::Result<()> {
     let prefix = manifest_path.parent().expect("manifest path always has a parent dir");
     let lazy_lockfile = State::lazy_lockfile(config, manifest_path, true);
-    let selection = match lazy_lockfile
-        .get()
-        .map_err(miette::Report::new)
-        .wrap_err("reading pnpm-lock.yaml")?
-    {
-        Some(lockfile) => {
-            let selection = lockfile_selection::select_lockfile_importers::<Rep>(
-                lockfile,
-                config,
-                prefix,
-                manifest_path,
-            )?;
-            if selection.selected_dirs.is_empty() {
-                return Ok(());
-            }
-            Some(selection)
-        }
-        None => None,
-    };
+    let selection =
+        select_shared_lockfile_fetch::<Rep>(&lazy_lockfile, config, prefix, manifest_path)?;
+    if selection.as_ref().is_some_and(|selection| selection.selected_dirs.is_empty()) {
+        return Ok(());
+    }
     let state = State::init_with_lockfile(manifest_path.to_path_buf(), config, lazy_lockfile)
         .wrap_err("initialize the state")?;
     match selection {
         Some(selection) => args.run_selected::<Rep>(state, &selection).await,
         None => args.run::<Rep>(state).await,
+    }
+}
+
+fn select_shared_lockfile_fetch<Rep: Reporter>(
+    lazy_lockfile: &LazyLockfile,
+    config: &Config,
+    prefix: &Path,
+    manifest_path: &Path,
+) -> miette::Result<Option<InstallFamilySelection>> {
+    match lazy_lockfile
+        .get()
+        .map_err(miette::Report::new)
+        .wrap_err("reading pnpm-lock.yaml")?
+    {
+        Some(lockfile)
+            if !lockfile_selection::all_importer_manifests_exist(
+                lockfile,
+                config.lockfile_dir_for(prefix),
+            ) =>
+        {
+            lockfile_selection::select_lockfile_importers::<Rep>(
+                lockfile,
+                config,
+                prefix,
+                manifest_path,
+            )
+            .map(Some)
+        }
+        _ => match select_install_family_plan::<Rep>(
+            config,
+            prefix,
+            manifest_path,
+            false,
+            RootExclusion::Never,
+        )? {
+            InstallFamilyPlan::Shared(selection) => Ok(Some(*selection)),
+            InstallFamilyPlan::Single | InstallFamilyPlan::PerProject(_) => Ok(None),
+        },
     }
 }
 

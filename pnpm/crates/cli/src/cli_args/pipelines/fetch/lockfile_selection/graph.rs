@@ -1,0 +1,312 @@
+use pnpm_deps_restorer::importer_root_dir;
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileResolution,
+    PkgName,
+    ProjectSnapshot,
+    ResolvedDependencySpec,
+    VersionPart,
+};
+use pnpm_package_manifest::{
+    PackageManifest,
+    project_manifest_path,
+    safe_read_project_manifest_from_dir,
+};
+use pnpm_workspace::Project;
+use pnpm_workspace_projects_graph::{
+    BaseProject,
+    DependencyGroups,
+    GraphProject,
+    ProjectGraph,
+    ProjectGraphNode,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+
+#[derive(Debug, Default, Clone)]
+struct ImporterSpecifiers {
+    peer: Vec<(String, String)>,
+    prod: Vec<(String, String)>,
+    optional: Vec<(String, String)>,
+    dev: Vec<(String, String)>,
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub(super) struct LockfileGraphOptions {
+    pub(super) include_prod_graph: bool,
+    pub(super) include_specifiers: bool,
+}
+
+#[derive(Clone, Copy)]
+enum EdgeScope {
+    All,
+    ProdOnly,
+}
+
+#[derive(Debug, Clone)]
+pub(super) struct LockfileImporter {
+    root_dir: PathBuf,
+    name: Option<String>,
+    version: Option<String>,
+    specifiers: ImporterSpecifiers,
+}
+
+impl BaseProject for LockfileImporter {
+    fn root_dir(&self) -> &Path {
+        &self.root_dir
+    }
+
+    fn manifest_name(&self) -> Option<&str> {
+        self.name.as_deref()
+    }
+
+    fn merged_dependencies(&self, ignore_dev_deps: bool) -> Vec<(String, String)> {
+        self.dependency_groups(ignore_dev_deps).merge()
+    }
+}
+
+impl GraphProject for LockfileImporter {
+    fn manifest_version(&self) -> Option<&str> {
+        self.version.as_deref()
+    }
+
+    fn dependency_groups(&self, ignore_dev_deps: bool) -> DependencyGroups {
+        DependencyGroups {
+            peer: self.specifiers.peer.clone(),
+            dev: (!ignore_dev_deps).then(|| self.specifiers.dev.clone()),
+            optional: self.specifiers.optional.clone(),
+            prod: self.specifiers.prod.clone(),
+        }
+    }
+}
+
+pub(super) struct LockfileGraphs {
+    pub(super) projects: Vec<Project>,
+    pub(super) all_graph: ProjectGraph<LockfileImporter>,
+    pub(super) prod_graph: Option<ProjectGraph<LockfileImporter>>,
+    pub(super) has_missing_manifest: bool,
+}
+
+impl LockfileGraphs {
+    fn with_capacity(capacity: usize, options: LockfileGraphOptions) -> Self {
+        Self {
+            projects: Vec::with_capacity(capacity),
+            all_graph: ProjectGraph::with_capacity(capacity),
+            prod_graph: options.include_prod_graph.then(|| ProjectGraph::with_capacity(capacity)),
+            has_missing_manifest: false,
+        }
+    }
+
+    fn insert_importer(
+        &mut self,
+        root_dir: PathBuf,
+        project: Project,
+        snapshot: &ProjectSnapshot,
+        resolver: &LockfileEdgeResolver<'_>,
+        options: LockfileGraphOptions,
+    ) {
+        let node_pkg = LockfileImporter {
+            root_dir: root_dir.clone(),
+            name: manifest_string(&project, "name"),
+            version: manifest_string(&project, "version"),
+            specifiers: if options.include_specifiers {
+                importer_specifiers(&project, snapshot)
+            } else {
+                ImporterSpecifiers::default()
+            },
+        };
+        let all_edges = resolver.edges(&root_dir, snapshot, EdgeScope::All);
+        self.all_graph.insert(
+            root_dir.clone(),
+            ProjectGraphNode { package: node_pkg.clone(), dependencies: all_edges },
+        );
+        if let Some(prod_graph) = &mut self.prod_graph {
+            let prod_edges = resolver.edges(&root_dir, snapshot, EdgeScope::ProdOnly);
+            prod_graph.insert(
+                root_dir,
+                ProjectGraphNode { package: node_pkg, dependencies: prod_edges },
+            );
+        }
+        self.projects.push(project);
+    }
+}
+
+pub(super) fn build_lockfile_projects_and_graphs(
+    lockfile: &Lockfile,
+    lockfile_dir: &Path,
+    mut discovered: HashMap<PathBuf, Project>,
+    options: LockfileGraphOptions,
+) -> LockfileGraphs {
+    let mut importer_ids: Vec<&str> = lockfile.importers
+        .keys()
+        .map(String::as_str)
+        .collect();
+    importer_ids.sort_unstable();
+
+    let resolver = LockfileEdgeResolver::new(lockfile, lockfile_dir, &importer_ids);
+    let mut graphs = LockfileGraphs::with_capacity(importer_ids.len(), options);
+    for importer_id in importer_ids {
+        let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
+        let (project, is_missing) = load_project_or_synthetic(&mut discovered, &root_dir);
+        graphs.has_missing_manifest |= is_missing;
+        graphs.insert_importer(
+            root_dir,
+            project,
+            &lockfile.importers[importer_id],
+            &resolver,
+            options,
+        );
+    }
+    graphs
+}
+
+fn load_project_or_synthetic(
+    discovered: &mut HashMap<PathBuf, Project>,
+    root_dir: &Path,
+) -> (Project, bool) {
+    if let Some(project) = discovered.remove(root_dir) {
+        return (project, false);
+    }
+    if let Ok(Some(value)) = safe_read_project_manifest_from_dir(root_dir) {
+        let manifest = PackageManifest::from_value(project_manifest_path(root_dir), value);
+        return (
+            Project { root_dir: root_dir.to_path_buf(), manifest, dependency_manifest: None },
+            false,
+        );
+    }
+    (synthetic_project(root_dir), true)
+}
+
+fn manifest_string(project: &Project, key: &str) -> Option<String> {
+    project.manifest
+        .value()
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .map(str::to_string)
+}
+
+fn importer_specifiers(project: &Project, snapshot: &ProjectSnapshot) -> ImporterSpecifiers {
+    ImporterSpecifiers {
+        peer: manifest_peer_specifiers(project),
+        prod: sorted_specifiers(snapshot.dependencies.as_ref()),
+        optional: sorted_specifiers(snapshot.optional_dependencies.as_ref()),
+        dev: sorted_specifiers(snapshot.dev_dependencies.as_ref()),
+    }
+}
+
+fn manifest_peer_specifiers(project: &Project) -> Vec<(String, String)> {
+    let sorted: BTreeMap<String, String> = project.manifest
+        .value()
+        .get("peerDependencies")
+        .and_then(serde_json::Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter_map(|(name, value)| Some((name.clone(), value.as_str()?.to_string())))
+        .collect();
+    sorted.into_iter().collect()
+}
+
+fn sorted_specifiers(
+    dep_map: Option<&HashMap<PkgName, ResolvedDependencySpec>>,
+) -> Vec<(String, String)> {
+    let sorted: BTreeMap<String, String> = dep_map
+        .into_iter()
+        .flatten()
+        .map(|(pkg_name, spec)| (pkg_name.to_string(), spec.specifier.clone()))
+        .collect();
+    sorted.into_iter().collect()
+}
+
+fn synthetic_project(root_dir: &Path) -> Project {
+    Project {
+        root_dir: root_dir.to_path_buf(),
+        manifest: PackageManifest::from_value(root_dir.join("package.json"), serde_json::json!({})),
+        dependency_manifest: None,
+    }
+}
+
+/// Resolves inter-importer dependency edges recorded in `pnpm-lock.yaml`.
+struct LockfileEdgeResolver<'a> {
+    lockfile: &'a Lockfile,
+    lockfile_dir: &'a Path,
+    /// Maps normalized importer root directories, and their linked
+    /// `publishDirectory` targets, back to the owning importer's root directory.
+    known_importers: HashMap<PathBuf, PathBuf>,
+}
+
+impl<'a> LockfileEdgeResolver<'a> {
+    fn new(lockfile: &'a Lockfile, lockfile_dir: &'a Path, importer_ids: &[&str]) -> Self {
+        let mut known_importers = HashMap::with_capacity(importer_ids.len());
+        for importer_id in importer_ids {
+            let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
+            known_importers.insert(root_dir.clone(), root_dir.clone());
+            if let Some(publish_dir) = lockfile.importers[*importer_id].linked_publish_directory() {
+                let published_target = lexical_normalize(&root_dir.join(publish_dir));
+                known_importers.entry(published_target).or_insert(root_dir);
+            }
+        }
+        Self { lockfile, lockfile_dir, known_importers }
+    }
+
+    fn edges(
+        &self,
+        importer_dir: &Path,
+        snapshot: &ProjectSnapshot,
+        scope: EdgeScope,
+    ) -> Vec<PathBuf> {
+        let include_dev = matches!(scope, EdgeScope::All);
+        let maps = [
+            snapshot.dependencies.as_ref(),
+            snapshot.optional_dependencies.as_ref(),
+            include_dev.then_some(snapshot.dev_dependencies.as_ref()).flatten(),
+        ];
+        let edges: BTreeSet<PathBuf> = maps
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|(pkg_name, spec)| self.resolve_dependency(importer_dir, pkg_name, spec))
+            .filter(|target| target != importer_dir)
+            .collect();
+        edges.into_iter().collect()
+    }
+
+    fn resolve_dependency(
+        &self,
+        importer_dir: &Path,
+        pkg_name: &PkgName,
+        spec: &ResolvedDependencySpec,
+    ) -> Option<PathBuf> {
+        if let Some(link_target) = spec.version.as_link_target() {
+            return self.lookup_target(importer_dir, link_target);
+        }
+        if let Some(alias) = spec.version.as_alias()
+            && let VersionPart::NonSemver(reference) = alias.suffix.version()
+            && let Some(link_target) = reference.strip_prefix("link:")
+        {
+            return self.lookup_target(importer_dir, link_target);
+        }
+        let key = spec.version.resolved_key(pkg_name)?;
+        let package = self.lockfile.packages
+            .as_ref()?
+            .get(&key.without_peer())?;
+        let LockfileResolution::Directory(dir_resolution) = &package.resolution else {
+            return None;
+        };
+        self.lookup_target(self.lockfile_dir, &dir_resolution.directory)
+    }
+
+    fn lookup_target(&self, base_dir: &Path, target: &str) -> Option<PathBuf> {
+        let resolved = lexical_normalize(&base_dir.join(target));
+        self.known_importers.get(&resolved).cloned()
+    }
+}
