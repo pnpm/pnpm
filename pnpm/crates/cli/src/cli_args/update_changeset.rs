@@ -388,11 +388,7 @@ fn releasable_package_name<'a>(
         .value()
         .get("version")
         .and_then(Value::as_str)?;
-    if manifest
-        .value()
-        .get("private")
-        .and_then(Value::as_bool)
-        .unwrap_or(false)
+    if pnpm_package_manifest::is_private(manifest.value())
         || node_semver::Version::parse(version).is_err()
         || ignored.matches(package_name, project_dir)
     {

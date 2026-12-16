@@ -364,9 +364,6 @@ pub fn read_project_manifest(project_dir: &Path) -> ProjectManifestSummary {
             .get("version")
             .and_then(serde_json::Value::as_str)
             .map(str::to_string),
-        private: manifest
-            .get("private")
-            .and_then(serde_json::Value::as_bool)
-            .unwrap_or(false),
+        private: pnpm_package_manifest::is_private(&manifest),
     }
 }
