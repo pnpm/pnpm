@@ -67,13 +67,13 @@ fn config_dependency_noop_when_unchanged_returns_false() {
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        !edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "1.0.0").unwrap(),
+        !edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "1.0.0")]).unwrap(),
         "re-adding the same specifier should report no change",
     );
 
     let mut manifest = Manifest::parse(Some(original)).unwrap();
     assert!(
-        edit::add_config_dependency(&mut manifest, "@pnpm.e2e/foo", "2.0.0").unwrap(),
+        edit::add_config_dependencies(&mut manifest, [("@pnpm.e2e/foo", "2.0.0")]).unwrap(),
         "changing the specifier should report a change",
     );
 }

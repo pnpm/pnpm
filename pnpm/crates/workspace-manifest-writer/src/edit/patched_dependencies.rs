@@ -4,7 +4,9 @@
 use indexmap::IndexMap;
 
 use super::{
+    BatchReplaceMode,
     Manifest,
+    ManifestBatch,
     nested,
     remove_mapping_entries,
     remove_top_level_block,
@@ -96,17 +98,96 @@ pub(crate) fn add_patched_dependencies(
     }
 
     let mut changed = drop_omitted_patches(manifest, section_path, patched_dependencies);
+    let mut batch = ManifestBatch::new(manifest);
+    let mut fallbacks = Vec::new();
     for (key, path) in patched_dependencies {
-        if upsert_patched_dependency(manifest, None, key, path, PatchFixClaimMode::Keep)? {
-            changed = true;
-        }
+        changed |=
+            upsert_patched_in_batch(&mut batch, manifest, section_path, key, path, &mut fallbacks);
     }
+    batch.finish(manifest, &fallbacks)?;
     if patched_dependencies.is_empty()
         && manifest.patched_dependencies.non_scalars.is_empty()
     {
         changed |= clear_or_drop_patched_dependencies(manifest, section_path);
     }
     Ok(changed)
+}
+
+fn upsert_patched_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    section_path: &[&str],
+    selector: &str,
+    patch: &str,
+    fallbacks: &mut Vec<(Vec<String>, String, String)>,
+) -> bool {
+    if manifest.patched_dependencies.non_scalars.contains_key(selector) {
+        let mut entry_path = section_path.to_vec();
+        entry_path.push(selector);
+        return upsert_detailed_patched_in_batch(batch, manifest, &entry_path, selector, patch);
+    }
+    upsert_scalar_patched_in_batch(batch, manifest, section_path, selector, patch, fallbacks)
+}
+
+fn upsert_detailed_patched_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    entry_path: &[&str],
+    selector: &str,
+    patch: &str,
+) -> bool {
+    if manifest.patched_dependencies.non_scalars.get(selector).map(String::as_str) == Some(patch) {
+        return false;
+    }
+    manifest.patched_dependencies.non_scalars.insert(selector.to_string(), patch.to_string());
+    batch.set_nested_entry(
+        entry_path,
+        "path",
+        &render::render_value(patch),
+        &serde_json::Value::from(patch),
+    )
+}
+
+fn upsert_scalar_patched_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &mut Manifest,
+    section_path: &[&str],
+    selector: &str,
+    patch: &str,
+    fallbacks: &mut Vec<(Vec<String>, String, String)>,
+) -> bool {
+    let matches = manifest.patched_dependencies.scalars
+        .as_ref()
+        .and_then(|deps| deps.get(selector))
+        .map(String::as_str)
+        == Some(patch);
+    if matches {
+        return false;
+    }
+    let rendered = render::render_value(patch);
+    let changed = if section_path.len() > 1 {
+        batch.set_nested_entry(section_path, selector, &rendered, &serde_json::Value::from(patch))
+    } else {
+        let applied =
+            batch.upsert_leaf(section_path, selector, &rendered, BatchReplaceMode::ReplaceScalar);
+        if applied.is_none() {
+            fallbacks.push((
+                section_path
+                    .iter()
+                    .map(ToString::to_string)
+                    .collect(),
+                selector.to_string(),
+                patch.to_string(),
+            ));
+        }
+        applied.unwrap_or(true)
+    };
+    if changed {
+        manifest.patched_dependencies.scalars
+            .get_or_insert_with(IndexMap::new)
+            .insert(selector.to_string(), patch.to_string());
+    }
+    changed
 }
 
 fn clear_or_drop_patched_dependencies(manifest: &mut Manifest, section_path: &[&str]) -> bool {

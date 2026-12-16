@@ -184,10 +184,7 @@ fn has_control_char(value: &str) -> bool {
 /// collection is editable and never reported here; a multi-line one, an
 /// alias, or a scalar standing where a collection belongs is.
 fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
-    paths
-        .iter()
-        .find(|path| edit::has_unsupported_inline_value(text, path))
-        .map(|path| path.join("."))
+    edit::first_unsupported_inline_key(text, paths)
 }
 
 /// Inputs of [`update_workspace_manifest`].

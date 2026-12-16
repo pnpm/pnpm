@@ -17,7 +17,7 @@ pub(super) fn separator_run_start(text: &str, line_start: usize) -> usize {
     };
     lines_above
         .iter()
-        .filter(|line| matches!(active.classify(line.content), ScalarLine::Owned))
+        .filter(|line| matches!(active.classify(line.content(text)), ScalarLine::Owned))
         .fold(run_start, |owned_end, line| owned_end.max(line.end))
 }
 
@@ -29,19 +29,20 @@ fn blanks_join_open_scalar(text: &str, start: usize, end: usize) -> bool {
         return false;
     };
     for line in &lines_above {
-        active.classify(line.content);
+        active.classify(line.content(text));
     }
-    lines(&text[start..end])
+    let tail = &text[start..end];
+    lines(tail)
         .iter()
-        .any(|line| matches!(active.classify(line.content), ScalarLine::Owned))
+        .any(|line| matches!(active.classify(line.content(tail)), ScalarLine::Owned))
 }
 
 /// The block scalar still open at `line_start`, with the lines between its
 /// header and `line_start` left for the caller to classify.
-fn open_scalar_at(text: &str, line_start: usize) -> Option<(Vec<Line<'_>>, ActiveBlockScalar)> {
+fn open_scalar_at(text: &str, line_start: usize) -> Option<(Vec<Line>, ActiveBlockScalar)> {
     let mut all = lines(&text[..line_start]);
-    let header_idx = enclosing_block_scalar(&all)?;
-    let header = all[header_idx].content;
+    let header_idx = enclosing_block_scalar(text, &all)?;
+    let header = all[header_idx].content(text);
     let active = ActiveBlockScalar::open(indent_width(header), header)?;
     all.drain(..=header_idx);
     Some((all, active))
@@ -50,7 +51,7 @@ fn open_scalar_at(text: &str, line_start: usize) -> Option<(Vec<Line<'_>>, Activ
 /// Index of the header of the block scalar still open at the end of `all`.
 /// When header-like lines nest, the outermost open one is the header: an open
 /// scalar turns every header-like line inside it into text.
-fn enclosing_block_scalar(all: &[Line<'_>]) -> Option<usize> {
+fn enclosing_block_scalar(text: &str, all: &[Line]) -> Option<usize> {
     // A header is less indented than every line of its body, so only lines
     // that climb out past everything below them are candidates. A top-level
     // line ends the walk, a scalar's body is always indented past its key.
@@ -60,13 +61,13 @@ fn enclosing_block_scalar(all: &[Line<'_>]) -> Option<usize> {
         .iter()
         .enumerate()
         .rev()
-        .filter(|(_, line)| !is_blank(line.content))
+        .filter(|(_, line)| !is_blank(line.content(text)))
     {
-        let indent = indent_width(line.content);
+        let indent = indent_width(line.content(text));
         if indent >= enclosing_indent {
             continue;
         }
-        if scalar_active_through(&all[idx..], indent) {
+        if scalar_active_through(text, &all[idx..], indent) {
             found = Some(idx);
         }
         if indent == 0 {
@@ -87,13 +88,13 @@ fn is_blank(content: &str) -> bool {
 
 /// Whether the block scalar opened on `slice[0]` at `header_indent` is still
 /// active after walking every remaining line in `slice`.
-fn scalar_active_through(slice: &[Line<'_>], header_indent: usize) -> bool {
-    let Some(mut active) = ActiveBlockScalar::open(header_indent, slice[0].content) else {
+fn scalar_active_through(text: &str, slice: &[Line], header_indent: usize) -> bool {
+    let Some(mut active) = ActiveBlockScalar::open(header_indent, slice[0].content(text)) else {
         return false;
     };
     slice[1..]
         .iter()
-        .all(|line| !matches!(active.classify(line.content), ScalarLine::Ended))
+        .all(|line| !matches!(active.classify(line.content(text)), ScalarLine::Ended))
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -271,8 +272,9 @@ fn indent_width(content: &str) -> usize {
 /// `line_start` itself when the preceding line is not blank.
 pub(super) fn blank_run_start(text: &str, line_start: usize) -> usize {
     let mut start = line_start;
-    for line in lines(&text[..line_start]).iter().rev() {
-        if !is_blank(line.content) {
+    let prefix = &text[..line_start];
+    for line in lines(prefix).iter().rev() {
+        if !is_blank(line.content(prefix)) {
             break;
         }
         start = line.start;
@@ -291,11 +293,11 @@ pub(crate) fn uses_blank_line_style(text: &str, top_level_keys: &[String]) -> bo
     let mut non_first = 0;
     let mut non_first_with_blank = 0;
     for key in &top_level_keys[1..] {
-        let Some(idx) = top_level_key_line(&all, key) else {
+        let Some(idx) = top_level_key_line(text, &all, key) else {
             continue;
         };
         non_first += 1;
-        if has_blank_before(&all, idx) {
+        if has_blank_before(text, &all, idx) {
             non_first_with_blank += 1;
         }
     }
@@ -305,7 +307,9 @@ pub(crate) fn uses_blank_line_style(text: &str, top_level_keys: &[String]) -> bo
 /// Whether `text`'s final line is blank, by the same [`is_blank`] test
 /// [`blank_run_start`] uses, so a whitespace-only separator counts as one too.
 pub(super) fn ends_with_blank_line(text: &str) -> bool {
-    lines(text).last().is_some_and(|line| is_blank(line.content))
+    lines(text)
+        .last()
+        .is_some_and(|line| is_blank(line.content(text)))
 }
 
 /// Blank lines left without a role once a mapping entry indented by
@@ -326,11 +330,13 @@ pub(super) fn orphaned_separator(text: &str, start: usize, entry_indent: usize) 
     if blank_end == start {
         return start..start;
     }
-    let opens_gap = lines(&text[..start])
+    let prefix = &text[..start];
+    let opens_gap = lines(prefix)
         .last()
         .is_none_or(|line| {
-            is_blank(line.content)
-                || structural_indent(line.content).is_some_and(|indent| indent < entry_indent)
+            let content = line.content(prefix);
+            is_blank(content)
+                || structural_indent(content).is_some_and(|indent| indent < entry_indent)
         });
     if opens_gap || blanks_join_open_scalar(text, start, blank_end) {
         start..blank_end
@@ -353,11 +359,11 @@ fn leading_blank_end(text: &str, start: usize) -> usize {
 
 /// Whether a blank line precedes the key at `idx`, looking past the key's own
 /// leading comment lines.
-fn has_blank_before(all: &[Line<'_>], idx: usize) -> bool {
+fn has_blank_before(text: &str, all: &[Line], idx: usize) -> bool {
     let mut cursor = idx;
     while cursor > 0 {
         let prev = &all[cursor - 1];
-        let trimmed = prev.content.trim_start();
+        let trimmed = prev.content(text).trim_start();
         if trimmed.is_empty() {
             return true;
         }
