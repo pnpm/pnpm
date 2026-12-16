@@ -36,7 +36,6 @@ use std::{
         self,
         BufRead as _,
         Read,
-        Write,
     },
     path::{
         Path,
@@ -259,11 +258,11 @@ fn commit_streamed_temp_file(
     let _guard = lock.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
 
     let existing_meta = fs::symlink_metadata(file_path).ok();
-    let existing_is_live = existing_meta
-        .as_ref()
-        .filter(|meta| meta.file_type().is_file())
-        .is_some_and(|meta| meta.len() == size)
-        && files_have_equal_contents(tmp_path, file_path);
+    let existing_is_live =
+        from_file::existing_blob_is_live(existing_meta.as_ref(), file_path, size, |existing| {
+            fs::File::open(tmp_path)
+                .is_ok_and(|mut tmp| readers_have_equal_contents(&mut tmp, existing))
+        });
     if existing_is_live {
         let _ = fs::remove_file(tmp_path);
         return Ok(existing_meta.as_ref().and_then(pnpm_fs::file_mode::metadata_mode));
@@ -312,50 +311,17 @@ fn repair_in_place(tmp_path: &Path, file_path: &Path, size: u64) -> bool {
 /// content hash and byte count.
 ///
 /// The caller removes the temp file on every error.
-pub(super) fn stream_into_temp_file(
+fn stream_into_temp_file(
     reader: &mut dyn Read,
     file: fs::File,
     tmp_path: &Path,
     expected_size: Option<u64>,
 ) -> Result<(FileHash, u64), WriteCasFileFromReaderError> {
-    // Bytes arrive in decompressor-sized chunks (tens of KB);
-    // BufWriter coalesces them so the kernel sees fewer, larger
-    // writes.
-    let mut writer = io::BufWriter::with_capacity(COPY_BUFFER_SIZE, file);
     let mut hasher = Sha512::new();
-    let mut copy_buffer = vec![0u8; COPY_BUFFER_SIZE];
-    let mut size: u64 = 0;
-    let io_write_error = |error| {
-        write_cas_error(EnsureFileError::WriteFile { file_path: tmp_path.to_path_buf(), error })
-    };
-
-    loop {
-        match reader.read(&mut copy_buffer) {
-            Ok(0) => break,
-            Ok(read) => {
-                hasher.update(&copy_buffer[..read]);
-                writer
-                    .write_all(&copy_buffer[..read])
-                    .map_err(io_write_error)?;
-                size += read as u64;
-            }
-            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(WriteCasFileFromReaderError::Read(error)),
-        }
-    }
-    writer
-        .into_inner()
-        .map_err(io::IntoInnerError::into_error)
-        .map_err(io_write_error)?;
-
-    if let Some(expected) = expected_size
-        && size != expected
-    {
-        return Err(WriteCasFileFromReaderError::Read(io::Error::new(
-            io::ErrorKind::UnexpectedEof,
-            format!("reader yielded {size} bytes where {expected} were expected"),
-        )));
-    }
+    let size =
+        from_file::copy_chunks_into_temp_file(reader, file, tmp_path, expected_size, |chunk| {
+            hasher.update(chunk);
+        })?;
     Ok((hasher.finalize(), size))
 }
 

@@ -117,7 +117,7 @@ fn ingest_file(
             path: canonical_root.join(relative_to_root),
             source,
         })?;
-    let mode = ingested_file_mode(&meta, canonical_root, relative_to_root)?;
+    let mode = ingested_file_mode(&meta, &file, canonical_root, relative_to_root)?;
     let len = meta.len();
     let written = if len > STREAM_FILE_THRESHOLD {
         store_dir
@@ -179,20 +179,23 @@ fn map_stream_cas_error(
 )]
 fn ingested_file_mode(
     meta: &fs::Metadata,
+    file: &fs::File,
     canonical_root: &Path,
     relative_to_root: &Path,
 ) -> Result<FileMode, AddFilesFromDirError> {
     #[cfg(not(target_os = "wasi"))]
     return {
-        let _ = (canonical_root, relative_to_root);
+        let _ = (file, canonical_root, relative_to_root);
         Ok(file_mode_of(meta))
     };
     #[cfg(target_os = "wasi")]
     {
         let _ = meta;
-        let full_path = canonical_root.join(relative_to_root);
-        let permissions = pnpm_fs::copy_permissions(&full_path)
-            .map_err(|source| AddFilesFromDirError::Stat { path: full_path, source })?;
+        let permissions = pnpm_fs::read_file_permissions(file)
+            .map_err(|source| AddFilesFromDirError::Stat {
+                path: canonical_root.join(relative_to_root),
+                source,
+            })?;
         Ok(FileMode::from_mode(permissions.mode() & 0o777))
     }
 }

@@ -290,10 +290,10 @@ fn resolve_entry(
         .map_err(|source| AddFilesFromDirError::Stat { path: absolute.clone(), source })?;
 
     if file_type.is_dir() {
-        return Ok(EntryAction::Directory(current_real_path.join(name)));
+        return Ok(EntryAction::Directory(current_real_path.join(entry.file_name())));
     }
     if !file_type.is_symlink() {
-        let real_path = current_real_path.join(name);
+        let real_path = current_real_path.join(entry.file_name());
         return Ok(EntryAction::Pending(PendingKind::File {
             relative_to_root: relative_to_canonical_root(&ctx.canonical_root, &real_path),
         }));

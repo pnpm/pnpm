@@ -645,3 +645,36 @@ fn fifo_entries_direct_and_post_walk_are_skipped_without_blocking() {
     assert_eq!(files.len(), 64);
     assert!(!files.contains_key("swapped.fifo"));
 }
+
+#[cfg(unix)]
+#[test]
+fn non_utf8_filename_is_ingested() {
+    use std::{
+        ffi::OsStr,
+        os::unix::ffi::OsStrExt,
+    };
+
+    let (_tmp, store_dir) = make_store();
+    let pkg_dir = tempdir().expect("create pkg dir");
+    for index in 0..32 {
+        write(
+            &pkg_dir
+                .path()
+                .join(format!("ok_{index}.txt")),
+            &format!("ok-{index}"),
+        );
+    }
+    let non_utf8_dir = pkg_dir
+        .path()
+        .join(OsStr::from_bytes(b"sub-\xff-dir"));
+    fs::create_dir_all(&non_utf8_dir).expect("create non-utf8 dir");
+    let non_utf8_file = non_utf8_dir.join(OsStr::from_bytes(b"bad-\xff-name.txt"));
+    fs::write(&non_utf8_file, b"raw-bytes").expect("write non-utf8 file");
+
+    let added = add_files_from_dir(&store_dir, pkg_dir.path()).expect("ingest non-utf8 path");
+    assert_eq!(added.files.len(), 33);
+    let expected = store_dir.write_cas_file(b"raw-bytes", false).expect("cas write");
+    let rep = char::REPLACEMENT_CHARACTER;
+    let lossy_key = format!("sub-{rep}-dir/bad-{rep}-name.txt");
+    assert_eq!(added.files[&lossy_key].digest, expected.index_entry(0o644, None).digest);
+}
