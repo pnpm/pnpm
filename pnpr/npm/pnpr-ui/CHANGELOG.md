@@ -1,5 +1,7 @@
 # @pnpm/pnpr-ui
 
+## 0.1.0-alpha.24
+
 ## 0.1.0-alpha.23
 
 ### Minor Changes

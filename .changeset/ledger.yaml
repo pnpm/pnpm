@@ -4287,6 +4287,11 @@
   intents:
     - freebsd-open-file-limit-build
     - strip-napi-addon
+"@pnpm/napi@12.30.0":
+  dir: pnpm/npm/napi
+  intents:
+    - napi-dependents-project-optional
+    - napi-network-overlay-merges
 "@pnpm/napi@12.4.0":
   dir: pnpm/npm/napi
   intents:
@@ -5036,6 +5041,40 @@
     - strip-pnpr-binary
     - tar-agree-with-node-tar
     - tar-agree-with-node-tar-more-forms
+"@pnpm/pnpr@0.1.0-alpha.24":
+  dir: pnpr/npm/pnpr
+  intents:
+    - faster-uncached-lockfile-verification
+    - maven-snapshot-last-updated
+    - oci-manifest-reference-check-linear
+    - osv-explicit-range-matching
+    - osv-unparsable-range-bound
+    - pnpr-archive-verification-capacity
+    - pnpr-hosted-packument-cache-by-generation
+    - pnpr-immutable-tarballs
+    - pnpr-launcher-system-helpers
+    - pnpr-oci-content-type-parameters
+    - pnpr-publish-decodes-tgz-once
+    - pnpr-pypi-faster-project-pages
+    - pnpr-pypi-multipart-zero-copy
+    - pnpr-reject-trailing-dot-names
+    - pnpr-resolution-cache-shares-lockfile
+    - pnpr-reuse-parsed-hosted-documents
+    - pnpr-s3-upload-local-chunks
+    - pnpr-scim-token-validation
+    - pnpr-screen-upstream-attestations
+    - pnpr-search-concurrent-reads
+    - pnpr-server-owned-publish-time
+    - pnpr-sqlite-reader-pool
+    - pnpr-stream-staged-archive-claims
+    - pnpr-stream-without-zero-fill
+    - pnpr-unique-violation-only
+    - pnpr-wheel-filename-tags
+    - pnpr-windows-bin-placeholder
+    - pnpr-windows-static-crt
+    - pnpr-wrapper-ancestor-binary
+    - refresh-docker-base-images
+    - resolve-shared-artifacts-concurrently
 "@pnpm/pnpr@0.1.0-alpha.3":
   dir: pnpr/npm/pnpr
   intents:
@@ -6706,6 +6745,17 @@ get-pnpm@0.1.1:
   intents:
     - get-pnpm-v11-arm64-musl
     - quoted-windows-pnpm-path
+get-pnpm@0.2.0:
+  dir: pnpm/npm/get-pnpm
+  intents:
+    - config-env-spelling-order
+    - get-pnpm-any-pinned-signature
+    - get-pnpm-config-home
+    - get-pnpm-inherited-version-spec
+    - get-pnpm-no-sec-fetch-headers
+    - get-pnpm-uppercase-proxy-env
+    - resolve-installer-registry
+    - retry-malformed-pnpm-metadata
 pnpm@11.13.0:
   dir: pnpm11/pnpm
   intents:
@@ -10394,6 +10444,137 @@ pnpm@12.3.4:
   intents:
     - hashed-wanted-keys
     - unsafe-perm-flag
+pnpm@12.30.0:
+  dir: pnpm/npm/pnpm
+  intents:
+    - add-crate-tool
+    - any-version-comparator-subset
+    - any-version-range-spellings
+    - approved-builds-node-peer
+    - audit-fix-update-changeset
+    - audit-fix-update-nothing-selected
+    - audit-fix-updates-shadowing-overrides
+    - audit-hyphen-range-patched-version
+    - batch-workspace-manifest-edits
+    - bounded-semver-range-cache
+    - bun-shasums-cache-retry
+    - catalog-wildcard-overrides
+    - changed-file-outside-projects
+    - concurrent-scripts-stdin-terminal
+    - config-env-spelling-order
+    - dist-tag-add-strict-version
+    - dlx-cache-key-axes-order
+    - dlx-cache-key-pnpmfile
+    - doubled-md-intent-id
+    - env-split-string-attached-interpreter
+    - faster-metadata-mirror-reads
+    - faster-release-plan-assembly
+    - faster-uncached-lockfile-verification
+    - fetch-skips-local-directories
+    - filter-dependents-per-selector
+    - frozen-install-rejects-unlocked-optional
+    - frozen-lockfile-stale-workspace-link
+    - frozen-lockfile-stale-workspace-link-snapshot
+    - get-pnpm-any-pinned-signature
+    - get-pnpm-config-home
+    - get-pnpm-inherited-version-spec
+    - get-pnpm-no-sec-fetch-headers
+    - get-pnpm-uppercase-proxy-env
+    - git-dep-bundled-deps
+    - global-approve-hint
+    - global-skills-dirs
+    - held-back-warning-newer-pick
+    - hints-name-the-package
+    - hoisted-aliased-peer-name
+    - hook-logs-from-several-pnpmfiles
+    - hyphen-range-build-metadata
+    - ignore-deps-github-actions
+    - include-prerelease-ranges-match-npm
+    - intent-duplicate-refs-highest-bump
+    - keep-scalar-content-when-pruning-last-entry
+    - lane-prerelease-number-overflow
+    - ledger-quotes-null-spellings
+    - list-dev-leaves-out-optional
+    - lockfile-hash-without-value-tree
+    - merge-lockfile-in-place
+    - moving-shasums-skip-empty-cache
+    - new-version-checks-publish-directory
+    - next-lockfile-rejects-range-specifiers
+    - no-proxy-ignore-case
+    - node-shasums-retry
+    - npm-alias-is-not-a-local-path
+    - npm-packages-as-tools
+    - numeric-property-path-keys
+    - offline-deploy-locked-optional-peers
+    - outdated-recursive-dependents
+    - overlapping-overrides-warning
+    - pack-non-utf8-file-names
+    - package-yaml-boolean-words
+    - parallel-add-files-cafs
+    - patch-hunk-start-overflow
+    - patch-key-leading-v
+    - permissions-capability-flag
+    - plain-diff-escaping-paths
+    - platform-negation-order
+    - preferred-version-build-metadata
+    - pretty-ms-floors-seconds
+    - prune-package-manager-versions
+    - pwsh-shim-escape-dollar
+    - python-path-outside-standalone-project
+    - python-wheel-record-store-digest
+    - read-package-single-serialization
+    - rebuild-deploy-without-source
+    - redact-checksum-list-url
+    - refresh-docker-base-images
+    - release-download-api-fallback
+    - retry-malformed-pnpm-metadata
+    - run-gate-skips-injected-copies
+    - runtime-peer-not-hoisted
+    - runtime-peer-suffix
+    - runtime-platform-in-global-virtual-store
+    - runtimes-in-global-virtual-store
+    - runtimes-link-only-their-commands
+    - same-origin-redirect-keeps-auth
+    - sbom-dedicated-lockfile-metadata
+    - sbom-legacy-license-fields
+    - sbom-legacy-licenses-field
+    - sbom-spdx-license-ref
+    - script-override-forwards-options
+    - security-patch-config-deps
+    - semver-max-safe-integer
+    - shared-intent-published-notes
+    - shell-emulator-dot-globs
+    - sigterm-waits-for-the-whole-script
+    - skills-gitignore-setting
+    - skip-unused-config-dep-patch-hashes
+    - store-index-bounded-writer
+    - store-loader-trusts-unmodified-blobs
+    - strict-patched-dependencies-ranges
+    - strict-semver-subset-ranges
+    - survived-ctrl-c-writes-settle
+    - tar-xz-listing-reads-trailer
+    - tools-link-only-their-commands
+    - update-changeset-config-checked-first
+    - upgrade-direct-peer-for-nested-consumer
+    - v13-lockfile-tool-keys
+    - v13-unbound-peers-arc
+    - validate-configured-lane-names
+    - version-from-git-strict-tag
+    - version-policy-strict-exact-versions
+    - version-strict-manifest-version
+    - warm-resolve-shares-publish-times
+    - wasm-close-standard-slots
+    - wasm-failed-resource-close
+    - wasm-head-keeps-content-length
+    - wasm-host-hot-paths
+    - watchdog-ignores-tmout
+    - why-scope-workspace-package
+    - workspace-cycles-keep-cross-cycle-order
+    - yaml-document-sync-single-parse
+    - yaml-manifest-line-separators
+    - yarn-musl-only-release-on-musl
+    - yarn-url-entries-with-userinfo
+    - zip-symlinks-left-out
 pnpm@12.4.0:
   dir: pnpm/npm/pnpm
   intents:
