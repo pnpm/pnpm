@@ -138,3 +138,15 @@ fn rejects_non_mapping_yaml_without_replacing_it() {
         assert_eq!(fs::read_to_string(path).unwrap(), source);
     }
 }
+
+#[test]
+fn yaml_save_preserves_comments_and_globs_across_edits() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("package.yaml");
+    let original = "# header\nname: fixture\nfiles:\n  - 'dist/*'\n  - '!dist/*.map'\ndependencies:\n  alpha: 1.0.0 # pin\n";
+    fs::write(&path, original).unwrap();
+    let mut manifest = PackageManifest::from_path(path.clone()).unwrap();
+    manifest.add_dependency("alpha", "2.0.0", DependencyGroup::Prod).unwrap();
+    manifest.save().unwrap();
+    assert_eq!(read_to_string(&path).unwrap(), original.replace("alpha: 1.0.0", "alpha: 2.0.0"));
+}

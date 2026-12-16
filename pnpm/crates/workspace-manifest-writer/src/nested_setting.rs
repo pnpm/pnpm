@@ -83,12 +83,10 @@ pub fn update_nested_setting(
 ) -> miette::Result<()> {
     let (target, includes) = setting_target(dir, scope, key, fields)?;
     let text = read_if_present(&target.path)?.unwrap_or_default();
-    let mut document = pnpm_yaml_document_sync::parse(&text)
+    let original = pnpm_yaml_document_sync::parse(&text)
         .into_diagnostic()
         .wrap_err_with(|| format!("reading {}", target.path.display()))?;
-    if document.is_null() {
-        document = Value::Object(Map::new());
-    }
+    let mut document = initial_document(&original);
     let (value, fallback) = input.candidates(key, fields);
     let value =
         if target.included { rebase_field(&target, dir, key, fields, value)? } else { value };
@@ -104,18 +102,26 @@ pub fn update_nested_setting(
             &yaml_serde::to_value(section).into_diagnostic()?,
         )?;
     }
-    let privacy = if scope == YamlConfigTarget::Global && carries_global_credentials(key, section) {
-        WritePrivacy::OwnerOnly
-    } else {
-        WritePrivacy::InheritOrUmask
-    };
-    let updated = pnpm_yaml_document_sync::sync(&text, &document)
+    let privacy = write_privacy(scope, key, section);
+    let updated = pnpm_yaml_document_sync::sync_parsed(&text, &original, &document)
         .into_diagnostic()
         .wrap_err_with(|| format!("editing {}", target.path.display()))?;
     if updated != text || matches!(privacy, WritePrivacy::OwnerOnly) {
         write_target_text(&target.path, true, &updated, privacy)?;
     }
     Ok(())
+}
+
+fn initial_document(original: &Value) -> Value {
+    if original.is_null() { Value::Object(Map::new()) } else { original.clone() }
+}
+
+fn write_privacy(scope: YamlConfigTarget, key: &str, section: &Value) -> WritePrivacy {
+    if scope == YamlConfigTarget::Global && carries_global_credentials(key, section) {
+        WritePrivacy::OwnerOnly
+    } else {
+        WritePrivacy::InheritOrUmask
+    }
 }
 
 fn validate_section(

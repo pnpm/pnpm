@@ -34,9 +34,19 @@ struct PathCollector {
     collect_mapping_paths: bool,
 }
 
-pub(super) fn scalar_paths(
-    text: &str,
-) -> Result<HashMap<usize, Vec<ScalarPath>>, Box<yamlpatch::Error>> {
+pub(super) type ScalarPathMap = HashMap<usize, Vec<ScalarPath>>;
+
+pub(super) struct CollectedPaths {
+    pub(super) scalar_paths: ScalarPathMap,
+    pub(super) mapping_paths: Vec<Vec<Component<'static>>>,
+}
+
+pub(super) struct ChangedScalarPaths {
+    pub(super) changed: HashSet<usize>,
+    pub(super) scalar_paths: ScalarPathMap,
+}
+
+pub(super) fn scalar_paths(text: &str) -> Result<ScalarPathMap, Box<yamlpatch::Error>> {
     Ok(collect_paths(text, false)?.paths)
 }
 
@@ -44,6 +54,11 @@ pub(crate) fn mapping_paths(
     text: &str,
 ) -> Result<Vec<Vec<Component<'static>>>, Box<yamlpatch::Error>> {
     Ok(collect_paths(text, true)?.mapping_paths)
+}
+
+pub(super) fn collect_all_paths(text: &str) -> Result<CollectedPaths, Box<yamlpatch::Error>> {
+    let collector = collect_paths(text, true)?;
+    Ok(CollectedPaths { scalar_paths: collector.paths, mapping_paths: collector.mapping_paths })
 }
 
 fn collect_paths(
@@ -175,16 +190,18 @@ pub(super) fn changed_scalar_paths(
     text: &str,
     original: &serde_json::Value,
     target: &serde_json::Value,
-) -> Result<HashSet<usize>, Box<yamlpatch::Error>> {
-    let keys = crate::source_keys::SourceKeys::new(text, original)?;
+) -> Result<ChangedScalarPaths, Box<yamlpatch::Error>> {
+    let collected = collect_all_paths(text)?;
+    let keys =
+        crate::source_keys::SourceKeys::from_mapping_paths(original, collected.mapping_paths)?;
     let mut changed = HashSet::new();
-    for (id, paths) in scalar_paths(text)? {
+    for (id, paths) in &collected.scalar_paths {
         if paths
             .iter()
             .any(|path| keys.value_at(original, &path.route) != keys.value_at(target, &path.route))
         {
-            changed.insert(id);
+            changed.insert(*id);
         }
     }
-    Ok(changed)
+    Ok(ChangedScalarPaths { changed, scalar_paths: collected.scalar_paths })
 }

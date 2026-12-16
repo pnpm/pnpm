@@ -6,6 +6,7 @@ pub(crate) mod paths;
 
 use self::paths::{
     ScalarPath,
+    ScalarPathMap,
     changed_scalar_paths,
     scalar_paths,
 };
@@ -58,7 +59,7 @@ struct Definition {
 
 impl ScalarAliases {
     pub fn expand(text: &str) -> Result<(String, Self), Box<yamlpatch::Error>> {
-        Self::expand_inner(text, |_| Ok(()))
+        Self::expand_inner(text, |_| Ok(None))
     }
 
     pub(crate) fn expand_changed(
@@ -67,15 +68,17 @@ impl ScalarAliases {
         target: &serde_json::Value,
     ) -> Result<(String, Self), Box<yamlpatch::Error>> {
         Self::expand_inner(text, |definitions| {
-            let changed = changed_scalar_paths(text, original, target)?;
-            definitions.retain(|id, _| changed.contains(id));
-            Ok(())
+            let result = changed_scalar_paths(text, original, target)?;
+            definitions.retain(|id, _| result.changed.contains(id));
+            Ok(Some(result.scalar_paths))
         })
     }
 
     fn expand_inner(
         text: &str,
-        select: impl FnOnce(&mut HashMap<usize, Definition>) -> Result<(), Box<yamlpatch::Error>>,
+        select: impl FnOnce(
+            &mut HashMap<usize, Definition>,
+        ) -> Result<Option<ScalarPathMap>, Box<yamlpatch::Error>>,
     ) -> Result<(String, Self), Box<yamlpatch::Error>> {
         if !text.contains('&') {
             return Ok((text.to_string(), Self::default()));
@@ -89,13 +92,20 @@ impl ScalarAliases {
             *names.entry(name.clone()).or_default() += 1;
         }
         let mut definitions = scalar_definitions(text, &anchors)?;
-        select(&mut definitions)?;
+        if definitions.is_empty() {
+            return Ok((text.to_string(), Self::default()));
+        }
+        let precomputed_paths = select(&mut definitions)?;
         if definitions.is_empty() {
             return Ok((text.to_string(), Self::default()));
         }
         let normalized = normalize_implicit_nulls(text, &mut definitions)?;
+        let paths_by_id = match (&normalized, precomputed_paths) {
+            (None, Some(paths)) => Some(paths),
+            _ => None,
+        };
         let text = normalized.as_deref().unwrap_or(text);
-        expand_definitions(text, definitions, names)
+        expand_definitions(text, definitions, names, paths_by_id)
     }
 
     pub fn restore(self, text: &str) -> Result<String, Box<yamlpatch::Error>> {
@@ -150,26 +160,24 @@ fn scalar_definitions(
     text: &str,
     anchors: &[(String, Range<usize>)],
 ) -> Result<HashMap<usize, Definition>, Box<yamlpatch::Error>> {
-    let tags = tag_tokens(text);
+    let mut tags: Option<HashMap<usize, Range<usize>>> = None;
     let mut definitions = HashMap::<usize, Definition>::new();
     let mut parser = Parser::new_from_str(text);
     while let Some(event) = parser.next_event() {
         let (event, span) = event.map_err(|error| error.to_string()).map_err(invalid)?;
         match event {
             Event::Scalar(value, style, id, _) if id != 0 => {
-                let anchor_token = anchors
+                let (name, anchor) = anchors
                     .get(id - 1)
                     .ok_or_else(|| invalid("Missing scalar anchor token".to_string()))?;
                 definitions.insert(
                     id,
                     Definition {
-                        name: anchor_token.0.clone(),
+                        name: name.clone(),
                         scalar_text: value.to_string(),
-                        anchor: anchor_token.1.clone(),
+                        anchor: anchor.clone(),
                         value: byte_range(span),
-                        tag: span.tag_start
-                            .and_then(|start| start.byte_offset())
-                            .and_then(|start| tags.get(&start).cloned()),
+                        tag: resolve_tag_span(text, span, &mut tags),
                         aliases: Vec::new(),
                         implicit_null: false,
                         block: matches!(style, ScalarStyle::Literal | ScalarStyle::Folded),
@@ -185,6 +193,17 @@ fn scalar_definitions(
         }
     }
     Ok(definitions)
+}
+
+fn resolve_tag_span(
+    text: &str,
+    span: Span,
+    tags: &mut Option<HashMap<usize, Range<usize>>>,
+) -> Option<Range<usize>> {
+    let start = span.tag_start?.byte_offset()?;
+    tags.get_or_insert_with(|| tag_tokens(text))
+        .get(&start)
+        .cloned()
 }
 
 fn expand_definition(
@@ -271,7 +290,7 @@ fn surviving_values(
         };
         let Some(feature) = feature else { continue };
         let literal = document.extract(&feature);
-        let value = crate::decode(literal).map_err(invalid)?;
+        let value = crate::decode::decode_scalar(literal).map_err(invalid)?;
         if value.is_mapping() || value.is_sequence() {
             continue;
         }
@@ -344,8 +363,12 @@ fn expand_definitions(
     text: &str,
     definitions: HashMap<usize, Definition>,
     mut names: HashMap<String, usize>,
+    paths_by_id: Option<ScalarPathMap>,
 ) -> Result<(String, ScalarAliases), Box<yamlpatch::Error>> {
-    let mut paths_by_id = scalar_paths(text)?;
+    let mut paths_by_id = match paths_by_id {
+        Some(paths) => paths,
+        None => scalar_paths(text)?,
+    };
     let mut edits = Vec::new();
     let mut groups = Vec::new();
     let mut definitions: Vec<_> = definitions.into_iter().collect();
@@ -375,7 +398,7 @@ fn tagged_scalar(
         raw.to_string()
     };
     let literal = format!("{} {value_text}", &text[tag.clone()]);
-    let value = crate::decode(&literal).map_err(invalid)?;
+    let value = crate::decode::decode_scalar(&literal).map_err(invalid)?;
     Ok(Some(TaggedScalar { value, literal }))
 }
 
@@ -388,7 +411,7 @@ fn scalar_replacement(
         .as_ref()
         .map(|tag| tag.start.min(definition.anchor.start))
         .unwrap_or(definition.anchor.start);
-    let value = crate::decode(&text[start..definition.value.end]).map_err(invalid)?;
+    let value = crate::decode::decode_scalar(&text[start..definition.value.end]).map_err(invalid)?;
     Ok(match &value {
         yaml_serde::Value::String(_)
             if definition.tag.is_none() && !definition.block && !literal.contains(['\n', '\r']) =>
