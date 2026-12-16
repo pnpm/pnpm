@@ -258,6 +258,11 @@ impl<'a> Interpreters<'a> {
     ) -> Result<Arc<Interpreter>> {
         let executable =
             self.config.python.executable.as_ref().expect("the workspace names an interpreter");
+        // A bare name is spawned through the search path, which an empty one
+        // would turn into the directory pnpm runs in.
+        if self.path.is_empty() && !executable.contains(std::path::is_separator) {
+            bail!("{executable}: not found on the search path");
+        }
         let command = InterpreterCommand::program(executable);
         let interpreter = match self.probe(&command).await {
             Probe::Usable(interpreter) => Arc::clone(interpreter),

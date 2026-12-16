@@ -228,3 +228,30 @@ fn an_empty_search_path_does_not_locate_what_the_working_directory_holds() {
 
     assert_eq!(locate(name, &std::ffi::OsString::new()), None);
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_configured_name_is_not_run_from_the_working_directory() {
+    use std::os::unix::fs::PermissionsExt;
+    let working_directory = std::env::current_dir().expect("the working directory");
+    let interpreter = pnpm_fs::private_named_tempfile_in(&working_directory)
+        .expect("an executable in the working directory");
+    std::fs::set_permissions(interpreter.path(), std::fs::Permissions::from_mode(0o755))
+        .expect("an executable mode");
+    let name = interpreter
+        .path()
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("a UTF-8 file name");
+    let mut config = Config::new();
+    config.python.executable = Some(name.to_string());
+    let client = ThrottledClient::new_for_installs();
+    let mut interpreters = Interpreters::searching(&config, &client, &std::ffi::OsString::new());
+
+    let error = interpreters
+        .configured::<SilentReporter>(&working_directory, None)
+        .await
+        .expect_err("a name the search path does not hold");
+
+    assert!(error.to_string().contains("not found on the search path"), "{error}");
+}
