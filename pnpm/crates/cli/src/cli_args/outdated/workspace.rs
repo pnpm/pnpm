@@ -267,7 +267,7 @@ async fn outdated_for_project(
             .map(str::to_owned)
             .or_else(|| ecosystem_project_name(project_dir, inputs.config))
             .unwrap_or_else(|| project_dir.to_string_lossy().into_owned()),
-        location: project_dir.to_path_buf(),
+        location: (*project_dir).clone(),
         declared_specifier: None,
     };
     Ok(ProjectOutdated {
