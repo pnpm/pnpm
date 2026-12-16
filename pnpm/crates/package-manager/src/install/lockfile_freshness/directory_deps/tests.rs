@@ -700,29 +700,6 @@ fn a_pinned_source_child_is_resolved_again_unless_frozen_on_the_same_source() {
     }
 }
 
-#[test]
-fn a_frozen_install_keeps_a_long_hex_branch_of_a_sha1_repository() {
-    let branch = "ab".repeat(32);
-    let locked_ref = format!(
-        "https://codeload.github.com/kevva/is-positive/tar.gz/{}",
-        "97edff6f525f192a3f83cea1944765f769ae2678",
-    );
-    check_directory_dep(&DirectoryDepCase {
-        manifest: serde_json::json!({
-            "name": "lib",
-            "dependencies": { "is-positive": format!("github:kevva/is-positive#{branch}") },
-        }),
-        metadata: directory_metadata(),
-        snapshot: serde_json::json!({ "dependencies": { "is-positive": locked_ref } }),
-        frozen_lockfile: true,
-        auto_install_peers: true,
-        include_optional: true,
-        ignored_optional: &[],
-        catalogs: Catalogs::new(),
-    })
-    .expect("the branch stays locked to its SHA-1 commit");
-}
-
 /// A directory without a manifest is described by its name, as the resolver
 /// describes it, but one whose manifest fails to read is not described at all.
 #[test]

@@ -99,19 +99,12 @@ fn is_locked_to_other_source(spec: &str, lockfile_dep: &pnpm_lockfile::SnapshotD
             .find(|segment| is_full_commit_hash(segment))
             .unwrap_or_default();
         return committish.is_some_and(|commit| {
-            pins_commit(&commit, locked_commit)
+            is_full_commit_hash(&commit)
                 && (path.as_deref() != locked_path || !locked_commit.eq_ignore_ascii_case(&commit))
         });
     }
     pnpm_resolving_tarball_resolver::remote_tarball_id(spec)
         .is_some_and(|tarball_id| tarball_id.ok().as_deref() != Some(locked_id))
-}
-
-/// Whether `committish` is a full commit hash rather than a branch or tag.
-/// A 64-character hex name is a branch or tag when the child is locked to a
-/// 40-character commit: a SHA-1 repository has no 64-character hashes.
-fn pins_commit(committish: &str, locked_commit: &str) -> bool {
-    is_full_commit_hash(committish) && !(committish.len() == 64 && locked_commit.len() == 40)
 }
 
 fn file_or_link_spec_satisfies(
