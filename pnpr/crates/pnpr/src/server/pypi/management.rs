@@ -39,10 +39,18 @@ use serde::Deserialize;
 pub(super) const MAX_YANK_BODY_BYTES: usize = 8 * 1024;
 const MAX_YANK_REASON_BYTES: usize = 1024;
 
-/// What a management request does to one file of a project.
 enum FileChange {
     SetYanked(Yanked),
     Delete,
+}
+
+impl FileChange {
+    fn deletes(&self) -> bool {
+        match self {
+            Self::SetYanked(_) => false,
+            Self::Delete => true,
+        }
+    }
 }
 
 #[derive(Deserialize)]
@@ -133,7 +141,7 @@ async fn update_file(
         .filter(|name| is_safe_path_segment(name))
         .ok_or(RegistryError::NotFound)?;
     let key = CanonicalPackageName::parse(project, ECOSYSTEM)?;
-    let deletes = matches!(change, FileChange::Delete);
+    let deletes = change.deletes();
     if deletes {
         require_admin(state, identity, "delete", format!("Python file {filename:?}"))?;
     }

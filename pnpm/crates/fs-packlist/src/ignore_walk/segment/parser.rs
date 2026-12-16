@@ -11,7 +11,6 @@ use super::{
 /// cannot exhaust the stack while it is parsed.
 const MAX_EXTGLOB_NESTING: usize = 8;
 
-/// The chars that end one alternative of an extglob.
 const EXTGLOB_DELIMITERS: [char; 2] = ['|', ')'];
 
 pub(super) struct Parser<'a> {

@@ -343,7 +343,6 @@ impl DownloadState {
             })
     }
 
-    /// `requester`'s progress line while it installs.
     pub(super) fn progress_message(
         &self,
         rendering: &RenderingContext,
