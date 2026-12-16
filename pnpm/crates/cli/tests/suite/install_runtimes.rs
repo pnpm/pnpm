@@ -1804,6 +1804,64 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
 
 #[cfg(unix)]
 #[test]
+fn a_runtime_taken_as_a_peer_stays_off_the_path_of_other_builds() {
+    let root = tempfile::tempdir().unwrap();
+    let mut server = mockito::Server::new();
+    let version = "24.0.0-rc.4";
+    let _mocks = mock_node_release(&mut server, version);
+    let workspace = prepare_workspace(
+        &root,
+        format!(
+            "packages:\n  - app\nnodeDownloadMirrors:\n  rc: '{}/'\nallowBuilds:\n  'dep@file:dep': true\n  'other@file:other': true\n",
+            server.url(),
+        )
+        .as_str(),
+    );
+    for (name, manifest) in [
+        ("dep", json!({ "name": "dep", "version": "1.0.0", "peerDependencies": { "node": "*" } })),
+        (
+            "other",
+            json!({
+                "name": "other",
+                "version": "1.0.0",
+                "scripts": { "install": "command -v node > found-node || true" },
+            }),
+        ),
+    ] {
+        fs::create_dir_all(workspace.join(name)).unwrap();
+        fs::write(workspace.join(name).join("package.json"), manifest.to_string()).unwrap();
+    }
+    fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
+    let app = workspace.join("app");
+    fs::create_dir(&app).unwrap();
+    fs::write(
+        app.join("package.json"),
+        json!({
+            "name": "app",
+            "dependencies": { "dep": "file:../dep", "other": "file:../other" },
+            "devDependencies": { "node": format!("runtime:{version}") },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let empty_path = root.path().join("empty-path");
+    fs::create_dir(&empty_path).unwrap();
+    std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
+
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+    assert!(lockfile.contains(&format!("(node@runtime:{version})")), "{lockfile}");
+    let found_node = fs::read_to_string(app.join("node_modules/other/found-node")).unwrap();
+    assert_eq!(found_node, "");
+}
+
+#[cfg(unix)]
+#[test]
 fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new();
