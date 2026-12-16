@@ -415,8 +415,7 @@ mod tests;
 
 mod dependencies;
 
-mod package_dirs;
-use package_dirs::PackageDirs;
+use super::package_dirs::PackageDirs;
 
 mod lockfiles;
 use lockfiles::{

@@ -3,12 +3,17 @@
 //! takes `node` as a peer gets one copy per Node.js, each built with that
 //! Node.js.
 //!
-//! pnpm cannot tell whether a build script runs Node.js, so the peer is a
-//! visible `pnpm-workspace.yaml` entry the user may remove. It is written only
+//! Only an installed package that ships a `binding.gyp` gets the peer: its
+//! build compiles against the Node.js headers. The peer is a visible
+//! `pnpm-workspace.yaml` entry the user may remove. It is written only
 //! when a build is approved or a project's Node.js changes, never on install,
 //! so a removed entry stays removed.
 
-use crate::cli_args::recursive::discover_workspace_projects;
+use crate::cli_args::{
+    lockfile_layout::lockfile_layout,
+    package_dirs::PackageDirs,
+    recursive::discover_workspace_projects,
+};
 use miette::IntoDiagnostic;
 use pnpm_config::{
     Config,
@@ -16,7 +21,9 @@ use pnpm_config::{
     PeerDependencyMeta,
     YamlConfigTarget,
 };
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::{
+    BINDING_GYP,
     downloaded_node_runtime_from_dependency_field,
     downloaded_node_specifier_from_engine_field,
 };
@@ -220,13 +227,7 @@ fn write_node_peers(
     if is_owned_by_config_dependency(settings_dir, PACKAGE_EXTENSIONS).into_diagnostic()? {
         return Ok(AddedNodePeers::default());
     }
-    let packages: BTreeSet<String> = approved
-        .into_iter()
-        .filter_map(|selector| parse_wanted_dependency(selector).alias)
-        .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
-        .filter(|name| name != NODE)
-        .filter(|name| !has_node_peer_extension(config, name))
-        .collect();
+    let packages = retain_gyp_packages(config, settings_dir, peerless_packages(config, approved))?;
     for name in &packages {
         // The meta first: should the second write fail, the peer is not
         // left required.
@@ -258,6 +259,50 @@ fn write_node_peers(
             .into_diagnostic()?;
     }
     Ok(AddedNodePeers { packages, project_scoped_optional_peers })
+}
+
+/// The packages the `approved` selectors name that `packageExtensions`
+/// gives no `node` peer yet.
+fn peerless_packages(config: &Config, approved: Vec<&str>) -> BTreeSet<String> {
+    approved
+        .into_iter()
+        .filter_map(|selector| parse_wanted_dependency(selector).alias)
+        .filter(|name| pnpm_package_name::is_valid_old_npm_package_name(name))
+        .filter(|name| name != NODE)
+        .filter(|name| !has_node_peer_extension(config, name))
+        .collect()
+}
+
+/// The `names` an installed package of which ships a [`BINDING_GYP`].
+fn retain_gyp_packages(
+    config: &Config,
+    lockfile_dir: &Path,
+    names: BTreeSet<String>,
+) -> miette::Result<BTreeSet<String>> {
+    if names.is_empty() {
+        return Ok(names);
+    }
+    let Some(lockfile) =
+        Lockfile::load_current_from_install_state_dir(&config.install_state_dir).into_diagnostic()?
+    else {
+        return Ok(BTreeSet::new());
+    };
+    let layout = lockfile_layout(config, lockfile_dir, &lockfile)?;
+    let package_dirs = PackageDirs::new(config, lockfile_dir, lockfile_dir, layout)?;
+    Ok(lockfile.snapshots
+        .iter()
+        .flatten()
+        .map(|(key, _)| (key, key.name.to_string()))
+        .filter(|(_, name)| names.contains(name))
+        .filter(|(key, name)| {
+            package_dirs
+                .package_dirs(key, name, &key.suffix.version().to_string())
+                .iter()
+                .map(|dir| dir.join(BINDING_GYP))
+                .any(|binding_gyp| binding_gyp.exists())
+        })
+        .map(|(_, name)| name)
+        .collect())
 }
 
 /// Whether a `packageExtensions` entry of `config` already gives `name` a

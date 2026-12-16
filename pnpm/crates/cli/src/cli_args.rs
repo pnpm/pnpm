@@ -59,6 +59,7 @@ pub(crate) mod override_version_references;
 pub mod owner;
 pub mod pack;
 pub mod pack_app;
+pub(crate) mod package_dirs;
 pub(crate) mod package_manager;
 pub mod package_spec;
 pub mod patch;

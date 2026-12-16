@@ -1,7 +1,4 @@
-use crate::cli_args::{
-    approve_builds::ApprovalStore,
-    runtime_build_peers::add_node_peers_to_approved_builds,
-};
+use crate::cli_args::approve_builds::ApprovalStore;
 use derive_more::{
     Display,
     Error,
@@ -19,7 +16,6 @@ use pnpm_tool_protocol::{
     CRATE_PROTOCOL,
     is_crate_name,
 };
-use std::path::Path;
 
 /// One parsed `--allow-build` selector (`<pkg>` allows, `!<pkg>` denies).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,30 +109,12 @@ pub(crate) fn apply_allow_build(
             .iter()
             .map(|&AllowBuildSelector { name, allowed }| (name, allowed)),
     )?;
-    if let ApprovalStore::Workspace(settings_dir) = store {
-        add_node_peers_to_allowed_builds(config, settings_dir, &selectors)?;
-    }
     for AllowBuildSelector { name, allowed } in selectors {
         if matches!(store, ApprovalStore::Workspace(_)) {
             config.workspace_permission_selectors.insert(name.to_string());
         }
         config.allow_builds.insert(name.to_string(), allowed);
     }
-    Ok(())
-}
-
-fn add_node_peers_to_allowed_builds(
-    config: &mut Config,
-    settings_dir: &Path,
-    selectors: &[AllowBuildSelector<'_>],
-) -> miette::Result<()> {
-    let allowed = selectors
-        .iter()
-        .filter(|selector| selector.allowed)
-        .map(|selector| selector.name);
-    let added = add_node_peers_to_approved_builds(config, settings_dir, allowed)?;
-    added.apply_to(config);
-    added.report();
     Ok(())
 }
 

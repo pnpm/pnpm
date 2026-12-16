@@ -32,12 +32,36 @@ fn workspace(projects: &[(&str, Option<&str>)], yaml: &str) -> (tempfile::TempDi
     for (name, node) in projects {
         write_project(dir.path(), name, *node);
     }
+    install_package(dir.path(), "native-dep", true);
     let config = Config {
+        modules_dir: dir.path().join("node_modules"),
+        install_state_dir: dir.path().join("node_modules/.pnpm"),
         workspace_dir: Some(dir.path().to_path_buf()),
         workspace_package_patterns: Some(vec!["app-*".to_string()]),
         ..Config::default()
     };
     (dir, config)
+}
+
+/// Lay out `name@1.0.0` as an isolated install into `dir` leaves it, and
+/// record it in the current lockfile.
+fn install_package(dir: &Path, name: &str, binding_gyp: bool) {
+    let install_state_dir = dir.join("node_modules/.pnpm");
+    let package_dir = install_state_dir.join(format!("{name}@1.0.0/node_modules/{name}"));
+    fs::create_dir_all(&package_dir).unwrap();
+    if binding_gyp {
+        fs::write(package_dir.join("binding.gyp"), "{}").unwrap();
+    }
+    let lockfile_path = install_state_dir.join("lock.yaml");
+    let lockfile = fs::read_to_string(&lockfile_path)
+        .unwrap_or_else(|_| {
+            "lockfileVersion: '9.0'\nimporters:\n  .: {}\npackages:\nsnapshots:\n".to_string()
+        });
+    let lockfile = lockfile.replace(
+        "snapshots:\n",
+        &format!("  {name}@1.0.0:\n    resolution: {{integrity: sha512-AAAA}}\nsnapshots:\n"),
+    );
+    fs::write(lockfile_path, format!("{lockfile}  {name}@1.0.0: {{}}\n")).unwrap();
 }
 
 fn workspace_yaml(dir: &Path) -> Value {
@@ -131,6 +155,24 @@ fn approving_a_build_in_a_workspace_with_one_node_version_writes_nothing() {
     add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
 
     assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}
+
+#[test]
+fn a_package_without_a_binding_gyp_gets_no_peer() {
+    let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", Some("24.0.0"))], "");
+    install_package(dir.path(), "script-dep", false);
+
+    add_node_peers_to_approved_builds(
+        &config,
+        dir.path(),
+        ["script-dep", "native-dep", "not-installed-dep"],
+    )
+    .map(drop)
+    .unwrap();
+
+    let yaml = workspace_yaml(dir.path());
+    let extensions = yaml["packageExtensions"].as_object().unwrap();
+    assert_eq!(extensions.keys().collect::<Vec<_>>(), ["native-dep"]);
 }
 
 #[test]

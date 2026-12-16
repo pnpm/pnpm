@@ -1890,6 +1890,7 @@ fn adding_a_runtime_to_a_project_gives_approved_builds_a_node_peer() {
         .to_string(),
     )
     .unwrap();
+    fs::write(workspace.join("dep/binding.gyp"), "{}").unwrap();
     fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
     let apps = ["app-a", "app-b"].map(|name| {
         let app = workspace.join(name);
@@ -1914,6 +1915,13 @@ fn adding_a_runtime_to_a_project_gives_approved_builds_a_node_peer() {
     let empty_path = root.path().join("empty-path");
     fs::create_dir(&empty_path).unwrap();
     std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
+
+    // Only an installed package is known to ship a `binding.gyp`.
+    command(&workspace)
+        .with_env("PATH", &empty_path)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
 
     command(&apps[0])
         .with_env("PATH", &empty_path)
