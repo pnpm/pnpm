@@ -114,8 +114,9 @@ jobs:
         with:
           tools: just cargo-llvm-cov cargo-nextest sccache
 
+      # These caches feed only this workflow's own jobs; no publishing workflow restores them.
       - name: Cache pnpm
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 # zizmor: ignore[cache-poisoning]
         with:
           key: codecov-pnpm-v11-${{ runner.os }}
           path: |
