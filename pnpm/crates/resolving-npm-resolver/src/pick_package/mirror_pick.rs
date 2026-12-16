@@ -337,21 +337,22 @@ impl PickState<'_> {
         disk_meta: &mut Option<Arc<Package>>,
         mirror_probe: &mut MirrorProbe,
     ) -> Result<Option<PickPackageResult>, PickPackageError> {
-        let mut meta = self.mirror_meta(disk_meta, mirror_probe).await;
         if ctx.cache_policy.network.forbids_registry() {
-            if meta.is_none() && mirror_probe.is_missing() {
-                // Another process may have created the mirror between a
-                // pre-permit probe and failing offline.
-                *mirror_probe = MirrorProbe::Unprobed;
-                meta = self.mirror_meta(disk_meta, mirror_probe).await;
-            }
-            let Some(meta) = meta else {
-                return Err(self.no_offline_meta_error(ctx, spec, opts).await);
-            };
-            return Ok(Some(self.offline_pick(ctx, spec, opts, meta).await?));
+            return self
+                .forbids_registry_disk_pick(ctx, spec, opts, disk_meta, mirror_probe)
+                .await
+                .map(Some);
         }
 
-        let Some(meta) = meta else { return Ok(None) };
+        let Some(meta) = self.mirror_meta(disk_meta, mirror_probe).await else {
+            return Ok(None);
+        };
+        if !ctx.cache_policy.network.reads_cache_first()
+            && !mirror_may_answer(ctx.cache_policy.network, mirror_probe.headers())
+        {
+            *disk_meta = Some(meta);
+            return Ok(None);
+        }
         disk_meta.take();
         let meta = self.upgraded_meta(ctx, spec, opts, meta).await?;
         let (picked_meta, picked) =
@@ -364,6 +365,27 @@ impl PickState<'_> {
             *disk_meta = Some(meta);
         }
         Ok(None)
+    }
+
+    async fn forbids_registry_disk_pick<Cache: PackageMetaCache>(
+        &self,
+        ctx: &PickPackageContext<'_, Cache>,
+        spec: &RegistryPackageSpec,
+        opts: &PickPackageOptions<'_>,
+        disk_meta: &mut Option<Arc<Package>>,
+        mirror_probe: &mut MirrorProbe,
+    ) -> Result<PickPackageResult, PickPackageError> {
+        let mut meta = self.mirror_meta(disk_meta, mirror_probe).await;
+        if meta.is_none() && mirror_probe.is_missing() {
+            // Another process may have created the mirror between a
+            // pre-permit probe and failing offline.
+            *mirror_probe = MirrorProbe::Unprobed;
+            meta = self.mirror_meta(disk_meta, mirror_probe).await;
+        }
+        let Some(meta) = meta else {
+            return Err(self.no_offline_meta_error(ctx, spec, opts).await);
+        };
+        self.offline_pick(ctx, spec, opts, meta).await
     }
 
     async fn no_offline_meta_error(

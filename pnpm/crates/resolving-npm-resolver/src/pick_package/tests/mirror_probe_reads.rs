@@ -547,3 +547,125 @@ async fn offline_exact_pick_reprobes_when_mirror_created_while_waiting_on_permit
     let result = pick_fut.await.expect("offline pick finds externally written mirror");
     assert_eq!(result.picked_package.expect("picked").version.to_string(), "1.1.0");
 }
+
+#[tokio::test]
+async fn fetch_failure_disk_fallback_recovers_mirror_created_after_missing_probe() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/acme")
+        .with_status(404)
+        .expect(1)
+        .create_async()
+        .await;
+
+    let cache_dir = TempDir::new().expect("tempdir");
+    let registry = format!("{}/", server.url());
+    let mirror_path =
+        get_pkg_mirror_path(cache_dir.path(), ABBREVIATED_META_DIR, &registry, "acme")
+            .expect("mirror path");
+    test_stats::reset(&mirror_path);
+
+    let http_client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let meta_cache = InMemoryPackageMetaCache::default();
+    let fetch_locker = shared_packument_fetch_locker();
+    let ctx = make_ctx(&meta_cache, &fetch_locker, cache_dir.path(), &http_client, &auth_headers);
+
+    let cache_key = format!("{registry}\x00acme");
+    let limit = fetch_locker.limit_for(&cache_key);
+    let permit = limit.acquire().await.expect("acquire permit");
+
+    let spec = range_spec("acme", "^1.0.0");
+    let opts = default_opts(&registry);
+    let pick_fut = pick_package(&ctx, &spec, &opts);
+    tokio::pin!(pick_fut);
+
+    let seed_external = async {
+        while test_stats::snapshot(&mirror_path).header_probes < 1 {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+        let meta: pnpm_registry::Package =
+            serde_json::from_str(PACKAGE_BODY).expect("parse packument");
+        persist_meta_to_mirror(cache_dir.path(), ABBREVIATED_META_DIR, &registry, &meta)
+            .expect("external process writes mirror");
+        drop(permit);
+    };
+    tokio::select! {
+        biased;
+        res = &mut pick_fut => panic!("pick finished while permit held: {res:?}"),
+        () = seed_external => {}
+    }
+
+    let result = pick_fut.await.expect("disk_fallback recovers externally created mirror");
+    assert_eq!(result.picked_package.expect("picked").version.to_string(), "1.1.0");
+    mock.assert_async().await;
+}
+
+#[tokio::test]
+async fn online_lowest_pick_rejects_uncacheable_mirror_written_externally() {
+    let mut server = mockito::Server::new_async().await;
+    let mock = server
+        .mock("GET", "/acme")
+        .match_header("cache-control", "no-cache")
+        .with_status(200)
+        .with_header("etag", r#"W/"fresh""#)
+        .with_body(PACKAGE_BODY)
+        .expect(1)
+        .create_async()
+        .await;
+
+    let cache_dir = TempDir::new().expect("tempdir");
+    let registry = format!("{}/", server.url());
+    let mirror_path =
+        get_pkg_mirror_path(cache_dir.path(), ABBREVIATED_META_DIR, &registry, "acme")
+            .expect("mirror path");
+    let stale: pnpm_registry::Package =
+        serde_json::from_str(STALE_PACKAGE_BODY).expect("parse stale packument");
+    let cacheable_headers = MetaHeaders::new(&stale, Some(r#"W/"cacheable""#), false);
+    save_meta_indexed_with_headers(&mirror_path, &stale, &cacheable_headers)
+        .expect("seed cacheable mirror");
+
+    let http_client = ThrottledClient::default();
+    let auth_headers = AuthHeaders::default();
+    let meta_cache = InMemoryPackageMetaCache::default();
+    let cache_key = format!("{registry}\x00acme");
+    meta_cache.set_unverified(cache_key.clone(), Arc::new(stale), None);
+    let fetch_locker = shared_packument_fetch_locker();
+    let ctx = make_ctx(&meta_cache, &fetch_locker, cache_dir.path(), &http_client, &auth_headers);
+    test_stats::reset(&mirror_path);
+
+    let limit = fetch_locker.limit_for(&cache_key);
+    let permit = limit.acquire().await.expect("acquire permit");
+
+    let spec = range_spec("acme", "^1.1.0");
+    let opts = PickPackageOptions { pick_lowest_version: true, ..default_opts(&registry) };
+    let pick_fut = pick_package(&ctx, &spec, &opts);
+    tokio::pin!(pick_fut);
+
+    let replace_external = async {
+        while test_stats::snapshot(&mirror_path).header_probes < 1 {
+            tokio::task::yield_now().await;
+        }
+        for _ in 0..8 {
+            tokio::task::yield_now().await;
+        }
+        let full: pnpm_registry::Package =
+            serde_json::from_str(PACKAGE_BODY).expect("parse packument");
+        let uncacheable_headers = MetaHeaders::new(&full, Some(r#"W/"uncacheable""#), true);
+        save_meta_indexed_with_headers(&mirror_path, &full, &uncacheable_headers)
+            .expect("external process writes uncacheable mirror");
+        drop(permit);
+    };
+    tokio::select! {
+        biased;
+        res = &mut pick_fut => panic!("pick finished while permit held: {res:?}"),
+        () = replace_external => {}
+    }
+
+    let result = pick_fut.await.expect("pick revalidates against registry");
+    assert_eq!(result.picked_package.expect("picked").version.to_string(), "1.1.0");
+    mock.assert_async().await;
+}

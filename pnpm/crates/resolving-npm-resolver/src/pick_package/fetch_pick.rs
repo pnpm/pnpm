@@ -58,7 +58,7 @@ impl PickState<'_> {
             {
                 Ok(meta) => meta,
                 Err(error) => {
-                    let disk = self.disk_fallback(&error, disk_meta.take(), mirror_probe).await;
+                    let disk = self.disk_fallback(&error, disk_meta.take()).await;
                     return self.handle_fetch_fallback(error, disk, spec, opts);
                 }
             };
@@ -192,7 +192,6 @@ impl PickState<'_> {
         &self,
         error: &FetchMetadataError,
         disk_meta: Option<Arc<Package>>,
-        mirror_probe: &MirrorProbe,
     ) -> Option<Arc<Package>> {
         let public_scope = matches!(self.scope, MetadataCacheScope::Public);
         if matches!(error, FetchMetadataError::Unpublished { .. })
@@ -202,7 +201,6 @@ impl PickState<'_> {
         }
         match disk_meta {
             Some(meta) => Some(meta),
-            None if mirror_probe.is_missing() => None,
             None => load_meta_async(self.pkg_mirror.as_deref()).await.map(Arc::new),
         }
     }

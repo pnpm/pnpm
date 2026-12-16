@@ -23,6 +23,7 @@ async fn persist_returns_file_backed_package_matching_load_meta_without_reloadin
     );
     let mock = server
         .mock("GET", "/acme")
+        .match_header("if-none-match", mockito::Matcher::Missing)
         .with_status(200)
         .with_header("etag", r#"W/"fresh""#)
         .with_body(body)
@@ -88,6 +89,14 @@ async fn persist_returns_file_backed_package_matching_load_meta_without_reloadin
     );
     assert_eq!(fetched.versions.get("1.0.0"), reloaded.versions.get("1.0.0"));
 
+    let mock_304 = server
+        .mock("GET", "/acme")
+        .match_header("if-none-match", r#"W/"fresh""#)
+        .with_status(304)
+        .expect(1)
+        .create_async()
+        .await;
     let eager = fetch_full_metadata_cached("acme", &opts).await.expect("304 ok");
+    mock_304.assert_async().await;
     assert_eq!(eager.etag, reloaded.etag);
 }
