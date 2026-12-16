@@ -18,6 +18,8 @@
 //! given, and writes a reference with its peer groups wherever step 1 or 2
 //! would pick another snapshot.
 
+pub(super) use entries::collect_transitive_peer_names;
+
 mod choose;
 mod entries;
 mod keys;
