@@ -84,3 +84,11 @@ fn prerelease_with_leading_zero_is_not_exact() {
         ParsedKey { name: Some("foo"), version: None, non_semver_version: Some("1.2.3-01") },
     );
 }
+
+#[test]
+fn exact_version_drops_build_metadata() {
+    assert_eq!(
+        parse_key("foo@v1.2.3+build.1"),
+        ParsedKey { name: Some("foo"), version: Some("1.2.3"), non_semver_version: None },
+    );
+}
