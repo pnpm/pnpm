@@ -3,7 +3,6 @@ use super::{
     InterpreterCommand,
     Interpreters,
     VersionRequest,
-    command::locate,
     download,
     path_outside,
     request::{
@@ -214,6 +213,7 @@ fn outside_a_workspace_the_search_path_leaves_out_the_project() {
 #[cfg(unix)]
 #[test]
 fn an_empty_search_path_does_not_locate_what_the_working_directory_holds() {
+    use super::command::locate;
     use std::os::unix::fs::PermissionsExt;
     let working_directory = std::env::current_dir().expect("the working directory");
     let interpreter = pnpm_fs::private_named_tempfile_in(&working_directory)
