@@ -103,16 +103,19 @@ pub(super) struct Interpreters<'a> {
 
 impl<'a> Interpreters<'a> {
     pub(super) fn new(config: &'a Config, client: &'a ThrottledClient) -> Self {
+        Self::searching(config, client, &env::var_os("PATH").unwrap_or_default())
+    }
+
+    /// The interpreters found through `path`, outside the workspace or,
+    /// when there is none, outside the project.
+    fn searching(config: &'a Config, client: &'a ThrottledClient, path: &OsString) -> Self {
         Self {
             config,
             client,
             source: download::Source::configured(config),
             probed: Vec::new(),
             scanned: None,
-            path: path_outside(
-                &env::var_os("PATH").unwrap_or_default(),
-                config.workspace_dir.as_deref().unwrap_or(&config.dir),
-            ),
+            path: path_outside(path, config.workspace_dir.as_deref().unwrap_or(&config.dir)),
         }
     }
 

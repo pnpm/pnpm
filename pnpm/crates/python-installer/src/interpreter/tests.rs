@@ -189,3 +189,23 @@ fn the_search_path_leaves_out_the_project_and_relative_entries() {
 
     assert_eq!(searched, [outside]);
 }
+
+#[test]
+fn outside_a_workspace_the_search_path_leaves_out_the_project() {
+    let root = tempfile::tempdir().expect("test directory");
+    let project = root.path().join("project");
+    let outside = root.path().join("tools");
+    std::fs::create_dir_all(project.join("node_modules/.bin")).expect("project bin directory");
+    std::fs::create_dir_all(&outside).expect("tools directory");
+    let path = pnpm_fs::join_paths([project.join("node_modules/.bin"), outside.clone()])
+        .expect("a joinable PATH");
+    let mut config = Config::new();
+    config.dir = project;
+    config.workspace_dir = None;
+    let client = ThrottledClient::new_for_installs();
+
+    let interpreters = Interpreters::searching(&config, &client, &path);
+
+    let searched: Vec<PathBuf> = pnpm_fs::split_paths(&interpreters.path).collect();
+    assert_eq!(searched, [outside]);
+}
