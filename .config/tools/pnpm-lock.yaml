@@ -215,7 +215,7 @@ snapshots:
 					"optional": true,
 				},
 				"cargo-nextest": {
-					"specifier": "aqua:nextest-rs/nextest/cargo-nextest@0.9.152",
+					"specifier": "aqua:nextest-rs/nextest/cargo-nextest@0.9.154",
 					"optional": true,
 				},
 				"cargo-udeps": {
@@ -582,19 +582,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"cargo-nextest@aqua:nextest-rs/nextest/cargo-nextest@0.9.152": {
+		"cargo-nextest@aqua:nextest-rs/nextest/cargo-nextest@0.9.154": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-UhxfeQ7QfuadCohAPZ2GqMirJ5d/Evxz8iqk5+FKD3E=",
+						"integrity": "sha256-IOiBHM615IqtrsY1tfhCmTPTWKtwGJHy7rsxqOHAgKE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"cargo-nextest": "cargo-nextest",
 							},
 							"type": "binary",
-							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -609,14 +609,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-yh+BpbhlM+tFq5fgBkqojpJeU6q5ppjKYzGnytH4Xwc=",
+						"integrity": "sha256-mRvW0Ku0F2lCmTa5Xjrj+SXmGmCYzCBdc6yjsb/6voA=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"cargo-nextest": "cargo-nextest",
 							},
 							"type": "binary",
-							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-aarch64-unknown-linux-gnu.tar.gz",
+							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-aarch64-unknown-linux-gnu.tar.gz",
 						},
 						"targets": [
 							{
@@ -626,14 +626,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-L631ffQkPmkfCI7jv/T0q5rxbaDJWh24S1yxaF4JinY=",
+						"integrity": "sha256-BBhmTmbeKOE9niz4w+DblHsvWcbVEzxZNTiu9OI/TKg=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"cargo-nextest": "cargo-nextest",
 							},
 							"type": "binary",
-							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-universal-apple-darwin.tar.gz",
+							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-universal-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -647,14 +647,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-A4T8iaWlR9T9Xhg/zBAdMduig3/q/Y5k1eoAOg3bGUE=",
+						"integrity": "sha256-+HuO1DnNzuGp1iOpU1ur+WSrAoVJBMiiU4DYve0me0A=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"cargo-nextest": "cargo-nextest.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.154/cargo-nextest-0.9.154-x86_64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -669,7 +669,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "0.9.152",
+			"version": "0.9.154",
 			"hasBin": true,
 		},
 
