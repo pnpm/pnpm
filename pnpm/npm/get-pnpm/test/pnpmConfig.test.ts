@@ -605,6 +605,33 @@ describe('pnpmProxyConfig', () => {
     )
   })
 
+  test('keeps literal percent text in Windows directory env values and expands a later reference', () => {
+    const { home } = layout()
+    const literalConfigHome = path.join(home, '100% off 50%')
+    fs.mkdirSync(literalConfigHome)
+    fs.writeFileSync(path.join(literalConfigHome, 'config.yaml'), 'httpsProxy: http://percent.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { PNPM_CONFIG_HOME: literalConfigHome },
+    }), {
+      HTTPS_PROXY: 'http://percent.test/',
+      HTTP_PROXY: 'http://percent.test/',
+    })
+
+    const resumedConfigHome = path.join(home, '50% and ', home.slice(1))
+    fs.mkdirSync(resumedConfigHome, { recursive: true })
+    fs.writeFileSync(path.join(resumedConfigHome, 'config.yaml'), 'httpsProxy: http://resumed.test/\n')
+    assert.deepEqual(pnpmProxyConfig({
+      homeDir: home,
+      platform: 'win32',
+      env: { BASE: home, PNPM_CONFIG_HOME: `${path.join(home, '50% and ')}%BASE%` },
+    }), {
+      HTTPS_PROXY: 'http://resumed.test/',
+      HTTP_PROXY: 'http://resumed.test/',
+    })
+  })
+
   test('bypasses the proxy for every host when the global config.yaml sets noProxy: true', () => {
     const { home } = layout()
     const configHome = path.join(home, 'config')
