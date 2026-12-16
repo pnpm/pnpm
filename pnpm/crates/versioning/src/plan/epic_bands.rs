@@ -23,7 +23,9 @@ pub(super) fn epic_rebase_floor(
         return None;
     }
     let current_major = epic_lead_band_major(lead.parsed_version.version());
-    (new_lead.major > current_major).then_some(new_lead.major * 100)
+    (new_lead.major > current_major)
+        .then(|| new_lead.major.checked_mul(100))
+        .flatten()
 }
 
 fn epic_lead_band_major(version: &Version) -> u64 {
