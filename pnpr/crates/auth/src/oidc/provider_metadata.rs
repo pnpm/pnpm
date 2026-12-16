@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use super::{
+    CoreIdTokenVerifier,
     CoreJsonWebKeySet,
     CoreProviderMetadata,
     Deserialize,
@@ -17,6 +18,7 @@ use super::{
     Result,
     rejected,
     secure_url,
+    token_verifier,
     unavailable,
 };
 use openidconnect::{
@@ -45,7 +47,9 @@ pub(super) enum MetadataFreshness {
 /// signing keys, so issuers without an interactive flow, such as GitHub
 /// Actions, need not publish an `authorization_endpoint`.
 pub(super) struct ProviderMetadata {
-    pub(super) jwks: CoreJsonWebKeySet,
+    /// Verifies ID tokens against the provider's signing keys. Built once per
+    /// discovery, so a request does not copy the key set.
+    pub(super) verifier: CoreIdTokenVerifier<'static>,
     /// The full metadata, present only for a provider with `login` configured.
     pub(super) login: Option<CoreProviderMetadata>,
 }
@@ -114,7 +118,8 @@ impl OidcState {
             Some(_) => Some(login_metadata(response.body(), jwks.clone())?),
             None => None,
         };
-        Ok(ProviderMetadata { jwks, login })
+        let verifier = token_verifier(&provider.config, &jwks)?;
+        Ok(ProviderMetadata { verifier, login })
     }
 }
 

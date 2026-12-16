@@ -8193,6 +8193,7 @@ dependencies = [
  "pnpr-libsql",
  "rusqlite",
  "sqlx",
+ "tempfile",
  "tokio",
  "tracing",
 ]
