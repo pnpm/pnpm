@@ -327,8 +327,6 @@ fn why_depth_limits_output() {
     assert!(depth1_stdout.contains(PKG), "depth=1 output shows direct parent: {depth1_stdout}");
 }
 
-/// From a workspace member, `why` covers only that member, like `list`.
-/// `-r` covers the whole workspace.
 #[test]
 fn why_from_a_workspace_member_covers_only_that_member() {
     let (_root, workspace, _anchor) = setup();
