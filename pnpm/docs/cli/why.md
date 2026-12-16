@@ -21,6 +21,8 @@ The output is a reverse dependency tree: the searched package appears at the roo
 
 Duplicate subtrees are deduplicated in the output and shown as "deduped".
 
+Inside a workspace, `pnpm why` run from the workspace root searches every workspace package. Run from a workspace package, it searches only that package, like [`pnpm list`](./list.md). Pass `--recursive` to search the whole workspace.
+
 ## Options
 
 ### --recursive, -r

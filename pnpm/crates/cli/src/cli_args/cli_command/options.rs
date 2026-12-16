@@ -205,7 +205,7 @@ impl CliArgs {
             && self.command.recursive_by_default()
             && let Ok(Some(workspace_dir)) = pnpm_workspace::find_workspace_dir(&dir)
         {
-            if matches!(self.command, CliCommand::List(_) | CliCommand::Ll(_))
+            if matches!(self.command, CliCommand::List(_) | CliCommand::Ll(_) | CliCommand::Why(_))
                 && dir != resolve_real_dir(&workspace_dir)
             {
                 return;
