@@ -125,6 +125,36 @@ fn sbom_spdx_declares_the_license_refs_an_expression_names() {
 }
 
 #[test]
+fn sbom_spdx_binds_a_license_ref_to_each_package_that_names_it() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "MIT OR LicenseRef-Custom");
+    set_dependency_license(tmp.path(), "LicenseRef-Custom");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "simple-sbom-test")["licenseDeclared"],
+        "MIT OR LicenseRef-Custom",
+    );
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "LicenseRef-Custom-2");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Custom",
+                "name": "LicenseRef-Custom",
+                "extractedText": "LicenseRef-Custom",
+            },
+            {
+                "licenseId": "LicenseRef-Custom-2",
+                "name": "LicenseRef-Custom",
+                "extractedText": "LicenseRef-Custom",
+            },
+        ]),
+    );
+}
+
+#[test]
 fn sbom_spdx_declares_an_expression_with_a_document_ref_as_free_text() {
     let tmp = copy_fixture("simple-sbom");
     let license = "MIT OR DocumentRef-other:LicenseRef-Acme";
