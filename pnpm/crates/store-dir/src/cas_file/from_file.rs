@@ -4,6 +4,7 @@ use super::{
     WrittenFile,
     commit_or_repair_temp_file_locked,
     readers_have_equal_contents,
+    stream_into_temp_file,
     write_cas_error,
 };
 use crate::{
@@ -46,7 +47,7 @@ impl StoreDir {
         let file_path = self.cas_file_path(file_hash, executable);
         self.ensure_shard_dir(&file_path, file_hash[0])
             .map_err(WriteCasFileFromReaderError::Write)?;
-        let blob_mode = commit_seekable_file(file, executable, size, &file_path)?;
+        let blob_mode = commit_seekable_file(file, file_hash, executable, size, &file_path)?;
         Ok(WrittenFile { file: StoreFile::with_mode(file_path, blob_mode), hash: file_hash, size })
     }
 }
@@ -71,6 +72,7 @@ fn hash_seekable_file(file: &mut fs::File) -> Result<(FileHash, u64), WriteCasFi
 
 fn commit_seekable_file(
     file: &mut fs::File,
+    file_hash: FileHash,
     executable: bool,
     size: u64,
     file_path: &Path,
@@ -96,9 +98,16 @@ fn commit_seekable_file(
         file: tmp_file,
         mode: tmp_mode,
     } = create_exclusive_temp_file(shard_dir, "stream", mode).map_err(write_cas_error)?;
-    if let Err(error) = copy_chunks_into_temp_file(file, tmp_file, &tmp_path, Some(size), |_| {}) {
+    let streamed = stream_into_temp_file(file, tmp_file, &tmp_path, Some(size));
+    let Ok((copied_hash, _)) = streamed else {
         let _ = fs::remove_file(&tmp_path);
-        return Err(error);
+        return Err(streamed.expect_err("err already checked"));
+    };
+    if copied_hash != file_hash {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(WriteCasFileFromReaderError::Read(io::Error::other(
+            "source file changed while writing to CAS",
+        )));
     }
     commit_or_repair_temp_file_locked(&tmp_path, tmp_mode, file_path, existing_meta.as_ref(), size)
 }

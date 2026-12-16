@@ -270,21 +270,17 @@ impl OpenDir {
 }
 
 fn is_non_regular_or_symlink(error: &io::Error) -> bool {
-    if matches!(error.kind(), ErrorKind::IsADirectory | ErrorKind::NotADirectory) {
-        return true;
-    }
+    let kind_matches = matches!(error.kind(), ErrorKind::IsADirectory | ErrorKind::NotADirectory);
     #[cfg(unix)]
-    if matches!(
-        error.raw_os_error(),
-        Some(libc::ELOOP | libc::EMLINK | libc::EXDEV | libc::ENXIO | libc::EOPNOTSUPP),
-    ) {
-        return true;
-    }
+    return kind_matches
+        || matches!(
+            error.raw_os_error(),
+            Some(libc::ELOOP | libc::EMLINK | libc::EXDEV | libc::ENXIO | libc::EOPNOTSUPP),
+        );
     #[cfg(target_os = "wasi")]
-    if matches!(error.raw_os_error(), Some(libc::ELOOP | libc::EXDEV)) {
-        return true;
-    }
-    false
+    return kind_matches || matches!(error.raw_os_error(), Some(libc::ELOOP | libc::EXDEV));
+    #[cfg(not(any(unix, target_os = "wasi")))]
+    kind_matches
 }
 
 fn validate_child_name(name: &OsStr) -> io::Result<&OsStr> {

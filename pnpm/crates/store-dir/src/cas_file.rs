@@ -311,7 +311,7 @@ fn repair_in_place(tmp_path: &Path, file_path: &Path, size: u64) -> bool {
 /// content hash and byte count.
 ///
 /// The caller removes the temp file on every error.
-fn stream_into_temp_file(
+pub(super) fn stream_into_temp_file(
     reader: &mut dyn Read,
     file: fs::File,
     tmp_path: &Path,

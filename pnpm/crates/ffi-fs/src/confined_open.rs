@@ -7,8 +7,9 @@
 //! costs an open per component. [`Opens`] reports which happened, because
 //! the caller counts navigation opens.
 
+#[cfg(not(windows))]
+use std::ffi::OsStr;
 use std::{
-    ffi::OsStr,
     fs::File,
     io,
     path::{
@@ -97,10 +98,15 @@ fn open_file_at_leaf(parent: &File, file_name: &OsStr) -> io::Result<File> {
     crate::dir_handle::open_file_at_without_blocking(parent, file_name)
 }
 
-#[cfg(not(any(unix, windows)))]
+#[cfg(target_os = "wasi")]
+fn open_file_at_leaf(parent: &File, file_name: &OsStr) -> io::Result<File> {
+    crate::wasi::open_file_at_without_blocking(parent, Path::new(file_name))
+}
+
+#[cfg(not(any(unix, windows, target_os = "wasi")))]
 fn open_file_at_leaf(parent: &File, file_name: &OsStr) -> io::Result<File> {
     let mut options = cap_primitives::fs::OpenOptions::new();
-    options.read(true).follow(cap_primitives::fs::FollowSymlinks::No);
+    options.read(true);
     cap_primitives::fs::open(parent, Path::new(file_name), &options)
 }
 
