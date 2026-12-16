@@ -100,8 +100,7 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
 ) -> Result<String, GitResolveRefError> {
     let looks_committish = is_committish(ref_);
     // A full SHA-1 hash skips the round trip to the remote. Longer hex can't:
-    // it is a commit hash only in a SHA-256 repository, and in a SHA-1
-    // repository a branch or tag name.
+    // only the remote's object format says whether it is a commit hash.
     if looks_committish && ref_.len() == 40 {
         return Ok(ref_.to_string());
     }
@@ -110,7 +109,7 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     // name to filter on in those cases.
     let filter = if range.is_some() || looks_committish { None } else { Some(ref_) };
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
-    let committish = looks_committish && (ref_.len() < 40 || lists_sha256_commits(&refs));
+    let committish = looks_committish && can_be_commit_hash(ref_, &refs);
     if committish && ref_.len() == 64 {
         return Ok(ref_.to_string());
     }
@@ -140,6 +139,13 @@ fn is_committish(ref_: &str) -> bool {
         && bytes
             .iter()
             .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// Whether `ref_`, a lowercase hex string, can be a commit hash of the remote
+/// that listed `refs`. Past 40 characters it can only in a SHA-256 repository:
+/// in a SHA-1 repository it is a branch or tag name.
+fn can_be_commit_hash(ref_: &str, refs: &HashMap<String, String>) -> bool {
+    ref_.len() <= 40 || lists_sha256_commits(refs)
 }
 
 /// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-256
