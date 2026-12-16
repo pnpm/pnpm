@@ -1,7 +1,11 @@
 use super::{
     copy_fixture,
+    cyclonedx_component,
     pacquet,
     parse_sbom_output,
+    run_sbom_json,
+    run_sbom_json_from_store,
+    spdx_package,
 };
 use std::{
     fs,
@@ -51,29 +55,223 @@ fn sbom_cyclonedx_emits_spdx_identifiers_and_expressions() {
 }
 
 #[test]
+fn sbom_spdx_declares_non_spdx_licenses_as_license_refs() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "Proprietary License");
+    set_dependency_license(tmp.path(), "Proprietary-License");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    let root = spdx_package(&document, "simple-sbom-test");
+    assert_eq!(root["licenseDeclared"], "LicenseRef-Proprietary-License");
+    assert_eq!(root["licenseConcluded"], "LicenseRef-Proprietary-License");
+    let dependency = spdx_package(&document, "is-positive");
+    assert_eq!(dependency["licenseDeclared"], "LicenseRef-Proprietary-License-2");
+    assert_eq!(dependency["licenseConcluded"], "LicenseRef-Proprietary-License-2");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Proprietary-License",
+                "name": "Proprietary License",
+                "extractedText": "Proprietary License",
+            },
+            {
+                "licenseId": "LicenseRef-Proprietary-License-2",
+                "name": "Proprietary-License",
+                "extractedText": "Proprietary-License",
+            },
+        ]),
+    );
+}
+
+#[test]
+fn sbom_spdx_emits_spdx_identifiers_and_expressions_verbatim() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "(MIT OR Apache-2.0)");
+    set_dependency_license(tmp.path(), "mit");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "simple-sbom-test")["licenseDeclared"],
+        "(MIT OR Apache-2.0)",
+    );
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT");
+    assert!(document.get("hasExtractedLicensingInfos").is_none(), "{document:#}");
+}
+
+#[test]
+fn sbom_spdx_declares_the_license_refs_an_expression_names() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "Acme");
+    set_dependency_license(tmp.path(), "MIT OR LicenseRef-Acme");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(spdx_package(&document, "simple-sbom-test")["licenseDeclared"], "LicenseRef-Acme-2");
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "MIT OR LicenseRef-Acme");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Acme",
+                "name": "LicenseRef-Acme",
+                "extractedText": "LicenseRef-Acme",
+            },
+            { "licenseId": "LicenseRef-Acme-2", "name": "Acme", "extractedText": "Acme" },
+        ]),
+    );
+}
+
+#[test]
+fn sbom_spdx_binds_a_license_ref_to_each_package_that_names_it() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_license(tmp.path(), "MIT OR LicenseRef-Custom");
+    set_dependency_license(tmp.path(), "LicenseRef-Custom");
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "simple-sbom-test")["licenseDeclared"],
+        "MIT OR LicenseRef-Custom",
+    );
+    assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], "LicenseRef-Custom-2");
+    assert_eq!(
+        document["hasExtractedLicensingInfos"],
+        serde_json::json!([
+            {
+                "licenseId": "LicenseRef-Custom",
+                "name": "LicenseRef-Custom",
+                "extractedText": "LicenseRef-Custom",
+            },
+            {
+                "licenseId": "LicenseRef-Custom-2",
+                "name": "LicenseRef-Custom",
+                "extractedText": "LicenseRef-Custom",
+            },
+        ]),
+    );
+}
+
+#[test]
+fn sbom_spdx_declares_an_expression_with_a_document_ref_as_free_text() {
+    let tmp = copy_fixture("simple-sbom");
+    let license = "MIT OR DocumentRef-other:LicenseRef-Acme";
+    set_dependency_license(tmp.path(), license);
+
+    let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+    assert_eq!(
+        spdx_package(&document, "is-positive")["licenseDeclared"],
+        "LicenseRef-MIT-OR-DocumentRef-other-LicenseRef-Acme",
+    );
+    assert_eq!(document["hasExtractedLicensingInfos"][0]["extractedText"], license);
+}
+
+#[test]
+fn sbom_spdx_declares_a_license_ref_without_a_suffix_as_free_text() {
+    let tmp = copy_fixture("simple-sbom");
+
+    for (license, expected) in [
+        ("LicenseRef-", "LicenseRef-LicenseRef-"),
+        ("MIT OR LicenseRef-", "LicenseRef-MIT-OR-LicenseRef-"),
+    ] {
+        set_dependency_license(tmp.path(), license);
+
+        let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+        assert_eq!(spdx_package(&document, "is-positive")["licenseDeclared"], expected);
+        assert_eq!(
+            document["hasExtractedLicensingInfos"],
+            serde_json::json!([{ "licenseId": expected, "name": license, "extractedText": license }]),
+        );
+    }
+}
+
+#[test]
+fn sbom_spdx_keeps_keywords_and_skips_blank_licenses() {
+    let tmp = copy_fixture("simple-sbom");
+
+    for (license, expected) in
+        [("NONE", "NONE"), ("noassertion", "NOASSERTION"), (" \t", "NOASSERTION")]
+    {
+        set_dependency_license(tmp.path(), license);
+
+        let document = run_sbom_json_from_store(tmp.path(), "spdx");
+
+        let package = spdx_package(&document, "is-positive");
+        assert_eq!(package["licenseDeclared"], expected, "license {license:?}");
+        assert_eq!(package["licenseConcluded"], expected, "license {license:?}");
+        assert!(document.get("hasExtractedLicensingInfos").is_none(), "{document:#}");
+    }
+}
+
+#[test]
 fn sbom_reads_the_legacy_license_fields_of_a_dependency() {
     let tmp = copy_fixture("simple-sbom");
 
-    for (legacy_fields, expected) in [
+    for (license_fields, cyclonedx_licenses, spdx_license) in [
         (
             serde_json::json!({ "licenses": [{ "type": "MIT", "url": "https://example.com/MIT" }] }),
             serde_json::json!([{ "license": { "id": "MIT" } }]),
+            "MIT",
         ),
         (
             serde_json::json!({ "licenses": [{ "type": "MIT" }, { "type": "Apache-2.0" }] }),
             serde_json::json!([{ "expression": "(MIT OR Apache-2.0)" }]),
+            "(MIT OR Apache-2.0)",
         ),
         (
             serde_json::json!({ "license": { "type": "ISC" } }),
             serde_json::json!([{ "license": { "id": "ISC" } }]),
+            "ISC",
         ),
+        (
+            serde_json::json!({ "license": "", "licenses": [{ "type": "MIT" }] }),
+            serde_json::json!([{ "license": { "id": "MIT" } }]),
+            "MIT",
+        ),
+        (serde_json::json!({ "license": "" }), serde_json::Value::Null, "NOASSERTION"),
     ] {
-        write_dependency_manifest(tmp.path(), &legacy_fields);
+        write_dependency_manifest(tmp.path(), &license_fields);
 
         let bom = cyclonedx_bom(tmp.path(), "1.6");
+        assert_eq!(
+            cyclonedx_component(&bom, "is-positive")["licenses"],
+            cyclonedx_licenses,
+            "license fields {license_fields}",
+        );
 
-        assert_eq!(cyclonedx_component(&bom, "is-positive")["licenses"], expected);
+        let document = run_sbom_json_from_store(tmp.path(), "spdx");
+        let package = spdx_package(&document, "is-positive");
+        assert_eq!(package["licenseDeclared"], spdx_license, "license fields {license_fields}");
+        assert_eq!(package["licenseConcluded"], spdx_license, "license fields {license_fields}");
     }
+}
+
+#[test]
+fn sbom_reads_the_legacy_licenses_list_of_a_linked_workspace_project() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    let manifest_path = tmp.path().join("shared-lib/package.json");
+    let mut manifest: serde_json::Value = serde_json::from_str(
+        &fs::read_to_string(&manifest_path).expect("read the linked project manifest"),
+    )
+    .expect("parse the linked project manifest");
+    manifest["licenses"] = serde_json::json!([{ "type": "MIT" }]);
+    fs::write(manifest_path, manifest.to_string()).expect("write the linked project manifest");
+
+    let app = tmp.path().join("app-a");
+    let bom = run_sbom_json(&app, "cyclonedx", &[]);
+    assert_eq!(
+        cyclonedx_component(&bom, "shared-lib")["licenses"],
+        serde_json::json!([{ "license": { "id": "MIT" } }]),
+    );
+
+    let document = run_sbom_json(&app, "spdx", &[]);
+    let package = spdx_package(&document, "shared-lib");
+    assert_eq!(package["licenseDeclared"], "MIT");
+    assert_eq!(package["licenseConcluded"], "MIT");
 }
 
 fn cyclonedx_bom(workspace: &Path, spec_version: &str) -> serde_json::Value {
@@ -117,13 +315,4 @@ fn write_dependency_manifest(workspace: &Path, license_fields: &serde_json::Valu
         );
     fs::write(package_dir.join("package.json"), manifest.to_string())
         .expect("write the package manifest");
-}
-
-fn cyclonedx_component<'a>(bom: &'a serde_json::Value, name: &str) -> &'a serde_json::Value {
-    bom["components"]
-        .as_array()
-        .expect("components array")
-        .iter()
-        .find(|component| component["name"] == name)
-        .unwrap_or_else(|| panic!("find the {name} component"))
 }
