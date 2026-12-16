@@ -88,7 +88,7 @@ fn query_param<'query>(query: Option<&'query str>, key: &str) -> Option<&'query 
         })
 }
 
-/// A copy of `is_full_commit_hash` in `pnpm-git-utils`: the model layer's
+/// A copy of the full commit hash check in `pnpm-git-utils`: the model layer's
 /// budget in `.config/crate-layers.toml` leaves this crate no room to depend on it.
 fn is_full_commit_hash(value: &str) -> bool {
     matches!(value.len(), 40 | 64) && value.bytes().all(|byte| byte.is_ascii_hexdigit())
