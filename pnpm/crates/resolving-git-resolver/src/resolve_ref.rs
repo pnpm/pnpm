@@ -98,19 +98,20 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     ref_: &str,
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
-    let committish = is_committish(ref_);
-    // A full SHA-1 hash skips the round trip to the remote. A 64-character
-    // one can't: it names a commit only in a SHA-256 repository, and in a
-    // SHA-1 repository it can only be a branch or tag, which may move.
-    if committish && ref_.len() == 40 {
+    let looks_committish = is_committish(ref_);
+    // A full SHA-1 hash skips the round trip to the remote. Longer hex can't:
+    // it is a commit hash only in a SHA-256 repository, and in a SHA-1
+    // repository a branch or tag name.
+    if looks_committish && ref_.len() == 40 {
         return Ok(ref_.to_string());
     }
     // Pass `None` for the ref filter when either `range` is set or the
     // ref looks like a committish: there is no single canonical ref
     // name to filter on in those cases.
-    let filter = if range.is_some() || committish { None } else { Some(ref_) };
+    let filter = if range.is_some() || looks_committish { None } else { Some(ref_) };
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
-    if committish && ref_.len() == 64 && lists_sha256_commits(&refs) {
+    let committish = looks_committish && (ref_.len() < 40 || lists_sha256_commits(&refs));
+    if committish && ref_.len() == 64 {
         return Ok(ref_.to_string());
     }
     let commit = resolve_ref_from_refs(&refs, repo, ref_, committish, range)?;
@@ -130,8 +131,8 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
     Ok(parse_ls_remote(&stdout))
 }
 
-/// `true` when `ref` is a 7-64-character lowercase hex string: a commit
-/// hash of a SHA-1 or SHA-256 repository, abbreviated or full.
+/// `true` when `ref` is a 7-64-character lowercase hex string, the shape of
+/// a SHA-1 or SHA-256 commit hash, abbreviated or full.
 fn is_committish(ref_: &str) -> bool {
     let bytes = ref_.as_bytes();
     bytes.len() >= 7

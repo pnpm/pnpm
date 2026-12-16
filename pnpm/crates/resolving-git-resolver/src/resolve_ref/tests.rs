@@ -70,12 +70,13 @@ async fn full_sha256_commit_of_a_sha256_remote_returns_unchanged() {
 }
 
 #[tokio::test]
-async fn sha256_length_branch_of_a_sha1_remote_is_not_a_commit() {
-    let stub = stub(&format!("{}\trefs/heads/{SHA256_COMMIT}\n", "0123456789".repeat(4)));
-    let err = resolve_ref(&stub, "https://example.com/repo.git", SHA256_COMMIT, None)
-        .await
-        .expect_err("a branch is not a pinned commit");
-    assert!(matches!(err, GitResolveRefError::AmbiguousRef { .. }), "got {err:?}");
+async fn long_hex_branch_of_a_sha1_remote_resolves_to_its_commit() {
+    let sha1_commit = "0123456789".repeat(4);
+    for name in [&SHA256_COMMIT[..41], SHA256_COMMIT] {
+        let stub = stub(&format!("{sha1_commit}\trefs/heads/{name}\n"));
+        let commit = resolve_ref(&stub, "repo", name, None).await.unwrap();
+        assert_eq!(commit, sha1_commit, "{name}");
+    }
 }
 
 /// An abbreviated SHA-256 commit may be longer than a full SHA-1 one.
