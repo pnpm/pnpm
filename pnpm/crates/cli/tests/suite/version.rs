@@ -1615,6 +1615,18 @@ fn loose_manifest_version_fails() {
 }
 
 #[test]
+fn manifest_version_with_a_leading_v_is_bumped() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    write_manifest(&workspace, r#"{"name":"test-pkg","version":"v1.2.0"}"#);
+
+    let output = pacquet_version(&workspace, &["patch"]);
+
+    assert!(output.status.success(), "{}", stderr_of(&output));
+    assert_eq!(manifest_version(&workspace), "1.2.1");
+    drop(root);
+}
+
+#[test]
 fn lifecycle_scripts_run_in_order_around_the_bump() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let log_script = concat!(

@@ -229,8 +229,7 @@ impl VersionArgs {
                 <Reporter as pnpm_reporter::Reporter>::emit,
             )?;
         }
-        // Check every selected version before bumping any, so an invalid one
-        // can't leave the packages before it already bumped.
+        // An invalid version fails the run before any package is bumped.
         for pkg_dir in selection.selected.keys() {
             check_current_version(pkg_dir)?;
         }
