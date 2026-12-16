@@ -17,6 +17,12 @@ export interface PnpmRegistryConfigOptions {
   readProjectNpmrc: boolean
   /** Replaces the registry the config names. Credentials and CAs are still looked up for it. */
   registry?: string
+  /**
+   * Whether to read the credentials of the URL-scoped `pnpm_config_//...` and
+   * `npm_config_//...` variables. Not together with `readProjectNpmrc`: a
+   * project `.npmrc` can pick the registry, and these are not offered to it.
+   */
+  readEnvCredentials?: boolean
   cwd?: string
   env?: NodeJS.ProcessEnv
   homeDir?: string
@@ -38,10 +44,10 @@ export interface PnpmRegistryConfig {
  * for it, read the way pnpm reads them for an `@pnpm` package.
  *
  * - Sources, highest first: the `_auth` of the global `config.yaml`, the
- *   URL-scoped `pnpm_config_//...` and `npm_config_//...` variables (credentials
- *   only, `pnpm_config_` wins), the project `.npmrc` (the workspace root's, or
- *   else the one in `cwd`), the global `auth.ini`, then the user `.npmrc`.
- *   Only top-level settings count.
+ *   URL-scoped variables when `readEnvCredentials` is set (credentials only,
+ *   `pnpm_config_` wins), the project `.npmrc` (the workspace root's, or else
+ *   the one in `cwd`), the global `auth.ini`, then the user `.npmrc`. Only
+ *   top-level settings count.
  * - The registry is `@pnpm:registry`, then `registry` from the environment,
  *   then `registry`. The routes `_auth` implies (its `@pnpm` and `@` scopes)
  *   apply only where no `.npmrc` or `auth.ini` declares that registry.
@@ -65,14 +71,15 @@ export function pnpmRegistryConfig (opts: PnpmRegistryConfigOptions): PnpmRegist
     ? normalizeRegistry(opts.registry)
     : pnpmRegistry(mergedSettings(npmrcs), jsonAuth.routes, env)
   const ca = certificateAuthorities(registry, sources)
+  const envCredentials = opts.readEnvCredentials ? [urlScopedEnvCredentials(env, configDir)] : []
   return {
     registry,
-    ...npmrcAuth(mergedSettings([jsonAuthSource, urlScopedEnvCredentials(env, configDir), ...npmrcs]), registry),
+    ...npmrcAuth(mergedSettings([jsonAuthSource, ...envCredentials, ...npmrcs]), registry),
     ...(ca.length === 0 ? {} : { ca }),
   }
 }
 
-export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'readProjectNpmrc' | 'cwd'>
+export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'readProjectNpmrc' | 'readEnvCredentials' | 'cwd'>
 
 /**
  * {@link pnpmRegistryConfig} from the sources outside the project only, as
@@ -82,14 +89,10 @@ export type ResolveRegistryConfigOptions = Omit<PnpmRegistryConfigOptions, 'read
  * attach credentials to it.
  */
 export function resolveRegistryConfig (opts: ResolveRegistryConfigOptions = {}): PnpmRegistryConfig {
-  return pnpmRegistryConfig({ ...opts, readProjectNpmrc: false })
+  return pnpmRegistryConfig({ ...opts, readProjectNpmrc: false, readEnvCredentials: true })
 }
 
-/**
- * The credentials of the `pnpm_config_//...` and `npm_config_//...` variables.
- * The variable name fixes the registry they are sent to, so the repository
- * cannot redirect them. Empty values read as unset.
- */
+/** The credentials of the URL-scoped variables. Empty values read as unset. */
 function urlScopedEnvCredentials (env: NodeJS.ProcessEnv, dir: string): ConfigSource {
   const entries: Array<[string, string]> = []
   for (const prefix of ['npm_config_', 'pnpm_config_']) {

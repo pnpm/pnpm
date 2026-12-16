@@ -313,7 +313,7 @@ describe('pnpmRegistryConfig', () => {
     assert.match(String(warn.mock.calls[0]?.arguments[0]), /Ignored \/\/project\.example\.test\/:_authToken from .*\.npmrc/)
   })
 
-  test('reads the URL-scoped credentials of the environment over the .npmrc files, pnpm_config_ over npm_config_', () => {
+  test('reads the URL-scoped credentials of the environment over the .npmrc files when asked to, pnpm_config_ over npm_config_', () => {
     const { cwd, home } = layout({
       user: ['registry=https://registry.example.test/npm/', '//registry.example.test/npm/:_authToken=user-token'],
     })
@@ -322,17 +322,20 @@ describe('pnpmRegistryConfig', () => {
       'npm_config_//other.example.test/:_authToken': 'other-token',
     }
 
-    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }), {
+    assert.deepEqual(pnpmRegistryConfig({ readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }), {
       registry: 'https://registry.example.test/npm/',
       headers: { authorization: 'Bearer npm-token' },
       authPath: '/npm/',
     })
 
+    const opts = { readProjectNpmrc: false, readEnvCredentials: true, cwd, homeDir: home, env }
     env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = 'pnpm-token'
-    assert.equal(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }).headers?.authorization, 'Bearer pnpm-token')
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer pnpm-token')
 
     env['PNPM_CONFIG_//registry.example.test/npm/:_authToken'] = ''
-    assert.equal(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }).headers?.authorization, 'Bearer npm-token')
+    assert.equal(pnpmRegistryConfig(opts).headers?.authorization, 'Bearer npm-token')
+
+    assert.equal(pnpmRegistryConfig({ readProjectNpmrc: true, cwd, homeDir: home, env }).headers?.authorization, 'Bearer user-token')
   })
 
   test('looks up the credentials and CA of a registry passed in', () => {

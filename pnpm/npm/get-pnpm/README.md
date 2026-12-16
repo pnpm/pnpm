@@ -239,11 +239,12 @@ await downloadPnpm({
 })
 ```
 
-Without `registry`, the registry comes from `PNPM_CONFIG_REGISTRY` or
-`NPM_CONFIG_REGISTRY`, then the global `auth.ini` and the user `.npmrc`, then
-npm. Credentials come from the `_auth` setting of the global `config.yaml`,
-variables such as `NPM_CONFIG_//registry.example.com/npm/:_authToken`, the
-global `auth.ini`, and the user `.npmrc`.
+Without `registry`, the registry is chosen as pnpm chooses it for its own
+packages: `@pnpm:registry`, then `PNPM_CONFIG_REGISTRY` or
+`NPM_CONFIG_REGISTRY`, then `registry`, from the global `auth.ini`, the user
+`.npmrc` and the `_auth` setting of the global `config.yaml`, then npm.
+Credentials come from the same files and from variables such as
+`NPM_CONFIG_//registry.example.com/npm/:_authToken`.
 
 ## Development
 
