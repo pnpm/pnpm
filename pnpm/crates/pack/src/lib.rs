@@ -89,7 +89,7 @@ use pnpm_fs_packlist::{
 };
 use pnpm_hooks::{
     HookContext,
-    LogFn,
+    HookLogFn,
     PnpmfileHooks,
 };
 use pnpm_package_manifest::{

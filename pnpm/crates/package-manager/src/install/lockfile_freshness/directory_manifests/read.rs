@@ -87,8 +87,10 @@ impl DirectoryWalk<'_, '_> {
         mut manifest: PackageManifest,
         directory: &str,
     ) -> Result<PackageManifest, FreshnessCheckError> {
-        let hook_ctx =
-            || pnpm_hooks::HookContext { log: Arc::new(|_| {}), dir: Some(directory.to_string()) };
+        let hook_ctx = || pnpm_hooks::HookContext {
+            dir: Some(directory.to_string()),
+            ..pnpm_hooks::HookContext::silent()
+        };
         let value = self.hooks
             .apply(Arc::new(manifest.value().clone()), hook_ctx)
             .await

@@ -345,7 +345,7 @@ impl<'a> ReadPackageReplay<'a> {
 
     /// Fresh resolution passes no directory for a dependency's manifest.
     async fn read_package(&self, manifest: Value) -> Result<Arc<Value>, HookError> {
-        self.hook.read_package(manifest, HookContext { log: Arc::new(|_| {}), dir: None }).await
+        self.hook.read_package(manifest, HookContext::silent()).await
     }
 }
 

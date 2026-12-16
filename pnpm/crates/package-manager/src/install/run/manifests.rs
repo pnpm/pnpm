@@ -47,8 +47,12 @@ impl HookedManifests {
     ) -> Result<Self, InstallError> {
         let extended = extend_project_manifests(config, declared)?;
         let extended_view = manifests_view(declared, &extended);
-        let read_package_log =
-            pnpmfile_hook.map(|hook| read_package_log::<Reporter>(hook, workspace_root));
+        let read_package_log = pnpmfile_hook.map(|_| {
+            crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(
+                workspace_root,
+                "readPackage",
+            )
+        });
         let every_project_manifest_is_pre_hooked = extended_view
             .iter()
             .all(|(_, manifest)| pre_hooked_paths.contains(manifest.path()));
@@ -71,19 +75,6 @@ impl HookedManifests {
         } else {
             manifests_view(declared, &self.hooked)
         }
-    }
-}
-pub(super) fn read_package_log<Reporter: self::Reporter>(
-    hook: &Arc<dyn pnpm_hooks::PnpmfileHooks>,
-    workspace_root: &Path,
-) -> pnpm_hooks::LogFn {
-    match hook.source_path() {
-        Some(from) => crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(
-            workspace_root,
-            from,
-            "readPackage",
-        ),
-        None => Arc::new(|_| {}) as pnpm_hooks::LogFn,
     }
 }
 /// The pnpmfile whose checksum the freshness gates compare against a
@@ -125,7 +116,7 @@ pub(super) fn manifests_view<'v>(
 /// records alike. Empty when no hook applies or every manifest was hooked
 /// already.
 pub(super) async fn hook_project_manifests(
-    hook: (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<&pnpm_hooks::LogFn>),
+    hook: (Option<&Arc<dyn pnpm_hooks::PnpmfileHooks>>, Option<&pnpm_hooks::HookLogFn>),
     project_manifests: &[(PathBuf, &PackageManifest)],
     pre_hooked_paths: &HashSet<PathBuf>,
     every_manifest_is_pre_hooked: bool,

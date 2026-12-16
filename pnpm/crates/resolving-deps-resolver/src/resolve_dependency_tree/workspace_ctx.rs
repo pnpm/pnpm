@@ -730,7 +730,10 @@ impl WorkspaceTreeCtx {
     /// reporter, project prefix, and pnpmfile path into the closure so the
     /// resolver stays reporter-agnostic.
     #[must_use]
-    pub fn with_read_package_log(mut self, read_package_log: Option<pnpm_hooks::LogFn>) -> Self {
+    pub fn with_read_package_log(
+        mut self,
+        read_package_log: Option<pnpm_hooks::HookLogFn>,
+    ) -> Self {
         self.hooks.read_package_log = read_package_log;
         self
     }

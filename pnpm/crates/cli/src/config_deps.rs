@@ -62,7 +62,7 @@ use pnpm_env_installer::{
 };
 use pnpm_hooks::{
     HookContext,
-    LogFn,
+    HookLogFn,
     PnpmfileHooks,
     finder,
 };

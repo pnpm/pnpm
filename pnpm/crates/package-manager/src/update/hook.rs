@@ -10,7 +10,7 @@ use std::{
 
 /// A loaded `readPackage` hook paired with the log sink its `context.log`
 /// calls are forwarded to.
-pub(super) type ReadPackageHook = (Arc<dyn pnpm_hooks::PnpmfileHooks>, pnpm_hooks::LogFn);
+pub(super) type ReadPackageHook = (Arc<dyn pnpm_hooks::PnpmfileHooks>, pnpm_hooks::HookLogFn);
 
 pub(super) fn update_read_package_hook<Reporter: self::Reporter>(
     workspace_root: &Path,
@@ -21,20 +21,14 @@ pub(super) fn update_read_package_hook<Reporter: self::Reporter>(
     else {
         return Ok(None);
     };
-    let log = match hook.source_path() {
-        Some(from) => crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(
-            workspace_root,
-            from,
-            "readPackage",
-        ),
-        None => Arc::new(|_| {}) as pnpm_hooks::LogFn,
-    };
+    let log =
+        crate::install_with_fresh_lockfile::hook_log_fn::<Reporter>(workspace_root, "readPackage");
     Ok(Some((hook, log)))
 }
 pub(super) async fn apply_read_package_hook_to_update_manifest(
     manifest: &mut PackageManifest,
     hook: &Arc<dyn pnpm_hooks::PnpmfileHooks>,
-    log: &pnpm_hooks::LogFn,
+    log: &pnpm_hooks::HookLogFn,
 ) -> Result<(), UpdateError> {
     let ctx = pnpm_hooks::HookContext { log: Arc::clone(log), dir: None };
     let value = hook
