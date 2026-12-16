@@ -678,7 +678,8 @@ fn fifo_entries_direct_and_post_walk_are_skipped_without_blocking() {
     assert!(!files.contains_key("swapped.fifo"));
 }
 
-#[cfg(unix)]
+// APFS on Apple targets rejects non-UTF-8 paths at creation with `EILSEQ`.
+#[cfg(all(unix, not(target_vendor = "apple")))]
 #[test]
 fn non_utf8_filename_is_ingested() {
     use std::{
