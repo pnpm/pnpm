@@ -78,6 +78,41 @@ fn a_project_on_the_system_node_counts_as_another_node_version() {
     assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
 }
 
+fn pin_root_runtime(dir: &Path, version: &str) {
+    fs::write(
+        dir.join("package.json"),
+        json!({
+            "name": "root",
+            "devEngines": { "runtime": { "name": "node", "version": version, "onFail": "download" } },
+        })
+        .to_string(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_project_without_a_node_version_uses_the_one_of_the_root() {
+    let (dir, config) = workspace(&[("app-a", None), ("app-b", None)], "");
+    pin_root_runtime(dir.path(), "24.0.0");
+    let before = fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap();
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    assert_eq!(fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).unwrap(), before);
+}
+
+#[test]
+fn project_scoped_optional_peers_is_left_alone_when_no_project_uses_the_system_node() {
+    let (dir, config) = workspace(&[("app-a", Some("22.0.0")), ("app-b", None)], "");
+    pin_root_runtime(dir.path(), "24.0.0");
+
+    add_node_peers_to_approved_builds(&config, dir.path(), ["native-dep"]).map(drop).unwrap();
+
+    let yaml = workspace_yaml(dir.path());
+    assert_eq!(yaml["packageExtensions"]["native-dep"]["peerDependencies"]["node"], "*");
+    assert_eq!(yaml.get("projectScopedOptionalPeers"), None);
+}
+
 #[test]
 fn approving_a_build_in_a_workspace_with_one_node_version_writes_nothing() {
     let (dir, config) = workspace(&[("app-a", Some("24.0.0")), ("app-b", Some("24.0.0"))], "");

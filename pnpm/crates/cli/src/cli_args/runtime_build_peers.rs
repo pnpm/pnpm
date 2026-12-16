@@ -86,7 +86,7 @@ impl AddedNodePeers {
         );
         if self.project_scoped_optional_peers {
             pnpm_diagnostics::println!(
-                "Set projectScopedOptionalPeers to true, so a project without its own Node.js keeps a separate copy.",
+                "Set projectScopedOptionalPeers to true, so a project on the system Node.js keeps a separate copy.",
             );
         }
     }
@@ -113,14 +113,8 @@ pub(crate) fn add_node_peers_to_approved_builds<'selector>(
     if approved.is_empty() || config.workspace_dir.is_none() {
         return Ok(AddedNodePeers::default());
     }
-    let runtimes: BTreeSet<_> = workspace_node_runtimes(settings_dir, config)?
-        .into_iter()
-        .map(|(_, runtime)| runtime)
-        .collect();
-    if runtimes.len() < 2 {
-        return Ok(AddedNodePeers::default());
-    }
-    write_node_peers(config, settings_dir, approved)
+    let runtimes = workspace_node_runtimes(settings_dir, config)?;
+    write_node_peers(config, settings_dir, approved, &distinct_runtimes(runtimes, settings_dir))
 }
 
 /// [`add_node_peers_to_approved_builds`] for every build `config` approves,
@@ -143,20 +137,39 @@ pub(crate) fn add_node_peers_for_project_runtime(
     if approved.is_empty() {
         return Ok(AddedNodePeers::default());
     }
-    let runtimes: BTreeSet<_> = workspace_node_runtimes(settings_dir, config)?
+    let runtimes = workspace_node_runtimes(settings_dir, config)?
         .into_iter()
         .map(|(root_dir, runtime)| {
-            if is_same_dir(&root_dir, project_dir) { Some(node_range.to_string()) } else { runtime }
+            let runtime = if is_same_dir(&root_dir, project_dir) {
+                Some(node_range.to_string())
+            } else {
+                runtime
+            };
+            (root_dir, runtime)
         })
         .collect();
-    if runtimes.len() < 2 {
-        return Ok(AddedNodePeers::default());
-    }
-    write_node_peers(config, settings_dir, approved)
+    write_node_peers(config, settings_dir, approved, &distinct_runtimes(runtimes, settings_dir))
+}
+
+/// The Node.js versions the projects in `runtimes` run. A project that
+/// pins none runs the one the project in `root_dir` pins. `None` stands for
+/// the Node.js of the system.
+fn distinct_runtimes(
+    runtimes: Vec<(PathBuf, Option<String>)>,
+    root_dir: &Path,
+) -> BTreeSet<Option<String>> {
+    let root_runtime = runtimes
+        .iter()
+        .find(|(dir, _)| is_same_dir(dir, root_dir))
+        .and_then(|(_, runtime)| runtime.clone());
+    runtimes
+        .into_iter()
+        .map(|(_, runtime)| runtime.or_else(|| root_runtime.clone()))
+        .collect()
 }
 
 /// The root directory of each workspace project and the version range of
-/// the Node.js it uses. `None` stands for the Node.js of the system.
+/// the Node.js it pins.
 fn workspace_node_runtimes(
     settings_dir: &Path,
     config: &Config,
@@ -181,7 +194,7 @@ fn is_same_dir(left: &Path, right: &Path) -> bool {
 }
 
 /// The version range of the Node.js pnpm downloads for the project of
-/// `manifest`, or `None` when the project uses the Node.js of the system.
+/// `manifest`, or `None` when the project pins none.
 fn project_node_runtime(manifest: &Value, on_fail: Option<&str>) -> Option<String> {
     ["devEngines", "engines"]
         .into_iter()
@@ -199,7 +212,11 @@ fn write_node_peers(
     config: &Config,
     settings_dir: &Path,
     approved: Vec<&str>,
+    runtimes: &BTreeSet<Option<String>>,
 ) -> miette::Result<AddedNodePeers> {
+    if runtimes.len() < 2 {
+        return Ok(AddedNodePeers::default());
+    }
     if is_owned_by_config_dependency(settings_dir, PACKAGE_EXTENSIONS).into_diagnostic()? {
         return Ok(AddedNodePeers::default());
     }
@@ -228,7 +245,10 @@ fn write_node_peers(
             SettingInput::Plain("*".to_string()),
         )?;
     }
+    // Only a project on the system Node.js has no `node` of its own or of
+    // the root for the peer to resolve to.
     let project_scoped_optional_peers = !packages.is_empty()
+        && runtimes.contains(&None)
         && config.dedupe_peer_dependents
         && !config.project_scoped_optional_peers
         && !is_owned_by_config_dependency(settings_dir, PROJECT_SCOPED_OPTIONAL_PEERS)
