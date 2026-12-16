@@ -1,6 +1,5 @@
-use node_semver::Version;
 use pnpm_pkg_name_split::split_name_suffix;
-use pnpm_semver_include_prerelease::is_valid_semver_range;
+use pnpm_semver_include_prerelease::parse_exact_version;
 
 /// Result of parsing a `patchedDependencies` key.
 ///
@@ -9,6 +8,7 @@ use pnpm_semver_include_prerelease::is_valid_semver_range;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct ParsedKey<'a> {
     pub name: Option<&'a str>,
+    /// A strict semver version, without the leading `v` it may be written with.
     pub version: Option<&'a str>,
     pub non_semver_version: Option<&'a str>,
 }
@@ -28,17 +28,12 @@ pub fn parse_key(input: &str) -> ParsedKey<'_> {
         return ParsedKey::default();
     }
 
-    if is_strict_semver_version(version) {
-        ParsedKey { name: Some(name), version: Some(version), non_semver_version: None }
-    } else {
-        ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) }
+    match parse_exact_version(version) {
+        Some((exact, _)) => {
+            ParsedKey { name: Some(name), version: Some(exact), non_semver_version: None }
+        }
+        None => ParsedKey { name: Some(name), version: None, non_semver_version: Some(version) },
     }
-}
-
-/// npm's strict `semver.valid`. [`Version::parse`] alone also accepts loose
-/// spellings such as `01.02.03`, which the strict range parser rejects.
-fn is_strict_semver_version(version: &str) -> bool {
-    Version::parse(version).is_ok() && is_valid_semver_range(version)
 }
 
 #[cfg(test)]

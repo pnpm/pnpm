@@ -21,6 +21,7 @@ pub use commit::*;
 pub use pnpm_patching_config::{
     CalcPatchHashError,
     ExtendedPatchInfo,
+    GroupPatchedDependenciesError,
     ParsedKey,
     PatchGroup,
     PatchGroupRangeItem,
@@ -28,7 +29,6 @@ pub use pnpm_patching_config::{
     PatchInfo,
     PatchInput,
     PatchKeyConflictError,
-    PatchNonSemverRangeError,
     ResolvePatchedDependenciesError,
     UnusedPatchError,
     UnusedPatchPolicy,
