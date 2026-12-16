@@ -491,11 +491,23 @@ fn nested_flow_preserves_custom_spacing_and_fallbacks_batch_cleanly() {
         "  alpha: |\n",
         "    ^1.0.0\n",
         "  beta: &b ^2.0.0\n",
+        "  delta: >\n",
+        "    ^3.0.0\n",
+        "  epsilon: !custom ^4.0.0\n",
         "  gamma: *b\n",
     );
     assert_catalogs_equiv(
         Some(fallback_manifest),
-        &catalogs(&[("default", &[("alpha", "^1.1.0"), ("beta", "^2.1.0"), ("zeta", "1.0.0")])]),
+        &catalogs(&[(
+            "default",
+            &[
+                ("alpha", "^1.1.0"),
+                ("beta", "^2.1.0"),
+                ("delta", "^3.1.0"),
+                ("epsilon", "^4.1.0"),
+                ("zeta", "1.0.0"),
+            ],
+        )]),
     );
 
     let patch_dir = TempDir::new().expect("temp dir");

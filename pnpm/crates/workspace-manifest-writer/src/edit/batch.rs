@@ -373,7 +373,7 @@ fn open_top_action(text: &str, all: &[Line], key_idx: usize) -> Option<TopBlockA
     Some(TopBlockAction::Block(BlockMapState::from_mapping(mapping)))
 }
 
-fn apply_splices(original: &str, mut splices: Vec<(Range<usize>, String)>) -> String {
+pub(super) fn apply_splices(original: &str, mut splices: Vec<(Range<usize>, String)>) -> String {
     if splices.is_empty() {
         return original.to_string();
     }

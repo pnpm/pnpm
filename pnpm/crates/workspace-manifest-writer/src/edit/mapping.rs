@@ -1,4 +1,4 @@
-use crate::model::CatalogEntries;
+use std::ops::Range;
 
 use super::{
     BatchReplaceMode,
@@ -12,6 +12,7 @@ use super::{
     Patch,
     Route,
     YAML_WHITESPACE,
+    batch::apply_splices,
     comment_start,
     flow,
     locate,
@@ -21,6 +22,7 @@ use super::{
     strip_yaml_indent,
     structural_colon_index,
 };
+use crate::model::CatalogEntries;
 
 /// Upsert `name → specifier` entries into `configDependencies:` in one pass.
 pub(crate) fn add_config_dependencies<'a>(
@@ -164,8 +166,8 @@ pub(super) fn target_map_mut<'a>(
     }
 }
 
-/// Replace an existing entry's value in place at an explicit mapping path,
-/// preserving the key's comments and the document's untouched bytes.
+/// Replace existing fallback entries in one document parse and one sorted
+/// splice pass, preserving YAML anchors, tags, and multi-line block scalars.
 pub(super) fn replace_values_batch(
     text: &str,
     fallbacks: &[(Vec<String>, String, String)],
@@ -173,34 +175,71 @@ pub(super) fn replace_values_batch(
     if fallbacks.is_empty() {
         return Ok(text.to_string());
     }
-    // Keep only the final fallback per `(path, key)` so a single
-    // `yamlpatch::apply_yaml_patches` pass never emits conflicting patches.
     let mut latest = std::collections::HashMap::new();
     for (idx, (path, key, _)) in fallbacks.iter().enumerate() {
         latest.insert((path.as_slice(), key.as_str()), idx);
     }
     let document =
         Document::new(text.to_string()).map_err(yamlpatch::Error::from).map_err(Box::new)?;
-    let patches: Vec<Patch> = fallbacks
-        .iter()
-        .enumerate()
-        .filter(|&(idx, (path, key, _))| latest.get(&(path.as_slice(), key.as_str())) == Some(&idx))
-        .map(|(_, (path, key, specifier))| {
-            let components: Vec<Component> = path
-                .iter()
-                .map(String::as_str)
-                .chain(std::iter::once(key.as_str()))
-                .map(std::convert::Into::into)
-                .map(Component::Key)
-                .collect();
-            Patch {
-                route: Route::from(components),
-                operation: Op::Replace(yaml_serde::Value::from(specifier.as_str())),
+    let mut splices = Vec::with_capacity(latest.len());
+    for (idx, (path, key, specifier)) in fallbacks.iter().enumerate() {
+        if latest.get(&(path.as_slice(), key.as_str())) != Some(&idx) {
+            continue;
+        }
+        let components: Vec<Component> = path
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once(key.as_str()))
+            .map(std::convert::Into::into)
+            .map(Component::Key)
+            .collect();
+        let route = Route::from(components);
+        let feature = yamlpatch::route_to_feature_pretty(&route, &document).map_err(Box::new)?;
+        splices.push(fallback_splice(&document, &feature, specifier));
+    }
+    Ok(apply_splices(text, splices))
+}
+
+fn fallback_splice(
+    document: &Document,
+    feature: &yamlpath::Feature,
+    specifier: &str,
+) -> (Range<usize>, String) {
+    let current = document.extract(feature);
+    let with_ws = document.extract_with_leading_whitespace(feature);
+    let rendered = render::render_value(specifier);
+    let Some(colon_pos) = with_ws.find(':') else {
+        return (feature.location.byte_span.0..feature.location.byte_span.1, rendered);
+    };
+    let ws_start = feature.location.byte_span.0 - (with_ws.len() - current.len());
+    let span = ws_start..feature.location.byte_span.1;
+    let key_part = &with_ws[..=colon_pos];
+    let value_part = &with_ws[colon_pos + 1..];
+    if value_part.trim_start().starts_with('|')
+        && specifier.contains('\n')
+        && let Some(pipe_pos) = value_part.find('|')
+    {
+        let content_indent =
+            format!("{}  ", yamlpatch::extract_leading_whitespace(document, feature));
+        let key_with_pipe = &with_ws[..=(colon_pos + 1 + pipe_pos)];
+        let body = indent_block_scalar_lines(specifier, &content_indent);
+        return (span, format!("{}\n{body}", key_with_pipe.trim_end()));
+    }
+    (span, format!("{key_part} {rendered}"))
+}
+
+fn indent_block_scalar_lines(value: &str, content_indent: &str) -> String {
+    value
+        .lines()
+        .map(|line| {
+            if line.trim().is_empty() {
+                String::new()
+            } else {
+                format!("{content_indent}{}", line.trim_start())
             }
         })
-        .collect();
-    let patched = yamlpatch::apply_yaml_patches(&document, &patches).map_err(Box::new)?;
-    Ok(patched.source().to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Replace `dep`'s scalar value in `path` via `yamlpatch`, preserving comments
