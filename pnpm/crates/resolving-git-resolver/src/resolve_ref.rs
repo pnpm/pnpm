@@ -144,7 +144,8 @@ fn is_committish(ref_: &str) -> bool {
 /// Whether `refs`, as [`get_repo_refs`] reads them, come from a SHA-256
 /// repository.
 fn lists_sha256_commits(refs: &HashMap<String, String>) -> bool {
-    refs.values().any(|commit| commit.len() == 64)
+    refs.values()
+        .any(|commit| commit.len() == 64)
 }
 
 /// Parse the `git ls-remote` stdout into `{ ref_name -> commit_sha }`.
