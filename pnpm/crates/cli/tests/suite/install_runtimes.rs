@@ -1566,13 +1566,18 @@ fn runtime_bin_path(name: &str, target_os: &str) -> String {
     }
 }
 
+/// The argument that makes a runtime built by [`build_tarball`] print its
+/// version. It prints nothing otherwise.
+const PRINT_FIXTURE_VERSION: &str = "print-fixture-version";
+
 fn build_tarball(name: &str, version: &str, node_extras: bool) -> Vec<u8> {
     let prefix = format!("{name}-v{version}-fixture");
     let mut tar = tar::Builder::new(Vec::new());
     append_tar(
         &mut tar,
         format!("{prefix}/{}", runtime_bin_path(name, "linux")).as_str(),
-        format!("#!/bin/sh\necho {version}\n").as_bytes(),
+        format!("#!/bin/sh\nif [ \"$1\" = {PRINT_FIXTURE_VERSION} ]; then echo {version}; fi\n")
+            .as_bytes(),
         0o755,
     );
     if node_extras {
@@ -1797,8 +1802,6 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
     }
 }
 
-/// Projects that pin different runtimes each get their own copy of a
-/// package that takes the runtime as a peer, built with their own runtime.
 #[cfg(unix)]
 #[test]
 fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {
@@ -1821,7 +1824,7 @@ fn projects_with_different_runtimes_build_their_own_copy_of_a_package() {
             "name": "dep",
             "version": "1.0.0",
             "peerDependencies": { "node": "*" },
-            "scripts": { "install": "node > built-with" },
+            "scripts": { "install": format!("node {PRINT_FIXTURE_VERSION} > built-with") },
         })
         .to_string(),
     )
