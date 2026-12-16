@@ -154,10 +154,17 @@ pub(super) fn fetch_directory_resolution(
     dir_resolution: &DirectoryResolution,
     files: CopyFiles,
 ) -> Result<(pnpm_fs::CasPaths, bool), InstallPackageBySnapshotError> {
-    let output =
-        walk_directory(lexical_normalize(&workspace_root.join(&dir_resolution.directory)), files)
-            .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
+    let output = walk_directory(directory_source(workspace_root, dir_resolution), files)
+        .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
     Ok((pnpm_fs::cas_paths_from_paths(output.files_map), output.exists))
+}
+
+/// The source directory a directory resolution is fetched from.
+pub(crate) fn directory_source(
+    workspace_root: &Path,
+    dir_resolution: &DirectoryResolution,
+) -> PathBuf {
+    lexical_normalize(&workspace_root.join(&dir_resolution.directory))
 }
 
 /// The directory fetch every directory resolution goes through.

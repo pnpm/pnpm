@@ -417,6 +417,6 @@ impl SnapshotReusePolicy<'_> {
     }
 
     fn directory_source(&self, directory: &DirectoryResolution) -> PathBuf {
-        self.workspace_root.join(&directory.directory)
+        crate::install_package_by_snapshot::directory_source(self.workspace_root, directory)
     }
 }

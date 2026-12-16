@@ -47,3 +47,20 @@ fn a_rebuild_reimports_a_directory_source_unless_it_is_gone() {
         assert!(options.reimports_directory(&key, &file.join("source")));
     }
 }
+
+/// The fetch resolves `..` lexically, so a source next to a symlinked
+/// workspace root exists even though the root's target has no such sibling.
+#[cfg(unix)]
+#[test]
+fn a_rebuild_finds_a_directory_source_where_the_fetch_does() {
+    let temp_dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(temp_dir.path().join("real/workspace")).unwrap();
+    std::fs::create_dir(temp_dir.path().join("example")).unwrap();
+    let workspace_root = temp_dir.path().join("workspace");
+    std::os::unix::fs::symlink(temp_dir.path().join("real/workspace"), &workspace_root).unwrap();
+    let directory = pnpm_lockfile::DirectoryResolution { directory: "../example".to_owned() };
+    let source = crate::install_package_by_snapshot::directory_source(&workspace_root, &directory);
+    let key: PackageKey = "example@file:../example".parse().unwrap();
+
+    assert!(RebuildOptions::default().reimports_directory(&key, &source));
+}

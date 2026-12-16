@@ -407,7 +407,10 @@ pub(super) fn package_is_reusable(
         state.opts.rebuild.is_some_and(|rebuild| {
             !rebuild.selection.reimports_directory(
                 &resolved.pkg_key,
-                &state.opts.modules_dirs.lockfile_dir().join(&directory.directory),
+                &crate::install_package_by_snapshot::directory_source(
+                    state.opts.modules_dirs.lockfile_dir(),
+                    directory,
+                ),
             )
         })
     });
