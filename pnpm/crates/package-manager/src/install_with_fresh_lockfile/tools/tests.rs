@@ -133,6 +133,30 @@ fn a_tool_that_another_package_takes_as_a_peer_fails() {
     );
 }
 
+/// A runtime is a tool by its protocol, so no `dependenciesMeta` entry can
+/// be removed to install it as a regular dependency.
+#[test]
+fn a_tool_by_protocol_that_another_package_takes_as_a_peer_passes() {
+    let lockfile = lockfile(concat!(
+        "    dependencies:\n",
+        "      plugin: {specifier: 1.0.0, version: 1.0.0(node@runtime:24.0.0)}\n",
+        "    devDependencies:\n",
+        "      node: {specifier: runtime:24.0.0, version: runtime:24.0.0}\n",
+        "packages:\n",
+        "  plugin@1.0.0:\n",
+        "    resolution: {integrity: sha512-AAAA}\n",
+        "    peerDependencies:\n",
+        "      node: '*'\n",
+        "snapshots:\n",
+        "  plugin@1.0.0(node@runtime:24.0.0):\n",
+        "    dependencies:\n",
+        "      node: runtime:24.0.0\n",
+        "  node@runtime:24.0.0: {}\n",
+    ));
+
+    assert!(check_tools(&lockfile, true).is_ok());
+}
+
 #[test]
 fn a_peer_on_a_regular_dependency_passes() {
     let lockfile = lockfile(&format!(

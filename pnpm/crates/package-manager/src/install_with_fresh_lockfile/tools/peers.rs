@@ -83,14 +83,14 @@ impl<'l> Project<'l> {
     }
 
     /// Fail when a package that the project reaches through its dependencies
-    /// other than tools resolves a peer dependency to the snapshot of a tool
-    /// of the project or the workspace root, which the project does not
-    /// reach as a regular dependency.
+    /// other than tools resolves a peer dependency to the snapshot of a
+    /// [marked tool](marked_tools) of the project or the workspace root,
+    /// which the project does not reach as a regular dependency.
     pub(super) fn check_tools_are_no_peers(self) -> Result<(), ToolError> {
         let graph = self.graph;
         let tools: HashMap<PackageKey, &PkgName> = self
             .importers()
-            .flat_map(direct_tools)
+            .flat_map(marked_tools)
             .map(|(alias, key)| (key, alias))
             .collect();
         if tools.is_empty() {
@@ -138,6 +138,14 @@ fn direct_tools(importer: &ProjectSnapshot) -> impl Iterator<Item = (&PkgName, P
     importer
         .tools()
         .filter_map(|(alias, spec)| Some((alias, spec.version.resolved_key(alias)?)))
+}
+
+/// The importer's direct tools that only `dependenciesMeta` makes tools, by
+/// resolved key. Such a tool can be installed as a regular dependency, which
+/// a tool by its protocol cannot, so another package may take only the
+/// latter as a peer.
+fn marked_tools(importer: &ProjectSnapshot) -> impl Iterator<Item = (&PkgName, PackageKey)> {
+    direct_tools(importer).filter(|(_, key)| !key.suffix.prefix().is_tool())
 }
 
 /// The importer's direct dependencies other than its tools, by resolved key.

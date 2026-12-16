@@ -1725,11 +1725,15 @@ fn command(workspace: &Path) -> Command {
     Command::cargo_bin("pnpm").unwrap().with_current_dir(workspace)
 }
 
-/// The runtime is a tool, so a package of the project cannot take it as a
-/// peer, also when `dedupePeers` names the runtime in the peer suffix.
+/// A package that takes the runtime as a peer runs its build scripts with
+/// that runtime. The workspace root pins none and `PATH` holds none, so
+/// `node` can only come from the peer.
+#[cfg(unix)]
 #[test]
-fn a_package_that_takes_the_runtime_as_a_peer_fails_the_install() {
-    for dedupe_peers in [false, true] {
+fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
+    for (dedupe_peers, virtual_store_type) in
+        [(false, "project"), (true, "project"), (false, "global")]
+    {
         let root = tempfile::tempdir().unwrap();
         let mut server = mockito::Server::new();
         let version = "24.0.0-rc.4";
@@ -1737,34 +1741,58 @@ fn a_package_that_takes_the_runtime_as_a_peer_fails_the_install() {
         let workspace = prepare_workspace(
             &root,
             format!(
-                "nodeDownloadMirrors:\n  rc: '{}/'\ndedupePeers: {dedupe_peers}\n",
+                "packages:\n  - app\nnodeDownloadMirrors:\n  rc: '{}/'\ndedupePeers: {dedupe_peers}\nallowBuilds:\n  'dep@file:dep': true\n",
                 server.url(),
             )
             .as_str(),
         );
+        let workspace_yaml = workspace.join("pnpm-workspace.yaml");
+        let yaml = fs::read_to_string(&workspace_yaml)
+            .unwrap()
+            .replace(
+                "virtualStoreType: project",
+                &format!("virtualStoreType: {virtual_store_type}"),
+            );
+        fs::write(workspace_yaml, yaml).unwrap();
         fs::create_dir_all(workspace.join("dep")).unwrap();
         fs::write(
             workspace.join("dep/package.json"),
-            json!({ "name": "dep", "version": "1.0.0", "peerDependencies": { "node": "*" } })
-                .to_string(),
+            json!({
+                "name": "dep",
+                "version": "1.0.0",
+                "peerDependencies": { "node": "*" },
+                "scripts": { "install": "node && printf ran > lifecycle-ran" },
+            })
+            .to_string(),
         )
         .unwrap();
+        fs::write(workspace.join("package.json"), json!({ "name": "root" }).to_string()).unwrap();
+        let app = workspace.join("app");
+        fs::create_dir(&app).unwrap();
         fs::write(
-            workspace.join("package.json"),
+            app.join("package.json"),
             json!({
-                "dependencies": { "dep": "file:./dep" },
+                "name": "app",
+                "dependencies": { "dep": "file:../dep" },
                 "devDependencies": { "node": format!("runtime:{version}") },
             })
             .to_string(),
         )
         .unwrap();
+        let empty_path = root.path().join("empty-path");
+        fs::create_dir(&empty_path).unwrap();
+        std::os::unix::fs::symlink("/bin/sh", empty_path.join("sh")).unwrap();
 
-        let output = command(&workspace)
+        command(&workspace)
+            .with_env("PATH", &empty_path)
             .with_arg("install")
-            .output()
-            .unwrap();
+            .assert()
+            .success();
 
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        assert!(stderr.contains("ERR_PNPM_TOOL_IS_PEER"), "dedupePeers: {dedupe_peers}\n{stderr}");
+        let case = format!("dedupePeers: {dedupe_peers}, virtualStoreType: {virtual_store_type}");
+        let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
+        assert!(lockfile.contains(&format!("(node@runtime:{version})")), "{case}\n{lockfile}");
+        let lifecycle_marker = app.join("node_modules/dep/lifecycle-ran");
+        assert!(lifecycle_marker.exists(), "{case}: missing {lifecycle_marker:?}");
     }
 }
