@@ -722,3 +722,55 @@ test('a standard descriptor reopened after close keeps its runtime file type', c
   assert.equal(child.status, 0, child.stderr)
   assert.deepEqual(JSON.parse(child.stdout), { opened: 0, descriptor: 0, type: 2 })
 })
+
+for (const shared of [false, true]) {
+  test(`filesystem path decoding handles ${shared ? 'SharedArrayBuffer' : 'ArrayBuffer'}, memory growth, and UTF-8 errors`, context => {
+    const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-wasm-decode-'))
+    context.after(() => fs.rmSync(directory, { recursive: true, force: true }))
+    const memory = new WebAssembly.Memory({ initial: 1, maximum: 2, shared })
+    const { wasi, imports, close } = createWasiFilesystem({ version: 'preview1', preopens: { '/': '/' } }, memory)
+    wasi.initialize({ exports: { memory } })
+    context.after(close)
+    const writeGuestBytes = (offset, value) => {
+      const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value
+      new Uint8Array(memory.buffer, offset, bytes.length).set(bytes)
+      return [offset, bytes.length]
+    }
+    const file = path.join(directory, 'héllo-file')
+    assert.equal(imports.create_new(...writeGuestBytes(64, file), 0o600, 16), 0)
+    const descriptor = new DataView(memory.buffer).getUint32(16, true)
+    assert.equal(wasi.wasiImport.fd_close(descriptor), 0)
+    assert.equal(imports.lmode(...writeGuestBytes(64, file), 20), 0)
+    assert.equal(new DataView(memory.buffer).getUint32(20, true) & 0o777, 0o600)
+
+    // Grow memory so the underlying buffer changes, then decode invalid UTF-8 followed by a valid path and symlink.
+    memory.grow(1)
+    assert.equal(imports.lmode(...writeGuestBytes(65536, Uint8Array.of(0x2f, 0xff, 0xfe)), 20), errno.EIO)
+    const target = path.join(directory, 'grown-tärget')
+    const link = path.join(directory, 'grown-link')
+    assert.equal(wasi.wasiImport.path_symlink(...writeGuestBytes(65536, target), 3, ...writeGuestBytes(70000, link)), 0)
+    assert.equal(fs.readlinkSync(link), target)
+    assert.equal(imports.lmode(memory.buffer.byteLength - 4, 16, 20), errno.EFAULT)
+
+    // Exceed the 4096-byte shared scratch buffer for long guest paths and symlink targets.
+    const longSegment = 'å'.repeat(2100)
+    const longPath = `/${longSegment}/target`
+    let observedLstatPath
+    const lstatMock = context.mock.method(fs, 'lstatSync', file => {
+      observedLstatPath = file
+      return { mode: 0o100644 }
+    })
+    assert.equal(imports.lmode(...writeGuestBytes(65536, longPath), 20), 0)
+    assert.equal(observedLstatPath, longPath)
+    lstatMock.mock.restore()
+
+    let observedSymlinkTarget
+    const symlinkMock = context.mock.method(fs, 'symlinkSync', targetPath => {
+      observedSymlinkTarget = targetPath
+    })
+    const longLink = path.join(directory, 'long-link')
+    assert.equal(wasi.wasiImport.path_symlink(...writeGuestBytes(65536, longPath), 3, ...writeGuestBytes(75000, longLink)), 0)
+    assert.equal(observedSymlinkTarget, longPath)
+    symlinkMock.mock.restore()
+  })
+}

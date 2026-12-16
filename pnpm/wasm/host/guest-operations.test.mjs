@@ -342,3 +342,69 @@ test('a failed cleanup during cancellation surfaces at shutdown', async () => {
   assert.equal(await services.dispatch('cancel', [id]), 0)
   await assert.rejects(services.close(), error => error instanceof AggregateError && error.errors.includes(cleanupError))
 })
+
+test('Uint8Array responses serialize across empty, top-level, nested, and shared structures', async () => {
+  const shared = { bytes: Uint8Array.of(1, 2) }
+  const timestamp = new Date('2026-01-01T00:00:00.000Z')
+  const cases = [
+    { input: new Uint8Array(), expected: [] },
+    { input: Uint8Array.of(10, 20, 30), expected: [10, 20, 30] },
+    {
+      input: {
+        empty: new Uint8Array(),
+        nested: { first: shared, second: shared, items: [new Uint8Array(), Uint8Array.of(255)] },
+        buffer: Buffer.from([7, 8]),
+        timestamp,
+        label: 'ok',
+      },
+      expected: {
+        empty: [],
+        nested: { first: { bytes: [1, 2] }, second: { bytes: [1, 2] }, items: [[], [255]] },
+        buffer: { type: 'Buffer', data: [7, 8] },
+        timestamp: '2026-01-01T00:00:00.000Z',
+        label: 'ok',
+      },
+    },
+  ]
+  for (const { input, expected } of cases) {
+    const services = createGuestOperations({
+      async dispatch () { return input },
+      async close () {},
+    })
+    try {
+      const id = await services.dispatch('start', [{ operation: 'custom.bytes' }])
+      assert.equal(await services.dispatch('wait', []), id)
+      const length = await services.dispatch('length', [id])
+      const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+      assert.deepEqual(response, { ok: true, value: expected })
+    } finally {
+      await services.close()
+    }
+  }
+})
+
+test('circular responses close their resource and deliver an error', async () => {
+  const closed = []
+  const services = createGuestOperations({
+    async dispatch (request) {
+      if (request.operation === 'resource.close') closed.push(request.handle)
+      else {
+        const circular = { handle: 9 }
+        circular.self = circular
+        return circular
+      }
+    },
+    async close () {},
+  })
+  try {
+    const id = await services.dispatch('start', [{ operation: 'network.request' }])
+    assert.equal(await services.dispatch('wait', []), id)
+    const length = await services.dispatch('length', [id])
+    const response = JSON.parse(new TextDecoder().decode(await services.dispatch('read', [id, length])))
+    assert.equal(response.ok, false)
+    assert.match(response.error.message, /circular/i)
+    assert.deepEqual(closed, [9])
+  } finally {
+    await services.close()
+  }
+})

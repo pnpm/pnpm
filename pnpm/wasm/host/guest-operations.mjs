@@ -1,6 +1,9 @@
 import { createHostServices } from './operations.mjs'
 import { RESPONSE_CAPACITY } from './protocol.mjs'
 
+const textEncoder = new TextEncoder()
+const seenObjects = new Set()
+
 export function createGuestOperations (services = createHostServices()) {
   const pending = new Map()
   const completed = []
@@ -52,7 +55,7 @@ export function createGuestOperations (services = createHostServices()) {
     }
     let bytes
     try {
-      bytes = new TextEncoder().encode(JSON.stringify(result, (_key, value) => value instanceof Uint8Array ? [...value] : value))
+      bytes = serializeResult(entry.operation, result)
       if (bytes.length > RESPONSE_CAPACITY) throw new Error('WASM host response exceeds the transfer limit')
     } catch (error) {
       try {
@@ -61,7 +64,7 @@ export function createGuestOperations (services = createHostServices()) {
         cleanupErrors.push(cleanupError)
       }
       result = { ok: false, error: { message: error.message } }
-      bytes = new TextEncoder().encode(JSON.stringify(result))
+      bytes = textEncoder.encode(JSON.stringify(result))
     }
     if (!pending.has(id)) return
     entry.result = result
@@ -168,4 +171,61 @@ async function respond (buffer, response) {
 function errorCode (error) {
   const code = error.code ?? error.cause?.code
   return typeof code === 'string' ? code : undefined
+}
+
+function serializeResult (operation, result) {
+  if (
+    !result.ok ||
+    (operation === 'stream.read' && (result.value?.done || result.binaryLength != null)) ||
+    result.value === null ||
+    typeof result.value !== 'object'
+  ) {
+    return textEncoder.encode(JSON.stringify(result))
+  }
+  let normalized
+  try {
+    normalized = replaceUint8Arrays(result.value)
+  } finally {
+    seenObjects.clear()
+  }
+  const payload = normalized === result.value ? result : { ...result, value: normalized }
+  return textEncoder.encode(JSON.stringify(payload))
+}
+
+function replaceUint8Arrays (value) {
+  if (value === null || typeof value !== 'object') return value
+  if (typeof value.toJSON === 'function') return value
+  if (value instanceof Uint8Array) return Array.from(value)
+  if (seenObjects.has(value)) throw new TypeError('Converting circular structure to JSON')
+  seenObjects.add(value)
+  const converted = Array.isArray(value)
+    ? replaceArrayUint8Arrays(value)
+    : replaceObjectUint8Arrays(value)
+  seenObjects.delete(value)
+  return converted
+}
+
+function replaceArrayUint8Arrays (items) {
+  let copy = null
+  for (let index = 0; index < items.length; index++) {
+    const item = items[index]
+    if (item === null || typeof item !== 'object') continue
+    const converted = replaceUint8Arrays(item)
+    if (converted === item) continue
+    if (copy === null) copy = items.slice()
+    copy[index] = converted
+  }
+  return copy ?? items
+}
+
+function replaceObjectUint8Arrays (object) {
+  let copy = null
+  for (const [key, property] of Object.entries(object)) {
+    if (property === null || typeof property !== 'object') continue
+    const converted = replaceUint8Arrays(property)
+    if (converted === property) continue
+    if (copy === null) copy = { ...object }
+    copy[key] = converted
+  }
+  return copy ?? object
 }

@@ -50,3 +50,105 @@ async function requestHeaders (options) {
   await resources.closeAll()
   return new Map(response.headers)
 }
+
+test('multi-chunk responses reuse a single read timer across chunks and extend the deadline', async t => {
+  const localServer = createServer((_req, res) => {
+    res.writeHead(200)
+    let count = 0
+    const interval = setInterval(() => {
+      res.write(`chunk-${count++};`)
+      if (count === 4) {
+        clearInterval(interval)
+        res.end()
+      }
+    }, 35)
+    res.once('close', () => clearInterval(interval))
+  })
+  localServer.listen(0, '127.0.0.1')
+  await once(localServer, 'listening')
+  t.after(() => localServer.close())
+
+  const resources = createResources()
+  t.after(() => resources.closeAll())
+  const response = await request(resources, {
+    url: `http://127.0.0.1:${localServer.address().port}/`,
+    timeoutMs: 80,
+    totalTimeoutMs: 1000,
+  })
+  const originalSetTimeout = globalThis.setTimeout
+  let readTimersCreated = 0
+  t.mock.method(globalThis, 'setTimeout', (...args) => {
+    readTimersCreated++
+    return originalSetTimeout(...args)
+  })
+
+  const stream = resources.get(response.handle, 'stream')
+  const chunks = []
+  while (true) {
+    // eslint-disable-next-line no-await-in-loop -- Consume stream chunks sequentially.
+    const { bytes, done } = await stream.read(65536)
+    if (done) break
+    chunks.push(Buffer.from(bytes))
+  }
+  assert.equal(Buffer.concat(chunks).toString(), 'chunk-0;chunk-1;chunk-2;chunk-3;')
+  assert.ok(readTimersCreated <= 2, `Expected single-timer rescheduling across 4 chunks, got ${readTimersCreated}`)
+})
+
+test('multi-chunk response stalls after the first chunk and times out', async t => {
+  const localServer = createServer((_req, res) => {
+    res.writeHead(200)
+    res.write('first')
+  })
+  localServer.listen(0, '127.0.0.1')
+  await once(localServer, 'listening')
+  t.after(() => {
+    localServer.closeAllConnections()
+    localServer.close()
+  })
+
+  const resources = createResources()
+  t.after(() => resources.closeAll())
+  const response = await request(resources, {
+    url: `http://127.0.0.1:${localServer.address().port}/`,
+    timeoutMs: 60,
+  })
+  const stream = resources.get(response.handle, 'stream')
+  const first = await stream.read(65536)
+  assert.equal(first.done, false)
+  assert.equal(Buffer.from(first.bytes).toString(), 'first')
+  await assert.rejects(stream.read(65536), /HTTP response timed out/)
+})
+
+test('idle pauses between stream reads longer than timeoutMs do not abort the stream', async t => {
+  let sendSecond
+  const localServer = createServer((_req, res) => {
+    res.writeHead(200)
+    res.write('one')
+    sendSecond = () => {
+      res.write('two')
+      res.end()
+    }
+  })
+  localServer.listen(0, '127.0.0.1')
+  await once(localServer, 'listening')
+  t.after(() => {
+    localServer.closeAllConnections()
+    localServer.close()
+  })
+
+  const resources = createResources()
+  t.after(() => resources.closeAll())
+  const response = await request(resources, {
+    url: `http://127.0.0.1:${localServer.address().port}/`,
+    timeoutMs: 50,
+  })
+  const stream = resources.get(response.handle, 'stream')
+  const first = await stream.read(65536)
+  assert.equal(Buffer.from(first.bytes).toString(), 'one')
+  await new Promise(resolve => setTimeout(resolve, 80))
+  setTimeout(() => sendSecond(), 10)
+  const second = await stream.read(65536)
+  assert.equal(Buffer.from(second.bytes).toString(), 'two')
+  const end = await stream.read(65536)
+  assert.equal(end.done, true)
+})
