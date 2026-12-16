@@ -39,7 +39,6 @@ use crate::{
             finder_candidates,
             resolve_finders,
         },
-        install::resolve_bool_override,
         list::{
             global_install_dir_config,
             print_output,
@@ -57,7 +56,6 @@ use clap::Args;
 use miette::IntoDiagnostic;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
-use pnpm_modules_yaml::IncludedDependencies;
 use pnpm_workspace_projects_graph::BaseProject;
 use ranges::render_dependents_ranges;
 use std::{
@@ -221,7 +219,7 @@ impl WhyArgs {
         };
         let lockfile = env.current_lockfile;
         let importer_info = collect_importer_info(lockfile, lockfile_dir);
-        let include = self.included_dependencies(config);
+        let include = self.dependencies.include(config.optional);
         let root_ids = importer_root_ids(lockfile, lockfile_dir, project_dirs);
         let graph = build_dependency_graph(
             root_ids,
@@ -246,19 +244,6 @@ impl WhyArgs {
 
     fn bound_peer_edges(&self) -> BoundPeerEdges {
         if self.exclude_peers { BoundPeerEdges::Skip } else { BoundPeerEdges::Follow }
-    }
-
-    fn included_dependencies(&self, config: &Config) -> IncludedDependencies {
-        let has_both = self.dependencies.production == self.dependencies.dev;
-        IncludedDependencies {
-            dependencies: has_both || self.dependencies.production,
-            dev_dependencies: has_both || self.dependencies.dev,
-            optional_dependencies: resolve_bool_override(
-                self.dependencies.optional,
-                self.dependencies.no_optional,
-                config.optional,
-            ),
-        }
     }
 
     /// The package queries, with the `--find-by` finders' matches folded in.

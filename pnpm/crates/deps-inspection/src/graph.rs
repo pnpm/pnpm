@@ -287,7 +287,7 @@ fn importer_dependency_groups<'a>(
         (include.dependencies, DepField::Dependencies, importer.dependencies.as_ref()),
         (include.dev_dependencies, DepField::DevDependencies, importer.dev_dependencies.as_ref()),
         (
-            include.optional_dependencies,
+            include.includes_project_optional_dependencies(),
             DepField::OptionalDependencies,
             importer.optional_dependencies.as_ref(),
         ),
