@@ -92,7 +92,6 @@ pub struct ConfigOverrides {
     optional: Option<bool>,
     package_lock: Option<bool>,
     pending: Option<bool>,
-    recursive_install: Option<bool>,
     reverse: Option<bool>,
     shamefully_hoist: Option<bool>,
     shell_emulator: Option<bool>,

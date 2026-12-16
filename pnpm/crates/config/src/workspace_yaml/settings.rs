@@ -134,7 +134,6 @@ pub struct WorkspaceSettings {
     pub optional: Option<bool>,
     pub package_lock: Option<bool>,
     pub pending: Option<bool>,
-    pub recursive_install: Option<bool>,
     pub reverse: Option<bool>,
     pub stream: Option<bool>,
     pub aggregate_output: Option<bool>,

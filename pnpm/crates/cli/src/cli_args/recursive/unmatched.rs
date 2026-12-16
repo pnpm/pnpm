@@ -69,5 +69,5 @@ pub(super) fn unmatched_filters(
 }
 
 fn names_selectors(config: &Config) -> bool {
-    !config.filter_prod.is_empty() || (!config.filter.is_empty() && !config.filter_is_implicit)
+    !config.filter_prod.is_empty() || !config.filter.is_empty()
 }

@@ -210,7 +210,7 @@ fn repeat_install_keeps_the_built_and_patched_slots_it_leaves_in_place() {
     // A project the root install does not include makes every install a
     // filtered one, which the fast path refuses.
     yaml.push_str(
-        "packages:\n  - project\nrecursiveInstall: false\n\
+        "packages:\n  - project\n\
          allowBuilds:\n  '@pnpm.e2e/postinstall-writes-outside-package': true\n  \
          '@pnpm.e2e/pre-and-postinstall-scripts-example': true\n\
          patchedDependencies:\n  is-positive@1.0.0: patches/is-positive@1.0.0.patch\n",
@@ -245,7 +245,7 @@ fn repeat_install_keeps_the_built_and_patched_slots_it_leaves_in_place() {
     fs::write(&log, "").expect("create the log");
     let log_env = log.to_string_lossy().into_owned();
     pacquet
-        .with_arg("install")
+        .with_args(["install", "--filter", "."])
         .with_env("PNPM_E2E_OUTSIDE_LOG", &log_env)
         .assert()
         .success();
@@ -264,7 +264,7 @@ fn repeat_install_keeps_the_built_and_patched_slots_it_leaves_in_place() {
     let patched_witness = SameFileWitness::take(&patched, root.path());
 
     pnpm_in(&workspace)
-        .with_arg("install")
+        .with_args(["install", "--filter", "."])
         .with_env("PNPM_E2E_OUTSIDE_LOG", &log_env)
         .assert()
         .success();

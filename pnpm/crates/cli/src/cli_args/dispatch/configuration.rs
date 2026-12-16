@@ -85,7 +85,6 @@ pub(super) struct RunSetup {
     pub(super) started_at: u128,
     pub(super) is_install_family: bool,
     pub(super) print_json_errors: bool,
-    pub(super) recursive_by_default: bool,
     pub(super) summary_scope: SummaryScope,
     pub(super) reports_scope: bool,
     pub(super) uses_stderr_reporter: bool,
@@ -122,7 +121,6 @@ impl RunSetup {
                     | CliCommand::PatchRemove(_),
             ),
             print_json_errors: args.command.prints_json_errors(),
-            recursive_by_default: args.command.recursive_by_default(),
             summary_scope: args.command.default_reporter_summary_scope(),
             reports_scope: args.command.reports_scope(args.workspace.recursive),
             uses_stderr_reporter: args.command.uses_stderr_reporter(),
@@ -245,7 +243,6 @@ pub(super) struct ProjectSelectors<'a> {
     pub(super) recursive: bool,
     pub(super) recursive_from_command_line: bool,
     pub(super) no_recursive_from_command_line: bool,
-    pub(super) recursive_by_default_command: bool,
     pub(super) filter: &'a [String],
     pub(super) filter_prod: &'a [String],
     pub(super) filter_order: &'a [pnpm_config::FilterSource],
@@ -280,17 +277,6 @@ pub(super) fn apply_project_selectors(
     }
     if !cfg.filter_prod.is_empty() {
         cfg.cli_settings.insert("filterProd".to_string());
-    }
-    if selectors.recursive_from_command_line {
-        cfg.recursive_install = true;
-    } else if selectors.recursive_by_default_command
-        && cfg.recursive
-        && !cfg.recursive_install
-        && cfg.filter.is_empty()
-        && cfg.filter_prod.is_empty()
-    {
-        cfg.filter.push("{.}...".to_string());
-        cfg.filter_is_implicit = true;
     }
     cfg.workspace_root = selectors.workspace_root;
     Ok(())

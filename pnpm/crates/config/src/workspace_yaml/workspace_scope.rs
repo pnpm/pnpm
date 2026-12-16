@@ -66,7 +66,6 @@ define_workspace_only_groups! {
         embed_readme,
         ignore_workspace_root_check,
         pending,
-        recursive_install,
         reverse,
         skip_manifest_obfuscation,
         sort,

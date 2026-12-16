@@ -100,6 +100,12 @@ pnpm 13 reports these settings as unrecognized. If the running pnpm satisfies th
 
 pnpm 12 ignored the `scriptsPrependNodePath` setting. pnpm 13 reports it as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete the setting from `pnpm-workspace.yaml`.
 
+### `recursiveInstall` is no longer recognized
+
+pnpm 13 reports `recursiveInstall` as an unrecognized setting. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. Delete `recursiveInstall` from `pnpm-workspace.yaml`.
+
+Inside a workspace, commands that default to workspace scope (`install`, `install-test`, `ci`, `update`, `outdated`, `dedupe`, `prune`, `why`, `peers`, and at the workspace root `list`, `ll`, and `licenses list`) now select all workspace projects by default. With `sharedWorkspaceLockfile: false`, `pnpm peers` run inside a workspace member still checks only that member; pass `-r` to check the whole workspace. Elsewhere, pass `--no-recursive` to select only the current project, or `--filter "{.}..."` to select the current project and its workspace dependencies.
+
 ### Settings deprecated in pnpm 12 are removed
 
 pnpm 13 does not read the settings below. pnpm 12 warns about each one in `pnpm-workspace.yaml`. pnpm 13 reports it as an unrecognized setting and names its replacement. If the running pnpm satisfies the project's pin, `pnpm install` fails with `ERR_PNPM_UNRECOGNIZED_WORKSPACE_SETTINGS`. pnpm 13 also ignores these settings in the global `config.yaml` and in `.npmrc`. `PNPM_CONFIG_AUDIT_LEVEL` and `PNPM_CONFIG_NODE_PACKAGE_MAP_TYPE` still work, because they are the environment form of `audit.level` and `nodePackageMap.type`. The other settings' environment variables are ignored.
@@ -166,7 +172,7 @@ pnpm 13 writes `pnpm-lock.yaml` in the [`v13` format](./settings/store.md#lockfi
 
 ### `pnpm update`, `pnpm outdated`, and `pnpm licenses list` cover the workspace
 
-Inside a workspace, [`pnpm update`](./cli/update.md) and [`pnpm outdated`](./cli/outdated.md) act on every workspace project, even when run from a member directory. At the workspace root, [`pnpm licenses list`](./cli/licenses.md) reports every workspace project. To update or check only the current project, pass `--no-recursive`, as in `pnpm --no-recursive update`. With [`recursiveInstall: false`](./settings/cli.md#recursiveinstall), these commands select the current project and its workspace dependencies.
+Inside a workspace, [`pnpm update`](./cli/update.md) and [`pnpm outdated`](./cli/outdated.md) act on every workspace project, even when run from a member directory. At the workspace root, [`pnpm licenses list`](./cli/licenses.md) reports every workspace project. To update or check only the current project, pass `--no-recursive`, as in `pnpm --no-recursive update`.
 
 ### `autoDedupe` is on by default
 

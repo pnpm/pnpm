@@ -282,7 +282,6 @@ Every setting is listed below, grouped by topic. Follow a setting to read its do
 * [progress](./settings/cli.md#progress)
 * [loglevel](./settings/cli.md#loglevel)
 * [reporter](./settings/cli.md#reporter)
-* [recursiveInstall](./settings/cli.md#recursiveinstall)
 * [engineStrict](./settings/cli.md#enginestrict)
 * [pmOnFail](./settings/cli.md#pmonfail)
 

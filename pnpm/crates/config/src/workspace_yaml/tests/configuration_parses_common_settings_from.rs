@@ -71,7 +71,6 @@ ignoreWorkspaceRootCheck: true
 optional: false
 packageLock: false
 pending: true
-recursiveInstall: false
 reverse: true
 shellEmulator: true
 skipManifestObfuscation: true
@@ -91,7 +90,6 @@ sort: false
     assert!(!config.optional);
     assert!(!config.package_lock);
     assert!(config.pending);
-    assert!(!config.recursive_install);
     assert!(config.reverse);
     assert!(config.shell_emulator);
     assert!(config.skip_manifest_obfuscation);
@@ -111,7 +109,6 @@ ignoreWorkspaceRootCheck: true
 optional: false
 packageLock: false
 pending: true
-recursiveInstall: false
 reverse: true
 shellEmulator: true
 skipManifestObfuscation: true
@@ -131,7 +128,6 @@ sort: false
     assert_eq!(settings.embed_readme, None);
     assert_eq!(settings.ignore_workspace_root_check, None);
     assert_eq!(settings.pending, None);
-    assert_eq!(settings.recursive_install, None);
     assert_eq!(settings.reverse, None);
     assert_eq!(settings.skip_manifest_obfuscation, None);
     assert_eq!(settings.sort, None);
