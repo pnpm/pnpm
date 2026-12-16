@@ -471,37 +471,22 @@ fn configure_cli_args(args: &mut CliArgs) -> miette::Result<()> {
     Ok(())
 }
 
-/// Whether a command may retain its packument caches at exit. Commands
-/// that spawn a user process are excluded: their install finishes before
-/// the user's process runs, and that process may be long-lived, so the
-/// cache must free on drop. That covers `dlx`, `create`, `exec`, `run`,
-/// bare script shortcuts, `with`, `edit` (launches the editor),
-/// `install-test`, pipelines, and the built-ins a same-named script can
-/// replace (see `script_override::OVERRIDABLE_COMMANDS`): `deploy`,
-/// `clean`/`purge`, `setup`, `rebuild`/`rb`, `tasks`.
+/// Whether a command retains its packument caches at exit: only the
+/// commands whose main work is resolving the dependency graph.
+///
+/// Every other command frees its caches on drop. A command that goes on
+/// to run a user's script or program would otherwise hold a cache it
+/// dropped earlier for as long as that process lives.
 fn retains_packument_caches(command: &cli_args::cli_command::CliCommand) -> bool {
     use cli_args::cli_command::CliCommand;
-    !matches!(
+    matches!(
         command,
-        CliCommand::Deploy(_)
-            | CliCommand::Dlx(_)
-            | CliCommand::Create(_)
-            | CliCommand::Edit(_)
-            | CliCommand::Exec(_)
-            | CliCommand::External(_)
-            | CliCommand::Purge(_)
-            | CliCommand::Rebuild(_)
-            | CliCommand::Rb(_)
-            | CliCommand::Run(_)
-            | CliCommand::Setup(_)
-            | CliCommand::With(_)
-            | CliCommand::Test(_)
-            | CliCommand::InstallTest(_)
-            | CliCommand::Start(_)
-            | CliCommand::Stop(_)
-            | CliCommand::Restart(_)
-            | CliCommand::Tasks(_)
-            | CliCommand::Pipeline(_),
+        CliCommand::Add(_)
+            | CliCommand::Dedupe(_)
+            | CliCommand::Import(_)
+            | CliCommand::Install(_)
+            | CliCommand::Remove(_)
+            | CliCommand::Update(_),
     )
 }
 

@@ -219,9 +219,8 @@ static RETAIN_AT_EXIT: AtomicBool = AtomicBool::new(false);
 /// process ends instead of by millions of small `free` calls first.
 static EXIT_POOL: Mutex<Vec<DashMap<String, CachedPackument>>> = Mutex::new(Vec::new());
 
-/// Bounds [`EXIT_POOL`] so a process running many installs against a
-/// fresh cache each (a long-lived host that opted in) retains only the
-/// most recent ones; evicted maps free normally, mid-process.
+/// Bounds the memory [`EXIT_POOL`] holds when a process drops many
+/// caches: an evicted map frees normally, mid-process.
 const MAX_EXIT_POOL: usize = 4;
 
 /// Retain every dropped [`InMemoryPackageMetaCache`] instead of freeing

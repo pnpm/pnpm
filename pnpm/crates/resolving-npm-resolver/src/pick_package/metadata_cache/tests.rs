@@ -22,17 +22,10 @@ use super::{
     retain_packument_caches_at_exit,
 };
 
-fn exit_pool_len() -> usize {
-    EXIT_POOL
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .len()
-}
-
-fn cache_with_entry() -> InMemoryPackageMetaCache {
+fn cache_with_entry(key: &str) -> InMemoryPackageMetaCache {
     let cache = InMemoryPackageMetaCache::default();
     cache.set(
-        "registry\0acme".to_string(),
+        key.to_string(),
         Arc::new(Package {
             name: "acme".to_string(),
             dist_tags: HashMap::default(),
@@ -48,6 +41,14 @@ fn cache_with_entry() -> InMemoryPackageMetaCache {
     cache
 }
 
+fn pool_contains(key: &str) -> bool {
+    EXIT_POOL
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .iter()
+        .any(|map| map.contains_key(key))
+}
+
 /// Resets the process-wide retention flag when the test ends, even on
 /// panic, so no other test in the same process observes it enabled.
 struct RetentionGuard;
@@ -58,48 +59,21 @@ impl Drop for RetentionGuard {
     }
 }
 
-// One test owns the process-wide flag and pool. It clears the pool under
-// a lock so the assertions below do not depend on what other tests in
-// the same `cargo test` process dropped before this one ran.
-static RETENTION_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
-fn pool_contains(key: &str) -> bool {
-    EXIT_POOL
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .iter()
-        .any(|map| map.contains_key(key))
-}
-
+// One test covers every retention state: the flag and the pool are
+// process-wide, and `cargo test` runs tests as threads of one process.
 #[test]
-fn dropped_cache_is_retained_and_pool_is_capped_when_enabled() {
-    let _lock = RETENTION_TEST_LOCK.lock().unwrap_or_else(PoisonError::into_inner);
+fn dropped_cache_is_retained_only_when_enabled_and_pool_is_capped() {
+    drop(cache_with_entry("before-opt-in"));
+    assert!(!pool_contains("before-opt-in"), "a cache dropped before the opt-in is freed");
+
     let _guard = RetentionGuard;
     retain_packument_caches_at_exit();
-    EXIT_POOL
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .clear();
-    let key = format!("registry\0acme-{}", std::process::id());
-    let cache = InMemoryPackageMetaCache::default();
-    cache.set(
-        key.clone(),
-        Arc::new(Package {
-            name: "acme".to_string(),
-            dist_tags: HashMap::default(),
-            versions: PackageVersions::default(),
-            time: None,
-            modified: None,
-            etag: None,
-            homepage: None,
-            mutex: Arc::default(),
-            derived: DerivedPackuments::default(),
-        }),
-    );
-    drop(cache);
-    assert!(pool_contains(&key), "the dropped cache's map moves into the exit pool");
+
+    drop(cache_with_entry("first"));
+    assert!(pool_contains("first"), "the dropped cache's map moves into the exit pool");
+
     for _ in 0..MAX_EXIT_POOL {
-        drop(cache_with_entry());
+        drop(cache_with_entry("later"));
     }
-    assert!(exit_pool_len() <= MAX_EXIT_POOL, "the pool evicts past {MAX_EXIT_POOL}");
+    assert!(!pool_contains("first"), "the pool evicts its oldest map past {MAX_EXIT_POOL}");
 }
