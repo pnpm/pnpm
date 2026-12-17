@@ -816,7 +816,7 @@ Always include the catch-all `(@helper $unknown:ident)` arm. Without it a mistyp
 
 ### Reporter / log events
 
-Pacquet emits reporter events as an NDJSON wire stream consumed by `crates/default-reporter` and external NDJSON log consumers. The reporter lives in `crates/reporter` (the `Reporter` capability trait, the `LogEvent` enum, and the `NdjsonReporter` and `SilentReporter` sinks); this section defines the convention for keeping emissions consistent with that wire contract.
+Pacquet emits reporter events as typed `LogEvent` values: `crates/default-reporter` consumes them directly, `NdjsonReporter` serializes enveloped NDJSON records for external log consumers, and the NAPI bridge forwards unwrapped event objects. The reporter lives in `crates/reporter` (the `Reporter` capability trait, the `LogEvent` enum, and the `NdjsonReporter` and `SilentReporter` sinks); this section defines the convention for keeping emissions consistent with that contract.
 
 #### Channel mapping
 

@@ -170,7 +170,8 @@ Warnings are errors (`--deny warnings` in lint). Do not silence them with
   `pnpm-testing-utils-registry`; `cargo test` / `cargo nextest run` should not
   require a separate `just registry-mock launch` step.
 - When temporarily breaking an implementation (to prove a test catches a
-  regression, or for any other experiment), revert with `git restore <file>`,
+  regression, or for any other experiment), revert the temporary edit directly
+  (or use `git restore <file>` when the file has no other unstaged changes),
   never by moving a saved backup copy into place. Cargo's freshness check is
   mtime-based, and an mtime-preserving restore leaves the binary compiled
   from the broken source looking fresh — later test runs then fail in
