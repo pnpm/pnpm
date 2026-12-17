@@ -82,8 +82,9 @@ pub(super) fn workspace_shadow_pick(
 /// exactly one workspace project answers to the name and one of its versions
 /// matches.
 ///
-/// A store-manifest peek has to run before this fast path when the
-/// package may already be in the store.
+/// A store-manifest peek precedes this fast path when the package may
+/// already be in the store, except when `repick_current_version` is true
+/// and `fast_path_pick` calls [`prefer_workspace_pick`] directly.
 pub(super) fn prefer_workspace_pick(
     workspace_packages: Option<&std::sync::Arc<WorkspacePackages>>,
     spec: &RegistryPackageSpec,

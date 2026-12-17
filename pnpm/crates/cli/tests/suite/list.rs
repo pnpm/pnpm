@@ -756,7 +756,7 @@ function hasPeerA (context) {
     assert!(stderr.contains("duplicate.cjs"), "stderr: {stderr}");
 }
 
-/// An unknown `--find-by` name fails with `ERR_PNPM_INVALID_FIND_BY`.
+/// An unknown `--find-by` name fails with `ERR_PNPM_FINDER_NOT_FOUND`.
 #[test]
 fn ls_with_unknown_finder_fails() {
     let (_root, workspace, _registry) = setup_registry();

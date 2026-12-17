@@ -293,7 +293,7 @@ fn dependent_names_are_sanitized_for_terminal_output() {
 
 // A dependency that a dozen workspace projects declare with different
 // ranges lists all of them in one cell, which sizes the `Dependents` column
-// past any terminal unless the cell wraps (clamped to width 3..30).
+// past any terminal unless the cell wraps (column 3 wraps at 30 columns).
 #[test]
 fn recursive_table_wraps_the_dependents_column() {
     // The last dependent is one unbreakable name longer than the clamp, so the
