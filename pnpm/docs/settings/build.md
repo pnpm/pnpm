@@ -525,6 +525,19 @@ allowBuilds:
 
 :::
 
+### allowBuildsPrune
+
+Added in: v12.31.0
+
+* Default: **false**
+* Type: **Boolean**
+
+When set to `true`, `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` prune the decided entries of [`allowBuilds`](#allowbuilds) in `pnpm-workspace.yaml` whose package is no longer in the freshly written lockfile at all. An entry whose package still resolves, at any version, stays, and so does a key whose package name cannot be confirmed, such as a hashless git repository key. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+The placeholder entries pnpm adds for builds awaiting a decision are pruned the same way regardless of this setting.
+
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
+
 ### permissions
 
 Added in: v12.11.0

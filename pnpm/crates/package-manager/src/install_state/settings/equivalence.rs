@@ -32,6 +32,39 @@ pub(super) fn allow_builds_match(
     }
 }
 
+/// [`allow_builds_match`] after an `allowBuildsPrune` pass: the recorded
+/// entries the pass provably dropped are missing from the live map, so
+/// accept the difference when every missing entry is one the pass drops
+/// and the surviving entries are unchanged.
+pub(super) fn pruned_allow_builds_match(
+    state_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
+    current_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    let empty = std::collections::BTreeMap::new();
+    let recorded = state_value.unwrap_or(&empty);
+    let live = current_value.unwrap_or(&empty);
+    live.iter()
+        .all(|(key, value)| recorded.get(key) == Some(value))
+        && recorded
+            .iter()
+            .all(|(key, value)| live.contains_key(key) || pruned_allow_build(key, value, resolved))
+}
+
+/// Whether an entry missing from the live map is one an
+/// `allowBuildsPrune` pass dropped: a decision whose package `resolved`
+/// no longer records. Undecided placeholders never reach the recorded
+/// map, so only a boolean entry is explainable.
+fn pruned_allow_build(
+    key: &str,
+    value: &serde_json::Value,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    value.is_boolean()
+        && pnpm_workspace_manifest_writer::allow_build_key_package_name(key)
+            .is_some_and(|name| !resolved.contains_key(name))
+}
+
 /// `packageExtensions` are compared as opaque `serde_json::Value`
 /// trees so the workspace-state file written by either implementation
 /// round-trips through the other. Empty maps are equivalent to absent,

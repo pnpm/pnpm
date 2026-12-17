@@ -11,6 +11,7 @@
 //! instead, and one neither can edit is reported through [`Inline`] so the
 //! caller can refuse the write.
 
+pub use allow_builds::allow_build_key_package_name;
 pub(crate) use allow_builds::{
     add_allow_build_in_batch,
     add_undecided_allow_build_in_batch,

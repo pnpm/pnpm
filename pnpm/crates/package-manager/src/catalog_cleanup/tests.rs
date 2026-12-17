@@ -341,3 +341,40 @@ fn skips_malformed_env_documents_without_exclusion_pruning() {
     assert!(yaml.contains("foo:"), "a resolved build placeholder survives");
     assert!(!yaml.contains("stale:"), "an unused build placeholder is pruned");
 }
+
+/// `allowBuildsPrune` drops decided entries whose package the lockfile no
+/// longer resolves; with the setting off they stay.
+#[test]
+fn prunes_decided_allow_builds_only_when_allow_builds_prune_is_enabled() {
+    for enabled in [false, true] {
+        let tmp = tempdir().expect("temp dir");
+        let workspace_dir = tmp.path();
+        std::fs::write(
+            workspace_dir.join("pnpm-workspace.yaml"),
+            "allowBuilds:\n  foo: true\n  stale: false\n",
+        )
+        .expect("write workspace settings");
+        std::fs::write(
+            workspace_dir.join("pnpm-lock.yaml"),
+            "lockfileVersion: '9.0'\nsnapshots:\n  foo@1.0.0: {}\n",
+        )
+        .expect("write lockfile");
+        let manifest = PackageManifest::from_value(
+            workspace_dir.join("package.json"),
+            serde_json::json!({ "name": "project" }),
+        );
+        let mut config = Config::new();
+        config.allow_builds_prune = enabled;
+
+        post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+
+        let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
+            .expect("read workspace settings");
+        assert!(yaml.contains("foo:"), "a resolved decision stays, enabled: {enabled}");
+        assert_eq!(
+            yaml.contains("stale:"),
+            !enabled,
+            "an unresolved decision is pruned only under allowBuildsPrune, enabled: {enabled}",
+        );
+    }
+}

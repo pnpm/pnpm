@@ -401,6 +401,10 @@ pub struct WorkspaceSettings {
     /// `pnpm-workspace.yaml` alongside other install settings.
     pub allow_builds: Option<HashMap<String, AllowBuild>>,
 
+    /// `allowBuildsPrune` from `pnpm-workspace.yaml`.
+    /// See [`Config::allow_builds_prune`](crate::settings::Config::allow_builds_prune).
+    pub allow_builds_prune: Option<bool>,
+
     /// Map of `name[@version]` → [`PackagePermissions`]: what each package
     /// may do. Its `build` capability outranks the package's
     /// [`allow_builds`](Self::allow_builds) entry.

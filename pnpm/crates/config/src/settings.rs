@@ -1281,6 +1281,14 @@ pub struct Config {
     /// Default empty.
     pub allow_builds: HashMap<String, bool>,
 
+    /// When `true`, the resolving commands (`install`, `dedupe`, `add`,
+    /// `remove`, `update`) prune decided [`Self::allow_builds`] entries
+    /// in `pnpm-workspace.yaml` whose package the freshly resolved
+    /// lockfile no longer records, once the install has written that
+    /// lockfile. Undecided placeholder entries are pruned regardless.
+    /// The `allowBuildsPrune` setting; default `false`, matching pnpm.
+    pub allow_builds_prune: bool,
+
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether
     /// pnpm links the agent skills the package ships, or to the named

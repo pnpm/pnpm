@@ -11,6 +11,7 @@ use super::{
     run_allow_builds_clearing_legacy,
     run_overrides,
     run_prune_allow_builds,
+    run_prune_allow_builds_with_mode,
     run_remove_overrides,
     run_scaffold_allow_builds,
     run_update_field,
@@ -790,6 +791,23 @@ fn prune_allow_builds_keeps_decided_entries() {
     let original = "allowBuilds:\n  foo: true\n  bar: false\n  baz: set this to true or false\n";
     let out = run_prune_allow_builds(Some(original), &[]);
     assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n  bar: false\n"));
+}
+
+/// The `allowBuildsPrune` mode: a decided entry whose package nothing
+/// resolves is pruned like an undecided one.
+#[test]
+fn prune_allow_builds_all_removes_decided_entries_of_unresolved_packages() {
+    let original = "allowBuilds:\n  foo: true\n  bar: false\n  baz: set this to true or false\n";
+    let out =
+        run_prune_allow_builds_with_mode(Some(original), &["foo"], crate::AllowBuildsPrune::All);
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n"));
+}
+
+#[test]
+fn prune_allow_builds_all_keeps_keys_with_no_provable_package_name() {
+    let original = "allowBuilds:\n  foo@git+https://github.com/org/foo.git: true\n";
+    let out = run_prune_allow_builds_with_mode(Some(original), &[], crate::AllowBuildsPrune::All);
+    assert_eq!(out.as_deref(), Some(original));
 }
 
 #[test]

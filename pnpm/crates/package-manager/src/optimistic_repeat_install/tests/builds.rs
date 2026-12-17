@@ -488,3 +488,57 @@ fn returns_skipped_when_side_effects_cache_exclude_drifts() {
     );
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("settings")));
 }
+
+/// `allowBuildsPrune` drops a recorded decision whose package the
+/// lockfile no longer resolves, so that difference alone is not a drift.
+#[test]
+fn a_pruned_allow_builds_entry_is_not_a_drift() {
+    let config = |allow_builds: &[(&str, bool)], prune: bool| {
+        let mut config = Config::new();
+        config.allow_builds = allow_builds
+            .iter()
+            .map(|(name, allowed)| (name.to_string(), *allowed))
+            .collect();
+        config.allow_builds_prune = prune;
+        config
+    };
+    let recorded = WorkspaceState {
+        settings: current_settings(
+            &config(&[("foo", true), ("obsolete", false)], true),
+            pnpm_config::NodeLinker::Isolated,
+            isolated_included(),
+            None,
+        ),
+        ..Default::default()
+    };
+    let drift = |config: &Config, resolved_names: &'static [&'static str]| {
+        first_setting_drift(
+            &recorded,
+            config,
+            &|| {
+                Some(
+                    resolved_names
+                        .iter()
+                        .map(|name| (name.to_string(), std::collections::BTreeSet::new()))
+                        .collect(),
+                )
+            },
+            crate::RepeatInstallLayout {
+                node_linker: pnpm_config::NodeLinker::Isolated,
+                included: isolated_included(),
+                supported_architectures: None,
+            },
+            &[],
+        )
+    };
+
+    let live = config(&[("foo", true)], true);
+    assert_eq!(drift(&live, &["foo"]), None);
+    assert_eq!(drift(&live, &["foo", "obsolete"]), Some("allowBuilds"));
+    assert_eq!(drift(&config(&[("foo", true)], false), &["foo"]), Some("allowBuilds"));
+    assert_eq!(
+        drift(&config(&[("foo", false)], true), &["foo"]),
+        Some("allowBuilds"),
+        "a changed decision is not a pruned one",
+    );
+}
