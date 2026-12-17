@@ -276,3 +276,47 @@ fn rejects_a_range_change_on_an_edge_whose_peer_suffix_names_no_snapshot() {
         "the recorded suffix names no snapshot, so keeping the record would keep the link dangling",
     );
 }
+
+#[test]
+fn keeps_a_tool_dependency_whose_specifier_differs_only_in_its_protocol_spelling() {
+    let subject = parsed_lockfile(
+        r"
+lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      foo:
+        specifier: ^1.0.0
+        version: 1.1.0
+    devDependencies:
+      node:
+        specifier: runtime:^22.0.0
+        version: runtime:22.0.0
+packages:
+  foo@1.1.0:
+    resolution:
+      integrity: sha512-deadbeef
+  node@runtime:22.0.0:
+    hasBin: true
+    resolution:
+      type: binary
+      url: https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.gz
+      integrity: sha512-deadbeef
+      bin: bin/node
+      archive: tarball
+snapshots:
+  foo@1.1.0: {}
+  node@runtime:22.0.0: {}
+",
+    );
+    let manifest = manifest_from(json!({ "devDependencies": { "node": "tool:^22.0.0" } }));
+
+    let updated = try_fast_update_importers(&subject, &[(".".to_string(), &manifest)])
+        .expect("removing foo needs no resolution");
+
+    let importer = &updated.importers["."];
+    assert!(importer.dependencies.is_none(), "{importer:?}");
+    let node = &importer.dev_dependencies.as_ref().expect("devDependencies")
+        [&"node".parse().expect("name")];
+    assert_eq!(node.version.to_string(), "runtime:22.0.0");
+}

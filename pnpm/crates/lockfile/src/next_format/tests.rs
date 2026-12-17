@@ -2014,20 +2014,41 @@ fn next_format_writes_tool_keys_and_reads_both_spellings() {
     assert!(!v9_text.contains("tool:"), "{v9_text}");
 
     let (next_text, _) = written_and_read(&lockfile);
-    for spelled in [
-        r#""node@tool:22.0.0""#,
-        r#""version": "tool:22.0.0""#,
-        r#""specifier": "runtime:^22.0.0""#,
-    ] {
+    for spelled in
+        [r#""node@tool:22.0.0""#, r#""version": "tool:22.0.0""#, r#""specifier": "tool:^22.0.0""#]
+    {
         assert!(next_text.contains(spelled), "{next_text}");
     }
-    assert!(!next_text.contains(r#""runtime:22.0.0"#), "{next_text}");
-    assert!(!next_text.contains("@runtime:"), "{next_text}");
+    assert!(!next_text.contains("runtime:"), "{next_text}");
 
-    let runtime_spelled = next_text
-        .replace("node@tool:", "node@runtime:")
-        .replace(r#""version": "tool:"#, r#""version": "runtime:"#);
-    assert_eq!(parse(&runtime_spelled), as_next(lockfile));
+    let next = as_next(lockfile);
+    assert_eq!(parse(&next_text), next);
+    assert_eq!(parse(&next_text.replace("tool:", "runtime:")), next);
+}
+
+/// An exact tool specifier is written without its version as `tool:`,
+/// whichever way the manifest spells it, and reads back as `runtime:`.
+#[test]
+fn next_format_writes_an_exact_tool_specifier_without_its_version() {
+    let exact = RUNTIME_LOCKFILE.replace("specifier: runtime:^22.0.0", "specifier: runtime:22.0.0");
+    let (text, restored) = written_and_read(&parse(&exact));
+    assert!(text.contains(r#""node": "tool:22.0.0""#), "{text}");
+    assert!(!text.contains("runtime:"), "{text}");
+    assert_eq!(restored.to_yaml_string().expect("render the next format"), text);
+
+    let tool_spelled = parse(&exact.replace("specifier: runtime:", "specifier: tool:"));
+    assert_eq!(as_next(tool_spelled).to_yaml_string().expect("render the next format"), text);
+
+    let optional = exact.replace(
+        "    devDependencies:",
+        "    dependenciesMeta:\n      node:\n        optional: true\n    devDependencies:",
+    );
+    let (text, restored) = written_and_read(&parse(&optional));
+    assert!(text.contains(r#""specifier": "tool:22.0.0""#), "{text}");
+    assert!(text.contains(r#""optional": true"#), "{text}");
+    assert!(!text.contains(r#""version": "tool:"#), "{text}");
+    assert!(!text.contains("runtime:"), "{text}");
+    assert_eq!(restored.to_yaml_string().expect("render the next format"), text);
 }
 
 /// A crate tool's entry records its integrity alone: the `crate:` key says

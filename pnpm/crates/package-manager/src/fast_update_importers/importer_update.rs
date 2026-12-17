@@ -146,7 +146,7 @@ pub(super) fn apply_importer_edge(
         );
     }
     let dependency = importer_dependency_mut(importer, alias).expect("looked up just above");
-    if dependency.specifier != specifier
+    if super::specifier_changed(&dependency.specifier, specifier)
         && !retarget_importer_dependency(dependency, alias, specifier, locked, plan, edits)
     {
         return false;
