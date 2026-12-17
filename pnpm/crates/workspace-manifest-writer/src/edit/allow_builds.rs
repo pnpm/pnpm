@@ -175,17 +175,45 @@ fn prune_permission_builds(
         && prunable.len() == rules.len()
         && prunable.values().all(|&whole_pkg| whole_pkg)
     {
-        manifest.document.set_text(remove_top_level_block(manifest.document.text(), "permissions"));
+        let new_text = remove_top_level_block(manifest.document.text(), "permissions");
+        if serde_saphyr::from_str::<serde_json::Value>(&new_text).is_err() {
+            return false;
+        }
+        manifest.document.set_text(new_text);
         manifest.document.keys.retain(|key| key != "permissions");
         return true;
+    }
+    if has_unsupported_inline_permission_block(manifest.document.text(), &perms_path, &prunable) {
+        return false;
     }
     let Some(new_text) =
         text_without_permission_builds(manifest.document.text(), &perms_path, &rules, &prunable)
     else {
         return false;
     };
+    if serde_saphyr::from_str::<serde_json::Value>(&new_text).is_err() {
+        return false;
+    }
     manifest.document.set_text(new_text);
     true
+}
+
+fn has_unsupported_inline_permission_block(
+    text: &str,
+    perms_path: &[&str],
+    prunable: &std::collections::HashMap<String, bool>,
+) -> bool {
+    let mut blocks: Vec<Vec<&str>> = vec![perms_path.to_vec()];
+    for pkg in prunable.keys() {
+        let mut path = perms_path.to_vec();
+        path.push(pkg.as_str());
+        blocks.push(path);
+    }
+    let block_slices: Vec<&[&str]> = blocks
+        .iter()
+        .map(Vec::as_slice)
+        .collect();
+    super::first_unsupported_inline_key(text, &block_slices).is_some()
 }
 
 type PermissionRulesMap = IndexMap<String, IndexMap<String, serde_json::Value>>;

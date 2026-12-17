@@ -855,6 +855,30 @@ fn prune_allow_builds_deletes_permissions_file_when_last_undecided_build_is_prun
 }
 
 #[test]
+fn prune_allow_builds_keeps_permission_entry_with_referenced_anchor() {
+    let original = concat!(
+        "permissions:\n",
+        "  stale: &rule\n",
+        "    build: set this to true or false\n",
+        "  keep: *rule\n",
+    );
+    assert_eq!(run_prune_allow_builds(Some(original), &["keep"]).as_deref(), Some(original));
+}
+
+#[test]
+fn prune_allow_builds_skips_multiline_flow_permission_entry() {
+    let original = concat!(
+        "permissions:\n",
+        "  stale: {\n",
+        "    build: set this to true or false\n",
+        "  }\n",
+        "  keep:\n",
+        "    build: true\n",
+    );
+    assert_eq!(run_prune_allow_builds(Some(original), &["keep"]).as_deref(), Some(original));
+}
+
+#[test]
 fn minimum_release_age_exclude_uses_double_quotes_when_workspace_has_double_quoted_scalars() {
     let original = "packages:\n  - \"packages/*\"\ntrustPolicy: \"no-downgrade\"\n";
     let out = run_age_excludes(Some(original), &["@better-auth/core@1.7.3", "foo@1.0.0"])
