@@ -3,7 +3,7 @@ use super::PIN_DECISION_SETTINGS;
 #[test]
 fn pin_decision_settings_match_shared_fixture() {
     let fixture: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../../fixtures/pin-decision.json"))
+        serde_json::from_str(include_str!("../../fixtures/pin-decision.json"))
             .expect("fixtures/pin-decision.json is valid JSON");
     let expected: Vec<&str> = fixture["PIN_DECISION_SETTINGS"]
         .as_array()

@@ -170,14 +170,6 @@ just test-pnpr            # pnpr crates only
 node pnpm/scripts/run-rust-tests.mjs -p pnpm-lockfile   # one crate
 ```
 
-When porting tests from the upstream `pnpm/pnpm` TypeScript repository, see
-[`plans/TEST_PORTING.md`](./plans/TEST_PORTING.md). It tracks the tests
-scheduled for porting (with upstream file paths and line numbers), the
-expected layout for not-yet-implemented behavior (`known_failures` modules
-guarded by `pnpm_testing_utils::allow_known_failure!`), and the
-verification step of temporarily breaking the implementation to confirm a
-ported test actually fails for the right reason before committing.
-
 ### Generated peer-resolution oracles
 
 The [Peer Resolution Oracles workflow](../.github/workflows/peer-resolution-oracles.yml)
