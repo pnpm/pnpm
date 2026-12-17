@@ -331,7 +331,7 @@ fn fetch_runs_a_build_script_that_calls_a_sibling_dependency_bin() {
     drop((root, mock_instance));
 }
 
-/// ).
+/// Regression test for pnpm/pnpm#5268.
 #[test]
 fn fetch_fails_with_patch_not_found_when_a_patch_file_is_missing() {
     const PATCHED_DEP: &str = "@pnpm.e2e/console-log";

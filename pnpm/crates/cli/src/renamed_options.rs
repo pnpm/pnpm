@@ -5,8 +5,7 @@
 //! spellings itself (they are hidden aliases on the two options, so the
 //! help output documents neither) which leaves only the precedence rule
 //! to reproduce: when a command line spells the same option both ways,
-//! option both ways, pnpm keeps the canonical one and drops the alias,
-//! regardless of which came first. Clap alone would keep the last
+//! pnpm keeps the canonical one and drops the alias, regardless of which came first. Clap alone would keep the last
 //! occurrence, so [`drop_shadowed_aliases`] removes the alias tokens up
 //! front.
 

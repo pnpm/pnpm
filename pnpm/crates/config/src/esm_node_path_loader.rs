@@ -25,9 +25,6 @@
 //! such a `require()` to `require.extensions`. Some Node.js versions pass
 //! the conditions of a `require()` as a `Set`, so the hook spreads them
 //! before searching.
-//!
-//! The hook sources are kept in sync with `pnpm/esm-loader` so
-//! `NODE_OPTIONS` carries the same loader payload.
 
 use base64::{
     Engine as _,
