@@ -1,3 +1,4 @@
+pub mod config_types;
 pub mod package_configs;
 pub mod registries;
 pub use error::LoadWorkspaceYamlError;

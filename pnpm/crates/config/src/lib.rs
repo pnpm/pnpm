@@ -1,7 +1,6 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
-pub mod config_types;
 pub mod esm_node_path_loader;
 pub mod known_settings;
 pub mod naming_cases;
@@ -178,6 +177,7 @@ pub use workspace_yaml::{
     WorkspaceKeyIssues,
     WorkspaceSettings,
     YamlConfigTarget,
+    config_types,
     decided_allow_builds,
     decided_permissions,
     deserialize_patched_dependencies,

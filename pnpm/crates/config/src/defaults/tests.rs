@@ -597,7 +597,7 @@ fn config_default_snapshot() {
     let cfg = crate::Config {
         ci: false,
         source_date_epoch: None,
-        store_dir: StoreDir::from(PathBuf::from("<default_store_dir>")),
+        store_dir: StoreDir::from(PathBuf::from("<default_store_dir>/v11")),
         state_dir: PathBuf::from("<default_state_dir>"),
         modules_dir: PathBuf::from("<default_modules_dir>"),
         install_state_dir: PathBuf::from("<default_install_state_dir>"),
