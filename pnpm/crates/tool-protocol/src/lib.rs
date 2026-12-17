@@ -12,6 +12,12 @@ pub use crate_tool::{
     crate_version_requirement,
     is_crate_name,
 };
+pub use pypi_tool::{
+    PYPI_PROTOCOL,
+    PypiToolRequest,
+    pypi_specifiers_admit,
+    pypi_version_specifiers,
+};
 pub use registry_tool::{
     AQUA_PROTOCOL,
     GH_RELEASE_PROTOCOL,
@@ -20,6 +26,7 @@ pub use registry_tool::{
 };
 
 mod crate_tool;
+mod pypi_tool;
 mod registry_tool;
 
 /// The protocol of a provisioned tool.
@@ -55,10 +62,25 @@ pub fn tool_specifiers_equal(left: &str, right: &str) -> bool {
 }
 
 /// `true` when `specifier` names a tool that only a project's
-/// `devDependencies` may list: an `aqua:`, `gh-release:`, or `crate:` tool.
+/// `devDependencies` may list: an `aqua:`, `gh-release:`, `crate:`, or
+/// `pypi:` tool.
 #[must_use]
 pub fn is_project_tool_specifier(specifier: &str) -> bool {
-    RegistryToolRequest::parse(specifier).is_some() || CrateToolRequest::parse(specifier).is_some()
+    RegistryToolRequest::parse(specifier).is_some()
+        || CrateToolRequest::parse(specifier).is_some()
+        || PypiToolRequest::parse(specifier).is_some()
+}
+
+/// The alias a command-line selector gives a `protocol` specifier, and the
+/// specifier: `<alias>@<protocol>...`, or `<protocol>...` without an alias.
+fn split_alias<'a>(selector: &'a str, protocol: &str) -> Option<(Option<&'a str>, &'a str)> {
+    if selector.starts_with(protocol) {
+        return Some((None, selector));
+    }
+    let start = selector
+        .find(&format!("@{protocol}"))
+        .filter(|start| *start > 0)?;
+    Some((Some(&selector[..start]), &selector[start + 1..]))
 }
 
 #[cfg(test)]

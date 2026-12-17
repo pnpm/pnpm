@@ -24,11 +24,14 @@ pnpm-install-coordinator = { workspace = true }
 pnpm-network = { workspace = true }
 pnpm-package-is-installable = { workspace = true }
 pnpm-pnpr-client = { workspace = true }
+pnpm-pypi-tool = { workspace = true }
 pnpm-process = { path = "../process" }
 pnpm-python-resolver = { workspace = true }
 pnpm-reporter = { workspace = true }
+pnpm-shell-quote = { workspace = true }
 pnpm-store-dir = { workspace = true }
 pnpm-tarball = { workspace = true }
+pnpm-tool-protocol = { workspace = true }
 pnpm-workspace-projects-graph = { workspace = true }
 base64 = { workspace = true }
 derive_more = { workspace = true }
@@ -50,6 +53,7 @@ url = { workspace = true }
 wax = { workspace = true }
 
 [dev-dependencies]
+pretty_assertions = { workspace = true }
 mockito = { workspace = true }
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]

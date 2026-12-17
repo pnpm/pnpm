@@ -105,7 +105,7 @@ pub fn main() -> ExitCode {
     stdio_inheritance::disable();
     install_report_handler();
     set_panic_hook();
-    state::set_init_hook(cargo_deps::crate_tool::register);
+    state::set_init_hook(register_tool_builders);
     // The launch verdict is resolved once and carried into the command:
     // re-reading the shim sidecar later could observe a concurrent shim
     // install or removal and disagree with the gate below (see
@@ -444,6 +444,19 @@ fn inject_alias_subcommand(exe_name: Option<&str>, mut argv: Vec<OsString>) -> V
         argv.insert(argv.len().min(1), OsString::from("dlx"));
     }
     argv
+}
+
+/// Make the installs that follow resolve and install the tools that need
+/// what only this crate reaches: Cargo for a crate, and a Python
+/// interpreter for a Python distribution.
+fn register_tool_builders(
+    config: &'static pnpm_config::Config,
+    http_client: std::sync::Arc<pnpm_network::ThrottledClient>,
+) {
+    cargo_deps::crate_tool::register(config, std::sync::Arc::clone(&http_client));
+    pnpm_pypi_tool::set_builder(pnpm_python_installer::tool_builder::<
+        cli_args::reporter::CliReporter,
+    >(config, http_client));
 }
 
 #[cfg(test)]

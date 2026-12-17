@@ -451,6 +451,7 @@ impl ResolverChainInputs<'_> {
             Box::new(self.tarball_resolver()),
             Box::new(local_scheme_resolver),
             Box::new(pnpm_crate_tool::CrateToolResolver),
+            Box::new(pnpm_pypi_tool::PypiToolResolver),
         ]);
         #[cfg(feature = "runtime-provisioning")]
         chain.extend(runtime_resolvers::runtime_resolvers(self, npm_resolver));

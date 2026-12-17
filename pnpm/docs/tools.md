@@ -11,6 +11,7 @@ Besides npm packages, pnpm installs runtimes and command-line tools. A tool is d
 | [`aqua:`](#tools-from-their-publishers) | a tool listed in the aqua registry, from the archive its publisher releases |
 | [`gh-release:`](#tools-from-github-releases) | a tool from the release assets of a GitHub repository |
 | [`crate:`](#tools-built-from-crates) | the executables of a crate, built from its sources |
+| [`pypi:`](#tools-from-python-distributions) | the commands of a Python distribution, in an environment of its own |
 
 An npm package that a project only runs, such as a linter or a bundler's CLI, can be [installed as a tool](#npm-packages-as-tools) too.
 
@@ -32,7 +33,7 @@ A tool is an entry of `devDependencies` whose commands the project runs but whos
   * for a [patched](./cli/patch.md) runtime, and for a tool that depends on one.
 * The [`hoisted`](./settings/node-modules.md#nodelinker) linker installs a tool like any other dependency.
 
-Runtimes and [provisioned tools](#provisioned-tools) are tools in every dependency field. `crate:`, `aqua:`, and `gh-release:` entries of `devDependencies` are tools. An npm package is a tool when [`dependenciesMeta.<name>.tool`](./package_json.md#dependenciesmetatool) is `true`.
+Runtimes and [provisioned tools](#provisioned-tools) are tools in every dependency field. `crate:`, `pypi:`, `aqua:`, and `gh-release:` entries of `devDependencies` are tools. An npm package is a tool when [`dependenciesMeta.<name>.tool`](./package_json.md#dependenciesmetatool) is `true`.
 
 ## npm packages as tools
 
@@ -66,7 +67,7 @@ An install fails when the tool:
 * is listed in `dependencies` or `optionalDependencies`. A tool can only be a development dependency.
 * is a `link:` dependency. A tool is installed from a package, not linked from a directory.
 * takes a peer dependency from the project's own dependencies. pnpm installs the tool apart from the project, so the project cannot provide its peers. A peer that the tool's own dependencies provide, or that [`autoInstallPeers`](./settings/peer-dependencies.md#autoinstallpeers) installs for it, is fine. Install a tool that needs the project's packages as a regular dependency.
-* is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool. This applies to npm packages marked as tools. A package can take a runtime, or a `crate:`, `aqua:`, or `gh-release:` tool, as a peer dependency. See [building a dependency with a project's own tools](#building-a-dependency-with-a-projects-own-tools).
+* is a peer dependency of another package of the project. A package that other packages take as a peer, such as `typescript` for a TypeScript plugin, cannot be a tool. This applies to npm packages marked as tools. A package can take a runtime, or a `crate:`, `pypi:`, `aqua:`, or `gh-release:` tool, as a peer dependency. See [building a dependency with a project's own tools](#building-a-dependency-with-a-projects-own-tools).
 
 A package that the project's code or configuration imports is not a tool. For example, `eslint` is not a tool in a project whose `eslint.config.js` imports it, and neither is `vitest` when `vitest.config.ts` imports `vitest/config`.
 
@@ -213,6 +214,46 @@ pnpm builds the crate with the `Cargo.lock` it is published with, as `cargo inst
 [`pnpm outdated`](./cli/outdated.md) lists newer releases of the crate, and [`pnpm update --latest`](./cli/update.md#--latest--l) moves its requirement to the newest stable release and keeps its operator. A complete version stays exact.
 
 pnpm keeps each build in the store, so another project that installs the same release links it without building again. `pnpm install --force` builds it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the build.
+
+## Tools from Python distributions
+
+Added in: v12.31.0
+
+A `pypi:` entry of `devDependencies` installs a Python distribution into an environment of its own and links its commands into `node_modules/.bin`:
+
+```json title="package.json"
+{
+  "devDependencies": {
+    "pre-commit": "pypi:pre-commit@>=4,<5"
+  }
+}
+```
+
+The entry has the form `"<alias>": "pypi:<name>@<specifiers>"`. `<specifiers>` are [PEP 440 version specifiers](https://packaging.python.org/en/latest/specifications/version-specifiers/). A bare version, such as `4.0.1`, selects that release alone. Without specifiers, pnpm takes the newest stable release. [`python.enabled`](./python.md#pythonenabled) does not need to be set, and the distribution is not added to `pyproject.toml`.
+
+[`pnpm add --save-tool`](./cli/add.md#--save-tool) writes the entry:
+
+```sh
+pnpm add --save-tool pypi:pre-commit
+pnx pypi:ruff --version
+```
+
+* pnpm links the commands of the distribution itself: its console and GUI entry points, and the scripts its wheel ships. The distributions it requires add no commands.
+* Each tool gets its own environment. Two tools, or a tool and a [Python project](./python.md), never share a distribution.
+* pnpm installs a tool from wheels only. Installing a wheel runs none of its code, so a tool needs no approval in [`allowBuilds`](./settings/build.md#allowbuilds). A tool that requires a distribution published without a wheel for the platform fails to resolve.
+* The distribution can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
+* The distribution comes from the [Python index](./python.md#python-indexes) that claims its name. [`python.versions`](./python.md#pythonversions), [`python.overrides`](./python.md#pythonoverrides), and [`python.constraints`](./python.md#pythonconstraints) do not apply to a tool.
+* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) does not apply to Python distributions.
+
+`pnpm-lock.yaml` records the tool as `<name>@pypi:<version>`, such as `pre-commit@pypi:4.0.1`. `<name>` is the distribution's [normalized name](https://packaging.python.org/en/latest/specifications/name-normalization/). The entry lists every distribution the environment holds, with the URL and the checksum of each wheel, and the Python version the environment is created with.
+
+* pnpm resolves the tool with the first Python interpreter it finds, or the one [`python.executable`](./python.md#pythonexecutable) names. An install from the lockfile uses an interpreter of the recorded version, and downloads one as it does for a [Python project](./python.md#pythonexecutable) when the machine has none.
+* The lockfile covers the platform the tool was resolved on. A tool whose distributions are the same on every platform installs from it anywhere. For one that takes other wheels or other distributions on another platform, name the platforms in [`supportedArchitectures`](./settings/dependency-resolution.md#supportedarchitectures) and resolve the tool again with `pnpm update`. An install on a platform the lockfile does not cover fails.
+* An install from the lockfile reads no index page. It works with `--offline` once the store holds the wheels and an interpreter.
+
+`pnpm update` resolves the tool again within its specifiers. [`pnpm outdated`](./cli/outdated.md) and [`pnpm update --latest`](./cli/update.md#--latest--l) do not cover Python tools. `pnx pypi:<name>` runs a tool without adding it to a project. `pnpm add -g` does not install Python tools.
+
+pnpm keeps each environment in the store, so another project that installs the same release links it without installing again. `pnpm install --force` installs it again, and [`frozenStore`](./settings/store.md#frozenstore) fails the install when the store does not hold the environment.
 
 ## Building a dependency with a project's own tools
 

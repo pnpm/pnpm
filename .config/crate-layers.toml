@@ -131,6 +131,7 @@ crates = [
   "pnpm-lockfile-verification",
   "pnpm-patching",
   "pnpm-pnpr-client",
+  "pnpm-pypi-tool",
   "pnpm-python-resolver",
   "pnpm-real-hoist",
   "pnpm-registry",
@@ -317,7 +318,7 @@ pnpm-auth-commands = 8
 pnpm-catalogs-config = 2
 pnpm-catalogs-protocol-parser = 1
 pnpm-catalogs-resolver = 3
-pnpm-cli = 88
+pnpm-cli = 89
 pnpm-cmd-shim = 4
 pnpm-crate-tool = 3
 pnpm-config = 21
@@ -328,7 +329,7 @@ pnpm-default-reporter = 7
 pnpm-deps-inspection = 11
 pnpm-deps-inspection-peers = 13
 pnpm-deps-path = 3
-pnpm-deps-restorer = 40
+pnpm-deps-restorer = 41
 pnpm-detect-libc = 1
 pnpm-directory-fetcher = 4
 pnpm-engine-pm-yarn-resolver = 7
@@ -371,7 +372,7 @@ pnpm-network-web-auth-testing = 3
 pnpm-pack = 14
 pnpm-package-extensions = 2
 pnpm-package-is-installable = 3
-pnpm-package-manager = 67
+pnpm-package-manager = 68
 pnpm-package-manifest = 5
 pnpm-package-name = 1
 pnpm-patching = 5
@@ -379,7 +380,8 @@ pnpm-patching-config = 2
 pnpm-pnpr-client = 10
 pnpm-process = 2
 pnpm-publish = 11
-pnpm-python-installer = 20
+pnpm-pypi-tool = 4
+pnpm-python-installer = 23
 pnpm-python-resolver = 2
 pnpm-real-hoist = 2
 pnpm-registry = 5

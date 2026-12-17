@@ -152,18 +152,16 @@ pub fn resolution_cache_key(
         LockfileResolution::Variations(variations) => {
             variant_cache_key(variations, runtime_platform_selector, metadata_key)
         }
-        // Custom resolutions have no built-in warm-cache key, the
-        // cold path consults the pnpmfile custom fetchers, and the
-        // delegated resolution (unknowable here) determines the row
-        // that gets written.
-        #[expect(
-            clippy::match_same_arms,
-            reason = "custom and crate resolutions lack a key for different reasons"
-        )]
-        LockfileResolution::Custom(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
-        // The fetch of a crate reads the build that an earlier install left
-        // in the store, so it has no store index row.
-        LockfileResolution::Crate(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
+        // None of these has a warm-cache key:
+        // - For a custom resolution, the cold path consults the pnpmfile
+        //   custom fetchers, and the delegated resolution (unknowable here)
+        //   determines the row that gets written.
+        // - The fetch of a crate or a Python tool reads the directory that
+        //   an earlier install left in the store, so it has no store index
+        //   row.
+        LockfileResolution::Custom(_)
+        | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_) => Ok(SnapshotCacheKey { value: None, is_git_hosted: false }),
     }
 }
 #[derive(Clone)]

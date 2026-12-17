@@ -242,6 +242,33 @@ fn reuses_a_locked_crate_only_under_its_unchanged_admitting_requirement() {
 }
 
 #[test]
+fn reuses_a_locked_python_tool_only_under_its_unchanged_admitting_specifiers() {
+    let reusable = |locked_specifier: &str, bare_specifier: &str| {
+        let lockfile = single_dep_lockfile("fake-tool", locked_specifier, "pypi:1.0.post1");
+        reusable_importer_dep(
+            &lockfile,
+            ".",
+            "fake-tool",
+            bare_specifier,
+            &registry_context(default_registry()),
+        )
+        .map(|key| key.to_string())
+    };
+    assert_eq!(
+        reusable("pypi:fake-tool@>=1,<2", "pypi:fake-tool@>=1,<2").as_deref(),
+        Some("fake-tool@pypi:1.0.post1"),
+    );
+    assert_eq!(
+        reusable("pypi:Fake_Tool", "pypi:Fake_Tool").as_deref(),
+        Some("fake-tool@pypi:1.0.post1"),
+    );
+    assert_eq!(reusable("pypi:fake-tool@>=1", "pypi:fake-tool@>=1.0"), None);
+    assert_eq!(reusable("pypi:fake-tool@>=2", "pypi:fake-tool@>=2"), None);
+    assert_eq!(reusable("pypi:fake-tool@1.0", "pypi:fake-tool@1.0"), None);
+    assert_eq!(reusable("pypi:other-tool", "pypi:other-tool"), None);
+}
+
+#[test]
 fn reuses_a_locked_crate_that_the_release_picker_would_select() {
     let reusable = |specifier: &str, locked: &str| {
         let lockfile = single_dep_lockfile("fake-tool", specifier, locked);

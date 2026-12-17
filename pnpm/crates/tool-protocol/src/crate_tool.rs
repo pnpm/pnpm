@@ -35,13 +35,8 @@ impl<'a> CrateToolRequest<'a> {
     /// without an alias.
     #[must_use]
     pub fn from_selector(selector: &'a str) -> Option<(Option<&'a str>, Self)> {
-        if let Some(request) = Self::parse(selector) {
-            return Some((None, request));
-        }
-        let start = selector
-            .find(&format!("@{CRATE_PROTOCOL}"))
-            .filter(|start| *start > 0)?;
-        Some((Some(&selector[..start]), Self::parse(&selector[start + 1..])?))
+        let (alias, specifier) = crate::split_alias(selector, CRATE_PROTOCOL)?;
+        Some((alias, Self::parse(specifier)?))
     }
 }
 

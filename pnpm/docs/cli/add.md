@@ -19,6 +19,7 @@ By default, any new package is installed as a production dependency.
 | `pnpm add lodash@npm:awesome-lodash`   | Install `awesome-lodash` as `lodash` |
 | `pnpm add crate:serde`                 | Add a [Cargo](../cargo.md) crate   |
 | `pnpm add --save-tool crate:cargo-nextest` | Add the executables of a crate as a tool |
+| `pnpm add --save-tool pypi:pre-commit` | Add the commands of a Python distribution as a tool |
 | `pnpm add --save-tool turbo`           | Add an npm package as a tool            |
 | `pnpm add pypi:httpx`                  | Add a [Python](../python.md) package |
 
@@ -134,6 +135,8 @@ Install `crate:` packages as Cargo build dependencies.
 ### --save-tool
 
 Add packages to `devDependencies` as [tools](../tools.md#how-a-tool-is-installed). pnpm links their executables into `node_modules/.bin` and sets [`dependenciesMeta.<name>.tool`](../package_json.md#dependenciesmetatool) to `true`. An npm package added this way is an [npm tool](../tools.md#npm-packages-as-tools). A `crate:` package is added as a tool even if `cargo.enabled` is `true`. Without a version requirement, pnpm saves a caret requirement on the newest release, or the operator that `--save-exact` or `--save-prefix` selects.
+
+Since v12.31.0, a `pypi:` package is added as a [Python tool](../tools.md#tools-from-python-distributions) even if `python.enabled` is `true`. Without a version, pnpm saves `>=` the newest release, `~=` with `--save-prefix '~'`, or `==` with `--save-exact`. A requirement with extras, an environment marker, or a URL cannot be a tool.
 
 ### --save-peer
 

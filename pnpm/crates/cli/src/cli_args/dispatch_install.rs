@@ -123,7 +123,10 @@ use miette::Context;
 use pnpm_config::Config;
 use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
 use pnpm_tool_protocol::{
+    CRATE_PROTOCOL,
     CrateToolRequest,
+    PYPI_PROTOCOL,
+    PypiToolRequest,
     strip_tool_protocol,
 };
 use std::path::{
@@ -167,7 +170,7 @@ pub(super) fn add<'a>(ctx: &RunCtx<'a>, mut args: AddArgs) -> miette::Result<Com
 fn route_package_specifiers(args: &mut AddArgs) -> miette::Result<Vec<EcosystemPackageSpecifier>> {
     let package_names = std::mem::take(&mut args.package_names);
     let mut plan = if args.dependency_options.save_tool() {
-        PackageSpecifierPlan::parse_crates_as_tools(package_names)?
+        PackageSpecifierPlan::parse_as_tools(package_names)?
     } else {
         PackageSpecifierPlan::parse(package_names)?
     };
@@ -180,7 +183,7 @@ fn route_package_specifiers(args: &mut AddArgs) -> miette::Result<Vec<EcosystemP
     if args.dependency_options.save_tool() {
         check_tool_selectors(&plan)?;
     } else {
-        reject_aliased_crate_tools(&plan)?;
+        reject_aliased_tools(&plan)?;
     }
     args.package_names = plan.node_packages;
     Ok(plan.ecosystem_packages)
@@ -495,24 +498,28 @@ fn check_tool_selectors(plan: &PackageSpecifierPlan) -> miette::Result<()> {
     if plan.ecosystem_packages.is_empty() {
         return Ok(());
     }
-    Err(miette::miette!("--save-tool cannot add pypi: packages or the Rust toolchain"))
+    Err(miette::miette!("--save-tool cannot add the Rust toolchain"))
 }
 
-/// Without `--save-tool`, a crate is a Cargo dependency, so an alias cannot
-/// turn it into a tool.
-fn reject_aliased_crate_tools(plan: &PackageSpecifierPlan) -> miette::Result<()> {
+/// Without `--save-tool`, a crate is a Cargo dependency and a Python
+/// distribution a Python one, so an alias cannot turn either into a tool.
+fn reject_aliased_tools(plan: &PackageSpecifierPlan) -> miette::Result<()> {
     let aliased = plan.node_packages
         .iter()
         .map(AddRequest::selector)
-        .find_map(CrateToolRequest::from_selector);
+        .find_map(|selector| {
+            let krate = CrateToolRequest::from_selector(selector)
+                .map(|(_, request)| ("crate", CRATE_PROTOCOL, request.name));
+            let distribution = PypiToolRequest::from_selector(selector)
+                .map(|(_, request)| ("Python distribution", PYPI_PROTOCOL, request.name));
+            krate.or(distribution)
+        });
     match aliased {
-        Some((_, request)) => {
-            let name = request.name;
-            Err(miette::miette!(
-                help = "Run `pnpm add --save-tool crate:<name>` to add a crate as a tool.",
-                "crate {name} is named under an alias, which only --save-tool accepts",
-            ))
-        }
+        Some((kind, protocol, name)) => Err(miette::miette!(
+            help =
+                format!("Run `pnpm add --save-tool {protocol}<name>` to add a {kind} as a tool."),
+            "{kind} {name} is named under an alias, which only --save-tool accepts",
+        )),
         None => Ok(()),
     }
 }

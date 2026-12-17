@@ -74,6 +74,14 @@ fn variations_resolution_renders_block_not_flow() {
 }
 
 #[test]
+fn pypi_resolution_renders_block_not_flow() {
+    let yaml = to_string(json!({
+        "resolution": { "type": "pypi", "packages": [{ "name": "a" }] },
+    }));
+    assert_eq!(yaml, "resolution:\n  type: pypi\n  packages:\n    - name: a\n");
+}
+
+#[test]
 fn nan_resolves_as_float() {
     assert!(resolves_float(".nan"));
     assert!(resolves_float("-.inf"));

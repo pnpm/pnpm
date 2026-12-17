@@ -209,6 +209,56 @@ snapshots:
 }
 
 #[tokio::test]
+async fn rejects_pypi_key_and_pypi_resolution_that_do_not_come_together() {
+    let key_alone = "lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    devDependencies:
+      acme:
+        specifier: pypi:acme
+        version: pypi:1.0
+
+packages:
+
+  acme@pypi:1.0:
+    resolution: {tarball: https://codeload.github.com/acme/acme/tar.gz/0123456789abcdef0123456789abcdef01234567}
+
+snapshots:
+
+  acme@pypi:1.0: {}
+";
+    let resolution_alone = "lockfileVersion: '9.0'
+
+packages:
+
+  acme@https://example.com/acme.tgz:
+    resolution: {environments: [], packages: [], python: '3.13', type: pypi}
+
+snapshots:
+
+  acme@https://example.com/acme.tgz: {}
+";
+    for (lockfile, reason) in [
+        (key_alone, "a pypi dependency path is backed by a non-pypi resolution"),
+        (resolution_alone, "a pypi resolution backs a non-pypi dependency path"),
+    ] {
+        let err = verify_lockfile_resolutions::<SilentReporter>(
+            &parse(lockfile),
+            &[],
+            &VerifyLockfileResolutionsOptions::default(),
+        )
+        .await
+        .expect_err("a pypi key and a pypi resolution only come together");
+        let VerifyError::ResolutionShapeMismatch { breakdown, .. } = err else {
+            panic!("expected ResolutionShapeMismatch, got {err:?}");
+        };
+        assert!(breakdown.contains(reason), "breakdown: {breakdown}");
+    }
+}
+
+#[tokio::test]
 async fn accepts_artifact_keys_with_non_registry_resolutions() {
     let lockfile = parse(
         "lockfileVersion: '9.0'

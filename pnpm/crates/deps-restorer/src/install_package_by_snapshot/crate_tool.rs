@@ -4,29 +4,22 @@
 use super::{
     InstallPackageBySnapshot,
     InstallPackageBySnapshotError,
+    built_tool::{
+        BuiltToolError,
+        fetch_built_tool,
+        render_report,
+    },
     fetch::{
-        ExtractedPackageMetadata,
         FetchedCasPaths,
         SnapshotFetch,
-        walk_directory,
     },
 };
-use pnpm_crate_tool::{
-    LockedCrateTool,
-    MANIFEST_FILE,
-};
-use pnpm_directory_fetcher::CopyFiles;
+use pnpm_crate_tool::LockedCrateTool;
 use pnpm_lockfile::{
     CrateResolution,
     PackageKey,
 };
-use std::{
-    path::{
-        Path,
-        PathBuf,
-    },
-    sync::Arc,
-};
+use std::path::PathBuf;
 
 impl InstallPackageBySnapshot<'_> {
     pub(super) async fn fetch_crate_tool(
@@ -52,15 +45,11 @@ impl InstallPackageBySnapshot<'_> {
                 }
                 BuildFailure::Other(message) => build_failed(message),
             })?;
-        let manifest = read_manifest(&built).map_err(build_failed)?;
-        let output = walk_directory(built, CopyFiles::AllFiles)
-            .map_err(InstallPackageBySnapshotError::DirectoryFetch)?;
-        let extracted = ExtractedPackageMetadata {
-            manifest: Some(Arc::new(manifest)),
-            requires_build: Some(false),
-            bins: None,
-        };
-        Ok((Arc::new(pnpm_fs::cas_paths_from_paths(output.files_map)), extracted, true))
+        fetch_built_tool(built)
+            .map_err(|error| match error {
+                BuiltToolError::Manifest(message) => build_failed(message),
+                BuiltToolError::Install(error) => error,
+            })
     }
 
     /// A crate tool builds only with an approval in `allowBuilds` of
@@ -106,21 +95,4 @@ async fn build(tool: LockedCrateTool<'_>) -> Result<PathBuf, BuildFailure> {
                 None => BuildFailure::Other(render_report(&report)),
             }
         })
-}
-
-/// The [`MANIFEST_FILE`] of the build in `built`.
-fn read_manifest(built: &Path) -> Result<serde_json::Value, String> {
-    let path = built.join(MANIFEST_FILE);
-    let manifest =
-        std::fs::read(&path).map_err(|error| format!("read {}: {error}", path.display()))?;
-    serde_json::from_slice(&manifest).map_err(|error| format!("parse {}: {error}", path.display()))
-}
-
-/// `report` and its causes, on one line.
-fn render_report(report: &miette::Report) -> String {
-    report
-        .chain()
-        .map(ToString::to_string)
-        .collect::<Vec<_>>()
-        .join(": ")
 }

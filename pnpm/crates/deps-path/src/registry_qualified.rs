@@ -21,6 +21,7 @@ pub const RESERVED_VERSION_PREFIXES: &[&str] = &[
     "link",
     "npm",
     "pkg",
+    "pypi",
     "runtime",
     "ssh",
     "tool",

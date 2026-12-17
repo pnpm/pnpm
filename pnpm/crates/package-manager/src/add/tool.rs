@@ -77,7 +77,7 @@ pub(super) fn tool_dependency_groups(
 
 /// Whether an add without `--save-tool` keeps `package_name` a tool: the
 /// manifest marks it one, and its `previous` specifier is not an `aqua:`,
-/// `gh-release:`, or `crate:` tool, which an npm specifier replaces. Saving
+/// `gh-release:`, `crate:`, or `pypi:` tool, which an npm specifier replaces. Saving
 /// it to a group other than `devDependencies` makes it a regular
 /// dependency.
 pub(super) fn keeps_tool_flag(

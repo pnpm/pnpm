@@ -831,3 +831,54 @@ fn a_crate_tool_slot_is_named_after_its_build_inputs() {
         format!("fake-tool@crate:1.0.0:{integrity}:fake-inputs"),
     );
 }
+
+#[test]
+fn a_python_tool_slot_is_named_after_its_resolution_and_its_build_inputs() {
+    use pnpm_lockfile::{
+        PkgIdWithPatchHash,
+        PlatformSelector,
+        PypiResolution,
+    };
+
+    struct FakeBuilder;
+    impl pnpm_pypi_tool::PypiToolBuilder for FakeBuilder {
+        fn resolve<'a>(
+            &'a self,
+            _name: &'a str,
+            _specifiers: &'a str,
+        ) -> pnpm_pypi_tool::BuilderFuture<'a, pnpm_pypi_tool::ResolvedPypiTool> {
+            Box::pin(async { unreachable!("the slot identity resolves nothing") })
+        }
+
+        fn build<'a>(
+            &'a self,
+            _tool: pnpm_pypi_tool::LockedPypiTool<'a>,
+        ) -> pnpm_pypi_tool::BuilderFuture<'a, std::path::PathBuf> {
+            Box::pin(async { unreachable!("the slot identity installs nothing") })
+        }
+
+        fn build_inputs(&self) -> String {
+            "fake-inputs".to_string()
+        }
+    }
+    pnpm_pypi_tool::set_builder(std::sync::Arc::new(FakeBuilder));
+    let resolution = |python: &str| {
+        LockfileResolution::Pypi(PypiResolution {
+            python: python.to_string(),
+            environments: Vec::new(),
+            packages: Vec::new(),
+        })
+    };
+    let id = PkgIdWithPatchHash::from("fake-tool@pypi:1.0".to_string());
+    let platform = PlatformSelector { os: "linux".into(), cpu: "x64".into(), libc: None };
+    let identified_with = |python: &str| {
+        super::super::graph_hash::create_full_pkg_id(&id, Some(&resolution(python)), &platform)
+    };
+
+    let slot = identified_with("3.13");
+    dbg!(&slot);
+    assert!(slot.starts_with("fake-tool@pypi:1.0:"));
+    assert!(slot.ends_with(":fake-inputs"));
+    assert_eq!(slot, identified_with("3.13"));
+    assert_ne!(slot, identified_with("3.12"));
+}

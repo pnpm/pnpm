@@ -8,6 +8,11 @@ pub use platform_selection::{
     selector_cpu,
 };
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
+pub use pypi::{
+    PypiPackage,
+    PypiResolution,
+    PypiWheel,
+};
 pub use registry::{
     DeclaredRegistryPrefixes,
     RegistryContext,
@@ -325,7 +330,8 @@ pub struct CrateResolution {
 }
 
 /// The `type` tag of a [`CustomResolution`]. Any tag other than the
-/// built-in kinds (`directory`, `git`, `binary`, `variations`, `crate`) is
+/// built-in kinds (`directory`, `git`, `binary`, `variations`, `crate`,
+/// `pypi`) is
 /// custom, matching `classifyResolution` in
 /// [`pnpm11/resolving/resolver-base/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/resolving/resolver-base/src/index.ts), which routes every
 /// unrecognized `type` to the custom fetch path. Rejecting the built-in
@@ -348,7 +354,7 @@ impl TryFrom<String> for CustomResolutionType {
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
         match value.as_str() {
-            "directory" | "git" | "binary" | "variations" | "crate" => {
+            "directory" | "git" | "binary" | "variations" | "crate" | "pypi" => {
                 Err(format!("`{value}` is a built-in resolution type, not a custom one"))
             }
             _ => Ok(Self(value)),
@@ -389,6 +395,7 @@ pub enum LockfileResolution {
     Binary(BinaryResolution),
     Variations(VariationsResolution),
     Crate(CrateResolution),
+    Pypi(PypiResolution),
     Custom(CustomResolution),
 }
 
@@ -416,12 +423,14 @@ impl LockfileResolution {
             // accepted and dropped (see [`GitResolution::integrity`]).
             // Variations is a meta-shape, the integrity lives on the
             // picked variant's inner resolution, so callers must
-            // resolve through `pick_variant` first. Custom resolutions
+            // resolve through `pick_variant` first. A Python tool has an
+            // integrity per wheel. Custom resolutions
             // are opaque, whatever integrity scheme they carry belongs
             // to the custom fetcher, not the built-in verification.
             LockfileResolution::Directory(_)
             | LockfileResolution::Git(_)
             | LockfileResolution::Variations(_)
+            | LockfileResolution::Pypi(_)
             | LockfileResolution::Custom(_) => None,
         }
     }
@@ -570,6 +579,7 @@ enum TaggedResolution {
     Binary(BinaryResolution),
     Variations(VariationsResolution),
     Crate(CrateResolution),
+    Pypi(PypiResolution),
 }
 
 /// Intermediate helper type for serde.
@@ -612,6 +622,7 @@ impl From<ResolutionSerde> for LockfileResolution {
             ResolutionSerde::Tagged(TaggedResolution::Binary(resolution)) => resolution.into(),
             ResolutionSerde::Tagged(TaggedResolution::Variations(resolution)) => resolution.into(),
             ResolutionSerde::Tagged(TaggedResolution::Crate(resolution)) => resolution.into(),
+            ResolutionSerde::Tagged(TaggedResolution::Pypi(resolution)) => resolution.into(),
             ResolutionSerde::Custom(resolution) => resolution.into(),
         }
     }
@@ -633,6 +644,7 @@ impl From<LockfileResolution> for ResolutionSerde {
                 resolution.pipe(TaggedResolution::from).into()
             }
             LockfileResolution::Crate(resolution) => resolution.pipe(TaggedResolution::from).into(),
+            LockfileResolution::Pypi(resolution) => resolution.pipe(TaggedResolution::from).into(),
             LockfileResolution::Custom(resolution) => resolution.into(),
         }
     }
@@ -642,6 +654,7 @@ impl From<LockfileResolution> for ResolutionSerde {
 mod tests;
 
 mod platform_selection;
+mod pypi;
 mod registry;
 mod revision_url;
 

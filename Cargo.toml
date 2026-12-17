@@ -71,6 +71,7 @@ pnpm-release-record = { path = "pnpm/crates/release-record" }
 pnpm-transparency-log = { path = "pnpm/crates/transparency-log" }
 pnpm-pack = { path = "pnpm/crates/pack" }
 pnpm-publish = { path = "pnpm/crates/publish" }
+pnpm-pypi-tool = { path = "pnpm/crates/pypi-tool" }
 pnpm-python-installer = { path = "pnpm/crates/python-installer" }
 pnpm-rust-toolchain = { path = "pnpm/crates/rust-toolchain" }
 pnpm-python-resolver = { path = "pnpm/crates/python-resolver" }

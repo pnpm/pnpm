@@ -458,6 +458,18 @@ pub(super) fn create_full_pkg_id(
             pnpm_crate_tool::builder().map(|builder| builder.build_inputs()).unwrap_or_default();
         return format!("{pkg_id_with_patch_hash}:{}:{build_inputs}", crate_tool.integrity);
     }
+    // A Python tool's commands name its environment by path, and the
+    // environment depends on the machine. A warm slot is linked without
+    // installing the environment again.
+    if let Some(resolution @ LockfileResolution::Pypi(_)) = resolution {
+        let build_inputs =
+            pnpm_pypi_tool::builder().map(|builder| builder.build_inputs()).unwrap_or_default();
+        let pkg_id = crate::deps_graph::full_pkg_id_without_builtin_integrity(
+            pkg_id_with_patch_hash.as_str(),
+            resolution,
+        );
+        return format!("{pkg_id}:{build_inputs}");
+    }
     if let Some(integrity) = resolution.and_then(LockfileResolution::integrity) {
         return format!("{pkg_id_with_patch_hash}:{integrity}");
     }

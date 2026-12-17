@@ -2083,6 +2083,70 @@ fn crate_tool_entry_is_its_integrity_alone() {
     assert_eq!(restored.packages, lockfile.packages);
 }
 
+/// A Python tool's entry keeps its resolution in both formats: every wheel
+/// has an integrity of its own.
+#[test]
+fn python_tool_entry_round_trips() {
+    let text = text_block_macros::text_block! {
+        "lockfileVersion: '9.0'"
+        ""
+        "importers:"
+        ""
+        "  .:"
+        "    devDependencies:"
+        "      fake-tool:"
+        "        specifier: pypi:fake-tool@>=1"
+        "        version: pypi:1.0.post1"
+        ""
+        "packages:"
+        ""
+        "  fake-tool@pypi:1.0.post1:"
+        "    resolution:"
+        "      environments:"
+        "        - python_version == '3.13'"
+        "      packages:"
+        "        - name: fake-dep"
+        "          version: '2.0'"
+        "          marker: sys_platform == 'win32'"
+        "          wheels:"
+        "            - name: fake_dep-2.0-py3-none-any.whl"
+        "              integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+        "              url: https://files.example.test/download?id=1"
+        "        - name: fake-tool"
+        "          version: 1.0.post1"
+        "          wheels:"
+        "            - integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
+        "              url: https://files.example.test/fake_tool-1.0.post1-py3-none-any.whl"
+        "      python: '3.13'"
+        "      type: pypi"
+        "    hasBin: true"
+        ""
+        "snapshots:"
+        ""
+        "  fake-tool@pypi:1.0.post1: {}"
+        ""
+    };
+    let lockfile = parse(text);
+    assert_eq!(lockfile.to_yaml_string().expect("render the lockfile"), text);
+    let packages = lockfile.packages.as_ref().expect("packages");
+    let crate::LockfileResolution::Pypi(resolution) = &packages
+        .values()
+        .next()
+        .unwrap()
+        .resolution
+    else {
+        panic!("not a pypi resolution");
+    };
+    assert_eq!(resolution.packages[0].wheels[0].file_name(), "fake_dep-2.0-py3-none-any.whl");
+    assert_eq!(
+        resolution.packages[1].wheels[0].file_name(),
+        "fake_tool-1.0.post1-py3-none-any.whl",
+    );
+    let (written, restored) = written_and_read(&lockfile);
+    assert!(written.contains(r#""type": "pypi""#), "{written}");
+    assert_eq!(restored.packages, lockfile.packages);
+}
+
 const RUNTIME_INTEGRITY: &str = "sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==";
 
 fn runtime_entry_integrity() -> String {

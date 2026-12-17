@@ -206,7 +206,7 @@ The keys of `snapshots` are full package keys:
 | Part | Content |
 | --- | --- |
 | `<name>` | The package name from its manifest. |
-| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./tools.md#tools-built-from-crates); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
+| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./tools.md#tools-built-from-crates); `pypi:<version>` for a [tool from a Python distribution](./tools.md#tools-from-python-distributions); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
 | `(patch_hash=<hash>)` | Present when the package is patched. `<hash>` is the hex digest recorded in `patchedDependencies`. |
 | `(<peer>)` | One group for each peer dependency that the package or its dependencies resolved from outside the package. See [peer suffixes](#peer-suffixes). |
 
@@ -311,6 +311,7 @@ packages:
 | `type: git` | `repo`, `commit`, optional `path` | A git repository cloned at `commit`. |
 | `type: binary` | `url`, `integrity`, `bin`, `archive`, optional `prefix` | A binary archive, such as a runtime. |
 | `type: crate` | `integrity` | The archive of a crate in the Cargo index, whose executables pnpm builds. Its key is `<name>@crate:<version>`. |
+| `type: pypi` | `python`, `environments`, `packages` | A [tool from a Python distribution](./tools.md#tools-from-python-distributions). `python` is the Python version of its environment. `environments` are the [environment markers](https://packaging.python.org/en/latest/specifications/dependency-specifiers/#environment-markers) the tool was resolved for. Each entry of `packages` has a `name`, a `version`, an optional `marker`, and `wheels`, each with a `url`, an `integrity`, and a `name` when the URL does not end with the wheel's file name. Its key is `<name>@pypi:<version>`. |
 | `type: variations` | `variants` | Platform-specific resolutions for a runtime or a registry package from an older lockfile. Each variant has a `resolution` and the `targets` it applies to. |
 
 A `type` value other than those above is a custom resolution, defined by a

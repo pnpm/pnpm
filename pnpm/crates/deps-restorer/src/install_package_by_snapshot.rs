@@ -36,8 +36,10 @@ pub fn git_prepare_script_options(
     }
 }
 
+mod built_tool;
 mod crate_tool;
 mod fetch;
+mod pypi_tool;
 
 mod runtime;
 
@@ -258,6 +260,14 @@ pub enum InstallPackageBySnapshotError {
     #[display("Failed to build crate tool \"{package_key}\": {message}")]
     #[diagnostic(code(ERR_PNPM_CRATE_BUILD_FAILED))]
     CrateBuild {
+        package_key: String,
+        #[error(not(source))]
+        message: String,
+    },
+
+    #[display("Failed to install Python tool \"{package_key}\": {message}")]
+    #[diagnostic(code(ERR_PNPM_PYPI_TOOL_INSTALL_FAILED))]
+    PypiToolInstall {
         package_key: String,
         #[error(not(source))]
         message: String,

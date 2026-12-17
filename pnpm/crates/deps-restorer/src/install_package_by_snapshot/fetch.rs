@@ -358,6 +358,7 @@ impl InstallPackageBySnapshot<'_> {
             LockfileResolution::Crate(resolution) => {
                 self.fetch_crate_tool(&fetch, resolution).await
             }
+            LockfileResolution::Pypi(resolution) => self.fetch_pypi_tool(&fetch, resolution).await,
             LockfileResolution::Git(git_resolution) => self
                 .fetch_git::<Reporter>(&fetch, git_resolution, &allow_build)
                 .await

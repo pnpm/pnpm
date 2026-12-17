@@ -43,6 +43,7 @@ pub(super) fn npm_registry_tarball(resolution: &LockfileResolution) -> Option<Op
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => None,
     }
 }
