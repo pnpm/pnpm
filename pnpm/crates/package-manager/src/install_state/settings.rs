@@ -10,6 +10,7 @@ pub(crate) use recorded_values::{
     release_tool_hashes,
 };
 pub(crate) use registry_prefixes::{
+    ComparedRegistryRoutes,
     ResolvedImporters,
     recorded_default_registry,
     recorded_registry_prefixes,
@@ -123,6 +124,7 @@ pub(crate) fn first_setting_drift(
     load_prune_versions: &dyn Fn() -> Option<ResolvedPackageVersions>,
     layout: crate::RepeatInstallLayout<'_>,
     ignored_workspace_state_settings: &[&str],
+    registry_routes: ComparedRegistryRoutes,
 ) -> Option<&'static str> {
     let current = current_settings(
         config,
@@ -134,6 +136,7 @@ pub(crate) fn first_setting_drift(
         recorded: &state.settings,
         live: &current,
         ignored: ignored_workspace_state_settings,
+        registry_routes,
         config,
         prune_versions: LazyCell::new(load_prune_versions),
     }
@@ -154,6 +157,7 @@ struct SettingsComparison<'a> {
     recorded: &'a WorkspaceStateSettings,
     live: &'a WorkspaceStateSettings,
     ignored: &'a [&'a str],
+    registry_routes: ComparedRegistryRoutes,
     config: &'a Config,
     prune_versions:
         LazyCell<Option<ResolvedPackageVersions>, &'a dyn Fn() -> Option<ResolvedPackageVersions>>,
@@ -230,9 +234,7 @@ impl SettingsComparison<'_> {
         );
         let registry_keys_drift = registry_key_settings_differ(recorded, live);
         return_drift_if!(self, "registryPrefixes", registry_keys_drift);
-        if self.registry_routes_differ() {
-            return Some("registryRoutes");
-        }
+        return_drift_if!(self, "registryRoutes", self.registry_routes_differ());
         let reference_time_drift = reference_time_moved_back(
             recorded.reference_time.as_deref(),
             live.reference_time.as_deref(),

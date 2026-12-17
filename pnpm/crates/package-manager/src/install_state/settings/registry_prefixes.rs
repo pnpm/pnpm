@@ -41,12 +41,22 @@ pub(crate) fn records_registry_keys_of(
         && settings.default_registry == recorded_default_registry(config)
 }
 
+/// The recorded scope routes a gate holds the live ones to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ComparedRegistryRoutes {
+    /// [`WorkspaceStateSettings::registry_routes`](pnpm_workspace_state::WorkspaceStateSettings::registry_routes).
+    Resolved,
+    /// [`WorkspaceStateSettings::installed_registry_routes`](pnpm_workspace_state::WorkspaceStateSettings::installed_registry_routes)
+    /// where the state records them.
+    Installed,
+}
+
 impl SettingsComparison<'_> {
     pub(super) fn registry_routes_differ(&self) -> bool {
         let live = self.live.registry_routes.as_ref();
         match self.recorded.installed_registry_routes.as_ref() {
             Some(installed) if Some(installed) != live => true,
-            Some(_) if self.ignored.contains(&"registryRoutes") => false,
+            Some(_) if self.registry_routes == ComparedRegistryRoutes::Installed => false,
             _ => self.recorded.registry_routes.as_ref() != live,
         }
     }

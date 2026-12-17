@@ -615,46 +615,42 @@ fn returns_skipped_when_a_scope_moves_to_another_registry() {
         Decision::Skipped { reason } if reason.contains("settings"),
     ));
 }
+/// A script runs the same whichever registry a scope routes to, so the run
+/// gate leaves resolving against the new one to the next install, which the
+/// state still asks for.
 #[test]
-fn run_checks_registry_routes_when_its_install_can_resolve_the_whole_lockfile() {
-    for (ci, filtered, shared_lockfile, selected_resolved, expects_drift) in [
-        (true, false, true, false, false),
-        (false, true, true, true, false),
-        (false, true, true, false, true),
-        (false, true, false, true, true),
-        (false, false, true, true, true),
+fn run_gate_passes_when_a_scope_route_changes() {
+    for (case, resolved_routed, installed_routed, live_routed) in [
+        ("the route was removed", true, None, false),
+        ("the route was added", false, None, true),
+        ("the projects were installed under another route", false, Some(true), false),
     ] {
+        eprintln!("case: {case}");
         let (dir, config) = super::setup_content_check_project();
-        let mut config = config.clone();
-        config.ci = ci;
-        config.shared_workspace_lockfile = shared_lockfile;
-        config.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
-        if filtered {
-            config.filter.push(".".into());
-        }
+        let mut routed = config.clone();
+        routed.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
+        let routed: &'static Config = routed.leak();
+        let config_of = |is_routed: bool| if is_routed { routed } else { config };
+        let routes_of = |is_routed: bool| {
+            crate::install_state::settings::recorded_registry_routes(config_of(is_routed))
+        };
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
-        state.settings.selected_registry_routes_resolved = selected_resolved;
-        state.settings.installed_registry_routes =
-            Some(crate::install_state::settings::recorded_registry_routes(&config));
+        state.settings.registry_routes = Some(routes_of(resolved_routed));
+        state.settings.installed_registry_routes = installed_routed.map(&routes_of);
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
+        let live = config_of(live_routed);
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];
-        let status = super::workspace_deps_status_for_selected(
-            &dir,
-            config.leak(),
-            &projects,
-            &[dir.path()],
-        );
-        let expected = if expects_drift {
-            super::RunDepsStatus::Outdated {
-                issue: "The value of the registryRoutes setting has changed".into(),
-                install_args: Vec::new(),
-                dependency_filters: Vec::new(),
-            }
-        } else {
-            super::RunDepsStatus::UpToDate
-        };
-        assert_eq!(status, expected);
+
+        let status = super::single_project_deps_status(&dir, live, &projects);
+
+        assert_eq!(status, super::RunDepsStatus::UpToDate);
+        let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
+        assert_eq!(state.settings.registry_routes, Some(routes_of(resolved_routed)));
+        assert!(matches!(
+            check(dir.path(), live, pnpm_config::NodeLinker::Isolated, &projects),
+            Decision::Skipped { reason } if reason.contains("settings"),
+        ));
     }
 }
 

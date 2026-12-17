@@ -1427,8 +1427,9 @@ fn a_workspace_bin_renamed(layout: Layout) {
 /// version `b` locked.
 ///
 /// The routes a lockfile was resolved through live in the workspace state,
-/// which the run gate's oracle, a copy without `node_modules`, does not have.
-/// So the install in place is the oracle here.
+/// which the oracle, a copy without `node_modules`, does not have. So the
+/// install in place is the install gate's oracle here, and the run gate
+/// leaves the move to it.
 fn a_scope_route_moved(layout: Layout) {
     let scenario = Scenario::new(layout);
     let old_registry = scenario.fixture.registry.mock_instance.url().to_string();
@@ -1455,8 +1456,8 @@ fn a_scope_route_moved(layout: Layout) {
         Some(&format!("{{ '@pnpm.e2e': '{}' }}", new_registry.url())),
     );
     assert!(
-        !scenario.exec(&["b"], "error"),
-        "{layout:?}: b's locked dependency is not served by the registry its scope moved to",
+        scenario.exec(&["b"], "error"),
+        "{layout:?}: b's script runs from the installed tree, whichever registry its scope routes to",
     );
     scenario.assert_install_gate(None, AllowedRefusal::None);
     for selection in [&["a"][..], &["b"], &["c"], &PROJECTS] {

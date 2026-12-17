@@ -38,6 +38,11 @@ fn setup() -> (TempDir, std::path::PathBuf, AddMockedRegistry) {
 
 /// Route the `@pnpm.e2e` scope to `registry`, replacing an earlier route.
 fn route_scope(workspace: &Path, registry: &str) {
+    unroute_scope(workspace);
+    append_workspace_yaml_key(workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
+}
+
+fn unroute_scope(workspace: &Path) {
     let yaml_path = workspace.join("pnpm-workspace.yaml");
     let yaml = fs::read_to_string(&yaml_path).expect("read pnpm-workspace.yaml");
     let kept: Vec<&str> = yaml
@@ -45,7 +50,6 @@ fn route_scope(workspace: &Path, registry: &str) {
         .filter(|line| !line.starts_with("registries:"))
         .collect();
     fs::write(&yaml_path, format!("{}\n", kept.join("\n"))).expect("write pnpm-workspace.yaml");
-    append_workspace_yaml_key(workspace, "registries", format!("{{ '@pnpm.e2e': '{registry}' }}"));
 }
 
 /// The sorted `packages:` keys recorded for `name`.
@@ -163,8 +167,47 @@ fn a_frozen_install_keeps_the_moved_packages_and_the_recorded_routes() {
     drop((root, anchor, new));
 }
 
+/// A script runs from the installed tree, so a route that is gone when
+/// `pnpm exec` runs starts no install. The record of where the packages came
+/// from stays for the next `pnpm install`.
 #[test]
-fn a_filtered_install_handles_moved_routes_for_its_selected_project() {
+fn exec_runs_without_an_install_after_a_scope_route_is_removed() {
+    let (root, workspace, anchor) = setup();
+    let old = anchor.mock_instance.url().to_string();
+    route_scope(&workspace, &old);
+    fs::write(
+        workspace.join("package.json"),
+        format!(r#"{{ "name": "test-registry-routes", "version": "1.0.0", "dependencies": {{ "{PARENT}": "100.0.0" }} }}"#),
+    )
+    .expect("write package.json");
+    pnpm_in(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let written = fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile");
+
+    unroute_scope(&workspace);
+    pnpm_in(&workspace)
+        .with_args(["--config.verify-deps-before-run=error", "exec", "node", "--version"])
+        .assert()
+        .success();
+
+    assert_eq!(
+        fs::read_to_string(workspace.join(Lockfile::FILE_NAME)).expect("read lockfile"),
+        written,
+    );
+    assert_eq!(
+        recorded_registry_routes(&workspace)
+            .expect("the install records the routes")
+            .get("@pnpm.e2e"),
+        Some(&old),
+    );
+
+    drop((root, anchor));
+}
+
+#[test]
+fn filtered_commands_run_without_an_install_after_a_scope_moves() {
     let (root, workspace, anchor) = setup();
     append_workspace_yaml_key(&workspace, "packages", "['projects/*']");
     let new = TestRegistry::start_with_public_url(anchor.mock_instance.server_url());
@@ -195,26 +238,15 @@ fn a_filtered_install_handles_moved_routes_for_its_selected_project() {
                 "--version",
             ])
             .assert()
+            .success();
     };
-    check("first").failure();
+    check("first");
+    check("second");
     pnpm_in(&workspace)
         .with_args(["--filter", "first", "install"])
         .assert()
         .success();
-    check("first").success();
-    check("second").failure();
-    pnpm_in(&workspace)
-        .with_args([
-            "--filter",
-            "second",
-            "--config.verify-deps-before-run=install",
-            "exec",
-            "node",
-            "--version",
-        ])
-        .assert()
-        .success();
-    check("second").success();
-    check("first").success();
+    check("first");
+    check("second");
     drop((root, anchor, new));
 }

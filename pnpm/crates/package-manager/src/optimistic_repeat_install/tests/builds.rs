@@ -217,6 +217,7 @@ fn a_patch_file_recorded_by_its_absolute_path_matches_its_configured_path() {
                 supported_architectures: None,
             },
             &[],
+            crate::install_state::settings::ComparedRegistryRoutes::Resolved,
         )
     };
     assert_eq!(drift(&config), None);
@@ -258,7 +259,8 @@ fn a_patch_file_recorded_by_its_absolute_path_matches_its_configured_path() {
                 included: isolated_included(),
                 supported_architectures: None
             },
-            &[]
+            &[],
+            crate::install_state::settings::ComparedRegistryRoutes::Resolved,
         ),
         None,
         "an empty record names no patch, as an unset config does",

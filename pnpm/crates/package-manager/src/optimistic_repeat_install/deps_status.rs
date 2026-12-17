@@ -21,20 +21,26 @@ use super::{
     relocation::relocated_state,
     wanted_lockfile_file_has_content,
 };
-use crate::install_state::settings::GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY;
+use crate::install_state::settings::{
+    ComparedRegistryRoutes,
+    GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY,
+};
 
 /// The workspace-state settings the run check does not compare. Scripts always
 /// run with the default dependency groups, and with the runtime the last
 /// install linked or skipped. A script runs the same from
-/// whichever store and virtual store `node_modules` was linked from, and
-/// whatever keys the lockfile records. Only an install acts on store location
-/// changes, re-keys the lockfile, or applies a change to lockfile verification.
+/// whichever store and virtual store `node_modules` was linked from,
+/// whatever keys the lockfile records, and whichever registry a scope routes
+/// to. Only an install acts on store location changes, re-keys the lockfile,
+/// resolves it against another registry, or applies a change to lockfile
+/// verification.
 pub(super) const RUN_IGNORED_SETTINGS: &[&str] = &[
     "dependencyFilters",
     "dev",
     "optional",
     "production",
     "registryPrefixes",
+    "registryRoutes",
     "runtime",
     "runtimeOnFail",
     "storeDir",
@@ -113,10 +119,12 @@ pub fn check_deps_status_before_run(
     } else {
         Scope::Selected(selected_project_dirs)
     };
-    let ignored_settings = run_ignored_settings(check, state, scope);
+    let ignored_settings = run_ignored_settings(check);
     let policy = GatePolicy {
         gate: Gate::Run,
         ignored_settings: &ignored_settings,
+        // Not compared: `RUN_IGNORED_SETTINGS` holds `registryRoutes`.
+        registry_routes: ComparedRegistryRoutes::Resolved,
         check_local_file_deps: false,
         check_dangling_direct_links: false,
         missing_wanted_lockfile: MissingWantedLockfile::RequireWantedLockfile,
@@ -130,19 +138,10 @@ pub fn check_deps_status_before_run(
     }
 }
 
-fn run_ignored_settings(
-    check: &OptimisticRepeatInstallCheck<'_>,
-    state: &WorkspaceState,
-    scope: Scope<'_>,
-) -> Vec<&'static str> {
+fn run_ignored_settings(check: &OptimisticRepeatInstallCheck<'_>) -> Vec<&'static str> {
     let mut ignored_settings = RUN_IGNORED_SETTINGS.to_vec();
-    let frozen = install_would_run_frozen(check);
-    if frozen {
+    if install_would_run_frozen(check) {
         ignored_settings.push("autoDedupe");
-    }
-    // Only a full resolution can replace the recorded routes of every plain key.
-    if frozen || super::selected_routes_resolved(check, state, scope) {
-        ignored_settings.push("registryRoutes");
     }
     ignored_settings
 }

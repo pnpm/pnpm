@@ -12,6 +12,7 @@ use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
 use super::{
+    ComparedRegistryRoutes,
     InstallInputs,
     LockfileConflictCheckFailure,
     OptimisticRepeatInstallCheck,
@@ -36,6 +37,7 @@ use super::{
         prove_move,
         rekeyed_validation_now,
     },
+    require_recorded_registry_routes,
     settle::current_lockfile_unusable_with_non_empty_wanted,
     validation::{
         FileDigest,
@@ -58,6 +60,7 @@ pub(super) struct GatePolicy<'a> {
     pub(super) gate: Gate,
     /// Workspace-state setting keys the gate ignores when comparing settings.
     pub(super) ignored_settings: &'a [&'static str],
+    pub(super) registry_routes: ComparedRegistryRoutes,
     /// Whether local file dependencies (`file:` specs, overrides, package
     /// extensions) force a reinstall.
     pub(super) check_local_file_deps: bool,
@@ -188,6 +191,9 @@ pub(super) fn decide(
         check_newer_patches(check, policy, &drift.current)?;
     }
     if !held.is_empty() {
+        if !policy.ignored_settings.contains(&"registryRoutes") {
+            require_recorded_registry_routes(state, &held)?;
+        }
         held_projects_match_lockfile(check, state, &held, &drift.current)?;
     }
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
@@ -263,6 +269,7 @@ fn check_settings_and_workspace_freshness(
         &|| pruned_excludes::installed_versions(check, state, scope),
         check.layout,
         policy.ignored_settings,
+        policy.registry_routes,
     ) {
         return Err(Stale::SettingChanged(setting));
     }
