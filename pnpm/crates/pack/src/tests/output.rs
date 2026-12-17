@@ -67,7 +67,6 @@ fn pack_writes_to_an_output_directory_without_read_permission() {
     let out_dir = outer.path().join("out");
     std::fs::create_dir(&out_dir).unwrap();
     std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o300)).unwrap();
-    let unreadable = std::fs::read_dir(&out_dir).is_err();
     let (_dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
     opts.output.out = Some(
         out_dir
@@ -89,9 +88,6 @@ fn pack_writes_to_an_output_directory_without_read_permission() {
             results
         });
     let _ = std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o755));
-    if !unreadable {
-        return;
-    }
     let first = first.unwrap();
     assert_eq!(
         first.tarball_path,
