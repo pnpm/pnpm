@@ -342,8 +342,6 @@ fn skips_malformed_env_documents_without_exclusion_pruning() {
     assert!(!yaml.contains("stale:"), "an unused build placeholder is pruned");
 }
 
-/// `allowBuildsPrune` drops decided entries whose package the lockfile no
-/// longer resolves; with the setting off they stay.
 #[test]
 fn prunes_decided_allow_builds_only_when_allow_builds_prune_is_enabled() {
     for enabled in [false, true] {

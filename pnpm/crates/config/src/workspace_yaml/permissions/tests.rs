@@ -38,6 +38,18 @@ fn folds_build_permissions_into_allow_builds() {
         config.allow_skills,
         HashMap::from([("drizzle-kit".to_string(), SkillsPermission::All(true))]),
     );
+    assert_eq!(
+        config.allow_builds_from_permissions,
+        HashMap::from([("sharp".to_string(), true), ("drizzle-kit".to_string(), false)]),
+    );
+}
+
+#[test]
+fn a_layer_replacing_allow_builds_drops_earlier_permission_decisions() {
+    let mut config = applied("permissions:\n  drizzle-kit:\n    build: false\n");
+    parse("allowBuilds:\n  esbuild: true\n").apply_to(&mut config, Path::new("/workspace"));
+    assert_eq!(config.allow_builds, HashMap::from([("esbuild".to_string(), true)]));
+    assert_eq!(config.allow_builds_from_permissions, HashMap::new());
 }
 
 #[test]

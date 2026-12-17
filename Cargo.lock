@@ -7585,6 +7585,7 @@ dependencies = [
  "pnpm-deps-path",
  "pnpm-fs",
  "pnpm-package-manifest",
+ "pnpm-tool-protocol",
  "pnpm-workspace",
  "pnpm-yaml-document-sync",
  "serde",

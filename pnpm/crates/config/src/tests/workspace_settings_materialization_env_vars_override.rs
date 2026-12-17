@@ -741,6 +741,21 @@ pub fn anchoring_to_a_created_workspace_matches_loading_inside_it() {
 }
 
 #[test]
+pub fn allow_builds_from_pnpm_config_env_replaces_the_yaml_block() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "allowBuilds:\n  foo: true\n")
+        .expect("write pnpm-workspace.yaml");
+    set_fake_env(&[("PNPM_CONFIG_ALLOW_BUILDS", r#"{"foo": true, "bar": false}"#)]);
+    let config = load_with_fake_env(tmp.path());
+    assert_eq!(
+        config.allow_builds,
+        std::collections::HashMap::from([("foo".to_string(), true), ("bar".to_string(), false)]),
+    );
+    assert!(config.allow_builds_override);
+}
+
+#[test]
 pub fn exclude_prune_settings_from_pnpm_config_env() {
     fake_env!(load_with_fake_env);
     let tmp = tempdir().unwrap();
