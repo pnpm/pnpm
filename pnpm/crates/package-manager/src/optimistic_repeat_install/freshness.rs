@@ -8,11 +8,18 @@ pub(crate) use drift::{
     InputDrift,
     ProjectStatus,
 };
+pub(super) use policy::{
+    Gate,
+    GatePolicy,
+    MissingWantedLockfile,
+    NewerPatch,
+    RecordedGroups,
+};
+
 use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
 use super::{
-    ComparedRegistryRoutes,
     InstallInputs,
     LockfileConflictCheckFailure,
     OptimisticRepeatInstallCheck,
@@ -29,15 +36,14 @@ use super::{
     first_lockfile_requiring_conflict_safe_install,
     first_setting_drift,
     held_project_dirs,
-    held_projects_match_lockfile,
     local_file_blocks_fast_path,
+    manifest_agreement::held_projects_match_lockfile,
     pnpmfiles_drift,
     project_structure_matches,
     relocation::{
         prove_move,
         rekeyed_validation_now,
     },
-    require_recorded_registry_routes,
     settle::current_lockfile_unusable_with_non_empty_wanted,
     validation::{
         FileDigest,
@@ -50,61 +56,10 @@ use std::collections::HashSet;
 
 mod drift;
 mod missing_lockfile;
+mod policy;
 mod pruned_excludes;
 mod registry_keys;
 mod stand_in_writes;
-
-/// What a gate does differently in [`decide`].
-pub(super) struct GatePolicy<'a> {
-    /// The gate a failed state write is logged under.
-    pub(super) gate: Gate,
-    /// Workspace-state setting keys the gate ignores when comparing settings.
-    pub(super) ignored_settings: &'a [&'static str],
-    pub(super) registry_routes: ComparedRegistryRoutes,
-    /// Whether local file dependencies (`file:` specs, overrides, package
-    /// extensions) force a reinstall.
-    pub(super) check_local_file_deps: bool,
-    /// Whether dangling direct dependency symlinks force a reinstall.
-    pub(super) check_dangling_direct_links: bool,
-    pub(super) missing_wanted_lockfile: MissingWantedLockfile,
-    pub(super) newer_patch: NewerPatch,
-    pub(super) recorded_groups: RecordedGroups,
-}
-
-pub(super) enum Gate {
-    Install,
-    Run,
-}
-
-/// What a gate does when `pnpm-lock.yaml` is missing.
-pub(super) enum MissingWantedLockfile {
-    /// Write `pnpm-lock.yaml` from the current lockfile, as a full install
-    /// would.
-    Restore,
-    /// Refuse the check without writing the lockfile.
-    RequireWantedLockfile,
-}
-
-/// What a gate does with a patch file whose content changed since the last
-/// validation. An edit in place keeps the `patchedDependencies` entry, so the
-/// settings comparison cannot see it, but it changes the patched output.
-pub(super) enum NewerPatch {
-    /// Report the tree stale.
-    Refuse,
-    /// Report it current when every patch still hashes to what the lockfile
-    /// records.
-    CompareHash,
-}
-
-/// The dependency groups a refreshed state records.
-pub(super) enum RecordedGroups {
-    /// The groups this run uses, which the gate compared with the recorded
-    /// ones.
-    Current,
-    /// The recorded groups, for a gate that ignores group drift and must not
-    /// overwrite what the last install recorded.
-    Kept,
-}
 
 /// Why [`decide`] cannot report the tree current. Each gate words it
 /// for its own audience.
@@ -191,10 +146,7 @@ pub(super) fn decide(
         check_newer_patches(check, policy, &drift.current)?;
     }
     if !held.is_empty() {
-        if !policy.ignored_settings.contains(&"registryRoutes") {
-            require_recorded_registry_routes(state, &held)?;
-        }
-        held_projects_match_lockfile(check, state, &held, &drift.current)?;
+        held_projects_match_lockfile(check, state, &held, &drift.current, policy)?;
     }
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
     if drift.lockfile_unchanged() {

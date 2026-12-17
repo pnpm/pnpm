@@ -23,11 +23,7 @@ pub use deps_status::{
     RunDepsStatus,
     check_deps_status_before_run,
 };
-pub(crate) use manifest_agreement::{
-    ManifestStat,
-    held_projects_match_lockfile,
-    require_recorded_registry_routes,
-};
+pub(crate) use manifest_agreement::ManifestStat;
 pub(crate) use modules_dirs::project_id;
 pub use up_to_date::{
     GateWorkspace,
