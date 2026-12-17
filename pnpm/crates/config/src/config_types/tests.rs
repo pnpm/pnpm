@@ -411,5 +411,13 @@ fn wrap_scalar_for_list_setting_wraps_only_list_settings() {
             wrap_scalar_for_list_setting("childConcurrency", json!("lots"), target),
             json!("lots"),
         );
+        assert_eq!(
+            wrap_scalar_for_list_setting("minimumReleaseAgeExclude", json!(false), target),
+            json!(["false"]),
+        );
+        assert_eq!(
+            wrap_scalar_for_list_setting("strictPeerDependencies", json!(true), target),
+            json!(true),
+        );
     }
 }

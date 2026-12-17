@@ -802,6 +802,7 @@ fn project_set_saves_a_plain_value_for_a_list_setting_as_a_one_item_list() {
         ("minimumReleaseAgeExclude", "is-odd"),
         ("onlyBuiltDependencies", "esbuild"),
         ("publicHoistPattern", "*eslint*"),
+        ("trustPolicyExclude", "false"),
     ] {
         command()
             .with_args(["config", "set", "--location=project", key, value])

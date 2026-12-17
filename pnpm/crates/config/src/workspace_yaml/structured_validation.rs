@@ -94,18 +94,24 @@ pub fn validate_nested_setting(
 }
 
 /// Turn a plain string into a one-item list when the key holds a list: the
-/// loader reads the list and refuses the bare string. Any other value comes
-/// back unchanged.
+/// loader reads the list and refuses the bare string. `true` and `false` count
+/// as plain strings here, since `config set` reads them as booleans. Any other
+/// value comes back unchanged.
 #[must_use]
 pub fn wrap_scalar_for_list_setting(
     camel_key: &str,
     value: Value,
     target: YamlConfigTarget,
 ) -> Value {
-    if !value.is_string() || validate_nested_setting(camel_key, &value, target).is_ok() {
+    let text = match &value {
+        Value::String(text) => text.clone(),
+        Value::Bool(flag) => flag.to_string(),
+        _ => return value,
+    };
+    if validate_nested_setting(camel_key, &value, target).is_ok() {
         return value;
     }
-    let list = Value::Array(vec![value.clone()]);
+    let list = Value::Array(vec![Value::String(text)]);
     if validate_nested_setting(camel_key, &list, target).is_ok() { list } else { value }
 }
 
