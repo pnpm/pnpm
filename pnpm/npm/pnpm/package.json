@@ -10,7 +10,7 @@
       "./dist/node_modules/node-gyp/gyp/gyp"
     ]
   },
-  "version": "12.30.0",
+  "version": "12.30.1",
   "description": "Fast, disk space efficient package manager",
   "keywords": [
     "pnpm",
