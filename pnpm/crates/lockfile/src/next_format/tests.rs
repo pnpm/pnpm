@@ -2014,20 +2014,16 @@ fn next_format_writes_tool_keys_and_reads_both_spellings() {
     assert!(!v9_text.contains("tool:"), "{v9_text}");
 
     let (next_text, _) = written_and_read(&lockfile);
-    for spelled in [
-        r#""node@tool:22.0.0""#,
-        r#""version": "tool:22.0.0""#,
-        r#""specifier": "runtime:^22.0.0""#,
-    ] {
+    for spelled in
+        [r#""node@tool:22.0.0""#, r#""version": "tool:22.0.0""#, r#""specifier": "tool:^22.0.0""#]
+    {
         assert!(next_text.contains(spelled), "{next_text}");
     }
-    assert!(!next_text.contains(r#""runtime:22.0.0"#), "{next_text}");
-    assert!(!next_text.contains("@runtime:"), "{next_text}");
+    assert!(!next_text.contains("runtime:"), "{next_text}");
 
-    let runtime_spelled = next_text
-        .replace("node@tool:", "node@runtime:")
-        .replace(r#""version": "tool:"#, r#""version": "runtime:"#);
-    assert_eq!(parse(&runtime_spelled), as_next(lockfile));
+    let next = as_next(lockfile);
+    assert_eq!(parse(&next_text), next);
+    assert_eq!(parse(&next_text.replace("tool:", "runtime:")), next);
 }
 
 /// A crate tool's entry records its integrity alone: the `crate:` key says
