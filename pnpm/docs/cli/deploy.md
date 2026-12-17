@@ -80,7 +80,7 @@ with `ERR_PNPM_DEPLOY_DIR_NOT_EMPTY` if the target directory is not empty.
 
 ### --frozen-lockfile
 
-Fail the deployment if the workspace lockfile is not in sync with the `package.json` of the deployed project, or of a workspace project deployed with it. The failure is `ERR_PNPM_OUTDATED_LOCKFILE`, or `ERR_PNPM_NO_LOCKFILE` when the lockfile the projects need is missing. Nothing is written to the target directory.
+Fail the deployment if the workspace lockfile is not in sync with the `package.json` of the deployed project, or of a workspace project deployed with it. The failure is `ERR_PNPM_OUTDATED_LOCKFILE`, or `ERR_PNPM_NO_LOCKFILE` when the lockfile is missing and a project it would cover has dependencies. Nothing is written to the target directory.
 
 The check is the one [`pnpm install --frozen-lockfile`](./install.md#--frozen-lockfile) runs for the same projects, so [`--ignore-manifest-check`](./install.md#--ignore-manifest-check) skips the comparison with `package.json`. With [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) set to `false`, pnpm checks only the lockfile of the deployed project.
 

@@ -308,8 +308,10 @@ fn deploy_does_not_freeze_the_lockfile_by_default_in_ci() {
     }
 }
 
+/// The lockfile records what the hook rewrites, so a check that read the
+/// manifest as written would reject it.
 #[test]
-fn frozen_deploy_checks_the_manifests_the_source_pnpmfile_rewrites() {
+fn frozen_deploy_accepts_a_lockfile_that_records_the_source_pnpmfile_rewrites() {
     // With one lockfile per project the deploy install does not load the
     // workspace pnpmfile, so that mode deploys the manifest as written.
     for mode in [DeployMode::Shared, DeployMode::Legacy] {
