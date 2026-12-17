@@ -469,6 +469,6 @@ async fn pnx_runs_a_python_tool_without_a_project() {
         !root
             .path()
             .join("package.json")
-            .exists()
+            .exists(),
     );
 }
