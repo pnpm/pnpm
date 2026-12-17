@@ -210,17 +210,16 @@ pub(in crate::install) fn initial_materialization_ids(
             .collect(),
     }
 }
-/// pnpm's headless installer announces itself whenever it is entered (also
+/// The headless installer announces itself whenever it is entered (also
 /// on a cold `node_modules` and on subset (`--filter`) installs) not only
 /// when nothing needs to be materialized.
 ///
-/// `importing_only` gets upstream's `ignorePackageManifest` wording instead;
+/// `importing_only` uses the `ignorePackageManifest` wording instead;
 /// `pnpm fetch` is the one caller combining `ignore_manifest_check` with a
 /// non-full install, and the flag alone can't identify it because `install
 /// --ignore-manifest-check` is a user-facing way to skip the frozen freshness
-/// gate on a full install. Upstream's headless entry returns before the
-/// announcement for an empty lockfile (`isEmptyLockfile`), and an explicit
-/// `pnpm rebuild` is not an install, so both stay silent.
+/// gate on a full install. An empty lockfile and an explicit `pnpm rebuild`
+/// (not an install) both stay silent.
 #[cfg_attr(
     dylint_lib = "perfectionist",
     expect(

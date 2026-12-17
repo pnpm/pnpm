@@ -7,11 +7,10 @@
 //! `pnpm:skipped-optional-dependency` for every optional+incompatible
 //! one.
 //!
-//! Pacquet's install path is lockfile-driven and has no resolver, so
-//! the headless re-check is the only relevant emit site. Running it
-//! every install also means the set is recomputed against the current
-//! host, since the host arch may have changed since the previous
-//! install wrote `.modules.yaml`.
+//! `deps-restorer` is lockfile-driven, so the headless re-check is the
+//! only emit site. Running it every install also means the set is
+//! recomputed against the current host, since the host arch may have
+//! changed since the previous install wrote `.modules.yaml`.
 
 pub(crate) use patched::snapshot_is_patched;
 pub use platform::{

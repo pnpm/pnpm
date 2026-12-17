@@ -226,8 +226,7 @@ mod locked_peer_provider_preferences {
         }
     }
 
-    /// Mirror of upstream `createTree` (`resolvePeers.ts:814`): the
-    /// importer directly depends on `peer@1.0.0` (the current
+    /// The importer directly depends on `peer@1.0.0` (the current
     /// provider), `retainer` (which keeps `peer@2.0.0` reachable), and
     /// `wrapper`, whose child `consumer` carries the locked context
     /// binding `peer` to `peer@2.0.0`.
@@ -300,8 +299,6 @@ mod locked_peer_provider_preferences {
         }
     }
 
-    /// TS: `prefers a compatible locked provider that remains reachable
-    /// in the current graph` (`resolvePeers.ts:890`).
     #[test]
     fn compatible_locked_peer_provider_is_reused() {
         let ids = ids();
@@ -375,8 +372,6 @@ mod locked_peer_provider_preferences {
         );
     }
 
-    /// TS: `does not reuse a locked provider outside the current peer
-    /// range` (`resolvePeers.ts:1100`).
     #[test]
     fn locked_peer_provider_outside_the_current_range_is_not_reused() {
         let ids = ids();

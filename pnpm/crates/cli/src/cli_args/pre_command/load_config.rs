@@ -27,8 +27,8 @@ use pnpm_config::{
 };
 
 /// The config every load starts from. `npmrc_auth_file` is seeded from the
-/// CLI flag before `current()` reads `.npmrc`, so the override redirects the
-/// user-level read. Mirrors pnpm's `--npmrc-auth-file`. Production callers
+/// `--npmrc-auth-file` CLI flag before `current()` reads `.npmrc`, so the
+/// override redirects the user-level read. Production callers
 /// turbofish `Host` explicitly so the dependency-injection plumbing is
 /// visible at the call site. See
 /// [pnpm/pacquet#339](https://github.com/pnpm/pacquet/issues/339).

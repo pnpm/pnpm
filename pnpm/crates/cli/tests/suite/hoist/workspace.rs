@@ -150,9 +150,9 @@ pub(super) fn workspace_hoist_walks_every_importer() {
 /// pointing at the project directory itself, so anything resolving
 /// from the hoisted tree can `require` workspace packages by name.
 /// With `hoistWorkspacePackages: false` the name-links are absent
-/// while ordinary transitive hoisting is untouched. Covers the TS
-/// tail of `hoist.ts:813` too: deleting the root `node_modules` and
-/// replaying `--frozen-lockfile` reproduces the same layout.
+/// while ordinary transitive hoisting is untouched. Deleting the root
+/// `node_modules` and replaying `--frozen-lockfile` reproduces the same
+/// layout.
 #[test]
 pub(super) fn hoist_workspace_packages_links_projects_by_name() {
     for enabled in [true, false] {
@@ -303,8 +303,7 @@ fn isolated_linker_hoists_unselected_projects_on_a_filtered_first_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `hoist packages which is in the dependencies tree of the
-/// selected projects` (`hoist.ts:587`): with `hoistPattern: '*'` and a
+/// With `hoistPattern: '*'` and a
 /// lockfile that pins a different `@pnpm.e2e/foo` per project, a subset
 /// install of the root plus project-2 must hoist project-2's version,
 /// not the unselected project-1's, which sorts first among importers.
@@ -335,8 +334,7 @@ fn workspace_hoist_packages_in_selected_projects_tree() {
     assert_eq!(manifest["version"], "2.0.0", "the selected project's version must win the hoist");
 }
 
-/// TS: `only hoist packages which is in the dependencies tree of the
-/// selected projects with sub dependencies` (`hoist.ts:682`): the
+/// The
 /// hoisted transitives must come from the selected project's tree too.
 /// The upstream test hand-writes a lockfile whose two parent versions
 /// pin different subdependency versions; the port gets the same shape
@@ -383,8 +381,7 @@ fn workspace_hoist_only_in_selected_projects_with_subdeps() {
     }
 }
 
-/// TS: `hoist-pattern: hoist all dependencies to the virtual store
-/// node_modules` (`hoist.ts:341`), the frozen-reinstall tail: deleting
+/// The frozen-reinstall tail: deleting
 /// every importer's `node_modules` and replaying `--frozen-lockfile`
 /// reproduces the exact hoist layout. The fresh-install half is
 /// [`workspace_hoist_walks_every_importer`].
@@ -469,8 +466,7 @@ fn workspace_hoist_all_to_virtual_store_node_modules() {
     drop((root, mock_instance));
 }
 
-/// TS: `hoist when updating in one of the workspace projects`
-/// (`hoist.ts:423`): editing one member's manifest and re-installing
+/// Editing one member's manifest and re-installing
 /// rehoists that member's subtree without disturbing the rest.
 #[test]
 fn workspace_hoist_when_updating_one_project() {

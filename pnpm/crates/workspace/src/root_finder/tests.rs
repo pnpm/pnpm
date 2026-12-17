@@ -58,10 +58,8 @@ fn rejects_invalid_filenames() {
 }
 
 /// When both the correct file and a misnamed variant are present,
-/// the correct one wins, upstream's `findUp` returns the first match
-/// in pattern order at each level, but the misnamed-variant check
-/// applies only after the correct file is ruled out at the current
-/// level. Same reasoning preserved here.
+/// the correct one wins: the misnamed-variant check applies only
+/// after the correct file is ruled out at the current level.
 #[test]
 fn correct_filename_wins_over_misnamed_sibling() {
     let tmp = TempDir::new().unwrap();
@@ -74,8 +72,7 @@ fn correct_filename_wins_over_misnamed_sibling() {
 /// An empty `PNPM_CONFIG_WORKSPACE_DIR` must be treated as unset so
 /// the upward walk takes over. Otherwise an exported-but-empty
 /// variable would short-circuit discovery and force the install into
-/// `PathBuf::from("")`. Mirrors upstream's truthy `if (workspaceDir)`
-/// check.
+/// `PathBuf::from("")`.
 #[test]
 fn empty_env_var_is_treated_as_unset() {
     struct EnvWithEmptyWorkspaceDir;

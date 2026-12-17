@@ -462,12 +462,6 @@ fn why_is_recursive_by_default_inside_a_workspace() {
     );
 }
 
-// --- ports of the TypeScript why command tests --------------------------------
-//
-// Source: <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/test/listing/why.ts>
-
-/// Port of upstream's `"why" should show reverse dependency tree for a
-/// non-direct dependency`.
 #[test]
 fn why_shows_reverse_dependency_tree_for_a_non_direct_dependency() {
     let (_root, workspace, _anchor) = setup();
@@ -499,8 +493,6 @@ fn why_shows_reverse_dependency_tree_for_a_non_direct_dependency() {
     );
 }
 
-/// Port of upstream's `"why" should find packages by alias name when
-/// using npm: protocol`.
 #[test]
 fn why_finds_packages_by_alias_name_when_using_npm_protocol() {
     let (_root, workspace, _anchor) = setup();
@@ -526,8 +518,6 @@ fn why_finds_packages_by_alias_name_when_using_npm_protocol() {
     );
 }
 
-/// Port of upstream's `"why" should find packages by actual package
-/// name when using npm: protocol`.
 #[test]
 fn why_finds_packages_by_actual_name_when_using_npm_protocol() {
     let (_root, workspace, _anchor) = setup();
@@ -553,7 +543,6 @@ fn why_finds_packages_by_actual_name_when_using_npm_protocol() {
     );
 }
 
-/// Port of upstream's `"why" should display parseable output`.
 #[test]
 fn why_displays_parseable_output() {
     let (_root, workspace, _anchor) = setup();
@@ -582,8 +571,6 @@ fn why_displays_parseable_output() {
     );
 }
 
-/// Port of upstream's `"why" should display finder message in tree
-/// output`.
 #[test]
 fn why_displays_finder_message_in_tree_output() {
     let (_root, workspace, _anchor) = setup();
@@ -600,8 +587,6 @@ fn why_displays_finder_message_in_tree_output() {
     assert_eq!(lines[1], "│ Found: has 1 dep", "stdout: {stdout}");
 }
 
-/// Port of upstream's `"why" should display finder message in JSON
-/// output`.
 #[test]
 fn why_displays_finder_message_in_json_output() {
     let (_root, workspace, _anchor) = setup();
@@ -623,7 +608,6 @@ fn why_displays_finder_message_in_json_output() {
     assert_eq!(matched["searchMessage"], "custom message");
 }
 
-/// Port of upstream's `"why" finder can read manifest from store`.
 #[test]
 fn why_finder_can_read_manifest_from_store() {
     let (_root, workspace, _anchor) = setup();
@@ -660,7 +644,6 @@ module.exports = {{ finders: {{ 'manifest-reader': (ctx) => {{
     assert!(message.starts_with("description: "), "searchMessage: {message}");
 }
 
-/// Port of upstream's `"why" should find file: protocol local packages`.
 #[test]
 fn why_finds_file_protocol_local_packages() {
     let (_root, workspace, _anchor) = setup();

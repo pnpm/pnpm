@@ -854,11 +854,9 @@ overrides:
     assert_eq!(applied.get("baz>qux").map(String::as_str), Some("-"));
 }
 
-/// An empty `overrides:` map collapses to `None` on `Config`, matching
-/// upstream's `delete settings.overrides` short-circuit in
-/// `getOptionsFromPnpmSettings`. Without this collapse, an empty
-/// `overrides: {}` would diverge from "no key set" at the lockfile-
-/// drift comparison.
+/// An empty `overrides:` map collapses to `None` on `Config`. Without
+/// this collapse, an empty `overrides: {}` would diverge from "no key
+/// set" at the lockfile-drift comparison.
 #[test]
 fn empty_overrides_map_collapses_to_none() {
     let yaml = "overrides: {}\n";

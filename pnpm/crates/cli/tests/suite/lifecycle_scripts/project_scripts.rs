@@ -255,8 +255,7 @@ fn failing_project_script_fails_the_install() {
     let AddMockedRegistry { mock_instance, .. } = npmrc_info;
 
     // `exit 1` is shell-agnostic, a non-zero exit in both `sh -c`
-    // and `cmd /d /s /c`. Mirrors pnpm's own test
-    // (`preinstall: 'exit 1'`).
+    // and `cmd /d /s /c`.
     let package_json = serde_json::json!({
         "name": "project-with-failing-script",
         "version": "1.0.0",
@@ -479,9 +478,7 @@ fn add_does_not_run_project_lifecycle_scripts() {
 }
 
 /// `--ignore-scripts` suppresses the project's own lifecycle scripts:
-/// none of them run, so `order.txt` is never created. Mirrors pnpm,
-/// which skips the project lifecycle hooks alongside dependency build
-/// scripts under `ignoreScripts`.
+/// none of them run, so `order.txt` is never created.
 #[test]
 fn ignore_scripts_skips_project_lifecycle_scripts() {
     let CommandTempCwd {

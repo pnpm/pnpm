@@ -1,8 +1,8 @@
 //! The choice list `pnpm update --interactive` presents.
 //!
-//! Mirrors pnpm's `getUpdateChoices`: the outdated set is deduplicated,
-//! split into one group per dependency type, and each group is rendered
-//! as a column-aligned table under a header row.
+//! The outdated set is deduplicated, split into one group per dependency
+//! type, and each group is rendered as a column-aligned table under a
+//! header row.
 
 use super::UpdateDetails;
 use crate::cli_args::{

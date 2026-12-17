@@ -67,9 +67,8 @@ pub fn generate_sh_shim(
         Some(ScriptRuntime { prog: Some(prog), args }) => {
             write_sh_runtime_exec(&mut sh, prog, args, &quoted);
         }
-        // The trailing `exit $?` is unreachable after the `exec`. It is
-        // emitted anyway because upstream emits it, which is what keeps
-        // shims outside a relocatable root byte-identical to upstream's.
+        // The trailing `exit $?` is unreachable after the `exec`, kept for
+        // byte-identical shims outside a relocatable root.
         runtime_opt => {
             let args = runtime_opt.map_or("", |runtime| runtime.args.as_str());
             let quoted_target = &quoted.posix;

@@ -257,9 +257,9 @@ pub(crate) fn global_dirs(config: &Config) -> Result<(PathBuf, PathBuf), GlobalE
 }
 
 /// Validate the global bin dir is on `PATH` and writable, required for
-/// mutating commands. Mirrors pnpm's config reader: the directory is
-/// created first, so a fresh `PNPM_HOME` whose `bin` is already on `PATH`
-/// but not yet on disk works on the first global command.
+/// mutating commands. The directory is created first, so a fresh
+/// `PNPM_HOME` whose `bin` is already on `PATH` but not yet on disk
+/// works on the first global command.
 fn check_bin_dir(global_bin_dir: &Path) -> miette::Result<()> {
     fs::create_dir_all(global_bin_dir)
         .map_err(|error| {

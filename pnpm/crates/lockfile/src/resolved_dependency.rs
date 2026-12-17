@@ -87,10 +87,9 @@ pub enum ImporterDepVersion {
     /// installer's job, not this layer's.
     Link(String),
 
-    /// `file:<path>` (possibly with a `(peer@suffix)` tail). Mirrors
-    /// upstream's importer-level emit for injected workspace
-    /// dependencies that didn't dedupe back to `link:`. The full
-    /// payload after `file:` is stored verbatim so the
+    /// `file:<path>` (possibly with a `(peer@suffix)` tail) for injected
+    /// workspace dependencies that didn't dedupe back to `link:`. The
+    /// full payload after `file:` is stored verbatim so the
     /// `snapshots:`-level depPath lookup uses the same key as the
     /// snapshot writer.
     File(String),
@@ -119,8 +118,7 @@ impl ImporterDepVersion {
 
     /// `Some(ver)` when this dependency resolves through the virtual
     /// store under the importer-map key (no alias rename); `None`
-    /// otherwise. Mirrors upstream's `if (depPath.startsWith('link:'))`
-    /// checks at the install layer.
+    /// otherwise.
     ///
     /// Use [`Self::resolved_key`] when you need a snapshot key that's
     /// also correct for [`Self::Alias`] entries, `as_regular` returns
@@ -191,10 +189,9 @@ impl ImporterDepVersion {
     /// the entry in `importers.<id>.dependencies` (the directory name
     /// inside `node_modules`). For [`Self::Regular`] the resolved key
     /// is `(importer_key, version)`; for [`Self::Alias`] it's the
-    /// alias's own `(name, suffix)` pair, mirroring upstream's
-    /// `refToRelative`. For [`Self::File`] the key is `(importer_key,
-    /// file:<payload>)` because the `file:` prefix is part of the
-    /// snapshot key in `snapshots:`.
+    /// alias's own `(name, suffix)` pair. For [`Self::File`] the key is
+    /// `(importer_key, file:<payload>)` because the `file:` prefix is
+    /// part of the snapshot key in `snapshots:`.
     #[must_use]
     pub fn resolved_key(&self, importer_key: &PkgName) -> Option<PkgNameVerPeer> {
         match self {
@@ -262,11 +259,9 @@ pub enum ParseImporterDepVersionError {
 }
 
 /// Returns `true` when `value` is the npm-alias shape `<name>@<version>`
-/// rather than a bare semver-with-peer. Mirrors upstream's
-/// `refToRelative` (`deps/path/src/index.ts` at
-/// `pnpm/pnpm@8a80235c7b`, lines 96-110): an `@` before any `(` or `:`
-/// (or a leading `@`) means the reference is a full dep-path with
-/// the name encoded in front. The shared helper inside
+/// rather than a bare semver-with-peer: an `@` before any `(` or `:`
+/// (or a leading `@`) means the reference is a full dep-path with the
+/// name encoded in front. The shared helper inside
 /// [`crate::SnapshotDepRef`] does the same check; the duplicated copy
 /// here keeps the two parsers self-contained.
 fn looks_like_alias(value: &str) -> bool {
@@ -288,9 +283,6 @@ fn looks_like_alias(value: &str) -> bool {
 impl FromStr for ImporterDepVersion {
     type Err = ParseImporterDepVersionError;
     fn from_str(value: &str) -> Result<Self, Self::Err> {
-        // The `link:` discriminator is upstream's
-        // own, pnpm itself looks for the literal `link:` prefix at
-        // install time (see `installDepsResolve` / `lockfileToDepGraph`).
         if let Some(target) = value.strip_prefix("link:") {
             return Ok(ImporterDepVersion::Link(target.to_string()));
         }

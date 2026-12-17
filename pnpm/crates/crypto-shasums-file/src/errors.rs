@@ -1,7 +1,5 @@
-//! What the fetchers and the parser in this crate refuse with.
-//!
-//! The codes are upstream's, which the install reporter classifies by:
-//! see each variant for the stage it stands for.
+//! Error types raised by the fetchers and parser in this crate.
+//! The install reporter classifies failures by their diagnostic code.
 
 use derive_more::{
     Display,
@@ -15,8 +13,8 @@ use std::{
 
 /// Errors raised by [`crate::fetch_shasums_file`] and [`crate::fetch_shasums_file_raw`].
 ///
-/// Mirrors upstream's `ERR_PNPM_FAILED_DOWNLOAD_SHASUM_FILE` code, which the
-/// install reporter parses as a network-stage failure.
+/// The install reporter parses `ERR_PNPM_FAILED_DOWNLOAD_SHASUM_FILE` as
+/// a network-stage failure.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum FetchShasumsFileError {
     #[display("Failed to fetch integrity file: {url} (status: {status})")]
@@ -43,11 +41,9 @@ pub enum FetchShasumsFileError {
 /// Errors raised by [`crate::fetch_verified_node_shasums`] and
 /// [`crate::fetch_verified_node_shasums_file`].
 ///
-/// Mirrors pnpm's `ERR_PNPM_NODE_SHASUMS_FETCH_FAIL` and
-/// `ERR_PNPM_NODE_SHASUMS_SIGNATURE_INVALID` codes. These are specific to
-/// Node.js runtime verification, where a repository-configurable
-/// mirror cannot be trusted to supply both the binary and the hash
-/// list unchecked.
+/// Specific to Node.js runtime verification, where a
+/// repository-configurable mirror cannot be trusted to supply both the
+/// binary and the hash list unchecked.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum FetchVerifiedNodeShasumsError {
     #[display("Failed to fetch {what} ({url}) to verify the Node.js download (status: {status})")]

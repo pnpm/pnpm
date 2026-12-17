@@ -331,8 +331,7 @@ fn fetch_runs_a_build_script_that_calls_a_sibling_dependency_bin() {
     drop((root, mock_instance));
 }
 
-/// TS: `fetch with nodeLinker=%s fails with ERR_PNPM_PATCH_NOT_FOUND when a
-/// patch file is missing` ([pnpm/pnpm#5268](https://github.com/pnpm/pnpm/issues/5268)).
+/// ).
 #[test]
 fn fetch_fails_with_patch_not_found_when_a_patch_file_is_missing() {
     const PATCHED_DEP: &str = "@pnpm.e2e/console-log";

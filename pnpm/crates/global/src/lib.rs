@@ -55,7 +55,7 @@ use serde_json::Value;
 use std::path::Path;
 
 /// Read and parse a project manifest from `dir`, returning `None` on any
-/// read or parse failure. Mirrors pnpm's `safeReadPackageJsonFromDir`.
+/// read or parse failure.
 ///
 /// A downloaded runtime (`node`/`deno`/`bun`) is stored under
 /// `devEngines.runtime` / `engines.runtime` on disk, not under a

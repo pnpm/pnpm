@@ -1051,8 +1051,7 @@ fn update_latest_reports_invalid_minimum_release_age_exclude() {
 /// `pnpm update --latest` must not resolve a local dependency against the
 /// registry. `workspace:`, `file:`, and `link:` all point at a local package
 /// that may be unpublished, so there is no registry "latest" to fetch; each is
-/// preserved verbatim. Mirrors the TS `isLocalRef` guard (`link:`/`file:`/`workspace:`)
-/// in `@pnpm/outdated`. Regression for the pnpm/pnpm update-lockfile job, whose
+/// preserved verbatim. Regression for the pnpm/pnpm update-lockfile job, whose
 /// `@pnpm-private/*` deps are `workspace:*`.
 #[test]
 fn update_latest_preserves_local_protocol_dependencies() {

@@ -284,8 +284,7 @@ impl ConfigArgs {
 }
 
 /// Resolve the effective `global` boolean from the `--location` / `--global`
-/// flags. Mirrors pnpm's handler: `--location` wins, otherwise config
-/// operations default to global.
+/// flags: `--location` wins, otherwise config operations default to global.
 pub(super) fn resolve_global(flags: ConfigFlags) -> bool {
     match flags.location {
         Some(ConfigLocation::Project) => false,

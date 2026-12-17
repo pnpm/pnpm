@@ -240,10 +240,9 @@ fn dlx_and_create_reject_an_empty_allow_build_item() {
 
 /// `pnpm dlx <package>` resolves the package against the mocked
 /// registry, installs it into the dlx cache under `config.cache_dir`,
-/// and runs its bin in the process cwd. Mirrors pnpm's `dlx` happy
-/// path (dlx.ts). Uses `@foo/touch-file-one-bin`, whose single bin
-/// writes `touch.txt` when invoked, the file's presence in cwd
-/// proves both the install and the bin execution worked end-to-end.
+/// and runs its bin in the process cwd. Uses `@foo/touch-file-one-bin`,
+/// whose single bin writes `touch.txt` when invoked, the file's presence
+/// in cwd proves both the install and the bin execution worked end-to-end.
 ///
 /// Locally this needs the in-repo pnpr (the mocked registry); in CI
 /// `add_mocked_registry()` starts it via `pnpm-testing-utils`.

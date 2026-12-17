@@ -69,8 +69,7 @@ fn write_manifest(workspace: &Path, deps: serde_json::Value) {
     fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
 }
 
-/// TS: `hoisting should not create a broken symlink to a skipped optional
-/// dependency` (`hoist.ts:540`): with `publicHoistPattern: '*'`, neither
+/// With `publicHoistPattern: '*'`, neither
 /// the skipped platform-incompatible optional nor its dependency may
 /// appear (as a working or dangling symlink) at either hoist target, on
 /// the fresh install and on the frozen reinstall.
@@ -415,7 +414,7 @@ fn version_of(dir: &Path) -> String {
         .to_string()
 }
 
-/// TS: `should hoist dependencies` (`hoist.ts:24`), the repeat-install
+/// The repeat-install
 /// tail: `hoistedDependencies` must come out identical after a
 /// re-resolving repeat install and after a frozen re-materialization.
 #[test]
@@ -467,8 +466,7 @@ fn should_hoist_dependencies_repeat_install_preserves_map() {
     drop((root, mock_instance));
 }
 
-/// TS: `should remove hoisted dependencies` (`hoist.ts:121`):
-/// removing the dependency that owned the hoisted transitives removes
+/// Removing the dependency that owned the hoisted transitives removes
 /// their hoist links too.
 #[test]
 fn should_remove_hoisted_dependencies() {
@@ -502,8 +500,7 @@ fn should_remove_hoisted_dependencies() {
     drop((root, mock_instance));
 }
 
-/// TS: `should not override root packages with hoisted dependencies`
-/// (`hoist.ts:137`): a direct dependency keeps its slot even when a
+/// A direct dependency keeps its slot even when a
 /// transitive with the same alias and different version enters the
 /// graph.
 #[test]
@@ -531,8 +528,7 @@ fn should_not_override_root_packages_with_hoisted_deps() {
     drop((root, mock_instance));
 }
 
-/// TS: `should rehoist when uninstalling a package` (`hoist.ts:148`):
-/// removing the direct dep frees its alias for the transitive to be
+/// Removing the direct dep frees its alias for the transitive to be
 /// hoisted.
 #[test]
 fn should_rehoist_when_uninstalling_a_package() {
@@ -572,8 +568,7 @@ fn should_rehoist_when_uninstalling_a_package() {
     drop((root, mock_instance));
 }
 
-/// TS: `should rehoist after running a general install` (`hoist.ts:169`):
-/// dropping the direct dep from the manifest and re-installing hoists
+/// Dropping the direct dep from the manifest and re-installing hoists
 /// the transitive, without recreating the untouched direct-dep links.
 #[test]
 fn should_rehoist_after_running_a_general_install() {
@@ -618,7 +613,7 @@ fn should_rehoist_after_running_a_general_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `should not override aliased dependencies` (`hoist.ts:201`): a
+/// A
 /// root alias wins over a transitive that hoists under the same alias.
 #[test]
 fn should_not_override_aliased_dependencies() {
@@ -641,8 +636,7 @@ fn should_not_override_aliased_dependencies() {
     drop((root, mock_instance));
 }
 
-/// TS: `should update .modules.yaml when pruning if we are flattening`
-/// (`hoist.ts:272`): pruning to an empty manifest clears
+/// Pruning to an empty manifest clears
 /// `hoistedDependencies`.
 #[test]
 fn modules_yaml_updated_on_prune_when_flattening() {
@@ -676,7 +670,7 @@ fn modules_yaml_updated_on_prune_when_flattening() {
     drop((root, mock_instance));
 }
 
-/// TS: `should rehoist after pruning` (`hoist.ts:288`): same shape as
+/// Same shape as
 /// the general-install rehoist, with an unrelated dep added in the
 /// same step.
 #[test]
@@ -719,7 +713,6 @@ fn should_rehoist_after_pruning() {
     drop((root, mock_instance));
 }
 
-/// TS: `should hoist correctly peer dependencies` (`hoist.ts:320`):
 /// `@pnpm.e2e/using-ajv` depends on both `ajv` and `ajv-keywords`;
 /// `ajv-keywords`'s peer `ajv` resolves to the sibling, producing the
 /// peer-variant snapshot `ajv-keywords@1.5.0(ajv@4.10.4)`, which must
@@ -766,8 +759,7 @@ fn should_hoist_correctly_peer_dependencies() {
     drop((root, mock_instance));
 }
 
-/// TS: `should uninstall correctly peer dependencies` (`hoist.ts:327`):
-/// dropping `@pnpm.e2e/using-ajv` from the manifest and re-installing
+/// Dropping `@pnpm.e2e/using-ajv` from the manifest and re-installing
 /// removes the peer-variant hoist link.
 #[test]
 fn should_uninstall_correctly_peer_dependencies() {
@@ -817,8 +809,7 @@ fn should_uninstall_correctly_peer_dependencies() {
     drop((root, mock_instance));
 }
 
-/// TS: `should recreate node_modules with hoisting` (`hoist.ts:514`):
-/// a plain install may recreate a modules dir installed without
+/// A plain install may recreate a modules dir installed without
 /// hoisting, and the recreated tree is hoisted.
 #[test]
 fn should_recreate_node_modules_with_hoisting() {
@@ -864,8 +855,6 @@ fn should_recreate_node_modules_with_hoisting() {
     drop((root, mock_instance));
 }
 
-/// TS: `the hoisted packages should not override the bin files of the
-/// direct dependencies` (`install/hoist.ts:567`).
 #[test]
 fn hoisted_packages_dont_override_direct_dep_bins() {
     let CommandTempCwd {
@@ -906,7 +895,6 @@ fn hoisted_packages_dont_override_direct_dep_bins() {
     drop((root, mock_instance));
 }
 
-/// TS: `should add extra node paths to command shims` (`hoist.ts:790`).
 #[test]
 fn should_add_extra_node_paths_to_command_shims() {
     let CommandTempCwd {
@@ -952,8 +940,6 @@ fn should_add_extra_node_paths_to_command_shims() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `should not add extra node paths to command shims, when
-/// extend-node-path is set to false` (`hoist.ts:799`).
 #[test]
 fn should_not_add_extra_node_paths_when_extend_node_path_false() {
     let CommandTempCwd {

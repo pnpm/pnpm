@@ -40,12 +40,11 @@ use symlinks::{
 };
 
 /// Make the parent dir set, then import the entries of `cas_paths`, one
-/// task per target directory. Mirrors pnpm v11's `tryImportIndexedDir`:
-/// collect the unique relative parent dirs, sort shortest-first, mkdir
-/// each sequentially, then dispatch the file imports. Sorting by length
-/// means the recursive mkdir for a deeper dir always finds its ancestor
-/// already on disk, so each call costs one `mkdirat` instead of walking
-/// up.
+/// task per target directory: collect the unique relative parent dirs,
+/// sort shortest-first, mkdir each sequentially, then dispatch the file
+/// imports. Sorting by length means the recursive mkdir for a deeper
+/// dir always finds its ancestor already on disk, so each call costs
+/// one `mkdirat` instead of walking up.
 ///
 /// `symlinks_final_dir` is `None` to import every entry as a file. With
 /// `Some`, an entry whose source is a symlink is recreated as one when

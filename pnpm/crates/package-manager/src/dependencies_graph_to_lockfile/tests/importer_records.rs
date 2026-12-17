@@ -219,7 +219,7 @@ fn git_hosted_dependency_records_bare_tarball_url_in_importer() {
         .expect("git dependency");
     assert_eq!(entry.specifier, "github:kevva/is-negative#1.0.0");
     // The alias matches the package name, so the `is-negative@` prefix
-    // is stripped, same shape upstream's `depPathToRef` writes.
+    // is stripped in the lockfile ref.
     match &entry.version {
         ImporterDepVersion::Regular(version) => assert_eq!(version.to_string(), GIT_TARBALL_URL),
         other => panic!("expected Regular({GIT_TARBALL_URL}), got {other:?}"),

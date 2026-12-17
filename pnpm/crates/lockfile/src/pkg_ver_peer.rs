@@ -363,11 +363,9 @@ fn parse_version_part(input: &str) -> Result<VersionPart, ParsePkgVerPeerError> 
         }
         return Ok(VersionPart::File(path.to_string()));
     }
-    // Upstream's `parse` in `deps/path/src/index.ts` (pnpm@1819226b51)
-    // falls back to `nonSemverVersion` whenever `semver.valid` rejects
-    // the version, so tarball / git URLs and other custom resolution
-    // ids in the version slot still parse. Mirror that here, only an
-    // empty body is a hard error.
+    // Fall back to `NonSemver` whenever semver rejects the version, so
+    // tarball / git URLs and other custom resolution ids in the version
+    // slot still parse; only an empty body is a hard error.
     if let Some((registry_name, version)) = pnpm_deps_path::parse_registry_qualified_version(input)
     {
         return Ok(VersionPart::RegistryQualified {

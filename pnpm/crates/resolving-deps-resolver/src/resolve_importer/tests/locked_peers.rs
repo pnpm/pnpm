@@ -616,8 +616,7 @@ async fn optional_peer_prefers_a_sibling_provider_over_a_lockfile_only_version()
     );
 }
 
-/// TS: `should return the intersection of two compatible ranges`
-/// (`resolvePeers.ts:513`). Consumers wanting `2` and `^2.2.0` share
+/// Consumers wanting `2` and `^2.2.0` share
 /// the intersected range `>=2.2.0 <3.0.0-0`, the resolver stub keys on
 /// that exact specifier, so the single hoisted provider proves both the
 /// intersection and its canonical rendering.

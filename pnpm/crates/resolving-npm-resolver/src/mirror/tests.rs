@@ -465,8 +465,7 @@ fn get_pkg_mirror_path_composes_full_path() {
     );
 }
 
-/// Constants match upstream's `core/constants/src/index.ts` slugs.
-/// Any drift would silently fork the cache layout from pnpm's.
+/// Cache layout slugs must stay stable across releases.
 #[test]
 fn constants_match_upstream() {
     assert_eq!(FULL_META_DIR, "v12/metadata-full");

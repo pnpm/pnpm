@@ -77,8 +77,8 @@ fn detects_bun_via_either_lock_name() {
 
 #[test]
 fn pnpm_takes_precedence_over_yarn_and_npm() {
-    // When multiple lockfiles are present we follow upstream's order
-    // (pnpm wins) rather than newest-mtime or alphabetical.
+    // When multiple lockfiles are present, pnpm wins rather than
+    // newest-mtime or alphabetical order.
     let dir = tempdir().unwrap();
     fs::write(dir.path().join("pnpm-lock.yaml"), "").unwrap();
     fs::write(dir.path().join("yarn.lock"), "").unwrap();

@@ -110,8 +110,8 @@ use crate::{
     },
 };
 
-/// Per-project add/remove counts. `linkedToRoot` mirrors pnpm's field; it
-/// stays 0, so consumers use `added + removed` for "did anything change".
+/// Per-project add/remove counts. `linkedToRoot` stays 0, so consumers
+/// use `added + removed` for "did anything change".
 #[napi(object)]
 pub struct InstallStatsResult {
     pub added: f64,

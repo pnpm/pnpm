@@ -84,10 +84,9 @@ impl Walker<'_> {
         DepPath::from(format!("{pkg_id}{suffix}"))
     }
 
-    /// The pins the wanted lockfile's peer context puts into `parent_refs`
-    /// (upstream `resolvePeers.ts:594`): for each peer the node declares,
-    /// the recorded provider when [`provider_for`] picks it. The inherited
-    /// binding already sits in `parent_refs`, so only the pins are
+    /// The pins the wanted lockfile's peer context puts into `parent_refs`:
+    /// for each peer the node declares, the recorded provider when
+    /// [`provider_for`] picks it. The inherited binding already sits in `parent_refs`, so only the pins are
     /// returned. They are computed without mutating `parent_refs`, so the
     /// caller can keep sharing an unchanged map. Each pin reads only its own
     /// name's current binding, so collecting against the pre-pin map is

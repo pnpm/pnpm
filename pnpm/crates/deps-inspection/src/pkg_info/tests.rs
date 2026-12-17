@@ -1,6 +1,3 @@
-//! Ports of the upstream `getPkgInfo` tests
-//! (deps/inspection/tree-builder/test/getPkgInfo.test.ts).
-
 use std::{
     collections::{
         HashMap,
@@ -22,10 +19,7 @@ use super::{
 };
 use crate::graph::GraphEdge;
 
-// Port of upstream's 'getPkgInfo handles missing pkgSnapshot without crashing'
-// (deps/inspection/tree-builder/test/getPkgInfo.test.ts). Upstream asserts
-// `isMissing: true`; `DependencyNode` has no such field, so this port asserts
-// the observable fallbacks instead: `name` falls back to the alias and
+// When `pkgSnapshot` is missing, `name` falls back to the alias and
 // `version` to the raw reference.
 #[test]
 fn get_pkg_info_handles_missing_pkg_snapshot_without_crashing() {

@@ -306,13 +306,12 @@ impl ReporterState {
         self.display.exec_slot = slot;
     }
 
-    /// Mirrors pnpm's `reportSkippedOptionalDependencies`: a package that
-    /// could not be fetched renders as a warning wherever it sits in the
-    /// graph and whichever project the install runs from, since it is
-    /// missing for the whole install. Any other skip renders only when it
-    /// belongs to the current project and its `parents` chain is present
-    /// and empty (a direct optional dependency); transitive and
-    /// parent-less skips stay debug-only.
+    /// A package that could not be fetched renders as a warning wherever it
+    /// sits in the graph and whichever project the install runs from, since
+    /// it is missing for the whole install. Any other skip renders only when
+    /// it belongs to the current project and its `parents` chain is present
+    /// and empty (a direct optional dependency); transitive and parent-less
+    /// skips stay debug-only.
     pub(super) fn on_skipped_optional(&mut self, log: &SkippedOptionalDependencyLog) {
         if log.reason == SkippedOptionalReason::BuildFailure
             && self.options.lifecycle.summarize_scripts

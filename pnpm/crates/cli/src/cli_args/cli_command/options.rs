@@ -156,12 +156,12 @@ impl CliArgs {
     /// Apply `--workspace-root` / `-w`: point `--dir` at the workspace
     /// root so the command runs on the root project. Call after
     /// [`Self::promote_recursive_for_filter`] and before anything reads
-    /// `--dir`, matching where pnpm's CLI parser applies it.
+    /// `--dir`.
     ///
-    /// The `--dir` resolution mirrors pnpm's `findWorkspaceDir`: real path
-    /// first, because a case-insensitive filesystem otherwise finds the
-    /// root under one spelling and the members under another; then a
-    /// lexical fallback, so an unresolvable `--dir` is not fatal.
+    /// `--dir` resolution tries the real path first, because a
+    /// case-insensitive filesystem otherwise finds the root under one
+    /// spelling and the members under another; then a lexical fallback,
+    /// so an unresolvable `--dir` is not fatal.
     ///
     /// The fallback resolves `..` itself rather than leaving the components
     /// in place. [`pnpm_workspace::find_workspace_dir`] walks ancestors

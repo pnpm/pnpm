@@ -5,8 +5,7 @@
 //! token. [`AuthHeaders`](crate::AuthHeaders) stores the parsed command
 //! and runs it (at most once, memoized) only when a lookup actually
 //! resolves to that registry, so a command never spawns for a pnpm
-//! invocation that makes no matching request. The mapping from the
-//! command's stdout to a header mirrors pnpm's `executeTokenHelper`.
+//! invocation that makes no matching request.
 
 use crate::process::{
     Child,
@@ -245,8 +244,7 @@ fn build_command(program: &str, args: &[String]) -> Command {
 }
 
 /// Whether `token` begins with an auth scheme: one or more ASCII letters
-/// immediately followed by a space, e.g. `Bearer …` or `Basic …`. Mirrors
-/// pnpm's `/^[A-Z]+ /i`.
+/// immediately followed by a space, e.g. `Bearer …` or `Basic …`.
 fn starts_with_auth_scheme(token: &str) -> bool {
     let bytes = token.as_bytes();
     let mut index = 0;

@@ -266,8 +266,7 @@ snapshots:
 
 /// A package present in `node_modules` but absent from the lockfile
 /// (npm's "extraneous") is reported under `unsavedDependencies` by
-/// `list --json`, while a saved dependency is not. Mirrors the
-/// TypeScript CLI's unsaved-dependency handling.
+/// `list --json`, while a saved dependency is not.
 #[test]
 fn list_json_reports_extraneous_packages_as_unsaved() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -298,8 +297,7 @@ fn list_json_reports_extraneous_packages_as_unsaved() {
 }
 
 /// Extraneous packages are suppressed when a package-name argument
-/// narrows the listing (the search path). Ports the TypeScript
-/// tree-builder's "unsaved dependencies are listed and filtered".
+/// narrows the listing (the search path).
 #[test]
 fn list_json_with_package_arg_omits_unsaved_dependencies() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -342,14 +340,6 @@ fn list_only_projects_omits_unsaved_dependencies() {
     drop(root);
 }
 
-// --- ports of the TypeScript listing command tests ---------------------------
-//
-// Sources:
-// - <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/test/listing/index.ts>
-// - <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/test/listing/json.ts>
-// - <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/test/listing/recursive.ts>
-// - <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/pnpm/test/list.ts>
-
 const DEP: &str = "@pnpm.e2e/dep-of-pkg-with-1-dep";
 const HELLO: &str = "@pnpm.e2e/hello-world-js-bin";
 const PKG: &str = "@pnpm.e2e/pkg-with-1-dep";
@@ -388,8 +378,6 @@ fn canonical(dir: &Path) -> String {
         .into_owned()
 }
 
-/// Port of upstream's `listing packages`
-/// (`deps/inspection/commands/test/listing/index.ts`).
 #[test]
 fn listing_packages_prints_tree_with_legend_and_summary() {
     let (_root, workspace, _registry) = setup_registry();
@@ -495,12 +483,8 @@ fn listing_dev_only_keeps_optional_children_of_dev_dependencies() {
     assert!(why_dev.contains(WITH_OPTIONAL), "{why_dev}");
 }
 
-/// Port of upstream's `listing packages of a project that has an
-/// external pnpm-lock.yaml`
-/// (`deps/inspection/commands/test/listing/index.ts`). Upstream calls
-/// the handler for the one project; going through the CLI from inside a
-/// workspace member makes the run recursive by default, so the summary
-/// counts the projects too, verified against `pnpm ls` in pnpm 11.
+/// Going through the CLI from inside a workspace member makes the run
+/// recursive by default, so the summary counts the projects too.
 #[test]
 fn listing_packages_of_a_project_with_an_external_lockfile() {
     let (_root, workspace, _registry) = setup_registry();
@@ -535,14 +519,12 @@ fn listing_packages_of_a_project_with_an_external_lockfile() {
     );
 }
 
-/// Port of upstream's `listing packages should not fail on package that
-/// has local file directory in dependencies`
-/// (`deps/inspection/commands/test/listing/index.ts`, pnpm/pnpm#6873).
+/// Regression test for pnpm/pnpm#6873.
 #[test]
 fn listing_packages_with_local_file_directory_dependency() {
     let (_root, workspace, _registry) = setup_registry();
-    // The upstream scenario is a standalone project (no workspace), so
-    // the `file:` path stays relative to the project itself.
+    // Standalone project (no workspace) keeps the `file:` path relative
+    // to the project itself.
     fs::remove_file(workspace.join("pnpm-workspace.yaml")).expect("remove pnpm-workspace.yaml");
     let dep = workspace.join("dep");
     let pkg = workspace.join("pkg");
@@ -572,8 +554,6 @@ fn listing_packages_with_local_file_directory_dependency() {
     );
 }
 
-/// Port of upstream's `listing packages with --lockfile-only`
-/// (`deps/inspection/commands/test/listing/index.ts`).
 #[test]
 fn listing_packages_with_lockfile_only() {
     let (_root, workspace, _registry) = setup_registry();
@@ -616,8 +596,6 @@ fn listing_packages_with_lockfile_only() {
     );
 }
 
-/// Port of upstream's `listing packages with --lockfile-only in JSON
-/// format` (`deps/inspection/commands/test/listing/index.ts`).
 #[test]
 fn listing_packages_with_lockfile_only_in_json_format() {
     let (_root, workspace, _registry) = setup_registry();
@@ -640,8 +618,6 @@ fn listing_packages_with_lockfile_only_in_json_format() {
     assert_eq!(parsed[0]["dependencies"][PKG]["version"], "100.0.0");
 }
 
-/// Port of upstream's `listing specific package with --lockfile-only`
-/// (`deps/inspection/commands/test/listing/index.ts`).
 #[test]
 fn listing_specific_package_with_lockfile_only() {
     let (_root, workspace, _registry) = setup_registry();
@@ -701,9 +677,7 @@ fn list_styles_the_tree_without_corrupting_it() {
     assert_eq!(strip_ansi_codes(&colored_stdout), plain_stdout);
 }
 
-/// Port of upstream's `correctly report the value of the private field
-/// when arguments are provided`
-/// (`deps/inspection/commands/test/listing/json.ts`, pnpm/pnpm#8519).
+/// Regression test for pnpm/pnpm#8519.
 #[test]
 fn list_json_reports_private_field_when_arguments_are_provided() {
     for (private_field, expected) in [(None, false), (Some(false), false), (Some(true), true)] {
@@ -725,8 +699,6 @@ fn list_json_reports_private_field_when_arguments_are_provided() {
     }
 }
 
-/// Port of upstream's `ls should load a finder from .pnpmfile.cjs`
-/// (`pnpm/test/list.ts`).
 #[test]
 fn ls_loads_a_finder_from_pnpmfile() {
     let (_root, workspace, _registry) = setup_registry();
@@ -784,9 +756,7 @@ function hasPeerA (context) {
     assert!(stderr.contains("duplicate.cjs"), "stderr: {stderr}");
 }
 
-/// An unknown `--find-by` name fails with the same error code as the
-/// TypeScript CLI (`resolveFinders` in
-/// `deps/inspection/commands/src/listing/common.ts`).
+/// An unknown `--find-by` name fails with `ERR_PNPM_INVALID_FIND_BY`.
 #[test]
 fn ls_with_unknown_finder_fails() {
     let (_root, workspace, _registry) = setup_registry();
@@ -846,8 +816,6 @@ fn finder_returning_empty_string_does_not_match() {
     );
 }
 
-/// Port of upstream's `pnpm list returns correct paths with global
-/// virtual store` (`pnpm/test/list.ts`).
 #[test]
 fn list_returns_correct_paths_with_global_virtual_store() {
     let (_root, workspace, _registry) = setup_registry();
@@ -885,8 +853,6 @@ fn list_returns_correct_paths_with_global_virtual_store() {
     );
 }
 
-/// Port of upstream's `pnpm list returns correct paths when nodeLinker is hoisted`
-/// (`pnpm/test/list.ts`).
 #[test]
 fn list_returns_correct_paths_with_hoisted_node_linker() {
     let (_root, workspace, _registry) = setup_registry();
@@ -924,9 +890,8 @@ fn list_returns_correct_paths_with_hoisted_node_linker() {
     );
 }
 
-/// Port of upstream's `list in long format`
-/// (`deps/inspection/list/test/index.ts`): `--long` appends the
-/// description, repository, and filesystem path under each node.
+/// `--long` appends the description, repository, and filesystem path
+/// under each node.
 #[test]
 fn list_in_long_format_appends_manifest_details() {
     let (_root, workspace, _registry) = setup_registry();

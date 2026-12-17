@@ -1,7 +1,4 @@
 //! `pnpm sbom`: generate a Software Bill of Materials.
-//!
-//! Ports pnpm's `sbom` command
-//! ([`pnpm11/deps/compliance/commands/src/sbom/sbom.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/compliance/commands/src/sbom/sbom.ts)).
 
 use crate::{
     State,
@@ -271,12 +268,12 @@ struct SbomResult {
 
 /// Resolve a lockfile importer key to the on-disk directory whose
 /// project manifest the SBOM reads, returning `None` when that directory does
-/// not stay inside the lockfile dir. Mirrors pnpm's SBOM importer handling
-/// (`sbom.ts`): `validate_importer_id` is the cheap lexical pre-filter, then
-/// both the lockfile dir and the importer dir are canonicalized so a
-/// *symlinked* importer directory can't resolve outside the workspace, and a
-/// resolved path outside the root is skipped rather than read. `importer_id`
-/// comes from an untrusted lockfile.
+/// not stay inside the lockfile dir. `validate_importer_id` is the cheap
+/// lexical pre-filter, then both the lockfile dir and the importer dir
+/// are canonicalized so a *symlinked* importer directory can't resolve
+/// outside the workspace, and a resolved path outside the root is
+/// skipped rather than read. `importer_id` comes from an untrusted
+/// lockfile.
 fn confined_importer_dir(lockfile_dir: &Path, importer_id: &str) -> Option<PathBuf> {
     if validate_importer_id(importer_id).is_err() {
         return None;

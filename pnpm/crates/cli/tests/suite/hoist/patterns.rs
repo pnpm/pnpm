@@ -335,8 +335,7 @@ fn negation_pattern_excludes_alias_from_hoist() {
     drop((root, mock_instance));
 }
 
-/// TS: `hoistPattern=* throws exception when executed on node_modules
-/// installed w/o the option` (`hoist.ts:209`): `add` refuses to touch a
+/// `add` refuses to touch a
 /// modules dir whose persisted hoist pattern disagrees.
 #[test]
 fn hoist_pattern_mismatch_throws_against_existing_modules_yaml() {
@@ -369,8 +368,7 @@ fn hoist_pattern_mismatch_throws_against_existing_modules_yaml() {
     drop((root, mock_instance));
 }
 
-/// TS: `hoistPattern=undefined throws exception when executed on
-/// node_modules installed with hoist-pattern=*` (`hoist.ts:220`), the
+/// The
 /// mirror of the test above.
 #[test]
 fn hoist_pattern_undefined_throws_against_hoisted_modules_yaml() {
@@ -402,9 +400,7 @@ fn hoist_pattern_undefined_throws_against_hoisted_modules_yaml() {
     drop((root, mock_instance));
 }
 
-/// TS: `should hoist some dependencies to the root of node_modules when
-/// publicHoistPattern is used and others to the virtual store directory`
-/// (`hoist.ts:89`), on registry-mock fixtures: the public pattern's
+/// On registry-mock fixtures: the public pattern's
 /// matches land in root `node_modules`, everything else goes private.
 #[test]
 fn combined_public_and_private_hoist_patterns_split_targets() {
@@ -457,7 +453,7 @@ fn combined_public_and_private_hoist_patterns_split_targets() {
     drop((root, mock_instance));
 }
 
-/// TS: `hoist by alias` (`hoist.ts:233`): an npm-aliased transitive is
+/// An npm-aliased transitive is
 /// hoisted under its alias, not its real name, and `.modules.yaml`
 /// records the alias.
 #[test]
@@ -493,7 +489,6 @@ fn hoist_by_alias() {
     drop((root, mock_instance));
 }
 
-/// TS: `should remove aliased hoisted dependencies` (`hoist.ts:249`).
 #[test]
 fn should_remove_aliased_hoisted_dependencies() {
     let CommandTempCwd {
