@@ -3,7 +3,10 @@
 //! `pnpm-auth-commands`; this module is the thin CLI adapter that resolves
 //! config into [`LoginOptions`].
 
-use crate::cli_args::registry_client::build_registry_client;
+use crate::{
+    cargo_deps::cargo_home,
+    cli_args::registry_client::build_registry_client,
+};
 use clap::Args;
 use derive_more::{
     Display,
@@ -11,6 +14,8 @@ use derive_more::{
 };
 use miette::Diagnostic;
 use pnpm_auth_commands::login::{
+    CargoLogin,
+    FetchKnobs,
     Host as AuthHost,
     LoginHost,
     LoginOptions,
@@ -31,6 +36,12 @@ pub struct LoginArgs {
     /// scope-to-registry mapping.
     #[clap(long)]
     pub scope: Option<String>,
+
+    /// Also record the token in Cargo's `credentials.toml` under the table
+    /// this registry name maps to (`crates-io` uses `[registry]`, any other
+    /// name `[registries.<name>]`).
+    #[clap(long)]
+    pub cargo_registry: Option<String>,
 }
 
 #[derive(Debug, Display, Error, Diagnostic)]
@@ -42,11 +53,28 @@ pub enum LoginCliError {
     #[display("Could not determine the pnpm config directory to locate auth.ini")]
     #[diagnostic(code(ERR_PNPM_NO_CONFIG_DIR))]
     NoConfigDir,
+
+    /// pacquet-specific guard: `--cargo-registry` records the token in
+    /// Cargo's `credentials.toml`, which needs `CARGO_HOME` or a home directory.
+    #[display("Could not determine Cargo's home directory to locate credentials.toml")]
+    #[diagnostic(code(ERR_PNPM_NO_CARGO_HOME))]
+    NoCargoHome,
 }
 
 impl LoginArgs {
     pub async fn run<Reporter: self::Reporter>(self, config: &Config) -> miette::Result<()> {
-        let message = self.execute::<AuthHost, Reporter>(config).await?;
+        let cargo_home = if self.cargo_registry.is_some() {
+            // The same path rules the Cargo adapter uses to read credentials,
+            // so a login writes where a later `pnpm install` reads.
+            let cargo_home = cargo_home::<pnpm_config::Host>();
+            if cargo_home.is_none() {
+                return Err(LoginCliError::NoCargoHome.into());
+            }
+            cargo_home
+        } else {
+            None
+        };
+        let message = self.execute::<AuthHost, Reporter>(config, cargo_home.as_deref()).await?;
         pnpm_diagnostics::println!("{message}");
         Ok(())
     }
@@ -55,7 +83,11 @@ impl LoginArgs {
     /// a test can drive it with a fake host over a mock registry and assert on
     /// the returned message; [`run`](Self::run) binds the production
     /// [`AuthHost`] and writes that message to stdout.
-    async fn execute<Sys, Reporter>(&self, config: &Config) -> miette::Result<String>
+    async fn execute<Sys, Reporter>(
+        &self,
+        config: &Config,
+        cargo_home: Option<&Path>,
+    ) -> miette::Result<String>
     where
         Sys: LoginHost,
         Reporter: self::Reporter,
@@ -66,15 +98,23 @@ impl LoginArgs {
 
         let http_client = build_registry_client(config)?;
 
-        let message =
-            login::<Sys, Reporter>(&http_client, self.login_options(config, config_dir)).await?;
+        let message = login::<Sys, Reporter>(
+            &http_client,
+            self.login_options(config, config_dir, cargo_home),
+        )
+        .await?;
         Ok(message)
     }
 
-    /// Resolve the `--registry` / `--scope` flags and `config` into
-    /// [`LoginOptions`]. Split out from [`run`](Self::run) so the flag-vs-config
-    /// resolution is unit-testable without a network client.
-    fn login_options<'a>(&'a self, config: &'a Config, config_dir: &'a Path) -> LoginOptions<'a> {
+    /// Resolve the `--registry` / `--scope` / `--cargo-registry` flags and
+    /// `config` into [`LoginOptions`]. Split out from [`run`](Self::run) so the
+    /// flag-vs-config resolution is unit-testable without a network client.
+    fn login_options<'a>(
+        &'a self,
+        config: &'a Config,
+        config_dir: &'a Path,
+        cargo_home: Option<&'a Path>,
+    ) -> LoginOptions<'a> {
         LoginOptions {
             // `--registry` wins; otherwise the resolved registry, which already
             // folds in `.npmrc` and the npmjs default.
@@ -83,11 +123,17 @@ impl LoginArgs {
                 .or(Some(config.registry.as_str())),
             scope: self.scope.as_deref().or(config.scope.as_deref()),
             config_dir,
-            fetch_retries: config.fetch_retries,
-            fetch_retry_factor: config.fetch_retry_factor,
-            fetch_retry_mintimeout: config.fetch_retry_mintimeout,
-            fetch_retry_maxtimeout: config.fetch_retry_maxtimeout,
-            fetch_timeout: config.fetch_timeout,
+            cargo: self.cargo_registry
+                .as_deref()
+                .zip(cargo_home)
+                .map(|(registry, home)| CargoLogin { registry, home }),
+            fetch: FetchKnobs {
+                retries: config.fetch_retries,
+                retry_factor: config.fetch_retry_factor,
+                retry_mintimeout: config.fetch_retry_mintimeout,
+                retry_maxtimeout: config.fetch_retry_maxtimeout,
+                timeout: config.fetch_timeout,
+            },
         }
     }
 }

@@ -20,7 +20,10 @@ use pnpm_network::{
     nerf_dart,
 };
 
-use super::LoginOptions;
+use super::{
+    FetchKnobs,
+    LoginOptions,
+};
 use crate::{
     config_yaml::GLOBAL_CONFIG_YAML_FILENAME,
     ini::IniSettings,
@@ -97,6 +100,23 @@ macro_rules! login_fake {
             }
         }
 
+        impl $crate::logout::FsRemove for $fake {
+            fn remove(path: &Path) -> io::Result<()> {
+                INI_WRITES.with(|writes| {
+                    writes.borrow_mut().retain(|(written, _)| written != path);
+                });
+                Ok(())
+            }
+        }
+
+        impl $crate::logout::FsLockCredentials for $fake {
+            fn lock_credentials(
+                _path: &Path,
+            ) -> io::Result<$crate::logout::CredentialLock> {
+                Ok($crate::logout::CredentialLock::none())
+            }
+        }
+
         fn reset_login() {
             *PROMPT_INPUT.lock().expect("input script mutex") = None;
             *PROMPT_PASSWORD.lock().expect("password script mutex") = None;
@@ -156,16 +176,19 @@ pub(crate) fn opts<'a>(registry: &'a str, config_dir: &'a Path) -> LoginOptions<
         registry: Some(registry),
         scope: None,
         config_dir,
-        fetch_retries: 0,
-        fetch_retry_factor: 1,
-        fetch_retry_mintimeout: 0,
-        fetch_retry_maxtimeout: 0,
-        fetch_timeout: 0,
+        cargo: None,
+        fetch: FetchKnobs {
+            retries: 0,
+            retry_factor: 1,
+            retry_mintimeout: 0,
+            retry_maxtimeout: 0,
+            timeout: 0,
+        },
     }
 }
 
 /// The text [`login`] last wrote to the file named `file_name`, if any.
-fn last_write<'a>(writes: &'a [(PathBuf, String)], file_name: &str) -> Option<&'a str> {
+pub(crate) fn last_write<'a>(writes: &'a [(PathBuf, String)], file_name: &str) -> Option<&'a str> {
     writes
         .iter()
         .rev()

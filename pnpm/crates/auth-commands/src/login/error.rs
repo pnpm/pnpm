@@ -108,6 +108,61 @@ pub enum LoginError {
         reason: String,
     },
 
+    #[display("Could not determine Cargo's home directory to locate credentials.toml")]
+    #[diagnostic(code(ERR_PNPM_NO_CARGO_HOME))]
+    NoCargoHome,
+
+    #[display("Invalid Cargo registry name {name:?}: use letters, digits, `-` and `_` only")]
+    #[diagnostic(code(ERR_PNPM_INVALID_CARGO_REGISTRY_NAME))]
+    InvalidCargoRegistryName {
+        #[error(not(source))]
+        name: String,
+    },
+
+    #[display("Failed to read Cargo credentials at {}: {error}", path.display())]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_READ_CARGO_CREDENTIALS))]
+    ReadCargoCredentials {
+        path: PathBuf,
+        #[error(source)]
+        error: io::Error,
+    },
+
+    #[display("Failed to write Cargo credentials at {}: {error}", path.display())]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_WRITE_CARGO_CREDENTIALS))]
+    WriteCargoCredentials {
+        path: PathBuf,
+        #[error(source)]
+        error: io::Error,
+    },
+
+    #[display("Failed to lock Cargo credentials at {}: {error}", path.display())]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_LOCK_CARGO_CREDENTIALS))]
+    LockCargoCredentials {
+        path: PathBuf,
+        #[error(source)]
+        error: io::Error,
+    },
+
+    #[display("Cargo credentials at {} are not valid TOML: {reason}", path.display())]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_INVALID_CARGO_CREDENTIALS))]
+    InvalidCargoCredentials {
+        path: PathBuf,
+        #[error(not(source))]
+        reason: String,
+    },
+
+    #[display(
+        "The credential write failed ({write_error}), and rolling the previous credentials \
+         back after it failed too: {rollback}"
+    )]
+    #[diagnostic(code(ERR_PNPM_AUTH_COMMANDS_LOGIN_ROLLBACK_FAILED))]
+    LoginRollbackFailed {
+        #[error(not(source))]
+        write_error: Box<LoginError>,
+        #[error(not(source))]
+        rollback: String,
+    },
+
     #[diagnostic(transparent)]
     ParseConfigYaml(ParseConfigYamlError),
 

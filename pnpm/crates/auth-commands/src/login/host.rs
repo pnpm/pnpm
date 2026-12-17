@@ -25,7 +25,10 @@ use super::prompt::{
     PromptPassword,
 };
 use crate::logout::{
+    CredentialLock,
+    FsLockCredentials,
     FsReadToString,
+    FsRemove,
     FsWrite,
 };
 
@@ -44,6 +47,38 @@ impl FsReadToString for Host {
 impl FsWrite for Host {
     fn write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         pnpm_fs::write_atomic_private(path, bytes)
+    }
+}
+
+impl FsRemove for Host {
+    fn remove(path: &Path) -> io::Result<()> {
+        std::fs::remove_file(path)
+    }
+}
+
+impl FsLockCredentials for Host {
+    fn lock_credentials(path: &Path) -> io::Result<CredentialLock> {
+        let mut name = path
+            .file_name()
+            .map(std::borrow::ToOwned::to_owned)
+            .unwrap_or_default();
+        name.push(".lock");
+        let lock_path = path.with_file_name(name);
+        // The credential file's parent may not exist yet: a first login into
+        // a fresh `CARGO_HOME` writes into it, and the write creates the
+        // directory, but the lock comes first.
+        if let Some(parent) = lock_path.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            std::fs::create_dir_all(parent)?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(false)
+            .open(&lock_path)?;
+        pnpm_fs::lock_file(&file, pnpm_fs::LockMode::Exclusive)?;
+        Ok(CredentialLock::held(file))
     }
 }
 
