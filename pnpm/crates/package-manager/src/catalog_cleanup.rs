@@ -3,10 +3,12 @@
 //! resolved catalog entries and, under `catalog.unused: prune`, drop the
 //! entries no workspace project references anymore. One write covers both.
 //!
-//! A second, post-install write runs the `minimumReleaseAgeExcludePrune`
-//! and `trustPolicyExcludePrune` passes: they need the lockfile
-//! the install just wrote (the catalog write happens before the install
-//! so the resolver reads the new entries back), so they cannot ride along.
+//! A second, post-install write runs the `minimumReleaseAgeExcludePrune`,
+//! `trustPolicyExcludePrune`, and `allowBuildsPrune` passes: they need the
+//! lockfile the install just wrote (the catalog write happens before the
+//! install so the resolver reads the new entries back), so they cannot
+//! ride along. The undecided `allowBuilds` placeholders are pruned by the
+//! same write regardless of the settings.
 
 use derive_more::{
     Display,
@@ -35,6 +37,7 @@ use pnpm_workspace::{
     workspace_package_patterns,
 };
 use pnpm_workspace_manifest_writer::{
+    AllowBuildsPrune,
     CatalogReferenceSources,
     PrunedExclusions,
     ResolvedPackageVersions,
@@ -201,6 +204,7 @@ impl PrunedInstallExclusions {
         (config.minimum_release_age_exclude_prune
             && config.minimum_release_age_exclude.is_some())
             || (config.trust_policy_exclude_prune && config.trust_policy_exclude.is_some())
+            || (config.allow_builds_prune && !config.allow_builds.is_empty())
     }
 
     fn load_and_record_lockfile(
@@ -216,8 +220,9 @@ impl PrunedInstallExclusions {
 }
 
 /// Post-install pass under `minimumReleaseAgeExcludePrune` /
-/// `trustPolicyExcludePrune`: prune exclude entries whose versions the
-/// lockfile written by the just-finished install no longer records.
+/// `trustPolicyExcludePrune` / `allowBuildsPrune`: prune the entries the
+/// lockfile written by the just-finished install no longer records, the
+/// undecided `allowBuilds` placeholders among them unconditionally.
 ///
 /// The pass may only drop an entry it can prove nothing resolves, so it
 /// needs a lockfile covering every project the exclude lists govern,
@@ -320,7 +325,11 @@ fn prune_unresolved_entries(
         &UpdateWorkspaceManifestOptions {
             prune_minimum_release_age_excludes: config.minimum_release_age_exclude_prune,
             prune_trust_policy_excludes: config.trust_policy_exclude_prune,
-            prune_allow_builds: true,
+            prune_allow_builds: if config.allow_builds_prune {
+                AllowBuildsPrune::All
+            } else {
+                AllowBuildsPrune::Undecided
+            },
             resolved_package_versions: Some(&resolved),
             ..Default::default()
         },
@@ -333,7 +342,9 @@ fn record_config_dependency_versions(
     workspace_dir: &Path,
     resolved: &mut ResolvedPackageVersions,
 ) -> Result<(), WriteWorkspaceCatalogsError> {
-    if (config.minimum_release_age_exclude_prune || config.trust_policy_exclude_prune)
+    if (config.minimum_release_age_exclude_prune
+        || config.trust_policy_exclude_prune
+        || config.allow_builds_prune)
         && let Some(mut env) = EnvLockfile::read(config.root_project_manifest_dir(workspace_dir))
             .map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
     {

@@ -238,6 +238,7 @@ fn create_config(
         allow_unused_patches: false,
         config_dependencies: None,
         allow_builds: Default::default(),
+        allow_builds_prune: false,
         allow_skills: Default::default(),
         skills_dirs: Default::default(),
         skills_gitignore: Default::default(),

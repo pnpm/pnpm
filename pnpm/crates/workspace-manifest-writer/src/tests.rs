@@ -1212,6 +1212,14 @@ mod trust_policy_exclude_prune {
 }
 
 fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<String> {
+    run_prune_allow_builds_with_mode(original, resolved, crate::AllowBuildsPrune::Undecided)
+}
+
+fn run_prune_allow_builds_with_mode(
+    original: Option<&str>,
+    resolved: &[&str],
+    mode: crate::AllowBuildsPrune,
+) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("pnpm-workspace.yaml");
     if let Some(text) = original {
@@ -1224,7 +1232,7 @@ fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<S
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_allow_builds: true,
+            prune_allow_builds: mode,
             resolved_package_versions: Some(&resolved_map),
             ..Default::default()
         },

@@ -66,6 +66,7 @@ impl InstalledWorkspaceState {
         let Some(digest) = pruned.lockfiles.get(&root) else { return };
         if pruned.edits.minimum_release_age.is_none()
             && pruned.edits.trust_policy.is_none()
+            && pruned.edits.allow_builds.is_none()
         {
             return;
         }
@@ -120,6 +121,34 @@ fn record_pruned_exclusions(
             setting.clone_from(&change.after);
         }
     }
+    patch_allow_builds(&mut state.settings.allow_builds, pruned.allow_builds.as_ref());
+}
+
+/// Record the decided entries an `allowBuilds` prune removed. The recorded
+/// map holds decisions only, so the placeholder entries the same write may
+/// have pruned are no change here. Unlike the exclude lists, `allowBuilds`
+/// is not a boot setting, so there is no override to preserve.
+fn patch_allow_builds(
+    setting: &mut Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    change: Option<&pnpm_workspace_manifest_writer::PrunedAllowBuilds>,
+) {
+    let Some(change) = change else { return };
+    let recorded: std::collections::BTreeMap<String, bool> = setting
+        .iter()
+        .flatten()
+        .filter_map(|(name, value)| Some((name.clone(), value.as_bool()?)))
+        .collect();
+    if recorded != change.before {
+        return;
+    }
+    *setting = change.after
+        .as_ref()
+        .map(|entries| {
+            entries
+                .iter()
+                .map(|(name, allowed)| (name.clone(), serde_json::Value::Bool(*allowed)))
+                .collect()
+        });
 }
 
 /// Persist `.pnpm-workspace-state-v1.json`, warning instead of failing
