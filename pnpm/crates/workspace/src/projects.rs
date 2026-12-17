@@ -377,11 +377,14 @@ fn collect_pattern_manifests(
     let mut manifest_paths: BTreeSet<PathBuf> = BTreeSet::new();
     // The pattern carries `/`-separated segments, which `join` keeps
     // verbatim: without the normalization a Windows root's subdirectories
-    // would be spelled with mixed separators.
+    // would be spelled with mixed separators. Only the pattern is
+    // normalized, never the joined path: the root keeps the spelling the
+    // workspace finder gave it, so a root containing `..` resolves the
+    // same way the OS and the glob walk resolve it.
     match specialized_pattern(&pattern.normalized) {
         Some(SpecializedPattern::ChildrenOf(parent)) => {
             collect_manifests_in_children(
-                &pnpm_fs::lexical_normalize(&merge.workspace_root.join(parent)),
+                &merge.workspace_root.join(pnpm_fs::lexical_normalize(Path::new(parent))),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,
@@ -391,7 +394,7 @@ fn collect_pattern_manifests(
         }
         Some(SpecializedPattern::Literal(directory)) => {
             collect_literal_manifests_in(
-                &pnpm_fs::lexical_normalize(&merge.workspace_root.join(directory)),
+                &merge.workspace_root.join(pnpm_fs::lexical_normalize(Path::new(directory))),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,

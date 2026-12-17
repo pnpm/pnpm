@@ -9,6 +9,7 @@ use crate::{
     find_workspace_projects,
 };
 use pretty_assertions::assert_eq;
+use std::fs;
 use tempfile::TempDir;
 
 #[test]
@@ -121,14 +122,17 @@ fn invalid_normalized_globs_report_the_original_pattern() {
 /// A `packages:` pattern's `/` separators survive the join onto a Windows
 /// workspace root, so a discovered project directory would mix them into
 /// the root's `\` spelling, which the engine warning then prints verbatim.
-#[cfg(windows)]
+#[cfg_attr(not(windows), ignore = "checks Windows path separators")]
 #[test]
 fn specialized_patterns_spell_project_roots_with_native_separators() {
     let tmp = TempDir::new().unwrap();
     make_project(tmp.path(), "packages/alpha", "alpha");
     make_project(tmp.path(), "group/packages/beta", "beta");
 
-    for pattern in ["packages/alpha", "group/packages/*"] {
+    for (pattern, expected_segments) in [
+        ("packages/alpha", ["packages", "alpha"].as_slice()),
+        ("group/packages/*", ["group", "packages", "beta"].as_slice()),
+    ] {
         let projects = find_workspace_projects(
             tmp.path(),
             &FindWorkspaceProjectsOpts {
@@ -137,11 +141,27 @@ fn specialized_patterns_spell_project_roots_with_native_separators() {
             },
         )
         .unwrap();
-        for project in &projects {
-            let root_dir = project.root_dir.to_str().expect("a UTF-8 temp directory");
-            assert!(!root_dir.contains('/'), "pattern {pattern} discovered {root_dir}",);
-        }
+        // The expected root is built component by component, so on Windows
+        // it is natively spelled: equality also rejects mixed separators.
+        let expected_root = expected_segments
+            .iter()
+            .fold(tmp.path().to_path_buf(), |root, segment| root.join(segment));
+        let discovered: Vec<_> = projects
+            .iter()
+            .map(|project| &project.root_dir)
+            .collect();
+        assert_eq!(discovered, vec![&expected_root], "pattern: {pattern}");
     }
+}
+
+#[test]
+fn a_root_with_parent_components_discovers_each_project_once() {
+    let tmp = TempDir::new().unwrap();
+    fs::create_dir_all(tmp.path().join("detour")).unwrap();
+    make_project(tmp.path(), "workspace/packages/alpha", "alpha");
+    let root = tmp.path().join("detour/../workspace");
+
+    assert_eq!(find_project_names(&root, &["packages/alpha", "packages/**"]), vec!["alpha"],);
 }
 
 #[test]
