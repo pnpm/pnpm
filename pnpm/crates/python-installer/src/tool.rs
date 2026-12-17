@@ -2,8 +2,8 @@
 //! `devDependencies`.
 //!
 //! A tool is resolved on its own and installed into an environment of its
-//! own, so it shares no distribution with a Python project or another tool.
-//! Its directory in the store is the project that environment belongs to:
+//! own. Its directory in the store is the project that environment belongs
+//! to:
 //!
 //! - `.python-version` pins the Python release series the lockfile records.
 //! - `.venv` links to the environment.
