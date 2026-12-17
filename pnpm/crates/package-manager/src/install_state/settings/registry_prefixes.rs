@@ -54,16 +54,29 @@ pub(crate) enum ComparedRegistryRoutes {
     Skipped,
 }
 
+impl ComparedRegistryRoutes {
+    /// Whether the gate holds the live routes to any recorded ones.
+    pub(crate) fn compares(self) -> bool {
+        match self {
+            ComparedRegistryRoutes::Resolved | ComparedRegistryRoutes::Installed => true,
+            ComparedRegistryRoutes::Skipped => false,
+        }
+    }
+}
+
 impl SettingsComparison<'_> {
     pub(super) fn registry_routes_differ(&self) -> bool {
-        if self.registry_routes == ComparedRegistryRoutes::Skipped {
-            return false;
-        }
         let live = self.live.registry_routes.as_ref();
-        match self.recorded.installed_registry_routes.as_ref() {
-            Some(installed) if Some(installed) != live => true,
-            Some(_) if self.registry_routes == ComparedRegistryRoutes::Installed => false,
-            _ => self.recorded.registry_routes.as_ref() != live,
+        let resolved_differ = self.recorded.registry_routes.as_ref() != live;
+        match (self.registry_routes, self.recorded.installed_registry_routes.as_ref()) {
+            (ComparedRegistryRoutes::Skipped, _) => false,
+            (ComparedRegistryRoutes::Installed, Some(installed)) => Some(installed) != live,
+            (ComparedRegistryRoutes::Resolved, Some(installed)) => {
+                Some(installed) != live || resolved_differ
+            }
+            (ComparedRegistryRoutes::Resolved | ComparedRegistryRoutes::Installed, None) => {
+                resolved_differ
+            }
         }
     }
 }

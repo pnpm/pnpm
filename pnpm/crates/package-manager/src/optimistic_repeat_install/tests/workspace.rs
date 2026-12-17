@@ -479,7 +479,8 @@ fn a_moved_tree_with_unreachable_lockfile_snapshots_is_up_to_date() {
     assert_eq!(decision, Decision::UpToDate);
 }
 /// The run gate passes on the moved tree, and leaves the state where it was
-/// for the install that knows which projects it resolves.
+/// for the install that knows which projects it resolves. A filtered install
+/// under the installed routes resolves its projects again.
 #[cfg(unix)]
 #[test]
 fn a_moved_tree_with_installed_registry_routes_is_not_recorded() {
@@ -498,8 +499,36 @@ fn a_moved_tree_with_installed_registry_routes_is_not_recorded() {
     let status = workspace_deps_status(&dir, config, &[(dir.path().to_path_buf(), &manifest)]);
 
     assert_eq!(status, RunDepsStatus::UpToDate);
-    let state = load_workspace_state(dir.path()).unwrap().unwrap();
+    let mut state = load_workspace_state(dir.path()).unwrap().unwrap();
     assert!(state.projects.contains_key(&elsewhere));
+
+    state.settings.selected_registry_routes_resolved = true;
+    update_workspace_state(dir.path(), &state).unwrap();
+    let lockfile = Lockfile::load_wanted_from_dir(dir.path()).unwrap();
+    let projects = [(dir.path().to_path_buf(), &manifest)];
+    let decision = super::super::check_optimistic_repeat_install_in(
+        &OptimisticRepeatInstallCheck {
+            workspace_root: dir.path(),
+            config: routed.leak(),
+            project_manifests: crate::DeclaredManifests::new(&projects),
+            is_workspace_install: true,
+            lockfile: MaybeLazyLockfile::Loaded(lockfile.as_ref()),
+            catalogs: &std::collections::BTreeMap::default(),
+            layout: crate::RepeatInstallLayout {
+                node_linker: pnpm_config::NodeLinker::Isolated,
+                included: isolated_included(),
+                supported_architectures: None,
+            },
+            manifests: crate::RepeatInstallManifests::ON_DISK,
+        },
+        crate::install_state::Scope::Selected(&[dir.path()]),
+    );
+    assert_eq!(
+        decision,
+        Decision::Skipped {
+            reason: "the moved tree cannot prove which registry each project was resolved through",
+        },
+    );
 }
 #[cfg(unix)]
 fn write_relocatable_layout(config: &Config) {

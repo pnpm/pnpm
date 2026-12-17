@@ -20,7 +20,6 @@ use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
 use super::{
-    ComparedRegistryRoutes,
     InstallInputs,
     LockfileConflictCheckFailure,
     OptimisticRepeatInstallCheck,
@@ -378,6 +377,15 @@ fn settle_moved_tree(
     drift: &InputDrift<'_>,
     policy: &GatePolicy<'_>,
 ) -> Result<(), Stale> {
+    // The re-keyed state no longer tells which projects the install under
+    // the recorded `installedRegistryRoutes` covered.
+    if policy.registry_routes.compares()
+        && state.settings.installed_registry_routes.is_some()
+    {
+        return Err(Stale::MoveRefused(
+            "the moved tree cannot prove which registry each project was resolved through",
+        ));
+    }
     let filesystem_now = rekeyed_validation_now(check, state, drift);
     prove_move(check, drift).map_err(Stale::MoveRefused)?;
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
@@ -491,7 +499,7 @@ fn refreshed_state(
 ) -> Option<WorkspaceState> {
     // A gate that skipped the route comparison would pair the routes it
     // carries over with whatever it read now.
-    if policy.registry_routes == ComparedRegistryRoutes::Skipped
+    if !policy.registry_routes.compares()
         && !super::records_registry_routes_of(&state.settings, check.config)
     {
         return None;
