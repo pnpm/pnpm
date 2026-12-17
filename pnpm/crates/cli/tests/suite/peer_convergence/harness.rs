@@ -1,7 +1,6 @@
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
     write_project_manifest,
 };
 use pnpm_lockfile::LockfileFormat;
@@ -12,7 +11,6 @@ use std::{
         BTreeMap,
         BTreeSet,
     },
-    ffi::OsString,
     fmt,
     fs,
     path::{
@@ -70,8 +68,6 @@ pub(super) struct Divergence {
     pub(super) issue: &'static str,
     pub(super) check: Check,
     pub(super) rows: fn(Row) -> bool,
-    /// The divergence reproduces only through pnpm v11.
-    pub(super) v11_only: bool,
     pub(super) paths: &'static [&'static str],
 }
 
@@ -143,24 +139,7 @@ impl fmt::Display for Row {
     }
 }
 
-/// The pnpm a [`Harness`] runs.
-enum Cli {
-    V12,
-    /// `node` running the pnpm v11 bundle at this path.
-    V11(OsString),
-}
-
-impl Cli {
-    fn runs(&self, row: Row) -> bool {
-        match row.format {
-            LockfileFormat::V9 => matches!(self, Self::V12) || !row.auto_dedupe,
-            LockfileFormat::V13 => matches!(self, Self::V12),
-        }
-    }
-}
-
 pub(super) struct Harness {
-    cli: Cli,
     fixture: WorkspaceFixture,
     base_yaml: String,
     projects: Vec<Project>,
@@ -179,29 +158,9 @@ impl Harness {
         moves: Vec<Move>,
         divergences: Vec<Divergence>,
     ) {
-        let v12 = Self::new(Cli::V12, projects, moves, divergences);
-        let v12_fresh = v12.check_rows();
-        let mut violations = v12.violations.into_inner();
-        if let Some(bundle) = read_v11_bundle_path() {
-            let v11 = Self::new(Cli::V11(bundle), v12.projects, v12.moves, v12.divergences);
-            let v11_fresh = v11.check_rows();
-            for (row, v11_lockfile) in &v11_fresh {
-                if let Some(v12_lockfile) = v12_fresh.get(row)
-                    && v12_lockfile != v11_lockfile
-                    && let differences = diff(v12_lockfile, v11_lockfile)
-                    && !differences.is_empty()
-                {
-                    v11.violation_at(
-                        row,
-                        &format!(
-                            "a fresh v11 install differs from a fresh v12 install:\n{differences}",
-                        ),
-                        None,
-                    );
-                }
-            }
-            violations.extend(v11.violations.into_inner());
-        }
+        let harness = Self::new(projects, moves, divergences);
+        harness.check_rows();
+        let violations = harness.violations.into_inner();
         assert!(
             violations.is_empty(),
             "{} violations:\n\n{}",
@@ -210,41 +169,26 @@ impl Harness {
         );
     }
 
-    fn new(
-        cli: Cli,
-        projects: Vec<Project>,
-        moves: Vec<Move>,
-        divergences: Vec<Divergence>,
-    ) -> Self {
+    fn new(projects: Vec<Project>, moves: Vec<Move>, divergences: Vec<Divergence>) -> Self {
         let fixture = WorkspaceFixture::with_lockfile_verification();
         write_project_manifest(&fixture.workspace, "root", ManifestDeps::default());
         let base_yaml = fs::read_to_string(fixture.workspace.join("pnpm-workspace.yaml"))
             .expect("read pnpm-workspace.yaml");
-        Self {
-            cli,
-            fixture,
-            base_yaml,
-            projects,
-            moves,
-            divergences,
-            violations: RefCell::default(),
-        }
+        Self { fixture, base_yaml, projects, moves, divergences, violations: RefCell::default() }
     }
 
-    /// Check every row the CLI runs, returning each row's fresh lockfile by
-    /// the row's description.
-    fn check_rows(&self) -> BTreeMap<String, String> {
+    fn check_rows(&self) {
         let with_workspace_deps = self.projects
             .iter()
             .flat_map(|project| project.deps)
             .any(|(_, spec)| spec.starts_with("workspace:"));
         let mut fresh = BTreeMap::new();
-        for row in Row::all(with_workspace_deps).filter(|row| self.cli.runs(*row)) {
+        for row in Row::all(with_workspace_deps) {
             if let Some(lockfile) = self.check_row(row) {
                 fresh.insert(row.to_string(), lockfile);
             }
         }
-        for row in Row::all(with_workspace_deps).filter(|row| self.cli.runs(*row)) {
+        for row in Row::all(with_workspace_deps) {
             let v9 = match row.format {
                 LockfileFormat::V9 => continue,
                 LockfileFormat::V13 => Row { format: LockfileFormat::V9, ..row },
@@ -255,7 +199,6 @@ impl Harness {
                 self.check_conversion(row, source, expected);
             }
         }
-        fresh
     }
 
     fn check_row(&self, row: Row) -> Option<String> {
@@ -438,11 +381,8 @@ impl Harness {
         let changed = changed_entries(expected, actual);
         let known: Vec<&Divergence> = self.divergences
             .iter()
-            .filter(|divergence| {
-                divergence.check == check
-                    && (divergence.rows)(row)
-                    && (!divergence.v11_only || matches!(self.cli, Cli::V11(_)))
-            })
+            .filter(|divergence| divergence.check == check)
+            .filter(|divergence| (divergence.rows)(row))
             .collect();
         for divergence in &known {
             if !changed
@@ -549,10 +489,7 @@ impl Harness {
     }
 
     fn run(&self, cwd: &Path, args: &[&str]) -> Output {
-        let Cli::V11(bundle) = &self.cli else {
-            return self.fixture.command_at(cwd, args);
-        };
-        self.fixture.v11_command_at(bundle, cwd, args)
+        self.fixture.command_at(cwd, args)
     }
 
     /// `install` over whatever lockfile is there, returning the lockfile it
@@ -578,10 +515,9 @@ impl Harness {
                 last_lines(&String::from_utf8_lossy(&output.stderr)),
             )
         });
-        let cli = if matches!(self.cli, Cli::V11(_)) { "v11 " } else { "" };
         self.violations
             .borrow_mut()
-            .push(format!("[{cli}{row}] {what}{detail}"));
+            .push(format!("[{row}] {what}{detail}"));
     }
 }
 

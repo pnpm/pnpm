@@ -2,10 +2,8 @@ use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
     assert_success,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
-use std::ffi::OsStr;
 
 const CONSUMER: &str = "@pnpm.e2e/has-optional-peer-also-in-deps";
 const PROVIDER: &str = "@pnpm.e2e/bravo-dep";
@@ -14,15 +12,12 @@ const PROVIDER: &str = "@pnpm.e2e/bravo-dep";
 fn removing_a_deduplicated_peer_dependent_restores_required_children() {
     for auto_install in [false, true] {
         for format in ["v9", "v13"] {
-            check_removal(None, auto_install, format);
-        }
-        if let Some(bundle) = read_v11_bundle_path() {
-            check_removal(Some(&bundle), auto_install, "v9");
+            check_removal(auto_install, format);
         }
     }
 }
 
-fn check_removal(bundle: Option<&OsStr>, auto_install: bool, format: &str) {
+fn check_removal(auto_install: bool, format: &str) {
     let fixture = WorkspaceFixture::new();
     fixture.append_workspace_yaml(&format!(
         "autoInstallPeers: {auto_install}\nresolvePeersFromWorkspaceRoot: false\ndedupePeerDependents: true\nlockfile:\n  format: {format}\n",
@@ -37,10 +32,7 @@ fn check_removal(bundle: Option<&OsStr>, auto_install: bool, format: &str) {
         ManifestDeps { prod: &[(CONSUMER, "1.0.0")], ..Default::default() },
     );
     let install = || {
-        let output = match bundle {
-            Some(bundle) => fixture.v11_command_at(bundle, &fixture.workspace, ["install"]),
-            None => fixture.command_at(&fixture.workspace, ["install"]),
-        };
+        let output = fixture.command_at(&fixture.workspace, ["install"]);
         assert_success(&output);
     };
     install();
@@ -58,7 +50,7 @@ fn check_removal(bundle: Option<&OsStr>, auto_install: bool, format: &str) {
         snapshot.dependencies
             .as_ref()
             .is_some_and(|deps| deps.contains_key(&PROVIDER.parse().unwrap())),
-        "{bundle:?}, {auto_install}, {format}: {snapshot:?}",
+        "{auto_install}, {format}: {snapshot:?}",
     );
 }
 

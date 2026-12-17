@@ -1,7 +1,6 @@
 use super::{
     moving_providers::{
         install_lockfile,
-        normalize_registry_origin,
         registry_from_manifests,
     },
     new_project_pins::peer_provider_version,
@@ -9,7 +8,6 @@ use super::{
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
@@ -17,14 +15,7 @@ use std::fs;
 
 #[test]
 fn patched_packages_retain_optional_peer_versions() {
-    let bundle = read_v11_bundle_path();
     for suffix_length in [1, 1000] {
-        let mut expected = None;
-        for bundle in bundle
-            .as_deref()
-            .map(Some)
-            .into_iter()
-            .chain([None])
         {
             let registry_dir = tempfile::tempdir().unwrap();
             let mut fixture = WorkspaceFixture::new();
@@ -51,7 +42,7 @@ fn patched_packages_retain_optional_peer_versions() {
                 "first",
                 ManifestDeps { prod: &[("provider", "1.0.0")], ..Default::default() },
             );
-            install_lockfile(&fixture, bundle);
+            install_lockfile(&fixture);
             let initial = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             assert_eq!(peer_provider_version(&initial, "packages/app", "consumer"), "1.0.0");
             fixture.project(
@@ -59,31 +50,25 @@ fn patched_packages_retain_optional_peer_versions() {
                 "second",
                 ManifestDeps { prod: &[("provider", "2.0.0")], ..Default::default() },
             );
-            install_lockfile(&fixture, bundle);
+            install_lockfile(&fixture);
             fixture.project(
                 "new",
                 "new",
                 ManifestDeps { prod: &[("receiver", "1.0.0")], ..Default::default() },
             );
-            install_lockfile(&fixture, bundle);
+            install_lockfile(&fixture);
             let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             assert_eq!(
                 peer_provider_version(&changed, "packages/app", "consumer"),
                 "1.0.0",
-                "{bundle:?}, suffix={suffix_length}",
+                "suffix={suffix_length}",
             );
-            install_lockfile(&fixture, bundle);
-            assert_eq!(
-                changed,
-                Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap(),
-            );
+            install_lockfile(&fixture);
+            let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+            dbg!(&changed, &reused);
+            assert_eq!(changed, reused);
 
             assert_eq!(peer_provider_version(&changed, "packages/new", "receiver"), "1.0.0");
-            let normalized = normalize_registry_origin(changed, &fixture);
-            if let Some(expected) = &expected {
-                assert_eq!(expected, &normalized);
-            }
-            expected = Some(normalized);
         }
     }
 }

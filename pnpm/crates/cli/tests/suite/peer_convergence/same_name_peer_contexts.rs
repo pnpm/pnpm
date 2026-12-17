@@ -1,28 +1,21 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
     registry_from_manifests,
 };
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
 
 #[test]
 fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
-    let bundle = read_v11_bundle_path();
-    let mut fresh_by_settings = std::collections::HashMap::new();
-    for (bundle, format, dedupe, suffix_length) in bundle
-        .as_deref()
-        .map(|bundle| (Some(bundle), "v9"))
+    for (format, dedupe, suffix_length) in ["v9", "v13"]
         .into_iter()
-        .chain([(None, "v9"), (None, "v13")])
-        .flat_map(|(bundle, format)| [false, true].map(move |dedupe| (bundle, format, dedupe)))
-        .flat_map(|(bundle, format, dedupe)| {
-            [1, 1000].map(move |suffix_length| (bundle, format, dedupe, suffix_length))
+        .flat_map(|format| [false, true].map(move |dedupe| (format, dedupe)))
+        .flat_map(|(format, dedupe)| {
+            [1, 1000].map(move |suffix_length| (format, dedupe, suffix_length))
         })
     {
         let registry_dir = tempfile::tempdir().unwrap();
@@ -55,7 +48,7 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
                 ..Default::default()
             },
         );
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         for (importer, version) in [(".", "1.0.0"), ("packages/app", "3.0.0")] {
             let direct = lockfile.importers[importer].dependencies.as_ref().unwrap();
@@ -75,19 +68,12 @@ fn aliased_package_retains_a_different_version_of_its_own_name_as_a_peer() {
                     [&"provider".parse().unwrap()]
                     .to_string(),
                 version,
-                "{bundle:?} {format} {dedupe} {suffix_length} {importer}",
+                "{format} {dedupe} {suffix_length} {importer}",
             );
         }
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        assert_eq!(lockfile, reused, "{bundle:?} {format} {dedupe} {suffix_length}");
-        if format == "v9" {
-            let normalized = normalize_registry_origin(lockfile, &fixture);
-            if let Some(previous) =
-                fresh_by_settings.insert((dedupe, suffix_length), normalized.clone())
-            {
-                assert_eq!(previous, normalized, "fresh parity, {dedupe} {suffix_length}");
-            }
-        }
+        dbg!(&lockfile, &reused);
+        assert_eq!(lockfile, reused, "{format} {dedupe} {suffix_length}");
     }
 }

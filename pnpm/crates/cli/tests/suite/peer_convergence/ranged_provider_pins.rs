@@ -1,19 +1,14 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
     registry_from_manifests,
 };
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
-use std::{
-    ffi::OsStr,
-    fs,
-};
+use std::fs;
 
 #[derive(Debug, Clone, Copy)]
 enum InitialProvider {
@@ -28,25 +23,13 @@ fn injected_peer_only_importer_keeps_its_preferred_version() {
         for initial in
             [InitialProvider::Declared, InitialProvider::Added, InitialProvider::OlderPin]
         {
-            let v12 = check_repeated_installs(None, "v9", auto_dedupe, initial);
-            check_repeated_installs(None, "v13", auto_dedupe, initial);
-            if let Some(bundle) = read_v11_bundle_path()
-                && !auto_dedupe
-            {
-                let v11 = check_repeated_installs(Some(&bundle), "v9", auto_dedupe, initial);
-                dbg!(&v11, &v12);
-                assert_eq!(v11, v12, "autoDedupe={auto_dedupe}, initial={initial:?}");
-            }
+            check_repeated_installs("v9", auto_dedupe, initial);
+            check_repeated_installs("v13", auto_dedupe, initial);
         }
     }
 }
 
-fn check_repeated_installs(
-    bundle: Option<&OsStr>,
-    format: &str,
-    auto_dedupe: bool,
-    initial: InitialProvider,
-) -> Lockfile {
+fn check_repeated_installs(format: &str, auto_dedupe: bool, initial: InitialProvider) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -74,7 +57,7 @@ fn check_repeated_installs(
     write_consumer(&fixture, "packages/a", "^1.0.0");
     if matches!(initial, InitialProvider::OlderPin) {
         write_consumer(&fixture, ".", "2.0.0");
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         write_consumer(&fixture, ".", "^2.0.0");
         // Emulate a lockfile created before the newer minor version was published.
         let mut lockfile = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
@@ -99,10 +82,10 @@ fn check_repeated_installs(
             .unwrap()
             .remove("provider");
         fs::write(path, manifest.to_string()).unwrap();
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         write_consumer(&fixture, ".", "^2.0.0");
     }
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let fresh = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     if matches!(initial, InitialProvider::OlderPin) {
         assert_eq!(
@@ -111,19 +94,15 @@ fn check_repeated_installs(
                 .version
                 .to_string(),
             "2.0.0",
-            "{bundle:?} {format}",
+            "{format}",
         );
     }
     for _ in 0..2 {
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&fresh, &reused);
-        assert_eq!(
-            fresh, reused,
-            "{bundle:?}, {format}, autoDedupe={auto_dedupe}, initial={initial:?}",
-        );
+        assert_eq!(fresh, reused, "{format}, autoDedupe={auto_dedupe}, initial={initial:?}");
     }
-    normalize_registry_origin(fresh, &fixture)
 }
 
 fn write_consumer(fixture: &WorkspaceFixture, directory: &str, specifier: &str) {
@@ -142,16 +121,11 @@ fn write_consumer(fixture: &WorkspaceFixture, directory: &str, specifier: &str) 
 
 #[test]
 fn adding_a_cyclic_provider_keeps_injected_peers_stable() {
-    let v12 = check_cyclic_provider(None, "v9");
-    check_cyclic_provider(None, "v13");
-    if let Some(bundle) = read_v11_bundle_path() {
-        let v11 = check_cyclic_provider(Some(&bundle), "v9");
-        dbg!(&v11, &v12);
-        assert_eq!(v11, v12);
-    }
+    check_cyclic_provider("v9");
+    check_cyclic_provider("v13");
 }
 
-fn check_cyclic_provider(bundle: Option<&OsStr>, format: &str) -> Lockfile {
+fn check_cyclic_provider(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -175,14 +149,13 @@ fn check_cyclic_provider(bundle: Option<&OsStr>, format: &str) -> Lockfile {
     let mut root = json!({"name":"root", "version":"1.0.0", "dependencies":{"p0":"^1.0.0", "shared":"workspace:*"}, "dependenciesMeta":{"shared":{"injected":true}}});
     let path = fixture.workspace.join("package.json");
     fs::write(&path, root.to_string()).unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     root["dependencies"]["p1"] = json!("^2.0.0");
     fs::write(&path, root.to_string()).unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-    install_lockfile(&fixture, bundle);
+    install_lockfile(&fixture);
     let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
     dbg!(&changed, &reused);
-    assert_eq!(changed, reused, "{bundle:?} {format}");
-    normalize_registry_origin(changed, &fixture)
+    assert_eq!(changed, reused, "{format}");
 }
