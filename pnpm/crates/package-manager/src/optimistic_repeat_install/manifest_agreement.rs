@@ -1,5 +1,7 @@
 //! Whether the manifests on disk still agree with the lockfile.
 
+pub(super) use registry_routes::recordable_projects;
+
 use super::{
     Config,
     DependencyGroup,
@@ -25,9 +27,11 @@ use super::{
     validation::manifest_digest,
 };
 use rayon::prelude::*;
+use registry_routes::require_recorded_registry_routes;
 use settings_drift::check_settings_match_lockfile;
 use transforms::ManifestTransforms;
 
+mod registry_routes;
 mod settings_drift;
 mod transforms;
 
@@ -107,26 +111,6 @@ pub(super) fn held_projects_match_lockfile(
         }
     };
     check_projects_content(check, wanted, held).map_err(Stale::Content)
-}
-
-fn require_recorded_registry_routes(
-    state: &WorkspaceState,
-    held: &[&ManifestStat<'_>],
-    policy: &GatePolicy<'_>,
-) -> Result<(), Stale> {
-    // A plain lockfile key cannot prove which registry an unrecorded project used.
-    if policy.registry_routes != crate::install_state::settings::ComparedRegistryRoutes::Skipped
-        && state.settings.installed_registry_routes.is_some()
-        && held
-            .iter()
-            .any(|stat| {
-                stat.status == ProjectStatus::Unrecorded
-                    && super::manifest_has_runtime_deps(stat.manifest)
-            })
-    {
-        return Err(Stale::SettingChanged("registryRoutes"));
-    }
-    Ok(())
 }
 
 /// The current lockfile records what `wanted` materializes for each `held`

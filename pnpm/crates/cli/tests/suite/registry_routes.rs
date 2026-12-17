@@ -248,5 +248,17 @@ fn filtered_commands_run_without_an_install_after_a_scope_moves() {
         .success();
     check("first");
     check("second");
+    // The passing run gate proves nothing about the registry `second` was
+    // resolved through, so its own install still runs its stages.
+    let output = pnpm_in(&workspace)
+        .with_args(["--filter", "second", "--reporter=ndjson", "install"])
+        .output()
+        .expect("run pnpm install");
+    let records = String::from_utf8_lossy(&output.stderr);
+    eprintln!("RECORDS:\n{records}");
+    assert!(output.status.success());
+    assert!(records.contains("pnpm:stage"));
+    check("first");
+    check("second");
     drop((root, anchor, new));
 }

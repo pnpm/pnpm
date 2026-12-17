@@ -620,25 +620,54 @@ fn returns_skipped_when_a_scope_moves_to_another_registry() {
 /// state still asks for.
 #[test]
 fn run_gate_passes_when_a_scope_route_changes() {
-    for (case, resolved_routed, installed_routed, live_routed) in [
-        ("the route was removed", true, None, false),
-        ("the route was added", false, None, true),
-        ("the projects were installed under another route", false, Some(true), false),
+    #[derive(Clone, Copy)]
+    enum Scope {
+        Routed,
+        Unrouted,
+    }
+    struct Case {
+        name: &'static str,
+        resolved: Scope,
+        installed: Option<Scope>,
+        live: Scope,
+    }
+    for Case { name, resolved, installed, live } in [
+        Case {
+            name: "the route was removed",
+            resolved: Scope::Routed,
+            installed: None,
+            live: Scope::Unrouted,
+        },
+        Case {
+            name: "the route was added",
+            resolved: Scope::Unrouted,
+            installed: None,
+            live: Scope::Routed,
+        },
+        Case {
+            name: "the projects were installed under another route",
+            resolved: Scope::Unrouted,
+            installed: Some(Scope::Routed),
+            live: Scope::Unrouted,
+        },
     ] {
-        eprintln!("case: {case}");
+        eprintln!("case: {name}");
         let (dir, config) = super::setup_content_check_project();
         let mut routed = config.clone();
         routed.registries_by_scope.insert("@example".into(), "https://registry.example/".into());
         let routed: &'static Config = routed.leak();
-        let config_of = |is_routed: bool| if is_routed { routed } else { config };
-        let routes_of = |is_routed: bool| {
-            crate::install_state::settings::recorded_registry_routes(config_of(is_routed))
+        let config_of = |scope: Scope| match scope {
+            Scope::Routed => routed,
+            Scope::Unrouted => config,
+        };
+        let routes_of = |scope: Scope| {
+            crate::install_state::settings::recorded_registry_routes(config_of(scope))
         };
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
-        state.settings.registry_routes = Some(routes_of(resolved_routed));
-        state.settings.installed_registry_routes = installed_routed.map(&routes_of);
+        state.settings.registry_routes = Some(routes_of(resolved));
+        state.settings.installed_registry_routes = installed.map(&routes_of);
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
-        let live = config_of(live_routed);
+        let live = config_of(live);
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];
 
@@ -646,7 +675,7 @@ fn run_gate_passes_when_a_scope_route_changes() {
 
         assert_eq!(status, super::RunDepsStatus::UpToDate);
         let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
-        assert_eq!(state.settings.registry_routes, Some(routes_of(resolved_routed)));
+        assert_eq!(state.settings.registry_routes, Some(routes_of(resolved)));
         assert!(matches!(
             check(dir.path(), live, pnpm_config::NodeLinker::Isolated, &projects),
             Decision::Skipped { reason } if reason.contains("settings"),

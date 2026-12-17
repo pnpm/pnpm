@@ -37,7 +37,10 @@ use super::{
     first_setting_drift,
     held_project_dirs,
     local_file_blocks_fast_path,
-    manifest_agreement::held_projects_match_lockfile,
+    manifest_agreement::{
+        held_projects_match_lockfile,
+        recordable_projects,
+    },
     pnpmfiles_drift,
     project_structure_matches,
     relocation::{
@@ -150,7 +153,7 @@ pub(super) fn decide(
     }
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
     if drift.lockfile_unchanged() {
-        let vouched = drift.proven_dirs(&held);
+        let vouched = drift.proven_dirs(&recordable_projects(state, &held));
         record_state_at(check, state, &vouched, policy, filesystem_now);
     }
     Ok(())
