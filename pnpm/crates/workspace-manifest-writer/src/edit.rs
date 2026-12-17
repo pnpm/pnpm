@@ -38,6 +38,7 @@ pub(crate) use permissions::{
     scaffold_permission_in_batch,
     set_global_packages_permission_in_batch,
     set_permission_in_batch,
+    unrecorded_scaffold_names,
 };
 pub(crate) use policies::{
     prune_minimum_release_age_excludes,

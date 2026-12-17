@@ -92,6 +92,14 @@ fn undecided_allow_build_leaves_a_decided_flow_entry_alone() {
 }
 
 #[test]
+fn scaffold_allow_builds_is_noop_for_decided_names_even_with_flow_permissions() {
+    let original =
+        "allowBuilds:\n  foo: set this to true or false\npermissions: { bar: { build: true } }\n";
+    let out = run_scaffold_allow_builds(Some(original), &["foo", "bar"]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
 fn patched_dependency_is_added_to_a_flow_mapping() {
     let out = run_patched_deps(
         Some("patchedDependencies: { foo: patches/foo.patch }\n"),

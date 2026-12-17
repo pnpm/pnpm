@@ -816,6 +816,41 @@ fn prune_allow_builds_keeps_keys_with_no_provable_package_name() {
 }
 
 #[test]
+fn prune_allow_builds_prunes_undecided_permission_builds_and_keeps_siblings() {
+    let original = concat!(
+        "permissions:\n",
+        "  foo:\n",
+        "    build: set this to true or false\n",
+        "  bar:\n",
+        "    build: set this to true or false\n",
+        "    skills: true\n",
+        "  baz:\n",
+        "    build: true\n",
+        "  kept:\n",
+        "    build: set this to true or false\n",
+    );
+    let out = run_prune_allow_builds(Some(original), &["kept"]);
+    assert_eq!(
+        out.as_deref(),
+        Some(concat!(
+            "permissions:\n",
+            "  bar:\n",
+            "    skills: true\n",
+            "  baz:\n",
+            "    build: true\n",
+            "  kept:\n",
+            "    build: set this to true or false\n",
+        )),
+    );
+}
+
+#[test]
+fn prune_allow_builds_deletes_permissions_file_when_last_undecided_build_is_pruned() {
+    let original = "permissions:\n  foo:\n    build: set this to true or false\n";
+    assert_eq!(run_prune_allow_builds(Some(original), &[]), None);
+}
+
+#[test]
 fn minimum_release_age_exclude_uses_double_quotes_when_workspace_has_double_quoted_scalars() {
     let original = "packages:\n  - \"packages/*\"\ntrustPolicy: \"no-downgrade\"\n";
     let out = run_age_excludes(Some(original), &["@better-auth/core@1.7.3", "foo@1.0.0"])

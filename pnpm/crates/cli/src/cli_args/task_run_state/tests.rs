@@ -42,7 +42,7 @@ fn task_execution_settings_have_a_stable_canonical_encoding() {
             r#"extra-bin-paths=["tools","other-tools"]"#,
             r#"extra-env=[["ALPHA","first"],["ZED","last"]]"#,
             "modules-dir=vendor",
-            "node-package-map=true",
+            "node-experimental-package-map=true",
             "node-options=--conditions=development",
             "user-agent=pnpm/test",
         ],

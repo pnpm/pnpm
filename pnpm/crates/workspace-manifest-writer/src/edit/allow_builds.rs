@@ -14,10 +14,18 @@ pub(super) fn render_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-/// Drop undecided placeholder entries whose package is provably absent from
-/// `resolved`. Explicit decisions, keys with no provable package name, and
-/// entries for still-resolved packages always stay.
+/// Drop undecided placeholder entries in `allowBuilds` or
+/// `permissions.<pkg>.build` whose package is provably absent from `resolved`.
+/// Explicit decisions, keys with no provable package name, and entries for
+/// still-resolved packages always stay.
 pub(crate) fn prune_allow_builds(
+    manifest: &mut Manifest,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    prune_legacy_allow_builds(manifest, resolved) | prune_permission_builds(manifest, resolved)
+}
+
+fn prune_legacy_allow_builds(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
 ) -> bool {
@@ -150,3 +158,99 @@ fn allow_builds_keys_in_text(text: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests;
+
+fn prune_permission_builds(
+    manifest: &mut Manifest,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    let perms_path = manifest.document.sections.permissions().to_vec();
+    let Some(rules) = permissions_rules_in_text(manifest.document.text(), &perms_path) else {
+        return false;
+    };
+    let prunable = prunable_permission_keys(&rules, resolved);
+    if prunable.is_empty() {
+        return false;
+    }
+    if perms_path == ["permissions"]
+        && prunable.len() == rules.len()
+        && prunable.values().all(|&whole_pkg| whole_pkg)
+    {
+        manifest.document.set_text(remove_top_level_block(manifest.document.text(), "permissions"));
+        manifest.document.keys.retain(|key| key != "permissions");
+        return true;
+    }
+    let Some(new_text) =
+        text_without_permission_builds(manifest.document.text(), &perms_path, &rules, &prunable)
+    else {
+        return false;
+    };
+    manifest.document.set_text(new_text);
+    true
+}
+
+type PermissionRulesMap = IndexMap<String, IndexMap<String, serde_json::Value>>;
+
+fn permissions_rules_in_text(text: &str, perms_path: &[&str]) -> Option<PermissionRulesMap> {
+    let mut root: serde_json::Value = serde_saphyr::from_str(text).ok()?;
+    for &seg in perms_path {
+        root = root.as_object_mut()?.remove(seg)?;
+    }
+    serde_json::from_value(root).ok()
+}
+
+fn prunable_permission_keys(
+    rules: &PermissionRulesMap,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> std::collections::HashMap<String, bool> {
+    rules
+        .iter()
+        .filter_map(|(key, capabilities)| {
+            let is_undecided = capabilities.get("build").and_then(serde_json::Value::as_str)
+                == Some(crate::UNDECIDED_ALLOW_BUILD);
+            if !is_undecided {
+                return None;
+            }
+            let name = allow_build_key_package_name(key)?;
+            (!resolved.contains_key(name)).then(|| (key.clone(), capabilities.len() == 1))
+        })
+        .collect()
+}
+
+fn text_without_permission_builds(
+    text: &str,
+    perms_path: &[&str],
+    rules: &PermissionRulesMap,
+    prunable: &std::collections::HashMap<String, bool>,
+) -> Option<String> {
+    let mapping = locate(text, perms_path)?;
+    if mapping.entries.is_empty() || mapping.entries.len() != rules.len() {
+        return None;
+    }
+    let mut ranges = Vec::new();
+    for (entry, (pkg_key, capabilities)) in mapping.entries.iter().zip(rules.iter()) {
+        let Some(&whole_pkg) = prunable.get(pkg_key) else {
+            continue;
+        };
+        if whole_pkg {
+            ranges.push(entry.line_start..entry.block_end);
+            continue;
+        }
+        let mut pkg_path = perms_path.to_vec();
+        pkg_path.push(pkg_key);
+        let pkg_mapping = locate(text, &pkg_path)?;
+        if pkg_mapping.entries.len() != capabilities.len() {
+            return None;
+        }
+        let (_, cap_entry) = capabilities
+            .keys()
+            .zip(pkg_mapping.entries.iter())
+            .find(|(cap, _)| cap.as_str() == "build")?;
+        ranges.push(cap_entry.line_start..cap_entry.block_end);
+    }
+    ranges.sort_by_key(|range| range.start);
+    let mut out = text.to_string();
+    for range in ranges.into_iter().rev() {
+        out.replace_range(range, "");
+    }
+    Some(out)
+}

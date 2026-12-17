@@ -436,7 +436,7 @@ where
     Names: IntoIterator<Item = &'a str>,
 {
     let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
-    let names: Vec<&str> = names.into_iter().collect();
+    let names = edit::unrecorded_scaffold_names(&manifest, names.into_iter().collect());
     if names.is_empty() {
         return Ok(());
     }
@@ -447,12 +447,6 @@ where
     let mut batch = edit::ManifestBatch::new(&mut manifest);
     let mut changed = false;
     for name in names {
-        if manifest.allow_builds
-            .as_ref()
-            .is_some_and(|builds| builds.contains_key(name))
-        {
-            continue;
-        }
         changed |= edit::scaffold_permission_in_batch(
             &mut batch,
             &manifest,

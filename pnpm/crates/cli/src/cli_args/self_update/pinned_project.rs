@@ -128,7 +128,7 @@ fn major_upgrade_hint(target_major: u64) -> Option<&'static str> {
         ),
         12 => Some(
             "pnpm v12 removed or renamed several v11 settings. \
-             See https://pnpm.io/12.x/migration for migration instructions.",
+             See https://pnpm.io/12.x/migration-v11 for migration instructions.",
         ),
         13 => Some(
             "pnpm v13 removed or renamed several v12 settings. \
