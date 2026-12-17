@@ -13,14 +13,14 @@ async function writeSyscallCounts (directory, summary = `% time     seconds  use
 ------ ----------- ----------- --------- --------- ------------------
 100,00    0,000709           4       165        41 total
 `) {
-  for (const target of ['pacquet@HEAD', 'pacquet@main']) {
+  for (const target of ['pnpm@HEAD', 'pnpm@main']) {
     await mkdir(join(directory, target), { recursive: true })
     for (const round of [0, 1]) await writeFile(join(directory, target, `SYSCALL_COUNTS.${round}.txt`), summary)
   }
 }
 
 function report (head) {
-  return { results: ['pacquet@HEAD', 'pacquet@main'].map(command => ({
+  return { results: ['pnpm@HEAD', 'pnpm@main'].map(command => ({
     command,
     times: Array(10).fill(command.endsWith('@HEAD') ? head : 1),
     exit_codes: Array(10).fill(0),
@@ -35,7 +35,7 @@ for (const [name, initial, confirmation, expectedCalls, expectedStatus] of [
   test(name, async () => {
     const directory = await mkdtemp(join(tmpdir(), 'benchmark-confirmation-'))
     const calls = []
-    const args = ['--scenario=example', '--runs=9', 'pacquet@HEAD', 'pacquet@main']
+    const args = ['--scenario=example', '--runs=9', 'pnpm@HEAD', 'pnpm@main']
     try {
       const status = await runBenchmark(args, { directory, execute: async received => {
         calls.push(received)
@@ -48,14 +48,14 @@ for (const [name, initial, confirmation, expectedCalls, expectedStatus] of [
       assert.equal(calls.length, expectedCalls)
       assert.deepEqual(calls[0], [...args, '--measure-memory', '--count-syscalls'])
       if (expectedCalls === 2) {
-        assert.deepEqual(calls[1], ['--scenario=example', '--runs=9', 'pacquet@main', 'pacquet@HEAD', '--measure-memory'])
+        assert.deepEqual(calls[1], ['--scenario=example', '--runs=9', 'pnpm@main', 'pnpm@HEAD', '--measure-memory'])
         assert.match(await readFile(join(directory, 'BENCHMARK_REPORT.md'), 'utf8'), /Run 1[\s\S]*Confirmation[\s\S]*Run 2/)
       }
       const result = JSON.parse(await readFile(join(directory, 'BENCHMARK_REPORT.json'), 'utf8'))
-      assert.equal(compareConfirmed(result, 'pacquet').status, expectedStatus)
+      assert.equal(compareConfirmed(result, 'pnpm').status, expectedStatus)
       assert.deepEqual(result.syscalls, {
-        'pacquet@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
-        'pacquet@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+        'pnpm@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+        'pnpm@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
       })
     } finally {
       await rm(directory, { recursive: true, force: true })
@@ -68,7 +68,7 @@ test('initial command failures are not retried or swallowed', async t => {
   t.mock.method(console, 'error', () => {})
   let calls = 0
   try {
-    assert.equal(await runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute: () => { calls++; return 7 } }), 7)
+    assert.equal(await runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute: () => { calls++; return 7 } }), 7)
     assert.equal(calls, 1)
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -78,7 +78,7 @@ test('initial command failures are not retried or swallowed', async t => {
 test('a harness failure after the traced runs still records their counts', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'benchmark-confirmation-'))
   try {
-    const status = await runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute: async () => {
+    const status = await runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute: async () => {
       await writeSyscallCounts(directory)
       await writeFile(join(directory, 'BENCHMARK_REPORT.json'), JSON.stringify(report(1)))
       await writeFile(join(directory, 'BENCHMARK_REPORT.md'), 'Initial measurement')
@@ -87,8 +87,8 @@ test('a harness failure after the traced runs still records their counts', async
     assert.equal(status, 101)
     const result = JSON.parse(await readFile(join(directory, 'BENCHMARK_REPORT.json'), 'utf8'))
     assert.deepEqual(result, { ...report(1), syscalls: {
-      'pacquet@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
-      'pacquet@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+      'pnpm@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+      'pnpm@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
     } })
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -100,14 +100,14 @@ test('a harness failure before the traced runs leaves an earlier run\'s counts o
   const logError = t.mock.method(console, 'error', () => {})
   try {
     await writeSyscallCounts(directory)
-    const status = await runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute: async () => {
+    const status = await runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute: async () => {
       await writeFile(join(directory, 'BENCHMARK_REPORT.json'), JSON.stringify(report(1)))
       return 1
     } })
     assert.equal(status, 1)
     assert.deepEqual(JSON.parse(await readFile(join(directory, 'BENCHMARK_REPORT.json'), 'utf8')), report(1))
     assert.deepEqual(logError.mock.calls.map(call => call.arguments), [
-      [`Syscall counts not recorded after the harness exited with 1: Cannot read syscall counts from ${join(directory, 'pacquet@HEAD', 'SYSCALL_COUNTS.0.txt')}`],
+      [`Syscall counts not recorded after the harness exited with 1: Cannot read syscall counts from ${join(directory, 'pnpm@HEAD', 'SYSCALL_COUNTS.0.txt')}`],
     ])
   } finally {
     await rm(directory, { recursive: true, force: true })
@@ -116,8 +116,8 @@ test('a harness failure before the traced runs leaves an earlier run\'s counts o
 
 test('main-only runs do not require comparison reports or syscall counts', async () => {
   const calls = []
-  assert.equal(await runBenchmark(['pacquet@HEAD', 'pnpr@HEAD'], { execute: received => { calls.push(received); return 0 } }), 0)
-  assert.deepEqual(calls, [['pacquet@HEAD', 'pnpr@HEAD', '--measure-memory']])
+  assert.equal(await runBenchmark(['pnpm@HEAD', 'pnpr@HEAD'], { execute: received => { calls.push(received); return 0 } }), 0)
+  assert.deepEqual(calls, [['pnpm@HEAD', 'pnpr@HEAD', '--measure-memory']])
 })
 
 test('missing or malformed syscall counts fail the run', async () => {
@@ -128,15 +128,15 @@ test('missing or malformed syscall counts fail the run', async () => {
       await writeFile(join(directory, 'BENCHMARK_REPORT.md'), 'Initial measurement')
       return 0
     }
-    await assert.rejects(runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute }), {
-      message: `Cannot read syscall counts from ${join(directory, 'pacquet@HEAD', 'SYSCALL_COUNTS.0.txt')}`,
+    await assert.rejects(runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute }), {
+      message: `Cannot read syscall counts from ${join(directory, 'pnpm@HEAD', 'SYSCALL_COUNTS.0.txt')}`,
     })
     const executeWithGarbage = async () => {
       await writeSyscallCounts(directory, 'garbage\n')
       return execute()
     }
-    await assert.rejects(runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute: executeWithGarbage }), error => {
-      assert.equal(error.message, `Cannot read syscall counts from ${join(directory, 'pacquet@HEAD', 'SYSCALL_COUNTS.0.txt')}`)
+    await assert.rejects(runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute: executeWithGarbage }), error => {
+      assert.equal(error.message, `Cannot read syscall counts from ${join(directory, 'pnpm@HEAD', 'SYSCALL_COUNTS.0.txt')}`)
       assert.equal(error.cause.message, 'Unexpected strace summary line: garbage')
       return true
     })
@@ -149,7 +149,7 @@ test('confirmation command failures propagate and retain the initial report', as
   const directory = await mkdtemp(join(tmpdir(), 'benchmark-confirmation-'))
   let calls = 0
   try {
-    const status = await runBenchmark(['pacquet@HEAD', 'pacquet@main'], { directory, execute: async () => {
+    const status = await runBenchmark(['pnpm@HEAD', 'pnpm@main'], { directory, execute: async () => {
       if (++calls === 2) return 7
       await writeSyscallCounts(directory)
       await writeFile(join(directory, 'BENCHMARK_REPORT.json'), JSON.stringify(report(1.3)))
@@ -159,8 +159,8 @@ test('confirmation command failures propagate and retain the initial report', as
     assert.equal(status, 7)
     const result = JSON.parse(await readFile(join(directory, 'BENCHMARK_REPORT.json'), 'utf8'))
     assert.deepEqual(result, { ...report(1.3), syscalls: {
-      'pacquet@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
-      'pacquet@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+      'pnpm@HEAD': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
+      'pnpm@main': [{ statx: 135, read: 30 }, { statx: 135, read: 30 }],
     } })
     assert.match(await readFile(join(directory, 'BENCHMARK_REPORT.md'), 'utf8'), /Confirmation run failed/)
   } finally {

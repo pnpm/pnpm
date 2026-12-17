@@ -45,7 +45,7 @@ pub const PROJECT_DIR: &str = "app";
 
 /// Stacks are pinned to a major version on purpose: an unpinned generator
 /// tracking `@latest` turns an upstream framework change into a red cell
-/// that looks like a pnpm/pacquet regression. Bump these deliberately.
+/// that looks like a pnpm regression. Bump these deliberately.
 pub const STACKS: &[Stack] = &[
     Stack {
         name: "next",

@@ -4,26 +4,15 @@ use clap::{
 };
 use std::path::PathBuf;
 
-/// Install real-world JavaScript stacks with pnpm and pacquet across
-/// `node_modules` layouts, then build each app to prove the produced layout
-/// actually works. The cross product of `--binary` × `--layout` × stacks is
-/// the grid: the binary axis catches pnpm↔pacquet parity gaps, the layout
-/// axis catches breakage introduced by the global virtual store.
+/// Install real-world JavaScript stacks with pnpm across `node_modules`
+/// layouts, then build and serve each app to prove the produced layout
+/// actually works. The cross product of `--layout` × stacks is the grid:
+/// the layout axis catches breakage introduced by the global virtual store.
 #[derive(Debug, Parser)]
 pub struct CliArgs {
-    /// Path to the pnpm executable. Always required: pnpm scaffolds every
-    /// stack (via `pnpm dlx`) regardless of which binary installs it.
+    /// Path to the pnpm executable used to scaffold and install each stack.
     #[clap(long, default_value = "pnpm")]
     pub pnpm: String,
-
-    /// Path to the pacquet executable. Only required when `--binary`
-    /// includes pacquet.
-    #[clap(long, default_value = "pacquet")]
-    pub pacquet: String,
-
-    /// Which package managers perform the install.
-    #[clap(long, value_enum, default_value_t = BinaryChoice::Both)]
-    pub binary: BinaryChoice,
 
     /// Which `node_modules` layouts to exercise.
     #[clap(long, value_enum, default_value_t = LayoutChoice::Both)]
@@ -52,13 +41,6 @@ pub struct CliArgs {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum BinaryChoice {
-    Pnpm,
-    Pacquet,
-    Both,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum LayoutChoice {
     Isolated,
     GlobalVirtualStore,
@@ -66,24 +48,9 @@ pub enum LayoutChoice {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Binary {
-    Pnpm,
-    Pacquet,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Layout {
     Isolated,
     GlobalVirtualStore,
-}
-
-impl Binary {
-    pub fn label(self) -> &'static str {
-        match self {
-            Binary::Pnpm => "pnpm",
-            Binary::Pacquet => "pacquet",
-        }
-    }
 }
 
 impl Layout {
@@ -98,16 +65,6 @@ impl Layout {
     /// `pnpm-workspace.yaml`.
     pub fn enable_global_virtual_store(self) -> bool {
         matches!(self, Layout::GlobalVirtualStore)
-    }
-}
-
-impl BinaryChoice {
-    pub fn expand(self) -> Vec<Binary> {
-        match self {
-            BinaryChoice::Pnpm => vec![Binary::Pnpm],
-            BinaryChoice::Pacquet => vec![Binary::Pacquet],
-            BinaryChoice::Both => vec![Binary::Pnpm, Binary::Pacquet],
-        }
     }
 }
 
