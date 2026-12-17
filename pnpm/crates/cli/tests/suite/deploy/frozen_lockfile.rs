@@ -1,0 +1,324 @@
+use super::{
+    CommandExtra,
+    CommandTempCwd,
+    append_workspace_yaml_key,
+    deployed_package_version,
+    flatten_miette_report,
+    fs,
+    pnpm_cmd,
+    write_project,
+    write_root_project_depending_on_lib,
+};
+use assert_cmd::assert::OutputAssertExt;
+use std::{
+    path::Path,
+    process::{
+        Command,
+        Output,
+    },
+};
+
+#[derive(Debug, Clone, Copy)]
+enum DeployMode {
+    Shared,
+    Legacy,
+    DedicatedLockfiles,
+}
+
+const DEPLOY_MODES: [DeployMode; 3] =
+    [DeployMode::Shared, DeployMode::Legacy, DeployMode::DedicatedLockfiles];
+
+/// `app` depends on `@pnpm.e2e/foo` and on the workspace project `lib`,
+/// which depends on `@pnpm.e2e/bar`.
+fn write_unlocked_workspace(workspace: &Path, mode: DeployMode) {
+    append_workspace_yaml_key(workspace, "packages", "\n  - packages/*");
+    if matches!(mode, DeployMode::DedicatedLockfiles) {
+        append_workspace_yaml_key(workspace, "sharedWorkspaceLockfile", false);
+    }
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({ "name": "root", "version": "1.0.0", "private": true }).to_string(),
+    )
+    .unwrap();
+    write_app(workspace, "100.0.0");
+    write_lib(workspace, "100.0.0");
+}
+
+fn write_locked_workspace(workspace: &Path, mode: DeployMode) {
+    write_unlocked_workspace(workspace, mode);
+    install(workspace);
+}
+
+fn install(workspace: &Path) {
+    pnpm_cmd(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+}
+
+fn write_app(workspace: &Path, foo_version: &str) {
+    write_project(
+        workspace,
+        "app",
+        &serde_json::json!({
+            "name": "app",
+            "version": "1.0.0",
+            "dependencies": { "@pnpm.e2e/foo": foo_version, "lib": "workspace:*" },
+        }),
+    );
+}
+
+fn write_lib(workspace: &Path, bar_version: &str) {
+    write_project(
+        workspace,
+        "lib",
+        &serde_json::json!({
+            "name": "lib",
+            "version": "1.0.0",
+            "dependencies": { "@pnpm.e2e/bar": bar_version },
+        }),
+    );
+}
+
+fn deploy_app_command(workspace: &Path, mode: DeployMode, args: &[&str]) -> Command {
+    let deploy = pnpm_cmd(workspace)
+        .with_args(["--filter=app", "deploy"])
+        .with_args(args);
+    if matches!(mode, DeployMode::Legacy) { deploy.with_arg("--legacy") } else { deploy }
+}
+
+fn deploy_app(workspace: &Path, mode: DeployMode, args: &[&str]) -> Output {
+    deploy_app_command(workspace, mode, args).output().expect("run pnpm deploy")
+}
+
+fn assert_rejected(output: &Output, error: &str, deploy_dir: &Path, context: &str) {
+    let combined = flatten_miette_report(&format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    ));
+    assert!(!output.status.success(), "{context}: the deploy must fail: {combined}");
+    assert!(combined.contains(error), "{context}: {combined}");
+    assert!(!deploy_dir.exists(), "{context}: the failed deploy must not create its target");
+}
+
+fn assert_outdated_lockfile(output: &Output, deploy_dir: &Path, context: &str) {
+    assert_rejected(output, "ERR_PNPM_OUTDATED_LOCKFILE", deploy_dir, context);
+}
+
+fn lockfile_contents(workspace: &Path) -> Vec<Option<String>> {
+    [".", "packages/app", "packages/lib"]
+        .map(|dir| fs::read_to_string(workspace.join(dir).join("pnpm-lock.yaml")).ok())
+        .to_vec()
+}
+
+#[test]
+fn frozen_deploy_rejects_a_project_manifest_the_lockfile_does_not_satisfy() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_locked_workspace(workspace, mode);
+
+        deploy_app(workspace, mode, &["--frozen-lockfile", "fresh"]).assert().success();
+        assert_eq!(deployed_package_version(&workspace.join("fresh"), "@pnpm.e2e/foo"), "100.0.0");
+
+        write_app(workspace, "100.1.0");
+        let lockfiles = lockfile_contents(workspace);
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "stale"]);
+        assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
+        assert_eq!(lockfile_contents(workspace), lockfiles, "{mode:?}");
+    }
+}
+
+#[test]
+fn frozen_deploy_rejects_a_workspace_dependency_manifest_the_lockfile_does_not_satisfy() {
+    for mode in [DeployMode::Shared, DeployMode::Legacy] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_locked_workspace(workspace, mode);
+
+        write_lib(workspace, "100.1.0");
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "stale"]);
+        assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
+
+        let from_project_dir = pnpm_cmd(&workspace.join("packages/app"))
+            .with_args(["--filter=.", "deploy", "--frozen-lockfile", "../../stale"])
+            .with_args(matches!(mode, DeployMode::Legacy).then_some("--legacy"))
+            .output()
+            .expect("run pnpm deploy");
+        assert_outdated_lockfile(
+            &from_project_dir,
+            &workspace.join("stale"),
+            &format!("{mode:?} from the project directory"),
+        );
+    }
+}
+
+#[test]
+fn frozen_deploy_checks_only_the_workspace_projects_it_installs() {
+    for mode in [DeployMode::Shared, DeployMode::Legacy] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_unlocked_workspace(workspace, mode);
+        write_project(
+            workspace,
+            "app",
+            &serde_json::json!({
+                "name": "app",
+                "version": "1.0.0",
+                "dependencies": { "lib": "workspace:*" },
+                "devDependencies": { "tool": "workspace:*" },
+            }),
+        );
+        let write_tool = |bar_version: &str| {
+            write_project(
+                workspace,
+                "tool",
+                &serde_json::json!({
+                    "name": "tool",
+                    "version": "1.0.0",
+                    "dependencies": { "@pnpm.e2e/bar": bar_version },
+                }),
+            );
+        };
+        write_tool("100.0.0");
+        install(workspace);
+
+        write_tool("100.1.0");
+        deploy_app(workspace, mode, &["--frozen-lockfile", "--prod", "prod"]).assert().success();
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "stale"]);
+        assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
+    }
+}
+
+#[test]
+fn frozen_deploy_rejects_a_project_directory_no_selector_can_name() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    append_workspace_yaml_key(workspace, "packages", "\n  - packages/*");
+    write_project(workspace, "br}ace", &serde_json::json!({ "name": "app", "version": "1.0.0" }));
+    install(workspace);
+
+    let output = deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]);
+    assert_rejected(
+        &output,
+        "Cannot check that the lockfile is up to date for",
+        &workspace.join("out"),
+        "br}ace",
+    );
+    deploy_app(workspace, DeployMode::Shared, &["out"]).assert().success();
+}
+
+#[test]
+fn frozen_deploy_of_the_workspace_root_checks_its_workspace_dependencies() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    write_unlocked_workspace(workspace, DeployMode::Shared);
+    write_root_project_depending_on_lib(workspace);
+    install(workspace);
+
+    let deploy_root = |target: &str| {
+        pnpm_cmd(workspace)
+            .with_args(["--workspace-root", "deploy", "--frozen-lockfile", target])
+            .output()
+            .expect("run pnpm deploy")
+    };
+    // `app` is not a dependency of the root, so its manifest is not checked.
+    write_app(workspace, "100.1.0");
+    deploy_root("fresh").assert().success();
+
+    write_lib(workspace, "100.1.0");
+    assert_outdated_lockfile(&deploy_root("stale"), &workspace.join("stale"), "--workspace-root");
+}
+
+#[test]
+fn frozen_deploy_requires_a_source_lockfile() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_unlocked_workspace(workspace, mode);
+
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "out"]);
+        assert_rejected(
+            &output,
+            "ERR_PNPM_NO_LOCKFILE",
+            &workspace.join("out"),
+            &format!("{mode:?}"),
+        );
+    }
+}
+
+#[test]
+fn frozen_lockfile_setting_applies_to_deploy_until_the_flag_overrides_it() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_locked_workspace(workspace, mode);
+        append_workspace_yaml_key(workspace, "frozenLockfile", true);
+
+        write_app(workspace, "100.1.0");
+        let output = deploy_app(workspace, mode, &["stale"]);
+        assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
+
+        deploy_app(workspace, mode, &["--no-frozen-lockfile", "unfrozen"]).assert().success();
+    }
+}
+
+#[test]
+fn frozen_deploy_skips_the_manifest_check_on_request() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_locked_workspace(workspace, mode);
+
+        write_app(workspace, "100.1.0");
+        deploy_app(workspace, mode, &["--frozen-lockfile", "--ignore-manifest-check", "out"])
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn deploy_does_not_freeze_the_lockfile_by_default_in_ci() {
+    for mode in DEPLOY_MODES {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_locked_workspace(workspace, mode);
+
+        write_app(workspace, "100.1.0");
+        deploy_app_command(workspace, mode, &["out"])
+            .with_env("PNPM_CONFIG_CI", "true")
+            .assert()
+            .success();
+    }
+}
+
+#[test]
+fn frozen_deploy_checks_the_manifests_the_source_pnpmfile_rewrites() {
+    // With one lockfile per project the deploy install does not load the
+    // workspace pnpmfile, so that mode deploys the manifest as written.
+    for mode in [DeployMode::Shared, DeployMode::Legacy] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_unlocked_workspace(workspace, mode);
+        fs::write(
+            workspace.join(".pnpmfile.mjs"),
+            "export const hooks = {
+  readPackage (pkg) {
+    if (pkg.name === 'app') pkg.dependencies['@pnpm.e2e/foo'] = '100.1.0'
+    return pkg
+  },
+}
+",
+        )
+        .unwrap();
+        install(workspace);
+
+        deploy_app(workspace, mode, &["--frozen-lockfile", "out"]).assert().success();
+        assert_eq!(
+            deployed_package_version(&workspace.join("out"), "@pnpm.e2e/foo"),
+            "100.1.0",
+            "{mode:?}",
+        );
+    }
+}

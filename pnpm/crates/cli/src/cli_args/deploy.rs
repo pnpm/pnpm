@@ -218,6 +218,15 @@ enum DeployError {
     #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
+
+    #[display("Cannot check that the lockfile is up to date for {}", project_dir.display())]
+    #[diagnostic(
+        code(ERR_PNPM_CANNOT_DEPLOY),
+        help(
+            r#"A "--filter" directory selector cannot name a path that contains "}}". Rename the directory, or deploy with "--no-frozen-lockfile"."#
+        )
+    )]
+    UnselectableProject { project_dir: PathBuf },
 }
 
 #[derive(Clone)]
@@ -297,6 +306,9 @@ impl DeployArgs {
 
         let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
+        if self.requires_current_lockfile(config) {
+            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?;
+        }
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
 
         if config.shares_one_lockfile() && !force_legacy {
@@ -567,6 +579,7 @@ mod resolution;
 mod peers;
 
 mod external_links;
+mod frozen_source;
 mod lockfile;
 
 mod install;
