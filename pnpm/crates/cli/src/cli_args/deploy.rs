@@ -14,6 +14,7 @@ use crate::{
     },
 };
 use clap::Args;
+use deployed_importers::DeployedImporters;
 use derive_more::{
     Display,
     Error,
@@ -218,15 +219,6 @@ enum DeployError {
     #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
-
-    #[display("Cannot check that the lockfile is up to date for {}", project_dir.display())]
-    #[diagnostic(
-        code(ERR_PNPM_CANNOT_DEPLOY),
-        help(
-            r#"A "--filter" directory selector cannot name a path that contains "}}". Rename the directory, or deploy with "--no-frozen-lockfile"."#
-        )
-    )]
-    UnselectableProject { project_dir: PathBuf },
 }
 
 #[derive(Clone)]
@@ -442,13 +434,15 @@ impl DeployArgs {
         let dependency_groups = self.install_args.dependency_options
             .dependency_groups(config.optional)
             .collect::<Vec<_>>();
-        if external_links::has_external_link(
+        if DeployedImporters::walk(
             &lockfile,
             selected,
             lockfile_dir,
             &project_id,
             &dependency_groups,
-        ) {
+        )
+        .has_external_link
+        {
             return Ok(Err(
                 "Resolving dependencies for a linked package outside the workspace.".to_owned()
             ));
@@ -578,7 +572,7 @@ mod resolution;
 
 mod peers;
 
-mod external_links;
+mod deployed_importers;
 mod frozen_source;
 mod lockfile;
 

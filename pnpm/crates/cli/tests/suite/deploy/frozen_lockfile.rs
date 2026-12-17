@@ -154,12 +154,39 @@ fn frozen_deploy_rejects_a_workspace_dependency_manifest_the_lockfile_does_not_s
     }
 }
 
+/// The root and `unused` are not deployed with `app`. `lib-tool` is a
+/// devDependency of the workspace dependency `lib`, and `app-tool` one of
+/// `app` itself.
 #[test]
 fn frozen_deploy_checks_only_the_workspace_projects_it_installs() {
     for mode in [DeployMode::Shared, DeployMode::Legacy] {
         let fixture = CommandTempCwd::init().add_mocked_registry();
         let workspace = &fixture.workspace;
         write_unlocked_workspace(workspace, mode);
+        let write_root = |bar_version: &str| {
+            fs::write(
+                workspace.join("package.json"),
+                serde_json::json!({
+                    "name": "root",
+                    "version": "1.0.0",
+                    "private": true,
+                    "dependencies": { "@pnpm.e2e/bar": bar_version },
+                })
+                .to_string(),
+            )
+            .unwrap();
+        };
+        let write_bar_dependent = |name: &str, bar_version: &str| {
+            write_project(
+                workspace,
+                name,
+                &serde_json::json!({
+                    "name": name,
+                    "version": "1.0.0",
+                    "dependencies": { "@pnpm.e2e/bar": bar_version },
+                }),
+            );
+        };
         write_project(
             workspace,
             "app",
@@ -167,46 +194,34 @@ fn frozen_deploy_checks_only_the_workspace_projects_it_installs() {
                 "name": "app",
                 "version": "1.0.0",
                 "dependencies": { "lib": "workspace:*" },
-                "devDependencies": { "tool": "workspace:*" },
+                "devDependencies": { "app-tool": "workspace:*" },
             }),
         );
-        let write_tool = |bar_version: &str| {
-            write_project(
-                workspace,
-                "tool",
-                &serde_json::json!({
-                    "name": "tool",
-                    "version": "1.0.0",
-                    "dependencies": { "@pnpm.e2e/bar": bar_version },
-                }),
-            );
-        };
-        write_tool("100.0.0");
+        write_project(
+            workspace,
+            "lib",
+            &serde_json::json!({
+                "name": "lib",
+                "version": "1.0.0",
+                "devDependencies": { "lib-tool": "workspace:*" },
+            }),
+        );
+        write_root("100.0.0");
+        for name in ["app-tool", "lib-tool", "unused"] {
+            write_bar_dependent(name, "100.0.0");
+        }
         install(workspace);
 
-        write_tool("100.1.0");
+        write_root("100.1.0");
+        write_bar_dependent("lib-tool", "100.1.0");
+        write_bar_dependent("unused", "100.1.0");
+        deploy_app(workspace, mode, &["--frozen-lockfile", "all"]).assert().success();
+
+        write_bar_dependent("app-tool", "100.1.0");
         deploy_app(workspace, mode, &["--frozen-lockfile", "--prod", "prod"]).assert().success();
         let output = deploy_app(workspace, mode, &["--frozen-lockfile", "stale"]);
         assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
     }
-}
-
-#[test]
-fn frozen_deploy_rejects_a_project_directory_no_selector_can_name() {
-    let fixture = CommandTempCwd::init().add_mocked_registry();
-    let workspace = &fixture.workspace;
-    append_workspace_yaml_key(workspace, "packages", "\n  - packages/*");
-    write_project(workspace, "br}ace", &serde_json::json!({ "name": "app", "version": "1.0.0" }));
-    install(workspace);
-
-    let output = deploy_app(workspace, DeployMode::Shared, &["--frozen-lockfile", "out"]);
-    assert_rejected(
-        &output,
-        "Cannot check that the lockfile is up to date for",
-        &workspace.join("out"),
-        "br}ace",
-    );
-    deploy_app(workspace, DeployMode::Shared, &["out"]).assert().success();
 }
 
 #[test]
