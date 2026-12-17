@@ -69,6 +69,7 @@ pub use pnpm_patching::{
     diff_folders,
     prepare_pkg_files_for_diff,
 };
+pub use pnpm_pypi_tool::PypiLockfileError;
 pub use pnpm_resolving_local_resolver::LocalFilesystemPolicy;
 pub use prefetch_downloads::{
     DownloadOutcome,

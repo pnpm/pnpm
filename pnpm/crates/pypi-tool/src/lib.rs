@@ -13,17 +13,38 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
+pub use environment::{
+    PYTHON_ENGINE,
+    PypiDistribution,
+    PypiEnvironment,
+    PypiLockfileError,
+    demote_removed_tools,
+    record_environments,
+    tool_keys,
+};
 pub use pnpm_crate_tool::{
     BIN_DIR,
     BuilderFuture,
     MANIFEST_FILE,
 };
 pub use pnpm_lockfile::{
-    PypiPackage,
+    Lockfile,
+    LockfileResolution,
+    PackageKey,
+    PackageMetadata,
+    PlatformAssetTarget,
+    ProjectSnapshot,
     PypiResolution,
-    PypiWheel,
+    SnapshotEntry,
 };
-pub use resolver::PypiToolResolver;
+pub use resolver::{
+    PypiToolResolver,
+    resolved_environment,
+};
+pub use wheel::{
+    wheel_resolution,
+    wheel_targets,
+};
 
 use derive_more::{
     Display,
@@ -38,14 +59,16 @@ use std::{
     },
 };
 
+mod environment;
 mod resolver;
+mod wheel;
 
-/// The release of a distribution that specifiers select, with everything
-/// its environment holds.
-#[derive(Debug, Clone, PartialEq)]
+/// The release of a distribution that specifiers select, with its
+/// environment.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolvedPypiTool {
     pub version: String,
-    pub resolution: PypiResolution,
+    pub environment: PypiEnvironment,
 }
 
 /// A distribution the lockfile records as a tool.
@@ -54,7 +77,7 @@ pub struct LockedPypiTool<'a> {
     /// The normalized name of the distribution.
     pub name: &'a str,
     pub version: &'a str,
-    pub resolution: &'a PypiResolution,
+    pub environment: &'a PypiEnvironment,
 }
 
 /// Resolves Python distributions and installs their environments for an
@@ -74,9 +97,9 @@ pub trait PypiToolBuilder: Send + Sync {
     /// tool unless an earlier install already did.
     fn build<'a>(&'a self, tool: LockedPypiTool<'a>) -> BuilderFuture<'a, PathBuf>;
 
-    /// What an environment depends on besides the tool's resolution, such
-    /// as the machine. Environments of a resolution with other inputs are
-    /// other environments.
+    /// What an installed environment depends on besides what the lockfile
+    /// records for the tool, such as the machine. Environments with other
+    /// inputs are other environments.
     fn build_inputs(&self) -> String;
 }
 

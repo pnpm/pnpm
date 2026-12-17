@@ -15,8 +15,11 @@ use super::{
         SnapshotFetch,
     },
 };
-use pnpm_lockfile::PypiResolution;
-use pnpm_pypi_tool::LockedPypiTool;
+use pnpm_lockfile::SnapshotEntry;
+use pnpm_pypi_tool::{
+    LockedPypiTool,
+    PypiEnvironment,
+};
 
 impl InstallPackageBySnapshot<'_> {
     /// Installing a wheel runs none of its code, so this needs no approval
@@ -24,7 +27,7 @@ impl InstallPackageBySnapshot<'_> {
     pub(super) async fn fetch_pypi_tool(
         &self,
         fetch: &SnapshotFetch<'_>,
-        resolution: &PypiResolution,
+        snapshot: &SnapshotEntry,
     ) -> Result<FetchedCasPaths, InstallPackageBySnapshotError> {
         let install_failed = |message: String| InstallPackageBySnapshotError::PypiToolInstall {
             package_key: fetch.package_key.to_string(),
@@ -34,7 +37,11 @@ impl InstallPackageBySnapshot<'_> {
             return Err(install_failed("the lockfile key names no version".to_string()));
         };
         let name = fetch.package_key.name.to_string();
-        let tool = LockedPypiTool { name: &name, version, resolution };
+        let environment =
+            PypiEnvironment::of_locked(fetch.package_key, self.packages, Some(snapshot))
+                .map_err(|error| error.to_string())
+                .map_err(install_failed)?;
+        let tool = LockedPypiTool { name: &name, version, environment: &environment };
         let builder =
             pnpm_pypi_tool::builder().map_err(|error| error.to_string()).map_err(install_failed)?;
         let built = builder

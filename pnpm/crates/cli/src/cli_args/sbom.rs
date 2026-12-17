@@ -40,6 +40,7 @@ use metadata::{
     base64_to_hex,
     build_purl,
     build_purl_with_encoded_registry,
+    build_pypi_purl,
     extract_bugs_url,
     extract_description,
     extract_repository,

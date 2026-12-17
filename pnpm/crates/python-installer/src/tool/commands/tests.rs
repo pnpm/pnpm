@@ -8,7 +8,7 @@ use super::{
 };
 use pnpm_pypi_tool::{
     LockedPypiTool,
-    PypiResolution,
+    PypiEnvironment,
 };
 use pretty_assertions::assert_eq;
 use std::path::{
@@ -83,12 +83,12 @@ fn a_launcher_runs_the_script_by_its_quoted_path() {
     );
 }
 
-fn tool(resolution: &PypiResolution) -> LockedPypiTool<'_> {
-    LockedPypiTool { name: "fake-tool", version: "1.0", resolution }
+fn tool(environment: &PypiEnvironment) -> LockedPypiTool<'_> {
+    LockedPypiTool { name: "fake-tool", version: "1.0", environment }
 }
 
-fn resolution() -> PypiResolution {
-    PypiResolution { python: "3.13".to_string(), environments: Vec::new(), packages: Vec::new() }
+fn environment() -> PypiEnvironment {
+    PypiEnvironment { python: "3.13".to_string(), distributions: Vec::new() }
 }
 
 #[cfg(unix)]
@@ -106,11 +106,11 @@ fn the_package_names_its_launchers_in_its_manifest() {
         name: "fake-tool".to_string(),
         script: PathBuf::from("/tool/.venv/bin/fake-tool"),
     }];
-    let resolution = resolution();
+    let environment = environment();
 
-    write_package(&package_dir, tool(&resolution), &commands).unwrap();
+    write_package(&package_dir, tool(&environment), &commands).unwrap();
     // An install that runs again writes the same package.
-    write_package(&package_dir, tool(&resolution), &commands).unwrap();
+    write_package(&package_dir, tool(&environment), &commands).unwrap();
 
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(package_dir.join("package.json")).unwrap()).unwrap();
@@ -137,8 +137,8 @@ fn the_package_names_its_launchers_in_its_manifest() {
 #[test]
 fn a_tool_without_commands_has_no_package() {
     let dir = tempfile::tempdir().unwrap();
-    let resolution = resolution();
-    let error = write_package(&dir.path().join("package"), tool(&resolution), &[]).unwrap_err();
+    let environment = environment();
+    let error = write_package(&dir.path().join("package"), tool(&environment), &[]).unwrap_err();
     assert!(error.to_string().contains("fake-tool 1.0 has no commands"), "{error}");
     assert!(!dir.path().join("package").exists());
 }

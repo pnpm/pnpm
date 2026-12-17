@@ -21,6 +21,7 @@ use pnpm_lockfile::{
     LockfileResolution,
     PackageKey,
     PackageMetadata,
+    Prefix,
     SnapshotEntry,
     VariationsResolution,
 };
@@ -222,17 +223,11 @@ impl InstallPackageBySnapshot<'_> {
         // then the file map points at mutable source even though the
         // lockfile entry says otherwise.
         let source_is_mutable = matches!(resolution, LockfileResolution::Directory(_));
+        let fetch =
+            SnapshotFetch { package_key, package_id: &package_id, resolution, download: &download };
         let (cas_paths, extracted, source_exists) = match custom.cas_paths {
             Some(paths) => (paths, custom.extracted, custom.source_exists),
-            None => {
-                self.fetch_cas_paths::<Reporter>(SnapshotFetch {
-                    package_key,
-                    package_id: &package_id,
-                    resolution,
-                    download: &download,
-                })
-                .await?
-            }
+            None => self.fetch_uncustomized::<Reporter>(fetch, snapshot).await?,
         };
         self.link_slot::<Reporter>(
             SlotLink {
@@ -306,6 +301,19 @@ impl InstallPackageBySnapshot<'_> {
         }
     }
 
+    /// The fetch of a snapshot no custom fetcher claimed. A `pypi:` key
+    /// names a tool, whatever wheels its resolution pins.
+    async fn fetch_uncustomized<Reporter: self::Reporter>(
+        &self,
+        fetch: SnapshotFetch<'_>,
+        snapshot: &SnapshotEntry,
+    ) -> Result<FetchedCasPaths, InstallPackageBySnapshotError> {
+        if fetch.package_key.suffix.prefix() == Prefix::Pypi {
+            return self.fetch_pypi_tool(&fetch, snapshot).await;
+        }
+        self.fetch_cas_paths::<Reporter>(fetch).await
+    }
+
     /// Returns the fetched CAS paths alongside extracted package metadata and
     /// whether the source they came from existed. Always `true` except for a
     /// directory resolution; see [`crate::SlotImportSource::source_exists`].
@@ -358,7 +366,13 @@ impl InstallPackageBySnapshot<'_> {
             LockfileResolution::Crate(resolution) => {
                 self.fetch_crate_tool(&fetch, resolution).await
             }
-            LockfileResolution::Pypi(resolution) => self.fetch_pypi_tool(&fetch, resolution).await,
+            // A wheel is installed as part of the environment of a tool,
+            // whose key says so.
+            LockfileResolution::Pypi(_) => {
+                Err(InstallPackageBySnapshotError::UnsupportedResolutionType {
+                    resolution_type: "pypi".to_string(),
+                })
+            }
             LockfileResolution::Git(git_resolution) => self
                 .fetch_git::<Reporter>(&fetch, git_resolution, &allow_build)
                 .await

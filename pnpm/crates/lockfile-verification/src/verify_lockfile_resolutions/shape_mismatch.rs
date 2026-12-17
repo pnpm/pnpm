@@ -56,34 +56,47 @@ pub(super) fn shape_mismatch_reason(
 }
 
 /// A `crate:` or `pypi:` key without the resolution of its kind, or that
-/// resolution under another key.
+/// resolution under another key. A `pypi:` key is backed by one wheel or
+/// by variants that are all wheels.
 fn named_tool_shape_mismatch_reason(
     key: &PkgNameVerPeer,
     resolution: &LockfileResolution,
 ) -> Option<&'static str> {
+    let is_crate = matches!(resolution, LockfileResolution::Crate(_));
     let kinds = [
         (
             Prefix::Crate,
-            matches!(resolution, LockfileResolution::Crate(_)),
+            (is_crate, is_crate),
             "a crate dependency path is backed by a non-crate resolution",
             "a crate resolution backs a non-crate dependency path",
         ),
         (
             Prefix::Pypi,
-            matches!(resolution, LockfileResolution::Pypi(_)),
+            (resolution.pypi_wheels().is_some(), holds_wheel(resolution)),
             "a pypi dependency path is backed by a non-pypi resolution",
             "a pypi resolution backs a non-pypi dependency path",
         ),
     ];
     kinds
         .into_iter()
-        .find_map(|(prefix, resolution_is_kind, key_alone, resolution_alone)| {
-            match (key.suffix.prefix() == prefix, resolution_is_kind) {
-                (true, false) => Some(key_alone),
-                (false, true) => Some(resolution_alone),
+        .find_map(|(prefix, (backs_key, appears), key_alone, resolution_alone)| {
+            match key.suffix.prefix() == prefix {
+                true if !backs_key => Some(key_alone),
+                false if appears => Some(resolution_alone),
                 _ => None,
             }
         })
+}
+
+/// Whether `resolution` is a wheel or has one among its variants.
+fn holds_wheel(resolution: &LockfileResolution) -> bool {
+    match resolution {
+        LockfileResolution::Pypi(_) => true,
+        LockfileResolution::Variations(variations) => variations.variants
+            .iter()
+            .any(|variant| matches!(variant.resolution, LockfileResolution::Pypi(_))),
+        _ => false,
+    }
 }
 
 fn local_git_shape_mismatch_reason(

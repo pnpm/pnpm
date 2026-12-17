@@ -20,7 +20,7 @@ pub(super) fn is_single_line_key(key: &str) -> bool {
 }
 
 /// Whether a map value renders on a single line. `resolution` is single-line
-/// except for the nested `variations`/`binary`/`pypi` shapes (detected by the
+/// except for the nested `variations`/`binary` shapes (detected by the
 /// `type` discriminator pnpm's tagged resolutions carry).
 pub(super) fn is_single_line_map(
     object_key: Option<&str>,
@@ -28,10 +28,9 @@ pub(super) fn is_single_line_map(
 ) -> bool {
     match object_key {
         Some(key) if is_single_line_key(key) => true,
-        Some("resolution") => !matches!(
-            map.get("type").and_then(super::Value::as_str),
-            Some("variations" | "binary" | "pypi"),
-        ),
+        Some("resolution") => {
+            !matches!(map.get("type").and_then(super::Value::as_str), Some("variations" | "binary"))
+        }
         _ => false,
     }
 }

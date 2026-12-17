@@ -156,7 +156,8 @@ impl<Reporter: self::Reporter + 'static> Builder<Reporter> {
             },
         )
         .await?;
-        lock::resolved_tool(&requirements[0].name, &selected.interpreter, lock)
+        let python = selected.interpreter.target.environment.python_version().to_string();
+        lock::resolved_tool(&requirements[0].name, python, &lock)
     }
 
     /// The directory of `tool` that an install links, with its environment
@@ -168,7 +169,7 @@ impl<Reporter: self::Reporter + 'static> Builder<Reporter> {
                 .wrap_err("read the Python tool pnpm-lock.yaml records")?;
         let tool_dir = self.config.store_dir
             .pypi_tools()
-            .join(build_key(tool)?);
+            .join(build_key(tool));
         let package_dir = tool_dir.join(PACKAGE_DIR);
         if !self.config.force && is_installed(&tool_dir) {
             return Ok(package_dir);
@@ -182,7 +183,10 @@ impl<Reporter: self::Reporter + 'static> Builder<Reporter> {
         }
         fs::create_dir_all(&tool_dir)
             .and_then(|()| {
-                fs::write(tool_dir.join(".python-version"), format!("{}\n", tool.resolution.python))
+                fs::write(
+                    tool_dir.join(".python-version"),
+                    format!("{}\n", tool.environment.python),
+                )
             })
             .into_diagnostic()
             .wrap_err_with(|| format!("create {}", tool_dir.display()))?;
@@ -208,9 +212,10 @@ impl<Reporter: self::Reporter + 'static> Builder<Reporter> {
         let requirements = [requirement];
         let (mut registry, inputs) =
             prepare.configured_registry(&requirements, &Manifest::parse("")?)?;
-        let lock = lock::lockfile(tool.resolution, inputs)?;
-        let lock = prepare
-            .accept_lockfile::<Reporter>(&mut registry, lock, &requirements, &[])
+        let lock = lock::lockfile(tool.environment, inputs, &selected.interpreter.target)?;
+        let project = EnvironmentProject { root: tool_dir, members: &[], local: &[] };
+        let generation = prepare
+            .environment::<Reporter>(&mut registry, project, &lock, &requirements)
             .await
             .wrap_err_with(|| {
                 format!(
@@ -219,11 +224,7 @@ impl<Reporter: self::Reporter + 'static> Builder<Reporter> {
                      resolve the tool again with pnpm update",
                     tool.name,
                 )
-            })?;
-        let project = EnvironmentProject { root: tool_dir, members: &[], local: &[] };
-        let generation = prepare
-            .environment::<Reporter>(&mut registry, project, &lock, &requirements)
-            .await?
+            })?
             .expect("an install that is not lockfile-only makes an environment");
         let commands = commands::of_wheel(&registry, &requirements[0].name, tool_dir)?;
         publish_link(tool_dir, generation.directory.path())?;
@@ -278,13 +279,19 @@ fn is_installed(tool_dir: &Path) -> bool {
         && tool_dir.join(".venv").is_dir()
 }
 
-/// The name of the directory of a tool in the store. Everything the
-/// environment is installed from is part of it, and so is the platform it
-/// runs on.
-fn build_key(tool: LockedPypiTool<'_>) -> Result<String> {
-    let resolution = serde_json::to_string(tool.resolution).into_diagnostic()?;
-    let key = format!("{}\0{}\0{}\0{resolution}", platform(), tool.name, tool.version);
-    Ok(pnpm_crypto_hash::create_short_hash(&key))
+/// The name of the directory of a tool in the store: the releases its
+/// environment is chosen from, its Python version, and the platform it
+/// runs on. The wheels are left out, since an entry also pins the wheels
+/// other tools take.
+fn build_key(tool: LockedPypiTool<'_>) -> String {
+    let releases = tool.environment.distributions
+        .iter()
+        .map(|distribution| format!("{}\0{}", distribution.name, distribution.version))
+        .collect::<Vec<_>>()
+        .join("\0");
+    let python = &tool.environment.python;
+    let key = format!("{}\0{}\0{}\0{python}\0{releases}", platform(), tool.name, tool.version);
+    pnpm_crypto_hash::create_short_hash(&key)
 }
 
 /// The machine an environment runs on, with its C library, which decides

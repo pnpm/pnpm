@@ -8,11 +8,7 @@ pub use platform_selection::{
     selector_cpu,
 };
 pub use pnpm_crypto_hash::has_complete_sha512_digest;
-pub use pypi::{
-    PypiPackage,
-    PypiResolution,
-    PypiWheel,
-};
+pub use pypi::PypiResolution;
 pub use registry::{
     DeclaredRegistryPrefixes,
     RegistryContext,
@@ -423,8 +419,9 @@ impl LockfileResolution {
             // accepted and dropped (see [`GitResolution::integrity`]).
             // Variations is a meta-shape, the integrity lives on the
             // picked variant's inner resolution, so callers must
-            // resolve through `pick_variant` first. A Python tool has an
-            // integrity per wheel. Custom resolutions
+            // resolve through `pick_variant` first. A wheel's integrity
+            // is checked by the install of the environment that holds it,
+            // not as a package's. Custom resolutions
             // are opaque, whatever integrity scheme they carry belongs
             // to the custom fetcher, not the built-in verification.
             LockfileResolution::Directory(_)

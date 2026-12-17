@@ -229,20 +229,41 @@ snapshots:
 
   acme@pypi:1.0: {}
 ";
-    let resolution_alone = "lockfileVersion: '9.0'
+    let wheel = "{integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: pypi, url: https://files.example.test/acme-1.0-py3-none-any.whl}";
+    let resolution_alone = format!(
+        "lockfileVersion: '9.0'
 
 packages:
 
   acme@https://example.com/acme.tgz:
-    resolution: {environments: [], packages: [], python: '3.13', type: pypi}
+    resolution: {wheel}
 
 snapshots:
 
-  acme@https://example.com/acme.tgz: {}
-";
+  acme@https://example.com/acme.tgz: {{}}
+",
+    );
+    let variant_alone = format!(
+        "lockfileVersion: '9.0'
+
+packages:
+
+  acme@https://example.com/acme.tgz:
+    resolution:
+      type: variations
+      variants:
+        - resolution: {wheel}
+          targets: []
+
+snapshots:
+
+  acme@https://example.com/acme.tgz: {{}}
+",
+    );
     for (lockfile, reason) in [
         (key_alone, "a pypi dependency path is backed by a non-pypi resolution"),
-        (resolution_alone, "a pypi resolution backs a non-pypi dependency path"),
+        (resolution_alone.as_str(), "a pypi resolution backs a non-pypi dependency path"),
+        (variant_alone.as_str(), "a pypi resolution backs a non-pypi dependency path"),
     ] {
         let err = verify_lockfile_resolutions::<SilentReporter>(
             &parse(lockfile),

@@ -27,6 +27,7 @@ pub use project::{
     ProjectHostRequirements,
     project_host_requirements,
 };
+pub(crate) use python_distributions::skip as skip_python_distributions;
 pub use skipped_snapshots::SkippedSnapshots;
 
 mod reachability;
@@ -39,6 +40,7 @@ use reachability::{
 mod patched;
 mod platform;
 mod project;
+mod python_distributions;
 use patched::without_published_engines;
 use platform::{
     check_metadata_installability,

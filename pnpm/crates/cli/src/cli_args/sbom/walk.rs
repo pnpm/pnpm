@@ -19,6 +19,7 @@ use super::{
     SnapshotEntry,
     build_purl,
     build_purl_with_encoded_registry,
+    build_pypi_purl,
     confined_importer_dir,
     extract_author,
     extract_bugs_url,
@@ -382,11 +383,15 @@ fn snapshot_component(
     let name = key.name.to_string();
     let version = snapshot_version(key, pkg_meta);
     let named_registry = ctx.registries.resolve_named(key)?;
-    let purl = build_purl_with_encoded_registry(
-        &name,
-        &version,
-        named_registry.map(|entry| entry.encoded_repository_url.as_str()),
-    );
+    let purl = if key.suffix.pypi_version().is_some() {
+        build_pypi_purl(&name, &version)
+    } else {
+        build_purl_with_encoded_registry(
+            &name,
+            &version,
+            named_registry.map(|entry| entry.encoded_repository_url.as_str()),
+        )
+    };
     Ok(SbomComponent {
         purl,
         integrity: pkg_meta.and_then(|meta| integrity_string(&meta.resolution)),

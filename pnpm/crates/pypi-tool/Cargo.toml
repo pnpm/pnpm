@@ -18,10 +18,12 @@ pnpm-tool-protocol = { workspace = true }
 
 derive_more = { workspace = true }
 miette = { workspace = true }
+serde = { workspace = true }
 serde_json = { workspace = true }
 
 [dev-dependencies]
 pretty_assertions = { workspace = true }
+text-block-macros = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

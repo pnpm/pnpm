@@ -322,11 +322,14 @@ pub(super) fn build_lockfile(
     let selected_importer_ids = splice.selected_importer_ids;
     let prune_explicit_peers =
         !config.auto_install_peers && inputs.resolution.include_peer_dependencies;
+    let (graph, prior) = (inputs.resolution.graph, inputs.prior.lockfile);
     let freshly_resolved = build_fresh_lockfile(inputs)
         .map_err(|error| {
             InstallWithFreshLockfileError::DependenciesGraphToLockfile(Box::new(error))
         })?;
     let mut built = splice.apply(freshly_resolved)?;
+    super::python_tools::record(&mut built, graph, prior)
+        .map_err(InstallWithFreshLockfileError::PythonToolEnvironment)?;
     bumps.apply(&mut built, importer_manifests);
     prune_uninstalled_explicit_peers(
         &mut built,

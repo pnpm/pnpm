@@ -239,16 +239,17 @@ pnx pypi:ruff --version
 ```
 
 * pnpm links the commands of the distribution itself: its console and GUI entry points, and the scripts its wheel ships. The distributions it requires add no commands.
-* Each tool gets its own environment. Two tools, or a tool and a [Python project](./python.md), never share a distribution.
+* Each tool is resolved on its own and gets its own environment. Two tools, or a tool and a [Python project](./python.md), can take different releases of one distribution.
 * pnpm installs a tool from wheels only. Installing a wheel runs none of its code, so a tool needs no approval in [`allowBuilds`](./settings/build.md#allowbuilds). A tool that requires a distribution published without a wheel for the platform fails to resolve.
 * The distribution can only be a development dependency, like an [`aqua:` tool](#tools-from-their-publishers).
 * The distribution comes from the [Python index](./python.md#python-indexes) that claims its name. [`python.versions`](./python.md#pythonversions), [`python.overrides`](./python.md#pythonoverrides), and [`python.constraints`](./python.md#pythonconstraints) do not apply to a tool.
 * [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) does not apply to Python distributions.
 
-`pnpm-lock.yaml` records the tool as `<name>@pypi:<version>`, such as `pre-commit@pypi:4.0.1`. `<name>` is the distribution's [normalized name](https://packaging.python.org/en/latest/specifications/name-normalization/). The entry lists every distribution the environment holds, with the URL and the checksum of each wheel, and the Python version the environment is created with.
+`pnpm-lock.yaml` records the tool and each distribution of its environment as `<name>@pypi:<version>`, such as `pre-commit@pypi:4.0.1`. `<name>` is the distribution's [normalized name](https://packaging.python.org/en/latest/specifications/name-normalization/). Each entry pins the URL and the checksum of its wheels. The tool's entry records the Python version the environment is created with, and the tool's snapshot lists the other distributions. See [Python tools in the lockfile](./lockfile-format.md#python-tools).
 
 * pnpm resolves the tool with the first Python interpreter it finds, or the one [`python.executable`](./python.md#pythonexecutable) names. An install from the lockfile uses an interpreter of the recorded version, and downloads one as it does for a [Python project](./python.md#pythonexecutable) when the machine has none.
-* The lockfile covers the platform the tool was resolved on. A tool whose distributions are the same on every platform installs from it anywhere. For one that takes other wheels or other distributions on another platform, name the platforms in [`supportedArchitectures`](./settings/dependency-resolution.md#supportedarchitectures) and resolve the tool again with `pnpm update`. An install on a platform the lockfile does not cover fails.
+* The lockfile covers the platform the tool was resolved on, or the platforms [`supportedArchitectures`](./settings/dependency-resolution.md#supportedarchitectures) names. An install takes the wheels and the distributions its platform needs. It fails on a platform that needs a wheel or a distribution the lockfile does not pin.
+* When [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) changes, the next `pnpm install` locks the tool again for the new platforms, at the release the lockfile records. `pnpm update` also resolves it again.
 * An install from the lockfile reads no index page. It works with `--offline` once the store holds the wheels and an interpreter.
 
 `pnpm update` resolves the tool again within its specifiers. [`pnpm outdated`](./cli/outdated.md) and [`pnpm update --latest`](./cli/update.md#--latest--l) do not cover Python tools. `pnx pypi:<name>` runs a tool without adding it to a project. `pnpm add -g` does not install Python tools.

@@ -53,11 +53,18 @@ use derive_more::{
 use miette::Diagnostic;
 use pnpm_directory_fetcher::DirectoryFetcherError;
 use pnpm_git_fetcher::GitFetcherError;
-use pnpm_lockfile::PlatformSelector;
+use pnpm_lockfile::{
+    PackageKey,
+    PackageMetadata,
+    PlatformSelector,
+};
 use pnpm_package_manifest::PackageBin;
 use pnpm_tarball::TarballError;
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
     path::PathBuf,
     sync::{
         Arc,
@@ -90,6 +97,9 @@ pub struct InstallPackageBySnapshot<'a> {
     pub ctx: &'a crate::InstallContext<'a>,
     /// Snapshots the installability pass ruled out on this host.
     pub skipped: &'a crate::SkippedSnapshots,
+    /// The entries of the lockfile being installed, which hold the
+    /// environment of a Python tool.
+    pub packages: &'a HashMap<PackageKey, PackageMetadata>,
     pub include_optional_dependencies: bool,
     /// Platform triple used to select a runtime archive. This is the host
     /// triple unless `supportedArchitectures` targets another platform.

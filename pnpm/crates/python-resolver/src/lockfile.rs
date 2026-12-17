@@ -186,6 +186,12 @@ impl LockedPackage {
         Ok(marker.evaluate(environment, &[]))
     }
 
+    /// Whether the lockfile pins a wheel of this package that a target
+    /// installs.
+    pub fn has_wheel_for(&self, target: &Target) -> Result<bool> {
+        Ok(self.installable_wheel(target)?.is_some())
+    }
+
     /// The wheel a target installs, of the ones the lockfile pins for the
     /// package, or `None` when it pins none this target accepts. Every
     /// pinned wheel has to be a file of this package; the target then

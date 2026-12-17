@@ -2083,10 +2083,11 @@ fn crate_tool_entry_is_its_integrity_alone() {
     assert_eq!(restored.packages, lockfile.packages);
 }
 
-/// A Python tool's entry keeps its resolution in both formats: every wheel
-/// has an integrity of its own.
+/// A Python tool and the distributions of its environment round-trip in
+/// both formats. The next format records a wheel's integrity beside its
+/// resolution.
 #[test]
-fn python_tool_entry_round_trips() {
+fn python_tool_entries_round_trip() {
     let text = text_block_macros::text_block! {
         "lockfileVersion: '9.0'"
         ""
@@ -2100,50 +2101,62 @@ fn python_tool_entry_round_trips() {
         ""
         "packages:"
         ""
-        "  fake-tool@pypi:1.0.post1:"
+        "  fake-dep@pypi:2.0:"
+        "    resolution: {name: fake_dep-2.0-py3-none-any.whl, integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: pypi, url: https://files.example.test/download?id=1}"
+        ""
+        "  fake-native@pypi:3.1:"
         "    resolution:"
-        "      environments:"
-        "        - python_version == '3.13'"
-        "      packages:"
-        "        - name: fake-dep"
-        "          version: '2.0'"
-        "          marker: sys_platform == 'win32'"
-        "          wheels:"
-        "            - name: fake_dep-2.0-py3-none-any.whl"
-        "              integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
-        "              url: https://files.example.test/download?id=1"
-        "        - name: fake-tool"
-        "          version: 1.0.post1"
-        "          wheels:"
-        "            - integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU="
-        "              url: https://files.example.test/fake_tool-1.0.post1-py3-none-any.whl"
-        "      python: '3.13'"
-        "      type: pypi"
+        "      type: variations"
+        "      variants:"
+        "        - resolution: {integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: pypi, url: https://files.example.test/fake_native-3.1-cp313-cp313-manylinux_2_17_x86_64.whl}"
+        "          targets:"
+        "            - cpu: x64"
+        "              os: linux"
+        "        - resolution: {integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: pypi, url: https://files.example.test/fake_native-3.1-py3-none-any.whl}"
+        "          targets: []"
+        ""
+        "  fake-tool@pypi:1.0.post1:"
+        "    resolution: {integrity: sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=, type: pypi, url: https://files.example.test/fake_tool-1.0.post1-py3-none-any.whl}"
+        "    engines: {python: '3.13'}"
         "    hasBin: true"
         ""
         "snapshots:"
         ""
-        "  fake-tool@pypi:1.0.post1: {}"
+        "  fake-dep@pypi:2.0: {}"
+        ""
+        "  fake-native@pypi:3.1: {}"
+        ""
+        "  fake-tool@pypi:1.0.post1:"
+        "    dependencies:"
+        "      fake-dep: pypi:2.0"
+        "      fake-native: pypi:3.1"
         ""
     };
     let lockfile = parse(text);
     assert_eq!(lockfile.to_yaml_string().expect("render the lockfile"), text);
     let packages = lockfile.packages.as_ref().expect("packages");
-    let crate::LockfileResolution::Pypi(resolution) = &packages
-        .values()
-        .next()
-        .unwrap()
-        .resolution
-    else {
-        panic!("not a pypi resolution");
+    let wheels = |name: &str| {
+        packages
+            .iter()
+            .find(|(key, _)| key.name.to_string() == name)
+            .and_then(|(_, package)| package.resolution.pypi_wheels())
+            .expect("a distribution")
+            .into_iter()
+            .map(crate::PypiResolution::file_name)
+            .collect::<Vec<_>>()
     };
-    assert_eq!(resolution.packages[0].wheels[0].file_name(), "fake_dep-2.0-py3-none-any.whl");
+    assert_eq!(wheels("fake-dep"), ["fake_dep-2.0-py3-none-any.whl"]);
     assert_eq!(
-        resolution.packages[1].wheels[0].file_name(),
-        "fake_tool-1.0.post1-py3-none-any.whl",
+        wheels("fake-native"),
+        [
+            "fake_native-3.1-cp313-cp313-manylinux_2_17_x86_64.whl",
+            "fake_native-3.1-py3-none-any.whl"
+        ],
     );
     let (written, restored) = written_and_read(&lockfile);
     assert!(written.contains(r#""type": "pypi""#), "{written}");
+    assert_eq!(written.matches(r#""integrity""#).count(), 4, "{written}");
+    assert!(!written.contains(r#""type": "pypi", "integrity""#), "{written}");
     assert_eq!(restored.packages, lockfile.packages);
 }
 
