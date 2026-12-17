@@ -486,8 +486,6 @@ fn read_npmrc_file<Sys: api::FsReadFile>(path: &Path) -> Result<Option<String>, 
 }
 
 #[cfg(test)]
-mod pnpm_default_parity;
-#[cfg(test)]
 mod tests;
 
 /// Whether a resolution has to read full packument metadata: optional

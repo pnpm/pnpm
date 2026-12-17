@@ -15,7 +15,6 @@ macro_rules! define_workspace_only_groups {
 
             /// The camelCase keys [`Self::clear_workspace_only_fields`] zeroes,
             /// derived from the same field list so the two cannot drift.
-            #[cfg(test)]
             pub(crate) fn workspace_only_keys() -> &'static super::HashSet<String> {
                 static SET: std::sync::OnceLock<super::HashSet<String>> =
                     std::sync::OnceLock::new();

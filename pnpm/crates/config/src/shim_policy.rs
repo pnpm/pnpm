@@ -99,7 +99,7 @@ pub enum GlobalShimsSetting {
 /// for `typescript` covers its `tsc` bin).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GlobalShims {
-    pub(super) entries: std::collections::HashMap<String, ShimPolicy>,
+    pub(super) entries: std::collections::BTreeMap<String, ShimPolicy>,
 }
 
 impl Default for GlobalShims {
