@@ -1759,9 +1759,7 @@ fn command(workspace: &Path) -> Command {
 #[cfg(unix)]
 #[test]
 fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
-    for (dedupe_peers, virtual_store_type) in
-        [(false, "project"), (true, "project"), (false, "global")]
-    {
+    for virtual_store_type in ["project", "global"] {
         let root = tempfile::tempdir().unwrap();
         let mut server = mockito::Server::new();
         let version = "24.0.0-rc.4";
@@ -1769,7 +1767,7 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
         let workspace = prepare_workspace(
             &root,
             format!(
-                "packages:\n  - app\nnodeDownloadMirrors:\n  rc: '{}/'\ndedupePeers: {dedupe_peers}\nallowBuilds:\n  'dep@file:dep': true\n",
+                "packages:\n  - app\nnodeDownloadMirrors:\n  rc: '{}/'\nallowBuilds:\n  'dep@file:dep': true\n",
                 server.url(),
             )
             .as_str(),
@@ -1817,7 +1815,7 @@ fn a_package_builds_with_the_runtime_it_takes_as_a_peer() {
             .assert()
             .success();
 
-        let case = format!("dedupePeers: {dedupe_peers}, virtualStoreType: {virtual_store_type}");
+        let case = format!("virtualStoreType: {virtual_store_type}");
         let lockfile = fs::read_to_string(workspace.join("pnpm-lock.yaml")).unwrap();
         assert!(
             lockfile.contains(&format!(r#""version": "tool:{version}""#)),

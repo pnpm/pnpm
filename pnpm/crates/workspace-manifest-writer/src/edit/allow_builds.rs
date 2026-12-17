@@ -1,36 +1,14 @@
 use super::{
     AllowBuildValue,
-    BatchReplaceMode,
     HashSet,
     IndexMap,
     Inline,
     Manifest,
-    ManifestBatch,
     flow,
     locate,
     locate_mapping,
     remove_top_level_block,
 };
-
-/// Add `name: placeholder` into `batch`'s `allowBuilds:` block when absent.
-pub(crate) fn add_undecided_allow_build_in_batch(
-    batch: &mut ManifestBatch,
-    manifest: &mut Manifest,
-    name: &str,
-    placeholder: &str,
-    rendered_placeholder: &str,
-) -> bool {
-    const BLOCK: &str = "allowBuilds";
-    let changed = batch
-        .upsert_leaf(&[BLOCK], name, rendered_placeholder, BatchReplaceMode::SkipIfPresent)
-        .unwrap_or(false);
-    if changed {
-        manifest.allow_builds
-            .get_or_insert_with(IndexMap::new)
-            .insert(name.to_string(), AllowBuildValue::String(placeholder.to_string()));
-    }
-    changed
-}
 
 pub(super) fn render_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }

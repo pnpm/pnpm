@@ -218,6 +218,7 @@ fn converted_deploy_lockfile(
     deploy_lockfile.overrides = None;
     deploy_lockfile.package_extensions_checksum = None;
     deploy_lockfile.pnpmfile_checksum = None;
+    deploy_lockfile.ignored_optional_dependencies = None;
     deploy_lockfile.importers =
         HashMap::from([(Lockfile::ROOT_IMPORTER_KEY.to_string(), target_snapshot.clone())]);
     deploy_lockfile.packages = (!packages.is_empty()).then_some(packages);

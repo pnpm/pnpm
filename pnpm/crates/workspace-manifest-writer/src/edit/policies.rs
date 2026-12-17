@@ -267,7 +267,7 @@ fn prune_exclude_list(
         .then(|| crate::PrunedList { before, after: (!pruned.is_empty()).then_some(pruned) })
 }
 
-/// Render a brand-new `auditConfig:` block holding `ignoreGhsas`. GHSA IDs are
+/// Render a brand-new `audit:` block holding `ignore`. GHSA IDs are
 /// plain scalars, but route through [`render::render_value`] for safety.
 fn render_audit_block(ghsas: &[String]) -> String {
     let mut block = String::from("audit:\n  ignore:\n");

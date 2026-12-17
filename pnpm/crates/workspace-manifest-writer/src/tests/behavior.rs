@@ -8,8 +8,8 @@ use super::{
     run,
     run_age_excludes,
     run_allow_builds,
-    run_allow_builds_clearing_legacy,
     run_overrides,
+    run_permissions_clearing_legacy,
     run_prune_allow_builds,
     run_remove_overrides,
     run_scaffold_allow_builds,
@@ -126,17 +126,19 @@ fn scaffold_allow_builds_creates_block_when_absent() {
     let out = run_scaffold_allow_builds(Some("packages: []\n"), &["es5-ext"]);
     assert_eq!(
         out.as_deref(),
-        Some("packages: []\nallowBuilds:\n  es5-ext: set this to true or false\n"),
+        Some("packages: []\npermissions:\n  es5-ext:\n    build: set this to true or false\n"),
     );
 }
 
 #[test]
 fn scaffold_allow_builds_leaves_a_decided_entry_alone() {
-    let original = "allowBuilds:\n  esbuild: false\n";
+    let original = "permissions:\n  esbuild:\n    build: false\n";
     let out = run_scaffold_allow_builds(Some(original), &["esbuild", "es5-ext"]);
     assert_eq!(
         out.as_deref(),
-        Some("allowBuilds:\n  es5-ext: set this to true or false\n  esbuild: false\n"),
+        Some(
+            "permissions:\n  es5-ext:\n    build: set this to true or false\n  esbuild:\n    build: false\n"
+        ),
     );
 }
 
@@ -528,18 +530,18 @@ fn allow_builds_update_keeps_a_trailing_non_breaking_space_in_the_key() {
 }
 
 #[test]
-fn allow_builds_clearing_legacy_drops_every_legacy_key_in_the_same_write() {
+fn set_permissions_clearing_legacy_drops_every_legacy_key_in_the_same_write() {
     let original = "packages:\n  - '*'\nonlyBuiltDependencies:\n  - esbuild\nonlyBuiltDependenciesFile: allowed.json\nneverBuiltDependencies:\n  - fsevents\nignoredBuiltDependencies:\n  - foo\n";
     let out =
-        run_allow_builds_clearing_legacy(Some(original), &[("esbuild", true)]).expect("file kept");
+        run_permissions_clearing_legacy(Some(original), &[("esbuild", true)]).expect("file kept");
     eprintln!("MANIFEST:\n{out}\n");
     assert_eq!(out, "packages:\n  - '*'\npermissions:\n  esbuild:\n    build: true\n");
 }
 
 #[test]
-fn allow_builds_clearing_legacy_is_a_noop_when_no_legacy_key_is_present() {
+fn set_permissions_clearing_legacy_is_a_noop_when_no_legacy_key_is_present() {
     let original = "packages:\n  - '*'\nallowBuilds:\n  esbuild: true\n";
-    let out = run_allow_builds_clearing_legacy(Some(original), &[]).expect("file kept");
+    let out = run_permissions_clearing_legacy(Some(original), &[]).expect("file kept");
     eprintln!("MANIFEST:\n{out}\n");
     assert_eq!(out, original);
 }

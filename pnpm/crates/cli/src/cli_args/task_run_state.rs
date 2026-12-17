@@ -123,7 +123,7 @@ pub struct TaskRunExecutionSettings<'a> {
     pub extra_bin_paths: &'a [PathBuf],
     pub extra_env: &'a HashMap<String, String>,
     pub modules_dir: &'a Path,
-    pub node_experimental_package_map: bool,
+    pub node_package_map: bool,
     pub node_options: Option<&'a str>,
     pub user_agent: &'a str,
 }
@@ -146,7 +146,7 @@ pub fn task_run_execution_settings(opts: &TaskRunExecutionSettings<'_>) -> Vec<S
             serde_json::to_string(&extra_env).expect("extra environment serializes")
         ),
         format!("modules-dir={}", opts.modules_dir.to_string_lossy()),
-        format!("node-experimental-package-map={}", opts.node_experimental_package_map),
+        format!("node-package-map={}", opts.node_package_map),
         format!("node-options={}", opts.node_options.unwrap_or_default()),
         format!("user-agent={}", opts.user_agent),
     ]

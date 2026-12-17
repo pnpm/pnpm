@@ -438,7 +438,7 @@ When `strictDepBuilds` is enabled, the installation will exit with a non-zero ex
 
 Deprecated in: v13
 
-Existing decisions are still read, and pnpm warns when this setting contains a decision. Install may add undecided placeholders here; they do not affect whether a package can run build scripts. New build decisions are written to [`permissions`](#permissions). To migrate an entry, move it under `permissions.<package>.build`:
+Existing decisions are still read, and pnpm warns when this setting contains a decision. New build decisions and undecided placeholders are written to [`permissions`](#permissions). To migrate an entry, move it under `permissions.<package>.build`:
 
 ```yaml title="pnpm-workspace.yaml"
 permissions:
@@ -482,7 +482,7 @@ Denials by package name are not restricted this way: `foo: false` blocks `foo` w
 
 **Default behavior:** Packages not listed in `permissions` or `allowBuilds` are disallowed by default and are treated as unreviewed. By default, an error is printed ([`strictDepBuilds`](#strictdepbuilds) defaults to `true`). If `strictDepBuilds` is set to `false`, a warning is printed instead.
 
-During install, dependencies with ignored builds that are not yet listed in `permissions` or `allowBuilds` are automatically added to `allowBuilds` with a placeholder value. This legacy entry can be moved under `permissions.<package>.build` after you decide whether to allow or deny it. The [`--allow-build`](../cli/add.md#--allow-build) flag on `pnpm add` and `pnpm approve-builds` write decisions to `permissions`.
+During install, dependencies with ignored builds that are not yet listed in `permissions` or `allowBuilds` are automatically added to `permissions` with a placeholder value under `build`. The [`--allow-build`](../cli/add.md#--allow-build) flag on `pnpm add` and `pnpm approve-builds` write decisions to `permissions`.
 
 **Crates:** since v12.29.0, a [`crate:` development dependency](../tools.md#tools-built-from-crates) is built only when `crate:<name>` or `<name>@crate:<version>` is set to `true`. `crate:cargo-nextest: true` approves every version of the crate, and `cargo-nextest@crate:0.9.100: true` approves that version alone. A rule by the bare name approves only the npm package of that name, while a denial by name or by `<name>@<version>` also denies the crate. `crate:<name>: false` denies every version of the crate. [`dangerouslyAllowAllBuilds`](#dangerouslyallowallbuilds) approves crates too, except denied ones. Without that approval, the install fails with `ERR_PNPM_CRATE_BUILD_NOT_APPROVED`, whatever `strictDepBuilds` says. The key is not added to `allowBuilds` for you.
 

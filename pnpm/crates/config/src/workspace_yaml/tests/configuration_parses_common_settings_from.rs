@@ -621,7 +621,7 @@ audit:
         Some(&["@pnpm.e2e/foo".to_string()][..]),
     );
     assert_eq!(config.audit_level, Some(AuditLevel::Critical));
-    assert_eq!(config.audit_config.ignore_ghsas, vec!["GHSA-new".to_string()]);
+    assert_eq!(config.audit.ignore_ghsas, vec!["GHSA-new".to_string()]);
 }
 
 /// The `add`-time save settings parse from `pnpm-workspace.yaml` and

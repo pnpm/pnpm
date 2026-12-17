@@ -1752,7 +1752,7 @@ pub struct Config {
     pub audit_level: Option<AuditLevel>,
 
     /// `audit.ignore` config for `pnpm audit`.
-    pub audit_config: AuditConfig,
+    pub audit: AuditConfig,
 
     /// `audit.ignorePrune` from `pnpm-workspace.yaml`. See
     /// [`AuditSettings::ignore_prune`](crate::AuditSettings::ignore_prune).

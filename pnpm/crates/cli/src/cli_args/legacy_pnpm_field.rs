@@ -15,13 +15,7 @@ const MIGRATED_PNPM_FIELD_KEYS: &[&str] = &[
     "allowedDeprecatedVersions",
     "allowUnusedPatches",
     "audit",
-    "auditConfig",
     "configDependencies",
-    "executionEnv",
-    "ignoredOptionalDependencies",
-    "neverBuiltDependencies",
-    "onlyBuiltDependencies",
-    "onlyBuiltDependenciesFile",
     "overrides",
     "packageExtensions",
     "patchedDependencies",
@@ -29,14 +23,13 @@ const MIGRATED_PNPM_FIELD_KEYS: &[&str] = &[
     "requiredScripts",
     "supportedArchitectures",
     "update",
-    "updateConfig",
 ];
 
 /// The migrated keys whose values the lockfile records. An install that
 /// ignores one of them rewrites the lockfile without it, silently dropping,
 /// for example, the version floors the overrides set.
 const LOCKFILE_RECORDED_PNPM_FIELD_KEYS: &[&str] =
-    &["ignoredOptionalDependencies", "overrides", "packageExtensions", "patchedDependencies"];
+    &["overrides", "packageExtensions", "patchedDependencies"];
 
 /// Warn about every migrated key the root project manifest still
 /// declares under `pnpm`.

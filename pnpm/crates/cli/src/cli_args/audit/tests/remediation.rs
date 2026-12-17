@@ -290,7 +290,7 @@ fn filter_advisories_for_fix_drops_below_level_and_ignored() {
         ),
     ]);
     let mut config = Config::default();
-    config.audit_config.ignore_ghsas = vec!["GHSA-skip-1".to_string()];
+    config.audit.ignore_ghsas = vec!["GHSA-skip-1".to_string()];
 
     let filtered = filter_advisories_for_fix(&report, ConfigAuditLevel::Low, &config);
 

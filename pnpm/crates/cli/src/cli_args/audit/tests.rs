@@ -407,7 +407,7 @@ fn render_json_filters_by_audit_level_after_ignores() {
         },
     };
     let mut config = Config::default();
-    config.audit_config.ignore_ghsas = vec!["ghsa-HIGH-3333-4444".to_string()];
+    config.audit.ignore_ghsas = vec!["ghsa-HIGH-3333-4444".to_string()];
 
     let ignored = filter_ignored_advisories(&mut report, &config);
     assert_eq!(ignored.high, 1);
@@ -452,7 +452,7 @@ fn filter_ignored_advisories_does_not_match_blank_ghsa_ids() {
         },
     };
     let mut config = Config::default();
-    config.audit_config.ignore_ghsas =
+    config.audit.ignore_ghsas =
         vec![String::new(), "  ".to_string(), "ghsa-HIGH-3333-4444".to_string()];
 
     let ignored = filter_ignored_advisories(&mut report, &config);

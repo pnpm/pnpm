@@ -21,11 +21,11 @@ fn reports_migrated_keys_in_declaration_order() {
     let dir = tempfile::tempdir().expect("create temp dir");
     write_manifest(
         dir.path(),
-        r#"{"pnpm":{"onlyBuiltDependencies":["a"],"app":{},"overrides":{"x":"1"}}}"#,
+        r#"{"pnpm":{"allowedDeprecatedVersions":{"a":"*"},"app":{},"overrides":{"x":"1"}}}"#,
     );
     assert_eq!(
         keys_in(dir.path()),
-        vec!["onlyBuiltDependencies".to_string(), "overrides".to_string()],
+        vec!["allowedDeprecatedVersions".to_string(), "overrides".to_string()],
     );
 }
 
@@ -66,7 +66,7 @@ fn lockfile_recorded_keys_leave_out_keys_the_lockfile_does_not_record() {
     let dir = tempfile::tempdir().expect("create temp dir");
     write_manifest(
         dir.path(),
-        r#"{"pnpm":{"onlyBuiltDependencies":["a"],"packageExtensions":{},"overrides":{"x":"1"}}}"#,
+        r#"{"pnpm":{"allowedDeprecatedVersions":{"a":"*"},"packageExtensions":{},"overrides":{"x":"1"}}}"#,
     );
     assert_eq!(
         ignored_lockfile_pnpm_field_keys(read_root_manifest_json(dir.path()).as_ref()),

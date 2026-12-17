@@ -427,7 +427,7 @@ fn install_scaffolds_an_allow_builds_entry_for_the_blocked_build() {
         .expect("read pnpm-workspace.yaml");
     assert!(
         yaml.contains(
-            "allowBuilds:\n  '@pnpm.e2e/install-script-example': set this to true or false",
+            "permissions:\n  '@pnpm.e2e/install-script-example':\n    build: set this to true or false",
         ),
         "yaml: {yaml}",
     );
@@ -525,7 +525,7 @@ fn install_scaffolds_allow_builds_in_discovered_workspace_with_project_lockfiles
         fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("read workspace manifest");
     assert!(
         yaml.contains(
-            "allowBuilds:\n  '@pnpm.e2e/install-script-example': set this to true or false",
+            "permissions:\n  '@pnpm.e2e/install-script-example':\n    build: set this to true or false",
         ),
         "workspace manifest receives the scaffold: {yaml}",
     );

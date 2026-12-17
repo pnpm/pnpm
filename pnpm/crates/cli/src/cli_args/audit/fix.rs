@@ -71,7 +71,7 @@ pub(crate) fn filter_advisories_for_fix(
     audit_level: ConfigAuditLevel,
     config: &Config,
 ) -> BTreeMap<String, AuditAdvisory> {
-    let ignore_set = config.audit_config.ignore_ghsas
+    let ignore_set = config.audit.ignore_ghsas
         .iter()
         .filter_map(|ghsa| {
             let ghsa = normalize_ghsa_id(ghsa);
@@ -421,7 +421,7 @@ pub(crate) fn ignore_vulnerabilities(
 ) -> miette::Result<IgnoredVulnerabilities> {
     let mut ordered: Vec<String> = Vec::new();
     let mut seen: HashSet<String> = HashSet::new();
-    for ghsa in config.audit_config.ignore_ghsas.iter().map(|ghsa| normalize_ghsa_id(ghsa)) {
+    for ghsa in config.audit.ignore_ghsas.iter().map(|ghsa| normalize_ghsa_id(ghsa)) {
         if !ghsa.is_empty() && seen.insert(ghsa.clone()) {
             ordered.push(ghsa);
         }

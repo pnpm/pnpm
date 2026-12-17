@@ -25,6 +25,20 @@ pub(crate) fn set_permission_in_batch(
     )
 }
 
+/// Add `permissions.<pkg>.<capability>: <rendered_placeholder>` in `batch` when absent.
+pub(crate) fn scaffold_permission_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &Manifest,
+    pkg: &str,
+    capability: &str,
+    placeholder_json: &serde_json::Value,
+    rendered_placeholder: &str,
+) -> bool {
+    let mut path = manifest.document.sections.permissions().to_vec();
+    path.push(pkg);
+    batch.set_nested_entry_if_absent(&path, capability, rendered_placeholder, placeholder_json)
+}
+
 /// Upsert `globalPackagesConfig.permissions.<pkg>.<capability>: <value>` in `batch`.
 pub(crate) fn set_global_packages_permission_in_batch(
     batch: &mut ManifestBatch,
