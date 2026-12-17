@@ -132,6 +132,7 @@ jobs:
               - 'pnpm/crates/time-arithmetic/**'
               - 'pnpm/scripts/creusot.mjs'
               - 'pnpm/scripts/install-creusot.mjs'
+              - '.config/creusot-provers/**'
               - 'pnpr/crates/package-pattern/**'
               - 'why3find.json'
               - 'Cargo.toml'
@@ -1103,25 +1104,25 @@ jobs:
         continue-on-error: true
         with:
           path: why3find.proofs
-          key: creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', 'Cargo.lock', 'why3find.json') }}-${{ hashFiles('pnpm/crates/**/*.rs', 'pnpr/crates/**/*.rs') }}
+          key: creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', '.config/creusot-provers/pnpm-lock.yaml', 'Cargo.lock', 'why3find.json') }}-${{ hashFiles('pnpm/crates/**/*.rs', 'pnpr/crates/**/*.rs') }}
           restore-keys: |
-            creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', 'Cargo.lock', 'why3find.json') }}-
+            creusot-proofs-${{ runner.os }}-${{ hashFiles('pnpm/scripts/install-creusot.mjs', '.config/creusot-provers/pnpm-lock.yaml', 'Cargo.lock', 'why3find.json') }}-
 
       - name: Install Rust Toolchain
         uses: $/.github/actions/rustup
         with:
           restore-cache: false
 
+      - name: Install pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          install: false
+
       - name: Install Creusot
         run: node pnpm/scripts/install-creusot.mjs --downloads ~/.cache/pnpm-creusot-downloads
 
       - name: Put Creusot on PATH
         run: echo "$HOME/.local/share/creusot/bin" >> "$GITHUB_PATH"
-
-      - name: Install pnpm
-        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
-        with:
-          install: false
 
       - name: Prove
         run: pnpm pipeline rust-creusot --include-workspace-root --full --no-cache
