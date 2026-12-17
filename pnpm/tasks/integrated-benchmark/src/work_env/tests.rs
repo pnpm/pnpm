@@ -72,7 +72,7 @@ fn offline_scenario_writes_online_prewarm_script() {
         &dir,
         BenchmarkScenario::IsolatedFreshResolveHotCacheOffline,
         "pnpm",
-        BenchId::PacquetRevision("HEAD"),
+        BenchId::PnpmRevision("HEAD"),
     );
     let install = fs::read_to_string(dir.join("install.bash")).expect("read install.bash");
     let prewarm = fs::read_to_string(dir.join("prewarm.bash")).expect("read prewarm.bash");
@@ -93,7 +93,7 @@ fn online_scenario_writes_no_prewarm_script() {
         &dir,
         BenchmarkScenario::IsolatedFreshRestoreHotCacheHotStore,
         "pnpm",
-        BenchId::PacquetRevision("HEAD"),
+        BenchId::PnpmRevision("HEAD"),
     );
     let has_prewarm = dir.join("prewarm.bash").exists();
     let _ = fs::remove_dir_all(&dir);
@@ -140,7 +140,7 @@ fn peer_heavy_scenario_generates_shared_subgraph_root() {
         &dir,
         BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline,
         "pnpm",
-        BenchId::PacquetRevision("HEAD"),
+        BenchId::PnpmRevision("HEAD"),
     );
 
     let manifest: serde_json::Value = serde_json::from_slice(
@@ -284,7 +284,7 @@ fn workspace_heavy_scenario_generates_a_shared_heavy_dependency_workspace() {
     create_package_json(&dir, None, scenario);
     super::workspace_heavy::create_projects(&dir);
     create_pnpm_workspace(&dir, None, "http://localhost:4873/".to_owned(), scenario);
-    create_install_script(&dir, scenario, "pnpm", BenchId::PacquetRevision("HEAD"));
+    create_install_script(&dir, scenario, "pnpm", BenchId::PnpmRevision("HEAD"));
 
     let root: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("package.json")).expect("read root manifest"))
@@ -410,7 +410,7 @@ fn benchmark_report_is_built_from_a_hyperfine_export() {
             "schema_version": 2,
             "results": [{
                 "command": "bash install.bash",
-                "name": "pacquet@HEAD",
+                "name": "pnpm@HEAD",
                 "measurements": [
                     { "time_wall_clock": { "value": 1.0, "unit": "second" }, "exit_code": 0 },
                     { "time_wall_clock": { "value": 3.0, "unit": "second" }, "exit_code": 1 },
@@ -434,7 +434,7 @@ fn benchmark_report_is_built_from_a_hyperfine_export() {
         report,
         serde_json::json!({
             "results": [{
-                "command": "pacquet@HEAD",
+                "command": "pnpm@HEAD",
                 "mean": 2.0,
                 "stddev": 1.5,
                 "median": 2.0,
@@ -452,7 +452,7 @@ fn benchmark_report_is_built_from_a_hyperfine_export() {
 #[test]
 fn pnpr_direct_ratios_pair_matching_revisions() {
     let commands = HashMap::from([
-        ("pacquet@HEAD".to_string(), timed_command("pacquet@HEAD", 10.0)),
+        ("pnpm@HEAD".to_string(), timed_command("pnpm@HEAD", 10.0)),
         ("pnpr@HEAD".to_string(), timed_command("pnpr@HEAD", 8.0)),
         ("pnpr@main".to_string(), timed_command("pnpr@main", 9.0)),
     ]);
@@ -476,7 +476,7 @@ fn cold_batch_canary_requires_non_trivial_cold_share() {
 fn cold_batch_metrics_canary_targets_current_pnpr_revision() {
     assert!(requires_fresh_pnpr_cold_batch_metrics("pnpr@HEAD"));
     assert!(!requires_fresh_pnpr_cold_batch_metrics("pnpr@main"));
-    assert!(!requires_fresh_pnpr_cold_batch_metrics("pacquet@HEAD"));
+    assert!(!requires_fresh_pnpr_cold_batch_metrics("pnpm@HEAD"));
 }
 
 #[test]
@@ -585,7 +585,7 @@ fn diagnostics_markdown_notes_fresh_install_cold_store_tarball_baseline_shift() 
 
     assert!(markdown.contains("pnpr@main"));
     assert!(markdown.contains("tarball URL rewrite"));
-    assert!(markdown.contains("pnpr@HEAD / pacquet@HEAD"));
+    assert!(markdown.contains("pnpr@HEAD / pnpm@HEAD"));
 }
 
 #[test]
@@ -751,7 +751,7 @@ fn injected_repeat_install_creates_its_lockfile_before_the_frozen_runs() {
     fs::create_dir_all(&dir).unwrap();
     create_package_json(&dir, None, scenario);
     create_pnpm_workspace(&dir, None, "http://localhost:4873/".to_owned(), scenario);
-    create_install_script(&dir, scenario, "pnpm", BenchId::PacquetRevision("HEAD"));
+    create_install_script(&dir, scenario, "pnpm", BenchId::PnpmRevision("HEAD"));
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("package.json")).unwrap()).unwrap();
     assert_eq!(manifest["dependencies"]["injected-benchmark-library"], "workspace:*");

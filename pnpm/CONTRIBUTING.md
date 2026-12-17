@@ -208,22 +208,22 @@ Then use the `integrated-benchmark` task to run benchmarks. For example:
 
 ```sh
 # Compare the branch you are working on against main
-just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store pacquet@my-branch pacquet@main
+just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store pnpm@my-branch pnpm@main
 ```
 
 ```sh
 # Compare the current commit against the previous commit
-just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store pacquet@HEAD pacquet@HEAD~
+just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store pnpm@HEAD pnpm@HEAD~
 ```
 
 ```sh
 # Compare pacquet of the current commit against the pnpm on PATH
-just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pacquet@HEAD
+just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pnpm@HEAD
 ```
 
 ```sh
 # Compare pacquet of the current commit, pacquet of main, and the pnpm on PATH against each other
-just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pacquet@HEAD pacquet@main
+just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pnpm@HEAD pnpm@main
 ```
 
 ```sh
@@ -234,7 +234,7 @@ just integrated-benchmark --help
 To measure frozen repeat installs of an unchanged injected workspace package:
 
 ```sh
-just integrated-benchmark --scenario=isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store pacquet@HEAD pacquet@main
+just integrated-benchmark --scenario=isolated-linker.injected-workspace-repeat-install.hot-cache.hot-store pnpm@HEAD pnpm@main
 ```
 
 This generated fixture uses hardlinked local files and needs no registry packages.
@@ -243,7 +243,7 @@ Its untimed install creates the lockfile and populates `node_modules` before mea
 To measure frozen repeat installs of a Cargo workspace (`cargo.enabled: true`) with crates already materialized in the store:
 
 ```sh
-just integrated-benchmark --scenario=cargo.repeat-install.hot-cache.hot-store --registry=npm pacquet@HEAD pacquet@main
+just integrated-benchmark --scenario=cargo.repeat-install.hot-cache.hot-store --registry=npm pnpm@HEAD pnpm@main
 ```
 
 This generated fixture seeds its crate files into the local CAFS store and needs no registry requests.

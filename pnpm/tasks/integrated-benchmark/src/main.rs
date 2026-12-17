@@ -222,16 +222,16 @@ fn verify_prerequisites(
     count_syscalls: bool,
     measure_memory: bool,
 ) {
-    let has_pacquet_target = targets
+    let has_pnpm_target = targets
         .iter()
-        .any(|target| target.kind == TargetKind::Pacquet);
-    // A pnpr target builds the `pacquet` + `pnpr` binaries from the same
-    // monorepo clone a pacquet target uses, so it needs the pacquet repo
-    // and cargo just like a pacquet target does.
+        .any(|target| target.kind == TargetKind::Pnpm);
+    // A pnpr target builds the `pnpm` + `pnpr` binaries from the same
+    // monorepo clone a pnpm target uses, so it needs the repository
+    // and cargo just like a pnpm target does.
     let has_pnpr_target = targets
         .iter()
         .any(|target| target.kind == TargetKind::Pnpr);
-    let needs_pacquet_repo = has_pacquet_target || has_pnpr_target;
+    let needs_pacquet_repo = has_pnpm_target || has_pnpr_target;
     if needs_pacquet_repo {
         verify::ensure_pacquet_git_repo(repository);
     }

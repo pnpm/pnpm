@@ -480,7 +480,7 @@ impl WorkEnv {
     /// untimed cache priming.
     ///
     /// When a revision has its own tarball-serving mock (see
-    /// [`Self::plan_revision_mocks`]), its `pacquet@<rev>` and `pnpr@<rev>`
+    /// [`Self::plan_revision_mocks`]), its `pnpm@<rev>` and `pnpr@<rev>`
     /// targets fetch from that mock instead of the shared one.
     pub(super) fn registry_for<'a>(
         &'a self,

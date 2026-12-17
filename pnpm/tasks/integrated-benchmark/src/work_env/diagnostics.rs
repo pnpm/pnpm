@@ -32,7 +32,7 @@ impl WorkEnv {
     /// so a missing `resolver-cache` after the benchmark means the client
     /// resolved *directly* instead, the silent failure mode where a misnamed
     /// `PNPM_CONFIG_PNPR_SERVER` made every `pnpr@<rev>` row a duplicate of
-    /// its `pacquet@<rev>` row. The rest of `pnpr-storage` (the layout file
+    /// its `pnpm@<rev>` row. The rest of `pnpr-storage` (the layout file
     /// and the database) is written at startup, so it proves nothing. Better
     /// to abort than to publish meaningless pnpr-vs-direct numbers.
     pub(super) fn verify_pnpr_targets_were_routed(&self) {
@@ -43,7 +43,7 @@ impl WorkEnv {
                 resolver_cache.is_dir(),
                 "pnpr server has no resolver cache at {resolver_cache:?} after the benchmark, \
                  `{id}` never routed through pnpr (it resolved directly), so its rows would \
-                 silently duplicate the `pacquet@<rev>` install. Check that `.pnpr-env` exports \
+                 silently duplicate the `pnpm@<rev>` install. Check that `.pnpr-env` exports \
                  `PNPM_CONFIG_PNPR_SERVER` and that the client reads it.",
             );
         }
@@ -178,7 +178,7 @@ impl WorkEnv {
                 ratio.ratio <= PNPR_DIRECT_RATIO_MAX
                     || ratio.pnpr_mean_seconds - ratio.pacquet_mean_seconds
                         <= PNPR_DIRECT_ABS_SLACK_SECONDS,
-                "pnpr@{} was slower than pacquet@{}: ratio {:.3} > {:.3} (pnpr {:.3}s, pacquet {:.3}s)",
+                "pnpr@{} was slower than pnpm@{}: ratio {:.3} > {:.3} (pnpr {:.3}s, pnpm {:.3}s)",
                 ratio.revision,
                 ratio.revision,
                 ratio.ratio,

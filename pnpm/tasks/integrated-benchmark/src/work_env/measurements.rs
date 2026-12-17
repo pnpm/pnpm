@@ -22,7 +22,7 @@ pub(super) struct BenchmarkReport {
 /// Times are in seconds.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(super) struct BenchmarkCommand {
-    /// The benchmarked target, such as `pacquet@HEAD`.
+    /// The benchmarked target, such as `pnpm@HEAD`.
     pub(super) command: String,
     #[serde(flatten)]
     pub(super) wall_clock: Statistics,
@@ -291,7 +291,7 @@ pub(super) fn collect_pnpr_direct_ratios(
         .iter()
         .filter_map(|(name, pnpr)| {
             let revision = name.strip_prefix("pnpr@")?;
-            let direct = commands_by_name.get(&format!("pacquet@{revision}"))?;
+            let direct = commands_by_name.get(&format!("pnpm@{revision}"))?;
             Some(PnprDirectRatio {
                 revision: revision.to_string(),
                 pnpr_mean_seconds: pnpr.wall_clock.mean,
@@ -318,7 +318,7 @@ pub(super) fn render_diagnostics_markdown(
         && contains_uninstrumented_pnpr_main(diagnostics)
     {
         out.push_str(
-            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pacquet@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
+            "> Note: `pnpr@main` in this no-lockfile cold-store report predates the benchmark tarball URL rewrite, so newly resolved tarballs can use raw loopback registry URLs. `pnpr@HEAD` rewrites those URLs to the client-facing registry and pays the configured registry latency/bandwidth. Treat `pnpr@HEAD / pnpm@HEAD` as the guarded comparison here, not `pnpr@HEAD` versus `pnpr@main`.\n\n",
         );
     }
     out.push_str(
@@ -347,7 +347,7 @@ pub(super) fn render_diagnostics_markdown(
         for ratio in &diagnostics.pnpr_direct_ratios {
             let _ = writeln!(
                 out,
-                "| pnpr@{} / pacquet@{} | {:.3} |",
+                "| pnpr@{} / pnpm@{} | {:.3} |",
                 ratio.revision, ratio.revision, ratio.ratio,
             );
         }

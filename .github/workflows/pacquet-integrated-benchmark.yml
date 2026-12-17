@@ -357,24 +357,24 @@ jobs:
       # workflow_dispatch from a non-main branch), compare HEAD against
       # main so the report shows the relative shift.
       #
-      # Every regular scenario runs both tools: `pacquet@<rev>` (direct install)
+      # Every regular scenario runs both tools: `pnpm@<rev>` (direct install)
       # and `pnpr@<rev>` (the same client through the pnpr install
       # accelerator, against a warm long-running server). The cold-store
       # scenarios wipe the *client* store between iterations while the
       # server stays warm — i.e. pnpr's cold-client-vs-warm-server shape,
       # the realistic CI case. Running both tools in one hyperfine
       # invocation also yields the pnpr-vs-direct ratio per scenario.
-      BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pacquet@HEAD pnpr@HEAD' || 'pacquet@HEAD pacquet@main pnpr@HEAD pnpr@main' }}
+      BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pnpm@HEAD pnpr@HEAD' || 'pnpm@HEAD pnpm@main pnpr@HEAD pnpr@main' }}
       # The peer-heavy resolver case does not include pnpr because the timed
       # offline command exercises client-side peer resolution rather than
       # server or tarball performance.
-      PEER_HEAVY_BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pacquet@HEAD' || 'pacquet@HEAD pacquet@main' }}
+      PEER_HEAVY_BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pnpm@HEAD' || 'pnpm@HEAD pnpm@main' }}
       # The workspace fixtures use only local packages, and the store-only
       # scenario measures the client's own resolution and store check, which
       # a pnpr server would take over, so these compare the PR against main
       # without one.
-      WORKSPACE_BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pacquet@HEAD' || 'pacquet@HEAD pacquet@main' }}
-      BENCHMARK_BUILD_TARGETS: ${{ github.ref_name == 'main' && 'pacquet@HEAD pnpr@HEAD' || 'pacquet@HEAD pacquet@main pnpr@HEAD pnpr@main' }}
+      WORKSPACE_BENCHMARK_TARGETS: ${{ github.ref_name == 'main' && 'pnpm@HEAD' || 'pnpm@HEAD pnpm@main' }}
+      BENCHMARK_BUILD_TARGETS: ${{ github.ref_name == 'main' && 'pnpm@HEAD pnpr@HEAD' || 'pnpm@HEAD pnpm@main pnpr@HEAD pnpr@main' }}
       # Network emulation so both install strategies cross the link they
       # would in production instead of free loopback (~GB/s, ~0 RTT), which
       # would hide every download cost.
@@ -382,7 +382,7 @@ jobs:
       # `PNPR_LATENCY_MS` is the round-trip latency between the client and
       # each `pnpr@<rev>` server. `REGISTRY_LATENCY_MS` +
       # `REGISTRY_BANDWIDTH_MBPS` define the link to the registry, applied
-      # to *every* client that touches it — direct `pacquet@<rev>` /
+      # to *every* client that touches it — direct `pnpm@<rev>` /
       # `pnpm` installs, the pnpr server's resolution, and the pnpr
       # client's tarball fetches alike — because a request to the
       # registry-mock should cost the same regardless of who makes it.
@@ -529,7 +529,7 @@ jobs:
         # Populated, up-to-date `node_modules`: nothing is wiped between
         # iterations, so the timed command is the repeat-install
         # short-circuit ("Already up to date"). Guards pnpm/pnpm#13904 —
-        # the harness asserts pnpr@HEAD is not slower than pacquet@HEAD
+        # the harness asserts pnpr@HEAD is not slower than pnpm@HEAD
         # here, since a configured pnpr server must cost nothing when
         # there is nothing to resolve. Cheapest scenario per iteration.
         timeout-minutes: 25
@@ -915,7 +915,7 @@ jobs:
               echo "**Compared against ${BASE_REF} at:** [\`${MAIN_SHA:0:12}\`](${{ github.server_url }}/${{ github.repository }}/commit/$MAIN_SHA)"
               echo
             fi
-            echo 'Regular scenarios report direct and pnpr installs. The peer-heavy resolver and the linked, injected, and Cargo workspace scenarios compare current Rust against main Rust. Bencher consumes pacquet@HEAD and pnpr@HEAD.'
+            echo 'Regular scenarios report direct and pnpr installs. The peer-heavy resolver and the linked, injected, and Cargo workspace scenarios compare current Rust against main Rust. Bencher consumes pnpm@HEAD and pnpr@HEAD.'
             echo
             echo 'The tables below show mean ± σ. Bencher tracks absolute minimum latency; PR regression checks compare HEAD and main samples from the same runner. Historical timing alerts do not gate PRs.'
             echo
@@ -1137,7 +1137,7 @@ jobs:
         # per testbed, keeping only the chosen target's result from each
         # scenario and naming each benchmark after the scenario. Regular
         # scenarios contribute both testbeds; the client-only peer-heavy case
-        # contributes only `pacquet@HEAD`.
+        # contributes only `pnpm@HEAD`.
         #
         # Keep absolute minimum latency for historical continuity in Bencher.
         # The PR gate uses same-run sample distributions in the comment
@@ -1188,7 +1188,7 @@ jobs:
             jq -s 'add' "${inputs[@]}" > "$out"
           }
 
-          build_bencher_file bench-work-env/bencher-results.json pacquet@HEAD \
+          build_bencher_file bench-work-env/bencher-results.json pnpm@HEAD \
             'ISOLATED_FRESH_RESTORE_COLD_CACHE_COLD_STORE:isolated-linker.fresh-restore.cold-cache.cold-store' \
             'ISOLATED_FRESH_RESTORE_HOT_CACHE_HOT_STORE:isolated-linker.fresh-restore.hot-cache.hot-store' \
             'ISOLATED_REPEAT_INSTALL_HOT_CACHE_HOT_STORE:isolated-linker.repeat-install.hot-cache.hot-store' \

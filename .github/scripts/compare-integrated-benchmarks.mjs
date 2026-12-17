@@ -181,7 +181,7 @@ export async function renderComparison (directory) {
   let failed = false
   for (const scenario of scenarios) {
     const report = JSON.parse(await readFile(join(directory, `BENCHMARK_REPORT_${scenario}.json`), 'utf8'))
-    const engines = scenario.includes('PEER_HEAVY') || scenario.includes('LINKED_WORKSPACE') || scenario.includes('WORKSPACE_HEAVY') || scenario.includes('INJECTED_WORKSPACE') || scenario.includes('STORE_ONLY') || scenario.startsWith('CARGO_') ? ['pacquet'] : ['pacquet', 'pnpr']
+    const engines = scenario.includes('PEER_HEAVY') || scenario.includes('LINKED_WORKSPACE') || scenario.includes('WORKSPACE_HEAVY') || scenario.includes('INJECTED_WORKSPACE') || scenario.includes('STORE_ONLY') || scenario.startsWith('CARGO_') ? ['pnpm'] : ['pnpm', 'pnpr']
     const label = scenario.toLowerCase().replaceAll('_', '-')
     for (const engine of engines) {
       const result = compareConfirmed(report, engine)

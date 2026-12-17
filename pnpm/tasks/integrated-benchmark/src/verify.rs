@@ -126,7 +126,7 @@ where
         // doesn't support reflog revisions and the curly braces are
         // shell-metacharacters we don't want to embed in bench-dir names.
         // `/` is also rejected: a revision like `origin/main` would
-        // produce a nested bench-dir path (`pacquet@origin/main/`), callers
+        // produce a nested bench-dir path (`pnpm@origin/main/`), callers
         // should pre-resolve remote-tracking refs to a local branch or SHA.
         let invalid_char = revision.chars().find(|char| !matches!(char, 'a'..='z' | 'A'..='Z' | '0'..='9' | '-' | '_' | '+' | '.' | '~' | '^' | '@'));
         if let Some(char) = invalid_char {

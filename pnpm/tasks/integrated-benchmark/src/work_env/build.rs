@@ -22,9 +22,9 @@ use std::{
 };
 
 impl WorkEnv {
-    /// Source-tree location for a pacquet revision: `<bench_dir>/pacquet`.
+    /// Source-tree location for a pnpm revision: `<bench_dir>/pacquet`.
     fn pacquet_source_dir(&self, revision: &str) -> PathBuf {
-        self.bench_dir(BenchId::PacquetRevision(revision))
+        self.bench_dir(BenchId::PnpmRevision(revision))
             .join("pacquet")
     }
     /// Source-tree location for a pnpr revision: `<bench_dir>/pacquet`.
@@ -52,7 +52,7 @@ impl WorkEnv {
             .trim()
             .to_string()
     }
-    /// Output binary a `pacquet@<rev>` target runs.
+    /// Output binary a `pnpm@<rev>` target runs.
     fn pnpm_binary(&self, revision: &str) -> PathBuf {
         WorkEnv::client_binary_in(&self.pacquet_source_dir(revision))
     }
@@ -127,7 +127,7 @@ impl WorkEnv {
     pub fn build(&self) {
         eprintln!("Building...");
         // Build `pnpr@<rev>` targets first: a pnpr build also produces the
-        // `pacquet` client binary, so a same-revision `pacquet@<rev>` can
+        // `pnpm` client binary, so a same-revision `pnpm@<rev>` can
         // reuse it (see [`Self::build_pacquet`]) instead of compiling the
         // identical commit a second time.
         let pnpr_first = self.options.selection.targets
@@ -140,7 +140,7 @@ impl WorkEnv {
             );
         for target in pnpr_first {
             match target.kind {
-                TargetKind::Pacquet => self.build_pacquet(&target.rev),
+                TargetKind::Pnpm => self.build_pacquet(&target.rev),
                 TargetKind::Pnpr => self.build_pnpr(&target.rev),
             }
         }

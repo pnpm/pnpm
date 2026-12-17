@@ -66,8 +66,8 @@ pub struct BenchmarkSelection {
     /// Also benchmark the system-installed pnpm.
     #[clap(long)]
     pub with_pnpm: bool,
-    /// Targets to benchmark. Each is `pacquet@<rev>` or `pnpr@<rev>`
-    /// (a pacquet client driven through a pnpr server).
+    /// Targets to benchmark. Each is `pnpm@<rev>` or `pnpr@<rev>`
+    /// (a pnpm client driven through a pnpr server).
     #[clap(required = true)]
     pub targets: Vec<TargetSpec>,
 }
@@ -82,8 +82,8 @@ pub struct BuildOptions {
     pub build_only: bool,
     /// Skip cloning + building a target whose output binary is already
     /// present, e.g. restored from a per-commit CI cache. A `pnpr@<rev>`
-    /// build also yields the `pacquet` client binary, so a same-revision
-    /// `pacquet@<rev>` reuses it rather than recompiling the commit.
+    /// build also yields the `pnpm` client binary, so a same-revision
+    /// `pnpm@<rev>` reuses it rather than recompiling the commit.
     #[clap(long)]
     pub reuse_prebuilt_binaries: bool,
 }
@@ -104,7 +104,7 @@ pub struct NetworkOptions {
     #[clap(long, default_value_t = 0)]
     pub pnpr_latency_ms: u64,
     /// Round-trip latency, in milliseconds, to inject on the client link
-    /// to the registry. Direct `pacquet@<rev>` installs and
+    /// to the registry. Direct `pnpm@<rev>` installs and
     /// pnpr clients' tarball fetches use this link. The pnpr server's own
     /// resolution uses `--pnpr-server-registry-latency-ms` instead, so a
     /// benchmark can model a co-located warm server resolving quickly while
@@ -155,9 +155,9 @@ pub struct TargetSpec {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
-    Pacquet,
-    /// A pacquet client driven through a pnpr resolver server.
-    /// Builds both the `pacquet` and `pnpr` binaries from the revision's
+    Pnpm,
+    /// A pnpm client driven through a pnpr resolver server.
+    /// Builds both the `pnpm` and `pnpr` binaries from the revision's
     /// monorepo clone, boots a per-target pnpr server with an isolated
     /// store, and points the client at it via `PNPR_SERVER`.
     Pnpr,
@@ -169,14 +169,14 @@ impl FromStr for TargetSpec {
     fn from_str(input: &str) -> Result<Self, Self::Err> {
         let (prefix, rev) = input
             .split_once('@')
-            .ok_or_else(|| format!("target {input:?}: must be `pacquet@<rev>` or `pnpr@<rev>`"))?;
+            .ok_or_else(|| format!("target {input:?}: must be `pnpm@<rev>` or `pnpr@<rev>`"))?;
         let kind = match prefix {
-            "pacquet" => TargetKind::Pacquet,
+            "pnpm" => TargetKind::Pnpm,
             "pnpr" => TargetKind::Pnpr,
             other => {
                 return Err(format!(
                     "target {input:?}: unknown kind {other:?} \
-                     (expected `pacquet` or `pnpr`)",
+                     (expected `pnpm` or `pnpr`)",
                 ));
             }
         };
