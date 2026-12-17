@@ -78,6 +78,43 @@ pub enum PermissionsCommand {
     /// List the decisions in pnpm-workspace.yaml and what awaits approval.
     #[clap(visible_alias = "ls")]
     List(ListArgs),
+    /// Fail when dependencies have permissions awaiting approval.
+    Check,
+}
+
+#[derive(Debug, derive_more::Display, derive_more::Error, miette::Diagnostic)]
+#[display("Some dependencies have permissions awaiting approval")]
+#[diagnostic(code(ERR_PNPM_PERMISSIONS_PENDING), help(r#"Run "pnpm approve" to review them."#))]
+pub(crate) struct PermissionsPending;
+
+pub(crate) fn check_pending_permissions(
+    config: &Config,
+    manifest_dir: &Path,
+) -> miette::Result<()> {
+    let mut pending = pending_permissions(config)?;
+    pending.exclude_settled_requests(config)?;
+    if !config.agent_skills_turned_off() {
+        for package in pnpm_package_manager::skill_approval_options(config, manifest_dir)
+            .map_err(miette::Report::new)?
+            .skills_by_key
+            .into_keys()
+        {
+            pending.by_package
+                .entry(package)
+                .or_default()
+                .insert(PermissionCapability::Skills);
+        }
+    }
+    if pending.by_package.is_empty() {
+        pnpm_diagnostics::println!("No packages are awaiting approval");
+        return Ok(());
+    }
+    let rows = package_choices(&pending.by_package)
+        .into_iter()
+        .map(|(_, row)| row)
+        .collect::<Vec<_>>();
+    pnpm_diagnostics::println!("Packages awaiting approval:\n  {}", rows.join("\n  "));
+    Err(PermissionsPending.into())
 }
 
 /// List the decisions in pnpm-workspace.yaml and what awaits approval.

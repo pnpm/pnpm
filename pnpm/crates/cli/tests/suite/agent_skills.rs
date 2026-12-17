@@ -173,6 +173,37 @@ fn approve_links_the_skills_and_records_the_grant() {
 }
 
 #[test]
+fn permissions_check_finds_skills_when_a_denial_was_removed() {
+    let (harness, workspace) = project(PACKAGE, "");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    pnpm(&workspace)
+        .with_args(["approve", &format!("!{PACKAGE}")])
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the denied permission");
+    let output = pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure()
+        .get_output()
+        .clone();
+    let output = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(output.contains("Packages awaiting approval:"), "{output}");
+    assert!(output.contains(PACKAGE) && output.contains("skills"), "{output}");
+    assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
 fn install_links_approved_skills_and_prunes_revoked_ones() {
     let (harness, workspace) =
         project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n");
