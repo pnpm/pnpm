@@ -58,6 +58,55 @@ fn pack_output_uses_the_filesystem_case_rules() {
 
 #[cfg(unix)]
 #[test]
+fn pack_writes_to_an_output_directory_without_read_permission() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let outer = tempdir().unwrap();
+    let out_dir = outer.path().join("out");
+    std::fs::create_dir(&out_dir).unwrap();
+    std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o300)).unwrap();
+    let unreadable = std::fs::read_dir(&out_dir).is_err();
+    let (_dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+    opts.output.out = Some(
+        out_dir
+            .join("archive.tgz")
+            .to_string_lossy()
+            .into_owned(),
+    );
+
+    let first = api::<SilentReporter, Host>(&opts);
+    let repeated = first
+        .as_ref()
+        .ok()
+        .map(|_| {
+            let mut results = Vec::new();
+            for dry_run in [true, false] {
+                opts.output.dry_run = dry_run;
+                results.push(api::<SilentReporter, Host>(&opts));
+            }
+            results
+        });
+    let _ = std::fs::set_permissions(&out_dir, std::fs::Permissions::from_mode(0o755));
+    if !unreadable {
+        return;
+    }
+    let first = first.unwrap();
+    assert_eq!(
+        first.tarball_path,
+        out_dir
+            .join("archive.tgz")
+            .display()
+            .to_string(),
+    );
+    for result in repeated.unwrap() {
+        let result = result.unwrap();
+        assert_eq!(result.contents, first.contents);
+        assert_eq!(result.unpacked_size, first.unpacked_size);
+    }
+}
+
+#[cfg(unix)]
+#[test]
 fn pack_replaces_the_output_symlink_and_keeps_its_target() {
     let (dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
     touch(dir.path(), "fixture.tgz", "fixture");

@@ -404,7 +404,13 @@ fn packed_files_map(
         &source.dir,
         &source.publish_manifest,
     )?;
-    if let Some(entry) = output::existing_output_entry(dest_file)? {
+    let existing_output = if output::output_could_be_packed(&files_map, dest_file) {
+        output::existing_output_entry(dest_file)?
+    } else {
+        None
+    };
+
+    if let Some(entry) = existing_output {
         files_map.retain(|name, path| {
             path.file_name() != entry.file_name()
                 || is_manifest_entry(name)
