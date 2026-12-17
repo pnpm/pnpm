@@ -75,7 +75,7 @@ pub(crate) const PACK_ERROR_CONTEXT: &str = "pack the package";
 
 /// The reporter for `pack --json`. It stands in for the selected
 /// `--reporter` / `--loglevel` (which `pack --json` skips entirely)
-/// and runs the pack lifecycle scripts with inherited stdio:
+/// and relays the piped pack lifecycle script output:
 /// the `$ <script>` banner goes to stderr, each script line stays on the
 /// stream it was written to, and every other event is dropped so the JSON
 /// result (or JSON error) is the last thing on stdout.

@@ -1,5 +1,4 @@
 //! Error types raised by the fetchers and parser in this crate.
-//! The install reporter classifies failures by their diagnostic code.
 
 use derive_more::{
     Display,
@@ -13,8 +12,8 @@ use std::{
 
 /// Errors raised by [`crate::fetch_shasums_file`] and [`crate::fetch_shasums_file_raw`].
 ///
-/// The install reporter parses `ERR_PNPM_FAILED_DOWNLOAD_SHASUM_FILE` as
-/// a network-stage failure.
+/// Raises `ERR_PNPM_FAILED_DOWNLOAD_SHASUM_FILE` on HTTP status, network,
+/// or size-limit failures.
 #[derive(Debug, Display, Error, Diagnostic)]
 pub enum FetchShasumsFileError {
     #[display("Failed to fetch integrity file: {url} (status: {status})")]

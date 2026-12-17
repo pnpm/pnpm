@@ -130,9 +130,10 @@ fn batch_file_script_shell_rejected_on_windows() {
     }
 }
 
-/// `is_windows_batch_file` gates on `cfg(windows)`, so a Linux user
-/// pointing `scriptShell` at `something.cmd` is left alone (it'd fail
-/// elsewhere, but that's not this guard's job).
+/// `is_windows_batch_file` only checks the suffix; `select_shell` gates the
+/// call on `is_windows` (which this test sets to `false`, while production
+/// callers pass `cfg!(windows)`), so a Linux user pointing `scriptShell` at
+/// `something.cmd` is left alone.
 #[test]
 fn batch_file_script_shell_allowed_on_posix() {
     let path = Path::new("/tmp/weird.cmd");

@@ -51,9 +51,10 @@ pub struct PickPolicy {
     pub time_based: bool,
     /// `resolutionMode` picks the lowest satisfying direct version.
     pub pick_lowest_direct: bool,
-    /// Force full packument metadata (per-version `time`) so the
-    /// time-based cutoff and the no-downgrade trust check have publication
-    /// dates when the registry does not declare `supportsTimeField`.
+    /// Force full packument metadata when time-based resolution needs
+    /// publication dates and the registry does not declare
+    /// `supportsTimeField`, or when `NoDowngrade` trust-policy checks
+    /// require trust evidence from a non-pnpr registry.
     pub full_metadata: bool,
     /// The same question asked of one registry, so a registry that declares
     /// `supportsTimeField` is not charged for full metadata because another

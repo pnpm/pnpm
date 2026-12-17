@@ -199,9 +199,9 @@ pub(super) fn normalized_pattern(pattern: Option<&[String]>) -> &[String] {
 /// `included`: a `--prod`<->full switch is satisfied by relinking the
 /// newly-selected groups plus the targeted removal of the now-excluded
 /// ones ([`crate::prune_direct_deps_excluded_by_groups`]), not by
-/// deleting the directory. The root project's `node_modules` is never
-/// purged for an `included` mismatch (only non-root importers are),
-/// so purging here would destroy the user's own non-pnpm entries (a
+/// deleting the directory. An `included`-only mismatch never triggers a
+/// directory purge, so purging here would destroy the user's own non-pnpm
+/// entries (a
 /// vendored directory, stray files) on a routine flag change. The
 /// up-to-date fast path still compares `included` via
 /// [`modules_consistent_with`], so the relink it triggers stays correct.

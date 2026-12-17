@@ -19,8 +19,8 @@ use super::{
 };
 use crate::graph::GraphEdge;
 
-// When `pkgSnapshot` is missing, `name` falls back to the alias and
-// `version` to the raw reference.
+// When a dependency is absent from both snapshots and package metadata,
+// `name` falls back to the alias and `version` to the raw reference.
 #[test]
 fn get_pkg_info_handles_missing_pkg_snapshot_without_crashing() {
     let dir = tempfile::tempdir().unwrap();

@@ -63,8 +63,8 @@ fn parses_env_node_shebang() {
 fn parses_env_dash_s_shebang() {
     let rt = parse_shebang("#!/usr/bin/env -S node --experimental").unwrap();
     assert_eq!(rt.prog.as_deref(), Some("node"));
-    // Leading space is preserved so the rendered shim's `exec` line
-    // keeps `" --experimental"` separated.
+    // Leading space preserves the parsed `exec_args` value, which affects
+    // the rendered shim's exact `exec` line.
     assert_eq!(rt.args, " --experimental");
 }
 

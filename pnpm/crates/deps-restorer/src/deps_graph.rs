@@ -177,8 +177,8 @@ pub(crate) fn full_pkg_id_without_builtin_integrity(
 /// into an `alias → PackageKey` map, using pacquet's already-typed
 /// `SnapshotDepRef`.
 ///
-/// Each section keeps its lockfile key order; an alias in both sections
-/// keeps its position from `dependencies` while taking its value from
+/// Each section is sorted by alias; an alias in both sections keeps its
+/// position from `dependencies` while taking its value from
 /// `optionalDependencies`.
 #[must_use]
 pub fn build_children(snapshot: &SnapshotEntry) -> IndexMap<String, PackageKey> {

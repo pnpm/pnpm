@@ -87,11 +87,11 @@ pub enum ImporterDepVersion {
     /// installer's job, not this layer's.
     Link(String),
 
-    /// `file:<path>` (possibly with a `(peer@suffix)` tail) for injected
-    /// workspace dependencies that didn't dedupe back to `link:`. The
-    /// full payload after `file:` is stored verbatim so the
-    /// `snapshots:`-level depPath lookup uses the same key as the
-    /// snapshot writer.
+    /// `file:<path>` (possibly with a `(peer@suffix)` tail) for local
+    /// directory/tarball dependencies and injected workspace dependencies
+    /// that didn't dedupe back to `link:`. The full payload after `file:`
+    /// is stored verbatim so the `snapshots:`-level depPath lookup uses
+    /// the same key as the snapshot writer.
     File(String),
 }
 

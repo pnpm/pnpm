@@ -22,10 +22,11 @@ use std::{
 /// Wanted lockfile (`pnpm-lock.yaml`) whose read + parse are deferred
 /// until a consumer actually needs the contents.
 ///
-/// The optimistic repeat-install fast path decides "Already up to
-/// date" from manifest mtimes alone without reading the wanted lockfile,
-/// so parsing a multi-megabyte YAML document up front is pure overhead
-/// for the repeat-install case. Commands that always need the lockfile
+/// The optimistic repeat-install fast path can decide "Already up to
+/// date" from manifest mtimes and workspace state without reading the
+/// wanted lockfile on the common path (embedder hooks may still call
+/// [`LazyLockfile::get`]), so parsing a multi-megabyte YAML document up
+/// front is avoided when not needed. Commands that always need the lockfile
 /// call [`LazyLockfile::get`] immediately and behave as if it were loaded
 /// eagerly.
 pub struct LazyLockfile {
