@@ -1201,8 +1201,6 @@ mod root_preinstall {
         drop((root, mock_instance));
     }
 
-    /// `--ignore-manifest-check` still runs the root's `preinstall`
-    /// ahead of linking.
     #[test]
     fn runs_with_ignore_manifest_check() {
         let CommandTempCwd {
