@@ -33,6 +33,20 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 //registry.npmjs.org/:_authToken=<token>
 ```
 
+### The flat hoisting settings are deprecated
+
+pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. Move them into the [`nodeLinker`](./settings/node-modules.md#nodelinker) object, which pnpm 12.23.0 and newer read:
+
+```yaml title="pnpm-workspace.yaml"
+nodeLinker:
+  type: isolated
+  hoist:
+    public: ['*'] # shamefullyHoist: true
+    private: [] # hoist: false
+```
+
+Replace a `null` `hoistPattern` or `publicHoistPattern` with `[]`. In the object, `null` keeps the pattern from lower-priority sources.
+
 ### A relative `storeDir` in the global `config.yaml` fails
 
 pnpm fails with `ERR_PNPM_RELATIVE_STORE_DIR` when [`storeDir`](./settings/store.md#storedir) in the global `config.yaml` is a relative path. Use an absolute path or one that starts with `~/`.
