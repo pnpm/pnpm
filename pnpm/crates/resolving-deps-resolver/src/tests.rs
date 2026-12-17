@@ -365,10 +365,6 @@ impl pnpm_hooks::PnpmfileHooks for RecordingHooks {
     ) -> Result<pnpm_hooks::PreResolutionHookContext, pnpm_hooks::HookError> {
         Ok(ctx)
     }
-
-    async fn filter_log(&self, _log: serde_json::Value, _ctx: pnpm_hooks::HookContext) -> bool {
-        true
-    }
 }
 
 /// [`pnpm_hooks::PnpmfileHooks`] stub whose `readPackage` replaces every
@@ -402,10 +398,6 @@ impl pnpm_hooks::PnpmfileHooks for ReplacingHook {
         _logger: pnpm_hooks::PreResolutionHookLogger,
     ) -> Result<pnpm_hooks::PreResolutionHookContext, pnpm_hooks::HookError> {
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, _log: serde_json::Value, _ctx: pnpm_hooks::HookContext) -> bool {
-        true
     }
 }
 
@@ -448,10 +440,6 @@ async fn concurrent_first_misses_run_the_hook_pipeline_once() {
             _logger: pnpm_hooks::PreResolutionHookLogger,
         ) -> Result<pnpm_hooks::PreResolutionHookContext, pnpm_hooks::HookError> {
             Ok(ctx)
-        }
-
-        async fn filter_log(&self, _log: serde_json::Value, _ctx: pnpm_hooks::HookContext) -> bool {
-            true
         }
     }
 

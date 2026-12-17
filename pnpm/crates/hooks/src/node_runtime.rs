@@ -113,14 +113,6 @@ impl crate::PnpmfileHooks for NodeJsHooks {
         })
     }
 
-    async fn filter_log(&self, log: Value, ctx: crate::HookContext) -> bool {
-        let Ok(worker) = self.worker().await else { return true };
-        match worker.call("filterLog", log, self.log_fn(ctx.log)).await {
-            Ok(value) => value.as_bool().unwrap_or(true),
-            Err(_) => true,
-        }
-    }
-
     async fn ignored_hooks(&self) -> Vec<crate::IgnoredHook> {
         match self.worker().await {
             Ok(worker) => worker.ignored_hooks().await,

@@ -243,10 +243,6 @@ impl pnpm_hooks::PnpmfileHooks for ThrowingReadPackage {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _: serde_json::Value, _: pnpm_hooks::HookContext) -> bool {
-        true
-    }
-
     async fn calculate_pnpmfile_checksum(&self) -> Option<String> {
         None
     }
@@ -321,10 +317,6 @@ impl pnpm_hooks::PnpmfileHooks for RejectsRawFileSpecs {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _: serde_json::Value, _: pnpm_hooks::HookContext) -> bool {
-        true
-    }
-
     async fn calculate_pnpmfile_checksum(&self) -> Option<String> {
         None
     }
@@ -391,10 +383,6 @@ impl pnpm_hooks::PnpmfileHooks for RedirectsExtendedHelper {
         _: pnpm_hooks::PreResolutionHookLogger,
     ) -> Result<pnpm_hooks::PreResolutionHookContext, pnpm_hooks::HookError> {
         Ok(ctx)
-    }
-
-    async fn filter_log(&self, _: serde_json::Value, _: pnpm_hooks::HookContext) -> bool {
-        true
     }
 
     async fn calculate_pnpmfile_checksum(&self) -> Option<String> {

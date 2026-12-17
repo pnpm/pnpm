@@ -50,10 +50,6 @@ impl PnpmfileHooks for CheckedHooks {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
-    }
-
     async fn calculate_pnpmfile_checksum(&self) -> Option<String> {
         Some(CHECKSUM.to_string())
     }
