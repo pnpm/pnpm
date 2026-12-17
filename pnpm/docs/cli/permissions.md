@@ -95,3 +95,7 @@ List only the named capabilities: `build`, `skills`, or both, comma-separated.
 Added in: v12.30.0
 
 List only the sections with the named statuses, comma-separated: `granted`, `denied`, or `pending`. [`pnpm ignored-builds`](./ignored-builds.md) is an alias of `pnpm permissions list --capability=build --status=denied,pending`.
+
+### pnpm permissions check
+
+Fail with `ERR_PNPM_PERMISSIONS_PENDING` when an installed dependency has a build script or agent skills without a permission decision. Use this command in CI to catch new permission requests after dependency updates.
