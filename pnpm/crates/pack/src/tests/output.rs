@@ -20,6 +20,7 @@ fn repacking_excludes_only_the_output_archive() {
         let first = api::<SilentReporter, Host>(&opts).unwrap();
         let archive = dir.path().join(&first.tarball_path);
         let entries = tarball_entry_names(&archive);
+        dbg!(&entries);
         assert!(
             entries
                 .iter()
@@ -47,6 +48,7 @@ fn pack_output_uses_the_filesystem_case_rules() {
     for dry_run in [true, false] {
         opts.output.dry_run = dry_run;
         let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        dbg!(dry_run, same_entry, &packed.contents);
         assert_eq!(
             packed.contents
                 .iter()
@@ -114,6 +116,7 @@ fn pack_replaces_the_output_symlink_and_keeps_its_target() {
     std::os::unix::fs::symlink("fixture.tgz", &archive).unwrap();
     opts.output.out = Some("archive.tgz".to_owned());
     let packed = api::<SilentReporter, Host>(&opts).unwrap();
+    dbg!(&packed.contents);
     assert!(
         packed.contents
             .iter()

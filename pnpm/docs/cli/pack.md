@@ -19,9 +19,6 @@ Create a tarball from a package.
 
 ## Files included in the tarball
 
-If the output tarball already exists, `pnpm pack` excludes it from the new archive.
-Other tarballs follow the usual file selection rules.
-
 Use the `files` field in `package.json` to select files and directories. Patterns
 support extglobs such as `lib/!(*.test.js)` and `@(dist|lib)`. A `files` field
 replaces the root `.npmignore` or `.gitignore`; ignore files inside selected
@@ -39,6 +36,9 @@ These ranges also work in `.npmignore` and `.gitignore`.
 Without `files`, pnpm reads `.npmignore`, falling back to `.gitignore`.
 Negated ignore patterns can re-include default exclusions such as `*.orig` and
 `npm-debug.log`. Root lockfiles and `.npmrc` stay excluded.
+
+If the output tarball already exists, `pnpm pack` excludes it from the new archive.
+Other tarballs follow the usual file selection rules.
 
 ## Private workspace dependencies
 
