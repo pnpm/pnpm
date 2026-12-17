@@ -24,6 +24,8 @@ use crate::process::{
 #[cfg(unix)]
 pub(crate) use grace::finish_cancellations;
 #[cfg(unix)]
+pub(crate) use shared_group::relay as relay_behind_shared_group_child;
+#[cfg(unix)]
 use signal::terminate_process;
 #[cfg(windows)]
 use windows::terminate_process;
@@ -243,7 +245,8 @@ fn stop_executions(_: &Arc<Mutex<TrackerState>>, executions: Vec<(usize, Running
 /// Every child also joins the interrupt relay for as long as the returned
 /// handle lives, so a terminal signal reaches it and pnpm waits for it. A
 /// Unix child with a group of its own is watched as well, so the group ends
-/// with pnpm should pnpm die before the child.
+/// with pnpm should pnpm die before the child. One that shares pnpm's group
+/// has signals relayed behind it instead, as `shared_group.rs` describes.
 pub fn spawn_child<'tracker>(
     command: &mut Command,
     process_tracker: Option<&'tracker ProcessTracker>,
@@ -256,11 +259,8 @@ pub fn spawn_child<'tracker>(
     // see a child that has not joined.
     let mut spawning = crate::interrupt::spawning_child();
     #[cfg(unix)]
-    let group_watchdog::ChildWatch { mut child, watched } = if own_process_group {
-        group_watchdog::spawn(command)?
-    } else {
-        group_watchdog::ChildWatch { child: command.spawn()?, watched: false }
-    };
+    let group_watchdog::ChildWatch { mut child, watched } =
+        spawn_watching_own_group(command, own_process_group)?;
     #[cfg(not(unix))]
     let mut child = command.spawn()?;
     spawning.spawned();
@@ -273,6 +273,9 @@ pub fn spawn_child<'tracker>(
     // reaches everything the task started.
     #[cfg(windows)]
     let job = process_tracker.and_then(|_| crate::job_control::TaskJob::contain(&child));
+    #[cfg(unix)]
+    let shared_group =
+        (!own_process_group).then(|| shared_group::SharedGroupChild::register(child.id()));
     let relay = spawning.relay_to_child(child.id(), own_process_group);
     spawning.joined(&relay);
     let registration = process_tracker.map(|tracker| {
@@ -290,8 +293,23 @@ pub fn spawn_child<'tracker>(
         registration,
         relay,
         #[cfg(unix)]
+        shared_group,
+        #[cfg(unix)]
         watched,
     })
+}
+
+/// Spawn `command`, watched when it leads a process group of its own.
+#[cfg(unix)]
+fn spawn_watching_own_group(
+    command: &mut Command,
+    own_process_group: bool,
+) -> io::Result<group_watchdog::ChildWatch> {
+    if own_process_group {
+        group_watchdog::spawn(command)
+    } else {
+        Ok(group_watchdog::ChildWatch { child: command.spawn()?, watched: false })
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -370,6 +388,10 @@ pub struct SpawnedChild<'tracker> {
     own_process_group: bool,
     registration: Option<Registration<'tracker>>,
     relay: crate::interrupt::SignalRelay,
+    /// Declared after `relay`, so the child leaves the relay before the
+    /// registration its queued signals are looked up in goes.
+    #[cfg(unix)]
+    shared_group: Option<shared_group::SharedGroupChild>,
     #[cfg(unix)]
     watched: bool,
 }
@@ -379,13 +401,18 @@ impl SpawnedChild<'_> {
         &mut self.child
     }
 
-    /// Wait for the child, and after a relayed signal for its whole process
-    /// group: a shell that died from the signal may have left the script it
-    /// started still shutting down. pnpm then stops watching the group, so
-    /// whatever the child left running in it is not ended by pnpm's own
-    /// exit.
+    /// Wait for the child, and after a relayed signal for everything the
+    /// signal reached: its whole process group, or what
+    /// `shared_group.rs` signalled behind a child that leads none. A shell
+    /// that died from the signal may have left the script it started still
+    /// shutting down. pnpm then stops watching the group, so whatever the
+    /// child left running in it is not ended by pnpm's own exit.
     pub fn wait(&mut self) -> io::Result<crate::process::ExitStatus> {
         let status = self.child.wait()?;
+        #[cfg(unix)]
+        if let Some(shared_group) = &self.shared_group {
+            shared_group.reaped();
+        }
         self.terminal_input_stand_in = None;
         tracing::debug!(
             target: "pnpm::process_tracker",
@@ -405,6 +432,12 @@ impl SpawnedChild<'_> {
             wait_for_process_group(self.child.id());
         }
         self.registration = None;
+        #[cfg(unix)]
+        if let Some(shared_group) = &self.shared_group
+            && self.relay.relayed()
+        {
+            shared_group.wait_for_relayed();
+        }
         #[cfg(unix)]
         if std::mem::take(&mut self.watched) {
             group_watchdog::release(self.child.id());
@@ -506,6 +539,8 @@ mod grace;
 mod group_watchdog;
 #[cfg(unix)]
 mod process_table;
+#[cfg(unix)]
+mod shared_group;
 #[cfg(unix)]
 mod signal;
 #[cfg(windows)]
