@@ -3,7 +3,8 @@
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, `pnpm run foo` also runs the package's `prefoo` and `postfoo`
-scripts if they exist. This applies even with `ignoreScripts: true`. The
+When `true`, `pnpm run foo` runs the package's `prefoo` and `postfoo` scripts
+before and after `foo`, even with `ignoreScripts: true`. pnpm skips a hook if
+the package omits it or if the `foo` script already contains its name. The
 scripts run in order and stop on failure. Set `enablePrePostScripts: false`
-to run just `foo`.
+to disable the automatic hooks.

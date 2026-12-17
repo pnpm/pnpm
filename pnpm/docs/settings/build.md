@@ -9,8 +9,9 @@ sidebar_label: "Build"
 * Default: **false**
 * Type: **Boolean**
 
-Skip lifecycle scripts during installation, packing, and publishing. During
-installation, this applies to both the project and its dependencies.
+Skip lifecycle scripts for commands such as `pnpm install`, `pnpm pack`,
+`pnpm publish`, and `pnpm version`. During installation, this applies to both
+the project and its dependencies.
 
 `pnpm run` still runs the requested script. Its pre- and post-scripts follow
 [`enablePrePostScripts`](./other.md#enableprepostscripts).
