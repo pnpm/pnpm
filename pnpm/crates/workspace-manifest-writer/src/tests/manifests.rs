@@ -3,9 +3,9 @@ use super::{
     UpdateWorkspaceManifestOptions,
     WORKSPACE_MANIFEST_FILENAME,
     fs,
-    run_allow_builds_clearing_legacy,
     run_patched_deps,
     run_patched_deps_path,
+    run_permissions_clearing_legacy,
     run_remove_overrides,
     run_update_field,
     run_with,
@@ -180,8 +180,8 @@ fn remove_overrides_is_a_noop_when_the_manifest_is_missing() {
 }
 
 #[test]
-fn allow_builds_clearing_legacy_is_a_noop_when_the_manifest_is_missing() {
-    assert_eq!(run_allow_builds_clearing_legacy(None, &[]), None);
+fn set_permissions_clearing_legacy_is_a_noop_when_the_manifest_is_missing() {
+    assert_eq!(run_permissions_clearing_legacy(None, &[]), None);
 }
 
 #[test]

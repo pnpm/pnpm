@@ -280,7 +280,7 @@ pub(super) fn filter_ignored_advisories(
     report: &mut AuditReport,
     config: &Config,
 ) -> AuditVulnerabilityCounts {
-    remove_advisories_by_ghsa(report, &config.audit_config.ignore_ghsas)
+    remove_advisories_by_ghsa(report, &config.audit.ignore_ghsas)
 }
 
 /// Remove the advisories whose GHSA id is in `ghsas` and count them per

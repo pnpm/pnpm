@@ -268,7 +268,7 @@ impl DroppedKeys {
             let movable = movable.join(", ");
             tracing::warn!(
                 target: "pnpm::config",
-                r#"The following settings cannot be set in the global config file ("{path}") and were ignored: {movable}. Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
+                r#"The following settings cannot be set in the global config file ("{path}") and were ignored: {movable}. Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/config-dependencies"#,
             );
         }
         if !unrecognized.is_empty() {

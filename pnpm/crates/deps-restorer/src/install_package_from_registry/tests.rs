@@ -292,7 +292,7 @@ fn create_config(
         pm_on_fail: None,
         verify_deps_before_run: Default::default(),
         audit_level: None,
-        audit_config: Default::default(),
+        audit: Default::default(),
         audit_ignore_prune: None,
         trust_policy_exclude: None,
         trust_policy_exclude_prune: false,

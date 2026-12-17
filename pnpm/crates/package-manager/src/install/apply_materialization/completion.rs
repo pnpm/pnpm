@@ -180,7 +180,7 @@ pub(super) fn report_install_completion<Reporter: self::Reporter>(
         .is_some_and(|global_pkg_dir| inputs.workspace.workspace_root.starts_with(global_pkg_dir));
     // Leave the user a line to edit in `pnpm-workspace.yaml` for every
     // build this install blocked, so approving one is an edit rather
-    // than recalling the `allowBuilds` shape. Written before the strict
+    // than recalling the `permissions` shape. Written before the strict
     // failure below, which is the very run whose message it answers.
     // `--ignore-workspace` opts out: the run disowned the workspace
     // manifest, so it must not write to one either. So does a run nobody

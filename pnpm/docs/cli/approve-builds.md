@@ -30,7 +30,7 @@ Prefix a package name with `!` to deny it. Only mentioned packages are affected;
 
 A named package that is not awaiting approval is decided anyway, so a policy can be written before the package is installed. pnpm warns about it and does not rebuild it.
 
-During install, packages with ignored builds that are not yet listed in `allowBuilds` are automatically added to `pnpm-workspace.yaml` with the placeholder value `set this to true or false`, so you can manually set them to `true` or `false`.
+During install, packages with ignored builds that are not yet listed in `permissions` or `allowBuilds` are automatically added to `permissions` in `pnpm-workspace.yaml` with the placeholder value `set this to true or false` under `build`, so you can manually set them to `true` or `false`.
 
 In a workspace whose projects use different Node.js versions, an approved package that ships a `binding.gyp` also gets an optional `node` peer dependency, so each project builds it with its own Node.js. See [several Node.js versions](../settings/build.md#allowbuilds). Run `pnpm install` afterwards to build the separate copies.
 

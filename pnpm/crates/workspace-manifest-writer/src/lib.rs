@@ -14,7 +14,6 @@ pub use build_settings::{
     UNDECIDED_ALLOW_BUILD,
     scaffold_allow_builds,
     set_allow_builds,
-    set_allow_builds_clearing_legacy,
     set_global_packages_permissions,
     set_global_packages_skills_dirs,
     set_global_skills_dirs,

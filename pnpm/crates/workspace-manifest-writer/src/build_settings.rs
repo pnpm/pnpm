@@ -49,7 +49,32 @@ pub fn set_allow_builds<'a, Entries>(
 where
     Entries: IntoIterator<Item = (&'a str, bool)>,
 {
-    update_allow_builds(dir, entries, &[])
+    let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
+    let path = target.path.clone();
+
+    let entries: Vec<(&str, bool)> = entries.into_iter().collect();
+    let blocks = permission_blocks(
+        manifest.document.sections.permissions(),
+        entries.iter().map(|(name, _)| *name),
+    );
+    let blocks: Vec<&[&str]> = blocks
+        .iter()
+        .map(Vec::as_slice)
+        .collect();
+    validate_allow_build_entries(&manifest, &path, &entries, &blocks)?;
+
+    let changed = record_permissions(
+        &mut manifest,
+        entries
+            .into_iter()
+            .map(|(name, allowed)| (name, PermissionValue::Build(allowed)))
+            .collect(),
+    );
+    if !changed {
+        return Ok(());
+    }
+
+    write_or_remove_manifest(&target, manifest)
 }
 
 /// Record `globalPackagesConfig.permissions` decisions in the global
@@ -255,59 +280,6 @@ pub const LEGACY_BUILD_SETTINGS: &[&str] = &[
     "ignoredBuiltDependencies",
 ];
 
-/// Same as [`set_allow_builds`], but also deletes the
-/// [`LEGACY_BUILD_SETTINGS`] in the same write. Used by `pnpm
-/// approve-builds` so a workspace migrated from pnpm v10 is not left with
-/// dead build settings next to the `permissions:` it writes.
-pub fn set_allow_builds_clearing_legacy<'a, Entries>(
-    dir: &Path,
-    entries: Entries,
-) -> Result<(), UpdateWorkspaceManifestError>
-where
-    Entries: IntoIterator<Item = (&'a str, bool)>,
-{
-    update_allow_builds(dir, entries, LEGACY_BUILD_SETTINGS)
-}
-
-fn update_allow_builds<'a, Entries>(
-    dir: &Path,
-    entries: Entries,
-    removed_fields: &[&str],
-) -> Result<(), UpdateWorkspaceManifestError>
-where
-    Entries: IntoIterator<Item = (&'a str, bool)>,
-{
-    let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
-    let path = target.path.clone();
-
-    let entries: Vec<(&str, bool)> = entries.into_iter().collect();
-    let blocks = permission_blocks(
-        manifest.document.sections.permissions(),
-        entries.iter().map(|(name, _)| *name),
-    );
-    let blocks: Vec<&[&str]> = blocks
-        .iter()
-        .map(Vec::as_slice)
-        .collect();
-    validate_allow_build_entries(&manifest, &path, &entries, &blocks)?;
-
-    let mut changed = record_permissions(
-        &mut manifest,
-        entries
-            .into_iter()
-            .map(|(name, allowed)| (name, PermissionValue::Build(allowed)))
-            .collect(),
-    );
-    for key in removed_fields {
-        changed |= edit::remove_top_level_field(&mut manifest, key);
-    }
-    if !changed {
-        return Ok(());
-    }
-
-    write_or_remove_manifest(&target, manifest)
-}
-
 /// Refuse an `allowBuilds` write the line-based splices cannot make safely:
 /// one into an inline block at `blocks`, or one whose name holds a control
 /// character. The block-style splice writes `name: true` on one line, so a
@@ -447,11 +419,12 @@ fn record_permissions(manifest: &mut Manifest, entries: Vec<(&str, PermissionVal
 /// purely a prompt to edit, next to the packages the user already decided.
 pub const UNDECIDED_ALLOW_BUILD: &str = "set this to true or false";
 
-/// Add an [`UNDECIDED_ALLOW_BUILD`] entry to `dir`'s `pnpm-workspace.yaml`
-/// `allowBuilds:` block (creating the file/block if absent) for every name
-/// in `names` that has no entry there yet, preserving the rest of the
-/// document's formatting. Names that already have one (decided or not)
-/// are left alone, so this never overwrites a user's answer.
+/// Add an [`UNDECIDED_ALLOW_BUILD`] `build` entry to `dir`'s `pnpm-workspace.yaml`
+/// `permissions:` block (creating the file/block if absent) for every name
+/// in `names` that has no entry in `permissions.<name>.build` or `allowBuilds`
+/// yet, preserving the rest of the document's formatting. Names that already
+/// have one (decided or not) are left alone, so this never overwrites a user's
+/// answer.
 ///
 /// `names` is iterated in its own order; pass an ordered collection for a
 /// deterministic result.
@@ -463,34 +436,23 @@ where
     Names: IntoIterator<Item = &'a str>,
 {
     let (target, mut manifest) = read_owning_manifest(dir, "allowBuilds")?;
-    let path = target.path.clone();
-
-    let names: Vec<&str> = names.into_iter().collect();
+    let names = edit::unrecorded_scaffold_names(&manifest, names.into_iter().collect());
     if names.is_empty() {
         return Ok(());
     }
-    if let Some(key) = unsupported_inline_key(manifest.document.text(), &[&["allowBuilds"]]) {
-        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock { path, key });
-    }
-    if let Some(name) = names.iter().find(|name| has_control_char(name)) {
-        // Same guard as `set_allow_builds`: the block-style splice writes
-        // the entry on one line, so a control character in `name` would
-        // corrupt the document.
-        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
-            path,
-            value: (*name).to_string(),
-        });
-    }
+    validate_scaffold_names(&manifest, &target.path, &names)?;
 
     let rendered_placeholder = render::render_value(UNDECIDED_ALLOW_BUILD);
+    let placeholder_json = serde_json::Value::String(UNDECIDED_ALLOW_BUILD.to_string());
     let mut batch = edit::ManifestBatch::new(&mut manifest);
     let mut changed = false;
     for name in names {
-        changed |= edit::add_undecided_allow_build_in_batch(
+        changed |= edit::scaffold_permission_in_batch(
             &mut batch,
-            &mut manifest,
+            &manifest,
             name,
-            UNDECIDED_ALLOW_BUILD,
+            "build",
+            &placeholder_json,
             &rendered_placeholder,
         );
     }
@@ -500,4 +462,32 @@ where
     }
 
     write_or_remove_manifest(&target, manifest)
+}
+
+fn validate_scaffold_names(
+    manifest: &Manifest,
+    path: &Path,
+    names: &[&str],
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let blocks = permission_blocks(manifest.document.sections.permissions(), names.iter().copied());
+    let blocks: Vec<&[&str]> = blocks
+        .iter()
+        .map(Vec::as_slice)
+        .collect();
+    if let Some(key) = unsupported_inline_key(manifest.document.text(), &blocks) {
+        return Err(UpdateWorkspaceManifestError::UnsupportedInlineBlock {
+            path: path.to_path_buf(),
+            key,
+        });
+    }
+    if let Some(name) = names.iter().find(|name| has_control_char(name)) {
+        // Same guard as `set_allow_builds`: the block-style splice writes
+        // the entry on one line, so a control character in `name` would
+        // corrupt the document.
+        return Err(UpdateWorkspaceManifestError::InvalidControlCharacter {
+            path: path.to_path_buf(),
+            value: (*name).to_string(),
+        });
+    }
+    Ok(())
 }

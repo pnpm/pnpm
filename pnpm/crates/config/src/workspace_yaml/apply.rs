@@ -341,7 +341,7 @@ impl WorkspaceSettings {
             config.audit_level = Some(level);
         }
         if let Some(ignore) = audit.ignore {
-            config.audit_config.ignore_ghsas = ignore;
+            config.audit.ignore_ghsas = ignore;
         }
         overlay_some(&mut config.audit_ignore_prune, audit.ignore_prune);
     }

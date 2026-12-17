@@ -147,11 +147,34 @@ impl ManifestBatch {
         value_text: &str,
         value_json: &serde_json::Value,
     ) -> bool {
-        if self.recorded_nested_value(path, key).as_ref() == Some(value_json) {
-            return false;
+        self.upsert_nested_entry(path, key, value_text, value_json, ReplaceMode::ReplaceLine)
+    }
+
+    pub(crate) fn set_nested_entry_if_absent(
+        &mut self,
+        path: &[&str],
+        key: &str,
+        value_text: &str,
+        value_json: &serde_json::Value,
+    ) -> bool {
+        self.upsert_nested_entry(path, key, value_text, value_json, ReplaceMode::SkipIfPresent)
+    }
+
+    fn upsert_nested_entry(
+        &mut self,
+        path: &[&str],
+        key: &str,
+        value_text: &str,
+        value_json: &serde_json::Value,
+        mode: ReplaceMode,
+    ) -> bool {
+        let recorded = self.recorded_nested_value(path, key);
+        match mode {
+            ReplaceMode::SkipIfPresent if recorded.is_some() => return false,
+            ReplaceMode::ReplaceLine if recorded.as_ref() == Some(value_json) => return false,
+            _ => {}
         }
-        let changed =
-            self.upsert_leaf(path, key, value_text, ReplaceMode::ReplaceLine).unwrap_or(false);
+        let changed = self.upsert_leaf(path, key, value_text, mode).unwrap_or(false);
         if changed {
             self.update_nested_cache(path, key, value_json.clone());
         }

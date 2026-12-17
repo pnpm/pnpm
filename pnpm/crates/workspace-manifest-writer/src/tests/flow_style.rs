@@ -74,11 +74,13 @@ fn allow_build_is_updated_in_a_flow_mapping() {
 }
 
 #[test]
-fn undecided_allow_build_is_added_to_a_flow_mapping() {
+fn undecided_allow_build_is_added_alongside_legacy_flow_mapping() {
     let out = run_scaffold_allow_builds(Some("allowBuilds: { foo: true }\n"), &["bar"]);
     assert_eq!(
         out.as_deref(),
-        Some("allowBuilds: { bar: set this to true or false, foo: true }\n"),
+        Some(
+            "allowBuilds: { foo: true }\npermissions:\n  bar:\n    build: set this to true or false\n"
+        ),
     );
 }
 
@@ -86,6 +88,14 @@ fn undecided_allow_build_is_added_to_a_flow_mapping() {
 fn undecided_allow_build_leaves_a_decided_flow_entry_alone() {
     let original = "allowBuilds: { foo: true }\n";
     let out = run_scaffold_allow_builds(Some(original), &["foo"]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
+fn scaffold_allow_builds_is_noop_for_decided_names_even_with_flow_permissions() {
+    let original =
+        "allowBuilds:\n  foo: set this to true or false\npermissions: { bar: { build: true } }\n";
+    let out = run_scaffold_allow_builds(Some(original), &["foo", "bar"]);
     assert_eq!(out.as_deref(), Some(original));
 }
 

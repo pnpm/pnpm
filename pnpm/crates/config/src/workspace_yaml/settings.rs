@@ -660,7 +660,7 @@ pub struct WorkspaceSettings {
     pub verify_deps_before_run: Option<VerifyDepsBeforeRun>,
 
     /// `audit` from `pnpm-workspace.yaml`; see [`AuditSettings`]. The
-    /// mapping onto [`Config::audit_level`](crate::settings::Config::audit_level) / [`Config::audit_config`](crate::settings::Config::audit_config)
+    /// mapping onto [`Config::audit_level`](crate::settings::Config::audit_level) / [`Config::audit`](crate::settings::Config::audit)
     /// happens in [`Self::apply_to`].
     pub audit: Option<AuditSettings>,
 
