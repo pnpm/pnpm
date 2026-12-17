@@ -8,6 +8,7 @@ use super::{
     PathBuf,
     Value,
     canonicalize_output_key,
+    is_manifest_entry,
 };
 use std::{
     borrow::Cow,
@@ -213,6 +214,64 @@ pub(super) fn resolve_dest_dir_from_base(
         Some(destination) => base_dir.join(destination),
         None => base_dir.to_path_buf(),
     }
+}
+
+pub(super) fn output_names_match(left: &OsStr, right: &OsStr) -> bool {
+    left == right
+        || left.eq_ignore_ascii_case(right)
+        || ((!left.as_encoded_bytes().is_ascii() || !right.as_encoded_bytes().is_ascii())
+            && left.to_string_lossy().to_lowercase() == right.to_string_lossy().to_lowercase())
+}
+
+pub(super) fn output_could_be_packed(
+    files_map: &indexmap::IndexMap<String, PathBuf>,
+    dest_file: &Path,
+) -> bool {
+    let Some(dest_name) = dest_file.file_name() else {
+        return false;
+    };
+    let dest_parent = dest_file.parent().map(realpath_missing);
+    files_map
+        .iter()
+        .any(|(name, path)| {
+            !is_manifest_entry(name)
+                && path
+                    .file_name()
+                    .is_some_and(|path_name| output_names_match(path_name, dest_name))
+                && path.parent().map(realpath_missing) == dest_parent
+        })
+}
+
+pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, PackError> {
+    let read_error = |path: &Path| {
+        let path = path.display().to_string();
+        move |source| PackError::ReadFile { path, source }
+    };
+    match std::fs::symlink_metadata(dest) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(read_error(dest)(error)),
+        Ok(_) => {}
+    }
+    let parent = dest
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let directory = std::fs::canonicalize(parent).map_err(read_error(parent))?;
+    let filename = dest.file_name().expect("pack output has a filename");
+    let mut alternate = None;
+    // Read the directory entry instead of canonicalizing `dest`, which
+    // follows a final symlink.
+    for entry in std::fs::read_dir(&directory).map_err(read_error(&directory))? {
+        let entry = entry.map_err(read_error(&directory))?;
+        let name = entry.file_name();
+        if name == filename {
+            return Ok(Some(entry.path()));
+        }
+        if output_names_match(&name, filename) {
+            alternate = Some(entry.path());
+        }
+    }
+    Ok(alternate)
 }
 
 /// The reported tarball path: relative to the project root when the
