@@ -183,7 +183,6 @@ fn carry_run_ignored_settings(
     kept: &WorkspaceStateSettings,
 ) {
     settings.installed_registry_routes.clone_from(&kept.installed_registry_routes);
-    settings.selected_registry_routes_resolved = kept.selected_registry_routes_resolved;
     settings.dependency_filters.clone_from(&kept.dependency_filters);
     settings.dev = kept.dev;
     settings.optional = kept.optional;

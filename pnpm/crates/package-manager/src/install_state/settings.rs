@@ -17,6 +17,7 @@ pub(crate) use registry_prefixes::{
     recorded_registry_routes,
     recorded_registry_routes_after_install,
     records_registry_keys_of,
+    records_registry_routes_of,
     registry_key_settings_differ,
 };
 pub(crate) use side_effects_cache_key::{

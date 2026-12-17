@@ -20,6 +20,7 @@ use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
 use super::{
+    ComparedRegistryRoutes,
     InstallInputs,
     LockfileConflictCheckFailure,
     OptimisticRepeatInstallCheck,
@@ -37,10 +38,7 @@ use super::{
     first_setting_drift,
     held_project_dirs,
     local_file_blocks_fast_path,
-    manifest_agreement::{
-        held_projects_match_lockfile,
-        recordable_projects,
-    },
+    manifest_agreement::held_projects_match_lockfile,
     pnpmfiles_drift,
     project_structure_matches,
     relocation::{
@@ -153,7 +151,7 @@ pub(super) fn decide(
     }
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
     if drift.lockfile_unchanged() {
-        let vouched = drift.proven_dirs(&recordable_projects(state, &held));
+        let vouched = drift.proven_dirs(&held);
         record_state_at(check, state, &vouched, policy, filesystem_now);
     }
     Ok(())
@@ -383,11 +381,6 @@ fn settle_moved_tree(
     let filesystem_now = rekeyed_validation_now(check, state, drift);
     prove_move(check, drift).map_err(Stale::MoveRefused)?;
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
-    // The re-keyed state no longer tells which projects the install under
-    // the recorded `installedRegistryRoutes` covered.
-    if state.settings.installed_registry_routes.is_some() {
-        return Ok(());
-    }
     let every_project = drift.stats
         .iter()
         .map(|stat| stat.root_dir.to_path_buf())
@@ -496,6 +489,13 @@ fn refreshed_state(
     filesystem_now: Option<i64>,
     policy: &GatePolicy<'_>,
 ) -> Option<WorkspaceState> {
+    // A gate that skipped the route comparison would pair the routes it
+    // carries over with whatever it read now.
+    if policy.registry_routes == ComparedRegistryRoutes::Skipped
+        && !super::records_registry_routes_of(&state.settings, check.config)
+    {
+        return None;
+    }
     // A selected check cannot update the policy for a sibling installed against another lockfile.
     if pruned_excludes::changed(check, state)
         && state.validation

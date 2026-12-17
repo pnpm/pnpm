@@ -31,6 +31,7 @@ pub(crate) use settings::{
     recorded_side_effects_cache_key_matches,
     recorded_supported_architectures_match,
     records_registry_keys_of,
+    records_registry_routes_of,
     side_effects_cache_key_settings_of,
 };
 pub(crate) use timestamps::{

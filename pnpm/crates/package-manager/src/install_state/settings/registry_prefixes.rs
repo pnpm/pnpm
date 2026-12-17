@@ -68,6 +68,16 @@ impl SettingsComparison<'_> {
     }
 }
 
+/// Whether `settings` records the lockfile as resolved and installed under the
+/// scope routes of `config`.
+pub(crate) fn records_registry_routes_of(
+    settings: &pnpm_workspace_state::WorkspaceStateSettings,
+    config: &Config,
+) -> bool {
+    settings.installed_registry_routes.is_none()
+        && settings.registry_routes.as_ref() == Some(&recorded_registry_routes(config))
+}
+
 /// The scope routes an install resolves plain keys through, as
 /// [`WorkspaceStateSettings::registry_routes`](pnpm_workspace_state::WorkspaceStateSettings::registry_routes)
 /// records them.

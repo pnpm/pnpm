@@ -59,6 +59,7 @@ use crate::install_state::{
     modified_at_or_after,
     recorded_elsewhere,
     records_registry_keys_of,
+    records_registry_routes_of,
     settings::ComparedRegistryRoutes,
     validation,
 };
