@@ -816,23 +816,13 @@ Always include the catch-all `(@helper $unknown:ident)` arm. Without it a mistyp
 
 ### Reporter / log events
 
-Pacquet and the TypeScript pnpm CLI share one reporter wire protocol — the NDJSON stream that `@pnpm/cli.default-reporter` parses. Every channel one stack fires must fire from the corresponding site in the other, with the same payload shape and the same firing cadence. The reporter lives in `crates/reporter` (the `Reporter` capability trait, the `LogEvent` enum, the `NdjsonReporter` and `SilentReporter` sinks); this section is the convention for keeping pacquet's emissions in step with that shared contract.
-
-#### Where the events come from
-
-In the TypeScript stack, log events come from one of three call shapes — worth knowing when you cross-reference it to keep an emit in sync:
-
-- `globalLogger.<channel>.<level>(...)` — the ergonomic helpers in `core/core-loggers/src/<channel>Logger.ts`.
-- `logger.<level>({ name: 'pnpm:<channel>', ... })` — the raw logger with a name discriminant.
-- Direct `streamParser.write(...)` calls — only in the reporter internals; pacquet wouldn't write through this.
-
-The emit usually sits immediately before or after the side effect the event describes — e.g., `progressLogger.debug({ status: 'fetched' })` after the tarball finishes downloading, before the import step starts.
+Pacquet emits reporter events as an NDJSON wire stream consumed by `crates/default-reporter` and external NDJSON log consumers. The reporter lives in `crates/reporter` (the `Reporter` capability trait, the `LogEvent` enum, and the `NdjsonReporter` and `SilentReporter` sinks); this section defines the convention for keeping emissions consistent with that wire contract.
 
 #### Channel mapping
 
-The channels pacquet currently emits live in `crates/reporter/src/lib.rs`'s `LogEvent` enum. Each variant pins `#[serde(rename = "pnpm:<channel>")]` so the wire string matches the protocol byte-for-byte. The enum is *not* an exhaustive list of every channel — variants are added as pacquet starts emitting them. When a behavior change needs a channel `LogEvent` doesn't yet have, add the variant first (see "To add a new channel" below). The `Stage` and `Progress` channels span the install lifecycle and fire from multiple sites; the rest each fire from a single canonical emit site.
+The channels pacquet emits live in `crates/reporter/src/lib.rs`'s `LogEvent` enum. Each variant pins `#[serde(rename = "pnpm:<channel>")]` so the wire string matches the protocol byte-for-byte. When a behavior change needs a new channel, add the variant first (see "To add a new channel" below). The `Stage` and `Progress` channels span the install lifecycle and fire from multiple sites; the rest each fire from a single canonical emit site.
 
-To add a new channel: extend the enum with a `#[serde(rename = "pnpm:<channel>")]` variant whose payload matches the wire shape field-for-field — camelCase via `#[serde(rename_all = "camelCase")]` where applicable, preserving status-tagged-union shapes (see `ProgressMessage` for the pattern). Add a wire-shape unit test to `crates/reporter/src/tests.rs` that asserts the JSON renders exactly what the protocol requires, identical to the TypeScript emitter's output.
+To add a new channel: extend the enum with a `#[serde(rename = "pnpm:<channel>")]` variant whose payload matches the wire shape field-for-field — camelCase via `#[serde(rename_all = "camelCase")]` where applicable, preserving status-tagged-union shapes (see `ProgressMessage` for the pattern). Add a wire-shape unit test to `crates/reporter/src/tests.rs` that asserts the JSON renders the exact expected wire format.
 
 #### Threading the reporter
 
@@ -861,7 +851,7 @@ The generic costs nothing at runtime, but every distinct `R` compiles its own co
 
 #### Where to put the emit
 
-Put the emit at the same position relative to side effects in both stacks. The reporter expects events in a specific order (`resolved` before `fetched`, `importing_started` before any per-package events, etc.). Emitting in the wrong order makes the reporter render the "X/Y resolved" counter incorrectly or skip animations entirely.
+Place the emit immediately before or after the side effect the event describes, in the order the reporter expects (`resolved` before `fetched`, `importing_started` before any per-package events, etc.). Emitting in the wrong order makes the reporter render the "X/Y resolved" counter incorrectly or skip animations entirely.
 
 ```rust
 // `pnpm:context` carries the directories the reporter prints in
@@ -908,20 +898,18 @@ async fn install_emits_pnpm_event_sequence() {
 
 The static lives in the test function's own scope, so other tests have independent buffers and never race on it. Reset it at the start of the test anyway, in case the same test is re-run within the same process (nextest does this on retry).
 
-Verify the test catches a regression: temporarily comment out the emit, run the test, observe the sequence assertion fail, then restore the emit. Same discipline `plans/TEST_PORTING.md` calls for.
+Verify the test catches a regression: temporarily comment out the emit, run the test, observe the sequence assertion fail, then restore the emit.
 
 #### What not to do
 
-- **Don't reformat the wire messages.** Field names and string values are part of the wire contract — change them and `@pnpm/cli.default-reporter` silently drops the record.
-- **Don't invent new channels.** The channel set is shared; it expands only when both stacks add a channel together.
+- **Don't reformat existing wire messages.** Field names and string values are part of the public NDJSON wire contract — changing them breaks downstream consumers.
+- **Don't invent channels casually.** Keep the channel set minimal and document any new channel in the wire-shape tests.
 - **Don't emit at higher granularity than the reporter expects.** Throttling and size gates exist for a reason — see `pnpm-tarball`'s `fetch_and_extract_once`, which gates `pnpm:fetching-progress in_progress` on a known `Content-Length` *and* `>= 5 MB` (`BIG_TARBALL_SIZE`), then throttles to 500ms with leading and trailing edges.
 - **Don't emit at lower granularity, either.** Skipping events the consumer expects (`fetched` after a download succeeds, `imported` after `create_cas_files` Ok) breaks pnpm's reporter counters.
 
 #### Worked example: `pnpm:summary` in `Install::run`
 
-The `Install::run` function brackets the install with `pnpm:stage` events and emits `pnpm:summary` after import completes — once per importer, after its link phase finishes.
-
-In pacquet, the same emit lives at the bottom of `Install::run`:
+The `Install::run` function brackets the install with `pnpm:stage` events and emits `pnpm:summary` after import completes — once per importer, after its link phase finishes:
 
 ```rust
 R::emit(&LogEvent::Stage(StageLog {

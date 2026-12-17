@@ -418,9 +418,9 @@ case_sensitive_file_extension_comparisons = "allow" # extension checks are inten
 implicit_hasher = "allow" # only matters across a public API
 unnecessary_debug_formatting = "allow" # keeps the quoted `Path` output
 missing_errors_doc = "allow" # error enums are self-documenting (#[display] + #[diagnostic(code)]); a # Errors section would just restate them
-too_many_lines = "allow" # pacquet mirrors pnpm's function decomposition
+too_many_lines = "allow" # cohesive install/command steps and tests are not split at an arbitrary 100-line cap
 unused_async_trait_impl = "allow" # fires on inherent methods, and its `future::ready` fix runs the body before the first poll
-similar_names = "allow" # names ported verbatim from pnpm
+similar_names = "allow" # domain pairs (e.g. old/new, source/target) naturally share prefixes or suffixes
 items_after_statements = "allow" # items are declared beside the statement that uses them
 needless_continue = "allow" # its fix turns `=> continue` into `=> {}`, hiding that the arm skips the rest of the loop body
 many_single_char_names = "allow" # perfectionist's single_letter_* lints already cover this with finer per-position control
@@ -430,7 +430,7 @@ map_unwrap_or = "allow" # its map_or/map_or_else suggestion puts the fallback be
 # nursery-group opt-outs (the group is experimental; these lints are either
 # false positives on this code or fight conventions the project keeps on purpose)
 use_self = "allow" # spelling out the concrete type name over Self is left to author discretion
-too_long_first_doc_paragraph = "allow" # doc comments deliberately open with a detailed pnpm-parity summary, not a one-line lede
+too_long_first_doc_paragraph = "allow" # doc comments may open with a multi-sentence contract summary rather than a single-line lede
 missing_const_for_fn = "allow" # const-ness is a forward semver commitment and this nursery lint is noisy / churns as const-eval grows
 option_if_let_else = "allow" # the suggested map_or_else closures read worse than the if-let they replace
 significant_drop_tightening = "allow" # the flagged guards are held deliberately (atomic check-then-act); early-dropping is FP-prone and behavioral

@@ -294,8 +294,7 @@ impl ReuseSeedInputs<'_> {
     }
 }
 /// Pick the prior lockfile the resolver may reuse already-resolved
-/// subtrees from instead of re-resolving them against the registry (see
-/// `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`).
+/// subtrees from instead of re-resolving them against the registry.
 ///
 /// A changed `catalogs` or `pnpm.overrides` block normally withholds the
 /// seed entirely. Two shapes are cheap enough to rewrite in place

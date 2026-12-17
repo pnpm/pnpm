@@ -120,16 +120,14 @@ pub struct WorkspaceResolveHooks {
 pub struct WorkspaceLockfileReuse {
     /// The prior `pnpm-lock.yaml` the install started from, when one
     /// exists. Threaded into [`WorkspaceTreeCtx`] so the tree walk can
-    /// reuse already-resolved dependencies instead of re-resolving them
-    /// (see `pnpm/plans/LOCKFILE_RESOLUTION_REUSE.md`). `None` on a
-    /// first install or when reuse is disabled.
+    /// reuse already-resolved dependencies instead of re-resolving them.
+    /// `None` on a first install or when reuse is disabled.
     pub lockfile: Option<Arc<pnpm_lockfile::Lockfile>>,
     /// Whether the walk may reuse whole already-resolved subtrees from
     /// [`Self::lockfile`]. `false` keeps the lockfile as a
     /// per-edge version-pin source only: every node re-resolves against
     /// its (hook-rewritten) manifest range, and an edge whose recorded
-    /// version still satisfies that range stays on it, mirroring the
-    /// TypeScript resolver's forced full resolution, which forces the
+    /// version still satisfies that range stays on it, forcing the
     /// walk without unpinning still-satisfied edges. The config drift
     /// that denied subtree reuse stays effective: hooks rewrite the
     /// drifted manifests before the satisfies check, so the edges a

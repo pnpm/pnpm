@@ -1,6 +1,4 @@
-//! Ports of the TypeScript `optionalDependencies` install suite
-//! (`installing/deps-installer/test/install/optionalDependencies.ts`);
-//! see `plans/TEST_PORTING.md`.
+//! Tests for `optionalDependencies` installation.
 
 pub use _utils::*;
 

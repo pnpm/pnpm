@@ -17,11 +17,6 @@ libraries = [
 # do not need to be repeated here.
 ["perfectionist::impure_macro_arguments"]
 ignore = [
-    # `pnpm_testing_utils::allow_known_failure!` binds its argument
-    # to a `let` internally before the match, so the expression is
-    # evaluated exactly once. The rule cannot peer through the macro
-    # body to see that.
-    "allow_known_failure",
     # Test-local `static_env!` (in `npmrc_auth/tests.rs`) generates an
     # `EnvVar` impl. The `&[(...)]` slice expression it receives binds
     # to a local inside the impl, evaluated once on each `var(name)`

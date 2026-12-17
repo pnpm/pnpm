@@ -33,8 +33,6 @@ const WORKSPACE_WIDE = [
  */
 const ORACLE_CONSUMERS = ['pnpm-cli', 'pnpm-config', 'pnpm-fs-packlist']
 const EXTERNAL_TEST_INPUTS = [
-  { prefix: 'fixtures/gvs-link-hash-parity.json', packages: ['pnpm-deps-restorer'] },
-  { prefix: 'fixtures/pin-decision.json', packages: ['pnpm-cli', 'pnpm-config'] },
   { prefix: 'pnpm/test-oracles/', packages: ORACLE_CONSUMERS },
   // The oracles' versions come from the catalog and are locked here.
   { prefix: '.config/pnpm/catalog.yaml', packages: ORACLE_CONSUMERS },

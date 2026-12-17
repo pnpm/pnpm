@@ -153,12 +153,10 @@ fn full_pkg_id_of_a_custom_resolution_follows_its_integrity() {
     assert_ne!(by_url("https://example.test/a.tgz"), by_url("https://example.test/b.tgz"));
 }
 #[test]
-fn link_hash_matches_the_shared_typescript_fixture() {
-    let fixture: LinkHashParityFixture = serde_json::from_str(include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../fixtures/gvs-link-hash-parity.json"
-    )))
-    .expect("parse shared GVS link hash fixture");
+fn link_hash_matches_the_gvs_link_hash_fixture() {
+    let fixture: LinkHashParityFixture =
+        serde_json::from_str(include_str!("gvs-link-hash-parity.json"))
+            .expect("parse GVS link hash fixture");
     let cases = if cfg!(windows) { &fixture.win32 } else { &fixture.posix };
     let package_key: PackageKey = fixture.package.key.parse().expect("parse fixture package key");
     let packages = HashMap::from([(
