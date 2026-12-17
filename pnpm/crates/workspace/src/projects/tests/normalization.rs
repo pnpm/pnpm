@@ -142,15 +142,17 @@ fn specialized_patterns_spell_project_roots_with_native_separators() {
         )
         .unwrap();
         // The expected root is built component by component, so on Windows
-        // it is natively spelled: equality also rejects mixed separators.
+        // it is natively spelled. Compare OsStr spellings, not paths: Path
+        // equality compares components, which treats `/` and `\` as
+        // equivalent and would accept mixed separators.
         let expected_root = expected_segments
             .iter()
             .fold(tmp.path().to_path_buf(), |root, segment| root.join(segment));
         let discovered: Vec<_> = projects
             .iter()
-            .map(|project| &project.root_dir)
+            .map(|project| project.root_dir.as_os_str())
             .collect();
-        assert_eq!(discovered, vec![&expected_root], "pattern: {pattern}");
+        assert_eq!(discovered, vec![expected_root.as_os_str()], "pattern: {pattern}");
     }
 }
 
