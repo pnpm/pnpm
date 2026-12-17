@@ -73,3 +73,16 @@ test('copies each command of the linked tools under its name', (context) => {
   assert.equal(copy.mode & 0o777, 0o755)
   assert.equal(fs.readFileSync(path.join(bin, 'solve'), 'utf8'), 'program')
 })
+
+test('rejects a command that would be written outside the directory', (context) => {
+  const root = scratch(context)
+  const tools = path.join(root, 'tools')
+  const bin = path.join(root, 'bin')
+  fs.mkdirSync(path.join(tools, 'solver'), { recursive: true })
+  fs.writeFileSync(path.join(tools, 'solver', 'solver'), 'program')
+  for (const command of ['../escape', path.join(root, 'escape'), '..', '.']) {
+    fs.writeFileSync(path.join(tools, 'solver', 'package.json'), JSON.stringify({ bin: { [command]: 'solver' } }))
+    assert.throws(() => copyCommands(tools, bin), /not a file name/)
+  }
+  assert.ok(!fs.existsSync(path.join(root, 'escape')))
+})

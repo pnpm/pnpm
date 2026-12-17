@@ -222,7 +222,8 @@ export function copyCommands (tools, bin) {
   for (const tool of fs.readdirSync(tools)) {
     const manifest = JSON.parse(fs.readFileSync(path.join(tools, tool, 'package.json'), 'utf8'))
     for (const [command, program] of Object.entries(manifest.bin)) {
-      const copy = path.join(bin, command)
+      const copy = path.resolve(bin, command)
+      if (path.dirname(copy) !== path.resolve(bin)) throw new Error(`${tool} names a command that is not a file name: ${command}`)
       fs.rmSync(copy, { force: true })
       fs.copyFileSync(path.join(tools, tool, program), copy)
       fs.chmodSync(copy, 0o755)
