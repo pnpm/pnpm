@@ -9,8 +9,11 @@ sidebar_label: "Build"
 * Default: **false**
 * Type: **Boolean**
 
-Do not execute any scripts defined in the project `package.json` and its
-dependencies.
+Skip lifecycle scripts during installation, packing, and publishing. During
+installation, this applies to both the project and its dependencies.
+
+`pnpm run` still runs the requested script. Its pre- and post-scripts follow
+[`enablePrePostScripts`](./other.md#enableprepostscripts).
 
 :::note
 
