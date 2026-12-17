@@ -73,19 +73,17 @@ fn pruned_time(lockfile: &Lockfile) -> Option<RootEntrySubstitute> {
 /// [`pnpm_lockfile::prune_time`] keeps on save, computed from the typed
 /// importers instead of a serialized document.
 fn direct_dep_paths(lockfile: &Lockfile) -> HashSet<String> {
-    let mut dep_paths = HashSet::new();
-    for importer in lockfile.importers.values() {
-        let groups =
-            [&importer.dependencies, &importer.dev_dependencies, &importer.optional_dependencies];
-        for dependencies in groups.into_iter().flatten() {
-            for (alias, dependency) in dependencies {
-                if let Some(key) = dependency.version.resolved_key(alias) {
-                    dep_paths.insert(key.without_peer().to_string());
-                }
-            }
-        }
-    }
-    dep_paths
+    lockfile.importers
+        .values()
+        .flat_map(|importer| {
+            [&importer.dependencies, &importer.dev_dependencies, &importer.optional_dependencies]
+                .into_iter()
+                .flatten()
+        })
+        .flat_map(|dependencies| dependencies.iter())
+        .filter_map(|(alias, dependency)| dependency.version.resolved_key(alias))
+        .map(|key| key.without_peer().to_string())
+        .collect()
 }
 
 #[cfg(test)]
