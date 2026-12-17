@@ -31,12 +31,19 @@ fn locked_resolution() -> LockfileResolution {
     })
 }
 
-/// Resolve `acme@<range>` offline with no metadata and no store, against a
-/// lockfile that records `acme@1.0.0` with `locked_manifest`.
+#[derive(Clone, Copy)]
+struct Switches {
+    locked_manifest_stands_in: bool,
+    repick_current_version: bool,
+}
+
+const STANDS_IN: Switches =
+    Switches { locked_manifest_stands_in: true, repick_current_version: false };
+
 async fn resolve_offline(
     range: &str,
     locked_manifest: Option<serde_json::Value>,
-    repick_current_version: bool,
+    switches: Switches,
 ) -> Result<Option<ResolveResult>, ResolveError> {
     let (mut resolver, _tempdir) = build_resolver("https://registry/");
     resolver.cache_policy.network = NetworkPolicy::Offline;
@@ -56,9 +63,10 @@ async fn resolve_offline(
                 manifest: locked_manifest.map(Arc::new),
             }),
             update: UpdateBehavior::Off,
-            repick_current_version,
+            repick_current_version: switches.repick_current_version,
             ..Default::default()
         },
+        locked_manifest_stands_in: switches.locked_manifest_stands_in,
         ..ResolveOptions::default()
     };
     resolver.resolve(&wanted, &opts).await
@@ -69,35 +77,52 @@ fn lacks_offline_metadata(outcome: Result<Option<ResolveResult>, ResolveError>) 
     matches!(error.downcast_ref(), Some(PickPackageError::NoOfflineMeta { .. }))
 }
 
-#[tokio::test]
-async fn offline_locked_version_missing_from_the_store_resolves_from_the_lockfile() {
-    let locked_manifest = json!({
+fn locked_manifest() -> serde_json::Value {
+    json!({
         "name": "acme",
         "version": "1.0.0",
         "os": ["this-os-does-not-exist"],
         "dependencies": { "acme-dep": "2.0.0" },
         "peerDependencies": { "acme-peer": "*" },
-    });
-    for repick_current_version in [false, true] {
-        let result =
-            resolve_offline("^1.0.0", Some(locked_manifest.clone()), repick_current_version)
-                .await
-                .unwrap()
-                .expect("should resolve the locked version");
+    })
+}
 
-        assert_eq!(result.id.as_str(), "acme@1.0.0");
-        assert_eq!(result.resolution, locked_resolution());
-        assert_eq!(result.package.manifest.as_deref(), Some(&locked_manifest));
-    }
+#[tokio::test]
+async fn offline_locked_version_missing_from_the_store_resolves_from_the_lockfile() {
+    let result = resolve_offline("^1.0.0", Some(locked_manifest()), STANDS_IN)
+        .await
+        .unwrap()
+        .expect("should resolve the locked version");
+
+    assert_eq!(result.id.as_str(), "acme@1.0.0");
+    assert_eq!(result.resolution, locked_resolution());
+    assert_eq!(result.package.manifest.as_deref(), Some(&locked_manifest()));
+}
+
+#[tokio::test]
+async fn offline_locked_version_stays_unresolved_unless_its_manifest_stands_in() {
+    let switches = Switches { locked_manifest_stands_in: false, ..STANDS_IN };
+    assert!(lacks_offline_metadata(
+        resolve_offline("^1.0.0", Some(locked_manifest()), switches).await
+    ));
+}
+
+#[tokio::test]
+async fn offline_reopened_version_missing_from_the_store_stays_unresolved() {
+    let switches = Switches { repick_current_version: true, ..STANDS_IN };
+    assert!(lacks_offline_metadata(
+        resolve_offline("^1.0.0", Some(locked_manifest()), switches).await
+    ));
 }
 
 #[tokio::test]
 async fn offline_locked_version_without_a_recorded_manifest_stays_unresolved() {
-    assert!(lacks_offline_metadata(resolve_offline("^1.0.0", None, false).await));
+    assert!(lacks_offline_metadata(resolve_offline("^1.0.0", None, STANDS_IN).await));
 }
 
 #[tokio::test]
 async fn offline_locked_version_outside_the_wanted_range_stays_unresolved() {
-    let locked_manifest = json!({ "name": "acme", "version": "1.0.0" });
-    assert!(lacks_offline_metadata(resolve_offline("^2.0.0", Some(locked_manifest), false).await));
+    assert!(lacks_offline_metadata(
+        resolve_offline("^2.0.0", Some(locked_manifest()), STANDS_IN).await
+    ));
 }

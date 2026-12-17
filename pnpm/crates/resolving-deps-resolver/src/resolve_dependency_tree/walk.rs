@@ -164,6 +164,7 @@ use super::{
         ReuseSource,
         finish_reused_node,
         higher_direct_dep_version,
+        locked_manifest_stands_in,
         node_depends_on_changed_direct_dep,
         real_package_name_of,
         reuses_node,

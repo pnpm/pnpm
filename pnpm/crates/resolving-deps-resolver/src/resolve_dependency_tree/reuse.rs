@@ -72,6 +72,7 @@ use crate::{
     },
     node_id::NodeId,
     parent_pkg_aliases::ParentPkgAliases,
+    peer_provider::dependencies_named_as_peers,
     resolved_tree::{
         AncestorPkgIds,
         DirectDep,
@@ -299,6 +300,52 @@ fn reusable_result<'key>(
         return None;
     }
     Some((key, synthesized_result(ctx, lockfile, key)?))
+}
+
+/// Whether `manifest`, which the prior lockfile records for `key`, may stand
+/// in for one the resolver cannot read.
+///
+/// - The lockfile has to describe the manifests this install resolves
+///   against. Without subtree reuse it is a source of version pins only.
+/// - `key` has to be the key the configuration writes for the edge now.
+/// - The children the snapshot pins have to stay as they are. Below a
+///   changed direct dependency or above a `pnpm update` target they are
+///   picked again from the ranges of the package's own manifest.
+/// - A dependency the manifest also names as a peer has to be one the walk
+///   drops in every scope. The snapshot does not tell a bound peer from a
+///   dependency of the package's own, so one the walk may keep is ambiguous.
+pub(super) fn locked_manifest_stands_in(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    key: &PkgNameVerPeer,
+    manifest: Option<&serde_json::Value>,
+) -> bool {
+    let registries = &ctx.workspace.cache.registry_context;
+    let reuse = &ctx.workspace.reuse;
+    let has_snapshot = reuse.lockfile
+        .as_ref()
+        .and_then(|lockfile| lockfile.snapshots.as_ref())
+        .is_some_and(|snapshots| snapshots.contains_key(key));
+    let key_is_current = wanted.alias
+        .as_deref()
+        .map(str::parse::<PkgName>)
+        .and_then(Result::ok)
+        .zip(wanted.bare_specifier.as_deref())
+        .is_some_and(|(alias, specifier)| {
+            locked_key_is_current(&alias, key, specifier, registries)
+        });
+    let auto_install_peers = ctx.workspace.policy.auto_install_peers;
+    reuse.subtrees
+        && has_snapshot
+        && key_is_current
+        && registries.moved_registry(key).is_none()
+        && !node_depends_on_changed_direct_dep(ctx, Some(key))
+        && ctx
+            .target_distances()
+            .to_target(key)
+            .is_none()
+        && dependencies_named_as_peers(manifest)
+            .all(|(_, is_optional_peer)| auto_install_peers && !is_optional_peer)
 }
 
 /// Whether the wanted lockfile already holds a package entry that

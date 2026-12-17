@@ -445,3 +445,128 @@ mod pinned_specifier {
         assert_eq!(pinned("foo", "@scope/bar@work:1.0.0(peer@2.0.0)"), "work:@scope/bar@1.0.0");
     }
 }
+
+mod locked_manifest_stands_in {
+    use pipe_trait::Pipe;
+    use pnpm_lockfile::{
+        Lockfile,
+        PkgNameVerPeer,
+    };
+    use pnpm_resolving_resolver_base::{
+        ResolveOptions,
+        WantedDependency,
+    };
+    use std::{
+        path::Path,
+        sync::Arc,
+    };
+
+    use super::super::locked_manifest_stands_in;
+    use crate::{
+        UpdateReuseScope,
+        WorkspaceLockfileReuse,
+        resolve_dependency_tree::{
+            TreeCtx,
+            workspace_ctx::WorkspaceTreeCtx,
+        },
+    };
+
+    /// `host` depends on `child`. `unrecorded` has no snapshot.
+    const LOCKFILE: &str = "lockfileVersion: '9.0'
+packages:
+  host@1.0.0:
+    resolution: {integrity: sha512-host}
+  child@1.0.0:
+    resolution: {integrity: sha512-child}
+  unrecorded@1.0.0:
+    resolution: {integrity: sha512-unrecorded}
+snapshots:
+  host@1.0.0:
+    dependencies:
+      child: 1.0.0
+  child@1.0.0: {}
+";
+
+    fn stands_in(name: &str, reuse: WorkspaceLockfileReuse) -> bool {
+        let manifest = serde_json::json!({ "name": name, "version": "1.0.0" });
+        manifest_stands_in(name, &manifest, WorkspaceTreeCtx::default(), reuse)
+    }
+
+    fn manifest_stands_in(
+        name: &str,
+        manifest: &serde_json::Value,
+        workspace: WorkspaceTreeCtx,
+        reuse: WorkspaceLockfileReuse,
+    ) -> bool {
+        let lockfile = Lockfile::parse(LOCKFILE, Path::new("pnpm-lock.yaml"))
+            .expect("parse the lockfile")
+            .expect("the lockfile has content")
+            .pipe(Arc::new);
+        let workspace = workspace.with_lockfile_reuse(WorkspaceLockfileReuse {
+            lockfile: Some(lockfile),
+            ..reuse
+        });
+        let ctx = TreeCtx::with_workspace(Arc::new(workspace), ResolveOptions::default());
+        let wanted = WantedDependency {
+            alias: Some(name.to_string()),
+            bare_specifier: Some("^1.0.0".to_string()),
+            ..WantedDependency::default()
+        };
+        let key: PkgNameVerPeer = format!("{name}@1.0.0").parse().expect("parse the key");
+        locked_manifest_stands_in(&ctx, &wanted, &key, Some(manifest))
+    }
+
+    /// `host` with `child` as a dependency and as a peer.
+    fn child_named_as_peer(optional: bool) -> serde_json::Value {
+        serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": { "child": "1.0.0" },
+            "peerDependencies": { "child": "^1.0.0" },
+            "peerDependenciesMeta": { "child": { "optional": optional } },
+        })
+    }
+
+    #[test]
+    fn a_dependency_named_as_a_peer_is_ambiguous_unless_the_walk_always_drops_it() {
+        let stands_in = |optional, auto_install_peers| {
+            manifest_stands_in(
+                "host",
+                &child_named_as_peer(optional),
+                WorkspaceTreeCtx::default().with_auto_install_peers(auto_install_peers),
+                WorkspaceLockfileReuse::default(),
+            )
+        };
+        assert!(stands_in(false, true));
+        assert!(!stands_in(false, false));
+        assert!(!stands_in(true, true));
+    }
+
+    #[test]
+    fn a_reusable_lockfile_vouches_for_a_recorded_snapshot() {
+        assert!(stands_in("host", WorkspaceLockfileReuse::default()));
+    }
+
+    #[test]
+    fn a_lockfile_that_only_pins_versions_vouches_for_no_manifest() {
+        let reuse = WorkspaceLockfileReuse { subtrees: false, ..Default::default() };
+        assert!(!stands_in("host", reuse));
+    }
+
+    #[test]
+    fn a_package_without_a_snapshot_has_no_recorded_children() {
+        assert!(!stands_in("unrecorded", WorkspaceLockfileReuse::default()));
+    }
+
+    #[test]
+    fn a_package_above_an_update_target_reads_its_own_manifest() {
+        let targets =
+            std::iter::once(("child".to_string(), None)).collect::<crate::UpdateTargets>();
+        let reuse = || WorkspaceLockfileReuse {
+            scope: UpdateReuseScope::Except(targets.clone()),
+            ..Default::default()
+        };
+        assert!(!stands_in("host", reuse()));
+        assert!(!stands_in("child", reuse()));
+    }
+}

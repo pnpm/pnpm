@@ -78,9 +78,9 @@ fn lacks_offline_metadata(outcome: &Result<RegistryPick, ResolveError>) -> bool 
 
 impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
     /// What a registry lookup that picked nothing resolves to. Without
-    /// offline metadata there is nothing to deduplicate against, so the
-    /// locked version is kept. A repick reads its manifest from the store,
-    /// and [`locked_pick`] answers when the store has none. Otherwise a
+    /// offline metadata there is nothing to deduplicate against, so a repick
+    /// keeps the locked version when the store holds its manifest, and a
+    /// kept version resolves as [`locked_pick`] allows. Otherwise a
     /// workspace package may stand in, or the outcome's error surfaces.
     pub(super) async fn unpicked_fallback(
         &self,
@@ -145,13 +145,17 @@ pub(crate) async fn peek_manifest_from_store(
 /// The locked package with the manifest the lockfile records for it, whose
 /// dependencies are the ones its snapshot pins. It stands in for a package
 /// whose own manifest cannot be read, such as an optional dependency the
-/// store lacks because this platform skips it.
+/// store lacks because this platform skips it. A reopened version has
+/// dependencies to pick again, which that manifest pins.
 fn locked_pick(
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
     spec: &RegistryPackageSpec,
     key_prefix: Option<&str>,
 ) -> Option<ResolveResult> {
+    if !opts.locked_manifest_stands_in || opts.refresh.repick_current_version {
+        return None;
+    }
     let current_pkg = reusable_locked_pkg(opts, spec)?;
     let manifest = current_pkg.manifest.as_deref()?.clone();
     locked_version_result(wanted_dependency, opts, spec, (current_pkg, key_prefix), manifest)

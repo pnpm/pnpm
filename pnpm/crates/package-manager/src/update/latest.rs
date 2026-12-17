@@ -285,6 +285,7 @@ impl LatestRewriteCtx<'_, '_> {
             },
             locked_package_policy: pnpm_resolving_resolver_base::LockedPackagePolicy::Verify,
             requires_original_manifest: false,
+            locked_manifest_stands_in: false,
             specifier: pnpm_resolving_resolver_base::ResolverSpecifierOptions {
                 calc_specifier: true,
                 range_spec_style: Some(self.range_spec_style),

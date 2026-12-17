@@ -313,6 +313,11 @@ pub enum ResolveDependencyTreeError {
 }
 
 impl ResolveDependencyTreeError {
+    /// Whether an offline resolve found no metadata to pick from.
+    pub(crate) fn lacks_offline_metadata(&self) -> bool {
+        matches!(self, Self::Pick(PickPackageError::NoOfflineMeta { .. }))
+    }
+
     /// Wrap a resolver-chain failure, keeping the pnpm error code of the ones
     /// that carry one. The chain hands back a type-erased
     /// [`ResolveError`], which drops the `miette::Diagnostic` facet, so the codes

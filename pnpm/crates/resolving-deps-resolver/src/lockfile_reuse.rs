@@ -76,7 +76,7 @@ pub(crate) fn current_pkg_from_lockfile(
         .or_else(|| registry_qualified.map(|(_, version)| version.to_string()));
     let resolution = current_resolution(metadata, &metadata_key, registry_context)?;
     let mut manifest_val = synthesize_manifest(&metadata_key.name, version.as_deref(), metadata);
-    attach_locked_dependencies(&mut manifest_val, lockfile, key, metadata);
+    attach_locked_dependencies(&mut manifest_val, lockfile, key);
     let published_at = lockfile.time
         .as_ref()
         .and_then(|time| time.get(&metadata_key.to_string()))
@@ -296,29 +296,21 @@ fn snapshot_dep_to_manifest_specifier(dep_ref: &SnapshotDepRef) -> String {
 
 /// Adds the children `lockfile` records for snapshot `key` as the
 /// manifest's dependency maps; see [`attach_snapshot_dependencies`].
-fn attach_locked_dependencies(
-    manifest: &mut Value,
-    lockfile: &Lockfile,
-    key: &PkgNameVerPeer,
-    metadata: &pnpm_lockfile::PackageMetadata,
-) {
+fn attach_locked_dependencies(manifest: &mut Value, lockfile: &Lockfile, key: &PkgNameVerPeer) {
     let snapshot = lockfile.snapshots
         .as_ref()
         .and_then(|snaps| snaps.get(key));
-    let declares_peers = metadata.peer_dependencies
-        .as_ref()
-        .is_some_and(|peers| !peers.is_empty());
     let own_peers = LockfileEntries::from(lockfile).own_peer_bindings(key);
-    attach_snapshot_dependencies(manifest, snapshot, |alias| {
-        declares_peers && own_peers.binds(alias)
-    });
+    attach_snapshot_dependencies(manifest, snapshot, |alias| own_peers.binds(alias));
 }
 
 /// Adds the snapshot's children as the manifest's dependency maps.
 ///
-/// A child for which `binds_own_peer` holds is left out: it is a resolved
-/// peer, not a dependency of the package. Listed as a dependency, it would
-/// stop being a peer wherever the walk's peer shadowing does not drop it.
+/// An `optionalDependencies` child for which `binds_own_peer` holds is left
+/// out: it is a resolved optional peer, and an optional dependency is never
+/// shadowed by a peer of the same name, so it would stop being a peer. A
+/// resolved required peer stays in `dependencies`, where the walk's peer
+/// shadowing already handles it.
 fn attach_snapshot_dependencies(
     manifest: &mut Value,
     snapshot: Option<&SnapshotEntry>,
@@ -327,23 +319,24 @@ fn attach_snapshot_dependencies(
     let (Value::Object(map), Some(snapshot)) = (manifest, snapshot) else {
         return;
     };
-    for (field, deps) in [
-        ("dependencies", &snapshot.dependencies),
-        ("optionalDependencies", &snapshot.optional_dependencies),
-    ] {
-        if let Some(deps) = deps {
-            map.insert(field.to_string(), manifest_dependency_map(deps, &binds_own_peer));
-        }
+    if let Some(deps) = &snapshot.dependencies {
+        map.insert("dependencies".to_string(), manifest_dependency_map(deps, |_| true));
+    }
+    if let Some(deps) = &snapshot.optional_dependencies {
+        map.insert(
+            "optionalDependencies".to_string(),
+            manifest_dependency_map(deps, |alias| !binds_own_peer(alias)),
+        );
     }
 }
 
 fn manifest_dependency_map(
     deps: &HashMap<PkgName, SnapshotDepRef>,
-    binds_own_peer: impl Fn(&PkgName) -> bool,
+    keep: impl Fn(&PkgName) -> bool,
 ) -> Value {
     Value::Object(
         deps.iter()
-            .filter(|(dep_name, _)| !binds_own_peer(dep_name))
+            .filter(|(dep_name, _)| keep(dep_name))
             .map(|(dep_name, dep_ref)| {
                 (dep_name.to_string(), Value::String(snapshot_dep_to_manifest_specifier(dep_ref)))
             })

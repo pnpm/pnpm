@@ -2,6 +2,7 @@ use super::{
     Arc,
     CurrentPkg,
     Path,
+    PkgNameVerPeer,
     PreferredVersionsOverlay,
     ResolveDependencyTreeError,
     ResolveOptions,
@@ -14,6 +15,7 @@ use super::{
     cached_workspace_final,
     completed_resolved_wanted,
     lock_recoverable,
+    locked_manifest_stands_in,
     manifest_hooks::{
         apply_manifest_hooks,
         original_manifest_opts,
@@ -184,7 +186,7 @@ where
         resolver,
         wanted,
         opts,
-        shared_workspace_key.as_ref(),
+        (shared_workspace_key.as_ref(), cache_key.fields().7.as_ref()),
         &mut canonical_workspace,
     )
     .await?;
@@ -216,7 +218,7 @@ pub(super) async fn resolve_or_reuse_workspace<Chain>(
     resolver: &Chain,
     wanted: &WantedDependency,
     opts: &ResolveOptions,
-    shared_workspace_key: Option<&SharedWorkspaceWantedKey>,
+    (shared_workspace_key, prior_key): (Option<&SharedWorkspaceWantedKey>, Option<&PkgNameVerPeer>),
     canonical_workspace: &mut Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
 ) -> Result<pnpm_resolving_resolver_base::ResolveResult, ResolveDependencyTreeError>
 where
@@ -244,7 +246,11 @@ where
         ));
     }
     let opts = original_manifest_opts(ctx, opts).await?;
-    let result = run_resolver_chain(ctx, resolver, wanted, &opts).await?;
+    let mut outcome = run_resolver_chain(ctx, resolver, wanted, &opts).await;
+    if let Some(opts) = stand_in_opts(ctx, wanted, (&opts, prior_key), &outcome) {
+        outcome = run_resolver_chain(ctx, resolver, wanted, &opts).await;
+    }
+    let result = outcome?;
     if let Some(shared_workspace_key) = shared_workspace_key
         && let Some(canonical) = canonical_workspace_resolution(
             &result,
@@ -260,6 +266,27 @@ where
         ));
     }
     Ok(result)
+}
+
+/// The options to ask the resolver chain again with, when `outcome` found no
+/// offline metadata for the package locked at `prior_key` and
+/// [`fn@locked_manifest_stands_in`] holds.
+fn stand_in_opts(
+    ctx: &TreeCtx,
+    wanted: &WantedDependency,
+    (opts, prior_key): (&ResolveOptions, Option<&PkgNameVerPeer>),
+    outcome: &Result<pnpm_resolving_resolver_base::ResolveResult, ResolveDependencyTreeError>,
+) -> Option<ResolveOptions> {
+    if !outcome.as_ref().is_err_and(ResolveDependencyTreeError::lacks_offline_metadata) {
+        return None;
+    }
+    let locked_manifest = opts.refresh.current_pkg
+        .as_ref()
+        .and_then(|current_pkg| current_pkg.manifest.as_deref());
+    if !locked_manifest_stands_in(ctx, wanted, prior_key?, locked_manifest) {
+        return None;
+    }
+    Some(ResolveOptions { locked_manifest_stands_in: true, ..opts.clone() })
 }
 
 /// Resolve `wanted` through the resolver chain. A missing version is
