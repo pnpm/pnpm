@@ -232,6 +232,41 @@ test('a custom resolver receives inherited preferredVersions as own entries', as
   expect({ ...received }).toEqual({ any: { '1.0.0': 'version' }, other: { '2.0.0': 'version' } })
 })
 
+test('a custom resolver receives a preferred version of a package named __proto__ as an own entry', async () => {
+  const resolve = jest.fn<NonNullable<CustomResolver['resolve']>>(() => ({
+    id: 'test@1.0.0',
+    resolution: { tarball: 'file://test.tgz', integrity: 'sha512-test' },
+  }))
+  const customResolver: CustomResolver = {
+    canResolve: () => true,
+    resolve,
+  }
+
+  const { resolve: resolvePackage } = createResolver(async () => new Response(''), () => undefined, {
+    customResolvers: [customResolver],
+    cacheDir: '/tmp/test-cache',
+    offline: false,
+    preferOffline: false,
+    retry: {},
+    timeout: 60000,
+    storeDir: '.store',
+    registriesByScope: { default: 'https://registry.npmjs.org/' },
+  })
+
+  const preferredVersions = Object.create(null) as Record<string, Record<string, 'version' | 'range' | 'tag'>>
+  preferredVersions['__proto__'] = { '1.0.0': 'version' }
+  preferredVersions.any = { '2.0.0': 'version' }
+
+  await resolvePackage(
+    { alias: 'any', bareSpecifier: '2.0.0' },
+    { lockfileDir: '/test', projectDir: '/test', preferredVersions }
+  )
+
+  const received = resolve.mock.calls[0][1].preferredVersions
+  expect(Object.keys(received).sort()).toEqual(['__proto__', 'any'])
+  expect(Object.getOwnPropertyDescriptor(received, '__proto__')?.value).toEqual({ '1.0.0': 'version' })
+})
+
 test('custom resolver can intercept any protocol', async () => {
   const customResolver: CustomResolver = {
     canResolve: (wantedDependency: WantedDependency) => {
