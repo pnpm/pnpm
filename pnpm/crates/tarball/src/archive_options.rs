@@ -35,20 +35,19 @@ pub struct ArchiveStoreContext<'a> {
     ///
     /// [#263]: https://github.com/pnpm/pacquet/issues/263
     pub index_writer: Option<Arc<StoreIndexWriter>>,
-    /// Mirrors pnpm's `verify-store-integrity` / `verifyStoreIntegrity`
-    /// setting. When `true` (pnpm's default) each cached CAFS file is
-    /// stat'ed and optionally re-hashed before reuse. When `false` the
-    /// index is trusted and the import fails lazily if a blob is
-    /// missing, trades the per-file stat / optional rehash for the
-    /// risk that a mutated or corrupt store serves stale content until
-    /// the next integrity-full install.
+    /// `verify-store-integrity` / `verifyStoreIntegrity` setting. When
+    /// `true` (default) each cached CAFS file is stat'ed and optionally
+    /// re-hashed before reuse. When `false` the index is trusted and
+    /// the import fails lazily if a blob is missing, trades the
+    /// per-file stat / optional rehash for the risk that a mutated or
+    /// corrupt store serves stale content until the next integrity-full
+    /// install.
     pub verify_integrity: bool,
-    /// Mirrors pnpm's `strictStorePkgContentCheck` setting (default
-    /// `true`). A store row whose bundled manifest names a package other
-    /// than the row's key does fails the install under it, and is used
-    /// with a warning without it. See
-    /// [`pnpm_store_dir::pkg_content_mismatch`] for what counts as a
-    /// disagreement.
+    /// `strictStorePkgContentCheck` setting (default `true`). A store
+    /// row whose bundled manifest names a package other than the row's
+    /// key fails the install under it, and is used with a warning
+    /// without it. See [`pnpm_store_dir::pkg_content_mismatch`] for
+    /// what counts as a disagreement.
     pub strict_pkg_content_check: bool,
     /// Install-scoped dedup cache shared across every cached-tarball
     /// lookup. Ports pnpm's `verifiedFilesCache: Set<string>`: a CAFS

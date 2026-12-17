@@ -76,9 +76,8 @@ fn parses_ignore_scripts_from_yaml_and_applies() {
     assert!(config.ignore_scripts);
 }
 
-/// Port of upstream's `respects testPattern` / `respects
-/// changedFilesIgnorePattern` config tests: both settings come from
-/// `pnpm-workspace.yaml` and default to unset (pacquet: an empty list).
+/// Both `testPattern` and `changedFilesIgnorePattern` come from
+/// `pnpm-workspace.yaml` and default to an empty list.
 #[test]
 fn parses_test_pattern_and_changed_files_ignore_pattern_from_yaml_and_applies() {
     let yaml = r"

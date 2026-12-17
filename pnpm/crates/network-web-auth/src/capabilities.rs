@@ -109,8 +109,7 @@ pub trait StdoutIsTty {
     fn stdout_is_tty() -> bool;
 }
 
-/// Open `url` in the user's default browser. Mirrors the TS `open`
-/// package.
+/// Open `url` in the user's default browser.
 pub trait OpenUrl {
     fn open_url(url: &str) -> io::Result<()>;
 }

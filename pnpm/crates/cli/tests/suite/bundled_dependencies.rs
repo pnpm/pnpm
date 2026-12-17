@@ -1,5 +1,4 @@
-//! Ports of the TypeScript `bundledDependencies` install suite
-//! (`installing/deps-installer/test/install/bundledDependencies.ts`).
+//! Tests for `bundledDependencies` during install.
 
 pub use _utils::{
     append_workspace_yaml_key,

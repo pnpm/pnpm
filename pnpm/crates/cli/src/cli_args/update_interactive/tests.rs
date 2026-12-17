@@ -792,8 +792,7 @@ mod selection {
     }
 }
 
-// The scripted prompt behind [`UpdatePrompt::Scripted`], and the ports of
-// <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/installing/commands/test/update/interactive.ts> it carries.
+// The scripted prompt behind [`UpdatePrompt::Scripted`].
 
 /// What one prompt put in front of the user.
 struct SeenPrompt {

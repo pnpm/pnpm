@@ -100,7 +100,7 @@ pub fn unsupported_option_error(operation: &str, option: &str) -> napi::Error {
         message: format!(
             "`{option}` is not supported by `{operation}` in the pnpm Rust engine binding yet.",
         ),
-        hint: Some("Remove the option or keep using the TypeScript engine for this call.".into()),
+        hint: Some("Remove the unsupported option.".into()),
     })
 }
 

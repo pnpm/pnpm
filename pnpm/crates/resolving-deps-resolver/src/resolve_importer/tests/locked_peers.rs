@@ -613,8 +613,7 @@ async fn optional_peer_is_not_hoisted_from_a_sibling_or_a_lockfile_only_version(
     assert_eq!(result.peers_result.direct_dependencies_by_alias.get("peer-c"), None);
 }
 
-/// TS: `should return the intersection of two compatible ranges`
-/// (`resolvePeers.ts:513`). Consumers wanting `2` and `^2.2.0` share
+/// Consumers wanting `2` and `^2.2.0` share
 /// the intersected range `>=2.2.0 <3.0.0-0`, the resolver stub keys on
 /// that exact specifier, so the single hoisted provider proves both the
 /// intersection and its canonical rendering.

@@ -55,10 +55,8 @@ fn pkg(name: &str, current: &str, target: &str, group: DependencyGroup) -> Outda
     }
 }
 
-// Mirrors `outdated() skips dependencies resolved from local refs` in
-// <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/outdated/test/outdated.spec.ts>: a dependency
-// resolved to a local `link:`/`file:`/`workspace:` ref has no
-// lockfile-pinned semver, so `collect_outdated` drops it before any
+// A dependency resolved to a local `link:`/`file:`/`workspace:` ref has
+// no lockfile-pinned semver, so `collect_outdated` drops it before any
 // registry fetch even when its manifest specifier is a plain semver range.
 #[test]
 fn current_versions_record_local_refs_without_a_version() {
@@ -293,11 +291,9 @@ fn dependent_names_are_sanitized_for_terminal_output() {
     assert_eq!(render_dependents(&dependents), "app[2J");
 }
 
-// Mirrors the `getCellWidth(data, 3, 30)` clamp of pnpm 11's recursive
-// renderer in <https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/deps/inspection/commands/src/outdated/recursive.ts>.
 // A dependency that a dozen workspace projects declare with different
 // ranges lists all of them in one cell, which sizes the `Dependents` column
-// past any terminal unless the cell wraps.
+// past any terminal unless the cell wraps (clamped to width 3..30).
 #[test]
 fn recursive_table_wraps_the_dependents_column() {
     // The last dependent is one unbreakable name longer than the clamp, so the

@@ -130,9 +130,9 @@ fn batch_file_script_shell_rejected_on_windows() {
     }
 }
 
-/// Upstream's `isWindowsBatchFile` gates on `process.platform === 'win32'`,
-/// so a Linux user pointing scriptShell at `something.cmd` is left
-/// alone (it'd fail elsewhere, but that's not this guard's job).
+/// `is_windows_batch_file` gates on `cfg(windows)`, so a Linux user
+/// pointing `scriptShell` at `something.cmd` is left alone (it'd fail
+/// elsewhere, but that's not this guard's job).
 #[test]
 fn batch_file_script_shell_allowed_on_posix() {
     let path = Path::new("/tmp/weird.cmd");

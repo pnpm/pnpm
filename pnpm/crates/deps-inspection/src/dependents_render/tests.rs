@@ -91,7 +91,6 @@ fn opts(depth: Option<usize>) -> RenderDependentsOptions {
     RenderDependentsOptions { long: false, depth }
 }
 
-// Port of upstream's 'renders searchMessage below the root label' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn renders_search_message_below_the_root_label() {
     let results = vec![DependentsTree {
@@ -116,7 +115,6 @@ fn renders_search_message_below_the_root_label() {
     );
 }
 
-// Port of upstream's 'does not render extra line when searchMessage is undefined' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn does_not_render_extra_line_when_search_message_is_undefined() {
     let results =
@@ -132,7 +130,6 @@ fn does_not_render_extra_line_when_search_message_is_undefined() {
     assert!(lines[1].contains("my-project"));
 }
 
-// Port of upstream's 'depth limits how deep the tree is rendered' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn depth_limits_how_deep_the_tree_is_rendered() {
     let with_depth = render_dependents_tree(&deep_tree(), &opts(Some(1)));
@@ -177,7 +174,6 @@ fn maximum_depth_renders_the_same_as_no_depth() {
     );
 }
 
-// Port of upstream's 'renders displayName instead of name when provided' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn renders_display_name_instead_of_name_when_provided() {
     let results = vec![DependentsTree {
@@ -206,7 +202,6 @@ fn renders_display_name_instead_of_name_when_provided() {
     assert!(output.contains("my-project@0.0.0"));
 }
 
-// Port of upstream's 'falls back to name when displayName is undefined' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn falls_back_to_name_when_display_name_is_undefined() {
     let results =
@@ -217,7 +212,6 @@ fn falls_back_to_name_when_display_name_is_undefined() {
     assert!(output.contains("foo@1.0.0"));
 }
 
-// Port of upstream's 'renders package with no dependents and a searchMessage' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn renders_package_with_no_dependents_and_a_search_message() {
     let results = vec![DependentsTree {
@@ -254,7 +248,6 @@ fn tree_output_omits_requires() {
     assert!(!output.contains("requires"), "output: {output}");
 }
 
-// Port of upstream's 'whySummary > single package, single version' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn why_summary_single_package_single_version() {
     let results =
@@ -266,7 +259,6 @@ fn why_summary_single_package_single_version() {
     assert!(!output.contains("instances"));
 }
 
-// Port of upstream's 'whySummary > single package, multiple versions' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn why_summary_single_package_multiple_versions() {
     let results = vec![
@@ -280,7 +272,6 @@ fn why_summary_single_package_multiple_versions() {
     assert!(!output.contains("instances"));
 }
 
-// Port of upstream's 'whySummary > single package, same version with multiple peer variants shows instance count' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn why_summary_single_package_same_version_with_multiple_peer_variants_shows_instance_count() {
     let results = vec![
@@ -299,7 +290,6 @@ fn why_summary_single_package_same_version_with_multiple_peer_variants_shows_ins
     assert!(output.contains("Found 1 version, 2 instances of foo"));
 }
 
-// Port of upstream's 'whySummary > multiple different packages each get their own summary line' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn why_summary_multiple_different_packages_each_get_their_own_summary_line() {
     let results = vec![
@@ -314,7 +304,6 @@ fn why_summary_multiple_different_packages_each_get_their_own_summary_line() {
     assert!(output.contains("Found 2 versions of bar"));
 }
 
-// Port of upstream's 'whySummary > summary uses displayName when provided' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn why_summary_uses_display_name_when_provided() {
     let results = vec![
@@ -334,14 +323,12 @@ fn why_summary_uses_display_name_when_provided() {
     assert!(!output.contains("Found 2 versions of foo"));
 }
 
-// Port of upstream's 'whySummary > empty results produce no summary' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn empty_results_produce_no_summary() {
     let output = render_dependents_tree(&[], &opts(None));
     assert_eq!(output, "");
 }
 
-// Port of upstream's 'renderDependentsJson > includes searchMessage in JSON output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn includes_search_message_in_json_output() {
     let results = vec![DependentsTree {
@@ -356,7 +343,6 @@ fn includes_search_message_in_json_output() {
     assert_eq!(trees[0]["searchMessage"], "Matched by custom finder");
 }
 
-// Port of upstream's 'renderDependentsJson > depth truncates dependents in JSON output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn depth_truncates_dependents_in_json_output() {
     let parsed: Value = serde_json::from_str(&render_dependents_json(&deep_tree(), &opts(Some(1))))
@@ -381,7 +367,6 @@ fn depth_truncates_dependents_in_json_output() {
     );
 }
 
-// Port of upstream's 'renderDependentsJson > no depth option preserves full dependents in JSON output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn no_depth_option_preserves_full_dependents_in_json_output() {
     let parsed: Value = serde_json::from_str(&render_dependents_json(&deep_tree(), &opts(None)))
@@ -396,7 +381,6 @@ fn no_depth_option_preserves_full_dependents_in_json_output() {
     assert_eq!(mid_a_dependents[0]["name"], "root-project");
 }
 
-// Port of upstream's 'renderDependentsJson > includes displayName in JSON output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn includes_display_name_in_json_output() {
     let results = vec![DependentsTree {
@@ -427,7 +411,6 @@ fn includes_display_name_in_json_output() {
     assert!(importer_node.get("displayName").is_none());
 }
 
-// Port of upstream's 'renderDependentsJson > does not include searchMessage when undefined' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn does_not_include_search_message_when_undefined() {
     let results = vec![tree("foo", "1.0.0", vec![])];
@@ -462,7 +445,6 @@ fn includes_requires_in_json_output() {
     assert_eq!(parsed[0]["dependents"][0]["dependents"][0]["requires"], "workspace:*");
 }
 
-// Port of upstream's 'renderDependentsParseable > depth limits parseable output depth' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn depth_limits_parseable_output_depth() {
     let output = render_dependents_parseable(&deep_tree(), &opts(Some(1)));
@@ -475,7 +457,6 @@ fn depth_limits_parseable_output_depth() {
     assert!(lines.contains(&"root-project@0.0.0 > target@1.0.0"));
 }
 
-// Port of upstream's 'renderDependentsParseable > no depth option renders full paths in parseable output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn no_depth_option_renders_full_paths_in_parseable_output() {
     let output = render_dependents_parseable(&deep_tree(), &opts(None));
@@ -488,7 +469,6 @@ fn no_depth_option_renders_full_paths_in_parseable_output() {
     assert!(lines.contains(&"root-project@0.0.0 > target@1.0.0"));
 }
 
-// Port of upstream's 'renderDependentsParseable > uses displayName in parseable output' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn uses_display_name_in_parseable_output() {
     let results = vec![DependentsTree {
@@ -517,7 +497,6 @@ fn uses_display_name_in_parseable_output() {
     assert_eq!(output, "my-project@0.0.0 > other-component@2.0.0 > my-component@1.0.0");
 }
 
-// Port of upstream's 'renderDependentsParseable > renders parseable output with searchMessage result' (deps/inspection/list/test/renderDependentsTree.test.ts).
 #[test]
 fn renders_parseable_output_with_search_message_result() {
     let results = vec![DependentsTree {

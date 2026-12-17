@@ -63,10 +63,9 @@ pub const HOISTING_LIMITS_WORKSPACES: &str = "workspaces";
 /// member declares into its slot `node_modules/`, read from the
 /// slot's own `package.json` when one is materialized, else from the
 /// member's lockfile snapshot, else (with neither source) linking the
-/// whole root as a last resort. It mirrors pnpm; each package's slot
-/// holds only its own declared children, and a transitive sibling
-/// resolves through the chain (`comp3 → comp2 → comp1`) rather than
-/// an all-to-all clique.
+/// whole root as a last resort. Each package's slot holds only its own
+/// declared children, and a transitive sibling resolves through the
+/// chain (`comp3 → comp2 → comp1`) rather than an all-to-all clique.
 ///
 /// ## Why this is safe
 /// It fires only for importers whose manifest declares

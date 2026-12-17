@@ -241,8 +241,7 @@ pub(super) fn strip_build_metadata(version: &str) -> &str {
 }
 
 /// Resolve a path's realpath, falling back to the input when it doesn't
-/// exist yet. Mirrors upstream's `realpathMissing` for the lifecycle
-/// `INIT_CWD`-adjacent modules dir.
+/// exist yet (used for the lifecycle `INIT_CWD`-adjacent modules dir).
 pub(super) fn realpath_missing(path: &Path) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }

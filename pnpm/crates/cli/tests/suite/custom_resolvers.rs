@@ -1,8 +1,7 @@
 //! Custom resolvers from a `.pnpmfile.cjs` `resolvers` export: chain
 //! precedence over the built-in resolvers, `shouldRefreshResolution`
 //! forcing re-resolution past the prefer-frozen fast path, and hook
-//! failures aborting the install. Mirrors pnpm's
-//! `installing/deps-installer/test/install/customResolvers.ts`.
+//! failures aborting the install.
 
 #[cfg(unix)]
 use crate::_utils::{
@@ -324,9 +323,6 @@ fn failing_custom_resolver_keeps_urls_intact_in_a_terminal() {
     drop((root, mock_instance));
 }
 
-/// Port of upstream's `'custom resolver receives currentPkg on
-/// subsequent installs'` (`installing/deps-installer/test/install/customResolvers.ts`).
-///
 /// The first install records the npm resolver's pick, a `Registry`
 /// (`{integrity}`-only) lockfile entry. The second install is forced to
 /// re-resolve via `shouldRefreshResolution`; the resolver must receive

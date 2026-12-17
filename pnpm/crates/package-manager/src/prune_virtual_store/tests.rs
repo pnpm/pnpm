@@ -42,8 +42,7 @@ fn missing_modules_file_prunes() {
 
 /// Defensive contract only: the real caller never passes `Some("")`
 /// because `read_modules_manifest` defaults an empty on-disk `prunedAt`
-/// to "now". An empty timestamp is treated as falsy (prune), matching
-/// upstream's `modulesFile?.prunedAt` check.
+/// to "now". An empty timestamp is treated as falsy (prune).
 #[test]
 fn empty_pruned_at_prunes() {
     assert!(should_prune_virtual_store(false, Some(""), SEVEN_DAYS_MINUTES, now()));

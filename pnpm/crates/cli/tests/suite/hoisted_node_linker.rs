@@ -560,8 +560,7 @@ fn node_major() -> u32 {
         .expect("node major is numeric")
 }
 
-/// TS: `install only the dependencies of the specified importer, when
-/// node-linker is hoisted` (`multipleImporters.ts:87`). The subset
+/// The subset
 /// install lands the selected project's dependency at the workspace
 /// root, the unselected dependency is absent, and the wanted lockfile keeps
 /// the unselected importer's entries.
@@ -763,8 +762,6 @@ fn a_nested_copy_is_removed_once_its_version_wins_the_root_slot() {
     assert!(!stale.exists(), "a stale project-local link must not survive a reinstall");
 }
 
-/// TS: `bins of a nested package are removed when the package is deduped
-/// into the root node_modules` (`hoistedNodeLinker/install.ts`).
 #[test]
 fn bins_of_a_nested_copy_are_removed_with_it() {
     const BIN_PKG: &str = "@pnpm.e2e/hello-world-js-bin";
@@ -820,8 +817,7 @@ fn bins_of_a_nested_copy_are_removed_with_it() {
     assert_bin_linked(&fixture.workspace.join("node_modules/.bin").join(BIN_NAME));
 }
 
-/// TS: `overwriting (…@3.0.0 with …@latest)`
-/// (`hoistedNodeLinker/install.ts:61`), on registry-mock fixtures:
+/// On registry-mock fixtures:
 /// re-adding at `@latest` replaces the on-disk hoisted directory with
 /// the newly resolved version.
 #[test]
@@ -861,8 +857,7 @@ fn overwriting_is_positive_with_latest() {
     drop((root, mock_instance));
 }
 
-/// TS: `overwriting existing files in node_modules`
-/// (`hoistedNodeLinker/install.ts:83`): a pre-existing wrong occupant
+/// A pre-existing wrong occupant
 /// (a symlink squatting the package's path) is replaced by the real
 /// package.
 #[test]
@@ -894,8 +889,7 @@ fn overwriting_existing_files_in_node_modules() {
     drop((root, mock_instance));
 }
 
-/// TS: `preserve subdeps on update` (`hoistedNodeLinker/install.ts:97`):
-/// updating the parent replaces its directory but keeps the untouched
+/// Updating the parent replaces its directory but keeps the untouched
 /// nested conflict copy.
 #[test]
 fn preserve_subdeps_on_update() {
@@ -934,8 +928,7 @@ fn preserve_subdeps_on_update() {
     drop((root, mock_instance));
 }
 
-/// TS: `adding a new dependency to one of the workspace projects`
-/// (`hoistedNodeLinker/install.ts:119`): the added dep hoists into the
+/// The added dep hoists into the
 /// shared root `node_modules` and only the targeted member's manifest
 /// changes.
 #[test]
@@ -987,8 +980,7 @@ fn adding_a_new_dependency_to_a_workspace_project() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing the same package with alias and no alias`
-/// (`hoistedNodeLinker/install.ts:172`): the aliased dir, the
+/// The aliased dir, the
 /// real-named dir, and the aliasing package all materialize, at one
 /// underlying version.
 #[test]
@@ -1024,9 +1016,7 @@ fn installing_same_package_with_alias_and_no_alias() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing with hoisted node-linker a package that is a peer
-/// dependency of itself` (`hoistedNodeLinker/install.ts:329`,
-/// pnpm/pnpm#8854): the self-peer must not be recorded as a
+/// The self-peer must not be recorded as a
 /// `peerDependencies` entry in the lockfile.
 #[test]
 fn package_that_is_peer_dependency_of_itself() {

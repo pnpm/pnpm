@@ -10,13 +10,9 @@
 //! become unreachable after the rewrite are pruned from the graph so
 //! they don't surface in the lockfile.
 //!
-//! Pacquet's lockfile importer-version writer does not yet support
-//! `file:<workspace>` direct-dep entries, when an importer's
 //! `direct_dependencies_by_alias` still carries an injected workspace
-//! depPath after this pass, the lockfile writer panics in
-//! `importer_dep_version`. In practice this pass is what keeps the
-//! install from hitting that panic on every `dependenciesMeta.injected`
-//! workspace edge; with `dedupeInjectedDeps: false`, an injected
+//! depPath after this pass, `importer_dep_version` panics when writing
+//! the lockfile. With `dedupeInjectedDeps: false`, an injected
 //! workspace dep whose children don't subset still trips the writer.
 
 use rustc_hash::FxHashSet as HashSet;

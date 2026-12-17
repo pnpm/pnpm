@@ -1,10 +1,7 @@
-//! `pnpm update --latest` over `jsr:` dependencies, ported from
-//! [`pnpm11/installing/commands/test/update/jsr.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/installing/commands/test/update/jsr.ts).
+//! `pnpm update --latest` over `jsr:` dependencies.
 //!
-//! Upstream pins `latest` with `addDistTag` first; the fixture registry
-//! already serves 2.0.0 as the highest published version of
-//! `@jsr/pnpm-e2e__bar`, so the ports assert the same end state without
-//! it.
+//! The fixture registry serves `2.0.0` as the highest published version
+//! of `@jsr/pnpm-e2e__bar`.
 
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;

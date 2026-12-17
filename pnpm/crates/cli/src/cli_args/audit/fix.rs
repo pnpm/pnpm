@@ -64,8 +64,7 @@ use update::advisory_choices;
 
 /// Filter `report`'s advisories down to the set both fix methods and the
 /// interactive prompt operate on: severity at or above `audit_level` and
-/// not suppressed by `audit.ignore`. Mirrors pnpm's
-/// `filterAdvisoriesForFix`.
+/// not suppressed by `audit.ignore`.
 pub(crate) fn filter_advisories_for_fix(
     report: &AuditReport,
     audit_level: ConfigAuditLevel,
@@ -98,8 +97,7 @@ pub(crate) struct PruneIgnoredGhsasResult {
 
 /// Split `ignored_ghsas` into those still present in `report` (normalized
 /// to their canonical spelling and deduplicated (`retained`)) and those
-/// that aren't, in their original spelling (`pruned`). Mirrors pnpm's
-/// `pruneIgnoredGhsas`.
+/// that aren't, in their original spelling (`pruned`).
 pub(crate) fn prune_ignored_ghsas(
     ignored_ghsas: &[String],
     report: &AuditReport,
@@ -382,8 +380,7 @@ pub(crate) fn minimum_release_age_excludes(
 }
 
 /// Merge `added` into the project-local `minimumReleaseAgeExclude` and persist
-/// the canonical result. Mirrors pnpm's `writeSettings` re-merge of
-/// `[...existing, ...added]`.
+/// the canonical result.
 pub(crate) fn write_age_excludes(
     settings_dir: &std::path::Path,
     added: &[String],
@@ -408,8 +405,7 @@ pub(crate) struct IgnoredVulnerabilities {
     pub ignore_ghsas: Vec<String>,
 }
 
-/// Merge the requested ignores into `audit.ignore` and persist
-/// them. Mirrors pnpm's `ignore()`:
+/// Merge the requested ignores into `audit.ignore` and persist them:
 /// `--ignore-unfixable` adds every advisory with no inferable fix (erroring
 /// when one lacks a GHSA id); otherwise the `--ignore` GHSA ids are added.
 pub(crate) fn ignore_vulnerabilities(

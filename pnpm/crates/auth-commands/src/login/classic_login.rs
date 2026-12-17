@@ -219,7 +219,6 @@ fn token_from_response(text: &str) -> Result<String, AddUserError> {
 /// parsed for `authUrl` / `doneUrl`), everything else a terminal error.
 fn add_user_error_to_op<Reporter: self::Reporter>(error: AddUserError) -> ClassicLoginOpError {
     match error {
-        // Mirrors pnpm's `err.responseHeaders.get('www-authenticate')?.includes('otp')`.
         AddUserError::Http { status, text, www_authenticate }
             if status == 401
                 && www_authenticate

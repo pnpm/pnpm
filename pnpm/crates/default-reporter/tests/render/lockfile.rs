@@ -317,8 +317,7 @@ fn append_only_prints_the_skipped_resolution_with_the_footer() {
 }
 
 /// A resolution-failure skip on a direct optional dependency
-/// (`parents: []`, prefix == cwd) renders the same info line as
-/// upstream's `reportSkippedOptionalDependencies`; a transitive skip
+/// (`parents: []`, prefix == cwd) renders an info line; a transitive skip
 /// (non-empty `parents`) stays silent.
 #[test]
 fn skipped_optional_resolution_failure_renders_only_top_level() {

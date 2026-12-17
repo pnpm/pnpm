@@ -628,10 +628,9 @@ fn engine_strict_hard_fails_a_required_incompatible_dep() {
     );
     assert!(lenient.is_ok(), "without engine_strict a required incompatible dep is only a warning");
 }
-/// The graph of TS `fail on unsupported dependency of optional
-/// dependency` (`optionalDependencies.ts:552`): an installable
-/// optional's *regular* dependency is incompatible, so the required
-/// dispatch wins over the snapshot-level `optional: true` flag.
+/// An installable optional's *regular* dependency is incompatible, so
+/// the required dispatch wins over the snapshot-level `optional: true`
+/// flag.
 #[test]
 fn engine_strict_fails_incompatible_regular_dep_of_installed_optional() {
     recording_reporter!(reset_events, take_events);

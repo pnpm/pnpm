@@ -1,18 +1,16 @@
 //! Reconcile an existing `node_modules` with the wanted lockfile before
-//! linking: the port of the removal half of pnpm's `modules-cleaner`
-//! `prune`. Removes direct-dependency links (and their bin shims) the
+//! linking: remove direct-dependency links (and their bin shims) the
 //! wanted lockfile no longer records (or, under `dedupeDirectDeps`, that
-//! the workspace root now provides) unlinks hoisted aliases absent
-//! from the wanted hoist plan, and emits the `pnpm:root` `removed` and
-//! `pnpm:stats` `removed` events pnpm emits from the same spot. Runs
-//! before the link passes so a follow-up hoist can claim the vacated
-//! slots; over-removal of a still-wanted entry is self-healing because
-//! everything wanted is re-linked right after.
+//! the workspace root now provides), unlink hoisted aliases absent
+//! from the wanted hoist plan, and emit the `pnpm:root` `removed` and
+//! `pnpm:stats` `removed` events. Runs before the link passes so a
+//! follow-up hoist can claim the vacated slots; over-removal of a
+//! still-wanted entry is self-healing because everything wanted is
+//! re-linked right after.
 //!
 //! Orphan *virtual-store directories* are deliberately not removed
 //! here: they are the modules cache, swept by the throttled
-//! package manager's `prune_virtual_store` pass (`modulesCacheMaxAge`), exactly
-//! like upstream's `pruneVirtualStore` gate.
+//! package manager's `prune_virtual_store` pass (`modulesCacheMaxAge`).
 
 use crate::{
     SkippedSnapshots,

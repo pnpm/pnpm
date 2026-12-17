@@ -199,10 +199,8 @@ pub(super) fn normalized_pattern(pattern: Option<&[String]>) -> &[String] {
 /// `included`: a `--prod`<->full switch is satisfied by relinking the
 /// newly-selected groups plus the targeted removal of the now-excluded
 /// ones ([`crate::prune_direct_deps_excluded_by_groups`]), not by
-/// deleting the directory. pnpm never purges the root project's
-/// `node_modules` for an included mismatch: its `validateModules` only
-/// does so for non-root importers (the `lockfileDir !== rootDir` check
-/// in [`pnpm11/installing/deps-installer/src/install/validateModules.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/installing/deps-installer/src/install/validateModules.ts))
+/// deleting the directory. The root project's `node_modules` is never
+/// purged for an `included` mismatch (only non-root importers are),
 /// so purging here would destroy the user's own non-pnpm entries (a
 /// vendored directory, stray files) on a routine flag change. The
 /// up-to-date fast path still compares `included` via
@@ -216,7 +214,7 @@ pub(crate) fn modules_layout_consistent_with(
     // patterns; neither the follow-up install nor a hoisted `fetch`
     // (which leaves `node_modules` untouched) must read that forced
     // difference as layout drift and purge `node_modules`.
-    // Patterns compare normalized (upstream's `?? []`): `None` and an
+    // Patterns compare normalized (`?? []`): `None` and an
     // empty list are the same disabled state, so the pair must not read
     // as layout drift, a purge every install for `hoistPattern: []`
     // projects, and a spurious `*_DIFF` error for `add` / `remove`.

@@ -31,12 +31,10 @@
 //! pick up anyway.
 //!
 //! Both the pattern and the candidate are normalized the same way before
-//! matching: backslashes become `/` and a trailing `/` is stripped. This
-//! mirrors upstream's pattern `replace(/\\/g, '/')` together with
-//! micromatch's separator handling, which treats `\` in the candidate as a
-//! path separator too, so a Windows `ProjectRootDir` rendered with
-//! backslashes by [`PathBuf::to_string_lossy`](std::path::PathBuf) still
-//! matches.
+//! matching: backslashes become `/` and a trailing `/` is stripped (matching
+//! micromatch's separator handling, which treats `\` as a path separator
+//! too), so a Windows `ProjectRootDir` rendered with backslashes by
+//! [`PathBuf::to_string_lossy`](std::path::PathBuf) still matches.
 
 use braces::{
     bracket_end,

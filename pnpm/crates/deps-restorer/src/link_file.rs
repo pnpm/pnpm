@@ -115,12 +115,6 @@ pub fn auto_optimistic_wire_method() -> WireImportMethod {
 ///
 /// macOS keeps clone-first: APFS `clonefile` is the platform's cheap
 /// primitive.
-///
-/// The hardlink-first order on Linux is a pnpm 12 change, shipped behind
-/// the major: the TypeScript CLI (pnpm 11) deliberately keeps clone-first
-/// there, because changing what the default materializes on disk is not a
-/// point-release change. The two `Auto` implementations intentionally
-/// diverge on this until pnpm 11 is retired.
 fn next_auto_tier(tier: u8) -> u8 {
     #[cfg(any(target_os = "linux", windows))]
     match tier {
@@ -149,12 +143,11 @@ fn downgrade_auto_tier(state: &AtomicU8, from: u8) {
 // reflink isn't available.
 //
 // The bitfield atomic is install-scoped, threaded down from
-// `Install::run`, mirroring upstream's per-importer closure capture:
-// pnpm's `createIndexedPackageImporter` builds a fresh closure per
-// install, so a second install that wires up `pnpm:package-import-method`
-// emits afresh. A module-static here would suppress emits on every
-// install after the first in the same process, fine for the one-shot
-// CLI today but a footgun for tests and any future embedded use.
+// `Install::run`, so a second install that wires up
+// `pnpm:package-import-method` emits afresh. A module-static here would
+// suppress emits on every install after the first in the same process,
+// fine for the one-shot CLI today but a footgun for tests and any
+// future embedded use.
 //
 // Each method gets two emits the first time it's used in an install: a
 // `tracing::info!` for human / diagnostic logs, and a
@@ -193,11 +186,8 @@ pub(crate) fn log_method_once<Reporter: self::Reporter>(
 ///
 /// * If `target_link` already exists, do nothing.
 /// * `target_link.parent()` must already exist; this is a leaf
-///   operation that does not create directories. Mirrors pnpm v11's
-///   `importFile` (see `fs/indexed-pkg-importer/src/importIndexedDir.ts`,
-///   `tryImportIndexedDir`), which mkdirs the unique parent set
-///   sequentially up-front and then calls into the import primitive
-///   per file. [`import_indexed_dir`](crate::import_indexed_dir()) is
+///   operation that does not create directories.
+///   [`import_indexed_dir`](crate::import_indexed_dir()) is
 ///   the production caller and handles that pre-pass.
 pub fn link_file<Reporter: self::Reporter>(
     logged: &AtomicU8,

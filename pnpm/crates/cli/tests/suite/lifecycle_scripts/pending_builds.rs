@@ -24,8 +24,7 @@ fn read_pending_builds(workspace: &Path) -> Vec<String> {
         .pending_builds
 }
 
-/// TS: `run pre/postinstall scripts` (`deps-restorer/test/index.ts:362`),
-/// the `ignoreScripts` tail. Ordering is pnpm's: projects first.
+/// The `ignoreScripts` tail. Ordering is pnpm's: projects first.
 #[test]
 fn ignore_scripts_records_the_project_and_its_deferred_dependency() {
     let CommandTempCwd {
@@ -119,8 +118,7 @@ fn an_install_that_runs_the_scripts_records_nothing() {
     drop((root, mock_instance));
 }
 
-/// TS: `pendingBuilds gets updated if install removes packages`
-/// (`deps-installer/test/lockfile.ts:614`). Dropping one of two
+/// Dropping one of two
 /// deferred dependencies shrinks the recorded list.
 #[test]
 fn removing_a_package_shrinks_the_list() {

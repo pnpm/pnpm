@@ -106,8 +106,7 @@ fn parses_parent_child_selectors() {
 #[test]
 fn range_operator_on_parent_does_not_split() {
     // Without the `[^ |@]>` constraint, `foo@>2>bar@>2` would split
-    // at the first `>` (inside the `>2` range). Mirrors upstream's
-    // exact disambiguation.
+    // at the first `>` (inside the `>2` range).
     let input = HashMap::from([
         ("foo@>2>bar@>2".to_string(), "1".to_string()),
         ("foo@3 || >=2>bar@3 || >=2".to_string(), "1".to_string()),

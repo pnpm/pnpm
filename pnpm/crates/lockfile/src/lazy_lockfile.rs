@@ -23,11 +23,10 @@ use std::{
 /// until a consumer actually needs the contents.
 ///
 /// The optimistic repeat-install fast path decides "Already up to
-/// date" from manifest mtimes alone (upstream's `checkDepsStatus`
-/// never reads the wanted lockfile on that path) so parsing a
-/// multi-megabyte YAML document up front is pure overhead for the
-/// repeat-install case. Commands that always need the lockfile call
-/// [`LazyLockfile::get`] immediately and behave as if it were loaded
+/// date" from manifest mtimes alone without reading the wanted lockfile,
+/// so parsing a multi-megabyte YAML document up front is pure overhead
+/// for the repeat-install case. Commands that always need the lockfile
+/// call [`LazyLockfile::get`] immediately and behave as if it were loaded
 /// eagerly.
 pub struct LazyLockfile {
     source: Option<(PathBuf, WantedLockfileSelection)>,

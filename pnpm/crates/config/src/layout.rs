@@ -83,10 +83,6 @@ impl Config {
     /// `project_dir`: the pinned [`lockfile_dir`], else the workspace root
     /// when the workspace shares one lockfile, else the project itself.
     ///
-    /// Mirrors pnpm's `lockfileDir ?? dir`, whose config reader has
-    /// already defaulted `lockfileDir` to `workspaceDir` for a shared
-    /// workspace lockfile.
-    ///
     /// [`lockfile_dir`]: Self::lockfile_dir
     #[must_use]
     pub fn lockfile_dir_for<'a>(&'a self, project_dir: &'a Path) -> &'a Path {

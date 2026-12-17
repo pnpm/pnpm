@@ -53,8 +53,7 @@ pub struct PickPolicy {
     pub pick_lowest_direct: bool,
     /// Force full packument metadata (per-version `time`) so the
     /// time-based cutoff and the no-downgrade trust check have publication
-    /// dates. Mirrors pnpm's `(time-based || no-downgrade) &&
-    /// !registrySupportsTimeField`.
+    /// dates when the registry does not declare `supportsTimeField`.
     pub full_metadata: bool,
     /// The same question asked of one registry, so a registry that declares
     /// `supportsTimeField` is not charged for full metadata because another

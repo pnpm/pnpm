@@ -105,8 +105,7 @@ fn probe_verdict(status: Option<StatusCode>) -> Option<bool> {
 /// and the rest of pacquet keeps the async runtime free of blocking
 /// work).
 ///
-/// Mirrors upstream's `graceful-git` "one retry" policy at one extra
-/// attempt on transient failure.
+/// Retries once on transient failure (matching `graceful-git`).
 pub struct RealGitRunner {
     pub git_bin: Option<PathBuf>,
     /// When set, `git ls-remote` connects to an `http(s)` remote only at

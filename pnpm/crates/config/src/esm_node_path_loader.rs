@@ -26,9 +26,8 @@
 //! the conditions of a `require()` as a `Set`, so the hook spreads them
 //! before searching.
 //!
-//! The hook sources are identical copies of the ones the TypeScript CLI
-//! embeds ([`pnpm11/exec/esm-node-path-loader/src/index.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/exec/esm-node-path-loader/src/index.ts)), the two must
-//! stay in sync so both CLIs inject the same `NODE_OPTIONS` value.
+//! The hook sources are kept in sync with `pnpm/esm-loader` so
+//! `NODE_OPTIONS` carries the same loader payload.
 
 use base64::{
     Engine as _,

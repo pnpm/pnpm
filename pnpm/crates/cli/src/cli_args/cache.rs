@@ -501,8 +501,7 @@ fn remove_pruned_dir(path: &Path, dry_run: bool) -> Result<(), String> {
 
 /// The registry directory of a cache-relative metadata path: its top-level
 /// component. For scoped packages the file lives one level deeper
-/// (`<registry>/@scope/name.jsonl`), so `parent()` would be wrong. Mirrors
-/// pnpm's cacheView walk to the top-most dir.
+/// (`<registry>/@scope/name.jsonl`), so `parent()` would be wrong.
 fn cache_registry_name(file_path: &str) -> String {
     Path::new(file_path)
         .components()

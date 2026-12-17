@@ -132,7 +132,7 @@ struct BunAssetName {
     musl: bool,
 }
 
-/// Match upstream's `^bun-([^-.]+)-([^-.]+)(-musl)?\.zip$` regex.
+/// Match Bun's `^bun-([^-.]+)-([^-.]+)(-musl)?\.zip$` release asset regex.
 fn parse_asset_name(file_name: &str) -> Option<BunAssetName> {
     let stem = file_name.strip_suffix(".zip")?;
     let body = stem.strip_prefix("bun-")?;

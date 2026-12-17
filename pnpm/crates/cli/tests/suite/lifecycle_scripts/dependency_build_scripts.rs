@@ -195,7 +195,7 @@ fn lifecycle_scripts_run_in_dependency_order() {
         .expect("parse output B");
 
     // `json-append` stores the `Number(new Date())` timestamp as a
-    // JSON string; mirror upstream's `+value` coercion.
+    // JSON string.
     let timestamp = |value: &serde_json::Value| -> u64 {
         value[0]
             .as_str()

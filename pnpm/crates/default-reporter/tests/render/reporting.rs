@@ -624,9 +624,8 @@ fn a_hide_linked_pattern_drops_matching_linked_entries_from_the_summary() {
     assert!(frame.contains("@other/tool"), "frame: {frame}");
 }
 
-/// Port of upstream's `groups lifecycle output when append-only and
-/// reporter-hide-prefix are used`: only the script's own output loses the
-/// prefix, the command echo and the `Done` line keep theirs.
+/// Only the script's own output loses the prefix; the command echo and
+/// the `Done` line keep theirs.
 #[test]
 fn hide_lifecycle_prefix_only_drops_it_from_output_lines() {
     let mut reporter = state_with_options(ReporterOptions {
