@@ -22,10 +22,9 @@ use std::{
 };
 
 impl WorkEnv {
-    /// Source-tree location for a pnpm revision: `<bench_dir>/pacquet`.
-    fn pacquet_source_dir(&self, revision: &str) -> PathBuf {
-        self.bench_dir(BenchId::PnpmRevision(revision))
-            .join("pacquet")
+    /// Source-tree location for a direct client revision: `<bench_dir>/pacquet`.
+    fn pacquet_source_dir(&self, id: BenchId) -> PathBuf {
+        self.bench_dir(id).join("pacquet")
     }
     /// Source-tree location for a pnpr revision: `<bench_dir>/pacquet`.
     /// A pnpr target builds from the same monorepo clone as a pacquet
@@ -52,9 +51,9 @@ impl WorkEnv {
             .trim()
             .to_string()
     }
-    /// Output binary a `pnpm@<rev>` target runs.
-    fn pnpm_binary(&self, revision: &str) -> PathBuf {
-        WorkEnv::client_binary_in(&self.pacquet_source_dir(revision))
+    /// Output binary a direct client target runs.
+    fn pnpm_binary(&self, id: BenchId) -> PathBuf {
+        WorkEnv::client_binary_in(&self.pacquet_source_dir(id))
     }
     /// The client binary a `pnpr@<rev>` build produces (the pnpr
     /// target builds the client and `pnpr` bins together).
@@ -140,13 +139,18 @@ impl WorkEnv {
             );
         for target in pnpr_first {
             match target.kind {
-                TargetKind::Pnpm => self.build_pacquet(&target.rev),
+                TargetKind::Pnpm => {
+                    self.build_pacquet(BenchId::PnpmRevision(&target.rev), &target.rev);
+                }
+                TargetKind::Pacquet => {
+                    self.build_pacquet(BenchId::PacquetRevision(&target.rev), &target.rev);
+                }
                 TargetKind::Pnpr => self.build_pnpr(&target.rev),
             }
         }
     }
-    pub(super) fn build_pacquet(&self, revision: &str) {
-        let dest = self.pnpm_binary(revision);
+    pub(super) fn build_pacquet(&self, id: BenchId, revision: &str) {
+        let dest = self.pnpm_binary(id);
 
         // Restored from the per-commit CI binary cache: nothing to build.
         if self.options.build.reuse_prebuilt_binaries && dest.is_file() {
@@ -154,14 +158,14 @@ impl WorkEnv {
             return;
         }
 
-        if self.reuse_pnpr_client_binary(revision) {
+        if self.reuse_pnpr_client_binary(id, revision) {
             return;
         }
 
         eprintln!("Revision: {revision:?} (pacquet)");
 
         let repository = self.repository();
-        let revision_repo = self.pacquet_source_dir(revision);
+        let revision_repo = self.pacquet_source_dir(id);
 
         // Resolve the revision against the source repository *before*
         // fetching, so the fetch can request the exact commit. A bare
@@ -188,7 +192,7 @@ impl WorkEnv {
         WorkEnv::remove_sibling_client_binary(&revision_repo, bin);
     }
     /// Reuse the client built by this revision's pnpr target, retaining its binary name.
-    fn reuse_pnpr_client_binary(&self, revision: &str) -> bool {
+    fn reuse_pnpr_client_binary(&self, id: BenchId, revision: &str) -> bool {
         if self.options.selection.targets
             .iter()
             .any(|target| target.kind == TargetKind::Pnpr && target.rev == revision)
@@ -202,7 +206,7 @@ impl WorkEnv {
                 // the bin name its revision declares.
                 let bin_name = from_pnpr.file_name().expect("client binary path has a file name");
                 let dest = self
-                    .pacquet_source_dir(revision)
+                    .pacquet_source_dir(id)
                     .join("target")
                     .join("release")
                     .join(bin_name);
@@ -211,7 +215,7 @@ impl WorkEnv {
                 }
                 fs::copy(&from_pnpr, &dest).expect("copy the client binary from the pnpr build");
                 let built = bin_name.to_str().expect("client bin name is UTF-8");
-                WorkEnv::remove_sibling_client_binary(&self.pacquet_source_dir(revision), built);
+                WorkEnv::remove_sibling_client_binary(&self.pacquet_source_dir(id), built);
                 return true;
             }
         }

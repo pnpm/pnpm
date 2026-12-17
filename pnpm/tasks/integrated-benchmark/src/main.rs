@@ -224,7 +224,7 @@ fn verify_prerequisites(
 ) {
     let has_pnpm_target = targets
         .iter()
-        .any(|target| target.kind == TargetKind::Pnpm);
+        .any(|target| matches!(target.kind, TargetKind::Pnpm | TargetKind::Pacquet));
     // A pnpr target builds the `pnpm` + `pnpr` binaries from the same
     // monorepo clone a pnpm target uses, so it needs the repository
     // and cargo just like a pnpm target does.

@@ -40,13 +40,13 @@ From the repo root:
 
 ```sh
 # Whole grid, every stack (pnpm must be built: cargo build --release --bin pnpm)
-cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm
+cargo run -p pnpm-ecosystem-e2e -- --pnpm "$PWD/target/release/pnpm"
 
 # One stack, both layouts
-cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm --stack vite-react
+cargo run -p pnpm-ecosystem-e2e -- --pnpm "$PWD/target/release/pnpm" --stack vite-react
 
 # Iterate without re-scaffolding
-cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm --stack vite-react --keep
+cargo run -p pnpm-ecosystem-e2e -- --pnpm "$PWD/target/release/pnpm" --stack vite-react --keep
 ```
 
 Exit code is non-zero if any cell fails. Per-cell logs are written to

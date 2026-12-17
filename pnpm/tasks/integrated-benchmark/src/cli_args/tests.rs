@@ -32,9 +32,10 @@ fn target_spec_unknown_prefix_is_rejected() {
 }
 
 #[test]
-fn target_spec_pacquet_prefix_is_rejected() {
-    let err = TargetSpec::from_str("pacquet@v9.0.0").unwrap_err();
-    assert!(err.contains("unknown kind"), "err = {err}");
+fn target_spec_pacquet_alias_is_accepted() {
+    let spec = TargetSpec::from_str("pacquet@main").unwrap();
+    assert_eq!(spec.kind, TargetKind::Pacquet);
+    assert_eq!(spec.rev, "main");
 }
 
 #[test]

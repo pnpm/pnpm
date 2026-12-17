@@ -8,7 +8,7 @@ export async function runBenchmark (args, { directory = 'bench-work-env', execut
   // Record-only: peak RSS lands in the scenario diagnostics and the Bencher
   // report, nothing gates on it yet.
   args = [...args, '--measure-memory']
-  const engines = ['pnpm', 'pnpr'].filter(engine => args.includes(`${engine}@HEAD`) && args.includes(`${engine}@main`))
+  const engines = ['pnpm', 'pacquet', 'pnpr'].filter(engine => args.includes(`${engine}@HEAD`) && args.includes(`${engine}@main`))
   if (engines.length === 0) return execute(args)
   // A harness that fails before its traced runs must not leave an earlier
   // run's counts in this work env to be attached to its report.
@@ -80,7 +80,7 @@ async function readSyscallCounts (directory, targets) {
 }
 
 function isTarget (arg) {
-  return ['pnpm@', 'pnpr@'].some(prefix => arg.startsWith(prefix))
+  return ['pnpm@', 'pacquet@', 'pnpr@'].some(prefix => arg.startsWith(prefix))
 }
 
 function executeBenchmark (args) {

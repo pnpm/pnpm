@@ -152,6 +152,7 @@ pub struct RegistryEndpoints {
 #[derive(Debug, Clone, Copy)]
 enum BenchId<'a> {
     PnpmRevision(&'a str),
+    PacquetRevision(&'a str),
     PnprRevision(&'a str),
     Static(&'a str),
 }
@@ -160,6 +161,7 @@ impl<'a> From<&'a TargetSpec> for BenchId<'a> {
     fn from(spec: &'a TargetSpec) -> Self {
         match spec.kind {
             TargetKind::Pnpm => BenchId::PnpmRevision(&spec.rev),
+            TargetKind::Pacquet => BenchId::PacquetRevision(&spec.rev),
             TargetKind::Pnpr => BenchId::PnprRevision(&spec.rev),
         }
     }
@@ -178,7 +180,10 @@ impl BenchId<'_> {
     /// Whether this bench id runs the Rust pacquet client, either
     /// directly or through a pnpr server.
     fn is_pacquet_like(self) -> bool {
-        matches!(self, BenchId::PnpmRevision(_) | BenchId::PnprRevision(_))
+        matches!(
+            self,
+            BenchId::PnpmRevision(_) | BenchId::PacquetRevision(_) | BenchId::PnprRevision(_),
+        )
     }
 
     /// Whether this is the proxy-cache populator (untimed setup that
@@ -192,7 +197,9 @@ impl BenchId<'_> {
     /// which never route to a per-revision mock.
     fn revision(&self) -> Option<&str> {
         match *self {
-            BenchId::PnpmRevision(rev) | BenchId::PnprRevision(rev) => Some(rev),
+            BenchId::PnpmRevision(rev)
+            | BenchId::PacquetRevision(rev)
+            | BenchId::PnprRevision(rev) => Some(rev),
             BenchId::Static(_) => None,
         }
     }
@@ -202,6 +209,7 @@ impl fmt::Display for BenchId<'_> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             BenchId::PnpmRevision(revision) => write!(f, "pnpm@{revision}"),
+            BenchId::PacquetRevision(revision) => write!(f, "pacquet@{revision}"),
             BenchId::PnprRevision(revision) => write!(f, "pnpr@{revision}"),
             BenchId::Static(name) => write!(f, "{name}"),
         }
@@ -270,7 +278,7 @@ impl WorkEnv {
             // pnpr server it talks to is started separately at benchmark
             // time and reached via the `PNPM_CONFIG_PNPR_SERVER` env var
             // that `install.bash` sources from `.pnpr-env`.
-            BenchId::PnpmRevision(_) | BenchId::PnprRevision(_) => {
+            BenchId::PnpmRevision(_) | BenchId::PacquetRevision(_) | BenchId::PnprRevision(_) => {
                 // Revisions disagree on the client bin name (`pnpm` on
                 // current checkouts, `pacquet` on older ones); resolve
                 // whichever this revision's build produced at script

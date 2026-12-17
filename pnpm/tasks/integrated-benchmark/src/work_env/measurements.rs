@@ -291,7 +291,9 @@ pub(super) fn collect_pnpr_direct_ratios(
         .iter()
         .filter_map(|(name, pnpr)| {
             let revision = name.strip_prefix("pnpr@")?;
-            let direct = commands_by_name.get(&format!("pnpm@{revision}"))?;
+            let direct = commands_by_name
+                .get(&format!("pnpm@{revision}"))
+                .or_else(|| commands_by_name.get(&format!("pacquet@{revision}")))?;
             Some(PnprDirectRatio {
                 revision: revision.to_string(),
                 pnpr_mean_seconds: pnpr.wall_clock.mean,
@@ -342,17 +344,34 @@ pub(super) fn render_diagnostics_markdown(
             format_ms(link_slots_mean(&target.phase_summary, "cold")),
         );
     }
-    if !diagnostics.pnpr_direct_ratios.is_empty() {
-        out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
-        for ratio in &diagnostics.pnpr_direct_ratios {
-            let _ = writeln!(
-                out,
-                "| pnpr@{} / pnpm@{} | {:.3} |",
-                ratio.revision, ratio.revision, ratio.ratio,
-            );
-        }
-    }
+    render_pnpr_direct_ratios_markdown(&mut out, diagnostics);
     out
+}
+
+fn render_pnpr_direct_ratios_markdown(out: &mut String, diagnostics: &BenchmarkDiagnostics) {
+    if diagnostics.pnpr_direct_ratios.is_empty() {
+        return;
+    }
+    let direct_prefix = direct_target_prefix(diagnostics);
+    out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
+    for ratio in &diagnostics.pnpr_direct_ratios {
+        let _ = writeln!(
+            out,
+            "| pnpr@{} / {direct_prefix}@{} | {:.3} |",
+            ratio.revision, ratio.revision, ratio.ratio,
+        );
+    }
+}
+
+fn direct_target_prefix(diagnostics: &BenchmarkDiagnostics) -> &'static str {
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id.starts_with("pacquet@"))
+    {
+        "pacquet"
+    } else {
+        "pnpm"
+    }
 }
 pub(super) fn contains_uninstrumented_pnpr_main(diagnostics: &BenchmarkDiagnostics) -> bool {
     diagnostics.targets

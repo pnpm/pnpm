@@ -156,6 +156,9 @@ pub struct TargetSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
     Pnpm,
+    /// Legacy alias for [`Self::Pnpm`] kept while CI workflows migrate from
+    /// `pacquet@<rev>` to `pnpm@<rev>`.
+    Pacquet,
     /// A pnpm client driven through a pnpr resolver server.
     /// Builds both the `pnpm` and `pnpr` binaries from the revision's
     /// monorepo clone, boots a per-target pnpr server with an isolated
@@ -172,6 +175,7 @@ impl FromStr for TargetSpec {
             .ok_or_else(|| format!("target {input:?}: must be `pnpm@<rev>` or `pnpr@<rev>`"))?;
         let kind = match prefix {
             "pnpm" => TargetKind::Pnpm,
+            "pacquet" => TargetKind::Pacquet,
             "pnpr" => TargetKind::Pnpr,
             other => {
                 return Err(format!(

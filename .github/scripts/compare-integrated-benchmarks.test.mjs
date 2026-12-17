@@ -286,3 +286,18 @@ test('the syscall table shows regressions next to the timing table and fails the
     await rm(directory, { recursive: true, force: true })
   }
 })
+
+test('renderComparison accepts legacy pacquet@ result names alongside pnpm@', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'benchmark-comparison-'))
+  try {
+    for (const scenario of scenarios) {
+      const input = { results: ['pacquet', 'pnpr'].flatMap(engine => [command(`${engine}@HEAD`, stable), command(`${engine}@main`, stable)]) }
+      await writeFile(join(directory, `BENCHMARK_REPORT_${scenario}.json`), JSON.stringify(input))
+    }
+    const result = await renderComparison(directory)
+    assert.equal(result.failed, false)
+    assert.match(result.markdown, /\| isolated-fresh-restore-hot-cache-hot-store \| pacquet \| 1000\.00 ms \| 1000\.00 ms \| 0\.0% \| 50\.00 ms \| Within tolerance \|/)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
