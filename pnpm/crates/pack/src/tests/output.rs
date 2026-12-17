@@ -4,10 +4,37 @@ use super::{
     api,
     fixture,
     json,
+    tarball_entry_names,
+    touch,
 };
 use crate::pack_output_path;
 use pnpm_reporter::SilentReporter;
 use tempfile::tempdir;
+
+#[test]
+fn repacking_excludes_only_the_output_archive() {
+    for out in [None, Some("artifacts/%s-%v.tgz")] {
+        let (dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+        opts.output.out = out.map(str::to_owned);
+        touch(dir.path(), "fixtures/pkg-1.2.3.tgz", "fixture");
+        let first = api::<SilentReporter, Host>(&opts).unwrap();
+        let archive = dir.path().join(&first.tarball_path);
+        let entries = tarball_entry_names(&archive);
+        assert!(
+            entries
+                .iter()
+                .any(|entry| entry == "package/fixtures/pkg-1.2.3.tgz"),
+        );
+
+        for dry_run in [true, false] {
+            opts.output.dry_run = dry_run;
+            let repeated = api::<SilentReporter, Host>(&opts).unwrap();
+            assert_eq!(repeated.contents, first.contents);
+            assert_eq!(repeated.unpacked_size, first.unpacked_size);
+        }
+        assert_eq!(tarball_entry_names(&archive), entries);
+    }
+}
 
 #[test]
 fn base_dir_containing_placeholders_is_not_substituted_by_out_template() {

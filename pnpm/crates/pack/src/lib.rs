@@ -349,14 +349,15 @@ where
 {
     let (tarball_name, pack_destination) =
         resolve_output(&opts.output, &source.normalized_name, &source.published_version)?;
-    let files_map = packed_files_map(opts, &source)?;
+    let dest_dir = resolve_dest_dir(&source.dir, &opts.output, pack_destination.as_deref());
+    let dest_file = dest_dir.join(&tarball_name);
+    let files_map = packed_files_map(opts, &source, &dest_file)?;
     warn_about_unlisted_dotenv_files::<Reporter>(&source.dir, &source.publish_manifest, &files_map);
     check_packed_bins_for_crlf(&files_map, &source.bins)?;
     let manifest_json = serde_json::to_string_pretty(&source.publish_manifest)
         .expect("publish manifest serializes to JSON")
         .into_bytes();
 
-    let dest_dir = resolve_dest_dir(&source.dir, &opts.output, pack_destination.as_deref());
     if !opts.output.dry_run {
         create_dest_dir::<Sys>(&dest_dir)?;
     }
@@ -369,11 +370,8 @@ where
 
     let mut archive = None;
     if !opts.output.dry_run {
-        let packed = PackedTarball {
-            dest_file: dest_dir.join(&tarball_name),
-            files_map: &files_map,
-            manifest_json: &manifest_json,
-        };
+        let packed =
+            PackedTarball { dest_file, files_map: &files_map, manifest_json: &manifest_json };
         archive = Some(write_tarball::<Sys>(&opts.output, &packed, &source.bins).await?);
         if !opts.scripts.ignore {
             opts.scripts.run_if_present::<Reporter>(
@@ -398,6 +396,7 @@ where
 fn packed_files_map(
     opts: &PackOptions,
     source: &PackSource,
+    dest_file: &Path,
 ) -> Result<indexmap::IndexMap<String, PathBuf>, PackError> {
     let mut files_map = package_file_sources(
         &opts.dir,
@@ -405,6 +404,12 @@ fn packed_files_map(
         &source.dir,
         &source.publish_manifest,
     )?;
+    files_map.retain(|name, path| {
+        path.file_name() != dest_file.file_name()
+            || is_manifest_entry(name)
+            || path.parent().map(canonicalize_output_key)
+                != dest_file.parent().map(canonicalize_output_key)
+    });
     reject_unshipped_private_dependencies(source, &files_map)?;
     // A composed entry supersedes any same-named on-disk file (e.g. a stale
     // committed CHANGELOG.md), so drop it from the file map before packing.

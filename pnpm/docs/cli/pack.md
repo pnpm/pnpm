@@ -19,6 +19,9 @@ Create a tarball from a package.
 
 ## Files included in the tarball
 
+If the output tarball already exists, `pnpm pack` excludes it from the new archive.
+Other tarballs follow the usual file selection rules.
+
 Use the `files` field in `package.json` to select files and directories. Patterns
 support extglobs such as `lib/!(*.test.js)` and `@(dist|lib)`. A `files` field
 replaces the root `.npmignore` or `.gitignore`; ignore files inside selected
