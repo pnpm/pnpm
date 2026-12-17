@@ -352,9 +352,9 @@ fn render_pnpr_direct_ratios_markdown(out: &mut String, diagnostics: &BenchmarkD
     if diagnostics.pnpr_direct_ratios.is_empty() {
         return;
     }
-    let direct_prefix = direct_target_prefix(diagnostics);
     out.push_str("\n| Ratio | value |\n| --- | ---: |\n");
     for ratio in &diagnostics.pnpr_direct_ratios {
+        let direct_prefix = direct_target_prefix(diagnostics, &ratio.revision);
         let _ = writeln!(
             out,
             "| pnpr@{} / {direct_prefix}@{} | {:.3} |",
@@ -363,15 +363,22 @@ fn render_pnpr_direct_ratios_markdown(out: &mut String, diagnostics: &BenchmarkD
     }
 }
 
-fn direct_target_prefix(diagnostics: &BenchmarkDiagnostics) -> &'static str {
+fn direct_target_prefix(diagnostics: &BenchmarkDiagnostics, revision: &str) -> &'static str {
+    let pnpm_id = format!("pnpm@{revision}");
     if diagnostics.targets
         .iter()
-        .any(|target| target.id.starts_with("pacquet@"))
+        .any(|target| target.id == pnpm_id)
     {
-        "pacquet"
-    } else {
-        "pnpm"
+        return "pnpm";
     }
+    let pacquet_id = format!("pacquet@{revision}");
+    if diagnostics.targets
+        .iter()
+        .any(|target| target.id == pacquet_id)
+    {
+        return "pacquet";
+    }
+    "pnpm"
 }
 pub(super) fn contains_uninstrumented_pnpr_main(diagnostics: &BenchmarkDiagnostics) -> bool {
     diagnostics.targets
