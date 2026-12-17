@@ -25,6 +25,21 @@ test('a little-endian POWER host is offered its platform package', (t) => {
   assert.equal(result, 'LOADED linux-ppc64')
 })
 
+test('a host with no published addon is not offered a platform package', (t) => {
+  for (const [platform, arch, triple] of [
+    ['linux', 'loong64', 'linux-loong64'],
+    ['netbsd', 'x64', 'netbsd-x64'],
+  ]) {
+    const result = loadOn(t, { platform, arch, endianness: 'LE', triple })
+
+    // A fixture package resolves in there, so loading it would have succeeded.
+    // Failing is what proves the unpublished package was never a candidate.
+    assert.match(result, /^FAILED /)
+    assert.match(result, /No addon is published for this host/)
+    assert.doesNotMatch(result, /@pnpm\/napi\./)
+  }
+})
+
 /**
  * Load the addon loader in a child process presenting itself as a glibc Linux
  * host of the given architecture and byte order, from a directory carrying a
@@ -40,7 +55,8 @@ function loadOn (t, host) {
   t.after(() => { fs.rmSync(dir, { recursive: true, force: true }) })
   const loaderCopy = path.join(dir, 'index.js')
   fs.copyFileSync(loaderPath, loaderCopy)
-  for (const triple of ['linux-ppc64', 'linux-ppc64-musl']) {
+  const triples = host.triple ? [host.triple, `${host.triple}-musl`] : ['linux-ppc64', 'linux-ppc64-musl']
+  for (const triple of triples) {
     const packageDir = path.join(dir, 'node_modules', '@pnpm', `napi.${triple}`)
     fs.mkdirSync(packageDir, { recursive: true })
     fs.writeFileSync(
@@ -54,7 +70,7 @@ function loadOn (t, host) {
   // platform this test itself runs on.
   const script = `
     const os = require('node:os')
-    Object.defineProperty(process, 'platform', { value: 'linux', configurable: true })
+    Object.defineProperty(process, 'platform', { value: ${JSON.stringify(host.platform ?? 'linux')}, configurable: true })
     Object.defineProperty(process, 'arch', { value: ${JSON.stringify(host.arch)}, configurable: true })
     Object.defineProperty(process, 'report', {
       value: { getReport: () => ({ header: { glibcVersionRuntime: '2.39' } }) },
