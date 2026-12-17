@@ -126,10 +126,6 @@ impl PnpmfileHooks for JsReadPackageHook {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _log: Value, _ctx: HookContext) -> bool {
-        true
-    }
-
     async fn has_read_package(&self) -> Result<bool, HookError> {
         Ok(true)
     }
@@ -288,10 +284,6 @@ impl PnpmfileHooks for JsBatchedReadPackageHook {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, _log: Value, _ctx: HookContext) -> bool {
-        true
-    }
-
     async fn has_read_package(&self) -> Result<bool, HookError> {
         Ok(true)
     }
@@ -364,10 +356,6 @@ impl PnpmfileHooks for ChecksummedHooks {
         logger: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         self.hooks.pre_resolution(ctx, logger).await
-    }
-
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool {
-        self.hooks.filter_log(log, ctx).await
     }
 
     async fn ignored_hooks(&self) -> Vec<IgnoredHook> {

@@ -236,9 +236,6 @@ pub trait PnpmfileHooks: Send + Sync {
         logger: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError>;
 
-    /// `filterLog` hook: determines if a log message should be emitted.
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool;
-
     /// The [`IgnoredHook`]s this pnpmfile exports as callables.
     async fn ignored_hooks(&self) -> Vec<IgnoredHook> {
         Vec::new()
@@ -468,9 +465,6 @@ impl PnpmfileHooks for NoopHooks {
     ) -> Result<PreResolutionHookContext, HookError> {
         Ok(ctx)
     }
-    async fn filter_log(&self, _: Value, _: HookContext) -> bool {
-        true
-    }
 }
 
 /// Hooks that run but contribute no `pnpmfileChecksum`, pnpm's
@@ -526,10 +520,6 @@ impl PnpmfileHooks for ChecksumFreeHooks {
         logger: PreResolutionHookLogger,
     ) -> Result<PreResolutionHookContext, HookError> {
         self.0.pre_resolution(ctx, logger).await
-    }
-
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool {
-        self.0.filter_log(log, ctx).await
     }
 
     async fn ignored_hooks(&self) -> Vec<IgnoredHook> {

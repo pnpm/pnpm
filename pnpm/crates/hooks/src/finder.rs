@@ -286,15 +286,6 @@ impl PnpmfileHooks for CombinedPnpmfileHooks {
         Ok(ctx)
     }
 
-    async fn filter_log(&self, log: Value, ctx: HookContext) -> bool {
-        for hook in &self.hooks {
-            if !hook.filter_log(log.clone(), ctx.clone()).await {
-                return false;
-            }
-        }
-        true
-    }
-
     async fn has_read_package(&self) -> Result<bool, HookError> {
         for hook in &self.hooks {
             if hook.has_read_package().await? {

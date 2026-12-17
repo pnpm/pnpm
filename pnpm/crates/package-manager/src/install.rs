@@ -136,12 +136,10 @@ use pnpm_config::{
     PNPM_VERSION,
 };
 use pnpm_executor::{
-    DEV_PREINSTALL_ALREADY_RAN_ENV,
     PROJECT_INSTALL_STAGES,
     PROJECT_LIFECYCLE_STAGES,
     PROJECT_POST_UNINSTALL_STAGES,
     PROJECT_PRE_UNINSTALL_STAGES,
-    ROOT_PREINSTALL_ALREADY_RAN_ENV,
     RunPostinstallHooks,
     run_project_lifecycle_stages,
 };
@@ -252,10 +250,8 @@ use apply_materialization::{
     apply_materialization_result,
 };
 use lifecycle::{
-    dev_preinstall_already_ran,
     project_lifecycle_graph,
     project_script_stages,
-    root_preinstall_already_ran,
     run_pre_uninstall_scripts,
     run_projects_lifecycle_scripts,
     run_root_hook,

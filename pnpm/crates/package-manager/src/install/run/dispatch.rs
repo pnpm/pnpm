@@ -265,12 +265,8 @@ pub(super) fn announce_import<Reporter: self::Reporter>(
     //   `ignoreScripts`.
     // - A rebuild, which resolves and links nothing.
     // - An install that excludes `devDependencies`, such as `--prod`.
-    // - `ignore_manifest_check`, which covers `pacquet fetch` (pnpm's
-    //   `ignorePackageManifest`, installing from the lockfile alone)
-    //   and the TypeScript CLI delegating a frozen materialization,
-    //   which already ran the hook before handing the install over.
-    // - [`DEV_PREINSTALL_ALREADY_RAN_ENV`], the delegating CLI's
-    //   marker for the one path that carries no flag of its own.
+    // - `ignore_manifest_check`, which covers `pnpm fetch` (pnpm's
+    //   `ignorePackageManifest`, installing from the lockfile alone).
     let root_preinstall_ran = run_root_hooks::<Reporter>(&RootHooksScope {
         config: install.context.config,
         workspace_root: &workspace.dirs.workspace_root,
