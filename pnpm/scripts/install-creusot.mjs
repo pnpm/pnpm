@@ -5,7 +5,8 @@
 // file that hashes to anything else is refused before it is unpacked. The
 // release's table comes from its `release.json`, and the nightly's from Rust's
 // channel manifest for that date. Both are read when the pins move, never when
-// this runs. `creusot-install`, one of the pinned archives, pins the solvers.
+// this runs. pnpm installs the solvers from the lockfile of
+// `.config/creusot-provers`, which pins them the same way.
 //
 // `--downloads <dir>` keeps each verified download in `dir`, and reuses a
 // kept file only while it still matches its pin.
@@ -39,11 +40,6 @@ const RELEASE = {
       file: 'creusot-rustc-0.15.0-0-x86_64-unknown-linux-gnu.tar.gz',
       unpacksAt: DATA_HOME,
       sha256: 'f522e563ff7cf9eb04246cfd89d0797f964784fe35788699d5b7bc6eac71b98a',
-    },
-    {
-      file: 'creusot-install-0.15.0-0-x86_64-unknown-linux-gnu.tar.gz',
-      unpacksAt: DATA_HOME,
-      sha256: '1e43f6070b3f2c4acc05de692eaf82440c2b7b8d517acce0bdd6be3318968be6',
     },
     {
       file: 'creusot-prelude-0.15.0-0-noarch.tar.gz',
@@ -83,6 +79,8 @@ const NIGHTLY = {
     },
   ],
 }
+
+const PROVERS_PROJECT = path.resolve(import.meta.dirname, '../../.config/creusot-provers')
 
 // Where `cargo-creusot` looks for its tools, by the rules it follows.
 export function dataHome (env = process.env, home = os.homedir()) {
@@ -217,13 +215,34 @@ async function installNightly (downloads) {
   }
 }
 
+// Copy the program of every command of the tools pnpm linked under `tools`
+// into `bin`, so the copies outlive the checkout.
+export function copyCommands (tools, bin) {
+  fs.mkdirSync(bin, { recursive: true })
+  for (const tool of fs.readdirSync(tools)) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(tools, tool, 'package.json'), 'utf8'))
+    for (const [command, program] of Object.entries(manifest.bin)) {
+      const copy = path.join(bin, command)
+      fs.rmSync(copy, { force: true })
+      fs.copyFileSync(path.join(tools, tool, program), copy)
+      fs.chmodSync(copy, 0o755)
+    }
+  }
+}
+
+function installProvers (data) {
+  process.stderr.write(`the solvers of ${PROVERS_PROJECT} into ${path.join(data, 'bin')}\n`)
+  run('pnpm', ['--dir', PROVERS_PROJECT, 'install', '--frozen-lockfile'])
+  copyCommands(path.join(PROVERS_PROJECT, 'node_modules', '.pnpm-tools'), path.join(data, 'bin'))
+}
+
 async function main () {
   const { values } = parseArgs({ options: { downloads: { type: 'string' } } })
   const downloads = values.downloads == null ? undefined : path.resolve(values.downloads)
   const data = dataHome()
   await installRelease(downloads, data)
   await installNightly(downloads)
-  run(path.join(data, 'bin', 'creusot-install'), ['provers'], { ...process.env, CREUSOT_DATA_HOME: data })
+  installProvers(data)
   process.stderr.write(`installed Creusot; put ${path.join(data, 'bin')} on PATH\n`)
 }
 

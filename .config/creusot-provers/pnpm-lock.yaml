@@ -1,0 +1,346 @@
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: 12.30.0
+        version: 12.30.0
+
+packages:
+
+  '@pnpm/exe.android-arm64@12.30.0':
+    resolution: {integrity: sha512-wl8J8rwwfGxymf0Mxdod9s8rrrfmcN0TaZo1KT8GbmLzn3h2ysKG+aeRx8+6YeCarB1k6ch4OKXOVJVCXE/Yaw==}
+    cpu: [arm64]
+    os: [android]
+
+  '@pnpm/exe.android-x64@12.30.0':
+    resolution: {integrity: sha512-TPxZeHGY36Vsd6DUEbFhCaC3jWk7/BumQE9mrwP6Ds8GZhdqYnH+bWF+78Fd6U+FhtJhdlDEvdDxKTnBqvH/zw==}
+    cpu: [x64]
+    os: [android]
+
+  '@pnpm/exe.darwin-arm64@12.30.0':
+    resolution: {integrity: sha512-ZrKp6xW1FSEKGNEVcIoMlZUCzZkpyyJee9Bd9Hs6FQ5JnmPldOoFg3fT+MrlfWl5pulJn/IjfHxB+8FEONdQNw==}
+    cpu: [arm64]
+    os: [darwin]
+
+  '@pnpm/exe.darwin-x64@12.30.0':
+    resolution: {integrity: sha512-6k6qCjk35uS5Y7FBQQVXVisLYG7ssam8v+6p2vOXoTomLfHheIJbXrV51ImIf4sNsShEOiXQAWgsMf0perGIgQ==}
+    cpu: [x64]
+    os: [darwin]
+
+  '@pnpm/exe.freebsd-x64@12.30.0':
+    resolution: {integrity: sha512-UNDcnbLRol69L00zf1CIBukvqG5vX2xLaNZtUpd11ILwcVjop7xx8xxg6FG9JHPAluyfbLSoo6WBqbaJHwYepg==}
+    cpu: [x64]
+    os: [freebsd]
+
+  '@pnpm/exe.linux-arm64-musl@12.30.0':
+    resolution: {integrity: sha512-viCP89xE8M0MTYCDlGYFP5lgBsfupVtIgYISNOf3XlGcZVrmkHYPdPEEk04bCqJU0gAFV9fTGtfi4PZOGrns8w==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [musl]
+
+  '@pnpm/exe.linux-arm64@12.30.0':
+    resolution: {integrity: sha512-FSS6iks9n81pn84KfKoM9dy8i/BNAswlw5WMjgXDgASYgm6HzKved+B2nzjD+Qq0BFjNm1/m6/F6DKsiBTYa7w==}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-loong64@12.30.0':
+    resolution: {integrity: sha512-xqK4d5jZLvaTFTTSxGX4HKPi1v/cZHbDRRnz4OAzeR0t4X0wpUJk4IUNot4YZAmqn8akpp6WUbXGngiG0CxMVA==}
+    cpu: [loong64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-ppc64@12.30.0':
+    resolution: {integrity: sha512-7hplwLaXf6AFOeOvP4ywrQ0mEEnHcRnGz2dtnrl0+7MvvxJsHikLvZDq3v/QfYLV8pQjtkBuJM1c941hdWwA4w==}
+    cpu: [ppc64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-riscv64@12.30.0':
+    resolution: {integrity: sha512-FuH8UHKODx4PZZnZyBLU/xUSLtqGSQt0r38qtVFQ+r53li/q003hcqIc04Ow+stS6d+cnkmVpMwYFtwvpf9TcQ==}
+    cpu: [riscv64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-s390x@12.30.0':
+    resolution: {integrity: sha512-rtETd/XwuAT1D7H7TDj2R2BccJblhiHxztfyA7PdTafYVU4Oz0iu6vLL4HtCMQJSMVozyKAmajkj80OYebV9kA==}
+    cpu: [s390x]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.linux-x64-musl@12.30.0':
+    resolution: {integrity: sha512-7o3BlQNJvD372fHwcsXscqYPn6j98xfzmioS3e5lhDtgGII0jjdwo2d2B4LAXWXFOjIuK9Jn5axsj2iZ7DML+A==}
+    cpu: [x64]
+    os: [linux]
+    libc: [musl]
+
+  '@pnpm/exe.linux-x64@12.30.0':
+    resolution: {integrity: sha512-nusSlzuQU6w7kdHjDXnZbaRlPpOKon1qEp+KLNztWKMPt8V8cnTBQ81uPyrqlD8lEDnGdqYKx8tiUhNLq65rAw==}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  '@pnpm/exe.netbsd-x64@12.30.0':
+    resolution: {integrity: sha512-lycZgIZKpruS6BqphqOtXFyzxxJ6KoE0rTA1DNnXuCpkJN4lfNrPauUFPujNLxrD6RrgFY906UVfcDaTD0bwDg==}
+    cpu: [x64]
+    os: [netbsd]
+
+  '@pnpm/exe.win32-arm64@12.30.0':
+    resolution: {integrity: sha512-96327QD/b+W2dnoB1ZGlO78gZ4iC05hkJASFZgx6Fq/6EVoJXSnBny2gnDk0UjcbheISxXI5dP43sXmGhlW1yQ==}
+    cpu: [arm64]
+    os: [win32]
+
+  '@pnpm/exe.win32-x64@12.30.0':
+    resolution: {integrity: sha512-f6muZRv+C6vYCgdt4+jrhmC91PL1oLYFsjxOAS9uwh7QSxX3/fgdXnjhpgyaXeaWQ3JBByaJr9/F01Vj1vRIAw==}
+    cpu: [x64]
+    os: [win32]
+
+  pnpm@12.30.0:
+    resolution: {integrity: sha512-p32HTC02ItToUkIa+Gf6fvEJODwkv5YWMQIY6JN9YsUg1qocIL10xbEC2Q+w0OXTrvq6t2WqXslTdq7ly6AhbA==}
+    engines: {node: '>=18'}
+    hasBin: true
+
+snapshots:
+
+  '@pnpm/exe.android-arm64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.android-x64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.darwin-arm64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.darwin-x64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.freebsd-x64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-arm64-musl@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-arm64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-loong64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-ppc64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-riscv64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-s390x@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-x64-musl@12.30.0':
+    optional: true
+
+  '@pnpm/exe.linux-x64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.netbsd-x64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.win32-arm64@12.30.0':
+    optional: true
+
+  '@pnpm/exe.win32-x64@12.30.0':
+    optional: true
+
+  pnpm@12.30.0:
+    optionalDependencies:
+      '@pnpm/exe.android-arm64': 12.30.0
+      '@pnpm/exe.android-x64': 12.30.0
+      '@pnpm/exe.darwin-arm64': 12.30.0
+      '@pnpm/exe.darwin-x64': 12.30.0
+      '@pnpm/exe.freebsd-x64': 12.30.0
+      '@pnpm/exe.linux-arm64': 12.30.0
+      '@pnpm/exe.linux-arm64-musl': 12.30.0
+      '@pnpm/exe.linux-loong64': 12.30.0
+      '@pnpm/exe.linux-ppc64': 12.30.0
+      '@pnpm/exe.linux-riscv64': 12.30.0
+      '@pnpm/exe.linux-s390x': 12.30.0
+      '@pnpm/exe.linux-x64': 12.30.0
+      '@pnpm/exe.linux-x64-musl': 12.30.0
+      '@pnpm/exe.netbsd-x64': 12.30.0
+      '@pnpm/exe.win32-arm64': 12.30.0
+      '@pnpm/exe.win32-x64': 12.30.0
+
+---
+{
+	"lockfileVersion": "13.0",
+
+	"settings": {
+		"autoDedupe": false,
+		"autoInstallPeers": true,
+		"dedupeInjectedDeps": true,
+		"dedupePeerDependents": true,
+		"excludeLinksFromLockfile": false,
+		"ghReleaseTools": {
+			"Z3Prover/z3": "sha256-yFQjkQ4MgGiKHyWtIgelKLGLS4ovJSxDFQdY4Zhojew=",
+			"cvc5/cvc5": "sha256-06AICmzf8RusZTLqcXuYZ3Xa0GNZAEwfw+GrP+IriYw=",
+		},
+		"linkWorkspacePackages": false,
+	},
+
+	"projects": {
+		".": {
+			"devDependencies": {
+				"alt-ergo": "gh-release:OCamlPro/alt-ergo@2.6.4",
+				"cvc4": "gh-release:CVC4/CVC4-archived@1.8",
+				"cvc5": "gh-release:cvc5/cvc5@1.4.1",
+				"z3": "gh-release:Z3Prover/z3@5.3.2",
+			},
+		},
+	},
+
+	"packages": {
+		"alt-ergo@gh-release:OCamlPro/alt-ergo@2.6.4": {
+			"resolution": {
+				"type": "variations",
+				"variants": [
+					{
+						"integrity": "sha256-gNQd2c9LAkvnQS5Jn4GWDdxjl49deKKTEaBaqrElaBo=",
+						"resolution": {
+							"archive": "file",
+							"bin": {
+								"alt-ergo": "alt-ergo",
+							},
+							"type": "binary",
+							"url": "https://github.com/OCamlPro/alt-ergo/releases/download/v2.6.4/alt-ergo-v2.6.4-x86_64-linux-musl",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "linux",
+							},
+							{
+								"cpu": "x64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+					{
+						"integrity": "sha256-CD0tQy1JVKLCNLHKiKl7jH6YvL09y64XU75AHrFjMZY=",
+						"resolution": {
+							"archive": "file",
+							"bin": {
+								"alt-ergo": "alt-ergo",
+							},
+							"type": "binary",
+							"url": "https://github.com/OCamlPro/alt-ergo/releases/download/v2.6.4/alt-ergo-v2.6.4-aarch64-macos",
+						},
+						"targets": [
+							{
+								"cpu": "arm64",
+								"os": "darwin",
+							},
+						],
+					},
+				],
+			},
+			"version": "2.6.4",
+			"hasBin": true,
+		},
+
+		"cvc4@gh-release:CVC4/CVC4-archived@1.8": {
+			"resolution": {
+				"type": "variations",
+				"variants": [
+					{
+						"integrity": "sha256-04p5z5hFknhe2kHsiI2UyhB6wfEwWHQCOAQeKMhHLlE=",
+						"resolution": {
+							"archive": "file",
+							"bin": {
+								"cvc4": "cvc4",
+							},
+							"type": "binary",
+							"url": "https://github.com/CVC4/CVC4-archived/releases/download/1.8/cvc4-1.8-x86_64-linux-opt",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "linux",
+							},
+							{
+								"cpu": "x64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+				],
+			},
+			"version": "1.8",
+			"hasBin": true,
+		},
+
+		"cvc5@gh-release:cvc5/cvc5@1.4.1": {
+			"resolution": {
+				"type": "variations",
+				"variants": [
+					{
+						"integrity": "sha256-0LVDJOwhKWl5ddqHU3Z/0lUwmUe4eDKRfTKnjafRZmY=",
+						"resolution": {
+							"archive": "zip",
+							"bin": {
+								"cvc5": "cvc5-Linux-x86_64-static-gpl/bin/cvc5",
+							},
+							"type": "binary",
+							"url": "https://github.com/cvc5/cvc5/releases/download/cvc5-1.4.1/cvc5-Linux-x86_64-static-gpl.zip",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "linux",
+							},
+							{
+								"cpu": "x64",
+								"libc": "musl",
+								"os": "linux",
+							},
+						],
+					},
+				],
+			},
+			"version": "1.4.1",
+			"hasBin": true,
+		},
+
+		"z3@gh-release:Z3Prover/z3@5.3.2": {
+			"resolution": {
+				"type": "variations",
+				"variants": [
+					{
+						"integrity": "sha256-JtRjzdrTkBy/huOGjHhJFFOfTj+bTeGguNwpaYBtYOI=",
+						"resolution": {
+							"archive": "zip",
+							"bin": {
+								"z3": "z3-5.3.2-x64-glibc-2.39/bin/z3",
+							},
+							"type": "binary",
+							"url": "https://github.com/Z3Prover/z3/releases/download/z3-5.3.2/z3-5.3.2-x64-glibc-2.39.zip",
+						},
+						"targets": [
+							{
+								"cpu": "x64",
+								"os": "linux",
+							},
+						],
+					},
+				],
+			},
+			"version": "5.3.2",
+			"hasBin": true,
+		},
+	},
+}

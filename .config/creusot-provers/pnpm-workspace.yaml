@@ -1,0 +1,37 @@
+lockfile:
+  format: v13
+  includeResolutionSettings: true
+
+minimumReleaseAge: 1440 # At least a day
+
+# The pnpm version that package.json pins, as in .config/tools.
+minimumReleaseAgeExclude:
+  - '@pnpm/*'
+  - pnpm
+
+# Each solver moves only with the Creusot release
+# `pnpm/scripts/install-creusot.mjs` installs, to the version that release's
+# `creusot-setup/src/tools_versions_urls.rs` names.
+update:
+  ignoreDeps:
+    - alt-ergo
+    - cvc4
+    - cvc5
+    - z3
+
+# Creusot's release runs on x86_64 Linux only, so these name that build.
+ghReleaseTools:
+  Z3Prover/z3:
+    version_prefix: z3-
+    supported_envs: [linux/amd64]
+    asset: z3-{{.SemVer}}-x64-glibc-2.39.zip
+    files:
+      - name: z3
+        src: z3-{{.SemVer}}-x64-glibc-2.39/bin/z3
+  cvc5/cvc5:
+    version_prefix: cvc5-
+    supported_envs: [linux/amd64]
+    asset: cvc5-Linux-x86_64-static-gpl.zip
+    files:
+      - name: cvc5
+        src: cvc5-Linux-x86_64-static-gpl/bin/cvc5

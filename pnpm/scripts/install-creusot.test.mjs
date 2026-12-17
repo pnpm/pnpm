@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
-import { checkTree, dataHome, keptDownload, rustupHome, sha256 } from './install-creusot.mjs'
+import { checkTree, copyCommands, dataHome, keptDownload, rustupHome, sha256 } from './install-creusot.mjs'
 
 function scratch (context) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pnpm-install-creusot-test-')))
@@ -56,4 +56,20 @@ test('rejects a symlink with an absolute target', (context) => {
   const root = scratch(context)
   fs.symlinkSync('/etc/passwd', path.join(root, 'absolute'))
   assert.throws(() => checkTree(root), /points outside the archive/)
+})
+
+test('copies each command of the linked tools under its name', (context) => {
+  const root = scratch(context)
+  const tools = path.join(root, 'tools')
+  const bin = path.join(root, 'bin')
+  fs.mkdirSync(path.join(tools, 'solver', 'release', 'bin'), { recursive: true })
+  fs.writeFileSync(path.join(tools, 'solver', 'package.json'), JSON.stringify({ bin: { solve: 'release/bin/solver' } }))
+  fs.writeFileSync(path.join(tools, 'solver', 'release', 'bin', 'solver'), 'program')
+  fs.mkdirSync(bin)
+  fs.symlinkSync('/nonexistent', path.join(bin, 'solve'))
+  copyCommands(tools, bin)
+  const copy = fs.lstatSync(path.join(bin, 'solve'))
+  assert.ok(copy.isFile())
+  assert.equal(copy.mode & 0o777, 0o755)
+  assert.equal(fs.readFileSync(path.join(bin, 'solve'), 'utf8'), 'program')
 })
