@@ -217,12 +217,12 @@ just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.co
 ```
 
 ```sh
-# Compare pacquet of the current commit against pnpm
+# Compare pacquet of the current commit against the pnpm on PATH
 just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pacquet@HEAD
 ```
 
 ```sh
-# Compare pacquet of the current commit, pacquet of main, and pnpm against each other
+# Compare pacquet of the current commit, pacquet of main, and the pnpm on PATH against each other
 just integrated-benchmark --scenario=isolated-linker.fresh-restore.cold-cache.cold-store --with-pnpm pacquet@HEAD pacquet@main
 ```
 

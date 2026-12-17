@@ -9,7 +9,6 @@ use super::{
     PNPR_DIRECT_ABS_SLACK_SECONDS,
     PNPR_DIRECT_RATIO_MAX,
     WorkEnv,
-    check_peer_heavy_speedup,
     collect_pnpr_direct_ratios,
     non_trivial_cold_batch,
     pnpr_cache_dir,
@@ -20,10 +19,7 @@ use super::{
     requires_fresh_pnpr_cold_batch_metrics,
     summarize_phase_events,
 };
-use crate::cli_args::{
-    BenchmarkScenario,
-    TargetKind,
-};
+use crate::cli_args::BenchmarkScenario;
 use std::{
     collections::HashMap,
     fs,
@@ -117,7 +113,6 @@ impl WorkEnv {
         self.verify_peer_heavy_lockfiles();
         self.verify_fresh_pnpr_cold_batch(&diagnostics);
         self.verify_pnpr_direct_ratios(&diagnostics);
-        self.verify_peer_heavy_pacquet_pnpm_ratio(&diagnostics);
     }
     pub(super) fn verify_peer_heavy_lockfiles(&self) {
         if self.options.selection.scenario
@@ -191,22 +186,6 @@ impl WorkEnv {
                 ratio.pnpr_mean_seconds,
                 ratio.pacquet_mean_seconds,
             );
-        }
-    }
-    pub(super) fn verify_peer_heavy_pacquet_pnpm_ratio(&self, diagnostics: &BenchmarkDiagnostics) {
-        if self.options.selection.scenario
-            != Some(BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline)
-            || !self.options.selection.targets
-                .iter()
-                .any(|target| target.kind == TargetKind::Pnpm && target.rev == "HEAD")
-            || !self.options.selection.targets
-                .iter()
-                .any(|target| target.kind == TargetKind::Pacquet && target.rev == "HEAD")
-        {
-            return;
-        }
-        if let Err(message) = check_peer_heavy_speedup(diagnostics) {
-            panic!("{message}");
         }
     }
 }

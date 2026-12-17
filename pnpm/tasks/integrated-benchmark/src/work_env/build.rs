@@ -1,6 +1,5 @@
 use super::{
     BenchId,
-    PNPM_BUNDLE_PATHS,
     WorkEnv,
     sync_bench_repo,
 };
@@ -35,11 +34,6 @@ impl WorkEnv {
     pub(super) fn pnpr_source_dir(&self, revision: &str) -> PathBuf {
         self.bench_dir(BenchId::PnprRevision(revision))
             .join("pacquet")
-    }
-    /// Source-tree location for a pnpm revision: `<bench_dir>/pnpm-source`.
-    fn pnpm_source_dir(&self, revision: &str) -> PathBuf {
-        self.bench_dir(BenchId::PnpmRevision(revision))
-            .join("pnpm-source")
     }
     pub(super) fn resolve_revision(repository: &Path, revision: &str) -> String {
         let output = Command::new("git")
@@ -147,7 +141,6 @@ impl WorkEnv {
         for target in pnpr_first {
             match target.kind {
                 TargetKind::Pacquet => self.build_pacquet(&target.rev),
-                TargetKind::Pnpm => self.build_pnpm(&target.rev),
                 TargetKind::Pnpr => self.build_pnpr(&target.rev),
             }
         }
@@ -259,45 +252,5 @@ impl WorkEnv {
             .with_arg("--bin=pnpr")
             .pipe_mut(executor("cargo build"));
         WorkEnv::remove_sibling_client_binary(&revision_repo, bin);
-    }
-    pub(super) fn build_pnpm(&self, revision: &str) {
-        let revision_repo = self.pnpm_source_dir(revision);
-        if self.options.build.reuse_prebuilt_binaries
-            && PNPM_BUNDLE_PATHS
-                .iter()
-                .any(|path| revision_repo.join(path).is_file())
-        {
-            eprintln!("Revision: {revision:?} (pnpm), reusing prebuilt bundle");
-            return;
-        }
-
-        eprintln!("Revision: {revision:?} (pnpm)");
-
-        let repository = self.pnpm_repository();
-        let commit = WorkEnv::resolve_revision(repository, revision);
-        eprintln!("Resolved {revision:?} to {commit}");
-
-        sync_bench_repo(repository, &revision_repo, &commit);
-
-        eprintln!("Installing pnpm deps for {revision:?}...");
-        Command::new("pnpm")
-            .with_current_dir(&revision_repo)
-            .with_arg("install")
-            .pipe_mut(executor("pnpm install"));
-
-        eprintln!("Compiling pnpm for {revision:?}...");
-        // `pnpm run compile-only` rather than `pnpm run compile`,
-        // the root `compile` script also runs `update-manifests`,
-        // which fires a second `pnpm install` and rewrites tracked
-        // manifest files (a no-op for the benchmark). `compile-only` keeps
-        // the workspace-manifest-reader / typecheck-only setup steps
-        // *and* the final `pn -F=pnpm compile` that produces
-        // `pnpm/dist/pnpm.{mjs,cjs}`, i.e. everything the install
-        // script actually needs.
-        Command::new("pnpm")
-            .with_current_dir(&revision_repo)
-            .with_arg("run")
-            .with_arg("compile-only")
-            .pipe_mut(executor("pnpm run compile-only"));
     }
 }

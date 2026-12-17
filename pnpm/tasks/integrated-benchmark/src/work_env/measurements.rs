@@ -1,4 +1,3 @@
-use super::PACQUET_PNPM_SPEEDUP_MIN;
 use crate::cli_args::BenchmarkScenario;
 use serde::{
     Deserialize,
@@ -12,24 +11,6 @@ use std::{
     path::Path,
 };
 
-/// How much faster pacquet resolved the peer-heavy DAG than the TypeScript CLI,
-/// or the gate's failure message when that is under
-/// [`PACQUET_PNPM_SPEEDUP_MIN`].
-///
-/// Both sides are each target's fastest run: see [`benchmark_target_min`].
-pub(super) fn check_peer_heavy_speedup(diagnostics: &BenchmarkDiagnostics) -> Result<f64, String> {
-    let pacquet = benchmark_target_min(diagnostics, "pacquet@HEAD");
-    let pnpm = benchmark_target_min(diagnostics, "pnpm@HEAD");
-    let speedup = pnpm / pacquet;
-    if speedup < PACQUET_PNPM_SPEEDUP_MIN {
-        return Err(format!(
-            "pacquet@HEAD was only {speedup:.2}x faster than pnpm@HEAD on the peer-heavy DAG; \
-             required at least {PACQUET_PNPM_SPEEDUP_MIN:.2}x \
-             (pacquet {pacquet:.3}s, pnpm {pnpm:.3}s)",
-        ));
-    }
-    Ok(speedup)
-}
 /// The timings of one run of the harness, written to `BENCHMARK_REPORT.json`.
 ///
 /// The workflow and the comparison scripts read this file, so its shape
@@ -327,19 +308,6 @@ pub(super) fn non_trivial_cold_batch(cold: u64, total: u64) -> bool {
 }
 pub(super) fn requires_fresh_pnpr_cold_batch_metrics(target_id: &str) -> bool {
     target_id == "pnpr@HEAD"
-}
-/// The fastest of a target's timed runs.
-///
-/// Contention on a shared runner only ever *adds* time, so the minimum is the
-/// sample least perturbed by a noisy neighbour and the most stable basis for a
-/// cross-engine comparison. This is the same statistic the workflow reports to
-/// Bencher, for the same reason.
-pub(super) fn benchmark_target_min(diagnostics: &BenchmarkDiagnostics, target_id: &str) -> f64 {
-    diagnostics.targets
-        .iter()
-        .find(|target| target.id == target_id)
-        .and_then(|target| target.hyperfine_min_seconds)
-        .unwrap_or_else(|| panic!("benchmark report has no min for required target {target_id}"))
 }
 pub(super) fn render_diagnostics_markdown(
     diagnostics: &BenchmarkDiagnostics,

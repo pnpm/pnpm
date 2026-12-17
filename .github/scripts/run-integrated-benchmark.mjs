@@ -80,7 +80,7 @@ async function readSyscallCounts (directory, targets) {
 }
 
 function isTarget (arg) {
-  return ['pacquet@', 'pnpr@', 'pnpm@'].some(prefix => arg.startsWith(prefix))
+  return ['pacquet@', 'pnpr@'].some(prefix => arg.startsWith(prefix))
 }
 
 function executeBenchmark (args) {

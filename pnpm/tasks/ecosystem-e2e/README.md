@@ -1,27 +1,22 @@
 # ecosystem-e2e
 
-Installs real-world JavaScript stacks with both the pnpm CLI and pacquet,
-across both `node_modules` layouts, then builds each app to prove the
-produced layout actually works.
+Installs real-world JavaScript stacks with pnpm across both `node_modules`
+layouts, then builds and serves each app to prove the produced layout actually
+works.
 
-It exists for two reasons specific to this repo:
-
-- **pacquet parity** — pacquet and the pnpm CLI are parallel implementations
-  kept at parity. A real framework that installs and builds under pnpm but not
-  under pacquet is a far better parity signal than any unit test.
-- **global virtual store** — the global virtual store relocates where
-  dependencies physically live, the same class of change that forced Yarn to
-  build ecosystem tests for Plug'n'Play. Running real stacks under it is the
-  only way to find tools that break on the new layout.
+It exists to test **global virtual store** and framework compatibility: the
+global virtual store relocates where dependencies physically live, the same
+class of change that forced Yarn to build ecosystem tests for Plug'n'Play.
+Running real stacks under it is the only way to find tools that break on the
+new layout.
 
 ## The grid
 
-Every run is the cross product of three axes:
+Every run is the cross product of two axes:
 
 ```text
-binary:  pnpm | pacquet            (--binary)
 layout:  isolated | global-virtual-store   (--layout)
-stack:   next | vite-react | ...   (--stack, defaults to all)
+stack:   next | vite-react | ...           (--stack, defaults to all)
 ```
 
 Each cell runs four stages, stopping at the first failure:
@@ -45,13 +40,13 @@ From the repo root:
 
 ```sh
 # Whole grid, every stack (pnpm must be built: cargo build --release --bin pnpm)
-cargo run -p pnpm-ecosystem-e2e -- --pacquet ./target/release/pnpm
+cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm
 
-# Just pnpm, one stack, both layouts
-cargo run -p pnpm-ecosystem-e2e -- --binary pnpm --stack vite-react
+# One stack, both layouts
+cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm --stack vite-react
 
 # Iterate without re-scaffolding
-cargo run -p pnpm-ecosystem-e2e -- --stack vite-react --keep
+cargo run -p pnpm-ecosystem-e2e -- --pnpm ./target/release/pnpm --stack vite-react --keep
 ```
 
 Exit code is non-zero if any cell fails. Per-cell logs are written to

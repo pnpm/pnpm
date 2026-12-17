@@ -13,13 +13,6 @@ fn target_spec_pacquet_prefix() {
 }
 
 #[test]
-fn target_spec_pnpm_prefix() {
-    let spec = TargetSpec::from_str("pnpm@v9.0.0").unwrap();
-    assert_eq!(spec.kind, TargetKind::Pnpm);
-    assert_eq!(spec.rev, "v9.0.0");
-}
-
-#[test]
 fn target_spec_pnpr_prefix() {
     let spec = TargetSpec::from_str("pnpr@main").unwrap();
     assert_eq!(spec.kind, TargetKind::Pnpr);
@@ -29,7 +22,7 @@ fn target_spec_pnpr_prefix() {
 #[test]
 fn target_spec_unprefixed_is_rejected() {
     let err = TargetSpec::from_str("HEAD").unwrap_err();
-    assert!(err.contains("`pacquet@<rev>`, `pnpm@<rev>`, or `pnpr@<rev>`"), "err = {err}");
+    assert!(err.contains("`pacquet@<rev>` or `pnpr@<rev>`"), "err = {err}");
 }
 
 #[test]
@@ -39,10 +32,14 @@ fn target_spec_unknown_prefix_is_rejected() {
 }
 
 #[test]
+fn target_spec_pnpm_prefix_is_rejected() {
+    let err = TargetSpec::from_str("pnpm@v9.0.0").unwrap_err();
+    assert!(err.contains("unknown kind"), "err = {err}");
+}
+
+#[test]
 fn target_spec_empty_rev_is_rejected() {
     let err = TargetSpec::from_str("pacquet@").unwrap_err();
-    assert!(err.contains("<rev> must not be empty"), "err = {err}");
-    let err = TargetSpec::from_str("pnpm@").unwrap_err();
     assert!(err.contains("<rev> must not be empty"), "err = {err}");
     let err = TargetSpec::from_str("pnpr@").unwrap_err();
     assert!(err.contains("<rev> must not be empty"), "err = {err}");

@@ -66,8 +66,8 @@ pub struct BenchmarkSelection {
     /// Also benchmark the system-installed pnpm.
     #[clap(long)]
     pub with_pnpm: bool,
-    /// Targets to benchmark. Each is `pacquet@<rev>`, `pnpm@<rev>`, or
-    /// `pnpr@<rev>` (a pacquet client driven through a pnpr server).
+    /// Targets to benchmark. Each is `pacquet@<rev>` or `pnpr@<rev>`
+    /// (a pacquet client driven through a pnpr server).
     #[clap(required = true)]
     pub targets: Vec<TargetSpec>,
 }
@@ -77,11 +77,6 @@ pub struct BuildOptions {
     /// Path to the git repository of pacquet.
     #[clap(long, short = 'R', default_value = ".")]
     pub repository: PathBuf,
-    /// Path to pnpm's git repository. Only set this if pnpm and pacquet
-    /// live in separate clones; defaults to `--repository`, which is
-    /// correct for the `pnpm/pnpm` monorepo (where both live together).
-    #[clap(long)]
-    pub pnpm_repository: Option<PathBuf>,
     /// Build each target without running the benchmark.
     #[clap(long)]
     pub build_only: bool,
@@ -109,7 +104,7 @@ pub struct NetworkOptions {
     #[clap(long, default_value_t = 0)]
     pub pnpr_latency_ms: u64,
     /// Round-trip latency, in milliseconds, to inject on the client link
-    /// to the registry. Direct `pacquet@<rev>` / `pnpm@<rev>` installs and
+    /// to the registry. Direct `pacquet@<rev>` installs and
     /// pnpr clients' tarball fetches use this link. The pnpr server's own
     /// resolution uses `--pnpr-server-registry-latency-ms` instead, so a
     /// benchmark can model a co-located warm server resolving quickly while
@@ -150,7 +145,7 @@ pub struct NetworkOptions {
     pub registry_slow_start: bool,
 }
 
-/// A benchmark target, a specific revision of pacquet or pnpm to build
+/// A benchmark target, a specific revision of pacquet to build
 /// and measure.
 #[derive(Debug, Clone)]
 pub struct TargetSpec {
@@ -161,7 +156,6 @@ pub struct TargetSpec {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetKind {
     Pacquet,
-    Pnpm,
     /// A pacquet client driven through a pnpr resolver server.
     /// Builds both the `pacquet` and `pnpr` binaries from the revision's
     /// monorepo clone, boots a per-target pnpr server with an isolated
@@ -175,17 +169,14 @@ impl FromStr for TargetSpec {
     fn from_str(input: &str) -> Result<Self, Self::Err> {
         let (prefix, rev) = input
             .split_once('@')
-            .ok_or_else(|| {
-                format!("target {input:?}: must be `pacquet@<rev>`, `pnpm@<rev>`, or `pnpr@<rev>`")
-            })?;
+            .ok_or_else(|| format!("target {input:?}: must be `pacquet@<rev>` or `pnpr@<rev>`"))?;
         let kind = match prefix {
             "pacquet" => TargetKind::Pacquet,
-            "pnpm" => TargetKind::Pnpm,
             "pnpr" => TargetKind::Pnpr,
             other => {
                 return Err(format!(
                     "target {input:?}: unknown kind {other:?} \
-                     (expected `pacquet`, `pnpm`, or `pnpr`)",
+                     (expected `pacquet` or `pnpr`)",
                 ));
             }
         };

@@ -72,7 +72,7 @@ fn offline_scenario_writes_online_prewarm_script() {
         &dir,
         BenchmarkScenario::IsolatedFreshResolveHotCacheOffline,
         "pnpm",
-        BenchId::PnpmRevision("HEAD"),
+        BenchId::PacquetRevision("HEAD"),
     );
     let install = fs::read_to_string(dir.join("install.bash")).expect("read install.bash");
     let prewarm = fs::read_to_string(dir.join("prewarm.bash")).expect("read prewarm.bash");
@@ -93,7 +93,7 @@ fn online_scenario_writes_no_prewarm_script() {
         &dir,
         BenchmarkScenario::IsolatedFreshRestoreHotCacheHotStore,
         "pnpm",
-        BenchId::PnpmRevision("HEAD"),
+        BenchId::PacquetRevision("HEAD"),
     );
     let has_prewarm = dir.join("prewarm.bash").exists();
     let _ = fs::remove_dir_all(&dir);
@@ -140,7 +140,7 @@ fn peer_heavy_scenario_generates_shared_subgraph_root() {
         &dir,
         BenchmarkScenario::IsolatedPeerHeavyResolveHotCacheOffline,
         "pnpm",
-        BenchId::PnpmRevision("HEAD"),
+        BenchId::PacquetRevision("HEAD"),
     );
 
     let manifest: serde_json::Value = serde_json::from_slice(
@@ -380,51 +380,6 @@ fn phase_summary_reports_partition_and_means() {
     assert_eq!(summary.create_virtual_store_mean_ms, Some(150.0));
     assert_eq!(summary.link_slots[0].batch, "cold");
     assert_eq!(summary.link_slots[0].mean_ms, 30.0);
-}
-
-fn peer_heavy_diagnostics(pacquet: (f64, f64), pnpm: (f64, f64)) -> super::BenchmarkDiagnostics {
-    let target = |id: &str, (mean, min): (f64, f64)| super::BenchmarkTargetDiagnostics {
-        id: id.to_string(),
-        hyperfine_mean_seconds: Some(mean),
-        hyperfine_min_seconds: Some(min),
-        peak_rss_bytes: None,
-        phase_summary: super::measurements::PhaseSummary::default(),
-        phase_events: vec![],
-    };
-    super::BenchmarkDiagnostics {
-        targets: vec![target("pacquet@HEAD", pacquet), target("pnpm@HEAD", pnpm)],
-        pnpr_direct_ratios: vec![],
-    }
-}
-
-/// On a shared runner one contended sample drags a target's mean well past its
-/// uncontended runs, so the gate reads each engine's fastest run instead. These
-/// timings clear the floor on the minimum and fall under it on the mean.
-#[test]
-fn peer_heavy_gate_reads_the_fastest_run_not_the_mean() {
-    let diagnostics = peer_heavy_diagnostics((2.5, 1.5), (2.9, 2.8));
-
-    let mean_speedup = 2.9 / 2.5;
-    assert!(
-        mean_speedup < super::PACQUET_PNPM_SPEEDUP_MIN,
-        "fixture must fail on the mean: {mean_speedup} >= {}",
-        super::PACQUET_PNPM_SPEEDUP_MIN,
-    );
-
-    let verdict = super::check_peer_heavy_speedup(&diagnostics);
-    dbg!(&verdict);
-    assert!(verdict.is_ok(), "gate must clear the floor on the fastest runs");
-}
-
-/// A genuine blowup lands below the floor on every sample, so the gate must
-/// still reject it.
-#[test]
-fn peer_heavy_gate_rejects_a_regression_on_every_sample() {
-    let diagnostics = peer_heavy_diagnostics((3.1, 3.0), (2.9, 2.8));
-
-    let message = super::check_peer_heavy_speedup(&diagnostics)
-        .expect_err("a sub-floor speedup must fail the gate");
-    assert!(message.contains("faster than pnpm@HEAD"), "{message}");
 }
 
 fn timed_command(id: &str, seconds: f64) -> BenchmarkCommand {
@@ -735,7 +690,7 @@ fn store_only_scenario_unlocks_the_peered_direct_deps_and_links_nothing() {
 
     create_package_json(dir, None, scenario);
     create_pnpm_workspace(dir, None, "http://localhost:4873/".to_owned(), scenario);
-    create_install_script(dir, scenario, "pnpm", BenchId::PnpmRevision("HEAD"));
+    create_install_script(dir, scenario, "pnpm", BenchId::Static("pnpm"));
     may_create_lockfile(dir, scenario, None);
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("package.json")).expect("read package.json"))
@@ -796,7 +751,7 @@ fn injected_repeat_install_creates_its_lockfile_before_the_frozen_runs() {
     fs::create_dir_all(&dir).unwrap();
     create_package_json(&dir, None, scenario);
     create_pnpm_workspace(&dir, None, "http://localhost:4873/".to_owned(), scenario);
-    create_install_script(&dir, scenario, "pnpm", BenchId::PnpmRevision("HEAD"));
+    create_install_script(&dir, scenario, "pnpm", BenchId::PacquetRevision("HEAD"));
     let manifest: serde_json::Value =
         serde_json::from_slice(&fs::read(dir.join("package.json")).unwrap()).unwrap();
     assert_eq!(manifest["dependencies"]["injected-benchmark-library"], "workspace:*");
@@ -828,7 +783,7 @@ fn cargo_repeat_install_seeds_workspace_and_store_before_frozen_runs() {
     create_package_json(dir, None, scenario);
     create_generated_projects(dir, scenario);
     create_pnpm_workspace(dir, None, "http://localhost:4873/".to_owned(), scenario);
-    create_install_script(dir, scenario, "pnpm", BenchId::PnpmRevision("HEAD"));
+    create_install_script(dir, scenario, "pnpm", BenchId::Static("pnpm"));
     super::cargo_workspace::seed_store(dir);
 
     let manifest: serde_json::Value =

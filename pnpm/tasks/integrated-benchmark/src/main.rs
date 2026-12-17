@@ -33,10 +33,6 @@ async fn main() {
 
     let repository =
         std::fs::canonicalize(&args.build.repository).expect("get absolute path to repository");
-    let pnpm_repository = args.build.pnpm_repository
-        .as_ref()
-        .map(std::fs::canonicalize)
-        .map(|canonical| canonical.expect("get absolute path to pnpm repository"));
     let work_env = prepared_work_env(&args.work_env);
     let registry = RegistryLink::plan(&args);
 
@@ -51,7 +47,6 @@ async fn main() {
     verify_prerequisites(
         &args.selection.targets,
         &repository,
-        pnpm_repository.as_deref(),
         args.selection.with_pnpm,
         args.network.registry,
         args.count_syscalls,
@@ -60,7 +55,7 @@ async fn main() {
     );
 
     let build_only = args.build.build_only;
-    let env = configured_work_env(args, registry, work_env, repository, pnpm_repository);
+    let env = configured_work_env(args, registry, work_env, repository);
     if build_only {
         env.build();
     } else {
@@ -94,12 +89,10 @@ fn configured_work_env(
     registry: RegistryLink,
     work_env: std::path::PathBuf,
     repository: std::path::PathBuf,
-    pnpm_repository: Option<std::path::PathBuf>,
 ) -> work_env::WorkEnv {
     let mut options = args;
     options.work_env = work_env;
     options.build.repository = repository;
-    options.build.pnpm_repository = pnpm_repository;
     options.network.registry_port = registry.spawned_port;
     work_env::WorkEnv {
         options,
@@ -224,7 +217,6 @@ fn spawn_registry_proxy(
 fn verify_prerequisites(
     targets: &[cli_args::TargetSpec],
     repository: &std::path::Path,
-    pnpm_repository: Option<&std::path::Path>,
     with_pnpm: bool,
     registry_mode: RegistryMode,
     count_syscalls: bool,
@@ -233,9 +225,6 @@ fn verify_prerequisites(
     let has_pacquet_target = targets
         .iter()
         .any(|target| target.kind == TargetKind::Pacquet);
-    let has_pnpm_target = targets
-        .iter()
-        .any(|target| target.kind == TargetKind::Pnpm);
     // A pnpr target builds the `pacquet` + `pnpr` binaries from the same
     // monorepo clone a pacquet target uses, so it needs the pacquet repo
     // and cargo just like a pacquet target does.
@@ -245,9 +234,6 @@ fn verify_prerequisites(
     let needs_pacquet_repo = has_pacquet_target || has_pnpr_target;
     if needs_pacquet_repo {
         verify::ensure_pacquet_git_repo(repository);
-    }
-    if has_pnpm_target {
-        verify::ensure_pnpm_git_repo(pnpm_repository.unwrap_or(repository));
     }
     verify::validate_revision_list(targets.iter().map(|target| target.rev.as_str()));
     verify::ensure_program("bash");
@@ -263,19 +249,14 @@ fn verify_prerequisites(
     if needs_pacquet_repo {
         verify::ensure_program("cargo");
     }
-    // `pnpm` is needed by pnpm targets (build script invokes `pnpm install`
-    // and `pnpm run compile`), by `--with-pnpm` (the system pnpm bench
-    // target), and by the proxy-cache populator that runs whenever the
-    // registry is verdaccio or virtual (its `install.bash` shells out to
-    // `pnpm install` to warm the cache).
-    let needs_pnpm = has_pnpm_target
-        || with_pnpm
-        || matches!(registry_mode, RegistryMode::Verdaccio | RegistryMode::Virtual);
+    // `pnpm` is needed by `--with-pnpm` (the system pnpm bench target) and by
+    // the proxy-cache populator that runs whenever the registry is verdaccio
+    // or virtual (its `install.bash` shells out to `pnpm install` to warm the
+    // cache).
+    let needs_pnpm =
+        with_pnpm || matches!(registry_mode, RegistryMode::Verdaccio | RegistryMode::Virtual);
     if needs_pnpm {
         verify::ensure_program("pnpm");
-    }
-    if has_pnpm_target {
-        verify::ensure_program("node");
     }
 }
 
