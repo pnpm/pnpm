@@ -306,19 +306,21 @@ async fn a_tool_that_needs_a_source_build_is_refused_when_it_is_resolved() {
     );
 }
 
+/// Windows runs a script by its extension, so a wheel ships a batch file
+/// there.
 #[tokio::test]
 async fn a_script_a_wheel_ships_is_a_command() {
     let root = tempfile::tempdir().unwrap();
     let mut server = mockito::Server::new_async().await;
-    let shipped = wheel(
-        "faketool",
-        "1.0",
-        "",
-        &[(
+    let (file, contents) = if cfg!(windows) {
+        ("faketool-1.0.data/scripts/faketool-script.bat", "@echo script 1.0\r\n")
+    } else {
+        (
             "faketool-1.0.data/scripts/faketool-script",
             "#!python\nimport faketool\nprint('script', faketool.VERSION)\n",
-        )],
-    );
+        )
+    };
+    let shipped = wheel("faketool", "1.0", "", &[(file, contents)]);
     let _mocks = serve(&mut server, "faketool", &[("1.0", shipped)]).await;
     project(root.path(), &server.url(), "pypi:faketool");
 
@@ -327,7 +329,6 @@ async fn a_script_a_wheel_ships_is_a_command() {
         .assert()
         .success();
 
-    #[cfg(unix)]
     assert_eq!(run_bin(root.path(), "faketool-script"), "script 1.0\n");
 }
 

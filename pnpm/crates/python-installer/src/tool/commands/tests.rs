@@ -1,5 +1,4 @@
 use super::{
-    Command,
     ScriptsLayout,
     batch_launcher,
     entry_point_names,
@@ -12,12 +11,9 @@ use pnpm_pypi_tool::{
     PypiResolution,
 };
 use pretty_assertions::assert_eq;
-use std::{
-    fs,
-    path::{
-        Path,
-        PathBuf,
-    },
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 #[test]
@@ -98,7 +94,11 @@ fn resolution() -> PypiResolution {
 #[cfg(unix)]
 #[test]
 fn the_package_names_its_launchers_in_its_manifest() {
-    use std::os::unix::fs::PermissionsExt as _;
+    use super::Command;
+    use std::{
+        fs,
+        os::unix::fs::PermissionsExt as _,
+    };
 
     let dir = tempfile::tempdir().unwrap();
     let package_dir = dir.path().join("package");
