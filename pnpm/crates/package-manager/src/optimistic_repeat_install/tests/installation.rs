@@ -666,8 +666,11 @@ fn run_gate_passes_when_a_scope_route_changes() {
         let mut state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
         state.settings.registry_routes = Some(routes_of(resolved));
         state.settings.installed_registry_routes = installed.map(&routes_of);
+        state.settings.selected_registry_routes_resolved = installed.is_some();
         pnpm_workspace_state::update_workspace_state(dir.path(), &state).unwrap();
         let live = config_of(live);
+        // A script edit makes the passing gate record the state again.
+        fs::write(dir.path().join("package.json"), super::FOO_MANIFEST_EDITED).unwrap();
         let manifest = PackageManifest::from_path(dir.path().join("package.json")).unwrap();
         let projects = [(dir.path().to_path_buf(), &manifest)];
 
@@ -676,6 +679,8 @@ fn run_gate_passes_when_a_scope_route_changes() {
         assert_eq!(status, super::RunDepsStatus::UpToDate);
         let state = pnpm_workspace_state::load_workspace_state(dir.path()).unwrap().unwrap();
         assert_eq!(state.settings.registry_routes, Some(routes_of(resolved)));
+        assert_eq!(state.settings.installed_registry_routes, installed.map(&routes_of));
+        assert_eq!(state.settings.selected_registry_routes_resolved, installed.is_some());
         assert!(matches!(
             check(dir.path(), live, pnpm_config::NodeLinker::Isolated, &projects),
             Decision::Skipped { reason } if reason.contains("settings"),

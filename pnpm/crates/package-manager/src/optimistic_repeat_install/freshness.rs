@@ -383,6 +383,11 @@ fn settle_moved_tree(
     let filesystem_now = rekeyed_validation_now(check, state, drift);
     prove_move(check, drift).map_err(Stale::MoveRefused)?;
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
+    // The re-keyed state no longer tells which projects the install under
+    // the recorded `installedRegistryRoutes` covered.
+    if state.settings.installed_registry_routes.is_some() {
+        return Ok(());
+    }
     let every_project = drift.stats
         .iter()
         .map(|stat| stat.root_dir.to_path_buf())
