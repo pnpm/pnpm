@@ -1250,7 +1250,7 @@ jobs:
 
       - name: Install Bencher CLI
         if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && !inputs.head_ref
-        uses: bencherdev/bencher@c1af422ce465c0caec8070ec00e1966ba24c0ef1 # v0.6.19
+        uses: bencherdev/bencher@84810886803c29ed27b62832b4846f1f3a09fcdd # v0.6.20
 
       - name: Upload results to Bencher
         # Runs on push and workflow_dispatch — both execute in the
