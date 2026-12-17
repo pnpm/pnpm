@@ -316,17 +316,7 @@ fn frozen_deploy_checks_the_manifests_the_source_pnpmfile_rewrites() {
         let fixture = CommandTempCwd::init().add_mocked_registry();
         let workspace = &fixture.workspace;
         write_unlocked_workspace(workspace, mode);
-        fs::write(
-            workspace.join(".pnpmfile.mjs"),
-            "export const hooks = {
-  readPackage (pkg) {
-    if (pkg.name === 'app') pkg.dependencies['@pnpm.e2e/foo'] = '100.1.0'
-    return pkg
-  },
-}
-",
-        )
-        .unwrap();
+        write_app_hook(workspace, "pkg.dependencies['@pnpm.e2e/foo'] = '100.1.0'");
         install(workspace);
 
         deploy_app(workspace, mode, &["--frozen-lockfile", "out"]).assert().success();
@@ -336,4 +326,49 @@ fn frozen_deploy_checks_the_manifests_the_source_pnpmfile_rewrites() {
             "{mode:?}",
         );
     }
+}
+
+#[test]
+fn frozen_deploy_checks_a_workspace_project_the_source_pnpmfile_adds() {
+    for mode in [DeployMode::Shared, DeployMode::Legacy] {
+        let fixture = CommandTempCwd::init().add_mocked_registry();
+        let workspace = &fixture.workspace;
+        write_unlocked_workspace(workspace, mode);
+        let write_hooked = |bar_version: &str| {
+            write_project(
+                workspace,
+                "hooked",
+                &serde_json::json!({
+                    "name": "hooked",
+                    "version": "1.0.0",
+                    "dependencies": { "@pnpm.e2e/bar": bar_version },
+                }),
+            );
+        };
+        write_hooked("100.0.0");
+        write_app_hook(workspace, "pkg.dependencies.hooked = 'workspace:*'");
+        install(workspace);
+
+        write_hooked("100.1.0");
+        let output = deploy_app(workspace, mode, &["--frozen-lockfile", "stale"]);
+        assert_outdated_lockfile(&output, &workspace.join("stale"), &format!("{mode:?}"));
+    }
+}
+
+/// A workspace pnpmfile whose `readPackage` hook runs `statement` on the
+/// manifest of `app`.
+fn write_app_hook(workspace: &Path, statement: &str) {
+    fs::write(
+        workspace.join(".pnpmfile.mjs"),
+        format!(
+            "export const hooks = {{
+  readPackage (pkg) {{
+    if (pkg.name === 'app') {statement}
+    return pkg
+  }},
+}}
+",
+        ),
+    )
+    .unwrap();
 }
