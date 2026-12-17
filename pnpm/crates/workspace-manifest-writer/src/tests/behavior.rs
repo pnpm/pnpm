@@ -793,14 +793,30 @@ fn prune_allow_builds_keeps_decided_entries() {
     assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n  bar: false\n"));
 }
 
-/// The `allowBuildsPrune` mode: a decided entry whose package nothing
-/// resolves is pruned like an undecided one.
 #[test]
 fn prune_allow_builds_all_removes_decided_entries_of_unresolved_packages() {
     let original = "allowBuilds:\n  foo: true\n  bar: false\n  baz: set this to true or false\n";
     let out =
         run_prune_allow_builds_with_mode(Some(original), &["foo"], crate::AllowBuildsPrune::All);
     assert_eq!(out.as_deref(), Some("allowBuilds:\n  foo: true\n"));
+}
+
+#[test]
+fn prune_allow_builds_all_removes_decided_crate_entries_of_unresolved_crates() {
+    let original = "allowBuilds:\n  crate:cargo-nextest: true\n  crate:cargo-audit: false\n";
+    let out = run_prune_allow_builds_with_mode(
+        Some(original),
+        &["crate:cargo-audit"],
+        crate::AllowBuildsPrune::All,
+    );
+    assert_eq!(out.as_deref(), Some("allowBuilds:\n  crate:cargo-audit: false\n"));
+}
+
+#[test]
+fn prune_allow_builds_leaves_an_escaped_block_key_untouched() {
+    let original = "\"allow\\u0042uilds\":\n  foo: true\n";
+    let out = run_prune_allow_builds_with_mode(Some(original), &[], crate::AllowBuildsPrune::All);
+    assert_eq!(out.as_deref(), Some(original));
 }
 
 #[test]

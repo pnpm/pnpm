@@ -398,7 +398,11 @@ fn prune_version_policies(
         pruned.trust_policy = Some(change);
         changed = true;
     }
-    if opts.prune_allow_builds != AllowBuildsPrune::Off
+    let prune_allow_builds = match opts.prune_allow_builds {
+        AllowBuildsPrune::All | AllowBuildsPrune::Undecided => true,
+        AllowBuildsPrune::Off => false,
+    };
+    if prune_allow_builds
         && let Some(change) = edit::prune_allow_builds(manifest, resolved, opts.prune_allow_builds)
     {
         pruned.allow_builds = Some(change);

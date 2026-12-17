@@ -489,8 +489,6 @@ fn returns_skipped_when_side_effects_cache_exclude_drifts() {
     assert!(matches!(decision, Decision::Skipped { reason } if reason.contains("settings")));
 }
 
-/// `allowBuildsPrune` drops a recorded decision whose package the
-/// lockfile no longer resolves, so that difference alone is not a drift.
 #[test]
 fn a_pruned_allow_builds_entry_is_not_a_drift() {
     let config = |allow_builds: &[(&str, bool)], prune: bool| {

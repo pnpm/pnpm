@@ -10,6 +10,7 @@ use super::{
     locate,
     locate_mapping,
     remove_top_level_block,
+    top_level_span,
 };
 
 /// Upsert one `name → bool` entry into `batch`'s `allowBuilds:` block.
@@ -99,6 +100,12 @@ pub(crate) fn prune_allow_builds(
         .iter()
         .all(|key| prunable.contains(key))
     {
+        // The keys above came from a decode, but the block span is located
+        // by raw key text: an escaped key such as "allow\u0042uilds" parses
+        // fine yet has no span, and reporting a prune the document does
+        // not show would desync the recorded workspace state from the
+        // file.
+        top_level_span(manifest.document.text(), BLOCK)?;
         manifest.document.set_text(remove_top_level_block(manifest.document.text(), BLOCK));
         manifest.allow_builds = None;
         manifest.document.keys.retain(|key| key != BLOCK);
@@ -131,7 +138,10 @@ fn prunable_allow_build_keys(
         .filter_map(|(key, value)| {
             let prunable_value = match value {
                 AllowBuildValue::String(val) => val == crate::UNDECIDED_ALLOW_BUILD,
-                AllowBuildValue::Bool(_) => mode == crate::AllowBuildsPrune::All,
+                AllowBuildValue::Bool(_) => match mode {
+                    crate::AllowBuildsPrune::All => true,
+                    crate::AllowBuildsPrune::Off | crate::AllowBuildsPrune::Undecided => false,
+                },
                 AllowBuildValue::Other(_) => false,
             };
             if !prunable_value {
@@ -175,14 +185,18 @@ fn text_without_allow_builds(
     Some(out)
 }
 
-/// The package name an `allowBuilds` key identifies (the key itself for a
-/// bare name, the name half of a `name@version` dep-path key) or `None`
-/// for keys carrying no single package name (hashless git-repo keys,
-/// malformed shapes). The key shapes mirror
-/// `allow_build_key_from_ignored_build` in the deps-restorer crate, which
-/// this crate cannot depend on.
+/// The name an `allowBuilds` key is looked up by in the resolved package
+/// versions: the key itself for a bare name or a `crate:<name>` key (the
+/// crate is recorded under the whole key), the name half of a
+/// `name@version` dep-path key, or `None` for keys carrying no provable
+/// package name (hashless git-repo keys, malformed shapes). The key
+/// shapes mirror `allow_build_key_from_ignored_build` in the
+/// deps-restorer crate, which this crate cannot depend on.
 #[must_use]
 pub fn allow_build_key_package_name(key: &str) -> Option<&str> {
+    if let Some(name) = key.strip_prefix("crate:") {
+        return pnpm_tool_protocol::is_crate_name(name).then_some(key);
+    }
     if !key.contains('#') && (key.starts_with("git+") || key.contains("@git+")) {
         return None;
     }

@@ -19,6 +19,9 @@ pub(crate) use write::{
 
 mod projects;
 
+#[cfg(test)]
+mod tests;
+
 mod write;
 
 use super::{
@@ -121,34 +124,61 @@ fn record_pruned_exclusions(
             setting.clone_from(&change.after);
         }
     }
-    patch_allow_builds(&mut state.settings.allow_builds, pruned.allow_builds.as_ref());
+    patch_allow_builds(&mut state.settings.allow_builds, pruned.allow_builds.as_ref(), config);
 }
 
 /// Record the decided entries an `allowBuilds` prune removed. The recorded
-/// map holds decisions only, so the placeholder entries the same write may
+/// map holds the effective decisions the run was configured with: the
+/// file's `allowBuilds` block with the `permissions` decisions laid over
+/// it, so an entry `permissions` keeps supplying after the prune stays,
+/// and an environment or command-line `allowBuilds`, which replaces the
+/// block wholesale, leaves the recorded map untouched. The recorded map
+/// holds decisions only, so the placeholder entries the same write may
 /// have pruned are no change here. Unlike the exclude lists, `allowBuilds`
-/// is not a boot setting, so there is no override to preserve.
+/// is not a boot setting, so there is no boot override to preserve.
 fn patch_allow_builds(
     setting: &mut Option<std::collections::BTreeMap<String, serde_json::Value>>,
     change: Option<&pnpm_workspace_manifest_writer::PrunedAllowBuilds>,
+    config: &Config,
 ) {
     let Some(change) = change else { return };
+    if config.allow_builds_override {
+        return;
+    }
     let recorded: std::collections::BTreeMap<String, bool> = setting
         .iter()
         .flatten()
         .filter_map(|(name, value)| Some((name.clone(), value.as_bool()?)))
         .collect();
-    if recorded != change.before {
+    if recorded != effective_allow_builds(&change.before, &config.allow_builds_from_permissions) {
         return;
     }
-    *setting = change.after
-        .as_ref()
-        .map(|entries| {
-            entries
-                .iter()
-                .map(|(name, allowed)| (name.clone(), serde_json::Value::Bool(*allowed)))
-                .collect()
-        });
+    let after = effective_allow_builds(
+        &change.after.clone().unwrap_or_default(),
+        &config.allow_builds_from_permissions,
+    );
+    *setting = (!after.is_empty()).then_some(
+        after
+            .into_iter()
+            .map(|(name, allowed)| (name, serde_json::Value::Bool(allowed)))
+            .collect(),
+    );
+}
+
+/// The decisions a run records for a file holding `allow_builds`: the
+/// `permissions` decisions laid over the `allowBuilds` block, the same
+/// merge the config loader applies.
+fn effective_allow_builds(
+    allow_builds: &std::collections::BTreeMap<String, bool>,
+    permissions: &std::collections::HashMap<String, bool>,
+) -> std::collections::BTreeMap<String, bool> {
+    let mut effective = allow_builds.clone();
+    effective.extend(
+        permissions
+            .iter()
+            .map(|(name, allowed)| (name.clone(), *allowed)),
+    );
+    effective
 }
 
 /// Persist `.pnpm-workspace-state-v1.json`, warning instead of failing
