@@ -404,12 +404,17 @@ fn packed_files_map(
         &source.dir,
         &source.publish_manifest,
     )?;
-    files_map.retain(|name, path| {
-        path.file_name() != dest_file.file_name()
-            || is_manifest_entry(name)
-            || path.parent().map(canonicalize_output_key)
-                != dest_file.parent().map(canonicalize_output_key)
-    });
+    if let Some(entry) = output::existing_output_entry(dest_file)? {
+        files_map.retain(|name, path| {
+            path.file_name() != entry.file_name()
+                || is_manifest_entry(name)
+                || path
+                    .parent()
+                    .map(realpath_missing)
+                    .as_deref()
+                    != entry.parent()
+        });
+    }
     reject_unshipped_private_dependencies(source, &files_map)?;
     // A composed entry supersedes any same-named on-disk file (e.g. a stale
     // committed CHANGELOG.md), so drop it from the file map before packing.

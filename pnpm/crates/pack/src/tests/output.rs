@@ -37,6 +37,44 @@ fn repacking_excludes_only_the_output_archive() {
 }
 
 #[test]
+fn pack_output_uses_the_filesystem_case_rules() {
+    let (dir, mut opts) = fixture(&json!({
+        "name": "pkg", "version": "1.2.3", "files": ["archive.tgz"]
+    }));
+    touch(dir.path(), "archive.tgz", "existing archive");
+    let same_entry = dir.path().join("ARCHIVE.tgz").exists();
+    opts.output.out = Some("ARCHIVE.tgz".to_owned());
+    for dry_run in [true, false] {
+        opts.output.dry_run = dry_run;
+        let packed = api::<SilentReporter, Host>(&opts).unwrap();
+        assert_eq!(
+            packed.contents
+                .iter()
+                .any(|name| name == "archive.tgz"),
+            !same_entry,
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn pack_replaces_the_output_symlink_and_keeps_its_target() {
+    let (dir, mut opts) = fixture(&json!({ "name": "pkg", "version": "1.2.3" }));
+    touch(dir.path(), "fixture.tgz", "fixture");
+    let archive = dir.path().join("archive.tgz");
+    std::os::unix::fs::symlink("fixture.tgz", &archive).unwrap();
+    opts.output.out = Some("archive.tgz".to_owned());
+    let packed = api::<SilentReporter, Host>(&opts).unwrap();
+    assert!(
+        packed.contents
+            .iter()
+            .any(|name| name == "fixture.tgz"),
+    );
+    assert!(!archive.is_symlink());
+    assert_eq!(std::fs::read(dir.path().join("fixture.tgz")).unwrap(), b"fixture");
+}
+
+#[test]
 fn base_dir_containing_placeholders_is_not_substituted_by_out_template() {
     let outer = tempdir().unwrap();
     let base_dir = outer.path().join("dir-%s-%v-ws");

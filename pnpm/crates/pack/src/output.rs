@@ -215,6 +215,41 @@ pub(super) fn resolve_dest_dir_from_base(
     }
 }
 
+/// The existing directory entry replaced by the atomic tarball write,
+/// including its on-disk spelling on a case-insensitive filesystem.
+pub(super) fn existing_output_entry(dest: &Path) -> Result<Option<PathBuf>, PackError> {
+    let read_error = |path: &Path| {
+        let path = path.display().to_string();
+        move |source| PackError::ReadFile { path, source }
+    };
+    match std::fs::symlink_metadata(dest) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(read_error(dest)(error)),
+        Ok(_) => {}
+    }
+    let parent = dest
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let directory = std::fs::canonicalize(parent).map_err(read_error(parent))?;
+    let filename = dest.file_name().expect("pack output has a filename");
+    let folded = filename.to_string_lossy().to_lowercase();
+    let mut alternate = None;
+    // Read the directory entry instead of canonicalizing `dest`, which
+    // follows a final symlink.
+    for entry in std::fs::read_dir(&directory).map_err(read_error(&directory))? {
+        let entry = entry.map_err(read_error(&directory))?;
+        let name = entry.file_name();
+        if name == filename {
+            return Ok(Some(entry.path()));
+        }
+        if name.to_string_lossy().to_lowercase() == folded {
+            alternate = Some(entry.path());
+        }
+    }
+    Ok(alternate)
+}
+
 /// The reported tarball path: relative to the project root when the
 /// tarball landed there, otherwise the absolute destination path.
 pub(super) fn packed_tarball_path(
