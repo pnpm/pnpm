@@ -24,7 +24,7 @@ fn a_listing_names_each_pnpm_whatever_form_its_command_takes() {
 
 #[test]
 fn pnpm_is_recognized_under_each_name_it_is_installed_as() {
-    for command in ["pnpm", "pn", "pnpx", "pnx", "/usr/local/bin/pnpm"] {
+    for command in ["pnpm", "pnpm-native", "pn", "pnpx", "pnx", "/usr/local/bin/pnpm"] {
         assert!(names_pnpm(command), "{command}");
     }
     for command in ["node", "pnpm-dev-server", "/home/pnpm/bin/node", "npm", ""] {

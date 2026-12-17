@@ -1,10 +1,13 @@
 use super::{
     Record,
+    Relayed,
     SharedGroupChild,
+    registration_of,
     relay_behind,
 };
 use crate::process::Command;
 use std::{
+    collections::BTreeMap,
     os::unix::process::ExitStatusExt as _,
     process::{
         self,
@@ -63,4 +66,16 @@ fn a_signal_reaches_what_the_child_started_in_the_shared_group() {
 
     assert_eq!(status.signal(), Some(libc::SIGTERM), "the shell has no handler for the signal");
     assert!(terminated.exists(), "the command behind the shell should have handled the signal");
+}
+
+/// A registration outlives its reaped child while what was signalled behind
+/// it shuts down, and the next child may get the freed pid. A signal for
+/// that pid is the running child's.
+#[test]
+fn a_pid_names_the_child_that_still_holds_it() {
+    let registered = |reaped| Relayed { pid: 4321, reaped, descendants: Vec::new() };
+    let children = BTreeMap::from([(1, registered(true)), (2, registered(false))]);
+
+    assert_eq!(registration_of(&children, 4321), Some((2, false)));
+    assert_eq!(registration_of(&children, 1234), None);
 }

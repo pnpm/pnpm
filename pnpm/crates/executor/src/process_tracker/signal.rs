@@ -13,7 +13,11 @@ use std::{
     collections::HashMap,
     io::Read,
     process::Stdio,
-    time::Duration,
+    sync::mpsc,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 impl Stop {
@@ -173,26 +177,19 @@ impl Descendant {
         send(self.pid, signal);
     }
 
-    /// Whether the descendant has not exited. One pnpm adopted, as a
-    /// container's PID 1 does, is reaped here once it has.
+    /// Whether the descendant is still in `group`, the process group it was
+    /// found in, and has not exited. One pnpm adopted, as a container's
+    /// PID 1 does, is reaped here once it has.
     ///
     /// Without a pidfd the id may have passed to another process, which is
-    /// taken for the descendant only while it is in `group`, the process
-    /// group the descendant was found in.
+    /// taken for the descendant only while it is in `group`.
     pub(super) fn is_running(&self, group: i32) -> bool {
+        let Ok(pid) = u32::try_from(self.pid) else { return false };
         #[cfg(target_os = "linux")]
         if let Some(pinned) = &self.pinned {
             let _ = pinned.exited(pnpm_ffi_signal::Waiting::Poll, pnpm_ffi_signal::Reaping::Take);
-            return match pinned.signal(0) {
-                Ok(()) => true,
-                Err(error) => error.raw_os_error() != Some(libc::ESRCH),
-            };
         }
-        self.pid
-            .try_into()
-            .ok()
-            .and_then(pnpm_ffi_signal::process_group_of)
-            == Some(group)
+        super::process_table::is_running_in_group(std::path::Path::new("/proc"), pid, group)
     }
 }
 
@@ -310,14 +307,15 @@ fn split_listing_line(line: &str) -> Option<(&str, &str, &str)> {
 }
 
 /// Whether `command`, the `comm` column of a listing, is the pnpm CLI under
-/// one of the names it is installed as. macOS lists the executable's path
+/// one of the names it is installed as. A pnpm under another name is walked
+/// through, and its script gets the signal from both. macOS lists the executable's path
 /// and Linux its file name.
 fn names_pnpm(command: &str) -> bool {
     let name = command
         .rsplit('/')
         .next()
         .unwrap_or(command);
-    ["pnpm", "pn", "pnpx", "pnx"].contains(&name)
+    ["pnpm", "pnpm-native", "pn", "pnpx", "pnx"].contains(&name)
 }
 
 /// How long `ps` gets before [`process_listing`] gives up on it.
@@ -343,29 +341,36 @@ fn process_listing() -> Option<String> {
         .stdout(Stdio::piped());
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
-    let output = std::thread::spawn(move || {
+    let (send_listing, listing) = mpsc::channel();
+    std::thread::spawn(move || {
         let mut listing = String::new();
-        stdout.read_to_string(&mut listing).map(|_| listing)
+        let read = stdout.read_to_string(&mut listing).map(|_| listing);
+        let _ = send_listing.send(read);
     });
-    if !exits_before(&mut child, PROCESS_LISTING_DEADLINE) {
+    let started = Instant::now();
+    let exited = exits_before(&mut child, PROCESS_LISTING_DEADLINE);
+    if !exited {
         let _ = child.kill();
         let _ = child.wait();
-        // Reading the pipe is left to the thread that holds it: whatever
-        // else inherited it can keep it open for as long as it lives, and
-        // nothing here needs what it says any more.
-        drop(output);
-        tracing::warn!(
-            "the process listing did not arrive, so a process a cancelled script started may still be running",
-        );
-        return None;
     }
-    output.join().ok()?.ok()
+    // Reading the pipe is left to the thread that holds it: whatever else
+    // inherited it can keep it open for as long as it lives, after `ps`
+    // has exited too.
+    let listing = exited
+        .then(|| listing.recv_timeout(PROCESS_LISTING_DEADLINE.saturating_sub(started.elapsed())))
+        .and_then(Result::ok);
+    if listing.is_none() {
+        tracing::warn!(
+            "the process listing did not arrive, so a process a stopped script started may still be running",
+        );
+    }
+    listing?.ok()
 }
 
 /// Poll a child until it exits or `deadline` passes, reporting whether it
 /// exited.
 fn exits_before(child: &mut crate::process::Child, deadline: Duration) -> bool {
-    let started = std::time::Instant::now();
+    let started = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(_)) => return true,

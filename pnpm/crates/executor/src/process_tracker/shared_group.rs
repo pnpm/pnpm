@@ -42,8 +42,12 @@ use std::{
     thread,
 };
 
-/// The running children that share pnpm's process group, by pid.
-static CHILDREN: Mutex<BTreeMap<u32, Relayed>> = Mutex::new(BTreeMap::new());
+/// The registered children, by [`SharedGroupChild::id`]. A pid does not
+/// name one: a registration outlives its child while what was signalled
+/// behind it shuts down, and the freed pid may pass to the next child.
+static CHILDREN: Mutex<BTreeMap<usize, Relayed>> = Mutex::new(BTreeMap::new());
+
+static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
 
 /// `None` when the queue or its thread could not be started, which leaves
 /// a signal to reach the child alone.
@@ -62,8 +66,8 @@ struct Relay {
     group: i32,
 }
 
-#[derive(Default)]
 struct Relayed {
+    pid: u32,
     /// Whether pnpm has reaped the child, which frees its pid.
     reaped: bool,
     /// What the relayed signals reached behind the child.
@@ -73,21 +77,22 @@ struct Relayed {
 /// A child's registration for signals relayed behind it, released when
 /// dropped.
 pub(super) struct SharedGroupChild {
-    pid: u32,
+    id: usize,
 }
 
 impl SharedGroupChild {
     /// Register the child `pid`, which pnpm has spawned and not reaped.
     pub(super) fn register(pid: u32) -> Self {
         RELAY.get_or_init(start);
-        children().insert(pid, Relayed::default());
-        Self { pid }
+        let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
+        children().insert(id, Relayed { pid, reaped: false, descendants: Vec::new() });
+        Self { id }
     }
 
     /// Record that pnpm has reaped the child, so nothing is sent to its pid
     /// from here on.
     pub(super) fn reaped(&self) {
-        if let Some(relayed) = children().get_mut(&self.pid) {
+        if let Some(relayed) = children().get_mut(&self.id) {
             relayed.reaped = true;
         }
     }
@@ -104,7 +109,7 @@ impl SharedGroupChild {
 
     fn has_running_descendant(&self, group: i32) -> bool {
         children()
-            .get(&self.pid)
+            .get(&self.id)
             .is_some_and(|relayed| {
                 relayed.descendants
                     .iter()
@@ -115,7 +120,7 @@ impl SharedGroupChild {
 
 impl Drop for SharedGroupChild {
     fn drop(&mut self) {
-        children().remove(&self.pid);
+        children().remove(&self.id);
     }
 }
 
@@ -201,11 +206,11 @@ fn is_relaying() -> bool {
 /// child pnpm has reaped can start nothing more, and what earlier signals
 /// reached behind it is signalled again.
 fn relay_behind(pid: u32, signal: libc::c_int, group: i32) {
-    let Some(reaped) = children().get(&pid).map(|relayed| relayed.reaped) else { return };
+    let Some((id, reaped)) = registration_of(&children(), pid) else { return };
     // The listing runs unlocked, so the child's waiter is not held up.
     let found = if reaped { Vec::new() } else { descendants_sharing_group(pid, group) };
     let mut children = children();
-    let Some(relayed) = children.get_mut(&pid) else { return };
+    let Some(relayed) = children.get_mut(&id) else { return };
     if !relayed.reaped
         && let Ok(target) = i32::try_from(pid)
     {
@@ -216,6 +221,17 @@ fn relay_behind(pid: u32, signal: libc::c_int, group: i32) {
         .iter()
         .filter(|descendant| descendant.is_running(group))
         .for_each(|descendant| descendant.send(signal));
+}
+
+/// The id of the registration the pid `pid` names, and whether its child
+/// is reaped. A child pnpm has not reaped holds the pid, so it comes before
+/// a reaped one that had it earlier.
+fn registration_of(children: &BTreeMap<usize, Relayed>, pid: u32) -> Option<(usize, bool)> {
+    children
+        .iter()
+        .filter(|(_, relayed)| relayed.pid == pid)
+        .map(|(&id, relayed)| (id, relayed.reaped))
+        .min_by_key(|&(_, reaped)| reaped)
 }
 
 impl Relayed {
@@ -232,7 +248,7 @@ impl Relayed {
     }
 }
 
-fn children() -> MutexGuard<'static, BTreeMap<u32, Relayed>> {
+fn children() -> MutexGuard<'static, BTreeMap<usize, Relayed>> {
     CHILDREN.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

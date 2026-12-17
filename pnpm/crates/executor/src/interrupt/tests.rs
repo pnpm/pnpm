@@ -98,9 +98,9 @@ fn only_a_child_the_kernel_signalled_is_left_to_it() {
 /// running, and one wrongly taken for `kill`'s signals it twice.
 #[test]
 fn only_an_interrupt_or_a_hangup_is_taken_for_the_terminals() {
-    const FOREGROUND: Terminal = Terminal { held: true, present: true };
-    const BACKGROUND: Terminal = Terminal { held: false, present: true };
-    const GONE: Terminal = Terminal { held: false, present: false };
+    const FOREGROUND: Terminal = Terminal::Foreground;
+    const BACKGROUND: Terminal = Terminal::Background;
+    const GONE: Terminal = Terminal::Absent;
     let cases = [
         (libc::SIGINT, FOREGROUND, true, "Ctrl+C interrupts the foreground group"),
         (libc::SIGINT, BACKGROUND, false, "Ctrl+C does not reach a background group"),

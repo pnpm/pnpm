@@ -271,21 +271,34 @@ fn kernel_gave_it_to_the_child(
 #[cfg(unix)]
 fn relay_behind_the_child(target: i32, signal: libc::c_int, relayed_signal: libc::c_int) -> bool {
     let Ok(pid) = u32::try_from(target) else { return false };
-    let terminal = Terminal {
-        held: pnpm_ffi_signal::holds_the_terminal(),
-        present: has_controlling_terminal(),
-    };
-    !terminal_sent_it(signal, terminal) && relay_behind_shared_group_child(pid, relayed_signal)
+    !terminal_sent_it(signal, Terminal::of_pnpm())
+        && relay_behind_shared_group_child(pid, relayed_signal)
 }
 
 /// What pnpm has of a controlling terminal when a signal arrives.
 #[cfg(unix)]
 #[derive(Clone, Copy)]
-struct Terminal {
-    /// Whether pnpm's process group is the terminal's foreground group.
-    held: bool,
-    /// Whether pnpm has a controlling terminal at all.
-    present: bool,
+enum Terminal {
+    /// pnpm's process group is the terminal's foreground group.
+    Foreground,
+    /// pnpm has a controlling terminal whose foreground group is another.
+    Background,
+    /// pnpm has no controlling terminal.
+    Absent,
+}
+
+#[cfg(unix)]
+impl Terminal {
+    /// Async-signal-safe.
+    fn of_pnpm() -> Self {
+        if pnpm_ffi_signal::holds_the_terminal() {
+            Self::Foreground
+        } else if has_controlling_terminal() {
+            Self::Background
+        } else {
+            Self::Absent
+        }
+    }
 }
 
 /// Whether `signal` is taken for one the terminal sent, which reaches its
@@ -298,11 +311,10 @@ struct Terminal {
 /// `SIGTERM`.
 #[cfg(unix)]
 fn terminal_sent_it(signal: libc::c_int, terminal: Terminal) -> bool {
-    match signal {
-        libc::SIGINT => terminal.held,
-        libc::SIGHUP => terminal.held || !terminal.present,
-        _ => false,
-    }
+    matches!(
+        (signal, terminal),
+        (libc::SIGINT | libc::SIGHUP, Terminal::Foreground) | (libc::SIGHUP, Terminal::Absent),
+    )
 }
 
 /// A child pnpm has spawned that has not joined the relay yet.
