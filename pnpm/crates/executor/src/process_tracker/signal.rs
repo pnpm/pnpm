@@ -188,6 +188,14 @@ impl Descendant {
         #[cfg(target_os = "linux")]
         if let Some(pinned) = &self.pinned {
             let _ = pinned.exited(pnpm_ffi_signal::Waiting::Poll, pnpm_ffi_signal::Reaping::Take);
+            // Once the descendant is reaped its id may name another
+            // process, which the process table would show running.
+            let gone = pinned
+                .signal(0)
+                .is_err_and(|error| error.raw_os_error() == Some(libc::ESRCH));
+            if gone {
+                return false;
+            }
         }
         super::process_table::is_running_in_group(std::path::Path::new("/proc"), pid, group)
     }

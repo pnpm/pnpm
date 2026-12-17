@@ -206,11 +206,12 @@ fn is_relaying() -> bool {
 /// child pnpm has reaped can start nothing more, and what earlier signals
 /// reached behind it is signalled again.
 fn relay_behind(pid: u32, signal: libc::c_int, group: i32) {
-    let Some((id, reaped)) = registration_of(&children(), pid) else { return };
+    let Some(registration) = Registration::of(&children(), pid) else { return };
     // The listing runs unlocked, so the child's waiter is not held up.
-    let found = if reaped { Vec::new() } else { descendants_sharing_group(pid, group) };
+    let found =
+        if registration.reaped { Vec::new() } else { descendants_sharing_group(pid, group) };
     let mut children = children();
-    let Some(relayed) = children.get_mut(&id) else { return };
+    let Some(relayed) = children.get_mut(&registration.id) else { return };
     if !relayed.reaped
         && let Ok(target) = i32::try_from(pid)
     {
@@ -223,15 +224,24 @@ fn relay_behind(pid: u32, signal: libc::c_int, group: i32) {
         .for_each(|descendant| descendant.send(signal));
 }
 
-/// The id of the registration the pid `pid` names, and whether its child
-/// is reaped. A child pnpm has not reaped holds the pid, so it comes before
-/// a reaped one that had it earlier.
-fn registration_of(children: &BTreeMap<usize, Relayed>, pid: u32) -> Option<(usize, bool)> {
-    children
-        .iter()
-        .filter(|(_, relayed)| relayed.pid == pid)
-        .map(|(&id, relayed)| (id, relayed.reaped))
-        .min_by_key(|&(_, reaped)| reaped)
+/// A registration as a queued signal finds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Registration {
+    id: usize,
+    /// [`Relayed::reaped`] when the signal was read.
+    reaped: bool,
+}
+
+impl Registration {
+    /// The registration the pid `pid` names. A child pnpm has not reaped
+    /// holds the pid, so it comes before a reaped one that had it earlier.
+    fn of(children: &BTreeMap<usize, Relayed>, pid: u32) -> Option<Self> {
+        children
+            .iter()
+            .filter(|(_, relayed)| relayed.pid == pid)
+            .map(|(&id, relayed)| Self { id, reaped: relayed.reaped })
+            .min_by_key(|registration| registration.reaped)
+    }
 }
 
 impl Relayed {

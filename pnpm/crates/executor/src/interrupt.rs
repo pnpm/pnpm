@@ -30,8 +30,8 @@
 //! action in place, before its shutdown has finished
 //! ([pnpm/pnpm#7374](https://github.com/pnpm/pnpm/issues/7374)). Only a
 //! signal aimed at pnpm alone, as `kill` does, is relayed to that child,
-//! and behind it to what it started (see
-//! [`relay_behind_shared_group_child`]).
+//! and behind it to what it started, as `process_tracker/shared_group.rs`
+//! describes.
 //!
 //! Without a controlling terminal, under a service manager or in a
 //! container, `kill` is the only way a signal reaches pnpm, and the shell
@@ -311,10 +311,11 @@ impl Terminal {
 /// `SIGTERM`.
 #[cfg(unix)]
 fn terminal_sent_it(signal: libc::c_int, terminal: Terminal) -> bool {
-    matches!(
-        (signal, terminal),
-        (libc::SIGINT | libc::SIGHUP, Terminal::Foreground) | (libc::SIGHUP, Terminal::Absent),
-    )
+    match terminal {
+        Terminal::Foreground => matches!(signal, libc::SIGINT | libc::SIGHUP),
+        Terminal::Background => false,
+        Terminal::Absent => signal == libc::SIGHUP,
+    }
 }
 
 /// A child pnpm has spawned that has not joined the relay yet.

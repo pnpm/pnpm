@@ -1,8 +1,8 @@
 use super::{
     Record,
+    Registration,
     Relayed,
     SharedGroupChild,
-    registration_of,
     relay_behind,
 };
 use crate::process::Command;
@@ -76,6 +76,6 @@ fn a_pid_names_the_child_that_still_holds_it() {
     let registered = |reaped| Relayed { pid: 4321, reaped, descendants: Vec::new() };
     let children = BTreeMap::from([(1, registered(true)), (2, registered(false))]);
 
-    assert_eq!(registration_of(&children, 4321), Some((2, false)));
-    assert_eq!(registration_of(&children, 1234), None);
+    assert_eq!(Registration::of(&children, 4321), Some(Registration { id: 2, reaped: false }));
+    assert_eq!(Registration::of(&children, 1234), None);
 }
