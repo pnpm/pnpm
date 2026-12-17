@@ -1,5 +1,3 @@
-//! Tests for `optionalDependencies` installation.
-
 pub use _utils::*;
 
 use crate::_utils;

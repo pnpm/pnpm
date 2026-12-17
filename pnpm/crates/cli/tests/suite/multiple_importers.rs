@@ -1,6 +1,3 @@
-//! Multi-importer install tests covering workspace-subset (`--filter`)
-//! and shared-lockfile scenarios.
-
 pub use _utils::*;
 
 use crate::_utils;
