@@ -239,11 +239,8 @@ fn an_unchanged_injected_project_with_an_ignored_postinstall_script_keeps_its_gl
     let first = install_and_stat_slot();
     let second = install_and_stat_slot();
     assert_eq!(first, second, "the second install should reuse the slot directory");
-    assert!(
-        first.1.starts_with(root.path().join("pacquet-store")),
-        "{:?} should be in the global virtual store",
-        first.1,
-    );
+    let store = fs::canonicalize(root.path().join("pacquet-store")).expect("resolve the store");
+    assert!(first.1.starts_with(store), "{:?} should be in the global virtual store", first.1,);
 
     drop((mock_instance, root));
 }
