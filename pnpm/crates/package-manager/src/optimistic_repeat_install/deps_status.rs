@@ -29,18 +29,15 @@ use crate::install_state::settings::{
 /// The workspace-state settings the run check does not compare. Scripts always
 /// run with the default dependency groups, and with the runtime the last
 /// install linked or skipped. A script runs the same from
-/// whichever store and virtual store `node_modules` was linked from,
-/// whatever keys the lockfile records, and whichever registry a scope routes
-/// to. Only an install acts on store location changes, re-keys the lockfile,
-/// resolves it against another registry, or applies a change to lockfile
-/// verification.
+/// whichever store and virtual store `node_modules` was linked from, and
+/// whatever keys the lockfile records. Only an install acts on store location
+/// changes, re-keys the lockfile, or applies a change to lockfile verification.
 pub(super) const RUN_IGNORED_SETTINGS: &[&str] = &[
     "dependencyFilters",
     "dev",
     "optional",
     "production",
     "registryPrefixes",
-    "registryRoutes",
     "runtime",
     "runtimeOnFail",
     "storeDir",
@@ -123,8 +120,7 @@ pub fn check_deps_status_before_run(
     let policy = GatePolicy {
         gate: Gate::Run,
         ignored_settings: &ignored_settings,
-        // Not compared: `RUN_IGNORED_SETTINGS` holds `registryRoutes`.
-        registry_routes: ComparedRegistryRoutes::Resolved,
+        registry_routes: ComparedRegistryRoutes::Skipped,
         check_local_file_deps: false,
         check_dangling_direct_links: false,
         missing_wanted_lockfile: MissingWantedLockfile::RequireWantedLockfile,

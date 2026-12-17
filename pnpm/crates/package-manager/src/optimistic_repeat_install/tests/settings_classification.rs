@@ -490,7 +490,7 @@ fn run_gate_drift(state: &WorkspaceState, config: &Config) -> Option<&'static st
         &|| None,
         repeat_layout(),
         RUN_IGNORED_SETTINGS,
-        ComparedRegistryRoutes::Resolved,
+        ComparedRegistryRoutes::Skipped,
     )
 }
 

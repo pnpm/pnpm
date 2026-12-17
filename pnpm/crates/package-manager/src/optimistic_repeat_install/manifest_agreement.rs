@@ -115,7 +115,7 @@ fn require_recorded_registry_routes(
     policy: &GatePolicy<'_>,
 ) -> Result<(), Stale> {
     // A plain lockfile key cannot prove which registry an unrecorded project used.
-    if !policy.ignored_settings.contains(&"registryRoutes")
+    if policy.registry_routes != crate::install_state::settings::ComparedRegistryRoutes::Skipped
         && state.settings.installed_registry_routes.is_some()
         && held
             .iter()

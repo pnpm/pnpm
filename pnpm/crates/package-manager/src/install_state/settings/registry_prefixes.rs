@@ -49,10 +49,16 @@ pub(crate) enum ComparedRegistryRoutes {
     /// [`WorkspaceStateSettings::installed_registry_routes`](pnpm_workspace_state::WorkspaceStateSettings::installed_registry_routes)
     /// where the state records them.
     Installed,
+    /// None. A script runs the same whichever registry a scope routes to, and
+    /// only an install resolves the lockfile against another registry.
+    Skipped,
 }
 
 impl SettingsComparison<'_> {
     pub(super) fn registry_routes_differ(&self) -> bool {
+        if self.registry_routes == ComparedRegistryRoutes::Skipped {
+            return false;
+        }
         let live = self.live.registry_routes.as_ref();
         match self.recorded.installed_registry_routes.as_ref() {
             Some(installed) if Some(installed) != live => true,

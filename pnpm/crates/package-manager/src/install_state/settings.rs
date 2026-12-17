@@ -234,8 +234,9 @@ impl SettingsComparison<'_> {
         );
         let registry_keys_drift = registry_key_settings_differ(recorded, live);
         return_drift_if!(self, "registryPrefixes", registry_keys_drift);
-        let registry_routes_drift = self.registry_routes_differ();
-        return_drift_if!(self, "registryRoutes", registry_routes_drift);
+        if self.registry_routes_differ() {
+            return Some("registryRoutes");
+        }
         let reference_time_drift = reference_time_moved_back(
             recorded.reference_time.as_deref(),
             live.reference_time.as_deref(),
