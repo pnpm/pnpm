@@ -334,8 +334,7 @@ mod remove_unused_catalogs {
         assert_eq!(out.as_deref(), Some("catalogs:\n  bar:\n    def: 3.2.1\n"));
     }
 
-    /// TS: `remove all unused named catalogs` (the final cleanup that
-    /// empties every named catalog and deletes the file).
+    /// Empties every named catalog and deletes the file.
     #[test]
     fn removes_the_file_when_every_named_catalog_empties() {
         let consumer = project(serde_json::json!({ "dependencies": { "def": "3.2.1" } }));
