@@ -232,7 +232,7 @@ fn text_without_permission_builds(
             continue;
         };
         if whole_pkg {
-            ranges.push(entry.line_start..entry.block_end);
+            ranges.push(entry.removal.clone());
             continue;
         }
         let mut pkg_path = perms_path.to_vec();
@@ -245,7 +245,7 @@ fn text_without_permission_builds(
             .keys()
             .zip(pkg_mapping.entries.iter())
             .find(|(cap, _)| cap.as_str() == "build")?;
-        ranges.push(cap_entry.line_start..cap_entry.block_end);
+        ranges.push(cap_entry.removal.clone());
     }
     ranges.sort_by_key(|range| range.start);
     let mut out = text.to_string();
