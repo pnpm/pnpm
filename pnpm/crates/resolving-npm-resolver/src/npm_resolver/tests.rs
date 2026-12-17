@@ -15,6 +15,7 @@ mod version_guards;
 mod workspace_preference;
 
 mod behavior;
+mod locked_pick;
 
 mod version_selection;
 

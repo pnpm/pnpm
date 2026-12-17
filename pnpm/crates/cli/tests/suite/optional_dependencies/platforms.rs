@@ -606,3 +606,38 @@ fn cli_architecture_flags_invalidate_the_up_to_date_fast_path() {
 
     drop((root, npmrc_info)); // cleanup
 }
+
+/// A new override resolves the project again. The optional dependency this
+/// platform skips was never fetched into the store, and it declares a peer,
+/// so its locked subtree is not reused as a whole.
+#[test]
+fn offline_install_keeps_a_locked_optional_dependency_missing_from_the_store() {
+    let fixture = CommandTempCwd::init().add_mocked_registry();
+    let workspace = &fixture.workspace;
+    append_workspace_yaml_key(workspace, "trustLockfile", true);
+    write_manifest(
+        workspace,
+        &serde_json::json!({"dependencies": {"@pnpm.e2e/has-optional-dep-with-peer": "1.0.0"}}),
+    );
+    pnpm_in(workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    let skipped = "@pnpm.e2e/not-compatible-with-any-os-and-has-peer@1.0.0(@pnpm.e2e/peer-c@1.0.0)";
+    let locked_graph = |workspace| {
+        let lockfile = read_wanted_lockfile(workspace);
+        (lockfile.packages, lockfile.snapshots.expect("lockfile has snapshots"))
+    };
+    let locked = locked_graph(workspace);
+    assert!(locked.1.contains_key(&skipped.parse().expect("parse the snapshot key")));
+    fs::remove_dir_all(&fixture.npmrc_info.cache_dir).expect("remove the metadata cache");
+    append_workspace_yaml_key(workspace, "overrides", "{ '@pnpm.e2e/bar': 100.0.0 }");
+
+    pnpm_in(workspace)
+        .with_args(["install", "--offline"])
+        .assert()
+        .success();
+
+    assert_eq!(locked_graph(workspace), locked);
+    assert_eq!(read_skipped(workspace), ["@pnpm.e2e/dep-of-optional-pkg@1.0.0", skipped]);
+}
