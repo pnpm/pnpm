@@ -16,8 +16,8 @@ use std::collections::{
 ///   or libc mismatch surfaced by [`compute_skipped_snapshots`].
 ///   Persisted to `.modules.yaml.skipped` and re-seeded on every
 ///   subsequent install. The distributions of a Python tool's environment
-///   are recorded with them; see
-///   [`skip_python_distributions`](super::skip_python_distributions).
+///   are recorded with them, since an install places them in that
+///   environment and nowhere under `node_modules`.
 ///
 /// - **Fetch-failure skips** (`fetch_failed`), an `optional: true`
 ///   snapshot whose tarball / metadata / extract step blew up
