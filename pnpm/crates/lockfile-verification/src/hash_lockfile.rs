@@ -15,17 +15,17 @@
 //! own records out of the shared JSONL) and the per-stack determinism is
 //! what the cache contract actually requires.
 
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
+
 use canonical_json::{
     RootEntrySubstitute,
     to_canonical_json,
     write_canonical_json,
 };
 use pnpm_lockfile::Lockfile;
-use serde::Serialize;
-use serde_json::{
-    Map,
-    Value,
-};
 use sha2::{
     Digest,
     Sha256,
@@ -51,30 +51,41 @@ pub fn hash_lockfile(lockfile: &Lockfile) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// The canonical JSON of the lockfile's `time:` map after
-/// [`pnpm_lockfile::prune_time`], which reads the sections lowered here.
-/// `None` when there is nothing to prune.
+/// The canonical JSON of the lockfile's `time:` map after pruning, which
+/// keeps only the importers' direct dependencies. `None` when there is
+/// nothing to prune.
 fn pruned_time(lockfile: &Lockfile) -> Option<RootEntrySubstitute> {
     let time = lockfile.time
         .as_ref()
         .filter(|time| !time.is_empty())?;
-    let mut document = Map::new();
-    document.insert("importers".into(), lower(&lockfile.importers));
-    if let Some(catalogs) = &lockfile.catalogs {
-        document.insert("catalogs".into(), lower(catalogs));
-    }
-    if let Some(settings) = &lockfile.settings {
-        document.insert("settings".into(), lower(settings));
-    }
-    document.insert("time".into(), lower(time));
-    let mut document = Value::Object(document);
-    pnpm_lockfile::prune_time(&mut document);
-    let json = to_canonical_json(&document["time"]).expect("time keys are strings");
+    let direct_dep_paths = direct_dep_paths(lockfile);
+    let retained: BTreeMap<&str, &String> = time
+        .iter()
+        .filter(|(dep_path, _)| direct_dep_paths.contains(*dep_path))
+        .map(|(dep_path, date)| (dep_path.as_str(), date))
+        .collect();
+    let json = to_canonical_json(&retained).expect("time keys are strings");
     Some(RootEntrySubstitute { key: "time", json })
 }
 
-fn lower<Section: Serialize>(section: &Section) -> Value {
-    serde_json::to_value(section).expect("lockfile sections lower to JSON")
+/// Every depPath the importers depend on directly, peer suffix stripped:
+/// the keys a `time:` entry is allowed to carry. The same set
+/// [`pnpm_lockfile::prune_time`] keeps on save, computed from the typed
+/// importers instead of a serialized document.
+fn direct_dep_paths(lockfile: &Lockfile) -> HashSet<String> {
+    let mut dep_paths = HashSet::new();
+    for importer in lockfile.importers.values() {
+        let groups =
+            [&importer.dependencies, &importer.dev_dependencies, &importer.optional_dependencies];
+        for dependencies in groups.into_iter().flatten() {
+            for (alias, dependency) in dependencies {
+                if let Some(key) = dependency.version.resolved_key(alias) {
+                    dep_paths.insert(key.without_peer().to_string());
+                }
+            }
+        }
+    }
+    dep_paths
 }
 
 #[cfg(test)]
