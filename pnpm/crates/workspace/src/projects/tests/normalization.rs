@@ -163,7 +163,7 @@ fn a_root_with_parent_components_discovers_each_project_once() {
     make_project(tmp.path(), "workspace/packages/alpha", "alpha");
     let root = tmp.path().join("detour/../workspace");
 
-    assert_eq!(find_project_names(&root, &["packages/alpha", "packages/**"]), vec!["alpha"],);
+    assert_eq!(find_project_names(&root, &["packages/alpha", "packages/**"]), vec!["alpha"]);
 }
 
 #[test]
