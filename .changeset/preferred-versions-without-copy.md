@@ -1,5 +1,6 @@
 ---
 "@pnpm/installing.package-requester": patch
+"@pnpm/resolving.default-resolver": patch
 "pnpm": patch
 ---
 
