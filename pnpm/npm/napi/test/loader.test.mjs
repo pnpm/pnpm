@@ -47,7 +47,7 @@ test('a host with no published addon is not offered a platform package', (t) => 
  * observable: the load succeeds and names the package it came from.
  *
  * @param {import('node:test').TestContext} t The test, for cleanup.
- * @param {{ arch: string, endianness: 'LE' | 'BE' }} host The host to present.
+ * @param {{ platform?: string, arch: string, endianness: 'LE' | 'BE', triple?: string }} host The host to present.
  * @returns {string} `LOADED <triple>`, or `FAILED <message>`.
  */
 function loadOn (t, host) {
@@ -87,3 +87,31 @@ function loadOn (t, host) {
   delete env.PNPM_NAPI_BINARY
   return execFileSync(process.execPath, ['-e', script], { encoding: 'utf8', env })
 }
+
+test('loader candidates match the release target matrix', (t) => {
+  const generatorPath = path.resolve(fileURLToPath(import.meta.url), '../../scripts/generate-packages.mjs')
+  const generatorSource = fs.readFileSync(generatorPath, 'utf8')
+  const targets = generatorSource
+    .split('\n')
+    .filter((line) => line.includes('packageTarget:'))
+    .map((line) => {
+      const match = line.match(/platform: '([^']+)', arch: '([^']+)'.*packageTarget: '([^']+)'/)
+      assert.ok(match, `unrecognized target line: ${line}`)
+      return { platform: match[1], arch: match[2], triple: match[3] }
+    })
+  assert.ok(targets.length > 0)
+
+  const loaderSource = fs.readFileSync(loaderPath, 'utf8')
+  const block = loaderSource.match(/const RELEASED_TRIPLES = new Set\(\[([\s\S]*?)\]\)/)
+  assert.ok(block, 'RELEASED_TRIPLES block not found')
+  const loaderTriples = [...block[1].matchAll(/'([^']+)'/g)].map((match) => match[1])
+  assert.deepEqual(
+    [...loaderTriples].sort(),
+    targets.map(({ triple }) => triple).sort()
+  )
+
+  for (const { platform, arch, triple } of targets) {
+    const result = loadOn(t, { platform, arch, endianness: 'LE', triple })
+    assert.equal(result, `LOADED ${triple}`)
+  }
+})
