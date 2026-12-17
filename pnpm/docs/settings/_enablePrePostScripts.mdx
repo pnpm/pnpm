@@ -3,7 +3,7 @@
 * Default: **true**
 * Type: **Boolean**
 
-When `true`, pnpm will run any pre/post scripts automatically. So running `pnpm foo`
-will be like running `pnpm prefoo && pnpm foo && pnpm postfoo`.
-
-pnpm does not run these scripts when [`ignoreScripts`](./build.md#ignorescripts) is `true`.
+When `true`, `pnpm run foo` also runs the package's `prefoo` and `postfoo`
+scripts if they exist. This applies even with `ignoreScripts: true`. The
+scripts run in order and stop on failure. Set `enablePrePostScripts: false`
+to run just `foo`.
