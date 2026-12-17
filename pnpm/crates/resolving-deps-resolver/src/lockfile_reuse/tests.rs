@@ -1046,6 +1046,42 @@ fn current_pkg_keeps_an_optional_child_of_an_unrecoverable_hashed_suffix() {
     );
 }
 
+#[test]
+fn current_pkg_keeps_a_resolved_required_peer_out_of_the_dependency_maps() {
+    let manifest = required_peer_manifest("(peer@1.0.0)");
+    assert_eq!(manifest["dependencies"], serde_json::json!({ "dep": "2.0.0" }));
+    assert_eq!(manifest["peerDependencies"], serde_json::json!({ "peer": "^1.0.0" }));
+}
+
+/// No peer suffix names the child, so it is a dependency of the package that
+/// shares the name of a peer.
+#[test]
+fn current_pkg_keeps_a_dependency_named_as_an_unbound_peer() {
+    let manifest = required_peer_manifest("");
+    assert_eq!(manifest["dependencies"], serde_json::json!({ "dep": "2.0.0", "peer": "1.0.0" }));
+}
+
+/// `pkg@1.0.0{peer_suffix}`, declaring the peer `peer`, whose snapshot
+/// records `peer` and its own `dep` under `dependencies`.
+fn required_peer_manifest(peer_suffix: &str) -> serde_json::Value {
+    let key: PkgNameVerPeer = format!("pkg@1.0.0{peer_suffix}").parse().expect("parse key");
+    let mut metadata = registry_metadata();
+    metadata.peer_dependencies = Some(HashMap::from([("peer".to_string(), "^1.0.0".to_string())]));
+    let snapshot: pnpm_lockfile::SnapshotEntry = serde_json::from_value(serde_json::json!({
+        "dependencies": { "dep": "2.0.0", "peer": "1.0.0" },
+    }))
+    .expect("parse snapshot");
+    let mut lockfile = empty_lockfile();
+    lockfile.packages = Some(HashMap::from([(key.without_peer(), metadata)]));
+    lockfile.snapshots = Some(HashMap::from([(key.clone(), snapshot)]));
+
+    let current_pkg =
+        super::current_pkg_from_lockfile(&lockfile, &key, &registry_context(default_registry()))
+            .expect("packages entry exists");
+
+    (*current_pkg.manifest.expect("manifest is synthesized")).clone()
+}
+
 /// `pkg@1.0.0{peer_suffix}`, declaring the optional peer `peer`, whose
 /// snapshot records `peer` and its own `opt` under `optionalDependencies`.
 fn optional_peer_manifest(peer_suffix: &str) -> serde_json::Value {
