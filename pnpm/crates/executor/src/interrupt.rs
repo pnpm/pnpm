@@ -29,7 +29,9 @@
 //! end a script that handles the signal once and then leaves the default
 //! action in place, before its shutdown has finished
 //! ([pnpm/pnpm#7374](https://github.com/pnpm/pnpm/issues/7374)). Only a
-//! signal aimed at pnpm alone, as `kill` does, is relayed to that child.
+//! signal aimed at pnpm alone, as `kill` does, is relayed to that child,
+//! and behind it to what it started (see
+//! [`relay_behind_shared_group_child`]).
 //!
 //! Without a controlling terminal, under a service manager or in a
 //! container, `kill` is the only way a signal reaches pnpm, and the shell
@@ -41,6 +43,8 @@
 //! script finishes shutting down before pnpm ends.
 
 use crate::ScriptExit;
+#[cfg(unix)]
+use crate::process_tracker::relay_behind_shared_group_child;
 use pnpm_signal_registry::SignalList;
 #[cfg(unix)]
 use std::sync::Once;
@@ -211,7 +215,9 @@ fn relay_through(entry: &RelayEntry, target: i32, taken: usize, signal: libc::c_
         } else {
             signal
         };
-        pnpm_ffi_signal::signal_target(aimed_at(target), relayed_signal);
+        if !relay_behind_the_child(target, signal, relayed_signal) {
+            pnpm_ffi_signal::signal_target(aimed_at(target), relayed_signal);
+        }
     }
     // The last interrupt counted is the one being answered.
     first + count <= RELAYED_INTERRUPTS
@@ -251,6 +257,52 @@ fn kernel_gave_it_to_the_child(
     pnpm_holds_the_terminal: bool,
 ) -> bool {
     !missed_the_child && target > 0 && signal == libc::SIGINT && pnpm_holds_the_terminal
+}
+
+/// Hand `relayed_signal`, which answers `signal`, to
+/// [`relay_behind_shared_group_child`] for a child that shares pnpm's process group,
+/// and report whether it took it.
+///
+/// A signal [`terminal_sent_it`] is not handed over: the script behind the
+/// child has had it from the terminal, and a second one would cut its
+/// shutdown short.
+///
+/// Async-signal-safe.
+#[cfg(unix)]
+fn relay_behind_the_child(target: i32, signal: libc::c_int, relayed_signal: libc::c_int) -> bool {
+    let Ok(pid) = u32::try_from(target) else { return false };
+    let terminal = Terminal {
+        held: pnpm_ffi_signal::holds_the_terminal(),
+        present: has_controlling_terminal(),
+    };
+    !terminal_sent_it(signal, terminal) && relay_behind_shared_group_child(pid, relayed_signal)
+}
+
+/// What pnpm has of a controlling terminal when a signal arrives.
+#[cfg(unix)]
+#[derive(Clone, Copy)]
+struct Terminal {
+    /// Whether pnpm's process group is the terminal's foreground group.
+    held: bool,
+    /// Whether pnpm has a controlling terminal at all.
+    present: bool,
+}
+
+/// Whether `signal` is taken for one the terminal sent, which reaches its
+/// whole foreground group and not pnpm alone.
+///
+/// A child that shares pnpm's process group had a terminal when it was
+/// spawned (see [`crate::spawn_child`]), so a hangup without one comes
+/// from the terminal that went away. `kill` cannot be told from the
+/// terminal for the two signals a terminal sends, and no terminal sends
+/// `SIGTERM`.
+#[cfg(unix)]
+fn terminal_sent_it(signal: libc::c_int, terminal: Terminal) -> bool {
+    match signal {
+        libc::SIGINT => terminal.held,
+        libc::SIGHUP => terminal.held || !terminal.present,
+        _ => false,
+    }
 }
 
 /// A child pnpm has spawned that has not joined the relay yet.

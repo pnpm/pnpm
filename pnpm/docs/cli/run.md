@@ -84,6 +84,10 @@ loop, does not stop the script ([#18221](https://github.com/pnpm/pnpm/issues/182
 Press `Ctrl+C` a second time to stop it. Without a terminal, send `SIGTERM` to
 pnpm instead. A script that traps `SIGTERM` keeps running.
 
+On Unix, a `SIGTERM` sent to the pnpm process stops the script too. pnpm passes
+the signal to the script and to the processes it started in the same process
+group, then waits for them to exit.
+
 On Unix, when Corepack runs on Node.js with `process.execve` support, a supervisor
 can send `SIGINT` or `SIGTERM` directly to the pnpm PID.
 

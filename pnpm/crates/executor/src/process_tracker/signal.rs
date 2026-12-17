@@ -52,11 +52,16 @@ pub(super) fn terminate_process(pid: u32, separate_process_group: bool, stop: St
 /// [`super::spawn_child`] created, a positive one a child or a descendant
 /// pnpm listed.
 pub(super) fn signal(target: i32, stop: Stop) {
-    let outcome = pnpm_ffi_signal::try_signal_target(kill_target(target), stop.signal());
+    send(target, stop.signal());
+}
+
+/// Send `signal` to `target`, which [`signal`] describes.
+pub(super) fn send(target: i32, signal: libc::c_int) {
+    let outcome = pnpm_ffi_signal::try_signal_target(kill_target(target), signal);
     tracing::debug!(
         target: "pnpm::process_tracker",
         target_pid = target,
-        signal = stop.signal(),
+        signal,
         sent = outcome.is_ok(),
         error = outcome.err().map(tracing::field::display),
         "signal",
@@ -147,20 +152,47 @@ impl Descendant {
     }
 
     pub(super) fn signal(&self, stop: Stop) {
+        self.send(stop.signal());
+    }
+
+    /// Send `signal`, through the pidfd when the descendant is pinned.
+    pub(super) fn send(&self, signal: libc::c_int) {
         #[cfg(target_os = "linux")]
         if let Some(pinned) = &self.pinned {
-            let outcome = pinned.signal(stop.signal());
+            let outcome = pinned.signal(signal);
             tracing::debug!(
                 target: "pnpm::process_tracker",
                 pid = self.pid,
-                signal = stop.signal(),
+                signal,
                 sent = outcome.is_ok(),
                 error = outcome.err().map(tracing::field::display),
                 "signal a descendant through its pidfd",
             );
             return;
         }
-        signal(self.pid, stop);
+        send(self.pid, signal);
+    }
+
+    /// Whether the descendant has not exited. One pnpm adopted, as a
+    /// container's PID 1 does, is reaped here once it has.
+    ///
+    /// Without a pidfd the id may have passed to another process, which is
+    /// taken for the descendant only while it is in `group`, the process
+    /// group the descendant was found in.
+    pub(super) fn is_running(&self, group: i32) -> bool {
+        #[cfg(target_os = "linux")]
+        if let Some(pinned) = &self.pinned {
+            let _ = pinned.exited(pnpm_ffi_signal::Waiting::Poll, pnpm_ffi_signal::Reaping::Take);
+            return match pinned.signal(0) {
+                Ok(()) => true,
+                Err(error) => error.raw_os_error() != Some(libc::ESRCH),
+            };
+        }
+        self.pid
+            .try_into()
+            .ok()
+            .and_then(pnpm_ffi_signal::process_group_of)
+            == Some(group)
     }
 }
 
@@ -171,20 +203,121 @@ pub(super) fn descendant_processes(roots: &[u32]) -> Vec<Descendant> {
     let Some(listing) = process_listing() else {
         return Vec::new();
     };
-    let children = parse_parent_child_pids(&listing);
-    let mut descendants = Vec::new();
-    let mut stack = roots.to_vec();
-    while let Some(parent) = stack.pop() {
-        let found = children
-            .get(&parent)
-            .into_iter()
-            .flatten();
-        for &pid in found {
-            stack.push(pid);
-            descendants.extend(Descendant::find(pid, parent));
-        }
+    ProcessListing::parse(&listing).descendants(roots.to_vec(), |_| true)
+}
+
+/// The descendants of `child` that a signal to a process group of the
+/// child's own would reach, for a child that shares `group` with pnpm
+/// instead: those still in `group`, down to and including any pnpm, which
+/// relays what it receives to what it started.
+pub(super) fn descendants_sharing_group(child: u32, group: i32) -> Vec<Descendant> {
+    let Some(listing) = process_listing() else {
+        return Vec::new();
+    };
+    let listing = ProcessListing::parse(&listing);
+    if listing.runs_pnpm(child) {
+        return Vec::new();
     }
+    let mut descendants = listing.descendants(vec![child], |pid| {
+        pnpm_ffi_signal::process_group_of(pid) == Some(group)
+    });
+    // Whatever the walk found below a pnpm is that pnpm's to signal.
+    descendants.retain(|descendant| {
+        u32::try_from(descendant.pid()).is_ok_and(|pid| !listing.is_below_pnpm(pid, child))
+    });
     descendants
+}
+
+/// The parent links and command names of a `pid ppid comm` listing.
+#[derive(Default)]
+struct ProcessListing {
+    children: HashMap<u32, Vec<u32>>,
+    parents: HashMap<u32, u32>,
+    pnpm: Vec<u32>,
+}
+
+impl ProcessListing {
+    fn parse(listing: &str) -> Self {
+        let mut parsed = Self::default();
+        for line in listing.lines() {
+            let Some((pid, parent, command)) = split_listing_line(line) else {
+                continue;
+            };
+            let (Ok(pid), Ok(parent)) = (pid.parse(), parent.parse()) else {
+                continue;
+            };
+            parsed.children
+                .entry(parent)
+                .or_default()
+                .push(pid);
+            parsed.parents.insert(pid, parent);
+            if names_pnpm(command) {
+                parsed.pnpm.push(pid);
+            }
+        }
+        parsed
+    }
+
+    /// The descendants of `roots` reached through processes `follow`
+    /// accepts. One it rejects is left out together with what it started.
+    fn descendants(&self, roots: Vec<u32>, follow: impl Fn(u32) -> bool) -> Vec<Descendant> {
+        let mut descendants = Vec::new();
+        let mut stack = roots;
+        while let Some(parent) = stack.pop() {
+            let found = self.children
+                .get(&parent)
+                .into_iter()
+                .flatten()
+                .filter(|&&pid| follow(pid));
+            for &pid in found {
+                stack.push(pid);
+                descendants.extend(Descendant::find(pid, parent));
+            }
+        }
+        descendants
+    }
+
+    fn runs_pnpm(&self, pid: u32) -> bool {
+        self.pnpm.contains(&pid)
+    }
+
+    /// Whether a pnpm sits between `descendant` and `root`.
+    fn is_below_pnpm(&self, descendant: u32, root: u32) -> bool {
+        let mut ancestor = Some(descendant);
+        // A listing is a tree, but one read while ids are reused may not
+        // be, so the climb is no longer than the listing.
+        for _ in 0..self.parents.len() {
+            ancestor = ancestor.and_then(|pid| self.parents.get(&pid).copied());
+            match ancestor {
+                Some(pid) if pid != root && self.runs_pnpm(pid) => return true,
+                Some(pid) if pid != root => {}
+                _ => return false,
+            }
+        }
+        false
+    }
+}
+
+/// The pid, the parent's pid and the command of one line of a listing. The
+/// command is the rest of the line, since a path may hold spaces.
+fn split_listing_line(line: &str) -> Option<(&str, &str, &str)> {
+    let (pid, rest) = line.trim_start().split_once(char::is_whitespace)?;
+    let rest = rest.trim_start();
+    let (parent, command) = rest
+        .split_once(char::is_whitespace)
+        .unwrap_or((rest, ""));
+    Some((pid, parent, command.trim()))
+}
+
+/// Whether `command`, the `comm` column of a listing, is the pnpm CLI under
+/// one of the names it is installed as. macOS lists the executable's path
+/// and Linux its file name.
+fn names_pnpm(command: &str) -> bool {
+    let name = command
+        .rsplit('/')
+        .next()
+        .unwrap_or(command);
+    ["pnpm", "pn", "pnpx", "pnx"].contains(&name)
 }
 
 /// How long `ps` gets before [`process_listing`] gives up on it.
@@ -206,7 +339,7 @@ const PROCESS_LISTING_DEADLINE: Duration = Duration::from_secs(10);
 fn process_listing() -> Option<String> {
     let mut command = Command::new("/bin/ps");
     command
-        .args(["-A", "-o", "pid=", "-o", "ppid="])
+        .args(["-A", "-o", "pid=", "-o", "ppid=", "-o", "comm="])
         .stdout(Stdio::piped());
     let mut child = command.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
@@ -243,21 +376,5 @@ fn exits_before(child: &mut crate::process::Child, deadline: Duration) -> bool {
     }
 }
 
-/// The child pids of every parent named in a `pid ppid` listing.
-fn parse_parent_child_pids(listing: &str) -> HashMap<u32, Vec<u32>> {
-    let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-    for line in listing.lines() {
-        let mut fields = line.split_whitespace();
-        let (Some(pid), Some(parent)) = (fields.next(), fields.next()) else {
-            continue;
-        };
-        let (Ok(pid), Ok(parent)) = (pid.parse(), parent.parse()) else {
-            continue;
-        };
-        children
-            .entry(parent)
-            .or_default()
-            .push(pid);
-    }
-    children
-}
+#[cfg(test)]
+mod tests;

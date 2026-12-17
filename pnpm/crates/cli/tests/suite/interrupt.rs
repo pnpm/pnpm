@@ -139,6 +139,26 @@ fs.writeFileSync('started.txt', '')
 setInterval(() => {}, 1000)
 ";
 
+/// A script that shuts down on `SIGTERM` and records one that arrives
+/// during the shutdown, which many tools read as an order to
+/// stop at once.
+const SIGNAL_COUNTING_SCRIPT: &str = r"const fs = require('node:fs')
+let received = 0
+process.on('SIGTERM', () => {
+  received += 1
+  if (received > 1) {
+    fs.writeFileSync('repeated.txt', '')
+    return
+  }
+  setTimeout(() => {
+    fs.writeFileSync('shut-down.txt', '')
+    process.exit(0)
+  }, 1000)
+})
+fs.writeFileSync('started.txt', '')
+setInterval(() => {}, 1000)
+";
+
 /// An interrupted script keeps the terminal until it has shut down: pnpm
 /// stays alive for it, so the shell only gets its prompt back once the
 /// script has stopped writing
@@ -428,6 +448,67 @@ fn a_termination_without_a_terminal_reaches_the_script_behind_its_shell() {
     assert!(
         workspace.join("shut-down.txt").exists(),
         "the script must have finished shutting down before pnpm exited",
+    );
+
+    drop(root);
+}
+
+/// A `SIGTERM` sent to pnpm alone while it is a terminal's foreground job
+/// reaches nothing but pnpm, and the shell pnpm relays it to dies without
+/// passing it on. pnpm also signals what the shell started and waits for
+/// it, so the script shuts down instead of being left without a parent
+/// ([pnpm/pnpm#19198](https://github.com/pnpm/pnpm/issues/19198)).
+#[test]
+fn a_termination_in_a_terminal_reaches_the_script_behind_its_shell() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_project_running(&workspace, "test", "node dev.js", SIGNAL_SCRIPT);
+
+    let terminal = Terminal::open();
+    let mut process = terminal.spawn_foreground(pacquet.with_args(["run", "dev"]));
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    signal(&process, libc::SIGTERM);
+    wait_for_shutdown(&mut process);
+
+    assert!(
+        workspace.join("shut-down.txt").exists(),
+        "the script must have finished shutting down before pnpm exited",
+    );
+
+    drop(root);
+}
+
+/// A nested `pnpm run` relays the signal to its own script, so the outer
+/// pnpm signals the nested one and leaves what it started to it. The
+/// script counts one `SIGTERM`, not one from each pnpm.
+#[test]
+fn a_termination_in_a_terminal_reaches_the_script_of_a_nested_run_once() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    let path = path_with_the_tested_pnpm(&pacquet, root.path());
+    fs::write(workspace.join("dev.js"), SIGNAL_COUNTING_SCRIPT).expect("write the script");
+    let manifest = json!({
+        "name": "test",
+        "version": "0.0.0",
+        "scripts": { "dev": "node dev.js", "nested": "pnpm run dev" },
+    });
+    fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
+
+    let terminal = Terminal::open();
+    let mut process = terminal.spawn_foreground(
+        pacquet
+            .with_env("PATH", path)
+            .with_args(["--config.verify-deps-before-run=false", "run", "nested"]),
+    );
+    wait_for_file(&workspace.join("started.txt"), &mut process);
+    signal(&process, libc::SIGTERM);
+    wait_for_shutdown(&mut process);
+
+    assert!(
+        workspace.join("shut-down.txt").exists(),
+        "the script must have finished shutting down before pnpm exited",
+    );
+    assert!(
+        !workspace.join("repeated.txt").exists(),
+        "the script saw a second termination, so both pnpm processes signalled it",
     );
 
     drop(root);

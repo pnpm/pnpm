@@ -1,6 +1,8 @@
 use super::{
+    Terminal,
     interrupt_count,
     kernel_gave_it_to_the_child,
+    terminal_sent_it,
 };
 use pnpm_testing_utils::pending_signal::while_pending;
 
@@ -87,5 +89,31 @@ fn only_a_child_the_kernel_signalled_is_left_to_it() {
             case.pnpm_holds_the_terminal,
         );
         assert_eq!(delivered, case.kernel_delivered_it, "{}", case.what_differs);
+    }
+}
+
+/// A signal goes behind a child that shares pnpm's process group unless
+/// the terminal sent it, since the terminal's reaches the script without
+/// pnpm. A signal wrongly taken for the terminal's leaves the script
+/// running, and one wrongly taken for `kill`'s signals it twice.
+#[test]
+fn only_an_interrupt_or_a_hangup_is_taken_for_the_terminals() {
+    const FOREGROUND: Terminal = Terminal { held: true, present: true };
+    const BACKGROUND: Terminal = Terminal { held: false, present: true };
+    const GONE: Terminal = Terminal { held: false, present: false };
+    let cases = [
+        (libc::SIGINT, FOREGROUND, true, "Ctrl+C interrupts the foreground group"),
+        (libc::SIGINT, BACKGROUND, false, "Ctrl+C does not reach a background group"),
+        (libc::SIGINT, GONE, false, "no terminal is left to interrupt anything"),
+        (libc::SIGHUP, FOREGROUND, true, "a closing terminal hangs up its foreground group"),
+        (libc::SIGHUP, BACKGROUND, false, "a hangup of a background group came from `kill`"),
+        (libc::SIGHUP, GONE, true, "the terminal that went away hung up"),
+        (libc::SIGTERM, FOREGROUND, false, "no terminal sends a termination"),
+        (libc::SIGTERM, BACKGROUND, false, "no terminal sends a termination"),
+        (libc::SIGTERM, GONE, false, "no terminal sends a termination"),
+    ];
+
+    for (signal, terminal, from_the_terminal, why) in cases {
+        assert_eq!(terminal_sent_it(signal, terminal), from_the_terminal, "{why}");
     }
 }
