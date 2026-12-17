@@ -118,6 +118,32 @@ fn invalid_normalized_globs_report_the_original_pattern() {
     }
 }
 
+/// A `packages:` pattern's `/` separators survive the join onto a Windows
+/// workspace root, so a discovered project directory would mix them into
+/// the root's `\` spelling, which the engine warning then prints verbatim.
+#[cfg(windows)]
+#[test]
+fn specialized_patterns_spell_project_roots_with_native_separators() {
+    let tmp = TempDir::new().unwrap();
+    make_project(tmp.path(), "packages/alpha", "alpha");
+    make_project(tmp.path(), "group/packages/beta", "beta");
+
+    for pattern in ["packages/alpha", "group/packages/*"] {
+        let projects = find_workspace_projects(
+            tmp.path(),
+            &FindWorkspaceProjectsOpts {
+                patterns: Some(vec![pattern.to_string()]),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        for project in &projects {
+            let root_dir = project.root_dir.to_str().expect("a UTF-8 temp directory");
+            assert!(!root_dir.contains('/'), "pattern {pattern} discovered {root_dir}",);
+        }
+    }
+}
+
 #[test]
 fn negations_that_normalize_to_the_workspace_root_are_dropped() {
     let tmp = TempDir::new().unwrap();

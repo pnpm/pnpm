@@ -375,10 +375,13 @@ fn collect_pattern_manifests(
     merge: &MergePatterns<'_>,
 ) -> Result<BTreeSet<PathBuf>, FindWorkspaceProjectsError> {
     let mut manifest_paths: BTreeSet<PathBuf> = BTreeSet::new();
+    // The pattern carries `/`-separated segments, which `join` keeps
+    // verbatim: without the normalization a Windows root's subdirectories
+    // would be spelled with mixed separators.
     match specialized_pattern(&pattern.normalized) {
         Some(SpecializedPattern::ChildrenOf(parent)) => {
             collect_manifests_in_children(
-                &merge.workspace_root.join(parent),
+                &pnpm_fs::lexical_normalize(&merge.workspace_root.join(parent)),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,
@@ -388,7 +391,7 @@ fn collect_pattern_manifests(
         }
         Some(SpecializedPattern::Literal(directory)) => {
             collect_literal_manifests_in(
-                &merge.workspace_root.join(directory),
+                &pnpm_fs::lexical_normalize(&merge.workspace_root.join(directory)),
                 merge.workspace_root,
                 merge.user_negations,
                 merge.ignored_directories,
