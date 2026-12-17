@@ -40,6 +40,7 @@ use pnpm_config::{
     protected_settings::carries_global_credentials,
     refused_keys,
     validate_structured_setting,
+    wrap_scalar_for_list_setting,
 };
 use pnpm_workspace_manifest_writer::{
     SettingInput,
@@ -411,6 +412,7 @@ fn set_yaml_setting(
         return clear_other_spellings(&camel_key, given_key, write);
     }
     let key = validate_yaml_target_key(key, target)?;
+    let cast = wrap_scalar_for_list_setting(&key, cast, target);
     validate_structured_setting(&key, &cast, target)
         .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
     write(&key, &cast)

@@ -386,3 +386,30 @@ fn a_project_may_write_only_an_empty_skills_dirs() {
     )
     .expect("a project gitignore opt-out");
 }
+
+#[test]
+fn wrap_scalar_for_list_setting_wraps_only_list_settings() {
+    use crate::{
+        YamlConfigTarget,
+        wrap_scalar_for_list_setting,
+    };
+    use serde_json::json;
+
+    for target in [YamlConfigTarget::Global, YamlConfigTarget::Project] {
+        for key in ["minimumReleaseAgeExclude", "trustPolicyExclude", "publicHoistPattern"] {
+            assert_eq!(
+                wrap_scalar_for_list_setting(key, json!("is-odd"), target),
+                json!(["is-odd"]),
+                "{key} {target:?}",
+            );
+        }
+        assert_eq!(
+            wrap_scalar_for_list_setting("nodeLinker", json!("hoisted"), target),
+            json!("hoisted"),
+        );
+        assert_eq!(
+            wrap_scalar_for_list_setting("childConcurrency", json!("lots"), target),
+            json!("lots"),
+        );
+    }
+}

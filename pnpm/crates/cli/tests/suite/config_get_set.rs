@@ -740,3 +740,93 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
 
     drop(root);
 }
+
+fn stdout_json(command: &mut Command) -> serde_json::Value {
+    let output = command.output().expect("run pnpm config get");
+    assert!(output.status.success(), "stderr={}", String::from_utf8_lossy(&output.stderr));
+    serde_json::from_slice(&output.stdout).expect("pnpm config get prints JSON for a list")
+}
+
+#[test]
+fn global_set_saves_a_plain_value_for_a_list_setting_as_a_one_item_list() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    let config_home = root.path().join("xdg-config");
+    let command = || pnpm_in(&workspace).with_env("XDG_CONFIG_HOME", &config_home);
+
+    for (key, value) in [("minimumReleaseAgeExclude", "is-odd"), ("trustPolicyExclude", "webpack")]
+    {
+        command()
+            .with_args(["config", "set", "-g", key, value])
+            .assert()
+            .success();
+        assert_eq!(
+            stdout_json(&mut command().with_args(["config", "get", "-g", key])),
+            serde_json::json!([value]),
+            "{key}",
+        );
+    }
+    command()
+        .with_args(["config", "set", "-g", "--json", "minimumReleaseAgeExclude", r#"["a","b"]"#])
+        .assert()
+        .success();
+    assert_eq!(
+        stdout_json(&mut command().with_args(["config", "get", "-g", "minimumReleaseAgeExclude"])),
+        serde_json::json!(["a", "b"]),
+    );
+    command()
+        .with_args(["config", "set", "-g", "childConcurrency", "4"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "-g", "childConcurrency"])
+        .assert()
+        .success()
+        .stdout("4\n");
+
+    let text = fs::read_to_string(config_home.join("pnpm").join("config.yaml"))
+        .expect("read global config");
+    assert!(text.contains("trustPolicyExclude:\n  - webpack\n"), "{text}");
+    assert!(text.contains("childConcurrency: 4\n"), "{text}");
+
+    drop(root);
+}
+
+#[test]
+fn project_set_saves_a_plain_value_for_a_list_setting_as_a_one_item_list() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages: []\n")
+        .expect("write pnpm-workspace.yaml");
+    let command = || pnpm_in(&workspace);
+
+    for (key, value) in [
+        ("minimumReleaseAgeExclude", "is-odd"),
+        ("onlyBuiltDependencies", "esbuild"),
+        ("publicHoistPattern", "*eslint*"),
+    ] {
+        command()
+            .with_args(["config", "set", "--location=project", key, value])
+            .assert()
+            .success();
+        assert_eq!(
+            stdout_json(&mut command().with_args(["config", "get", "--location=project", key])),
+            serde_json::json!([value]),
+            "{key}",
+        );
+    }
+    command()
+        .with_args(["config", "set", "--location=project", "nodeLinker", "hoisted"])
+        .assert()
+        .success();
+    command()
+        .with_args(["config", "get", "nodeLinker"])
+        .assert()
+        .success()
+        .stdout("hoisted\n");
+
+    let text = fs::read_to_string(workspace.join("pnpm-workspace.yaml"))
+        .expect("read pnpm-workspace.yaml");
+    assert!(text.contains("onlyBuiltDependencies:\n  - esbuild\n"), "{text}");
+    assert!(text.contains("nodeLinker: hoisted\n"), "{text}");
+
+    drop(root);
+}

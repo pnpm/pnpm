@@ -200,6 +200,7 @@ pub use workspace_yaml::{
     validate_nested_setting,
     validate_structured_setting,
     workspace_root_or,
+    wrap_scalar_for_list_setting,
 };
 
 mod api;

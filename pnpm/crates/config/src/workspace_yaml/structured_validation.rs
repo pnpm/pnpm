@@ -93,6 +93,22 @@ pub fn validate_nested_setting(
     parse_workspace_yaml_setting(key, section, target).map(|_| ())
 }
 
+/// Turn a plain string into a one-item list when the key holds a list: the
+/// loader reads the list and refuses the bare string. Any other value comes
+/// back unchanged.
+#[must_use]
+pub fn wrap_scalar_for_list_setting(
+    camel_key: &str,
+    value: Value,
+    target: YamlConfigTarget,
+) -> Value {
+    if !value.is_string() || validate_nested_setting(camel_key, &value, target).is_ok() {
+        return value;
+    }
+    let list = Value::Array(vec![value.clone()]);
+    if validate_nested_setting(camel_key, &list, target).is_ok() { list } else { value }
+}
+
 fn validate_concurrency_groups(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
     require_object(value)?;
     let settings = parse_workspace_yaml_setting("concurrencyGroups", value, target)?;
