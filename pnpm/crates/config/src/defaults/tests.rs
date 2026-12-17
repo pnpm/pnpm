@@ -589,3 +589,25 @@ fn empty_dir_env_vars_fall_back_to_platform_defaults() {
     assert_eq!(default_cache_dir::<EmptyDirEnvs>(), cache_dir);
     assert_eq!(default_pnpm_home_dir::<EmptyDirEnvs>(), Some(pnpm_home_dir));
 }
+
+#[test]
+fn config_default_snapshot() {
+    // Normalize environment-, host-, and platform-dependent defaults so the
+    // snapshot is identical across CI runners and local workstations.
+    let cfg = crate::Config {
+        ci: false,
+        source_date_epoch: None,
+        store_dir: StoreDir::from(PathBuf::from("<default_store_dir>/v11")),
+        state_dir: PathBuf::from("<default_state_dir>"),
+        modules_dir: PathBuf::from("<default_modules_dir>"),
+        install_state_dir: PathBuf::from("<default_install_state_dir>"),
+        global_virtual_store_dir: PathBuf::from("<default_global_virtual_store_dir>"),
+        cache_dir: PathBuf::from("<default_cache_dir>"),
+        virtual_store_dir_max_length: 0,
+        workspace_concurrency: 0,
+        network_concurrency: 0,
+        user_agent: "<default_user_agent>".to_string(),
+        ..Default::default()
+    };
+    insta::assert_debug_snapshot!(cfg);
+}

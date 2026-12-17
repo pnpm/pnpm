@@ -54,6 +54,7 @@ libc = { workspace = true }
 
 [dev-dependencies]
 command-extra = { workspace = true }
+insta = { workspace = true }
 pnpm-testing-utils = { workspace = true }
 
 dunce = { workspace = true }

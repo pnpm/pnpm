@@ -1,20 +1,13 @@
-//! Which keys name a setting some supported pnpm reads, and the suggestion
-//! for a key that names none.
+//! Which keys name a setting this pnpm reads, and the suggestion for a key
+//! that names none.
 //!
-//! Mirrors `unknownSettings.ts` in pnpm's `config.reader`: the lists below
-//! are copies of its lists, so the two stacks agree on which keys get the
-//! "not recognized by this version of pnpm" treatment. The pacquet-only
-//! settings (e.g. `globalShims`) enter through the field names of
-//! [`WorkspaceSettings`] and [`MachineSettings`] instead.
+//! Known keys are derived from the fields of [`WorkspaceSettings`] and
+//! [`MachineSettings`].
 
 use crate::{
     MachineSettings,
     WorkspaceSettings,
-    config_types::is_type_key,
-    naming_cases::{
-        to_camel_case,
-        to_kebab_case,
-    },
+    naming_cases::to_camel_case,
 };
 use std::{
     collections::HashSet,
@@ -24,86 +17,6 @@ use std::{
 /// A YAML-language-server schema association, not a setting; tools put it in
 /// config files pnpm reads, so it must not trip the unknown-setting warnings.
 pub const SCHEMA_DIRECTIVE_KEY: &str = "$schema";
-
-/// Mirror of the same-named list in `unknownSettings.ts`.
-const TYPED_WORKSPACE_MANIFEST_KEYS: &[&str] = &[
-    "allowBuilds",
-    "allowUnusedPatches",
-    "allowedDeprecatedVersions",
-    "audit",
-    "autoInstallPeersFromHighestMatch",
-    "catalog",
-    "catalogs",
-    "configDependencies",
-    "externalDependencies",
-    "httpProxy",
-    "httpsProxy",
-    "localAddress",
-    "nodeDownloadMirrors",
-    "noProxy",
-    "npmrcAuthFile",
-    "overrides",
-    "packageExtensions",
-    "packages",
-    "patchedDependencies",
-    "pnprServer",
-    "registries",
-    "remoteSideEffectsCache",
-    "requiredScripts",
-    "sideEffectsCache",
-    "strictSsl",
-    "supportedArchitectures",
-    "tasks",
-    "update",
-    "versioning",
-    "virtualStoreType",
-];
-
-/// Mirror of the same-named list in `unknownSettings.ts`: settings whose only
-/// spelling in pnpm is a camelCase config field, plus pnpm's reader-derived
-/// fields.
-const CONFIG_ONLY_SETTING_KEYS: &[&str] = &[
-    "allowNew",
-    "auditIgnorePrune",
-    "authConfig",
-    "autoConfirmAllPrompts",
-    "bin",
-    "configByUri",
-    "extraBinPaths",
-    "extraEnv",
-    "globalPkgDir",
-    "globalPrefix",
-    "ignoreCurrentSpecifiers",
-    "maxSockets",
-    "minimumReleaseAgeExcludePrune",
-    "modulesDirsByProjectName",
-    "packageConfigs",
-    "packageManagerNetworkConfig",
-    "packageManagerRegistries",
-    "pending",
-    "pnpmExecPath",
-    "pnpmHomeDir",
-    "recursive",
-    "registriesByPrefix",
-    "registriesByScope",
-    "registryOptionsByUrl",
-    "reverse",
-    "sideEffectsCacheRead",
-    "sideEffectsCacheWrite",
-    "trustPolicyExcludePrune",
-    "tryLoadDefaultPnpmfile",
-    "useGitBranchLockfile",
-    "useLockfile",
-    "useRunningStoreServer",
-    "useStoreServer",
-    "userConfig",
-    "workspaceDir",
-    "workspacePackagePatterns",
-    "workspacePrefix",
-];
-
-/// Mirror of the same-named list in `unknownSettings.ts`.
-const UNTYPED_WORKSPACE_SETTING_KEYS: &[&str] = &["executionEnv"];
 
 const SETTINGS_OF_OTHER_PNPM_VERSIONS: &[(&str, &str)] =
     &[("confirmModulesPurge", "pnpm v11"), ("projectScopedOptionalPeers", "pnpm v12")];
@@ -164,12 +77,9 @@ fn settings_field_keys() -> &'static HashSet<String> {
 fn known_setting_keys() -> &'static HashSet<String> {
     static SET: OnceLock<HashSet<String>> = OnceLock::new();
     SET.get_or_init(|| {
-        TYPED_WORKSPACE_MANIFEST_KEYS
+        settings_field_keys()
             .iter()
-            .chain(CONFIG_ONLY_SETTING_KEYS)
-            .chain(UNTYPED_WORKSPACE_SETTING_KEYS)
-            .map(|key| (*key).to_string())
-            .chain(settings_field_keys().iter().cloned())
+            .cloned()
             .chain(MachineSettings::keys().iter().cloned())
             .collect()
     })
@@ -196,7 +106,7 @@ fn known_setting_keys_sorted() -> &'static Vec<String> {
 /// instead of advice to move it to another config file.
 #[must_use]
 pub fn is_known_setting_key(key: &str) -> bool {
-    known_setting_keys().contains(to_camel_case(key).as_str()) || is_type_key(&to_kebab_case(key))
+    known_setting_keys().contains(to_camel_case(key).as_str())
 }
 
 /// Render an unrecognized key for a warning or error, appending the closest

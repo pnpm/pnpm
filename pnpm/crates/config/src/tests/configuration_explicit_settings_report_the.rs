@@ -885,13 +885,12 @@ pub fn global_config_yaml_schema_directive_is_silent() {
     assert_eq!(warnings, Vec::<String>::new());
 }
 
-/// A dropped key pnpm honors in this file gets no warning; the rationale
-/// lives on `warn_about_dropped_keys`.
+/// A key pnpm honors in this file gets no warning.
 #[test]
 pub fn global_config_yaml_key_pnpm_honors_stays_silent() {
     let config_dir = tempdir().expect("config tempdir");
     let config_file = config_dir.path().join("config.yaml");
-    fs::write(&config_file, "globalPath: /usr/local/pnpm\n").expect("write global config.yaml");
+    fs::write(&config_file, "globalDir: /usr/local/pnpm\n").expect("write global config.yaml");
 
     let warnings = capture_warnings(|| {
         crate::TrustedSettings::load_global(config_dir.path())

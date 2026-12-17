@@ -5189,6 +5189,7 @@ dependencies = [
  "dunce",
  "home",
  "indexmap 2.15.0",
+ "insta",
  "jiff 1.1.1",
  "libc",
  "miette 7.6.0",
