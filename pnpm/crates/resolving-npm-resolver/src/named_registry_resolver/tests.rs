@@ -129,7 +129,6 @@ fn build_resolver(
 
 #[tokio::test]
 async fn resolves_via_builtin_gh_alias() {
-    // Mirrors upstream's first test in `resolveNamedRegistry.test.ts`.
     let mut server = mockito::Server::new_async().await;
     let _mock = server
         .mock("GET", "/@acme%2Fprivate")
@@ -161,8 +160,6 @@ async fn resolves_via_builtin_gh_alias() {
 
 #[tokio::test]
 async fn preserves_scoped_pkg_name_when_alias_differs() {
-    // Mirrors upstream's "preserves the scoped package name when the
-    // alias is a different name" test.
     let mut server = mockito::Server::new_async().await;
     let _mock = server
         .mock("GET", "/@acme%2Fprivate")
@@ -197,9 +194,7 @@ async fn preserves_scoped_pkg_name_when_alias_differs() {
 
 #[tokio::test]
 async fn user_config_overrides_builtin_gh_alias() {
-    // GHES users point `gh` at their enterprise host. Mirrors
-    // upstream's "allows user config to override the built-in gh
-    // alias (GHES)" test.
+    // GHES users point `gh` at their enterprise host.
     let mut server = mockito::Server::new_async().await;
     let _mock = server
         .mock("GET", "/@acme%2Fprivate")

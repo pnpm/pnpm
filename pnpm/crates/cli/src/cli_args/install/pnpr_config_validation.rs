@@ -6,8 +6,7 @@ use super::{
 
 /// `frozenStore` was enabled together with a configured `pnprServer`.
 /// The pnpr path writes resolved files into the store, which `frozenStore`
-/// opens read-only, so the combination can't proceed. Mirrors pnpm's
-/// `ERR_PNPM_FROZEN_STORE_INCOMPATIBLE_WITH_PNPR`.
+/// opens read-only, so the combination can't proceed.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(
     "The pnpr server resolves dependencies and writes new entries into the store, which is opened read-only when frozenStore is enabled."
@@ -22,8 +21,7 @@ pub(super) struct FrozenStoreIncompatibleWithPnpr;
 
 /// `--dry-run` was requested with a configured `pnprServer`. The pnpr path
 /// resolves and links through the server, so it can't honor the dry-run
-/// "writes nothing" contract. Mirrors pnpm's
-/// `ERR_PNPM_CONFIG_CONFLICT_DRY_RUN_WITH_PNPR_SERVER`.
+/// "writes nothing" contract.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(
     "Cannot use --dry-run with a configured pnpr server because the pnpr install path resolves and links through the server."

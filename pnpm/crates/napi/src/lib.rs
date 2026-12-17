@@ -2,7 +2,7 @@
 #![cfg_attr(dylint_lib = "perfectionist", feature(register_tool))]
 #![cfg_attr(dylint_lib = "perfectionist", register_tool(perfectionist))]
 
-//! Node.js NAPI bindings for the pnpm v12 Rust engine (pacquet).
+//! Node.js NAPI bindings for the pnpm Rust engine.
 //!
 //! This cdylib exposes pnpm's programmatic engine surface (pack, dependency
 //! resolution, install, rebuild, and peer-dependency checks) to a Node.js

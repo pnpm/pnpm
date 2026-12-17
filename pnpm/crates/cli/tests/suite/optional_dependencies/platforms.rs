@@ -78,8 +78,6 @@ fn current_fetch_requires_host_coverage_only_when_fetching() {
     }
 }
 
-/// TS: `skip optional dependency that does not support the current Node
-/// version` (`optionalDependencies.ts:143`).
 #[test]
 fn skip_optional_dependency_that_does_not_support_the_current_node_version() {
     let CommandTempCwd {
@@ -110,9 +108,8 @@ fn skip_optional_dependency_that_does_not_support_the_current_node_version() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// Diverges from TS `don't skip optional dependency that does not support
-/// the current OS when forcing` (`optionalDependencies.ts:373`): pnpm v11
-/// defaults `forceIgnoresPlatform` to `true`, pnpm v12 to `false`.
+/// `forceIgnoresPlatform` defaults to `false`, so `--force` skips
+/// optional dependencies that do not support the current OS.
 #[test]
 fn skip_unsupported_os_optional_dependency_when_forcing() {
     let CommandTempCwd {
@@ -146,8 +143,7 @@ fn skip_unsupported_os_optional_dependency_when_forcing() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `don't skip optional dependency that does not support the current
-/// OS when forcing` (`optionalDependencies.ts:373`), under the setting
+/// Under the setting
 /// that restores that behaviour.
 #[test]
 fn force_ignores_platform_installs_unsupported_os_optional_dependency() {
@@ -180,11 +176,8 @@ fn force_ignores_platform_installs_unsupported_os_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// The forced-headless tail of TS `optional subdependency is skipped`
-/// (`optionalDependencies.ts:503`), which pnpm v11 asserts the other way
-/// round under its `forceIgnoresPlatform` default: `install --force
-/// --frozen-lockfile` must skip the platform-incompatible optional and
-/// retain `.modules.yaml.skipped`.
+/// `install --force --frozen-lockfile` skips the platform-incompatible
+/// optional and retains `.modules.yaml.skipped`.
 #[test]
 pub(super) fn forced_frozen_install_skips_incompatible_optionals() {
     let CommandTempCwd {
@@ -215,9 +208,7 @@ pub(super) fn forced_frozen_install_skips_incompatible_optionals() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skip optional dependency that does not support the current OS,
-/// when doing install on a subset of workspace projects`
-/// (`optionalDependencies.ts:644`). The subset resolve-path install
+/// The subset resolve-path install
 /// records the skipped optional subtree in the workspace root's
 /// `.modules.yaml`.
 #[test]
@@ -246,8 +237,7 @@ fn skip_unsupported_optional_when_installing_a_workspace_subset() {
     );
 }
 
-/// TS: `skip optional dependency that does not support the current OS`
-/// (`optionalDependencies.ts:74`). The full flow: skip on install, keep the
+/// The full flow: skip on install, keep the
 /// entries in both lockfiles, record the skip in `.modules.yaml`, restore a
 /// previously-skipped package when it becomes a regular dependency, and
 /// keep the skip set across a frozen reinstall.
@@ -332,8 +322,7 @@ fn skip_optional_dependency_that_does_not_support_the_current_os() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `install optional dependency for the supported architecture set by
-/// the user (nodeLinker=%s)` (`optionalDependencies.ts:594`). The
+/// The
 /// `--os` / `--cpu` overrides pick which platform-specific optional is
 /// installed, across the fresh, non-frozen-rewrite, and frozen paths.
 #[test]
@@ -404,8 +393,7 @@ fn install_optional_dependency_for_the_supported_architectures() {
     }
 }
 
-/// TS: `do not fail on unsupported dependency of optional dependency`
-/// (`optionalDependencies.ts:540`). Under `engineStrict`, an incompatible
+/// Under `engineStrict`, an incompatible
 /// package inside a skipped optional's subtree must not fail the install.
 #[test]
 fn do_not_fail_on_unsupported_dependency_of_optional_dependency() {
@@ -445,8 +433,7 @@ fn do_not_fail_on_unsupported_dependency_of_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on unsupported dependency of optional dependency`
-/// (`optionalDependencies.ts:552`). Under `engineStrict`, an
+/// Under `engineStrict`, an
 /// installable optional whose *regular* dependency is incompatible
 /// fails the install.
 #[test]
@@ -473,8 +460,7 @@ fn fail_on_unsupported_dependency_of_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on unsupported dependency of optional dependency during a
-/// headless install` (`optionalDependencies.ts:737`). The lockfile marks
+/// The lockfile marks
 /// the whole subtree `optional: true` because it hangs off a root
 /// `optionalDependencies` entry, so only a per-edge dispatch reaches the
 /// `engineStrict` failure on the frozen path too.
@@ -508,8 +494,6 @@ fn fail_on_unsupported_dependency_of_optional_dependency_during_a_headless_insta
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove optional dependencies if supported architectures have
-/// changed and a new dependency is added` (`optionalDependencies.ts:648`).
 #[test]
 fn remove_optional_dependencies_when_architectures_change_and_a_dependency_is_added() {
     let CommandTempCwd {

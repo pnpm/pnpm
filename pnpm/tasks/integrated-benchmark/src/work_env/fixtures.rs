@@ -129,11 +129,10 @@ pub(super) fn save_pristine_copies(dir: &Path) {
 /// (e.g. shared store across revisions to test a specific scenario).
 ///
 /// Also mirrors the `.npmrc` settings into the workspace file as camelCase
-/// keys so pnpm 10 picks them up from either source. Per pnpm's reader
-/// (`config/reader/src/index.ts:802-808` at pnpm/pnpm@8eb1be4988),
-/// non-camelCase keys in `pnpm-workspace.yaml` are silently dropped, so
-/// the npmrc spelling can't be reused verbatim. Pacquet's npmrc parser
-/// is the only thing that reads `.npmrc` here; pnpm reads both.
+/// keys so pnpm 10 picks them up from either source. Non-camelCase keys
+/// in `pnpm-workspace.yaml` are silently dropped, so the npmrc spelling
+/// can't be reused verbatim. Pacquet's npmrc parser is the only thing that
+/// reads `.npmrc` here; pnpm reads both.
 pub(super) fn create_pnpm_workspace(
     dst_dir: &Path,
     src_dir: Option<&Path>,

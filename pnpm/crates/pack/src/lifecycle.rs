@@ -60,7 +60,7 @@ fn before_packing_logger<Reporter: self::Reporter>(prefix: String) -> HookLogFn 
 
 impl PackScripts {
     /// Run the named lifecycle scripts that the manifest actually declares,
-    /// in order. Mirrors upstream's `runScriptsIfPresent`.
+    /// in order.
     pub(super) fn run_if_present<Reporter: self::Reporter>(
         &self,
         dir: &Path,

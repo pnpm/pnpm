@@ -1,13 +1,11 @@
 //! Install-time reporting of unmet peer dependencies.
 //!
-//! Mirrors pnpm's `reportPeerDependencyIssues`: an install that
-//! resolved ends by checking the issues its resolution left behind, then
-//! either failing the install (`strictPeerDependencies`) or logging them
-//! for the reporter. A [`StrictPeerCheck`] takes the strict verdict before
-//! the lockfile is saved. An install that did not resolve (a frozen or
-//! up-to-date-lockfile run)
-//! reports nothing, so `pnpm peers check` is what answers for a tree
-//! nobody re-resolved.
+//! An install that resolved ends by checking the issues its resolution
+//! left behind, then either failing the install (`strictPeerDependencies`)
+//! or logging them for the reporter. A [`StrictPeerCheck`] takes the
+//! strict verdict before the lockfile is saved. An install that did not
+//! resolve (a frozen or up-to-date-lockfile run) reports nothing, so
+//! `pnpm peers check` is what answers for a tree nobody re-resolved.
 
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;

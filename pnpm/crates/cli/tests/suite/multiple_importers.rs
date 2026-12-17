@@ -1,14 +1,5 @@
-//! Ports of the upstream multi-importer install suites, the
-//! workspace-subset (`--filter`) and shared-lockfile scenarios from
-//! `installing/deps-installer/test/install/multipleImporters.ts`, the
-//! workspace cases of `installing/deps-restorer/test/index.ts`, and the
-//! CLI-level `pnpm/test/monorepo/index.ts` items. See
-//! `plans/TEST_PORTING.md`.
-//!
-//! Upstream drives subset installs through `mutateModules` /
-//! `mutateModulesInSingleProject` with a shared lockfile dir; the CLI
-//! equivalent is `pnpm --filter <project> install` in a
-//! `pnpm-workspace.yaml` workspace.
+//! Multi-importer install tests covering workspace-subset (`--filter`)
+//! and shared-lockfile scenarios.
 
 pub use _utils::*;
 
@@ -36,8 +27,6 @@ const PEER_C: &str = "@pnpm.e2e/peer-c";
 const PKG_WITH_GOOD_OPTIONAL: &str = "@pnpm.e2e/pkg-with-good-optional";
 const QAR: &str = "@pnpm.e2e/qar";
 
-/// TS: `dependencies of other importers are not pruned when (headless)
-/// installing for a subset of importers` (`multipleImporters.ts:438`).
 /// After bumping a selected project's dependency lockfile-only, the
 /// frozen subset install must replace only the selected project's old
 /// slot; the unselected project's materialization stays.
@@ -71,9 +60,7 @@ fn deps_of_other_importers_are_not_pruned_when_headless_installing_a_subset() {
     );
 }
 
-/// TS: `install only the dependencies of the specified importer. The
-/// current lockfile has importers that do not exist anymore`
-/// (`multipleImporters.ts:208`). A project leaves the workspace while
+/// A project leaves the workspace while
 /// its materialization stays on disk; a later subset install must keep
 /// the stale importer (and its packages) in the current lockfile.
 #[test]
@@ -791,9 +778,6 @@ fn filtered_install_after_bump(project_3_state: ProjectThree, mode: InstallMode)
     fs::read_to_string(fixture.workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml")
 }
 
-/// TS: `current lockfile contains only installed dependencies when
-/// adding a new importer to workspace with shared lockfile`
-/// (`multipleImporters.ts:730`).
 #[test]
 fn current_lockfile_contains_only_installed_dependencies() {
     let fixture = WorkspaceFixture::new();
@@ -819,8 +803,7 @@ fn current_lockfile_contains_only_installed_dependencies() {
     assert_eq!(package_keys, [format!("{NO_DEPS}@1.0.0")]);
 }
 
-/// TS: `headless install is used when package linked to another package
-/// in the workspace` (`multipleImporters.ts:540`). The subset install
+/// The subset install
 /// after a lockfile-only resolve must go headless (it announces
 /// "Lockfile is up to date, resolution step is skipped") without
 /// installing the unselected link target's own dependencies.
@@ -851,9 +834,6 @@ fn headless_install_is_used_when_package_is_linked_to_another_workspace_package(
     assert!(!fixture.slot(NO_DEPS, "1.0.0").exists());
 }
 
-/// TS: `headless install is used with an up-to-date lockfile when
-/// package references another package via workspace: protocol`
-/// (`multipleImporters.ts:598`).
 #[test]
 fn headless_install_is_used_with_workspace_protocol_references() {
     let fixture = WorkspaceFixture::new();
@@ -880,9 +860,7 @@ fn headless_install_is_used_with_workspace_protocol_references() {
     assert!(has_link(&project_2, NO_DEPS));
 }
 
-/// TS: `headless install is used when packages are not linked from the
-/// workspace (unless workspace ranges are used)`
-/// (`multipleImporters.ts:656`). With `linkWorkspacePackages: false`, a
+/// With `linkWorkspacePackages: false`, a
 /// `workspace:*` range still links while a plain semver range resolves
 /// from the registry, and the resulting mixed lockfile still passes
 /// the freshness gate, so the reinstall goes headless.
@@ -918,9 +896,7 @@ fn headless_install_is_used_when_packages_are_not_linked_from_the_workspace() {
     );
 }
 
-/// TS: `partial installation in a monorepo does not remove dependencies
-/// of other workspace projects when lockfile is frozen`
-/// (`multipleImporters.ts:865`). The wanted lockfile is edited so the
+/// The wanted lockfile is edited so the
 /// unselected project's transitive pin points elsewhere; the frozen
 /// subset install must still not remove the previously-materialized
 /// slots of the unselected project.
@@ -1012,8 +988,7 @@ fn workspace_linking_respects_dependency_depth() {
     }
 }
 
-/// TS: `resolve a subdependency from the workspace`
-/// (`multipleImporters.ts:1427`). With `linkWorkspacePackages: deep`, a
+/// With `linkWorkspacePackages: deep`, a
 /// transitive resolves to the workspace project as a `link:`, and the
 /// headless reinstall does not fail on links in subdeps.
 #[test]
@@ -1067,8 +1042,7 @@ fn resolve_transitive_falls_back_to_registry_when_workspace_prerelease_mismatche
     assert_eq!(subdependency, "100.1.0");
 }
 
-/// TS: `resolve a subdependency from the workspace, when it uses the
-/// workspace protocol` (`multipleImporters.ts:1563`). The `workspace:*`
+/// The `workspace:*`
 /// pin arrives through an override while `linkWorkspacePackages` is
 /// off.
 #[test]
@@ -1100,7 +1074,6 @@ fn resolve_a_subdependency_from_the_workspace_via_workspace_protocol_override() 
     fixture.run(["install", "--frozen-lockfile"]);
 }
 
-/// TS: `installing in a workspace` (`deps-restorer/test/index.ts:789`).
 /// A subset headless install keeps the other project's packages in the
 /// current lockfile.
 #[test]
@@ -1131,8 +1104,7 @@ fn subset_headless_install_keeps_other_projects_packages_in_current_lockfile() {
     );
 }
 
-/// TS: `installing a package deeply installs all required dependencies`
-/// (`deps-restorer/test/index.ts:897`). The selected project depends on
+/// The selected project depends on
 /// an external registry package whose own dependency resolves to a
 /// workspace project (`link:packages/f` in its snapshot); the frozen
 /// subset install must materialize that linked project's own
@@ -1168,8 +1140,7 @@ fn subset_headless_install_deeply_materializes_workspace_linked_dependencies() {
     assert!(fixture.slot(HELLO, "1.0.0").exists());
 }
 
-/// TS: `linking the package's bin to another workspace package in a
-/// monorepo` (`pnpm/test/monorepo/index.ts:1317`), including the frozen
+/// Including the frozen
 /// reinstall after wiping every `node_modules`.
 #[test]
 fn links_workspace_package_bin_into_dependent_project() {
@@ -1199,8 +1170,7 @@ fn links_workspace_package_bin_into_dependent_project() {
     assert_bin_linked(&bin_path);
 }
 
-/// TS: `custom virtual store directory in a workspace with shared
-/// lockfile` (`pnpm/test/monorepo/index.ts:1514`). `.modules.yaml`
+/// `.modules.yaml`
 /// records the resolved custom `virtualStoreDir`, on the fresh install
 /// and again after a frozen reinstall from a wiped state.
 #[test]
@@ -1233,8 +1203,6 @@ fn custom_virtual_store_directory_in_a_workspace_with_shared_lockfile() {
     assert_recorded_virtual_store("frozen");
 }
 
-/// TS: `relink local package when publishConfig.linkDirectory changes`
-/// (`multipleImporters.ts:1766`).
 #[test]
 fn symlink_local_package_from_publish_config_directory() {
     let fixture = WorkspaceFixture::new();
@@ -1554,8 +1522,6 @@ fn publish_config_directory_dependency_builds_in_correct_order() {
     assert_eq!(fs::read_to_string(order_path).expect("read frozen lifecycle order"), expected);
 }
 
-/// TS: `recursive install with shared-workspace-lockfile builds
-/// workspace projects in correct order` (`pnpm/test/monorepo/index.ts:734`).
 #[test]
 fn recursive_install_builds_workspace_projects_in_correct_order() {
     let fixture = WorkspaceFixture::new();
@@ -1609,8 +1575,6 @@ fn recursive_install_builds_workspace_projects_in_correct_order() {
     assert_eq!(fs::read_to_string(order_path).expect("read frozen lifecycle order"), expected);
 }
 
-/// TS: `link the bin file of a workspace project that is created by a
-/// lifecycle script` (`multipleImporters.ts:1900`).
 #[test]
 fn link_bin_of_workspace_project_created_by_lifecycle_script() {
     let fixture = WorkspaceFixture::new();
@@ -1653,8 +1617,7 @@ fn link_bin_of_workspace_project_created_by_lifecycle_script() {
     assert!(consumer.join("created-by-prepare").exists());
 }
 
-/// TS: `dependencies of workspace projects are built during headless
-/// installation` (`pnpm/test/monorepo/index.ts:1281`), the upstream
+/// The upstream
 /// fixture turns off `sharedWorkspaceLockfile`, so every project gets
 /// its own lockfile and the headless install still runs the
 /// dependency's build scripts.
@@ -1697,8 +1660,6 @@ fn workspace_project_dependencies_built_during_headless_install_with_dedicated_l
     }
 }
 
-/// TS: `built dependencies are restored from a populated store when the
-/// workspace has separate lockfiles` (`pnpm/test/monorepo/index.ts`).
 /// The package extension gives the built dependency a dependency of its
 /// own, so its side-effects cache key includes the dependency graph hash.
 /// A frozen reinstall into wiped `node_modules` restores the build
@@ -1741,8 +1702,7 @@ fn built_dependencies_restored_from_populated_store_with_dedicated_lockfiles() {
     assert!(!artifact.exists(), "--ignore-scripts must not restore the build output");
 }
 
-/// TS: `custom virtual store directory in a workspace with not shared
-/// lockfile` (`pnpm/test/monorepo/index.ts:1467`). The custom
+/// The custom
 /// `virtualStoreDir` anchors per project, `.modules.yaml` records it,
 /// and a frozen reinstall from a wiped state preserves it.
 #[test]
@@ -1930,9 +1890,7 @@ fn adding_an_unrelated_dependency_does_not_reresolve_existing_dependency_to_sibl
     );
 }
 
-/// TS: `frozenLockfile fails when a workspace package linked by a plain
-/// range is bumped to a version outside the range`
-/// (`multipleImporters.ts`). The link was written while the project's
+/// The link was written while the project's
 /// version satisfied the range, and a prerelease no longer does.
 #[test]
 fn frozen_install_rejects_a_plain_range_link_the_linked_version_no_longer_satisfies() {

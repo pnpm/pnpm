@@ -2,8 +2,7 @@
 //! against a hosted in-process pnpr for the staging lifecycle, and against a
 //! `mockito` registry only for the faults a well-behaved registry cannot
 //! produce (OTP challenges, hostile tarball manifests, a misbehaving
-//! pagination `total`, exact header/no-upload assertions). Mirrors pnpm's
-//! `releasing/commands/test/stage.test.ts`.
+//! pagination `total`, exact header/no-upload assertions).
 //!
 //! CI env is cleared on every spawn so the binary's OIDC id-token probe stays
 //! offline and deterministic (outside a supported CI it resolves to "no token"

@@ -188,9 +188,8 @@ fn handles_multiple_placeholders() {
 /// not from the working `output` buffer. Without that, a
 /// previously-expanded variable whose value ends in `\` would be
 /// conflated with literal source `\` characters preceding the
-/// next `${...}`. Upstream's regex `(?<!\\)(\\*)\$\{...}` runs on
-/// the source, so a single literal `\` between two placeholders
-/// must escape only the second one regardless of any trailing `\`
+/// next `${...}`. A single literal `\` between two placeholders
+/// escapes only the second one regardless of any trailing `\`
 /// in the first's value.
 #[test]
 fn backslash_count_uses_source_not_output_buffer() {

@@ -46,10 +46,10 @@ impl UnlinkArgs {
     /// manifests of the projects this run reinstalls. Returns whether the
     /// caller should reinstall.
     ///
-    /// Mirrors pnpm: when no overrides are configured it prints "Nothing to
-    /// unlink" and returns `false` so the caller stops; otherwise it removes
-    /// the link overrides (the ones named, or all of them) and returns
-    /// `true` so the caller reinstalls, even when nothing matched.
+    /// When no overrides are configured it prints "Nothing to unlink" and
+    /// returns `false` so the caller stops; otherwise it removes the link
+    /// overrides (the ones named, or all of them) and returns `true` so
+    /// the caller reinstalls, even when nothing matched.
     pub(crate) fn remove_links(
         &self,
         config: &mut Config,

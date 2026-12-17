@@ -188,8 +188,8 @@ fn exec_does_not_resolve_node_from_project_bin() {
 }
 
 /// `pnpm exec <command>` resolves the command against the project's
-/// `node_modules/.bin` directory and runs it. Mirrors pnpm's exec, which
-/// prepends `./node_modules/.bin` to PATH before spawning.
+/// `node_modules/.bin` directory and runs it by prepending
+/// `./node_modules/.bin` to PATH before spawning.
 #[cfg(unix)]
 #[test]
 fn exec_runs_binary_from_node_modules_bin() {
@@ -502,10 +502,10 @@ fn exec_propagates_nonzero_exit_code() {
     drop(root);
 }
 
-/// pnpm's `makeEnv` stamps `PNPM_PACKAGE_NAME` from the project's
-/// `package.json#name` (makeEnv.ts:30-32). Have the spawned command
-/// echo the env var to a marker file and assert it reads back the
-/// expected name. Also exercises `read_package_name` end-to-end.
+/// `pnpm exec` stamps `PNPM_PACKAGE_NAME` from the project's
+/// `package.json#name`. Have the spawned command echo the env var to a
+/// marker file and assert it reads back the expected name. Also
+/// exercises `read_package_name` end-to-end.
 #[cfg(unix)]
 #[test]
 fn exec_stamps_pnpm_package_name_from_manifest() {

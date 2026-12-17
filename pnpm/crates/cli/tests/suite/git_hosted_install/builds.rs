@@ -168,9 +168,6 @@ fn store_status_rechecks_legacy_git_rows_against_an_alternate_manifest() {
     drop((root, npmrc_info));
 }
 
-/// TS: `run prepare script for git-hosted dependencies`
-/// (`lifecycleScripts.ts:311`).
-///
 /// A git dependency has no published tarball, so pnpm builds it on the
 /// way in: the install lifecycle runs once for the checkout, `prepare`
 /// packs it, and the lifecycle runs again for the installed package.
@@ -689,9 +686,6 @@ fn a_git_dependency_pinning_another_pnpm_is_prepared_by_the_running_pnpm_with_pm
     drop((root, npmrc_info));
 }
 
-/// TS: `git-hosted repository is not added to the store if it fails to
-/// be built` (`fromRepo.ts:354`).
-///
 /// The second install is the assertion: a package whose `prepare`
 /// failed must not have been indexed, or the retry would find a
 /// half-built package in the store and succeed.

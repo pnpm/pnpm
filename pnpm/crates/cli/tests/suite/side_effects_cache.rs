@@ -29,8 +29,6 @@ fn side_effects_materialized_on_warm_frozen_reinstall() {
     assert_side_effects_materialized(false);
 }
 
-/// TS: `using side effects cache with nodeLinker=hoisted`
-/// (`deps-restorer/test/index.ts:706`).
 #[test]
 fn side_effects_materialized_on_warm_frozen_reinstall_with_hoisted_linker() {
     assert_side_effects_materialized(true);

@@ -14,10 +14,8 @@ use pnpm_reporter::LogEvent;
 use pretty_assertions::assert_eq;
 use std::collections::HashMap;
 
-/// The graph of TS `do not fail on unsupported dependency of optional
-/// dependency` (`optionalDependencies.ts:540`): the incompatible
-/// package's only non-optional inbound edge comes from a skipped
-/// parent, so it is skipped even under `engine_strict`.
+/// The incompatible package's only non-optional inbound edge comes from
+/// a skipped parent, so it is skipped even under `engine_strict`.
 #[test]
 fn incompatible_regular_dep_of_skipped_optional_is_skipped_not_failed() {
     recording_reporter!(reset_events, take_events);

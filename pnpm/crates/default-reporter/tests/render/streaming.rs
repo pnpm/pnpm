@@ -235,8 +235,6 @@ fn hide_lifecycle_output_stops_the_streaming_even_under_append_only() {
     );
 }
 
-/// Port of upstream's `groups lifecycle output when streamLifecycleOutput
-/// is used` (`cli/default-reporter/test/reportingLifecycleScripts.ts`):
 /// `--stream` streams the lifecycle lines even though the rest of the
 /// frame still renders in place.
 #[test]

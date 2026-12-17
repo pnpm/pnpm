@@ -464,8 +464,7 @@ pub(super) fn leak_stage(stage: &Path, stage_modules: &Path, preserved_modules: 
     );
 }
 /// Build a sibling path next to `target` that is unique within the
-/// process. Mirrors pnpm's `fastPathTemp(newDir)` from the `path-temp`
-/// package, same parent (so the final rename stays on one filesystem)
+/// process: same parent (so the final rename stays on one filesystem)
 /// and a base name derived from the target so leaked staging dirs are
 /// recognisable. Uniqueness across concurrent calls comes from PID +
 /// wall-clock nanos + an atomic counter; we only need a process-local
