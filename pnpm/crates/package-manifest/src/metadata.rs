@@ -2,12 +2,20 @@ use serde_json::Value;
 
 /// A blank name is no name: an SBOM would otherwise carry it as the nameless
 /// SPDX actor `Person: `, which strict consumers reject.
+///
+/// The string form is npm's person shorthand, `Name <email> (url)`, so the
+/// name is the part before the email and the url.
 #[must_use]
 pub fn extract_author(manifest: &Value) -> Option<String> {
     let author = manifest.get("author")?;
-    let name = author
-        .as_str()
-        .or_else(|| author.get("name")?.as_str())?;
+    let name = match author.as_str() {
+        Some(person) => person
+            .split(['<', '('])
+            .next()
+            .unwrap_or(person)
+            .trim(),
+        None => author.get("name")?.as_str()?,
+    };
     (!name.trim().is_empty()).then(|| name.to_string())
 }
 
