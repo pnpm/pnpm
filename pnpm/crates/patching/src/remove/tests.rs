@@ -1,0 +1,233 @@
+use super::{
+    PatchFileRemovalError,
+    PatchRemovalContext,
+    PatchRemovalTarget,
+    PatchRemoveFs,
+    join_setting_path,
+    remove_empty_patch_dirs,
+    remove_empty_patch_dirs_with_fs,
+    unlink_patch_if_exists,
+};
+use std::path::Path;
+
+#[test]
+fn patch_removal_context_rejects_patches_dir_outside_project() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+
+    let Err(err) = PatchRemovalContext::new(tmp.path(), "../patches") else {
+        panic!("outside patches dir should error");
+    };
+
+    assert!(matches!(err, PatchFileRemovalError::PatchesDirOutsideProject { .. }));
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_removal_context_rejects_real_patches_dir_symlink_outside_project() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let project = tmp.path().join("project");
+    let outside = tmp.path().join("outside");
+    std::fs::create_dir_all(&project).expect("create project");
+    std::fs::create_dir_all(&outside).expect("create outside");
+    std::os::unix::fs::symlink(&outside, project.join("patches")).expect("symlink patches dir");
+
+    let Err(err) = PatchRemovalContext::new(&project, "patches") else {
+        panic!("symlinked outside patches dir should error");
+    };
+
+    assert!(matches!(err, PatchFileRemovalError::PatchesDirOutsideProject { .. }));
+}
+
+#[test]
+fn patch_removal_target_rejects_patch_file_outside_patches_dir() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let ctx = PatchRemovalContext::new(tmp.path(), "patches").expect("context");
+
+    let Err(err) = PatchRemovalTarget::new("other/pkg.patch", &ctx) else {
+        panic!("patch file outside patches dir should error");
+    };
+
+    assert!(matches!(err, PatchFileRemovalError::PatchFileOutsidePatchesDir { .. }));
+}
+
+#[test]
+fn patch_removal_target_rejects_directory_entries() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(patches.join("pkg.patch")).expect("create directory patch target");
+    let ctx = PatchRemovalContext::new(tmp.path(), "patches").expect("context");
+
+    let Err(err) = PatchRemovalTarget::new("patches/pkg.patch", &ctx) else {
+        panic!("directory patch target should error");
+    };
+
+    assert!(matches!(err, PatchFileRemovalError::PatchFileIsDirectory { .. }));
+}
+
+#[cfg(unix)]
+#[test]
+fn patch_removal_target_reports_lstat_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(&patches).expect("create patches dir");
+    std::fs::write(patches.join("not-a-dir"), "file").expect("write file parent");
+    let ctx = PatchRemovalContext::new(tmp.path(), "patches").expect("context");
+
+    let Err(err) = PatchRemovalTarget::new("patches/not-a-dir/pkg.patch", &ctx) else {
+        panic!("non-directory parent should error");
+    };
+
+    assert!(matches!(err, PatchFileRemovalError::ReadPatchDir { .. }));
+}
+
+#[test]
+fn join_setting_path_ignores_root_and_current_dir_components() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+
+    assert_eq!(
+        join_setting_path(tmp.path().to_path_buf(), "./patches/./nested"),
+        tmp.path()
+            .join("patches")
+            .join("nested"),
+    );
+
+    #[cfg(unix)]
+    assert_eq!(join_setting_path(tmp.path().to_path_buf(), "/patches"), tmp.path().join("patches"));
+}
+
+#[test]
+fn unlink_patch_if_exists_ignores_missing_existing_target() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let target = PatchRemovalTarget {
+        parent_dir: tmp.path().join("patches"),
+        target_path: tmp.path().join("patches/pkg.patch"),
+        target_exists: true,
+    };
+
+    unlink_patch_if_exists(&target).expect("missing target is ignored");
+}
+
+#[test]
+fn unlink_patch_if_exists_reports_remove_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let target_path = tmp.path().join("patches/pkg.patch");
+    std::fs::create_dir_all(&target_path).expect("create directory at target path");
+    let target = PatchRemovalTarget {
+        parent_dir: tmp.path().join("patches"),
+        target_path,
+        target_exists: true,
+    };
+
+    let err = unlink_patch_if_exists(&target).expect_err("directory target should fail to unlink");
+
+    assert!(matches!(err, PatchFileRemovalError::RemovePatchFile { .. }));
+}
+
+#[test]
+fn remove_empty_patch_dirs_removes_empty_dirs_and_ignores_missing_dirs() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let empty = tmp
+        .path()
+        .join("patches")
+        .join("nested");
+    std::fs::create_dir_all(&empty).expect("create empty patch dir");
+    let missing = tmp
+        .path()
+        .join("patches")
+        .join("missing");
+
+    remove_empty_patch_dirs(&[
+        PatchRemovalTarget {
+            parent_dir: empty.clone(),
+            target_path: empty.join("pkg.patch"),
+            target_exists: false,
+        },
+        PatchRemovalTarget {
+            parent_dir: missing,
+            target_path: tmp.path().join("patches/missing/pkg.patch"),
+            target_exists: false,
+        },
+    ])
+    .expect("remove empty dirs");
+
+    assert!(!empty.exists(), "empty patch dir should be removed");
+}
+
+#[test]
+fn remove_empty_patch_dirs_reports_read_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let parent = tmp.path().join("patches");
+    std::fs::write(&parent, "not a directory").expect("write file parent");
+
+    let err = remove_empty_patch_dirs(&[PatchRemovalTarget {
+        parent_dir: parent,
+        target_path: tmp.path().join("patches/pkg.patch"),
+        target_exists: false,
+    }])
+    .expect_err("file parent should error");
+
+    assert!(matches!(err, PatchFileRemovalError::ReadPatchDir { .. }));
+}
+
+#[test]
+fn remove_empty_patch_dirs_reports_remove_errors() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let empty = tmp
+        .path()
+        .join("patches")
+        .join("nested");
+
+    let result = remove_empty_patch_dirs_with_fs(
+        &[PatchRemovalTarget {
+            parent_dir: empty.clone(),
+            target_path: empty.join("pkg.patch"),
+            target_exists: false,
+        }],
+        &RemoveDirErrorFs,
+    );
+
+    assert!(matches!(result, Err(PatchFileRemovalError::RemovePatchDir { .. })));
+}
+
+#[test]
+fn remove_empty_patch_dirs_keeps_non_empty_dirs() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let parent = tmp
+        .path()
+        .join("patches")
+        .join("nested");
+
+    remove_empty_patch_dirs_with_fs(
+        &[PatchRemovalTarget {
+            parent_dir: parent.clone(),
+            target_path: parent.join("pkg.patch"),
+            target_exists: false,
+        }],
+        &NonEmptyDirFs,
+    )
+    .expect("keep non-empty dir");
+}
+
+struct RemoveDirErrorFs;
+
+impl PatchRemoveFs for RemoveDirErrorFs {
+    fn is_dir_empty(&self, _path: &Path) -> std::io::Result<bool> {
+        Ok(true)
+    }
+
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "blocked remove_dir"))
+    }
+}
+
+struct NonEmptyDirFs;
+
+impl PatchRemoveFs for NonEmptyDirFs {
+    fn is_dir_empty(&self, _path: &Path) -> std::io::Result<bool> {
+        Ok(false)
+    }
+
+    fn remove_dir(&self, _path: &Path) -> std::io::Result<()> {
+        panic!("non-empty dirs should not be removed")
+    }
+}

@@ -1,3 +1,5 @@
+pub use prune_unused::PruneUnusedPatchesError;
+pub(crate) use prune_unused::UnusedPatchPrune;
 pub use verify_projects::{
     VerifyProjectPatchesError,
     verify_patches_against_project_lockfiles,
@@ -107,6 +109,7 @@ pub enum PatchTargetError {
     VersionNotFound { requested: String, hint: String },
 }
 
+mod prune_unused;
 mod verify_projects;
 
 #[derive(Debug, Display, Error, Diagnostic)]

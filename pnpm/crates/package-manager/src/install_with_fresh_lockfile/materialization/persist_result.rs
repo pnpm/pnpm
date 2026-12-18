@@ -55,6 +55,12 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
             ),
         )
         .await?;
+        if save_lockfile
+            && !self.install.execution.dry_run
+            && let Some(prune) = self.resolved.patches.prune.take()
+        {
+            prune.run::<Reporter>().map_err(InstallWithFreshLockfileError::PruneUnusedPatches)?;
+        }
         Ok(InstallWithFreshLockfileResult {
             hoisted: on_disk.hoisted,
 

@@ -15,8 +15,10 @@ use std::collections::{
 };
 
 /// Compute the lockfile's expected `patchedDependencies` hashes, skipping
-/// `configDependencies` patches whose `unused` policy is `ignore` and that do
-/// not apply to any snapshot in `lockfile`.
+/// `configDependencies` patches whose `unused` policy is `ignore` or `prune`
+/// and that do not apply to any snapshot in `lockfile`. Such a patch cannot be
+/// pruned from the package that ships it, so `prune` leaves it out the way
+/// `ignore` does.
 pub(crate) fn lockfile_patched_dependency_hashes(
     config: &Config,
     lockfile: &Lockfile,
@@ -37,7 +39,7 @@ pub(crate) fn lockfile_patched_dependency_hashes(
     })
 }
 
-/// Remove unused `unused: ignore` `configDependencies` patch hashes from
+/// Remove unused `unused: ignore` or `unused: prune` `configDependencies` patch hashes from
 /// `lockfile.patched_dependencies` while retaining all local patches and any
 /// `configDependencies` patches that actually apply to `lockfile.snapshots`.
 pub(crate) fn filter_unused_config_dep_patches(config: &Config, lockfile: &mut Lockfile) {
@@ -62,11 +64,10 @@ pub(crate) fn filter_unused_config_dep_patches(config: &Config, lockfile: &mut L
 }
 
 fn is_ignored_when_unused(config: &Config, key: &str) -> bool {
-    config.unused_patch_policies
-        .get(key)
-        .copied()
-        .unwrap_or_else(|| config.effective_unused_patch_policy())
-        == UnusedPatchPolicy::Ignore
+    matches!(
+        config.unused_patch_policy_of(key),
+        UnusedPatchPolicy::Ignore | UnusedPatchPolicy::Prune,
+    )
 }
 
 fn select_applied_config_dep_keys(config: &Config, lockfile: &Lockfile) -> Option<HashSet<String>> {

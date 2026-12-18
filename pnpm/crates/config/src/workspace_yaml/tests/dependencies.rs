@@ -203,6 +203,29 @@ fn gh_release_tools_refuses_a_field_that_names_another_source() {
 }
 
 #[test]
+fn parses_the_prune_policy_for_the_section_and_for_one_patch() {
+    use pnpm_patching_config::UnusedPatchPolicy;
+    let section =
+        "patchedDependencies:\n  unused: prune\n  rules:\n    foo@1.0.0: patches/foo.patch\n";
+    let per_patch = "patchedDependencies:\n  foo@1.0.0:\n    path: patches/foo.patch\n    unused: prune\n  bar@1.0.0: patches/bar.patch\n";
+    let none = "patchedDependencies:\n  foo@1.0.0: patches/foo.patch\n";
+
+    let [section, per_patch, none] = [section, per_patch, none].map(|yaml| {
+        let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+        let mut config = Config::new();
+        settings.apply_to(&mut config, Path::new("/irrelevant"));
+        config
+    });
+
+    assert_eq!(section.unused_patch_policy_of("foo@1.0.0"), UnusedPatchPolicy::Prune);
+    assert!(section.prunes_unused_patches());
+    assert_eq!(per_patch.unused_patch_policy_of("foo@1.0.0"), UnusedPatchPolicy::Prune);
+    assert_eq!(per_patch.unused_patch_policy_of("bar@1.0.0"), UnusedPatchPolicy::Error);
+    assert!(per_patch.prunes_unused_patches());
+    assert!(!none.prunes_unused_patches());
+}
+
+#[test]
 fn parses_structured_patched_dependencies_with_unused_and_fixes() {
     let yaml = r#"
 patchedDependencies:

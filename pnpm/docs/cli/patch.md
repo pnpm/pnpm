@@ -54,7 +54,7 @@ This field is added/updated automatically when you run [pnpm patch-commit]. It d
 * **Values**: Relative paths to patch files, or an object with `path` and optional metadata:
   * `path`: Relative path to the patch file.
   * `fixes`: List of GHSA advisory IDs (for example, `GHSA-xxxx-yyyy-zzzz`) that the patch resolves. `pnpm audit` verifies that the patch is recorded in `pnpm-lock.yaml` for the matching packages (it does not inspect installed files in `node_modules`) before suppressing those advisories.
-  * `unused`: Per-patch policy when the selector matches no installed package (`error`, `warn`, or `ignore`).
+  * `unused`: Per-patch policy when the selector matches no installed package (`error`, `warn`, `ignore`, or `prune`).
 
 Example:
 
@@ -111,14 +111,23 @@ patchedDependencies:
         - GHSA-xxxx-yyyy-zzzz
 ```
 
-`patchedDependencies.unused` accepts `error` (the default), `warn`, or `ignore`, and overrides `allowUnusedPatches`. A per-patch `unused` field overrides the section policy for that selector.
+`patchedDependencies.unused` accepts `error` (the default), `warn`, `ignore`, or `prune`, and overrides `allowUnusedPatches`. A per-patch `unused` field overrides the section policy for that selector.
+
+Since v12.31.0, `prune` removes an unused patch where `error` fails the install. pnpm removes the entry from the file that declares it and deletes its patch file, as [`pnpm patch-remove`](./patch-remove.md) does. `pnpm update` can then move a dependency past the version a patch targets.
+
+`prune` has these limits:
+
+* pnpm keeps the patch when it does not write the lockfile, as with `--dry-run` or `--frozen-lockfile`.
+* With [`sharedWorkspaceLockfile`](../workspaces.md#sharedworkspacelockfile) set to `false`, pnpm keeps the patch and warns about it.
+* pnpm cannot remove a patch that a [config dependency](../config-dependencies.md) provides. It leaves the patch out of the lockfile, as `ignore` does.
+* An install that is not frozen fails when [`pnprServer`](../settings/dependency-resolution.md#pnprserver) is set, because pruning needs local dependency resolution.
 
 ### allowUnusedPatches
 
 * Default: **false**
 * Type: **Boolean**
 
-When `true`, installation won't fail if some of the patches from the `patchedDependencies` field were not applied. For per-patch or section-level control (`error`, `warn`, or `ignore`), use [`patchedDependencies.unused`](#patcheddependenciesrules-and-patcheddependenciesunused) instead.
+When `true`, installation won't fail if some of the patches from the `patchedDependencies` field were not applied. For per-patch or section-level control, use [`patchedDependencies.unused`](#patcheddependenciesrules-and-patcheddependenciesunused) instead.
 
 ```yaml title="pnpm-workspace.yaml"
 patchedDependencies:

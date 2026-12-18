@@ -6667,6 +6667,7 @@ version = "0.0.1"
 dependencies = [
  "derive_more",
  "diffy",
+ "dunce",
  "flate2",
  "indexmap 2.15.0",
  "miette 7.6.0",
