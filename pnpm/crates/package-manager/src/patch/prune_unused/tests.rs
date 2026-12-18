@@ -31,46 +31,57 @@ fn config(dir: &tempfile::TempDir, patched_dependencies: &[(&str, &str)]) -> Con
 #[test]
 fn only_entries_the_manifest_declares_are_pruned() {
     let dir = workspace(
-        "patchedDependencies:\n  declared@1.0.0: patches/declared.patch\n  kept@1.0.0: patches/kept.patch\n",
-        &["patches/declared.patch", "patches/kept.patch", "patches/hooked.patch"],
+        concat!(
+            "patchedDependencies:\n",
+            "  declared@1.0.0: patches/declared.patch\n",
+            "  sharing@1.0.0: patches/shared.patch\n",
+            "  retargeted@1.0.0: patches/declared-target.patch\n",
+            "  kept@1.0.0: kept.patch\n",
+        ),
+        &[
+            "patches/declared.patch",
+            "patches/shared.patch",
+            "patches/declared-target.patch",
+            "patches/hook-target.patch",
+            "kept.patch",
+        ],
     );
     let config = config(
         &dir,
         &[
             ("declared@1.0.0", "patches/declared.patch"),
-            ("kept@1.0.0", "patches/kept.patch"),
-            ("hooked@1.0.0", "patches/hooked.patch"),
+            ("sharing@1.0.0", "patches/shared.patch"),
+            ("retargeted@1.0.0", "patches/hook-target.patch"),
+            ("kept@1.0.0", "kept.patch"),
+            ("hooked@1.0.0", "patches/shared.patch"),
         ],
     );
 
     let prune = UnusedPatchPrune::plan(
         &config,
-        vec!["declared@1.0.0".to_string(), "hooked@1.0.0".to_string()],
+        ["declared@1.0.0", "sharing@1.0.0", "retargeted@1.0.0", "hooked@1.0.0"]
+            .map(str::to_string)
+            .to_vec(),
     )
-    .expect("plan")
+    .expect("a kept patch outside patchesDir does not fail the plan")
     .expect("a patch to prune");
-    assert_eq!(prune.patches(), ["declared@1.0.0"]);
+    assert_eq!(prune.patches(), ["declared@1.0.0", "sharing@1.0.0"]);
     prune.run::<SilentReporter>().expect("prune");
 
     assert_eq!(
         fs::read_to_string(dir.path().join("pnpm-workspace.yaml")).expect("read manifest"),
-        "patchedDependencies:\n  kept@1.0.0: patches/kept.patch\n",
+        concat!(
+            "patchedDependencies:\n",
+            "  retargeted@1.0.0: patches/declared-target.patch\n",
+            "  kept@1.0.0: kept.patch\n",
+        ),
     );
-    assert!(
-        !dir.path()
-            .join("patches/declared.patch")
-            .exists(),
-    );
-    assert!(
-        dir.path()
-            .join("patches/kept.patch")
-            .exists(),
-    );
-    assert!(
-        dir.path()
-            .join("patches/hooked.patch")
-            .exists(),
-    );
+    let exists = |patch_file: &str| dir.path().join(patch_file).exists();
+    assert!(!exists("patches/declared.patch"));
+    assert!(exists("patches/shared.patch"), "the hook-supplied entry still names it");
+    assert!(exists("patches/declared-target.patch"));
+    assert!(exists("patches/hook-target.patch"), "the declaration does not name it");
+    assert!(exists("kept.patch"));
 }
 
 #[test]

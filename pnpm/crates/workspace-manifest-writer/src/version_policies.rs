@@ -8,6 +8,7 @@ use super::{
     unsupported_inline_key,
     write_or_remove_manifest,
 };
+use std::path::PathBuf;
 
 /// Write `name → specifier` entries into `dir`'s `pnpm-workspace.yaml`
 /// `configDependencies:` block (creating the file/block if absent),
@@ -124,18 +125,22 @@ pub fn remove_patched_dependencies(
     write_patched_dependencies(&target, manifest, &remaining)
 }
 
-/// The `patchedDependencies` selectors that [`remove_patched_dependencies`]
-/// can remove. A block that a config dependency owns has none.
+/// Each `patchedDependencies` selector that [`remove_patched_dependencies`]
+/// can remove, with the patch file its declaration names. A block that a
+/// config dependency owns has none.
 pub fn removable_patched_dependencies(
     dir: &Path,
-) -> Result<Vec<String>, UpdateWorkspaceManifestError> {
-    match read_owning_manifest(dir, "patchedDependencies") {
-        Ok((_, manifest)) => {
-            Ok(declared_patches(&manifest).map(|(selector, _)| selector.clone()).collect())
+) -> Result<IndexMap<String, PathBuf>, UpdateWorkspaceManifestError> {
+    let (target, manifest) = match read_owning_manifest(dir, "patchedDependencies") {
+        Ok(owning) => owning,
+        Err(UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }) => {
+            return Ok(IndexMap::new());
         }
-        Err(UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }) => Ok(Vec::new()),
-        Err(error) => Err(error),
-    }
+        Err(error) => return Err(error),
+    };
+    Ok(declared_patches(&manifest)
+        .map(|(selector, patch)| (selector.clone(), target.resolve(patch)))
+        .collect())
 }
 
 /// Each selector of `manifest`'s `patchedDependencies:` block with its patch

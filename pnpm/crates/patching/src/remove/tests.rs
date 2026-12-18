@@ -1,4 +1,5 @@
 use super::{
+    PatchFileRemoval,
     PatchFileRemovalError,
     PatchRemovalContext,
     PatchRemovalTarget,
@@ -8,7 +9,32 @@ use super::{
     remove_empty_patch_dirs_with_fs,
     unlink_patch_if_exists,
 };
+use indexmap::IndexMap;
 use std::path::Path;
+
+#[test]
+fn an_entry_that_stays_is_not_checked_and_keeps_the_file_it_shares() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(&patches).expect("create patches dir");
+    std::fs::write(patches.join("shared.patch"), "shared").expect("write shared patch");
+    std::fs::write(patches.join("removed.patch"), "removed").expect("write removed patch");
+    let patched_dependencies = IndexMap::from([
+        ("removed@1.0.0".to_string(), "patches/removed.patch".to_string()),
+        ("removed-sharing@1.0.0".to_string(), "patches/shared.patch".to_string()),
+        ("kept-sharing@1.0.0".to_string(), "./patches/shared.patch".to_string()),
+        ("kept-outside@1.0.0".to_string(), "../outside.patch".to_string()),
+    ]);
+    let removed = ["removed@1.0.0".to_string(), "removed-sharing@1.0.0".to_string()];
+
+    PatchFileRemoval::plan(tmp.path(), "patches", &patched_dependencies, &removed)
+        .expect("an entry that stays does not have to be inside patchesDir")
+        .run()
+        .expect("remove patch files");
+
+    assert!(!patches.join("removed.patch").exists());
+    assert!(patches.join("shared.patch").exists());
+}
 
 #[test]
 fn patch_removal_context_rejects_patches_dir_outside_project() {

@@ -85,7 +85,7 @@ impl PatchFileRemoval {
             .filter_map(|patch| patched_dependencies.get(patch))
             .map(|patch_file| PatchRemovalTarget::new(patch_file, &ctx))
             .collect::<Result<Vec<_>, _>>()?;
-        let remaining = remaining_patch_files(patched_dependencies, removed, &ctx)?;
+        let remaining = remaining_patch_files(patched_dependencies, removed, &ctx.project_root);
         Ok(Self { targets, remaining })
     }
 
@@ -269,19 +269,19 @@ fn unlink_removed_patches(
     Ok(())
 }
 
+/// The patch files of the entries that stay. They are not deletion targets,
+/// so nothing confines them to `patchesDir`.
 fn remaining_patch_files(
     patched_dependencies: &IndexMap<String, String>,
     removed: &[String],
-    ctx: &PatchRemovalContext,
-) -> Result<HashSet<PathBuf>, PatchFileRemovalError> {
+    project_root: &Path,
+) -> HashSet<PathBuf> {
     let removed_patches: HashSet<&String> = removed.iter().collect();
     patched_dependencies
         .iter()
         .filter(|(patch, _)| !removed_patches.contains(patch))
-        .map(|(_, patch_file)| {
-            PatchRemovalTarget::new(patch_file, ctx).map(|target| target.target_path)
-        })
-        .collect::<Result<HashSet<_>, _>>()
+        .map(|(_, patch_file)| resolve_path(project_root, Path::new(patch_file)))
+        .collect()
 }
 
 #[cfg(test)]

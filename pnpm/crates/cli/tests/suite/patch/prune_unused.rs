@@ -262,6 +262,37 @@ fn an_unused_patch_is_pruned_from_the_included_file_that_declares_it() {
 }
 
 #[test]
+fn a_lockfile_only_install_prunes_an_unused_patch() {
+    let (root, workspace, npmrc_info) = setup_project(
+        &["is-positive@1.0.0.patch", "is-negative@1.0.0.patch"],
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: prune\n",
+            "  rules:\n",
+            "    is-positive@1.0.0: patches/is-positive@1.0.0.patch\n",
+            "    is-negative@1.0.0: patches/is-negative@1.0.0.patch\n",
+        ),
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    pacquet(&workspace, ["install", "--lockfile-only"]).assert().success();
+
+    assert_eq!(
+        patched_dependencies_block(&workspace),
+        concat!(
+            "patchedDependencies:\n",
+            "  unused: prune\n",
+            "  rules:\n",
+            "    is-positive@1.0.0: patches/is-positive@1.0.0.patch\n",
+        ),
+    );
+    assert!(!workspace.join("patches/is-negative@1.0.0.patch").exists());
+    assert_eq!(lockfile_patch_keys(&workspace), ["is-positive@1.0.0"]);
+
+    drop((root, mock_instance));
+}
+
+#[test]
 fn a_dry_run_keeps_an_unused_patch() {
     let patched_dependencies = concat!(
         "patchedDependencies:\n",
@@ -279,6 +310,30 @@ fn a_dry_run_keeps_an_unused_patch() {
     pacquet(&workspace, ["install", "--dry-run"]).assert().success();
 
     assert_eq!(patched_dependencies_block(&workspace), patched_dependencies);
+    assert!(workspace.join("patches/is-negative@1.0.0.patch").exists());
+
+    drop((root, mock_instance));
+}
+
+#[test]
+fn an_install_without_a_lockfile_keeps_an_unused_patch() {
+    let patched_dependencies = concat!(
+        "patchedDependencies:\n",
+        "  unused: prune\n",
+        "  rules:\n",
+        "    is-positive@1.0.0: patches/is-positive@1.0.0.patch\n",
+        "    is-negative@1.0.0: patches/is-negative@1.0.0.patch\n",
+    );
+    let (root, workspace, npmrc_info) = setup_project(
+        &["is-positive@1.0.0.patch", "is-negative@1.0.0.patch"],
+        patched_dependencies,
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "lockfile", "false");
+
+    pacquet(&workspace, ["install"]).assert().success();
+
+    assert!(patched_dependencies_block(&workspace).starts_with(patched_dependencies));
     assert!(workspace.join("patches/is-negative@1.0.0.patch").exists());
 
     drop((root, mock_instance));

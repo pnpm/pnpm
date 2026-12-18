@@ -79,11 +79,13 @@ fn check_patch_usage<Report: Reporter>(
             message: warning.to_string(),
         }));
     }
-    // A deployment resolves part of the workspace, and so does a run that
-    // does not save the lockfile.
-    let resolves_the_workspace =
-        install.execution.save_lockfile && !install.manifests.deploy_hook;
-    Ok(if resolves_the_workspace { unused.prune } else { Vec::new() })
+    // Only a run that saves the workspace's lockfile may prune. A deployment
+    // resolves part of the workspace. A resolution that ignores the lockfile
+    // can move off the versions it pins, which a patch may still target.
+    let saves_the_workspace_lockfile = install.drivers.config.lockfile
+        && install.execution.save_lockfile
+        && !install.manifests.deploy_hook;
+    Ok(if saves_the_workspace_lockfile { unused.prune } else { Vec::new() })
 }
 
 fn covers_all_workspace_projects(install: FreshInputs<'_>) -> bool {

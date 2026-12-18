@@ -112,6 +112,35 @@ fn patch_remove_errors_when_no_patches_are_configured() {
 }
 
 #[test]
+fn patch_remove_does_not_check_the_file_of_a_patch_it_keeps() {
+    let (root, workspace, npmrc_info) =
+        setup_patch_remove_project(&[("good", "patches/good.patch"), ("kept", "../outside.patch")]);
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    fs::create_dir_all(workspace.join("patches")).expect("create patches dir");
+    fs::write(workspace.join("patches/good.patch"), "good patch").expect("write good patch");
+    fs::write(root.path().join("outside.patch"), "outside patch").expect("write outside patch");
+
+    let output = pacquet(&workspace, ["patch-remove", "good", "--reporter=silent"])
+        .output()
+        .expect("run patch-remove");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !stderr.contains("ERR_PNPM_PATCH_FILE_OUTSIDE_PATCHES_DIR"),
+        "the kept patch is not a deletion target: {stderr}",
+    );
+    assert!(!workspace.join("patches/good.patch").exists(), "good patch is removed");
+    assert!(
+        root.path()
+            .join("outside.patch")
+            .exists(),
+        "outside patch must remain"
+    );
+
+    drop((root, mock_instance));
+}
+
+#[test]
 fn patch_remove_rejects_traversal_before_deleting_any_patch() {
     let (root, workspace, npmrc_info) =
         setup_patch_remove_project(&[("good", "patches/good.patch"), ("bad", "../outside.patch")]);

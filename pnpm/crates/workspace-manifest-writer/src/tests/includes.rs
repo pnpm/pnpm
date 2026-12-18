@@ -243,7 +243,16 @@ fn patches_are_removed_from_the_file_owning_patched_dependencies() {
 
     assert_eq!(
         crate::removable_patched_dependencies(dir.path()).expect("removable"),
-        ["bar@2.0.0", "foo@1.0.0", "qux@3.0.0"],
+        ["bar@2.0.0", "foo@1.0.0", "qux@3.0.0"]
+            .into_iter()
+            .map(|selector| {
+                (
+                    selector.to_string(),
+                    dir.path()
+                        .join(format!("patches/{selector}.patch")),
+                )
+            })
+            .collect::<indexmap::IndexMap<_, _>>(),
     );
     crate::remove_patched_dependencies(dir.path(), &removed).expect("remove");
 
@@ -269,10 +278,7 @@ fn patches_owned_by_a_config_dependency_are_not_removable() {
     )
     .expect("seed root");
 
-    assert_eq!(
-        crate::removable_patched_dependencies(dir.path()).expect("removable"),
-        Vec::<String>::new(),
-    );
+    assert!(crate::removable_patched_dependencies(dir.path()).expect("removable").is_empty());
 }
 
 #[test]

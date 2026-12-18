@@ -2,7 +2,6 @@ use derive_more::{
     Display,
     Error,
 };
-use indexmap::IndexMap;
 use miette::Diagnostic;
 use pnpm_config::Config;
 use pnpm_patching::{
@@ -45,7 +44,8 @@ impl UnusedPatchPrune {
     /// that their patch files can be deleted. `None` when none is left.
     ///
     /// An entry a config dependency or a hook supplies has no declaration to
-    /// remove, so it stays configured.
+    /// remove, so it stays configured. So does a declared entry that a hook
+    /// points at another patch file, which the declaration does not name.
     pub(crate) fn plan(
         config: &Config,
         unused: Vec<String>,
@@ -60,21 +60,21 @@ impl UnusedPatchPrune {
         let config_dependency_patches = config.config_dependency_patch_keys();
         let patches: Vec<String> = unused
             .into_iter()
-            .filter(|key| removable.contains(key))
+            .filter(|key| {
+                let configured = patched_dependencies
+                    .get(key)
+                    .map(|patch_file| pnpm_fs::lexical_normalize(&workspace_dir.join(patch_file)));
+                configured.is_some() && configured.as_ref() == removable.get(key)
+            })
             .filter(|key| !config_dependency_patches.contains(key))
             .collect();
         if patches.is_empty() {
             return Ok(None);
         }
-        let declared: IndexMap<String, String> = patched_dependencies
-            .iter()
-            .filter(|(key, _)| removable.contains(key))
-            .map(|(key, patch_file)| (key.clone(), patch_file.clone()))
-            .collect();
         let files = PatchFileRemoval::plan(
             workspace_dir,
             config.patches_dir_or_default(),
-            &declared,
+            patched_dependencies,
             &patches,
         )
         .map_err(PruneUnusedPatchesError::RemovePatchFiles)?;
