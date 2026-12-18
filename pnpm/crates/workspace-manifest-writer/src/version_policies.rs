@@ -139,7 +139,7 @@ pub fn removable_patched_dependencies(
         Err(error) => return Err(error),
     };
     Ok(declared_patches(&manifest)
-        .map(|(selector, patch)| (selector.clone(), target.resolve(patch)))
+        .map(|(selector, patch)| (selector.clone(), target.resolve(dir, patch)))
         .collect())
 }
 

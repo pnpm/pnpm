@@ -12,6 +12,58 @@ use super::{
 use indexmap::IndexMap;
 use std::path::Path;
 
+#[cfg(unix)]
+#[test]
+fn a_file_stays_when_a_kept_entry_names_it_through_a_symlink() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(&patches).expect("create patches dir");
+    std::fs::write(patches.join("through-dir.patch"), "patch").expect("write patch");
+    std::fs::write(patches.join("through-file.patch"), "patch").expect("write patch");
+    std::fs::write(patches.join("unshared.patch"), "patch").expect("write patch");
+    std::os::unix::fs::symlink(&patches, tmp.path().join("patch-alias")).expect("symlink dir");
+    std::os::unix::fs::symlink(patches.join("through-file.patch"), patches.join("link.patch"))
+        .expect("symlink file");
+    let patched_dependencies = IndexMap::from(
+        [
+            ("removed-a@1.0.0", "patches/through-dir.patch"),
+            ("removed-b@1.0.0", "patches/through-file.patch"),
+            ("removed-c@1.0.0", "patches/unshared.patch"),
+            ("kept-a@1.0.0", "patch-alias/through-dir.patch"),
+            ("kept-b@1.0.0", "patches/link.patch"),
+        ]
+        .map(|(patch, patch_file)| (patch.to_string(), patch_file.to_string())),
+    );
+    let removed = ["removed-a@1.0.0", "removed-b@1.0.0", "removed-c@1.0.0"].map(str::to_string);
+
+    PatchFileRemoval::plan(tmp.path(), "patches", &patched_dependencies, &removed)
+        .expect("plan")
+        .run()
+        .expect("remove patch files");
+
+    assert!(patches.join("through-dir.patch").exists());
+    assert!(patches.join("through-file.patch").exists());
+    assert!(!patches.join("unshared.patch").exists());
+}
+
+#[test]
+fn a_file_named_by_keeping_stays() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(&patches).expect("create patches dir");
+    std::fs::write(patches.join("shared.patch"), "patch").expect("write patch");
+    let patched_dependencies =
+        IndexMap::from([("removed@1.0.0".to_string(), "patches/shared.patch".to_string())]);
+
+    PatchFileRemoval::plan(tmp.path(), "patches", &patched_dependencies, &["removed@1.0.0".into()])
+        .expect("plan")
+        .keeping([patches.join("shared.patch")])
+        .run()
+        .expect("remove patch files");
+
+    assert!(patches.join("shared.patch").exists());
+}
+
 #[test]
 fn an_entry_that_stays_is_not_checked_and_keeps_the_file_it_shares() {
     let tmp = tempfile::tempdir().expect("temp dir");

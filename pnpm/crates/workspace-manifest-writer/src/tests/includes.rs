@@ -231,7 +231,7 @@ fn patches_are_removed_from_the_file_owning_patched_dependencies() {
             "  rules:\n",
             "    # kept\n",
             "    bar@2.0.0: bar@2.0.0.patch\n",
-            "    foo@1.0.0: foo@1.0.0.patch\n",
+            "    foo@1.0.0: .\\foo@1.0.0.patch\n",
             "    qux@3.0.0:\n",
             "      path: qux@3.0.0.patch\n",
             "      fixes:\n",

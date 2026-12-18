@@ -59,7 +59,7 @@ pub(super) struct IntegrityTargetWithPnpr;
 
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(
-    "Pruning unused patches requires local dependency resolution. Remove pnprServer or set patchedDependencies.unused to another policy."
+    "Pruning unused patches requires local dependency resolution. Remove pnprServer or replace every prune policy in patchedDependencies."
 )]
 #[diagnostic(code(ERR_PNPM_PRUNE_UNUSED_PATCHES_WITH_PNPR_SERVER))]
 pub(super) struct PruneUnusedPatchesWithPnpr;

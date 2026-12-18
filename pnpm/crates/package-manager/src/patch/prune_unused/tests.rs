@@ -35,6 +35,7 @@ fn only_entries_the_manifest_declares_are_pruned() {
             "patchedDependencies:\n",
             "  declared@1.0.0: patches/declared.patch\n",
             "  sharing@1.0.0: patches/shared.patch\n",
+            "  sharing-declared-target@1.0.0: patches/declared-target.patch\n",
             "  retargeted@1.0.0: patches/declared-target.patch\n",
             "  kept@1.0.0: kept.patch\n",
         ),
@@ -51,6 +52,7 @@ fn only_entries_the_manifest_declares_are_pruned() {
         &[
             ("declared@1.0.0", "patches/declared.patch"),
             ("sharing@1.0.0", "patches/shared.patch"),
+            ("sharing-declared-target@1.0.0", "patches/declared-target.patch"),
             ("retargeted@1.0.0", "patches/hook-target.patch"),
             ("kept@1.0.0", "kept.patch"),
             ("hooked@1.0.0", "patches/shared.patch"),
@@ -59,13 +61,22 @@ fn only_entries_the_manifest_declares_are_pruned() {
 
     let prune = UnusedPatchPrune::plan(
         &config,
-        ["declared@1.0.0", "sharing@1.0.0", "retargeted@1.0.0", "hooked@1.0.0"]
-            .map(str::to_string)
-            .to_vec(),
+        [
+            "declared@1.0.0",
+            "sharing@1.0.0",
+            "sharing-declared-target@1.0.0",
+            "retargeted@1.0.0",
+            "hooked@1.0.0",
+        ]
+        .map(str::to_string)
+        .to_vec(),
     )
     .expect("a kept patch outside patchesDir does not fail the plan")
     .expect("a patch to prune");
-    assert_eq!(prune.patches(), ["declared@1.0.0", "sharing@1.0.0"]);
+    assert_eq!(
+        prune.patches(),
+        ["declared@1.0.0", "sharing@1.0.0", "sharing-declared-target@1.0.0"],
+    );
     prune.run::<SilentReporter>().expect("prune");
 
     assert_eq!(
@@ -79,7 +90,7 @@ fn only_entries_the_manifest_declares_are_pruned() {
     let exists = |patch_file: &str| dir.path().join(patch_file).exists();
     assert!(!exists("patches/declared.patch"));
     assert!(exists("patches/shared.patch"), "the hook-supplied entry still names it");
-    assert!(exists("patches/declared-target.patch"));
+    assert!(exists("patches/declared-target.patch"), "the kept declaration still names it");
     assert!(exists("patches/hook-target.patch"), "the declaration does not name it");
     assert!(exists("kept.patch"));
 }

@@ -2,6 +2,7 @@ use derive_more::{
     Display,
     Error,
 };
+use indexmap::IndexMap;
 use miette::Diagnostic;
 use pnpm_config::Config;
 use pnpm_patching::{
@@ -77,7 +78,8 @@ impl UnusedPatchPrune {
             patched_dependencies,
             &patches,
         )
-        .map_err(PruneUnusedPatchesError::RemovePatchFiles)?;
+        .map_err(PruneUnusedPatchesError::RemovePatchFiles)?
+        .keeping(retained_declarations(removable, &patches));
         Ok(Some(Self { workspace_dir: workspace_dir.clone(), patches, files }))
     }
 
@@ -95,6 +97,18 @@ impl UnusedPatchPrune {
         }));
         Ok(())
     }
+}
+
+/// The patch files that the declarations other than `pruned` name. A hook
+/// can configure another file for such an entry, and its declaration stays.
+fn retained_declarations(
+    declared: IndexMap<String, PathBuf>,
+    pruned: &[String],
+) -> impl Iterator<Item = PathBuf> {
+    declared
+        .into_iter()
+        .filter(|(key, _)| !pruned.contains(key))
+        .map(|(_, patch_file)| patch_file)
 }
 
 #[cfg(test)]

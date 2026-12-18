@@ -67,6 +67,7 @@ pub enum PatchFileRemovalError {
 #[derive(Debug)]
 pub struct PatchFileRemoval {
     targets: Vec<PatchRemovalTarget>,
+    /// Every way a patch file that stays is named. See [`kept_file_names`].
     remaining: HashSet<PathBuf>,
 }
 
@@ -87,6 +88,16 @@ impl PatchFileRemoval {
             .collect::<Result<Vec<_>, _>>()?;
         let remaining = remaining_patch_files(patched_dependencies, removed, &ctx.project_root);
         Ok(Self { targets, remaining })
+    }
+
+    /// Keep `patch_files` too. Use it for files that something other than
+    /// the `patched_dependencies` given to [`Self::plan`] still names.
+    #[must_use]
+    pub fn keeping(mut self, patch_files: impl IntoIterator<Item = PathBuf>) -> Self {
+        self.remaining.extend(
+            patch_files.into_iter().flat_map(|patch_file| kept_file_names(&patch_file)),
+        );
+        self
     }
 
     /// Delete the patch files, then the directories that leaves empty.
@@ -262,11 +273,27 @@ fn unlink_removed_patches(
     remaining: &HashSet<PathBuf>,
 ) -> Result<(), PatchFileRemovalError> {
     for target in targets {
-        if !remaining.contains(&target.target_path) {
+        let is_kept = remaining.contains(&target.target_path)
+            || real_location(&target.target_path).is_some_and(|real| remaining.contains(&real));
+        if !is_kept {
             unlink_patch_if_exists(target)?;
         }
     }
     Ok(())
+}
+
+/// `path` with the symlinks in its directory resolved. The file itself is
+/// not followed: this is the directory entry that an unlink removes.
+fn real_location(path: &Path) -> Option<PathBuf> {
+    let real_parent = realpath_if_exists(path.parent()?)?;
+    Some(real_parent.join(path.file_name()?))
+}
+
+/// The paths under which deleting a file would break `patch_file`: the path
+/// as written, its [`real_location`], and the file a symlink there points to.
+fn kept_file_names(patch_file: &Path) -> impl Iterator<Item = PathBuf> + use<> {
+    let written = lexical_normalize(patch_file);
+    [real_location(&written), realpath_if_exists(&written), Some(written)].into_iter().flatten()
 }
 
 /// The patch files of the entries that stay. They are not deletion targets,
@@ -280,7 +307,9 @@ fn remaining_patch_files(
     patched_dependencies
         .iter()
         .filter(|(patch, _)| !removed_patches.contains(patch))
-        .map(|(_, patch_file)| resolve_path(project_root, Path::new(patch_file)))
+        .flat_map(|(_, patch_file)| {
+            kept_file_names(&resolve_path(project_root, Path::new(patch_file)))
+        })
         .collect()
 }
 
