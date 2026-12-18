@@ -198,7 +198,7 @@ snapshots:
 				"@emnapi/wasi-threads": "2.3.0",
 				"@pnpm/eslint-config": "1100.0.4",
 				"@pnpm/meta-updater": "2.0.6",
-				"@tybys/wasm-util": "0.11.0",
+				"@tybys/wasm-util": "0.11.2",
 				"@types/node": {
 					"specifier": "^22.19.19",
 					"version": "22.19.19",
@@ -283,7 +283,7 @@ snapshots:
 			"tmp@<=0.2.3": "^0.2.4",
 		},
 		"patchedDependencies": {
-			"@tybys/wasm-util@0.11.0": "d26081c983b5b7eec4ae749ce4f944f96e2f45233f90f5b7f7cfb0a187c016ef",
+			"@tybys/wasm-util@^0.11.0": "d26081c983b5b7eec4ae749ce4f944f96e2f45233f90f5b7f7cfb0a187c016ef",
 			"@yarnpkg/pnp@4.1.8": "5679b75f737d6a035d80ca67056cd14f6c4e45a200f902fe8a992128702605a2",
 			"graceful-fs@^4.2.11": "68ebc232025360cb3dcd3081f4067f4e9fc022ab6b6f71a3230e86c7a5b337d1",
 			"minimatch@>=10.2.5 <=10.2.6": "c45d2f93b34284d4ea0b546a432e6c02472765df85918f83ae5ea5c8ae7496a1",
@@ -3264,8 +3264,8 @@ snapshots:
 			},
 		},
 
-		"@tybys/wasm-util@0.11.0": {
-			"integrity": "sha512-oZBODGcCWOTG/dwGvFD4g64CORqLPRFHqVNvBDUo6dtA5mXvdEdj58FxHhgxlGBuuRXmcYoL1qTlx0+HyVS+2w==",
+		"@tybys/wasm-util@0.11.2": {
+			"integrity": "sha512-iaVQr/jCs1VBjAqvg1tWIMk9rBhHB8RctJkNRR26ZJUQptNR+HjpMvsS47aXZuh512Z2hQdhosbV0eo1xMsPVw==",
 		},
 
 		"@types/braces@3.0.5": {
