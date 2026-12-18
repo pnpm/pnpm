@@ -30,18 +30,6 @@ audit:
     # objects. No patched release exists upstream; patched locally via
     # .config/pnpm/patches/deepmerge@4.3.1.patch.
     - GHSA-gcqx-w48m-w2h4
-    # GHSA-g3hv-75wg-m249: minimatch pattern amplification DoS. The fix ships only
-    # in minimatch 11, which glob 11 and 13 cannot use. The upstream fix is patched
-    # locally into minimatch 10 and the copy bundled in glob 13 via
-    # .config/pnpm/patches/minimatch@10.2.6.patch and glob@13.0.7.patch.
-    # minimatch 3 and 5 lack the vulnerable code.
-    - GHSA-g3hv-75wg-m249
-    # GHSA-c859-jr93-m5j4: minimatch.escape() output can match more or less than
-    # the literal input. The fix ships only in minimatch 11, which glob 11 cannot
-    # use. The upstream fix is patched locally into minimatch 10 via
-    # .config/pnpm/patches/minimatch@10.2.6.patch. minimatch 3 and 5 predate the
-    # affected range.
-    - GHSA-c859-jr93-m5j4
     # GHSA-c6wh-w8c3-cv3g: glob drops an absolute ignore pattern when root/cwd
     # contains braces. The lockfile has only glob 7 and 8, which lack the
     # vulnerable code: they compile ignore matchers from the caller's patterns
