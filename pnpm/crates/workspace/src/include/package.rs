@@ -132,11 +132,7 @@ pub(super) fn check_entry(
         };
         let undelegated = defined_slots(key, value)
             .into_iter()
-            .find(|slot| {
-                !delegated
-                    .iter()
-                    .any(|listed| listed.covers(slot))
-            });
+            .find(|slot| !is_delegated(delegated, slot));
         if let Some(slot) = undelegated {
             return Err(IncludeError::SettingNotDelegated {
                 setting: slot.to_string(),
@@ -145,6 +141,23 @@ pub(super) fn check_entry(
         }
     }
     Ok(settings)
+}
+
+/// Whether a config dependency delegated `delegated` may define `slot`.
+///
+/// Delegating `patchedDependencies` also covers `patchedDependencies.unused`:
+/// a package's policy applies only to its own patches
+/// ([`super::merge::merge_packages`]).
+fn is_delegated(delegated: &[SettingSlot], slot: &SettingSlot) -> bool {
+    let is_patch_policy =
+        matches!(slot, SettingSlot::Setting(name) if name == "patchedDependencies.unused");
+    delegated
+        .iter()
+        .any(|listed| {
+            listed.covers(slot)
+                || is_patch_policy
+                    && matches!(listed, SettingSlot::Setting(name) if name == "patchedDependencies")
+        })
 }
 
 /// Validate that every patch path in `patchedDependencies` stays inside

@@ -866,6 +866,39 @@ fn package_patched_dependencies_are_rebased_and_merged() {
 }
 
 #[test]
+fn delegating_patched_dependencies_to_a_package_covers_its_unused_policy() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+        ("node_modules/.pnpm-config/policy/a.patch", "diff"),
+    ]);
+    let settings = merged(dir.path());
+    assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+}
+
+#[test]
+fn delegating_patched_dependencies_to_a_local_file_does_not_cover_its_unused_policy() {
+    let error = load_error(&[
+        ("pnpm-workspace.yaml", "include:\n  ./patches.yaml: [patchedDependencies]\n"),
+        (
+            "patches.yaml",
+            "patchedDependencies:\n  unused: ignore\n  rules:\n    'a@1.0.0': ./a.patch\n",
+        ),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::SettingNotDelegated { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
+}
+
+#[test]
 fn package_patch_path_escaping_package_is_rejected() {
     let error = load_error(&[
         (
