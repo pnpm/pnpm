@@ -84,9 +84,9 @@ impl PatchRemoveArgs {
         for patch in &patches_to_remove {
             patched_dependencies.shift_remove(patch);
         }
-        pnpm_workspace_manifest_writer::set_patched_dependencies(
+        pnpm_workspace_manifest_writer::remove_patched_dependencies(
             &lockfile_dir,
-            &patched_dependencies,
+            &patches_to_remove,
         )
         .map_err(PatchRemoveError::UpdateWorkspaceManifest)?;
         let unlink_result = patch_files.run().map_err(PatchRemoveError::RemovePatchFiles);

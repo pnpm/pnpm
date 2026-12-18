@@ -175,6 +175,58 @@ fn run_keeps_patch_file_still_used_by_remaining_entries() {
     assert_eq!(std::fs::read_to_string(&patch_file).expect("shared patch file"), "shared patch");
 }
 
+#[test]
+fn run_leaves_an_entry_the_manifest_does_not_declare_out_of_it() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    std::fs::write(tmp.path().join("package.json"), "{}").expect("write package.json");
+    let manifest = tmp.path().join("pnpm-workspace.yaml");
+    std::fs::write(
+        &manifest,
+        "packages:\n  - .\npatchedDependencies:\n  local@1.0.0: patches/local.patch\n",
+    )
+    .expect("write workspace manifest");
+    std::fs::create_dir_all(tmp.path().join("patches")).expect("create patches dir");
+    std::fs::write(tmp.path().join("patches/local.patch"), "local patch").expect("write patch");
+
+    let mut config = pnpm_config::Config::new();
+    config.workspace_dir = Some(tmp.path().to_path_buf());
+    config.patched_dependencies = Some(IndexMap::from([
+        ("local@1.0.0".to_string(), "patches/local.patch".to_string()),
+        (
+            "supplied@1.0.0".to_string(),
+            "node_modules/.pnpm-config/policy/supplied.patch".to_string(),
+        ),
+    ]));
+    let config: &'static pnpm_config::Config = Box::leak(Box::new(config));
+    let state = State {
+        tarball_mem_cache: std::sync::Arc::new(pnpm_tarball::MemCache::default()),
+        http_client: std::sync::Arc::new(pnpm_network::ThrottledClient::default()),
+        config,
+        manifest: pnpm_package_manifest::PackageManifest::from_path(
+            tmp.path().join("package.json"),
+        )
+        .expect("package manifest"),
+        lockfile: pnpm_lockfile::LazyLockfile::disabled(),
+        resolved_packages: pnpm_package_manager::ResolvedPackages::new(),
+        dedicated: None,
+        discovered_workspace: None,
+    };
+
+    PatchRemoveArgs { patches: vec!["local@1.0.0".to_string()] }
+        .run(tmp.path(), &state)
+        .expect("remove the local patch entry");
+
+    assert_eq!(
+        std::fs::read_to_string(&manifest).expect("workspace manifest"),
+        "packages:\n  - .\n",
+    );
+    assert!(
+        !tmp.path()
+            .join("patches/local.patch")
+            .exists(),
+    );
+}
+
 struct FakePrompt {
     selected: Vec<String>,
     called: std::cell::Cell<bool>,

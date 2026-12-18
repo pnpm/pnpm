@@ -229,6 +229,10 @@ fn remove_empty_patch_dirs_with_fs(
     fs_ops: &impl PatchRemoveFs,
 ) -> Result<(), PatchFileRemovalError> {
     for target in targets {
+        // `remove_dir` refuses a symlink to a directory.
+        if target.parent_dir.is_symlink() {
+            continue;
+        }
         match fs_ops.is_dir_empty(&target.parent_dir) {
             Ok(true) => {
                 if let Err(source) = fs_ops.remove_dir(&target.parent_dir) {
@@ -290,10 +294,15 @@ fn real_location(path: &Path) -> Option<PathBuf> {
 }
 
 /// The paths under which deleting a file would break `patch_file`: the path
-/// as written, its [`real_location`], and the file a symlink there points to.
+/// normalized, its [`real_location`], and the file a symlink there points to.
+///
+/// The symlinks are resolved on the path as given. Normalizing it first
+/// would drop a `..` that follows a symlinked directory, which the file
+/// system resolves from the symlink's target.
 fn kept_file_names(patch_file: &Path) -> impl Iterator<Item = PathBuf> + use<> {
-    let written = lexical_normalize(patch_file);
-    [real_location(&written), realpath_if_exists(&written), Some(written)].into_iter().flatten()
+    [real_location(patch_file), realpath_if_exists(patch_file), Some(lexical_normalize(patch_file))]
+        .into_iter()
+        .flatten()
 }
 
 /// The patch files of the entries that stay. They are not deletion targets,
@@ -307,9 +316,7 @@ fn remaining_patch_files(
     patched_dependencies
         .iter()
         .filter(|(patch, _)| !removed_patches.contains(patch))
-        .flat_map(|(_, patch_file)| {
-            kept_file_names(&resolve_path(project_root, Path::new(patch_file)))
-        })
+        .flat_map(|(_, patch_file)| kept_file_names(&project_root.join(patch_file)))
         .collect()
 }
 

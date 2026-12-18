@@ -70,8 +70,9 @@ impl ManifestTarget {
     /// The file that `value`, a path written in this file, names once the
     /// workspace loads it.
     pub(crate) fn resolve(&self, workspace_dir: &Path, value: &str) -> PathBuf {
-        let loaded =
-            self.included.then(|| rebase_path(value, &self.base_dir, workspace_dir)).flatten();
+        // The loader rebases a path only when its file is in another directory.
+        let rebased = self.included && self.base_dir != pnpm_fs::lexical_normalize(workspace_dir);
+        let loaded = rebased.then(|| rebase_path(value, &self.base_dir, workspace_dir)).flatten();
         pnpm_fs::lexical_normalize(&workspace_dir.join(loaded.as_deref().unwrap_or(value)))
     }
 

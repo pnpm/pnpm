@@ -269,6 +269,32 @@ fn patches_are_removed_from_the_file_owning_patched_dependencies() {
     assert_eq!(read(dir.path(), "pnpm-workspace.yaml"), root);
 }
 
+#[cfg(unix)]
+#[test]
+fn a_patch_path_in_an_included_file_beside_the_root_resolves_as_written() {
+    let dir = TempDir::new().expect("temp dir");
+    fs::write(
+        dir.path().join("pnpm-workspace.yaml"),
+        "include:\n  ./patches.yaml: [patchedDependencies]\n",
+    )
+    .expect("seed root");
+    fs::write(
+        dir.path().join("patches.yaml"),
+        "patchedDependencies:\n  foo@1.0.0: patches/a\\b.patch\n",
+    )
+    .expect("seed patches file");
+
+    assert_eq!(
+        crate::removable_patched_dependencies(dir.path()).expect("removable"),
+        indexmap::IndexMap::from([(
+            "foo@1.0.0".to_string(),
+            dir.path()
+                .join("patches")
+                .join("a\\b.patch"),
+        )]),
+    );
+}
+
 #[test]
 fn patches_owned_by_a_config_dependency_are_not_removable() {
     let dir = TempDir::new().expect("temp dir");
