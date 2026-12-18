@@ -65,6 +65,7 @@ impl WorkspaceIncludes {
     ) -> Result<(), IncludeError> {
         let claimant = Claimant::for_path(&self.includes, path)?;
         for slot in defined_slots(key, value) {
+            check_permitted(claimant, key, &slot, &self.includes)?;
             self.ownership.check_slot(claimant, &slot, &self.includes)?;
         }
         Ok(())
@@ -186,6 +187,7 @@ impl Ownership {
                 continue;
             }
             for slot in defined_slots(key, value) {
+                check_permitted(claimant, key, &slot, includes)?;
                 self.define_slot(claimant, slot, includes)?;
             }
         }
@@ -218,9 +220,6 @@ impl Ownership {
         includes: &[Include],
     ) -> Result<(), IncludeError> {
         let describe = |claimant| describe_claimant(claimant, includes);
-        if let Claimant::Include(position) = claimant {
-            check_permitted(&includes[position], slot)?;
-        }
         if let Some(owner) = self
             .reservation_of(slot)
             .filter(|&owner| {
@@ -249,21 +248,24 @@ impl Ownership {
     }
 }
 
-/// A listed source may define only the slots its list covers.
-fn check_permitted(include: &Include, slot: &SettingSlot) -> Result<(), IncludeError> {
-    match &include.delegation {
-        Delegation::Listed(slots)
-            if !slots
-                .iter()
-                .any(|listed| listed.covers(slot)) =>
-        {
-            Err(IncludeError::SettingNotDelegated {
-                setting: slot.to_string(),
-                spec: include.source.to_string(),
-            })
-        }
-        _ => Ok(()),
+/// An included source may define only the slots it is permitted.
+fn check_permitted(
+    claimant: Claimant,
+    key: &str,
+    slot: &SettingSlot,
+    includes: &[Include],
+) -> Result<(), IncludeError> {
+    let Claimant::Include(position) = claimant else {
+        return Ok(());
+    };
+    let include = &includes[position];
+    if include.permits(key, slot) {
+        return Ok(());
     }
+    Err(IncludeError::SettingNotDelegated {
+        setting: slot.to_string(),
+        spec: include.source.to_string(),
+    })
 }
 
 fn is_shareable_with_package(slot: &SettingSlot) -> bool {

@@ -767,10 +767,22 @@ fn nested_catalog_options_need_their_own_delegations() {
 }
 
 #[test]
-fn the_override_policy_is_named_by_its_nested_selector() {
+fn a_delegated_rule_map_permits_its_nested_unused_policy() {
+    for map in ["overrides", "permissions"] {
+        let fragment = format!("{map}: {{rules: {{}}, unused: ignore}}\n");
+        let dir = workspace(&[
+            ("pnpm-workspace.yaml", &format!("include:\n  ./policy.yaml: [{map}]\n")),
+            ("policy.yaml", &fragment),
+        ]);
+        assert_eq!(merged(dir.path())[map]["unused"].as_str(), Some("ignore"), "{map}");
+    }
+}
+
+#[test]
+fn a_legacy_policy_spelling_needs_its_own_delegation() {
     let dir = workspace(&[
         ("pnpm-workspace.yaml", "include:\n  ./policy.yaml: [overrides]\n"),
-        ("policy.yaml", "overrides: {rules: {example: '1'}, unused: ignore}\n"),
+        ("policy.yaml", "overrides: {example: '1'}\nwarnUnusedOverrides: false\n"),
     ]);
     assert!(
         matches!(load(dir.path()), Err(IncludeError::SettingNotDelegated {setting, ..}) if setting == "overrides.unused"),
@@ -781,12 +793,23 @@ fn the_override_policy_is_named_by_its_nested_selector() {
             format!("include:\n  ./policy.yaml: [overrides, {selector}]\n"),
         )
         .unwrap();
-        assert_eq!(
-            merged(dir.path())["overrides"]["unused"].as_str(),
-            Some("ignore"),
-            "{selector}",
-        );
+        assert_eq!(merged(dir.path())["warnUnusedOverrides"].as_bool(), Some(false), "{selector}");
     }
+}
+
+#[test]
+fn a_nested_unused_policy_the_root_also_sets_is_a_duplicate() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "include:\n  ./policy.yaml: [overrides]\nwarnUnusedOverrides: false\n",
+        ),
+        ("policy.yaml", "overrides: {rules: {example: '1'}, unused: ignore}\n"),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::DuplicateSetting {setting, ..} if setting == "overrides.unused"),
+        "{error:?}",
+    );
 }
 
 #[test]
@@ -881,6 +904,22 @@ fn delegating_patched_dependencies_to_a_package_covers_its_unused_policy() {
     ]);
     let settings = merged(dir.path());
     assert_eq!(settings["patchedDependencies"]["a@1.0.0"]["unused"].as_str(), Some("ignore"));
+}
+
+#[test]
+fn a_package_delegated_patched_dependencies_cannot_set_allow_unused_patches() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [patchedDependencies]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        ("node_modules/.pnpm-config/policy/config.yaml", "allowUnusedPatches: true\n"),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::SettingNotDelegated { setting, .. } if setting == "patchedDependencies.unused"),
+        "{error:?}",
+    );
 }
 
 #[test]

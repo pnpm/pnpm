@@ -336,12 +336,12 @@ fn read_package_sources(
     let mut entries = IndexMap::new();
     let mut settings = Vec::new();
     for (position, include) in includes.iter().enumerate() {
-        let Some((name, delegated)) = package_source(include) else {
+        let Some((name, _)) = package_source(include) else {
             continue;
         };
         let entry = package::read_entry(workspace_dir, name)?;
         if let PackageEntry::Loaded { path, text } = &entry {
-            let mut mapping = package::check_entry(name, delegated, text)?;
+            let mut mapping = package::check_entry(include, text)?;
             let package_dir = package::config_dependency_dir(workspace_dir, name);
             let entry_dir = path.parent().unwrap_or(&package_dir);
             package::check_and_rebase_patch_paths(

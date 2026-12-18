@@ -2,8 +2,8 @@
 
 use super::{
     INCLUDE_KEY,
+    Include,
     IncludeError,
-    SettingSlot,
     parse_mapping,
     selector::defined_slots,
 };
@@ -115,16 +115,13 @@ fn resolve_entry(name: &str, package_dir: &Path, entry: &str) -> Result<PathBuf,
 
 /// The settings of a config dependency's entry, which may define only the
 /// settings delegated to it.
-pub(super) fn check_entry(
-    name: &str,
-    delegated: &[SettingSlot],
-    text: &str,
-) -> Result<Mapping, IncludeError> {
+pub(super) fn check_entry(include: &Include, text: &str) -> Result<Mapping, IncludeError> {
+    let name = include.source.to_string();
     let settings = parse_mapping(text)
-        .map_err(|source| IncludeError::ParseFragment { spec: name.to_string(), source })?
-        .ok_or_else(|| IncludeError::FragmentNotAMapping { spec: name.to_string() })?;
+        .map_err(|source| IncludeError::ParseFragment { spec: name.clone(), source })?
+        .ok_or_else(|| IncludeError::FragmentNotAMapping { spec: name.clone() })?;
     if settings.contains_key(INCLUDE_KEY) {
-        return Err(IncludeError::NestedInclude { spec: name.to_string() });
+        return Err(IncludeError::NestedInclude { spec: name });
     }
     for (key, value) in &settings {
         let Some(key) = key.as_str() else {
@@ -132,32 +129,15 @@ pub(super) fn check_entry(
         };
         let undelegated = defined_slots(key, value)
             .into_iter()
-            .find(|slot| !is_delegated(delegated, slot));
+            .find(|slot| !include.permits(key, slot));
         if let Some(slot) = undelegated {
             return Err(IncludeError::SettingNotDelegated {
                 setting: slot.to_string(),
-                spec: name.to_string(),
+                spec: name,
             });
         }
     }
     Ok(settings)
-}
-
-/// Whether a config dependency delegated `delegated` may define `slot`.
-///
-/// Delegating `patchedDependencies` also covers `patchedDependencies.unused`:
-/// a package's policy applies only to its own patches
-/// ([`super::merge::merge_packages`]).
-fn is_delegated(delegated: &[SettingSlot], slot: &SettingSlot) -> bool {
-    let is_patch_policy =
-        matches!(slot, SettingSlot::Setting(name) if name == "patchedDependencies.unused");
-    delegated
-        .iter()
-        .any(|listed| {
-            listed.covers(slot)
-                || is_patch_policy
-                    && matches!(listed, SettingSlot::Setting(name) if name == "patchedDependencies")
-        })
 }
 
 /// Validate that every patch path in `patchedDependencies` stays inside
