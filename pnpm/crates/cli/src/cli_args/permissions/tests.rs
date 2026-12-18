@@ -851,7 +851,7 @@ fn decided_skills_are_not_awaiting_approval() {
 }
 
 #[test]
-fn a_decided_build_from_the_fallback_key_is_not_awaiting_approval() {
+fn a_versionless_fallback_build_is_awaiting_approval() {
     let dir = tempfile::tempdir().unwrap();
     let mut config = config_with_modules(&dir, &[], &[]);
     config.allow_builds.insert("esbuild".to_string(), true);
@@ -862,7 +862,7 @@ fn a_decided_build_from_the_fallback_key_is_not_awaiting_approval() {
 
     pending.exclude_requests(&config, super::retain_builds_awaiting_approval).unwrap();
 
-    assert!(pending.by_package.is_empty());
+    assert_eq!(pending.by_package, self::pending(&[("esbuild", &[Build])]));
 }
 
 #[test]
