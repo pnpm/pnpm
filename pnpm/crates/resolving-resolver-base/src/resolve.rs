@@ -247,6 +247,11 @@ pub struct ResolveOptions {
     pub locked_package_policy: LockedPackagePolicy,
     /// Manifest transforms need metadata before any prior transforms were applied.
     pub requires_original_manifest: bool,
+    /// The walk vouches for the [`CurrentPkg::manifest`] of
+    /// [`ResolutionRefreshOptions::current_pkg`]: the lockfile was resolved
+    /// under the settings that shape manifests now. A resolver that cannot
+    /// read the package's own manifest may answer with it.
+    pub locked_manifest_stands_in: bool,
     pub specifier: ResolverSpecifierOptions,
 }
 
