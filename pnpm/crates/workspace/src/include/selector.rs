@@ -61,6 +61,45 @@ impl SettingSlot {
     }
 }
 
+impl Include {
+    /// Whether this source may define `slot` under the top-level `key`.
+    ///
+    /// A listed rule map also permits the `unused` policy nested in it when
+    /// that policy judges only the source's own rules and its owner is known
+    /// without installing anything:
+    ///
+    /// - A local file delegated `overrides` or `permissions` owns every rule,
+    ///   and is read with the root manifest.
+    /// - A config dependency's `patchedDependencies.unused` is scoped to its
+    ///   own patches ([`super::merge::merge_packages`]) and shares its slot
+    ///   with the local owner.
+    ///
+    /// The deprecated top-level spellings of these policies still need their
+    /// own delegation.
+    pub(super) fn permits(&self, key: &str, slot: &SettingSlot) -> bool {
+        let Delegation::Listed(listed) = &self.delegation else {
+            return true;
+        };
+        listed.iter().any(|listed| listed.covers(slot))
+            || self.nested_policy_is_scoped(key, slot)
+                && listed
+                    .iter()
+                    .any(|listed| matches!(listed, SettingSlot::Setting(name) if name == canonical_setting_name(key)))
+    }
+
+    fn nested_policy_is_scoped(&self, key: &str, slot: &SettingSlot) -> bool {
+        let SettingSlot::Setting(name) = slot else {
+            return false;
+        };
+        name.strip_suffix(".unused") == Some(key)
+            && match key {
+                "overrides" | "permissions" => matches!(self.source, IncludeSource::Local { .. }),
+                "patchedDependencies" => matches!(self.source, IncludeSource::Package(_)),
+                _ => false,
+            }
+    }
+}
+
 impl fmt::Display for SettingSlot {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

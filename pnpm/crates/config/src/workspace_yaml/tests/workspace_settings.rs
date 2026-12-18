@@ -11,6 +11,7 @@ use super::{
     WorkspaceSettings,
     assert_eq,
 };
+use pnpm_patching_config::UnusedPatchPolicy;
 
 /// `scope` is a valid key in the global `config.yaml` (pnpm's
 /// `isConfigFileKey` accepts it), so it must survive the workspace-only
@@ -183,6 +184,24 @@ fn a_config_dependency_entry_error_names_the_entry() {
         crate::LoadWorkspaceYamlError::RegistryEnvNotExpanded { file, .. }
             if file == &path.display().to_string()
     ));
+}
+
+#[test]
+fn a_config_dependency_package_entry_scopes_its_patch_policy_to_its_patches() {
+    let path = Path::new("/store/config-dep/pnpm-config.yaml");
+    let text = "patchedDependencies:\n  unused: ignore\n  rules:\n    a@1.0.0: a.patch\n    b@1.0.0: {path: b.patch, unused: error}\n";
+    let entry =
+        WorkspaceSettings::read_config_dependency_package_entry::<EnvWithWorkHost>(text, path)
+            .expect("read the entry");
+    assert_eq!(entry.allow_unused_patches, None);
+    assert_eq!(entry.unused_patch_policy, None);
+    let policies = entry.unused_patch_policies.expect("per-patch policies");
+    assert_eq!(policies.get("a@1.0.0"), Some(&UnusedPatchPolicy::Ignore));
+    assert_eq!(policies.get("b@1.0.0"), Some(&UnusedPatchPolicy::Error));
+
+    let workspace = WorkspaceSettings::read_config_dependency_entry::<EnvWithWorkHost>(text, path)
+        .expect("read the entry");
+    assert_eq!(workspace.allow_unused_patches, Some(true));
 }
 
 #[test]

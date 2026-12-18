@@ -319,10 +319,11 @@ fn load_includes(
     for (&position, text) in &fragments {
         parsed.push((position, parse_fragment(&includes[position].source, text, base_dir)?));
     }
-    let ownership = Ownership::build(&root, &includes, &parsed)?;
+    let mut ownership = Ownership::build(&root, &includes, &parsed)?;
     let merged = merge::merge(root, parsed.into_iter().map(|(_, fragment)| fragment));
     selector::check_package_sources(&includes, &merged)?;
-    let (package_entries, package_settings) = read_package_sources(base_dir, &includes)?;
+    let (package_entries, package_settings) =
+        read_package_sources(base_dir, &includes, &mut ownership)?;
     let text = merge::render(merge::merge_packages(merged, package_settings));
     Ok((WorkspaceIncludes { includes, fragments, package_entries, ownership }, text))
 }
@@ -332,16 +333,18 @@ fn load_includes(
 fn read_package_sources(
     workspace_dir: &Path,
     includes: &[Include],
+    ownership: &mut Ownership,
 ) -> Result<(IndexMap<usize, PackageEntry>, Vec<Mapping>), IncludeError> {
     let mut entries = IndexMap::new();
     let mut settings = Vec::new();
     for (position, include) in includes.iter().enumerate() {
-        let Some((name, delegated)) = package_source(include) else {
+        let Some((name, _)) = package_source(include) else {
             continue;
         };
         let entry = package::read_entry(workspace_dir, name)?;
         if let PackageEntry::Loaded { path, text } = &entry {
-            let mut mapping = package::check_entry(name, delegated, text)?;
+            let mut mapping = package::parse_entry(name, text)?;
+            ownership.define_package_entry(position, &mapping, includes)?;
             let package_dir = package::config_dependency_dir(workspace_dir, name);
             let entry_dir = path.parent().unwrap_or(&package_dir);
             package::check_and_rebase_patch_paths(
