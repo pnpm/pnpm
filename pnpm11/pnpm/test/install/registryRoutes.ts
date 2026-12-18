@@ -168,3 +168,18 @@ test('a frozen install keeps the moved packages and the recorded routes', async 
   // The plain keys still come from the old registry.
   expect(readRecordedRegistryRoutes()?.['@pnpm.e2e']).toBe(REGISTRY)
 })
+
+// A script runs from the installed tree whichever scope routes are configured
+// when it starts, so a missing route is no reason to install.
+test('exec runs without an install after the scope route is removed', async () => {
+  prepare({ name: 'test-registry-routes', version: '1.0.0', dependencies: { [PARENT]: '100.0.0' } })
+  routeScope(REGISTRY)
+  await execPnpm(['install'])
+  const written = fs.readFileSync(WANTED_LOCKFILE, 'utf8')
+
+  fs.rmSync('pnpm-workspace.yaml')
+  await execPnpm(['--config.verify-deps-before-run=error', 'exec', 'echo', 'hello'])
+
+  expect(fs.readFileSync(WANTED_LOCKFILE, 'utf8')).toBe(written)
+  expect(readRecordedRegistryRoutes()?.['@pnpm.e2e']).toBe(REGISTRY)
+})
