@@ -96,10 +96,10 @@ impl Ownership {
     }
 
     /// Check that a config dependency's entry defines only settings it is
-    /// permitted and no other source owns. A package's `patchedDependencies`
-    /// slots are shared with the local owner.
-    pub(super) fn check_package_entry(
-        &self,
+    /// permitted and no other source owns, and record it as their owner. A
+    /// package's `patchedDependencies` slots are shared with the local owner.
+    pub(super) fn define_package_entry(
+        &mut self,
         position: usize,
         settings: &Mapping,
         includes: &[Include],
@@ -112,7 +112,7 @@ impl Ownership {
             for slot in defined_slots(key, value) {
                 check_permitted(claimant, key, &slot, includes)?;
                 if !is_shareable_with_package(&slot) {
-                    self.check_slot(claimant, &slot, includes)?;
+                    self.define_slot(claimant, slot, includes)?;
                 }
             }
         }

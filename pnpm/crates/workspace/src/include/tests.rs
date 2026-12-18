@@ -926,6 +926,23 @@ fn a_package_nested_unused_policy_the_root_also_sets_is_a_duplicate() {
 }
 
 #[test]
+fn a_package_owns_the_nested_unused_policy_it_sets() {
+    let dir = workspace(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [overrides]\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "overrides: {rules: {example: '1'}, unused: ignore}\n",
+        ),
+    ]);
+    let doc = load(dir.path()).expect("load");
+    assert_eq!(local_owner(&doc, &setting("overrides.unused")).as_deref(), Some("policy"));
+}
+
+#[test]
 fn a_package_delegated_patched_dependencies_cannot_set_allow_unused_patches() {
     let error = load_error(&[
         (
