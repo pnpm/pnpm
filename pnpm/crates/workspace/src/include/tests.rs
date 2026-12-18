@@ -913,7 +913,7 @@ fn a_package_delegated_overrides_needs_the_policy_delegated_to_set_it() {
             (
                 "pnpm-workspace.yaml",
                 &format!(
-                    "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [{delegation}]\n"
+                    "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [{delegation}]\n",
                 ),
             ),
             (
