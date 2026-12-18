@@ -300,10 +300,12 @@ pub(in super::super) fn permissions<'a>(
 
 fn check_permissions<'a>(ctx: &RunCtx<'a>) -> CommandFuture<'a> {
     let config = ctx.prepared_config();
+    let dir = ctx.locations.dir;
     let manifest_path = ctx.locations.manifest_path;
+    let manifest_dir = manifest_path.parent().unwrap_or(dir);
     Box::pin(async move {
         let config = installed_project_config(config.await?, manifest_path);
-        check_pending_permissions(config, manifest_path)
+        check_pending_permissions(config, manifest_dir)
     })
 }
 

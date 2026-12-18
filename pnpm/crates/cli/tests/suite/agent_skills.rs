@@ -173,7 +173,7 @@ fn approve_links_the_skills_and_records_the_grant() {
 }
 
 #[test]
-fn permissions_check_finds_skills_when_a_denial_was_removed() {
+fn permissions_check_finds_skills_without_a_workspace_manifest() {
     let (harness, workspace) = project(PACKAGE, "");
     pnpm(&workspace)
         .with_arg("install")
@@ -185,7 +185,8 @@ fn permissions_check_finds_skills_when_a_denial_was_removed() {
         .success();
     assert_eq!(pending_skills(&workspace), None);
 
-    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the denied permission");
+    fs::remove_file(workspace.join("pnpm-workspace.yaml"))
+        .expect("remove the denied permission and workspace manifest");
     let output = pnpm(&workspace)
         .with_args(["permissions", "check"])
         .assert()
@@ -200,6 +201,40 @@ fn permissions_check_finds_skills_when_a_denial_was_removed() {
     assert!(output.contains("Packages awaiting approval:"), "{output}");
     assert!(output.contains(PACKAGE) && output.contains("skills"), "{output}");
     assert_eq!(pending_skills(&workspace), None);
+    drop(harness);
+}
+
+#[test]
+fn approve_recovers_skills_discovered_after_removing_a_denial() {
+    let (harness, workspace) =
+        project(PACKAGE, "permissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: false\n");
+    pnpm(&workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert_eq!(pending_skills(&workspace), None);
+
+    fs::write(workspace.join("pnpm-workspace.yaml"), "").expect("remove the denied permission");
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .failure();
+
+    pnpm(&workspace)
+        .with_args(["approve", "--all"])
+        .assert()
+        .success();
+    assert!(
+        workspace
+            .join(LINK)
+            .join("SKILL.md")
+            .is_file(),
+    );
+    assert_eq!(pending_skills(&workspace), None);
+    pnpm(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
     drop(harness);
 }
 
