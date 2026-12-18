@@ -290,7 +290,7 @@ fn a_patch_path_in_an_included_file_beside_the_root_resolves_as_written() {
             "foo@1.0.0".to_string(),
             dir.path()
                 .join("patches")
-                .join("a\\b.patch"),
+                .join(r"a\b.patch"),
         )]),
     );
 }
