@@ -177,7 +177,7 @@ test('exec runs without an install after the scope route is removed', async () =
   await execPnpm(['install'])
   const written = fs.readFileSync(WANTED_LOCKFILE, 'utf8')
 
-  fs.rmSync('pnpm-workspace.yaml')
+  writeYamlFileSync('pnpm-workspace.yaml', { registries: {} })
   await execPnpm(['--config.verify-deps-before-run=error', 'exec', 'echo', 'hello'])
 
   expect(fs.readFileSync(WANTED_LOCKFILE, 'utf8')).toBe(written)
