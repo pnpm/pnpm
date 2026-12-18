@@ -907,6 +907,25 @@ fn delegating_patched_dependencies_to_a_package_covers_its_unused_policy() {
 }
 
 #[test]
+fn a_package_nested_unused_policy_the_root_also_sets_is_a_duplicate() {
+    let error = load_error(&[
+        (
+            "pnpm-workspace.yaml",
+            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [overrides]\nwarnUnusedOverrides: true\n",
+        ),
+        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
+        (
+            "node_modules/.pnpm-config/policy/config.yaml",
+            "overrides: {rules: {example: '1'}, unused: ignore}\n",
+        ),
+    ]);
+    assert!(
+        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "overrides.unused"),
+        "{error:?}",
+    );
+}
+
+#[test]
 fn a_package_delegated_patched_dependencies_cannot_set_allow_unused_patches() {
     let error = load_error(&[
         (

@@ -2,10 +2,8 @@
 
 use super::{
     INCLUDE_KEY,
-    Include,
     IncludeError,
     parse_mapping,
-    selector::defined_slots,
 };
 use std::{
     fs,
@@ -113,29 +111,13 @@ fn resolve_entry(name: &str, package_dir: &Path, entry: &str) -> Result<PathBuf,
     Ok(path)
 }
 
-/// The settings of a config dependency's entry, which may define only the
-/// settings delegated to it.
-pub(super) fn check_entry(include: &Include, text: &str) -> Result<Mapping, IncludeError> {
-    let name = include.source.to_string();
+/// The settings of a config dependency's entry.
+pub(super) fn parse_entry(name: &str, text: &str) -> Result<Mapping, IncludeError> {
     let settings = parse_mapping(text)
-        .map_err(|source| IncludeError::ParseFragment { spec: name.clone(), source })?
-        .ok_or_else(|| IncludeError::FragmentNotAMapping { spec: name.clone() })?;
+        .map_err(|source| IncludeError::ParseFragment { spec: name.to_string(), source })?
+        .ok_or_else(|| IncludeError::FragmentNotAMapping { spec: name.to_string() })?;
     if settings.contains_key(INCLUDE_KEY) {
-        return Err(IncludeError::NestedInclude { spec: name });
-    }
-    for (key, value) in &settings {
-        let Some(key) = key.as_str() else {
-            continue;
-        };
-        let undelegated = defined_slots(key, value)
-            .into_iter()
-            .find(|slot| !include.permits(key, slot));
-        if let Some(slot) = undelegated {
-            return Err(IncludeError::SettingNotDelegated {
-                setting: slot.to_string(),
-                spec: name,
-            });
-        }
+        return Err(IncludeError::NestedInclude { spec: name.to_string() });
     }
     Ok(settings)
 }
