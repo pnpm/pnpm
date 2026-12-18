@@ -8,12 +8,9 @@ use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_workspace_projects_graph::BaseProject;
-use std::{
-    collections::{
-        BTreeMap,
-        HashMap,
-    },
-    path::Path,
+use std::collections::{
+    BTreeMap,
+    HashMap,
 };
 
 #[test]
@@ -56,7 +53,7 @@ packages:
     std::fs::write(&lockfile_path, yaml).expect("write lockfile");
     let lockfile =
         Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
-    let root = Path::new("/workspace");
+    let root = temp_dir.path();
 
     let LockfileGraphs {
         projects,
@@ -124,7 +121,7 @@ importers:
     std::fs::write(&lockfile_path, yaml).expect("write lockfile");
     let lockfile =
         Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
-    let root = Path::new("/workspace");
+    let root = temp_dir.path();
     let app_dir = root.join("packages/app");
 
     let without_specifiers = build_lockfile_projects_and_graphs(

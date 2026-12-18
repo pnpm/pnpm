@@ -1,4 +1,3 @@
-use miette::IntoDiagnostic;
 use pnpm_deps_restorer::importer_root_dir;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
@@ -178,7 +177,7 @@ fn load_project_or_synthetic(
     if let Some(project) = discovered.remove(root_dir) {
         return Ok((project, false));
     }
-    match safe_read_project_manifest_from_dir(root_dir).into_diagnostic()? {
+    match safe_read_project_manifest_from_dir(root_dir)? {
         Some(value) => {
             let manifest = PackageManifest::from_value(project_manifest_path(root_dir), value);
             Ok((

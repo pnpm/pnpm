@@ -1338,9 +1338,19 @@ fn filtered_fetch_with_partial_manifests_propagates_invalid_manifest_error() {
     fs::create_dir_all(&pkg_a).unwrap();
     fs::write(pkg_a.join("package.json"), "{ invalid json").unwrap();
 
-    pnpm_at(&docker_dir)
+    let output = pnpm_at(&docker_dir)
         .with_args(["--filter", "./packages/a", "fetch"])
-        .assert()
-        .failure();
+        .output()
+        .expect("run pnpm fetch");
+    assert!(!output.status.success());
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        combined.contains("ERR_PNPM_PACKAGE_MANIFEST_SERIALIZATION_ERROR"),
+        "expected manifest serialization error code in output:\n{combined}",
+    );
     drop((root, mock_instance));
 }
