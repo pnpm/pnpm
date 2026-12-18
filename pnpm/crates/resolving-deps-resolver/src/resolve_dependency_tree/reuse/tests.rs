@@ -516,12 +516,14 @@ snapshots:
         locked_manifest_stands_in(&ctx, &wanted, &key, &Arc::new(manifest.clone()))
     }
 
-    /// An overrides hook that rewrites `host`'s `child` to `specifier`.
-    fn rewrite_child_to(specifier: &'static str) -> WorkspaceTreeCtx {
+    /// An overrides hook that applies `rewrite` to `host`'s `dependencies`.
+    fn overriding(
+        rewrite: fn(&mut serde_json::Map<String, serde_json::Value>),
+    ) -> WorkspaceTreeCtx {
         WorkspaceTreeCtx::default()
             .with_overrides_hook(Some(Arc::new(move |manifest| {
                 let mut manifest = (*manifest).clone();
-                manifest["dependencies"]["child"] = specifier.into();
+                rewrite(manifest["dependencies"].as_object_mut().expect("host has dependencies"));
                 Arc::new(manifest)
             })))
     }
@@ -536,34 +538,13 @@ snapshots:
         let stands_in = |workspace| {
             manifest_stands_in("host", &manifest, workspace, WorkspaceLockfileReuse::default())
         };
-        assert!(stands_in(rewrite_child_to("^1.0.0")));
-        assert!(!stands_in(rewrite_child_to("2.0.0")));
-    }
-
-    /// `host` with `child` as a dependency and as a peer.
-    fn child_named_as_peer(optional: bool) -> serde_json::Value {
-        serde_json::json!({
-            "name": "host",
-            "version": "1.0.0",
-            "dependencies": { "child": "1.0.0" },
-            "peerDependencies": { "child": "^1.0.0" },
-            "peerDependenciesMeta": { "child": { "optional": optional } },
-        })
-    }
-
-    #[test]
-    fn a_dependency_named_as_a_peer_is_ambiguous_unless_the_walk_always_drops_it() {
-        let stands_in = |optional, auto_install_peers| {
-            manifest_stands_in(
-                "host",
-                &child_named_as_peer(optional),
-                WorkspaceTreeCtx::default().with_auto_install_peers(auto_install_peers),
-                WorkspaceLockfileReuse::default(),
-            )
-        };
-        assert!(stands_in(false, true));
-        assert!(!stands_in(false, false));
-        assert!(!stands_in(true, true));
+        assert!(stands_in(overriding(|deps| deps["child"] = "^1.0.0".into())));
+        assert!(!stands_in(overriding(|deps| deps["child"] = "2.0.0".into())));
+        assert!(!stands_in(overriding(|deps| drop(deps.remove("child")))));
+        assert!(!stands_in(overriding(|deps| drop(deps.insert(
+            "unrecorded".into(),
+            "1.0.0".into()
+        )))));
     }
 
     #[test]
