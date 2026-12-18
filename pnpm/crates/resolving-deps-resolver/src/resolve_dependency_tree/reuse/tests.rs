@@ -548,6 +548,48 @@ snapshots:
     }
 
     #[test]
+    fn a_hook_has_to_keep_the_peers_the_lockfile_records() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": { "child": "1.0.0" },
+            "peerDependencies": { "peer": "^1.0.0" },
+        });
+        let workspace = |range: &'static str| {
+            WorkspaceTreeCtx::default()
+                .with_auto_install_peers(true)
+                .with_overrides_hook(Some(Arc::new(move |manifest| {
+                    let mut manifest = (*manifest).clone();
+                    manifest["peerDependencies"]["peer"] = range.into();
+                    Arc::new(manifest)
+                })))
+        };
+        let stands_in = |range| {
+            let reuse = WorkspaceLockfileReuse::default();
+            manifest_stands_in("host", &manifest, workspace(range), reuse)
+        };
+        assert!(stands_in("^1.0.0"));
+        assert!(!stands_in("^2.0.0"));
+    }
+
+    /// The walk merges a child listed in both maps into one edge.
+    #[test]
+    fn a_hook_may_list_a_pinned_child_in_both_dependency_maps() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": {},
+            "optionalDependencies": { "child": "1.0.0" },
+        });
+        assert!(manifest_stands_in(
+            "host",
+            &manifest,
+            overriding(|deps| drop(deps.insert("child".into(), "^1.0.0".into()))),
+            WorkspaceLockfileReuse::default(),
+        ));
+    }
+
+    #[test]
     fn a_reusable_lockfile_vouches_for_a_recorded_snapshot() {
         assert!(stands_in("host", WorkspaceLockfileReuse::default()));
     }

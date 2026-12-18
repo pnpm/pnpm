@@ -355,10 +355,10 @@ pub(super) fn locked_manifest_stands_in(
 }
 
 /// Whether the hooks that rewrite manifests leave every child of the locked
-/// `manifest` in place and on the key `snapshot` pins. They ran on the
-/// package's own manifest when the lockfile was written. On the locked one,
-/// an override can match a pinned version where it did not match the range
-/// that picked it.
+/// `manifest` in place and on the key `snapshot` pins, and its peers as the
+/// lockfile records them. They ran on the package's own manifest when the
+/// lockfile was written. On the locked one, an override can match a pinned
+/// version, or a range it produced, where it did not match the original.
 ///
 /// A `readPackage` hook is not run. It needs the package's own manifest, so
 /// no resolver answers with the locked one when it is configured.
@@ -373,19 +373,21 @@ fn hooks_keep_locked_children(
         .flatten()
         .fold(Arc::clone(manifest), |manifest, hook| hook(manifest));
     let registries = &ctx.workspace.cache.registry_context;
-    let kept: HashSet<&str> = manifest_children(&hooked)
-        .filter(|(alias, specifier)| {
-            specifier
-                .as_str()
-                .and_then(|specifier| {
-                    prior_child_key(Some(lockfile), snapshot, alias, specifier, registries)
-                })
-                .is_some()
-        })
-        .map(|(alias, _)| alias.as_str())
-        .collect();
-    manifest_children(&hooked).count() == kept.len()
-        && manifest_children(manifest).all(|(alias, _)| kept.contains(alias.as_str()))
+    let stays_pinned = |(alias, specifier): (&String, &serde_json::Value)| {
+        specifier
+            .as_str()
+            .and_then(|specifier| {
+                prior_child_key(Some(lockfile), snapshot, alias, specifier, registries)
+            })
+            .is_some()
+    };
+    let listed: HashSet<&str> =
+        manifest_children(&hooked).map(|(alias, _)| alias.as_str()).collect();
+    let same = |field: &str| hooked.get(field) == manifest.get(field);
+    manifest_children(&hooked).all(stays_pinned)
+        && manifest_children(manifest).all(|(alias, _)| listed.contains(alias.as_str()))
+        && same("peerDependencies")
+        && same("peerDependenciesMeta")
 }
 
 /// The entries of `manifest`'s `dependencies` and `optionalDependencies`.
