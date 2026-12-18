@@ -199,8 +199,8 @@ snapshots:
 					"optional": true,
 				},
 				"cargo-dylint": {
-					"specifier": "crate:cargo-dylint@6.6.0",
-					"version": "crate:6.6.0",
+					"specifier": "crate:cargo-dylint@6.7.0",
+					"version": "crate:6.7.0",
 				},
 				"cargo-fixit": {
 					"specifier": "crate:cargo-fixit@0.1.17",
@@ -231,8 +231,8 @@ snapshots:
 					"optional": true,
 				},
 				"dylint-link": {
-					"specifier": "crate:dylint-link@6.6.0",
-					"version": "crate:6.6.0",
+					"specifier": "crate:dylint-link@6.7.0",
+					"version": "crate:6.7.0",
 				},
 				"hyperfine": {
 					"specifier": "aqua:sharkdp/hyperfine@2.0.0",
@@ -259,7 +259,7 @@ snapshots:
 					"optional": true,
 				},
 				"wasm-pack": {
-					"specifier": "gh-release:wasm-bindgen/wasm-pack@0.15.1",
+					"specifier": "gh-release:wasm-bindgen/wasm-pack@0.15.2",
 					"optional": true,
 				},
 			},
@@ -359,8 +359,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"cargo-dylint@crate:6.6.0": {
-			"integrity": "sha256-Q4Vn24og3QjzGRuuPRL+rKraeD5R0JnSmVCpgqLbx+E=",
+		"cargo-dylint@crate:6.7.0": {
+			"integrity": "sha256-8L7JNrehRBiwGl2l84cgTzN1ieJ4fHPd1Wg564pVge8=",
 			"hasBin": true,
 		},
 
@@ -986,8 +986,8 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"dylint-link@crate:6.6.0": {
-			"integrity": "sha256-cmAK+Kt5IU45R01mmoWnPlqINJGLJMHCESmVJ5xo/IM=",
+		"dylint-link@crate:6.7.0": {
+			"integrity": "sha256-liOayNHdmeUrsuXf2r4I3427ghsdJGSwXVe8081aa08=",
 			"hasBin": true,
 		},
 
@@ -1684,19 +1684,19 @@ snapshots:
 			"hasBin": true,
 		},
 
-		"wasm-pack@gh-release:wasm-bindgen/wasm-pack@0.15.1": {
+		"wasm-pack@gh-release:wasm-bindgen/wasm-pack@0.15.2": {
 			"resolution": {
 				"type": "variations",
 				"variants": [
 					{
-						"integrity": "sha256-QQEBAJc5udAcfVr/qq1unJoktMumeRpIBduOibm/evI=",
+						"integrity": "sha256-Leb1cdwNyqXhQZMDELKsY74W2TcS90iXwRA5mhYgOt8=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1711,14 +1711,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-cASFPHklrhmEAztfJYZuxgS7ySHvlW1ebFWVvFr20ww=",
+						"integrity": "sha256-Z63QH4N+DxWWYG3QOqf/kj28ZqvCUEritIDDHWcCMHo=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-unknown-linux-musl.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-unknown-linux-musl.tar.gz",
 						},
 						"targets": [
 							{
@@ -1733,14 +1733,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-k4dxWtNFof5YdR1gyA9J2ROZV1QHKLr9BmjQBaN872I=",
+						"integrity": "sha256-8Ez34FXGq6GyXOyggttEadVT6KWK2xSRs8e4Y5TcxyE=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-apple-darwin.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1750,14 +1750,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-vK8qQYrjnIdLBy6hIv7FjhGXCGLL2P1Oyi8AoX92xTY=",
+						"integrity": "sha256-yKQd9Q+a4Z68TrYbv8/EZpJZyEwlS7zYFYJOoinfy1o=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-apple-darwin.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-apple-darwin.tar.gz",
 						},
 						"targets": [
 							{
@@ -1767,14 +1767,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-gK/h+VqqP3RCkXxEV8gxa9Gjg8HyfrDkBgH/PuMhdYM=",
+						"integrity": "sha256-ZU7JnqAOgV+VWNRw6hFw6D9edslc3Ifqeu9JnjgJmUc=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-x86_64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-x86_64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1784,14 +1784,14 @@ snapshots:
 						],
 					},
 					{
-						"integrity": "sha256-6g19pXuE/iVoha4O6dKfUQMDyavAyCU6otffutSdvsg=",
+						"integrity": "sha256-moHAfCx5yzGYCUR9gj89bU4pouU1yQh5v9RgRc4Hdes=",
 						"resolution": {
 							"archive": "tarball",
 							"bin": {
 								"wasm-pack": "wasm-pack.exe",
 							},
 							"type": "binary",
-							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.1/wasm-pack-v0.15.1-aarch64-pc-windows-msvc.tar.gz",
+							"url": "https://github.com/wasm-bindgen/wasm-pack/releases/download/v0.15.2/wasm-pack-v0.15.2-aarch64-pc-windows-msvc.tar.gz",
 						},
 						"targets": [
 							{
@@ -1802,7 +1802,7 @@ snapshots:
 					},
 				],
 			},
-			"version": "0.15.1",
+			"version": "0.15.2",
 			"hasBin": true,
 		},
 	},
