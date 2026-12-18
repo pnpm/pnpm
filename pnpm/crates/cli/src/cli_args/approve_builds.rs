@@ -42,6 +42,7 @@ use pnpm_config::{
     Config,
     PermissionCapability,
 };
+use pnpm_deps_restorer::AllowBuildPolicy;
 use pnpm_package_manager::{
     allow_build_key_from_ignored_build,
     parse_allow_build_selector,
@@ -189,14 +190,31 @@ pub(crate) fn retain_undecided_builds(
     modules: Option<&pnpm_modules_yaml::Modules>,
     config: &Config,
 ) -> miette::Result<()> {
-    let policy = pnpm_deps_restorer::AllowBuildPolicy::from_config(config).into_diagnostic()?;
+    retain_builds(names, modules, config, |decision| decision.unwrap_or(true))
+}
+
+pub(crate) fn retain_builds_awaiting_approval(
+    names: &mut Vec<String>,
+    modules: Option<&pnpm_modules_yaml::Modules>,
+    config: &Config,
+) -> miette::Result<()> {
+    retain_builds(names, modules, config, |decision| decision.is_none())
+}
+
+fn retain_builds(
+    names: &mut Vec<String>,
+    modules: Option<&pnpm_modules_yaml::Modules>,
+    config: &Config,
+    retain_decision: impl Fn(Option<bool>) -> bool,
+) -> miette::Result<()> {
+    let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
     let mut undecided_by_key: HashMap<String, bool> = HashMap::new();
     let ignored = modules
         .iter()
         .flat_map(|modules| modules.ignored_builds.iter().flatten())
         .map(pnpm_modules_yaml::DepPath::as_str);
     for dep_path in ignored {
-        let undecided = policy.check(dep_path).unwrap_or(true);
+        let undecided = retain_decision(policy.check(dep_path));
         *undecided_by_key
             .entry(allow_build_key_from_ignored_build(dep_path))
             .or_default() |= undecided;
@@ -205,7 +223,7 @@ pub(crate) fn retain_undecided_builds(
         undecided_by_key
             .get(name)
             .copied()
-            .unwrap_or_else(|| policy.check(name).unwrap_or(true))
+            .unwrap_or_else(|| retain_decision(policy.check(name)))
     });
     Ok(())
 }

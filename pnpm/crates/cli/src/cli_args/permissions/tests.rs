@@ -810,6 +810,61 @@ fn a_denied_build_is_not_awaiting_approval_for_an_unnamed_run() {
 
     assert_eq!(pending.by_package, self::pending(&[("drizzle-kit", &[Skills])]));
 }
+
+#[test]
+fn a_granted_build_can_be_rebuilt_but_is_not_awaiting_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &["esbuild@1.0.0"], &[]);
+    config.allow_builds.insert("esbuild".to_string(), true);
+    let mut pending = super::PendingPermissions {
+        by_package: self::pending(&[("esbuild", &[Build])]),
+        scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
+    };
+
+    pending.exclude_requests(&config, super::retain_builds_awaiting_approval).unwrap();
+    assert!(pending.by_package.is_empty());
+
+    let mut pending = super::PendingPermissions {
+        by_package: self::pending(&[("esbuild", &[Build])]),
+        scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
+    };
+    pending.exclude_settled_requests(&config).unwrap();
+    assert_eq!(pending.by_package, self::pending(&[("esbuild", &[Build])]));
+}
+
+#[test]
+fn decided_skills_are_not_awaiting_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    for decision in [
+        SkillsPermission::All(true),
+        SkillsPermission::All(false),
+        SkillsPermission::Chosen(vec!["guide".to_string()]),
+    ] {
+        let mut config = config_awaiting(&dir, &["drizzle-kit@1.0.0"]);
+        config.allow_skills.insert("drizzle-kit".to_string(), decision);
+        let mut pending = super::pending_permissions(&config).unwrap();
+
+        pending.exclude_settled_requests(&config).unwrap();
+
+        assert!(pending.by_package.is_empty());
+    }
+}
+
+#[test]
+fn a_decided_build_from_the_fallback_key_is_not_awaiting_approval() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut config = config_with_modules(&dir, &[], &[]);
+    config.allow_builds.insert("esbuild".to_string(), true);
+    let mut pending = super::PendingPermissions {
+        by_package: self::pending(&[("esbuild", &[Build])]),
+        scan: crate::cli_args::ignored_builds::get_automatically_ignored_builds(&config).unwrap(),
+    };
+
+    pending.exclude_requests(&config, super::retain_builds_awaiting_approval).unwrap();
+
+    assert!(pending.by_package.is_empty());
+}
+
 #[test]
 fn skill_requests_are_not_awaiting_an_unnamed_run_while_agent_skills_are_off() {
     let dir = tempfile::tempdir().unwrap();
