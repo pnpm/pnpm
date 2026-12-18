@@ -34,7 +34,10 @@ use super::{
     warn_about_config_root,
 };
 use crate::cli_args::{
-    permissions::ListArgs,
+    permissions::{
+        ListArgs,
+        check_pending_permissions,
+    },
     reporter::CliReporter,
 };
 
@@ -243,10 +246,22 @@ pub(in super::super) fn permissions<'a>(
     match args.command {
         Some(PermissionsCommand::Approve(args)) => approve(ctx, args),
         Some(PermissionsCommand::List(args)) => Ok(list_permissions(ctx, args)),
+        Some(PermissionsCommand::Check) => Ok(check_permissions(ctx)),
         None => {
             Ok(list_permissions(ctx, ListArgs { capabilities: Vec::new(), statuses: Vec::new() }))
         }
     }
+}
+
+fn check_permissions<'a>(ctx: &RunCtx<'a>) -> CommandFuture<'a> {
+    let config = ctx.prepared_config();
+    let dir = ctx.locations.dir;
+    let manifest_path = ctx.locations.manifest_path;
+    let manifest_dir = manifest_path.parent().unwrap_or(dir);
+    Box::pin(async move {
+        let config = installed_project_config(config.await?, manifest_path);
+        check_pending_permissions(config, manifest_dir)
+    })
 }
 
 fn list_permissions<'a>(ctx: &RunCtx<'a>, args: ListArgs) -> CommandFuture<'a> {
