@@ -817,3 +817,34 @@ fn store_prune_fails_on_an_undecodable_row_of_an_installed_package_and_removes_n
         .collect();
     assert_eq!(missing, Vec::<&PathBuf>::new(), "store prune removed files the project uses");
 }
+
+#[test]
+fn store_prune_names_the_project_whose_workspace_manifest_it_cannot_read() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    write_manifest(&workspace);
+    append_workspace_yaml(&workspace, "packageImportMethod: copy\n");
+    pnpm_at(&workspace)
+        .with_args(["install", "--reporter=silent"])
+        .assert()
+        .success();
+    append_workspace_yaml(&workspace, "include:\n  '@example/settings':\n    - not.a.setting\n");
+    let store_dir = StoreDir::new(&npmrc_info.store_dir);
+    let keys_before = sorted_index_keys(&store_dir);
+
+    let output = pnpm_at(root.path())
+        .with_env("PNPM_CONFIG_STORE_DIR", &npmrc_info.store_dir)
+        .with_env("PNPM_CONFIG_CACHE_DIR", &npmrc_info.cache_dir)
+        .with_args(["store", "prune"])
+        .output()
+        .expect("run store prune");
+
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprintln!("STDERR:\n{stderr}\n");
+    assert!(!output.status.success(), "store prune must fail: {stderr}");
+    assert!(stderr.contains("ERR_PNPM_STORE_DIR_PRUNE_IN_USE_FILES"), "stderr={stderr}");
+    let project = dunce::canonicalize(&workspace).expect("canonicalize the workspace");
+    assert!(stderr.contains(&project.display().to_string()), "stderr={stderr}");
+    assert!(stderr.contains("upgrade pnpm"), "stderr={stderr}");
+    assert_eq!(sorted_index_keys(&store_dir), keys_before);
+}
