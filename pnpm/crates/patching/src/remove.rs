@@ -305,7 +305,8 @@ fn kept_file_names(patch_file: &Path) -> Vec<PathBuf> {
     const MAX_SYMLINKS: usize = 40;
     let mut names = vec![lexical_normalize(patch_file)];
     let mut entry = real_location(patch_file);
-    for _ in 0..MAX_SYMLINKS {
+    // One entry per symlink, and the file the last of them points to.
+    for _ in 0..=MAX_SYMLINKS {
         let Some(location) = entry else { break };
         entry = fs::read_link(&location)
             .ok()

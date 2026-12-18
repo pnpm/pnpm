@@ -126,8 +126,8 @@ pub fn remove_patched_dependencies(
 }
 
 /// Each `patchedDependencies` selector that [`remove_patched_dependencies`]
-/// can remove, with the patch file its declaration names. A block that a
-/// config dependency owns has none.
+/// can remove, with the patch file its declaration names, as a path that is
+/// not lexically normalized. A block that a config dependency owns has none.
 pub fn removable_patched_dependencies(
     dir: &Path,
 ) -> Result<IndexMap<String, PathBuf>, UpdateWorkspaceManifestError> {

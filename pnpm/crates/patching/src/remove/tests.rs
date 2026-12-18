@@ -66,6 +66,34 @@ fn a_file_stays_when_a_kept_entry_names_it_through_a_symlink() {
 
 #[cfg(unix)]
 #[test]
+fn the_longest_symlink_chain_the_system_follows_keeps_its_file() {
+    let tmp = tempfile::tempdir().expect("temp dir");
+    let patches = tmp.path().join("patches");
+    std::fs::create_dir_all(&patches).expect("create patches dir");
+    std::fs::write(patches.join("link-0.patch"), "patch").expect("write patch");
+    for link in 1..=40 {
+        std::os::unix::fs::symlink(
+            format!("link-{}.patch", link - 1),
+            patches.join(format!("link-{link}.patch")),
+        )
+        .expect("symlink the previous link");
+    }
+    let patched_dependencies = IndexMap::from(
+        [("removed@1.0.0", "patches/link-0.patch"), ("kept@1.0.0", "patches/link-40.patch")].map(
+            |(patch, patch_file)| (patch.to_string(), patch_file.to_string()),
+        ),
+    );
+
+    PatchFileRemoval::plan(tmp.path(), "patches", &patched_dependencies, &["removed@1.0.0".into()])
+        .expect("plan")
+        .run()
+        .expect("remove patch files");
+
+    assert!(patches.join("link-0.patch").exists());
+}
+
+#[cfg(unix)]
+#[test]
 fn a_symlinked_patch_dir_stays_when_its_last_patch_is_removed() {
     let tmp = tempfile::tempdir().expect("temp dir");
     let patches = tmp.path().join("patches");

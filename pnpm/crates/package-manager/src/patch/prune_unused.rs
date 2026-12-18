@@ -65,7 +65,9 @@ impl UnusedPatchPrune {
                 let configured = patched_dependencies
                     .get(key)
                     .map(|patch_file| pnpm_fs::lexical_normalize(&workspace_dir.join(patch_file)));
-                configured.is_some() && configured.as_ref() == removable.get(key)
+                let declared =
+                    removable.get(key).map(|patch_file| pnpm_fs::lexical_normalize(patch_file));
+                configured.is_some() && configured == declared
             })
             .filter(|key| !config_dependency_patches.contains(key))
             .collect();
