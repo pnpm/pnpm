@@ -89,7 +89,7 @@ pub(super) fn select_lockfile_importers<Rep: Reporter>(
             include_prod_graph: !config.filter_prod.is_empty(),
             include_specifiers: has_diff_selector,
         },
-    );
+    )?;
     let mut walk_opts = recursive_filter_options(config, prefix);
     if has_diff_selector {
         walk_opts.project_dependencies =

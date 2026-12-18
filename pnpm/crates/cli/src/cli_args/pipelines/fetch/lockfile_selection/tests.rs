@@ -68,7 +68,8 @@ packages:
         root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: true, include_specifiers: false },
-    );
+    )
+    .expect("build lockfile graphs");
     let prod_graph = prod_graph.expect("prod graph requested");
     assert!(has_missing_manifest);
 
@@ -131,7 +132,8 @@ importers:
         root,
         HashMap::new(),
         LockfileGraphOptions::default(),
-    );
+    )
+    .expect("build lockfile graphs");
     assert!(without_specifiers.all_graph[&app_dir].package.merged_dependencies(false).is_empty());
 
     let with_specifiers = build_lockfile_projects_and_graphs(
@@ -139,7 +141,8 @@ importers:
         root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
-    );
+    )
+    .expect("build lockfile graphs");
     let node = &with_specifiers.all_graph[&app_dir].package;
 
     let all = node.merged_dependencies(false);
@@ -183,7 +186,8 @@ importers:
         root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
-    );
+    )
+    .expect("build lockfile graphs");
     let config = Config {
         catalogs: Some(BTreeMap::from([(
             "default".to_string(),

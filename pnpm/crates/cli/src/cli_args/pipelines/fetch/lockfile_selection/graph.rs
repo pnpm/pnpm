@@ -1,3 +1,4 @@
+use miette::IntoDiagnostic;
 use pnpm_deps_restorer::importer_root_dir;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
@@ -146,7 +147,7 @@ pub(super) fn build_lockfile_projects_and_graphs(
     lockfile_dir: &Path,
     mut discovered: HashMap<PathBuf, Project>,
     options: LockfileGraphOptions,
-) -> LockfileGraphs {
+) -> miette::Result<LockfileGraphs> {
     let mut importer_ids: Vec<&str> = lockfile.importers
         .keys()
         .map(String::as_str)
@@ -157,7 +158,7 @@ pub(super) fn build_lockfile_projects_and_graphs(
     let mut graphs = LockfileGraphs::with_capacity(importer_ids.len(), options);
     for importer_id in importer_ids {
         let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
-        let (project, is_missing) = load_project_or_synthetic(&mut discovered, &root_dir);
+        let (project, is_missing) = load_project_or_synthetic(&mut discovered, &root_dir)?;
         graphs.has_missing_manifest |= is_missing;
         graphs.insert_importer(
             root_dir,
@@ -167,24 +168,26 @@ pub(super) fn build_lockfile_projects_and_graphs(
             options,
         );
     }
-    graphs
+    Ok(graphs)
 }
 
 fn load_project_or_synthetic(
     discovered: &mut HashMap<PathBuf, Project>,
     root_dir: &Path,
-) -> (Project, bool) {
+) -> miette::Result<(Project, bool)> {
     if let Some(project) = discovered.remove(root_dir) {
-        return (project, false);
+        return Ok((project, false));
     }
-    if let Ok(Some(value)) = safe_read_project_manifest_from_dir(root_dir) {
-        let manifest = PackageManifest::from_value(project_manifest_path(root_dir), value);
-        return (
-            Project { root_dir: root_dir.to_path_buf(), manifest, dependency_manifest: None },
-            false,
-        );
+    match safe_read_project_manifest_from_dir(root_dir).into_diagnostic()? {
+        Some(value) => {
+            let manifest = PackageManifest::from_value(project_manifest_path(root_dir), value);
+            Ok((
+                Project { root_dir: root_dir.to_path_buf(), manifest, dependency_manifest: None },
+                false,
+            ))
+        }
+        None => Ok((synthetic_project(root_dir), true)),
     }
-    (synthetic_project(root_dir), true)
 }
 
 fn manifest_string(project: &Project, key: &str) -> Option<String> {
@@ -264,7 +267,10 @@ impl<'a> LockfileEdgeResolver<'a> {
         snapshot: &ProjectSnapshot,
         scope: EdgeScope,
     ) -> Vec<PathBuf> {
-        let include_dev = matches!(scope, EdgeScope::All);
+        let include_dev = match scope {
+            EdgeScope::All => true,
+            EdgeScope::ProdOnly => false,
+        };
         let maps = [
             snapshot.dependencies.as_ref(),
             snapshot.optional_dependencies.as_ref(),

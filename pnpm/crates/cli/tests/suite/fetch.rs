@@ -1327,3 +1327,20 @@ fn filtered_fetch_without_lockfile_preserves_unmatched_selector_behavior() {
     assert!(stdout.contains("No projects matched the filters"), "stdout:\n{stdout}");
     drop((root, mock_instance));
 }
+
+#[test]
+fn filtered_fetch_with_partial_manifests_propagates_invalid_manifest_error() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    let pkg_a = docker_dir.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::write(pkg_a.join("package.json"), "{ invalid json").unwrap();
+
+    pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/a", "fetch"])
+        .assert()
+        .failure();
+    drop((root, mock_instance));
+}
