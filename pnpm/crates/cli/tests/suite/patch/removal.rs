@@ -134,7 +134,7 @@ fn patch_remove_does_not_check_the_file_of_a_patch_it_keeps() {
         root.path()
             .join("outside.patch")
             .exists(),
-        "outside patch must remain"
+        "outside patch must remain",
     );
 
     drop((root, mock_instance));
