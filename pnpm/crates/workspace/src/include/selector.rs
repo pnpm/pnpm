@@ -65,12 +65,14 @@ impl Include {
     /// Whether this source may define `slot` under the top-level `key`.
     ///
     /// A listed rule map also permits the `unused` policy nested in it when
-    /// that policy judges only the source's own rules:
+    /// that policy judges only the source's own rules and its owner is known
+    /// without installing anything:
     ///
-    /// - `overrides` and `permissions` have one owner, so every rule is the
-    ///   source's.
+    /// - A local file delegated `overrides` or `permissions` owns every rule,
+    ///   and is read with the root manifest.
     /// - A config dependency's `patchedDependencies.unused` is scoped to its
-    ///   own patches ([`super::merge::merge_packages`]).
+    ///   own patches ([`super::merge::merge_packages`]) and shares its slot
+    ///   with the local owner.
     ///
     /// The deprecated top-level spellings of these policies still need their
     /// own delegation.
@@ -91,7 +93,7 @@ impl Include {
         };
         name.strip_suffix(".unused") == Some(key)
             && match key {
-                "overrides" | "permissions" => true,
+                "overrides" | "permissions" => matches!(self.source, IncludeSource::Local { .. }),
                 "patchedDependencies" => matches!(self.source, IncludeSource::Package(_)),
                 _ => false,
             }

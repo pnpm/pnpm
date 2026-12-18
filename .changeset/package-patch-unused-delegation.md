@@ -2,4 +2,6 @@
 "pnpm": patch
 ---
 
-Delegating `overrides`, `permissions`, or `patchedDependencies` in `include` now also lets the source set the `unused` policy nested in that setting. For `patchedDependencies`, this applies to config dependencies, whose policy covers only their own patches. Before, a config dependency such as `@pnpm/security-patches` failed with `ERR_PNPM_SETTING_NOT_DELEGATED` unless `patchedDependencies.unused` was listed too.
+Delegating `patchedDependencies` to a config dependency in `include` now also lets it set `patchedDependencies.unused`. The policy applies only to that package's patches. Before, a config dependency such as `@pnpm/security-patches` failed with `ERR_PNPM_SETTING_NOT_DELEGATED` unless `patchedDependencies.unused` was listed too.
+
+Delegating `overrides` or `permissions` to a local file now also lets it set the `unused` policy nested in that setting.

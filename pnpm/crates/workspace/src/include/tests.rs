@@ -907,38 +907,30 @@ fn delegating_patched_dependencies_to_a_package_covers_its_unused_policy() {
 }
 
 #[test]
-fn a_package_nested_unused_policy_the_root_also_sets_is_a_duplicate() {
-    let error = load_error(&[
-        (
-            "pnpm-workspace.yaml",
-            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [overrides]\nwarnUnusedOverrides: true\n",
-        ),
-        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
-        (
-            "node_modules/.pnpm-config/policy/config.yaml",
-            "overrides: {rules: {example: '1'}, unused: ignore}\n",
-        ),
-    ]);
-    assert!(
-        matches!(&error, IncludeError::DuplicateSetting { setting, .. } if setting == "overrides.unused"),
-        "{error:?}",
-    );
-}
-
-#[test]
-fn a_package_owns_the_nested_unused_policy_it_sets() {
-    let dir = workspace(&[
-        (
-            "pnpm-workspace.yaml",
-            "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [overrides]\n",
-        ),
-        ("node_modules/.pnpm-config/policy/package.json", r#"{"pnpm":{"config":"./config.yaml"}}"#),
-        (
-            "node_modules/.pnpm-config/policy/config.yaml",
-            "overrides: {rules: {example: '1'}, unused: ignore}\n",
-        ),
-    ]);
-    let doc = load(dir.path()).expect("load");
+fn a_package_delegated_overrides_needs_the_policy_delegated_to_set_it() {
+    let files = |delegation: &str| {
+        workspace(&[
+            (
+                "pnpm-workspace.yaml",
+                &format!(
+                    "configDependencies:\n  policy: 1.0.0\ninclude:\n  policy: [{delegation}]\n"
+                ),
+            ),
+            (
+                "node_modules/.pnpm-config/policy/package.json",
+                r#"{"pnpm":{"config":"./config.yaml"}}"#,
+            ),
+            (
+                "node_modules/.pnpm-config/policy/config.yaml",
+                "overrides: {rules: {example: '1'}, unused: ignore}\n",
+            ),
+        ])
+    };
+    assert!(matches!(
+        load(files("overrides").path()),
+        Err(IncludeError::SettingNotDelegated { setting, .. }) if setting == "overrides.unused",
+    ));
+    let doc = load(files("overrides, overrides.unused").path()).expect("load");
     assert_eq!(local_owner(&doc, &setting("overrides.unused")).as_deref(), Some("policy"));
 }
 
