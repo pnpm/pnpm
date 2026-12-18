@@ -611,13 +611,19 @@ const HOST_OF_SKIPPED_PEER_DEPENDENT: &str = "@pnpm.e2e/has-optional-dep-with-pe
 
 /// Installs [`HOST_OF_SKIPPED_PEER_DEPENDENT`], whose optional dependency
 /// this platform skips and never fetches into the store, and returns the
-/// lockfile. Then empties the metadata cache and adds a `link:` dependency,
-/// so the next install resolves the project again.
+/// lockfile. An override rewrites a dependency of the skipped package to a
+/// range. Then empties the metadata cache and adds a `link:` dependency, so
+/// the next install resolves the project again.
 fn lock_skipped_peer_dependent_then_add_a_link(
     workspace: &std::path::Path,
     cache_dir: &std::path::Path,
 ) -> String {
     append_workspace_yaml_key(workspace, "trustLockfile", true);
+    append_workspace_yaml_key(
+        workspace,
+        "overrides",
+        "{ '@pnpm.e2e/dep-of-optional-pkg': ^1.0.0 }",
+    );
     let host = HOST_OF_SKIPPED_PEER_DEPENDENT;
     write_manifest(workspace, &serde_json::json!({"dependencies": {host: "1.0.0"}}));
     pnpm_in(workspace)

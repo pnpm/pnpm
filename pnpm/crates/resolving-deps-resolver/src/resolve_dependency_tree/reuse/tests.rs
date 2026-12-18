@@ -513,7 +513,31 @@ snapshots:
             ..WantedDependency::default()
         };
         let key: PkgNameVerPeer = format!("{name}@1.0.0").parse().expect("parse the key");
-        locked_manifest_stands_in(&ctx, &wanted, &key, Some(manifest))
+        locked_manifest_stands_in(&ctx, &wanted, &key, &Arc::new(manifest.clone()))
+    }
+
+    /// An overrides hook that rewrites `host`'s `child` to `specifier`.
+    fn rewrite_child_to(specifier: &'static str) -> WorkspaceTreeCtx {
+        WorkspaceTreeCtx::default()
+            .with_overrides_hook(Some(Arc::new(move |manifest| {
+                let mut manifest = (*manifest).clone();
+                manifest["dependencies"]["child"] = specifier.into();
+                Arc::new(manifest)
+            })))
+    }
+
+    #[test]
+    fn an_override_has_to_keep_each_child_on_the_version_the_snapshot_pins() {
+        let manifest = serde_json::json!({
+            "name": "host",
+            "version": "1.0.0",
+            "dependencies": { "child": "1.0.0" },
+        });
+        let stands_in = |workspace| {
+            manifest_stands_in("host", &manifest, workspace, WorkspaceLockfileReuse::default())
+        };
+        assert!(stands_in(rewrite_child_to("^1.0.0")));
+        assert!(!stands_in(rewrite_child_to("2.0.0")));
     }
 
     /// `host` with `child` as a dependency and as a peer.

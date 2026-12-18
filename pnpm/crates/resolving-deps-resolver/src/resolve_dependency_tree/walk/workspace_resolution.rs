@@ -271,22 +271,24 @@ where
 /// The options to ask the resolver chain again with, when `outcome` found no
 /// offline metadata for the package locked at `prior_key` and
 /// [`fn@locked_manifest_stands_in`] holds.
+///
+/// The chain is asked again only once its own fallbacks have failed, so a
+/// workspace package that satisfies the edge still answers before the
+/// locked manifest does.
 fn stand_in_opts(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
     (opts, prior_key): (&ResolveOptions, Option<&PkgNameVerPeer>),
     outcome: &Result<pnpm_resolving_resolver_base::ResolveResult, ResolveDependencyTreeError>,
 ) -> Option<ResolveOptions> {
-    if !outcome.as_ref().is_err_and(ResolveDependencyTreeError::lacks_offline_metadata) {
+    let lacks_offline_metadata =
+        outcome.as_ref().is_err_and(ResolveDependencyTreeError::lacks_offline_metadata);
+    if !lacks_offline_metadata || opts.requires_original_manifest {
         return None;
     }
-    let locked_manifest = opts.refresh.current_pkg
-        .as_ref()
-        .and_then(|current_pkg| current_pkg.manifest.as_deref());
-    if !locked_manifest_stands_in(ctx, wanted, prior_key?, locked_manifest) {
-        return None;
-    }
-    Some(ResolveOptions { locked_manifest_stands_in: true, ..opts.clone() })
+    let locked_manifest = opts.refresh.current_pkg.as_ref()?.manifest.as_ref()?;
+    locked_manifest_stands_in(ctx, wanted, prior_key?, locked_manifest)
+        .then(|| ResolveOptions { locked_manifest_stands_in: true, ..opts.clone() })
 }
 
 /// Resolve `wanted` through the resolver chain. A missing version is

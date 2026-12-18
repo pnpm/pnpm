@@ -68,6 +68,7 @@ use crate::{
         locked_catalog_key,
         locked_key_is_current,
         locked_peer_binding_key,
+        prior_child_key,
         reusable_importer_dep,
     },
     node_id::NodeId,
@@ -314,18 +315,24 @@ fn reusable_result<'key>(
 /// - A dependency the manifest also names as a peer has to be one the walk
 ///   drops in every scope. The snapshot does not tell a bound peer from a
 ///   dependency of the package's own, so one the walk may keep is ambiguous.
+/// - [`hooks_keep_locked_children`] has to hold.
 pub(super) fn locked_manifest_stands_in(
     ctx: &TreeCtx,
     wanted: &WantedDependency,
     key: &PkgNameVerPeer,
-    manifest: Option<&serde_json::Value>,
+    manifest: &Arc<serde_json::Value>,
 ) -> bool {
     let registries = &ctx.workspace.cache.registry_context;
     let reuse = &ctx.workspace.reuse;
-    let has_snapshot = reuse.lockfile
+    let Some(lockfile) = reuse.lockfile.as_deref().filter(|_| reuse.subtrees) else {
+        return false;
+    };
+    let Some(snapshot) = lockfile.snapshots
         .as_ref()
-        .and_then(|lockfile| lockfile.snapshots.as_ref())
-        .is_some_and(|snapshots| snapshots.contains_key(key));
+        .and_then(|snapshots| snapshots.get(key))
+    else {
+        return false;
+    };
     let key_is_current = wanted.alias
         .as_deref()
         .map(str::parse::<PkgName>)
@@ -335,17 +342,48 @@ pub(super) fn locked_manifest_stands_in(
             locked_key_is_current(&alias, key, specifier, registries)
         });
     let auto_install_peers = ctx.workspace.policy.auto_install_peers;
-    reuse.subtrees
-        && has_snapshot
-        && key_is_current
+    key_is_current
         && registries.moved_registry(key).is_none()
         && !node_depends_on_changed_direct_dep(ctx, Some(key))
         && ctx
             .target_distances()
             .to_target(key)
             .is_none()
-        && dependencies_named_as_peers(manifest)
+        && dependencies_named_as_peers(Some(manifest))
             .all(|(_, is_optional_peer)| auto_install_peers && !is_optional_peer)
+        && hooks_keep_locked_children(ctx, (lockfile, snapshot), manifest)
+}
+
+/// Whether the hooks that rewrite manifests leave every child of the locked
+/// `manifest` on the key `snapshot` pins. They ran on the package's own
+/// manifest when the lockfile was written. On the locked one, an override can
+/// match a pinned version where it did not match the range that picked it.
+///
+/// A `readPackage` hook is not run. It needs the package's own manifest, so
+/// no resolver answers with the locked one when it is configured.
+fn hooks_keep_locked_children(
+    ctx: &TreeCtx,
+    (lockfile, snapshot): (&pnpm_lockfile::Lockfile, &SnapshotEntry),
+    manifest: &Arc<serde_json::Value>,
+) -> bool {
+    let hooks = &ctx.workspace.hooks.manifests;
+    let hooked = [&hooks.manifest_hook, &hooks.overrides_hook]
+        .into_iter()
+        .flatten()
+        .fold(Arc::clone(manifest), |manifest, hook| hook(manifest));
+    let registries = &ctx.workspace.cache.registry_context;
+    ["dependencies", "optionalDependencies"]
+        .into_iter()
+        .filter_map(|field| hooked.get(field)?.as_object())
+        .flatten()
+        .all(|(alias, specifier)| {
+            specifier
+                .as_str()
+                .and_then(|specifier| {
+                    prior_child_key(Some(lockfile), snapshot, alias, specifier, registries)
+                })
+                .is_some()
+        })
 }
 
 /// Whether the wanted lockfile already holds a package entry that
