@@ -343,7 +343,7 @@ yamlpath = { version = "1.33.1" }
 wax = { version = "0.7.0" }
 which = { version = "8.0.7" }
 zeroize = { version = "1.9.2" }
-zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.10.0", default-features = false, features = ["deflate"] }
 zstd = { version = "0.14.5", default-features = false }
 zune-inflate = { version = "0.2.55" }
 
