@@ -223,12 +223,7 @@ fn retain_builds(
         undecided_by_key
             .get(name)
             .copied()
-            .unwrap_or_else(|| {
-                let decision = policy
-                    .check(name)
-                    .or_else(|| config.allow_builds.get(name).copied());
-                retain_decision(decision)
-            })
+            .unwrap_or_else(|| retain_decision(policy.check(name)))
     });
     Ok(())
 }

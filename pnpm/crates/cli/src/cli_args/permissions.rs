@@ -316,8 +316,11 @@ impl ApproveArgs {
         if self.packages.is_empty() {
             pending.exclude_settled_requests(config)?;
         }
-        pending.include_installed_skills(config, manifest_dir)?;
-        self.selection().retain_in(&mut pending.by_package);
+        let selection = self.selection();
+        if selection.contains(PermissionCapability::Skills) {
+            pending.include_installed_skills(config, manifest_dir)?;
+        }
+        selection.retain_in(&mut pending.by_package);
         Ok(pending)
     }
 
