@@ -710,16 +710,17 @@ fn review_skills_with_no_pending_skills_returns_empty_review() {
 }
 
 #[test]
-fn clear_decided_removes_decided_entries_from_modules_manifest() {
+fn clear_decided_keeps_denied_builds_in_modules_manifest() {
     let dir = tempfile::tempdir().unwrap();
     let modules_dir = dir.path().join("node_modules");
     fs::create_dir_all(&modules_dir).unwrap();
     let modules = pnpm_modules_yaml::Modules {
-        ignored_builds: Some(indexmap::IndexSet::from([pnpm_modules_yaml::DepPath::from(
-            "foo@1.0.0".to_string(),
-        )])),
+        ignored_builds: Some(indexmap::IndexSet::from([
+            pnpm_modules_yaml::DepPath::from("foo@1.0.0".to_string()),
+            pnpm_modules_yaml::DepPath::from("bar@1.0.0".to_string()),
+        ])),
         pending_skills: Some(indexmap::IndexSet::from([pnpm_modules_yaml::DepPath::from(
-            "bar@1.0.0".to_string(),
+            "baz@1.0.0".to_string(),
         )])),
         ..Default::default()
     };
@@ -736,14 +737,18 @@ fn clear_decided_removes_decided_entries_from_modules_manifest() {
     };
     let mut decisions = BTreeMap::new();
     decisions.insert("foo".to_string(), decided(Some(true), None));
-    decisions.insert("bar".to_string(), decided(None, Some(SkillsPermission::All(true))));
+    decisions.insert("bar".to_string(), decided(Some(false), None));
+    decisions.insert("baz".to_string(), decided(None, Some(SkillsPermission::All(true))));
 
     super::decisions::clear_decided(scan, &decisions).unwrap();
 
     let updated = pnpm_modules_yaml::read_modules_manifest::<pnpm_modules_yaml::Host>(&modules_dir)
         .unwrap()
         .unwrap();
-    assert!(updated.ignored_builds.is_none());
+    assert_eq!(
+        updated.ignored_builds.unwrap(),
+        indexmap::IndexSet::from([pnpm_modules_yaml::DepPath::from("bar@1.0.0".to_string(),)]),
+    );
     assert!(updated.pending_skills.is_none());
 }
 
