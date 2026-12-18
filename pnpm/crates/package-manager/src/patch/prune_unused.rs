@@ -79,7 +79,7 @@ impl UnusedPatchPrune {
             &patches,
         )
         .map_err(PruneUnusedPatchesError::RemovePatchFiles)?
-        .keeping(retained_declarations(removable, &patches));
+        .keeping(retained_patch_declarations(removable, &patches));
         Ok(Some(Self { workspace_dir: workspace_dir.clone(), patches, files }))
     }
 
@@ -99,15 +99,15 @@ impl UnusedPatchPrune {
     }
 }
 
-/// The patch files that the declarations other than `pruned` name. A hook
+/// The patch files that the declarations other than `removed` name. A hook
 /// can configure another file for such an entry, and its declaration stays.
-fn retained_declarations(
+pub fn retained_patch_declarations(
     declared: IndexMap<String, PathBuf>,
-    pruned: &[String],
+    removed: &[String],
 ) -> impl Iterator<Item = PathBuf> {
     declared
         .into_iter()
-        .filter(|(key, _)| !pruned.contains(key))
+        .filter(|(key, _)| !removed.contains(key))
         .map(|(_, patch_file)| patch_file)
 }
 

@@ -71,13 +71,17 @@ impl PatchRemoveArgs {
         validate_patches_exist(&patches_to_remove, &patched_dependencies)?;
 
         let lockfile_dir = state.config.workspace_dir.clone().unwrap_or_else(|| dir.to_path_buf());
+        let declared =
+            pnpm_workspace_manifest_writer::removable_patched_dependencies(&lockfile_dir)
+                .map_err(PatchRemoveError::UpdateWorkspaceManifest)?;
         let patch_files = PatchFileRemoval::plan(
             &lockfile_dir,
             state.config.patches_dir_or_default(),
             &patched_dependencies,
             &patches_to_remove,
         )
-        .map_err(PatchRemoveError::RemovePatchFiles)?;
+        .map_err(PatchRemoveError::RemovePatchFiles)?
+        .keeping(pnpm_package_manager::retained_patch_declarations(declared, &patches_to_remove));
 
         read_all_edit_dir_states(&state.config.modules_dir).map_err(PatchRemoveError::StateFile)?;
 

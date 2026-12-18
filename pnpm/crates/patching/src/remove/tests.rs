@@ -22,8 +22,10 @@ fn a_file_stays_when_a_kept_entry_names_it_through_a_symlink() {
     std::fs::write(patches.join("through-file.patch"), "patch").expect("write patch");
     std::fs::write(patches.join("unshared.patch"), "patch").expect("write patch");
     std::os::unix::fs::symlink(&patches, tmp.path().join("patch-alias")).expect("symlink dir");
-    std::os::unix::fs::symlink(patches.join("through-file.patch"), patches.join("link.patch"))
+    std::os::unix::fs::symlink("through-file.patch", patches.join("middle-link.patch"))
         .expect("symlink file");
+    std::os::unix::fs::symlink(patches.join("middle-link.patch"), patches.join("link.patch"))
+        .expect("symlink a symlink");
     std::fs::create_dir_all(patches.join("sub/deep")).expect("create nested dir");
     std::fs::write(patches.join("sub/through-dotdot.patch"), "patch").expect("write patch");
     std::os::unix::fs::symlink(patches.join("sub/deep"), patches.join("deep-link"))
@@ -34,15 +36,21 @@ fn a_file_stays_when_a_kept_entry_names_it_through_a_symlink() {
             ("removed-b@1.0.0", "patches/through-file.patch"),
             ("removed-c@1.0.0", "patches/unshared.patch"),
             ("removed-d@1.0.0", "patches/sub/through-dotdot.patch"),
+            ("removed-e@1.0.0", "patches/middle-link.patch"),
             ("kept-a@1.0.0", "patch-alias/through-dir.patch"),
             ("kept-b@1.0.0", "patches/link.patch"),
             ("kept-c@1.0.0", "patches/deep-link/../through-dotdot.patch"),
         ]
         .map(|(patch, patch_file)| (patch.to_string(), patch_file.to_string())),
     );
-    let removed = ["removed-a@1.0.0", "removed-b@1.0.0", "removed-c@1.0.0", "removed-d@1.0.0"].map(
-        str::to_string,
-    );
+    let removed = [
+        "removed-a@1.0.0",
+        "removed-b@1.0.0",
+        "removed-c@1.0.0",
+        "removed-d@1.0.0",
+        "removed-e@1.0.0",
+    ]
+    .map(str::to_string);
 
     PatchFileRemoval::plan(tmp.path(), "patches", &patched_dependencies, &removed)
         .expect("plan")
@@ -51,6 +59,7 @@ fn a_file_stays_when_a_kept_entry_names_it_through_a_symlink() {
 
     assert!(patches.join("through-dir.patch").exists());
     assert!(patches.join("through-file.patch").exists());
+    assert!(patches.join("middle-link.patch").is_symlink());
     assert!(patches.join("sub/through-dotdot.patch").exists());
     assert!(!patches.join("unshared.patch").exists());
 }

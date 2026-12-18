@@ -149,6 +149,7 @@ fn run_keeps_patch_file_still_used_by_remaining_entries() {
 
     let mut config = pnpm_config::Config::new();
     config.workspace_dir = Some(tmp.path().to_path_buf());
+    config.modules_dir = tmp.path().join("node_modules");
     config.patched_dependencies = Some(IndexMap::from([
         ("first@1.0.0".to_string(), "patches/shared.patch".to_string()),
         ("second@1.0.0".to_string(), "patches/shared.patch".to_string()),
@@ -176,22 +177,34 @@ fn run_keeps_patch_file_still_used_by_remaining_entries() {
 }
 
 #[test]
-fn run_leaves_an_entry_the_manifest_does_not_declare_out_of_it() {
+fn run_edits_only_the_declarations_and_keeps_the_files_they_still_name() {
     let tmp = tempfile::tempdir().expect("temp dir");
     std::fs::write(tmp.path().join("package.json"), "{}").expect("write package.json");
     let manifest = tmp.path().join("pnpm-workspace.yaml");
     std::fs::write(
         &manifest,
-        "packages:\n  - .\npatchedDependencies:\n  local@1.0.0: patches/local.patch\n",
+        concat!(
+            "packages:\n",
+            "  - .\n",
+            "patchedDependencies:\n",
+            "  local@1.0.0: patches/local.patch\n",
+            "  sharing@1.0.0: patches/shared.patch\n",
+            "  retargeted@1.0.0: patches/shared.patch\n",
+        ),
     )
     .expect("write workspace manifest");
     std::fs::create_dir_all(tmp.path().join("patches")).expect("create patches dir");
-    std::fs::write(tmp.path().join("patches/local.patch"), "local patch").expect("write patch");
+    for patch_file in ["patches/local.patch", "patches/shared.patch", "patches/hook.patch"] {
+        std::fs::write(tmp.path().join(patch_file), "patch").expect("write patch");
+    }
 
     let mut config = pnpm_config::Config::new();
     config.workspace_dir = Some(tmp.path().to_path_buf());
+    config.modules_dir = tmp.path().join("node_modules");
     config.patched_dependencies = Some(IndexMap::from([
         ("local@1.0.0".to_string(), "patches/local.patch".to_string()),
+        ("sharing@1.0.0".to_string(), "patches/shared.patch".to_string()),
+        ("retargeted@1.0.0".to_string(), "patches/hook.patch".to_string()),
         (
             "supplied@1.0.0".to_string(),
             "node_modules/.pnpm-config/policy/supplied.patch".to_string(),
@@ -212,19 +225,17 @@ fn run_leaves_an_entry_the_manifest_does_not_declare_out_of_it() {
         discovered_workspace: None,
     };
 
-    PatchRemoveArgs { patches: vec!["local@1.0.0".to_string()] }
+    PatchRemoveArgs { patches: vec!["local@1.0.0".to_string(), "sharing@1.0.0".to_string()] }
         .run(tmp.path(), &state)
-        .expect("remove the local patch entry");
+        .expect("remove the patch entries");
 
     assert_eq!(
         std::fs::read_to_string(&manifest).expect("workspace manifest"),
-        "packages:\n  - .\n",
+        "packages:\n  - .\npatchedDependencies:\n  retargeted@1.0.0: patches/shared.patch\n",
     );
-    assert!(
-        !tmp.path()
-            .join("patches/local.patch")
-            .exists(),
-    );
+    let exists = |patch_file: &str| tmp.path().join(patch_file).exists();
+    assert!(!exists("patches/local.patch"));
+    assert!(exists("patches/shared.patch"), "the retained declaration still names it");
 }
 
 struct FakePrompt {

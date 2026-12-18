@@ -294,15 +294,25 @@ fn real_location(path: &Path) -> Option<PathBuf> {
 }
 
 /// The paths under which deleting a file would break `patch_file`: the path
-/// normalized, its [`real_location`], and the file a symlink there points to.
+/// normalized, and the [`real_location`] of every directory entry on the way
+/// to the file, which is one entry per symlink followed plus the file.
 ///
 /// The symlinks are resolved on the path as given. Normalizing it first
 /// would drop a `..` that follows a symlinked directory, which the file
 /// system resolves from the symlink's target.
-fn kept_file_names(patch_file: &Path) -> impl Iterator<Item = PathBuf> + use<> {
-    [real_location(patch_file), realpath_if_exists(patch_file), Some(lexical_normalize(patch_file))]
-        .into_iter()
-        .flatten()
+fn kept_file_names(patch_file: &Path) -> Vec<PathBuf> {
+    /// Linux gives up on a path after this many symlinks.
+    const MAX_SYMLINKS: usize = 40;
+    let mut names = vec![lexical_normalize(patch_file)];
+    let mut entry = real_location(patch_file);
+    for _ in 0..MAX_SYMLINKS {
+        let Some(location) = entry else { break };
+        entry = fs::read_link(&location)
+            .ok()
+            .and_then(|link_target| real_location(&location.with_file_name(link_target)));
+        names.push(location);
+    }
+    names
 }
 
 /// The patch files of the entries that stay. They are not deletion targets,
