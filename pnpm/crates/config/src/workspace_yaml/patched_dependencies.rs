@@ -51,6 +51,30 @@ pub struct PatchedDependencySection {
     pub unused: Option<UnusedPatchPolicy>,
 }
 
+impl PatchedDependencySection {
+    /// The rules, each carrying the section's `unused` policy unless it sets
+    /// its own.
+    #[must_use]
+    pub fn into_scoped_rules(self) -> PatchedDependenciesMap {
+        let Some(policy) = self.unused else {
+            return self.rules;
+        };
+        self.rules
+            .into_iter()
+            .map(|(key, spec)| {
+                let mut detail = match spec {
+                    PatchedDependencySpec::Path(path) => {
+                        DetailedPatchedDependency { path, unused: None, fixes: None }
+                    }
+                    PatchedDependencySpec::Detailed(detail) => detail,
+                };
+                detail.unused.get_or_insert(policy);
+                (key, PatchedDependencySpec::Detailed(detail))
+            })
+            .collect()
+    }
+}
+
 pub type PatchedDependenciesMap = IndexMap<String, PatchedDependencySpec>;
 pub type PatchedDependenciesSetting = MapSetting<PatchedDependencySection, PatchedDependenciesMap>;
 

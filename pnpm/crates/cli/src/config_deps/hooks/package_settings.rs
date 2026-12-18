@@ -130,7 +130,7 @@ fn entry_settings(includes: &WorkspaceIncludes) -> Result<serde_json::Map<String
         let PackageEntry::Loaded { path, text } = entry else {
             continue;
         };
-        let entry = WorkspaceSettings::read_config_dependency_entry::<Host>(text, path)
+        let entry = WorkspaceSettings::read_config_dependency_package_entry::<Host>(text, path)
             .map_err(miette::Report::new)?;
         if let Value::Object(values) = serde_json::to_value(entry).into_diagnostic()? {
             settings.extend(
