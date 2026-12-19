@@ -388,34 +388,28 @@ fn a_project_may_write_only_an_empty_skills_dirs() {
 }
 
 #[test]
-fn wrap_scalar_for_list_setting_wraps_only_list_settings() {
+fn list_form_of_plain_value_is_offered_only_for_list_settings() {
     use crate::{
         YamlConfigTarget,
-        wrap_scalar_for_list_setting,
+        list_form_of_plain_value,
     };
     use serde_json::json;
 
     for target in [YamlConfigTarget::Global, YamlConfigTarget::Project] {
         for key in ["minimumReleaseAgeExclude", "trustPolicyExclude", "publicHoistPattern"] {
-            let wrapped = wrap_scalar_for_list_setting(key, json!("is-odd"), target);
-            dbg!(key, target, &wrapped);
-            assert_eq!(wrapped, json!(["is-odd"]));
+            let list = list_form_of_plain_value(key, &json!("is-odd"), target);
+            dbg!(key, target, &list);
+            assert_eq!(list, Some(json!(["is-odd"])));
         }
+        let list = list_form_of_plain_value("minimumReleaseAgeExclude", &json!(false), target);
+        dbg!(target, &list);
+        assert_eq!(list, Some(json!(["false"])));
+        assert_eq!(list_form_of_plain_value("nodeLinker", &json!("hoisted"), target), None);
+        assert_eq!(list_form_of_plain_value("childConcurrency", &json!("lots"), target), None);
+        assert_eq!(list_form_of_plain_value("strictPeerDependencies", &json!(true), target), None);
         assert_eq!(
-            wrap_scalar_for_list_setting("nodeLinker", json!("hoisted"), target),
-            json!("hoisted"),
-        );
-        assert_eq!(
-            wrap_scalar_for_list_setting("childConcurrency", json!("lots"), target),
-            json!("lots"),
-        );
-        let wrapped =
-            wrap_scalar_for_list_setting("minimumReleaseAgeExclude", json!(false), target);
-        dbg!(target, &wrapped);
-        assert_eq!(wrapped, json!(["false"]));
-        assert_eq!(
-            wrap_scalar_for_list_setting("strictPeerDependencies", json!(true), target),
-            json!(true),
+            list_form_of_plain_value("minimumReleaseAgeExclude", &json!(["is-odd"]), target),
+            None,
         );
     }
 }

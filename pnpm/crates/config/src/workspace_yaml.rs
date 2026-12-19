@@ -64,10 +64,10 @@ pub use settings::{
 };
 pub use structured_validation::{
     YamlConfigTarget,
+    list_form_of_plain_value,
     render_yaml_top_level_field,
     validate_nested_setting,
     validate_structured_setting,
-    wrap_scalar_for_list_setting,
 };
 
 use crate::{

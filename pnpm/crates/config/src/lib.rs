@@ -180,6 +180,7 @@ pub use workspace_yaml::{
     deserialize_patched_dependencies,
     deserialize_permissions,
     is_patched_dependencies_section,
+    list_form_of_plain_value,
     package_configs::{
         self,
         PackageConfigsSetting,
@@ -200,7 +201,6 @@ pub use workspace_yaml::{
     validate_nested_setting,
     validate_structured_setting,
     workspace_root_or,
-    wrap_scalar_for_list_setting,
 };
 
 mod api;

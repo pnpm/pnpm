@@ -93,26 +93,25 @@ pub fn validate_nested_setting(
     parse_workspace_yaml_setting(key, section, target).map(|_| ())
 }
 
-/// Turn a plain string into a one-item list when the key holds a list: the
-/// loader reads the list and refuses the bare string. `true` and `false` count
-/// as plain strings here, since `config set` reads them as booleans. Any other
-/// value comes back unchanged.
+/// The one-item list form of a plain `config set` value, when the loader
+/// refuses `value` for `camel_key` and reads the list. `true` and `false`
+/// count as plain values, since `config set` reads them as booleans.
 #[must_use]
-pub fn wrap_scalar_for_list_setting(
+pub fn list_form_of_plain_value(
     camel_key: &str,
-    value: Value,
+    value: &Value,
     target: YamlConfigTarget,
-) -> Value {
-    let text = match &value {
+) -> Option<Value> {
+    let text = match value {
         Value::String(text) => text.clone(),
         Value::Bool(flag) => flag.to_string(),
-        _ => return value,
+        _ => return None,
     };
-    if validate_nested_setting(camel_key, &value, target).is_ok() {
-        return value;
+    if validate_nested_setting(camel_key, value, target).is_ok() {
+        return None;
     }
     let list = Value::Array(vec![Value::String(text)]);
-    if validate_nested_setting(camel_key, &list, target).is_ok() { list } else { value }
+    validate_nested_setting(camel_key, &list, target).is_ok().then_some(list)
 }
 
 fn validate_concurrency_groups(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
@@ -139,7 +138,7 @@ fn validate_global_packages(value: &Value) -> Result<(), String> {
 }
 
 fn require_object(value: &Value) -> Result<&Map<String, Value>, String> {
-    value.as_object().ok_or_else(|| "expected a JSON object".to_string())
+    value.as_object().ok_or_else(|| "expected a JSON object, passed with --json".to_string())
 }
 
 /// A project may set only the empty `skills.dirs`, which turns agent skills

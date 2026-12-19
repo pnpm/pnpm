@@ -57,10 +57,10 @@ pnpm config set --location=project --json allowBuilds '{"react": true, "react-do
 pnpm config set --location=project --json catalog '{ "react": "19" }'
 ```
 
-pnpm saves a plain value for a top-level list setting as a list with that one entry:
+A list setting, such as `minimumReleaseAgeExclude`, needs `--json`. pnpm refuses a plain value for it. The new list replaces the old one:
 
 ```sh
-pnpm config set --location=project minimumReleaseAgeExclude webpack
+pnpm config set --location=project --json minimumReleaseAgeExclude '["webpack"]'
 ```
 
 To change one field of a YAML setting and keep its sibling fields, use a dotted key:
