@@ -1,5 +1,8 @@
-pub use gzip_members::gzip_tar_reader;
 pub(crate) use gzip_members::stream_extract_gzipped_tarball_with_tar;
+pub use gzip_members::{
+    GzipMembers,
+    gzip_tar_reader,
+};
 
 use super::{
     Archive,

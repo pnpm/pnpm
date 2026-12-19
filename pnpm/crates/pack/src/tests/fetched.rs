@@ -283,3 +283,21 @@ fn scans_every_gzip_member_of_a_fetched_archive() {
         ["index.js", "package.json"],
     );
 }
+
+/// Extraction does not read a gzip member that follows the one the tar ends
+/// in.
+#[test]
+fn ignores_a_gzip_member_after_the_tar() {
+    let mut bytes = minimal_tgz(&json!({ "name": "foo", "version": "1.0.0" }), &[]);
+    bytes.extend(gzip(b"x"));
+
+    let archive = read_fetched_archive(&bytes, "foo.tgz", 1024 * 1024).unwrap();
+
+    assert_eq!(
+        archive.files
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["package.json"],
+    );
+}

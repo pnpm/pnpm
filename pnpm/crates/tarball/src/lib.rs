@@ -47,6 +47,7 @@ pub use extract::{
     ArchiveLimit,
     ArchiveLinks,
     DEFAULT_MAX_TARBALL_UNPACKED_SIZE,
+    GzipMembers,
     MAX_PUBLICATION_ARCHIVE_ENTRIES,
     MAX_PUBLICATION_MANIFEST_BYTES,
     MAX_PUBLICATION_PATH_BYTES,
@@ -58,6 +59,7 @@ pub use extract::{
     inspect_tar,
     read_buffered_tar_entry,
     read_publication_archive,
+    read_publication_archive_then,
     tar_requires_build,
 };
 pub use fetch_for_resolution::{

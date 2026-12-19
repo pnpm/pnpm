@@ -110,22 +110,38 @@ pub(crate) fn read_fetched_archive(
     source: &str,
     limit: u64,
 ) -> Result<pnpm_tarball::PublicationArchive, PackError> {
-    let decoded: Box<dyn Read> = if bytes.starts_with(&GZIP_MAGIC) {
-        Box::new(pnpm_tarball::gzip_tar_reader(bytes))
+    let (scanned, exhausted) = if bytes.starts_with(&GZIP_MAGIC) {
+        // The data after the tar is checked only up to the end of the gzip
+        // member the tar ends in, as extraction reads it.
+        scan_within(pnpm_tarball::gzip_tar_reader(bytes), limit, |members| {
+            members.stay_in_current_member();
+        })
     } else {
-        Box::new(bytes)
+        scan_within(bytes, limit, |_| {})
     };
-    let mut bounded = decoded.take(limit + 1);
-    let scanned = pnpm_tarball::read_publication_archive(&mut bounded);
     // Checked before the scan's own result: hitting the bound truncates the
     // stream, which the reader reports as a malformed archive.
-    if bounded.limit() == 0 {
+    if exhausted {
         return Err(PackError::FetchedTarballTooLarge { source: source.to_string(), limit });
     }
     scanned.map_err(|error| PackError::FetchedTarballUnreadable {
         source: source.to_string(),
         message: error.to_string(),
     })
+}
+
+/// The scan of at most `limit` bytes of `decoded`, and whether it reached
+/// the bound.
+fn scan_within<Decoded: Read>(
+    decoded: Decoded,
+    limit: u64,
+    end_entries: impl FnOnce(&mut Decoded),
+) -> (Result<pnpm_tarball::PublicationArchive, pnpm_tarball::PublicationArchiveError>, bool) {
+    let mut bounded = decoded.take(limit + 1);
+    let scanned = pnpm_tarball::read_publication_archive_then(&mut bounded, |bounded| {
+        end_entries(bounded.get_mut());
+    });
+    (scanned, bounded.limit() == 0)
 }
 
 fn archive_manifest(

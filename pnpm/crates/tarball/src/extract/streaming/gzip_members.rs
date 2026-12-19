@@ -54,13 +54,15 @@ pub(super) fn extract_first_member(
 /// The tar a `.tgz` decodes to, read the way extraction reads it: the first
 /// gzip member, and the members after it only when the tar runs past the
 /// first.
-pub fn gzip_tar_reader(gz_data: impl Read) -> impl Read {
+pub fn gzip_tar_reader<Compressed: Read>(
+    gz_data: Compressed,
+) -> GzipMembers<std::io::BufReader<Compressed>> {
     GzipMembers::new(std::io::BufReader::new(gz_data))
 }
 
 /// Decodes the first gzip member of a `.tgz`, and the members after it when
 /// a read reaches the end of the first.
-struct GzipMembers<Compressed: BufRead> {
+pub struct GzipMembers<Compressed: BufRead> {
     decoder: Option<GzipMember<Compressed>>,
     may_cross: bool,
 }
@@ -76,8 +78,8 @@ impl<Compressed: BufRead> GzipMembers<Compressed> {
         Self { decoder: Some(first), may_cross: true }
     }
 
-    /// End the decoded stream at the end of the first member.
-    fn stay_in_current_member(&mut self) {
+    /// End the decoded stream at the end of the current member.
+    pub fn stay_in_current_member(&mut self) {
         self.may_cross = false;
     }
 
