@@ -791,6 +791,20 @@ fn deploy_from_shared_lockfile_installs_the_workspace_root_without_its_nested_pr
 
 #[test]
 fn deploy_rejects_dry_run_without_touching_the_disk() {
+    let stderr = assert_rejected_dry_run_leaves_disk_untouched(&["--dry-run"]);
+    assert!(stderr.contains("ERR_PNPM_DEPLOY_DRY_RUN"), "unexpected stderr:\n{stderr}");
+}
+
+#[test]
+fn deploy_rejects_an_unknown_option_with_dry_run_without_touching_the_disk() {
+    let stderr = assert_rejected_dry_run_leaves_disk_untouched(&["--dry-run", "--no-such-option"]);
+    assert!(stderr.contains("--no-such-option"), "unexpected stderr:\n{stderr}");
+}
+
+/// Run `deploy` with `options`, `--force`, and no `storeDir`, assert it
+/// fails without writing the target or placing a store, and return its
+/// stderr.
+fn assert_rejected_dry_run_leaves_disk_untouched(options: &[&str]) -> String {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
     fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
     fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
@@ -802,20 +816,21 @@ fn deploy_rejects_dry_run_without_touching_the_disk() {
 
     let output = pacquet
         .with_env("PNPM_HOME", &pnpm_home)
-        .with_args(["--filter", "app", "deploy", "--dry-run", "--force", "deploy"])
+        .with_args(["--filter", "app", "deploy", "--force"])
+        .with_args(options)
+        .with_arg("deploy")
         .output()
         .expect("run pnpm deploy");
 
-    assert!(!output.status.success(), "deploy --dry-run must fail");
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    assert!(stderr.contains("ERR_PNPM_DEPLOY_DRY_RUN"), "unexpected stderr:\n{stderr}");
+    assert!(!output.status.success(), "deploy {options:?} must fail");
     let entries: Vec<_> = fs::read_dir(&deploy_dir)
         .unwrap()
         .map(Result::unwrap)
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(entries, ["keep.txt"]);
-    assert!(!pnpm_home.exists(), "deploy --dry-run must not place a store");
+    assert!(!pnpm_home.exists(), "deploy {options:?} must not place a store");
+    String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
 /// Undo miette's report wrapping so phrase assertions don't depend on

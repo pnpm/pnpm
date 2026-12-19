@@ -54,6 +54,7 @@ pub(in super::super) fn deploy<'a>(
         return dispatch_script::run(ctx, run_args);
     }
     // Ahead of the config load, which probes the store location on disk.
+    script_override::exit_on_deferred_rejection(ctx);
     args.reject_dry_run()?;
     let cfg = (ctx.loaders.config)()?;
     let reporter = selected_reporter();

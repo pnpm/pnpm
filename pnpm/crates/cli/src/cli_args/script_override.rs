@@ -176,8 +176,6 @@ pub(crate) fn resolve_from_project(
     }))
 }
 
-/// The second step of [`resolve`], once no project script replaced the
-/// built-in command.
 pub(crate) fn check_workspace_root_script(
     ctx: &RunCtx<'_>,
     config: &Config,
@@ -186,12 +184,7 @@ pub(crate) fn check_workspace_root_script(
     if ctx.typed_command.builtin_command_forced {
         return Ok(());
     }
-    if let Some(rejection) = &ctx.typed_command.rejection {
-        // A diagnostic that cannot be printed still ends the command with
-        // its code, as clap's own `exit` does.
-        let _ = rejection.print();
-        pnpm_executor::exit(rejection.exit_code());
-    }
+    exit_on_deferred_rejection(ctx);
     let dir = ctx.locations.dir;
     if let Some(workspace_dir) = config.workspace_dir.as_deref()
         && lexical_normalize(workspace_dir) != lexical_normalize(dir)
@@ -200,6 +193,17 @@ pub(crate) fn check_workspace_root_script(
         return Err(ScriptOverrideInWorkspaceRoot { command: command_name.to_string() }.into());
     }
     Ok(())
+}
+
+/// Exit with the error the built-in command deferred, once no project
+/// script took the command line. See [`TypedCommandLine::defer_rejection`].
+pub(crate) fn exit_on_deferred_rejection(ctx: &RunCtx<'_>) {
+    if let Some(rejection) = &ctx.typed_command.rejection {
+        // A diagnostic that cannot be printed still ends the command with
+        // its code, as clap's own `exit` does.
+        let _ = rejection.print();
+        pnpm_executor::exit(rejection.exit_code());
+    }
 }
 
 /// Whether `manifest` declares a `command_name` script with a body to run.
