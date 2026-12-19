@@ -69,14 +69,6 @@ pub(crate) fn install_native_shim_from(
     target: &ShimTarget,
 ) -> io::Result<()> {
     fs::create_dir_all(bin_dir)?;
-    // A legacy shim, or a direct shim being turned context-aware, may hold
-    // the slot in the text flavors. On Unix the executable replaces the
-    // single flavor in place.
-    if cfg!(windows) {
-        for flavor in ["", ".cmd", ".ps1"] {
-            remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
-        }
-    }
     let target_file = target_file_path(bin_dir, name);
     let executable = executable_path(bin_dir, name);
     write_native_shim_target(bin_dir, name, target)?;
@@ -90,7 +82,18 @@ pub(crate) fn install_native_shim_from(
         if !executable.exists() {
             let _ = fs::remove_file(&target_file);
         }
-    })
+    })?;
+    // A legacy shim, or a direct shim being turned context-aware, may hold
+    // the slot in the text flavors. On Unix the executable replaces the
+    // single flavor in place. Remove the text flavors after the native shim
+    // is published, with the extensionless launcher last so its markers keep
+    // the shim discoverable for a retry if an earlier removal fails.
+    if cfg!(windows) {
+        for flavor in [".cmd", ".ps1", ""] {
+            remove_if_exists(&bin_dir.join(format!("{name}{flavor}")))?;
+        }
+    }
+    Ok(())
 }
 
 /// Remove the shim `name` and its sidecar. A missing shim is not an error.
