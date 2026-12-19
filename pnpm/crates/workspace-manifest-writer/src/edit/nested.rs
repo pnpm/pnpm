@@ -163,7 +163,7 @@ fn render_flow_chain(chain: &[&str], key: &str, value: &str) -> String {
 }
 
 fn recorded_value(text: &str, path: &[&str], key: &str) -> Option<serde_json::Value> {
-    let document = serde_saphyr::from_str::<serde_json::Value>(text).ok()?;
+    let document = crate::model::decode_yaml::<serde_json::Value>(text).ok()?;
     path.iter()
         .chain(std::iter::once(&key))
         .try_fold(&document, |value, name| value.get(name))

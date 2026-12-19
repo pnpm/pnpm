@@ -89,7 +89,7 @@ fn recorded_skills_dirs(text: &str) -> Option<Vec<String>> {
         dirs: Option<Vec<String>>,
     }
 
-    serde_saphyr::from_str::<SkillsDirsProbe>(text).ok()?.skills?.dirs
+    crate::model::decode_yaml::<SkillsDirsProbe>(text).ok()?.skills?.dirs
 }
 
 /// Upsert `globalPackagesConfig.skills.dirs` in the global `config.yaml`.

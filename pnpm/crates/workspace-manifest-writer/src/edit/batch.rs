@@ -220,7 +220,8 @@ impl ManifestBatch {
 
     fn recorded_nested_value(&mut self, path: &[&str], key: &str) -> Option<serde_json::Value> {
         if matches!(self.nested_doc, NestedDocCache::Unloaded) {
-            self.nested_doc = match serde_saphyr::from_str::<serde_json::Value>(&self.original) {
+            self.nested_doc = match crate::model::decode_yaml::<serde_json::Value>(&self.original)
+            {
                 Ok(value) => NestedDocCache::Parsed(value),
                 Err(_) => NestedDocCache::Invalid,
             };

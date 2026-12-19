@@ -259,7 +259,7 @@ pub(crate) fn remove_top_level_field(manifest: &mut Manifest, key: &str) -> bool
 /// Decode the current value of top-level `key` as JSON, or `None` when the key
 /// is absent or the document does not parse. Used for no-op detection.
 fn current_top_level_value(text: &str, key: &str) -> Option<serde_json::Value> {
-    let map: IndexMap<String, serde_json::Value> = serde_saphyr::from_str(text).ok()?;
+    let map: IndexMap<String, serde_json::Value> = crate::model::decode_yaml(text).ok()?;
     map.get(key).cloned()
 }
 

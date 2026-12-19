@@ -186,7 +186,7 @@ fn allow_builds_keys_in_text(text: &str) -> Vec<String> {
         #[serde(default, rename = "allowBuilds")]
         allow_builds: Option<IndexMap<String, serde::de::IgnoredAny>>,
     }
-    serde_saphyr::from_str::<OnlyAllowBuilds>(text)
+    crate::model::decode_yaml::<OnlyAllowBuilds>(text)
         .ok()
         .and_then(|parsed| parsed.allow_builds)
         .map(IndexMap::into_keys)

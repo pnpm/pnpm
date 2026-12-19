@@ -11,13 +11,24 @@ use pnpm_workspace::map_settings::{
     MapSetting,
     Rules,
 };
-use serde::Deserialize;
+use serde::{
+    Deserialize,
+    de::DeserializeOwned,
+};
 use serde_saphyr::granit_parser::{
     Scanner,
     StrInput,
     TokenType,
 };
 use std::collections::HashSet;
+
+/// Decode YAML with the YAML 1.2 boolean spellings the writer emits, so
+/// words such as `yes`, `no`, and `on` stay strings in package names and
+/// selectors.
+pub(crate) fn decode_yaml<T: DeserializeOwned>(text: &str) -> Result<T, serde_saphyr::Error> {
+    let options = serde_saphyr::options! { strict_booleans: true };
+    serde_saphyr::from_str_with_options(text, options)
+}
 
 /// The `catalog:` / `catalogs:` slice of a `pnpm-workspace.yaml`, decoded
 /// twice over the same source: once for the ordered top-level key list, once
@@ -284,7 +295,7 @@ impl Manifest {
             });
         }
 
-        let data: CatalogData = serde_saphyr::from_str::<Option<CatalogData>>(&text)
+        let data: CatalogData = decode_yaml::<Option<CatalogData>>(&text)
             .map_err(Box::new)?
             .unwrap_or_default();
         let sections = MapSections::from_data(&data);
@@ -318,7 +329,7 @@ impl Manifest {
 
 fn parse_top_level_keys(text: &str) -> Result<Vec<String>, Box<serde_saphyr::Error>> {
     let top: Option<IndexMap<String, serde::de::IgnoredAny>> =
-        serde_saphyr::from_str(text).map_err(Box::new)?;
+        decode_yaml(text).map_err(Box::new)?;
     if let Some(map) = top {
         return Ok(map.into_keys().collect());
     }
@@ -453,5 +464,21 @@ impl ManifestDocument {
             text.insert(0, '\u{feff}');
         }
         Ok(text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Manifest;
+
+    #[test]
+    fn yaml_1_1_boolean_words_stay_strings_in_package_keys() {
+        let yaml = "overrides:\n  yes: 1.0.0\n  on: ^2.0.0\ncatalog:\n  no: ^3.0.0\n";
+        let manifest = Manifest::parse(Some(yaml)).expect("parse workspace manifest");
+        let overrides = manifest.overrides.expect("overrides");
+        assert_eq!(overrides.get("yes").map(String::as_str), Some("1.0.0"));
+        assert_eq!(overrides.get("on").map(String::as_str), Some("^2.0.0"));
+        let catalog = manifest.catalogs.default.expect("default catalog");
+        assert_eq!(catalog.get("no").map(String::as_str), Some("^3.0.0"));
     }
 }
