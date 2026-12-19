@@ -229,8 +229,9 @@ pub(super) fn link_node_bin(
 /// warn-and-continue.
 ///
 /// Returns `Ok(true)` when the symlink path handled the bin, `Ok(false)`
-/// when the caller must fall through to the shim path (Windows, where
-/// the setting is inert, pnpm gates on `!isWindows()` the same way).
+/// when the caller must fall through to the shim path: a shim already
+/// points at the target, or the platform is Windows, where the setting is
+/// inert (pnpm gates on `!isWindows()` the same way).
 #[cfg(any(unix, target_os = "wasi"))]
 pub(super) fn link_symlinked_executable<Sys>(
     target_path: &Path,
@@ -244,13 +245,14 @@ where
     // pnpm's warm-install short-circuit also accepts an existing shim
     // that points at the target, so enabling the setting rewrites no
     // valid shims, only bins that are missing or wrong get the
-    // symlink form. (Symlinks already pointing at the target were
-    // accepted before this branch was reached.)
+    // symlink form. Such a shim goes to the shim path, which keeps it
+    // only while its body is current. (Symlinks already pointing at the
+    // target were accepted before this branch was reached.)
     if matches!(
         Sys::read_to_string(shim_path),
         Ok(existing) if is_shim_pointing_at(&existing, shim_path, target_path),
     ) {
-        return Ok(true);
+        return Ok(false);
     }
     let link_target = match shim_path.parent() {
         Some(bins_dir) => pnpm_fs::relative_path(bins_dir, target_path),
