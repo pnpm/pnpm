@@ -789,6 +789,33 @@ fn deploy_from_shared_lockfile_installs_the_workspace_root_without_its_nested_pr
     drop((root, mock_instance));
 }
 
+#[test]
+fn deploy_rejects_dry_run_without_touching_the_target() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_reachability_workspace(&workspace);
+    let deploy_dir = workspace.join("deploy");
+    fs::create_dir(&deploy_dir).unwrap();
+    fs::write(deploy_dir.join("keep.txt"), "kept").unwrap();
+
+    let output = pnpm_cmd(&workspace)
+        .with_args(["--filter", "app", "deploy", "--dry-run", "--force", "deploy"])
+        .output()
+        .expect("run pnpm deploy");
+
+    assert!(!output.status.success(), "deploy --dry-run must fail");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(stderr.contains("ERR_PNPM_DEPLOY_DRY_RUN"), "unexpected stderr:\n{stderr}");
+    let entries: Vec<_> = fs::read_dir(&deploy_dir)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(entries, ["keep.txt"]);
+
+    drop((root, mock_instance));
+}
+
 /// Undo miette's report wrapping so phrase assertions don't depend on
 /// where the temp-path length lands the wrap point: drop the box-gutter
 /// glyphs and collapse the message back onto one line.

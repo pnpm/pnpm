@@ -55,6 +55,7 @@ pub(in super::super) fn deploy<'a>(
     if let Some(run_args) = script_override::resolve(ctx, cfg, "deploy")? {
         return dispatch_script::run(ctx, run_args);
     }
+    args.reject_dry_run()?;
     apply_install_cli_config(cfg, &args.install_args);
     Ok(Box::pin(async move {
         let config_root = derive_config_root(&mut *cfg, dir, reporter)
