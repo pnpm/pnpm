@@ -1171,6 +1171,27 @@ fn npm_alias_reuses_only_the_named_package_from_the_routed_registry() {
     }
 }
 
+/// An `npm:` body that is a semver range names the alias package.
+#[test]
+fn npm_range_without_a_name_reuses_the_alias_package() {
+    let registries = registry_context(HashMap::from([(
+        "default".to_string(),
+        "https://registry.example/".to_string(),
+    )]));
+    let alias: PkgName = "myfoo".parse().unwrap();
+    for (key, specifier, expected) in [
+        ("myfoo@1.2.0", "npm:^1.0.0", Some(true)),
+        ("myfoo@1.2.0", "npm:^2.0.0", Some(false)),
+        ("other@1.2.0", "npm:^1.0.0", Some(false)),
+    ] {
+        assert_eq!(
+            super::locked_child_admits(&alias, &key.parse().unwrap(), specifier, &registries),
+            expected,
+            "{key} {specifier}",
+        );
+    }
+}
+
 #[test]
 fn directory_entry_seeds_children_only_for_an_unchanged_specifier() {
     let mut lockfile = single_dep_lockfile("fixture", "workspace:*", "file:../fixture");
