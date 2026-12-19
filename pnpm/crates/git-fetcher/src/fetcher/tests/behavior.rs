@@ -195,10 +195,7 @@ fn checkout_commit_accepts_an_uppercase_commit_hash() {
         git_config: &[],
     })
     .expect("checkout accepts an uppercase commit hash");
-    assert_eq!(
-        exec_git(&["rev-parse", "HEAD"], Some(&dest)).unwrap().trim(),
-        commit,
-    );
+    assert_eq!(exec_git(&["rev-parse", "HEAD"], Some(&dest)).unwrap().trim(), commit,);
 }
 
 #[tokio::test(flavor = "multi_thread")]

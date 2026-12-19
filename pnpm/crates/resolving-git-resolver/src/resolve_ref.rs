@@ -135,11 +135,7 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
 /// or SHA-256 commit hash, abbreviated or full, in either letter case.
 fn is_committish(ref_: &str) -> bool {
     let bytes = ref_.as_bytes();
-    bytes.len() >= 7
-        && bytes.len() <= 64
-        && bytes
-            .iter()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F'))
+    bytes.len() >= 7 && bytes.len() <= 64 && bytes.iter().all(u8::is_ascii_hexdigit)
 }
 
 fn starts_with_ignore_ascii_case(value: &str, prefix: &str) -> bool {
