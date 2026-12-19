@@ -51,6 +51,13 @@ pub(super) fn extract_first_member(
     (extracted, tar_integrity)
 }
 
+/// The tar a `.tgz` decodes to, read the way extraction reads it: the first
+/// gzip member, and the members after it only when the tar runs past the
+/// first.
+pub fn gzip_tar_reader(gz_data: impl Read) -> impl Read {
+    GzipMembers::new(std::io::BufReader::new(gz_data))
+}
+
 /// Decodes the first gzip member of a `.tgz`, and the members after it when
 /// a read reaches the end of the first.
 struct GzipMembers<Compressed: BufRead> {

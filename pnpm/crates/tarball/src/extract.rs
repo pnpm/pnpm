@@ -45,6 +45,7 @@ pub use publication::{
     PublicationArchiveError,
     read_publication_archive,
 };
+pub use streaming::gzip_tar_reader;
 pub(crate) use streaming::{
     BodyChunkReceiver,
     BodyChunkSender,

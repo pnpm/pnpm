@@ -54,6 +54,7 @@ pub use extract::{
     PublicationArchiveError,
     TarInspection,
     TarLimits,
+    gzip_tar_reader,
     inspect_tar,
     read_buffered_tar_entry,
     read_publication_archive,
