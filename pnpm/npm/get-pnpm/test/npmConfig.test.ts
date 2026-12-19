@@ -45,6 +45,16 @@ test('converts credentials in the configured registry URL to Basic auth', () => 
   })
 })
 
+test('sends no credentials from the registry URL to a plain-HTTP registry on another machine', () => {
+  assert.deepEqual(registryConfigFromEnv({ env: { npm_config_registry: 'http://user:p%40ss@registry.example.test/npm' } }), {
+    registry: 'http://registry.example.test/npm/',
+  })
+  assert.equal(
+    registryConfigFromEnv({ env: { npm_config_registry: 'http://user:p%40ss@localhost:4873/npm' } }).headers?.authorization,
+    `Basic ${Buffer.from('user:p@ss').toString('base64')}`
+  )
+})
+
 test('reads a registry-scoped auth token from the user npmrc', () => {
   const root = tempDir()
   const home = path.join(root, 'home')

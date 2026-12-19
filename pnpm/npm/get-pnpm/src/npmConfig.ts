@@ -77,6 +77,7 @@ function registryAndEmbeddedAuth (rawRegistry: string): RegistryConfig {
   const password = decodeURIComponent(url.password)
   url.username = ''
   url.password = ''
+  if (!isUrlSecureForCredentials(url)) return { registry: url.href }
   return {
     registry: url.href,
     authPath: normalizedPath(url.pathname),
