@@ -118,7 +118,10 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     }
     let commit_prefix = committish.then_some(commit_prefix.as_str());
     let commit = resolve_ref_from_refs(&refs, repo, ref_, commit_prefix, range)?;
+    // A tip that does not start with an uppercase reference matched it by
+    // name, as `ls-remote` prints no uppercase hash. That name stays valid.
     if let Some(commit_prefix) = commit_prefix
+        && commit_prefix == ref_
         && !commit.starts_with(commit_prefix)
     {
         return Err(GitResolveRefError::AmbiguousRef { ref_: ref_.to_string(), commit });

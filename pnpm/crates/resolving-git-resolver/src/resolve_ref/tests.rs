@@ -90,6 +90,13 @@ async fn uppercase_partial_commit_matches_single_ref() {
     assert_eq!(commit, "deadbeef1234567890123456789012345678abcd");
 }
 
+#[tokio::test]
+async fn uppercase_hex_branch_resolves_to_its_tip() {
+    let stub = stub("0000000000000000000000000000000000000000\trefs/heads/DEADBEEF\n");
+    let commit = resolve_ref(&stub, "repo", "DEADBEEF", None).await.unwrap();
+    assert_eq!(commit, "0000000000000000000000000000000000000000");
+}
+
 const SHA256_COMMIT: &str = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
 
 #[tokio::test]
