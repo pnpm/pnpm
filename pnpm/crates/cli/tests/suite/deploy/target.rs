@@ -11,6 +11,36 @@ use super::{
 use assert_cmd::assert::OutputAssertExt;
 
 #[test]
+fn deploy_rejects_dry_run_without_creating_the_target() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    write_workspace(&workspace, false);
+
+    let output = pacquet
+        .with_args(["--filter", "app", "deploy", "--dry-run", "deploy"])
+        .output()
+        .expect("run pacquet deploy");
+    assert!(!output.status.success());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("ERR_PNPM_DEPLOY_DRY_RUN_UNSUPPORTED") && stderr.contains("--dry-run"),
+        "unexpected stderr:\n{stderr}",
+    );
+    assert!(
+        !workspace.join("deploy").exists(),
+        "rejected dry-run deploy must not create the target directory",
+    );
+
+    drop((root, mock_instance));
+}
+
+#[test]
 fn deploy_refuses_non_empty_target_without_force() {
     let CommandTempCwd {
         pacquet,

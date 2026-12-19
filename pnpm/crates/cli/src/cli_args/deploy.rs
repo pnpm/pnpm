@@ -197,6 +197,13 @@ enum DeployError {
     #[diagnostic(code(ERR_PNPM_INVALID_DEPLOY_TARGET))]
     InvalidDeployTarget,
 
+    #[display("The --dry-run flag is not supported by pnpm deploy")]
+    #[diagnostic(
+        code(ERR_PNPM_DEPLOY_DRY_RUN_UNSUPPORTED),
+        help("Remove --dry-run; deploy writes a self-contained project to the target directory.")
+    )]
+    DryRunUnsupported,
+
     #[display("Deploy path {} is not empty", deploy_dir.display())]
     #[diagnostic(code(ERR_PNPM_DEPLOY_DIR_NOT_EMPTY))]
     DeployDirNotEmpty { deploy_dir: PathBuf },
@@ -284,6 +291,9 @@ impl DeployArgs {
         config: &'static Config,
         dir: &Path,
     ) -> miette::Result<()> {
+        if self.install_args.materialization.dry_run {
+            return Err(DeployError::DryRunUnsupported.into());
+        }
         let workspace_dir =
             config.workspace_dir.as_deref().ok_or_else(|| cannot_deploy_error(dir))?;
         let selected = select_project(config, workspace_dir, dir)?;
