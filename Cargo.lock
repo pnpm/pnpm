@@ -5385,6 +5385,7 @@ dependencies = [
  "pnpm-package-manifest",
  "pnpm-resolving-parse-wanted-dependency",
  "pnpm-resolving-resolver-base",
+ "pnpm-semver-include-prerelease",
  "pnpm-semver-increment",
  "pnpm-text-sanitize",
  "pnpm-workspace",

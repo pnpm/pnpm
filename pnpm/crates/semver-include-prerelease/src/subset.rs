@@ -14,12 +14,12 @@ use node_semver::{
     Range,
 };
 
-use token::{
-    glue_operators_to_versions,
-    npm_upper_bound,
-};
+use token::npm_upper_bound;
 
-use crate::is_valid_semver_range;
+use crate::{
+    glue_operators_to_versions,
+    is_valid_semver_range,
+};
 
 mod token;
 
