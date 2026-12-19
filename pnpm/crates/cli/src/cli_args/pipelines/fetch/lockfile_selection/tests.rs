@@ -203,3 +203,71 @@ importers:
         "expected rewritten catalog override in {deps:?}",
     );
 }
+
+#[test]
+fn rejects_path_traversal_importer_ids() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  ../escape: {}
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+
+    let err = build_lockfile_projects_and_graphs(
+        &lockfile,
+        temp_dir.path(),
+        HashMap::new(),
+        LockfileGraphOptions::default(),
+    )
+    .err()
+    .expect("unsafe importer id must fail");
+    assert!(err.to_string().contains("../escape"), "unexpected error: {err}");
+}
+
+#[test]
+fn prod_dependency_overrides_dev_dependency_with_same_name_for_edges() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  packages/app:
+    dependencies:
+      helper:
+        specifier: workspace:*
+        version: link:../lib
+    devDependencies:
+      helper:
+        specifier: workspace:*
+        version: link:../overridden-dev
+      dev-only:
+        specifier: workspace:*
+        version: link:../dev-only
+  packages/lib: {}
+  packages/overridden-dev: {}
+  packages/dev-only: {}
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+    let root = temp_dir.path();
+
+    let graphs = build_lockfile_projects_and_graphs(
+        &lockfile,
+        root,
+        HashMap::new(),
+        LockfileGraphOptions::default(),
+    )
+    .expect("build lockfile graphs");
+    let deps = &graphs.all_graph[&root.join("packages/app")].dependencies;
+    assert!(deps.contains(&root.join("packages/lib")));
+    assert!(deps.contains(&root.join("packages/dev-only")));
+    assert!(
+        !deps.contains(&root.join("packages/overridden-dev")),
+        "overridden dev dependency must not become an edge: {deps:?}",
+    );
+}

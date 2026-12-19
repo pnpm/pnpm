@@ -1,4 +1,7 @@
-use pnpm_deps_restorer::importer_root_dir;
+use pnpm_deps_restorer::{
+    importer_root_dir,
+    validate_importer_id,
+};
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     Lockfile,
@@ -154,6 +157,9 @@ pub(super) fn build_lockfile_projects_and_graphs(
         .map(String::as_str)
         .collect();
     importer_ids.sort_unstable();
+    for importer_id in &importer_ids {
+        validate_importer_id(importer_id)?;
+    }
 
     let resolver = LockfileEdgeResolver::new(lockfile, lockfile_dir, &importer_ids);
     let mut graphs = LockfileGraphs::with_capacity(importer_ids.len(), options);
@@ -268,15 +274,17 @@ impl<'a> LockfileEdgeResolver<'a> {
             EdgeScope::All => true,
             EdgeScope::ProdOnly => false,
         };
+        let mut by_name = HashMap::new();
         let maps = [
-            snapshot.dependencies.as_ref(),
-            snapshot.optional_dependencies.as_ref(),
             include_dev.then_some(snapshot.dev_dependencies.as_ref()).flatten(),
+            snapshot.optional_dependencies.as_ref(),
+            snapshot.dependencies.as_ref(),
         ];
-        let edges: BTreeSet<PathBuf> = maps
+        for (pkg_name, spec) in maps.into_iter().flatten().flatten() {
+            by_name.insert(pkg_name, spec);
+        }
+        let edges: BTreeSet<PathBuf> = by_name
             .into_iter()
-            .flatten()
-            .flatten()
             .filter_map(|(pkg_name, spec)| self.resolve_dependency(importer_dir, pkg_name, spec))
             .filter(|target| target != importer_dir)
             .collect();

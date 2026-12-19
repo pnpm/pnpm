@@ -30,7 +30,10 @@ use graph::{
 };
 use indexmap::IndexMap;
 use pnpm_config::Config;
-use pnpm_deps_restorer::importer_root_dir;
+use pnpm_deps_restorer::{
+    importer_root_dir,
+    validate_importer_id,
+};
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES;
@@ -62,6 +65,9 @@ pub(super) fn all_importer_manifests_exist(lockfile: &Lockfile, lockfile_dir: &P
     lockfile.importers
         .keys()
         .all(|importer_id| {
+            if validate_importer_id(importer_id).is_err() {
+                return false;
+            }
             let dir = importer_root_dir(lockfile_dir, importer_id);
             PROJECT_MANIFEST_BASENAMES
                 .iter()
@@ -128,14 +134,15 @@ fn build_install_selection<Rep: Reporter>(
         workspace_prefix: Some(workspace_root.to_string_lossy().into_owned()),
     }));
 
-    let mut install =
-        install_targets(&selected_dirs, &graphs.projects, workspace_root, (config, prefix))?;
+    let mut target_dirs = selected_dirs.clone();
     let normalized_workspace_root = lexical_normalize(workspace_root);
     if !config.prune_direct_dependencies
         && graphs.all_graph.contains_key(&normalized_workspace_root)
     {
-        Arc::make_mut(&mut install.dirs).insert(normalized_workspace_root);
+        target_dirs.insert(normalized_workspace_root);
     }
+    let install =
+        install_targets(&target_dirs, &graphs.projects, workspace_root, (config, prefix))?;
     let project_dependencies = ordered_dirs
         .iter()
         .map(|dir| (dir.clone(), Vec::new()))
