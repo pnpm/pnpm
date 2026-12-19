@@ -206,15 +206,9 @@ fn comparator_interval(
 /// The comparator's operator and the version text after it. A version with
 /// no operator is npm's implicit `=`.
 fn split_operator(comparator: &str) -> (&str, &str) {
-    for (prefix, operator) in [
-        (">=", "=>"),
-        (">", ">"),
-        ("<=", "<="),
-        ("<", "<"),
-        ("^", "^"),
-        ("~", "~"),
-        ("=", "="),
-    ] {
+    for (prefix, operator) in
+        [(">=", "=>"), (">", ">"), ("<=", "<="), ("<", "<"), ("^", "^"), ("~", "~"), ("=", "=")]
+    {
         if let Some(rest) = comparator.strip_prefix(prefix) {
             return (operator, rest);
         }
@@ -275,10 +269,12 @@ pub(super) fn parse_range_to_intervals(range: &str) -> Option<Vec<Interval>> {
 /// then drops.
 fn parse_comparator_set(part: &str) -> Option<Interval> {
     let mut interval = Interval { lower: Bound::Unbounded, upper: Bound::Unbounded };
-    let mut tokens = part.split_whitespace().peekable();
+    let mut tokens = part.split_whitespace();
     while let Some(token) = tokens.next() {
         let attached = if is_bare_operator(token) {
-            tokens.next().map(|version| format!("{token}{version}"))
+            tokens
+                .next()
+                .map(|version| format!("{token}{version}"))
         } else {
             None
         };
