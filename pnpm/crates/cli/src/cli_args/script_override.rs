@@ -136,8 +136,27 @@ pub(crate) fn resolve(
     config: &Config,
     command_name: &str,
 ) -> miette::Result<Option<RunArgs>> {
-    if !project_script_replaces_builtin(ctx, command_name)? {
-        return resolve_workspace_root_conflict(ctx, config, command_name);
+    let run_args = resolve_from_project(ctx, command_name)?;
+    if run_args.is_none() {
+        check_workspace_root_script(ctx, config, command_name)?;
+    }
+    Ok(run_args)
+}
+
+/// The first step of [`resolve`]: the script of the current project that
+/// replaces the built-in command. It reads only the project manifest, so
+/// a caller can run it before it loads `Config`. When it returns `None`,
+/// the caller finishes with [`check_workspace_root_script`].
+pub(crate) fn resolve_from_project(
+    ctx: &RunCtx<'_>,
+    command_name: &str,
+) -> miette::Result<Option<RunArgs>> {
+    if ctx.typed_command.builtin_command_forced {
+        return Ok(None);
+    }
+    if !declares_script(safe_read_project_manifest_only(ctx.locations.dir)?.as_ref(), command_name)
+    {
+        return Ok(None);
     }
     ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
     Ok(Some(RunArgs {
@@ -157,39 +176,30 @@ pub(crate) fn resolve(
     }))
 }
 
-/// Whether the current project's own `command_name` script replaces the
-/// built-in command. Reads only the project manifest, so a caller can
-/// decide before it loads the config.
-pub(crate) fn project_script_replaces_builtin(
-    ctx: &RunCtx<'_>,
-    command_name: &str,
-) -> miette::Result<bool> {
-    if ctx.typed_command.builtin_command_forced {
-        return Ok(false);
-    }
-    let manifest = safe_read_project_manifest_only(ctx.locations.dir)?;
-    Ok(declares_script(manifest.as_ref(), command_name))
-}
-
-fn resolve_workspace_root_conflict(
+/// The second step of [`resolve`], once no project script replaced the
+/// built-in command.
+pub(crate) fn check_workspace_root_script(
     ctx: &RunCtx<'_>,
     config: &Config,
     command_name: &str,
-) -> miette::Result<Option<RunArgs>> {
-    let dir = ctx.locations.dir;
+) -> miette::Result<()> {
+    if ctx.typed_command.builtin_command_forced {
+        return Ok(());
+    }
     if let Some(rejection) = &ctx.typed_command.rejection {
         // A diagnostic that cannot be printed still ends the command with
         // its code, as clap's own `exit` does.
         let _ = rejection.print();
         pnpm_executor::exit(rejection.exit_code());
     }
+    let dir = ctx.locations.dir;
     if let Some(workspace_dir) = config.workspace_dir.as_deref()
         && lexical_normalize(workspace_dir) != lexical_normalize(dir)
         && declares_script(safe_read_project_manifest_only(workspace_dir)?.as_ref(), command_name)
     {
         return Err(ScriptOverrideInWorkspaceRoot { command: command_name.to_string() }.into());
     }
-    Ok(None)
+    Ok(())
 }
 
 /// Whether `manifest` declares a `command_name` script with a body to run.
