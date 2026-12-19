@@ -744,7 +744,10 @@ fn project_dotted_delete_removes_one_field_from_the_workspace_manifest() {
 fn stdout_json(command: &mut Command) -> serde_json::Value {
     let output = command.output().expect("run pnpm config get");
     assert!(output.status.success(), "stderr={}", String::from_utf8_lossy(&output.stderr));
-    serde_json::from_slice(&output.stdout).expect("pnpm config get prints JSON for a list")
+    let value =
+        serde_json::from_slice(&output.stdout).expect("pnpm config get prints JSON for a list");
+    dbg!(&value);
+    value
 }
 
 #[test]

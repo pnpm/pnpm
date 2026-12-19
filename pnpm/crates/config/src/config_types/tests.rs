@@ -397,11 +397,9 @@ fn wrap_scalar_for_list_setting_wraps_only_list_settings() {
 
     for target in [YamlConfigTarget::Global, YamlConfigTarget::Project] {
         for key in ["minimumReleaseAgeExclude", "trustPolicyExclude", "publicHoistPattern"] {
-            assert_eq!(
-                wrap_scalar_for_list_setting(key, json!("is-odd"), target),
-                json!(["is-odd"]),
-                "{key} {target:?}",
-            );
+            let wrapped = wrap_scalar_for_list_setting(key, json!("is-odd"), target);
+            dbg!(key, target, &wrapped);
+            assert_eq!(wrapped, json!(["is-odd"]));
         }
         assert_eq!(
             wrap_scalar_for_list_setting("nodeLinker", json!("hoisted"), target),
@@ -411,10 +409,10 @@ fn wrap_scalar_for_list_setting_wraps_only_list_settings() {
             wrap_scalar_for_list_setting("childConcurrency", json!("lots"), target),
             json!("lots"),
         );
-        assert_eq!(
-            wrap_scalar_for_list_setting("minimumReleaseAgeExclude", json!(false), target),
-            json!(["false"]),
-        );
+        let wrapped =
+            wrap_scalar_for_list_setting("minimumReleaseAgeExclude", json!(false), target);
+        dbg!(target, &wrapped);
+        assert_eq!(wrapped, json!(["false"]));
         assert_eq!(
             wrap_scalar_for_list_setting("strictPeerDependencies", json!(true), target),
             json!(true),
