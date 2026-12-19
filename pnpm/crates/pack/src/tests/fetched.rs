@@ -301,3 +301,24 @@ fn ignores_a_gzip_member_after_the_tar() {
         ["package.json"],
     );
 }
+
+/// The same holds when the tar itself spans two members.
+#[test]
+fn ignores_a_gzip_member_after_a_tar_split_across_members() {
+    let manifest = serde_json::to_string(&json!({ "name": "foo", "version": "1.0.0" })).unwrap();
+    let tar = tar_bytes(&[("package/package.json", manifest.as_str()), ("package/index.js", "x")]);
+    let first_entry_len = 512 + manifest.len().div_ceil(512) * 512;
+    let mut bytes = gzip(&tar[..first_entry_len]);
+    bytes.extend(gzip(&tar[first_entry_len..]));
+    bytes.extend(gzip(b"x"));
+
+    let archive = read_fetched_archive(&bytes, "foo.tgz", 1024 * 1024).unwrap();
+
+    assert_eq!(
+        archive.files
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["index.js", "package.json"],
+    );
+}
