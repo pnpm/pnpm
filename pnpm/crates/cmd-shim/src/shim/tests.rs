@@ -520,7 +520,7 @@ fn search_script_runtime_ignores_a_shebang_with_shell_syntax() {
         "#!/usr/bin/env node && touch pwned",
         "#!/usr/bin/env node; touch pwned",
         "#!/usr/bin/env node `touch pwned`",
-        "#!/usr/bin/env node \"$HOME\"",
+        r#"#!/usr/bin/env node "$HOME""#,
     ];
     for shebang in shebangs {
         let js = tmp.path().join("script.js");
