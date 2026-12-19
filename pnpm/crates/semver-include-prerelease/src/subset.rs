@@ -14,12 +14,12 @@ use node_semver::{
     Range,
 };
 
-use token::{
-    glue_operators_to_versions,
-    npm_upper_bound,
-};
+use token::npm_upper_bound;
 
-use crate::is_valid_semver_range;
+use crate::{
+    is_valid_semver_range,
+    split_comparators,
+};
 
 mod token;
 
@@ -220,19 +220,21 @@ fn split_bound_operator(token: &str) -> (BoundOp, &str) {
 }
 
 fn parse_comparator_ranges(alternative: &str) -> Option<Vec<Range>> {
-    let glued = glue_operators_to_versions(alternative);
-    let tokens: Vec<&str> = glued.split_whitespace().collect();
+    let tokens = split_comparators(alternative);
     if tokens.is_empty() {
         return Some(vec![Range::any()]);
     }
     let mut ranges = Vec::with_capacity(tokens.len());
     let mut index = 0;
     while index < tokens.len() {
-        let is_hyphen = tokens.get(index + 1) == Some(&"-") && index + 2 < tokens.len();
+        let is_hyphen = tokens
+            .get(index + 1)
+            .is_some_and(|token| token == "-")
+            && index + 2 < tokens.len();
         let (range, width) = if is_hyphen {
-            parse_hyphen_comparator(tokens[index], tokens[index + 2])?
+            parse_hyphen_comparator(&tokens[index], &tokens[index + 2])?
         } else {
-            (parse_single_comparator(tokens[index])?, 1)
+            (parse_single_comparator(&tokens[index])?, 1)
         };
         ranges.push(range);
         index += width;

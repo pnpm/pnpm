@@ -1,6 +1,7 @@
 //! npm `semver` version and range semantics, built on `node_semver`.
 
 pub use exact_version::parse_exact_version;
+pub use operator_spacing::split_comparators;
 pub use semver_range::{
     ANY_VERSION_RANGE,
     is_any_version_range,
@@ -27,6 +28,7 @@ use semver_range::{
 };
 
 mod exact_version;
+mod operator_spacing;
 mod semver_range;
 mod subset;
 mod version_change;

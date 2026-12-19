@@ -1,22 +1,6 @@
 //! Token rewrites that line `node_semver` up with npm before a subset check
 //! parses a comparator.
 
-/// Removes the whitespace an operator may carry before its version, so
-/// `>= 1.2` stays one comparator instead of splitting into two tokens.
-pub(super) fn glue_operators_to_versions(alternative: &str) -> String {
-    let mut glued = String::with_capacity(alternative.len());
-    let mut chars = alternative.chars().peekable();
-    while let Some(char) = chars.next() {
-        glued.push(char);
-        if matches!(char, '<' | '>' | '=' | '~' | '^') {
-            while chars.peek().is_some_and(char::is_ascii_whitespace) {
-                chars.next();
-            }
-        }
-    }
-    glued
-}
-
 /// npm reads a `<` bound whose version omits a component as excluding
 /// every prerelease of the version it stops at: `<18` is `<18.0.0-0`.
 /// `node_semver` reads it as `<18.0.0`, which admits `18.0.0-rc.1` once

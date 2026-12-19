@@ -249,6 +249,46 @@ fn test_intersect_multiple_ranges_exact() {
     assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some("16.1.0"));
 }
 
+#[test]
+fn intersect_reads_an_explicit_equals_as_an_exact_version() {
+    for exact in ["=1.2.3", "= 1.2.3"] {
+        let version_ranges = vec![exact.to_string(), "^1.0.0".to_string()];
+        assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some("1.2.3"), "{exact}");
+    }
+}
+
+#[test]
+fn intersect_reads_an_operator_followed_by_whitespace_as_one_comparator() {
+    let version_ranges = vec![">= 1.2.3".to_string(), "< 2.0.0".to_string()];
+    assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.2.3 <2.0.0"));
+    for spaced in [">= 1.2.3 < 2.0.0", ">=\u{00a0}1.2.3 <\u{00a0}2.0.0"] {
+        let version_ranges = vec![spaced.to_string(), "^ 1.5.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.5.0 <2.0.0"),
+            "{spaced:?}",
+        );
+    }
+}
+
+#[test]
+fn intersect_splits_comparators_on_npm_whitespace() {
+    let version_ranges = vec![">=1.0.0\u{feff}<2.0.0".to_string(), "^1.5.0".to_string()];
+    assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.5.0 <2.0.0"));
+}
+
+#[test]
+fn intersect_reads_tilde_greater_than_as_tilde() {
+    for tilde in ["~>1.2.3", "~> 1.2.3"] {
+        let version_ranges = vec![tilde.to_string(), "^1.0.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.2.3 <1.3.0"),
+            "{tilde}",
+        );
+    }
+}
+
 /// Every range here is `>=1.0.0` in disguise. Without dropping the
 /// covered intervals after each step, the union doubles per range and
 /// exhausts memory long before the last one.
