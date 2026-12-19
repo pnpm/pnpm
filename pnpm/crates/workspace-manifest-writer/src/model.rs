@@ -5,6 +5,10 @@
 //! and restored when the document is written.
 
 use indexmap::IndexMap;
+use overrides::{
+    OverrideValue,
+    split_overrides,
+};
 use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
 use pnpm_workspace::map_settings::{
     DefaultCatalog,
@@ -18,6 +22,8 @@ use serde_saphyr::granit_parser::{
     TokenType,
 };
 use std::collections::HashSet;
+
+mod overrides;
 
 /// The `catalog:` / `catalogs:` slice of a `pnpm-workspace.yaml`, decoded
 /// twice over the same source: once for the ordered top-level key list, once
@@ -200,7 +206,7 @@ struct CatalogData {
         deserialize_with = "pnpm_config::deserialize_patched_dependencies"
     )]
     patched_dependencies: Option<pnpm_config::PatchedDependenciesSetting>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "overrides::deserialize")]
     overrides: Option<Rules<IndexMap<String, OverrideValue>>>,
     #[serde(default, rename = "auditConfig")]
     audit_config: Option<AuditConfigData>,
@@ -251,17 +257,6 @@ pub(crate) enum AllowBuildValue {
 #[serde(untagged)]
 enum ConfigDepValue {
     Clean(String),
-    Other(serde::de::IgnoredAny),
-}
-
-/// An `overrides` value, tolerant of non-string forms (nested parent-scoped
-/// objects) so decoding a manifest that uses them doesn't fail. Only the
-/// string shape is retained; non-string keys are tracked separately so the
-/// writer refuses to clobber them.
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum OverrideValue {
-    String(String),
     Other(serde::de::IgnoredAny),
 }
 
@@ -385,27 +380,6 @@ fn clean_allow_builds(
             AllowBuildValue::Other(_) => None,
         })
         .collect()
-}
-
-/// The clean string overrides, and the names of the ones written in a
-/// non-scalar form.
-fn split_overrides(
-    entries: Option<IndexMap<String, OverrideValue>>,
-) -> (Option<IndexMap<String, String>>, HashSet<String>) {
-    let mut non_scalar_overrides = HashSet::new();
-    let overrides = entries.map(|entries| {
-        entries
-            .into_iter()
-            .filter_map(|(name, value)| match value {
-                OverrideValue::String(specifier) => Some((name, specifier)),
-                OverrideValue::Other(_) => {
-                    non_scalar_overrides.insert(name);
-                    None
-                }
-            })
-            .collect()
-    });
-    (overrides, non_scalar_overrides)
 }
 
 impl ManifestDocument {
