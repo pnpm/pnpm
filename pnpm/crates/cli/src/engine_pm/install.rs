@@ -483,10 +483,10 @@ fn compute_engine_slot(
 /// so a slot naming it would be gone before the engine is linked.
 fn resolve_slot(install_dir: &Path, package_name: &str) -> miette::Result<PathBuf> {
     let link = package_dir(install_dir, package_name);
-    let real = fs::canonicalize(&link)
+    let real = dunce::canonicalize(&link)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve the installed {package_name} at {}", link.display()))?;
-    let install_real = fs::canonicalize(install_dir)
+    let install_real = dunce::canonicalize(install_dir)
         .into_diagnostic()
         .wrap_err_with(|| {
             format!("resolve the temporary install directory at {}", install_dir.display())

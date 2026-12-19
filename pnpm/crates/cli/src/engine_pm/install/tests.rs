@@ -406,7 +406,9 @@ fn slot_resolution_follows_the_wrapper_symlink_into_the_store() {
 
     let resolved = resolve_slot(&install_dir, "@pnpm/exe").expect("resolve the slot");
 
-    assert_eq!(resolved, fs::canonicalize(&slot).expect("canonicalize the slot"));
+    assert_eq!(resolved, dunce::canonicalize(&slot).expect("canonicalize the slot"));
+    // A verbatim path on PATH breaks the `..` in the linked `.cmd` shims.
+    assert!(!resolved.to_string_lossy().starts_with(r"\\?\"), "{}", resolved.display());
 }
 
 #[test]
