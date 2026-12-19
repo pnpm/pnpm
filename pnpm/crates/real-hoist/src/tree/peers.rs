@@ -44,7 +44,7 @@ pub(crate) struct PeerSource<'source> {
 /// names a provider by its package name, so a peer with one of these
 /// names may be bound to a provider of another name.
 #[derive(Default)]
-pub(crate) struct AliasedNames(HashSet<String>);
+pub(crate) struct AliasedNames(HashSet<PkgName>);
 
 impl AliasedNames {
     pub(crate) fn of(lockfile: &Lockfile) -> Self {
@@ -58,15 +58,15 @@ impl AliasedNames {
         for (alias, dep_ref) in dependencies {
             let Some(key) = dep_ref.resolve(alias) else { continue };
             if key.name != *alias {
-                names.insert(alias.to_string());
-                names.insert(key.name.to_string());
+                names.insert(alias.clone());
+                names.insert(key.name);
             }
         }
         AliasedNames(names)
     }
 
     fn contains(&self, name: &str) -> bool {
-        self.0.contains(name)
+        PkgName::parse(name).is_ok_and(|name| self.0.contains(&name))
     }
 }
 
