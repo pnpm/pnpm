@@ -4,6 +4,7 @@
 //!   package directory before postinstall hooks run.
 //! - [`prepare_pkg_files_for_diff`] and [`diff_folders`] create the filtered
 //!   package diff written by `pnpm patch-commit`.
+//! - [`PatchFileRemoval`] deletes the patch files of removed entries.
 //!
 //! Parsing, grouping, matching, and hashing the entries live in
 //! [`pnpm_patching_config`], which this crate re-exports.
@@ -32,6 +33,7 @@ pub use pnpm_patching_config::{
     ResolvePatchedDependenciesError,
     UnusedPatchError,
     UnusedPatchPolicy,
+    UnusedPatchReport,
     UnusedPatches,
     all_patch_keys,
     calc_patch_hashes,
@@ -44,5 +46,11 @@ pub use pnpm_patching_config::{
     verify_patches_with_policies,
 };
 
+pub use remove::{
+    PatchFileRemoval,
+    PatchFileRemovalError,
+};
+
 mod apply;
 mod commit;
+mod remove;

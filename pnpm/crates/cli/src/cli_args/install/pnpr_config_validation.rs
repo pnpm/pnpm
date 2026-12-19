@@ -57,6 +57,13 @@ pub(super) struct ResolutionSettingsWithPnpr;
 #[diagnostic(code(ERR_PNPM_INTEGRITY_TARGET_WITH_PNPR_SERVER))]
 pub(super) struct IntegrityTargetWithPnpr;
 
+#[derive(Debug, Display, Error, Diagnostic)]
+#[display(
+    "Pruning unused patches requires local dependency resolution. Remove pnprServer or replace every prune policy in patchedDependencies."
+)]
+#[diagnostic(code(ERR_PNPM_PRUNE_UNUSED_PATCHES_WITH_PNPR_SERVER))]
+pub(super) struct PruneUnusedPatchesWithPnpr;
+
 pub(super) fn validate_pnpr_config(
     config: &pnpm_config::Config,
     frozen: bool,
@@ -69,6 +76,9 @@ pub(super) fn validate_pnpr_config(
     }
     if config.lockfile_integrity_target != pnpm_lockfile::IntegrityTarget::Resource && !frozen {
         return Err(IntegrityTargetWithPnpr.into());
+    }
+    if config.prunes_unused_patches() && !frozen {
+        return Err(PruneUnusedPatchesWithPnpr.into());
     }
     if config.frozen_store {
         return Err(FrozenStoreIncompatibleWithPnpr.into());

@@ -27,6 +27,33 @@ impl Config {
         }
     }
 
+    /// `patchesDir`, relative to the workspace root.
+    #[must_use]
+    pub fn patches_dir_or_default(&self) -> &str {
+        self.patches_dir.as_deref().unwrap_or("patches")
+    }
+
+    /// The [`UnusedPatchPolicy`](crate::UnusedPatchPolicy) of the `patchedDependencies` entry
+    /// `key`.
+    #[must_use]
+    pub fn unused_patch_policy_of(&self, key: &str) -> pnpm_patching_config::UnusedPatchPolicy {
+        self.unused_patch_policies
+            .get(key)
+            .copied()
+            .unwrap_or_else(|| self.effective_unused_patch_policy())
+    }
+
+    /// Whether any `patchedDependencies` entry has the `prune` policy.
+    #[must_use]
+    pub fn prunes_unused_patches(&self) -> bool {
+        self.patched_dependencies
+            .iter()
+            .flat_map(IndexMap::keys)
+            .any(|key| {
+                self.unused_patch_policy_of(key) == pnpm_patching_config::UnusedPatchPolicy::Prune
+            })
+    }
+
     pub fn resolved_patched_dependencies(
         &self,
     ) -> Result<Option<PatchGroupRecord>, ResolvePatchedDependenciesError> {

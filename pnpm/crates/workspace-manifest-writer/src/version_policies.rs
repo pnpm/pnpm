@@ -8,6 +8,7 @@ use super::{
     unsupported_inline_key,
     write_or_remove_manifest,
 };
+use std::path::PathBuf;
 
 /// Write `name → specifier` entries into `dir`'s `pnpm-workspace.yaml`
 /// `configDependencies:` block (creating the file/block if absent),
@@ -102,24 +103,74 @@ pub fn set_patched_dependencies(
     dir: &Path,
     patched_dependencies: &IndexMap<String, String>,
 ) -> Result<(), UpdateWorkspaceManifestError> {
-    let (target, mut manifest) = read_owning_manifest(dir, "patchedDependencies")?;
-    let path = target.path.clone();
+    let (target, manifest) = read_owning_manifest(dir, "patchedDependencies")?;
     let patched_dependencies: IndexMap<String, String> = patched_dependencies
         .iter()
         .map(|(selector, patch)| (selector.clone(), target.path_from(dir, patch)))
         .collect();
+    write_patched_dependencies(&target, manifest, &patched_dependencies)
+}
 
-    if let Some(err) = check_bulk_patch_layouts(&manifest, &patched_dependencies, &path) {
+/// Remove the `selectors` entries from the `patchedDependencies:` block of the
+/// file that owns it in `dir`'s workspace.
+pub fn remove_patched_dependencies(
+    dir: &Path,
+    selectors: &[String],
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let (target, manifest) = read_owning_manifest(dir, "patchedDependencies")?;
+    let remaining: IndexMap<String, String> = declared_patches(&manifest)
+        .filter(|(selector, _)| !selectors.contains(selector))
+        .map(|(selector, patch)| (selector.clone(), patch.clone()))
+        .collect();
+    write_patched_dependencies(&target, manifest, &remaining)
+}
+
+/// Each `patchedDependencies` selector that [`remove_patched_dependencies`]
+/// can remove, with the patch file its declaration names, as a path that is
+/// not lexically normalized. A block that a config dependency owns has none.
+pub fn removable_patched_dependencies(
+    dir: &Path,
+) -> Result<IndexMap<String, PathBuf>, UpdateWorkspaceManifestError> {
+    let (target, manifest) = match read_owning_manifest(dir, "patchedDependencies") {
+        Ok(owning) => owning,
+        Err(UpdateWorkspaceManifestError::OwnedByConfigDependency { .. }) => {
+            return Ok(IndexMap::new());
+        }
+        Err(error) => return Err(error),
+    };
+    Ok(declared_patches(&manifest)
+        .map(|(selector, patch)| (selector.clone(), target.resolve(dir, patch)))
+        .collect())
+}
+
+/// Each selector of `manifest`'s `patchedDependencies:` block with its patch
+/// path as written.
+fn declared_patches(manifest: &crate::model::Manifest) -> impl Iterator<Item = (&String, &String)> {
+    manifest.patched_dependencies.scalars
+        .iter()
+        .flatten()
+        .chain(&manifest.patched_dependencies.non_scalars)
+}
+
+/// Make `patched_dependencies`, whose paths are relative to `target`, the
+/// entries of `manifest`'s `patchedDependencies:` block.
+fn write_patched_dependencies(
+    target: &crate::routing::ManifestTarget,
+    mut manifest: crate::model::Manifest,
+    patched_dependencies: &IndexMap<String, String>,
+) -> Result<(), UpdateWorkspaceManifestError> {
+    let path = target.path.clone();
+    if let Some(err) = check_bulk_patch_layouts(&manifest, patched_dependencies, &path) {
         return Err(err);
     }
 
-    let changed = edit::add_patched_dependencies(&mut manifest, &patched_dependencies)
+    let changed = edit::add_patched_dependencies(&mut manifest, patched_dependencies)
         .map_err(|source| UpdateWorkspaceManifestError::Edit { path: path.clone(), source })?;
     if !changed {
         return Ok(());
     }
 
-    write_or_remove_manifest(&target, manifest)
+    write_or_remove_manifest(target, manifest)
 }
 
 fn check_bulk_patch_layouts(

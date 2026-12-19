@@ -20,6 +20,8 @@ pub enum UnusedPatchPolicy {
     Error,
     Warn,
     Ignore,
+    /// Remove the entry and its patch file.
+    Prune,
 }
 
 /// Iterate every configured patch key in group order.
@@ -57,6 +59,14 @@ pub struct UnusedPatches {
     pub unused_patches: Vec<String>,
 }
 
+/// The unused patches whose [`UnusedPatchPolicy`] is not `Error`.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct UnusedPatchReport {
+    pub warning: Option<UnusedPatches>,
+    /// Keys whose policy is [`UnusedPatchPolicy::Prune`].
+    pub prune: Vec<String>,
+}
+
 /// Check that every configured patch was applied at least once.
 pub fn verify_patches<'a>(
     groups: impl IntoIterator<Item = &'a PatchGroup>,
@@ -66,6 +76,7 @@ pub fn verify_patches<'a>(
     let default_policy =
         if allow_unused_patches { UnusedPatchPolicy::Warn } else { UnusedPatchPolicy::Error };
     verify_patches_with_policies(groups, applied_patches, default_policy, &HashMap::new())
+        .map(|report| report.warning)
 }
 
 /// Check that every configured patch was applied at least once, respecting
@@ -75,9 +86,10 @@ pub fn verify_patches_with_policies<'a>(
     applied_patches: &HashSet<String, impl std::hash::BuildHasher>,
     default_policy: UnusedPatchPolicy,
     per_key_policies: &HashMap<String, UnusedPatchPolicy>,
-) -> Result<Option<UnusedPatches>, UnusedPatchError> {
+) -> Result<UnusedPatchReport, UnusedPatchError> {
     let mut errored = Vec::new();
     let mut warned = Vec::new();
+    let mut prune = Vec::new();
     for key in all_patch_keys(groups) {
         if applied_patches.contains(key) {
             continue;
@@ -90,16 +102,15 @@ pub fn verify_patches_with_policies<'a>(
             UnusedPatchPolicy::Error => errored.push(key.to_string()),
             UnusedPatchPolicy::Warn => warned.push(key.to_string()),
             UnusedPatchPolicy::Ignore => {}
+            UnusedPatchPolicy::Prune => prune.push(key.to_string()),
         }
     }
 
     if !errored.is_empty() {
         return Err(UnusedPatchError { unused_patches: errored });
     }
-    if !warned.is_empty() {
-        return Ok(Some(UnusedPatches { unused_patches: warned }));
-    }
-    Ok(None)
+    let warning = (!warned.is_empty()).then_some(UnusedPatches { unused_patches: warned });
+    Ok(UnusedPatchReport { warning, prune })
 }
 
 #[cfg(test)]

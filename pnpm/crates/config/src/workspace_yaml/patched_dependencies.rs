@@ -137,7 +137,9 @@ fn into_section<Err: Error>(
         Some(&UnusedEntry::Policy(policy)) => Some(policy),
         None => None,
         Some(UnusedEntry::Package(_)) => {
-            return Err(Err::custom("patchedDependencies.unused must be error, warn, or ignore"));
+            return Err(Err::custom(
+                "patchedDependencies.unused must be error, warn, ignore, or prune",
+            ));
         }
     };
     Ok(PatchedDependenciesSetting::Section(PatchedDependencySection { rules, unused }))

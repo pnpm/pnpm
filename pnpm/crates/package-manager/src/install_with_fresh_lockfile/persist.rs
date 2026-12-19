@@ -233,6 +233,7 @@ pub(super) struct LockfileOnlyOptions<'a> {
     pub write:
         crate::install_with_fresh_lockfile::resolution_inputs::LockfilePersistenceOptions<'a>,
     pub(super) built_lockfile: Lockfile,
+    pub(super) unused_patch_prune: Option<crate::patch::UnusedPatchPrune>,
     pub(super) peer_issue_importer_ids: HashSet<String>,
     pub(super) requester: &'a str,
     pub(super) store_index_writer: Arc<pnpm_store_dir::StoreIndexWriter>,
@@ -268,6 +269,8 @@ pub(super) async fn verify_merged_repair<Reporter: self::Reporter>(
 pub(super) async fn finish_lockfile_only<Reporter: self::Reporter>(
     opts: LockfileOnlyOptions<'_>,
 ) -> Result<InstallWithFreshLockfileResult, InstallWithFreshLockfileError> {
+    let writes_files =
+        !opts.write.dry_run && opts.write.save && opts.write.check_sink.is_none();
     let (wanted_lockfile, saved_lockfile) = if opts.write.dry_run || !opts.write.save {
         (Some(opts.built_lockfile), crate::SavedLockfileRecord::Unrecordable)
     } else if opts.write.config.lockfile {
@@ -277,6 +280,9 @@ pub(super) async fn finish_lockfile_only<Reporter: self::Reporter>(
     } else {
         (None, crate::SavedLockfileRecord::Unrecordable)
     };
+    if writes_files && let Some(prune) = opts.unused_patch_prune {
+        prune.run::<Reporter>().map_err(InstallWithFreshLockfileError::PruneUnusedPatches)?;
+    }
 
     // Close the writer cleanly even though no rows were written,
     // mirroring the materializing path: drop closes the channel, the

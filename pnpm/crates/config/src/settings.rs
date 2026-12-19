@@ -1252,7 +1252,7 @@ pub struct Config {
     /// an error.
     pub allow_unused_patches: bool,
 
-    /// `patchedDependencies.unused` policy (`error`, `warn`, or `ignore`).
+    /// `patchedDependencies.unused` policy.
     /// Defaults to `Error` (or `Warn` when `allowUnusedPatches: true`).
     pub unused_patch_policy: pnpm_patching_config::UnusedPatchPolicy,
 
