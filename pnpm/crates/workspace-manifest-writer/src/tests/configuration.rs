@@ -275,6 +275,7 @@ fn setting_edit_keeps_boolean_word_override_selectors() {
         let crate::ManifestEdit::Write(updated) = updated else {
             panic!("{word}: expected updated manifest");
         };
+        eprintln!("{updated}");
         assert_eq!(
             updated,
             format!("packages:\n  - .\nnodeLinker: hoisted\noverrides:\n  {word}: 1.0.0\n"),
@@ -291,10 +292,20 @@ fn updates_a_boolean_word_override_selector() {
             fs::write(&path, format!("overrides:\n{prefix}  {word}: 1.0.0\n")).unwrap();
             crate::set_overrides(dir.path(), [(word, "2.0.0")])
                 .unwrap_or_else(|error| panic!("{word}: {error}"));
-            assert_eq!(
-                fs::read_to_string(&path).unwrap(),
-                format!("overrides:\n{prefix}  {word}: 2.0.0\n"),
-            );
+            let updated = fs::read_to_string(&path).unwrap();
+            eprintln!("{updated}");
+            assert_eq!(updated, format!("overrides:\n{prefix}  {word}: 2.0.0\n"));
         }
     }
+}
+
+#[test]
+fn a_null_unused_policy_keeps_the_rules_section() {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+    fs::write(&path, "overrides:\n  rules:\n    foo: 1.0.0\n  unused: null\n").unwrap();
+    crate::set_overrides(dir.path(), [("foo", "2.0.0")]).unwrap();
+    let updated = fs::read_to_string(&path).unwrap();
+    eprintln!("{updated}");
+    assert_eq!(updated, "overrides:\n  rules:\n    foo: 2.0.0\n  unused: null\n");
 }

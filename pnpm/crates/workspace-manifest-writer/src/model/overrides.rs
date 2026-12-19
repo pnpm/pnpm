@@ -37,9 +37,9 @@ pub(super) enum OverrideValue {
     Other(IgnoredAny),
 }
 
-/// Read the `overrides` map without buffering it. An untagged enum over the
-/// whole map would buffer its keys, turning a selector such as `on` or `true`
-/// into a boolean that no longer reads as a string.
+// Read the `overrides` map without buffering it. An untagged enum over the
+// whole map would buffer its keys, turning a selector such as `on` or `true`
+// into a boolean that no longer reads as a string.
 pub(super) fn deserialize<'de, Deser: serde::Deserializer<'de>>(
     deserializer: Deser,
 ) -> Result<Option<Rules<IndexMap<String, OverrideValue>>>, Deser::Error> {
@@ -70,7 +70,7 @@ fn take_rules_section(
         return None;
     }
     let unused = match entries.get("unused") {
-        None => None,
+        None | Some(OverrideEntry::Null) => None,
         Some(OverrideEntry::Specifier(policy)) => {
             Some(WarningPolicy::deserialize(StrDeserializer::<de::value::Error>::new(policy)).ok()?)
         }
@@ -87,6 +87,7 @@ fn take_rules_section(
 enum OverrideEntry {
     Specifier(String),
     Map(IndexMap<String, OverrideValue>),
+    Null,
     Other,
 }
 
@@ -94,7 +95,9 @@ impl From<OverrideEntry> for OverrideValue {
     fn from(entry: OverrideEntry) -> Self {
         match entry {
             OverrideEntry::Specifier(specifier) => Self::String(specifier),
-            OverrideEntry::Map(_) | OverrideEntry::Other => Self::Other(IgnoredAny),
+            OverrideEntry::Map(_) | OverrideEntry::Null | OverrideEntry::Other => {
+                Self::Other(IgnoredAny)
+            }
         }
     }
 }
@@ -145,7 +148,11 @@ impl<'de> Visitor<'de> for OverrideEntryVisitor {
     }
 
     fn visit_unit<Err: de::Error>(self) -> Result<Self::Value, Err> {
-        Ok(OverrideEntry::Other)
+        Ok(OverrideEntry::Null)
+    }
+
+    fn visit_none<Err: de::Error>(self) -> Result<Self::Value, Err> {
+        Ok(OverrideEntry::Null)
     }
 }
 
