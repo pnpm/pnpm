@@ -85,7 +85,7 @@ async function resolveFromCustomResolvers (
       const result = await customResolver.resolve(wantedDependency, {
         lockfileDir: opts.lockfileDir,
         projectDir: opts.projectDir,
-        preferredVersions: (opts.preferredVersions ?? {}) as unknown as Record<string, string>,
+        preferredVersions: withOwnEntries(opts.preferredVersions ?? {}) as unknown as Record<string, string>,
         currentPkg: opts.currentPkg,
       })
       return {
@@ -96,6 +96,18 @@ async function resolveFromCustomResolvers (
   }
 
   return null
+}
+
+// The preferred versions can inherit entries through the prototype chain. A custom
+// resolver gets a flat copy, so Object.keys and object spread see every entry.
+// pnpm makes the copy only for a dependency that a custom resolver accepts.
+// The copy has no prototype, so a package named `__proto__` is an own entry too.
+function withOwnEntries<Entries extends object> (inherited: Entries): Entries {
+  const flat = Object.create(null) as Entries
+  for (const name in inherited) {
+    flat[name] = inherited[name]
+  }
+  return flat
 }
 
 export type ResolveLatestDispatcher = (query: LatestQuery, opts: ResolveOptions) => Promise<LatestInfo | undefined>

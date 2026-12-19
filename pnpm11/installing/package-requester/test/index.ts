@@ -7,6 +7,7 @@ import { depPathToFilename } from '@pnpm/deps.path'
 import { createClient } from '@pnpm/installing.client'
 import { createPackageRequester, type PackageResponse } from '@pnpm/installing.package-requester'
 import { streamParser } from '@pnpm/logger'
+import type { PreferredVersions } from '@pnpm/resolving.resolver-base'
 import type { PackageFilesIndex } from '@pnpm/store.cafs'
 import type { PkgRequestFetchResult, PkgResolutionId, RequestPackageOptions, Resolution } from '@pnpm/store.controller-types'
 import { createCafsStore } from '@pnpm/store.create-cafs-store'
@@ -226,6 +227,61 @@ test('request package but skip fetching, when resolution is already available', 
   })
 
   expect(pkgResponse.fetching).toBeFalsy()
+})
+
+test('the version of the current package is pinned without copying the preferred versions', async () => {
+  const storeDir = temporaryDirectory()
+  const cafs = createCafsStore(storeDir)
+  const resolution = {
+    integrity: 'sha512-xxzPGZ4P2uN6rROUa5N9Z7zTX6ERuE0hs6GUOc/cKBLF2NqKc16UwqHMt3tFg4CO6EBTE5UecUasg+3jZx3Ckg==',
+    tarball: `http://localhost:${REGISTRY_MOCK_PORT}/npm/is-positive/-/is-positive-1.0.0.tgz`,
+  }
+
+  let resolvedWith: PreferredVersions | undefined
+  const mockResolve: typeof resolve = async (_wantedDependency, options) => {
+    resolvedWith = options.preferredVersions
+    return {
+      id: 'is-positive@1.0.0' as PkgResolutionId,
+      manifest: { name: 'is-positive', version: '1.0.0' },
+      resolution,
+      resolvedVia: 'npm-registry',
+    }
+  }
+
+  const requestPackage = createPackageRequester({
+    resolve: mockResolve,
+    fetchers,
+    cafs,
+    networkConcurrency: 1,
+    storeDir,
+    verifyStoreIntegrity: true,
+    virtualStoreDirMaxLength: 120,
+  })
+
+  const projectDir = temporaryDirectory()
+  const preferredVersions: PreferredVersions = {
+    'is-negative': { '2.1.0': 'version' },
+    'is-positive': { '3.1.0': 'version' },
+  }
+  await requestPackage({ alias: 'is-positive', bareSpecifier: '>=1.0.0' }, {
+    currentPkg: {
+      id: 'is-positive@1.0.0' as PkgResolutionId,
+      name: 'is-positive',
+      version: '1.0.0',
+      resolution,
+    },
+    downloadPriority: 0,
+    lockfileDir: projectDir,
+    preferredVersions,
+    projectDir,
+    skipFetch: true,
+    update: false,
+  })
+
+  expect(resolvedWith!['is-positive']).toStrictEqual({ '1.0.0': 'version' })
+  expect(resolvedWith!['is-negative']).toBe(preferredVersions['is-negative'])
+  expect(Object.getPrototypeOf(resolvedWith)).toBe(preferredVersions)
+  expect(preferredVersions['is-positive']).toStrictEqual({ '3.1.0': 'version' })
 })
 
 test('refetch local tarball if its integrity has changed', async () => {
