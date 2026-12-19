@@ -2,4 +2,4 @@
 "@pnpm/napi": patch
 ---
 
-The `@pnpm/napi` loader only tries published platform package names for hosts in the release target matrix. Unsupported hosts now report that no addon is published for the platform instead of suggesting a missing `@pnpm/napi.<triple>` package. Little-endian POWER hosts no longer probe a `linux-ppc64-musl` package that is never published.
+`@pnpm/napi` now reports that no addon is published for hosts without a released platform package, such as `linux-loong64` and `netbsd-x64`. It previously told users to install an `@pnpm/napi.<triple>` package that does not exist. Little-endian POWER hosts no longer look for a `linux-ppc64-musl` package.

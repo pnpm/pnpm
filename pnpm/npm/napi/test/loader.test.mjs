@@ -41,9 +41,10 @@ test('a host with no published addon is not offered a platform package', (t) => 
 })
 
 /**
- * Load the addon loader in a child process presenting itself as a glibc Linux
- * host of the given architecture and byte order, from a directory carrying a
- * stand-in for each POWER platform package. Offering one is therefore
+ * Load the addon loader in a child process presenting itself as a glibc host
+ * of the given platform (Linux by default), architecture, and byte order, from
+ * a directory carrying a stand-in platform package for `triple` and its `-musl`
+ * variant (the POWER triples by default). Offering one is therefore
  * observable: the load succeeds and names the package it came from.
  *
  * @param {import('node:test').TestContext} t The test, for cleanup.
