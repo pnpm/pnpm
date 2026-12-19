@@ -163,6 +163,7 @@ async fn run_snapshot_install_with_session(
         },
 
         skipped: &skipped,
+        packages: &std::collections::HashMap::new(),
         include_optional_dependencies: true,
         runtime_platform_selector: &host_platform_selector(),
 

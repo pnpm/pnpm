@@ -300,6 +300,7 @@ pub fn extract_tarball(
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => {
             Err(InstallPackageFromRegistryError::UnsupportedResolution {
                 detail: format!("{resolution:?}"),

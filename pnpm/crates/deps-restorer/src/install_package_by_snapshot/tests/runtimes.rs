@@ -403,6 +403,7 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
         },
 
         skipped: &skipped,
+        packages: &std::collections::HashMap::new(),
         include_optional_dependencies: true,
         runtime_platform_selector: &host_platform_selector(),
 
@@ -535,6 +536,7 @@ async fn assert_runtime_offline_reinstall(legacy_key: Option<LegacyRuntimeKey>) 
         },
 
         skipped: &skipped,
+        packages: &std::collections::HashMap::new(),
         include_optional_dependencies: true,
         runtime_platform_selector: &host_platform_selector(),
 

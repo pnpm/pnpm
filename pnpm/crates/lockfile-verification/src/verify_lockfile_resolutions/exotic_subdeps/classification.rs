@@ -80,8 +80,8 @@ fn resolution_exotic_resolved_via(
 ) -> Option<&'static str> {
     match resolution {
         LockfileResolution::Git(_) => Some("git-repository"),
-        // Only a project's devDependencies list a crate tool.
-        LockfileResolution::Crate(_) => Some("url"),
+        // Only a project's devDependencies list a crate or a Python tool.
+        LockfileResolution::Crate(_) | LockfileResolution::Pypi(_) => Some("url"),
         LockfileResolution::Directory(_) | LockfileResolution::Custom(_) => None,
         LockfileResolution::Registry(_) => {
             (!is_registry_key(edge.bare_key)).then(|| classify_non_semver_locator(edge.bare_key))

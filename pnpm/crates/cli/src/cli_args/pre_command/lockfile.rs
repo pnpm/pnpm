@@ -274,6 +274,7 @@ fn assert_integrity_only_resolution(
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => Err(invalid_package_manager_lockfile(key)),
     }
 }

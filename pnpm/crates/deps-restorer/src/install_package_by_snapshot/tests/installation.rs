@@ -239,6 +239,7 @@ async fn cold_batch_reports_a_failed_prefetch_without_downloading_again() {
         },
 
         skipped: &skipped,
+        packages: &std::collections::HashMap::new(),
         include_optional_dependencies: true,
         runtime_platform_selector: &host_platform_selector(),
 

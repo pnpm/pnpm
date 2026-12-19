@@ -275,6 +275,12 @@ pub(super) fn build_purl_with_encoded_registry(
     }
 }
 
+/// The package URL of a Python distribution, whose lockfile key carries
+/// its normalized name.
+pub(super) fn build_pypi_purl(name: &str, version: &str) -> String {
+    format!("pkg:pypi/{name}@{version}")
+}
+
 /// The resolution's integrity, but only where pnpm checks the downloaded
 /// bytes against it, so an SBOM never publishes a checksum as an assurance
 /// pnpm did not make. A git resolution's recorded hash is not one: nothing

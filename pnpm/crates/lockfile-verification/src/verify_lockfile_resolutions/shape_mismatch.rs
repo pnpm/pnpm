@@ -27,7 +27,7 @@ use super::{
 /// Check offline invariants between a `packages:` key and its resolution:
 /// - a registry-style key must have a registry-shaped resolution;
 /// - a `crate:` key must have a crate resolution, and a crate resolution a
-///   `crate:` key;
+///   `crate:` key, and likewise for `pypi:`;
 /// - a local-filesystem resolution (`directory` or `file:` tarball) must have
 ///   a `file:` key whose workspace containment agrees with its target path;
 /// - a local-git resolution must have a matching `git+file:` key.
@@ -39,13 +39,8 @@ pub(super) fn shape_mismatch_reason(
     if has_registry_shape_mismatch(key, resolution) {
         return Some("a registry-style dependency path is backed by a non-registry resolution");
     }
-    let crate_key = key.suffix.prefix() == Prefix::Crate;
-    let crate_resolution = matches!(resolution, LockfileResolution::Crate(_));
-    if crate_key && !crate_resolution {
-        return Some("a crate dependency path is backed by a non-crate resolution");
-    }
-    if crate_resolution && !crate_key {
-        return Some("a crate resolution backs a non-crate dependency path");
+    if let Some(reason) = named_tool_shape_mismatch_reason(key, resolution) {
+        return Some(reason);
     }
     if !matches!(key.suffix.version(), VersionPart::File(_))
         && has_local_filesystem_resolution(resolution)
@@ -58,6 +53,50 @@ pub(super) fn shape_mismatch_reason(
         return Some("a file dependency path does not match its local resolution target");
     }
     local_git_shape_mismatch_reason(key, resolution, shape_ctx)
+}
+
+/// A `crate:` or `pypi:` key without the resolution of its kind, or that
+/// resolution under another key. A `pypi:` key is backed by one wheel or
+/// by variants that are all wheels.
+fn named_tool_shape_mismatch_reason(
+    key: &PkgNameVerPeer,
+    resolution: &LockfileResolution,
+) -> Option<&'static str> {
+    let is_crate = matches!(resolution, LockfileResolution::Crate(_));
+    let kinds = [
+        (
+            Prefix::Crate,
+            (is_crate, is_crate),
+            "a crate dependency path is backed by a non-crate resolution",
+            "a crate resolution backs a non-crate dependency path",
+        ),
+        (
+            Prefix::Pypi,
+            (resolution.pypi_wheels().is_some(), holds_wheel(resolution)),
+            "a pypi dependency path is backed by a non-pypi resolution",
+            "a pypi resolution backs a non-pypi dependency path",
+        ),
+    ];
+    kinds
+        .into_iter()
+        .find_map(|(prefix, (backs_key, appears), key_alone, resolution_alone)| {
+            match key.suffix.prefix() == prefix {
+                true if !backs_key => Some(key_alone),
+                false if appears => Some(resolution_alone),
+                _ => None,
+            }
+        })
+}
+
+/// Whether `resolution` is a wheel or has one among its variants.
+fn holds_wheel(resolution: &LockfileResolution) -> bool {
+    match resolution {
+        LockfileResolution::Pypi(_) => true,
+        LockfileResolution::Variations(variations) => variations.variants
+            .iter()
+            .any(|variant| matches!(variant.resolution, LockfileResolution::Pypi(_))),
+        _ => false,
+    }
 }
 
 fn local_git_shape_mismatch_reason(

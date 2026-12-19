@@ -116,6 +116,9 @@ pub enum Prefix {
     /// `crate:`: a tool built from the sources of a crate
     /// (`cargo-nextest@crate:0.9.100`).
     Crate,
+    /// `pypi:`: a tool installed from the wheels of a Python distribution
+    /// (`pre-commit@pypi:4.0.1`).
+    Pypi,
 }
 
 impl Prefix {
@@ -129,6 +132,7 @@ impl Prefix {
             Prefix::Aqua => "aqua:",
             Prefix::GhRelease => "gh-release:",
             Prefix::Crate => "crate:",
+            Prefix::Pypi => "pypi:",
         }
     }
 
@@ -136,15 +140,25 @@ impl Prefix {
     /// package.
     #[must_use]
     pub const fn is_tool(self) -> bool {
-        matches!(self, Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
+        matches!(
+            self,
+            Prefix::Runtime | Prefix::Aqua | Prefix::GhRelease | Prefix::Crate | Prefix::Pypi,
+        )
     }
 
     /// Whether the package is a tool that only a project's
-    /// `devDependencies` may list: an `aqua:`, `gh-release:`, or `crate:`
-    /// tool.
+    /// `devDependencies` may list: an `aqua:`, `gh-release:`, `crate:`, or
+    /// `pypi:` tool.
     #[must_use]
     pub const fn is_project_tool(self) -> bool {
-        matches!(self, Prefix::Aqua | Prefix::GhRelease | Prefix::Crate)
+        matches!(self, Prefix::Aqua | Prefix::GhRelease | Prefix::Crate | Prefix::Pypi)
+    }
+
+    /// Whether the version after the prefix is kept as its ecosystem
+    /// spells it, which node-semver does not always round-trip, so it is
+    /// no npm version.
+    const fn keeps_version_verbatim(self) -> bool {
+        matches!(self, Prefix::Crate | Prefix::Pypi)
     }
 }
 
@@ -218,14 +232,30 @@ impl PkgVerPeer {
     }
 
     /// The version of a `crate:` tool: `crate:0.9.100`. The key's name is
-    /// the crate's. It is kept as Cargo spells it, which node-semver does
-    /// not always round-trip, so it is no npm version.
+    /// the crate's.
     #[must_use]
     pub fn crate_version(&self) -> Option<&'_ str> {
+        self.verbatim_version(Prefix::Crate)
+    }
+
+    /// The version of a `pypi:` tool: `pypi:4.0.1`. The key's name is the
+    /// normalized name of the distribution.
+    #[must_use]
+    pub fn pypi_version(&self) -> Option<&'_ str> {
+        self.verbatim_version(Prefix::Pypi)
+    }
+
+    /// The version of a `crate:` or `pypi:` tool, whose key names the tool.
+    #[must_use]
+    pub fn named_tool_version(&self) -> Option<&'_ str> {
+        self.crate_version().or_else(|| self.pypi_version())
+    }
+
+    fn verbatim_version(&self, prefix: Prefix) -> Option<&'_ str> {
         let VersionPart::NonSemver(version) = &self.version else {
             return None;
         };
-        (self.prefix == Prefix::Crate).then_some(version.as_str())
+        (self.prefix == prefix).then_some(version.as_str())
     }
 
     /// Semver `Version` if this is a [`VersionPart::Semver`], else
@@ -350,7 +380,7 @@ fn parse_prefixed_version_part(
     prefix: Prefix,
     input: &str,
 ) -> Result<VersionPart, ParsePkgVerPeerError> {
-    if prefix == Prefix::Crate && !input.is_empty() {
+    if prefix.keeps_version_verbatim() && !input.is_empty() {
         return Ok(VersionPart::NonSemver(input.to_string()));
     }
     parse_version_part(input)
@@ -396,6 +426,7 @@ impl FromStr for PkgVerPeer {
             (Prefix::Aqua, Prefix::Aqua.as_str()),
             (Prefix::GhRelease, Prefix::GhRelease.as_str()),
             (Prefix::Crate, Prefix::Crate.as_str()),
+            (Prefix::Pypi, Prefix::Pypi.as_str()),
         ]
         .into_iter()
         .find_map(|(prefix, spelling)| Some((prefix, value.strip_prefix(spelling)?)));

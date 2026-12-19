@@ -411,6 +411,7 @@ pub(super) fn rewrite_resolution_registry(
         | LockfileResolution::Git(_)
         | LockfileResolution::Registry(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => {}
     }
 }

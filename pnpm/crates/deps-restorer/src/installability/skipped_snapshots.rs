@@ -15,7 +15,9 @@ use std::collections::{
 /// - **Installability skips** (`installability`), engine, platform,
 ///   or libc mismatch surfaced by [`compute_skipped_snapshots`].
 ///   Persisted to `.modules.yaml.skipped` and re-seeded on every
-///   subsequent install.
+///   subsequent install. The distributions of a Python tool's environment
+///   are recorded with them, since an install places them in that
+///   environment and nowhere under `node_modules`.
 ///
 /// - **Fetch-failure skips** (`fetch_failed`), an `optional: true`
 ///   snapshot whose tarball / metadata / extract step blew up

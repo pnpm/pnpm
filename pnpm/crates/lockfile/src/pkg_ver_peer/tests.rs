@@ -177,6 +177,22 @@ fn a_github_release_tool_names_its_repository_in_the_version_part() {
 }
 
 #[test]
+fn a_python_tool_keeps_its_version_as_pep_440_spells_it() {
+    for version in ["4.0.1", "1.0rc1", "2024.1.post1", "1!2.0", "1.0+cpu"] {
+        let parsed: PkgVerPeer = format!("pypi:{version}").parse().expect("parse tool version");
+        assert_eq!(parsed.prefix(), Prefix::Pypi);
+        assert!(parsed.prefix().is_project_tool());
+        assert_eq!(parsed.pypi_version(), Some(version));
+        assert_eq!(parsed.named_tool_version(), Some(version));
+        assert_eq!(parsed.crate_version(), None);
+        assert_eq!(parsed.version_semver(), None);
+        assert_eq!(parsed.to_string(), format!("pypi:{version}"));
+    }
+    let npm: PkgVerPeer = "4.0.1".parse().expect("parse version");
+    assert_eq!(npm.pypi_version(), None);
+}
+
+#[test]
 fn a_crate_tool_keeps_its_version_as_cargo_spells_it() {
     let parsed: PkgVerPeer = "crate:0.9.100".parse().expect("parse tool version");
     assert_eq!(parsed.prefix(), Prefix::Crate);

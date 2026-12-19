@@ -74,6 +74,7 @@ mod permission_warnings;
 use materialization::finish_resolved_install;
 
 mod errors;
+mod python_tools;
 mod tools;
 
 mod seed_policy;

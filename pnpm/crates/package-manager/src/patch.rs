@@ -478,6 +478,7 @@ fn resolution_kind(resolution: &LockfileResolution) -> &'static str {
         LockfileResolution::Binary(_) => "binary",
         LockfileResolution::Variations(_) => "variations",
         LockfileResolution::Crate(_) => "crate",
+        LockfileResolution::Pypi(_) => "pypi",
         LockfileResolution::Custom(_) => "custom",
     }
 }

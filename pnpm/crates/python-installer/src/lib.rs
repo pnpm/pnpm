@@ -38,7 +38,9 @@ pub use pep508_rs::{
     PackageName,
     VersionOrUrl,
 };
+pub use pnpm_pypi_tool::PypiToolBuilder;
 pub use store_keys::locked_archive_store_index_keys;
+pub use tool::tool_builder;
 pub use update::{
     UpdateOptions,
     plan_update,
@@ -65,6 +67,7 @@ mod settings;
 mod sources;
 mod store_keys;
 mod targets;
+mod tool;
 mod update;
 mod workspace;
 
@@ -229,38 +232,83 @@ async fn prepare<Reporter: self::Reporter + 'static>(
     }
     report_platforms_without_python::<Reporter>(config);
     let Discovery { roots, workspace, .. } = discovery;
-    let index = python_index(config)?;
-    config.store_dir.init().into_diagnostic()?;
-    let store_lock = Arc::new(
-        config.lock_store_for_use().wrap_err("lock the store while installing Python projects")?,
+    let session = StoreSession::open(config)?;
+    let shared = session.shared(
+        &context,
+        environment::Asked { resolve, selection },
+        workspace.scopes().clone(),
     );
-    let store_index = StoreIndex::shared_for(&config.store_dir, config.frozen_store);
-    let (writer, writer_task) = StoreIndexWriter::spawn_for(
-        &config.store_dir,
-        config.frozen_store,
-        config.store_index_format,
-    );
-    let shared = Shared {
-        context: &context,
-        index: &index,
-        store: environment::ArtifactStore { index: store_index, writer: &writer },
-        asked: environment::Asked { resolve, selection },
-        members: workspace.scopes().clone(),
-        caches: environment::Caches::default(),
-    };
     let result = projects::prepare::<Reporter>(&shared, workspace, roots, &selected).await;
-    drop(writer);
-    writer_task.await
-        .into_diagnostic()
-        .wrap_err("join Python artifact store index writer")?
-        .into_diagnostic()
-        .wrap_err("flush Python artifact store index")?;
+    drop(shared);
+    let store_lock = Arc::clone(&session.lock);
+    session.close().await?;
     let mut prepared = result?;
     register_in_store(&context, &prepared);
     for project in &mut prepared {
         project.store_lock = Some(Arc::clone(&store_lock));
     }
     Ok(prepared)
+}
+
+/// The store as one run reads and writes it: the index its packages are
+/// routed through, the store's index of verified artifacts, and the lock
+/// that keeps a store prune away meanwhile.
+struct StoreSession {
+    index: Index,
+    store_index: Option<pnpm_store_dir::SharedReadonlyStoreIndex>,
+    writer: Arc<StoreIndexWriter>,
+    writer_task: tokio::task::JoinHandle<Result<(), pnpm_store_dir::StoreIndexError>>,
+    lock: Arc<pnpm_store_dir::StoreOperationLock>,
+}
+
+impl StoreSession {
+    fn open(config: &pnpm_config::Config) -> Result<Self> {
+        let index = python_index(config)?;
+        config.store_dir.init().into_diagnostic()?;
+        let lock = Arc::new(
+            config
+                .lock_store_for_use()
+                .wrap_err("lock the store while installing Python projects")?,
+        );
+        let store_index = StoreIndex::shared_for(&config.store_dir, config.frozen_store);
+        let (writer, writer_task) = StoreIndexWriter::spawn_for(
+            &config.store_dir,
+            config.frozen_store,
+            config.store_index_format,
+        );
+        Ok(Self { index, store_index, writer, writer_task, lock })
+    }
+
+    /// What the projects of a run that asked for `asked` share. `members`
+    /// are the distributions each project of the repository declares.
+    fn shared<'a>(
+        &'a self,
+        context: &'a InstallOptions,
+        asked: environment::Asked,
+        members: BTreeMap<PathBuf, BTreeSet<pep508_rs::PackageName>>,
+    ) -> Shared<'a> {
+        Shared {
+            context,
+            index: &self.index,
+            store: environment::ArtifactStore {
+                index: self.store_index.clone(),
+                writer: &self.writer,
+            },
+            asked,
+            members,
+            caches: environment::Caches::default(),
+        }
+    }
+
+    /// Flush what the run added to the store's index.
+    async fn close(self) -> Result<()> {
+        drop(self.writer);
+        self.writer_task.await
+            .into_diagnostic()
+            .wrap_err("join Python artifact store index writer")?
+            .into_diagnostic()
+            .wrap_err("flush Python artifact store index")
+    }
 }
 
 /// Register the root of every environment as a user of the store, so a

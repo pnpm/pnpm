@@ -5082,6 +5082,7 @@ dependencies = [
  "pnpm-pnpr-client",
  "pnpm-process",
  "pnpm-publish",
+ "pnpm-pypi-tool",
  "pnpm-python-installer",
  "pnpm-python-resolver",
  "pnpm-registry",
@@ -5452,6 +5453,7 @@ dependencies = [
  "pnpm-patching",
  "pnpm-pnpr-client",
  "pnpm-process",
+ "pnpm-pypi-tool",
  "pnpm-reachability",
  "pnpm-real-hoist",
  "pnpm-reporter",
@@ -6579,6 +6581,7 @@ dependencies = [
  "pnpm-package-name",
  "pnpm-patching",
  "pnpm-process",
+ "pnpm-pypi-tool",
  "pnpm-real-hoist",
  "pnpm-registry",
  "pnpm-reporter",
@@ -6807,6 +6810,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "pnpm-pypi-tool"
+version = "0.0.1"
+dependencies = [
+ "derive_more",
+ "miette 7.6.0",
+ "pnpm-crate-tool",
+ "pnpm-lockfile",
+ "pnpm-resolving-resolver-base",
+ "pnpm-tool-protocol",
+ "pretty_assertions",
+ "serde",
+ "serde_json",
+ "text-block-macros",
+ "tokio",
+]
+
+[[package]]
 name = "pnpm-python-installer"
 version = "0.0.1"
 dependencies = [
@@ -6833,12 +6853,16 @@ dependencies = [
  "pnpm-package-is-installable",
  "pnpm-pnpr-client",
  "pnpm-process",
+ "pnpm-pypi-tool",
  "pnpm-python-resolver",
  "pnpm-reporter",
+ "pnpm-shell-quote",
  "pnpm-store-dir",
  "pnpm-tarball",
+ "pnpm-tool-protocol",
  "pnpm-which",
  "pnpm-workspace-projects-graph",
+ "pretty_assertions",
  "serde",
  "serde_json",
  "ssri",
@@ -7487,6 +7511,8 @@ dependencies = [
 name = "pnpm-tool-protocol"
 version = "0.0.1"
 dependencies = [
+ "pep440_rs",
+ "pep508_rs",
  "pretty_assertions",
  "semver",
 ]

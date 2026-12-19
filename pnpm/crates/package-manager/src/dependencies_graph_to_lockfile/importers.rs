@@ -380,7 +380,8 @@ pub(super) fn real_name(result: &ResolveResult) -> Option<String> {
     let reads_name_from_manifest = match &result.resolution {
         LockfileResolution::Variations(_)
         | LockfileResolution::Git(_)
-        | LockfileResolution::Crate(_) => true,
+        | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_) => true,
         LockfileResolution::Tarball(tarball) => is_remote_http_tarball(&tarball.tarball),
         _ => false,
     };

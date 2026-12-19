@@ -13,7 +13,9 @@ use pnpm_lockfile::{
 use pnpm_semver_include_prerelease::IncludePrereleaseRange;
 use pnpm_tool_protocol::{
     CrateToolRequest,
+    PypiToolRequest,
     RegistryToolRequest,
+    pypi_specifiers_admit,
     strip_tool_protocol,
 };
 
@@ -32,6 +34,9 @@ pub(super) fn admits_locked_version(
     }
     if let Some(version) = ver_peer.crate_version() {
         return Some(crate_keeps_locked_version(&spec.specifier, bare_specifier, (key, version)));
+    }
+    if let Some(version) = ver_peer.pypi_version() {
+        return Some(pypi_keeps_locked_version(&spec.specifier, bare_specifier, (key, version)));
     }
     if ver_peer.prefix() == Prefix::Runtime {
         return Some(runtime_selector_keeps_locked_version(
@@ -94,6 +99,21 @@ fn crate_keeps_locked_version(
     locked_specifier == bare_specifier
         && key.name.to_string() == request.name
         && crate_requirement_admits(request.requirement, locked_version)
+}
+
+/// Whether a `pypi:` dependency keeps its locked release: its specifiers are
+/// unchanged, name the locked distribution, and admit the locked version.
+fn pypi_keeps_locked_version(
+    locked_specifier: &str,
+    bare_specifier: &str,
+    (key, locked_version): (&PkgNameVerPeer, &str),
+) -> bool {
+    let Some(request) = PypiToolRequest::parse(bare_specifier) else {
+        return false;
+    };
+    locked_specifier == bare_specifier
+        && key.name.to_string() == request.normalized_name()
+        && pypi_specifiers_admit(request.specifiers, locked_version)
 }
 
 /// Whether a `crate:` requirement admits `version`, as the release picker

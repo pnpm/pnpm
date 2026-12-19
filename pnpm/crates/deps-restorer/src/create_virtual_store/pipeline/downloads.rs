@@ -204,6 +204,7 @@ impl<'a> CreateVirtualStore<'a> {
             ctx: self.ctx,
 
             skipped: self.selection.skipped,
+            packages: inputs.wanted.packages,
             include_optional_dependencies: self.selection.include_optional,
             runtime_platform_selector,
 

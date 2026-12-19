@@ -164,12 +164,11 @@ async fn install_into_cache<Reporter: self::Reporter + 'static>(
 }
 
 /// The group of the throwaway manifest a package is added to. A registry
-/// tool is only ever a development dependency.
+/// tool and a Python tool are only ever development dependencies.
 fn dlx_dependency_group(selector: &str) -> DependencyGroup {
-    match pnpm_tool_protocol::RegistryToolRequest::from_selector(selector) {
-        Some(_) => DependencyGroup::Dev,
-        None => DependencyGroup::Prod,
-    }
+    let is_tool = pnpm_tool_protocol::RegistryToolRequest::from_selector(selector).is_some()
+        || pnpm_tool_protocol::PypiToolRequest::from_selector(selector).is_some();
+    if is_tool { DependencyGroup::Dev } else { DependencyGroup::Prod }
 }
 
 mod direct_builds;

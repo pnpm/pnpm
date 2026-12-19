@@ -46,6 +46,7 @@ use manifest::{
 mod source;
 
 mod crate_tool;
+mod pypi_tool;
 mod tool;
 
 use crate::{
@@ -246,17 +247,28 @@ pub enum AddError {
     #[diagnostic(code(ERR_PNPM_INVALID_CRATE_REQUIREMENT))]
     InvalidCrateRequirement { name: String },
 
+    /// Resolving a Python tool selector, to name the version `add` saves,
+    /// failed.
+    #[diagnostic(transparent)]
+    ResolvePypiTool(#[error(source)] Box<dyn Diagnostic + Send + Sync>),
+
+    /// The specifiers are left out: an aliased selector can put a URL with
+    /// credentials where the specifiers belong.
+    #[display("The version of Python tool {name} is not a PEP 440 version or version specifier")]
+    #[diagnostic(code(ERR_PNPM_INVALID_PYPI_SPECIFIERS))]
+    InvalidPypiSpecifiers { name: String },
+
     #[display("Crate {name} has no stable release to add")]
     #[diagnostic(code(ERR_PNPM_NO_CRATE_RELEASE))]
     NoCrateRelease { name: String },
 
     #[display(
-        "{name} is an aqua:, gh-release:, or crate: tool, which can only be a development dependency"
+        "{name} is an aqua:, gh-release:, crate:, or pypi: tool, which can only be a development dependency"
     )]
     #[diagnostic(
         code(ERR_PNPM_TOOL_OUTSIDE_DEV_DEPENDENCIES),
         help(
-            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua:, gh-release:, and crate: protocols."
+            "Add it without --save-prod, --save-optional or --save-peer. A package's consumers would install any other group, and npm and Yarn do not know the aqua:, gh-release:, crate:, and pypi: protocols."
         )
     )]
     ToolOutsideDevDependencies {

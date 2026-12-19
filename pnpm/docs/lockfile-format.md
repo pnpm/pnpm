@@ -206,7 +206,7 @@ The keys of `snapshots` are full package keys:
 | Part | Content |
 | --- | --- |
 | `<name>` | The package name from its manifest. |
-| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./tools.md#tools-built-from-crates); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
+| `<version>` | One of: a semver version; `<registry>:<version>` for a package from a [named registry](./settings/dependency-resolution.md#named-registries-in-the-lockfile); `runtime:<version>` for a [runtime](./cli/runtime.md); `crate:<version>` for a [tool built from a crate](./tools.md#tools-built-from-crates); `pypi:<version>` for a [tool from a Python distribution](./tools.md#tools-from-python-distributions); `file:<path>` for a local directory or tarball; or the URL of a non-registry package. |
 | `(patch_hash=<hash>)` | Present when the package is patched. `<hash>` is the hex digest recorded in `patchedDependencies`. |
 | `(<peer>)` | One group for each peer dependency that the package or its dependencies resolved from outside the package. See [peer suffixes](#peer-suffixes). |
 
@@ -311,7 +311,8 @@ packages:
 | `type: git` | `repo`, `commit`, optional `path` | A git repository cloned at `commit`. |
 | `type: binary` | `url`, `integrity`, `bin`, `archive`, optional `prefix` | A binary archive, such as a runtime. |
 | `type: crate` | `integrity` | The archive of a crate in the Cargo index, whose executables pnpm builds. Its key is `<name>@crate:<version>`. |
-| `type: variations` | `variants` | Platform-specific resolutions for a runtime or a registry package from an older lockfile. Each variant has a `resolution` and the `targets` it applies to. |
+| `type: pypi` | `url`, `integrity`, optional `name` | A wheel of a Python distribution. `name` is the wheel's file name when `url` does not end with it. Its key is `<name>@pypi:<version>`. See [Python tools](#python-tools). |
+| `type: variations` | `variants` | Platform-specific resolutions for a runtime, the wheels of a [Python distribution](#python-tools), or a registry package from an older lockfile. Each variant has a `resolution` and the `targets` it applies to. |
 
 A `type` value other than those above is a custom resolution, defined by a
 [resolver plugin](./pnpmfile.md). Its other fields belong to that resolver.
@@ -406,6 +407,60 @@ suffix. `abort-impl` is not installed, so it is listed but not in the suffix.
 Lockfiles written by earlier pnpm versions can carry `id` and `patched: true`
 in a snapshot. pnpm reads them and does not write them.
 
+## Python tools
+
+A [tool from a Python distribution](./tools.md#tools-from-python-distributions)
+and every distribution of its environment has an entry and a snapshot keyed
+`<name>@pypi:<version>`:
+
+```yaml
+packages:
+
+  example-formatter@pypi:4.7.0:
+    resolution: {integrity: sha256-..., type: pypi, url: https://files.example.test/example_formatter-4.7.0-py3-none-any.whl}
+    engines: {python: '3.13'}
+    hasBin: true
+
+  example-parser@pypi:1.2.0:
+    resolution:
+      type: variations
+      variants:
+        - resolution: {integrity: sha256-..., type: pypi, url: https://files.example.test/example_parser-1.2.0-cp313-cp313-manylinux_2_17_x86_64.whl}
+          targets:
+            - cpu: x64
+              os: linux
+        - resolution: {integrity: sha256-..., type: pypi, url: https://files.example.test/example_parser-1.2.0-cp313-cp313-win_amd64.whl}
+          targets:
+            - cpu: x64
+              os: win32
+
+snapshots:
+
+  example-formatter@pypi:4.7.0:
+    dependencies:
+      example-parser: pypi:1.2.0
+
+  example-parser@pypi:1.2.0: {}
+```
+
+| Part | What it records |
+| --- | --- |
+| The `resolution` of an entry | The wheels pinned for that release. One wheel that runs on every platform is a `pypi` resolution. Otherwise each wheel is a variant. |
+| The `targets` of a variant | The platforms the wheel's file name names. A wheel that names no platform has no targets. |
+| `engines.python` of a tool | The Python release series of the tool's environment. |
+| The `dependencies` of a tool | Every distribution the environment can need on the platforms the tool is locked for. |
+| The snapshot of any other distribution | Nothing. It is written as `{}`. |
+
+- The `dependencies` of a tool are its whole environment. The `dependencies`
+  of one of them are not part of it, even when that distribution is a tool
+  too.
+- An install takes, of the distributions a tool lists, those the markers of
+  its interpreter select.
+- Tools that hold the same release share its entry, which pins the wheels of
+  all of them. Two variants can then have the same target, such as a wheel
+  for each of two Python versions. An install takes the wheel whose file
+  name its interpreter accepts.
+
 ## How a peer dependency ends up in the lockfile
 
 A worked example. `container` depends on `fs-impl` and `url-impl`. `fs-impl`
@@ -461,3 +516,5 @@ A lockfile written by pnpm satisfies these:
   to find the metadata key.
 - The maps under `importers`, `packages`, `snapshots`, and their dependency
   maps are sorted by key. `overrides` keeps its declared order.
+- A `pypi:` key has a `pypi` resolution or variants that all are, and no
+  other key does. Only an importer or a `pypi:` snapshot refers to one.

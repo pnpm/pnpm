@@ -164,6 +164,7 @@ pub(in crate::resolver) fn is_osv_checkable_resolution(resolution: &LockfileReso
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => false,
     }
 }

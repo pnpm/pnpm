@@ -100,12 +100,22 @@ fn node_id(
     {
         full_pkg_id = format!("physical-bin-shim:{full_pkg_id}");
     }
+    // A Python tool's environment is made for the Python release series
+    // its entry records, which its wheels do not always name.
+    if let Some(python) = metadata.and_then(python_series) {
+        full_pkg_id = format!("{full_pkg_id}:python-{python}");
+    }
     match lockfile_dir {
         Some(lockfile_dir) if is_local_directory(metadata, &metadata_key.suffix) => {
             local_directory_id(&full_pkg_id, lockfile_dir)
         }
         _ => full_pkg_id,
     }
+}
+/// The Python release series the entry of a Python tool records.
+fn python_series(metadata: &PackageMetadata) -> Option<&String> {
+    metadata.resolution.pypi_wheels()?;
+    metadata.engines.as_ref()?.get(pnpm_pypi_tool::PYTHON_ENGINE)
 }
 /// The identity of a snapshot taken from a local directory.
 ///
@@ -437,6 +447,18 @@ pub(super) fn create_full_pkg_id(
     resolution: Option<&LockfileResolution>,
     platform: &PlatformSelector,
 ) -> String {
+    // A Python tool's commands name its environment by path, and the
+    // environment depends on the machine. A warm slot is linked without
+    // installing the environment again.
+    if let Some(wheels) = resolution.filter(|resolution| resolution.pypi_wheels().is_some()) {
+        let build_inputs =
+            pnpm_pypi_tool::builder().map(|builder| builder.build_inputs()).unwrap_or_default();
+        let pkg_id = crate::deps_graph::full_pkg_id_without_builtin_integrity(
+            pkg_id_with_patch_hash.as_str(),
+            wheels,
+        );
+        return format!("{pkg_id}:{build_inputs}");
+    }
     let resolution = match resolution {
         Some(LockfileResolution::Variations(variations)) => {
             select_platform_variant(&variations.variants, platform)

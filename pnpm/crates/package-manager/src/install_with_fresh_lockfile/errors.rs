@@ -134,6 +134,10 @@ pub enum InstallWithFreshLockfileError {
     #[diagnostic(code(pnpm_package_manager::dependencies_graph_to_lockfile))]
     DependenciesGraphToLockfile(#[error(source)] Box<DependenciesGraphToLockfileError>),
 
+    #[display("Failed to record the environment of a Python tool: {_0}")]
+    #[diagnostic(transparent)]
+    PythonToolEnvironment(#[error(source)] pnpm_pypi_tool::PypiLockfileError),
+
     /// `minimumReleaseAgeExclude` patterns rejected at compile time.
     /// Surfaced as `ERR_PNPM_INVALID_MINIMUM_RELEASE_AGE_EXCLUDE`.
     #[display("Invalid value in minimumReleaseAgeExclude: {_0}")]
