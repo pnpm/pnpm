@@ -253,19 +253,28 @@ pub async fn read_local_tarball_metadata(
     .map_err(TarballError::TaskJoin)?
 }
 
-/// Read the root `package.json` out of a gzipped archive, decoding it
-/// whole while it is small enough for [`decompress_gzip`] and streaming
-/// it past that. See [`crate::extract::extract_gzipped_tarball_with_tar`] for
-/// why the whole-archive decode has a ceiling and why reaching it is
-/// not a refusal.
+/// Read the root `package.json` out of a gzipped archive or a plain tar.
+///
+/// A gzipped archive is decoded whole while it is small enough for
+/// [`decompress_gzip`] and streamed past that. See
+/// [`crate::extract::extract_gzipped_tarball_with_tar`] for why the
+/// whole-archive decode has a ceiling and why reaching it is not a refusal.
+/// A plain tar is read as-is, without passing it to the gzip decoder.
 pub(crate) fn read_bundled_manifest_from_archive(
-    gz_data: &[u8],
+    archive_data: &[u8],
     tarball_path: &str,
 ) -> Result<(Option<serde_json::Value>, bool), TarballError> {
+    if !archive_data.starts_with(&crate::extract::GZIP_MAGIC) {
+        return read_bundled_manifest(archive_data, tarball_path)
+            .map(|(manifest, _)| manifest);
+    }
     let streamed = || {
-        read_bundled_manifest_streaming(flate2::read::MultiGzDecoder::new(gz_data), tarball_path)
+        read_bundled_manifest_streaming(
+            flate2::read::MultiGzDecoder::new(archive_data),
+            tarball_path,
+        )
     };
-    match decompress_gzip(gz_data, None) {
+    match decompress_gzip(archive_data, None) {
         // The eager decoder reads one gzip member. A tar that stops before
         // its end-of-archive marker, or fails, may go on in the next member,
         // which node-tar reads.

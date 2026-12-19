@@ -198,6 +198,37 @@ async fn read_local_tarball_metadata_reads_a_manifest_past_the_eager_ceiling() {
 /// The manifest is the package's only source of identity here, so an
 /// unparsable one fails the resolve rather than degrading to `None`,
 /// matching how pnpm rejects the same tarball.
+/// A local `.tar` dependency is a plain tar, not a gzipped one. The
+/// resolve-time manifest read has to accept it without sending its bytes
+/// through the gzip decoder, as extraction already does.
+#[tokio::test]
+async fn read_local_tarball_metadata_reads_a_plain_tar_archive() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    let tar_bytes = tar_with_entries(&[
+        ("package/package.json", br#"{"name":"plain-tar","version":"1.2.3"}"#),
+        ("package/index.js", b"module.exports = 1\n"),
+    ]);
+    std::fs::write(&tarball_path, &tar_bytes).unwrap();
+
+    let mut opts = ssri::IntegrityOpts::new().algorithm(ssri::Algorithm::Sha512);
+    opts.input(&tar_bytes);
+    let expected_integrity = opts.result();
+    let metadata = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect("read a plain tar local archive");
+    assert_eq!(metadata.integrity, expected_integrity);
+    assert!(metadata.has_manifest_entry);
+    let manifest = metadata.manifest.expect("bundled manifest");
+    assert_eq!(manifest.get("name").and_then(serde_json::Value::as_str), Some("plain-tar"));
+    assert_eq!(manifest.get("version").and_then(serde_json::Value::as_str), Some("1.2.3"));
+
+    let tar_metadata = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Tar)
+        .await
+        .expect("read a plain tar archive as a tar");
+    assert_eq!(tar_metadata.integrity, metadata.integrity);
+}
+
 #[tokio::test]
 async fn read_local_tarball_metadata_rejects_an_unparsable_manifest() {
     let local_dir = tempdir().unwrap();
