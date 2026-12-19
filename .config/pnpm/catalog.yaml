@@ -12,7 +12,7 @@ catalog:
     '@types/node': ^22.19.19
     '@types/picomatch': ^4.0.3
     '@types/semver': 7.8.0
-    '@typescript/native': npm:typescript@7.0.2
+    '@typescript/native': npm:typescript@7.1.2
     '@webcontainer/api': ^1.6.4
     # @yarnpkg/core 4.9.2 was published with a Yarn `patch:` specifier for its
     # `got` dependency, which pnpm resolves to a nonexistent local path. The
@@ -35,7 +35,7 @@ catalog:
     # npm-packlist 11.x requires Node.js ^22.22.2 || ^24.15.0 || >=26.0.0, above
     # pnpm's supported floor of Node.js >=22.13.
     npm-packlist: 10.0.4
-    playwright-core: ^1.66.0
+    playwright-core: ^1.66.1
     semver: ^7.8.6
     socks: ^2.8.11
     # The TypeScript 6.0 API, for typescript-eslint, which does not support
