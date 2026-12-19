@@ -1182,10 +1182,7 @@ fn aliasless_npm_range_reuses_only_the_alias_package() {
     let other: PkgNameVerPeer = "other@1.2.0".parse().unwrap();
     assert_eq!(super::locked_child_admits(&alias, &key, "npm:^1.0.0", &registries), Some(true));
     assert_eq!(super::locked_child_admits(&alias, &key, "npm:^2.0.0", &registries), Some(false));
-    assert_eq!(
-        super::locked_child_admits(&alias, &other, "npm:^1.0.0", &registries),
-        Some(false),
-    );
+    assert_eq!(super::locked_child_admits(&alias, &other, "npm:^1.0.0", &registries), Some(false),);
 }
 
 #[test]
