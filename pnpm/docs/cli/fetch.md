@@ -52,14 +52,12 @@ As long as there are no changes to `package.json`, `pnpm-lock.yaml`, `pnpm-works
 `RUN pnpm install --frozen-lockfile --prod`, which cost most of the time
 when building a docker image.
 
-However, changes to `package.json` files may be common in practice (e.g. version 
-bumps and changes to `scripts` or configuration fields that do not change
-dependencies), and it's also difficult to maintain a Dockerfile that builds a
-monorepo project, as we must individually copy all of the workspace's `package.json` 
-files into the Docker image.  
+However, `package.json` files change often without changing dependencies, for
+example on version bumps or edits to `scripts`. A Dockerfile for a monorepo
+also has to copy every workspace `package.json` into the image.
 
-Furthermore, `pnpm install` requires you to copy in any files needed to run your own 
-`postinstall` scripts, further increasing the likelihood of a cache miss.
+`pnpm install` also needs every file that your own `postinstall` scripts use,
+which makes a cache miss more likely.
 
 For example, a Dockerfile that builds a monorepo project without `pnpm fetch` might look like:
 
@@ -107,7 +105,7 @@ As you can see, the Dockerfile has to be updated when you add or remove
 sub-packages, and there are many scenarios where the Docker layer cache
 for the expensive `pnpm install` step cannot be reused across builds.
 
-`pnpm fetch` solves these problems by providing the ability to load packages 
+`pnpm fetch` solves these problems by loading packages
 into the virtual store using only information from a lockfile and a configuration
 file (`pnpm-workspace.yaml`).
 
@@ -140,13 +138,11 @@ project, omit `--filter-prod '{packages/backend-api}...'` and run
 forces pnpm not to communicate with the package registry as all needed packages
 are already present in the virtual store.
 
-As long as the lockfile or workspace config is not changed, the build cache 
-is valid up to the layer, so `RUN pnpm install --offline --filter-prod ...`
-will save time.
+As long as the lockfile and the workspace config do not change, the build
+cache is valid up to the `RUN pnpm install --offline --filter-prod ...` layer.
 
-While a `pnpm-workspace.yaml` file is not strictly required, including it 
-allows pnpm to correctly locate your workspace root, and applies any workspace
-settings you might have.
+`pnpm-workspace.yaml` is optional. With it, pnpm finds the workspace root and
+applies your workspace settings.
 
 :::note
 
