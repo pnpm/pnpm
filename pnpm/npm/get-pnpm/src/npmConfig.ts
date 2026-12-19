@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import { expandEnvPlaceholders } from './envPlaceholders.js'
 import { DEFAULT_REGISTRY, isUrlSecureForCredentials, normalizeRegistry, type RequestHeaders } from './registry.js'
 
 interface RegistryConfigOptions {
@@ -326,17 +327,10 @@ export function stripQuotes (value: string): string {
   return (first === last && (first === '"' || first === "'")) ? value.slice(1, -1) : value
 }
 
+/** A bare `${NAME}` that is unset drops the entry rather than sending the placeholder as a token. */
 function expandEnv (value: string, env: NodeJS.ProcessEnv): string | undefined {
-  let missing = false
-  // `${NAME?}` is npm's spelling for "empty when unset"; a bare `${NAME}` that
-  // is unset drops the entry rather than sending the placeholder as a token.
-  const expanded = value.replace(/\$\{([^${}?]+)(\?)?\}/g, (_match, name: string, optional?: string) => {
-    const resolved = env[name]
-    if (resolved != null) return resolved
-    if (optional == null) missing = true
-    return ''
-  })
-  return missing ? undefined : expanded
+  const expanded = expandEnvPlaceholders(value, env)
+  return expanded.hasUnsetVariable ? undefined : expanded.value
 }
 
 function isUnreadableNpmrcError (err: unknown): boolean {

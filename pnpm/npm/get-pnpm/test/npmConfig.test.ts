@@ -264,6 +264,25 @@ test('expands an optional environment reference that is set, and skips the token
   assert.equal(registryConfigFromEnv(opts({})).headers, undefined)
 })
 
+test('expands placeholder fallbacks and keeps an escaped placeholder literal, as pnpm does', () => {
+  const root = tempDir()
+  const npmrc = path.join(root, 'user.npmrc')
+  const token = (line: string, env: NodeJS.ProcessEnv = {}) => {
+    fs.writeFileSync(npmrc, `//registry.example.test/:_authToken=${line}\n`)
+    return registryConfigFromEnv({
+      cwd: root,
+      env: { ...env, npm_config_registry: 'https://registry.example.test/', npm_config_userconfig: npmrc, npm_config_globalconfig: path.join(root, 'missing') },
+    }).headers?.authorization
+  }
+
+  assert.equal(token('${NPM_TOKEN-fallback-token}'), 'Bearer fallback-token')
+  assert.equal(token('${NPM_TOKEN-fallback-token}', { NPM_TOKEN: 'set-token' }), 'Bearer set-token')
+  assert.equal(token('${NPM_TOKEN:-fallback-token}', { NPM_TOKEN: '' }), 'Bearer fallback-token')
+  assert.equal(token('\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer ${NPM_TOKEN}')
+  assert.equal(token('\\\\${NPM_TOKEN}', { NPM_TOKEN: 'set-token' }), 'Bearer \\set-token')
+  assert.equal(token('${NPM_TOKEN}'), undefined)
+})
+
 describe('ca', () => {
   test('reads a cafile relative to the npmrc that names it', () => {
     const root = tempDir()
