@@ -138,8 +138,9 @@ project, omit `--filter-prod '{packages/backend-api}...'` and run
 forces pnpm not to communicate with the package registry as all needed packages
 are already present in the virtual store.
 
-As long as the lockfile and the workspace config do not change, the build
-cache is valid up to the `RUN pnpm install --offline --filter-prod ...` layer.
+As long as the lockfile and the workspace config do not change, Docker reuses
+the `pnpm fetch` layer. Source changes invalidate the layers from `COPY . ./`
+on, but the offline install that follows downloads nothing.
 
 `pnpm-workspace.yaml` is optional. With it, pnpm finds the workspace root and
 applies your workspace settings.
