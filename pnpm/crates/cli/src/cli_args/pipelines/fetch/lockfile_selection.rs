@@ -3,9 +3,10 @@
 //! Builds the workspace dependency graph from `pnpm-lock.yaml`'s `importers`
 //! entries and their `link:` / local-directory edges, so path and graph
 //! selectors (`./packages/a`, `{packages/a}...`, `--filter-prod`) work even
-//! when project `package.json` manifests are absent from disk. On-disk
-//! manifests are discovered only when a selector matches by package name or
-//! filters direct dependencies.
+//! when project `package.json` manifests are absent from disk. Any importer
+//! manifest present on disk is still loaded for hooks and metadata; full
+//! workspace discovery runs only when a selector matches by package name,
+//! filters direct dependencies, or evaluates a diff with overrides.
 
 mod graph;
 
@@ -127,8 +128,14 @@ fn build_install_selection<Rep: Reporter>(
         workspace_prefix: Some(workspace_root.to_string_lossy().into_owned()),
     }));
 
-    let install =
+    let mut install =
         install_targets(&selected_dirs, &graphs.projects, workspace_root, (config, prefix))?;
+    let normalized_workspace_root = lexical_normalize(workspace_root);
+    if !config.prune_direct_dependencies
+        && graphs.all_graph.contains_key(&normalized_workspace_root)
+    {
+        Arc::make_mut(&mut install.dirs).insert(normalized_workspace_root);
+    }
     let project_dependencies = ordered_dirs
         .iter()
         .map(|dir| (dir.clone(), Vec::new()))

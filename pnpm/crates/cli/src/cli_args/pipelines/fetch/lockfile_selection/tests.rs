@@ -70,7 +70,8 @@ packages:
     let prod_graph = prod_graph.expect("prod graph requested");
     assert!(has_missing_manifest);
 
-    assert_eq!(projects.len(), 6);
+    assert!(projects.is_empty());
+    assert_eq!(all_graph.len(), 6);
 
     let app_dir = root.join("packages/app");
     let lib_dir = root.join("packages/lib");

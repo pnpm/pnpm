@@ -110,17 +110,17 @@ impl LockfileGraphs {
     fn insert_importer(
         &mut self,
         root_dir: PathBuf,
-        project: Project,
+        project: Option<Project>,
         snapshot: &ProjectSnapshot,
         resolver: &LockfileEdgeResolver<'_>,
         options: LockfileGraphOptions,
     ) {
         let node_pkg = LockfileImporter {
             root_dir: root_dir.clone(),
-            name: manifest_string(&project, "name"),
-            version: manifest_string(&project, "version"),
+            name: project.as_ref().and_then(|project| manifest_string(project, "name")),
+            version: project.as_ref().and_then(|project| manifest_string(project, "version")),
             specifiers: if options.include_specifiers {
-                importer_specifiers(&project, snapshot)
+                importer_specifiers(project.as_ref(), snapshot)
             } else {
                 ImporterSpecifiers::default()
             },
@@ -137,7 +137,9 @@ impl LockfileGraphs {
                 ProjectGraphNode { package: node_pkg, dependencies: prod_edges },
             );
         }
-        self.projects.push(project);
+        if let Some(project) = project {
+            self.projects.push(project);
+        }
     }
 }
 
@@ -157,8 +159,8 @@ pub(super) fn build_lockfile_projects_and_graphs(
     let mut graphs = LockfileGraphs::with_capacity(importer_ids.len(), options);
     for importer_id in importer_ids {
         let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
-        let (project, is_missing) = load_project_or_synthetic(&mut discovered, &root_dir)?;
-        graphs.has_missing_manifest |= is_missing;
+        let project = load_project_if_present(&mut discovered, &root_dir)?;
+        graphs.has_missing_manifest |= project.is_none();
         graphs.insert_importer(
             root_dir,
             project,
@@ -170,22 +172,23 @@ pub(super) fn build_lockfile_projects_and_graphs(
     Ok(graphs)
 }
 
-fn load_project_or_synthetic(
+fn load_project_if_present(
     discovered: &mut HashMap<PathBuf, Project>,
     root_dir: &Path,
-) -> miette::Result<(Project, bool)> {
+) -> miette::Result<Option<Project>> {
     if let Some(project) = discovered.remove(root_dir) {
-        return Ok((project, false));
+        return Ok(Some(project));
     }
     match safe_read_project_manifest_from_dir(root_dir)? {
         Some(value) => {
             let manifest = PackageManifest::from_value(project_manifest_path(root_dir), value);
-            Ok((
-                Project { root_dir: root_dir.to_path_buf(), manifest, dependency_manifest: None },
-                false,
-            ))
+            Ok(Some(Project {
+                root_dir: root_dir.to_path_buf(),
+                manifest,
+                dependency_manifest: None,
+            }))
         }
-        None => Ok((synthetic_project(root_dir), true)),
+        None => Ok(None),
     }
 }
 
@@ -197,9 +200,12 @@ fn manifest_string(project: &Project, key: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-fn importer_specifiers(project: &Project, snapshot: &ProjectSnapshot) -> ImporterSpecifiers {
+fn importer_specifiers(
+    project: Option<&Project>,
+    snapshot: &ProjectSnapshot,
+) -> ImporterSpecifiers {
     ImporterSpecifiers {
-        peer: manifest_peer_specifiers(project),
+        peer: project.map(manifest_peer_specifiers).unwrap_or_default(),
         prod: sorted_specifiers(snapshot.dependencies.as_ref()),
         optional: sorted_specifiers(snapshot.optional_dependencies.as_ref()),
         dev: sorted_specifiers(snapshot.dev_dependencies.as_ref()),
@@ -227,14 +233,6 @@ fn sorted_specifiers(
         .map(|(pkg_name, spec)| (pkg_name.to_string(), spec.specifier.clone()))
         .collect();
     sorted.into_iter().collect()
-}
-
-fn synthetic_project(root_dir: &Path) -> Project {
-    Project {
-        root_dir: root_dir.to_path_buf(),
-        manifest: PackageManifest::from_value(root_dir.join("package.json"), serde_json::json!({})),
-        dependency_manifest: None,
-    }
 }
 
 /// Resolves inter-importer dependency edges recorded in `pnpm-lock.yaml`.

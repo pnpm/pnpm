@@ -1354,3 +1354,37 @@ fn filtered_fetch_with_partial_manifests_propagates_invalid_manifest_error() {
     );
     drop((root, mock_instance));
 }
+
+#[test]
+fn filtered_fetch_with_partial_manifests_omits_missing_projects_from_read_package_hook() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    fs::copy(workspace.join("package.json"), docker_dir.join("package.json")).unwrap();
+    let pkg_a = docker_dir.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::copy(workspace.join("packages/a/package.json"), pkg_a.join("package.json")).unwrap();
+    fs::write(
+        docker_dir.join(".pnpmfile.mjs"),
+        "export const hooks = {\n\
+           readPackage(pkg) {\n\
+             if (!pkg.name.startsWith('root') && !pkg.name.startsWith('a')) {\n\
+               throw new Error('unexpected package: ' + pkg.name);\n\
+             }\n\
+             return pkg;\n\
+           }\n\
+         };\n",
+    )
+    .unwrap();
+
+    let store = root.path().join("partial-hook-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/a", "fetch", "--store-dir"])
+        .with_arg(&store)
+        .assert()
+        .success();
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, DEV_DEP).exists());
+    drop((root, mock_instance));
+}
