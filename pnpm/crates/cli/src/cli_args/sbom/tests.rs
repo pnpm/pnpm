@@ -337,6 +337,19 @@ fn extract_author_object() {
     assert_eq!(extract_author(&manifest), Some("Jane Doe".to_string()));
 }
 
+/// The string form is npm's person shorthand, `Name <email> (url)`: only the
+/// name is the author, as in the object form.
+#[test]
+fn extract_author_person_string() {
+    let manifest =
+        serde_json::json!({ "author": "Jane Doe <jane@example.com> (https://jane.example)" });
+    assert_eq!(extract_author(&manifest), Some("Jane Doe".to_string()));
+    let manifest = serde_json::json!({ "author": "Jane Doe (https://jane.example)" });
+    assert_eq!(extract_author(&manifest), Some("Jane Doe".to_string()));
+    let manifest = serde_json::json!({ "author": "<jane@example.com>" });
+    assert_eq!(extract_author(&manifest), None);
+}
+
 #[test]
 fn extract_author_missing() {
     assert_eq!(extract_author(&serde_json::json!({})), None);
