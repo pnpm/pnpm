@@ -146,10 +146,8 @@ fn is_url_friendly(string: &str) -> bool {
         })
 }
 
-/// Match upstream's
-/// `scopedPackagePattern = /^(?:@([^/]+?)[/])?([^/]+?)$/` for the
-/// scoped-name path only. Returns `(user, pkg)` when the input has the
-/// shape `@user/pkg` with non-empty halves and no further `/`.
+/// Returns `(user, pkg)` when the input has the shape `@user/pkg` with
+/// non-empty halves and no further `/`.
 fn match_scoped(name: &str) -> Option<(&str, &str)> {
     let rest = name.strip_prefix('@')?;
     let (user, pkg) = rest.split_once('/')?;

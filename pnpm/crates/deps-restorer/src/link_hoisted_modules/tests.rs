@@ -827,11 +827,10 @@ fn no_prev_graph_still_installs() {
     );
 }
 
-/// Orphan removal tolerates errors silently, matches upstream's
-/// `tryRemoveDir` EPERM/EBUSY swallowing. We can't easily provoke
-/// a permission error in a test, but a non-existent directory in
-/// `prev_graph` (e.g. one already removed by another process)
-/// must not error.
+/// Orphan removal tolerates errors silently (`EPERM`/`EBUSY`). We
+/// can't easily provoke a permission error in a test, but a
+/// non-existent directory in `prev_graph` (e.g. one already removed
+/// by another process) must not error.
 #[test]
 fn orphan_already_removed_is_tolerated() {
     let tmp = tempfile::tempdir().expect("tempdir");

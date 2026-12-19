@@ -53,8 +53,7 @@ fn add_fails_under_strict_dep_builds_when_a_build_is_ignored() {
     );
 
     // The dependency was still added and materialized; only its
-    // blocked scripts did not run. Mirrors pnpm, which writes the
-    // manifest and the artifacts before failing.
+    // blocked scripts did not run.
     let manifest: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(workspace.join("package.json")).unwrap())
             .expect("parse package.json");
@@ -77,8 +76,7 @@ fn add_fails_under_strict_dep_builds_when_a_build_is_ignored() {
 /// default `strictDepBuilds`, with no `allowBuilds`: `--ignore-scripts`
 /// suppresses every dependency build, so nothing is reported as an
 /// ignored build and the strict gate never fires. The dependency is
-/// still materialized, but its lifecycle scripts do not run. Mirrors
-/// pnpm's `--ignore-scripts`, which leaves `ignoredBuilds` empty.
+/// still materialized, but its lifecycle scripts do not run.
 #[test]
 fn install_ignore_scripts_does_not_fail_under_strict_dep_builds() {
     let CommandTempCwd {
@@ -277,8 +275,7 @@ fn strict_install_keeps_failing_with_unreadable_modules_yaml() {
     drop((root, mock_instance, rerun_root));
 }
 
-/// TS: `the list of ignored builds is preserved after a repeat
-/// install` (`pnpm/test/install/lifecycleScripts.ts:245`). A repeat
+/// A repeat
 /// install re-reports every ignored build and leaves the recorded
 /// set intact, dropping an entry would make an approved-nothing
 /// rerun look clean.
@@ -348,9 +345,7 @@ fn ignored_builds_are_preserved_after_a_repeat_install() {
     drop((root, mock_instance, rerun_root));
 }
 
-/// TS: `strictDepBuilds fails for packages with cached side-effects`
-/// (`pnpm/test/install/lifecycleScripts.ts:380`,
-/// <https://github.com/pnpm/pnpm/issues/11035>). Revoking a build
+/// Revoking a build
 /// approval must fail the strict gate even though the store already
 /// holds that package's build output, the side-effects cache is an
 /// optimization, never an approval.

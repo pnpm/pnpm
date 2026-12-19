@@ -220,9 +220,8 @@ fn link_protocol_override_absolute_path_written_verbatim() {
 
     let rewritten = dep_spec(&manifest, "dependencies", "foo").unwrap();
     assert!(rewritten.starts_with("link:"));
-    // Absolute paths are emitted with forward slashes on Windows
-    // (matches upstream's `normalizePath`) but the absolute prefix is
-    // host-specific.
+    // Absolute paths are emitted with forward slashes on Windows, but the
+    // absolute prefix is host-specific.
     let stripped = rewritten.strip_prefix("link:").unwrap();
     let normalized_abs = if cfg!(windows) { abs.replace('\\', "/") } else { abs.to_string() };
     assert_eq!(stripped, normalized_abs);

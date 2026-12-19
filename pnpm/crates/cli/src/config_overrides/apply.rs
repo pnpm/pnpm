@@ -120,8 +120,8 @@ impl ConfigOverrides {
     }
 
     /// Layer the CLI overrides on top of a [`Config`] that has already
-    /// been built from defaults, `.npmrc`, and `pnpm-workspace.yaml`.
-    /// Mirrors pnpm 11's "CLI > yaml > .npmrc > defaults" precedence.
+    /// been built from defaults, `.npmrc`, and `pnpm-workspace.yaml`
+    /// ("CLI > yaml > .npmrc > defaults" precedence).
     ///
     /// `dir` is the canonicalized `--dir`, the fallback base for a
     /// relative path-valued setting outside a workspace.

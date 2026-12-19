@@ -1,9 +1,7 @@
 //! Shared workspace-manifest persistence for installs and the
 //! manifest-mutating commands (`add`, `update`, `remove`): merge freshly
-//! resolved catalog entries and, under `catalog.unused: prune`, drop the entries no
-//! workspace project references anymore. One write covers both, the
-//! same single read-modify-write upstream's `updateWorkspaceManifest`
-//! performs.
+//! resolved catalog entries and, under `catalog.unused: prune`, drop the
+//! entries no workspace project references anymore. One write covers both.
 //!
 //! A second, post-install write runs the `minimumReleaseAgeExcludePrune`
 //! and `trustPolicyExcludePrune` passes: they need the lockfile

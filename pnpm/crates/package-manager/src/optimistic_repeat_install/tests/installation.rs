@@ -1038,8 +1038,7 @@ fn modified_at_or_after_compares_at_nanosecond_precision() {
 }
 /// The reproduction command spells the dependency-group flags the way
 /// the CLI accepts them
-/// ([pnpm/pnpm#14147](https://github.com/pnpm/pnpm/issues/14147)). The
-/// table mirrors pnpm's `createInstallArgs` test.
+/// ([pnpm/pnpm#14147](https://github.com/pnpm/pnpm/issues/14147)).
 #[test]
 fn install_args_reproduce_the_recorded_dependency_groups() {
     let args = |dev: Option<bool>, optional: Option<bool>, production: Option<bool>| {

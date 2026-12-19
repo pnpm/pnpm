@@ -23,7 +23,7 @@ pub struct CatalogReferenceSources<'a> {
     /// Every workspace project manifest (with in-memory dependency edits
     /// applied), consulted by the cleanup pass to decide which catalog
     /// entries are still referenced. An empty list disables the cleanup
-    /// pass, mirroring upstream's `allProjects ?? []` guard.
+    /// pass.
     pub all_projects: &'a [&'a PackageManifest],
     /// Catalog entries the cleanup pass keeps even when no manifest in
     /// [`Self::all_projects`] references them.

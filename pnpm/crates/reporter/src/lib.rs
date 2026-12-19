@@ -638,8 +638,7 @@ pub struct ExecutionTimeLog {
 }
 
 /// `pnpm:deprecation` payload. Field names match the `DeprecationMessage`
-/// wire shape in [`pnpm11/core/core-loggers/src/deprecationLogger.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/core/core-loggers/src/deprecationLogger.ts) so
-/// `@pnpm/cli.default-reporter` dispatches on them unchanged.
+/// wire shape expected by `@pnpm/cli.default-reporter`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeprecationLog {

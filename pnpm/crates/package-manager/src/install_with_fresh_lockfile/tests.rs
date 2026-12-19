@@ -115,14 +115,11 @@ fn builtin_compatibility_extensions_do_not_apply_to_importer_manifests() {
     assert_eq!(effective_manifest.value().get("peerDependencies"), None);
 }
 
-/// Ports `installing/.../packageExtensions.ts:103-153`
-/// `packageExtensionsChecksum does not change regardless of keys
-/// order`, two `Config::package_extensions` populated with the
-/// same selectors and entries in a different declared order must
-/// produce the same `sha256-…` lockfile checksum. Without the
-/// sorted-keys hash, the order-sensitive `IndexMap` iteration
-/// would flap the checksum and force a redundant full resolution
-/// on every reorder.
+/// Two `Config::package_extensions` populated with the same selectors
+/// and entries in a different declared order must produce the same
+/// `sha256-…` lockfile checksum. Without the sorted-keys hash, the
+/// order-sensitive `IndexMap` iteration would flap the checksum and
+/// force a redundant full resolution on every reorder.
 #[test]
 fn compute_checksum_is_order_invariant_across_outer_keys() {
     let config_a = config_with_extensions(&[

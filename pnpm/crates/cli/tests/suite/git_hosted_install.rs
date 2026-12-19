@@ -1,19 +1,13 @@
 //! Installing a dependency hosted in a git repository.
 //!
-//! Ports the install half of
-//! `TypeScript repo: installing/deps-installer/test/install/fromRepo.ts`
-//! plus the git-hosted `prepare` case from `lifecycleScripts.ts:311`.
-//!
-//! Upstream points these at real repositories on github.com. Here each
-//! test builds its own repo on disk and installs it over `git+file://`
-//! ([`GitRepoFixture`]), so the git install path runs end to end without
-//! reaching the network, the same technique upstream's own
-//! `createGitPreparePackage` uses. What that trades away is the *host*
-//! identity: a `github:`/`gitlab:`/`bitbucket:` spec resolves to the
-//! host's archive URL (a `gitHosted: true` tarball resolution), while a
-//! `file:` repo has no archive endpoint and resolves to `type: git`.
-//! The host-archive shape is pinned at the resolver level in
-//! `pnpm-resolving-git-resolver`.
+//! Each test builds its own repo on disk and installs it over
+//! `git+file://` ([`GitRepoFixture`]), so the git install path runs end
+//! to end without reaching the network. What that trades away is the
+//! *host* identity: a `github:`/`gitlab:`/`bitbucket:` spec resolves to
+//! the host's archive URL (a `gitHosted: true` tarball resolution),
+//! while a `file:` repo has no archive endpoint and resolves to
+//! `type: git`. The host-archive shape is pinned at the resolver level
+//! in `pnpm-resolving-git-resolver`.
 
 use crate::_utils;
 
@@ -137,8 +131,6 @@ fn git_resolution<'a>(lockfile: &'a Lockfile, name: &str) -> &'a pnpm_lockfile::
     }
 }
 
-/// TS: `from a git repo` (`fromRepo.ts:174`).
-///
 /// Upstream reaches github over `git+ssh://` and skips itself on CI;
 /// the `file:` repo here resolves through the same non-host branch
 /// (`LockfileResolution::Git`) without needing an SSH agent.
@@ -421,9 +413,6 @@ fn install_from_a_git_repo_whose_lockfile_records_an_integrity() {
     drop((root, npmrc_info));
 }
 
-/// TS: `from a github repo with different name via named installation`
-/// (`fromRepo.ts:61`).
-///
 /// The alias is the point: the manifest and the importer entry key on
 /// `say-hi`, while the package resolves to `hi`, so the importer's
 /// version keeps the `hi@` prefix, the `pnpm:root` event reports both
@@ -483,8 +472,6 @@ fn install_from_a_git_repo_with_a_different_name_via_named_installation() {
     drop((root, npmrc_info));
 }
 
-/// TS: `from a github repo with different name` (`fromRepo.ts:105`).
-///
 /// Same shape as the named-installation case, reached through a
 /// manifest that already declares the alias rather than through `add`,
 /// upstream keeps both because the two entered the installer by
@@ -521,8 +508,6 @@ fn install_from_a_git_repo_with_a_different_name() {
     drop((root, npmrc_info));
 }
 
-/// TS: `re-adding a git repo with a different tag` (`fromRepo.ts:276`).
-///
 /// Each tag is a distinct commit, so re-adding must re-resolve to the
 /// second one and leave exactly one `packages:` entry behind, a stale
 /// entry for the first tag would mean the old commit is still installed.
@@ -584,8 +569,6 @@ fn re_adding_a_git_repo_with_a_different_tag() {
     drop((root, npmrc_info));
 }
 
-/// TS: `from subdirectories of a git repo` (`fromRepo.ts:366`).
-///
 /// Two packages out of one repo: each `#path:` selects its own
 /// subdirectory, and the two must not collide even though they share a
 /// repo and a commit.
@@ -643,9 +626,6 @@ fn install_from_subdirectories_of_a_git_repo() {
     drop((root, npmrc_info));
 }
 
-/// TS: `no hash character for github subdirectory install`
-/// (`fromRepo.ts:389`).
-///
 /// `#path:/&<ref>` puts the ref *after* the `path:` parameter with no
 /// second `#`, so the whole fragment has to be split on `&` rather than
 /// read as "everything after the hash is the committish".
@@ -682,8 +662,7 @@ fn no_hash_character_for_subdirectory_install() {
     drop((root, npmrc_info));
 }
 
-// TS: `from a github repo` / `from a github repo through URL`
-// (`fromRepo.ts:31`, `fromRepo.ts:48`). The forge spelling only changes
+// The forge spelling only changes
 // normalization; a local git URL exercises the alias-less add path without
 // depending on a public service.
 #[test]
@@ -745,8 +724,6 @@ fn aliasless_git_add_rejects_an_invalid_manifest_name_without_mutating_the_proje
     drop((root, npmrc_info));
 }
 
-// TS: `should not update when adding unrelated dependency`
-// (`fromRepo.ts:323`).
 #[test]
 fn adding_an_unrelated_dependency_reuses_the_locked_git_commit() {
     let CommandTempCwd {
@@ -784,9 +761,6 @@ fn adding_an_unrelated_dependency_reuses_the_locked_git_commit() {
     drop((root, npmrc_info));
 }
 
-// TS: `a subdependency is from a github repo with different name`
-// (`fromRepo.ts:150`) and `don't fail when peer dependency is fetched from
-// GitHub` (`peerDependencies.ts:30`).
 #[test]
 fn registry_dependency_can_alias_a_git_dependency_that_provides_a_peer() {
     let fixture = CommandTempCwd::init();
@@ -908,8 +882,6 @@ fn an_aliased_git_root_dependency_provides_another_importers_peer() {
     drop((root, npmrc_info));
 }
 
-// TS: `updating package that has a github-hosted dependency`
-// (`lockfile.ts:600`).
 #[test]
 fn updating_a_registry_package_that_has_a_git_dependency() {
     let fixture = CommandTempCwd::init();

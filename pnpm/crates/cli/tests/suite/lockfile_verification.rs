@@ -102,8 +102,6 @@ fn install_fails_under_huge_minimum_release_age() {
     drop((root, mock_instance));
 }
 
-/// TS: `minimumReleaseAge falls back to immature version when no mature
-/// version satisfies the range (non-strict mode)` (`minimumReleaseAge.ts:68`).
 /// A 100-year cutoff makes every `@pnpm.e2e/bravo-dep` version immature.
 /// Non-strict mode must fall back to the *lowest* version matching the `1.0`
 /// range (normal resolution would pick the highest, `1.0.1`) and complete

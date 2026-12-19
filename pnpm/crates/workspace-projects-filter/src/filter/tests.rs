@@ -619,8 +619,7 @@ fn is_subdir_contract() {
     assert!(!is_subdir(Path::new("/abs/child"), Path::new("/abs")));
 }
 
-/// The `[<since>]` changed-packages selector tests, ported from
-/// upstream's "select changed packages" suite. Each builds a real git
+/// The `[<since>]` changed-packages selector tests. Each builds a real git
 /// repository in a temp directory.
 mod changed_packages {
     mod catalog_overrides;

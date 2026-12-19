@@ -1,5 +1,5 @@
-//! Type skeleton for the directory-keyed dependency graph that
-//! `nodeLinker: hoisted` installs produce.
+//! Directory-keyed dependency graph that `nodeLinker: hoisted` installs
+//! produce.
 //!
 //! The walker [`lockfile_to_hoisted_dep_graph`] takes a wanted
 //! lockfile plus an optional *current* lockfile and runs

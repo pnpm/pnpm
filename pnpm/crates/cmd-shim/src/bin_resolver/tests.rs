@@ -187,10 +187,9 @@ fn malformed_bin_type_returns_empty() {
     }
 }
 
-/// `bin` as a string requires the manifest to declare `name` (mirrors
-/// pnpm's `INVALID_PACKAGE_NAME` guard). Pacquet returns an empty list
-/// rather than throwing because the install pipeline would have already
-/// surfaced a missing-name failure upstream.
+/// `bin` as a string requires the manifest to declare `name`.
+/// Returns an empty list rather than failing because the install pipeline
+/// surfaces a missing-name failure earlier.
 #[test]
 fn bin_string_with_missing_package_name_returns_empty() {
     let manifest = json!({"bin": "cli.js"});
@@ -435,7 +434,7 @@ fn lexical_normalize_drops_excess_parent_dirs_on_absolute_paths() {
 /// comes back inside via `..`. Regression coverage for the lexical
 /// normalisation bug where `/<pkg>/x/../../<pkg>/bin.js` was rejected
 /// because the `..` past the root was materialised as a literal
-/// `/..` segment. Mirrors pnpm's `path.resolve`-based `is-subdir`.
+/// `/..` segment.
 #[test]
 fn directories_bin_accepts_excess_parent_dirs_that_resolve_inside_pkg() {
     let tmp = tempdir().unwrap();

@@ -76,9 +76,8 @@ pub struct ScopeOptions {
     /// Select which project prefixes contribute to the package summary.
     pub summary: SummaryScope,
     /// Whether the running command reports the workspace scope it
-    /// selected. Mirrors pnpm's `COMMANDS_THAT_REPORT_SCOPE` gate, which
-    /// lives in the reporter because the `pnpm:scope` event itself is
-    /// command-agnostic.
+    /// selected. Lives in the reporter because the `pnpm:scope` event
+    /// itself is command-agnostic.
     pub reports_scope: bool,
     /// Whether direct dependency warnings use workspace-relative prefixes.
     pub recursive: bool,

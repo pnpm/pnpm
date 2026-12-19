@@ -44,9 +44,7 @@ pub enum SymlinkPackageError {
 
 /// Create a `node_modules/<name>` symlink for a direct dependency.
 ///
-/// Wraps [`pnpm_fs::force_symlink_dir`] so the call site mirrors
-/// pnpm's `symlinkDependency` (which calls `symlinkDir(target, link)`
-/// with the library's default `{ overwrite: true }`). That means:
+/// Wraps [`pnpm_fs::force_symlink_dir`] with overwrite-in-place semantics:
 ///
 /// * Missing parent directories are created with `create_dir_all`.
 /// * An existing symlink already pointing at `symlink_target` is

@@ -98,12 +98,12 @@ pub struct VirtualStoreLayout {
 
     /// Threshold passed into
     /// [`PkgNameVerPeer::to_virtual_store_name`] for the legacy flat-
-    /// name fallback. Mirrors pnpm's `virtualStoreDirMaxLength`: when
-    /// the escaped filename exceeds this many bytes, the tail is
-    /// replaced with a 32-char sha256 hash so the directory name fits
-    /// within filesystem limits (macOS / ext4 cap component names at
-    /// 255 bytes, but pnpm defaults to 60 on Windows and 120 elsewhere
-    /// to leave headroom for the `<name>@<version>/` suffix appended
+    /// name fallback (`virtualStoreDirMaxLength`): when the escaped
+    /// filename exceeds this many bytes, the tail is replaced with a
+    /// 32-char sha256 hash so the directory name fits within filesystem
+    /// limits (macOS / ext4 cap component names at 255 bytes, but pnpm
+    /// defaults to 60 on Windows and 120 elsewhere to leave headroom for
+    /// the `<name>@<version>/` suffix appended
     /// below).
     ///
     /// [`PkgNameVerPeer::to_virtual_store_name`]: pnpm_lockfile::PkgNameVerPeer::to_virtual_store_name

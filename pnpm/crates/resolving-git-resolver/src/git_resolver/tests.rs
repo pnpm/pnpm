@@ -313,9 +313,6 @@ async fn path_suffix_appended_to_id_and_resolution() {
     assert!(result.id.as_str().ends_with("#path:/packages/simple-react-app"));
 }
 
-/// TS: `resolveFromGit() with both sub folder and branch`
-/// (`resolving/git-resolver/test/index.ts:211`).
-///
 /// `#beta&path:/packages/simple-react-app` carries a branch *and* a
 /// subdirectory in one fragment: the branch decides the commit the
 /// archive URL pins, while the path rides along into the resolution and

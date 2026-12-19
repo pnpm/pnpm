@@ -41,11 +41,9 @@ use std::{
 
 /// Options for [`import_indexed_dir`].
 ///
-/// Mirrors pnpm v11's `ImportOptions` at
-/// `store/controller-types/src/index.ts` for the fields pacquet
-/// consumes today. The defaults match the isolated linker's call
-/// shape (no force, no nested-modules preservation); the hoisted
-/// linker passes both flags set to `true`.
+/// The defaults match the isolated linker's call shape (no force, no
+/// nested-modules preservation); the hoisted linker passes both flags
+/// set to `true`.
 #[derive(Debug, Default, Clone, Copy)]
 #[expect(clippy::struct_excessive_bools, reason = "the import switches of pnpm's `ImportOptions`")]
 pub struct ImportIndexedDirOpts<'a> {

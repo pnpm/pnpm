@@ -435,9 +435,7 @@ fn install_with_config<'a>(
         // install. The env lockfile must land at the top of
         // `pnpm-lock.yaml` before `State::init` loads the wanted
         // lockfile, and `updateConfig` must mutate `cfg` (still
-        // `&'static mut`) before it's frozen and the install
-        // reads it. Mirrors pnpm running both at
-        // config-finalization.
+        // `&'static mut`) before it's frozen and the install reads it.
         let pipeline = InstallPipeline {
             args,
             cfg,

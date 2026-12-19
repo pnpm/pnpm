@@ -189,8 +189,7 @@ impl AuditArgs {
     }
 
     /// Resolve the `--fix` flag (and the `--interactive` implies-override
-    /// rule) into a [`FixMethod`]. Mirrors pnpm's fix-method dispatch,
-    /// which treats `--fix=true` like a bare `--fix`.
+    /// rule) into a [`FixMethod`], treating `--fix=true` like a bare `--fix`.
     pub(super) fn resolve_fix_method(&self) -> miette::Result<Option<FixMethod>> {
         match self.fix.as_deref() {
             Some("override" | "true") => Ok(Some(FixMethod::Override)),

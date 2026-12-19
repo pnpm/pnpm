@@ -723,8 +723,6 @@ fn add_materializes_transitive_optional_dependencies() {
     drop((root, anchor)); // cleanup
 }
 
-/// TS: `dependency should be removed from the old field when installing it
-/// as a different type of dependency` (`updatingPkgJson.ts:112`).
 /// Sequential adds move each entry to its new manifest group without
 /// erasing the other groups' entries, and the current lockfile importer
 /// tracks the final grouping.
@@ -899,8 +897,7 @@ fn add_keeps_entries_of_other_dependency_groups() {
     drop((root, anchor)); // cleanup
 }
 
-/// TS: `dependencies should be updated in the fields where they already
-/// are` (`updatingPkgJson.ts:88`): `add name@version` without a save flag
+/// `add name@version` without a save flag
 /// updates each entry in the group it already occupies instead of moving
 /// it to `dependencies`.
 #[test]

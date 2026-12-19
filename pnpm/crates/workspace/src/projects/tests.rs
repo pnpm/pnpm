@@ -619,11 +619,9 @@ fn negation_pattern_with_leading_slash_is_noop() {
 }
 
 /// `packages: []` (explicit empty array) is *not* the same as
-/// omitted: it means "enumerate only the workspace root project,"
-/// matching upstream's `opts.patterns ?? defaults` where `[]` is a
-/// truthy value that survives the nullish-coalesce. Without this,
-/// `packages: []` would silently fall back to `['.', '**']` and
-/// recurse through the whole tree.
+/// omitted: it means "enumerate only the workspace root project."
+/// Without this, `packages: []` would silently fall back to
+/// `['.', '**']` and recurse through the whole tree.
 #[test]
 fn empty_patterns_array_enumerates_root_only() {
     let tmp = TempDir::new().unwrap();

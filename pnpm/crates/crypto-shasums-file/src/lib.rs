@@ -496,7 +496,7 @@ pub fn parse_shasums_file(body: &str) -> Vec<ShasumsFileItem> {
 /// Pull the integrity of one file out of a body the caller already has.
 ///
 /// Matches on a row ending in `  <file_name>` (two spaces, the format
-/// upstream's files actually use, *not* the `\s+` permissive split
+/// published SHASUMS256 files use, *not* the `\s+` permissive split
 /// [`fetch_shasums_file`] tolerates).
 pub fn pick_file_checksum_from_shasums_file(
     body: &str,

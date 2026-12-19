@@ -426,12 +426,9 @@ impl Lockfile {
     /// `true` when no importer in this lockfile records any dependency
     /// in any group. The result suppresses writing
     /// `node_modules/.pnpm/lock.yaml` for an install that resolved to
-    /// zero packages. Upstream's `isEmptyLockfile` checks `specifiers`
-    /// and `dependencies` only, but its in-memory `specifiers` map
-    /// spans every dependency group; pacquet's v9-inline model leaves
-    /// `specifiers` unpopulated, so the equivalent check here inspects
-    /// all three group maps; otherwise a dev-only install would
-    /// misread as empty and delete its current lockfile.
+    /// zero packages. All three group maps are inspected so a dev-only
+    /// install is not misread as empty and does not delete its current
+    /// lockfile.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.importers

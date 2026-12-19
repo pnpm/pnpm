@@ -258,7 +258,7 @@ impl ReleaseAgeExclusions {
     }
 }
 
-/// Which `--fix` strategy to apply. Mirrors pnpm's `'override' | 'update'`.
+/// Which `--fix` strategy to apply (`override` or `update`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum FixMethod {
     Override,
@@ -585,9 +585,8 @@ fn audit_outcome(report: &AuditReport, audit_level: ConfigAuditLevel) -> AuditOu
     }
 }
 
-/// Write one command result to stdout, appending the newline it lacks. Mirrors
-/// pnpm's CLI, which terminates every command's output the same way and writes
-/// nothing when a command produced none.
+/// Write one command result to stdout, appending the newline it lacks, and
+/// writing nothing when a command produced none.
 fn print_command_output(output: &str) {
     if output.is_empty() {
         return;

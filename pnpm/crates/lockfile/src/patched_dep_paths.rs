@@ -53,9 +53,6 @@ fn recorded_version(
 ///
 /// Falls back to the key's version slot verbatim when the lockfile records no
 /// version of its own, which is the identity a resolution-shaped lookup gets.
-///
-/// Mirrors pnpm's `nameVerFromPkgSnapshot` composed with its `parse`, which is
-/// what the same lookups on the TypeScript side are derived from.
 #[must_use]
 pub fn name_version_from_package_key(
     key: &PackageKey,

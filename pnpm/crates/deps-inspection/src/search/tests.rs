@@ -1,6 +1,3 @@
-//! Ports of the upstream `createPackagesSearcher` tests
-//! (deps/inspection/tree-builder/test/createPackagesSearcher.spec.ts).
-
 use std::collections::HashMap;
 
 use pretty_assertions::assert_eq;
@@ -20,7 +17,6 @@ fn searcher(queries: &[&str]) -> Searcher {
     Searcher::from_queries(&queries).unwrap()
 }
 
-// Port of upstream's 'packages searcher' (deps/inspection/tree-builder/test/createPackagesSearcher.spec.ts).
 #[test]
 fn packages_searcher() {
     let search = searcher(&["rimraf@*"]);
@@ -41,8 +37,6 @@ fn packages_searcher() {
     assert_eq!(search.matches("rimraf", "rimraf", "1.0.0", None), SearchMatch::No);
 }
 
-// Rust counterpart of upstream's 'package searcher with 2 finders'
-// (deps/inspection/tree-builder/test/createPackagesSearcher.spec.ts).
 // Finders are JavaScript callbacks evaluated in the pnpmfile worker, so the
 // searcher consumes pre-computed verdicts keyed by `(alias, node)`; several
 // message-returning finders arrive already combined into one newline-joined

@@ -61,7 +61,7 @@ const TOKEN_HELPER_RESERVED_CHARACTERS: [char; 5] = ['$', '%', '`', '"', '\''];
 
 /// Parse an optional raw `tokenHelper` value into `[program, ...args]`,
 /// returning `Ok(None)` when unset or empty (no command to run). Rejects
-/// a reserved character. Mirrors pnpm's `parseTokenHelper`.
+/// a reserved character.
 pub(super) fn parse_token_helper_field(
     raw: Option<&str>,
 ) -> Result<Option<Vec<String>>, LoadWorkspaceYamlError> {
