@@ -33,13 +33,14 @@ use pnpm_config::{
     WORKSPACE_MANIFEST_FILENAME,
     YamlConfigTarget,
     config_types,
+    list_form_of_plain_value,
     naming_cases,
     property_path,
     property_path::Segment,
     protected_settings,
     protected_settings::carries_global_credentials,
     refused_keys,
-    validate_structured_setting,
+    validate_nested_setting,
 };
 use pnpm_workspace_manifest_writer::{
     SettingInput,
@@ -223,12 +224,16 @@ pub enum ConfigError {
     #[diagnostic(code(ERR_PNPM_CONFIG_SET_NOT_A_PROJECT_SETTING), help("{belongs}"))]
     SetNotAProjectSetting { key: String, belongs: String },
 
-    #[display("Invalid value for structured config key {key:?}: {reason}")]
-    #[diagnostic(
-        code(ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE),
-        help("Use --json with an object value")
-    )]
+    #[display("Invalid value for config key {key:?}: {reason}")]
+    #[diagnostic(code(ERR_PNPM_CONFIG_SET_STRUCTURED_VALUE))]
     SetStructuredValue { key: String, reason: String },
+
+    #[display("The key {key:?} takes a list")]
+    #[diagnostic(
+        code(ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE),
+        help("Pass the list as JSON with --json, such as {list}")
+    )]
+    SetListAsPlainValue { key: String, list: String },
 
     #[display("Invalid property path: {_0}")]
     #[diagnostic(code(ERR_PNPM_CONFIG_INVALID_PROPERTY_PATH))]
@@ -411,8 +416,13 @@ fn set_yaml_setting(
         return clear_other_spellings(&camel_key, given_key, write);
     }
     let key = validate_yaml_target_key(key, target)?;
-    validate_structured_setting(&key, &cast, target)
-        .map_err(|reason| ConfigError::SetStructuredValue { key: key.clone(), reason })?;
+    validate_nested_setting(&key, &cast, target)
+        .map_err(|reason| match list_form_of_plain_value(&key, &cast, target) {
+            Some(list) => {
+                ConfigError::SetListAsPlainValue { key: key.clone(), list: list.to_string() }
+            }
+            None => ConfigError::SetStructuredValue { key: key.clone(), reason },
+        })?;
     write(&key, &cast)
 }
 
