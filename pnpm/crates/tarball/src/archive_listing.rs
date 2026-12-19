@@ -43,7 +43,12 @@ pub fn list_archive_files(
     url: &str,
 ) -> Result<Vec<ArchiveFile>, TarballError> {
     let entries = match archive {
-        BinaryArchive::Tarball => list_tar_files(flate2::read::GzDecoder::new(buffer))?,
+        BinaryArchive::Tarball => {
+            let mut tar = flate2::read::MultiGzDecoder::new(buffer);
+            let files = list_tar_files(&mut tar)?;
+            drain_after_archive(&mut tar, TarLimits::default().max_non_payload)?;
+            files
+        }
         // Read each compressed stream to its end, as extraction does, so that
         // a stream extraction rejects is not locked.
         BinaryArchive::TarXz => {

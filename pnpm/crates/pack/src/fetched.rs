@@ -15,7 +15,7 @@ use super::{
     Value,
     sort_paths_en_locale,
 };
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use std::io::{
@@ -112,7 +112,7 @@ pub(crate) fn read_fetched_archive(
     limit: u64,
 ) -> Result<pnpm_tarball::PublicationArchive, PackError> {
     let decoded: Box<dyn Read> = if bytes.starts_with(&GZIP_MAGIC) {
-        Box::new(GzDecoder::new(bytes))
+        Box::new(MultiGzDecoder::new(bytes))
     } else {
         Box::new(bytes)
     };

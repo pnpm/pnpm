@@ -99,6 +99,24 @@ fn packs_a_fetched_tarball_under_the_manifest_name_and_version() {
 }
 
 #[test]
+fn scans_a_tar_gz_split_across_multiple_gzip_members() {
+    let dir = tempdir().unwrap();
+    let manifest = json!({ "name": "foo", "version": "1.0.0" });
+    let manifest_json = serde_json::to_string(&manifest).unwrap();
+    let tar = tar_bytes(&[
+        ("package/package.json", manifest_json.as_str()),
+        ("package/index.js", "console.log()\n"),
+    ]);
+    let mut bytes = gzip(&tar[..1024]);
+    bytes.extend_from_slice(&gzip(&tar[1024..]));
+
+    let result = pack_fetched_tarball::<Host>(&fetched(dir.path(), &bytes)).unwrap();
+
+    assert_eq!(result.contents, vec!["index.js".to_string(), "package.json".to_string()]);
+    assert_eq!(result.packed_manifest, manifest);
+}
+
+#[test]
 fn checks_the_registry_declared_integrity() {
     let dir = tempdir().unwrap();
     let bytes = minimal_tgz(&json!({ "name": "foo", "version": "1.0.0" }), &[]);

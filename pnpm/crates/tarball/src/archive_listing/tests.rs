@@ -41,6 +41,19 @@ fn a_tar_gz_lists_its_files_without_the_top_level_directory() {
     assert_eq!(files.unwrap(), [file("tool", true), file("README.md", false)]);
 }
 
+#[test]
+fn a_tar_gz_split_across_gzip_members_lists_all_files() {
+    let tar = tar(&[("tool-1.0.0/tool", 0o755), ("tool-1.0.0/README.md", 0o644)]);
+    let mut first = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    first.write_all(&tar[..1024]).unwrap();
+    let mut bytes = first.finish().unwrap();
+    let mut second = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+    second.write_all(&tar[1024..]).unwrap();
+    bytes.extend_from_slice(&second.finish().unwrap());
+    let files = list_archive_files(&bytes, BinaryArchive::Tarball, "u");
+    assert_eq!(files.unwrap(), [file("tool", true), file("README.md", false)]);
+}
+
 /// A leading `./` is the component that extraction removes.
 #[test]
 fn a_tar_xz_lists_its_files_as_extraction_stores_them() {
