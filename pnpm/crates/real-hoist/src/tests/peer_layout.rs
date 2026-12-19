@@ -475,6 +475,52 @@ snapshots:
     }
 }
 
+/// The project installs `g@1` as `f` and `f@2` as `g`. `parser` takes
+/// both as peers, so every provider in `plugin`'s key is named like one of
+/// its peers, but each is bound to the other peer.
+#[test]
+fn peers_bound_to_crossed_aliases_are_taken_from_their_dependency() {
+    let yaml = "lockfileVersion: '9.0'
+importers:
+  .:
+    dependencies:
+      f: {specifier: npm:g@1.0.0, version: g@1.0.0}
+      g: {specifier: npm:f@2.0.0, version: f@2.0.0}
+      plugin: {specifier: 1.0.0, version: 1.0.0(f@2.0.0)(g@1.0.0)}
+packages:
+  f@2.0.0: {resolution: {integrity: sha512-f2}}
+  g@1.0.0: {resolution: {integrity: sha512-g1}}
+  parser@1.0.0:
+    resolution: {integrity: sha512-parser}
+    peerDependencies: {f: '*', g: '*'}
+  plugin@1.0.0: {resolution: {integrity: sha512-plugin}}
+snapshots:
+  f@2.0.0: {}
+  g@1.0.0: {}
+  parser@1.0.0(f@2.0.0)(g@1.0.0):
+    dependencies: {f: g@1.0.0, g: f@2.0.0}
+  plugin@1.0.0(f@2.0.0)(g@1.0.0):
+    dependencies: {parser: 1.0.0(f@2.0.0)(g@1.0.0)}
+    transitivePeerDependencies: [f, g]
+";
+    let plugin_key = "plugin@1.0.0(f@2.0.0)(g@1.0.0)";
+    assert_eq!(provider(yaml, plugin_key, "f").as_deref(), Some("g@1.0.0"));
+    assert_eq!(provider(yaml, plugin_key, "g").as_deref(), Some("f@2.0.0"));
+    let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
+        .expect("parse the lockfile")
+        .expect("the lockfile is not empty");
+    for auto_install_peers in [false, true] {
+        let opts = HoistOpts { auto_install_peers, ..HoistOpts::default() };
+        let result = hoist(&lockfile, &opts).expect("hoist should succeed");
+        assert_eq!(references(&child_of(&result, "f")), ["g@1.0.0"]);
+        assert_eq!(references(&child_of(&result, "g")), ["f@2.0.0"]);
+        assert!(
+            names(&child_of(&result, "plugin")).is_empty(),
+            "autoInstallPeers {auto_install_peers}: {result:#?}",
+        );
+    }
+}
+
 /// The key `peer` of the snapshot `key` is bound to.
 fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
     let lockfile = Lockfile::parse(yaml, Path::new("pnpm-lock.yaml"))
@@ -482,7 +528,9 @@ fn provider(yaml: &str, key: &str, peer: &str) -> Option<String> {
         .expect("the lockfile is not empty");
     let key = key.parse().expect("parse the key");
     let snapshot = &lockfile.snapshots.as_ref().expect("snapshots")[&key];
-    tree::peers::provider_of(&key, snapshot, peer, &lockfile).map(|provider| provider.to_string())
+    let aliased = tree::peers::AliasedNames::of(&lockfile);
+    let source = tree::peers::PeerSource { lockfile: &lockfile, aliased: &aliased };
+    tree::peers::provider_of(&key, snapshot, peer, source).map(|provider| provider.to_string())
 }
 
 /// `m` carries `c`'s `f` peer and `d`'s `f-alias` peer, both bound to

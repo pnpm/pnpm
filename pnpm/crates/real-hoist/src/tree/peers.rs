@@ -32,21 +32,59 @@ pub(crate) struct PeerView {
     pub(crate) identity: Option<String>,
 }
 
+/// The lockfile, with the names it takes a package under another name by.
+#[derive(Clone, Copy)]
+pub(crate) struct PeerSource<'source> {
+    pub(crate) lockfile: &'source Lockfile,
+    pub(crate) aliased: &'source AliasedNames,
+}
+
+/// Each alias the lockfile's snapshots take a package under that names
+/// another package, and each package taken that way. The peer suffix
+/// names a provider by its package name, so a peer with one of these
+/// names may be bound to a provider of another name.
+#[derive(Default)]
+pub(crate) struct AliasedNames(HashSet<String>);
+
+impl AliasedNames {
+    pub(crate) fn of(lockfile: &Lockfile) -> Self {
+        let mut names = HashSet::new();
+        let dependencies = lockfile.snapshots
+            .iter()
+            .flat_map(HashMap::values)
+            .flat_map(|snapshot| [&snapshot.dependencies, &snapshot.optional_dependencies])
+            .flatten()
+            .flatten();
+        for (alias, dep_ref) in dependencies {
+            let Some(key) = dep_ref.resolve(alias) else { continue };
+            if key.name != *alias {
+                names.insert(alias.to_string());
+                names.insert(key.name.to_string());
+            }
+        }
+        AliasedNames(names)
+    }
+
+    fn contains(&self, name: &str) -> bool {
+        self.0.contains(name)
+    }
+}
+
 pub(crate) fn peer_view(
     dep_key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
     opts: &HoistOpts,
     regular: Option<&BTreeSet<String>>,
 ) -> PeerView {
     if opts.auto_install_peers {
         return PeerView { names: IndexSet::new(), identity: None };
     }
-    let mut names = base_peer_names(dep_key, snapshot, lockfile);
+    let mut names = base_peer_names(dep_key, snapshot, source.lockfile);
     let regular = regular.filter(|regular| !regular.is_empty());
     names.retain(|name| !regular.is_some_and(|regular| regular.contains(name)));
     let identity =
-        regular.map(|regular| identity_with_providers(dep_key, snapshot, regular, lockfile));
+        regular.map(|regular| identity_with_providers(dep_key, snapshot, regular, source));
     PeerView { names, identity }
 }
 
@@ -56,11 +94,11 @@ fn identity_with_providers(
     dep_key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
     regular: &BTreeSet<String>,
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
 ) -> String {
     let mut identity = crate::pkg_id(dep_key);
     for peer in regular {
-        let provider = provider_of(dep_key, snapshot, peer, lockfile).map(|key| key.to_string());
+        let provider = provider_of(dep_key, snapshot, peer, source).map(|key| key.to_string());
         write!(identity, "({peer}={})", provider.unwrap_or_default()).expect(
             "writing to a String cannot fail",
         );
@@ -80,11 +118,11 @@ pub(crate) fn bound_peers(
     key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
     names: &IndexSet<String>,
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
 ) -> BoundPeers {
     names
         .iter()
-        .filter_map(|peer| Some((peer.clone(), provider_of(key, snapshot, peer, lockfile)?)))
+        .filter_map(|peer| Some((peer.clone(), provider_of(key, snapshot, peer, source)?)))
         .collect()
 }
 
@@ -94,12 +132,12 @@ pub(crate) fn provider_of(
     key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
     peer: &str,
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
 ) -> Option<PkgNameVerPeer> {
     own_dependency_key(snapshot, peer)
         .or_else(|| {
-            let recorded = recorded_provider(key, snapshot, peer, lockfile)?;
-            Some(snapshot_key_of(recorded, snapshot, peer, lockfile))
+            let recorded = recorded_provider(key, snapshot, peer, source)?;
+            Some(snapshot_key_of(recorded, snapshot, peer, source.lockfile))
         })
 }
 
@@ -107,38 +145,33 @@ pub(crate) fn provider_of(
 ///
 /// The suffix names a provider by its package name, so a peer taken under
 /// an alias records a provider named like another peer. When several
-/// providers have `peer`'s name, or a provider is named like none of the
-/// package's peers, the provider a dependency that takes `peer` binds it
+/// providers have `peer`'s name, or `peer` is one of the
+/// [`AliasedNames`], the provider a dependency that takes `peer` binds it
 /// to wins, else the first with `peer`'s name.
 fn recorded_provider(
     key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
     peer: &str,
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
 ) -> Option<PkgNameVerPeer> {
     let providers: Vec<PkgNameVerPeer> = PeerBindings::from_key(key)?.providers().collect();
-    let peers = base_peer_names(key, snapshot, lockfile);
-    choose_provider(&providers, &peers, (snapshot, peer), lockfile)
+    choose_provider(&providers, (snapshot, peer), source)
 }
 
 /// See [`recorded_provider`]. `providers` lists the suffix's providers in
-/// suffix order, and `peers` the package's peer names.
+/// suffix order.
 fn choose_provider(
     providers: &[PkgNameVerPeer],
-    peers: &IndexSet<String>,
     (snapshot, peer): (&SnapshotEntry, &str),
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
 ) -> Option<PkgNameVerPeer> {
     let mut named = providers
         .iter()
         .filter(|provider| provider.name.to_string() == peer);
     let first = named.next();
     let several = named.next().is_some();
-    let aliased = providers
-        .iter()
-        .any(|provider| !peers.contains(&provider.name.to_string()));
-    if (several || aliased)
-        && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
+    if (several || source.aliased.contains(peer))
+        && let Some(bound) = bound_by_dependencies(snapshot, peer, source.lockfile)
     {
         let package = bound.without_peer();
         let provider = providers
@@ -378,12 +411,12 @@ fn dependencies_of<'lockfile>(
 /// looking its key up again.
 pub(super) fn unlinked_peer_providers(
     (dep_key, snapshot): (&PkgNameVerPeer, &SnapshotEntry),
-    lockfile: &Lockfile,
+    source: PeerSource<'_>,
     bound: &BoundPeers,
     has_edge: impl Fn(&str) -> bool,
 ) -> BoundPeers {
     let Some(bindings) = PeerBindings::from_key(dep_key) else { return Vec::new() };
-    let peers = base_peer_names(dep_key, snapshot, lockfile);
+    let peers = base_peer_names(dep_key, snapshot, source.lockfile);
     let known = |name: &str| {
         let from_suffix = own_dependency_key(snapshot, name).is_none();
         bound
@@ -403,9 +436,8 @@ pub(super) fn unlinked_peer_providers(
         .filter_map(|name| {
             known(&name)
                 .or_else(|| {
-                    let recorded =
-                        choose_provider(&providers, &peers, (snapshot, &name), lockfile)?;
-                    Some(snapshot_key_of(recorded, snapshot, &name, lockfile))
+                    let recorded = choose_provider(&providers, (snapshot, &name), source)?;
+                    Some(snapshot_key_of(recorded, snapshot, &name, source.lockfile))
                 })
                 .map(|provider| (name, provider))
         })

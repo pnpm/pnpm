@@ -122,6 +122,7 @@ pub(super) struct TreeCache {
     pub(super) regular_peers: RegularPeers,
     /// The peers each node binds, by the node's `reference`.
     pub(super) bound_peers: peers::BoundPeersByKey,
+    pub(super) aliased: peers::AliasedNames,
 }
 
 /// Whether the lockfile may leave out the snapshot an edge points at.
@@ -235,11 +236,11 @@ fn build_dep_node(
     // outer call returns the cell holds the populated set, and the
     // shared-by-identity invariant the hoister algorithm relies on
     // survives.
-    let peers =
-        peers::peer_view(dep_key, snapshot, lockfile, opts, cache.regular_peers.get(dep_key));
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let peers = peers::peer_view(dep_key, snapshot, source, opts, cache.regular_peers.get(dep_key));
     cache.bound_peers
         .entry(dep_key.to_string())
-        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, lockfile)));
+        .or_insert_with(|| Rc::new(peers::bound_peers(dep_key, snapshot, &peers.names, source)));
     let node = Rc::new(HoisterTree {
         identity: peers.identity,
         name: alias.to_string(),
@@ -287,7 +288,8 @@ fn link_transitive_peer_providers(
         .get(&dep_key.to_string())
         .map(Rc::clone)
         .unwrap_or_default();
-    let providers = peers::unlinked_peer_providers((dep_key, snapshot), lockfile, &bound, has_edge);
+    let source = peers::PeerSource { lockfile, aliased: &cache.aliased };
+    let providers = peers::unlinked_peer_providers((dep_key, snapshot), source, &bound, has_edge);
     for (peer, provider) in providers {
         let Ok(alias) = PkgName::parse(&peer) else { continue };
         if let Some(provider_node) =
