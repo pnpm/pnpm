@@ -23,6 +23,7 @@ pub use sh::{
     is_shim_pointing_at,
 };
 pub use sh_anchored_target::is_sh_shim_basedir_anchor_current;
+pub use sh_exec_lines::is_sh_shim_exec_current;
 #[cfg(target_family = "wasm")]
 pub(crate) use wasm::generate_wasm_shim;
 #[cfg(any(all(test, unix), target_family = "wasm"))]
@@ -351,5 +352,7 @@ mod relocatable;
 mod replaced_batch;
 
 mod sh_anchored_target;
+
+mod sh_exec_lines;
 
 mod sh;

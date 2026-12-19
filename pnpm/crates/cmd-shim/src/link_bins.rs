@@ -47,6 +47,7 @@ use crate::{
     shim::{
         ScriptRuntime,
         is_sh_shim_basedir_anchor_current,
+        is_sh_shim_exec_current,
         is_sh_shim_hardened,
         is_sh_shim_msys_cmd_switch_doubled,
         is_shim_pointing_at,

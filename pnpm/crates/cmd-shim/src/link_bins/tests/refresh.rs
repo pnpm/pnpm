@@ -59,3 +59,34 @@ fn forced_refresh_preserves_unchanged_shims() {
     assert_ne!(refreshed, original);
     assert!(refreshed.contains("--no-warnings"), "refreshed shim: {refreshed}");
 }
+
+/// A shim written before pnpm dropped shebangs with shell syntax still points
+/// at the right target, so a warm relink has to compare its `exec` lines.
+#[cfg(unix)]
+#[test]
+fn relink_replaces_a_shim_that_embeds_a_rejected_shebang() {
+    use crate::shim::{
+        ScriptRuntime,
+        generate_sh_shim,
+    };
+
+    let directory = tempdir().unwrap();
+    let modules = directory.path().join("node_modules");
+    let package = modules.join("tool");
+    create_dir_all(&package).unwrap();
+    write_file(package.join("package.json"), json!({"name": "tool", "bin": "cli.js"}).to_string())
+        .unwrap();
+    write_file(package.join("cli.js"), "#!/usr/bin/env node $(touch pwned)\n").unwrap();
+    let bins = modules.join(".bin");
+    create_dir_all(&bins).unwrap();
+    let shim = bins.join("tool");
+    let rejected =
+        ScriptRuntime { prog: Some("node".to_string()), args: " $(touch pwned)".to_string() };
+    let outdated = generate_sh_shim(&package.join("cli.js"), &shim, Some(&rejected), &[], None);
+    write_file(&shim, &outdated).unwrap();
+
+    link_bins::<Host>(&modules, &bins, &LinkBinsOptions::default()).unwrap();
+
+    let refreshed = read_to_string(&shim).unwrap();
+    assert!(!refreshed.contains("touch pwned"), "refreshed shim: {refreshed}");
+}
