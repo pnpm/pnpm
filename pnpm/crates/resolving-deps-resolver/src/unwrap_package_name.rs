@@ -1,9 +1,8 @@
 use pnpm_resolving_resolver_base::is_valid_semver_range;
 
 /// The target name and selector of an `npm:` alias. An `npm:` body that is a
-/// semver range keeps the declared name, as `npm:^1.0.0` does. An alias
-/// without a selector uses `*`. Other specifiers keep the declared name and
-/// selector.
+/// semver range keeps the declared name. An alias without a selector uses `*`.
+/// Other specifiers keep the declared name and selector.
 pub(crate) fn unwrap_package_name<'a>(
     alias: &'a str,
     bare_specifier: &'a str,

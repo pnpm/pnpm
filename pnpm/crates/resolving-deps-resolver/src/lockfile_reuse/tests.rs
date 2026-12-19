@@ -1171,7 +1171,6 @@ fn npm_alias_reuses_only_the_named_package_from_the_routed_registry() {
     }
 }
 
-/// An `npm:` body that is a semver range names the alias package.
 #[test]
 fn npm_range_without_a_name_reuses_the_alias_package() {
     let registries = registry_context(HashMap::from([(
