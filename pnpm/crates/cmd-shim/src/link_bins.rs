@@ -50,7 +50,7 @@ use crate::{
         is_sh_shim_hardened,
         is_sh_shim_msys_cmd_switch_doubled,
         is_shim_pointing_at,
-        search_script_runtime,
+        search_shim_script_runtime,
     },
 };
 use derive_more::{
@@ -191,9 +191,9 @@ struct ShimTargetCacheState {
 }
 
 impl ShimTargetCache {
-    /// [`search_script_runtime`] memoized under `probe_path`.
+    /// [`search_shim_script_runtime`] memoized under `probe_path`.
     fn runtime_for<Sys: FsReadHead>(&self, probe_path: &Path) -> io::Result<Option<ScriptRuntime>> {
-        self.0.runtimes.get_or_probe(probe_path, || search_script_runtime::<Sys>(probe_path))
+        self.0.runtimes.get_or_probe(probe_path, || search_shim_script_runtime::<Sys>(probe_path))
     }
 
     /// [`ensure_target_executable`] memoized under `probe_path`.
