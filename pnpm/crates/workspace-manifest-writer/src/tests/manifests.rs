@@ -12,6 +12,17 @@ use super::{
 };
 
 #[test]
+fn yaml_1_1_boolean_words_stay_strings_in_package_keys() {
+    let yaml = "overrides:\n  yes: 1.0.0\n  on: ^2.0.0\ncatalog:\n  no: ^3.0.0\n";
+    let manifest = crate::model::Manifest::parse(Some(yaml)).expect("parse workspace manifest");
+    let overrides = manifest.overrides.expect("overrides");
+    assert_eq!(overrides.get("yes").map(String::as_str), Some("1.0.0"));
+    assert_eq!(overrides.get("on").map(String::as_str), Some("^2.0.0"));
+    let catalog = manifest.catalogs.default.expect("default catalog");
+    assert_eq!(catalog.get("no").map(String::as_str), Some("^3.0.0"));
+}
+
+#[test]
 fn allow_builds_rejects_a_manifest_with_duplicate_keys() {
     // A repo-controlled manifest with duplicate `allowBuilds` keys is
     // rejected at parse time (`DuplicateMappingKey`), so `set_allow_builds`

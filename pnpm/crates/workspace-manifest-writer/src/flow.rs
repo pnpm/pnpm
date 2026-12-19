@@ -352,7 +352,7 @@ fn key_delimiter(text: &str, span: Range<usize>) -> Option<usize> {
 /// does not decode.
 fn decode_key(key_text: &str) -> Option<String> {
     match key_text.as_bytes().first() {
-        Some(b'\'' | b'"') => crate::model::decode_yaml::<String>(key_text).ok(),
+        Some(b'\'' | b'"') => serde_saphyr::from_str::<String>(key_text).ok(),
         _ => Some(key_text.to_string()),
     }
 }
