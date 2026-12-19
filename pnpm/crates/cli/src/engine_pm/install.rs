@@ -483,10 +483,10 @@ fn compute_engine_slot(
 /// so a slot naming it would be gone before the engine is linked.
 fn resolve_slot(install_dir: &Path, package_name: &str) -> miette::Result<PathBuf> {
     let link = package_dir(install_dir, package_name);
-    let real = dunce::canonicalize(&link)
+    let real = fs::canonicalize(&link)
         .into_diagnostic()
         .wrap_err_with(|| format!("resolve the installed {package_name} at {}", link.display()))?;
-    let install_real = dunce::canonicalize(install_dir)
+    let install_real = fs::canonicalize(install_dir)
         .into_diagnostic()
         .wrap_err_with(|| {
             format!("resolve the temporary install directory at {}", install_dir.display())
@@ -497,7 +497,10 @@ fn resolve_slot(install_dir: &Path, package_name: &str) -> miette::Result<PathBu
             "the installed {package_name} at {real_display} did not materialize in the global virtual store"
         ));
     }
+    // The slot becomes a bin directory on PATH, where a `\\?\` path breaks
+    // the `..` in the `.cmd` shims.
     slot_from_package_dir(&real, package_name)
+        .map(|slot| dunce::simplified(&slot).to_path_buf())
         .ok_or_else(|| {
             miette::miette!("could not locate the {package_name} global-virtual-store slot")
         })
