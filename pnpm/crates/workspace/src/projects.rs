@@ -375,12 +375,9 @@ fn collect_pattern_manifests(
     merge: &MergePatterns<'_>,
 ) -> Result<BTreeSet<PathBuf>, FindWorkspaceProjectsError> {
     let mut manifest_paths: BTreeSet<PathBuf> = BTreeSet::new();
-    // The pattern carries `/`-separated segments, which `join` keeps
-    // verbatim: without the normalization a Windows root's subdirectories
-    // would be spelled with mixed separators. Only the pattern is
-    // normalized, never the joined path: the root keeps the spelling the
-    // workspace finder gave it, so a root containing `..` resolves the
-    // same way the OS and the glob walk resolve it.
+    // `join` keeps the pattern's `/` separators, which would mix with a
+    // Windows root's `\`. Normalize the pattern only: the root keeps its
+    // spelling, `..` included, as the glob walk does.
     match specialized_pattern(&pattern.normalized) {
         Some(SpecializedPattern::ChildrenOf(parent)) => {
             collect_manifests_in_children(
