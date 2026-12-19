@@ -272,6 +272,29 @@ async fn read_local_tarball_metadata_reads_an_uncompressed_tar() {
 }
 
 #[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_oversized_manifest_in_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    let mut header = tar::Header::new_gnu();
+    header.set_path("package/package.json").expect("set tar entry path");
+    header.set_size(MAX_UNTRUSTED_PREALLOC_BYTES as u64 + 1);
+    header.set_mode(0o644);
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_cksum();
+    std::fs::write(&tarball_path, header.as_bytes()).unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("an oversized manifest must be rejected, not parsed");
+    match err {
+        TarballError::ReadTarballEntries(io_err) => {
+            assert_eq!(io_err.kind(), ErrorKind::InvalidData);
+        }
+        other => panic!("expected ReadTarballEntries(InvalidData), got: {other:?}"),
+    }
+}
+
+#[tokio::test]
 async fn read_local_tarball_metadata_rejects_an_unrecognized_archive() {
     let local_dir = tempdir().unwrap();
     let tarball_path = local_dir.path().join("pkg.tgz");

@@ -265,7 +265,7 @@ pub(crate) fn read_bundled_manifest_from_archive(
     tarball_path: &str,
 ) -> Result<(Option<serde_json::Value>, bool), TarballError> {
     if detect_archive_format(archive)? == ArchiveFormat::Tar {
-        return read_bundled_manifest(archive, tarball_path).map(|(manifest, _)| manifest);
+        return read_bundled_manifest_streaming(archive, tarball_path);
     }
     let streamed = || {
         read_bundled_manifest_streaming(flate2::read::MultiGzDecoder::new(archive), tarball_path)
