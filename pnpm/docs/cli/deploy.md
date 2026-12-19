@@ -72,6 +72,7 @@ including when using [`lockfile.format: v13`](../settings/store.md#lockfileforma
 ## Options
 
 `pnpm deploy` accepts the options of [`pnpm install`](./install.md) for the install it runs into the target directory.
+It rejects `--dry-run` with `ERR_PNPM_DEPLOY_DRY_RUN`, because a deploy cannot run without writing the target directory.
 
 ### --force
 

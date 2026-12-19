@@ -216,6 +216,15 @@ enum DeployError {
     )]
     AmbiguousPeer { package: String, peer: String, versions: String },
 
+    #[display("The --dry-run option is not supported by deploy")]
+    #[diagnostic(
+        code(ERR_PNPM_DEPLOY_DRY_RUN),
+        help(
+            "A deploy creates the target directory and installs into it, so it cannot run without writing to disk."
+        )
+    )]
+    DryRunNotSupported,
+
     #[display("The selected project is missing from pnpm-lock.yaml: {project_id}")]
     #[diagnostic(code(ERR_PNPM_CANNOT_DEPLOY))]
     MissingImporter { project_id: String },
@@ -279,6 +288,14 @@ impl SelectedProject {
 }
 
 impl DeployArgs {
+    /// Reject `--dry-run` before any step that writes to disk.
+    pub fn reject_dry_run(&self) -> miette::Result<()> {
+        if self.install_args.materialization.dry_run {
+            return Err(DeployError::DryRunNotSupported.into());
+        }
+        Ok(())
+    }
+
     pub async fn run<ReporterT: Reporter + 'static>(
         self,
         config: &'static Config,
