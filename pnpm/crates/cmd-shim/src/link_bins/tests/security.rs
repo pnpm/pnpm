@@ -25,6 +25,37 @@ use std::fs::metadata;
 
 #[cfg(unix)]
 #[test]
+fn link_bins_does_not_bake_unsafe_shebang_runtime_into_a_shim() {
+    let tmp = tempdir().unwrap();
+    let pkg = tmp.path().join("foo");
+    create_dir_all(&pkg).unwrap();
+    write_file(
+        pkg.join("package.json"),
+        json!({"name": "foo", "version": "1.0.0", "bin": "cli.js"}).to_string(),
+    )
+    .unwrap();
+    write_file(pkg.join("cli.js"), "#!/usr/bin/env node$(touch pwned)\n").unwrap();
+    let manifest: Value =
+        serde_json::from_slice(&read_file(pkg.join("package.json")).unwrap()).unwrap();
+    let bins_dir = tmp.path().join(".bin");
+
+    link_bins_of_packages::<Host>(
+        &[PackageBinSource::new(pkg, Arc::new(manifest))],
+        &bins_dir,
+        &LinkBinsOptions::default(),
+    )
+    .unwrap();
+
+    let body = read_to_string(bins_dir.join("foo")).unwrap();
+    assert!(!body.contains("pwned"), "unsafe shebang runtime reached the shim:\n{body}");
+    assert!(
+        body.contains("node"),
+        "the .js extension fallback should still run the script:\n{body}"
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn link_node_bin_symlinks_directly_instead_of_writing_shim() {
     let tmp = tempdir().unwrap();
     let bin_target = tmp.path().join("bin_target");

@@ -49,9 +49,21 @@ use std::{
 /// has already verified the bin path resolves under the package root by
 /// this point and a real failure deserves to surface.
 pub fn search_script_runtime<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime>> {
-    let runtime_from_shebang =
-        read_shebang::<Sys>(path)?.filter(|runtime| runtime.is_shell_safe());
+    let runtime_from_shebang = read_shebang::<Sys>(path)?;
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
+}
+
+/// The runtime a generated shim may bake in. An unsafe interpreter or
+/// arguments would inject shell syntax into the shim, so they fall back to
+/// the file extension or direct execution.
+pub(crate) fn safe_shim_runtime(
+    path: &Path,
+    runtime: Option<ScriptRuntime>,
+) -> Option<ScriptRuntime> {
+    match runtime {
+        Some(runtime) if !runtime.is_shell_safe() => infer_script_runtime_from_shebang(path, None),
+        runtime => runtime,
+    }
 }
 
 fn read_shebang<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime>> {

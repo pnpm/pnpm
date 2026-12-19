@@ -18,6 +18,7 @@ use super::{
     parse_shebang_from_bytes,
     read_head_filled,
     relative_target,
+    safe_shim_runtime,
     search_script_runtime,
     sh::{
         SH_SHIM_CYGPATH_LINE,
@@ -496,17 +497,12 @@ fn search_script_runtime_reads_shebang_from_real_file() {
 }
 
 #[test]
-fn search_script_runtime_drops_unsafe_shebang_runtime() {
-    use tempfile::tempdir;
-    let tmp = tempdir().unwrap();
-    let path = tmp.path().join("script");
-    std::fs::write(&path, "#!/usr/bin/env $(touch pwned)\nbody\n").unwrap();
-    assert_eq!(search_script_runtime::<Host>(&path).unwrap(), None);
+fn safe_shim_runtime_replaces_unsafe_shebang_with_extension_fallback() {
+    let unsafe_runtime =
+        ScriptRuntime { prog: Some("node$(touch pwned)".into()), args: String::new() };
+    assert_eq!(safe_shim_runtime(Path::new("/pkg/cli"), Some(unsafe_runtime.clone())), None,);
 
-    let js_path = tmp.path().join("script.js");
-    std::fs::write(&js_path, "#!/usr/bin/env node && touch pwned\nbody\n").unwrap();
-    let runtime = search_script_runtime::<Host>(&js_path)
-        .unwrap()
+    let runtime = safe_shim_runtime(Path::new("/pkg/cli.js"), Some(unsafe_runtime))
         .expect("extension fallback");
     assert_eq!(runtime.prog.as_deref(), Some("node"));
     assert_eq!(runtime.args, "");

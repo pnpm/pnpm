@@ -71,8 +71,7 @@ impl PackageBin {
     pub fn is_valid(&self) -> bool {
         let valid_path = !self.path.is_empty()
             && normalize_package_relative_path(&self.path).as_deref() == Some(self.path.as_str());
-        let valid_runtime =
-            self.script_runtime().is_none_or(|runtime| runtime.is_shell_safe());
+        let valid_runtime = self.script_runtime().is_none_or(|runtime| runtime.is_shell_safe());
         valid_path && valid_runtime
     }
 

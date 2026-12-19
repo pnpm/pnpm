@@ -35,6 +35,7 @@ use crate::shim::{
     end_replaced_cmd_shim_batch,
     generate_cmd_shim_for_target,
     generate_pwsh_shim_for_target,
+    safe_shim_runtime,
     shim_relative_target,
 };
 
@@ -86,15 +87,16 @@ impl ShimSpec<'_> {
         &self,
         cache: &ShimTargetCache,
     ) -> Result<Option<ScriptRuntime>, LinkBinsError> {
-        match self.precalculated_runtime {
-            Some(runtime) => Ok(runtime.clone()),
+        let runtime = match self.precalculated_runtime {
+            Some(runtime) => runtime.clone(),
             None => cache
                 .runtime_for::<Sys>(self.probe_path)
                 .map_err(|error| LinkBinsError::ProbeShimSource {
                     path: self.probe_path.to_path_buf(),
                     error,
-                }),
-        }
+                })?,
+        };
+        Ok(safe_shim_runtime(self.probe_path, runtime))
     }
 
     fn windows_target(&self) -> std::borrow::Cow<'_, Path> {
