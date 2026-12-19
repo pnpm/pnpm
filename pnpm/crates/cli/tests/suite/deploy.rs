@@ -790,16 +790,18 @@ fn deploy_from_shared_lockfile_installs_the_workspace_root_without_its_nested_pr
 }
 
 #[test]
-fn deploy_rejects_dry_run_without_touching_the_target() {
-    let CommandTempCwd { root, workspace, npmrc_info, .. } =
-        CommandTempCwd::init().add_mocked_registry();
-    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
-    write_reachability_workspace(&workspace);
+fn deploy_rejects_dry_run_without_touching_the_disk() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    fs::write(workspace.join("package.json"), r#"{"name":"root","private":true}"#).unwrap();
+    fs::write(workspace.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n").unwrap();
+    write_project(&workspace, "app", &serde_json::json!({ "name": "app", "version": "1.0.0" }));
     let deploy_dir = workspace.join("deploy");
     fs::create_dir(&deploy_dir).unwrap();
     fs::write(deploy_dir.join("keep.txt"), "kept").unwrap();
+    let pnpm_home = root.path().join("pnpm-home");
 
-    let output = pnpm_cmd(&workspace)
+    let output = pacquet
+        .with_env("PNPM_HOME", &pnpm_home)
         .with_args(["--filter", "app", "deploy", "--dry-run", "--force", "deploy"])
         .output()
         .expect("run pnpm deploy");
@@ -813,8 +815,7 @@ fn deploy_rejects_dry_run_without_touching_the_target() {
         .map(|entry| entry.file_name())
         .collect();
     assert_eq!(entries, ["keep.txt"]);
-
-    drop((root, mock_instance));
+    assert!(!pnpm_home.exists(), "deploy --dry-run must not place a store");
 }
 
 /// Undo miette's report wrapping so phrase assertions don't depend on

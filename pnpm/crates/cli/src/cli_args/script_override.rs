@@ -136,28 +136,47 @@ pub(crate) fn resolve(
     config: &Config,
     command_name: &str,
 ) -> miette::Result<Option<RunArgs>> {
+    if !project_script_replaces_builtin(ctx, command_name)? {
+        return resolve_workspace_root_conflict(ctx, config, command_name);
+    }
+    ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
+    Ok(Some(RunArgs {
+        script: RunArgs::script(command_name.to_owned(), ctx.typed_command.script_arguments()),
+        if_present: false,
+        sequential: false,
+        dry_run: false,
+        json: false,
+        workspace: RecursiveExecutionArgs {
+            resume_from: None,
+            report_summary: false,
+            no_bail: false,
+            sort: true,
+            reverse: false,
+            parallel: false,
+        },
+    }))
+}
+
+/// Whether the current project's own `command_name` script replaces the
+/// built-in command. Reads only the project manifest, so a caller can
+/// decide before it loads the config.
+pub(crate) fn project_script_replaces_builtin(
+    ctx: &RunCtx<'_>,
+    command_name: &str,
+) -> miette::Result<bool> {
     if ctx.typed_command.builtin_command_forced {
-        return Ok(None);
+        return Ok(false);
     }
+    let manifest = safe_read_project_manifest_only(ctx.locations.dir)?;
+    Ok(declares_script(manifest.as_ref(), command_name))
+}
+
+fn resolve_workspace_root_conflict(
+    ctx: &RunCtx<'_>,
+    config: &Config,
+    command_name: &str,
+) -> miette::Result<Option<RunArgs>> {
     let dir = ctx.locations.dir;
-    if declares_script(safe_read_project_manifest_only(dir)?.as_ref(), command_name) {
-        ctx.builtin_replaced_by_script.store(true, Ordering::Relaxed);
-        return Ok(Some(RunArgs {
-            script: RunArgs::script(command_name.to_owned(), ctx.typed_command.script_arguments()),
-            if_present: false,
-            sequential: false,
-            dry_run: false,
-            json: false,
-            workspace: RecursiveExecutionArgs {
-                resume_from: None,
-                report_summary: false,
-                no_bail: false,
-                sort: true,
-                reverse: false,
-                parallel: false,
-            },
-        }));
-    }
     if let Some(rejection) = &ctx.typed_command.rejection {
         // A diagnostic that cannot be printed still ends the command with
         // its code, as clap's own `exit` does.

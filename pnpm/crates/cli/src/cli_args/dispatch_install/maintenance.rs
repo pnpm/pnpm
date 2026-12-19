@@ -48,6 +48,10 @@ pub(in super::super) fn deploy<'a>(
     args: DeployArgs,
 ) -> miette::Result<CommandFuture<'a>> {
     let dir = ctx.locations.dir;
+    // Loading the config probes the store location on disk.
+    if !script_override::project_script_replaces_builtin(ctx, "deploy")? {
+        args.reject_dry_run()?;
+    }
     let cfg = (ctx.loaders.config)()?;
     let reporter = selected_reporter();
     // Ahead of the target validation, so a project with a `deploy` script
@@ -55,7 +59,6 @@ pub(in super::super) fn deploy<'a>(
     if let Some(run_args) = script_override::resolve(ctx, cfg, "deploy")? {
         return dispatch_script::run(ctx, run_args);
     }
-    args.reject_dry_run()?;
     apply_install_cli_config(cfg, &args.install_args);
     Ok(Box::pin(async move {
         let config_root = derive_config_root(&mut *cfg, dir, reporter)
