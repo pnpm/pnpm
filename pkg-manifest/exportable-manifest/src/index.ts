@@ -7,7 +7,6 @@ import { tryReadProjectManifest } from '@pnpm/read-project-manifest'
 import { type Hooks } from '@pnpm/pnpmfile'
 import { type Dependencies, type ProjectManifest } from '@pnpm/types'
 import omit from 'ramda/src/omit'
-import pMapValues from 'p-map-values'
 import { overridePublishConfig } from './overridePublishConfig.js'
 
 const PREPUBLISH_SCRIPTS = [
@@ -102,11 +101,12 @@ async function makePublishDependencies (
   { modulesDir, convertDependencyForPublish }: MakePublishDependenciesOpts
 ): Promise<Dependencies | undefined> {
   if (dependencies == null) return dependencies
-  const publishDependencies = await pMapValues(
-    async (depSpec, depName) => convertDependencyForPublish(depName, depSpec, dir, modulesDir),
-    dependencies
+  const publishDependencies = await Promise.all(
+    Object.entries(dependencies).map(async ([depName, depSpec]): Promise<[string, string]> =>
+      [depName, await convertDependencyForPublish(depName, depSpec, dir, modulesDir)]
+    )
   )
-  return publishDependencies
+  return Object.fromEntries(publishDependencies)
 }
 
 async function readAndCheckManifest (depName: string, dependencyDir: string): Promise<ProjectManifest> {
