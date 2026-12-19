@@ -1172,6 +1172,23 @@ fn npm_alias_reuses_only_the_named_package_from_the_routed_registry() {
 }
 
 #[test]
+fn aliasless_npm_range_reuses_only_the_alias_package() {
+    let registries = registry_context(HashMap::from([(
+        "default".to_string(),
+        "https://registry.example/".to_string(),
+    )]));
+    let alias: PkgName = "target".parse().unwrap();
+    let key: PkgNameVerPeer = "target@1.2.0".parse().unwrap();
+    let other: PkgNameVerPeer = "other@1.2.0".parse().unwrap();
+    assert_eq!(super::locked_child_admits(&alias, &key, "npm:^1.0.0", &registries), Some(true));
+    assert_eq!(super::locked_child_admits(&alias, &key, "npm:^2.0.0", &registries), Some(false));
+    assert_eq!(
+        super::locked_child_admits(&alias, &other, "npm:^1.0.0", &registries),
+        Some(false),
+    );
+}
+
+#[test]
 fn directory_entry_seeds_children_only_for_an_unchanged_specifier() {
     let mut lockfile = single_dep_lockfile("fixture", "workspace:*", "file:../fixture");
     let metadata = lockfile.packages
