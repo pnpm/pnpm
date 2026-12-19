@@ -31,6 +31,16 @@ pub fn tarball_with_manifest(manifest: &serde_json::Value) -> Vec<u8> {
 pub fn tarball_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
     use std::io::Write;
 
+    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    encoder
+        .write_all(&uncompressed_tar_entries(entries))
+        .expect("gzip tar");
+    encoder.finish().expect("finish gzip")
+}
+
+/// [`tarball_entries`] without the gzip layer: a plain tar.
+#[must_use]
+pub fn uncompressed_tar_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut builder = tar::Builder::new(Vec::new());
     for (path, contents) in entries {
         let mut header = tar::Header::new_gnu();
@@ -41,11 +51,7 @@ pub fn tarball_entries(entries: &[(&str, &[u8])]) -> Vec<u8> {
         header.set_cksum();
         builder.append(&header, *contents).expect("append entry to tar");
     }
-    let tar_bytes = builder.into_inner().expect("finish tar");
-
-    let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
-    encoder.write_all(&tar_bytes).expect("gzip tar");
-    encoder.finish().expect("finish gzip")
+    builder.into_inner().expect("finish tar")
 }
 
 /// Returns the SHA-512 SSRI string for `bytes`.

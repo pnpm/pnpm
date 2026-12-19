@@ -129,13 +129,7 @@ pub(crate) fn extract_archive_bytes(
     store_dir: &StoreDir,
     ignore_file_pattern: Option<&IgnoreEntryFilter>,
 ) -> Result<ExtractedArchiveBytes, TarballError> {
-    if !resource.starts_with(&GZIP_MAGIC)
-        && !resource.is_empty()
-        && !is_tar_block(&resource[..resource.len().min(TAR_BLOCK)])
-    {
-        return Err(TarballError::UnrecognizedArchive);
-    }
-    if resource.starts_with(&GZIP_MAGIC) {
+    if detect_archive_format(resource)? == ArchiveFormat::Gzip {
         let (files, index, bins, tar) = extract_gzipped_tarball_with_tar(
             resource,
             unpacked_size,
@@ -152,6 +146,24 @@ pub(crate) fn extract_archive_bytes(
         ignore_file_pattern,
     )?;
     Ok(ExtractedArchiveBytes { files, index, bins, tar: None })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ArchiveFormat {
+    Gzip,
+    Tar,
+}
+
+/// Tell a fully buffered `.tgz` from a plain tar by its first bytes. An
+/// empty body is a tar with no entries.
+pub(crate) fn detect_archive_format(resource: &[u8]) -> Result<ArchiveFormat, TarballError> {
+    if resource.starts_with(&GZIP_MAGIC) {
+        return Ok(ArchiveFormat::Gzip);
+    }
+    if resource.is_empty() || is_tar_block(&resource[..resource.len().min(TAR_BLOCK)]) {
+        return Ok(ArchiveFormat::Tar);
+    }
+    Err(TarballError::UnrecognizedArchive)
 }
 
 /// The output of [`extract_archive_bytes`]. `tar` is `None` for a tar

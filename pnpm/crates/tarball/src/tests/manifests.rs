@@ -254,6 +254,36 @@ async fn read_local_tarball_metadata_tolerates_an_archive_with_no_manifest() {
 }
 
 #[tokio::test]
+async fn read_local_tarball_metadata_reads_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    std::fs::write(
+        &tarball_path,
+        tar_with_entries(&[("package/package.json", br#"{"name":"plain","version":"1.0.0"}"#)]),
+    )
+    .unwrap();
+
+    let metadata = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect("a plain tar must resolve");
+    let manifest = metadata.manifest.expect("bundled manifest");
+    assert_eq!(manifest.get("name").and_then(serde_json::Value::as_str), Some("plain"));
+    assert!(metadata.has_manifest_entry);
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_unrecognized_archive() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tgz");
+    std::fs::write(&tarball_path, b"not an archive").unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("bytes that are neither gzip nor tar must fail the read");
+    assert!(matches!(err, TarballError::UnrecognizedArchive), "got {err:?}");
+}
+
+#[tokio::test]
 async fn mem_cache_partitions_synthesized_package_manifests_by_content() {
     let local_dir = tempdir().unwrap();
     let tarball_path = local_dir.path().join("artifact.tgz");
