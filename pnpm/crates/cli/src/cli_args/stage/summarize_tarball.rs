@@ -3,7 +3,7 @@
 //! staged tarball without re-packing it.
 
 use super::StageError;
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use miette::{
     Context,
     IntoDiagnostic,
@@ -189,7 +189,7 @@ const MAX_DECOMPRESSED_TARBALL_BYTES: u64 = 512 * 1024 * 1024;
 /// Gunzip `data`, falling back to the raw bytes when it is not gzipped.
 /// Decompression past [`MAX_DECOMPRESSED_TARBALL_BYTES`] is an error.
 fn maybe_gunzip(data: &[u8]) -> Result<Vec<u8>, StageError> {
-    let mut decoder = GzDecoder::new(data).take(MAX_DECOMPRESSED_TARBALL_BYTES + 1);
+    let mut decoder = MultiGzDecoder::new(data).take(MAX_DECOMPRESSED_TARBALL_BYTES + 1);
     let mut decompressed = Vec::new();
     match decoder.read_to_end(&mut decompressed) {
         Ok(_) if decompressed.len() as u64 > MAX_DECOMPRESSED_TARBALL_BYTES => {

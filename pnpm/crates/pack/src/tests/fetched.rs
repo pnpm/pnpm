@@ -262,3 +262,24 @@ fn rejects_an_archive_that_decodes_past_the_scan_limit() {
         "the decoded size trips the limit: {error}",
     );
 }
+
+/// gzip allows several members in one stream. The tar stream here is split
+/// at an entry boundary, so the second member holds the remaining entries.
+#[test]
+fn scans_every_gzip_member_of_a_fetched_archive() {
+    let manifest = serde_json::to_string(&json!({ "name": "foo", "version": "1.0.0" })).unwrap();
+    let tar = tar_bytes(&[("package/package.json", manifest.as_str()), ("package/index.js", "x")]);
+    let first_entry_len = 512 + manifest.len().div_ceil(512) * 512;
+    let mut bytes = gzip(&tar[..first_entry_len]);
+    bytes.extend(gzip(&tar[first_entry_len..]));
+
+    let archive = read_fetched_archive(&bytes, "foo.tgz", 1024 * 1024).unwrap();
+
+    assert_eq!(
+        archive.files
+            .iter()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["index.js", "package.json"],
+    );
+}

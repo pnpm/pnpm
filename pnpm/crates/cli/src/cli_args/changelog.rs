@@ -22,7 +22,7 @@ use crate::cli_args::{
         registry_notes_contain,
     },
 };
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use futures_util::StreamExt;
 use miette::IntoDiagnostic;
 use pnpm_config::Config;
@@ -539,7 +539,7 @@ fn registry_for(config: &Config, name: &str) -> String {
 /// `tarball` is a `.tgz`, or the plain tar a tar registry serves.
 pub(crate) fn extract_entry(tarball: &[u8], entry_name: &str) -> Option<String> {
     let reader: Box<dyn std::io::Read + '_> = if tarball.starts_with(&[0x1f, 0x8b]) {
-        Box::new(GzDecoder::new(tarball))
+        Box::new(MultiGzDecoder::new(tarball))
     } else {
         Box::new(tarball)
     };

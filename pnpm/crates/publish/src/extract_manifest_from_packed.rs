@@ -11,7 +11,7 @@ use std::{
     path::Path,
 };
 
-use flate2::read::GzDecoder;
+use flate2::read::MultiGzDecoder;
 use pnpm_diagnostics::miette::{
     self,
     Diagnostic,
@@ -48,7 +48,7 @@ pub fn extract_manifest_from_packed(
         source,
     };
     let file = File::open(tarball_path).map_err(read_err)?;
-    let mut archive = tar::Archive::new(GzDecoder::new(file));
+    let mut archive = tar::Archive::new(MultiGzDecoder::new(file));
     archive.set_max_metadata_size(Some(pnpm_tarball::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
     let entries = archive.entries().map_err(read_err)?;
@@ -87,7 +87,7 @@ pub fn extract_publish_manifest_from_packed(
         source,
     };
     let file = File::open(tarball_path).map_err(read_err)?;
-    let mut archive = tar::Archive::new(GzDecoder::new(file));
+    let mut archive = tar::Archive::new(MultiGzDecoder::new(file));
     archive.set_max_metadata_size(Some(pnpm_tarball::MAX_TARBALL_METADATA_BYTES));
     archive.set_read_like_node_tar(true);
     let PackedEntries { manifest_text, readme } =
@@ -123,7 +123,9 @@ struct PackedReadme {
 /// Read `package/package.json` and the package-root README npm would pick.
 /// Only a README entry that beats the current selection is read. The whole
 /// archive is scanned, so a later duplicate entry wins as on extraction.
-fn scan_packed_entries(archive: &mut tar::Archive<GzDecoder<File>>) -> io::Result<PackedEntries> {
+fn scan_packed_entries(
+    archive: &mut tar::Archive<MultiGzDecoder<File>>,
+) -> io::Result<PackedEntries> {
     let mut manifest_text = None;
     let mut readme: Option<PackedReadme> = None;
     for entry in archive.entries()? {
