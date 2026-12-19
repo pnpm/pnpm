@@ -178,6 +178,29 @@ async fn fetcher_imports_package_into_cas() {
     assert!(cas_path.exists(), "CAS entry must exist on disk");
 }
 
+#[test]
+fn checkout_commit_accepts_an_uppercase_commit_hash() {
+    let tmp = tempdir().unwrap();
+    let (bare, commit) = make_bare_repo(tmp.path());
+    let repo_url = format!("file://{}", bare.display());
+    let dest = tmp.path().join("checkout");
+    fs::create_dir_all(&dest).unwrap();
+    let uppercase = commit.to_ascii_uppercase();
+    crate::checkout_commit(&crate::CheckoutOptions {
+        repo: &repo_url,
+        commit: &uppercase,
+        git_shallow_hosts: &[],
+        git_bin: None,
+        dest: &dest,
+        git_config: &[],
+    })
+    .expect("checkout accepts an uppercase commit hash");
+    assert_eq!(
+        exec_git(&["rev-parse", "HEAD"], Some(&dest)).unwrap().trim(),
+        commit,
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn fetcher_rejects_commit_mismatch() {
     let tmp = tempdir().unwrap();

@@ -52,6 +52,21 @@ fn cached_bundles_restore_a_sha256_repository() {
 }
 
 #[test]
+fn cached_bundles_restore_an_uppercase_commit_hash() {
+    let root = tempfile::tempdir().unwrap();
+    let (_, commit) = make_bare_repo_with_prepare_script(root.path(), "true");
+    let cache = root.path().join("cache");
+    cache_checkout_bundles(&root.path().join("work"), &cache).unwrap();
+    let restored = root.path().join("restored");
+    let uppercase = commit.to_ascii_uppercase();
+    assert_eq!(checkout_cached_bundles(&cache, &uppercase, &restored).unwrap(), commit);
+    assert_eq!(
+        fs::read_to_string(restored.join("index.js")).unwrap().trim_end(),
+        "module.exports = 'src';",
+    );
+}
+
+#[test]
 fn invalid_cached_bundle_cannot_restore_a_locked_commit() {
     let root = tempfile::tempdir().unwrap();
     let (_, commit) = make_bare_repo_with_prepare_script(root.path(), "true");

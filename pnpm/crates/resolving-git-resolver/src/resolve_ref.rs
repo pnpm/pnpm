@@ -99,10 +99,11 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     range: Option<&str>,
 ) -> Result<String, GitResolveRefError> {
     let looks_committish = is_committish(ref_);
+    let lowercase_ref = ref_.to_ascii_lowercase();
     // A full SHA-1 hash skips the round trip to the remote. Longer hex can't:
     // only the remote's object format says whether it is a commit hash.
     if looks_committish && ref_.len() == 40 {
-        return Ok(ref_.to_string());
+        return Ok(lowercase_ref);
     }
     // Pass `None` for the ref filter when either `range` is set or the
     // ref looks like a committish: there is no single canonical ref
@@ -111,10 +112,10 @@ pub async fn resolve_ref<Runner: GitCommandRunner + ?Sized>(
     let refs = get_repo_refs(runner, repo, filter).await.map_err(GitResolveRefError::Runner)?;
     let committish = looks_committish && can_be_commit_hash(ref_, &refs);
     if committish && ref_.len() == 64 {
-        return Ok(ref_.to_string());
+        return Ok(lowercase_ref);
     }
     let commit = resolve_ref_from_refs(&refs, repo, ref_, committish, range)?;
-    if committish && !commit.starts_with(ref_) {
+    if committish && !starts_with_ignore_ascii_case(&commit, ref_) {
         return Err(GitResolveRefError::AmbiguousRef { ref_: ref_.to_string(), commit });
     }
     Ok(commit)
@@ -130,15 +131,20 @@ pub async fn get_repo_refs<Runner: GitCommandRunner + ?Sized>(
     Ok(parse_ls_remote(&stdout))
 }
 
-/// `true` when `ref` is a 7-64-character lowercase hex string, the shape of
-/// a SHA-1 or SHA-256 commit hash, abbreviated or full.
+/// `true` when `ref` is a 7-64-character hex string, the shape of a SHA-1
+/// or SHA-256 commit hash, abbreviated or full, in either letter case.
 fn is_committish(ref_: &str) -> bool {
     let bytes = ref_.as_bytes();
     bytes.len() >= 7
         && bytes.len() <= 64
         && bytes
             .iter()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f' | b'A'..=b'F'))
+}
+
+fn starts_with_ignore_ascii_case(value: &str, prefix: &str) -> bool {
+    value.len() >= prefix.len()
+        && value.as_bytes()[..prefix.len()].eq_ignore_ascii_case(prefix.as_bytes())
 }
 
 /// Whether `ref_`, a lowercase hex string, can be a commit hash of the remote
@@ -215,7 +221,7 @@ fn resolve_exact_ref(
     // an ambiguous prefix resolves to nothing.
     let mut matches: BTreeSet<&String> = refs
         .values()
-        .filter(|value| value.starts_with(ref_))
+        .filter(|value| starts_with_ignore_ascii_case(value, ref_))
         .collect();
     if matches.len() != 1 {
         return None;

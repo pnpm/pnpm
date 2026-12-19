@@ -443,7 +443,7 @@ pub fn checkout_commit(opts: &CheckoutOptions<'_>) -> Result<(), GitFetcherError
     exec_git_with(git_bin, &["checkout", commit], Some(dest))?;
     let received = exec_git_with(git_bin, &["rev-parse", "HEAD"], Some(dest))?;
     let received_trimmed = received.trim();
-    if received_trimmed != commit {
+    if !received_trimmed.eq_ignore_ascii_case(commit) {
         return Err(GitFetcherError::CheckoutMismatch {
             expected: commit.to_string(),
             received: received_trimmed.to_string(),

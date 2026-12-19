@@ -40,7 +40,7 @@ pub fn checkout_cached_bundles(
     }
     restore_bundle(&cache.join("repository.bundle"), commit, dest)?;
     let received = checkout_existing_revision(commit, dest)?;
-    if received != commit {
+    if !received.eq_ignore_ascii_case(commit) {
         return Err(GitFetcherError::CheckoutMismatch { expected: commit.to_string(), received });
     }
     for (path, subcommit) in submodules(dest)? {
