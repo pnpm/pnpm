@@ -1281,6 +1281,29 @@ pub struct Config {
     /// Default empty.
     pub allow_builds: HashMap<String, bool>,
 
+    /// The `permissions.<pkg>.build` decisions of `permissions` in
+    /// `pnpm-workspace.yaml`, which the loader merges into
+    /// [`Self::allow_builds`] where they outrank the `allowBuilds` block.
+    /// Kept separately so an `allowBuilds` prune can preserve them in the
+    /// recorded workspace state: pruning the block's entry does not
+    /// remove the decision `permissions` keeps supplying.
+    pub allow_builds_from_permissions: HashMap<String, bool>,
+
+    /// Set when the environment (`PNPM_CONFIG_ALLOW_BUILDS`), the command
+    /// line, or a NAPI overlay supplied the whole [`Self::allow_builds`]
+    /// map, replacing the `pnpm-workspace.yaml` block. A prune of the
+    /// block then changes nothing the next command reads, so the recorded
+    /// workspace state stays untouched.
+    pub allow_builds_override: bool,
+
+    /// When `true`, the resolving commands (`install`, `dedupe`, `add`,
+    /// `remove`, `update`) prune decided [`Self::allow_builds`] entries
+    /// in `pnpm-workspace.yaml` whose package the freshly resolved
+    /// lockfile no longer records, once the install has written that
+    /// lockfile. Undecided placeholder entries are pruned regardless.
+    /// The `allowBuildsPrune` setting; default `false`, matching pnpm.
+    pub allow_builds_prune: bool,
+
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether
     /// pnpm links the agent skills the package ships, or to the named

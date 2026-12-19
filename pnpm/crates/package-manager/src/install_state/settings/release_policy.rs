@@ -1,10 +1,31 @@
-use super::SettingsComparison;
+use super::{
+    SettingsComparison,
+    equivalence::pruned_allow_builds_match,
+};
 use pnpm_config::version_policy::{
     drop_unresolved_package_version_specs,
     prune_project_version_specs,
 };
 
 impl SettingsComparison<'_> {
+    /// Whether the recorded `allowBuilds` differ from the live ones only
+    /// by entries an `allowBuildsPrune` pass provably dropped, the
+    /// `allowBuilds` counterpart of [`Self::excludes_match`].
+    pub(super) fn pruned_allow_builds_match(&self) -> bool {
+        if !self.config.allow_builds_prune || !self.config.lockfile {
+            return false;
+        }
+        self.prune_versions
+            .as_ref()
+            .is_some_and(|versions| {
+                pruned_allow_builds_match(
+                    self.recorded.allow_builds.as_ref(),
+                    self.live.allow_builds.as_ref(),
+                    versions,
+                )
+            })
+    }
+
     fn excludes_match(
         &self,
         recorded: Option<&[String]>,

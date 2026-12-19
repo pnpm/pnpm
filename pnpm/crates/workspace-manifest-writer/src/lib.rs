@@ -21,7 +21,10 @@ pub use build_settings::{
     set_permissions,
 };
 pub use catalog_references::CatalogReferenceSources;
-pub use edit::PatchFixClaimMode;
+pub use edit::{
+    PatchFixClaimMode,
+    allow_build_key_package_name,
+};
 pub use field_updates::{
     EditManifestFieldError,
     ManifestEdit,
@@ -187,12 +190,23 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
     edit::first_unsupported_inline_key(text, paths)
 }
 
+/// Which `allowBuilds` entries the prune pass may drop: none, only the
+/// undecided placeholders pnpm writes, or every entry the lockfile proves
+/// unused, an explicit decision included.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum AllowBuildsPrune {
+    /// Every entry whose package nothing resolves, decided ones included.
+    /// The `allowBuildsPrune` setting.
+    All,
+    /// No `allowBuilds` pruning.
+    #[default]
+    Off,
+    /// Only the undecided placeholder entries.
+    Undecided,
+}
+
 /// Inputs of [`update_workspace_manifest`].
 #[derive(Default, Clone, Copy)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "independent prune switches of a manifest update"
-)]
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,
@@ -208,7 +222,7 @@ pub struct UpdateWorkspaceManifestOptions<'a> {
     pub resolved_package_versions: Option<&'a ResolvedPackageVersions>,
     pub prune_minimum_release_age_excludes: bool,
     pub prune_trust_policy_excludes: bool,
-    pub prune_allow_builds: bool,
+    pub prune_allow_builds: AllowBuildsPrune,
     /// Entries to merge into the project-local `minimumReleaseAgeExclude`
     /// list after its cleanup pass.
     pub added_minimum_release_age_excludes: &'a [String],
@@ -220,9 +234,20 @@ pub struct PrunedList {
     pub after: Option<Vec<String>>,
 }
 
+/// The decided `allowBuilds` entries around a prune, name → decision.
+/// Undecided placeholders are not part of it: the recorded install state
+/// holds decisions only, so a placeholder-only prune changes nothing it
+/// compares.
+pub struct PrunedAllowBuilds {
+    pub before: std::collections::BTreeMap<String, bool>,
+    /// The surviving decisions; `None` when none do.
+    pub after: Option<std::collections::BTreeMap<String, bool>>,
+}
+
 /// The policy changes committed to the workspace manifest and its includes.
 #[derive(Default)]
 pub struct PrunedExclusions {
+    pub allow_builds: Option<PrunedAllowBuilds>,
     pub minimum_release_age: Option<PrunedList>,
     pub trust_policy: Option<PrunedList>,
 }
@@ -373,8 +398,15 @@ fn prune_version_policies(
         pruned.trust_policy = Some(change);
         changed = true;
     }
-    if opts.prune_allow_builds {
-        changed |= edit::prune_allow_builds(manifest, resolved);
+    let prune_allow_builds = match opts.prune_allow_builds {
+        AllowBuildsPrune::All | AllowBuildsPrune::Undecided => true,
+        AllowBuildsPrune::Off => false,
+    };
+    if prune_allow_builds
+        && let Some(change) = edit::prune_allow_builds(manifest, resolved, opts.prune_allow_builds)
+    {
+        pruned.allow_builds = Some(change);
+        changed = true;
     }
     changed
 }

@@ -257,6 +257,7 @@ pub(super) fn apply_build_policy(config: &mut Config, overlay: &ConfigOverlay) {
             .iter()
             .map(|(name, allowed)| (name.clone(), *allowed))
             .collect();
+        config.allow_builds_override = true;
     }
     if let Some(value) = overlay.dangerously_allow_all_builds {
         config.dangerously_allow_all_builds = value;
