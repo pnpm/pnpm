@@ -287,6 +287,7 @@ impl RustupResolver {
                 "name": "rustup",
                 "version": version,
             }))),
+            published_at: None,
         }))
     }
 }

@@ -57,7 +57,8 @@ pub(crate) fn render_json(outdated: &[OutdatedPackage], long: bool) -> String {
                 "name": pkg.package_name,
                 "version": pkg.target_str(),
                 "deprecated": pkg.metadata.deprecated,
-                "homepage": pkg.metadata.homepage,
+                "homepage": pkg.metadata.links.homepage,
+                "publishedAt": pkg.metadata.published_at.map(pnpm_time::format_millis),
             });
         }
         map.insert(keys.key(pkg), entry);
@@ -113,7 +114,8 @@ fn recursive_entry_value(entry: &RecursiveJsonEntry<'_>, long: bool) -> serde_js
             "name": package.package_name,
             "version": package.target_str(),
             "deprecated": package.metadata.deprecated,
-            "homepage": package.metadata.homepage,
+            "homepage": package.metadata.links.homepage,
+            "publishedAt": package.metadata.published_at.map(pnpm_time::format_millis),
         });
     }
     value

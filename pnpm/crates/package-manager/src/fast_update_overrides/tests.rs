@@ -83,7 +83,7 @@ impl Resolver for StubResolver {
         _query: &'a LatestQuery,
         _opts: &'a ResolveOptions,
     ) -> ResolveLatestFuture<'a> {
-        Box::pin(async { Ok(Some(LatestInfo { latest_manifest: None })) })
+        Box::pin(async { Ok(Some(LatestInfo { latest_manifest: None, published_at: None })) })
     }
 }
 
