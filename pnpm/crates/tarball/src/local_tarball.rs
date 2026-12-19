@@ -265,8 +265,7 @@ pub(crate) fn read_bundled_manifest_from_archive(
     tarball_path: &str,
 ) -> Result<(Option<serde_json::Value>, bool), TarballError> {
     if !archive_data.starts_with(&crate::extract::GZIP_MAGIC) {
-        return read_bundled_manifest(archive_data, tarball_path)
-            .map(|(manifest, _)| manifest);
+        return read_bundled_manifest(archive_data, tarball_path).map(|(manifest, _)| manifest);
     }
     let streamed = || {
         read_bundled_manifest_streaming(
