@@ -278,7 +278,7 @@ fn intersect_reads_tilde_greater_than_as_tilde() {
         assert_eq!(
             intersect_multiple_ranges(&version_ranges).as_deref(),
             Some(">=1.2.3 <1.3.0"),
-            "{tilde}"
+            "{tilde}",
         );
     }
 }
