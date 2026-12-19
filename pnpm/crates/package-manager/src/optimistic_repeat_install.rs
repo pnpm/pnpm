@@ -23,10 +23,7 @@ pub use deps_status::{
     RunDepsStatus,
     check_deps_status_before_run,
 };
-pub(crate) use manifest_agreement::{
-    ManifestStat,
-    held_projects_match_lockfile,
-};
+pub(crate) use manifest_agreement::ManifestStat;
 pub(crate) use modules_dirs::project_id;
 pub use up_to_date::{
     GateWorkspace,
@@ -62,6 +59,8 @@ use crate::install_state::{
     modified_at_or_after,
     recorded_elsewhere,
     records_registry_keys_of,
+    records_registry_routes_of,
+    settings::ComparedRegistryRoutes,
     validation,
 };
 
@@ -175,10 +174,11 @@ pub(crate) fn check_optimistic_repeat_install_with_state(
     let state = relocated.as_ref().unwrap_or(state);
     let policy = GatePolicy {
         gate: Gate::Install,
-        ignored_settings: if selected_routes_resolved(check, state, scope) {
-            &["registryRoutes"]
+        ignored_settings: &[],
+        registry_routes: if selected_routes_resolved(check, state, scope) {
+            ComparedRegistryRoutes::Installed
         } else {
-            &[]
+            ComparedRegistryRoutes::Resolved
         },
         check_local_file_deps: true,
         check_dangling_direct_links: true,

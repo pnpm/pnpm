@@ -8,6 +8,14 @@ pub(crate) use drift::{
     InputDrift,
     ProjectStatus,
 };
+pub(super) use policy::{
+    Gate,
+    GatePolicy,
+    MissingWantedLockfile,
+    NewerPatch,
+    RecordedGroups,
+};
+
 use missing_lockfile::settle_missing_wanted_lockfile;
 use registry_keys::state_unverified_by_changed_lockfile;
 
@@ -28,8 +36,8 @@ use super::{
     first_lockfile_requiring_conflict_safe_install,
     first_setting_drift,
     held_project_dirs,
-    held_projects_match_lockfile,
     local_file_blocks_fast_path,
+    manifest_agreement::held_projects_match_lockfile,
     pnpmfiles_drift,
     project_structure_matches,
     relocation::{
@@ -48,60 +56,10 @@ use std::collections::HashSet;
 
 mod drift;
 mod missing_lockfile;
+mod policy;
 mod pruned_excludes;
 mod registry_keys;
 mod stand_in_writes;
-
-/// What a gate does differently in [`decide`].
-pub(super) struct GatePolicy<'a> {
-    /// The gate a failed state write is logged under.
-    pub(super) gate: Gate,
-    /// Workspace-state setting keys the gate ignores when comparing settings.
-    pub(super) ignored_settings: &'a [&'static str],
-    /// Whether local file dependencies (`file:` specs, overrides, package
-    /// extensions) force a reinstall.
-    pub(super) check_local_file_deps: bool,
-    /// Whether dangling direct dependency symlinks force a reinstall.
-    pub(super) check_dangling_direct_links: bool,
-    pub(super) missing_wanted_lockfile: MissingWantedLockfile,
-    pub(super) newer_patch: NewerPatch,
-    pub(super) recorded_groups: RecordedGroups,
-}
-
-pub(super) enum Gate {
-    Install,
-    Run,
-}
-
-/// What a gate does when `pnpm-lock.yaml` is missing.
-pub(super) enum MissingWantedLockfile {
-    /// Write `pnpm-lock.yaml` from the current lockfile, as a full install
-    /// would.
-    Restore,
-    /// Refuse the check without writing the lockfile.
-    RequireWantedLockfile,
-}
-
-/// What a gate does with a patch file whose content changed since the last
-/// validation. An edit in place keeps the `patchedDependencies` entry, so the
-/// settings comparison cannot see it, but it changes the patched output.
-pub(super) enum NewerPatch {
-    /// Report the tree stale.
-    Refuse,
-    /// Report it current when every patch still hashes to what the lockfile
-    /// records.
-    CompareHash,
-}
-
-/// The dependency groups a refreshed state records.
-pub(super) enum RecordedGroups {
-    /// The groups this run uses, which the gate compared with the recorded
-    /// ones.
-    Current,
-    /// The recorded groups, for a gate that ignores group drift and must not
-    /// overwrite what the last install recorded.
-    Kept,
-}
 
 /// Why [`decide`] cannot report the tree current. Each gate words it
 /// for its own audience.
@@ -188,7 +146,7 @@ pub(super) fn decide(
         check_newer_patches(check, policy, &drift.current)?;
     }
     if !held.is_empty() {
-        held_projects_match_lockfile(check, state, &held, &drift.current)?;
+        held_projects_match_lockfile(check, state, &held, &drift.current, policy)?;
     }
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
     if drift.lockfile_unchanged() {
@@ -263,6 +221,7 @@ fn check_settings_and_workspace_freshness(
         &|| pruned_excludes::installed_versions(check, state, scope),
         check.layout,
         policy.ignored_settings,
+        policy.registry_routes,
     ) {
         return Err(Stale::SettingChanged(setting));
     }
@@ -418,6 +377,15 @@ fn settle_moved_tree(
     drift: &InputDrift<'_>,
     policy: &GatePolicy<'_>,
 ) -> Result<(), Stale> {
+    // The re-keyed state no longer tells which projects the install under
+    // the recorded `installedRegistryRoutes` covered.
+    if policy.registry_routes.compares()
+        && state.settings.installed_registry_routes.is_some()
+    {
+        return Err(Stale::MoveRefused(
+            "the moved tree cannot prove which registry each project was resolved through",
+        ));
+    }
     let filesystem_now = rekeyed_validation_now(check, state, drift);
     prove_move(check, drift).map_err(Stale::MoveRefused)?;
     settle_missing_wanted_lockfile(check, policy, &drift.current)?;
@@ -529,6 +497,13 @@ fn refreshed_state(
     filesystem_now: Option<i64>,
     policy: &GatePolicy<'_>,
 ) -> Option<WorkspaceState> {
+    // A gate that skipped the route comparison would pair the routes it
+    // carries over with whatever it read now.
+    if !policy.registry_routes.compares()
+        && !super::records_registry_routes_of(&state.settings, check.config)
+    {
+        return None;
+    }
     // A selected check cannot update the policy for a sibling installed against another lockfile.
     if pruned_excludes::changed(check, state)
         && state.validation

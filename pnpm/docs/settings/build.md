@@ -429,7 +429,7 @@ Changing [`trustLockfile`](./dependency-resolution.md#trustlockfile) alone does 
 
 When the command is filtered, for example `pnpm --filter foo run build`, the check covers the selected projects and the workspace projects they depend on, and the install it runs is filtered the same way.
 
-After a scope changes registries, a frozen install keeps the locked packages. A filtered command that would resolve dependencies checks whether its selected projects have already been resolved against the new registry. Run an unfiltered `pnpm install --no-frozen-lockfile` to update every project.
+Changing the registry of a scope alone does not trigger an install before a script runs. A frozen install keeps the locked packages. Run an unfiltered `pnpm install --no-frozen-lockfile` to resolve them against the new registry.
 
 ### strictDepBuilds
 
