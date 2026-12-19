@@ -207,9 +207,16 @@ fn comparator_interval(
 /// The comparator's operator and the version text after it. A version with
 /// no operator is npm's implicit `=`, the same as an explicit one.
 fn split_operator(comparator: &str) -> (&str, &str) {
-    for (prefix, operator) in
-        [(">=", "=>"), (">", ">"), ("<=", "<="), ("<", "<"), ("^", "^"), ("~", "~"), ("=", "=")]
-    {
+    for (prefix, operator) in [
+        (">=", "=>"),
+        (">", ">"),
+        ("<=", "<="),
+        ("<", "<"),
+        ("^", "^"),
+        ("~>", "~"),
+        ("~", "~"),
+        ("=", "="),
+    ] {
         if let Some(rest) = comparator.strip_prefix(prefix) {
             return (operator, rest);
         }

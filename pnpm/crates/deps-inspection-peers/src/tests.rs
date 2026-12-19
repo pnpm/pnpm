@@ -261,8 +261,26 @@ fn intersect_reads_an_explicit_equals_as_an_exact_version() {
 fn intersect_reads_an_operator_followed_by_whitespace_as_one_comparator() {
     let version_ranges = vec![">= 1.2.3".to_string(), "< 2.0.0".to_string()];
     assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.2.3 <2.0.0"));
-    let version_ranges = vec![">= 1.2.3 < 2.0.0".to_string(), "^ 1.5.0".to_string()];
-    assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some(">=1.5.0 <2.0.0"));
+    for spaced in [">= 1.2.3 < 2.0.0", ">=\u{00a0}1.2.3 <\u{00a0}2.0.0"] {
+        let version_ranges = vec![spaced.to_string(), "^ 1.5.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.5.0 <2.0.0"),
+            "{spaced:?}",
+        );
+    }
+}
+
+#[test]
+fn intersect_reads_tilde_greater_than_as_tilde() {
+    for tilde in ["~>1.2.3", "~> 1.2.3"] {
+        let version_ranges = vec![tilde.to_string(), "^1.0.0".to_string()];
+        assert_eq!(
+            intersect_multiple_ranges(&version_ranges).as_deref(),
+            Some(">=1.2.3 <1.3.0"),
+            "{tilde}"
+        );
+    }
 }
 
 /// Every range here is `>=1.0.0` in disguise. Without dropping the
