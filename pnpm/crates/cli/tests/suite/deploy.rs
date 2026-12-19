@@ -1215,6 +1215,8 @@ mod target;
 
 mod dependency_groups;
 
+mod frozen_lockfile;
+
 mod virtual_store;
 
 mod source_isolation;

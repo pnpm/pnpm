@@ -14,6 +14,7 @@ use crate::{
     },
 };
 use clap::Args;
+use deployed_importers::DeployedImporters;
 use derive_more::{
     Display,
     Error,
@@ -297,6 +298,9 @@ impl DeployArgs {
 
         let force_legacy = self.legacy || config.force_legacy_deploy;
         let deploy_dir = resolve_target_dir(dir, &self.target_dirs[0]);
+        if self.requires_current_lockfile(config) {
+            Box::pin(self.check_source_lockfile_is_current(config, &selected, dir)).await?;
+        }
         self.prepare_target::<ReporterT>(config, workspace_dir, &selected, &deploy_dir, dir)?;
 
         if config.shares_one_lockfile() && !force_legacy {
@@ -430,13 +434,15 @@ impl DeployArgs {
         let dependency_groups = self.install_args.dependency_options
             .dependency_groups(config.optional)
             .collect::<Vec<_>>();
-        if external_links::has_external_link(
+        if DeployedImporters::walk(
             &lockfile,
             selected,
             lockfile_dir,
             &project_id,
             &dependency_groups,
-        ) {
+        )
+        .has_external_link
+        {
             return Ok(Err(
                 "Resolving dependencies for a linked package outside the workspace.".to_owned()
             ));
@@ -566,7 +572,8 @@ mod resolution;
 
 mod peers;
 
-mod external_links;
+mod deployed_importers;
+mod frozen_source;
 mod lockfile;
 
 mod install;
