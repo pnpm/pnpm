@@ -6,7 +6,7 @@ use pnpm_intervals::{
     merge_overlapping_intervals,
     min_upper,
 };
-use pnpm_semver_include_prerelease::glue_operators_to_versions;
+use pnpm_semver_include_prerelease::split_comparators;
 use pnpm_semver_increment::ParsedVersion;
 
 use super::{
@@ -271,8 +271,8 @@ pub(super) fn parse_range_to_intervals(range: &str) -> Option<Vec<Interval>> {
 /// then drops.
 fn parse_comparator_set(part: &str) -> Option<Interval> {
     let mut interval = Interval { lower: Bound::Unbounded, upper: Bound::Unbounded };
-    for comparator in glue_operators_to_versions(part).split_whitespace() {
-        let comparator_interval = parse_comparator(comparator)?;
+    for comparator in split_comparators(part) {
+        let comparator_interval = parse_comparator(&comparator)?;
         let lower = max_lower(&interval.lower, &comparator_interval.lower).clone();
         let upper = min_upper(&interval.upper, &comparator_interval.upper).clone();
         if !is_valid_interval(&lower, &upper) {
