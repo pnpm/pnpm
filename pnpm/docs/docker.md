@@ -268,3 +268,5 @@ COPY --from=build /app/dist /app/dist
 EXPOSE 8000
 CMD [ "pnpm", "start" ]
 ```
+
+In a monorepo with a [shared lockfile](./workspaces.md#sharedworkspacelockfile), directory [filters](./filtering.md) such as `--filter '{packages/app}...'` or `--filter-prod '{packages/app}...'` work on [`pnpm fetch`](./cli/fetch.md) without copying any `package.json` files first.

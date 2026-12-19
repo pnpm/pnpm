@@ -979,3 +979,412 @@ fn write_project_with_local_directory(project: &Path, name: &str, dependency: &s
     )
     .unwrap();
 }
+
+/// Seed a workspace lockfile where `packages/a` depends on `packages/b`
+/// (prod) and `packages/c` (dev), and copy only `pnpm-lock.yaml` and
+/// `.npmrc` into `docker_dir` (no `package.json` files and no
+/// `pnpm-workspace.yaml`).
+fn seed_lockfile_only_workspace(root: &Path, workspace: &Path) -> std::path::PathBuf {
+    append_workspace_yaml_key(workspace, "packages", "[packages/*]");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "private": true,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let specs = [
+        (
+            "a",
+            serde_json::json!({
+                "name": "a",
+                "dependencies": { PROD_DEP: "100.0.0", "b": "workspace:*" },
+                "devDependencies": { "c": "workspace:*" },
+            }),
+        ),
+        (
+            "b",
+            serde_json::json!({
+                "name": "b",
+                "dependencies": { DEV_DEP: "100.0.0" },
+            }),
+        ),
+        (
+            "c",
+            serde_json::json!({
+                "name": "c",
+                "dependencies": { OPTIONAL_DEP: "100.0.0" },
+            }),
+        ),
+    ];
+    for (name, manifest) in specs {
+        let project = workspace.join("packages").join(name);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join("package.json"), manifest.to_string()).unwrap();
+    }
+    pnpm_at(workspace)
+        .with_args(["install", "--lockfile-only", "--store-dir"])
+        .with_arg(root.join("seed-store"))
+        .assert()
+        .success();
+
+    let docker_dir = root.join("lockfile-only");
+    fs::create_dir_all(&docker_dir).unwrap();
+    fs::copy(workspace.join("pnpm-lock.yaml"), docker_dir.join("pnpm-lock.yaml")).unwrap();
+    fs::copy(workspace.join(".npmrc"), docker_dir.join(".npmrc")).unwrap();
+    docker_dir
+}
+
+#[test]
+fn filtered_fetch_without_manifests_resolves_path_and_graph_selectors() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+
+    // 1. Direct path selector (`./packages/a`) fetches only `a`'s packages,
+    //    without requiring any `package.json` or `pnpm-workspace.yaml`.
+    let shallow_store = root.path().join("shallow-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/a", "fetch", "--store-dir"])
+        .with_arg(&shallow_store)
+        .assert()
+        .success();
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, DEV_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, OPTIONAL_DEP).exists());
+    assert!(!docker_dir.join("package.json").exists());
+    assert!(!docker_dir.join("packages").exists());
+
+    // 2. `--filter-prod {packages/a}...` walks prod workspace edges (`a -> b`)
+    //    from the lockfile and skips dev workspace edges (`a -> c`).
+    fs::remove_dir_all(docker_dir.join("node_modules")).unwrap();
+    let prod_store = root.path().join("prod-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter-prod", "{packages/a}...", "fetch", "--store-dir"])
+        .with_arg(&prod_store)
+        .assert()
+        .success();
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(virtual_dep(&docker_dir, DEV_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, OPTIONAL_DEP).exists());
+
+    // 3. `--filter {packages/a}...` walks both prod and dev workspace edges
+    //    (`a -> b`, `a -> c`) and prepares the store for an offline install.
+    fs::remove_dir_all(docker_dir.join("node_modules")).unwrap();
+    let full_store = root.path().join("full-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter", "{packages/a}...", "fetch", "--store-dir"])
+        .with_arg(&full_store)
+        .assert()
+        .success();
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(virtual_dep(&docker_dir, DEV_DEP).exists());
+    assert!(virtual_dep(&docker_dir, OPTIONAL_DEP).exists());
+
+    // A later offline install in the full workspace succeeds using that store.
+    pnpm_at(&workspace)
+        .with_args([
+            "--filter",
+            "{packages/a}...",
+            "install",
+            "--offline",
+            "--frozen-lockfile",
+            "--store-dir",
+        ])
+        .with_arg(&full_store)
+        .assert()
+        .success();
+    assert!(
+        workspace
+            .join("packages/a/node_modules")
+            .join(PROD_DEP)
+            .exists(),
+    );
+    assert!(
+        workspace
+            .join("packages/b/node_modules")
+            .join(DEV_DEP)
+            .exists(),
+    );
+    assert!(
+        workspace
+            .join("packages/c/node_modules")
+            .join(OPTIONAL_DEP)
+            .exists(),
+    );
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_without_manifests_honors_fail_if_no_match() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+
+    let output = pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/missing", "--fail-if-no-match", "fetch"])
+        .output()
+        .expect("run pnpm fetch");
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("No projects matched the filters"), "stdout:\n{stdout}");
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_warns_on_name_selector_without_manifests() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+
+    let output = pnpm_at(&docker_dir)
+        .with_args(["--filter", "a", "fetch"])
+        .output()
+        .expect("run pnpm fetch");
+    assert!(output.status.success());
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        combined.contains("Package-name filters require package.json files on disk"),
+        "expected warning in output:\n{combined}",
+    );
+    assert!(!virtual_dep(&docker_dir, PROD_DEP).exists());
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_prod_fetch_without_manifests_combines_filter_prod_and_prod_flags() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "private": true,
+            "devDependencies": { OPTIONAL_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let specs = [
+        (
+            "a",
+            serde_json::json!({
+                "name": "a",
+                "dependencies": { PROD_DEP: "100.0.0", "b": "workspace:*" },
+                "devDependencies": { OPTIONAL_DEP: "100.0.0", "c": "workspace:*" },
+            }),
+        ),
+        (
+            "b",
+            serde_json::json!({
+                "name": "b",
+                "dependencies": { DEV_DEP: "100.0.0" },
+                "devDependencies": { OPTIONAL_DEP: "100.0.0" },
+            }),
+        ),
+        (
+            "c",
+            serde_json::json!({
+                "name": "c",
+                "dependencies": { OPTIONAL_DEP: "100.0.0" },
+            }),
+        ),
+    ];
+    for (name, manifest) in specs {
+        let project = workspace.join("packages").join(name);
+        fs::create_dir_all(&project).unwrap();
+        fs::write(project.join("package.json"), manifest.to_string()).unwrap();
+    }
+    pnpm_at(&workspace)
+        .with_args(["install", "--lockfile-only", "--store-dir"])
+        .with_arg(root.path().join("seed-store"))
+        .assert()
+        .success();
+
+    let docker_dir = root.path().join("lockfile-only");
+    fs::create_dir_all(&docker_dir).unwrap();
+    fs::copy(workspace.join("pnpm-lock.yaml"), docker_dir.join("pnpm-lock.yaml")).unwrap();
+    fs::copy(workspace.join(".npmrc"), docker_dir.join(".npmrc")).unwrap();
+
+    let store = root.path().join("prod-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter-prod", "{packages/a}...", "fetch", "--prod", "--store-dir"])
+        .with_arg(&store)
+        .assert()
+        .success();
+
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(virtual_dep(&docker_dir, DEV_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, OPTIONAL_DEP).exists());
+
+    pnpm_at(&workspace)
+        .with_args([
+            "--filter-prod",
+            "{packages/a}...",
+            "install",
+            "--offline",
+            "--frozen-lockfile",
+            "--prod",
+            "--store-dir",
+        ])
+        .with_arg(&store)
+        .assert()
+        .success();
+    assert!(
+        workspace
+            .join("packages/a/node_modules")
+            .join(PROD_DEP)
+            .exists(),
+    );
+    assert!(
+        workspace
+            .join("packages/b/node_modules")
+            .join(DEV_DEP)
+            .exists(),
+    );
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_with_manifests_passes_real_manifest_to_read_package_hook() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let _docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    let marker = root.path().join("seen-names.txt");
+    let marker_json = serde_json::to_string(&marker).unwrap();
+    fs::write(
+        workspace.join(".pnpmfile.mjs"),
+        format!(
+            "import fs from 'node:fs';\n\
+             export const hooks = {{\n\
+               readPackage(pkg) {{\n\
+                 if (pkg.name) fs.appendFileSync({marker_json}, pkg.name + '\\n');\n\
+                 return pkg;\n\
+               }}\n\
+             }};\n",
+        ),
+    )
+    .unwrap();
+
+    let store = root.path().join("hook-store");
+    pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/a", "fetch", "--store-dir"])
+        .with_arg(&store)
+        .assert()
+        .success();
+    let seen = fs::read_to_string(&marker).expect("readPackage hook should record package names");
+    assert!(seen.lines().any(|line| line == "a"), "expected package name `a` in:\n{seen}");
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_without_lockfile_preserves_unmatched_selector_behavior() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    append_workspace_yaml_key(&workspace, "packages", "[packages/*]");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "private": true,
+            "dependencies": { PROD_DEP: "100.0.0" },
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let pkg_a = workspace.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::write(
+        pkg_a.join("package.json"),
+        serde_json::json!({ "name": "a", "dependencies": { PROD_DEP: "100.0.0" } }).to_string(),
+    )
+    .unwrap();
+
+    pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/missing", "fetch"])
+        .assert()
+        .success();
+
+    let output = pnpm_at(&workspace)
+        .with_args(["--filter", "./packages/missing", "--fail-if-no-match", "fetch"])
+        .output()
+        .expect("run pnpm fetch");
+    assert!(!output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(stdout.contains("No projects matched the filters"), "stdout:\n{stdout}");
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_with_partial_manifests_propagates_invalid_manifest_error() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    let pkg_a = docker_dir.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::write(pkg_a.join("package.json"), "{ invalid json").unwrap();
+
+    let output = pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/a", "fetch"])
+        .output()
+        .expect("run pnpm fetch");
+    assert!(!output.status.success());
+    let combined = format!(
+        "{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr),
+    );
+    assert!(
+        combined.contains("ERR_PNPM_PACKAGE_MANIFEST_SERIALIZATION_ERROR"),
+        "expected manifest serialization error code in output:\n{combined}",
+    );
+    drop((root, mock_instance));
+}
+
+#[test]
+fn filtered_fetch_with_partial_manifests_omits_missing_projects_from_read_package_hook() {
+    let CommandTempCwd { root, workspace, npmrc_info, .. } =
+        CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+    let docker_dir = seed_lockfile_only_workspace(root.path(), &workspace);
+    fs::copy(workspace.join("package.json"), docker_dir.join("package.json")).unwrap();
+    let pkg_a = docker_dir.join("packages/a");
+    fs::create_dir_all(&pkg_a).unwrap();
+    fs::copy(workspace.join("packages/a/package.json"), pkg_a.join("package.json")).unwrap();
+    fs::write(
+        docker_dir.join(".pnpmfile.mjs"),
+        "export const hooks = {\n\
+           readPackage(pkg) {\n\
+             if (!pkg.name.startsWith('root') && !pkg.name.startsWith('a')) {\n\
+               throw new Error('unexpected package: ' + pkg.name);\n\
+             }\n\
+             return pkg;\n\
+           }\n\
+         };\n",
+    )
+    .unwrap();
+
+    let store = root.path().join("partial-hook-store");
+    pnpm_at(&docker_dir)
+        .with_args(["--filter", "./packages/a", "fetch", "--store-dir"])
+        .with_arg(&store)
+        .assert()
+        .success();
+    assert!(virtual_dep(&docker_dir, PROD_DEP).exists());
+    assert!(!virtual_dep(&docker_dir, DEV_DEP).exists());
+    drop((root, mock_instance));
+}

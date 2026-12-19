@@ -360,7 +360,7 @@ fn selected_project_dirs(selection: &RecursiveSelection<'_>) -> Arc<HashSet<Path
 
 /// The projects an install materializes, per [`install_dirs`], and the
 /// direct dependencies of them it keeps.
-fn install_targets(
+pub(super) fn install_targets(
     selected_dirs: &HashSet<PathBuf>,
     projects: &[pnpm_workspace::Project],
     workspace_root: &Path,
