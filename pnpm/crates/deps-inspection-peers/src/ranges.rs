@@ -206,14 +206,26 @@ fn comparator_interval(
 /// The comparator's operator and the version text after it. A version with
 /// no operator is npm's implicit `=`.
 fn split_operator(comparator: &str) -> (&str, &str) {
-    for (prefix, operator) in
-        [(">=", "=>"), (">", ">"), ("<=", "<="), ("<", "<"), ("^", "^"), ("~", "~")]
-    {
+    for (prefix, operator) in [
+        (">=", "=>"),
+        (">", ">"),
+        ("<=", "<="),
+        ("<", "<"),
+        ("^", "^"),
+        ("~", "~"),
+        ("=", "="),
+    ] {
         if let Some(rest) = comparator.strip_prefix(prefix) {
             return (operator, rest);
         }
     }
     ("=", comparator)
+}
+
+/// Whether a whitespace-separated token is a comparator operator waiting for
+/// its version, as in npm's `>= 1.2.3`.
+fn is_bare_operator(token: &str) -> bool {
+    matches!(token, ">=" | ">" | "<=" | "<" | "^" | "~" | "=" | "=>")
 }
 
 /// The exclusive upper bound of `^`: the next level up from the leftmost
@@ -263,7 +275,14 @@ pub(super) fn parse_range_to_intervals(range: &str) -> Option<Vec<Interval>> {
 /// then drops.
 fn parse_comparator_set(part: &str) -> Option<Interval> {
     let mut interval = Interval { lower: Bound::Unbounded, upper: Bound::Unbounded };
-    for comparator in part.split_whitespace() {
+    let mut tokens = part.split_whitespace().peekable();
+    while let Some(token) = tokens.next() {
+        let attached = if is_bare_operator(token) {
+            tokens.next().map(|version| format!("{token}{version}"))
+        } else {
+            None
+        };
+        let comparator = attached.as_deref().unwrap_or(token);
         let comparator_interval = parse_comparator(comparator)?;
         let lower = max_lower(&interval.lower, &comparator_interval.lower).clone();
         let upper = min_upper(&interval.upper, &comparator_interval.upper).clone();

@@ -249,6 +249,26 @@ fn test_intersect_multiple_ranges_exact() {
     assert_eq!(intersect_multiple_ranges(&version_ranges).as_deref(), Some("16.1.0"));
 }
 
+#[test]
+fn explicit_equal_and_spaced_comparator_operators_parse() {
+    assert_eq!(
+        intersect_multiple_ranges(&["=1.2.3".to_string(), "^1.0.0".to_string()]).as_deref(),
+        Some("1.2.3"),
+    );
+    assert_eq!(
+        intersect_multiple_ranges(&["= 1.2.3".to_string(), "^1.0.0".to_string()]).as_deref(),
+        Some("1.2.3"),
+    );
+    assert_eq!(
+        intersect_multiple_ranges(&[">= 1.2.3".to_string(), "< 2.0.0".to_string()]).as_deref(),
+        Some(">=1.2.3 <2.0.0"),
+    );
+    assert_eq!(
+        intersect_multiple_ranges(&["^ 1.2.3".to_string(), ">=1.0.0".to_string()]).as_deref(),
+        Some(">=1.2.3 <2.0.0"),
+    );
+}
+
 /// Every range here is `>=1.0.0` in disguise. Without dropping the
 /// covered intervals after each step, the union doubles per range and
 /// exhausts memory long before the last one.
