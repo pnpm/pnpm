@@ -44,6 +44,9 @@ use std::{
 
 /// Read up to 512 bytes of `path` and infer the runtime.
 ///
+/// A shebang that fails [`ScriptRuntime::is_shell_safe`] counts as absent, so
+/// the runtime comes from the extension, or the file runs directly.
+///
 /// `NotFound` reading the file degrades to `Ok(None)` so a missing-bin race
 /// doesn't fail the whole install. Other IO errors propagate, since pacquet
 /// has already verified the bin path resolves under the package root by
@@ -60,7 +63,7 @@ fn read_shebang<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error),
     };
-    Ok(parse_shebang_from_bytes(&buffer[..read]))
+    Ok(parse_shebang_from_bytes(&buffer[..read]).filter(ScriptRuntime::is_shell_safe))
 }
 
 /// Read up to `buf.len()` bytes from `path` into `buf`, looping over

@@ -512,6 +512,40 @@ fn search_script_runtime_falls_back_to_extension() {
 }
 
 #[test]
+fn search_script_runtime_ignores_a_shebang_with_shell_syntax() {
+    use tempfile::tempdir;
+    let tmp = tempdir().unwrap();
+    let shebangs = [
+        "#!/usr/bin/env $(touch pwned)",
+        "#!/usr/bin/env node && touch pwned",
+        "#!/usr/bin/env node; touch pwned",
+        "#!/usr/bin/env node `touch pwned`",
+        "#!/usr/bin/env node \"$HOME\"",
+    ];
+    for shebang in shebangs {
+        let js = tmp.path().join("script.js");
+        std::fs::write(&js, format!("{shebang}\nbody\n")).unwrap();
+        let rt = search_script_runtime::<Host>(&js).unwrap().expect("extension fallback");
+        assert_eq!(rt, ScriptRuntime { prog: Some("node".to_string()), args: String::new() });
+
+        let bare = tmp.path().join("script");
+        std::fs::write(&bare, format!("{shebang}\nbody\n")).unwrap();
+        assert_eq!(search_script_runtime::<Host>(&bare).unwrap(), None, "{shebang}");
+    }
+}
+
+#[test]
+fn search_script_runtime_keeps_a_shebang_with_interpreter_flags() {
+    use tempfile::tempdir;
+    let tmp = tempdir().unwrap();
+    let path = tmp.path().join("script");
+    std::fs::write(&path, "#!/usr/bin/env -S node --max-old-space-size=4096\nbody\n").unwrap();
+    let rt = search_script_runtime::<Host>(&path).unwrap().expect("runtime detected");
+    assert_eq!(rt.prog.as_deref(), Some("node"));
+    assert_eq!(rt.args, " --max-old-space-size=4096");
+}
+
+#[test]
 fn search_script_runtime_falls_back_to_cmd_with_c_switch() {
     use tempfile::tempdir;
     let tmp = tempdir().unwrap();
