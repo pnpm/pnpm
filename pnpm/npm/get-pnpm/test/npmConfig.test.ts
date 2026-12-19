@@ -45,6 +45,39 @@ test('converts credentials in the configured registry URL to Basic auth', () => 
   })
 })
 
+test('expands fallback and escaped environment placeholders in npmrc', () => {
+  const root = tempDir()
+  const npmrc = path.join(root, 'user.npmrc')
+  const opts = (env: NodeJS.ProcessEnv) => ({
+    cwd: root,
+    homeDir: path.join(root, 'missing-home'),
+    env: {
+      npm_config_registry: 'https://registry.example.test/',
+      npm_config_userconfig: npmrc,
+      npm_config_globalconfig: path.join(root, 'missing-global'),
+      ...env,
+    },
+  })
+
+  fs.writeFileSync(npmrc, '//registry.example.test/:_authToken=${UNSET_TOKEN-fallback-token}\n')
+  assert.equal(registryConfigFromEnv(opts({})).headers?.authorization, 'Bearer fallback-token')
+
+  fs.writeFileSync(npmrc, '//registry.example.test/:_authToken=${EMPTY_TOKEN:-empty-fallback}\n')
+  assert.equal(
+    registryConfigFromEnv(opts({ EMPTY_TOKEN: '' })).headers?.authorization,
+    'Bearer empty-fallback'
+  )
+
+  fs.writeFileSync(npmrc, '//registry.example.test/:_authToken=\\${NPM_TOKEN}\n')
+  assert.equal(
+    registryConfigFromEnv(opts({ NPM_TOKEN: 'secret' })).headers?.authorization,
+    'Bearer ${NPM_TOKEN}'
+  )
+
+  fs.writeFileSync(npmrc, '//registry.example.test/:_authToken=${UNSET_TOKEN}\n')
+  assert.equal(registryConfigFromEnv(opts({})).headers, undefined)
+})
+
 test('reads a registry-scoped auth token from the user npmrc', () => {
   const root = tempDir()
   const home = path.join(root, 'home')
