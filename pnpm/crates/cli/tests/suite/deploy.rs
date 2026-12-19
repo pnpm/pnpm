@@ -809,7 +809,8 @@ fn deploy_rejects_dry_run_without_touching_the_target() {
     assert!(stderr.contains("ERR_PNPM_DEPLOY_DRY_RUN"), "unexpected stderr:\n{stderr}");
     let entries: Vec<_> = fs::read_dir(&deploy_dir)
         .unwrap()
-        .map(|entry| entry.unwrap().file_name())
+        .map(Result::unwrap)
+        .map(|entry| entry.file_name())
         .collect();
     assert_eq!(entries, ["keep.txt"]);
 
