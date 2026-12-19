@@ -2,7 +2,6 @@
 
 use crate::{
     HoistOpts,
-    IndexMap,
     IndexSet,
     Lockfile,
     PkgName,
@@ -108,38 +107,45 @@ pub(crate) fn provider_of(
 ///
 /// The suffix names a provider by its package name, so a peer taken under
 /// an alias records a provider named like another peer. When several
-/// providers have `peer`'s name, the one a dependency that takes `peer`
-/// holds under that name wins, else the first.
+/// providers have `peer`'s name, or a provider is named like none of the
+/// package's peers, the provider a dependency that takes `peer` binds it
+/// to wins, else the first with `peer`'s name.
 fn recorded_provider(
     key: &PkgNameVerPeer,
     snapshot: &SnapshotEntry,
     peer: &str,
     lockfile: &Lockfile,
 ) -> Option<PkgNameVerPeer> {
-    let named: Vec<PkgNameVerPeer> = PeerBindings::from_key(key)?
-        .providers()
-        .filter(|provider| provider.name.to_string() == peer)
-        .collect();
-    choose_provider(named, snapshot, peer, lockfile)
+    let providers: Vec<PkgNameVerPeer> = PeerBindings::from_key(key)?.providers().collect();
+    let peers = base_peer_names(key, snapshot, lockfile);
+    choose_provider(&providers, &peers, (snapshot, peer), lockfile)
 }
 
-/// See [`recorded_provider`]. `named` lists the suffix's providers with
-/// `peer`'s name, in suffix order.
+/// See [`recorded_provider`]. `providers` lists the suffix's providers in
+/// suffix order, and `peers` the package's peer names.
 fn choose_provider(
-    named: Vec<PkgNameVerPeer>,
-    snapshot: &SnapshotEntry,
-    peer: &str,
+    providers: &[PkgNameVerPeer],
+    peers: &IndexSet<String>,
+    (snapshot, peer): (&SnapshotEntry, &str),
     lockfile: &Lockfile,
 ) -> Option<PkgNameVerPeer> {
-    if named.len() > 1
+    let mut named = providers
+        .iter()
+        .filter(|provider| provider.name.to_string() == peer);
+    let first = named.next();
+    let several = named.next().is_some();
+    let aliased = providers
+        .iter()
+        .any(|provider| !peers.contains(&provider.name.to_string()));
+    if (several || aliased)
         && let Some(bound) = bound_by_dependencies(snapshot, peer, lockfile)
     {
         let package = bound.without_peer();
-        let provider = named
+        let provider = providers
             .iter()
             .find(|provider| **provider == bound)
             .or_else(|| {
-                named
+                providers
                     .iter()
                     .find(|provider| provider.without_peer() == package)
             });
@@ -147,7 +153,7 @@ fn choose_provider(
             return Some(provider.clone());
         }
     }
-    named.into_iter().next()
+    first.cloned()
 }
 
 /// The key that the nearest dependencies taking `peer` bind it to.
@@ -362,8 +368,8 @@ fn dependencies_of<'lockfile>(
         })
 }
 
-/// The provider of each peer the key's suffix records that `has_edge` does
-/// not cover, one per peer name: the node needs an edge to each,
+/// Each peer the key's suffix records that `has_edge` does not cover, with
+/// its provider: the node needs an edge to each, under the peer's name,
 /// as a peer edge when the name is still a peer and as a regular
 /// dependency otherwise. A hashed suffix names no provider.
 ///
@@ -375,7 +381,7 @@ pub(super) fn unlinked_peer_providers(
     lockfile: &Lockfile,
     bound: &BoundPeers,
     has_edge: impl Fn(&str) -> bool,
-) -> Vec<PkgNameVerPeer> {
+) -> BoundPeers {
     let Some(bindings) = PeerBindings::from_key(dep_key) else { return Vec::new() };
     let peers = base_peer_names(dep_key, snapshot, lockfile);
     let known = |name: &str| {
@@ -385,26 +391,23 @@ pub(super) fn unlinked_peer_providers(
             .find(|(peer, _)| from_suffix && peer == name)
             .map(|(_, key)| key.clone())
     };
-    let mut by_name: IndexMap<String, Vec<PkgNameVerPeer>> = IndexMap::new();
-    let providers = bindings
-        .providers()
-        .map(|provider| (provider.name.to_string(), provider))
-        .filter(|(name, _)| peers.contains(name))
-        .filter(|(name, _)| !has_edge(name));
-    for (name, provider) in providers {
-        by_name
-            .entry(name)
-            .or_default()
-            .push(provider);
-    }
-    by_name
+    let providers: Vec<PkgNameVerPeer> = bindings.providers().collect();
+    let names: IndexSet<String> = providers
+        .iter()
+        .map(|provider| provider.name.to_string())
+        .filter(|name| peers.contains(name))
+        .filter(|name| !has_edge(name))
+        .collect();
+    names
         .into_iter()
-        .filter_map(|(name, named)| {
+        .filter_map(|name| {
             known(&name)
                 .or_else(|| {
-                    let recorded = choose_provider(named, snapshot, &name, lockfile)?;
+                    let recorded =
+                        choose_provider(&providers, &peers, (snapshot, &name), lockfile)?;
                     Some(snapshot_key_of(recorded, snapshot, &name, lockfile))
                 })
+                .map(|provider| (name, provider))
         })
         .collect()
 }

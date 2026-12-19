@@ -288,9 +288,10 @@ fn link_transitive_peer_providers(
         .map(Rc::clone)
         .unwrap_or_default();
     let providers = peers::unlinked_peer_providers((dep_key, snapshot), lockfile, &bound, has_edge);
-    for provider in providers {
+    for (peer, provider) in providers {
+        let Ok(alias) = PkgName::parse(&peer) else { continue };
         if let Some(provider_node) =
-            build_dep_node(&provider.name, &provider, Edge::Optional, lockfile, opts, cache)?
+            build_dep_node(&alias, &provider, Edge::Optional, lockfile, opts, cache)?
         {
             children.insert(RcByPtr(provider_node));
         }
