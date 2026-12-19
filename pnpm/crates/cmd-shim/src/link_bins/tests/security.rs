@@ -50,7 +50,7 @@ fn link_bins_does_not_bake_unsafe_shebang_runtime_into_a_shim() {
     assert!(!body.contains("pwned"), "unsafe shebang runtime reached the shim:\n{body}");
     assert!(
         body.contains("node"),
-        "the .js extension fallback should still run the script:\n{body}"
+        "the .js extension fallback should still run the script:\n{body}",
     );
 }
 
