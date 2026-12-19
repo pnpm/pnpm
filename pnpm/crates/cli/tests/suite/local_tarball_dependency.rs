@@ -19,6 +19,7 @@ use pnpm_testing_utils_registry::{
         tarball_entries,
         tarball_with_manifest,
         tarball_without_manifest,
+        uncompressed_tar_entries,
     },
 };
 use std::{
@@ -192,6 +193,64 @@ fn local_tarball_dependency_is_recorded_and_installed() {
         .assert()
         .success();
     assert!(installed.exists(), "a frozen install must materialize the tarball too");
+
+    drop((root, mock_instance));
+}
+
+/// Covers <https://github.com/pnpm/pnpm/issues/19235>.
+#[test]
+fn uncompressed_local_tar_dependency_is_recorded_and_installed() {
+    let CommandTempCwd {
+        pacquet,
+        root,
+        workspace,
+        npmrc_info,
+        ..
+    } = CommandTempCwd::init().add_mocked_registry();
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    fs::write(
+        workspace.join("local-tar-pkg.tar"),
+        uncompressed_tar_entries(&[
+            ("package/package.json", br#"{"name":"local-tar-pkg","version":"1.0.0"}"#),
+            ("package/index.js", b"module.exports = 1;"),
+        ]),
+    )
+    .expect("write tar");
+    fs::write(
+        workspace.join("package.json"),
+        serde_json::json!({
+            "name": "root",
+            "version": "1.0.0",
+            "dependencies": { "local-tar-pkg": "file:./local-tar-pkg.tar" },
+        })
+        .to_string(),
+    )
+    .expect("write package.json");
+
+    pacquet
+        .with_arg("install")
+        .assert()
+        .success();
+
+    let lockfile =
+        fs::read_to_string(workspace.join("pnpm-lock.yaml")).expect("read pnpm-lock.yaml");
+    assert!(lockfile.contains("local-tar-pkg@file:local-tar-pkg.tar:"), "{lockfile}");
+    assert!(lockfile.contains("version: 1.0.0"), "{lockfile}");
+
+    let installed = workspace.join(
+        "node_modules/.pnpm/local-tar-pkg@file+local-tar-pkg.tar/node_modules/local-tar-pkg/index.js",
+    );
+    assert_eq!(fs::read(&installed).expect("read installed file"), b"module.exports = 1;");
+
+    fs::remove_dir_all(workspace.join("node_modules")).expect("remove node_modules");
+    Command::cargo_bin("pnpm")
+        .expect("find the pnpm binary")
+        .with_current_dir(&workspace)
+        .with_args(["install", "--frozen-lockfile"])
+        .assert()
+        .success();
+    assert!(installed.exists(), "a frozen install must materialize the tar too");
 
     drop((root, mock_instance));
 }

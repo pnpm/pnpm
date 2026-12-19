@@ -22,6 +22,27 @@ pub use cas_manifest::{
 };
 pub use download::*;
 pub use error::*;
+pub(crate) use extract::{
+    ArchiveFormat,
+    PLACEHOLDER_PACKAGE_JSON,
+    STREAM_ENTRY_BUFFER_MAX,
+    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
+    TarEnd,
+    allocate_tarball_buffer,
+    apply_append_manifest,
+    apply_placeholder_manifest,
+    body_chunk_channel,
+    checked_now,
+    clean_archive_entry_path,
+    decompress_gzip,
+    detect_archive_format,
+    extract_archive_bytes,
+    extract_resource_stream,
+    is_eager_decode_limit_exceeded,
+    oversized_manifest_error,
+    tar_entry_payload,
+};
 pub use extract::{
     ArchiveLimit,
     ArchiveLinks,
@@ -37,25 +58,6 @@ pub use extract::{
     read_buffered_tar_entry,
     read_publication_archive,
     tar_requires_build,
-};
-pub(crate) use extract::{
-    PLACEHOLDER_PACKAGE_JSON,
-    STREAM_ENTRY_BUFFER_MAX,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
-    TarEnd,
-    allocate_tarball_buffer,
-    apply_append_manifest,
-    apply_placeholder_manifest,
-    body_chunk_channel,
-    checked_now,
-    clean_archive_entry_path,
-    decompress_gzip,
-    extract_archive_bytes,
-    extract_resource_stream,
-    is_eager_decode_limit_exceeded,
-    oversized_manifest_error,
-    tar_entry_payload,
 };
 pub use fetch_for_resolution::{
     FetchTarballForResolution,

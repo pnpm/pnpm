@@ -4,6 +4,7 @@
 //! local archive without going through the store.
 
 use super::{
+    ArchiveFormat,
     Cursor,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     Path,
@@ -14,6 +15,7 @@ use super::{
     allocate_tarball_buffer,
     clean_archive_entry_path,
     decompress_gzip,
+    detect_archive_format,
     io,
     is_eager_decode_limit_exceeded,
     oversized_manifest_error,
@@ -253,19 +255,22 @@ pub async fn read_local_tarball_metadata(
     .map_err(TarballError::TaskJoin)?
 }
 
-/// Read the root `package.json` out of a gzipped archive, decoding it
-/// whole while it is small enough for [`decompress_gzip`] and streaming
-/// it past that. See [`crate::extract::extract_gzipped_tarball_with_tar`] for
-/// why the whole-archive decode has a ceiling and why reaching it is
+/// Read the root `package.json` out of a `.tgz` or a plain tar. A `.tgz`
+/// is decoded whole while it is small enough for [`decompress_gzip`] and
+/// streamed past that. See [`crate::extract::extract_gzipped_tarball_with_tar`]
+/// for why the whole-archive decode has a ceiling and why reaching it is
 /// not a refusal.
 pub(crate) fn read_bundled_manifest_from_archive(
-    gz_data: &[u8],
+    archive: &[u8],
     tarball_path: &str,
 ) -> Result<(Option<serde_json::Value>, bool), TarballError> {
+    if detect_archive_format(archive)? == ArchiveFormat::Tar {
+        return read_bundled_manifest_streaming(archive, tarball_path);
+    }
     let streamed = || {
-        read_bundled_manifest_streaming(flate2::read::MultiGzDecoder::new(gz_data), tarball_path)
+        read_bundled_manifest_streaming(flate2::read::MultiGzDecoder::new(archive), tarball_path)
     };
-    match decompress_gzip(gz_data, None) {
+    match decompress_gzip(archive, None) {
         // The eager decoder reads one gzip member. A tar that stops before
         // its end-of-archive marker, or fails, may go on in the next member,
         // which node-tar reads.

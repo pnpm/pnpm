@@ -254,6 +254,59 @@ async fn read_local_tarball_metadata_tolerates_an_archive_with_no_manifest() {
 }
 
 #[tokio::test]
+async fn read_local_tarball_metadata_reads_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    std::fs::write(
+        &tarball_path,
+        tar_with_entries(&[("package/package.json", br#"{"name":"plain","version":"1.0.0"}"#)]),
+    )
+    .unwrap();
+
+    let metadata = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect("a plain tar must resolve");
+    let manifest = metadata.manifest.expect("bundled manifest");
+    assert_eq!(manifest.get("name").and_then(serde_json::Value::as_str), Some("plain"));
+    assert!(metadata.has_manifest_entry);
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_oversized_manifest_in_an_uncompressed_tar() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tar");
+    let mut header = tar::Header::new_gnu();
+    header.set_path("package/package.json").expect("set tar entry path");
+    header.set_size(MAX_UNTRUSTED_PREALLOC_BYTES as u64 + 1);
+    header.set_mode(0o644);
+    header.set_entry_type(tar::EntryType::Regular);
+    header.set_cksum();
+    std::fs::write(&tarball_path, header.as_bytes()).unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("an oversized manifest must be rejected, not parsed");
+    match err {
+        TarballError::ReadTarballEntries(io_err) => {
+            assert_eq!(io_err.kind(), ErrorKind::InvalidData);
+        }
+        other => panic!("expected ReadTarballEntries(InvalidData), got: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn read_local_tarball_metadata_rejects_an_unrecognized_archive() {
+    let local_dir = tempdir().unwrap();
+    let tarball_path = local_dir.path().join("pkg.tgz");
+    std::fs::write(&tarball_path, b"not an archive").unwrap();
+
+    let err = read_local_tarball_metadata(&tarball_path, crate::IntegrityKind::Resource)
+        .await
+        .expect_err("bytes that are neither gzip nor tar must fail the read");
+    assert!(matches!(err, TarballError::UnrecognizedArchive), "got {err:?}");
+}
+
+#[tokio::test]
 async fn mem_cache_partitions_synthesized_package_manifests_by_content() {
     let local_dir = tempdir().unwrap();
     let tarball_path = local_dir.path().join("artifact.tgz");
