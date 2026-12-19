@@ -45,6 +45,27 @@ test('converts credentials in the configured registry URL to Basic auth', () => 
   })
 })
 
+test('does not send credentials embedded in a plain-HTTP registry URL on another machine', () => {
+  const root = tempDir()
+  const config = registryConfigFromEnv(isolated(root, {
+    env: { npm_config_registry: 'http://user:p%40ss@registry.example.test/npm' },
+  }))
+
+  assert.deepEqual(config, { registry: 'http://registry.example.test/npm/' })
+})
+
+test('still sends credentials embedded in a loopback HTTP registry URL', () => {
+  const root = tempDir()
+  const config = registryConfigFromEnv(isolated(root, {
+    env: { npm_config_registry: 'http://user:p%40ss@127.0.0.1:4873/npm' },
+  }))
+
+  assert.equal(
+    config.headers?.authorization,
+    `Basic ${Buffer.from('user:p@ss').toString('base64')}`
+  )
+})
+
 test('reads a registry-scoped auth token from the user npmrc', () => {
   const root = tempDir()
   const home = path.join(root, 'home')
