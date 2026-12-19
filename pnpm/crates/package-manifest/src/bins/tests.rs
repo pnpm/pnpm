@@ -9,12 +9,23 @@ use tempfile::tempdir;
 use super::{
     MAX_PRECALCULATED_BINS,
     PackageBin,
+    ScriptRuntime,
     normalize_package_relative_path,
     parse_shebang_from_bytes,
     resolve_package_bins,
     serialize_precalculated_bins,
     verify_package_bins,
 };
+
+#[test]
+fn script_runtime_is_shell_safe_matches_bin_validation() {
+    assert!(ScriptRuntime { prog: Some("node".into()), args: " --no-warnings".into() }.is_shell_safe());
+    assert!(ScriptRuntime { prog: None, args: String::new() }.is_shell_safe());
+    assert!(!ScriptRuntime { prog: Some("$(touch pwned)".into()), args: String::new() }.is_shell_safe());
+    assert!(!ScriptRuntime { prog: Some("node".into()), args: " && touch pwned".into() }.is_shell_safe());
+    assert!(!ScriptRuntime { prog: None, args: " && touch pwned".into() }.is_shell_safe());
+    assert!(!ScriptRuntime { prog: Some("-node".into()), args: String::new() }.is_shell_safe());
+}
 
 #[test]
 fn resolves_string_bin_and_shebang_runtime() {

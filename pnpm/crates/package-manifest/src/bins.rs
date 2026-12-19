@@ -31,6 +31,21 @@ pub struct ScriptRuntime {
     pub args: String,
 }
 
+impl ScriptRuntime {
+    /// Whether both the interpreter and its arguments fit the shell-safe
+    /// single-line byte allowlist used for generated bin shims.
+    #[must_use]
+    pub fn is_shell_safe(&self) -> bool {
+        let valid_prog = match &self.prog {
+            Some(prog) => {
+                !prog.is_empty() && !prog.starts_with('-') && prog.bytes().all(is_valid_prog_byte)
+            }
+            None => self.args.is_empty(),
+        };
+        valid_prog && self.args.bytes().all(is_valid_args_byte)
+    }
+}
+
 /// One precalculated bin entry for a package, as serialized in `dist.pnpr.bins`
 /// and cached during tarball extraction.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,14 +71,9 @@ impl PackageBin {
     pub fn is_valid(&self) -> bool {
         let valid_path = !self.path.is_empty()
             && normalize_package_relative_path(&self.path).as_deref() == Some(self.path.as_str());
-        let valid_prog = match &self.prog {
-            Some(prog) => {
-                !prog.is_empty() && !prog.starts_with('-') && prog.bytes().all(is_valid_prog_byte)
-            }
-            None => self.args.is_empty(),
-        };
-        let valid_args = self.args.bytes().all(is_valid_args_byte);
-        valid_path && valid_prog && valid_args
+        let valid_runtime =
+            self.script_runtime().is_none_or(|runtime| runtime.is_shell_safe());
+        valid_path && valid_runtime
     }
 
     /// Convert this bin entry's runtime fields into the [`ScriptRuntime`]

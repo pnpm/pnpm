@@ -496,6 +496,23 @@ fn search_script_runtime_reads_shebang_from_real_file() {
 }
 
 #[test]
+fn search_script_runtime_drops_unsafe_shebang_runtime() {
+    use tempfile::tempdir;
+    let tmp = tempdir().unwrap();
+    let path = tmp.path().join("script");
+    std::fs::write(&path, "#!/usr/bin/env $(touch pwned)\nbody\n").unwrap();
+    assert_eq!(search_script_runtime::<Host>(&path).unwrap(), None);
+
+    let js_path = tmp.path().join("script.js");
+    std::fs::write(&js_path, "#!/usr/bin/env node && touch pwned\nbody\n").unwrap();
+    let runtime = search_script_runtime::<Host>(&js_path)
+        .unwrap()
+        .expect("extension fallback");
+    assert_eq!(runtime.prog.as_deref(), Some("node"));
+    assert_eq!(runtime.args, "");
+}
+
+#[test]
 fn search_script_runtime_returns_none_for_missing_file() {
     let nonexistent = Path::new("/definitely/not/a/real/path/cli");
     assert_eq!(search_script_runtime::<Host>(nonexistent).unwrap(), None);

@@ -49,7 +49,8 @@ use std::{
 /// has already verified the bin path resolves under the package root by
 /// this point and a real failure deserves to surface.
 pub fn search_script_runtime<Sys: FsReadHead>(path: &Path) -> io::Result<Option<ScriptRuntime>> {
-    let runtime_from_shebang = read_shebang::<Sys>(path)?;
+    let runtime_from_shebang =
+        read_shebang::<Sys>(path)?.filter(|runtime| runtime.is_shell_safe());
     Ok(infer_script_runtime_from_shebang(path, runtime_from_shebang))
 }
 
