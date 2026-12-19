@@ -14,7 +14,6 @@ mod ini;
 #[cfg(test)]
 mod tests;
 
-use crate::shell_quote::shell_quote;
 use clap::{
     Args,
     Subcommand,
@@ -232,7 +231,7 @@ pub enum ConfigError {
     #[display("The key {key:?} takes a list")]
     #[diagnostic(
         code(ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE),
-        help("Pass the list with --json, such as --json {key} {list}")
+        help("Pass the list as JSON with --json, such as {list}")
     )]
     SetListAsPlainValue { key: String, list: String },
 
@@ -419,10 +418,9 @@ fn set_yaml_setting(
     let key = validate_yaml_target_key(key, target)?;
     validate_nested_setting(&key, &cast, target)
         .map_err(|reason| match list_form_of_plain_value(&key, &cast, target) {
-            Some(list) => ConfigError::SetListAsPlainValue {
-                key: key.clone(),
-                list: shell_quote(&list.to_string()),
-            },
+            Some(list) => {
+                ConfigError::SetListAsPlainValue { key: key.clone(), list: list.to_string() }
+            }
             None => ConfigError::SetStructuredValue { key: key.clone(), reason },
         })?;
     write(&key, &cast)

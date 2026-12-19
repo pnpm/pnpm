@@ -747,12 +747,7 @@ fn assert_set_refuses_a_plain_value_for_a_list(command: &mut Command, key: &str,
     eprintln!("stderr={stderr}");
     assert!(!output.status.success(), "unexpected success: {stderr}");
     assert!(stderr.contains("ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE"), "{key}");
-    let quoted = if cfg!(windows) {
-        format!(r#""{}""#, list.replace('"', r#"\""#))
-    } else {
-        format!("'{}'", list.replace('\'', r"'\''"))
-    };
-    assert!(stderr.contains(&format!("--json {key} {quoted}")), "{key}");
+    assert!(stderr.contains(&format!("with --json, such as {list}")), "{key}");
 }
 
 #[test]

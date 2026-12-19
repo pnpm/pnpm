@@ -7,7 +7,6 @@ use crate::{
         StateFileError,
         write_edit_dir_state,
     },
-    shell_quote::shell_quote,
 };
 use clap::{
     Args,
@@ -374,6 +373,14 @@ fn render_success(edit_dir: &Path, colors_enabled: bool) -> String {
     let edit_dir = if colors_enabled { edit_dir.blue().to_string() } else { edit_dir };
     let command = if colors_enabled { command.green().to_string() } else { command };
     render_success_parts(&edit_dir, &command)
+}
+
+fn shell_quote(value: &str) -> String {
+    if cfg!(windows) {
+        format!(r#""{}""#, value.replace('"', r#"\""#))
+    } else {
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
 }
 
 fn render_success_parts(edit_dir: &str, command: &str) -> String {
