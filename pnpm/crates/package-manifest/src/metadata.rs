@@ -18,7 +18,8 @@ pub fn extract_author(manifest: &Value) -> Option<String> {
 pub fn person_name(person: &str) -> &str {
     person
         .split_once(['<', '('])
-        .map_or(person, |(name, _)| name)
+        .map(|(name, _)| name)
+        .unwrap_or(person)
         .trim()
 }
 
