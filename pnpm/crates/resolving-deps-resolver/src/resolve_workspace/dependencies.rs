@@ -54,9 +54,21 @@ impl ResolvedWorkspaceDependencies {
 
     /// Install missing peers, then resolve peer contexts once for the settled tree.
     pub async fn resolve_peers<Chain>(
-        mut self,
+        self,
         resolver: &Chain,
     ) -> Result<ResolveWorkspaceResult, ResolveImporterError>
+    where
+        Chain: Resolver + ?Sized,
+    {
+        self.install_missing_peers(resolver).await?.resolve_peers()
+    }
+
+    /// Install missing peers without resolving peer contexts, so the caller can
+    /// inspect the versions the installed peers bring in.
+    pub async fn install_missing_peers<Chain>(
+        mut self,
+        resolver: &Chain,
+    ) -> Result<WorkspaceDependenciesWithPeers, ResolveImporterError>
     where
         Chain: Resolver + ?Sized,
     {
@@ -69,7 +81,30 @@ impl ResolvedWorkspaceDependencies {
             &self.settings.cancel,
         )
         .await?;
-        finish(&self.settings, self.workspace, self.initialized, self.time)
+        Ok(WorkspaceDependenciesWithPeers(self))
+    }
+}
+
+/// A dependency tree with its missing peers installed, before peer-context resolution.
+pub struct WorkspaceDependenciesWithPeers(ResolvedWorkspaceDependencies);
+
+impl WorkspaceDependenciesWithPeers {
+    /// [`ResolvedWorkspaceDependencies::duplicate_versions`], including the
+    /// dependencies of installed peers.
+    #[must_use]
+    pub fn duplicate_versions(&self) -> PreferredVersions {
+        self.0.duplicate_versions()
+    }
+
+    /// Resolve peer contexts once for the settled tree.
+    pub fn resolve_peers(self) -> Result<ResolveWorkspaceResult, ResolveImporterError> {
+        let ResolvedWorkspaceDependencies {
+            workspace,
+            settings,
+            initialized,
+            time,
+        } = self.0;
+        finish(&settings, workspace, initialized, time)
     }
 }
 

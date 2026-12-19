@@ -10,7 +10,6 @@ use pnpm_reporter::{
 };
 use pnpm_resolving_deps_resolver::{
     ResolveWorkspaceResult,
-    ResolvedWorkspaceDependencies,
     UpdateTargets,
 };
 use pnpm_resolving_resolver_base::{
@@ -156,29 +155,39 @@ impl<Reporter: pnpm_reporter::Reporter + 'static> super::ResolutionContext<'_, R
                 deprecation_log: self.deprecations.sink(),
             })
             .await?;
-            if !self.install.drivers.config.auto_dedupe
-                || !extend_preference_seeds(
+            let auto_dedupe = self.install.drivers.config.auto_dedupe;
+            if auto_dedupe
+                && extend_preference_seeds(
                     &result.duplicate_versions(),
                     &mut preferred_versions_seed,
                     &mut preferred_versions_seeds_by_importer,
                     &mut dedupe,
                 )
             {
-                return self.resolve_peers(result).await;
+                continue;
+            }
+            // Bracket the peer phase with stage events: it can run for seconds
+            // after the last `resolved` progress event, with nothing else to report.
+            self.emit_stage(Stage::PeerResolutionStarted);
+            let with_peers = result
+                .install_missing_peers(&*self.setup.chain.resolver)
+                .await
+                .map_err(resolve::resolve_error)?;
+            // The dependencies of an auto-installed peer are known only after
+            // its installation, so they get their own dedupe check.
+            let rerun = auto_dedupe
+                && extend_preference_seeds(
+                    &with_peers.duplicate_versions(),
+                    &mut preferred_versions_seed,
+                    &mut preferred_versions_seeds_by_importer,
+                    &mut dedupe,
+                );
+            let resolved = (!rerun).then(|| with_peers.resolve_peers());
+            self.emit_stage(Stage::PeerResolutionDone);
+            if let Some(resolved) = resolved {
+                return resolved.map_err(resolve::resolve_error);
             }
         }
-    }
-
-    /// Bracket the peer phase with stage events: it can run for seconds after
-    /// the last `resolved` progress event, with nothing else to report.
-    async fn resolve_peers(
-        &self,
-        dependencies: ResolvedWorkspaceDependencies,
-    ) -> Result<ResolveWorkspaceResult, super::InstallWithFreshLockfileError> {
-        self.emit_stage(Stage::PeerResolutionStarted);
-        let result = dependencies.resolve_peers(&*self.setup.chain.resolver).await;
-        self.emit_stage(Stage::PeerResolutionDone);
-        result.map_err(resolve::resolve_error)
     }
 
     pub(super) fn emit_stage(&self, stage: Stage) {
