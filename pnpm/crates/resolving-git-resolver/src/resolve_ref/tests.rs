@@ -97,6 +97,13 @@ async fn uppercase_hex_branch_resolves_to_its_tip() {
     assert_eq!(commit, "0000000000000000000000000000000000000000");
 }
 
+#[tokio::test]
+async fn uppercase_partial_commit_with_range_rejects_other_commit() {
+    let stub = stub("cba04669e621b85fbdb33371604de1a2898e68e9\trefs/tags/v1.0.0\n");
+    let err = resolve_ref(&stub, "repo", "DEADBEEF", Some("^1.0.0")).await.expect_err("ambiguous");
+    assert!(matches!(err, GitResolveRefError::AmbiguousRef { .. }), "{err:?}");
+}
+
 const SHA256_COMMIT: &str = "4158440b68fd5fbf48fb41c3f7b166c7fc09bf2cde032079d307855ca7be6987";
 
 #[tokio::test]
