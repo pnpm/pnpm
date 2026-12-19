@@ -214,9 +214,9 @@ fn refuses_bytes_that_are_not_a_tar() {
 fn refuses_file_paths_longer_in_total_than_the_limit() {
     let tar = tar_of(&[("package/package.json", b"{}"), ("package/lib/a.js", b"")]);
     // "package.json" and "lib/a.js": 20 bytes.
-    read_publication_archive_within(tar.as_slice(), 20).unwrap();
+    read_publication_archive_within(tar.as_slice(), 20, |_| {}).unwrap();
     assert!(matches!(
-        read_publication_archive_within(tar.as_slice(), 19),
+        read_publication_archive_within(tar.as_slice(), 19, |_| {}),
         Err(PublicationArchiveError::OversizedPaths),
     ));
 }

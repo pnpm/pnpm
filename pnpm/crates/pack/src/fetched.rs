@@ -15,7 +15,6 @@ use super::{
     Value,
     sort_paths_en_locale,
 };
-use flate2::read::GzDecoder;
 use pnpm_checkable_integrity::CheckableIntegrity;
 use pnpm_package_name::is_valid_old_npm_package_name;
 use std::io::{
@@ -111,22 +110,47 @@ pub(crate) fn read_fetched_archive(
     source: &str,
     limit: u64,
 ) -> Result<pnpm_tarball::PublicationArchive, PackError> {
-    let decoded: Box<dyn Read> = if bytes.starts_with(&GZIP_MAGIC) {
-        Box::new(GzDecoder::new(bytes))
+    let scanned = if bytes.starts_with(&GZIP_MAGIC) {
+        // The data after the tar is checked only up to the end of the gzip
+        // member the tar ends in, as extraction reads it.
+        scan_within(pnpm_tarball::gzip_tar_reader(bytes), limit, |members| {
+            members.stay_in_current_member();
+        })
     } else {
-        Box::new(bytes)
+        scan_within(bytes, limit, |_| {})
     };
+    scanned.map_err(|error| match error {
+        BoundedScanError::LimitReached => {
+            PackError::FetchedTarballTooLarge { source: source.to_string(), limit }
+        }
+        BoundedScanError::Unreadable(error) => PackError::FetchedTarballUnreadable {
+            source: source.to_string(),
+            message: error.to_string(),
+        },
+    })
+}
+
+enum BoundedScanError {
+    LimitReached,
+    Unreadable(pnpm_tarball::PublicationArchiveError),
+}
+
+/// Scan at most `limit` bytes of `decoded`.
+fn scan_within<Decoded: Read>(
+    decoded: Decoded,
+    limit: u64,
+    end_entries: impl FnOnce(&mut Decoded),
+) -> Result<pnpm_tarball::PublicationArchive, BoundedScanError> {
     let mut bounded = decoded.take(limit + 1);
-    let scanned = pnpm_tarball::read_publication_archive(&mut bounded);
+    let scanned = pnpm_tarball::read_publication_archive_then(&mut bounded, |bounded| {
+        end_entries(bounded.get_mut());
+    });
     // Checked before the scan's own result: hitting the bound truncates the
     // stream, which the reader reports as a malformed archive.
     if bounded.limit() == 0 {
-        return Err(PackError::FetchedTarballTooLarge { source: source.to_string(), limit });
+        return Err(BoundedScanError::LimitReached);
     }
-    scanned.map_err(|error| PackError::FetchedTarballUnreadable {
-        source: source.to_string(),
-        message: error.to_string(),
-    })
+    scanned.map_err(BoundedScanError::Unreadable)
 }
 
 fn archive_manifest(

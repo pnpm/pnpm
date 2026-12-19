@@ -44,6 +44,7 @@ pub use publication::{
     PublicationArchive,
     PublicationArchiveError,
     read_publication_archive,
+    read_publication_archive_then,
 };
 pub(crate) use streaming::{
     BodyChunkReceiver,
@@ -58,6 +59,10 @@ pub(crate) use streaming::{
     stream_extract_channel,
     stream_extract_gzipped_tarball_with_tar,
     tar_entry_payload,
+};
+pub use streaming::{
+    GzipMembers,
+    gzip_tar_reader,
 };
 
 use std::collections::BTreeMap;
