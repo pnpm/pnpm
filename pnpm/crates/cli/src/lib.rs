@@ -44,6 +44,7 @@ mod path_env;
 mod pinned_dispatch;
 mod pm_prefix;
 mod renamed_options;
+mod shell_quote;
 mod shim_dispatch;
 mod shorthands;
 mod slot_lock;

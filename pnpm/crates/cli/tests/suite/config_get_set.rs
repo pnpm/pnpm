@@ -747,7 +747,12 @@ fn assert_set_refuses_a_plain_value_for_a_list(command: &mut Command, key: &str,
     eprintln!("stderr={stderr}");
     assert!(!output.status.success(), "unexpected success: {stderr}");
     assert!(stderr.contains("ERR_PNPM_CONFIG_SET_LIST_AS_PLAIN_VALUE"), "{key}");
-    assert!(stderr.contains(&format!("--json {key} '{list}'")), "{key}");
+    let quoted = if cfg!(windows) {
+        format!(r#""{}""#, list.replace('"', r#"\""#))
+    } else {
+        format!("'{}'", list.replace('\'', r"'\''"))
+    };
+    assert!(stderr.contains(&format!("--json {key} {quoted}")), "{key}");
 }
 
 #[test]
@@ -808,6 +813,7 @@ fn project_set_refuses_a_plain_value_for_a_list_setting() {
         ("minimumReleaseAgeExclude", "is-odd", r#"["is-odd"]"#),
         ("onlyBuiltDependencies", "esbuild", r#"["esbuild"]"#),
         ("publicHoistPattern", "*eslint*", r#"["*eslint*"]"#),
+        ("publicHoistPattern", "it's", r#"["it's"]"#),
     ] {
         assert_set_refuses_a_plain_value_for_a_list(
             &mut command().with_args(["config", "set", "--location=project", key, value]),
