@@ -16,47 +16,14 @@ use super::{
     platform_is_supported_with_inference,
 };
 
-/// How `pnpm licenses` handles `optionalDependencies`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum OptionalInclusion {
-    /// Exclude all `optionalDependencies`.
-    None,
-    /// Follow optional dependencies of selected packages, and include the
-    /// project's own `optionalDependencies` only with production `dependencies`.
-    WithProd,
-    /// Include the project's own `optionalDependencies` even when production
-    /// `dependencies` are excluded (`--optional`).
-    Explicit,
-}
-
 /// Dependency groups selected by `pnpm licenses` flags.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct LicensesInclude {
-    pub(super) dependencies: bool,
-    pub(super) dev_dependencies: bool,
-    pub(super) optional: OptionalInclusion,
-}
-
-impl LicensesInclude {
-    pub(super) fn into_included_dependencies(self) -> Include {
-        let optional_dependencies = match self.optional {
-            OptionalInclusion::None => false,
-            OptionalInclusion::WithProd | OptionalInclusion::Explicit => true,
-        };
-        Include {
-            dependencies: self.dependencies,
-            dev_dependencies: self.dev_dependencies,
-            optional_dependencies,
-        }
-    }
-
-    pub(super) fn includes_project_optional_dependencies(self) -> bool {
-        match self.optional {
-            OptionalInclusion::None => false,
-            OptionalInclusion::WithProd => self.dependencies,
-            OptionalInclusion::Explicit => true,
-        }
-    }
+    /// Groups the walk follows from every package it reaches.
+    pub(super) groups: Include,
+    /// Whether the project's own `optionalDependencies` are checked.
+    /// `--optional` checks them without `dependencies`.
+    pub(super) project_optional_dependencies: bool,
 }
 
 pub(super) fn collect_dependencies(
@@ -66,7 +33,7 @@ pub(super) fn collect_dependencies(
     installability: &InstallabilityOptions<'_>,
     peer_edge_options: PeerEdgeOptions,
 ) -> HashMap<PackageKey, BelongsTo> {
-    let groups = include.into_included_dependencies();
+    let groups = include.groups;
     let peer_edges = PeerSatisfactionEdges::of_lockfile(lockfile, peer_edge_options);
     let no_peer_edges = PeerSatisfactionEdges::default();
     let walk = ClosureWalk {
@@ -156,13 +123,13 @@ fn queue_importer_deps(
             }
         }
     };
-    if include.dependencies {
+    if include.groups.dependencies {
         queue_deps(importer.dependencies.as_ref(), BelongsTo::Prod);
     }
-    if include.dev_dependencies {
+    if include.groups.dev_dependencies {
         queue_deps(importer.dev_dependencies.as_ref(), BelongsTo::Dev);
     }
-    if include.includes_project_optional_dependencies() {
+    if include.project_optional_dependencies {
         queue_deps(importer.optional_dependencies.as_ref(), BelongsTo::Optional);
     }
 }

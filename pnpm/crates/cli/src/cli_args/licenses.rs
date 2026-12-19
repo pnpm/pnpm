@@ -19,7 +19,6 @@ use crate::cli_args::{
 use clap::Args;
 use dependencies::{
     LicensesInclude,
-    OptionalInclusion,
     collect_dependencies,
     compare_package_names,
     compare_versions,
@@ -124,19 +123,24 @@ use pnpm_modules_yaml::IncludedDependencies as Include;
 
 impl LicensesDependencyOptions {
     fn include(&self, include_optional: bool) -> LicensesInclude {
-        if self.optional {
-            return LicensesInclude {
-                dependencies: false,
-                dev_dependencies: false,
-                optional: OptionalInclusion::Explicit,
-            };
-        }
-        let optional = if resolve_bool_override(false, self.no_optional, include_optional) {
-            OptionalInclusion::WithProd
+        let groups = if self.optional {
+            Include { dependencies: false, dev_dependencies: false, optional_dependencies: true }
         } else {
-            OptionalInclusion::None
+            Include {
+                dependencies: !self.dev,
+                dev_dependencies: !self.prod,
+                optional_dependencies: resolve_bool_override(
+                    false,
+                    self.no_optional,
+                    include_optional,
+                ),
+            }
         };
-        LicensesInclude { dependencies: !self.dev, dev_dependencies: !self.prod, optional }
+        LicensesInclude {
+            groups,
+            project_optional_dependencies: self.optional
+                || groups.includes_project_optional_dependencies(),
+        }
     }
 }
 
