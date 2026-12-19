@@ -63,6 +63,7 @@ packages:
     } = build_lockfile_projects_and_graphs(
         &lockfile,
         root,
+        root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: true, include_specifiers: false },
     )
@@ -128,6 +129,7 @@ importers:
     let without_specifiers = build_lockfile_projects_and_graphs(
         &lockfile,
         root,
+        root,
         HashMap::new(),
         LockfileGraphOptions::default(),
     )
@@ -136,6 +138,7 @@ importers:
 
     let with_specifiers = build_lockfile_projects_and_graphs(
         &lockfile,
+        root,
         root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
@@ -182,6 +185,7 @@ importers:
     let graphs = build_lockfile_projects_and_graphs(
         &lockfile,
         root,
+        root,
         HashMap::new(),
         LockfileGraphOptions { include_prod_graph: false, include_specifiers: true },
     )
@@ -220,12 +224,62 @@ importers:
     let err = build_lockfile_projects_and_graphs(
         &lockfile,
         temp_dir.path(),
+        temp_dir.path(),
         HashMap::new(),
         LockfileGraphOptions::default(),
     )
     .err()
     .expect("unsafe importer id must fail");
     assert!(err.to_string().contains("../escape"), "unexpected error: {err}");
+}
+
+#[test]
+fn custom_lockfile_dir_allows_workspace_importers_and_rejects_escape() {
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let workspace_root = temp_dir.path();
+    let lockfile_dir = workspace_root.join("cli-lock");
+    std::fs::create_dir_all(&lockfile_dir).expect("create lockfile dir");
+
+    let valid_yaml = r"
+lockfileVersion: '9.0'
+importers:
+  ..: {}
+  ../packages/app: {}
+";
+    let valid_path = lockfile_dir.join("pnpm-lock.yaml");
+    std::fs::write(&valid_path, valid_yaml).expect("write lockfile");
+    let valid_lockfile =
+        Lockfile::load_from_path(&valid_path).expect("parse lockfile").expect("lockfile exists");
+    let graphs = build_lockfile_projects_and_graphs(
+        &valid_lockfile,
+        &lockfile_dir,
+        workspace_root,
+        HashMap::new(),
+        LockfileGraphOptions::default(),
+    )
+    .expect("importers inside workspace_root should be allowed");
+    assert!(graphs.all_graph.contains_key(workspace_root));
+    assert!(graphs.all_graph.contains_key(&workspace_root.join("packages/app")));
+
+    let escape_yaml = r"
+lockfileVersion: '9.0'
+importers:
+  ../../escape: {}
+";
+    let escape_path = lockfile_dir.join("escape-lock.yaml");
+    std::fs::write(&escape_path, escape_yaml).expect("write lockfile");
+    let escape_lockfile =
+        Lockfile::load_from_path(&escape_path).expect("parse lockfile").expect("lockfile exists");
+    let err = build_lockfile_projects_and_graphs(
+        &escape_lockfile,
+        &lockfile_dir,
+        workspace_root,
+        HashMap::new(),
+        LockfileGraphOptions::default(),
+    )
+    .err()
+    .expect("importer escaping workspace_root must fail");
+    assert!(err.to_string().contains("../../escape"), "unexpected error: {err}");
 }
 
 #[test]
@@ -258,6 +312,7 @@ importers:
 
     let graphs = build_lockfile_projects_and_graphs(
         &lockfile,
+        root,
         root,
         HashMap::new(),
         LockfileGraphOptions::default(),

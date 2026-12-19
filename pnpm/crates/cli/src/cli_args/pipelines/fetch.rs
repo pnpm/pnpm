@@ -75,10 +75,7 @@ fn select_shared_lockfile_fetch<Rep: Reporter>(
         .wrap_err("reading pnpm-lock.yaml")?
     {
         Some(lockfile)
-            if !lockfile_selection::all_importer_manifests_exist(
-                lockfile,
-                config.lockfile_dir_for(prefix),
-            ) =>
+            if !lockfile_selection::all_importer_manifests_exist(lockfile, config, prefix) =>
         {
             lockfile_selection::select_lockfile_importers::<Rep>(
                 lockfile,

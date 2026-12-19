@@ -27,13 +27,10 @@ use graph::{
     LockfileGraphOptions,
     LockfileGraphs,
     build_lockfile_projects_and_graphs,
+    resolve_importer_root_dir,
 };
 use indexmap::IndexMap;
 use pnpm_config::Config;
-use pnpm_deps_restorer::{
-    importer_root_dir,
-    validate_importer_id,
-};
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES;
@@ -61,14 +58,20 @@ use std::{
     sync::Arc,
 };
 
-pub(super) fn all_importer_manifests_exist(lockfile: &Lockfile, lockfile_dir: &Path) -> bool {
+pub(super) fn all_importer_manifests_exist(
+    lockfile: &Lockfile,
+    config: &Config,
+    prefix: &Path,
+) -> bool {
+    let lockfile_dir = config.lockfile_dir_for(prefix);
+    let workspace_root = config.workspace_dir.as_deref().unwrap_or(lockfile_dir);
     lockfile.importers
         .keys()
         .all(|importer_id| {
-            if validate_importer_id(importer_id).is_err() {
+            let Ok(dir) = resolve_importer_root_dir(importer_id, lockfile_dir, workspace_root)
+            else {
                 return false;
-            }
-            let dir = importer_root_dir(lockfile_dir, importer_id);
+            };
             PROJECT_MANIFEST_BASENAMES
                 .iter()
                 .any(|basename| dir.join(basename).is_file())
@@ -91,6 +94,7 @@ pub(super) fn select_lockfile_importers<Rep: Reporter>(
     let graphs = build_lockfile_projects_and_graphs(
         lockfile,
         lockfile_dir,
+        workspace_root,
         discovered,
         LockfileGraphOptions {
             include_prod_graph: !config.filter_prod.is_empty(),

@@ -1,4 +1,5 @@
 use pnpm_deps_restorer::{
+    SymlinkDirectDependenciesError,
     importer_root_dir,
     validate_importer_id,
 };
@@ -146,9 +147,39 @@ impl LockfileGraphs {
     }
 }
 
+pub(super) fn resolve_importer_root_dir(
+    importer_id: &str,
+    lockfile_dir: &Path,
+    workspace_root: &Path,
+) -> Result<PathBuf, SymlinkDirectDependenciesError> {
+    let err = match validate_importer_id(importer_id) {
+        Ok(()) => return Ok(lexical_normalize(&importer_root_dir(lockfile_dir, importer_id))),
+        Err(err) => err,
+    };
+    let normalized_lockfile_dir = lexical_normalize(lockfile_dir);
+    let normalized_workspace_root = lexical_normalize(workspace_root);
+    if normalized_lockfile_dir == normalized_workspace_root || !is_relative_importer_id(importer_id)
+    {
+        return Err(err);
+    }
+    let resolved = lexical_normalize(&importer_root_dir(&normalized_lockfile_dir, importer_id));
+    if resolved.starts_with(&normalized_workspace_root) { Ok(resolved) } else { Err(err) }
+}
+
+fn is_relative_importer_id(importer_id: &str) -> bool {
+    if importer_id.is_empty() || importer_id.contains('\0') || Path::new(importer_id).is_absolute()
+    {
+        return false;
+    }
+    let bytes = importer_id.as_bytes();
+    let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    !has_drive_prefix && !importer_id.starts_with(['/', '\\'])
+}
+
 pub(super) fn build_lockfile_projects_and_graphs(
     lockfile: &Lockfile,
     lockfile_dir: &Path,
+    workspace_root: &Path,
     mut discovered: HashMap<PathBuf, Project>,
     options: LockfileGraphOptions,
 ) -> miette::Result<LockfileGraphs> {
@@ -157,14 +188,17 @@ pub(super) fn build_lockfile_projects_and_graphs(
         .map(String::as_str)
         .collect();
     importer_ids.sort_unstable();
-    for importer_id in &importer_ids {
-        validate_importer_id(importer_id)?;
-    }
+    let resolved_importers: Vec<(&str, PathBuf)> = importer_ids
+        .into_iter()
+        .map(|importer_id| {
+            let root_dir = resolve_importer_root_dir(importer_id, lockfile_dir, workspace_root)?;
+            Ok((importer_id, root_dir))
+        })
+        .collect::<Result<_, SymlinkDirectDependenciesError>>()?;
 
-    let resolver = LockfileEdgeResolver::new(lockfile, lockfile_dir, &importer_ids);
-    let mut graphs = LockfileGraphs::with_capacity(importer_ids.len(), options);
-    for importer_id in importer_ids {
-        let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
+    let resolver = LockfileEdgeResolver::new(lockfile, lockfile_dir, &resolved_importers);
+    let mut graphs = LockfileGraphs::with_capacity(resolved_importers.len(), options);
+    for (importer_id, root_dir) in resolved_importers {
         let project = load_project_if_present(&mut discovered, &root_dir)?;
         graphs.has_missing_manifest |= project.is_none();
         graphs.insert_importer(
@@ -251,14 +285,17 @@ struct LockfileEdgeResolver<'a> {
 }
 
 impl<'a> LockfileEdgeResolver<'a> {
-    fn new(lockfile: &'a Lockfile, lockfile_dir: &'a Path, importer_ids: &[&str]) -> Self {
-        let mut known_importers = HashMap::with_capacity(importer_ids.len());
-        for importer_id in importer_ids {
-            let root_dir = lexical_normalize(&importer_root_dir(lockfile_dir, importer_id));
+    fn new(
+        lockfile: &'a Lockfile,
+        lockfile_dir: &'a Path,
+        resolved_importers: &[(&str, PathBuf)],
+    ) -> Self {
+        let mut known_importers = HashMap::with_capacity(resolved_importers.len());
+        for (importer_id, root_dir) in resolved_importers {
             known_importers.insert(root_dir.clone(), root_dir.clone());
             if let Some(publish_dir) = lockfile.importers[*importer_id].linked_publish_directory() {
                 let published_target = lexical_normalize(&root_dir.join(publish_dir));
-                known_importers.entry(published_target).or_insert(root_dir);
+                known_importers.entry(published_target).or_insert_with(|| root_dir.clone());
             }
         }
         Self { lockfile, lockfile_dir, known_importers }
