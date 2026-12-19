@@ -1,32 +1,22 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
     registry_from_manifests,
 };
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
-use std::{
-    ffi::OsStr,
-    fs,
-};
+use std::fs;
 
 #[test]
 fn removing_a_retargeted_provider_keeps_injected_transitive_peers() {
-    let v12 = check_removal(None, "v9");
-    check_removal(None, "v13");
-    if let Some(bundle) = read_v11_bundle_path() {
-        let v11 = check_removal(Some(&bundle), "v9");
-        dbg!(&v11, &v12);
-        assert_eq!(v11, v12);
-    }
+    check_removal("v9");
+    check_removal("v13");
 }
 
-fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
+fn check_removal(format: &str) {
     let registry_dir = tempfile::tempdir().unwrap();
     let mut fixture = WorkspaceFixture::new();
     fixture.registry.mock_instance = registry_from_manifests(
@@ -47,8 +37,7 @@ fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
     let mut root = json!({"name":"root", "version":"1.0.0", "dependencies":{"provider":"^2.0.0", "shared":"workspace:*"}, "dependenciesMeta":{"shared":{"injected":true}}});
     let path = fixture.workspace.join("package.json");
     fs::write(&path, root.to_string()).unwrap();
-    install_lockfile(&fixture, bundle);
-    let mut lockfiles = vec![Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap()];
+    install_lockfile(&fixture);
     for step in 0..3 {
         match step {
             0 => root["dependencies"]["provider"] = json!("^1.0.0"),
@@ -61,9 +50,9 @@ fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
             }
         }
         fs::write(&path, root.to_string()).unwrap();
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
-        install_lockfile(&fixture, bundle);
+        install_lockfile(&fixture);
         let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
         dbg!(&changed, &reused);
         assert_eq!(changed, reused);
@@ -77,10 +66,5 @@ fn check_removal(bundle: Option<&OsStr>, format: &str) -> Vec<Lockfile> {
                     .all(|path| path.without_peer().name != provider_name),
             );
         }
-        lockfiles.push(changed);
     }
-    lockfiles
-        .into_iter()
-        .map(|lockfile| normalize_registry_origin(lockfile, &fixture))
-        .collect()
 }

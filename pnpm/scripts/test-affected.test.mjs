@@ -50,7 +50,7 @@ test('prefers the closest crate for a nested manifest', () => {
 test('selects the crates that read a fixture stored outside them', () => {
   assert.deepEqual(selectPackages(['pnpm/crates/config/fixtures/pin-decision.json'], manifests), ['pnpm-cli', 'pnpm-config'])
   for (const oracleInput of ['pnpm/test-oracles/package.json', '.config/pnpm/catalog.yaml', 'pnpm-lock.yaml']) {
-    assert.deepEqual(selectPackages([oracleInput], manifests), ['pnpm-cli', 'pnpm-config', 'pnpm-fs-packlist'])
+    assert.deepEqual(selectPackages([oracleInput], manifests), ['pnpm-config', 'pnpm-fs-packlist'])
   }
 })
 

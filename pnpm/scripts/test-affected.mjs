@@ -31,7 +31,7 @@ const WORKSPACE_WIDE = [
  * Cargo attributes a file to the manifest above it, so these would otherwise
  * be attributed to no crate at all and report that nothing changed.
  */
-const ORACLE_CONSUMERS = ['pnpm-cli', 'pnpm-config', 'pnpm-fs-packlist']
+const ORACLE_CONSUMERS = ['pnpm-config', 'pnpm-fs-packlist']
 const EXTERNAL_TEST_INPUTS = [
   // pnpm-cli reads this fixture via include_str! across crate boundaries.
   { prefix: 'pnpm/crates/config/fixtures/pin-decision.json', packages: ['pnpm-cli', 'pnpm-config'] },

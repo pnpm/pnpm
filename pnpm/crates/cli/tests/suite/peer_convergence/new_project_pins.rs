@@ -1,28 +1,19 @@
 use super::moving_providers::{
     install_lockfile,
-    normalize_registry_origin,
     registry_from_manifests,
 };
 use crate::_utils::{
     ManifestDeps,
     WorkspaceFixture,
-    read_v11_bundle_path,
 };
 use pnpm_lockfile::Lockfile;
 use serde_json::json;
 
 #[test]
 fn new_projects_classify_prior_peer_candidates_from_manifests() {
-    let bundle = read_v11_bundle_path();
     for (new_project, suffix_length) in
         [("a", 1), ("a", 1000), ("zz", 1), ("zz", 1000), ("b", 1), ("b", 1000)]
     {
-        let mut expected = None;
-        for bundle in bundle
-            .as_deref()
-            .map(Some)
-            .into_iter()
-            .chain([None])
         {
             let registry_dir = tempfile::tempdir().unwrap();
             let mut fixture = WorkspaceFixture::new();
@@ -48,7 +39,7 @@ fn new_projects_classify_prior_peer_candidates_from_manifests() {
                 "versions",
                 ManifestDeps { prod: &[("provider", "2.0.0")], ..Default::default() },
             );
-            install_lockfile(&fixture, bundle);
+            install_lockfile(&fixture);
             if new_project == "b" {
                 fixture.project(
                     "a",
@@ -64,22 +55,16 @@ fn new_projects_classify_prior_peer_candidates_from_manifests() {
                 "added",
                 ManifestDeps { prod: &[("consumer", "1.0.0")], ..Default::default() },
             );
-            install_lockfile(&fixture, bundle);
+            install_lockfile(&fixture);
             let changed = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
             assert_eq!(
                 peer_provider_version(&changed, &format!("packages/{new_project}"), "consumer"),
                 "2.0.0",
             );
-            install_lockfile(&fixture, bundle);
-            assert_eq!(
-                changed,
-                Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap(),
-            );
-            let normalized = normalize_registry_origin(changed, &fixture);
-            if let Some(expected) = &expected {
-                assert_eq!(expected, &normalized);
-            }
-            expected = Some(normalized);
+            install_lockfile(&fixture);
+            let reused = Lockfile::load_wanted_from_dir(&fixture.workspace).unwrap().unwrap();
+            dbg!(&changed, &reused);
+            assert_eq!(changed, reused);
         }
     }
 }

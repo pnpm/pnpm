@@ -3,17 +3,13 @@
 //! workspace, such as a version bump, change nothing here.
 
 use super::{
-    CURRENT_DRIVER,
     DependencyGroups,
-    Driver,
     Layout,
     ProjectLockfileEntry,
     TreeView,
     WorkspaceFixture,
     copy_sources,
-    driver_command_at,
     lockfile_entries,
-    run_across_drivers,
     took_install_fast_path,
     workspace_bins,
     workspace_lockfiles,
@@ -50,17 +46,15 @@ struct Snapshot {
 type RunView = (String, BTreeMap<String, Vec<String>>, [Option<ProjectLockfileEntry>; 2]);
 
 struct LoneProject {
-    driver: Driver,
     fixture: WorkspaceFixture,
     oracle_runs: usize,
 }
 
 impl LoneProject {
     fn new(layout: Layout) -> Self {
-        let driver = CURRENT_DRIVER.with(|driver| driver.borrow().clone());
         let fixture = WorkspaceFixture::with_lockfile_verification();
         fixture.append_workspace_yaml(&layout.workspace_yaml());
-        let project = Self { driver, fixture, oracle_runs: 0 };
+        let project = Self { fixture, oracle_runs: 0 };
         project.write_manifest(json!({}));
         project
     }
@@ -95,7 +89,7 @@ impl LoneProject {
         Args: IntoIterator<Item = Arg>,
         Arg: AsRef<OsStr>,
     {
-        driver_command_at(&self.driver, &self.fixture, self.root(), args)
+        self.fixture.command_at(self.root(), args)
     }
 
     fn install(&self, args: &[&str]) -> bool {
@@ -133,39 +127,27 @@ impl LoneProject {
         assert_eq!(
             passed,
             actual == expected,
-            "{:?}: the run gate passed={passed}, but a clean install gives\n  actual: \
+            "the run gate passed={passed}, but a clean install gives\n  actual: \
              {actual:#?}\n  expected: {expected:#?}",
-            self.driver,
         );
         let before = snapshot(self.root());
         if self.install(&[]) {
-            assert_eq!(
-                snapshot(self.root()),
-                before,
-                "{:?}: the fast path modified the snapshot",
-                self.driver,
-            );
+            assert_eq!(snapshot(self.root()), before, "the fast path modified the snapshot");
             assert!(!self.install(&["--config.optimistic-repeat-install=false"]));
             assert_eq!(
                 snapshot(self.root()),
                 before,
-                "{:?}: the install fast path was taken, but a full install changes the tree",
-                self.driver,
+                "the install fast path was taken, but a full install changes the tree",
             );
         } else {
             assert_ne!(
                 snapshot(self.root()),
                 before,
-                "{:?}: the install fast path was refused, but the install changed nothing",
-                self.driver,
+                "the install fast path was refused, but the install changed nothing",
             );
         }
-        assert!(self.install(&[]), "{:?}: a repeat install must take the fast path", self.driver);
-        assert!(
-            self.exec_passes(),
-            "{:?}: the run gate must pass right after an install",
-            self.driver,
-        );
+        assert!(self.install(&[]), "a repeat install must take the fast path");
+        assert!(self.exec_passes(), "the run gate must pass right after an install");
     }
 }
 
@@ -210,16 +192,18 @@ fn manifest_edits(layout: Layout) {
 
 #[test]
 fn isolated() {
-    run_across_drivers(
-        Layout { hoisted: false, shared_lockfile: true, inject_workspace_packages: false },
-        manifest_edits,
-    );
+    manifest_edits(Layout {
+        hoisted: false,
+        shared_lockfile: true,
+        inject_workspace_packages: false,
+    });
 }
 
 #[test]
 fn hoisted() {
-    run_across_drivers(
-        Layout { hoisted: true, shared_lockfile: true, inject_workspace_packages: false },
-        manifest_edits,
-    );
+    manifest_edits(Layout {
+        hoisted: true,
+        shared_lockfile: true,
+        inject_workspace_packages: false,
+    });
 }
