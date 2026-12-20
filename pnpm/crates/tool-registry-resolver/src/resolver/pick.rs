@@ -8,9 +8,12 @@ use pnpm_resolving_resolver_base::{
     UpdateBehavior,
 };
 
+use pnpm_tool_protocol::is_two_part_tool_version;
+
 use super::{
     ToolRegistryResolver,
     boxed,
+    releases::repository_of,
 };
 use crate::{
     entry::Entry,
@@ -29,18 +32,20 @@ impl ToolRegistryResolver {
         cutoff: Option<Timestamp>,
     ) -> Result<(Release, String), ResolveError> {
         if let Some(locked_version) = locked_version {
-            let release_spec = ToolSpec {
-                selector: locked_version
-                    .rsplit('@')
-                    .next()
-                    .unwrap_or(locked_version),
-                ..spec
-            };
+            let version = locked_version
+                .rsplit('@')
+                .next()
+                .unwrap_or(locked_version);
+            let pin =
+                (is_two_part_tool_version(version) && repository_of(entry).is_some()).then(|| {
+                    format!("={version}")
+                });
+            let release_spec = ToolSpec { selector: pin.as_deref().unwrap_or(version), ..spec };
             let selected = self.release(&release_spec, entry, cutoff).await.map_err(boxed)?;
-            if selected.1 != release_spec.selector {
+            if selected.1 != version {
                 return Err(boxed(ToolResolverError::NoMatchingVersion {
                     name: spec.name.to_string(),
-                    selector: release_spec.selector.to_string(),
+                    selector: version.to_string(),
                 }));
             }
             return Ok(selected);

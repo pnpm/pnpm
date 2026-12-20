@@ -196,7 +196,7 @@ fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
 }
 
 /// The repository whose releases are the tool's versions.
-fn repository_of(entry: &Entry) -> Option<String> {
+pub(super) fn repository_of(entry: &Entry) -> Option<String> {
     Some(format!("{}/{}", entry.text("repo_owner")?, entry.text("repo_name")?))
 }
 

@@ -323,11 +323,19 @@ async fn a_specifier_that_names_no_registry_tool_is_left_to_other_resolvers() {
 #[tokio::test]
 async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
     let mut server = Server::new_async().await;
-    let releases = serde_json::json!([
-        {"tag_name": "v1.2.1"},
+    let patches: Vec<_> = (1..=pnpm_github_releases::PAGE_SIZE)
+        .map(|patch| serde_json::json!({"tag_name": format!("v1.2.{patch}")}))
+        .collect();
+    serve(&mut server, ENTRY, serde_json::Value::Array(patches)).await;
+    let locked = serde_json::json!([
         {"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))},
     ]);
-    serve(&mut server, ENTRY, releases).await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=2$".to_string()))
+        .with_body(locked.to_string())
+        .create_async()
+        .await;
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
         id: "tool@aqua:acme/tool@1.2".to_string().into(),
