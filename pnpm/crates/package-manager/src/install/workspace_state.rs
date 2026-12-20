@@ -269,7 +269,7 @@ pub(crate) fn lockfile_root_for(
 /// version is indexed as `0.0.0`; malformed non-string versions are skipped.
 /// The first project with a given name and version holds the entry; later
 /// ones are listed in its
-/// [`duplicate_root_dirs`](pnpm_resolving_resolver_base::WorkspacePackage::duplicate_root_dirs).
+/// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates).
 #[must_use]
 pub fn build_workspace_packages_map(
     projects: Option<&[pnpm_workspace::Project]>,
@@ -347,7 +347,7 @@ fn insert_workspace_package(
     let package = pnpm_resolving_resolver_base::WorkspacePackage {
         root_dir: root_dir.to_path_buf(),
         manifest: dependency_manifest.value().clone(),
-        duplicate_root_dirs: Vec::new(),
+        duplicates: Vec::new(),
     };
     match map
         .entry(name)
@@ -358,7 +358,7 @@ fn insert_workspace_package(
             entry.insert(package);
         }
         std::collections::btree_map::Entry::Occupied(mut entry) => {
-            entry.get_mut().duplicate_root_dirs.push(package.root_dir);
+            entry.get_mut().duplicates.push(package);
         }
     }
 }

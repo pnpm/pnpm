@@ -59,7 +59,7 @@ fn workspace_save_specifier_without_protocol(version: &str) -> Option<String> {
         WorkspacePackage {
             root_dir: PathBuf::from("/repo/foo"),
             manifest: json!({ "name": "foo", "version": version }),
-            duplicate_root_dirs: Vec::new(),
+            duplicates: Vec::new(),
         },
     );
     let workspace_packages: WorkspacePackages = BTreeMap::from([("foo".to_string(), versions)]);

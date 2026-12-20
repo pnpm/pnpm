@@ -37,7 +37,7 @@ fn workspace_link_targets_skips_external_package_when_interactive() {
         WorkspacePackage {
             root_dir: PathBuf::from("/workspace/workspace-pkg"),
             manifest: serde_json::json!({ "name": "workspace-pkg", "version": "1.0.0" }),
-            duplicate_root_dirs: Vec::new(),
+            duplicates: Vec::new(),
         },
     );
     let mut workspace_packages = WorkspacePackages::default();

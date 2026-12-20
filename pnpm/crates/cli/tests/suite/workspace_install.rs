@@ -573,8 +573,6 @@ fn workspace_spec_matching_two_projects_with_the_same_name_and_version_fails() {
     drop((root, mock_instance));
 }
 
-/// Projects may share a name and a version as long as no dependency
-/// selects them by it.
 #[test]
 fn unselected_projects_with_the_same_name_and_version_install() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } = three_project_workspace(

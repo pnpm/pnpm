@@ -295,7 +295,7 @@ pub(crate) fn resolve_from_local_package(
     lockfile_dir: &Path,
     saved_specifier: SavedSpecifierOptions,
 ) -> Result<ResolveResult, ResolveFromWorkspaceError> {
-    if !local_package.duplicate_root_dirs.is_empty() {
+    if !local_package.duplicates.is_empty() {
         return Err(ambiguous_workspace_package(local_package, wanted_dependency, project_dir));
     }
     let local_dir = resolve_workspace_package_dir(&local_package.root_dir, &local_package.manifest);
@@ -336,7 +336,7 @@ fn ambiguous_workspace_package(
 ) -> ResolveFromWorkspaceError {
     let manifest_field = |key| local_package.manifest.get(key).and_then(serde_json::Value::as_str);
     let mut root_dirs: Vec<String> = std::iter::once(&local_package.root_dir)
-        .chain(&local_package.duplicate_root_dirs)
+        .chain(local_package.duplicates.iter().map(|duplicate| &duplicate.root_dir))
         .map(|root_dir| root_dir.display())
         .map(|root_dir| root_dir.to_string())
         .collect();

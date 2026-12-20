@@ -77,7 +77,7 @@ fn a_project_held_in_memory_replaces_its_manifest_file() {
             WorkspacePackage {
                 root_dir: lib.join("../lib"),
                 manifest: in_memory.clone(),
-                duplicate_root_dirs: Vec::new(),
+                duplicates: Vec::new(),
             },
         )]),
     )]);
@@ -143,4 +143,25 @@ fn nothing_describes_a_directory_without_a_manifest_or_a_publishing_project() {
         publishing_project_search: PublishingProjectSearch::InsideWorkspace,
     });
     assert_eq!(described.expect("read the manifest"), None);
+}
+
+#[test]
+fn projects_with_the_same_name_and_version_keep_their_own_manifests() {
+    let project = |dir: &str, marker: &str| WorkspacePackage {
+        root_dir: Path::new("/repo").join(dir),
+        manifest: json!({ "name": "dup", "version": "1.0.0", "description": marker }),
+        duplicates: Vec::new(),
+    };
+    let mut first = project("a", "first");
+    first.duplicates.push(project("b", "second"));
+    let packages: WorkspacePackages =
+        BTreeMap::from([("dup".to_string(), BTreeMap::from([("1.0.0".to_string(), first)]))]);
+    let projects = WorkspaceProjectManifests::new(Arc::new(packages));
+
+    for (dir, marker) in [("a", "first"), ("b", "second")] {
+        let manifest = projects
+            .manifest_at(&Path::new("/repo").join(dir))
+            .expect("the project is indexed");
+        assert_eq!(manifest["description"], marker, "{dir}");
+    }
 }

@@ -184,7 +184,7 @@ async fn a_workspace_project_reached_by_path_resolves_with_its_in_memory_manifes
             WorkspacePackage {
                 root_dir: tmp.path().to_path_buf(),
                 manifest: in_memory.clone(),
-                duplicate_root_dirs: Vec::new(),
+                duplicates: Vec::new(),
             },
         )]),
     )]);

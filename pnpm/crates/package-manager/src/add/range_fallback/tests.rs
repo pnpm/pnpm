@@ -25,7 +25,7 @@ fn workspace_with_dependencies(projects: &[(DependencyGroup, &str, &str)]) -> Wo
             let package = WorkspacePackage {
                 root_dir: PathBuf::from(&project_name),
                 manifest,
-                duplicate_root_dirs: Vec::new(),
+                duplicates: Vec::new(),
             };
             (project_name, [("1.0.0".to_string(), package)].into())
         })

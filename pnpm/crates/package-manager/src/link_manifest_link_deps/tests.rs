@@ -144,7 +144,7 @@ fn links_workspace_package_selected_by_plain_range() {
         WorkspacePackage {
             root_dir: workspace_dep_dir.clone(),
             manifest: serde_json::json!({ "name": "workspace-dep", "version": "1.0.0" }),
-            duplicate_root_dirs: Vec::new(),
+            duplicates: Vec::new(),
         },
     )]);
     let workspace_packages = WorkspacePackages::from([

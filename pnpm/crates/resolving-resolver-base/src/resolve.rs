@@ -142,10 +142,10 @@ pub struct WantedDependency {
 pub struct WorkspacePackage {
     pub root_dir: PathBuf,
     pub manifest: DependencyManifest,
-    /// The other workspace projects with the same name and version. A spec
-    /// that picks an entry with any of them cannot tell the projects apart,
-    /// so the pick fails.
-    pub duplicate_root_dirs: Vec<PathBuf>,
+    /// The other workspace projects with the same name and version, each
+    /// with no `duplicates` of its own. A spec that picks an entry with any
+    /// of them cannot tell the projects apart, so the pick fails.
+    pub duplicates: Vec<WorkspacePackage>,
 }
 
 /// Workspace packages indexed by version string.
