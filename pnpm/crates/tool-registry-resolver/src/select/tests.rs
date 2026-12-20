@@ -88,6 +88,15 @@ fn a_range_and_a_locked_version_choose_the_same_tag() {
 }
 
 #[test]
+fn an_exact_update_keeps_the_stable_release_when_two_tags_share_a_version() {
+    for tags in [["v26.1", "26.1*"], ["26.1*", "v26.1"]] {
+        assert_eq!(selected(&tags, "latest").as_deref(), Some("v26.1"));
+        assert_eq!(selected(&tags, "=26.1"), selected(&tags, "latest"));
+        assert_eq!(selected(&tags, "26.x"), selected(&tags, "latest"));
+    }
+}
+
+#[test]
 fn no_selector_is_the_newest_stable_version() {
     let tags = ["v3.0.0-rc.1", "v2.1.0*", "v1.5.0", "v2.0.0"];
     assert_eq!(selected(&tags, ""), Some("v2.0.0".to_string()));

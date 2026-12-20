@@ -85,6 +85,18 @@ impl Candidate<'_> {
         !self.release.prerelease && !has_prerelease
     }
 
+    // A lockfile version omits the leading v. Resolve duplicate tags consistently
+    // with the stable release picked by an update to latest.
+    fn preferred_duplicate(&self, other: &Self) -> bool {
+        if self.version != other.version || !is_two_part_tool_version(&self.version) {
+            return false;
+        }
+        if self.release.prerelease != other.release.prerelease {
+            return !self.release.prerelease;
+        }
+        self.release.tag == self.version
+    }
+
     /// Whether the release was published by `cutoff`. A release without a
     /// publication time counts as published.
     #[must_use]
@@ -162,6 +174,13 @@ fn by_name<'c, 'a>(
     tag: &str,
     version: &str,
 ) -> Option<&'c Candidate<'a>> {
+    if tag == version && is_two_part_tool_version(version) {
+        return newest(
+            candidates
+                .iter()
+                .filter(|candidate| candidate.version == version),
+        );
+    }
     candidates
         .iter()
         .find(|candidate| candidate.release.tag == tag)
@@ -182,11 +201,11 @@ where
 {
     let first = candidates.next()?;
     Some(candidates.fold(first, |best, candidate| {
-        // The lockfile identifies a tool by its version without a leading v.
-        let matches_lock = candidate.version == best.version
-            && candidate.release.tag == candidate.version
-            && is_two_part_tool_version(&candidate.version);
-        if candidate.semver > best.semver || matches_lock { candidate } else { best }
+        if candidate.semver > best.semver || candidate.preferred_duplicate(best) {
+            candidate
+        } else {
+            best
+        }
     }))
 }
 
