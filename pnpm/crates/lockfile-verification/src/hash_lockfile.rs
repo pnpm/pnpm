@@ -82,7 +82,8 @@ fn direct_dep_paths(lockfile: &Lockfile) -> HashSet<String> {
         })
         .flat_map(|dependencies| dependencies.iter())
         .filter_map(|(alias, dependency)| dependency.version.resolved_key(alias))
-        .map(|key| key.without_peer().to_string())
+        .map(|key| key.without_peer())
+        .map(|key| key.to_string())
         .collect()
 }
 
