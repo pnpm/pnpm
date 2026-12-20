@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 use pnpm_github_releases::Release;
 use pnpm_resolving_resolver_base::{
+    CurrentPkg,
     ResolveError,
     UpdateBehavior,
 };
@@ -11,10 +12,12 @@ use pnpm_resolving_resolver_base::{
 use super::{
     ToolRegistryResolver,
     boxed,
+    releases::Locked,
 };
 use crate::{
     entry::Entry,
     error::ToolResolverError,
+    select::comparison_version,
     spec::ToolSpec,
 };
 
@@ -23,24 +26,15 @@ impl ToolRegistryResolver {
         &self,
         spec: ToolSpec<'_>,
         entry: &Entry,
-        locked_version: Option<&str>,
+        locked: Option<(&CurrentPkg, &str)>,
         update: UpdateBehavior,
         cutoff: Option<Timestamp>,
     ) -> Result<(Release, String), ResolveError> {
-        if let Some(locked_version) = locked_version {
-            let release_spec = ToolSpec {
-                selector: locked_version
-                    .rsplit('@')
-                    .next()
-                    .unwrap_or(locked_version),
-                ..spec
-            };
-            return self.release(&release_spec, entry, cutoff).await.map_err(boxed);
-        }
-        if update == UpdateBehavior::Latest {
+        if locked.is_none() && update == UpdateBehavior::Latest {
             return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
         }
-        self.release(&spec, entry, cutoff).await.map_err(boxed)
+        let locked = locked.map(|(current, version)| Locked::new(&current.resolution, version));
+        self.release_matching(&spec, entry, cutoff, locked).await.map_err(boxed)
     }
 
     /// The release an update to the latest moves `spec` to: the newest
@@ -112,8 +106,8 @@ fn is_prerelease(version: &str) -> bool {
 }
 
 fn is_higher_semver(candidate: &str, baseline: &str) -> bool {
-    let (Ok(candidate), Ok(baseline)) =
-        (candidate.parse::<node_semver::Version>(), baseline.parse::<node_semver::Version>())
+    let (Some(candidate), Some(baseline)) =
+        (comparison_version(candidate), comparison_version(baseline))
     else {
         return false;
     };

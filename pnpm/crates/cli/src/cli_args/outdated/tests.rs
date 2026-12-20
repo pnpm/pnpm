@@ -84,7 +84,7 @@ fn current_versions_record_local_refs_without_a_version() {
         Lockfile::ROOT_IMPORTER_KEY,
         &[DependencyGroup::Dev],
     );
-    assert_eq!(versions.get("is-positive"), Some(&Some(v("1.0.0"))));
+    assert_eq!(versions.get("is-positive"), Some(&Some(v("1.0.0").into())));
     assert_eq!(versions.get("private-workspace-pkg"), Some(&None));
     assert_eq!(versions.get("injected-pkg"), Some(&None));
     assert_eq!(versions.get("workspace-pkg"), Some(&None));

@@ -247,14 +247,8 @@ impl ToolRegistryResolver {
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) = self.pick_release(
-            spec,
-            &entry,
-            locked.map(|(_, version)| version),
-            opts.refresh.update,
-            cutoff,
-        )
-        .await?;
+        let (release, version) =
+            self.pick_release(spec, &entry, locked, opts.refresh.update, cutoff).await?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
@@ -265,8 +259,7 @@ impl ToolRegistryResolver {
             version: &version,
             resolution: LockfileResolution::Variations(VariationsResolution { variants }),
         };
-        let published_at = release.published_at.clone();
-        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, published_at)))
+        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, Some(&release))))
     }
 
     /// The lockfile variants of the tool `spec` at `release`. `entry` holds

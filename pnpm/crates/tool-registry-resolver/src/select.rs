@@ -6,6 +6,10 @@ use node_semver::{
     Version,
 };
 use pnpm_github_releases::Release;
+use pnpm_tool_protocol::{
+    is_two_part_tool_version,
+    registry_tool_comparison_version,
+};
 
 use crate::{
     entry::{
@@ -54,10 +58,14 @@ pub fn candidates<'a>(
             .strip_prefix('v')
             .unwrap_or(version)
             .to_string();
-        let semver = Version::parse(&version).ok();
+        let semver = comparison_version(&version);
         found.push(Candidate { release, version, semver });
     }
     Ok(found)
+}
+
+pub(crate) fn comparison_version(version: &str) -> Option<Version> {
+    Version::parse(registry_tool_comparison_version(version)).ok()
 }
 
 /// A version becomes part of a lockfile key, which gives these characters a
@@ -77,6 +85,21 @@ impl Candidate<'_> {
         !self.release.prerelease && !has_prerelease
     }
 
+    // A lockfile version omits the leading v. Resolve duplicate tags consistently
+    // with the stable release picked by an update to latest.
+    fn preferred_duplicate(&self, other: &Self) -> bool {
+        if self.semver != other.semver
+            || !(is_two_part_tool_version(&self.version)
+                || is_two_part_tool_version(&other.version))
+        {
+            return false;
+        }
+        if self.release.prerelease != other.release.prerelease {
+            return !self.release.prerelease;
+        }
+        self.version == other.version && self.release.tag == self.version
+    }
+
     /// Whether the release was published by `cutoff`. A release without a
     /// publication time counts as published.
     #[must_use]
@@ -86,6 +109,15 @@ impl Candidate<'_> {
             _ => true,
         }
     }
+}
+
+pub(crate) fn literal_version(selector: &str) -> Option<&str> {
+    let literal = selector
+        .strip_prefix('=')
+        .unwrap_or(selector)
+        .trim_start();
+    let version = literal.strip_prefix('v').unwrap_or(literal);
+    (is_two_part_tool_version(version) || Version::parse(literal).is_ok()).then_some(literal)
 }
 
 /// The candidate `selector` names: the newest version in a semver range, the
@@ -100,21 +132,68 @@ pub fn select<'c, 'a>(
     if selector.is_empty() || selector == "latest" {
         return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
     }
-    let in_range = Range::parse(selector)
-        .ok()
-        .and_then(|range| {
-            let satisfies = |candidate: &&Candidate<'_>| {
-                candidate.semver
-                    .as_ref()
-                    .is_some_and(|semver| semver.satisfies(&range))
-            };
-            newest(candidates.iter().filter(satisfies))
-        });
-    let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
-    let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
-    in_range
-        .or_else(|| candidates.iter().find(has_tag))
-        .or_else(|| candidates.iter().find(has_version))
+    let Some(tag) = literal_version(selector) else {
+        return newest_in_range(candidates.iter(), selector)
+            .or_else(|| by_name(candidates, selector, selector));
+    };
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let named = by_name(candidates, tag, version);
+    if is_two_part_tool_version(selector) {
+        let Some(best) = newest_in_range(candidates.iter(), selector) else {
+            return named;
+        };
+        return named
+            .filter(|candidate| {
+                candidate.semver == best.semver && !best.preferred_duplicate(candidate)
+            })
+            .or(Some(best));
+    }
+    if named.is_some() || is_two_part_tool_version(version) {
+        return named;
+    }
+    // A full version pin may be on a later page than its two-part equivalent.
+    let full_versions = candidates
+        .iter()
+        .filter(|candidate| !is_two_part_tool_version(&candidate.version));
+    newest_in_range(full_versions, selector)
+}
+
+fn newest_in_range<'c, 'a>(
+    candidates: impl Iterator<Item = &'c Candidate<'a>>,
+    selector: &str,
+) -> Option<&'c Candidate<'a>>
+where
+    'a: 'c,
+{
+    let range = Range::parse(selector).ok()?;
+    let satisfies = |candidate: &&Candidate<'_>| {
+        candidate.semver
+            .as_ref()
+            .is_some_and(|semver| semver.satisfies(&range))
+    };
+    newest(candidates.filter(satisfies))
+}
+
+fn by_name<'c, 'a>(
+    candidates: &'c [Candidate<'a>],
+    tag: &str,
+    version: &str,
+) -> Option<&'c Candidate<'a>> {
+    if tag == version && is_two_part_tool_version(version) {
+        return newest(
+            candidates
+                .iter()
+                .filter(|candidate| candidate.version == version),
+        );
+    }
+    candidates
+        .iter()
+        .find(|candidate| candidate.release.tag == tag)
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|candidate| candidate.version == version)
+        })
 }
 
 /// The highest version, or the first candidate when none is a semver
@@ -127,7 +206,11 @@ where
 {
     let first = candidates.next()?;
     Some(candidates.fold(first, |best, candidate| {
-        if candidate.semver.is_some() && candidate.semver > best.semver { candidate } else { best }
+        if candidate.semver > best.semver || candidate.preferred_duplicate(best) {
+            candidate
+        } else {
+            best
+        }
     }))
 }
 
