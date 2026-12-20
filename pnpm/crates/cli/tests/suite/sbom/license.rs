@@ -274,6 +274,91 @@ fn sbom_reads_the_legacy_licenses_list_of_a_linked_workspace_project() {
     assert_eq!(package["licenseConcluded"], "MIT");
 }
 
+/// `--gather-license-texts` attaches the license files of each installed
+/// package as `CycloneDX` license evidence, leaving the declared license
+/// unchanged.
+#[test]
+fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
+    let tmp = copy_fixture("simple-sbom");
+    write_dependency_manifest(tmp.path(), &serde_json::json!({ "license": "MIT" }));
+    let package_dir = dependency_package_dir(tmp.path());
+    fs::write(package_dir.join("LICENSE"), "MIT License\n\nCopyright (c) 2024")
+        .expect("write LICENSE");
+    fs::write(package_dir.join("README.md"), "not a license").expect("write README.md");
+
+    let bom = parse_sbom_output(
+        &pacquet(tmp.path(), ["sbom", "--sbom-format", "cyclonedx", "--gather-license-texts"])
+            .output()
+            .expect("run pacquet"),
+    );
+
+    let component = cyclonedx_component(&bom, "is-positive");
+    assert_eq!(
+        component["licenses"],
+        serde_json::json!([{ "license": { "id": "MIT" } }]),
+        "the declared license stays unchanged",
+    );
+    assert_eq!(
+        component["evidence"]["licenses"],
+        serde_json::json!([{
+            "license": {
+                "text": { "contentType": "text/plain", "content": "MIT License\n\nCopyright (c) 2024" }
+            }
+        }]),
+    );
+}
+
+#[test]
+fn sbom_cyclonedx_omits_license_evidence_without_the_flag() {
+    let tmp = copy_fixture("simple-sbom");
+    write_dependency_manifest(tmp.path(), &serde_json::json!({ "license": "MIT" }));
+    fs::write(dependency_package_dir(tmp.path()).join("LICENSE"), "MIT License")
+        .expect("write LICENSE");
+
+    let bom = run_sbom_json_from_store(tmp.path(), "cyclonedx");
+    assert!(
+        cyclonedx_component(&bom, "is-positive").get("evidence").is_none(),
+        "license texts are gathered only on request",
+    );
+}
+
+/// `--lockfile-only` never reads the installed packages, so no license
+/// text can be attached.
+#[test]
+fn sbom_cyclonedx_gather_license_texts_with_lockfile_only_has_no_evidence() {
+    let tmp = copy_fixture("simple-sbom");
+    write_dependency_manifest(tmp.path(), &serde_json::json!({ "license": "MIT" }));
+    fs::write(dependency_package_dir(tmp.path()).join("LICENSE"), "MIT License")
+        .expect("write LICENSE");
+
+    let bom = run_sbom_json(tmp.path(), "cyclonedx", &["--gather-license-texts"]);
+    assert!(
+        cyclonedx_component(&bom, "is-positive").get("evidence").is_none(),
+        "--lockfile-only does not read package files",
+    );
+}
+
+#[test]
+fn sbom_gather_license_texts_requires_the_cyclonedx_format() {
+    let tmp = copy_fixture("simple-sbom");
+    let output = pacquet(tmp.path(), ["sbom", "--sbom-format", "spdx", "--gather-license-texts"])
+        .output()
+        .expect("run pacquet");
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr)
+            .contains(
+                "The --gather-license-texts option is only supported with --sbom-format cyclonedx.",
+            ),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr),
+    );
+}
+
+fn dependency_package_dir(workspace: &Path) -> std::path::PathBuf {
+    workspace.join("node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive")
+}
+
 fn cyclonedx_bom(workspace: &Path, spec_version: &str) -> serde_json::Value {
     let output = pacquet(
         workspace,
@@ -307,8 +392,7 @@ fn set_dependency_license(workspace: &Path, license: &str) {
 /// Plants the installed copy of the fixture's only dependency, whose manifest
 /// carries `license_fields` next to its name and version.
 fn write_dependency_manifest(workspace: &Path, license_fields: &serde_json::Value) {
-    let package_dir =
-        workspace.join("node_modules/.pnpm/is-positive@3.1.0/node_modules/is-positive");
+    let package_dir = dependency_package_dir(workspace);
     fs::create_dir_all(&package_dir).expect("create the package directory");
     let mut manifest = serde_json::json!({ "name": "is-positive", "version": "3.1.0" });
     manifest

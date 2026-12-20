@@ -32,6 +32,7 @@ pnpm sbom --sbom-format spdx --prod
 pnpm sbom --sbom-format cyclonedx --out sbom.cdx.json
 pnpm sbom --sbom-format cyclonedx --split
 pnpm sbom --sbom-format cyclonedx --exclude-peers
+pnpm sbom --sbom-format cyclonedx --gather-license-texts
 ```
 
 Inside a workspace, `pnpm sbom` supports filtering. When a single workspace package is selected, the root component in the SBOM uses that package's metadata.
@@ -61,6 +62,12 @@ The component type for the root package.
 * Type: **1.5**, **1.6**, **1.7**
 
 The CycloneDX specification version to emit. Only valid with `--sbom-format cyclonedx`.
+
+### --gather-license-texts
+
+* Only valid with `--sbom-format cyclonedx`
+
+Attach the license texts found in each installed package as CycloneDX license evidence on the dependency's component. The declared license stays unchanged. License files are matched by name (`LICENSE*`, `LICENCE*`, and `COPYING*`, case-insensitive) and read best-effort: a package without a license file, and a run with `--lockfile-only`, produces no evidence.
 
 ### --lockfile-only
 

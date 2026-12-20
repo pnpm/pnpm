@@ -7,6 +7,7 @@ use super::{
     InstallabilityOptions,
     InstalledLayouts,
     Lockfile,
+    ManifestReads,
     PackageKey,
     Path,
     PeerSatisfactionEdges,
@@ -104,6 +105,7 @@ pub(super) fn collect_components(
     exclude_peers: bool,
     filter_importer_ids: Option<&[&str]>,
     installed: &InstalledLayouts,
+    gather_license_texts: bool,
 ) -> miette::Result<SbomResult> {
     let lockfile = required_sbom_lockfile(state)?;
 
@@ -123,6 +125,7 @@ pub(super) fn collect_components(
 
     let mut stores = WalkStores {
         queue: initial_importer_ids(lockfile, filter_importer_ids),
+        manifests: ManifestReads::new(gather_license_texts),
         ..Default::default()
     };
     walk_importer_components(

@@ -275,6 +275,7 @@ fn workspace_component(
         integrity: None,
         tarball_url: None,
         license: extract_license(ws_manifest),
+        license_texts: Vec::new(),
         description: ws_manifest
             .get("description")
             .and_then(|value| value.as_str())
@@ -405,6 +406,7 @@ fn snapshot_component(
             .copied()
             .unwrap_or(DepType::ProdOnly),
         license: None,
+        license_texts: Vec::new(),
         description: None,
         author: None,
         homepage: None,

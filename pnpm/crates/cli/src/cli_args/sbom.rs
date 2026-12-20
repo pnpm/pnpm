@@ -175,6 +175,11 @@ pub struct SbomDocumentArgs {
     /// SBOM supplier name (`CycloneDX` `metadata.supplier`).
     #[clap(long = "sbom-supplier")]
     pub supplier: Option<String>,
+    /// Attach the license texts found in each installed package as
+    /// `CycloneDX` license evidence. Only valid with
+    /// `--sbom-format cyclonedx`.
+    #[clap(long)]
+    pub gather_license_texts: bool,
 }
 
 #[derive(Debug, Clone, clap::Args)]
@@ -234,6 +239,7 @@ struct SbomComponent {
     integrity: Option<String>,
     tarball_url: Option<String>,
     license: Option<String>,
+    license_texts: Vec<String>,
     description: Option<String>,
     author: Option<String>,
     homepage: Option<String>,
@@ -287,6 +293,7 @@ impl SbomArgs {
     pub fn run(self, state: State) -> miette::Result<()> {
         let (state, dedicated_layouts) = self.merged_state(state)?;
         self.check_spec_version()?;
+        self.check_gather_license_texts()?;
 
         let include = self.include_filter(state.config.optional);
         let authors = self.author_list();
@@ -320,6 +327,7 @@ impl SbomArgs {
             self.dependencies.exclude_peers,
             filter_ids.as_deref(),
             &installed,
+            self.document.gather_license_texts,
         )?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
@@ -420,6 +428,21 @@ impl SbomArgs {
         Ok(())
     }
 
+    /// `--gather-license-texts` emits `CycloneDX` license evidence, so it
+    /// applies to that format alone.
+    fn check_gather_license_texts(&self) -> miette::Result<()> {
+        if !self.document.gather_license_texts {
+            return Ok(());
+        }
+        if self.document.format != SbomFormat::CycloneDx {
+            return Err(miette::miette!(
+                code = "ERR_PNPM_SBOM_GATHER_LICENSE_TEXTS_UNSUPPORTED_FORMAT",
+                "The --gather-license-texts option is only supported with --sbom-format cyclonedx."
+            ));
+        }
+        Ok(())
+    }
+
     fn serialize(&self, result: &SbomResult, authors: &[String], compact: bool) -> String {
         match self.document.format {
             SbomFormat::CycloneDx => serialize_cyclonedx(&CycloneDxOpts {
@@ -466,6 +489,7 @@ impl SbomArgs {
                 self.dependencies.exclude_peers,
                 Some(&filter),
                 installed,
+                self.document.gather_license_texts,
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {
