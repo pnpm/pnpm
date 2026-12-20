@@ -416,10 +416,6 @@ async fn locked_hybrid_github_tag_refresh_hydrates_assets_before_choosing_duplic
 #[tokio::test]
 async fn excluded_or_non_installable_github_release_override_skips_release_lookup() {
     let mut server = Server::new_async().await;
-    let registry = serde_json::json!([
-        {"tag_name": "v4.607.0", "published_at": "2026-01-01T00:00:00Z"},
-    ]);
-    serve_registry_page(&mut server, 1, registry.to_string()).await;
     let entry_yaml = text_block_fnl! {
         "packages:"
         "  - repo_owner: acme"
@@ -437,21 +433,7 @@ async fn excluded_or_non_installable_github_release_override_skips_release_looku
         "        type: github_release"
         "        no_asset: true"
     };
-    server
-        .mock("GET", "/registry/v4.607.0/pkgs/acme/mixed/registry.yaml")
-        .with_body(entry_yaml)
-        .create_async()
-        .await;
-    server
-        .mock("GET", "/repos/acme/mixed/git/ref/tags/1.0.0")
-        .with_status(404)
-        .create_async()
-        .await;
-    server
-        .mock("GET", "/repos/acme/mixed/git/ref/tags/v1.0.0")
-        .with_body(r#"{"ref": "refs/tags/v1.0.0"}"#)
-        .create_async()
-        .await;
+    let entry = Entry::parse(entry_yaml).unwrap();
     let unused_release = server
         .mock("GET", "/repos/acme/mixed/releases/tags/v1.0.0")
         .with_status(500)
@@ -461,11 +443,26 @@ async fn excluded_or_non_installable_github_release_override_skips_release_looku
 
     let linux = PlatformSelector { os: "linux".into(), cpu: "x64".into(), libc: None };
     let darwin = PlatformSelector { os: "darwin".into(), cpu: "arm64".into(), libc: None };
-    let tool_resolver =
-        resolver(&server).with_platforms(Some(vec![linux.clone(), darwin]), vec![linux]);
-    let spec = ToolSpec::parse("aqua:acme/mixed@1.0.0").unwrap();
-    let selected = tool_resolver.selected_version(&spec, None, None).await.unwrap();
-    dbg!(&selected);
-    assert_eq!(selected, "1.0.0");
+    let windows = PlatformSelector { os: "win32".into(), cpu: "x64".into(), libc: None };
+    let mut release = pnpm_github_releases::Release {
+        tag: "v1.0.0".to_string(),
+        published_at: None,
+        prerelease: false,
+        draft: false,
+        assets: Vec::new(),
+    };
+    let resolved_targets = [linux, darwin];
+    resolver(&server)
+        .hydrate_release_assets(
+            crate::entry::VersionSource::GithubTag,
+            &entry,
+            &mut release,
+            Some(&resolved_targets),
+        )
+        .await
+        .unwrap();
+    dbg!(&release.assets);
+    assert!(release.assets.is_empty());
+    assert!(crate::variants::needs_release_assets(&entry, Some(&[windows])));
     unused_release.assert_async().await;
 }
