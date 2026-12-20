@@ -307,7 +307,7 @@ test('a custom resolver receives a preferred version of a package named __proto_
     { lockfileDir: '/test', projectDir: '/test', preferredVersions }
   )
 
-  const received = resolve.mock.calls[0][1].preferredVersions
+  const received = Object.freeze(resolve.mock.calls[0][1].preferredVersions)
   expect(Object.keys(received).sort()).toEqual(['__proto__', 'any'])
   expect(Object.getOwnPropertyDescriptor(received, '__proto__')?.value).toEqual({ '1.0.0': 'version' })
 })
