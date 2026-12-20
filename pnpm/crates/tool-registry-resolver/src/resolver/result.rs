@@ -90,6 +90,10 @@ fn normalized_bare_specifier(
     if !(opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest) {
         return spec.with_selector(spec.selector);
     }
+    // A tool without a release list accepts only the literal selector.
+    if spec.selector.strip_prefix('v').unwrap_or(spec.selector) == version {
+        return spec.with_selector(spec.selector);
+    }
     let Some(parsed) = comparison_version(version) else {
         return spec.with_selector(version);
     };

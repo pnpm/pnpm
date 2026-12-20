@@ -131,7 +131,7 @@ pub fn select<'c, 'a>(
             };
             newest(candidates.iter().filter(satisfies))
         });
-    if is_two_part_tool_version(selector.strip_prefix('v').unwrap_or(selector))
+    if (exact || is_two_part_tool_version(selector.strip_prefix('v').unwrap_or(selector)))
         && let Some(literal) = named()
         && in_range.is_some_and(|best| best.semver == literal.semver)
     {

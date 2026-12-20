@@ -574,9 +574,15 @@ async fn update_latest_keeps_the_version_of_a_tool_without_a_repository() {
     let mut server = Server::new_async().await;
     let entry = "packages:\n  - type: http\n    url: https://example.com/tool-{{.Version}}\n";
     serve(&mut server, entry, serde_json::json!([])).await;
-    let result = update_latest(&server, "aqua:acme/tool@1.2.3").await.unwrap();
-    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.3");
-    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@1.2.3"));
+    for version in ["1.2.3", "1.2", "v1.2"] {
+        let specifier = format!("aqua:acme/tool@{version}");
+        let result = update_latest(&server, &specifier).await.unwrap();
+        assert_eq!(
+            result.id.to_string(),
+            format!("tool@aqua:acme/tool@{}", version.trim_start_matches('v')),
+        );
+        assert_eq!(result.normalized_bare_specifier, Some(specifier));
+    }
 }
 
 /// `count` releases of the registry, all published after the cutoff the
