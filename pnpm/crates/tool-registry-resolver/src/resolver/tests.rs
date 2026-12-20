@@ -376,22 +376,33 @@ async fn coverage_refresh_compares_both_tags_beyond_the_page_limit() {
 }
 
 #[tokio::test]
-async fn coverage_refresh_keeps_a_usable_tag_when_the_other_lookup_fails() {
-    let mut server = Server::new_async().await;
-    serve_newer_pages(&mut server).await;
-    let locked =
-        serde_json::json!({"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))});
-    server
-        .mock("GET", "/repos/acme/tool/releases/tags/v1.2")
-        .with_body(locked.to_string())
-        .create_async()
-        .await;
-    server
-        .mock("GET", "/repos/acme/tool/releases/tags/1.2")
-        .with_status(403)
-        .create_async()
-        .await;
-    assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
+async fn a_fresh_pin_uses_either_available_tag_but_a_refresh_requires_both_lookups() {
+    for (available, failed) in [("v1.2", "1.2"), ("1.2", "v1.2")] {
+        let mut server = Server::new_async().await;
+        serve_newer_pages(&mut server).await;
+        let release = serde_json::json!({"tag_name": available, "assets": platform_assets(&server, Some(DIGEST))});
+        let path = format!("/repos/acme/tool/releases/tags/{available}");
+        server
+            .mock("GET", path.as_str())
+            .with_body(release.to_string())
+            .create_async()
+            .await;
+        let path = format!("/repos/acme/tool/releases/tags/{failed}");
+        server
+            .mock("GET", path.as_str())
+            .with_status(403)
+            .create_async()
+            .await;
+        let result = resolve(&server, "aqua:acme/tool@=1.2", &ResolveOptions::default()).await;
+        assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
+
+        let error = resolver(&server)
+            .with_variant_refresh(true)
+            .resolve(&wanted("aqua:acme/tool@^1.0.0"), &locked_tool("1.2"))
+            .await
+            .unwrap_err();
+        assert!(error.to_string().contains("403"), "{error}");
+    }
 }
 
 #[tokio::test]
@@ -412,7 +423,7 @@ async fn coverage_refresh_checks_for_the_unprefixed_tag_beyond_a_full_page() {
     assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
 }
 
-async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str, selector: &str) {
+fn locked_tool(version: &str) -> ResolveOptions {
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
         id: format!("tool@aqua:acme/tool@{version}").into(),
@@ -424,6 +435,11 @@ async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str, se
         published_at: None,
         manifest: None,
     });
+    opts
+}
+
+async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str, selector: &str) {
+    let opts = locked_tool(version);
     let result = resolver(server)
         .with_variant_refresh(true)
         .resolve(&wanted(&format!("aqua:acme/tool@{selector}")), &opts)
@@ -790,6 +806,40 @@ async fn serve_newer_pages(server: &mut ServerGuard) {
         .expect(5)
         .create_async()
         .await;
+}
+
+#[tokio::test]
+async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages() {
+    let mut server = Server::new_async().await;
+    let recent = serde_json::json!({"tag_name": "v1.2", "published_at": "2026-03-01T00:00:00Z"});
+    let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
+        .map(|patch| serde_json::json!({"tag_name": format!("v9.0.{patch}")}))
+        .collect();
+    page.push(recent.clone());
+    serve(&mut server, ENTRY, serde_json::Value::Array(page)).await;
+    server
+        .mock("GET", "/repos/acme/tool/releases")
+        .match_query(Matcher::Regex("page=[2-5]$".to_string()))
+        .with_body(new_registry_releases(pnpm_github_releases::PAGE_SIZE))
+        .create_async()
+        .await;
+    let mature = serde_json::json!({
+        "tag_name": "1.2", "published_at": "2026-01-01T00:00:00Z",
+        "assets": platform_assets(&server, Some(DIGEST)),
+    });
+    for release in [recent, mature] {
+        let path =
+            format!("/repos/acme/tool/releases/tags/{}", release["tag_name"].as_str().unwrap());
+        server
+            .mock("GET", path.as_str())
+            .with_body(release.to_string())
+            .create_async()
+            .await;
+    }
+    let mut opts = ResolveOptions::default();
+    opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
+    let result = resolve(&server, "aqua:acme/tool@=1.2", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
 }
 
 #[tokio::test]

@@ -37,6 +37,20 @@ struct Paged {
 }
 
 impl Paged {
+    fn finish_lookups(
+        self,
+        failure: Option<ReleaseError>,
+        locked_version: Option<&str>,
+    ) -> Result<Self, ToolResolverError> {
+        // A lockfile version alone cannot distinguish the two tags' downloads.
+        if let Some(error) = failure
+            && (locked_version.is_some() || self.selected.is_none())
+        {
+            return Err(ToolResolverError::Release(error));
+        }
+        Ok(self)
+    }
+
     fn consider(
         &mut self,
         spec: &ToolSpec<'_>,
@@ -167,9 +181,6 @@ impl ToolRegistryResolver {
                 return Ok(paged);
             }
         }
-        if paged.selected.is_none() && paged.too_new.is_some() {
-            return Ok(paged);
-        }
         self.tagged_release(spec, entry, (repository, cutoff), locked_version, paged).await
     }
 
@@ -191,14 +202,11 @@ impl ToolRegistryResolver {
                 .map(|(release, _)| release)
                 .into_iter()
                 .collect();
-            let lookup = self.alternate_tags(repository, tags, &mut releases).await;
+            let failure = self.alternate_tags(repository, tags, &mut releases).await?;
             paged.consider(spec, entry, &releases, cutoff, locked_version)?;
-            match lookup {
-                Err(ToolResolverError::Release(
-                    ReleaseError::Network { .. } | ReleaseError::StatusNotOk { .. },
-                )) if paged.selected.is_some() => {}
-                result => result?,
-            }
+            return paged.finish_lookups(failure, locked_version);
+        }
+        if paged.too_new.is_some() {
             return Ok(paged);
         }
         for tag in tags {
@@ -217,7 +225,8 @@ impl ToolRegistryResolver {
         repository: &str,
         tags: Vec<String>,
         releases: &mut Vec<Release>,
-    ) -> Result<(), ToolResolverError> {
+    ) -> Result<Option<ReleaseError>, ToolResolverError> {
+        let mut failure = None;
         for tag in tags {
             if releases
                 .iter()
@@ -225,11 +234,17 @@ impl ToolRegistryResolver {
             {
                 continue;
             }
-            if let Some(release) = self.release_by_tag(repository, &tag).await?.as_ref() {
-                releases.push(release.clone());
+            match self.release_by_tag(repository, &tag).await {
+                Ok(found) => releases.extend(found.iter().cloned()),
+                Err(ToolResolverError::Release(
+                    error @ (ReleaseError::Network { .. } | ReleaseError::StatusNotOk { .. }),
+                )) => {
+                    failure.get_or_insert(error);
+                }
+                Err(error) => return Err(error),
             }
         }
-        Ok(())
+        Ok(failure)
     }
 }
 
