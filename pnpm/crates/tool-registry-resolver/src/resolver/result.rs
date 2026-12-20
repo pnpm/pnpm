@@ -16,13 +16,13 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
     calc_version_range,
 };
-use pnpm_tool_protocol::ToolSource;
+use pnpm_tool_protocol::{
+    ToolSource,
+    is_two_part_tool_version,
+};
 
 use crate::{
-    select::{
-        comparison_version,
-        is_two_part,
-    },
+    select::comparison_version,
     spec::ToolSpec,
 };
 
@@ -99,7 +99,7 @@ fn normalized_bare_specifier(
         None,
         opts.specifier.range_spec_style.unwrap_or_default(),
     );
-    if is_two_part(version)
+    if is_two_part_tool_version(version)
         && let Some(prefix) = selector.strip_suffix(&parsed.to_string())
         && matches!(prefix, "" | "^" | "~" | "=")
     {

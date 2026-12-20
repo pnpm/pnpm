@@ -6,6 +6,10 @@ use node_semver::{
     Version,
 };
 use pnpm_github_releases::Release;
+use pnpm_tool_protocol::{
+    is_two_part_tool_version,
+    registry_tool_comparison_version,
+};
 
 use crate::{
     entry::{
@@ -61,17 +65,7 @@ pub fn candidates<'a>(
 }
 
 pub(crate) fn comparison_version(version: &str) -> Option<Version> {
-    if is_two_part(version) {
-        return Version::parse(format!("{version}.0")).ok();
-    }
-    Version::parse(version).ok()
-}
-
-pub(crate) fn is_two_part(version: &str) -> bool {
-    let numeric = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
-    version
-        .split_once('.')
-        .is_some_and(|(major, minor)| numeric(major) && numeric(minor))
+    Version::parse(registry_tool_comparison_version(version)).ok()
 }
 
 /// A version becomes part of a lockfile key, which gives these characters a
@@ -128,7 +122,7 @@ pub fn select<'c, 'a>(
         .and_then(|range| {
             let satisfies = |candidate: &&Candidate<'_>| {
                 // A full version pin may be on a later page than its two-part equivalent.
-                if exact && is_two_part(&candidate.version) {
+                if exact && is_two_part_tool_version(&candidate.version) {
                     return false;
                 }
                 candidate.semver
@@ -137,7 +131,7 @@ pub fn select<'c, 'a>(
             };
             newest(candidates.iter().filter(satisfies))
         });
-    if is_two_part(selector.strip_prefix('v').unwrap_or(selector))
+    if is_two_part_tool_version(selector.strip_prefix('v').unwrap_or(selector))
         && let Some(literal) = named()
         && in_range.is_some_and(|best| best.semver == literal.semver)
     {
