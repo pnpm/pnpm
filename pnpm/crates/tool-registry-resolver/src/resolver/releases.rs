@@ -303,9 +303,14 @@ impl ToolRegistryResolver {
             VersionSource::GithubRelease => false,
         };
         if direct_first {
-            let direct = self
-                .tagged_release(spec, entry, (source, repository, age), locked, Paged::default())
-                .await?;
+            let direct = self.tagged_release(
+                spec,
+                entry,
+                (source, repository, age),
+                locked,
+                Paged::default(),
+            )
+            .await?;
             if direct.selected.is_some() || direct.undated.is_some() {
                 return Ok(direct);
             }
@@ -498,15 +503,28 @@ pub(super) fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
         .version_prefixes()
         .into_iter()
         .flat_map(|prefix| prefixed_tags(prefix, selector));
+    let direct = std::iter::once(selector.to_string());
+    let ordered: Vec<String> = if selector.starts_with(|character: char| character.is_ascii_digit())
+    {
+        named.chain(direct).collect()
+    } else {
+        direct.chain(named).collect()
+    };
     let mut tags = Vec::new();
-    for tag in named.chain([selector.to_string()]) {
-        if is_tag_path(&tag) && !tags.contains(&tag) {
+    for tag in ordered {
+        if is_tag_path(&tag) && tag_rule_may_match(entry, &tag) && !tags.contains(&tag) {
             tags.push(tag);
         }
     }
     tags
 }
 
+fn tag_rule_may_match(entry: &Entry, tag: &str) -> bool {
+    match entry.tag_rule(tag) {
+        Ok(None) => false,
+        Ok(Some(_)) | Err(_) => true,
+    }
+}
 fn prefixed_tags(prefix: &str, selector: &str) -> Vec<String> {
     let plain = format!("{prefix}{selector}");
     if selector.starts_with('v') {

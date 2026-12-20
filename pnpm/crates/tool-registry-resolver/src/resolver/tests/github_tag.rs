@@ -369,5 +369,68 @@ fn exact_tags_rejects_path_traversal_and_orders_non_numeric_tags_first() {
     .unwrap();
     let filtered = exact_tags(&unsafe_prefix, "1.0.0");
     dbg!(&filtered);
-    assert_eq!(filtered, ["1.0.0"]);
+    assert!(filtered.is_empty());
+
+    let prefixed = Entry::parse(
+        "packages:\n  - version_prefix: cli-\n    repo_owner: acme\n    repo_name: tool\n",
+    )
+    .unwrap();
+    let literal_prefixed = exact_tags(&prefixed, "cli-1.2.3");
+    dbg!(&literal_prefixed);
+    assert_eq!(literal_prefixed[0], "cli-1.2.3");
+    let version_only = exact_tags(&prefixed, "1.2.3");
+    dbg!(&version_only);
+    assert_eq!(version_only, ["cli-v1.2.3", "cli-1.2.3"]);
+}
+
+#[tokio::test]
+async fn direct_github_tag_lookup_prefers_literal_tag_over_prefixed_match() {
+    let mut server = Server::new_async().await;
+    let entry = text_block_fnl! {
+        "packages:"
+        "  - repo_owner: acme"
+        "    repo_name: tool"
+        "    type: http"
+        "    url: https://example.com/{{.Version}}/tool-{{.OS}}-{{.Arch}}.tar.gz"
+        "    format: tar.gz"
+        "    version_source: github_tag"
+        "    version_prefix: cli-"
+    };
+    let registry = serde_json::json!([
+        {"tag_name": "v4.607.0", "published_at": "2026-01-01T00:00:00Z"},
+    ]);
+    serve_registry_page(&mut server, 1, registry.to_string()).await;
+    server
+        .mock("GET", "/registry/v4.607.0/pkgs/acme/tool/registry.yaml")
+        .with_body(entry)
+        .create_async()
+        .await;
+    let literal_ref = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/cli-1.2.3")
+        .with_body(r#"{"ref": "refs/tags/cli-1.2.3"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let doubled_ref = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/cli-cli-1.2.3")
+        .with_body(r#"{"ref": "refs/tags/cli-cli-1.2.3"}"#)
+        .expect(0)
+        .create_async()
+        .await;
+
+    let result = resolver(&server)
+        .resolve(
+            &WantedDependency {
+                alias: Some("tool".to_string()),
+                bare_specifier: Some("aqua:acme/tool@cli-1.2.3".to_string()),
+                ..WantedDependency::default()
+            },
+            &calc_opts(None),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.3");
+    literal_ref.assert_async().await;
+    doubled_ref.assert_async().await;
 }
