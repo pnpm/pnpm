@@ -162,7 +162,7 @@ pub enum ResolveFromWorkspaceError {
     #[diagnostic(
         code(ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE),
         help(
-            "Give each of these projects a unique name or version, or reference one by its directory, such as \"workspace:../dir\""
+            r#"Give each of these projects a unique name or version, or reference one by its directory, such as "workspace:../dir""#
         )
     )]
     AmbiguousWorkspacePackage {
@@ -337,7 +337,8 @@ fn ambiguous_workspace_package(
     let manifest_field = |key| local_package.manifest.get(key).and_then(serde_json::Value::as_str);
     let mut root_dirs: Vec<String> = std::iter::once(&local_package.root_dir)
         .chain(&local_package.duplicate_root_dirs)
-        .map(|root_dir| root_dir.display().to_string())
+        .map(|root_dir| root_dir.display())
+        .map(|root_dir| root_dir.to_string())
         .collect();
     root_dirs.sort();
     ResolveFromWorkspaceError::AmbiguousWorkspacePackage {
