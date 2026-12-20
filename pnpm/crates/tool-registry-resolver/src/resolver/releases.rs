@@ -171,13 +171,27 @@ impl ToolRegistryResolver {
         &self,
         spec: &ToolSpec<'_>,
         entry: &Entry,
-        source: VersionSource,
+        (source, age): (VersionSource, ReleaseAge),
         locked: Option<Locked<'_>>,
         releases: &mut [Release],
     ) -> Result<(), ToolResolverError> {
-        match source {
-            VersionSource::GithubRelease => return Ok(()),
-            VersionSource::GithubTag => {}
+        match (source, age) {
+            (VersionSource::GithubRelease, _)
+            | (
+                VersionSource::GithubTag,
+                ReleaseAge::PublishedBy {
+                    missing_time: MissingReleaseTime::Reject,
+                    ..
+                },
+            ) => return Ok(()),
+            (
+                VersionSource::GithubTag,
+                ReleaseAge::Any
+                | ReleaseAge::PublishedBy {
+                    missing_time: MissingReleaseTime::Allow,
+                    ..
+                },
+            ) => {}
         }
         let Some(locked) = locked.filter(|locked| locked.has_variants()) else {
             return Ok(());
@@ -300,7 +314,8 @@ impl ToolRegistryResolver {
         let releases = match source {
             VersionSource::GithubTag if locked.is_some_and(Locked::has_variants) => {
                 hydrated = page_releases.to_vec();
-                self.hydrate_locked_assets(spec, entry, source, locked, &mut hydrated).await?;
+                self.hydrate_locked_assets(spec, entry, (source, age), locked, &mut hydrated)
+                    .await?;
                 hydrated.as_slice()
             }
             VersionSource::GithubTag | VersionSource::GithubRelease => page_releases,
@@ -336,7 +351,7 @@ impl ToolRegistryResolver {
                 .into_iter()
                 .collect();
             let failure = self.alternate_tags((source, repository), tags, &mut releases).await?;
-            self.hydrate_locked_assets(spec, entry, source, locked, &mut releases).await?;
+            self.hydrate_locked_assets(spec, entry, (source, age), locked, &mut releases).await?;
             paged.consider(spec, entry, &releases, age, locked)?;
             return paged.finish_lookups(failure, locked);
         }

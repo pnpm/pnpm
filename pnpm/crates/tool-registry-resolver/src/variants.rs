@@ -87,7 +87,14 @@ pub(crate) fn needs_release_assets(entry: &Entry, resolve: Option<&[PlatformSele
             let wanted = resolve.is_none_or(|platforms| {
                 platforms.iter().any(|platform| may_be_for(&target, platform))
             });
-            wanted && target.fields_of(entry).text("type") == Some("github_release")
+            if !wanted {
+                return false;
+            }
+            let fields = target.fields_of(entry);
+            target.is_supported_by(&fields)
+                && !fields.flag("no_asset")
+                && fields.text("error_message").is_none()
+                && fields.text("type") == Some("github_release")
         })
 }
 
