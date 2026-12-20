@@ -102,6 +102,13 @@ impl GitRepoFixture {
         Self::init_with_options(root, name, &[])
     }
 
+    /// [`Self::init`] in the SHA-1 object format, whatever the
+    /// contributor's `init.defaultObjectFormat`.
+    #[must_use]
+    pub fn init_sha1(root: &Path, name: &str) -> Self {
+        Self::init_with_options(root, name, &["--object-format=sha1"])
+    }
+
     /// [`Self::init`] in the SHA-256 object format, whose commit hashes
     /// are 64 hexadecimal characters.
     #[must_use]

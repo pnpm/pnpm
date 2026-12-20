@@ -308,7 +308,7 @@ fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
 fn get_head_commit_returns_the_head_of_the_repository() {
     let root = TempDir::new().unwrap();
     for (name, repo) in [
-        ("sha1", GitRepoFixture::init(root.path(), "sha1")),
+        ("sha1", GitRepoFixture::init_sha1(root.path(), "sha1")),
         ("sha256", GitRepoFixture::init_sha256(root.path(), "sha256")),
     ] {
         repo.write_file("file.txt", "content");
