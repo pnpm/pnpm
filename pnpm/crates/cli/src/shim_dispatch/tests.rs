@@ -835,3 +835,35 @@ fn a_rustup_target_keeps_a_path_that_is_not_text() {
 
     assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(target));
 }
+
+#[test]
+fn a_failed_publication_restores_the_previous_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("pnpm");
+    fs::write(&source, "dispatcher").unwrap();
+    let bin_dir = dir.path().join("bin");
+    let previous = ShimTarget::Executable(dir.path().join("global/previous/bin/tool"));
+    let replacement = ShimTarget::Executable(dir.path().join("global/replacement/bin/tool"));
+    install_native_shim_from(&source, &bin_dir, "tool", &previous).unwrap();
+
+    let missing_source = dir.path().join("missing-pnpm");
+    assert!(install_native_shim_from(&missing_source, &bin_dir, "tool", &replacement).is_err());
+
+    assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), Some(previous));
+    let executable = pnpm_cmd_shim::native_shim_executable_path(&bin_dir, "tool");
+    assert_eq!(fs::read(executable).unwrap(), b"dispatcher");
+}
+
+#[test]
+fn a_failed_publication_removes_the_new_target_when_there_was_none() {
+    let dir = tempfile::tempdir().unwrap();
+    let bin_dir = dir.path().join("bin");
+    let target = ShimTarget::Executable(dir.path().join("global/bin/tool"));
+    let missing_source = dir.path().join("missing-pnpm");
+
+    assert!(install_native_shim_from(&missing_source, &bin_dir, "tool", &target).is_err());
+
+    assert_eq!(native_shim_target(&bin_dir, "tool").unwrap(), None);
+    let target_file = pnpm_cmd_shim::native_shim_target_path(&bin_dir, "tool");
+    assert!(!target_file.exists());
+}

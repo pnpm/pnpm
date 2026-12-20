@@ -74,15 +74,25 @@ pub(crate) fn install_native_shim_from(
     fs::create_dir_all(bin_dir)?;
     let target_file = target_file_path(bin_dir, name);
     let executable = executable_path(bin_dir, name);
+    let previous_target = match fs::read(&target_file) {
+        Ok(bytes) => Some(bytes),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(error) => return Err(error),
+    };
     write_native_shim_target(bin_dir, name, target)?;
-    publish_executable(source, &executable)
-        .inspect_err(|_| {
-            // A sidecar without an executable would list as a shim; a sidecar
-            // beside an older executable is a live shim with its new target.
-            if !executable.exists() {
-                let _ = fs::remove_file(&target_file);
-            }
-        })?;
+    if let Err(error) = publish_executable(source, &executable) {
+        // The slot still holds the executable that was published before, so
+        // its recorded target comes back: a surviving shim paired with the
+        // new target would dispatch to a target the caller never installed.
+        let restored = restore_native_shim_target(&target_file, previous_target.as_deref());
+        return Err(match restored {
+            Ok(()) => error,
+            Err(restore_error) => io::Error::new(
+                error.kind(),
+                format!("{error}; could not restore the previous shim target: {restore_error}"),
+            ),
+        });
+    }
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
     // single flavor in place. Remove the text flavors after the native shim
@@ -360,6 +370,13 @@ fn remove_if_exists(path: &Path) -> io::Result<()> {
         Ok(()) => Ok(()),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+fn restore_native_shim_target(target_file: &Path, previous: Option<&[u8]>) -> io::Result<()> {
+    match previous {
+        Some(bytes) => pnpm_fs::write_atomic(target_file, bytes),
+        None => remove_if_exists(target_file),
     }
 }
 
