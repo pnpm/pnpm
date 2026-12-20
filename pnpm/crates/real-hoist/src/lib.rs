@@ -376,7 +376,11 @@ fn build_tree(
     opts: &HoistOpts,
     regular_peers: &RegularPeers,
 ) -> Result<(Rc<HoisterTree>, BoundPeersByKey), HoistError> {
-    let mut cache = TreeCache { regular_peers: regular_peers.clone(), ..TreeCache::default() };
+    let mut cache = TreeCache {
+        regular_peers: regular_peers.clone(),
+        aliased: AliasedNames::of(lockfile),
+        ..TreeCache::default()
+    };
 
     let mut root_children: IndexSet<RcByPtr<HoisterTree>> = IndexSet::new();
 
@@ -450,6 +454,9 @@ use tree::{
     enclosing_project,
     external_placeholder,
     importer_node,
-    peers::BoundPeersByKey,
+    peers::{
+        AliasedNames,
+        BoundPeersByKey,
+    },
     sorted_non_root_importers,
 };

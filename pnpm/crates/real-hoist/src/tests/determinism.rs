@@ -237,7 +237,9 @@ snapshots:
             .expect("the lockfile is not empty");
         let key = "m@1.0.0(f@2.0.0)".parse().expect("parse the key");
         let snapshot = &lockfile.snapshots.as_ref().expect("snapshots")[&key];
-        let provider = tree::peers::provider_of(&key, snapshot, "f", &lockfile)
+        let aliased = tree::peers::AliasedNames::of(&lockfile);
+        let source = tree::peers::PeerSource { lockfile: &lockfile, aliased: &aliased };
+        let provider = tree::peers::provider_of(&key, snapshot, "f", source)
             .map(|provider| provider.to_string());
         assert_eq!(provider.as_deref(), Some("f@2.0.0(r@1.0.0)"), "attempt {attempt}");
     }
