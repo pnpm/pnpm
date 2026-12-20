@@ -48,7 +48,7 @@ fn writes_base64_encoded_bundle() {
 fn accepts_length_in_utf16_code_units() {
     let tmp = TempDir::new().unwrap();
     let dest = tmp.path().join("bundle.sigstore");
-    let json_str = "{\"checkpoint\":\"\u{2014} rekor.example\"}";
+    let json_str = r#"{"checkpoint":"— rekor.example"}"#;
     let utf16_len = json_str.encode_utf16().count() as u64;
     assert_ne!(utf16_len, json_str.len() as u64);
     let written = write_sigstore_bundle("test.sigstore", json_str, Some(utf16_len), &dest).unwrap();
@@ -63,7 +63,7 @@ fn accepts_length_in_utf16_code_units() {
 fn rejects_mismatched_length() {
     let tmp = TempDir::new().unwrap();
     let dest = tmp.path().join("bundle.sigstore");
-    let json_str = "{\"checkpoint\":\"\u{2014}\"}";
+    let json_str = r#"{"checkpoint":"—"}"#;
     let declared = json_str.len() as u64 + 1;
     let err = write_sigstore_bundle("test.sigstore", json_str, Some(declared), &dest).unwrap_err();
     assert!(err.to_string().contains("length mismatch"), "got: {err}");
