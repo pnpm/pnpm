@@ -426,13 +426,97 @@ async fn coverage_refresh_uses_the_locked_download_to_distinguish_duplicate_tags
 }
 
 #[tokio::test]
-async fn fresh_and_locked_ranges_check_for_the_unprefixed_tag_beyond_a_full_page() {
+async fn coverage_refresh_matches_an_http_template_against_the_locked_url() {
     let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "1.2"},
+        {"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let original = resolve(&server, "aqua:acme/tool@v1.2", &ResolveOptions::default()).await;
+    let mut resolution = original.resolution;
+    let LockfileResolution::Variations(variants) = &mut resolution else {
+        panic!("expected variants")
+    };
+    for variant in &mut variants.variants {
+        let LockfileResolution::Binary(binary) = &mut variant.resolution else {
+            panic!("expected binary")
+        };
+        binary.url = "https://example.com/v1.2/tool".to_string();
+    }
+    let entry = crate::entry::Entry::parse(
+        &ENTRY
+            .replace("github_release", "http")
+            .replace("asset: tool-{{.OS}}-{{.Arch}}", "url: https://example.com/{{.Version}}/tool"),
+    )
+    .unwrap();
+    let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@1.x").unwrap();
+    let locked = super::releases::Locked::new(&resolution, "1.2");
+    let (release, _) = resolver(&server)
+        .release_matching(&spec, &entry, None, Some(locked))
+        .await
+        .unwrap();
+    assert_eq!(release.tag, "v1.2");
+}
+
+#[tokio::test]
+async fn a_full_version_refresh_stops_after_the_first_eligible_tag() {
+    let mut server = Server::new_async().await;
+    serve_newer_pages(&mut server).await;
+    let release =
+        serde_json::json!({"tag_name": "v1.2.3", "assets": platform_assets(&server, Some(DIGEST))});
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.2.3")
+        .with_body(release.to_string())
+        .create_async()
+        .await;
+    let alternate = server
+        .mock("GET", "/repos/acme/tool/releases/tags/1.2.3")
+        .with_status(403)
+        .expect(0)
+        .create_async()
+        .await;
+    assert_refreshes_locked_version(&server, "1.2.3", "^1.0.0").await;
+    alternate.assert_async().await;
+}
+
+fn full_page_with(release: serde_json::Value) -> serde_json::Value {
     let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
         .map(|patch| serde_json::json!({"tag_name": format!("v9.0.{patch}")}))
         .collect();
-    page.push(serde_json::json!({"tag_name": "v1.2"}));
-    serve(&mut server, ENTRY, serde_json::Value::Array(page)).await;
+    page.push(release);
+    serde_json::Value::Array(page)
+}
+
+#[tokio::test]
+async fn a_range_prefers_a_stable_two_part_tag_beyond_a_full_page() {
+    let mut server = Server::new_async().await;
+    serve(
+        &mut server,
+        ENTRY,
+        full_page_with(serde_json::json!({"tag_name": "v1.2.0", "prerelease": true})),
+    )
+    .await;
+    let release =
+        serde_json::json!({"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))});
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.2")
+        .with_body(release.to_string())
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/1.2")
+        .with_status(404)
+        .create_async()
+        .await;
+    let result = resolve(&server, "aqua:acme/tool@~1.2.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
+}
+
+#[tokio::test]
+async fn fresh_and_locked_ranges_check_for_the_unprefixed_tag_beyond_a_full_page() {
+    let mut server = Server::new_async().await;
+    serve(&mut server, ENTRY, full_page_with(serde_json::json!({"tag_name": "v1.2"}))).await;
     let locked =
         serde_json::json!({"tag_name": "1.2", "assets": platform_assets(&server, Some(DIGEST))});
     server
@@ -849,11 +933,7 @@ async fn serve_newer_pages(server: &mut ServerGuard) {
 async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages() {
     let mut server = Server::new_async().await;
     let recent = serde_json::json!({"tag_name": "v1.2", "published_at": "2026-03-01T00:00:00Z"});
-    let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
-        .map(|patch| serde_json::json!({"tag_name": format!("v9.0.{patch}")}))
-        .collect();
-    page.push(recent.clone());
-    serve(&mut server, ENTRY, serde_json::Value::Array(page)).await;
+    serve(&mut server, ENTRY, full_page_with(recent.clone())).await;
     server
         .mock("GET", "/repos/acme/tool/releases")
         .match_query(Matcher::Regex("page=[2-5]$".to_string()))

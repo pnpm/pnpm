@@ -13,7 +13,10 @@ use pnpm_lockfile::{
     LockfileResolution,
     PlatformAssetResolution,
 };
-use pnpm_tool_protocol::is_two_part_tool_version;
+use pnpm_tool_protocol::{
+    ToolSource,
+    is_two_part_tool_version,
+};
 
 use super::{
     MAX_PAGES,
@@ -30,6 +33,7 @@ use crate::{
         select,
     },
     spec::ToolSpec,
+    variants::downloads_for,
 };
 
 #[derive(Clone, Copy)]
@@ -53,23 +57,55 @@ impl<'a> Locked<'a> {
         Self { version, variants }
     }
 
-    fn has_download(self, release: &Release) -> bool {
-        self.variants
-            .iter()
-            .any(|variant| {
-                let LockfileResolution::Binary(binary) = &variant.resolution else { return false };
-                release.assets
-                    .iter()
-                    .any(|asset| asset.url == binary.url)
-            })
+    fn has_url(self, url: &str) -> bool {
+        self.variants.iter().any(|variant| {
+            matches!(&variant.resolution, LockfileResolution::Binary(binary) if binary.url == url)
+        })
     }
 
-    fn retain_matches(self, found: &mut Vec<Candidate<'_>>) {
-        found.retain(|candidate| candidate.version == self.version);
-        let matches = |candidate: &Candidate<'_>| self.has_download(candidate.release);
-        if found.iter().any(matches) {
-            found.retain(matches);
+    fn has_download(
+        self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        release: &Release,
+    ) -> Result<bool, ToolResolverError> {
+        if spec.source == ToolSource::GitHubRelease {
+            return Ok(release.assets
+                .iter()
+                .any(|asset| self.has_url(&asset.url)));
         }
+        let entry = entry.for_version(&release.tag).map_err(|reason| entry_error(spec, reason))?;
+        let downloads = downloads_for(&entry, release, &super::result::host(), None)
+            .map_err(|reason| ToolResolverError::NotInstallable {
+                name: spec.name.to_string(),
+                version: self.version.to_string(),
+                reason,
+            })?;
+        Ok(downloads
+            .iter()
+            .any(|download| self.has_url(&download.url)))
+    }
+
+    fn retain_matches(
+        self,
+        found: &mut Vec<Candidate<'_>>,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+    ) -> Result<(), ToolResolverError> {
+        found.retain(|candidate| candidate.version == self.version);
+        if found.len() < 2 || self.variants.is_empty() {
+            return Ok(());
+        }
+        let mut matching = Vec::new();
+        for candidate in found.iter() {
+            if self.has_download(spec, entry, candidate.release)? {
+                matching.push(candidate.clone());
+            }
+        }
+        if !matching.is_empty() {
+            *found = matching;
+        }
+        Ok(())
     }
 }
 
@@ -82,6 +118,26 @@ struct Paged {
 }
 
 impl Paged {
+    fn lookup_selector<'a>(
+        &'a self,
+        spec: &ToolSpec<'a>,
+        locked: Option<Locked<'a>>,
+    ) -> Option<&'a str> {
+        let Some((release, version)) = &self.selected else {
+            return Some(locked.map(|locked| locked.version).unwrap_or(spec.selector));
+        };
+        if is_two_part_tool_version(version) {
+            return Some(version);
+        }
+        // A range may also match a stable two-part tag on a later page.
+        let range = is_two_part_tool_version(spec.selector)
+            || (literal_version(spec.selector).is_none() && Range::parse(spec.selector).is_ok());
+        if release.prerelease && locked.is_none() && range {
+            return version.strip_suffix(".0").filter(|minor| is_two_part_tool_version(minor));
+        }
+        None
+    }
+
     fn finish_lookups(
         self,
         failure: Option<ReleaseError>,
@@ -106,7 +162,7 @@ impl Paged {
     ) -> Result<(), ToolResolverError> {
         let mut found = candidates(entry, releases).map_err(|reason| entry_error(spec, reason))?;
         if let Some(locked) = locked {
-            locked.retain_matches(&mut found);
+            locked.retain_matches(&mut found, spec, entry)?;
         }
         let published: Vec<_> = found
             .iter()
@@ -221,11 +277,8 @@ impl ToolRegistryResolver {
             if releases.len() < PAGE_SIZE {
                 return Ok(paged);
             }
-            if let Some((_, version)) = &paged.selected {
-                if is_two_part_tool_version(version) {
-                    break;
-                }
-                return Ok(paged);
+            if paged.selected.is_some() {
+                break;
             }
         }
         self.tagged_release(spec, entry, (repository, cutoff), locked, paged).await
@@ -239,13 +292,9 @@ impl ToolRegistryResolver {
         locked: Option<Locked<'_>>,
         mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
-        let selector = paged.selected
-            .as_ref()
-            .map(|(_, version)| version.as_str())
-            .or_else(|| locked.map(|locked| locked.version))
-            .unwrap_or(spec.selector);
+        let Some(selector) = paged.lookup_selector(spec, locked) else { return Ok(paged) };
         let tags = exact_tags(entry, selector);
-        if locked.is_some() || tag_version(selector).is_some_and(is_two_part_tool_version) {
+        if tag_version(selector).is_some_and(is_two_part_tool_version) {
             let mut releases: Vec<_> = paged.selected
                 .take()
                 .map(|(release, _)| release)
