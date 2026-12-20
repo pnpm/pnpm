@@ -344,8 +344,10 @@ fn golang_go_entry_retains_tag_for_url_template_and_exposes_both_commands() {
     let context = entry.version_context("go1.23.12");
 
     let linux = Target { goos: "linux", goarch: "amd64", libc: None };
+    let linux_asset = asset_for(&linux.fields_of(&entry), &linux, context);
+    dbg!(&linux_asset);
     assert_eq!(
-        asset_for(&linux.fields_of(&entry), &linux, context),
+        linux_asset,
         Ok(Some(Asset {
             source: Source::Url("https://golang.org/dl/go1.23.12.linux-amd64.tar.gz".to_string()),
             format: Format::TarGz,
@@ -354,8 +356,10 @@ fn golang_go_entry_retains_tag_for_url_template_and_exposes_both_commands() {
     );
 
     let windows = Target { goos: "windows", goarch: "amd64", libc: None };
+    let windows_asset = asset_for(&windows.fields_of(&entry), &windows, context);
+    dbg!(&windows_asset);
     assert_eq!(
-        asset_for(&windows.fields_of(&entry), &windows, context),
+        windows_asset,
         Ok(Some(Asset {
             source: Source::Url("https://golang.org/dl/go1.23.12.windows-amd64.zip".to_string()),
             format: Format::Zip,

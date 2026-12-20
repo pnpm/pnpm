@@ -155,6 +155,7 @@ fn tags_parse_as_undated_releases_without_assets() {
         {"name": "go1.23.12"}
     ]"#;
     let tags = GithubApi::parse_tags("https://example.invalid/tags", body).unwrap();
+    dbg!(&tags);
     assert_eq!(
         tags,
         vec![

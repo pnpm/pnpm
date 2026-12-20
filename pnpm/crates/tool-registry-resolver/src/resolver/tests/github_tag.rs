@@ -1,8 +1,11 @@
+use std::collections::BTreeMap;
+
 use mockito::{
     Matcher,
     Server,
     ServerGuard,
 };
+use pnpm_lockfile::PlatformSelector;
 use pnpm_resolving_resolver_base::{
     LatestQuery,
     ResolveOptions,
@@ -19,9 +22,11 @@ use super::{
 };
 use crate::{
     MissingReleaseTime,
+    asset::Format,
     entry::Entry,
     resolver::releases::exact_tags,
     spec::ToolSpec,
+    variants::downloads_for,
 };
 
 const GO_ENTRY: &str = text_block_fnl! {
@@ -108,6 +113,17 @@ async fn github_tag_resolves_exact_and_latest_with_empty_releases() {
         .expect(1)
         .create_async()
         .await;
+    let exact_ref = server
+        .mock("GET", "/repos/golang/go/git/ref/tags/go1.23.12")
+        .with_body(r#"{"ref": "refs/tags/go1.23.12"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    server
+        .mock("GET", Matcher::Regex("^/repos/golang/go/git/ref/tags/".to_string()))
+        .with_status(404)
+        .create_async()
+        .await;
 
     let resolver = resolver(&server);
     let opts = calc_opts(None);
@@ -121,6 +137,25 @@ async fn github_tag_resolves_exact_and_latest_with_empty_releases() {
 
     let spec = ToolSpec::parse("aqua:golang/go@go1.23.12").unwrap();
     assert_eq!(resolver.selected_version(&spec, None, None).await.unwrap(), "go1.23.12");
+
+    let entry = Entry::parse(GO_ENTRY).unwrap();
+    let (release, version) = resolver.release(&spec, &entry, None).await.unwrap();
+    assert_eq!(version, "go1.23.12");
+    let linux = PlatformSelector { os: "linux".into(), cpu: "x64".into(), libc: None };
+    let versioned = entry.for_version(&release.tag).unwrap();
+    let downloads =
+        downloads_for(&versioned, &release, &linux, Some(std::slice::from_ref(&linux))).unwrap();
+    dbg!(&downloads);
+    assert_eq!(downloads.len(), 1);
+    assert_eq!(downloads[0].url, "https://golang.org/dl/go1.23.12.linux-amd64.tar.gz");
+    assert_eq!(downloads[0].asset.format, Format::TarGz);
+    assert_eq!(
+        downloads[0].asset.commands,
+        BTreeMap::from([
+            ("go".to_string(), "bin/go".to_string()),
+            ("gofmt".to_string(), "bin/gofmt".to_string()),
+        ]),
+    );
 
     let omitted = resolver
         .resolve(&wanted_go("aqua:golang/go"), &opts)
@@ -150,39 +185,26 @@ async fn github_tag_resolves_exact_and_latest_with_empty_releases() {
         .to_string();
     assert_eq!(non_go, "No release of golang/go matches weekly.2012-03-27");
 
+    exact_ref.assert_async().await;
     tags_mock.assert_async().await;
     empty_releases.assert_async().await;
 }
 
 #[tokio::test]
-async fn an_exact_github_tag_older_than_the_pages_reach_is_looked_up_by_ref() {
+async fn an_exact_github_tag_resolves_by_ref_without_paging_tags() {
     let mut server = Server::new_async().await;
     let empty_releases = serve_go_registry(&mut server).await;
-    let newer: Vec<_> = (0..100)
-        .map(|index| serde_json::json!({"name": format!("go1.99.{index}")}))
-        .collect();
-    let pages_mock = server
+    let tags_mock = server
         .mock("GET", "/repos/golang/go/tags")
-        .match_query(Matcher::Regex("page=[1-5]$".to_string()))
-        .with_body(serde_json::Value::Array(newer).to_string())
-        .expect(5)
+        .match_query(Matcher::Any)
+        .with_body("[]")
+        .expect(0)
         .create_async()
         .await;
     let ref_mock = server
         .mock("GET", "/repos/golang/go/git/ref/tags/go1.23.12")
         .with_body(r#"{"ref": "refs/tags/go1.23.12"}"#)
         .expect(1)
-        .create_async()
-        .await;
-    let rc_ref_mock = server
-        .mock("GET", "/repos/golang/go/git/ref/tags/go1.23rc1")
-        .with_body(r#"{"ref": "refs/tags/go1.23rc1"}"#)
-        .expect(1)
-        .create_async()
-        .await;
-    server
-        .mock("GET", "/repos/golang/go/git/ref/tags/vgo1.23rc1")
-        .with_status(404)
         .create_async()
         .await;
 
@@ -197,15 +219,40 @@ async fn an_exact_github_tag_older_than_the_pages_reach_is_looked_up_by_ref() {
     let spec = ToolSpec::parse("aqua:golang/go@go1.23.12").unwrap();
     assert_eq!(resolver.selected_version(&spec, None, None).await.unwrap(), "go1.23.12");
 
-    let filtered = resolver
+    tags_mock.assert_async().await;
+    ref_mock.assert_async().await;
+    empty_releases.assert_async().await;
+}
+
+#[tokio::test]
+async fn a_filtered_exact_github_tag_is_rejected_even_when_its_ref_exists() {
+    let mut server = Server::new_async().await;
+    let empty_releases = serve_go_registry(&mut server).await;
+    server
+        .mock("GET", "/repos/golang/go/tags")
+        .match_query(Matcher::Any)
+        .with_body(tag_items(&["go1.23rc1"]))
+        .create_async()
+        .await;
+    let rc_ref_mock = server
+        .mock("GET", "/repos/golang/go/git/ref/tags/go1.23rc1")
+        .with_body(r#"{"ref": "refs/tags/go1.23rc1"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/golang/go/git/ref/tags/vgo1.23rc1")
+        .with_status(404)
+        .create_async()
+        .await;
+
+    let filtered = resolver(&server)
         .resolve(&wanted_go("aqua:golang/go@go1.23rc1"), &calc_opts(None))
         .await
         .unwrap_err()
         .to_string();
     assert_eq!(filtered, "No release of golang/go matches go1.23rc1");
 
-    pages_mock.assert_async().await;
-    ref_mock.assert_async().await;
     rc_ref_mock.assert_async().await;
     empty_releases.assert_async().await;
 }
@@ -218,6 +265,11 @@ async fn minimum_release_age_honors_missing_release_time_policy_for_tags() {
         .mock("GET", "/repos/golang/go/tags")
         .match_query(Matcher::Regex("page=1$".to_string()))
         .with_body(tag_items(&["go1.24.2", "go1.23.12"]))
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/golang/go/git/ref/tags/go1.23.12")
+        .with_body(r#"{"ref": "refs/tags/go1.23.12"}"#)
         .create_async()
         .await;
 
@@ -261,7 +313,6 @@ async fn minimum_release_age_honors_missing_release_time_policy_for_tags() {
         .unwrap();
     assert!(latest_info.latest_manifest.is_none());
 
-    // Disabling minimumReleaseAge admits undated tags even under Reject.
     let unconstrained = strict
         .resolve(&wanted_go("aqua:golang/go@go1.23.12"), &calc_opts(None))
         .await
@@ -272,35 +323,7 @@ async fn minimum_release_age_honors_missing_release_time_policy_for_tags() {
 }
 
 #[tokio::test]
-async fn strict_missing_release_time_rejects_ref_tag_and_unlisted_tool() {
-    let mut server = Server::new_async().await;
-    serve_go_registry(&mut server).await;
-    let newer: Vec<_> = (0..100)
-        .map(|index| serde_json::json!({"name": format!("go1.99.{index}")}))
-        .collect();
-    server
-        .mock("GET", "/repos/golang/go/tags")
-        .match_query(Matcher::Regex("page=[1-5]$".to_string()))
-        .with_body(serde_json::Value::Array(newer).to_string())
-        .create_async()
-        .await;
-    server
-        .mock("GET", "/repos/golang/go/git/ref/tags/go1.23.12")
-        .with_body(r#"{"ref": "refs/tags/go1.23.12"}"#)
-        .create_async()
-        .await;
-
-    let opts = calc_opts(Some("2026-02-01T00:00:00Z"));
-    let ref_error = resolver(&server)
-        .with_missing_release_time(MissingReleaseTime::Reject)
-        .resolve(&wanted_go("aqua:golang/go@go1.23.12"), &opts)
-        .await
-        .unwrap_err();
-    assert_eq!(
-        ref_error.to_string(),
-        "golang/go go1.23.12 matches go1.23.12 but has no publication time for minimumReleaseAge",
-    );
-
+async fn strict_missing_release_time_rejects_unlisted_tool() {
     let mut unlisted_server = Server::new_async().await;
     serve_registry_page(&mut unlisted_server, 1, new_registry_releases(1)).await;
     unlisted_server
@@ -329,14 +352,22 @@ async fn strict_missing_release_time_rejects_ref_tag_and_unlisted_tool() {
 #[test]
 fn exact_tags_rejects_path_traversal_and_orders_non_numeric_tags_first() {
     let entry = Entry::parse(GO_ENTRY).unwrap();
-    assert_eq!(exact_tags(&entry, "go1.23.12"), ["go1.23.12", "vgo1.23.12"]);
-    assert_eq!(exact_tags(&entry, "1.23.12"), ["v1.23.12", "1.23.12"]);
+    let go_tags = exact_tags(&entry, "go1.23.12");
+    dbg!(&go_tags);
+    assert_eq!(go_tags, ["go1.23.12", "vgo1.23.12"]);
+    let semver_tags = exact_tags(&entry, "1.23.12");
+    dbg!(&semver_tags);
+    assert_eq!(semver_tags, ["v1.23.12", "1.23.12"]);
     for unsafe_selector in ["../heads/main", "foo/../bar", "./v1", "/v1", "a//b"] {
-        assert!(exact_tags(&entry, unsafe_selector).is_empty(), "{unsafe_selector}");
+        let rejected = exact_tags(&entry, unsafe_selector);
+        dbg!(unsafe_selector, &rejected);
+        assert!(rejected.is_empty(), "{unsafe_selector}");
     }
     let unsafe_prefix = Entry::parse(
         "packages:\n  - version_prefix: ../heads/\n    repo_owner: acme\n    repo_name: tool\n",
     )
     .unwrap();
-    assert_eq!(exact_tags(&unsafe_prefix, "1.0.0"), ["1.0.0"]);
+    let filtered = exact_tags(&unsafe_prefix, "1.0.0");
+    dbg!(&filtered);
+    assert_eq!(filtered, ["1.0.0"]);
 }

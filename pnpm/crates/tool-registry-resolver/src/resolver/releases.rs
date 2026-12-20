@@ -258,15 +258,25 @@ impl ToolRegistryResolver {
             selector: locked.map(|locked| locked.version).unwrap_or(spec.selector),
             ..*spec
         };
-        let name = spec.name.to_string();
-        let selector =
-            if lookup.selector.is_empty() { "latest" } else { lookup.selector }.to_string();
         let age = self.release_age(cutoff);
         let Some(repository) = repository_of(entry) else {
             return unlisted_release(&lookup, age);
         };
+        self.repository_release(spec, entry, (&repository, age), locked).await
+    }
+
+    async fn repository_release(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        (repository, age): (&str, ReleaseAge),
+        locked: Option<Locked<'_>>,
+    ) -> Result<(Release, String), ToolResolverError> {
+        let lookup = locked.map(|locked| locked.version).unwrap_or(spec.selector);
+        let name = spec.name.to_string();
+        let selector = if lookup.is_empty() { "latest" } else { lookup }.to_string();
         let source = entry.version_source();
-        let paged = self.paged_release(spec, entry, (source, &repository, age), locked).await?;
+        let paged = self.lookup_repository(spec, entry, (source, repository, age), locked).await?;
         if let Some(selected) = paged.selected {
             return Ok(selected);
         }
@@ -277,6 +287,30 @@ impl ToolRegistryResolver {
             return Err(ToolResolverError::MissingReleaseTime { name, version, selector });
         }
         Err(ToolResolverError::NoMatchingVersion { name, selector })
+    }
+
+    async fn lookup_repository(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        (source, repository, age): (VersionSource, &str, ReleaseAge),
+        locked: Option<Locked<'_>>,
+    ) -> Result<Paged, ToolResolverError> {
+        let direct_first = match source {
+            VersionSource::GithubTag => {
+                locked.is_some() || !is_two_part_tool_version(spec.selector.trim())
+            }
+            VersionSource::GithubRelease => false,
+        };
+        if direct_first {
+            let direct = self
+                .tagged_release(spec, entry, (source, repository, age), locked, Paged::default())
+                .await?;
+            if direct.selected.is_some() || direct.undated.is_some() {
+                return Ok(direct);
+            }
+        }
+        self.paged_release(spec, entry, (source, repository, age), locked).await
     }
 
     pub(super) async fn releases_page(
