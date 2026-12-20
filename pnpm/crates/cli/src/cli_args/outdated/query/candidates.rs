@@ -390,22 +390,21 @@ fn outdated_target(
         specifier: candidate.bare_specifier.to_string(),
         package_name: resolved.package_name.clone(),
     };
-    let display_versions = candidate.current.display_versions(&target);
     Some(OutdatedPackage {
         alias: candidate.alias.to_string(),
         package_name: target_package_name(candidate, target_manifest, &resolved.package_name),
         belongs_to: candidate.group,
         wanted: candidate.current.version.clone(),
         current: candidate.current.version.clone(),
-        target: target.version,
         github_action: false,
         metadata: OutdatedMetadata {
-            display_versions,
+            display_versions: candidate.current.display_versions(&target),
             deprecated,
             workspace: Some(workspace.to_string()),
             declaration: Some(declaration),
             ..target_links(target_manifest)
         },
+        target: target.version,
     })
 }
 
