@@ -336,7 +336,7 @@ async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
         .with_body(locked.to_string())
         .create_async()
         .await;
-    assert_refreshes_locked_version(&server, "1.2").await;
+    assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
 }
 
 #[tokio::test]
@@ -347,10 +347,35 @@ async fn coverage_refresh_uses_the_same_release_as_the_original_range() {
         {"tag_name": "1.2.0"},
     ]);
     serve(&mut server, ENTRY, releases).await;
-    assert_refreshes_locked_version(&server, "1.2.0").await;
+    assert_refreshes_locked_version(&server, "1.2.0", "^1.0.0").await;
 }
 
-async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str) {
+#[tokio::test]
+async fn coverage_refresh_keeps_a_release_reclassified_as_prerelease() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v1.2", "prerelease": true, "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    assert_refreshes_locked_version(&server, "1.2", "latest").await;
+}
+
+#[tokio::test]
+async fn coverage_refresh_compares_both_tags_beyond_the_page_limit() {
+    let mut server = Server::new_async().await;
+    serve_newer_pages(&mut server).await;
+    for tag in ["v1.2", "1.2"] {
+        let assets = if tag == "1.2" { platform_assets(&server, Some(DIGEST)) } else { Vec::new() };
+        server
+            .mock("GET", format!("/repos/acme/tool/releases/tags/{tag}").as_str())
+            .with_body(serde_json::json!({"tag_name": tag, "assets": assets}).to_string())
+            .create_async()
+            .await;
+    }
+    assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
+}
+
+async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str, selector: &str) {
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
         id: format!("tool@aqua:acme/tool@{version}").into(),
@@ -364,7 +389,7 @@ async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str) {
     });
     let result = resolver(server)
         .with_variant_refresh(true)
-        .resolve(&wanted("aqua:acme/tool@^1.0.0"), &opts)
+        .resolve(&wanted(&format!("aqua:acme/tool@{selector}")), &opts)
         .await
         .unwrap()
         .unwrap();
@@ -711,10 +736,8 @@ async fn a_failed_request_for_the_latest_version_is_an_error() {
     assert!(failure.contains("403"), "{failure}");
 }
 
-#[tokio::test]
-async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
-    let mut server = Server::new_async().await;
-    serve_registry_page(&mut server, 1, new_registry_releases(1)).await;
+async fn serve_newer_pages(server: &mut ServerGuard) {
+    serve_registry_page(server, 1, new_registry_releases(1)).await;
     server
         .mock("GET", "/registry/v5.0.0/pkgs/acme/tool/registry.yaml")
         .with_body(ENTRY)
@@ -730,6 +753,12 @@ async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
         .expect(5)
         .create_async()
         .await;
+}
+
+#[tokio::test]
+async fn an_exact_version_older_than_the_pages_reach_is_asked_for_by_tag() {
+    let mut server = Server::new_async().await;
+    serve_newer_pages(&mut server).await;
     let old = serde_json::json!({
         "tag_name": "v1.0.0",
         "assets": platform_assets(&server, Some(DIGEST)),

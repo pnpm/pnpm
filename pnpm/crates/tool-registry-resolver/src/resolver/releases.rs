@@ -9,6 +9,7 @@ use pnpm_github_releases::{
     PAGE_SIZE,
     Release,
 };
+use pnpm_tool_protocol::is_two_part_tool_version;
 
 use super::{
     MAX_PAGES,
@@ -19,6 +20,7 @@ use crate::{
     error::ToolResolverError,
     release::ReleaseError,
     select::{
+        Candidate,
         candidates,
         literal_version,
         select,
@@ -26,13 +28,51 @@ use crate::{
     spec::ToolSpec,
 };
 
-/// What the newest pages of a repository's releases hold for a selector.
+/// Matches from the release pages or the direct tag lookup.
+#[derive(Default)]
 struct Paged {
     selected: Option<(Release, String)>,
     /// A matching version that is newer than the cutoff allows.
     too_new: Option<String>,
-    /// Whether the pages held every release of the repository.
-    is_complete: bool,
+}
+
+impl Paged {
+    fn consider(
+        &mut self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        releases: &[Release],
+        cutoff: Option<Timestamp>,
+        locked_version: Option<&str>,
+    ) -> Result<(), ToolResolverError> {
+        let mut found = candidates(entry, releases).map_err(|reason| entry_error(spec, reason))?;
+        if let Some(version) = locked_version {
+            found.retain(|candidate| candidate.version == version);
+        }
+        let published: Vec<_> = found
+            .iter()
+            .filter(|candidate| candidate.is_published_by(cutoff))
+            .cloned()
+            .collect();
+        if let Some(candidate) = preferred(&published, spec, locked_version) {
+            self.selected = Some((candidate.release.clone(), candidate.version.clone()));
+        } else if self.too_new.is_none() {
+            self.too_new = preferred(&found, spec, locked_version)
+                .map(|candidate| candidate.version.clone());
+        }
+        Ok(())
+    }
+}
+
+// Among tags sharing a locked version, prefer the original selector's choice.
+// A publisher can mark a locked release as a prerelease after installation.
+fn preferred<'c, 'a>(
+    found: &'c [Candidate<'a>],
+    spec: &ToolSpec<'_>,
+    locked_version: Option<&str>,
+) -> Option<&'c Candidate<'a>> {
+    select(found, spec.selector)
+        .or_else(|| locked_version.and_then(|version| select(found, version)))
 }
 
 impl ToolRegistryResolver {
@@ -67,13 +107,7 @@ impl ToolRegistryResolver {
         if let Some(version) = paged.too_new {
             return Err(ToolResolverError::NoMatureMatchingVersion { name, version, selector });
         }
-        let tagged = if paged.is_complete {
-            None
-        } else {
-            self.tagged_release(&lookup, entry, (&repository, cutoff)).await?
-                .filter(|(_, version)| locked_version.is_none_or(|locked| version == locked))
-        };
-        tagged.ok_or(ToolResolverError::NoMatchingVersion { name, selector })
+        Err(ToolResolverError::NoMatchingVersion { name, selector })
     }
 
     pub(super) async fn releases_page(
@@ -119,65 +153,48 @@ impl ToolRegistryResolver {
         (repository, cutoff): (&str, Option<Timestamp>),
         locked_version: Option<&str>,
     ) -> Result<Paged, ToolResolverError> {
-        let mut paged = Paged { selected: None, too_new: None, is_complete: false };
+        let mut paged = Paged::default();
         for page in 1..=MAX_PAGES {
             let releases = self.releases_page(repository, page).await?;
-            let mut found =
-                candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
-            // Different tags can share a lockfile version. Keep the original selector's
-            // preference among them when refreshing platform downloads.
-            if let Some(version) = locked_version {
-                found.retain(|candidate| candidate.version == version);
-            }
-            let published: Vec<_> = found
-                .iter()
-                .filter(|candidate| candidate.is_published_by(cutoff))
-                .cloned()
-                .collect();
-            if let Some(candidate) = select(&published, spec.selector) {
-                paged.selected = Some((candidate.release.clone(), candidate.version.clone()));
+            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
+            if paged.selected.is_some() || releases.len() < PAGE_SIZE {
                 return Ok(paged);
             }
-            paged.too_new = paged.too_new.or_else(|| {
-                select(&found, spec.selector).map(|candidate| candidate.version.clone())
-            });
-            if releases.len() < PAGE_SIZE {
-                paged.is_complete = true;
-                break;
-            }
         }
-        Ok(paged)
+        if paged.too_new.is_some() {
+            return Ok(paged);
+        }
+        self.tagged_release(spec, entry, (repository, cutoff), locked_version).await
     }
 
-    /// The release an exact selector names, asked for by its tag. A
-    /// repository can have more releases than the pages hold.
     async fn tagged_release(
         &self,
         spec: &ToolSpec<'_>,
         entry: &Entry,
         (repository, cutoff): (&str, Option<Timestamp>),
-    ) -> Result<Option<(Release, String)>, ToolResolverError> {
-        for tag in exact_tags(entry, spec.selector) {
+        locked_version: Option<&str>,
+    ) -> Result<Paged, ToolResolverError> {
+        let mut paged = Paged::default();
+        let selector = locked_version.unwrap_or(spec.selector);
+        let compare_tags = locked_version.is_some()
+            || literal_version(selector).is_some_and(is_two_part_tool_version);
+        let mut releases = Vec::new();
+        for tag in exact_tags(entry, selector) {
             let release = self.release_by_tag(repository, &tag).await?;
-            let releases: Vec<Release> = release
-                .as_ref()
-                .clone()
-                .into_iter()
-                .collect();
-            let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
-            let Some(candidate) = select(&found, spec.selector) else {
+            let Some(release) = release.as_ref() else { continue };
+            if compare_tags {
+                releases.push(release.clone());
                 continue;
-            };
-            if !candidate.is_published_by(cutoff) {
-                return Err(ToolResolverError::NoMatureMatchingVersion {
-                    name: spec.name.to_string(),
-                    version: candidate.version.clone(),
-                    selector: spec.selector.to_string(),
-                });
             }
-            return Ok(Some((candidate.release.clone(), candidate.version.clone())));
+            paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked_version)?;
+            if paged.selected.is_some() || paged.too_new.is_some() {
+                return Ok(paged);
+            }
         }
-        Ok(None)
+        if !releases.is_empty() {
+            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
+        }
+        Ok(paged)
     }
 }
 
