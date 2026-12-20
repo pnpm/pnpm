@@ -43,12 +43,24 @@ impl ToolRegistryResolver {
         entry: &Entry,
         cutoff: Option<Timestamp>,
     ) -> Result<(Release, String), ToolResolverError> {
+        self.release_matching(spec, entry, cutoff, None).await
+    }
+
+    pub(super) async fn release_matching(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        cutoff: Option<Timestamp>,
+        locked_version: Option<&str>,
+    ) -> Result<(Release, String), ToolResolverError> {
+        let lookup = ToolSpec { selector: locked_version.unwrap_or(spec.selector), ..*spec };
         let name = spec.name.to_string();
-        let selector = if spec.selector.is_empty() { "latest" } else { spec.selector }.to_string();
+        let selector =
+            if lookup.selector.is_empty() { "latest" } else { lookup.selector }.to_string();
         let Some(repository) = repository_of(entry) else {
-            return unlisted_release(spec);
+            return unlisted_release(&lookup);
         };
-        let paged = self.paged_release(spec, entry, (&repository, cutoff)).await?;
+        let paged = self.paged_release(spec, entry, (&repository, cutoff), locked_version).await?;
         if let Some(selected) = paged.selected {
             return Ok(selected);
         }
@@ -58,7 +70,8 @@ impl ToolRegistryResolver {
         let tagged = if paged.is_complete {
             None
         } else {
-            self.tagged_release(spec, entry, (&repository, cutoff)).await?
+            self.tagged_release(&lookup, entry, (&repository, cutoff)).await?
+                .filter(|(_, version)| locked_version.is_none_or(|locked| version == locked))
         };
         tagged.ok_or(ToolResolverError::NoMatchingVersion { name, selector })
     }
@@ -104,11 +117,18 @@ impl ToolRegistryResolver {
         spec: &ToolSpec<'_>,
         entry: &Entry,
         (repository, cutoff): (&str, Option<Timestamp>),
+        locked_version: Option<&str>,
     ) -> Result<Paged, ToolResolverError> {
         let mut paged = Paged { selected: None, too_new: None, is_complete: false };
         for page in 1..=MAX_PAGES {
             let releases = self.releases_page(repository, page).await?;
-            let found = candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
+            let mut found =
+                candidates(entry, &releases).map_err(|reason| entry_error(spec, reason))?;
+            // Different tags can share a lockfile version. Keep the original selector's
+            // preference among them when refreshing platform downloads.
+            if let Some(version) = locked_version {
+                found.retain(|candidate| candidate.version == version);
+            }
             let published: Vec<_> = found
                 .iter()
                 .filter(|candidate| candidate.is_published_by(cutoff))
@@ -196,7 +216,7 @@ fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
 }
 
 /// The repository whose releases are the tool's versions.
-pub(super) fn repository_of(entry: &Entry) -> Option<String> {
+fn repository_of(entry: &Entry) -> Option<String> {
     Some(format!("{}/{}", entry.text("repo_owner")?, entry.text("repo_name")?))
 }
 

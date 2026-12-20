@@ -8,20 +8,14 @@ use pnpm_resolving_resolver_base::{
     UpdateBehavior,
 };
 
-use pnpm_tool_protocol::is_two_part_tool_version;
-
 use super::{
     ToolRegistryResolver,
     boxed,
-    releases::repository_of,
 };
 use crate::{
     entry::Entry,
     error::ToolResolverError,
-    select::{
-        comparison_version,
-        literal_version,
-    },
+    select::comparison_version,
     spec::ToolSpec,
 };
 
@@ -34,26 +28,11 @@ impl ToolRegistryResolver {
         update: UpdateBehavior,
         cutoff: Option<Timestamp>,
     ) -> Result<(Release, String), ResolveError> {
-        if let Some(locked_version) = locked_version {
-            let version = locked_version
-                .rsplit('@')
-                .next()
-                .unwrap_or(locked_version);
-            let pin = locked_selector(spec, version, entry);
-            let release_spec = ToolSpec { selector: pin.as_deref().unwrap_or(version), ..spec };
-            let selected = self.release(&release_spec, entry, cutoff).await.map_err(boxed)?;
-            if selected.1 != version {
-                return Err(boxed(ToolResolverError::NoMatchingVersion {
-                    name: spec.name.to_string(),
-                    selector: version.to_string(),
-                }));
-            }
-            return Ok(selected);
-        }
-        if update == UpdateBehavior::Latest {
+        if locked_version.is_none() && update == UpdateBehavior::Latest {
             return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
         }
-        self.release(&spec, entry, cutoff).await.map_err(boxed)
+        let version = locked_version.and_then(|locked| locked.rsplit('@').next());
+        self.release_matching(&spec, entry, cutoff, version).await.map_err(boxed)
     }
 
     /// The release an update to the latest moves `spec` to: the newest
@@ -89,17 +68,6 @@ impl ToolRegistryResolver {
             Err(error) => Err(error),
         }
     }
-}
-
-fn locked_selector(spec: ToolSpec<'_>, version: &str, entry: &Entry) -> Option<String> {
-    if !is_two_part_tool_version(version) {
-        return None;
-    }
-    repository_of(entry)?;
-    let tag = literal_version(spec.selector.trim())
-        .filter(|tag| tag.strip_prefix('v') == Some(version))
-        .unwrap_or(version);
-    Some(format!("={tag}"))
 }
 
 /// Whether `selector` names a prerelease version, so it may pick a release

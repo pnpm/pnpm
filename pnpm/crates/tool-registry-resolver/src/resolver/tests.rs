@@ -336,24 +336,39 @@ async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
         .with_body(locked.to_string())
         .create_async()
         .await;
+    assert_refreshes_locked_version(&server, "1.2").await;
+}
+
+#[tokio::test]
+async fn coverage_refresh_uses_the_same_release_as_the_original_range() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v1.2.0", "assets": platform_assets(&server, Some(DIGEST))},
+        {"tag_name": "1.2.0"},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    assert_refreshes_locked_version(&server, "1.2.0").await;
+}
+
+async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str) {
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
-        id: "tool@aqua:acme/tool@1.2".to_string().into(),
+        id: format!("tool@aqua:acme/tool@{version}").into(),
         name: Some("tool".to_string()),
-        version: Some("1.2".to_string()),
+        version: Some(version.to_string()),
         resolution: LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {
             variants: Vec::new(),
         }),
         published_at: None,
         manifest: None,
     });
-    let result = resolver(&server)
+    let result = resolver(server)
         .with_variant_refresh(true)
         .resolve(&wanted("aqua:acme/tool@^1.0.0"), &opts)
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
+    assert_eq!(result.id.to_string(), format!("tool@aqua:acme/tool@{version}"));
     let LockfileResolution::Variations(variants) = result.resolution else {
         panic!("expected variants")
     };
