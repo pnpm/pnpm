@@ -45,9 +45,17 @@ use ssri::Integrity;
 use tokio::sync::OnceCell;
 
 use crate::{
-    entry::Entry,
+    entry::{
+        Entry,
+        VersionSource,
+    },
     error::ToolResolverError,
     release::ReleaseError,
+    select::{
+        MissingReleaseTime,
+        ReleaseAge,
+        comparison_version,
+    },
     spec::ToolSpec,
     variants::{
         downloads_for,
@@ -77,6 +85,12 @@ const MAX_PAGES: usize = 5;
 pub(super) type DownloadCacheFn = dyn Fn(&str, &Integrity, Vec<u8>) + Send + Sync;
 type DownloadCache = Arc<DownloadCacheFn>;
 
+#[derive(Default, Clone)]
+struct PlatformTargets {
+    resolve: Option<Vec<crate::PlatformSelector>>,
+    required: Vec<crate::PlatformSelector>,
+}
+
 /// Resolves `<alias>@aqua:<name>@<selector>`, where `<name>` is a tool of
 /// the registry, and `<alias>@gh-release:<owner>/<repo>@<selector>`.
 #[derive(Clone)]
@@ -86,9 +100,9 @@ pub struct ToolRegistryResolver {
     entry_sources: EntrySources,
     download_cache: Option<DownloadCache>,
     cache: Arc<ToolRegistryCache>,
-    resolve_targets: Option<Vec<crate::PlatformSelector>>,
-    required_targets: Vec<crate::PlatformSelector>,
+    platforms: PlatformTargets,
     refresh: VariantRefresh,
+    missing_release_time: MissingReleaseTime,
 }
 
 #[derive(Default)]
@@ -96,8 +110,8 @@ struct ToolRegistryCache {
     /// The registry revision this resolver reads, chosen once.
     registry_revision: OnceCell<String>,
     entries: CacheMap<String, Entry>,
-    release_pages: CacheMap<(String, usize), Vec<Release>>,
-    releases_by_tag: CacheMap<(String, String), Option<Release>>,
+    release_pages: CacheMap<(VersionSource, String, usize), Vec<Release>>,
+    releases_by_tag: CacheMap<(VersionSource, String, String), Option<Release>>,
     /// The hash and files of each `gh-release:` archive, by URL and the
     /// checksum GitHub reports for it.
     archive_listings: CacheMap<(String, Option<String>), github_release::Listing>,
@@ -137,8 +151,7 @@ impl ToolRegistryResolver {
     pub fn new(http_client: Arc<ThrottledClient>, auth: GitHubAuth) -> Self {
         Self {
             refresh: VariantRefresh::default(),
-            resolve_targets: None,
-            required_targets: Vec::new(),
+            platforms: PlatformTargets::default(),
             http_client,
             github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
             entry_sources: EntrySources {
@@ -147,6 +160,24 @@ impl ToolRegistryResolver {
             },
             download_cache: None,
             cache: Arc::default(),
+            missing_release_time: MissingReleaseTime::Allow,
+        }
+    }
+
+    /// How `minimumReleaseAge` treats a tool version without a publication time,
+    /// such as a tag from `version_source: github_tag`.
+    #[must_use]
+    pub fn with_missing_release_time(mut self, policy: MissingReleaseTime) -> Self {
+        self.missing_release_time = policy;
+        self
+    }
+
+    pub(super) fn release_age(&self, cutoff: Option<Timestamp>) -> ReleaseAge {
+        match cutoff {
+            Some(cutoff) => {
+                ReleaseAge::PublishedBy { cutoff, missing_time: self.missing_release_time }
+            }
+            None => ReleaseAge::Any,
         }
     }
 
@@ -172,8 +203,7 @@ impl ToolRegistryResolver {
         resolve: Option<Vec<crate::PlatformSelector>>,
         required: Vec<crate::PlatformSelector>,
     ) -> Self {
-        self.resolve_targets = resolve;
-        self.required_targets = required;
+        self.platforms = PlatformTargets { resolve, required };
         self
     }
 
@@ -247,12 +277,21 @@ impl ToolRegistryResolver {
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) =
+        let (mut release, version) =
             self.pick_release(spec, &entry, locked, opts.refresh.update, cutoff).await?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
+            let source = entry.version_source();
             let entry = versioned(&entry, &spec, &release)?;
+            self.hydrate_release_assets(
+                source,
+                &entry,
+                &mut release,
+                self.platforms.resolve.as_deref(),
+            )
+            .await
+            .map_err(boxed)?;
             self.variants_of(wanted_dependency, (&spec, &entry), (&release, &version)).await?
         };
         let resolved = result::Resolved {
@@ -295,7 +334,8 @@ impl ToolRegistryResolver {
             Ok((_, version)) => Some(version),
             Err(
                 ToolResolverError::NoMatchingVersion { .. }
-                | ToolResolverError::NoMatureMatchingVersion { .. },
+                | ToolResolverError::NoMatureMatchingVersion { .. }
+                | ToolResolverError::MissingReleaseTime { .. },
             ) => None,
             Err(error) => return Err(boxed(error)),
         };
@@ -372,7 +412,7 @@ impl ToolRegistryResolver {
     ) -> Result<Vec<pnpm_lockfile::PlatformAssetResolution>, ResolveError> {
         let name = spec.name.to_string();
         let mut downloads =
-            downloads_for(entry, release, &result::host(), self.resolve_targets.as_deref())
+            downloads_for(entry, release, &result::host(), self.platforms.resolve.as_deref())
                 .map_err(|reason| {
                     let version = version.to_string();
                     boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
@@ -380,7 +420,7 @@ impl ToolRegistryResolver {
         hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
             .await
             .map_err(boxed)?;
-        let variants = variants(&downloads, self.resolve_targets.as_deref());
+        let variants = variants(&downloads, self.platforms.resolve.as_deref());
         self.check_required(&variants, &name, version)?;
         if variants.is_empty() {
             let version = version.to_string();
@@ -397,7 +437,7 @@ impl ToolRegistryResolver {
         name: &str,
         version: &str,
     ) -> Result<(), ResolveError> {
-        if let Some(target) = self.required_targets
+        if let Some(target) = self.platforms.required
             .iter()
             .find(|target| pnpm_lockfile::select_platform_variant(variants, target).is_none())
         {
@@ -423,16 +463,30 @@ impl ToolRegistryResolver {
         cutoff: Option<Timestamp>,
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
-        let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let (mut release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let source = entry.version_source();
         let entry = versioned(&entry, spec, &release)?;
+        self.hydrate_release_assets(
+            source,
+            &entry,
+            &mut release,
+            self.platforms.resolve.as_deref(),
+        )
+        .await
+        .map_err(boxed)?;
+        let selected = if comparison_version(&version).is_some() {
+            version.clone()
+        } else {
+            release.tag.clone()
+        };
         if spec.source == ToolSource::GitHubRelease {
             let tool = (spec.name, alias.unwrap_or_else(|| spec.short_name()));
             self.matched_assets(tool, &entry, (&release, &version))
                 .map_err(boxed)?;
-            return Ok(version);
+            return Ok(selected);
         }
         let downloads =
-            downloads_for(&entry, &release, &result::host(), self.resolve_targets.as_deref())
+            downloads_for(&entry, &release, &result::host(), self.platforms.resolve.as_deref())
                 .map_err(|reason| {
                     let (name, version) = (spec.name.to_string(), version.clone());
                     boxed(ToolResolverError::NotInstallable { name, version, reason })
@@ -442,7 +496,7 @@ impl ToolRegistryResolver {
             let name = spec.name.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
         }
-        Ok(version)
+        Ok(selected)
     }
 }
 

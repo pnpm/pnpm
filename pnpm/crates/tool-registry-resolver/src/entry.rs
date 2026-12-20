@@ -34,6 +34,13 @@ pub enum EntryError {
     Constraint(#[error(source)] ExpressionError),
 }
 
+/// Where a repository's versions are listed from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum VersionSource {
+    GithubRelease,
+    GithubTag,
+}
+
 /// The fields of a tool, of one of its versions, or of one of its versions
 /// on one platform.
 #[derive(Debug, Clone, PartialEq)]
@@ -184,6 +191,16 @@ impl Entry {
             fields.extend(replacements.map(|merged| ("replacements".to_string(), merged)));
         }
         Self(fields)
+    }
+
+    /// Where the repository's versions come from: its tags when
+    /// `version_source` is `github_tag`, and its GitHub releases otherwise.
+    #[must_use]
+    pub fn version_source(&self) -> VersionSource {
+        match self.text("version_source") {
+            Some("github_tag") => VersionSource::GithubTag,
+            _ => VersionSource::GithubRelease,
+        }
     }
 
     /// Whether an item of `overrides` names a C library.

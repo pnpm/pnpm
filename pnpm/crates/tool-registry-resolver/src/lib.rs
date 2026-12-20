@@ -17,6 +17,7 @@ pub use resolver::{
     RESOLVED_VIA,
     ToolRegistryResolver,
 };
+pub use select::MissingReleaseTime;
 
 mod asset;
 mod entry;

@@ -131,13 +131,13 @@ An install fails when the tool has no download for the platform pnpm runs on. To
 `pnpm-lock.yaml` records the tool as `<name>@aqua:<registry name>@<version>`, such as `jq@aqua:jqlang/jq@1.8.2`, with the download URL and the checksum for every platform its release has a file for. An install from the lockfile makes no request to the registry, and asks GitHub's API only for a download that keeps failing.
 
 * The checksum is the one GitHub reports for the file. When GitHub reports none, pnpm downloads each distinct file it needs to lock and computes its checksum. Use [`supportedArchitectures.resolve`](./settings/dependency-resolution.md#lockfile-coverage-and-local-downloads) to limit the platforms it locks.
-* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads.
+* [`minimumReleaseAge`](./settings/dependency-resolution.md#minimumreleaseage) applies to the tool's release, and to the release of the registry that pnpm reads. When a tool's versions come from GitHub tags or another source without a publication time, [`minimumReleaseAgeIgnoreMissingTime`](./settings/dependency-resolution.md#minimumreleaseageignoremissingtime) decides whether pnpm allows them or fails resolution.
 
 [`pnpm update --latest`](./cli/update.md#--latest--l) moves the selector to the newest stable release and keeps its range operator, such as `^1.8.2` to `^1.9.0`. A selector that names a prerelease newer than the stable release keeps it.
 
 [`pnpm add -g`](./global-packages.md#tools-from-their-publishers) installs a tool globally.
 
-Resolving a tool asks GitHub's API for the tool's releases. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
+Resolving a tool asks GitHub's API for the tool's releases, or for its tags when the registry entry sets `version_source: github_tag`. GitHub allows 60 such requests an hour from one address without a credential. pnpm sends the token in `GH_TOKEN`, or else `GITHUB_TOKEN`, when one is set.
 
 When a download from `https://github.com/<owner>/<repository>/releases/download/` still answers with a server error, `408`, or `429` after the [retries](./settings/network.md#fetchretries), pnpm downloads the file through GitHub's API and checks it against the checksum in `pnpm-lock.yaml`. This takes two API requests for each file.
 

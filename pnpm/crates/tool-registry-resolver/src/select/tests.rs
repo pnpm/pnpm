@@ -1,4 +1,7 @@
 use super::{
+    Maturity,
+    MissingReleaseTime,
+    ReleaseAge,
     candidates,
     select,
 };
@@ -200,8 +203,15 @@ fn a_release_newer_than_the_cutoff_is_not_published_by_it() {
     )
     .unwrap();
     let found = candidates(&entry(serde_json::json!({})), &releases).unwrap();
-    let cutoff = "2026-01-01T00:00:00Z".parse().ok();
-    assert!(!found[0].is_published_by(cutoff));
-    assert!(found[0].is_published_by(None));
-    assert!(found[1].is_published_by(cutoff));
+    let cutoff = "2026-01-01T00:00:00Z".parse().unwrap();
+    let allow = ReleaseAge::PublishedBy { cutoff, missing_time: MissingReleaseTime::Allow };
+    let reject = ReleaseAge::PublishedBy { cutoff, missing_time: MissingReleaseTime::Reject };
+    assert_eq!(found[0].maturity(allow), Maturity::TooNew);
+    assert!(!found[0].is_allowed_by(allow));
+    assert!(found[0].is_allowed_by(ReleaseAge::Any));
+    assert_eq!(found[1].maturity(allow), Maturity::Mature);
+    assert!(found[1].is_allowed_by(allow));
+    assert_eq!(found[1].maturity(reject), Maturity::Undated);
+    assert!(!found[1].is_allowed_by(reject));
+    assert!(found[1].is_allowed_by(ReleaseAge::Any));
 }
