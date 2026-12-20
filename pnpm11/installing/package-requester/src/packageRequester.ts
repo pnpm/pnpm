@@ -220,11 +220,20 @@ async function resolveDependency (
   // A naive approach would be to change the bare specifier to be the exact
   // version of the current pkg if the bare specifier is a range, but this
   // would cause the version returned for calcSpecifier to be different.
+  //
+  // The pin is set on an object that inherits the other preferred versions
+  // rather than on a copy of them. pnpm queues the requests for the direct
+  // dependencies of all workspace projects before the first one settles, so a
+  // copy per request keeps one full set of preferred versions alive for each.
   const preferredVersions: PreferredVersions = (currentPkg?.resolution && !options.update && currentPkg?.name != null && currentPkg?.version != null)
-    ? {
-      ...options.preferredVersions,
-      [currentPkg.name]: { [currentPkg.version]: 'version' },
-    }
+    ? Object.create(options.preferredVersions ?? null, {
+      [currentPkg.name]: {
+        value: { [currentPkg.version]: 'version' },
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      },
+    }) as PreferredVersions
     : options.preferredVersions
 
   return ctx.requestsQueue.add<ResolveResult>(async () => ctx.resolve(wantedDependency, {
