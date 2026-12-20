@@ -1,4 +1,4 @@
-use super::is_tag_path;
+use super::tags::is_tag_path;
 
 #[test]
 fn tag_paths_allow_namespaces_and_reject_dot_segments() {

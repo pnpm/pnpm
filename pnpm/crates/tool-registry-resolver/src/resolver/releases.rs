@@ -1,5 +1,10 @@
 //! Finding the release a request selects.
 
+pub(super) use self::{
+    locked::Locked,
+    tags::exact_tags,
+};
+
 use std::sync::Arc;
 
 use jiff::Timestamp;
@@ -9,17 +14,9 @@ use pnpm_github_releases::{
     PAGE_SIZE,
     Release,
 };
-use pnpm_lockfile::{
-    LockfileResolution,
-    PlatformAssetResolution,
-    PlatformSelector,
-    select_platform_variant,
-};
-use pnpm_tool_protocol::{
-    ToolSource,
-    is_two_part_tool_version,
-};
+use pnpm_tool_protocol::is_two_part_tool_version;
 
+use self::tags::tag_version;
 use super::{
     MAX_PAGES,
     ToolRegistryResolver,
@@ -41,107 +38,10 @@ use crate::{
         select,
     },
     spec::ToolSpec,
-    variants::downloads_for,
 };
 
-#[derive(Clone, Copy)]
-pub(super) struct Locked<'a> {
-    version: &'a str,
-    variants: &'a [PlatformAssetResolution],
-}
-
-impl<'a> Locked<'a> {
-    pub(super) fn new(resolution: &'a LockfileResolution, version: &'a str) -> Self {
-        let version = version
-            .rsplit('@')
-            .next()
-            .unwrap_or(version);
-        let variants = match resolution {
-            LockfileResolution::Variations(variants) if is_two_part_tool_version(version) => {
-                variants.variants.as_slice()
-            }
-            _ => &[],
-        };
-        Self { version, variants }
-    }
-
-    fn targets(self) -> Vec<PlatformSelector> {
-        self.variants
-            .iter()
-            .flat_map(|variant| &variant.targets)
-            .map(|target| PlatformSelector {
-                os: target.os.clone(),
-                cpu: target.cpu.clone(),
-                libc: target.libc.clone(),
-            })
-            .collect()
-    }
-
-    fn matches_assets(self, release: &Release) -> bool {
-        self.variants
-            .iter()
-            .all(|variant| {
-                let LockfileResolution::Binary(binary) = &variant.resolution else {
-                    return false;
-                };
-                release.assets
-                    .iter()
-                    .any(|asset| asset.url == binary.url)
-            })
-    }
-
-    fn matches_downloads(
-        self,
-        spec: &ToolSpec<'_>,
-        entry: &Entry,
-        release: &Release,
-        targets: &[PlatformSelector],
-    ) -> Result<bool, ToolResolverError> {
-        if spec.source == ToolSource::GitHubRelease {
-            return Ok(self.matches_assets(release));
-        }
-        let entry = entry.for_version(&release.tag).map_err(|reason| entry_error(spec, reason))?;
-        // Installation reports asset errors for the selected release.
-        let Ok(downloads) = downloads_for(&entry, release, &super::result::host(), Some(targets))
-        else {
-            return Ok(false);
-        };
-        Ok(targets
-            .iter()
-            .all(|target| {
-                let Some(variant) = select_platform_variant(self.variants, target) else {
-                    return false;
-                };
-                let LockfileResolution::Binary(binary) = &variant.resolution else { return false };
-                downloads
-                    .iter()
-                    .any(|download| download.url == binary.url && download.is_for(target))
-            }))
-    }
-
-    fn retain_matches(
-        self,
-        found: &mut Vec<Candidate<'_>>,
-        spec: &ToolSpec<'_>,
-        entry: &Entry,
-    ) -> Result<(), ToolResolverError> {
-        found.retain(|candidate| candidate.version == self.version);
-        if found.len() < 2 || self.variants.is_empty() {
-            return Ok(());
-        }
-        let targets = self.targets();
-        let mut matching = Vec::new();
-        for candidate in found.iter() {
-            if self.matches_downloads(spec, entry, candidate.release, &targets)? {
-                matching.push(candidate.clone());
-            }
-        }
-        if !matching.is_empty() {
-            *found = matching;
-        }
-        Ok(())
-    }
-}
+mod locked;
+mod tags;
 
 /// Matches from the release or tag pages or the direct tag lookup.
 #[derive(Default)]
@@ -468,74 +368,6 @@ impl ToolRegistryResolver {
 
 fn entry_error(spec: &ToolSpec<'_>, reason: crate::entry::EntryError) -> ToolResolverError {
     ToolResolverError::Entry { name: spec.name.to_string(), reason }
-}
-
-fn tag_version(selector: &str) -> Option<&str> {
-    let literal = literal_version(selector)?;
-    Some(
-        literal
-            .strip_prefix('v')
-            .filter(|version| is_two_part_tool_version(version))
-            .unwrap_or(literal),
-    )
-}
-
-fn is_tag_path(tag: &str) -> bool {
-    let is_addressable = |character: char| {
-        character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+' | '@' | '/')
-    };
-    tag.chars().all(is_addressable)
-        && tag
-            .split('/')
-            .all(|part| !matches!(part, "" | "." | ".."))
-}
-
-/// The tags an exact version or a tag name can have in the entry's
-/// repository. None for a range, which no single tag answers.
-pub(super) fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
-    let literal = tag_version(selector);
-    let is_range = literal.is_none() && Range::parse(selector).is_ok();
-    let selector = literal.unwrap_or(selector);
-    if is_range || selector == "latest" || !is_tag_path(selector) {
-        return Vec::new();
-    }
-    let named = entry
-        .version_prefixes()
-        .into_iter()
-        .flat_map(|prefix| prefixed_tags(prefix, selector));
-    let direct = std::iter::once(selector.to_string());
-    let ordered: Vec<String> = if selector.starts_with(|character: char| character.is_ascii_digit())
-    {
-        named.chain(direct).collect()
-    } else {
-        direct.chain(named).collect()
-    };
-    let mut tags = Vec::new();
-    for tag in ordered {
-        if is_tag_path(&tag) && tag_rule_may_match(entry, &tag) && !tags.contains(&tag) {
-            tags.push(tag);
-        }
-    }
-    tags
-}
-
-fn tag_rule_may_match(entry: &Entry, tag: &str) -> bool {
-    match entry.tag_rule(tag) {
-        Ok(None) => false,
-        Ok(Some(_)) | Err(_) => true,
-    }
-}
-fn prefixed_tags(prefix: &str, selector: &str) -> Vec<String> {
-    let plain = format!("{prefix}{selector}");
-    if selector.starts_with('v') {
-        return vec![plain];
-    }
-    let with_v = format!("{prefix}v{selector}");
-    if selector.starts_with(|character: char| character.is_ascii_digit()) {
-        vec![with_v, plain]
-    } else {
-        vec![plain, with_v]
-    }
 }
 
 /// The repository whose releases or tags are the tool's versions.
