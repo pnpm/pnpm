@@ -2,6 +2,7 @@ use super::{
     PublishArgs,
     PublishFlags,
     configured_publish_branch,
+    packed::with_git_head,
     run_publish_scripts,
 };
 use crate::{
@@ -17,7 +18,11 @@ use pnpm_network::{
     AuthHeaders,
     ThrottledClient,
 };
-use pnpm_publish::PublishNetwork;
+use pnpm_publish::{
+    CommandOutput,
+    PublishNetwork,
+    RunCommand,
+};
 use pnpm_reporter::SilentReporter;
 use pretty_assertions::assert_eq;
 use serde_json::json;
@@ -334,4 +339,30 @@ async fn run_rejects_batch_without_recursive() {
             .as_deref(),
         Some("ERR_PNPM_BATCH_PUBLISH_REQUIRES_RECURSIVE"),
     );
+}
+
+#[test]
+fn with_git_head_sets_missing_or_empty_and_keeps_existing() {
+    const SHA: &str = "c9b30e71d704cd30fa71f2edd1ecc7dcc4985493";
+    struct FixedHead;
+    impl RunCommand for FixedHead {
+        fn run(_: &str, _: &[&str], _: Option<&std::path::Path>) -> std::io::Result<CommandOutput> {
+            Ok(CommandOutput { success: true, stdout: format!("{SHA}\n"), stderr: String::new() })
+        }
+    }
+    struct NoGit;
+    impl RunCommand for NoGit {
+        fn run(_: &str, _: &[&str], _: Option<&std::path::Path>) -> std::io::Result<CommandOutput> {
+            unreachable!("existing gitHead should not spawn git")
+        }
+    }
+    let dir = std::path::Path::new(".");
+    for input in [
+        json!({ "name": "pkg", "version": "1.0.0" }),
+        json!({ "name": "pkg", "version": "1.0.0", "gitHead": "" }),
+    ] {
+        assert_eq!(with_git_head::<FixedHead>(input, dir)["gitHead"], SHA);
+    }
+    let existing = json!({ "name": "pkg", "version": "1.0.0", "gitHead": "existing-sha" });
+    assert_eq!(with_git_head::<NoGit>(existing, dir)["gitHead"], "existing-sha");
 }

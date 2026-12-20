@@ -70,6 +70,18 @@ pub fn is_remote_history_clean<Sys: RunCommand>(cwd: &Path) -> bool {
     }
 }
 
+/// The full commit hash of `HEAD`, or `None` when `cwd` is not in a git
+/// repository or `HEAD` has no commit yet.
+#[must_use]
+pub fn get_head_commit<Sys: RunCommand>(cwd: &Path) -> Option<String> {
+    let output = Sys::run("git", &["rev-parse", "--verify", "HEAD"], Some(cwd)).ok()?;
+    if !output.success {
+        return None;
+    }
+    let sha = output.stdout.trim();
+    is_full_commit_hash(sha).then(|| sha.to_owned())
+}
+
 /// The current branch name, or `None` when HEAD is detached. Reads `.git/HEAD`
 /// first, then falls back to `git symbolic-ref`.
 #[must_use]

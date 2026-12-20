@@ -7,6 +7,7 @@ use super::{
     RunCommand,
     get_branches_containing_head,
     get_current_branch,
+    get_head_commit,
     is_full_commit_hash,
     is_head_detached,
 };
@@ -300,4 +301,44 @@ fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
     ] {
         assert!(!is_full_commit_hash(value), "{value:?} must not pass");
     }
+}
+
+#[test]
+fn get_head_commit_returns_full_sha_when_git_succeeds() {
+    struct GitSaysHead;
+    impl RunCommand for GitSaysHead {
+        fn run(program: &str, args: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
+            assert_eq!(program, "git");
+            assert_eq!(args, ["rev-parse", "--verify", "HEAD"]);
+            Ok(CommandOutput {
+                success: true,
+                stdout: "c9b30e71d704cd30fa71f2edd1ecc7dcc4985493\n".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    assert_eq!(
+        get_head_commit::<GitSaysHead>(Path::new(".")).as_deref(),
+        Some("c9b30e71d704cd30fa71f2edd1ecc7dcc4985493"),
+    );
+}
+
+#[test]
+fn get_head_commit_returns_none_on_failure_or_invalid_sha() {
+    struct GitSaysNotHash;
+    impl RunCommand for GitSaysNotHash {
+        fn run(_: &str, _: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
+            Ok(CommandOutput {
+                success: true,
+                stdout: "not-a-sha\n".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    let dir = Path::new(".");
+    assert_eq!(get_head_commit::<GitFails>(dir), None);
+    assert_eq!(get_head_commit::<GitUnspawnable>(dir), None);
+    assert_eq!(get_head_commit::<GitSaysNotHash>(dir), None);
 }
