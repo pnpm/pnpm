@@ -56,6 +56,7 @@ pub use metadata::{
     extract_author,
     extract_homepage,
     extract_license,
+    person_name,
 };
 pub use project::{
     PROJECT_MANIFEST_BASENAMES,

@@ -81,6 +81,23 @@ fn sbom_omits_a_blank_dependency_author() {
     );
 }
 
+/// An author in npm's `Name <email> (url)` string shorthand is named the
+/// same as in the object form, not with the email and url in the name.
+#[test]
+fn sbom_names_a_person_string_author() {
+    let tmp = copy_fixture("simple-sbom");
+    set_root_author(tmp.path(), "Root Author <root@example.com> (https://root.example)");
+
+    let cyclonedx = run_sbom_json(tmp.path(), "cyclonedx", &[]);
+    assert_eq!(
+        cyclonedx["metadata"]["component"]["authors"],
+        serde_json::json!([{ "name": "Root Author" }]),
+    );
+
+    let spdx = run_sbom_json(tmp.path(), "spdx", &[]);
+    assert_eq!(spdx_package(&spdx, "simple-sbom-test")["supplier"], "Person: Root Author");
+}
+
 #[test]
 fn sbom_spec_version_with_spdx_fails() {
     let tmp = copy_fixture("simple-sbom");
