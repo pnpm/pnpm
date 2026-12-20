@@ -125,6 +125,7 @@ fn hash_resolution<HashState: Hasher>(resolution: &LockfileResolution, state: &m
             6u8.hash(state);
             krate.integrity.hash(state);
         }
+        LockfileResolution::Pypi(pypi) => (8u8, pypi).hash(state),
         LockfileResolution::Custom(custom) => {
             7u8.hash(state);
             custom.resolution_type.as_str().hash(state);

@@ -261,7 +261,7 @@ pub(super) fn read_engines(manifest: Option<&Value>) -> Option<HashMap<String, S
 /// a `:`), and only when the manifest declares one and the resolution
 /// isn't a local directory. Registry packages omit it because their
 /// version is already the depPath suffix.
-/// A registry-qualified or `crate:` dep path carries the version of its
+/// A registry-qualified, `crate:`, or `pypi:` dep path carries the version of its
 /// own, so the explicit version field written for other `:`-containing dep
 /// paths would be redundant.
 pub(super) fn explicit_version(
@@ -272,7 +272,7 @@ pub(super) fn explicit_version(
 ) -> Option<String> {
     (node.dep_path.as_str().contains(':')
         && metadata_key.suffix.registry_qualified().is_none()
-        && metadata_key.suffix.crate_version().is_none()
+        && metadata_key.suffix.named_tool_version().is_none()
         && !matches!(resolution, LockfileResolution::Directory(_)))
     .then(|| {
         manifest

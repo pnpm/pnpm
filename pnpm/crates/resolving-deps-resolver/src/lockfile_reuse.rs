@@ -72,7 +72,7 @@ pub(crate) fn current_pkg_from_lockfile(
     let version = metadata.version
         .clone()
         .or_else(|| metadata_key.suffix.version_semver().map(ToString::to_string))
-        .or_else(|| metadata_key.suffix.crate_version().map(ToString::to_string))
+        .or_else(|| metadata_key.suffix.named_tool_version().map(ToString::to_string))
         .or_else(|| registry_qualified.map(|(_, version)| version.to_string()));
     let resolution = current_resolution(metadata, &metadata_key, registry_context)?;
     let mut manifest_val = synthesize_manifest(&metadata_key.name, version.as_deref(), metadata);
@@ -436,6 +436,7 @@ fn reusable_resolution(resolution: &LockfileResolution) -> Option<ReusableResolu
         | LockfileResolution::Binary(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => return None,
     };
     Some(reusable)

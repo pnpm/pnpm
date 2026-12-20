@@ -131,6 +131,7 @@ fn archive_to_fetch(
         | LockfileResolution::Git(_)
         | LockfileResolution::Variations(_)
         | LockfileResolution::Crate(_)
+        | LockfileResolution::Pypi(_)
         | LockfileResolution::Custom(_) => None,
     }
 }

@@ -9,7 +9,10 @@ use super::{
     pnpr_config_validation::validate_pnpr_config,
 };
 use pnpm_local_spec::is_host_filesystem_specifier;
-use pnpm_tool_protocol::CrateToolRequest;
+use pnpm_tool_protocol::{
+    CrateToolRequest,
+    PypiToolRequest,
+};
 
 /// The install declares a local filesystem dependency (`file:`, `link:`, a bare
 /// local path, or an escaping `workspace:` path) that a remote `pnpr` server
@@ -82,10 +85,12 @@ pub(super) fn check_no_local_lockfile_specs_for_pnpr(
 }
 
 /// Whether only the client can resolve `spec`: a local filesystem dependency,
-/// or a `crate:` tool, which only the `pnpm` command builds.
+/// or a `crate:` or `pypi:` tool, which only the `pnpm` command builds or
+/// installs.
 fn resolves_on_client(spec: &str, dir: &str, is_declared_prefix: &impl Fn(&str) -> bool) -> bool {
     is_host_filesystem_specifier(spec, dir, is_declared_prefix)
         || CrateToolRequest::parse(spec).is_some()
+        || PypiToolRequest::parse(spec).is_some()
 }
 
 pub(super) fn first_local_spec_for_pnpr<'a>(

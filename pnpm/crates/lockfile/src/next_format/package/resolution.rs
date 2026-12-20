@@ -19,6 +19,7 @@ use crate::{
     PlatformAssetResolution,
     PlatformAssetTarget,
     Prefix,
+    PypiResolution,
     RegistryResolution,
     TarballResolution,
     TarballRevision,
@@ -37,8 +38,8 @@ mod crate_form;
 /// variations resolution: without an integrity the entry or the variant
 /// records beside it.
 ///
-/// `Whole` is tried first: it rejects a binary or crate resolution without
-/// its integrity and a variant with its integrity beside its resolution,
+/// `Whole` is tried first: it rejects a binary, crate or wheel resolution
+/// without its integrity and a variant with its integrity beside its resolution,
 /// which `Tagged` reads.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged)]
@@ -56,6 +57,7 @@ pub enum NextTagged<'a> {
     Binary(BinaryWithoutIntegrity),
     Variations(NextVariations<'a>),
     Crate(CrateWithoutIntegrity),
+    Pypi(PypiWithoutIntegrity),
 }
 
 /// [`VariationsResolution`] with each variant's integrity beside its
@@ -85,6 +87,15 @@ pub struct BinaryWithoutIntegrity {
     pub archive: BinaryArchive,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefix: Option<String>,
+}
+
+/// [`PypiResolution`] without its integrity.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct PypiWithoutIntegrity {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub url: String,
 }
 
 /// The fields of an entry that record its resolution, as it is written.
@@ -166,29 +177,41 @@ fn split_integrity(resolution: &LockfileResolution) -> (NextResolution<'_>, Opti
         LockfileResolution::Crate(CrateResolution { integrity }) => {
             (NextResolution::Tagged(NextTagged::Crate(CrateWithoutIntegrity {})), Some(integrity))
         }
+        LockfileResolution::Pypi(wheel) => (
+            NextResolution::Tagged(NextTagged::Pypi(PypiWithoutIntegrity {
+                name: wheel.name.clone(),
+                url: wheel.url.clone(),
+            })),
+            Some(&wheel.integrity),
+        ),
         LockfileResolution::Variations(variations) => {
-            let variants = variations.variants
-                .iter()
-                .map(|variant| {
-                    let (resolution, integrity) = split_integrity(&variant.resolution);
-                    NextVariant {
-                        resolution,
-                        integrity: integrity.cloned(),
-                        targets: variant.targets.clone(),
-                    }
-                })
-                .collect();
-            (NextResolution::Tagged(NextTagged::Variations(NextVariations { variants })), None)
+            (NextResolution::Tagged(NextTagged::Variations(split_variants(variations))), None)
         }
         other => (NextResolution::Whole(Cow::Borrowed(other)), None),
     }
+}
+
+/// `variations` with each variant's integrity beside its resolution.
+fn split_variants(variations: &VariationsResolution) -> NextVariations<'_> {
+    let variants = variations.variants
+        .iter()
+        .map(|variant| {
+            let (resolution, integrity) = split_integrity(&variant.resolution);
+            NextVariant {
+                resolution,
+                integrity: integrity.cloned(),
+                targets: variant.targets.clone(),
+            }
+        })
+        .collect();
+    NextVariations { variants }
 }
 
 /// The resolution an entry records.
 ///
 /// Fails when neither the entry nor `key` names a resolution, as a registry
 /// package without its integrity could be installed without a check, on a
-/// binary or crate resolution without an integrity, on an integrity or a
+/// binary, crate or wheel resolution without an integrity, on an integrity or a
 /// revision the resolution has no place for, and on one that differs from the
 /// one the resolution records.
 pub(super) fn join_resolution(
@@ -268,6 +291,13 @@ fn join_integrity(
         NextResolution::Tagged(NextTagged::Crate(CrateWithoutIntegrity {})) => {
             LockfileResolution::Crate(CrateResolution { integrity: required(key, integrity)? })
         }
+        NextResolution::Tagged(NextTagged::Pypi(wheel)) => {
+            LockfileResolution::Pypi(PypiResolution {
+                name: wheel.name,
+                url: wheel.url,
+                integrity: required(key, integrity)?,
+            })
+        }
         NextResolution::Tagged(NextTagged::Variations(variations)) => {
             reject(key, "integrity", integrity.is_some())?;
             let variants = variations.variants
@@ -303,7 +333,8 @@ fn with_integrity(
         }
         LockfileResolution::Registry(RegistryResolution { integrity, .. })
         | LockfileResolution::Binary(BinaryResolution { integrity, .. })
-        | LockfileResolution::Crate(CrateResolution { integrity }) => integrity,
+        | LockfileResolution::Crate(CrateResolution { integrity })
+        | LockfileResolution::Pypi(PypiResolution { integrity, .. }) => integrity,
         _ => return Err(unexpected(key, "integrity")),
     };
     if *nested != integrity {

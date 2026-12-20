@@ -20,8 +20,8 @@ pub(super) fn is_single_line_key(key: &str) -> bool {
 }
 
 /// Whether a map value renders on a single line. `resolution` is single-line
-/// except for the nested `variations`/`binary` shapes (detected by the `type`
-/// discriminator pnpm's tagged resolutions carry).
+/// except for the nested `variations`/`binary` shapes (detected by the
+/// `type` discriminator pnpm's tagged resolutions carry).
 pub(super) fn is_single_line_map(
     object_key: Option<&str>,
     map: &serde_json::Map<String, super::Value>,

@@ -2154,6 +2154,7 @@ mod sdists;
 mod selection;
 mod shared;
 mod sources;
+mod tools;
 mod update;
 mod validation;
 

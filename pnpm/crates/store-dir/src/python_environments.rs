@@ -56,6 +56,12 @@ impl StoreDir {
         self.root().join("python-envs")
     }
 
+    /// The `pypi:` tools of projects, one directory each. A tool's
+    /// directory is the project its environment belongs to.
+    pub fn pypi_tools(&self) -> PathBuf {
+        self.root().join("pypi-tools")
+    }
+
     /// The directory of the environment generations of the project at the
     /// canonical path `project_root`, created, with a link back to the
     /// project.

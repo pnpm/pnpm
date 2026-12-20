@@ -161,6 +161,7 @@ fn peer_contexts_are_independent_of(lockfile: &Lockfile, dropped: &DroppedEdges)
 }
 
 pub fn prune_unreachable_packages(lockfile: &mut Lockfile) {
+    pnpm_pypi_tool::demote_removed_tools(lockfile);
     let Some(reachable) = reachable_keys(lockfile) else { return };
     let reachable_metadata: HashSet<_> = reachable
         .iter()

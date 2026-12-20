@@ -831,3 +831,71 @@ fn a_crate_tool_slot_is_named_after_its_build_inputs() {
         format!("fake-tool@crate:1.0.0:{integrity}:fake-inputs"),
     );
 }
+
+#[test]
+fn a_python_tool_slot_is_named_after_its_wheels_its_python_and_its_build_inputs() {
+    use pnpm_lockfile::PypiResolution;
+
+    struct FakeBuilder;
+    impl pnpm_pypi_tool::PypiToolBuilder for FakeBuilder {
+        fn resolve<'a>(
+            &'a self,
+            _name: &'a str,
+            _specifiers: &'a str,
+        ) -> pnpm_pypi_tool::BuilderFuture<'a, pnpm_pypi_tool::ResolvedPypiTool> {
+            Box::pin(async { unreachable!("the slot identity resolves nothing") })
+        }
+
+        fn build<'a>(
+            &'a self,
+            _tool: pnpm_pypi_tool::LockedPypiTool<'a>,
+        ) -> pnpm_pypi_tool::BuilderFuture<'a, std::path::PathBuf> {
+            Box::pin(async { unreachable!("the slot identity installs nothing") })
+        }
+
+        fn build_inputs(&self) -> String {
+            "fake-inputs".to_string()
+        }
+    }
+    pnpm_pypi_tool::set_builder(std::sync::Arc::new(FakeBuilder));
+    let wheel = |file_name: &str| {
+        PypiResolution::new(
+            file_name.to_string(),
+            format!("https://files.example.test/{file_name}"),
+            "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=".parse().unwrap(),
+        )
+    };
+    let key: PackageKey = "fake-tool@pypi:1.0".parse().unwrap();
+    let identified_with = |file_names: &[&str], python: &str| {
+        let wheels = file_names
+            .iter()
+            .copied()
+            .map(wheel)
+            .collect();
+        let resolution = pnpm_pypi_tool::wheel_resolution(wheels).expect("a resolution");
+        let mut metadata = package_metadata(resolution, None);
+        metadata.engines = Some(HashMap::from([("python".to_string(), python.to_string())]));
+        let packages = HashMap::from([(key.clone(), metadata)]);
+        let snapshots = HashMap::from([(key.clone(), SnapshotEntry::default())]);
+        let graph = super::super::graph_hash::lockfile_to_dep_graph(
+            &snapshots,
+            Some(&packages),
+            None,
+            &crate::host_platform_selector(),
+        );
+        graph[&key.to_string()].full_pkg_id.clone()
+    };
+
+    let pure = ["fake_tool-1.0-py3-none-any.whl"];
+    let slot = identified_with(&pure, "3.13");
+    assert!(slot.starts_with("fake-tool@pypi:1.0:"), "{slot}");
+    assert!(slot.ends_with(":fake-inputs:python-3.13"), "{slot}");
+    assert_eq!(slot, identified_with(&pure, "3.13"));
+    assert_ne!(slot, identified_with(&pure, "3.12"));
+    assert_ne!(slot, identified_with(&["fake_tool-1.0-py2.py3-none-any.whl"], "3.13"));
+
+    let native = ["fake_tool-1.0-cp313-cp313-win_amd64.whl", "fake_tool-1.0-cp313-cp313-win32.whl"];
+    let slot = identified_with(&native, "3.13");
+    assert!(slot.ends_with(":fake-inputs:python-3.13"), "{slot}");
+    assert_ne!(slot, identified_with(&native[..1], "3.13"));
+}

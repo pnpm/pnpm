@@ -14,6 +14,7 @@ use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::LogEvent;
 use pnpm_tool_protocol::{
     CrateToolRequest,
+    PypiToolRequest,
     RegistryToolRequest,
 };
 
@@ -36,6 +37,10 @@ impl AddSelector {
         }
         if let Some((alias, request)) = CrateToolRequest::from_selector(package_selector) {
             let tool = super::crate_tool::resolve_added_crate_tool(alias, request, inputs).await?;
+            return Ok(Self { protocol: None, aliasless: Some(tool) });
+        }
+        if let Some((alias, request)) = PypiToolRequest::from_selector(package_selector) {
+            let tool = super::pypi_tool::resolve_added_pypi_tool(alias, request, inputs).await?;
             return Ok(Self { protocol: None, aliasless: Some(tool) });
         }
         let parsed =

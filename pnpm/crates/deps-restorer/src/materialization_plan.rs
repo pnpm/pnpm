@@ -300,7 +300,8 @@ pub struct RequestedSkips {
 }
 
 /// Compute the snapshots this install must not materialize: the
-/// installability skips, the `--no-optional` exclusions, the
+/// installability skips, the distributions of the environments of Python
+/// tools, the `--no-optional` exclusions, the
 /// `--no-runtime` direct-runtime skips, the reachability closure
 /// over all of them, and the local directory skips of `pnpm fetch`.
 ///
@@ -329,6 +330,9 @@ pub fn compute_skip_set<Reporter: pnpm_reporter::Reporter>(
             _ => inputs.seed,
         };
 
+    if let Some(snapshots) = inputs.entries.snapshots {
+        crate::installability::skip_python_distributions(&mut skipped, inputs.importers, snapshots);
+    }
     add_excluded_groups(&mut skipped, inputs.requested, inputs.entries, inputs.importers);
     extend_skipped_with_dependency_closure(
         &mut skipped,

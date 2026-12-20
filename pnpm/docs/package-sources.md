@@ -55,7 +55,7 @@ Such a dependency is recorded in that ecosystem's own manifest and lockfile, not
 
 ### Tools
 
-The `tool:`, `aqua:`, `gh-release:`, and `crate:` protocols install runtimes and command-line tools. See [Tools](./tools.md).
+The `tool:`, `aqua:`, `gh-release:`, `crate:`, and `pypi:` protocols install runtimes and command-line tools. In `devDependencies`, a `crate:` or `pypi:` entry is a tool and not a dependency of that ecosystem. See [Tools](./tools.md).
 
 ### Named registries
 

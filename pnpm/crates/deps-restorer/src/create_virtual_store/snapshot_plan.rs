@@ -264,8 +264,17 @@ fn schedule_local_replacement(
                 probe.policy.allow_build_policy,
             ))
         }
-        Some(LockfileResolution::Variations(_)) => probe.slot_replacements
-            .schedule_runtime_if_stale(probe.layout, snapshot_key, cache_keys.get(snapshot_key)),
+        // The wheels of a Python tool are variants too, and its slot holds
+        // no archive.
+        Some(resolution @ LockfileResolution::Variations(_))
+            if resolution.pypi_wheels().is_none() =>
+        {
+            probe.slot_replacements.schedule_runtime_if_stale(
+                probe.layout,
+                snapshot_key,
+                cache_keys.get(snapshot_key),
+            )
+        }
         _ => Ok(false),
     }
 }

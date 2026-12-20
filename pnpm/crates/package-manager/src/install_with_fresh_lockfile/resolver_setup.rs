@@ -451,6 +451,7 @@ impl ResolverChainInputs<'_> {
             Box::new(self.tarball_resolver()),
             Box::new(local_scheme_resolver),
             Box::new(pnpm_crate_tool::CrateToolResolver),
+            Box::new(self.pypi_tool_resolver()),
         ]);
         #[cfg(feature = "runtime-provisioning")]
         chain.extend(runtime_resolvers::runtime_resolvers(self, npm_resolver));
@@ -464,6 +465,14 @@ impl ResolverChainInputs<'_> {
             pnpm_resolving_local_resolver::LocalFilesystemPolicy::WorkspaceOnly => {}
         }
         chain
+    }
+
+    fn pypi_tool_resolver(&self) -> pnpm_pypi_tool::PypiToolResolver {
+        pnpm_pypi_tool::PypiToolResolver {
+            relock_environments: self.project.lockfile.is_some_and(|lockfile| {
+                crate::fast_update_settings::platform_drift(lockfile, self.config).is_some()
+            }),
+        }
     }
 
     fn prefetch_context<'p>(

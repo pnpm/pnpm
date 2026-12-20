@@ -22,6 +22,7 @@ use pnpm_lockfile::{
     PackageMetadata,
     PeerBindings,
     PkgName,
+    Prefix,
     SnapshotDepRef,
     SnapshotEntry,
 };
@@ -170,6 +171,13 @@ fn scan_dependency_edge(
     dep_ref: &SnapshotDepRef,
 ) {
     let Some(child_key) = dep_ref.resolve(alias) else { return };
+    // The dependencies of a Python tool are the distributions of its
+    // environment, which the tool's own resolution chose.
+    if parent.parent_key.suffix.prefix() == Prefix::Pypi
+        && child_key.suffix.prefix() == Prefix::Pypi
+    {
+        return;
+    }
     let child_meta = metadata_for(ctx.packages, &child_key);
     let Some(resolved_via) = exotic_resolved_via(alias, &child_key, child_meta, ctx.scope) else {
         return;
