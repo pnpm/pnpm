@@ -209,7 +209,7 @@ fn workspace_scope(
 
 /// Check what every workspace project, selected or not, requires of the
 /// host, per [`ProjectHost`].
-fn check_project_requirements<Reporter: self::Reporter>(
+pub(super) fn check_project_requirements<Reporter: self::Reporter>(
     cfg: &Config,
     workspace_root: &Path,
     projects: &[pnpm_workspace::Project],
@@ -360,7 +360,7 @@ fn selected_project_dirs(selection: &RecursiveSelection<'_>) -> Arc<HashSet<Path
 
 /// The projects an install materializes, per [`install_dirs`], and the
 /// direct dependencies of them it keeps.
-fn install_targets(
+pub(super) fn install_targets(
     selected_dirs: &HashSet<PathBuf>,
     projects: &[pnpm_workspace::Project],
     workspace_root: &Path,

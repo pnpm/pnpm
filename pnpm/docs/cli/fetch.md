@@ -12,14 +12,10 @@ A missing package manifest is not created.
 
 ## Workspaces
 
-Use `--filter` to fetch only the packages that `pnpm install` with the same
-filter needs. That includes the workspace root's dependencies.
-With `sharedWorkspaceLockfile: false`, use `pnpm -r fetch` to fetch packages
-from each project's lockfile.
+Use [`--filter`](../filtering.md) or `--filter-prod` to fetch only the packages that a `pnpm install` with the same filter needs. That includes the workspace root's dependencies. With [`sharedWorkspaceLockfile: false`](../workspaces.md#sharedworkspacelockfile), use `pnpm -r fetch` to fetch packages from each project's lockfile.
 
-Selecting projects requires their package manifests. A filter that matches no
-project on disk fetches nothing. The manifests' dependency fields do not change
-what is fetched from the lockfile.
+When the workspace uses a [shared lockfile](../workspaces.md#sharedworkspacelockfile), you may filter by path and graph selectors such as `./packages/app` or `{packages/app}...` without any `package.json` manifests present.
+Package-name selectors still require the projects' package manifests to be present.
 
 ## Usage scenario
 
@@ -56,13 +52,14 @@ As long as there are no changes to `package.json`, `pnpm-lock.yaml`, `pnpm-works
 `RUN pnpm install --frozen-lockfile --prod`, which cost most of the time
 when building a docker image.
 
-However, modification to `package.json` may happen much more frequently than
-we expect, because it does not only contain dependencies, but may also
-contain the version number, scripts, and arbitrary configuration for any other
-tool.
+However, `package.json` files change often without changing dependencies, for
+example on version bumps or edits to `scripts`. A Dockerfile for a monorepo
+also has to copy every workspace `package.json` into the image.
 
-It's also hard to maintain a Dockerfile that builds a monorepo project, it may
-look like
+`pnpm install` also needs every file that your own `postinstall` scripts use,
+which makes a cache miss more likely.
+
+For example, a Dockerfile that builds a monorepo project without `pnpm fetch` might look like:
 
 ```dockerfile title="Dockerfile"
 FROM ghcr.io/pnpm/pnpm:12
@@ -84,6 +81,17 @@ COPY patches patches
 COPY packages/foo/package.json packages/foo/
 COPY packages/bar/package.json packages/bar/
 
+# Runtimes supporting Dockerfile 1.20+ syntax (`# syntax=docker/dockerfile:1`)
+# can use `COPY --parents` to copy multiple manifests without enumerating them,
+# but this still invalidates caches if any package.json file in the workspace
+# is modified
+COPY --parents packages/*/package.json ./
+
+# We also need to copy in anything needed to run our own `postinstall` scripts,
+# further increasing the likelihood of a cache miss
+COPY packages/foo/postinstall-scripts packages/foo/postinstall-scripts
+COPY packages/foo/src packages/foo/src
+
 RUN pnpm install --frozen-lockfile --prod
 
 # Bundle app source
@@ -94,10 +102,12 @@ CMD [ "node", "server.js" ]
 
 ```
 As you can see, the Dockerfile has to be updated when you add or remove
-sub-packages.
+sub-packages, and there are many scenarios where the Docker layer cache
+for the expensive `pnpm install` step cannot be reused across builds.
 
-`pnpm fetch` solves the above problem perfectly by providing the ability
-to load packages into the virtual store using only information from a lockfile and a configuration file (`pnpm-workspace.yaml`).
+`pnpm fetch` solves these problems by loading packages
+into the virtual store using only information from a lockfile and a configuration
+file (`pnpm-workspace.yaml`).
 
 ```dockerfile title="Dockerfile"
 FROM ghcr.io/pnpm/pnpm:12
@@ -106,32 +116,34 @@ RUN pnpm runtime set node 22 -g
 
 WORKDIR /app
 
-# pnpm fetch does require only lockfile
 COPY pnpm-lock.yaml pnpm-workspace.yaml ./
 
 # If you patched any package, include patches before running pnpm fetch
 COPY patches patches
 
-RUN pnpm fetch --prod
+RUN pnpm fetch --prod --filter-prod '{packages/backend-api}...'
 
 
 COPY . ./
-RUN pnpm install -r --offline --prod
+RUN pnpm install --offline --prod --filter-prod '{packages/backend-api}...'
 
 
 EXPOSE 8080
 CMD [ "node", "server.js" ]
 ```
 
-It works for both simple and monorepo projects, `--offline` enforces
-pnpm not to communicate with the package registry as all needed packages are
-already present in the virtual store.
+This works for both single-package and monorepo projects. For a single-package
+project, omit `--filter-prod '{packages/backend-api}...'` and run
+`pnpm fetch --prod` followed by `pnpm install --offline --prod`. `--offline`
+forces pnpm not to communicate with the package registry as all needed packages
+are already present in the virtual store.
 
-As long as the lockfile is not changed, the build cache is valid up to the
-layer, so `RUN pnpm install -r --offline --prod`, will save you much
-time.
+As long as the lockfile and the workspace config do not change, Docker reuses
+the `pnpm fetch` layer. Source changes invalidate the layers from `COPY . ./`
+on, but the offline install that follows downloads nothing.
 
-
+`pnpm-workspace.yaml` is optional. With it, pnpm finds the workspace root and
+applies your workspace settings.
 
 :::note
 
