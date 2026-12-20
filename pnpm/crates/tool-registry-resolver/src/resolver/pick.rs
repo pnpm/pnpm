@@ -36,7 +36,14 @@ impl ToolRegistryResolver {
                     .unwrap_or(locked_version),
                 ..spec
             };
-            return self.release(&release_spec, entry, cutoff).await.map_err(boxed);
+            let selected = self.release(&release_spec, entry, cutoff).await.map_err(boxed)?;
+            if selected.1 != release_spec.selector {
+                return Err(boxed(ToolResolverError::NoMatchingVersion {
+                    name: spec.name.to_string(),
+                    selector: release_spec.selector.to_string(),
+                }));
+            }
+            return Ok(selected);
         }
         if update == UpdateBehavior::Latest {
             return self.latest_release(spec, entry, cutoff).await.map_err(boxed);

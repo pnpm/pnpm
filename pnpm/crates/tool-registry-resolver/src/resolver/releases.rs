@@ -3,10 +3,7 @@
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use node_semver::{
-    Range,
-    Version,
-};
+use node_semver::Range;
 
 use pnpm_github_releases::{
     PAGE_SIZE,
@@ -23,6 +20,7 @@ use crate::{
     release::ReleaseError,
     select::{
         candidates,
+        literal_version,
         select,
     },
     spec::ToolSpec,
@@ -170,7 +168,9 @@ fn entry_error(spec: &ToolSpec<'_>, reason: crate::entry::EntryError) -> ToolRes
 /// The tags an exact version or a tag name can have in the entry's
 /// repository. None for a range, which no single tag answers.
 fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
-    let is_range = Version::parse(selector).is_err() && Range::parse(selector).is_ok();
+    let literal = literal_version(selector);
+    let is_range = literal.is_none() && Range::parse(selector).is_ok();
+    let selector = literal.unwrap_or(selector);
     let is_addressable = |character: char| {
         character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+' | '@' | '/')
     };

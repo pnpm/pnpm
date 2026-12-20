@@ -324,15 +324,15 @@ async fn a_specifier_that_names_no_registry_tool_is_left_to_other_resolvers() {
 async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([
-        {"tag_name": "v1.3.0"},
-        {"tag_name": "v1.2.0", "assets": platform_assets(&server, Some(DIGEST))},
+        {"tag_name": "v1.2.1"},
+        {"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))},
     ]);
     serve(&mut server, ENTRY, releases).await;
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {
-        id: "tool@aqua:acme/tool@1.2.0".to_string().into(),
+        id: "tool@aqua:acme/tool@1.2".to_string().into(),
         name: Some("tool".to_string()),
-        version: Some("1.2.0".to_string()),
+        version: Some("1.2".to_string()),
         resolution: LockfileResolution::Variations(pnpm_lockfile::VariationsResolution {
             variants: Vec::new(),
         }),
@@ -345,7 +345,7 @@ async fn changed_coverage_refreshes_downloads_at_the_locked_version() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2.0");
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
     let LockfileResolution::Variations(variants) = result.resolution else {
         panic!("expected variants")
     };
@@ -481,7 +481,13 @@ async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([{"tag_name": "v2.1"}, {"tag_name": "v2.0.0"}]);
     serve(&mut server, ENTRY, releases).await;
-    for (previous, expected) in [("^1.0.0", "^2.1"), ("~1.0.0", "~2.1"), ("1.0.0", "2.1")] {
+    for (previous, expected) in [
+        ("^1.0.0", "^2.1"),
+        ("~1.0.0", "~2.1"),
+        ("1.0.0", "2.1"),
+        ("=1.0.0", "=2.1"),
+        ("=1.0", "=2.1"),
+    ] {
         let result = update_latest(&server, &format!("aqua:acme/tool@{previous}"))
             .await
             .unwrap();

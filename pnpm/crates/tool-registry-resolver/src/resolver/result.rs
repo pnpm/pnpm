@@ -97,6 +97,9 @@ fn normalized_bare_specifier(
     let Some(parsed) = comparison_version(version) else {
         return spec.with_selector(version);
     };
+    if spec.selector.strip_prefix('=').is_some_and(is_two_part_tool_version) {
+        return spec.with_selector(&format!("={version}"));
+    }
     let selector = calc_version_range(
         &parsed,
         wanted_dependency.prev_specifier.as_deref(),

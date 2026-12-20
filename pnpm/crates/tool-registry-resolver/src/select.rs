@@ -96,6 +96,15 @@ impl Candidate<'_> {
     }
 }
 
+pub(crate) fn literal_version(selector: &str) -> Option<&str> {
+    let literal = selector
+        .strip_prefix('=')
+        .unwrap_or(selector)
+        .trim_start();
+    let version = literal.strip_prefix('v').unwrap_or(literal);
+    (is_two_part_tool_version(version) || Version::parse(literal).is_ok()).then_some(literal)
+}
+
 /// The candidate `selector` names: the newest version in a semver range, the
 /// newest stable version for no selector or `latest`, or the release whose
 /// tag or version is the selector.
@@ -108,21 +117,26 @@ pub fn select<'c, 'a>(
     if selector.is_empty() || selector == "latest" {
         return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
     }
-    let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
-    let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
-    let named = || {
-        candidates
-            .iter()
-            .find(has_tag)
-            .or_else(|| candidates.iter().find(has_version))
-    };
-    let exact = Version::parse(selector).is_ok();
+    let literal = literal_version(selector);
+    let tag = literal.unwrap_or(selector);
+    let version = literal
+        .and_then(|text| text.strip_prefix('v'))
+        .unwrap_or(tag);
+    let named = || by_name(candidates, tag, version);
+    let two_part = is_two_part_tool_version(version);
+    if literal.is_some() {
+        let found = named();
+        if found.is_some() || (two_part && selector.starts_with('=')) {
+            return found;
+        }
+    }
+    let full_pin = literal.is_some() && !two_part;
     let in_range = Range::parse(selector)
         .ok()
         .and_then(|range| {
             let satisfies = |candidate: &&Candidate<'_>| {
                 // A full version pin may be on a later page than its two-part equivalent.
-                if exact && is_two_part_tool_version(&candidate.version) {
+                if full_pin && is_two_part_tool_version(&candidate.version) {
                     return false;
                 }
                 candidate.semver
@@ -131,13 +145,22 @@ pub fn select<'c, 'a>(
             };
             newest(candidates.iter().filter(satisfies))
         });
-    if (exact || is_two_part_tool_version(selector.strip_prefix('v').unwrap_or(selector)))
-        && let Some(literal) = named()
-        && in_range.is_some_and(|best| best.semver == literal.semver)
-    {
-        return Some(literal);
-    }
     in_range.or_else(named)
+}
+
+fn by_name<'c, 'a>(
+    candidates: &'c [Candidate<'a>],
+    tag: &str,
+    version: &str,
+) -> Option<&'c Candidate<'a>> {
+    candidates
+        .iter()
+        .find(|candidate| candidate.release.tag == tag)
+        .or_else(|| {
+            candidates
+                .iter()
+                .find(|candidate| candidate.version == version)
+        })
 }
 
 /// The highest version, or the first candidate when none is a semver

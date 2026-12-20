@@ -115,7 +115,7 @@ The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
 * `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
-For range matching, pnpm treats a two-part version like `26.1` as `26.1.0`. The lockfile and `pnpm outdated` keep the published version, `26.1`.
+For range matching, pnpm treats a two-part version like `26.1` as `26.1.0`. The lockfile and `pnpm outdated` keep the published version, `26.1`. Use `=26.1` to pin that release.
 
 `pnpm install` links the tool's commands into `node_modules/.bin`, as for [every tool](#how-a-tool-is-installed). The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
