@@ -233,57 +233,42 @@ test('a custom resolver receives inherited preferredVersions as own entries', as
 })
 
 test('a custom resolver reads inherited preferredVersions by name and its writes stay in its view', async () => {
-  let lookedUp: unknown
-  let hasOther: boolean | undefined
-  let childOwnsWrite: boolean | undefined
-  let fallback: unknown
-  const customResolver: CustomResolver = {
-    canResolve: () => true,
-    resolve: (_wantedDependency, opts) => {
-      const preferred = opts.preferredVersions as unknown as Record<string, unknown>
-      lookedUp = preferred.other
-      hasOther = 'other' in preferred && Object.hasOwn(preferred, 'other') && !('constructor' in preferred)
-      Object.setPrototypeOf(preferred, { fallback: { '5.0.0': 'version' } })
-      fallback = preferred.fallback
-      const child = Object.create(preferred) as Record<string, unknown>
-      child.any = { '4.0.0': 'version' }
-      childOwnsWrite = Object.hasOwn(child, 'any') && Object.hasOwn(preferred, 'any') && preferred.any !== child.any
-      preferred.other = { '3.0.0': 'version' }
-      delete preferred.any
-      return {
-        id: 'test@1.0.0',
-        resolution: { tarball: 'file://test.tgz', integrity: 'sha512-test' },
-      }
-    },
-  }
+  const { inherited, preferredVersions } = createInheritedPreferredVersions()
+  const view = await viewOfPreferredVersions(preferredVersions)
 
-  const { resolve: resolvePackage } = createResolver(async () => new Response(''), () => undefined, {
-    customResolvers: [customResolver],
-    cacheDir: '/tmp/test-cache',
-    offline: false,
-    preferOffline: false,
-    retry: {},
-    timeout: 60000,
-    storeDir: '.store',
-    registriesByScope: { default: 'https://registry.npmjs.org/' },
-  })
+  expect(view.other).toEqual({ '2.0.0': 'version' })
+  expect('other' in view).toBe(true)
+  expect(Object.hasOwn(view, 'other')).toBe(true)
+  expect('constructor' in view).toBe(false)
 
-  const inherited = { other: { '2.0.0': 'version' } }
-  const preferredVersions = Object.create(inherited, {
-    any: { value: { '1.0.0': 'version' }, configurable: true, enumerable: true, writable: true },
-  }) as Record<string, Record<string, 'version' | 'range' | 'tag'>>
+  view.other = { '3.0.0': 'version' }
+  delete view.any
 
-  await resolvePackage(
-    { alias: 'any', bareSpecifier: '1.0.0' },
-    { lockfileDir: '/test', projectDir: '/test', preferredVersions }
-  )
-
-  expect(lookedUp).toEqual({ '2.0.0': 'version' })
-  expect(hasOther).toBe(true)
-  expect(childOwnsWrite).toBe(true)
-  expect(fallback).toEqual({ '5.0.0': 'version' })
+  expect(view.other).toEqual({ '3.0.0': 'version' })
+  expect(view.any).toBeUndefined()
   expect(inherited.other).toEqual({ '2.0.0': 'version' })
   expect(preferredVersions.any).toEqual({ '1.0.0': 'version' })
+})
+
+test('a write through an object that inherits from the preferredVersions view lands on that object', async () => {
+  const { preferredVersions } = createInheritedPreferredVersions()
+  const view = await viewOfPreferredVersions(preferredVersions)
+  const child = Object.create(view) as Record<string, unknown>
+
+  child.any = { '4.0.0': 'version' }
+
+  expect(Object.hasOwn(child, 'any')).toBe(true)
+  expect(view.any).toEqual({ '1.0.0': 'version' })
+})
+
+test('a prototype change on the preferredVersions view applies to lookups by name', async () => {
+  const { preferredVersions } = createInheritedPreferredVersions()
+  const view = await viewOfPreferredVersions(preferredVersions)
+
+  Object.setPrototypeOf(view, { fallback: { '5.0.0': 'version' } })
+
+  expect(view.fallback).toEqual({ '5.0.0': 'version' })
+  expect(view.other).toEqual({ '2.0.0': 'version' })
 })
 
 test('a custom resolver receives a preferred version of a package named __proto__ as an own entry', async () => {
@@ -611,3 +596,35 @@ test('custom resolver receives currentPkg when provided', async () => {
   expect(result2.id).toBe('existing:test-package@1.0.0')
   expect(result2.resolution).toBe(existingResolution)
 })
+
+type PreferredVersionsMap = Record<string, Record<string, 'version' | 'range' | 'tag'>>
+
+function createInheritedPreferredVersions (): { inherited: PreferredVersionsMap, preferredVersions: PreferredVersionsMap } {
+  const inherited: PreferredVersionsMap = { other: { '2.0.0': 'version' } }
+  const preferredVersions = Object.create(inherited, {
+    any: { value: { '1.0.0': 'version' }, configurable: true, enumerable: true, writable: true },
+  }) as PreferredVersionsMap
+  return { inherited, preferredVersions }
+}
+
+async function viewOfPreferredVersions (preferredVersions: PreferredVersionsMap): Promise<Record<string, unknown>> {
+  const resolve = jest.fn<NonNullable<CustomResolver['resolve']>>(() => ({
+    id: 'test@1.0.0',
+    resolution: { tarball: 'file://test.tgz', integrity: 'sha512-test' },
+  }))
+  const { resolve: resolvePackage } = createResolver(async () => new Response(''), () => undefined, {
+    customResolvers: [{ canResolve: () => true, resolve }],
+    cacheDir: '/tmp/test-cache',
+    offline: false,
+    preferOffline: false,
+    retry: {},
+    timeout: 60000,
+    storeDir: '.store',
+    registriesByScope: { default: 'https://registry.npmjs.org/' },
+  })
+  await resolvePackage(
+    { alias: 'any', bareSpecifier: '1.0.0' },
+    { lockfileDir: '/test', projectDir: '/test', preferredVersions }
+  )
+  return resolve.mock.calls[0][1].preferredVersions as unknown as Record<string, unknown>
+}
