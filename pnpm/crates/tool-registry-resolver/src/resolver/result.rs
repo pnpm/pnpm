@@ -22,7 +22,10 @@ use pnpm_tool_protocol::{
 };
 
 use crate::{
-    select::comparison_version,
+    select::{
+        comparison_version,
+        literal_version,
+    },
     spec::ToolSpec,
 };
 
@@ -97,7 +100,7 @@ fn normalized_bare_specifier(
     let Some(parsed) = comparison_version(version) else {
         return spec.with_selector(version);
     };
-    if spec.selector.strip_prefix('=').is_some_and(is_two_part_tool_version) {
+    if is_explicit_pin(spec.selector) {
         return spec.with_selector(&format!("={version}"));
     }
     let selector = calc_version_range(
@@ -110,9 +113,16 @@ fn normalized_bare_specifier(
         && let Some(prefix) = selector.strip_suffix(&parsed.to_string())
         && matches!(prefix, "" | "^" | "~" | "=")
     {
+        // A bare two-part selector allows later patches.
+        let prefix = if prefix.is_empty() { "=" } else { prefix };
         return spec.with_selector(&format!("{prefix}{version}"));
     }
     spec.with_selector(&selector)
+}
+
+fn is_explicit_pin(selector: &str) -> bool {
+    let selector = selector.trim();
+    selector.starts_with('=') && literal_version(selector).is_some()
 }
 
 /// The name a tool is locked and installed under. An `aqua:` tool's commands

@@ -117,25 +117,28 @@ pub fn select<'c, 'a>(
     if selector.is_empty() || selector == "latest" {
         return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
     }
-    let literal = literal_version(selector);
-    let tag = literal.unwrap_or(selector);
-    let version = literal
-        .and_then(|text| text.strip_prefix('v'))
-        .unwrap_or(tag);
-    let named = || by_name(candidates, tag, version);
-    let two_part = is_two_part_tool_version(version);
-    if literal.is_some() {
-        let found = named();
-        if found.is_some() || (two_part && selector.starts_with('=')) {
-            return found;
-        }
+    let Some(tag) = literal_version(selector) else {
+        return newest_in_range(candidates.iter(), selector)
+            .or_else(|| by_name(candidates, selector, selector));
+    };
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let named = by_name(candidates, tag, version);
+    if is_two_part_tool_version(selector) {
+        let Some(best) = newest_in_range(candidates.iter(), selector) else {
+            return named;
+        };
+        return named
+            .filter(|candidate| candidate.semver == best.semver)
+            .or(Some(best));
     }
-    let full_pin = literal.is_some() && !two_part;
+    if named.is_some() || is_two_part_tool_version(version) {
+        return named;
+    }
     // A full version pin may be on a later page than its two-part equivalent.
-    let eligible = candidates
+    let full_versions = candidates
         .iter()
-        .filter(|candidate| !full_pin || !is_two_part_tool_version(&candidate.version));
-    newest_in_range(eligible, selector).or_else(named)
+        .filter(|candidate| !is_two_part_tool_version(&candidate.version));
+    newest_in_range(full_versions, selector)
 }
 
 fn newest_in_range<'c, 'a>(
@@ -179,7 +182,11 @@ where
 {
     let first = candidates.next()?;
     Some(candidates.fold(first, |best, candidate| {
-        if candidate.semver.is_some() && candidate.semver > best.semver { candidate } else { best }
+        // The lockfile identifies a tool by its version without a leading v.
+        let matches_lock = candidate.version == best.version
+            && candidate.release.tag == candidate.version
+            && is_two_part_tool_version(&candidate.version);
+        if candidate.semver > best.semver || matches_lock { candidate } else { best }
     }))
 }
 

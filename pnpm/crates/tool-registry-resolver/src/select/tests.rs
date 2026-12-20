@@ -66,7 +66,8 @@ fn an_exact_selector_breaks_a_tie_between_two_and_three_part_versions() {
     assert_eq!(selected(&["v26.1"], "26.1.0"), None);
     assert_eq!(selected(&["v26.1"], "=26.1.0"), None);
     assert_eq!(selected(&["v26.1.1"], "=26.1"), None);
-    for selector in ["26.1", "=26.1", "v26.1"] {
+    assert_eq!(selected(&["v26.1.1", "v26.1"], "26.1").as_deref(), Some("v26.1.1"));
+    for selector in ["=26.1", "=v26.1", "= 26.1", "v26.1"] {
         assert_eq!(selected(&["v26.1.1", "v26.1"], selector).as_deref(), Some("v26.1"));
     }
     assert_eq!(selected(&["v26.1"], "^26.1.0").as_deref(), Some("v26.1"));
@@ -74,6 +75,14 @@ fn an_exact_selector_breaks_a_tie_between_two_and_three_part_versions() {
         assert_eq!(selected(&tags, "=26.1.0").as_deref(), Some("v26.1.0"));
         assert_eq!(selected(&tags, "26.1.0").as_deref(), Some("v26.1.0"));
         assert_eq!(selected(&tags, "26.1").as_deref(), Some("v26.1"));
+        assert_eq!(selected(&tags, "v26.1").as_deref(), Some("v26.1"));
+    }
+}
+
+#[test]
+fn a_range_and_a_locked_version_choose_the_same_tag() {
+    for tags in [["v26.1", "26.1"], ["26.1", "v26.1"]] {
+        assert_eq!(selected(&tags, "26.x"), selected(&tags, "=26.1"));
         assert_eq!(selected(&tags, "v26.1").as_deref(), Some("v26.1"));
     }
 }

@@ -492,9 +492,11 @@ async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
     for (previous, expected) in [
         ("^1.0.0", "^2.1"),
         ("~1.0.0", "~2.1"),
-        ("1.0.0", "2.1"),
+        ("1.0.0", "=2.1"),
         ("=1.0.0", "=2.1"),
         ("=1.0", "=2.1"),
+        ("=v1.0", "=2.1"),
+        ("= 1.0", "=2.1"),
     ] {
         let result = update_latest(&server, &format!("aqua:acme/tool@{previous}"))
             .await

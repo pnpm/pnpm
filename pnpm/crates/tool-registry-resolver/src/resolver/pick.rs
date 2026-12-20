@@ -18,7 +18,10 @@ use super::{
 use crate::{
     entry::Entry,
     error::ToolResolverError,
-    select::comparison_version,
+    select::{
+        comparison_version,
+        literal_version,
+    },
     spec::ToolSpec,
 };
 
@@ -36,10 +39,7 @@ impl ToolRegistryResolver {
                 .rsplit('@')
                 .next()
                 .unwrap_or(locked_version);
-            let pin =
-                (is_two_part_tool_version(version) && repository_of(entry).is_some()).then(|| {
-                    format!("={version}")
-                });
+            let pin = locked_selector(spec.selector, version, entry);
             let release_spec = ToolSpec { selector: pin.as_deref().unwrap_or(version), ..spec };
             let selected = self.release(&release_spec, entry, cutoff).await.map_err(boxed)?;
             if selected.1 != version {
@@ -89,6 +89,17 @@ impl ToolRegistryResolver {
             Err(error) => Err(error),
         }
     }
+}
+
+fn locked_selector(selector: &str, version: &str, entry: &Entry) -> Option<String> {
+    if !is_two_part_tool_version(version) {
+        return None;
+    }
+    repository_of(entry)?;
+    let tag = literal_version(selector.trim())
+        .filter(|tag| tag.strip_prefix('v') == Some(version))
+        .unwrap_or(version);
+    Some(format!("={tag}"))
 }
 
 /// Whether `selector` names a prerelease version, so it may pick a release
