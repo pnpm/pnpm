@@ -39,7 +39,7 @@ impl ToolRegistryResolver {
                 .rsplit('@')
                 .next()
                 .unwrap_or(locked_version);
-            let pin = locked_selector(spec.selector, version, entry);
+            let pin = locked_selector(spec, version, entry);
             let release_spec = ToolSpec { selector: pin.as_deref().unwrap_or(version), ..spec };
             let selected = self.release(&release_spec, entry, cutoff).await.map_err(boxed)?;
             if selected.1 != version {
@@ -91,12 +91,12 @@ impl ToolRegistryResolver {
     }
 }
 
-fn locked_selector(selector: &str, version: &str, entry: &Entry) -> Option<String> {
+fn locked_selector(spec: ToolSpec<'_>, version: &str, entry: &Entry) -> Option<String> {
     if !is_two_part_tool_version(version) {
         return None;
     }
     repository_of(entry)?;
-    let tag = literal_version(selector.trim())
+    let tag = literal_version(spec.selector.trim())
         .filter(|tag| tag.strip_prefix('v') == Some(version))
         .unwrap_or(version);
     Some(format!("={tag}"))

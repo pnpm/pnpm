@@ -110,19 +110,20 @@ fn normalized_bare_specifier(
         opts.specifier.range_spec_style.unwrap_or_default(),
     );
     if is_two_part_tool_version(version)
-        && let Some(prefix) = selector.strip_suffix(&parsed.to_string())
-        && matches!(prefix, "" | "^" | "~" | "=")
+        && selector.strip_prefix('=').unwrap_or(&selector) == parsed.to_string()
     {
         // A bare two-part selector allows later patches.
-        let prefix = if prefix.is_empty() { "=" } else { prefix };
-        return spec.with_selector(&format!("{prefix}{version}"));
+        return spec.with_selector(&format!("={version}"));
     }
     spec.with_selector(&selector)
 }
 
 fn is_explicit_pin(selector: &str) -> bool {
     let selector = selector.trim();
-    selector.starts_with('=') && literal_version(selector).is_some()
+    if selector.starts_with('=') {
+        return literal_version(selector).is_some();
+    }
+    selector.strip_prefix('v').is_some_and(is_two_part_tool_version)
 }
 
 /// The name a tool is locked and installed under. An `aqua:` tool's commands

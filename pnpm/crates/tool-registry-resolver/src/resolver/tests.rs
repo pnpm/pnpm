@@ -490,11 +490,12 @@ async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
     let releases = serde_json::json!([{"tag_name": "v2.1"}, {"tag_name": "v2.0.0"}]);
     serve(&mut server, ENTRY, releases).await;
     for (previous, expected) in [
-        ("^1.0.0", "^2.1"),
-        ("~1.0.0", "~2.1"),
+        ("^1.0.0", "^2.1.0"),
+        ("~1.0.0", "~2.1.0"),
         ("1.0.0", "=2.1"),
         ("=1.0.0", "=2.1"),
         ("=1.0", "=2.1"),
+        ("v1.0", "=2.1"),
         ("=v1.0", "=2.1"),
         ("= 1.0", "=2.1"),
     ] {
@@ -504,6 +505,15 @@ async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
         assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@2.1");
         assert_eq!(result.normalized_bare_specifier, Some(format!("aqua:acme/tool@{expected}")));
     }
+}
+
+#[tokio::test]
+async fn updating_to_zero_zero_preserves_the_caret_upper_bound() {
+    let mut server = Server::new_async().await;
+    serve(&mut server, ENTRY, serde_json::json!([{"tag_name": "v0.0"}])).await;
+    let result = update_latest(&server, "aqua:acme/tool@^0.0.0").await.unwrap();
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@0.0");
+    assert_eq!(result.normalized_bare_specifier.as_deref(), Some("aqua:acme/tool@^0.0.0"));
 }
 
 #[tokio::test]
