@@ -2,6 +2,7 @@ use super::{
     DependencyGroup,
     OutdatedCandidate,
     OutdatedQuery,
+    ResolvedCandidate,
     TargetVersion,
     current_versions_from_importer,
     outdated_target,
@@ -43,7 +44,12 @@ fn outdated_compares_registry_tool_versions_and_displays_the_published_tags() {
             is_engine: false,
         };
         let manifest = Arc::new(serde_json::json!({"version": target}));
-        outdated_target(&query, ".", candidate, &manifest, ("tool", "aqua:acme/tool@26.x"))
+        let resolved = ResolvedCandidate {
+            bare_specifier: candidate.bare_specifier.to_string(),
+            package_name: candidate.alias.to_string(),
+            candidate,
+        };
+        outdated_target(&query, ".", &resolved, &manifest)
     };
     assert!(select("26.2.0").is_none());
     let package = select("26.10").unwrap();

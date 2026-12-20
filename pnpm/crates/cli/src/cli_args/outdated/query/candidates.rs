@@ -152,37 +152,26 @@ async fn outdated_dependency(
     workspace: &str,
     resolved: ResolvedCandidate<'_>,
 ) -> miette::Result<Option<OutdatedPackage>> {
-    let ResolvedCandidate {
-        candidate,
-        bare_specifier,
-        package_name: resolved_package_name,
-    } = resolved;
     let latest = resolve_outdated_target(
         run,
         query,
-        &candidate,
-        bare_specifier.clone(),
-        &resolved_package_name,
+        &resolved.candidate,
+        resolved.bare_specifier.clone(),
+        &resolved.package_name,
     )
     .await?;
     let Some(target_manifest) = latest.and_then(|latest| latest.latest_manifest) else {
         return Ok(None);
     };
-    let is_engine = candidate.is_engine;
-    let Some(mut package) = outdated_target(
-        query,
-        workspace,
-        candidate,
-        &target_manifest,
-        (&resolved_package_name, &bare_specifier),
-    ) else {
+    let Some(mut package) = outdated_target(query, workspace, &resolved, &target_manifest) else {
         return Ok(None);
     };
     // A Cargo index records no trust evidence, so asking it again finds none.
-    let has_trust_evidence = !is_engine && CrateToolRequest::parse(&bare_specifier).is_none();
+    let has_trust_evidence = !resolved.candidate.is_engine
+        && CrateToolRequest::parse(&resolved.bare_specifier).is_none();
     if query.apply_trust_policy && has_trust_evidence {
         package.metadata.trust = Some(TrustChange {
-            current: current_trust_evidence(run, &package, bare_specifier).await,
+            current: current_trust_evidence(run, &package, resolved.bare_specifier).await,
             target: get_manifest_trust_evidence(&target_manifest),
         });
     }
@@ -374,12 +363,12 @@ fn target_moves(
 fn outdated_target(
     query: &OutdatedQuery<'_>,
     workspace: &str,
-    candidate: OutdatedCandidate<'_>,
+    resolved: &ResolvedCandidate<'_>,
     target_manifest: &pnpm_resolving_resolver_base::SharedDependencyManifest,
-    (resolved_package_name, specifier): (&str, &str),
 ) -> Option<OutdatedPackage> {
+    let candidate = &resolved.candidate;
     let published = target_manifest.get("version")?.as_str()?;
-    let target = if RegistryToolRequest::parse(specifier).is_some() {
+    let target = if RegistryToolRequest::parse(&resolved.bare_specifier).is_some() {
         ComparableVersion::tool(published)?
     } else {
         ComparableVersion::from(published.parse::<Version>().ok()?)
@@ -399,15 +388,15 @@ fn outdated_target(
     }
     let declaration = Declaration {
         specifier: candidate.bare_specifier.to_string(),
-        package_name: resolved_package_name.to_string(),
+        package_name: resolved.package_name.clone(),
     };
     let display_versions = candidate.current.display_versions(&target);
     Some(OutdatedPackage {
         alias: candidate.alias.to_string(),
-        package_name: target_package_name(&candidate, target_manifest, resolved_package_name),
+        package_name: target_package_name(candidate, target_manifest, &resolved.package_name),
         belongs_to: candidate.group,
         wanted: candidate.current.version.clone(),
-        current: candidate.current.version,
+        current: candidate.current.version.clone(),
         target: target.version,
         github_action: false,
         metadata: OutdatedMetadata {
