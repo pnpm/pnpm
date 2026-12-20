@@ -265,8 +265,7 @@ impl ToolRegistryResolver {
             version: &version,
             resolution: LockfileResolution::Variations(VariationsResolution { variants }),
         };
-        let published_at = release.published_at.clone();
-        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, published_at)))
+        Ok(Some(resolved.into_result(wanted_dependency, opts, &spec, Some(&release))))
     }
 
     /// The lockfile variants of the tool `spec` at `release`. `entry` holds

@@ -174,8 +174,8 @@ impl ToolRegistryResolver {
             if releases.len() < PAGE_SIZE {
                 return Ok(paged);
             }
-            if paged.selected.is_some() {
-                if locked_version.is_some_and(is_two_part_tool_version) {
+            if let Some((_, version)) = &paged.selected {
+                if is_two_part_tool_version(version) {
                     break;
                 }
                 return Ok(paged);
@@ -192,7 +192,11 @@ impl ToolRegistryResolver {
         locked_version: Option<&str>,
         mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
-        let selector = locked_version.unwrap_or(spec.selector);
+        let selector = paged.selected
+            .as_ref()
+            .map(|(_, version)| version.as_str())
+            .or(locked_version)
+            .unwrap_or(spec.selector);
         let tags = exact_tags(entry, selector);
         if locked_version.is_some()
             || literal_version(selector).is_some_and(is_two_part_tool_version)

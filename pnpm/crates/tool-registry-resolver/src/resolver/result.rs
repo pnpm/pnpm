@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use pnpm_github_releases::Release;
 use pnpm_lockfile::{
     BinarySpec,
     LockfileResolution,
@@ -47,7 +48,7 @@ impl Resolved<'_> {
         wanted_dependency: &WantedDependency,
         opts: &ResolveOptions,
         spec: &ToolSpec<'_>,
-        published_at: Option<String>,
+        release: Option<&Release>,
     ) -> ResolveResult {
         let name = package_name(spec, wanted_dependency);
         let version = self.version
@@ -72,12 +73,13 @@ impl Resolved<'_> {
                 opts,
                 spec,
                 version,
+                release,
             )),
             alias: wanted_dependency.alias.clone(),
             policy_violation: None,
             package: ResolvedPackageInfo {
                 manifest: Some(Arc::new(manifest)),
-                published_at,
+                published_at: release.and_then(|release| release.published_at.clone()),
                 ..Default::default()
             },
         }
@@ -89,12 +91,13 @@ fn normalized_bare_specifier(
     opts: &ResolveOptions,
     spec: &ToolSpec<'_>,
     version: &str,
+    release: Option<&Release>,
 ) -> String {
     if !(opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest) {
         return spec.with_selector(spec.selector);
     }
     // A tool without a release list accepts only the literal selector.
-    if spec.selector.strip_prefix('v').unwrap_or(spec.selector) == version {
+    if spec.selector == version || release.is_some_and(|release| release.tag == spec.selector) {
         return spec.with_selector(spec.selector);
     }
     let Some(parsed) = comparison_version(version) else {

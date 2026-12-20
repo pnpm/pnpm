@@ -406,10 +406,10 @@ async fn a_fresh_pin_uses_either_available_tag_but_a_refresh_requires_both_looku
 }
 
 #[tokio::test]
-async fn coverage_refresh_checks_for_the_unprefixed_tag_beyond_a_full_page() {
+async fn fresh_and_locked_ranges_check_for_the_unprefixed_tag_beyond_a_full_page() {
     let mut server = Server::new_async().await;
     let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
-        .map(|patch| serde_json::json!({"tag_name": format!("v1.2.{patch}")}))
+        .map(|patch| serde_json::json!({"tag_name": format!("v9.0.{patch}")}))
         .collect();
     page.push(serde_json::json!({"tag_name": "v1.2"}));
     serve(&mut server, ENTRY, serde_json::Value::Array(page)).await;
@@ -420,6 +420,8 @@ async fn coverage_refresh_checks_for_the_unprefixed_tag_beyond_a_full_page() {
         .with_body(locked.to_string())
         .create_async()
         .await;
+    let result = resolve(&server, "aqua:acme/tool@^1.0.0", &ResolveOptions::default()).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
     assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
 }
 
@@ -598,6 +600,21 @@ async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
         assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@2.1");
         assert_eq!(result.normalized_bare_specifier, Some(format!("aqua:acme/tool@{expected}")));
     }
+}
+
+#[tokio::test]
+async fn saving_latest_replaces_a_prerelease_tag_with_its_stable_two_part_pin() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "v1.2", "prerelease": true},
+        {"tag_name": "1.2", "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let result = update_latest(&server, "aqua:acme/tool@v1.2").await.unwrap();
+    let saved = result.normalized_bare_specifier.unwrap();
+    assert_eq!(saved, "aqua:acme/tool@=1.2");
+    let installed = resolve(&server, &saved, &ResolveOptions::default()).await;
+    assert_eq!(installed.id, result.id);
 }
 
 #[tokio::test]
