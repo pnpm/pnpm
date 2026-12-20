@@ -45,6 +45,31 @@ fn writes_base64_encoded_bundle() {
 }
 
 #[test]
+fn accepts_length_in_utf16_code_units() {
+    let tmp = TempDir::new().unwrap();
+    let dest = tmp.path().join("bundle.sigstore");
+    let json_str = "{\"checkpoint\":\"\u{2014} rekor.example\"}";
+    let utf16_len = json_str.encode_utf16().count() as u64;
+    assert_ne!(utf16_len, json_str.len() as u64);
+    let written = write_sigstore_bundle("test.sigstore", json_str, Some(utf16_len), &dest).unwrap();
+    assert_eq!(written, json_str.len() as u64);
+    assert_eq!(std::fs::read_to_string(&dest).unwrap(), json_str);
+
+    let b64 = BASE64.encode(json_str.as_bytes());
+    write_sigstore_bundle("test.sigstore", &b64, Some(utf16_len), &dest).unwrap();
+}
+
+#[test]
+fn rejects_mismatched_length() {
+    let tmp = TempDir::new().unwrap();
+    let dest = tmp.path().join("bundle.sigstore");
+    let json_str = "{\"checkpoint\":\"\u{2014}\"}";
+    let declared = json_str.len() as u64 + 1;
+    let err = write_sigstore_bundle("test.sigstore", json_str, Some(declared), &dest).unwrap_err();
+    assert!(err.to_string().contains("length mismatch"), "got: {err}");
+}
+
+#[test]
 fn rejects_non_object_bundle() {
     let tmp = TempDir::new().unwrap();
     let dest = tmp.path().join("bundle.sigstore");
