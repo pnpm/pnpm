@@ -232,6 +232,51 @@ test('a custom resolver receives inherited preferredVersions as own entries', as
   expect({ ...received }).toEqual({ any: { '1.0.0': 'version' }, other: { '2.0.0': 'version' } })
 })
 
+test('a custom resolver reads inherited preferredVersions by name and its writes stay in its view', async () => {
+  let lookedUp: unknown
+  let hasOther: boolean | undefined
+  const customResolver: CustomResolver = {
+    canResolve: () => true,
+    resolve: (_wantedDependency, opts) => {
+      const preferred = opts.preferredVersions as unknown as Record<string, unknown>
+      lookedUp = preferred.other
+      hasOther = 'other' in preferred && Object.hasOwn(preferred, 'other') && !('constructor' in preferred)
+      preferred.other = { '3.0.0': 'version' }
+      delete preferred.any
+      return {
+        id: 'test@1.0.0',
+        resolution: { tarball: 'file://test.tgz', integrity: 'sha512-test' },
+      }
+    },
+  }
+
+  const { resolve: resolvePackage } = createResolver(async () => new Response(''), () => undefined, {
+    customResolvers: [customResolver],
+    cacheDir: '/tmp/test-cache',
+    offline: false,
+    preferOffline: false,
+    retry: {},
+    timeout: 60000,
+    storeDir: '.store',
+    registriesByScope: { default: 'https://registry.npmjs.org/' },
+  })
+
+  const inherited = { other: { '2.0.0': 'version' } }
+  const preferredVersions = Object.create(inherited, {
+    any: { value: { '1.0.0': 'version' }, configurable: true, enumerable: true, writable: true },
+  }) as Record<string, Record<string, 'version' | 'range' | 'tag'>>
+
+  await resolvePackage(
+    { alias: 'any', bareSpecifier: '1.0.0' },
+    { lockfileDir: '/test', projectDir: '/test', preferredVersions }
+  )
+
+  expect(lookedUp).toEqual({ '2.0.0': 'version' })
+  expect(hasOther).toBe(true)
+  expect(inherited.other).toEqual({ '2.0.0': 'version' })
+  expect(preferredVersions.any).toEqual({ '1.0.0': 'version' })
+})
+
 test('a custom resolver receives a preferred version of a package named __proto__ as an own entry', async () => {
   const resolve = jest.fn<NonNullable<CustomResolver['resolve']>>(() => ({
     id: 'test@1.0.0',

@@ -99,15 +99,50 @@ async function resolveFromCustomResolvers (
 }
 
 // The preferred versions can inherit entries through the prototype chain. A custom
-// resolver gets a flat copy, so Object.keys and object spread see every entry.
-// pnpm makes the copy only for a dependency that a custom resolver accepts.
-// The copy has no prototype, so a package named `__proto__` is an own entry too.
+// resolver gets a view in which every enumerable entry is an own entry, so
+// Object.keys and object spread see them all. A lookup by name reads through the
+// chain. The view copies the entries only when the resolver enumerates it or
+// writes to it, and a write never reaches the preferred versions it views.
+// After the copy the view drops its traps, so the proxy forwards to the copy natively.
+// The view has no prototype, so a package named `__proto__` is an own entry too.
 function withOwnEntries<Entries extends object> (inherited: Entries): Entries {
-  const flat = Object.create(null) as Entries
-  for (const name in inherited) {
-    flat[name] = inherited[name]
+  const copyOnce = (target: Entries): Entries => {
+    copyEntries(inherited, target)
+    for (const trap of Object.keys(handler) as Array<keyof ProxyHandler<Entries>>) {
+      delete handler[trap]
+    }
+    return target
   }
-  return flat
+  const handler: ProxyHandler<Entries> = {
+    get: (_target, name) => findEntry(inherited, name)?.value,
+    has: (_target, name) => findEntry(inherited, name) != null,
+    getOwnPropertyDescriptor: (_target, name) => findEntry(inherited, name),
+    ownKeys: (target) => Reflect.ownKeys(copyOnce(target)),
+    set: (target, name, value) => Reflect.set(copyOnce(target), name, value),
+    defineProperty: (target, name, descriptor) => Reflect.defineProperty(copyOnce(target), name, descriptor),
+    deleteProperty: (target, name) => Reflect.deleteProperty(copyOnce(target), name),
+  }
+  return new Proxy(Object.create(null) as Entries, handler)
+}
+
+function copyEntries<Entries extends object> (from: Entries, to: Entries): void {
+  for (const name in from) {
+    to[name] = from[name]
+  }
+}
+
+// Finds the entry that `for...in` would visit for this name.
+function findEntry (entries: object, name: string | symbol): PropertyDescriptor | undefined {
+  if (typeof name === 'symbol') return undefined
+  for (let level: object | null = entries; level != null; level = Object.getPrototypeOf(level)) {
+    const descriptor = Reflect.getOwnPropertyDescriptor(level, name)
+    if (descriptor != null) {
+      return descriptor.enumerable
+        ? { value: Reflect.get(entries, name), configurable: true, enumerable: true, writable: true }
+        : undefined
+    }
+  }
+  return undefined
 }
 
 export type ResolveLatestDispatcher = (query: LatestQuery, opts: ResolveOptions) => Promise<LatestInfo | undefined>
