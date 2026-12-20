@@ -61,13 +61,17 @@ pub fn candidates<'a>(
 }
 
 pub(crate) fn comparison_version(version: &str) -> Option<Version> {
-    if let Some((major, minor)) = version.split_once('.')
-        && major.bytes().all(|byte| byte.is_ascii_digit())
-        && minor.bytes().all(|byte| byte.is_ascii_digit())
-    {
+    if is_two_part(version) {
         return Version::parse(format!("{version}.0")).ok();
     }
     Version::parse(version).ok()
+}
+
+pub(crate) fn is_two_part(version: &str) -> bool {
+    let numeric = |part: &str| !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit());
+    version
+        .split_once('.')
+        .is_some_and(|(major, minor)| numeric(major) && numeric(minor))
 }
 
 /// A version becomes part of a lockfile key, which gives these characters a
@@ -107,33 +111,53 @@ pub fn select<'c, 'a>(
     selector: &str,
 ) -> Option<&'c Candidate<'a>> {
     let selector = selector.trim();
-    // max_by_key takes the last tie. Releases arrive newest first.
-    let oldest_first = candidates.iter().rev();
     if selector.is_empty() || selector == "latest" {
-        return oldest_first
-            .filter(|candidate| candidate.is_stable())
-            .max_by_key(|candidate| candidate.semver.as_ref());
+        return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
     }
     let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
     let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
+    let named = || {
+        candidates
+            .iter()
+            .find(has_tag)
+            .or_else(|| candidates.iter().find(has_version))
+    };
+    let exact = Version::parse(selector).is_ok();
     let in_range = Range::parse(selector)
         .ok()
         .and_then(|range| {
             let satisfies = |candidate: &&Candidate<'_>| {
+                // A full version pin may be on a later page than its two-part equivalent.
+                if exact && is_two_part(&candidate.version) {
+                    return false;
+                }
                 candidate.semver
                     .as_ref()
                     .is_some_and(|semver| semver.satisfies(&range))
             };
-            // Equal versions can have different tags, such as v1.2 and v1.2.0.
-            oldest_first
-                .filter(satisfies)
-                .max_by_key(|candidate| {
-                    (candidate.semver.as_ref(), has_tag(candidate), has_version(candidate))
-                })
+            newest(candidates.iter().filter(satisfies))
         });
-    in_range
-        .or_else(|| candidates.iter().find(has_tag))
-        .or_else(|| candidates.iter().find(has_version))
+    if is_two_part(selector.strip_prefix('v').unwrap_or(selector))
+        && let Some(literal) = named()
+        && in_range.is_some_and(|best| best.semver == literal.semver)
+    {
+        return Some(literal);
+    }
+    in_range.or_else(named)
+}
+
+/// The highest version, or the first candidate when none is a semver
+/// version: releases are listed newest first.
+fn newest<'c, 'a>(
+    mut candidates: impl Iterator<Item = &'c Candidate<'a>>,
+) -> Option<&'c Candidate<'a>>
+where
+    'a: 'c,
+{
+    let first = candidates.next()?;
+    Some(candidates.fold(first, |best, candidate| {
+        if candidate.semver.is_some() && candidate.semver > best.semver { candidate } else { best }
+    }))
 }
 
 #[cfg(test)]

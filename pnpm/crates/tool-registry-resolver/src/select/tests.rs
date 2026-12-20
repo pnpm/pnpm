@@ -62,6 +62,8 @@ fn a_range_compares_two_part_versions_with_a_zero_patch() {
 
 #[test]
 fn an_exact_selector_breaks_a_tie_between_two_and_three_part_versions() {
+    assert_eq!(selected(&["v26.1"], "26.1.0"), None);
+    assert_eq!(selected(&["v26.1"], "^26.1.0").as_deref(), Some("v26.1"));
     for tags in [["v26.1", "v26.1.0"], ["v26.1.0", "v26.1"]] {
         assert_eq!(selected(&tags, "26.1.0").as_deref(), Some("v26.1.0"));
         assert_eq!(selected(&tags, "26.1").as_deref(), Some("v26.1"));

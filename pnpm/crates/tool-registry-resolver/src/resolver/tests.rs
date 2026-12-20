@@ -477,6 +477,20 @@ async fn update_latest_with_calc_specifier_moves_tool_requirement() {
 }
 
 #[tokio::test]
+async fn update_latest_keeps_the_range_operator_for_two_part_releases() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([{"tag_name": "v2.1"}, {"tag_name": "v2.0.0"}]);
+    serve(&mut server, ENTRY, releases).await;
+    for (previous, expected) in [("^1.0.0", "^2.1"), ("~1.0.0", "~2.1"), ("1.0.0", "2.1")] {
+        let result = update_latest(&server, &format!("aqua:acme/tool@{previous}"))
+            .await
+            .unwrap();
+        assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@2.1");
+        assert_eq!(result.normalized_bare_specifier, Some(format!("aqua:acme/tool@{expected}")));
+    }
+}
+
+#[tokio::test]
 async fn update_latest_keeps_a_declared_prerelease_above_the_stable_release() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([

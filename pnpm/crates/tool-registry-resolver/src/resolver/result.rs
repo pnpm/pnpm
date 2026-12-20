@@ -18,7 +18,13 @@ use pnpm_resolving_resolver_base::{
 };
 use pnpm_tool_protocol::ToolSource;
 
-use crate::spec::ToolSpec;
+use crate::{
+    select::{
+        comparison_version,
+        is_two_part,
+    },
+    spec::ToolSpec,
+};
 
 /// What the lockfile's exotic-dependency rules know an `aqua:` tool by.
 pub const RESOLVED_VIA: &str = "github.com/aquaproj/aqua-registry";
@@ -84,15 +90,21 @@ fn normalized_bare_specifier(
     if !(opts.specifier.calc_specifier && opts.refresh.update == UpdateBehavior::Latest) {
         return spec.with_selector(spec.selector);
     }
-    let selector = match version.parse::<node_semver::Version>() {
-        Ok(parsed) => calc_version_range(
-            &parsed,
-            wanted_dependency.prev_specifier.as_deref(),
-            None,
-            opts.specifier.range_spec_style.unwrap_or_default(),
-        ),
-        Err(_) => version.to_string(),
+    let Some(parsed) = comparison_version(version) else {
+        return spec.with_selector(version);
     };
+    let selector = calc_version_range(
+        &parsed,
+        wanted_dependency.prev_specifier.as_deref(),
+        None,
+        opts.specifier.range_spec_style.unwrap_or_default(),
+    );
+    if is_two_part(version)
+        && let Some(prefix) = selector.strip_suffix(&parsed.to_string())
+        && matches!(prefix, "" | "^" | "~" | "=")
+    {
+        return spec.with_selector(&format!("{prefix}{version}"));
+    }
     spec.with_selector(&selector)
 }
 
