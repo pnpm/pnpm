@@ -101,7 +101,7 @@ fn normalized_bare_specifier(
         return spec.with_selector(spec.selector);
     }
     let Some(parsed) = comparison_version(version) else {
-        return spec.with_selector(release.map_or(version, |release| release.tag.as_str()));
+        return spec.with_selector(release.map(|release| release.tag.as_str()).unwrap_or(version));
     };
     if is_explicit_pin(spec.selector) {
         return spec.with_selector(&format!("={version}"));

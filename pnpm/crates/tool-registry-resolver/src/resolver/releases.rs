@@ -13,6 +13,7 @@ use pnpm_github_releases::{
     PAGE_SIZE,
     Release,
 };
+use pnpm_lockfile::PlatformSelector;
 use pnpm_tool_protocol::is_two_part_tool_version;
 
 use self::{
@@ -36,8 +37,10 @@ use crate::{
     select::{
         MissingReleaseTime,
         ReleaseAge,
+        candidates,
     },
     spec::ToolSpec,
+    variants::needs_release_assets,
 };
 
 mod locked;
@@ -135,23 +138,24 @@ impl ToolRegistryResolver {
         paged.finish_direct_fallback(spec, locked, direct_error)
     }
 
-    /// Populate GitHub Release assets for a tag-discovered release when the
-    /// versioned entry downloads from `type: github_release`.
-    pub(super) async fn release_assets(
+    /// Populate GitHub Release assets for a tag-discovered release when any
+    /// resolved platform target downloads from `type: github_release`.
+    pub(super) async fn hydrate_release_assets(
         &self,
         source: VersionSource,
         entry: &Entry,
-        mut release: Release,
-    ) -> Result<Release, ToolResolverError> {
+        release: &mut Release,
+        resolve: Option<&[PlatformSelector]>,
+    ) -> Result<(), ToolResolverError> {
         match source {
-            VersionSource::GithubRelease => return Ok(release),
+            VersionSource::GithubRelease => return Ok(()),
             VersionSource::GithubTag => {}
         }
-        if !release.assets.is_empty() || !entry.uses_release_assets() {
-            return Ok(release);
+        if !release.assets.is_empty() || !needs_release_assets(entry, resolve) {
+            return Ok(());
         }
         let Some(repository) = repository_of(entry) else {
-            return Ok(release);
+            return Ok(());
         };
         if let Some(full) = self
             .version_by_tag(VersionSource::GithubRelease, &repository, &release.tag)
@@ -160,7 +164,43 @@ impl ToolRegistryResolver {
         {
             release.assets.clone_from(&full.assets);
         }
-        Ok(release)
+        Ok(())
+    }
+
+    async fn hydrate_locked_assets(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        source: VersionSource,
+        locked: Option<Locked<'_>>,
+        releases: &mut [Release],
+    ) -> Result<(), ToolResolverError> {
+        match source {
+            VersionSource::GithubRelease => return Ok(()),
+            VersionSource::GithubTag => {}
+        }
+        let Some(locked) = locked.filter(|locked| locked.has_variants()) else {
+            return Ok(());
+        };
+        let matching_tags: Vec<String> = candidates(entry, releases)
+            .map_err(|reason| entry_error(spec, reason))?
+            .into_iter()
+            .filter(|candidate| candidate.version == locked.version)
+            .map(|candidate| candidate.release.tag.clone())
+            .collect();
+        if matching_tags.len() < 2 {
+            return Ok(());
+        }
+        let targets = locked.targets();
+        for release in releases.iter_mut() {
+            if !matching_tags.contains(&release.tag) {
+                continue;
+            }
+            let versioned =
+                entry.for_version(&release.tag).map_err(|reason| entry_error(spec, reason))?;
+            self.hydrate_release_assets(source, &versioned, release, Some(&targets)).await?;
+        }
+        Ok(())
     }
 
     pub(super) async fn releases_page(
@@ -230,7 +270,7 @@ impl ToolRegistryResolver {
         let mut paged = Paged::default();
         for page in 1..=MAX_PAGES {
             let releases = self.version_page(source, repository, page).await?;
-            paged.consider(spec, entry, &releases, age, locked)?;
+            self.consider_page(&mut paged, spec, entry, (source, age), locked, &releases).await?;
             if releases.len() < PAGE_SIZE {
                 paged.is_complete = true;
                 return Ok(paged);
@@ -245,6 +285,27 @@ impl ToolRegistryResolver {
             }
         }
         self.tagged_release(spec, entry, (source, repository, age), locked, paged).await
+    }
+
+    async fn consider_page(
+        &self,
+        paged: &mut Paged,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        (source, age): (VersionSource, ReleaseAge),
+        locked: Option<Locked<'_>>,
+        page_releases: &[Release],
+    ) -> Result<(), ToolResolverError> {
+        let mut hydrated;
+        let releases = match source {
+            VersionSource::GithubTag if locked.is_some_and(Locked::has_variants) => {
+                hydrated = page_releases.to_vec();
+                self.hydrate_locked_assets(spec, entry, source, locked, &mut hydrated).await?;
+                hydrated.as_slice()
+            }
+            VersionSource::GithubTag | VersionSource::GithubRelease => page_releases,
+        };
+        paged.consider(spec, entry, releases, age, locked)
     }
 
     /// The release or tag an exact selector names, asked for directly. A
@@ -275,6 +336,7 @@ impl ToolRegistryResolver {
                 .into_iter()
                 .collect();
             let failure = self.alternate_tags((source, repository), tags, &mut releases).await?;
+            self.hydrate_locked_assets(spec, entry, source, locked, &mut releases).await?;
             paged.consider(spec, entry, &releases, age, locked)?;
             return paged.finish_lookups(failure, locked);
         }

@@ -78,6 +78,19 @@ pub(crate) fn downloads_for(
     }
 }
 
+/// Whether any resolved platform target of `entry` downloads from a GitHub
+/// Release asset.
+pub(crate) fn needs_release_assets(entry: &Entry, resolve: Option<&[PlatformSelector]>) -> bool {
+    targets(entry)
+        .into_iter()
+        .any(|target| {
+            let wanted = resolve.is_none_or(|platforms| {
+                platforms.iter().any(|platform| may_be_for(&target, platform))
+            });
+            wanted && target.fields_of(entry).text("type") == Some("github_release")
+        })
+}
+
 /// Whether an install on `host` may take the download of `target`, before
 /// the download is known. [`Download::is_for`] answers for a known one.
 pub(crate) fn may_be_for(target: &Target, host: &PlatformSelector) -> bool {

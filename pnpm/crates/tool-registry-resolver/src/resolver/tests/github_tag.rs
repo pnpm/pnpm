@@ -790,3 +790,133 @@ async fn non_semver_prefixed_tag_round_trips_in_add_and_update_latest() {
     dbg!(&updated.normalized_bare_specifier);
     assert_eq!(updated.normalized_bare_specifier.as_deref(), Some("aqua:acme/calver@v2026-04-01"));
 }
+
+#[tokio::test]
+async fn locked_hybrid_github_tag_refresh_hydrates_assets_before_choosing_duplicate_tag() {
+    let mut server = Server::new_async().await;
+    let entry_yaml = text_block_fnl! {
+        "packages:"
+        "  - repo_owner: acme"
+        "    repo_name: hybrid"
+        "    type: github_release"
+        "    asset: hybrid-{{.OS}}-{{.Arch}}"
+        "    format: raw"
+        "    version_source: github_tag"
+    };
+    let entry = Entry::parse(entry_yaml).unwrap();
+    server
+        .mock("GET", "/repos/acme/hybrid/git/ref/tags/v1.2")
+        .with_body(r#"{"ref": "refs/tags/v1.2"}"#)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/hybrid/git/ref/tags/1.2")
+        .with_body(r#"{"ref": "refs/tags/1.2"}"#)
+        .create_async()
+        .await;
+    let v_url = format!("{}/downloads/v1.2/hybrid-linux-amd64", server.url());
+    let plain_url = format!("{}/downloads/1.2/hybrid-linux-amd64", server.url());
+    server
+        .mock("GET", "/repos/acme/hybrid/releases/tags/v1.2")
+        .with_body(
+            serde_json::json!({
+                "tag_name": "v1.2",
+                "assets": [{"name": "hybrid-linux-amd64", "browser_download_url": v_url}]
+            })
+            .to_string(),
+        )
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/hybrid/releases/tags/1.2")
+        .with_body(
+            serde_json::json!({
+                "tag_name": "1.2",
+                "assets": [{"name": "hybrid-linux-amd64", "browser_download_url": plain_url}]
+            })
+            .to_string(),
+        )
+        .create_async()
+        .await;
+
+    let locked_resolution = LockfileResolution::Variations(VariationsResolution {
+        variants: vec![PlatformAssetResolution {
+            targets: vec![PlatformAssetTarget {
+                os: "linux".to_string(),
+                cpu: "x64".to_string(),
+                libc: None,
+            }],
+            resolution: LockfileResolution::Binary(BinaryResolution {
+                url: v_url,
+                integrity: "sha512-x".parse().unwrap(),
+                bin: BinarySpec::Map(BTreeMap::from([(
+                    "hybrid".to_string(),
+                    "hybrid".to_string(),
+                )])),
+                archive: BinaryArchive::File,
+                prefix: None,
+            }),
+        }],
+    });
+    let locked = crate::resolver::releases::Locked::new(&locked_resolution, "1.2");
+    let spec = ToolSpec::parse("aqua:acme/hybrid@^1.0.0").unwrap();
+    let (release, version) = resolver(&server)
+        .release_matching(&spec, &entry, None, Some(locked))
+        .await
+        .unwrap();
+    dbg!(&release, &version);
+    assert_eq!(release.tag, "v1.2");
+    assert_eq!(version, "1.2");
+}
+
+#[tokio::test]
+async fn excluded_platform_github_release_override_skips_release_lookup() {
+    let mut server = Server::new_async().await;
+    let registry = serde_json::json!([
+        {"tag_name": "v4.607.0", "published_at": "2026-01-01T00:00:00Z"},
+    ]);
+    serve_registry_page(&mut server, 1, registry.to_string()).await;
+    let entry_yaml = text_block_fnl! {
+        "packages:"
+        "  - repo_owner: acme"
+        "    repo_name: mixed"
+        "    type: http"
+        "    url: https://example.com/{{.Version}}/mixed-{{.OS}}-{{.Arch}}.tar.gz"
+        "    format: tar.gz"
+        "    version_source: github_tag"
+        "    overrides:"
+        "      - goos: windows"
+        "        type: github_release"
+        "        asset: mixed-windows-{{.Arch}}.zip"
+        "        format: zip"
+    };
+    server
+        .mock("GET", "/registry/v4.607.0/pkgs/acme/mixed/registry.yaml")
+        .with_body(entry_yaml)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/mixed/git/ref/tags/1.0.0")
+        .with_status(404)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/mixed/git/ref/tags/v1.0.0")
+        .with_body(r#"{"ref": "refs/tags/v1.0.0"}"#)
+        .create_async()
+        .await;
+    let unused_release = server
+        .mock("GET", "/repos/acme/mixed/releases/tags/v1.0.0")
+        .with_status(500)
+        .expect(0)
+        .create_async()
+        .await;
+
+    let linux = PlatformSelector { os: "linux".into(), cpu: "x64".into(), libc: None };
+    let tool_resolver = resolver(&server).with_platforms(Some(vec![linux.clone()]), vec![linux]);
+    let spec = ToolSpec::parse("aqua:acme/mixed@1.0.0").unwrap();
+    let selected = tool_resolver.selected_version(&spec, None, None).await.unwrap();
+    dbg!(&selected);
+    assert_eq!(selected, "1.0.0");
+    unused_release.assert_async().await;
+}

@@ -37,7 +37,11 @@ impl<'a> Locked<'a> {
         Self { version, variants }
     }
 
-    fn targets(self) -> Vec<PlatformSelector> {
+    pub(super) fn has_variants(self) -> bool {
+        !self.variants.is_empty()
+    }
+
+    pub(super) fn targets(self) -> Vec<PlatformSelector> {
         self.variants
             .iter()
             .flat_map(|variant| &variant.targets)

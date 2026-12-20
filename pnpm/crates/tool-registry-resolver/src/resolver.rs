@@ -277,15 +277,21 @@ impl ToolRegistryResolver {
         }
         let cutoff = opts.policy.published_by;
         let entry = self.entry(&spec, cutoff).await?;
-        let (release, version) =
+        let (mut release, version) =
             self.pick_release(spec, &entry, locked, opts.refresh.update, cutoff).await?;
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
             let source = entry.version_source();
             let entry = versioned(&entry, &spec, &release)?;
-            let release =
-                self.release_assets(source, &entry, release.clone()).await.map_err(boxed)?;
+            self.hydrate_release_assets(
+                source,
+                &entry,
+                &mut release,
+                self.platforms.resolve.as_deref(),
+            )
+            .await
+            .map_err(boxed)?;
             self.variants_of(wanted_dependency, (&spec, &entry), (&release, &version)).await?
         };
         let resolved = result::Resolved {
@@ -457,10 +463,17 @@ impl ToolRegistryResolver {
         cutoff: Option<Timestamp>,
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
-        let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let (mut release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
         let source = entry.version_source();
         let entry = versioned(&entry, spec, &release)?;
-        let release = self.release_assets(source, &entry, release).await.map_err(boxed)?;
+        self.hydrate_release_assets(
+            source,
+            &entry,
+            &mut release,
+            self.platforms.resolve.as_deref(),
+        )
+        .await
+        .map_err(boxed)?;
         let selected = if comparison_version(&version).is_some() {
             version.clone()
         } else {
