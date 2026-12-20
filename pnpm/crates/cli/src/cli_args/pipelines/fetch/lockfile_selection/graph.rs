@@ -168,7 +168,8 @@ fn add_edges(graph: &mut ProjectGraph<LockfileImporter>, edges: &HashMap<PathBuf
         let merged: BTreeSet<PathBuf> = node.dependencies
             .drain(..)
             .chain(targets.iter().map(|target| lexical_normalize(target)))
-            .filter(|target| *target != dir && importer_dirs.contains(target))
+            .filter(|target| *target != dir)
+            .filter(|target| importer_dirs.contains(target))
             .collect();
         node.dependencies = merged.into_iter().collect();
     }
