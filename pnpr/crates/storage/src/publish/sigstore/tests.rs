@@ -48,9 +48,10 @@ fn writes_base64_encoded_bundle() {
 fn accepts_length_in_utf16_code_units() {
     let tmp = TempDir::new().unwrap();
     let dest = tmp.path().join("bundle.sigstore");
-    let json_str = r#"{"checkpoint":"— rekor.example"}"#;
+    let json_str = r#"{"checkpoint":"— rekor.example 𝄞"}"#;
     let utf16_len = json_str.encode_utf16().count() as u64;
     assert_ne!(utf16_len, json_str.len() as u64);
+    assert_ne!(utf16_len, json_str.chars().count() as u64);
     let written = write_sigstore_bundle("test.sigstore", json_str, Some(utf16_len), &dest).unwrap();
     assert_eq!(written, json_str.len() as u64);
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), json_str);
