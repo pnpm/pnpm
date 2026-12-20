@@ -5,6 +5,10 @@
 //! `pnpm-lock.yaml`, no `node_modules`) and exits 0 regardless of whether
 //! changes were found. Mirrors pnpm's `install --dry-run` (pnpm/pnpm#7340).
 
+use crate::_utils::{
+    read_manifest,
+    write_manifest_value,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::{
@@ -159,6 +163,55 @@ fn dry_run_reports_no_changes_when_up_to_date() {
     );
 
     drop((root, mock_instance));
+}
+
+fn installed_project() -> CommandTempCwd<AddMockedRegistry> {
+    let project = CommandTempCwd::init().add_mocked_registry();
+    write_manifest_value(
+        &project.workspace,
+        &serde_json::json!({ "dependencies": { "@pnpm.e2e/foo": "1.0.0" } }),
+    );
+    pnpm_at(&project.workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    project
+}
+
+#[test]
+fn dry_run_does_not_restore_a_missing_lockfile() {
+    let project = installed_project();
+    let lockfile = project.workspace.join("pnpm-lock.yaml");
+    fs::remove_file(&lockfile).expect("remove the wanted lockfile");
+
+    pnpm_at(&project.workspace)
+        .with_args(["install", "--dry-run"])
+        .assert()
+        .success();
+    assert!(!lockfile.exists(), "--dry-run restored pnpm-lock.yaml");
+
+    pnpm_at(&project.workspace)
+        .with_arg("install")
+        .assert()
+        .success();
+    assert!(lockfile.exists(), "a real install must restore pnpm-lock.yaml");
+}
+
+#[test]
+fn dry_run_does_not_refresh_workspace_state_after_a_manifest_edit() {
+    let project = installed_project();
+    let state = pnpm_workspace_state::get_file_path(&project.workspace);
+    let before = fs::read_to_string(&state).expect("read the installed workspace state");
+    let mut manifest = read_manifest(&project.workspace);
+    manifest["version"] = "1.0.0".into();
+    write_manifest_value(&project.workspace, &manifest);
+
+    pnpm_at(&project.workspace)
+        .with_args(["install", "--dry-run"])
+        .assert()
+        .success();
+    let after = fs::read_to_string(state).expect("read the workspace state after --dry-run");
+    assert_eq!(after, before, "--dry-run rewrote the workspace state");
 }
 
 /// `--dry-run` is rejected when a pnpr server is configured: that path

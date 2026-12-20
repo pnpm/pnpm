@@ -450,10 +450,12 @@ impl InstallArgs {
         // A trust flag reaches only these options, while the repeat check
         // compares the configured `trustLockfile`, so it cannot vouch for
         // an install whose flag overrides the setting. `pnpm ci` cleans
-        // before installing, so it never takes the repeat check either.
+        // before installing. A dry run must skip the check because it can
+        // restore a missing lockfile or refresh the workspace state.
         base_install.lockfile_policy.disable_optimistic_repeat =
             !state.config.dependency_filters.is_empty()
                 || self.materialization.entry_mode.is_clean_install()
+                || self.materialization.dry_run
                 || self.materialization.verify_deps_before_run_install
                 || link.lockfile.trust != state.config.trust_lockfile;
         base_install.execution.skip_runtimes = link.skip_runtimes;
