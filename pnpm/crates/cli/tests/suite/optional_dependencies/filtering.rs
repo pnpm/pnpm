@@ -17,8 +17,7 @@ use std::{
     process::Command,
 };
 
-/// TS: `not installing optional dependencies when optional is false`
-/// (`optionalDependencies.ts:391`). The root's own optional is dropped,
+/// The root's own optional is dropped,
 /// the regular dependency installs with its regular subdependency, and
 /// its transitive optional is dropped too.
 #[test]
@@ -101,11 +100,8 @@ fn optional_setting_excludes_optional_dependencies() {
     drop((root, npmrc_info));
 }
 
-/// TS: `dependency that is both optional and non-optional is installed,
-/// when optional dependencies should be skipped`
-/// (`optionalDependencies.ts:712`, pnpm/pnpm issue 8066). Registry-mock
-/// fixtures stand in for upstream's `@babel/cli` + `del` pair: the package
-/// is a direct regular dependency *and* another dependency's optional.
+/// The package is a direct regular dependency *and* another
+/// dependency's optional.
 #[test]
 fn both_optional_and_non_optional_dependency_is_installed_when_optionals_are_skipped() {
     let CommandTempCwd {

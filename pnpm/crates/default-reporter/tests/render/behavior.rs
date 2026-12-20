@@ -122,9 +122,8 @@ fn a_hide_linked_pattern_keeps_the_same_package_when_it_is_installed() {
     assert!(frame.contains("@acme/runtime"), "frame: {frame}");
 }
 
-/// Port of upstream's `groups lifecycle output when append-only and
-/// aggregate-output are used with mixed stages`: each script's lines are
-/// withheld until it exits, so an interleaving sibling cannot split them.
+/// Each script's lines are withheld until it exits, so an interleaving
+/// sibling cannot split them.
 #[test]
 fn aggregate_output_withholds_each_script_until_it_exits() {
     let mut reporter = state_with_options(ReporterOptions {

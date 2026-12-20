@@ -871,9 +871,7 @@ fn recursive_exec_settings_only_workspace_enumerates_root_only() {
     drop(root);
 }
 
-/// Port of upstream's `pnpm exec --recursive --no-reporter-hide-prefix
-/// prints prefixes` (`exec/commands/test/exec.logs.ts`). `exec` labels
-/// its output with the package name and a `(exec)` stage.
+/// `exec` labels its output with the package name and a `(exec)` stage.
 #[test]
 fn no_reporter_hide_prefix_labels_each_project() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
@@ -929,9 +927,8 @@ fn a_dir_selector_selects_the_project_in_that_dir() {
     drop(root);
 }
 
-/// Port of upstream's `pnpm exec --recursive does not print prefixes by
-/// default`: unlike `run`, `exec` inherits the terminal unless the user
-/// turns the hiding off explicitly. `--stream` does not change that.
+/// Unlike `run`, `exec` inherits the terminal unless the user turns the
+/// hiding off explicitly. `--stream` does not change that.
 #[test]
 fn recursive_exec_inherits_stdio_by_default() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();

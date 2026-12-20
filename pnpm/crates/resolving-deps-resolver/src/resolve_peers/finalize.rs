@@ -347,11 +347,9 @@ impl Walker<'_> {
     /// `depth`, like the inline build).
     ///
     /// Every edge (a regular child or a resolved peer) points at the
-    /// depPath the edge's own node resolved to, matching upstream's
-    /// `resolveChildren`, which maps each `childrenNodeIds` entry
-    /// through `pathsByNodeId`. A peer provider therefore keeps its own
-    /// peer suffix even where the consumer resolved none of those peers
-    /// itself.
+    /// depPath the edge's own node resolved to. A peer provider
+    /// therefore keeps its own peer suffix even where the consumer
+    /// resolved none of those peers itself.
     pub(super) fn build_final_graph(
         &mut self,
         final_dep_paths: &HashMap<NodeId, DepPath>,

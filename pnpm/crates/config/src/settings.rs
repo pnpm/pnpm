@@ -1343,7 +1343,7 @@ pub struct Config {
     /// expected branch, and up to date with the remote before publishing.
     /// Setting it to `false`, via `git-checks=false` in `.npmrc`,
     /// `gitChecks: false` in `pnpm-workspace.yaml`, or the `--no-git-checks`
-    /// flag, skips those checks. Mirrors pnpm's `opts.gitChecks !== false` gate.
+    /// flag, skips those checks.
     #[default(true)]
     pub git_checks: bool,
 

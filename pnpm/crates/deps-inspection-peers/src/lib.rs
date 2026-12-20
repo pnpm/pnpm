@@ -10,13 +10,6 @@
 //! verdict needs. `pnpm peers check` reads one off disk; an install
 //! passes the one it just resolved. Sharing the source is what keeps
 //! the two commands from disagreeing about the same tree.
-//!
-//! Mirrors pnpm's `@pnpm/deps.inspection.peers-checker` (the walk and
-//! the `peerDependencyRules` filter) and
-//! `@pnpm/deps.inspection.peers-issues-renderer` (the terminal
-//! rendering). pnpm's own install derives its issues from the
-//! resolution instead, which is the one place the two stacks compute
-//! the same verdict by different routes.
 
 pub use undeclared::{
     UndeclaredPeer,

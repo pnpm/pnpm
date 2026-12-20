@@ -77,7 +77,7 @@ fn is_package_selector(selector: &str) -> bool {
 
 /// Honor `--allow-build`: reject any package the root project explicitly
 /// disallows (`allowBuilds: false`), persist the allowed names to `store`,
-/// and enable them for this install. Mirrors pnpm's `add` handler.
+/// and enable them for this install.
 pub(crate) fn apply_allow_build(
     config: &mut Config,
     allow_build: &[String],

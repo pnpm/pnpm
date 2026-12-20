@@ -219,8 +219,8 @@ pub struct ConfigOverlay {
     pub auth_header_by_uri: Option<BTreeMap<String, String>>,
 }
 
-/// Host-supplied `peerDependencyRules`. Mirrors pnpm's shape and pacquet's
-/// [`pnpm_config::Config::peer_dependency_rules`] fields.
+/// Host-supplied `peerDependencyRules`, matching
+/// [`pnpm_config::Config::peer_dependency_rules`].
 #[derive(Debug, Default)]
 pub struct PeerDependencyRulesOverlay {
     pub ignore_missing: Option<Vec<String>>,

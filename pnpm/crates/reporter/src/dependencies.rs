@@ -94,8 +94,8 @@ pub struct RemovedRoot {
     pub registry_package: Option<String>,
 }
 
-/// Direct-dependency category. Mirrors pnpm's three-value union;
-/// peer dependencies are not a separate emit and don't appear here.
+/// Direct-dependency category; peer dependencies are not a separate emit
+/// and don't appear here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DependencyType {

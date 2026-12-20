@@ -265,17 +265,16 @@ fn synthesize_runtime_manifest_preserves_scoped_name() {
     assert_eq!(parsed["name"], "@foo/bar");
     assert_eq!(parsed["version"], "1.2.3");
 }
-/// End-to-end regression for the CI failure on pnpm/pnpm#12811, mirroring
-/// the core of `installing/deps-installer/test/install/nodeRuntime.ts:209`
-/// (`installing Node.js runtime`): a cold install, then `rimraf
-/// node_modules` + an offline reinstall. A runtime archive ships no
-/// `package.json`, so pacquet synthesizes one, and it must be baked into
-/// the persisted store-index row rather than only this install's
-/// `cas_paths`: a warm install materializes the runtime straight from that
-/// row and never re-runs `fetch_binary_resolution_to_cas`, so a row that
-/// omits the `package.json` file and bundled `manifest` yields a
-/// manifest-less slot and makes `pnpm dlx node@runtime:<v>` fail in
-/// `getBinName` with `dlx_read_manifest`.
+/// End-to-end regression for pnpm/pnpm#12811: a cold install, then
+/// `rimraf node_modules` + an offline reinstall of a Node.js runtime. A
+/// runtime archive ships no `package.json`, so pacquet synthesizes one,
+/// and it must be baked into the persisted store-index row rather than
+/// only this install's `cas_paths`: a warm install materializes the
+/// runtime straight from that row and never re-runs
+/// `fetch_binary_resolution_to_cas`, so a row that omits the
+/// `package.json` file and bundled `manifest` yields a manifest-less
+/// slot and makes `pnpm dlx node@runtime:<v>` fail in `getBinName` with
+/// `dlx_read_manifest`.
 #[tokio::test]
 async fn installing_a_runtime_persists_the_synthesized_manifest_into_the_store_index_row() {
     assert_runtime_offline_reinstall(None).await;

@@ -4,8 +4,7 @@
 //! `install --dry-run` compares the freshly-resolved lockfile against the
 //! existing on-disk one to preview what a real install would change;
 //! `dedupe --check` compares the pre- and post-deduplication lockfiles to
-//! report what deduplication would rewrite. Mirrors pnpm's
-//! `calcDedupeCheckIssues`, which serves both commands the same way.
+//! report what deduplication would rewrite.
 
 use std::collections::{
     BTreeMap,
@@ -89,7 +88,6 @@ struct AliasChanges(BTreeMap<String, AliasChange>);
 
 impl AliasChanges {
     /// Record the per-alias differences between two `alias -> value` maps.
-    /// Mirrors pnpm's `getResolutionUpdates`.
     fn merge(&mut self, old: &BTreeMap<String, String>, new: &BTreeMap<String, String>) {
         for (alias, new_value) in new {
             match old.get(alias) {
@@ -176,8 +174,7 @@ pub fn diff_lockfiles(
 
 /// Diff the v9 `snapshots:` map (the peer-aware dependency wiring a real
 /// install rewrites) by key set and by `dependencies` /
-/// `optionalDependencies`. Mirrors pnpm's `dedupeDiffCheck`, which diffs its
-/// depPath-keyed `packages` snapshots the same way. Results are sorted.
+/// `optionalDependencies`. Results are sorted.
 fn diff_snapshots(old: Option<&Lockfile>, new: Option<&Lockfile>, diff: &mut LockfileDiff) {
     let old_snapshots = old.and_then(|lockfile| lockfile.snapshots.as_ref());
     let new_snapshots = new.and_then(|lockfile| lockfile.snapshots.as_ref());

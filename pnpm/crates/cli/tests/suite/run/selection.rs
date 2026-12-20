@@ -94,7 +94,7 @@ fn top_level_if_present_is_a_noop_for_missing_script() {
 }
 
 /// `pnpm run` with no script name lists the available scripts, grouped
-/// into lifecycle scripts and others. Mirrors pnpm's `printProjectCommands`.
+/// into lifecycle scripts and others.
 #[test]
 fn run_lists_scripts_when_no_name_given() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

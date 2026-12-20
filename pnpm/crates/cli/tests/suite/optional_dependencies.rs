@@ -42,8 +42,7 @@ fn write_manifest(workspace: &Path, manifest: &serde_json::Value) {
     fs::write(workspace.join("package.json"), manifest.to_string()).expect("write package.json");
 }
 
-/// TS: `successfully install optional dependency with subdependencies`
-/// (`optionalDependencies.ts:21`). Upstream adds `fsevents`; the port uses
+/// Upstream adds `fsevents`; the port uses
 /// the registry-mock fixture with the same shape (an optional dependency
 /// that has dependencies of its own).
 #[test]
@@ -69,7 +68,6 @@ fn install_optional_dependency_with_subdependencies() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skip failing optional dependencies` (`optionalDependencies.ts:27`).
 /// The optional dependency's postinstall fails; the install must still
 /// succeed and link the parent.
 #[test]
@@ -98,8 +96,7 @@ fn skip_failing_optional_dependencies() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove an optional dependency whose build failed`
-/// (`optionalDependencies.ts`). Under the isolated linker the direct
+/// Under the isolated linker the direct
 /// dependency's link may remain, so `is_dir` rather than [`is_absent`].
 #[test]
 fn remove_optional_dependency_whose_build_failed() {
@@ -138,8 +135,6 @@ fn remove_optional_dependency_whose_build_failed() {
     }
 }
 
-/// TS: `rebuild removes an optional dependency whose build failed`
-/// (`building/commands/test/build/index.ts`).
 #[test]
 fn rebuild_removes_optional_dependency_whose_build_failed() {
     let CommandTempCwd {
@@ -184,7 +179,6 @@ fn rebuild_removes_optional_dependency_whose_build_failed() {
     drop((root, npmrc_info, rebuild_root)); // cleanup
 }
 
-/// TS: `skip failing optional peer dependencies` (`optionalDependencies.ts:34`).
 /// The auto-installed optional peer's postinstall fails; the install must
 /// succeed, and the lockfile must record the peer as an optional dependency
 /// of the dependent with an `optional: true` snapshot.
@@ -513,8 +507,7 @@ fn frozen_install_fails_on_an_optional_dependency_added_after_locking() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `do not skip optional dependency that does not support the current
-/// pnpm version` (`optionalDependencies.ts:169`). `engines.pnpm` must not
+/// `engines.pnpm` must not
 /// make an optional dependency uninstallable.
 #[test]
 fn do_not_skip_optional_dependency_that_does_not_support_the_current_pnpm_version() {
@@ -546,8 +539,6 @@ fn do_not_skip_optional_dependency_that_does_not_support_the_current_pnpm_versio
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `only skip optional dependencies`
-/// (`optionalDependencies.ts:610`).
 #[test]
 fn only_optional_dependencies_are_skipped_in_a_mixed_graph() {
     let CommandTempCwd {
@@ -582,8 +573,6 @@ fn only_optional_dependencies_are_skipped_in_a_mixed_graph() {
     drop((root, npmrc_info));
 }
 
-/// TS: `complex scenario with same optional dependencies appearing in many
-/// places of the dependency graph` (`optionalDependencies.ts:914`).
 #[test]
 fn repeated_optional_dependencies_across_a_complex_graph_are_classified_per_edge() {
     let CommandTempCwd {
@@ -632,8 +621,7 @@ fn sorted_keys<Key: ToString, Value>(map: &std::collections::HashMap<Key, Value>
     keys
 }
 
-/// TS: `optional subdependency is skipped` (`optionalDependencies.ts:283`),
-/// minus the forced-headless tail (covered by
+/// Minus the forced-headless tail (covered by
 /// [`forced_frozen_install_materializes_incompatible_optionals`]).
 #[test]
 fn optional_subdependency_is_skipped() {
@@ -677,8 +665,7 @@ fn optional_subdependency_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `only that package is skipped which is an optional dependency only
-/// and not installable` (`optionalDependencies.ts:359`). A
+/// A
 /// platform-incompatible package that is *also* a regular dependency is
 /// installed, and nothing lands in the skip set.
 #[test]
@@ -726,8 +713,7 @@ fn only_optional_only_and_not_installable_package_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `not installing optional deps` (`deps-restorer/test/index.ts:323`):
-/// a headless install with the optional group excluded skips the optional
+/// A headless install with the optional group excluded skips the optional
 /// dependency entirely (as the root's own optional and as the transitive
 /// optional of `pkg-with-good-optional`) while regular dependencies
 /// install.
@@ -773,7 +759,6 @@ fn headless_install_without_optional_deps() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `installing only optional deps` (`deps-restorer/test/index.ts:300`).
 /// Upstream drives the programmatic API with `include = { dependencies:
 /// false, devDependencies: false, optionalDependencies: true }`, which no
 /// flag combination reaches. `--dev` is the closest CLI-reachable headless
@@ -821,12 +806,9 @@ fn headless_install_include_filtering_excludes_production_group() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `skipping optional dependency if it cannot be fetched`
-/// (`deps-restorer/test/index.ts:340`): a headless install must swallow a
-/// failed optional fetch, install the rest, and still write the install
-/// state files. Upstream's fixture points the optional at an unresolvable
-/// tarball; the port breaks the optional's stored integrity so the fetch
-/// fails verification.
+/// A headless install must swallow a failed optional fetch, install
+/// the rest, and still write the install state files. Breaking the
+/// optional's stored integrity makes the fetch fail verification.
 #[test]
 fn headless_install_skips_unfetchable_optional_dependency() {
     let CommandTempCwd {
@@ -895,8 +877,7 @@ fn headless_install_skips_unfetchable_optional_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional dependency is hardlinked to the store if it does not
-/// require a build` (`optionalDependencies.ts:665`). Upstream asserts the
+/// Upstream asserts the
 /// `pnpm:progress` `method: hardlink` emission; the port asserts the
 /// observable outcome (the materialized file shares an inode with the
 /// store) on both the fresh and the frozen path.
@@ -948,8 +929,6 @@ fn optional_dependency_is_hardlinked_to_the_store_if_it_does_not_require_a_build
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional subdependency of newly added optional dependency is
-/// skipped` (`optionalDependencies.ts:344`, pnpm/pnpm issue 2663).
 #[test]
 fn optional_subdependency_of_newly_added_optional_dependency_is_skipped() {
     let CommandTempCwd {
@@ -976,8 +955,7 @@ fn optional_subdependency_of_newly_added_optional_dependency_is_skipped() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional dependency has bigger priority than regular dependency`
-/// (`optionalDependencies.ts:419`): the same name in `dependencies` and
+/// The same name in `dependencies` and
 /// `optionalDependencies` resolves to the optional entry's version.
 #[test]
 fn optional_dependency_has_bigger_priority_than_regular_dependency() {
@@ -1011,9 +989,6 @@ fn optional_dependency_has_bigger_priority_than_regular_dependency() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `do not fail on an optional dependency that has a non-optional
-/// dependency with a failing postinstall script`
-/// (`optionalDependencies.ts:563`).
 #[test]
 fn do_not_fail_on_optional_dependency_with_failing_non_optional_postinstall() {
     let CommandTempCwd {
@@ -1033,8 +1008,6 @@ fn do_not_fail_on_optional_dependency_with_failing_non_optional_postinstall() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `fail on a package with failing postinstall if the package is both
-/// an optional and non-optional dependency` (`optionalDependencies.ts:574`).
 #[test]
 fn fail_on_failing_postinstall_when_package_is_both_optional_and_non_optional() {
     let CommandTempCwd {
@@ -1072,8 +1045,7 @@ fn write_arch_workspace_yaml(workspace: &Path, os: &str, cpu: &str, extra: &str)
     fs::write(workspace.join("pnpm-workspace.yaml"), yaml).expect("write pnpm-workspace.yaml");
 }
 
-/// TS: `remove optional dependencies that are not used`
-/// (`optionalDependencies.ts:618`). Narrowing `supportedArchitectures`
+/// Narrowing `supportedArchitectures`
 /// on a later install prunes the platform packages the new set no longer
 /// needs (`modulesCacheMaxAge: 0` makes the sweep run every install).
 #[test]
@@ -1124,8 +1096,6 @@ fn remove_optional_dependencies_that_are_not_used() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `remove optional dependencies that are not used, when hoisted node
-/// linker is used` (`optionalDependencies.ts:633`).
 #[test]
 fn remove_optional_dependencies_that_are_not_used_with_hoisted_linker() {
     let CommandTempCwd {
@@ -1169,9 +1139,7 @@ fn remove_optional_dependencies_that_are_not_used_with_hoisted_linker() {
     drop((root, npmrc_info)); // cleanup
 }
 
-/// TS: `optional subdependency is not removed from current lockfile when
-/// new dependency added` (`optionalDependencies.ts:213`, pnpm/pnpm issue
-/// 2636): in a workspace with a shared lockfile, an `add` in one project
+/// In a workspace with a shared lockfile, an `add` in one project
 /// must keep the other project's skipped-optional metadata in the current
 /// lockfile.
 #[test]

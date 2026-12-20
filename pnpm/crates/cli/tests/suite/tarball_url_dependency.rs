@@ -116,8 +116,6 @@ fn remote_tarball_integrity_survives_unrelated_install() {
     );
     // A non-registry tarball is keyed by `name@<url>` (the version lives
     // in `resolution.tarball` + the `version:` field), not `name@1.0.0`.
-    // Mirrors pnpm; see `installing/deps-installer/test/lockfile.ts`
-    // ("packages installed via tarball URL ... are normalized").
     let package_key = format!("is-positive@{tarball}");
     let manifest_path = workspace.join("package.json");
     let lockfile_path = workspace.join("pnpm-lock.yaml");

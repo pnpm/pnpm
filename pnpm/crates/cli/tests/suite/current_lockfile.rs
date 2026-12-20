@@ -1,7 +1,7 @@
-//! Ports of the upstream "write and update the current lockfile"
-//! suite, `node_modules/.pnpm/lock.yaml`, the record of what the last
-//! install actually materialized, as opposed to `pnpm-lock.yaml`'s
-//! record of what it resolved.
+//! Tests for writing and updating the current lockfile
+//! (`node_modules/.pnpm/lock.yaml`), the record of what the last install
+//! actually materialized, as opposed to `pnpm-lock.yaml`'s record of
+//! what it resolved.
 
 pub use _utils::*;
 
@@ -52,8 +52,7 @@ fn assert_skipped_optional_is_retained(lockfile: &pnpm_lockfile::Lockfile) {
     );
 }
 
-/// TS: `installing a simple project` (`deps-restorer/test/index.ts:54`),
-/// the current-lockfile half.
+/// The current-lockfile half.
 #[test]
 fn a_frozen_install_writes_the_current_lockfile() {
     let CommandTempCwd {
@@ -93,9 +92,7 @@ fn a_frozen_install_writes_the_current_lockfile() {
     drop((root, mock_instance));
 }
 
-/// TS: `dependency should not be added to current lockfile if it was not
-/// built successfully during headless install`
-/// (`deps-installer/test/install/lifecycleScripts.ts:547`). The current
+/// The current
 /// lockfile is a record of completed work, so a failed build must leave
 /// none behind.
 #[test]
@@ -205,8 +202,7 @@ fn an_install_after_an_interrupted_one_relinks_what_it_changed() {
     drop((root, mock_instance));
 }
 
-/// TS: `use current pnpm-lock.yaml as initial wanted one, when wanted was
-/// removed` (`deps-installer/test/lockfile.ts:1007`). Deleting
+/// Deleting
 /// `pnpm-lock.yaml` must not re-resolve from scratch, the current
 /// lockfile stands in, so the already-installed versions are preserved
 /// and the wanted lockfile is regenerated from them.
@@ -284,8 +280,6 @@ fn a_deleted_wanted_lockfile_is_regenerated_from_the_current_one() {
     drop((root, mock_instance));
 }
 
-/// TS: `a lockfile with duplicate keys is fixed`
-/// (`deps-installer/test/lockfile.ts:1288`).
 #[test]
 fn a_broken_wanted_lockfile_is_ignored_and_regenerated() {
     let CommandTempCwd {
@@ -357,8 +351,7 @@ fn a_broken_wanted_lockfile_is_ignored_and_regenerated() {
     drop((root, mock_instance));
 }
 
-/// TS: `a lockfile with duplicate keys causes an exception, when
-/// frozenLockfile is true` (`deps-installer/test/lockfile.ts:1324`). A
+/// A
 /// duplicated mapping key is a broken file, not a mergeable one, and a
 /// frozen install must refuse it rather than silently take one branch.
 #[test]
@@ -407,8 +400,7 @@ fn a_wanted_lockfile_with_duplicate_keys_fails_a_frozen_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing with package manifest ignored` and its prod-only
-/// sibling (`deps-restorer/test/index.ts:165`, `:189`). The current
+/// The current
 /// lockfile records what was materialized, so excluding a dependency
 /// group drops it from `packages:` even though the wanted lockfile still
 /// carries it. The dev-only variant (`:213`) is covered by
@@ -466,9 +458,7 @@ fn the_current_lockfile_is_filtered_to_the_installed_groups() {
     drop((root, mock_instance));
 }
 
-/// TS: `packages are updated in node_modules, when packageImportMethod is
-/// set to copy and modules manifest and current lockfile are incorrect`
-/// (`deps-installer/test/packageImportMethods.ts:31`). Restoring stale
+/// Restoring stale
 /// state files must not convince the install that `node_modules` is
 /// already correct, the tree is re-derived from the wanted lockfile.
 #[test]
@@ -542,8 +532,7 @@ fn stale_state_files_do_not_stop_node_modules_from_being_repaired() {
     drop((root, mock_instance));
 }
 
-/// TS: `using a global virtual store`
-/// (`deps-installer/test/install/globalVirtualStore.ts:21`), the
+/// The
 /// current-lockfile half: the record stays with the project even when
 /// the packages it names live in the shared store.
 #[test]
@@ -641,8 +630,6 @@ fn a_skipped_optional_dependency_still_lets_a_repeat_frozen_install_be_a_no_op()
     drop((root, mock_instance));
 }
 
-/// TS: `a broken private lockfile is ignored`
-/// (`deps-installer/test/lockfile.ts:1351`).
 #[test]
 fn a_broken_current_lockfile_is_ignored_with_a_warning() {
     let CommandTempCwd {

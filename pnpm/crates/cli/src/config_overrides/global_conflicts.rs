@@ -9,9 +9,8 @@ use derive_more::{
 };
 use miette::Diagnostic;
 
-/// A command-line setting that a `--global` command rejects. Mirrors
-/// pnpm's `CONFIG_CONFLICT_*_WITH_GLOBAL` errors, which only fire for a
-/// value given on the command line.
+/// A command-line setting that a `--global` command rejects (`CONFIG_CONFLICT_*_WITH_GLOBAL`).
+/// Only fires for a value given on the command line.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[non_exhaustive]
 pub enum GlobalConflict {

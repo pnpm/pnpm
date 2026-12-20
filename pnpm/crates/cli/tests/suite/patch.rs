@@ -507,9 +507,9 @@ fn patch_errors_when_requested_version_is_not_installed() {
     drop((root, mock_instance));
 }
 
-/// The three upstream apply-failure tests (`patch.ts:508`, `:530`, `:552`)
-/// differ only in how the patch key selects `is-positive@3.1.0`, whose
-/// sources the `1.0.0` patch cannot apply to.
+/// The three apply-failure tests differ only in how the patch key
+/// selects `is-positive@3.1.0`, whose sources the `1.0.0` patch cannot
+/// apply to.
 fn assert_patch_apply_failure(patch_key: &str) {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
         CommandTempCwd::init().add_mocked_registry();
@@ -916,8 +916,7 @@ fn append_unused_filtered_patch(workspace: &Path) {
     fs::write(workspace_yaml_path, workspace_yaml).expect("write pnpm-workspace.yaml");
 }
 
-/// TS: `installing with no modules directory and a patched dependency`
-/// (`deps-restorer/test/index.ts:848`). A headless install with
+/// A headless install with
 /// `enableModulesDir: false` must leave no `node_modules` directory
 /// behind even when a dependency is patched.
 #[test]

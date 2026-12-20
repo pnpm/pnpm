@@ -569,8 +569,7 @@ pub enum InstallError {
 
     /// `--force` was requested together with `frozenStore`. Force
     /// re-imports packages into the store, which `frozenStore` opens
-    /// read-only, so the combination cannot proceed. Mirrors pnpm's
-    /// `ERR_PNPM_CONFIG_CONFLICT_FROZEN_STORE_WITH_FORCE`.
+    /// read-only, so the combination cannot proceed.
     #[display(
         "Cannot use force together with frozenStore: --force re-imports packages into the store, which is opened read-only when frozenStore is enabled"
     )]

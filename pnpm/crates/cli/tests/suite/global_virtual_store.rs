@@ -1,13 +1,6 @@
-//! Ports of the upstream global-virtual-store suites, the primary
-//! `installing/deps-installer/test/install/globalVirtualStore.ts` and the
-//! CLI-level `pnpm/test/install/globalVirtualStore.ts`.
-//!
-//! Upstream drives these through the programmatic `install()` API and can
-//! monkey-patch `storeController.fetchPackage` to count fetches. Pacquet's
-//! equivalent surface is the CLI, so the ports assert the same on-disk
-//! contract (slot layout, hash-directory identity across `allowBuilds`
-//! changes, build artifacts, and `.modules.yaml` state) instead of the
-//! call counts. Where that loses a signal it is called out on the test.
+//! Tests for the global virtual store (`virtualStoreType: global`):
+//! slot layout, hash-directory identity across `allowBuilds` changes,
+//! build artifacts, and `.modules.yaml` state.
 
 pub use _utils::*;
 
@@ -73,7 +66,7 @@ fn hash_dirs(pkg_version_dir: &Path) -> Vec<String> {
 }
 
 /// The single hash directory under `<name>/<version>`, asserting there is
-/// exactly one, upstream's `expect(files).toHaveLength(1)`.
+/// exactly one.
 fn sole_hash_dir(pkg_version_dir: &Path) -> PathBuf {
     let hashes = hash_dirs(pkg_version_dir);
     assert_eq!(
@@ -144,9 +137,9 @@ fn read_modules_manifest(workspace: &Path) -> pnpm_modules_yaml::Modules {
 }
 
 /// Render an `allowBuilds:` block for [`set_gvs_workspace_yaml`]'s
-/// `extra_yaml`. An empty slice yields `allowBuilds: {}`, upstream's
-/// `allowBuilds: {}`, which is materially different from omitting the key
-/// because it pins "nothing may build" rather than "no opinion".
+/// `extra_yaml`. An empty slice yields `allowBuilds: {}`, which is
+/// materially different from omitting the key because it pins
+/// "nothing may build" rather than "no opinion".
 fn allow_builds_yaml(entries: &[(&str, bool)]) -> String {
     if entries.is_empty() {
         return "allowBuilds: {}\n".to_string();
@@ -158,11 +151,9 @@ fn allow_builds_yaml(entries: &[(&str, bool)]) -> String {
     yaml
 }
 
-/// TS: `using a global virtual store` (`globalVirtualStore.ts:21`), which
-/// is also the CLI-level `pnpm/test/install/globalVirtualStore.ts:11`.
-/// Both halves of the upstream test: a fresh install populates the GVS and
-/// the private hoist, then wiping `node_modules` *and* the GVS and
-/// reinstalling frozen rebuilds the identical layout.
+/// A fresh install populates the GVS and the private hoist, then wiping
+/// `node_modules` *and* the GVS and reinstalling frozen rebuilds the
+/// identical layout.
 #[test]
 fn using_a_global_virtual_store() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -306,15 +297,9 @@ fn shared_global_virtual_store_bin_shims_do_not_capture_the_installing_project()
     drop((root, mock_instance));
 }
 
-/// TS: `reinstall from warm global virtual store after deleting
-/// node_modules` (`globalVirtualStore.ts:63`) and the CLI-level `warm GVS
-/// reinstall skips internal linking` (`pnpm/test/install/globalVirtualStore.ts:80`).
-///
-/// Upstream additionally wraps `storeController.fetchPackage` to assert it
-/// is never called. Pacquet's CLI exposes no such seam, so the port
-/// asserts the observable consequence instead: the warm slot is reused
-/// rather than rebuilt beside a second hash directory, and the project
-/// tree (including `.bin`) is fully restored from it.
+/// The warm slot is reused rather than rebuilt beside a second hash
+/// directory, and the project tree (including `.bin`) is fully restored
+/// from it.
 #[test]
 fn reinstall_from_warm_global_virtual_store_after_deleting_node_modules() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -575,8 +560,7 @@ fn concurrent_installs_sharing_a_gvs_do_not_fail_while_linking_bins() {
     drop((root, mock_instance));
 }
 
-/// TS: `modules are correctly updated when using a global virtual store`
-/// (`globalVirtualStore.ts:107`). Bumping one dependency's version must
+/// Bumping one dependency's version must
 /// materialize a slot for the new version.
 #[test]
 fn modules_are_correctly_updated_when_using_a_global_virtual_store() {
@@ -626,9 +610,6 @@ fn modules_are_correctly_updated_when_using_a_global_virtual_store() {
     drop((root, mock_instance));
 }
 
-/// TS: `local directory dependency works with global virtual store`
-/// (`globalVirtualStore.ts`).
-///
 /// The lockfile records no version for a directory snapshot while the
 /// resolver reads one off the manifest, so both install paths have to
 /// agree on the anchored `directory` segment or the reinstall would
@@ -676,9 +657,6 @@ fn local_directory_dependency_works_with_global_virtual_store() {
     drop((root, mock_instance));
 }
 
-/// TS: `injected local packages work with global virtual store`
-/// (`globalVirtualStore.ts:461`).
-///
 /// The materialization half is already pinned by
 /// `injected_workspace_dep_with_dedupe_off_materialises_under_gvs` in
 /// `dedupe_injected_deps.rs`; this port covers the half that one does not,
@@ -741,8 +719,7 @@ fn injected_local_packages_work_with_global_virtual_store() {
     let gvs_root = gvs_root(&store_dir);
     let location = Path::new(&locations[0]);
     // `.modules.yaml` stores injected-dep locations relative to the
-    // project root, matching pnpm, upstream's assertion joins the
-    // recorded value straight onto the test's cwd.
+    // project root.
     let resolved =
         if location.is_absolute() { location.to_path_buf() } else { workspace.join(location) };
     let resolved = dunce::canonicalize(&resolved)

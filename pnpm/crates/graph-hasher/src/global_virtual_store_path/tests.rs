@@ -54,7 +54,7 @@ fn join_expands_suffix_into_native_components() {
     );
 }
 
-/// The GVS path is upstream's deduplication key: identical structure
+/// The GVS path is a deduplication key: identical structure
 /// and `full_pkg_id`s must produce the same hash.
 #[test]
 fn identical_leaves_hash_identically() {

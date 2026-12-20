@@ -269,7 +269,7 @@ impl AddArgs {
         let supported_architectures =
             self.supported_architectures.apply_to(state.config.supported_architectures.clone());
 
-        // Mirrors pnpm's `save-catalog` → `--save-catalog-name=default` shorthand.
+        // `save-catalog` implies `--save-catalog-name=default`.
         let save_catalog_name = self.effective_save_catalog_name(state.config);
 
         let mut state = state;

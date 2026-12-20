@@ -242,8 +242,8 @@ pub struct InstallArgs {
 /// `overrides_with` collapses both spellings in one argv to the
 /// last-specified, so at most one of `force_on` / `force_off` is ever
 /// set: a set flag wins over `config` in its own direction and an unset
-/// pair falls through to it. Mirrors pnpm, where a CLI boolean overrides
-/// the workspace/`.npmrc` value either way (nopt's `--no-` negation).
+/// pair falls through to it, so a CLI boolean overrides the
+/// workspace/`.npmrc` value either way (nopt's `--no-` negation).
 pub(crate) fn resolve_bool_override(force_on: bool, force_off: bool, config: bool) -> bool {
     force_on || (config && !force_off)
 }

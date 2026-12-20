@@ -70,9 +70,6 @@ new file mode 100644
     drop((root, mock_instance));
 }
 
-/// TS: `GVS hashes are engine-agnostic for packages not in allowBuilds`
-/// (`globalVirtualStore.ts:132`).
-///
 /// The hash of a package covers the engine only when the package (or
 /// something in its dependency closure) is allowed to build. Allowing
 /// the *transitive* dep therefore has to change the *parent's* hash.
@@ -133,8 +130,7 @@ fn gvs_hashes_are_engine_agnostic_for_packages_not_in_allow_builds() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS hashes are stable when allowBuilds targets an unrelated
-/// package` (`globalVirtualStore.ts:172`). The complement of the previous
+/// The complement of the previous
 /// test: an `allowBuilds` entry outside the dependency closure must not
 /// perturb any hash.
 #[test]
@@ -171,8 +167,7 @@ fn gvs_hashes_are_stable_when_allow_builds_targets_an_unrelated_package() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS re-links when allowBuilds changes` (`globalVirtualStore.ts:205`):
-/// the approval set the install ran under has to round-trip through
+/// The approval set the install ran under has to round-trip through
 /// `.modules.yaml`.
 #[test]
 fn gvs_relinks_when_allow_builds_changes() {
@@ -236,8 +231,6 @@ fn gvs_relinks_when_allow_builds_changes() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS successful build creates package directory with build
-/// artifacts` (`globalVirtualStore.ts:250`).
 #[test]
 fn gvs_successful_build_creates_package_directory_with_build_artifacts() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -347,8 +340,7 @@ fn gvs_reinstall_builds_a_built_slot_with_nothing_cached() {
     drop((root, mock_instance));
 }
 
-/// TS: the `GVS: approve-builds scenario` test, which installs with no builds,
-/// then reinstalls with allowBuilds (`globalVirtualStore.ts:290`). The
+/// The
 /// hash-directory move is what makes approval safe: the unbuilt slot stays
 /// intact and the built one is a sibling.
 #[test]
@@ -428,9 +420,6 @@ fn gvs_approve_builds_scenario_moves_artifacts_to_a_new_hash_dir() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS build failure keeps the slot and marks it for a rebuild`
-/// (`globalVirtualStore.ts:338`).
-///
 /// A GVS hash directory is shared by every project whose dependency graph
 /// hashes to it, so a failed build must not remove a slot other projects
 /// may already link: <https://github.com/pnpm/pnpm/issues/15568>.
@@ -470,9 +459,6 @@ fn gvs_build_failure_leaves_no_package_in_the_slot() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS removes an optional dependency whose build failed from its slot`
-/// (`globalVirtualStore.ts`).
-///
 /// The package never reaches its slot, so the parent's link inside its own
 /// shared slot finds nothing.
 #[test]
@@ -523,9 +509,6 @@ fn gvs_removes_an_optional_dependency_whose_build_failed_from_its_slot() {
     drop((root, mock_instance));
 }
 
-/// TS: `rebuild keeps a global virtual store slot whose optional build failed`
-/// (`building/commands/test/build/index.ts`).
-///
 /// An `--ignore-scripts` install places the pristine package in a slot of
 /// its own. A rebuild builds into the slot of the built package, so its
 /// failure leaves the pristine slot to the projects that link it.
@@ -598,8 +581,7 @@ fn gvs_ignore_scripts_and_building_installs_use_different_slots() {
     drop((root, mock_instance));
 }
 
-/// TS: `GVS rebuilds successfully after simulated build failure cleanup`
-/// (`globalVirtualStore.ts:367`). With the hash directory gone the warm
+/// With the hash directory gone the warm
 /// fast path must not fire, the install re-fetches, re-imports and
 /// re-builds into a fresh slot.
 #[test]
@@ -691,9 +673,6 @@ fn an_unplaced_build_is_placed_by_the_next_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `approve-builds updates GVS symlinks and runs builds at correct
-/// hash directory` (`pnpm/test/install/globalVirtualStore.ts:34`).
-///
 /// The CLI-level counterpart of
 /// [`gvs_approve_builds_scenario_moves_artifacts_to_a_new_hash_dir`]:
 /// the same hash move, but driven by the real `approve-builds` command,

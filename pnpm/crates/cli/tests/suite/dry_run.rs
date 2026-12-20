@@ -3,7 +3,7 @@
 //! `pnpm install --dry-run` runs a full resolution and reports what a
 //! real install would change, but writes nothing to disk (no
 //! `pnpm-lock.yaml`, no `node_modules`) and exits 0 regardless of whether
-//! changes were found. Mirrors pnpm's `install --dry-run` (pnpm/pnpm#7340).
+//! changes were found (pnpm/pnpm#7340).
 
 use crate::_utils::{
     read_manifest,
@@ -216,7 +216,7 @@ fn dry_run_does_not_refresh_workspace_state_after_a_manifest_edit() {
 
 /// `--dry-run` is rejected when a pnpr server is configured: that path
 /// resolves and links through the server, so it can't honor the no-write
-/// contract. Mirrors pnpm's `CONFIG_CONFLICT_DRY_RUN_WITH_PNPR_SERVER`.
+/// contract (`CONFIG_CONFLICT_DRY_RUN_WITH_PNPR_SERVER`).
 #[test]
 fn dry_run_rejects_pnpr_server() {
     let CommandTempCwd {

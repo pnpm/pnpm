@@ -258,8 +258,7 @@ impl NodeWorker {
         .await
     }
 
-    /// Whether the loaded pnpmfile exports a `hooks` object. Mirrors
-    /// pnpm's `entry.hooks != null` gate for `pnpmfileChecksum`.
+    /// Whether the loaded pnpmfile exports a `hooks` object.
     pub async fn has_hooks(&self) -> bool {
         self.request("hasHooks", serde_json::json!({ "query": "hasHooks" }), Arc::new(|_| {}))
             .await

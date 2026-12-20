@@ -731,7 +731,6 @@ fn available_dependency_names_restricts_to_save_type() {
     );
 }
 
-/// Mirrors pnpm's `removeDeps`.
 #[test]
 fn remove_dependencies_clears_all_fields_without_save_type() {
     let (mut manifest, _dir) = manifest_from_json(json!({

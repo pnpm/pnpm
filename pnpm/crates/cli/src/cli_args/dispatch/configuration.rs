@@ -232,9 +232,8 @@ impl StoreUse {
 }
 
 /// `--recursive` / `--filter` / `--filter-prod` / `--workspace-root` are
-/// CLI-only upstream (not `.npmrc` / yaml keys), so the global flags are
-/// threaded in here. Mirrors pnpm's `Config.recursive` / `.filter` /
-/// `.filterProd` / `.workspaceRoot`.
+/// CLI-only (not `.npmrc` / yaml keys), so the global flags are
+/// threaded in here.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "the recursion and workspace-root selectors of a command line"

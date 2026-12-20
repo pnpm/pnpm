@@ -105,8 +105,6 @@ fn frozen_reinstall_writes_modules_manifest_current_lockfile_and_bins() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing with no symlinks with PnP`
-/// (`deps-installer/test/install/misc.ts:1433`).
 #[test]
 fn pnp_install_without_symlinks_still_writes_modules_manifest_and_bin_directory() {
     let CommandTempCwd {
@@ -372,8 +370,6 @@ fn pnp_loader_is_preloaded_for_lifecycle_run_and_exec_commands() {
     drop((root, mock_instance));
 }
 
-/// TS: `installing with publicHoistPattern=* in a project with external
-/// lockfile` (`deps-restorer/test/index.ts:690`).
 #[test]
 fn public_hoist_uses_the_project_root_when_the_lockfile_is_external() {
     let CommandTempCwd { root, workspace, npmrc_info, .. } =
@@ -474,8 +470,6 @@ fn unreadable_modules_manifest_fails_the_install_without_purging_node_modules() 
     drop((root, mock_instance));
 }
 
-/// TS: `the modules cache is pruned when it expires and headless install
-/// is used` (`deps-installer/test/install/modulesCache.ts:52`).
 #[test]
 fn expired_modules_cache_is_pruned_during_frozen_install() {
     let CommandTempCwd {
@@ -566,8 +560,6 @@ fn expired_modules_cache_is_pruned_during_frozen_install() {
     drop((root, mock_instance));
 }
 
-/// TS: `rewrites node_modules created by npm`
-/// (`deps-installer/test/install/misc.ts:1087`).
 #[test]
 fn rewrites_node_modules_created_by_npm() {
     let CommandTempCwd {

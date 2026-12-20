@@ -1,5 +1,4 @@
-//! Recursive `pnpm update` integration tests, ported from
-//! [`pnpm11/installing/commands/test/update/recursive.ts`](https://github.com/pnpm/pnpm/blob/664d81d95b84d7fca2f91f737c5ab56e3784a81e/pnpm11/installing/commands/test/update/recursive.ts).
+//! Recursive `pnpm update` integration tests.
 //!
 //! The cases that drive `latest` around mid-test run against a registry
 //! of their own (see [`setup_with_own_registry`]) because moving a
@@ -44,9 +43,7 @@ const BAR: &str = "@pnpm.e2e/bar";
 const QAR: &str = "@pnpm.e2e/qar";
 const PEER_C: &str = "@pnpm.e2e/peer-c";
 const PRINT_VERSION: &str = "@pnpm.e2e/print-version";
-/// Stands in for upstream's `@zkochan/async-regex-replace`: a second
-/// package in the other project that the selectors also name. The
-/// fixture registry has no copy of that package.
+/// Second package in the other project that the selectors also name.
 const MULTI_VERSION_B: &str = "@pnpm.e2e/multi-version-b";
 /// Depends on `@pnpm.e2e/dep-of-pkg-with-1-dep@^100.0.0`.
 const PKG_WITH_DEP: &str = "@pnpm.e2e/pkg-with-1-dep";

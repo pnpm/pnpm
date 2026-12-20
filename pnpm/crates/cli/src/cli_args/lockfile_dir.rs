@@ -33,8 +33,7 @@ pub struct LockfileDirArg {
 }
 
 /// A global install owns a lockfile under its own group directory, so
-/// there is nothing for `--lockfile-dir` to point at. Mirrors pnpm's
-/// `CONFIG_CONFLICT_LOCKFILE_DIR_WITH_GLOBAL`.
+/// there is nothing for `--lockfile-dir` to point at.
 #[derive(Debug, Display, Error, Diagnostic)]
 #[display(r#"Configuration conflict. "lockfile-dir" may not be used with "global""#)]
 #[diagnostic(code(ERR_PNPM_CONFIG_CONFLICT_LOCKFILE_DIR_WITH_GLOBAL))]

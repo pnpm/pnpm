@@ -20,9 +20,6 @@ use super::{
 };
 use assert_cmd::assert::OutputAssertExt;
 
-/// TS: `run pre/postinstall scripts in a project that uses
-/// node-linker=hoisted. Should not fail on repeat install`
-/// (`lifecycleScripts.ts:825`).
 #[test]
 fn lifecycle_scripts_do_not_fail_on_repeat_hoisted_install() {
     const SCRIPTS: &str = "@pnpm.e2e/pre-and-postinstall-scripts-example";
