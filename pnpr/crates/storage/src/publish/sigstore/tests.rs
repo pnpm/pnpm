@@ -56,7 +56,10 @@ fn accepts_length_in_utf16_code_units() {
     assert_eq!(std::fs::read_to_string(&dest).unwrap(), json_str);
 
     let b64 = BASE64.encode(json_str.as_bytes());
-    write_sigstore_bundle("test.sigstore", &b64, Some(utf16_len), &dest).unwrap();
+    let b64_dest = tmp.path().join("b64-bundle.sigstore");
+    let written = write_sigstore_bundle("test.sigstore", &b64, Some(utf16_len), &b64_dest).unwrap();
+    assert_eq!(written, json_str.len() as u64);
+    assert_eq!(std::fs::read_to_string(&b64_dest).unwrap(), json_str);
 }
 
 #[test]
