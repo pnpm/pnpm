@@ -354,19 +354,14 @@ fn refresh(bin_dir: &Path, packages: &[String]) -> miette::Result<String> {
     if !packages.is_empty() {
         return Err(ShimError::RefreshWithPackages.into());
     }
-    #[cfg(target_os = "wasi")]
-    return Err(miette::miette!("pnpm shim refresh is not supported on WASI builds"));
-    #[cfg(not(target_os = "wasi"))]
-    {
-        let executable = pnpm_executor::current_executable()
-            .into_diagnostic()
-            .wrap_err("locate the pnpm executable")?;
-        let _global_bin_lock = acquire_global_bin_lock(bin_dir)?;
-        refresh_native_shims(&executable, bin_dir)
-            .into_diagnostic()
-            .wrap_err_with(|| format!("refresh the global shims in {}", bin_dir.display()))?;
-        Ok("Refreshed the global shims\n".to_string())
-    }
+    let executable = pnpm_executor::current_executable()
+        .into_diagnostic()
+        .wrap_err("locate the pnpm executable")?;
+    let _global_bin_lock = acquire_global_bin_lock(bin_dir)?;
+    refresh_native_shims(&executable, bin_dir)
+        .into_diagnostic()
+        .wrap_err_with(|| format!("refresh the global shims in {}", bin_dir.display()))?;
+    Ok("Refreshed the global shims\n".to_string())
 }
 
 /// The bins a shim for `package` should carry.

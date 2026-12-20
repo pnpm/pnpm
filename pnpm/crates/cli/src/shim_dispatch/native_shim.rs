@@ -24,12 +24,13 @@ use miette::{
     Context as _,
     IntoDiagnostic as _,
 };
+#[cfg(not(target_os = "wasi"))]
+use pnpm_cmd_shim::replace_executable as publish_executable;
 use pnpm_cmd_shim::{
     is_safe_bin_name,
     native_shim_executable_path as executable_path,
     native_shim_name,
     native_shim_target_path as target_file_path,
-    replace_executable,
     write_native_shim_target,
 };
 use std::{
@@ -45,6 +46,8 @@ use std::{
         PathBuf,
     },
 };
+#[cfg(target_os = "wasi")]
+use wasm_shim::publish as publish_executable;
 
 const LEGACY_DISPATCHER_NAME: &str = ".pnpm-shim-v1";
 const LEGACY_CONTEXT_AWARE_MARKER: &str = "# pnpm-shim-style=context-aware";
@@ -72,17 +75,14 @@ pub(crate) fn install_native_shim_from(
     let target_file = target_file_path(bin_dir, name);
     let executable = executable_path(bin_dir, name);
     write_native_shim_target(bin_dir, name, target)?;
-    #[cfg(not(target_os = "wasi"))]
-    let published = replace_executable(source, &executable);
-    #[cfg(target_os = "wasi")]
-    let published = wasm_shim::publish(source, &executable);
-    published.inspect_err(|_| {
-        // A sidecar without an executable would list as a shim; a sidecar
-        // beside an older executable is a live shim with its new target.
-        if !executable.exists() {
-            let _ = fs::remove_file(&target_file);
-        }
-    })?;
+    publish_executable(source, &executable)
+        .inspect_err(|_| {
+            // A sidecar without an executable would list as a shim; a sidecar
+            // beside an older executable is a live shim with its new target.
+            if !executable.exists() {
+                let _ = fs::remove_file(&target_file);
+            }
+        })?;
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
     // single flavor in place. Remove the text flavors after the native shim
@@ -133,12 +133,12 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 }
 
 /// Republish every shim in `bin_dir` from `source`, migrating legacy
-/// shims first. Self-update uses this so the shims carry the newly
-/// installed engine; a bin dir without shims stays without them.
+/// shims first. Self-update and `pnpm shim refresh` use this so the shims
+/// carry the running pnpm; a bin dir without shims stays without them.
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        replace_executable(source, &executable_path(bin_dir, &name))?;
+        publish_executable(source, &executable_path(bin_dir, &name))?;
     }
     Ok(())
 }
