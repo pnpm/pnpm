@@ -74,18 +74,14 @@ fn select_shared_lockfile_fetch<Rep: Reporter>(
         .map_err(miette::Report::new)
         .wrap_err("reading pnpm-lock.yaml")?
     {
-        Some(lockfile)
-            if !lockfile_selection::all_importer_manifests_exist(lockfile, config, prefix) =>
-        {
-            lockfile_selection::select_lockfile_importers::<Rep>(
-                lockfile,
-                config,
-                prefix,
-                manifest_path,
-            )
-            .map(Some)
-        }
-        _ => match select_install_family_plan::<Rep>(
+        Some(lockfile) => lockfile_selection::select_lockfile_importers::<Rep>(
+            lockfile,
+            config,
+            prefix,
+            manifest_path,
+        )
+        .map(Some),
+        None => match select_install_family_plan::<Rep>(
             config,
             prefix,
             manifest_path,

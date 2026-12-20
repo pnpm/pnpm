@@ -1,3 +1,4 @@
+use crate::cli_args::recursive::ManifestEdges;
 use pnpm_deps_restorer::{
     SymlinkDirectDependenciesError,
     importer_root_dir,
@@ -30,6 +31,7 @@ use std::{
         BTreeMap,
         BTreeSet,
         HashMap,
+        HashSet,
     },
     path::{
         Path,
@@ -111,6 +113,17 @@ impl LockfileGraphs {
         }
     }
 
+    /// Add the edges `manifest_edges` gives the importers whose manifests are
+    /// on disk, so a dependency the lockfile does not record as a link, such
+    /// as a peer dependency on a sibling, still connects them. Edges to
+    /// directories that are not importers are dropped.
+    pub(super) fn add_manifest_edges(&mut self, manifest_edges: &ManifestEdges) {
+        add_edges(&mut self.all_graph, &manifest_edges.all);
+        if let (Some(prod_graph), Some(prod_edges)) = (&mut self.prod_graph, &manifest_edges.prod) {
+            add_edges(prod_graph, prod_edges);
+        }
+    }
+
     fn insert_importer(
         &mut self,
         root_dir: PathBuf,
@@ -147,7 +160,21 @@ impl LockfileGraphs {
     }
 }
 
-pub(super) fn resolve_importer_root_dir(
+fn add_edges(graph: &mut ProjectGraph<LockfileImporter>, edges: &HashMap<PathBuf, Vec<PathBuf>>) {
+    let importer_dirs: HashSet<PathBuf> = graph.keys().cloned().collect();
+    for (dir, targets) in edges {
+        let dir = lexical_normalize(dir);
+        let Some(node) = graph.get_mut(&dir) else { continue };
+        let merged: BTreeSet<PathBuf> = node.dependencies
+            .drain(..)
+            .chain(targets.iter().map(|target| lexical_normalize(target)))
+            .filter(|target| *target != dir && importer_dirs.contains(target))
+            .collect();
+        node.dependencies = merged.into_iter().collect();
+    }
+}
+
+fn resolve_importer_root_dir(
     importer_id: &str,
     lockfile_dir: &Path,
     workspace_root: &Path,

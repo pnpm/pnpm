@@ -209,7 +209,7 @@ fn workspace_scope(
 
 /// Check what every workspace project, selected or not, requires of the
 /// host, per [`ProjectHost`].
-fn check_project_requirements<Reporter: self::Reporter>(
+pub(super) fn check_project_requirements<Reporter: self::Reporter>(
     cfg: &Config,
     workspace_root: &Path,
     projects: &[pnpm_workspace::Project],

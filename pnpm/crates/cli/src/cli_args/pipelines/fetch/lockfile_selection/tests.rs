@@ -3,7 +3,10 @@ use super::graph::{
     LockfileGraphs,
     build_lockfile_projects_and_graphs,
 };
-use crate::cli_args::recursive::overridden_project_dependencies;
+use crate::cli_args::recursive::{
+    ManifestEdges,
+    overridden_project_dependencies,
+};
 use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
@@ -325,4 +328,45 @@ importers:
         !deps.contains(&root.join("packages/overridden-dev")),
         "overridden dev dependency must not become an edge: {deps:?}",
     );
+}
+
+#[test]
+fn manifest_edges_join_lockfile_edges_between_importers() {
+    let yaml = r"
+lockfileVersion: '9.0'
+importers:
+  packages/app:
+    dependencies:
+      lib:
+        specifier: workspace:*
+        version: link:../lib
+  packages/lib: {}
+  packages/peer: {}
+";
+    let temp_dir = tempfile::tempdir().expect("create temp dir");
+    let lockfile_path = temp_dir.path().join("pnpm-lock.yaml");
+    std::fs::write(&lockfile_path, yaml).expect("write lockfile");
+    let lockfile =
+        Lockfile::load_from_path(&lockfile_path).expect("parse lockfile").expect("lockfile exists");
+    let root = temp_dir.path();
+    let options = LockfileGraphOptions { include_prod_graph: true, include_specifiers: false };
+    let mut graphs =
+        build_lockfile_projects_and_graphs(&lockfile, root, root, HashMap::new(), options)
+            .expect("build lockfile graphs");
+
+    let app = root.join("packages/app");
+    let manifest_edges = HashMap::from([
+        (app.clone(), vec![root.join("packages/peer"), root.join("not-an-importer"), app.clone()]),
+        (root.join("not-an-importer"), vec![root.join("packages/lib")]),
+    ]);
+    graphs.add_manifest_edges(&ManifestEdges {
+        all: manifest_edges.clone(),
+        prod: Some(manifest_edges),
+    });
+
+    let expected = vec![root.join("packages/lib"), root.join("packages/peer")];
+    assert_eq!(graphs.all_graph[&app].dependencies, expected);
+    let prod_graph = graphs.prod_graph.as_ref().expect("prod graph requested");
+    assert_eq!(prod_graph[&app].dependencies, expected);
+    assert!(!graphs.all_graph.contains_key(&root.join("not-an-importer")));
 }

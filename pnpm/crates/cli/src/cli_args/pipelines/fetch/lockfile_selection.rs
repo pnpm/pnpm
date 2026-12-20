@@ -1,23 +1,31 @@
 //! Select shared-lockfile importers for a filtered `pnpm fetch`.
 //!
-//! Builds the workspace dependency graph from `pnpm-lock.yaml`'s `importers`
-//! entries and their `link:` / local-directory edges, so path and graph
-//! selectors (`./packages/a`, `{packages/a}...`, `--filter-prod`) work even
-//! when project `package.json` manifests are absent from disk. Any importer
-//! manifest present on disk is still loaded for hooks and metadata; full
-//! workspace discovery runs only when a selector matches by package name,
-//! filters direct dependencies, or evaluates a diff with overrides.
+//! The graph's projects are `pnpm-lock.yaml`'s `importers`, so path and
+//! graph selectors (`./packages/a`, `{packages/a}...`, `--filter-prod`) work
+//! whether or not project manifests are on disk. Edges come from:
+//!
+//! - the importers' `link:` and local-directory dependencies;
+//! - for each importer whose manifest is on disk, the workspace edges its
+//!   manifest gives it, as in any other recursive command.
+//!
+//! Full workspace discovery runs only when a selector matches by package
+//! name, filters direct dependencies, or evaluates a diff with overrides.
 
 mod graph;
 
 use super::super::{
     InstallFamilySelection,
-    selection::install_targets,
+    nested_workspace_manifests::report_nested_workspace_manifests,
+    selection::{
+        check_project_requirements,
+        install_targets,
+    },
 };
 use crate::cli_args::recursive::{
     AutoExcludeRoot,
     discover_workspace_projects,
     filter_graphs,
+    manifest_edges,
     overridden_project_dependencies,
     parse_configured_selectors,
     recursive_filter_options,
@@ -27,13 +35,11 @@ use graph::{
     LockfileGraphOptions,
     LockfileGraphs,
     build_lockfile_projects_and_graphs,
-    resolve_importer_root_dir,
 };
 use indexmap::IndexMap;
 use pnpm_config::Config;
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::Lockfile;
-use pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES;
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,
@@ -58,26 +64,6 @@ use std::{
     sync::Arc,
 };
 
-pub(super) fn all_importer_manifests_exist(
-    lockfile: &Lockfile,
-    config: &Config,
-    prefix: &Path,
-) -> bool {
-    let lockfile_dir = config.lockfile_dir_for(prefix);
-    let workspace_root = config.workspace_dir.as_deref().unwrap_or(lockfile_dir);
-    lockfile.importers
-        .keys()
-        .all(|importer_id| {
-            let Ok(dir) = resolve_importer_root_dir(importer_id, lockfile_dir, workspace_root)
-            else {
-                return false;
-            };
-            PROJECT_MANIFEST_BASENAMES
-                .iter()
-                .any(|basename| dir.join(basename).is_file())
-        })
-}
-
 pub(super) fn select_lockfile_importers<Rep: Reporter>(
     lockfile: &Lockfile,
     config: &Config,
@@ -91,7 +77,7 @@ pub(super) fn select_lockfile_importers<Rep: Reporter>(
     let discovered = discover_manifests_if_needed(&selectors, config, workspace_root)?;
 
     let has_diff_selector = selectors.iter().any(|selector| selector.diff.is_some());
-    let graphs = build_lockfile_projects_and_graphs(
+    let mut graphs = build_lockfile_projects_and_graphs(
         lockfile,
         lockfile_dir,
         workspace_root,
@@ -101,6 +87,9 @@ pub(super) fn select_lockfile_importers<Rep: Reporter>(
             include_specifiers: has_diff_selector,
         },
     )?;
+    pnpm_package_manager::apply_runtime_on_fail_to_projects(config, &mut graphs.projects);
+    check_project_requirements::<Rep>(config, workspace_root, &graphs.projects)?;
+    graphs.add_manifest_edges(&manifest_edges(&graphs.projects, config, prefix)?);
     let mut walk_opts = recursive_filter_options(config, prefix);
     if has_diff_selector {
         walk_opts.project_dependencies =
@@ -131,6 +120,10 @@ fn build_install_selection<Rep: Reporter>(
     (config, prefix): (&Config, &Path),
 ) -> miette::Result<InstallFamilySelection> {
     let selected_dirs: HashSet<PathBuf> = ordered_dirs.iter().cloned().collect();
+    report_nested_workspace_manifests::<Rep>(
+        workspace_root,
+        selected_dirs.iter().map(PathBuf::as_path),
+    );
     Rep::emit(&LogEvent::Scope(ScopeLog {
         level: LogLevel::Debug,
         selected: selected_dirs.len(),

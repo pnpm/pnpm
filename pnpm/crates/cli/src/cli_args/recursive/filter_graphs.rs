@@ -33,7 +33,13 @@ use pnpm_workspace_projects_graph::{
     ProjectGraph,
     create_projects_graph,
 };
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The graph a recursive run resolves selection and order through, with
 /// the prod-pruned twin a `--filter-prod` selector is matched against.
@@ -63,6 +69,30 @@ pub(super) fn build_filter_graphs<'a>(
             build_graph(projects, CreateProjectsGraphOptions { ignore_dev_deps: true, ..options })
         }),
     })
+}
+
+/// Each project's workspace edges in the graphs [`build_filter_graphs`]
+/// builds from `projects`, keyed by root directory.
+pub(crate) struct ManifestEdges {
+    pub(crate) all: HashMap<PathBuf, Vec<PathBuf>>,
+    /// Set when `--filter-prod` is configured.
+    pub(crate) prod: Option<HashMap<PathBuf, Vec<PathBuf>>>,
+}
+
+pub(crate) fn manifest_edges(
+    projects: &[Project],
+    config: &Config,
+    prefix: &Path,
+) -> miette::Result<ManifestEdges> {
+    let FilterGraphs { all, prod_all } = build_filter_graphs(projects, config, prefix)?;
+    Ok(ManifestEdges { all: graph_edges(all), prod: prod_all.map(graph_edges) })
+}
+
+fn graph_edges(graph: ProjectGraph<GraphPkg<'_>>) -> HashMap<PathBuf, Vec<PathBuf>> {
+    graph
+        .into_iter()
+        .map(|(dir, node)| (dir, node.dependencies))
+        .collect()
 }
 
 /// The options the graphs of a recursive run are built with: the configured

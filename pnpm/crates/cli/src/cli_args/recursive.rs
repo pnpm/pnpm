@@ -17,7 +17,11 @@ pub(crate) use direct_dependencies::{
     direct_dependency_filter,
 };
 pub use execution_args::RecursiveExecutionArgs;
-pub(crate) use filter_graphs::overridden_project_dependencies;
+pub(crate) use filter_graphs::{
+    ManifestEdges,
+    manifest_edges,
+    overridden_project_dependencies,
+};
 pub use importer_selection::{
     selected_workspace_importer_ids,
     selectors_narrow_the_run,
