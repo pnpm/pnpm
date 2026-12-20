@@ -131,21 +131,25 @@ pub fn select<'c, 'a>(
         }
     }
     let full_pin = literal.is_some() && !two_part;
-    let in_range = Range::parse(selector)
-        .ok()
-        .and_then(|range| {
-            let satisfies = |candidate: &&Candidate<'_>| {
-                // A full version pin may be on a later page than its two-part equivalent.
-                if full_pin && is_two_part_tool_version(&candidate.version) {
-                    return false;
-                }
-                candidate.semver
-                    .as_ref()
-                    .is_some_and(|semver| semver.satisfies(&range))
-            };
-            newest(candidates.iter().filter(satisfies))
-        });
-    in_range.or_else(named)
+    newest_in_range(candidates, selector, full_pin).or_else(named)
+}
+
+fn newest_in_range<'c, 'a>(
+    candidates: &'c [Candidate<'a>],
+    selector: &str,
+    full_pin: bool,
+) -> Option<&'c Candidate<'a>> {
+    let range = Range::parse(selector).ok()?;
+    let satisfies = |candidate: &&Candidate<'_>| {
+        // A full version pin may be on a later page than its two-part equivalent.
+        if full_pin && is_two_part_tool_version(&candidate.version) {
+            return false;
+        }
+        candidate.semver
+            .as_ref()
+            .is_some_and(|semver| semver.satisfies(&range))
+    };
+    newest(candidates.iter().filter(satisfies))
 }
 
 fn by_name<'c, 'a>(
