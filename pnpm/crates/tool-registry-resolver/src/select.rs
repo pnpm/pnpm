@@ -54,10 +54,20 @@ pub fn candidates<'a>(
             .strip_prefix('v')
             .unwrap_or(version)
             .to_string();
-        let semver = Version::parse(&version).ok();
+        let semver = comparison_version(&version);
         found.push(Candidate { release, version, semver });
     }
     Ok(found)
+}
+
+pub(crate) fn comparison_version(version: &str) -> Option<Version> {
+    if let Some((major, minor)) = version.split_once('.')
+        && major.bytes().all(|byte| byte.is_ascii_digit())
+        && minor.bytes().all(|byte| byte.is_ascii_digit())
+    {
+        return Version::parse(format!("{version}.0")).ok();
+    }
+    Version::parse(version).ok()
 }
 
 /// A version becomes part of a lockfile key, which gives these characters a
@@ -97,9 +107,15 @@ pub fn select<'c, 'a>(
     selector: &str,
 ) -> Option<&'c Candidate<'a>> {
     let selector = selector.trim();
+    // max_by_key takes the last tie. Releases arrive newest first.
+    let oldest_first = candidates.iter().rev();
     if selector.is_empty() || selector == "latest" {
-        return newest(candidates.iter().filter(|candidate| candidate.is_stable()));
+        return oldest_first
+            .filter(|candidate| candidate.is_stable())
+            .max_by_key(|candidate| candidate.semver.as_ref());
     }
+    let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
+    let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
     let in_range = Range::parse(selector)
         .ok()
         .and_then(|range| {
@@ -108,27 +124,16 @@ pub fn select<'c, 'a>(
                     .as_ref()
                     .is_some_and(|semver| semver.satisfies(&range))
             };
-            newest(candidates.iter().filter(satisfies))
+            // Equal versions can have different tags, such as v1.2 and v1.2.0.
+            oldest_first
+                .filter(satisfies)
+                .max_by_key(|candidate| {
+                    (candidate.semver.as_ref(), has_tag(candidate), has_version(candidate))
+                })
         });
-    let has_tag = |candidate: &&Candidate<'_>| candidate.release.tag == selector;
-    let has_version = |candidate: &&Candidate<'_>| candidate.version == selector;
     in_range
         .or_else(|| candidates.iter().find(has_tag))
         .or_else(|| candidates.iter().find(has_version))
-}
-
-/// The highest version, or the first candidate when none is a semver
-/// version: releases are listed newest first.
-fn newest<'c, 'a>(
-    mut candidates: impl Iterator<Item = &'c Candidate<'a>>,
-) -> Option<&'c Candidate<'a>>
-where
-    'a: 'c,
-{
-    let first = candidates.next()?;
-    Some(candidates.fold(first, |best, candidate| {
-        if candidate.semver.is_some() && candidate.semver > best.semver { candidate } else { best }
-    }))
 }
 
 #[cfg(test)]

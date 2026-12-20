@@ -511,6 +511,7 @@ async fn update_latest_reads_a_prerelease_in_a_union_written_without_spaces() {
     let mut server = Server::new_async().await;
     let releases = serde_json::json!([
         {"tag_name": "v3.0.0-rc.2"},
+        {"tag_name": "v2.1"},
         {"tag_name": "v2.0.0"},
     ]);
     serve(&mut server, ENTRY, releases).await;

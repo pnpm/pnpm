@@ -49,6 +49,27 @@ fn a_range_selects_the_newest_version_in_it() {
 }
 
 #[test]
+fn a_range_compares_two_part_versions_with_a_zero_patch() {
+    let releases = releases(&["v27.0", "v26.11-rc1", "v26.2", "v26.10", "v26.9.9"]);
+    let found = candidates(&entry(serde_json::json!({})), &releases).unwrap();
+    let candidate = select(&found, "26.x").unwrap();
+    assert_eq!(candidate.release.tag, "v26.10");
+    assert_eq!(candidate.version, "26.10");
+    assert_eq!(select(&found, ">26.10.0 <27"), None);
+    assert_eq!(select(&found, "26.2").unwrap().release.tag, "v26.2");
+    assert_eq!(select(&found, "v26.11-rc1").unwrap().release.tag, "v26.11-rc1");
+}
+
+#[test]
+fn an_exact_selector_breaks_a_tie_between_two_and_three_part_versions() {
+    for tags in [["v26.1", "v26.1.0"], ["v26.1.0", "v26.1"]] {
+        assert_eq!(selected(&tags, "26.1.0").as_deref(), Some("v26.1.0"));
+        assert_eq!(selected(&tags, "26.1").as_deref(), Some("v26.1"));
+        assert_eq!(selected(&tags, "v26.1").as_deref(), Some("v26.1"));
+    }
+}
+
+#[test]
 fn no_selector_is_the_newest_stable_version() {
     let tags = ["v3.0.0-rc.1", "v2.1.0*", "v1.5.0", "v2.0.0"];
     assert_eq!(selected(&tags, ""), Some("v2.0.0".to_string()));

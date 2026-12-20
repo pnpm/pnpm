@@ -115,6 +115,8 @@ The entry has the form `"<alias>": "aqua:<name>@<selector>"`:
 * `<selector>` is a semver range, a version, or a release tag. Without one, pnpm takes the newest stable release.
 * `<alias>` is the name of the dependency. Without one, `pnpm add` uses the last part of the tool's name: `jq` for `jqlang/jq`.
 
+For range matching, pnpm treats a two-part version like `26.1` as `26.1.0`. The lockfile keeps `26.1`.
+
 `pnpm install` links the tool's commands into `node_modules/.bin`, as for [every tool](#how-a-tool-is-installed). The commands come from the registry and not from the alias: `cli/cli` provides `gh`, whatever it is listed as. `pnpm add aqua:cli/cli` lists it as `cli`, and `pnpm add gh@aqua:cli/cli` as `gh`.
 
 On Windows, a command whose file is an `.exe` also gets `<command>.exe` in `node_modules/.bin`, beside its `.cmd` shim. Cargo can run it as a subcommand and rustc as a linker or a wrapper. The same holds for the commands of npm packages. The `.exe` of a command that ships other files is a hard link of pnpm, which runs the command from its own directory. pnpm leaves that `.exe` out when the project is on another drive than pnpm. An install through `@pnpm/napi` adds no `.exe`.

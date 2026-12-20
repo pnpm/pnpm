@@ -15,6 +15,7 @@ use super::{
 use crate::{
     entry::Entry,
     error::ToolResolverError,
+    select::comparison_version,
     spec::ToolSpec,
 };
 
@@ -112,8 +113,8 @@ fn is_prerelease(version: &str) -> bool {
 }
 
 fn is_higher_semver(candidate: &str, baseline: &str) -> bool {
-    let (Ok(candidate), Ok(baseline)) =
-        (candidate.parse::<node_semver::Version>(), baseline.parse::<node_semver::Version>())
+    let (Some(candidate), Some(baseline)) =
+        (comparison_version(candidate), comparison_version(baseline))
     else {
         return false;
     };
