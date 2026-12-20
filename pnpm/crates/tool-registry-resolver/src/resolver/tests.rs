@@ -445,15 +445,61 @@ async fn coverage_refresh_matches_an_http_template_against_the_locked_url() {
         binary.url = "https://example.com/v1.2/tool".to_string();
     }
     let entry = crate::entry::Entry::parse(
-        &ENTRY
-            .replace("github_release", "http")
-            .replace("asset: tool-{{.OS}}-{{.Arch}}", "url: https://example.com/{{.Version}}/tool"),
+        r#"packages:
+  - type: http
+    repo_owner: acme
+    repo_name: tool
+    format: raw
+    url: https://example.com/{{.Version}}/tool
+    version_constraint: Version == "v1.2"
+    version_overrides:
+      - version_constraint: "true"
+        url: invalid
+"#,
     )
     .unwrap();
+    assert_locked_tag(&server, &resolution, &entry).await;
+
+    let LockfileResolution::Variations(variants) = &mut resolution else {
+        panic!("expected variants")
+    };
+    variants.variants.retain(|variant| variant.targets[0].os == "darwin");
+    assert_eq!(variants.variants.len(), 2);
+    let arm = variants.variants
+        .iter_mut()
+        .find(|variant| variant.targets[0].cpu == "arm64")
+        .unwrap();
+    let LockfileResolution::Binary(binary) = &mut arm.resolution else { panic!("expected binary") };
+    binary.url = "https://example.com/shared".to_string();
+    let entry = crate::entry::Entry::parse(
+        "packages:
+  - type: http
+    repo_owner: acme
+    repo_name: tool
+    format: raw
+    url: https://example.com/{{.Version}}/tool
+    overrides:
+      - goos: linux
+        type: cargo
+      - goos: windows
+        type: cargo
+      - goarch: arm64
+        url: https://example.com/shared
+",
+    )
+    .unwrap();
+    assert_locked_tag(&server, &resolution, &entry).await;
+}
+
+async fn assert_locked_tag(
+    server: &ServerGuard,
+    resolution: &LockfileResolution,
+    entry: &crate::entry::Entry,
+) {
     let spec = crate::spec::ToolSpec::parse("aqua:acme/tool@1.x").unwrap();
-    let locked = super::releases::Locked::new(&resolution, "1.2");
-    let (release, _) = resolver(&server)
-        .release_matching(&spec, &entry, None, Some(locked))
+    let locked = super::releases::Locked::new(resolution, "1.2");
+    let (release, _) = resolver(server)
+        .release_matching(&spec, entry, None, Some(locked))
         .await
         .unwrap();
     assert_eq!(release.tag, "v1.2");
@@ -930,9 +976,14 @@ async fn serve_newer_pages(server: &mut ServerGuard) {
 }
 
 #[tokio::test]
-async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages() {
+async fn a_recent_tag_does_not_hide_a_mature_alternate_beyond_the_pages() {
+    check_mature_alternate("1.2", ResolveOptions::default()).await;
+    check_mature_alternate("1.2.3", locked_tool("1.2.3")).await;
+}
+
+async fn check_mature_alternate(version: &str, mut opts: ResolveOptions) {
     let mut server = Server::new_async().await;
-    let recent = serde_json::json!({"tag_name": "v1.2", "published_at": "2026-03-01T00:00:00Z"});
+    let recent = serde_json::json!({"tag_name": format!("v{version}"), "published_at": "2026-03-01T00:00:00Z"});
     serve(&mut server, ENTRY, full_page_with(recent.clone())).await;
     server
         .mock("GET", "/repos/acme/tool/releases")
@@ -941,7 +992,7 @@ async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages
         .create_async()
         .await;
     let mature = serde_json::json!({
-        "tag_name": "1.2", "published_at": "2026-01-01T00:00:00Z",
+        "tag_name": version, "published_at": "2026-01-01T00:00:00Z",
         "assets": platform_assets(&server, Some(DIGEST)),
     });
     for release in [recent, mature] {
@@ -953,10 +1004,14 @@ async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages
             .create_async()
             .await;
     }
-    let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
-    let result = resolve(&server, "aqua:acme/tool@=1.2", &opts).await;
-    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
+    let result = resolver(&server)
+        .with_variant_refresh(true)
+        .resolve(&wanted(&format!("aqua:acme/tool@={version}")), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.id.to_string(), format!("tool@aqua:acme/tool@{version}"));
 }
 
 #[tokio::test]

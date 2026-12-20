@@ -12,6 +12,8 @@ use pnpm_github_releases::{
 use pnpm_lockfile::{
     LockfileResolution,
     PlatformAssetResolution,
+    PlatformSelector,
+    select_platform_variant,
 };
 use pnpm_tool_protocol::{
     ToolSource,
@@ -57,33 +59,58 @@ impl<'a> Locked<'a> {
         Self { version, variants }
     }
 
-    fn has_url(self, url: &str) -> bool {
-        self.variants.iter().any(|variant| {
-            matches!(&variant.resolution, LockfileResolution::Binary(binary) if binary.url == url)
-        })
+    fn targets(self) -> Vec<PlatformSelector> {
+        self.variants
+            .iter()
+            .flat_map(|variant| &variant.targets)
+            .map(|target| PlatformSelector {
+                os: target.os.clone(),
+                cpu: target.cpu.clone(),
+                libc: target.libc.clone(),
+            })
+            .collect()
     }
 
-    fn has_download(
+    fn matches_assets(self, release: &Release) -> bool {
+        self.variants
+            .iter()
+            .all(|variant| {
+                let LockfileResolution::Binary(binary) = &variant.resolution else {
+                    return false;
+                };
+                release.assets
+                    .iter()
+                    .any(|asset| asset.url == binary.url)
+            })
+    }
+
+    fn matches_downloads(
         self,
         spec: &ToolSpec<'_>,
         entry: &Entry,
         release: &Release,
+        targets: &[PlatformSelector],
     ) -> Result<bool, ToolResolverError> {
         if spec.source == ToolSource::GitHubRelease {
-            return Ok(release.assets
-                .iter()
-                .any(|asset| self.has_url(&asset.url)));
+            return Ok(self.matches_assets(release));
         }
         let entry = entry.for_version(&release.tag).map_err(|reason| entry_error(spec, reason))?;
-        let downloads = downloads_for(&entry, release, &super::result::host(), None)
-            .map_err(|reason| ToolResolverError::NotInstallable {
-                name: spec.name.to_string(),
-                version: self.version.to_string(),
-                reason,
-            })?;
-        Ok(downloads
+        // Installation reports asset errors for the selected release.
+        let Ok(downloads) = downloads_for(&entry, release, &super::result::host(), Some(targets))
+        else {
+            return Ok(false);
+        };
+        Ok(targets
             .iter()
-            .any(|download| self.has_url(&download.url)))
+            .all(|target| {
+                let Some(variant) = select_platform_variant(self.variants, target) else {
+                    return false;
+                };
+                let LockfileResolution::Binary(binary) = &variant.resolution else { return false };
+                downloads
+                    .iter()
+                    .any(|download| download.url == binary.url && download.is_for(target))
+            }))
     }
 
     fn retain_matches(
@@ -96,9 +123,10 @@ impl<'a> Locked<'a> {
         if found.len() < 2 || self.variants.is_empty() {
             return Ok(());
         }
+        let targets = self.targets();
         let mut matching = Vec::new();
         for candidate in found.iter() {
-            if self.has_download(spec, entry, candidate.release)? {
+            if self.matches_downloads(spec, entry, candidate.release, &targets)? {
                 matching.push(candidate.clone());
             }
         }
@@ -304,14 +332,11 @@ impl ToolRegistryResolver {
             paged.consider(spec, entry, &releases, cutoff, locked)?;
             return paged.finish_lookups(failure, locked);
         }
-        if paged.too_new.is_some() {
-            return Ok(paged);
-        }
         for tag in tags {
             let release = self.release_by_tag(repository, &tag).await?;
             let Some(release) = release.as_ref() else { continue };
             paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked)?;
-            if paged.selected.is_some() || paged.too_new.is_some() {
+            if paged.selected.is_some() {
                 return Ok(paged);
             }
         }
