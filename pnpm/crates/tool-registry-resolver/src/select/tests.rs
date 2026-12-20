@@ -97,6 +97,14 @@ fn an_exact_update_keeps_the_stable_release_when_two_tags_share_a_version() {
 }
 
 #[test]
+fn a_range_prefers_a_stable_release_when_the_patch_is_omitted() {
+    for selector in ["26.x", "~26.1.0", "26.1"] {
+        assert_eq!(selected(&["v26.1.0*", "v26.1"], selector).as_deref(), Some("v26.1"));
+        assert_eq!(selected(&["v26.1*", "v26.1.0"], selector).as_deref(), Some("v26.1.0"));
+    }
+}
+
+#[test]
 fn no_selector_is_the_newest_stable_version() {
     let tags = ["v3.0.0-rc.1", "v2.1.0*", "v1.5.0", "v2.0.0"];
     assert_eq!(selected(&tags, ""), Some("v2.0.0".to_string()));

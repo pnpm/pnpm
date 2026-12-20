@@ -375,6 +375,43 @@ async fn coverage_refresh_compares_both_tags_beyond_the_page_limit() {
     assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
 }
 
+#[tokio::test]
+async fn coverage_refresh_keeps_a_usable_tag_when_the_other_lookup_fails() {
+    let mut server = Server::new_async().await;
+    serve_newer_pages(&mut server).await;
+    let locked =
+        serde_json::json!({"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))});
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.2")
+        .with_body(locked.to_string())
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/1.2")
+        .with_status(403)
+        .create_async()
+        .await;
+    assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
+}
+
+#[tokio::test]
+async fn coverage_refresh_checks_for_the_unprefixed_tag_beyond_a_full_page() {
+    let mut server = Server::new_async().await;
+    let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
+        .map(|patch| serde_json::json!({"tag_name": format!("v1.2.{patch}")}))
+        .collect();
+    page.push(serde_json::json!({"tag_name": "v1.2"}));
+    serve(&mut server, ENTRY, serde_json::Value::Array(page)).await;
+    let locked =
+        serde_json::json!({"tag_name": "1.2", "assets": platform_assets(&server, Some(DIGEST))});
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/1.2")
+        .with_body(locked.to_string())
+        .create_async()
+        .await;
+    assert_refreshes_locked_version(&server, "1.2", "^1.0.0").await;
+}
+
 async fn assert_refreshes_locked_version(server: &ServerGuard, version: &str, selector: &str) {
     let mut opts = ResolveOptions::default();
     opts.refresh.current_pkg = Some(CurrentPkg {

@@ -88,13 +88,16 @@ impl Candidate<'_> {
     // A lockfile version omits the leading v. Resolve duplicate tags consistently
     // with the stable release picked by an update to latest.
     fn preferred_duplicate(&self, other: &Self) -> bool {
-        if self.version != other.version || !is_two_part_tool_version(&self.version) {
+        if self.semver != other.semver
+            || !(is_two_part_tool_version(&self.version)
+                || is_two_part_tool_version(&other.version))
+        {
             return false;
         }
         if self.release.prerelease != other.release.prerelease {
             return !self.release.prerelease;
         }
-        self.release.tag == self.version
+        self.version == other.version && self.release.tag == self.version
     }
 
     /// Whether the release was published by `cutoff`. A release without a
@@ -140,7 +143,9 @@ pub fn select<'c, 'a>(
             return named;
         };
         return named
-            .filter(|candidate| candidate.semver == best.semver)
+            .filter(|candidate| {
+                candidate.semver == best.semver && !best.preferred_duplicate(candidate)
+            })
             .or(Some(best));
     }
     if named.is_some() || is_two_part_tool_version(version) {

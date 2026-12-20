@@ -157,14 +157,20 @@ impl ToolRegistryResolver {
         for page in 1..=MAX_PAGES {
             let releases = self.releases_page(repository, page).await?;
             paged.consider(spec, entry, &releases, cutoff, locked_version)?;
-            if paged.selected.is_some() || releases.len() < PAGE_SIZE {
+            if releases.len() < PAGE_SIZE {
+                return Ok(paged);
+            }
+            if paged.selected.is_some() {
+                if locked_version.is_some_and(is_two_part_tool_version) {
+                    break;
+                }
                 return Ok(paged);
             }
         }
-        if paged.too_new.is_some() {
+        if paged.selected.is_none() && paged.too_new.is_some() {
             return Ok(paged);
         }
-        self.tagged_release(spec, entry, (repository, cutoff), locked_version).await
+        self.tagged_release(spec, entry, (repository, cutoff), locked_version, paged).await
     }
 
     async fn tagged_release(
@@ -173,28 +179,57 @@ impl ToolRegistryResolver {
         entry: &Entry,
         (repository, cutoff): (&str, Option<Timestamp>),
         locked_version: Option<&str>,
+        mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
-        let mut paged = Paged::default();
         let selector = locked_version.unwrap_or(spec.selector);
-        let compare_tags = locked_version.is_some()
-            || literal_version(selector).is_some_and(is_two_part_tool_version);
-        let mut releases = Vec::new();
-        for tag in exact_tags(entry, selector) {
+        let tags = exact_tags(entry, selector);
+        if locked_version.is_some()
+            || literal_version(selector).is_some_and(is_two_part_tool_version)
+        {
+            let mut releases: Vec<_> = paged.selected
+                .take()
+                .map(|(release, _)| release)
+                .into_iter()
+                .collect();
+            let lookup = self.alternate_tags(repository, tags, &mut releases).await;
+            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
+            match lookup {
+                Err(ToolResolverError::Release(
+                    ReleaseError::Network { .. } | ReleaseError::StatusNotOk { .. },
+                )) if paged.selected.is_some() => {}
+                result => result?,
+            }
+            return Ok(paged);
+        }
+        for tag in tags {
             let release = self.release_by_tag(repository, &tag).await?;
             let Some(release) = release.as_ref() else { continue };
-            if compare_tags {
-                releases.push(release.clone());
-                continue;
-            }
             paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked_version)?;
             if paged.selected.is_some() || paged.too_new.is_some() {
                 return Ok(paged);
             }
         }
-        if !releases.is_empty() {
-            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
-        }
         Ok(paged)
+    }
+
+    async fn alternate_tags(
+        &self,
+        repository: &str,
+        tags: Vec<String>,
+        releases: &mut Vec<Release>,
+    ) -> Result<(), ToolResolverError> {
+        for tag in tags {
+            if releases
+                .iter()
+                .any(|release| release.tag == tag)
+            {
+                continue;
+            }
+            if let Some(release) = self.release_by_tag(repository, &tag).await?.as_ref() {
+                releases.push(release.clone());
+            }
+        }
+        Ok(())
     }
 }
 
