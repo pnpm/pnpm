@@ -434,3 +434,62 @@ async fn direct_github_tag_lookup_prefers_literal_tag_over_prefixed_match() {
     literal_ref.assert_async().await;
     doubled_ref.assert_async().await;
 }
+
+#[tokio::test]
+async fn direct_github_tag_lookup_prefers_literal_semver_tag_over_v_prefixed() {
+    let mut server = Server::new_async().await;
+    let entry_yaml = text_block_fnl! {
+        "packages:"
+        "  - repo_owner: acme"
+        "    repo_name: tool"
+        "    type: http"
+        "    url: https://example.com/{{.Version}}/tool-{{.OS}}-{{.Arch}}.tar.gz"
+        "    format: tar.gz"
+        "    version_source: github_tag"
+    };
+    let entry = Entry::parse(entry_yaml).unwrap();
+    let literal_ref = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/1.2.3")
+        .with_body(r#"{"ref": "refs/tags/1.2.3"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+    let prefixed_ref = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/v1.2.3")
+        .with_body(r#"{"ref": "refs/tags/v1.2.3"}"#)
+        .expect(0)
+        .create_async()
+        .await;
+    let missing_literal = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/2.0.0")
+        .with_status(404)
+        .expect(1)
+        .create_async()
+        .await;
+    let fallback_prefixed = server
+        .mock("GET", "/repos/acme/tool/git/ref/tags/v2.0.0")
+        .with_body(r#"{"ref": "refs/tags/v2.0.0"}"#)
+        .expect(1)
+        .create_async()
+        .await;
+
+    let tool_resolver = resolver(&server);
+    let exact_spec = ToolSpec::parse("aqua:acme/tool@1.2.3").unwrap();
+    let (exact_release, exact_version) =
+        tool_resolver.release(&exact_spec, &entry, None).await.unwrap();
+    dbg!(&exact_release, &exact_version);
+    assert_eq!(exact_release.tag, "1.2.3");
+    assert_eq!(exact_version, "1.2.3");
+
+    let fallback_spec = ToolSpec::parse("aqua:acme/tool@2.0.0").unwrap();
+    let (fallback_release, fallback_version) =
+        tool_resolver.release(&fallback_spec, &entry, None).await.unwrap();
+    dbg!(&fallback_release, &fallback_version);
+    assert_eq!(fallback_release.tag, "v2.0.0");
+    assert_eq!(fallback_version, "2.0.0");
+
+    literal_ref.assert_async().await;
+    prefixed_ref.assert_async().await;
+    missing_literal.assert_async().await;
+    fallback_prefixed.assert_async().await;
+}

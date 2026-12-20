@@ -16,7 +16,10 @@ use pnpm_github_releases::{
 };
 use pnpm_tool_protocol::is_two_part_tool_version;
 
-use self::tags::tag_version;
+use self::tags::{
+    prefer_literal_tag,
+    tag_version,
+};
 use super::{
     MAX_PAGES,
     ToolRegistryResolver,
@@ -312,7 +315,11 @@ impl ToolRegistryResolver {
         mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
         let Some(selector) = paged.lookup_selector(spec, locked) else { return Ok(paged) };
-        let tags = exact_tags(entry, selector);
+        let mut tags = exact_tags(entry, selector);
+        match source {
+            VersionSource::GithubTag => prefer_literal_tag(&mut tags, spec.selector),
+            VersionSource::GithubRelease => {}
+        }
         if tag_version(selector).is_some_and(is_two_part_tool_version) {
             let mut releases: Vec<_> = paged.selected
                 .take()
