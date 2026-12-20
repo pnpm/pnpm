@@ -60,13 +60,18 @@ pub(in crate::resolver) fn exact_tags(entry: &Entry, selector: &str) -> Vec<Stri
 /// Move the literal tag named by `selector` to the front so direct lookups
 /// match `select`'s exact-tag precedence before trying `v`-prefixed forms.
 pub(super) fn prefer_literal_tag(tags: &mut [String], selector: &str) {
-    let Some(literal) = literal_version(selector.trim()) else { return };
+    let literal = literal_tag(selector);
     if let Some(index) = tags
         .iter()
         .position(|tag| tag == literal)
     {
         tags[..=index].rotate_right(1);
     }
+}
+
+pub(super) fn literal_tag(selector: &str) -> &str {
+    let selector = selector.trim();
+    literal_version(selector).unwrap_or(selector)
 }
 
 fn tag_rule_may_match(entry: &Entry, tag: &str) -> bool {

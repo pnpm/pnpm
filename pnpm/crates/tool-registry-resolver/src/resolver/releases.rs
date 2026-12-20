@@ -8,7 +8,6 @@ pub(super) use self::{
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use node_semver::Range;
 
 use pnpm_github_releases::{
     PAGE_SIZE,
@@ -16,9 +15,12 @@ use pnpm_github_releases::{
 };
 use pnpm_tool_protocol::is_two_part_tool_version;
 
-use self::tags::{
-    prefer_literal_tag,
-    tag_version,
+use self::{
+    paged::Paged,
+    tags::{
+        prefer_literal_tag,
+        tag_version,
+    },
 };
 use super::{
     MAX_PAGES,
@@ -32,112 +34,15 @@ use crate::{
     error::ToolResolverError,
     release::ReleaseError,
     select::{
-        Candidate,
-        Maturity,
         MissingReleaseTime,
         ReleaseAge,
-        candidates,
-        literal_version,
-        select,
     },
     spec::ToolSpec,
 };
 
 mod locked;
+mod paged;
 mod tags;
-
-/// Matches from the release or tag pages or the direct tag lookup.
-#[derive(Default)]
-struct Paged {
-    selected: Option<(Release, String)>,
-    /// A matching version that is newer than the cutoff allows.
-    too_new: Option<String>,
-    /// A matching version without a publication time when the policy requires one.
-    undated: Option<String>,
-}
-
-impl Paged {
-    fn lookup_selector<'a>(
-        &'a self,
-        spec: &ToolSpec<'a>,
-        locked: Option<Locked<'a>>,
-    ) -> Option<&'a str> {
-        let Some((release, version)) = &self.selected else {
-            return Some(locked.map(|locked| locked.version).unwrap_or(spec.selector));
-        };
-        if is_two_part_tool_version(version) {
-            return Some(version);
-        }
-        // A range may also match a stable two-part tag on a later page.
-        let range = is_two_part_tool_version(spec.selector)
-            || (literal_version(spec.selector).is_none() && Range::parse(spec.selector).is_ok());
-        if release.prerelease && locked.is_none() && range {
-            return version.strip_suffix(".0").filter(|minor| is_two_part_tool_version(minor));
-        }
-        None
-    }
-
-    fn finish_lookups(
-        self,
-        failure: Option<ReleaseError>,
-        locked: Option<Locked<'_>>,
-    ) -> Result<Self, ToolResolverError> {
-        // A lockfile version alone cannot distinguish the two tags' downloads.
-        if let Some(error) = failure
-            && (locked.is_some() || self.selected.is_none())
-        {
-            return Err(ToolResolverError::Release(error));
-        }
-        Ok(self)
-    }
-
-    fn consider(
-        &mut self,
-        spec: &ToolSpec<'_>,
-        entry: &Entry,
-        releases: &[Release],
-        age: ReleaseAge,
-        locked: Option<Locked<'_>>,
-    ) -> Result<(), ToolResolverError> {
-        let mut found = candidates(entry, releases).map_err(|reason| entry_error(spec, reason))?;
-        if let Some(locked) = locked {
-            locked.retain_matches(&mut found, spec, entry)?;
-        }
-        let eligible: Vec<_> = found
-            .iter()
-            .filter(|candidate| candidate.is_allowed_by(age))
-            .cloned()
-            .collect();
-        if let Some(candidate) = preferred(&eligible, spec, locked) {
-            self.selected = Some((candidate.release.clone(), candidate.version.clone()));
-        } else if let Some(candidate) = preferred(&found, spec, locked) {
-            self.record_ineligible(candidate, age);
-        }
-        Ok(())
-    }
-
-    fn record_ineligible(&mut self, candidate: &Candidate<'_>, age: ReleaseAge) {
-        match candidate.maturity(age) {
-            Maturity::TooNew => {
-                self.too_new.get_or_insert_with(|| candidate.version.clone());
-            }
-            Maturity::Undated => {
-                self.undated.get_or_insert_with(|| candidate.version.clone());
-            }
-            Maturity::Mature => {}
-        }
-    }
-}
-
-// Among tags sharing a locked version, prefer the original selector's choice.
-// A publisher can mark a locked release as a prerelease after installation.
-fn preferred<'c, 'a>(
-    found: &'c [Candidate<'a>],
-    spec: &ToolSpec<'_>,
-    locked: Option<Locked<'_>>,
-) -> Option<&'c Candidate<'a>> {
-    select(found, spec.selector).or_else(|| locked.and_then(|locked| select(found, locked.version)))
-}
 
 impl ToolRegistryResolver {
     /// The release `spec` selects and the version it is recorded as.
@@ -205,20 +110,57 @@ impl ToolRegistryResolver {
             }
             VersionSource::GithubRelease => false,
         };
+        let mut direct_error = None;
         if direct_first {
-            let direct = self.tagged_release(
+            match self.tagged_release(
                 spec,
                 entry,
                 (source, repository, age),
                 locked,
                 Paged::default(),
             )
-            .await?;
-            if direct.selected.is_some() || direct.undated.is_some() {
-                return Ok(direct);
+            .await
+            {
+                Ok(direct) if direct.selected.is_some() || direct.undated.is_some() => {
+                    return Ok(direct);
+                }
+                Ok(_) => {}
+                Err(ToolResolverError::Release(
+                    error @ (ReleaseError::Network { .. } | ReleaseError::StatusNotOk { .. }),
+                )) => direct_error = Some(error),
+                Err(error) => return Err(error),
             }
         }
-        self.paged_release(spec, entry, (source, repository, age), locked).await
+        let paged = self.paged_release(spec, entry, (source, repository, age), locked).await?;
+        paged.finish_direct_fallback(spec, locked, direct_error)
+    }
+
+    /// Populate GitHub Release assets for a tag-discovered release when the
+    /// versioned entry downloads from `type: github_release`.
+    pub(super) async fn release_assets(
+        &self,
+        source: VersionSource,
+        entry: &Entry,
+        mut release: Release,
+    ) -> Result<Release, ToolResolverError> {
+        match source {
+            VersionSource::GithubRelease => return Ok(release),
+            VersionSource::GithubTag => {}
+        }
+        if !release.assets.is_empty() || !entry.uses_release_assets() {
+            return Ok(release);
+        }
+        let Some(repository) = repository_of(entry) else {
+            return Ok(release);
+        };
+        if let Some(full) = self
+            .version_by_tag(VersionSource::GithubRelease, &repository, &release.tag)
+            .await?
+            .as_ref()
+        {
+            release.assets.clone_from(&full.assets);
+        }
+        Ok(release)
     }
 
     pub(super) async fn releases_page(
@@ -290,6 +232,7 @@ impl ToolRegistryResolver {
             let releases = self.version_page(source, repository, page).await?;
             paged.consider(spec, entry, &releases, age, locked)?;
             if releases.len() < PAGE_SIZE {
+                paged.is_complete = true;
                 return Ok(paged);
             }
             if paged.selected.is_some() {
@@ -316,11 +259,16 @@ impl ToolRegistryResolver {
     ) -> Result<Paged, ToolResolverError> {
         let Some(selector) = paged.lookup_selector(spec, locked) else { return Ok(paged) };
         let mut tags = exact_tags(entry, selector);
-        match source {
-            VersionSource::GithubTag => prefer_literal_tag(&mut tags, spec.selector),
-            VersionSource::GithubRelease => {}
-        }
-        if tag_version(selector).is_some_and(is_two_part_tool_version) {
+        let compare_all = match source {
+            VersionSource::GithubTag => {
+                prefer_literal_tag(&mut tags, spec.selector);
+                locked.is_some() || tag_version(selector).is_some_and(is_two_part_tool_version)
+            }
+            VersionSource::GithubRelease => {
+                tag_version(selector).is_some_and(is_two_part_tool_version)
+            }
+        };
+        if compare_all {
             let mut releases: Vec<_> = paged.selected
                 .take()
                 .map(|(release, _)| release)
@@ -330,6 +278,17 @@ impl ToolRegistryResolver {
             paged.consider(spec, entry, &releases, age, locked)?;
             return paged.finish_lookups(failure, locked);
         }
+        self.first_matching_tag(spec, entry, (source, repository, age), locked, (tags, paged)).await
+    }
+
+    async fn first_matching_tag(
+        &self,
+        spec: &ToolSpec<'_>,
+        entry: &Entry,
+        (source, repository, age): (VersionSource, &str, ReleaseAge),
+        locked: Option<Locked<'_>>,
+        (tags, mut paged): (Vec<String>, Paged),
+    ) -> Result<Paged, ToolResolverError> {
         for tag in tags {
             let release = self.version_by_tag(source, repository, &tag).await?;
             let Some(release) = release.as_ref() else { continue };

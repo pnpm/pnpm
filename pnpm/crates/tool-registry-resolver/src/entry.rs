@@ -203,6 +203,16 @@ impl Entry {
         }
     }
 
+    /// Whether this entry (or any of its platform overrides) downloads from
+    /// GitHub Release assets.
+    #[must_use]
+    pub fn uses_release_assets(&self) -> bool {
+        self.text("type") == Some("github_release")
+            || self
+                .items("overrides")
+                .any(|item| item.get("type").and_then(Value::as_str) == Some("github_release"))
+    }
+
     /// Whether an item of `overrides` names a C library.
     #[must_use]
     pub fn names_libc(&self) -> bool {

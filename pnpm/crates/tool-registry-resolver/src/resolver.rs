@@ -54,6 +54,7 @@ use crate::{
     select::{
         MissingReleaseTime,
         ReleaseAge,
+        comparison_version,
     },
     spec::ToolSpec,
     variants::{
@@ -281,7 +282,10 @@ impl ToolRegistryResolver {
         let variants = if opts.specifier.calc_specifier {
             Vec::new()
         } else {
+            let source = entry.version_source();
             let entry = versioned(&entry, &spec, &release)?;
+            let release =
+                self.release_assets(source, &entry, release.clone()).await.map_err(boxed)?;
             self.variants_of(wanted_dependency, (&spec, &entry), (&release, &version)).await?
         };
         let resolved = result::Resolved {
@@ -454,12 +458,19 @@ impl ToolRegistryResolver {
     ) -> Result<String, ResolveError> {
         let entry = self.entry(spec, cutoff).await?;
         let (release, version) = self.release(spec, &entry, cutoff).await.map_err(boxed)?;
+        let source = entry.version_source();
         let entry = versioned(&entry, spec, &release)?;
+        let release = self.release_assets(source, &entry, release).await.map_err(boxed)?;
+        let selected = if comparison_version(&version).is_some() {
+            version.clone()
+        } else {
+            release.tag.clone()
+        };
         if spec.source == ToolSource::GitHubRelease {
             let tool = (spec.name, alias.unwrap_or_else(|| spec.short_name()));
             self.matched_assets(tool, &entry, (&release, &version))
                 .map_err(boxed)?;
-            return Ok(version);
+            return Ok(selected);
         }
         let downloads =
             downloads_for(&entry, &release, &result::host(), self.platforms.resolve.as_deref())
@@ -472,7 +483,7 @@ impl ToolRegistryResolver {
             let name = spec.name.to_string();
             return Err(boxed(ToolResolverError::NoDownloads { name, version }));
         }
-        Ok(version)
+        Ok(selected)
     }
 }
 

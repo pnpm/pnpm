@@ -7,10 +7,7 @@ use pnpm_lockfile::{
     PlatformSelector,
     select_platform_variant,
 };
-use pnpm_tool_protocol::{
-    ToolSource,
-    is_two_part_tool_version,
-};
+use pnpm_tool_protocol::ToolSource;
 
 use super::entry_error;
 use crate::{
@@ -34,9 +31,7 @@ impl<'a> Locked<'a> {
             .next()
             .unwrap_or(version);
         let variants = match resolution {
-            LockfileResolution::Variations(variants) if is_two_part_tool_version(version) => {
-                variants.variants.as_slice()
-            }
+            LockfileResolution::Variations(variants) => variants.variants.as_slice(),
             _ => &[],
         };
         Self { version, variants }
