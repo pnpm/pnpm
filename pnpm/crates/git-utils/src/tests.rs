@@ -20,10 +20,11 @@ use std::{
 };
 use tempfile::TempDir;
 
-// The real provider is only reached by the FIFO tests, which need a
-// filesystem object Windows has no equivalent of.
-#[cfg(unix)]
 use super::Host;
+use pnpm_testing_utils::git_repo::{
+    GitRepoFixture,
+    init_isolated_repo,
+};
 
 /// A provider whose subprocess spawn is a hard error, so a test that
 /// reaches it fails instead of consulting the host's real repository.
@@ -304,28 +305,28 @@ fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
 }
 
 #[test]
-fn get_head_commit_returns_full_sha_when_git_succeeds() {
-    struct GitSaysHead;
-    impl RunCommand for GitSaysHead {
-        fn run(program: &str, args: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
-            assert_eq!(program, "git");
-            assert_eq!(args, ["rev-parse", "--verify", "HEAD"]);
-            Ok(CommandOutput {
-                success: true,
-                stdout: "c9b30e71d704cd30fa71f2edd1ecc7dcc4985493\n".to_owned(),
-                stderr: String::new(),
-            })
-        }
+fn get_head_commit_returns_the_head_of_the_repository() {
+    let root = TempDir::new().unwrap();
+    for (name, repo) in [
+        ("sha1", GitRepoFixture::init(root.path(), "sha1")),
+        ("sha256", GitRepoFixture::init_sha256(root.path(), "sha256")),
+    ] {
+        repo.write_file("file.txt", "content");
+        let head = repo.commit("init");
+        let work_tree = root.path().join(format!("{name}-src"));
+        assert_eq!(get_head_commit::<Host>(&work_tree), Some(head), "{name}");
     }
-
-    assert_eq!(
-        get_head_commit::<GitSaysHead>(Path::new(".")).as_deref(),
-        Some("c9b30e71d704cd30fa71f2edd1ecc7dcc4985493"),
-    );
 }
 
 #[test]
-fn get_head_commit_returns_none_on_failure_or_invalid_sha() {
+fn get_head_commit_returns_none_without_a_commit() {
+    let root = TempDir::new().unwrap();
+    init_isolated_repo(root.path());
+    assert_eq!(get_head_commit::<Host>(root.path()), None);
+}
+
+#[test]
+fn get_head_commit_returns_none_when_git_is_unavailable_or_prints_no_hash() {
     struct GitSaysNotHash;
     impl RunCommand for GitSaysNotHash {
         fn run(_: &str, _: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
@@ -338,7 +339,6 @@ fn get_head_commit_returns_none_on_failure_or_invalid_sha() {
     }
 
     let dir = Path::new(".");
-    assert_eq!(get_head_commit::<GitFails>(dir), None);
     assert_eq!(get_head_commit::<GitUnspawnable>(dir), None);
     assert_eq!(get_head_commit::<GitSaysNotHash>(dir), None);
 }
