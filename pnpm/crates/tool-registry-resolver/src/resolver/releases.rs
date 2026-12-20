@@ -25,11 +25,17 @@ use super::{
     ToolRegistryResolver,
 };
 use crate::{
-    entry::Entry,
+    entry::{
+        Entry,
+        VersionSource,
+    },
     error::ToolResolverError,
     release::ReleaseError,
     select::{
         Candidate,
+        Maturity,
+        MissingReleaseTime,
+        ReleaseAge,
         candidates,
         literal_version,
         select,
@@ -137,12 +143,14 @@ impl<'a> Locked<'a> {
     }
 }
 
-/// Matches from the release pages or the direct tag lookup.
+/// Matches from the release or tag pages or the direct tag lookup.
 #[derive(Default)]
 struct Paged {
     selected: Option<(Release, String)>,
     /// A matching version that is newer than the cutoff allows.
     too_new: Option<String>,
+    /// A matching version without a publication time when the policy requires one.
+    undated: Option<String>,
 }
 
 impl Paged {
@@ -185,25 +193,36 @@ impl Paged {
         spec: &ToolSpec<'_>,
         entry: &Entry,
         releases: &[Release],
-        cutoff: Option<Timestamp>,
+        age: ReleaseAge,
         locked: Option<Locked<'_>>,
     ) -> Result<(), ToolResolverError> {
         let mut found = candidates(entry, releases).map_err(|reason| entry_error(spec, reason))?;
         if let Some(locked) = locked {
             locked.retain_matches(&mut found, spec, entry)?;
         }
-        let published: Vec<_> = found
+        let eligible: Vec<_> = found
             .iter()
-            .filter(|candidate| candidate.is_published_by(cutoff))
+            .filter(|candidate| candidate.is_allowed_by(age))
             .cloned()
             .collect();
-        if let Some(candidate) = preferred(&published, spec, locked) {
+        if let Some(candidate) = preferred(&eligible, spec, locked) {
             self.selected = Some((candidate.release.clone(), candidate.version.clone()));
-        } else if self.too_new.is_none() {
-            self.too_new = preferred(&found, spec, locked)
-                .map(|candidate| candidate.version.clone());
+        } else if let Some(candidate) = preferred(&found, spec, locked) {
+            self.record_ineligible(candidate, age);
         }
         Ok(())
+    }
+
+    fn record_ineligible(&mut self, candidate: &Candidate<'_>, age: ReleaseAge) {
+        match candidate.maturity(age) {
+            Maturity::TooNew => {
+                self.too_new.get_or_insert_with(|| candidate.version.clone());
+            }
+            Maturity::Undated => {
+                self.undated.get_or_insert_with(|| candidate.version.clone());
+            }
+            Maturity::Mature => {}
+        }
     }
 }
 
@@ -242,15 +261,20 @@ impl ToolRegistryResolver {
         let name = spec.name.to_string();
         let selector =
             if lookup.selector.is_empty() { "latest" } else { lookup.selector }.to_string();
+        let age = self.release_age(cutoff);
         let Some(repository) = repository_of(entry) else {
-            return unlisted_release(&lookup);
+            return unlisted_release(&lookup, age);
         };
-        let paged = self.paged_release(spec, entry, (&repository, cutoff), locked).await?;
+        let source = entry.version_source();
+        let paged = self.paged_release(spec, entry, (source, &repository, age), locked).await?;
         if let Some(selected) = paged.selected {
             return Ok(selected);
         }
         if let Some(version) = paged.too_new {
             return Err(ToolResolverError::NoMatureMatchingVersion { name, version, selector });
+        }
+        if let Some(version) = paged.undated {
+            return Err(ToolResolverError::MissingReleaseTime { name, version, selector });
         }
         Err(ToolResolverError::NoMatchingVersion { name, selector })
     }
@@ -260,63 +284,91 @@ impl ToolRegistryResolver {
         repository: &str,
         page: usize,
     ) -> Result<Arc<Vec<Release>>, ToolResolverError> {
-        self.cache.release_pages.get_or_try_init((repository.to_string(), page), || async move {
-            self.github
-                .releases(&self.http_client, repository, page)
-                .await
-                .map_err(ReleaseError::from)
-                .map_err(ToolResolverError::Release)
-        })
-        .await
+        self.version_page(VersionSource::GithubRelease, repository, page).await
     }
 
-    async fn release_by_tag(
+    async fn version_page(
         &self,
+        source: VersionSource,
         repository: &str,
-        tag: &str,
-    ) -> Result<Arc<Option<Release>>, ToolResolverError> {
-        self.cache.releases_by_tag.get_or_try_init(
-            (repository.to_string(), tag.to_string()),
+        page: usize,
+    ) -> Result<Arc<Vec<Release>>, ToolResolverError> {
+        self.cache.release_pages.get_or_try_init(
+            (source, repository.to_string(), page),
             || async move {
-                self.github
-                    .release_by_tag(&self.http_client, repository, tag)
-                    .await
-                    .map_err(ReleaseError::from)
-                    .map_err(ToolResolverError::Release)
+                let response = match source {
+                    VersionSource::GithubRelease => {
+                        self.github.releases(&self.http_client, repository, page).await
+                    }
+                    VersionSource::GithubTag => {
+                        self.github.tags(&self.http_client, repository, page).await
+                    }
+                };
+                response.map_err(ReleaseError::from).map_err(ToolResolverError::Release)
             },
         )
         .await
     }
 
-    /// Search the releases page by page, newest first, and stop at the first
+    async fn version_by_tag(
+        &self,
+        source: VersionSource,
+        repository: &str,
+        tag: &str,
+    ) -> Result<Arc<Option<Release>>, ToolResolverError> {
+        self.cache.releases_by_tag.get_or_try_init(
+            (source, repository.to_string(), tag.to_string()),
+            || async move {
+                let response = match source {
+                    VersionSource::GithubRelease => {
+                        self.github.release_by_tag(&self.http_client, repository, tag).await
+                    }
+                    VersionSource::GithubTag => {
+                        self.github.tag_by_name(&self.http_client, repository, tag).await
+                    }
+                };
+                response.map_err(ReleaseError::from).map_err(ToolResolverError::Release)
+            },
+        )
+        .await
+    }
+
+    /// Search the versions page by page, newest first, and stop at the first
     /// page that holds a match: each page is a request, and GitHub allows
     /// few of them without a credential.
     async fn paged_release(
         &self,
         spec: &ToolSpec<'_>,
         entry: &Entry,
-        (repository, cutoff): (&str, Option<Timestamp>),
+        (source, repository, age): (VersionSource, &str, ReleaseAge),
         locked: Option<Locked<'_>>,
     ) -> Result<Paged, ToolResolverError> {
         let mut paged = Paged::default();
         for page in 1..=MAX_PAGES {
-            let releases = self.releases_page(repository, page).await?;
-            paged.consider(spec, entry, &releases, cutoff, locked)?;
+            let releases = self.version_page(source, repository, page).await?;
+            paged.consider(spec, entry, &releases, age, locked)?;
             if releases.len() < PAGE_SIZE {
                 return Ok(paged);
             }
             if paged.selected.is_some() {
                 break;
             }
+            // GitHub tags carry no publication time, so later pages cannot date an undated match.
+            match source {
+                VersionSource::GithubTag if paged.undated.is_some() => return Ok(paged),
+                VersionSource::GithubTag | VersionSource::GithubRelease => {}
+            }
         }
-        self.tagged_release(spec, entry, (repository, cutoff), locked, paged).await
+        self.tagged_release(spec, entry, (source, repository, age), locked, paged).await
     }
 
+    /// The release or tag an exact selector names, asked for directly. A
+    /// repository can have more releases or tags than the pages hold.
     async fn tagged_release(
         &self,
         spec: &ToolSpec<'_>,
         entry: &Entry,
-        (repository, cutoff): (&str, Option<Timestamp>),
+        (source, repository, age): (VersionSource, &str, ReleaseAge),
         locked: Option<Locked<'_>>,
         mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
@@ -328,16 +380,20 @@ impl ToolRegistryResolver {
                 .map(|(release, _)| release)
                 .into_iter()
                 .collect();
-            let failure = self.alternate_tags(repository, tags, &mut releases).await?;
-            paged.consider(spec, entry, &releases, cutoff, locked)?;
+            let failure = self.alternate_tags((source, repository), tags, &mut releases).await?;
+            paged.consider(spec, entry, &releases, age, locked)?;
             return paged.finish_lookups(failure, locked);
         }
         for tag in tags {
-            let release = self.release_by_tag(repository, &tag).await?;
+            let release = self.version_by_tag(source, repository, &tag).await?;
             let Some(release) = release.as_ref() else { continue };
-            paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked)?;
+            paged.consider(spec, entry, std::slice::from_ref(release), age, locked)?;
             if paged.selected.is_some() {
                 return Ok(paged);
+            }
+            match source {
+                VersionSource::GithubTag if paged.undated.is_some() => return Ok(paged),
+                VersionSource::GithubTag | VersionSource::GithubRelease => {}
             }
         }
         Ok(paged)
@@ -345,7 +401,7 @@ impl ToolRegistryResolver {
 
     async fn alternate_tags(
         &self,
-        repository: &str,
+        (source, repository): (VersionSource, &str),
         tags: Vec<String>,
         releases: &mut Vec<Release>,
     ) -> Result<Option<ReleaseError>, ToolResolverError> {
@@ -357,7 +413,7 @@ impl ToolRegistryResolver {
             {
                 continue;
             }
-            match self.release_by_tag(repository, &tag).await {
+            match self.version_by_tag(source, repository, &tag).await {
                 Ok(found) => releases.extend(found.iter().cloned()),
                 Err(ToolResolverError::Release(
                     error @ (ReleaseError::Network { .. } | ReleaseError::StatusNotOk { .. }),
@@ -397,7 +453,7 @@ fn is_tag_path(tag: &str) -> bool {
 
 /// The tags an exact version or a tag name can have in the entry's
 /// repository. None for a range, which no single tag answers.
-fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
+pub(super) fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
     let literal = tag_version(selector);
     let is_range = literal.is_none() && Range::parse(selector).is_ok();
     let selector = literal.unwrap_or(selector);
@@ -407,12 +463,7 @@ fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
     let named = entry
         .version_prefixes()
         .into_iter()
-        .flat_map(|prefix| {
-            let with_v = (!selector.starts_with('v')).then(|| format!("{prefix}v{selector}"));
-            with_v
-                .into_iter()
-                .chain([format!("{prefix}{selector}")])
-        });
+        .flat_map(|prefix| prefixed_tags(prefix, selector));
     let mut tags = Vec::new();
     for tag in named.chain([selector.to_string()]) {
         if is_tag_path(&tag) && !tags.contains(&tag) {
@@ -422,14 +473,30 @@ fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
     tags
 }
 
-/// The repository whose releases are the tool's versions.
+fn prefixed_tags(prefix: &str, selector: &str) -> Vec<String> {
+    let plain = format!("{prefix}{selector}");
+    if selector.starts_with('v') {
+        return vec![plain];
+    }
+    let with_v = format!("{prefix}v{selector}");
+    if selector.starts_with(|character: char| character.is_ascii_digit()) {
+        vec![with_v, plain]
+    } else {
+        vec![plain, with_v]
+    }
+}
+
+/// The repository whose releases or tags are the tool's versions.
 fn repository_of(entry: &Entry) -> Option<String> {
     Some(format!("{}/{}", entry.text("repo_owner")?, entry.text("repo_name")?))
 }
 
 /// A tool without a repository has no list of versions, so its selector is
 /// its version.
-fn unlisted_release(spec: &ToolSpec<'_>) -> Result<(Release, String), ToolResolverError> {
+fn unlisted_release(
+    spec: &ToolSpec<'_>,
+    age: ReleaseAge,
+) -> Result<(Release, String), ToolResolverError> {
     let is_exact = !spec.selector.is_empty()
         && spec.selector != "latest"
         && spec.selector
@@ -440,6 +507,27 @@ fn unlisted_release(spec: &ToolSpec<'_>) -> Result<(Release, String), ToolResolv
     if !is_exact {
         return Err(ToolResolverError::VersionRequired { name: spec.name.to_string() });
     }
+    let version = spec.selector
+        .strip_prefix('v')
+        .unwrap_or(spec.selector)
+        .to_string();
+    match age {
+        ReleaseAge::PublishedBy {
+            missing_time: MissingReleaseTime::Reject,
+            ..
+        } => {
+            return Err(ToolResolverError::MissingReleaseTime {
+                name: spec.name.to_string(),
+                version,
+                selector: spec.selector.to_string(),
+            });
+        }
+        ReleaseAge::Any
+        | ReleaseAge::PublishedBy {
+            missing_time: MissingReleaseTime::Allow,
+            ..
+        } => {}
+    }
     let release = Release {
         tag: spec.selector.to_string(),
         published_at: None,
@@ -447,10 +535,6 @@ fn unlisted_release(spec: &ToolSpec<'_>) -> Result<(Release, String), ToolResolv
         draft: false,
         assets: Vec::new(),
     };
-    let version = spec.selector
-        .strip_prefix('v')
-        .unwrap_or(spec.selector)
-        .to_string();
     Ok((release, version))
 }
 

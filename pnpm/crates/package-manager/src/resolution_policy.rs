@@ -193,17 +193,29 @@ pub fn create_configured_registry_resolver(
         ));
         let auth = pnpm_engine_pm_yarn_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
         chain.push(Box::new(YarnResolver::new(Arc::clone(&http_client), auth)));
-        let (resolve, required) = config.tool_platforms();
-        chain.push(Box::new(
-            pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
-                .with_platforms(resolve, required)
-                .with_release_tools(config.gh_release_tools.clone().unwrap_or_default()),
-        ));
+        chain.push(Box::new(create_configured_tool_registry_resolver(config, http_client)));
         chain.push(Box::new(pnpm_crate_tool::CrateToolResolver));
     }
     #[cfg(not(feature = "runtime-provisioning"))]
     chain.push(Box::new(pnpm_resolving_default_resolver::UnavailableToolResolver));
     Ok(DefaultResolver::new(chain))
+}
+
+#[cfg(feature = "runtime-provisioning")]
+pub(crate) fn create_configured_tool_registry_resolver(
+    config: &Config,
+    http_client: Arc<ThrottledClient>,
+) -> pnpm_tool_registry_resolver::ToolRegistryResolver {
+    let (resolve, required) = config.tool_platforms();
+    let auth = pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+    pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
+        .with_platforms(resolve, required)
+        .with_release_tools(config.gh_release_tools.clone().unwrap_or_default())
+        .with_missing_release_time(
+            pnpm_tool_registry_resolver::MissingReleaseTime::from_ignore_missing_time(
+                config.minimum_release_age_ignore_missing_time,
+            ),
+        )
 }
 
 fn create_configured_named_registry_resolver(

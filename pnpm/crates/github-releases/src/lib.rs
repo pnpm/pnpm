@@ -93,6 +93,11 @@ pub struct Release {
 }
 
 impl Release {
+    /// A tag with no release metadata, as read from a repository's tags.
+    fn from_tag(tag: String) -> Self {
+        Self { tag, published_at: None, prerelease: false, draft: false, assets: Vec::new() }
+    }
+
     /// When the release was published. `None` when the API gave no time it
     /// could be read from.
     #[must_use]
@@ -102,6 +107,24 @@ impl Release {
             .parse()
             .ok()
     }
+}
+
+#[derive(Deserialize)]
+struct RepositoryTag {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct GitRef {
+    #[serde(rename = "ref")]
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum GitRefResponse {
+    Single(GitRef),
+    Multiple(Vec<GitRef>),
 }
 
 /// One file of a release.
@@ -146,6 +169,37 @@ impl GithubApi {
             .map_err(|error| GithubApiError::Parse { url: url.to_string(), error: Arc::new(error) })
     }
 
+    /// Parse a JSON array of repository tags from `body`.
+    pub fn parse_tags(url: &str, body: &str) -> Result<Vec<Release>, GithubApiError> {
+        serde_json::from_str::<Vec<RepositoryTag>>(body)
+            .map(|tags| {
+                tags.into_iter()
+                    .map(|tag| Release::from_tag(tag.name))
+                    .collect()
+            })
+            .map_err(|error| GithubApiError::Parse { url: url.to_string(), error: Arc::new(error) })
+    }
+
+    /// Parse a git reference response from `body`, returning a tag release only
+    /// when it holds the exact tag `refs/tags/{tag}`.
+    pub fn parse_tag_ref(
+        url: &str,
+        body: &str,
+        tag: &str,
+    ) -> Result<Option<Release>, GithubApiError> {
+        let parsed: GitRefResponse = serde_json::from_str(body)
+            .map_err(|error| GithubApiError::Parse {
+                url: url.to_string(),
+                error: Arc::new(error),
+            })?;
+        let matches = |git_ref: &GitRef| git_ref.name.strip_prefix("refs/tags/") == Some(tag);
+        let found = match parsed {
+            GitRefResponse::Single(git_ref) => matches(&git_ref),
+            GitRefResponse::Multiple(refs) => refs.iter().any(matches),
+        };
+        Ok(found.then(|| Release::from_tag(tag.to_string())))
+    }
+
     /// One page of the releases of `repository`, newest first. Pages are
     /// numbered from 1.
     pub async fn releases(
@@ -173,6 +227,33 @@ impl GithubApi {
             Ok(body) => serde_json::from_str(&body)
                 .map(Some)
                 .map_err(|error| GithubApiError::Parse { url, error: Arc::new(error) }),
+            Err(GithubApiError::StatusNotOk { status: 404, .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// One page of the tags of `repository`. Pages are numbered from 1.
+    pub async fn tags(
+        &self,
+        http_client: &ThrottledClient,
+        repository: &str,
+        page: usize,
+    ) -> Result<Vec<Release>, GithubApiError> {
+        let url = format!("{}/repos/{repository}/tags?per_page={PAGE_SIZE}&page={page}", self.url);
+        let body = self.get(http_client, &url).await?;
+        Self::parse_tags(&url, &body)
+    }
+
+    /// The tag `tag` of `repository`, or `None` when the repository has none.
+    pub async fn tag_by_name(
+        &self,
+        http_client: &ThrottledClient,
+        repository: &str,
+        tag: &str,
+    ) -> Result<Option<Release>, GithubApiError> {
+        let url = format!("{}/repos/{repository}/git/ref/tags/{tag}", self.url);
+        match self.get(http_client, &url).await {
+            Ok(body) => Self::parse_tag_ref(&url, &body, tag),
             Err(GithubApiError::StatusNotOk { status: 404, .. }) => Ok(None),
             Err(error) => Err(error),
         }

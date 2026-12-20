@@ -84,7 +84,7 @@ impl ToolRegistryResolver {
         hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
             .await
             .map_err(boxed)?;
-        let variants = variants(&downloads, self.resolve_targets.as_deref());
+        let variants = variants(&downloads, self.platforms.resolve.as_deref());
         self.check_required(&variants, tool.0, version)?;
         if variants.is_empty() {
             let (name, version) = (tool.0.to_string(), version.to_string());
@@ -156,7 +156,7 @@ impl ToolRegistryResolver {
     fn release_targets(&self) -> Vec<Target> {
         all_targets()
             .filter(|target| {
-                self.resolve_targets
+                self.platforms.resolve
                     .as_deref()
                     .is_none_or(|platforms| {
                         platforms.iter().any(|platform| may_be_for(target, platform))

@@ -53,6 +53,7 @@ impl ToolRegistryResolver {
             Err(
                 ToolResolverError::NoMatchingVersion { .. }
                 | ToolResolverError::NoMatureMatchingVersion { .. }
+                | ToolResolverError::MissingReleaseTime { .. }
                 | ToolResolverError::VersionRequired { .. },
             ) if declares_selector => return self.release(&spec, entry, cutoff).await,
             Err(error) => return Err(error),
@@ -65,7 +66,8 @@ impl ToolRegistryResolver {
             Ok(_)
             | Err(
                 ToolResolverError::NoMatchingVersion { .. }
-                | ToolResolverError::NoMatureMatchingVersion { .. },
+                | ToolResolverError::NoMatureMatchingVersion { .. }
+                | ToolResolverError::MissingReleaseTime { .. },
             ) => Ok(latest),
             Err(error) => Err(error),
         }

@@ -147,3 +147,57 @@ fn the_help_follows_the_request_that_was_made() {
     assert!(status_help(401, true, None).contains("rejected the credential"));
     assert!(status_help(404, false, None).contains("no such file or release"));
 }
+
+#[test]
+fn tags_parse_as_undated_releases_without_assets() {
+    let body = r#"[
+        {"name": "go1.24.0", "commit": {"sha": "abc"}},
+        {"name": "go1.23.12"}
+    ]"#;
+    let tags = GithubApi::parse_tags("https://example.invalid/tags", body).unwrap();
+    assert_eq!(
+        tags,
+        vec![
+            Release {
+                tag: "go1.24.0".to_string(),
+                published_at: None,
+                prerelease: false,
+                draft: false,
+                assets: Vec::new(),
+            },
+            Release {
+                tag: "go1.23.12".to_string(),
+                published_at: None,
+                prerelease: false,
+                draft: false,
+                assets: Vec::new(),
+            },
+        ],
+    );
+}
+
+#[test]
+fn tag_ref_matches_only_the_exact_tag_reference() {
+    let url = "https://example.invalid/git/ref/tags/go1.23.12";
+    let exact =
+        GithubApi::parse_tag_ref(url, r#"{"ref": "refs/tags/go1.23.12"}"#, "go1.23.12").unwrap();
+    assert_eq!(exact.map(|release| release.tag), Some("go1.23.12".to_string()));
+
+    let multiple = GithubApi::parse_tag_ref(
+        url,
+        r#"[{"ref": "refs/tags/go1.23.120"}, {"ref": "refs/tags/go1.23.12"}]"#,
+        "go1.23.12",
+    )
+    .unwrap();
+    assert_eq!(multiple.map(|release| release.tag), Some("go1.23.12".to_string()));
+
+    let prefix_only =
+        GithubApi::parse_tag_ref(url, r#"[{"ref": "refs/tags/go1.23.120"}]"#, "go1.23.12").unwrap();
+    assert_eq!(prefix_only, None);
+
+    let branch_ref =
+        GithubApi::parse_tag_ref(url, r#"{"ref": "refs/heads/go1.23.12"}"#, "go1.23.12").unwrap();
+    assert_eq!(branch_ref, None);
+
+    assert!(GithubApi::parse_tag_ref(url, "not json", "go1.23.12").is_err());
+}

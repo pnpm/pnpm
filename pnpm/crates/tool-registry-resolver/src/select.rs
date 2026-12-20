@@ -77,6 +77,42 @@ fn is_recordable(version: &str) -> bool {
     !version.is_empty() && !version.contains(is_reserved)
 }
 
+/// What `minimumReleaseAge` does when a tool release has no publication time,
+/// such as a tag from `version_source: github_tag`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MissingReleaseTime {
+    /// Skip the age check for undated releases.
+    Allow,
+    /// Reject undated releases while `minimumReleaseAge` is active.
+    Reject,
+}
+
+impl MissingReleaseTime {
+    /// Derive the policy from `minimumReleaseAgeIgnoreMissingTime`.
+    #[must_use]
+    pub fn from_ignore_missing_time(ignore: bool) -> Self {
+        if ignore { Self::Allow } else { Self::Reject }
+    }
+}
+
+/// How `minimumReleaseAge` evaluates a candidate's publication time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReleaseAge {
+    /// `minimumReleaseAge` is disabled.
+    Any,
+    /// Require publication by `cutoff`, applying `missing_time` when a
+    /// candidate has no publication time.
+    PublishedBy { cutoff: Timestamp, missing_time: MissingReleaseTime },
+}
+
+/// How a candidate measures against [`ReleaseAge`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Maturity {
+    Mature,
+    TooNew,
+    Undated,
+}
+
 impl Candidate<'_> {
     fn is_stable(&self) -> bool {
         let has_prerelease = self.semver
@@ -100,13 +136,26 @@ impl Candidate<'_> {
         self.version == other.version && self.release.tag == self.version
     }
 
-    /// Whether the release was published by `cutoff`. A release without a
-    /// publication time counts as published.
+    /// How the release measures against `age`.
     #[must_use]
-    pub fn is_published_by(&self, cutoff: Option<Timestamp>) -> bool {
-        match (self.release.published_time(), cutoff) {
-            (Some(published_at), Some(cutoff)) => published_at <= cutoff,
-            _ => true,
+    pub fn maturity(&self, age: ReleaseAge) -> Maturity {
+        let ReleaseAge::PublishedBy { cutoff, missing_time } = age else {
+            return Maturity::Mature;
+        };
+        match (self.release.published_time(), missing_time) {
+            (Some(published_at), _) if published_at <= cutoff => Maturity::Mature,
+            (Some(_), _) => Maturity::TooNew,
+            (None, MissingReleaseTime::Allow) => Maturity::Mature,
+            (None, MissingReleaseTime::Reject) => Maturity::Undated,
+        }
+    }
+
+    /// Whether `age` admits this candidate.
+    #[must_use]
+    pub fn is_allowed_by(&self, age: ReleaseAge) -> bool {
+        match self.maturity(age) {
+            Maturity::Mature => true,
+            Maturity::TooNew | Maturity::Undated => false,
         }
     }
 }
