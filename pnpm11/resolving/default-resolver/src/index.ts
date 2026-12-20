@@ -101,9 +101,10 @@ async function resolveFromCustomResolvers (
 // The preferred versions can inherit entries through the prototype chain. A custom
 // resolver gets a view in which every enumerable entry is an own entry, so
 // Object.keys and object spread see them all. A lookup by name reads through the
-// chain. The view copies the entries only when the resolver enumerates it,
-// writes to it, or freezes it, and a write never reaches the preferred versions it views.
-// After the copy the view drops its traps, so the proxy forwards to the copy natively.
+// chain. The view copies the entries before the resolver enumerates it, writes to
+// it, freezes it, or changes its prototype, so a write never reaches the preferred
+// versions it views. After the copy the view drops its traps, so the proxy
+// forwards to the copy natively.
 // The view has no prototype, so a package named `__proto__` is an own entry too.
 function withOwnEntries<Entries extends object> (inherited: Entries): Entries {
   const copyOnce = (target: Entries): Entries => {
@@ -118,10 +119,11 @@ function withOwnEntries<Entries extends object> (inherited: Entries): Entries {
     has: (_target, name) => findEntry(inherited, name) != null,
     getOwnPropertyDescriptor: (_target, name) => findEntry(inherited, name),
     ownKeys: (target) => Reflect.ownKeys(copyOnce(target)),
-    set: (target, name, value) => Reflect.set(copyOnce(target), name, value),
+    set: (target, name, value, receiver) => Reflect.set(copyOnce(target), name, value, receiver),
     defineProperty: (target, name, descriptor) => Reflect.defineProperty(copyOnce(target), name, descriptor),
     deleteProperty: (target, name) => Reflect.deleteProperty(copyOnce(target), name),
     preventExtensions: (target) => Reflect.preventExtensions(copyOnce(target)),
+    setPrototypeOf: (target, prototype) => Reflect.setPrototypeOf(copyOnce(target), prototype),
   }
   return new Proxy(Object.create(null) as Entries, handler)
 }

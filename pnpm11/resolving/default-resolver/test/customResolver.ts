@@ -235,12 +235,19 @@ test('a custom resolver receives inherited preferredVersions as own entries', as
 test('a custom resolver reads inherited preferredVersions by name and its writes stay in its view', async () => {
   let lookedUp: unknown
   let hasOther: boolean | undefined
+  let childOwnsWrite: boolean | undefined
+  let fallback: unknown
   const customResolver: CustomResolver = {
     canResolve: () => true,
     resolve: (_wantedDependency, opts) => {
       const preferred = opts.preferredVersions as unknown as Record<string, unknown>
       lookedUp = preferred.other
       hasOther = 'other' in preferred && Object.hasOwn(preferred, 'other') && !('constructor' in preferred)
+      Object.setPrototypeOf(preferred, { fallback: { '5.0.0': 'version' } })
+      fallback = preferred.fallback
+      const child = Object.create(preferred) as Record<string, unknown>
+      child.any = { '4.0.0': 'version' }
+      childOwnsWrite = Object.hasOwn(child, 'any') && Object.hasOwn(preferred, 'any') && preferred.any !== child.any
       preferred.other = { '3.0.0': 'version' }
       delete preferred.any
       return {
@@ -273,6 +280,8 @@ test('a custom resolver reads inherited preferredVersions by name and its writes
 
   expect(lookedUp).toEqual({ '2.0.0': 'version' })
   expect(hasOther).toBe(true)
+  expect(childOwnsWrite).toBe(true)
+  expect(fallback).toEqual({ '5.0.0': 'version' })
   expect(inherited.other).toEqual({ '2.0.0': 'version' })
   expect(preferredVersions.any).toEqual({ '1.0.0': 'version' })
 })
