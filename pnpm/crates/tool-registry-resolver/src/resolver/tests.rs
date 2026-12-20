@@ -406,6 +406,26 @@ async fn a_fresh_pin_uses_either_available_tag_but_a_refresh_requires_both_looku
 }
 
 #[tokio::test]
+async fn coverage_refresh_uses_the_locked_download_to_distinguish_duplicate_tags() {
+    let mut server = Server::new_async().await;
+    let releases = serde_json::json!([
+        {"tag_name": "1.2"},
+        {"tag_name": "v1.2", "assets": platform_assets(&server, Some(DIGEST))},
+    ]);
+    serve(&mut server, ENTRY, releases).await;
+    let original = resolve(&server, "aqua:acme/tool@v1.2", &ResolveOptions::default()).await;
+    let mut opts = locked_tool("1.2");
+    opts.refresh.current_pkg.as_mut().unwrap().resolution = original.resolution.clone();
+    let result = resolver(&server)
+        .with_variant_refresh(true)
+        .resolve(&wanted("aqua:acme/tool@1.x"), &opts)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(result.resolution, original.resolution);
+}
+
+#[tokio::test]
 async fn fresh_and_locked_ranges_check_for_the_unprefixed_tag_beyond_a_full_page() {
     let mut server = Server::new_async().await;
     let mut page: Vec<_> = (1..pnpm_github_releases::PAGE_SIZE)
@@ -856,6 +876,26 @@ async fn a_recent_two_part_tag_does_not_hide_a_mature_alternate_beyond_the_pages
     let mut opts = ResolveOptions::default();
     opts.policy.published_by = "2026-02-01T00:00:00Z".parse().ok();
     let result = resolve(&server, "aqua:acme/tool@=1.2", &opts).await;
+    assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
+}
+
+#[tokio::test]
+async fn a_prefixed_pin_can_find_an_unprefixed_tag_beyond_the_pages() {
+    let mut server = Server::new_async().await;
+    serve_newer_pages(&mut server).await;
+    let release =
+        serde_json::json!({"tag_name": "1.2", "assets": platform_assets(&server, Some(DIGEST))});
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/v1.2")
+        .with_status(404)
+        .create_async()
+        .await;
+    server
+        .mock("GET", "/repos/acme/tool/releases/tags/1.2")
+        .with_body(release.to_string())
+        .create_async()
+        .await;
+    let result = resolve(&server, "aqua:acme/tool@=v1.2", &ResolveOptions::default()).await;
     assert_eq!(result.id.to_string(), "tool@aqua:acme/tool@1.2");
 }
 

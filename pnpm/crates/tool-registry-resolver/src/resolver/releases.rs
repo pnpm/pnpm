@@ -9,6 +9,10 @@ use pnpm_github_releases::{
     PAGE_SIZE,
     Release,
 };
+use pnpm_lockfile::{
+    LockfileResolution,
+    PlatformAssetResolution,
+};
 use pnpm_tool_protocol::is_two_part_tool_version;
 
 use super::{
@@ -28,6 +32,47 @@ use crate::{
     spec::ToolSpec,
 };
 
+#[derive(Clone, Copy)]
+pub(super) struct Locked<'a> {
+    version: &'a str,
+    variants: &'a [PlatformAssetResolution],
+}
+
+impl<'a> Locked<'a> {
+    pub(super) fn new(resolution: &'a LockfileResolution, version: &'a str) -> Self {
+        let version = version
+            .rsplit('@')
+            .next()
+            .unwrap_or(version);
+        let variants = match resolution {
+            LockfileResolution::Variations(variants) if is_two_part_tool_version(version) => {
+                variants.variants.as_slice()
+            }
+            _ => &[],
+        };
+        Self { version, variants }
+    }
+
+    fn has_download(self, release: &Release) -> bool {
+        self.variants
+            .iter()
+            .any(|variant| {
+                let LockfileResolution::Binary(binary) = &variant.resolution else { return false };
+                release.assets
+                    .iter()
+                    .any(|asset| asset.url == binary.url)
+            })
+    }
+
+    fn retain_matches(self, found: &mut Vec<Candidate<'_>>) {
+        found.retain(|candidate| candidate.version == self.version);
+        let matches = |candidate: &Candidate<'_>| self.has_download(candidate.release);
+        if found.iter().any(matches) {
+            found.retain(matches);
+        }
+    }
+}
+
 /// Matches from the release pages or the direct tag lookup.
 #[derive(Default)]
 struct Paged {
@@ -40,11 +85,11 @@ impl Paged {
     fn finish_lookups(
         self,
         failure: Option<ReleaseError>,
-        locked_version: Option<&str>,
+        locked: Option<Locked<'_>>,
     ) -> Result<Self, ToolResolverError> {
         // A lockfile version alone cannot distinguish the two tags' downloads.
         if let Some(error) = failure
-            && (locked_version.is_some() || self.selected.is_none())
+            && (locked.is_some() || self.selected.is_none())
         {
             return Err(ToolResolverError::Release(error));
         }
@@ -57,21 +102,21 @@ impl Paged {
         entry: &Entry,
         releases: &[Release],
         cutoff: Option<Timestamp>,
-        locked_version: Option<&str>,
+        locked: Option<Locked<'_>>,
     ) -> Result<(), ToolResolverError> {
         let mut found = candidates(entry, releases).map_err(|reason| entry_error(spec, reason))?;
-        if let Some(version) = locked_version {
-            found.retain(|candidate| candidate.version == version);
+        if let Some(locked) = locked {
+            locked.retain_matches(&mut found);
         }
         let published: Vec<_> = found
             .iter()
             .filter(|candidate| candidate.is_published_by(cutoff))
             .cloned()
             .collect();
-        if let Some(candidate) = preferred(&published, spec, locked_version) {
+        if let Some(candidate) = preferred(&published, spec, locked) {
             self.selected = Some((candidate.release.clone(), candidate.version.clone()));
         } else if self.too_new.is_none() {
-            self.too_new = preferred(&found, spec, locked_version)
+            self.too_new = preferred(&found, spec, locked)
                 .map(|candidate| candidate.version.clone());
         }
         Ok(())
@@ -83,10 +128,9 @@ impl Paged {
 fn preferred<'c, 'a>(
     found: &'c [Candidate<'a>],
     spec: &ToolSpec<'_>,
-    locked_version: Option<&str>,
+    locked: Option<Locked<'_>>,
 ) -> Option<&'c Candidate<'a>> {
-    select(found, spec.selector)
-        .or_else(|| locked_version.and_then(|version| select(found, version)))
+    select(found, spec.selector).or_else(|| locked.and_then(|locked| select(found, locked.version)))
 }
 
 impl ToolRegistryResolver {
@@ -105,16 +149,19 @@ impl ToolRegistryResolver {
         spec: &ToolSpec<'_>,
         entry: &Entry,
         cutoff: Option<Timestamp>,
-        locked_version: Option<&str>,
+        locked: Option<Locked<'_>>,
     ) -> Result<(Release, String), ToolResolverError> {
-        let lookup = ToolSpec { selector: locked_version.unwrap_or(spec.selector), ..*spec };
+        let lookup = ToolSpec {
+            selector: locked.map(|locked| locked.version).unwrap_or(spec.selector),
+            ..*spec
+        };
         let name = spec.name.to_string();
         let selector =
             if lookup.selector.is_empty() { "latest" } else { lookup.selector }.to_string();
         let Some(repository) = repository_of(entry) else {
             return unlisted_release(&lookup);
         };
-        let paged = self.paged_release(spec, entry, (&repository, cutoff), locked_version).await?;
+        let paged = self.paged_release(spec, entry, (&repository, cutoff), locked).await?;
         if let Some(selected) = paged.selected {
             return Ok(selected);
         }
@@ -165,12 +212,12 @@ impl ToolRegistryResolver {
         spec: &ToolSpec<'_>,
         entry: &Entry,
         (repository, cutoff): (&str, Option<Timestamp>),
-        locked_version: Option<&str>,
+        locked: Option<Locked<'_>>,
     ) -> Result<Paged, ToolResolverError> {
         let mut paged = Paged::default();
         for page in 1..=MAX_PAGES {
             let releases = self.releases_page(repository, page).await?;
-            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
+            paged.consider(spec, entry, &releases, cutoff, locked)?;
             if releases.len() < PAGE_SIZE {
                 return Ok(paged);
             }
@@ -181,7 +228,7 @@ impl ToolRegistryResolver {
                 return Ok(paged);
             }
         }
-        self.tagged_release(spec, entry, (repository, cutoff), locked_version, paged).await
+        self.tagged_release(spec, entry, (repository, cutoff), locked, paged).await
     }
 
     async fn tagged_release(
@@ -189,26 +236,24 @@ impl ToolRegistryResolver {
         spec: &ToolSpec<'_>,
         entry: &Entry,
         (repository, cutoff): (&str, Option<Timestamp>),
-        locked_version: Option<&str>,
+        locked: Option<Locked<'_>>,
         mut paged: Paged,
     ) -> Result<Paged, ToolResolverError> {
         let selector = paged.selected
             .as_ref()
             .map(|(_, version)| version.as_str())
-            .or(locked_version)
+            .or_else(|| locked.map(|locked| locked.version))
             .unwrap_or(spec.selector);
         let tags = exact_tags(entry, selector);
-        if locked_version.is_some()
-            || literal_version(selector).is_some_and(is_two_part_tool_version)
-        {
+        if locked.is_some() || tag_version(selector).is_some_and(is_two_part_tool_version) {
             let mut releases: Vec<_> = paged.selected
                 .take()
                 .map(|(release, _)| release)
                 .into_iter()
                 .collect();
             let failure = self.alternate_tags(repository, tags, &mut releases).await?;
-            paged.consider(spec, entry, &releases, cutoff, locked_version)?;
-            return paged.finish_lookups(failure, locked_version);
+            paged.consider(spec, entry, &releases, cutoff, locked)?;
+            return paged.finish_lookups(failure, locked);
         }
         if paged.too_new.is_some() {
             return Ok(paged);
@@ -216,7 +261,7 @@ impl ToolRegistryResolver {
         for tag in tags {
             let release = self.release_by_tag(repository, &tag).await?;
             let Some(release) = release.as_ref() else { continue };
-            paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked_version)?;
+            paged.consider(spec, entry, std::slice::from_ref(release), cutoff, locked)?;
             if paged.selected.is_some() || paged.too_new.is_some() {
                 return Ok(paged);
             }
@@ -256,16 +301,33 @@ fn entry_error(spec: &ToolSpec<'_>, reason: crate::entry::EntryError) -> ToolRes
     ToolResolverError::Entry { name: spec.name.to_string(), reason }
 }
 
-/// The tags an exact version or a tag name can have in the entry's
-/// repository. None for a range, which no single tag answers.
-fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
-    let literal = literal_version(selector);
-    let is_range = literal.is_none() && Range::parse(selector).is_ok();
-    let selector = literal.unwrap_or(selector);
+fn tag_version(selector: &str) -> Option<&str> {
+    let literal = literal_version(selector)?;
+    Some(
+        literal
+            .strip_prefix('v')
+            .filter(|version| is_two_part_tool_version(version))
+            .unwrap_or(literal),
+    )
+}
+
+fn is_tag_path(tag: &str) -> bool {
     let is_addressable = |character: char| {
         character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_' | '+' | '@' | '/')
     };
-    if is_range || matches!(selector, "" | "latest") || !selector.chars().all(is_addressable) {
+    tag.chars().all(is_addressable)
+        && tag
+            .split('/')
+            .all(|part| !matches!(part, "" | "." | ".."))
+}
+
+/// The tags an exact version or a tag name can have in the entry's
+/// repository. None for a range, which no single tag answers.
+fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
+    let literal = tag_version(selector);
+    let is_range = literal.is_none() && Range::parse(selector).is_ok();
+    let selector = literal.unwrap_or(selector);
+    if is_range || selector == "latest" || !is_tag_path(selector) {
         return Vec::new();
     }
     let named = entry
@@ -279,7 +341,7 @@ fn exact_tags(entry: &Entry, selector: &str) -> Vec<String> {
         });
     let mut tags = Vec::new();
     for tag in named.chain([selector.to_string()]) {
-        if !tags.contains(&tag) {
+        if is_tag_path(&tag) && !tags.contains(&tag) {
             tags.push(tag);
         }
     }
@@ -317,3 +379,6 @@ fn unlisted_release(spec: &ToolSpec<'_>) -> Result<(Release, String), ToolResolv
         .to_string();
     Ok((release, version))
 }
+
+#[cfg(test)]
+mod tests;

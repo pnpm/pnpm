@@ -4,6 +4,7 @@
 use jiff::Timestamp;
 use pnpm_github_releases::Release;
 use pnpm_resolving_resolver_base::{
+    CurrentPkg,
     ResolveError,
     UpdateBehavior,
 };
@@ -11,6 +12,7 @@ use pnpm_resolving_resolver_base::{
 use super::{
     ToolRegistryResolver,
     boxed,
+    releases::Locked,
 };
 use crate::{
     entry::Entry,
@@ -24,15 +26,15 @@ impl ToolRegistryResolver {
         &self,
         spec: ToolSpec<'_>,
         entry: &Entry,
-        locked_version: Option<&str>,
+        locked: Option<(&CurrentPkg, &str)>,
         update: UpdateBehavior,
         cutoff: Option<Timestamp>,
     ) -> Result<(Release, String), ResolveError> {
-        if locked_version.is_none() && update == UpdateBehavior::Latest {
+        if locked.is_none() && update == UpdateBehavior::Latest {
             return self.latest_release(spec, entry, cutoff).await.map_err(boxed);
         }
-        let version = locked_version.and_then(|locked| locked.rsplit('@').next());
-        self.release_matching(&spec, entry, cutoff, version).await.map_err(boxed)
+        let locked = locked.map(|(current, version)| Locked::new(&current.resolution, version));
+        self.release_matching(&spec, entry, cutoff, locked).await.map_err(boxed)
     }
 
     /// The release an update to the latest moves `spec` to: the newest
