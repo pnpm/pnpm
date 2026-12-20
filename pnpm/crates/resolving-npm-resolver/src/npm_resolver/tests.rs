@@ -379,6 +379,7 @@ fn build_workspace_packages(name: &str, versions: &[&str]) -> WorkspacePackages 
             WorkspacePackage {
                 root_dir: PathBuf::from(format!("/repo/packages/{name}")),
                 manifest: json!({ "name": name, "version": version }),
+                duplicate_root_dirs: Vec::new(),
             },
         );
     }
@@ -410,6 +411,7 @@ fn build_workspace_packages_at(name: &str, entries: &[(&str, &str)]) -> Workspac
             WorkspacePackage {
                 root_dir: PathBuf::from(*dir),
                 manifest: json!({ "name": name, "version": version }),
+                duplicate_root_dirs: Vec::new(),
             },
         );
     }

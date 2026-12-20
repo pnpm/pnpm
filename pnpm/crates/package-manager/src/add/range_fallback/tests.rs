@@ -22,7 +22,11 @@ fn workspace_with_dependencies(projects: &[(DependencyGroup, &str, &str)]) -> Wo
             let mut manifest = json!({"name": project_name, "version": "1.0.0"});
             let group_name: &str = (*group).into();
             manifest[group_name][*name] = Value::String(specifier.to_string());
-            let package = WorkspacePackage { root_dir: PathBuf::from(&project_name), manifest };
+            let package = WorkspacePackage {
+                root_dir: PathBuf::from(&project_name),
+                manifest,
+                duplicate_root_dirs: Vec::new(),
+            };
             (project_name, [("1.0.0".to_string(), package)].into())
         })
         .collect()

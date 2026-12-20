@@ -31,6 +31,7 @@ fn build_packages() -> WorkspacePackages {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/foo").to_path_buf(),
             manifest: json!({ "name": "foo", "version": "1.0.0" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     foo.insert(
@@ -38,6 +39,7 @@ fn build_packages() -> WorkspacePackages {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/foo-2").to_path_buf(),
             manifest: json!({ "name": "foo", "version": "2.0.0" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
 
@@ -47,6 +49,7 @@ fn build_packages() -> WorkspacePackages {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/bar").to_path_buf(),
             manifest: json!({ "name": "bar", "version": "0.1.2" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
 
@@ -56,6 +59,7 @@ fn build_packages() -> WorkspacePackages {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/meta").to_path_buf(),
             manifest: json!({ "name": "meta", "version": "0.5.6-next.3+f60facc" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
 
@@ -126,6 +130,7 @@ fn workspace_self_dependency_renders_as_bare_link() {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/self").to_path_buf(),
             manifest: json!({ "name": "self", "version": "1.0.0" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     let mut packages: WorkspacePackages = BTreeMap::new();
@@ -223,6 +228,7 @@ fn no_matching_version_available_versions_deterministic_ordering() {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/b").to_path_buf(),
             manifest: json!({ "name": "cased", "version": "1.0.0+B" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     entries.insert(
@@ -230,6 +236,7 @@ fn no_matching_version_available_versions_deterministic_ordering() {
         WorkspacePackage {
             root_dir: Path::new("/repo/packages/a").to_path_buf(),
             manifest: json!({ "name": "cased", "version": "1.0.0+a" }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     let mut packages: WorkspacePackages = BTreeMap::new();
@@ -254,6 +261,7 @@ fn no_matching_version_lists_semver_versions_before_non_semver_ones() {
             WorkspacePackage {
                 root_dir: Path::new("/repo/packages").join(version),
                 manifest: json!({ "name": "mixed", "version": version }),
+                duplicate_root_dirs: Vec::new(),
             },
         );
     }
@@ -307,6 +315,7 @@ fn publish_config_directory_overrides_root_when_link_directory_is_unset() {
                 "version": "1.0.0",
                 "publishConfig": { "directory": "dist" },
             }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     packages.insert("foo".to_string(), entries);
@@ -340,6 +349,7 @@ fn publish_config_link_directory_false_keeps_root() {
                 "version": "1.0.0",
                 "publishConfig": { "directory": "dist", "linkDirectory": false },
             }),
+            duplicate_root_dirs: Vec::new(),
         },
     );
     packages.insert("foo".to_string(), entries);
@@ -398,4 +408,45 @@ fn calc_specifier_honors_requested_exact_add_while_update_preserves_operator() {
     let update_result =
         try_resolve_from_workspace(&update_dep, &update_opts).expect("ok").expect("some");
     assert_eq!(update_result.normalized_bare_specifier.as_deref(), Some("workspace:^1.0.0"));
+}
+
+#[test]
+fn workspace_pick_shared_by_two_projects_is_ambiguous() {
+    let mut packages = build_packages();
+    packages
+        .get_mut("foo")
+        .expect("foo is in the workspace")
+        .get_mut("2.0.0")
+        .expect("foo@2.0.0 is in the workspace")
+        .duplicate_root_dirs
+        .push(Path::new("/repo/packages/foo-copy").to_path_buf());
+    let opts = opts(&packages);
+
+    let err = try_resolve_from_workspace(&wanted("foo", "workspace:*"), &opts)
+        .expect_err("two projects answer to foo@2.0.0");
+    match err {
+        ResolveFromWorkspaceError::AmbiguousWorkspacePackage {
+            dependency,
+            package,
+            root_dirs,
+            ..
+        } => {
+            assert_eq!(dependency, "foo@workspace:*");
+            assert_eq!(package, "foo@2.0.0");
+            assert_eq!(
+                root_dirs,
+                format!(
+                    "{}, {}",
+                    Path::new("/repo/packages/foo-2").display(),
+                    Path::new("/repo/packages/foo-copy").display(),
+                ),
+            );
+        }
+        other => panic!("expected AmbiguousWorkspacePackage, got {other:?}"),
+    }
+
+    let result = try_resolve_from_workspace(&wanted("foo", "workspace:1.0.0"), &opts)
+        .expect("foo@1.0.0 has one project")
+        .expect("some");
+    assert_eq!(result.id.as_str(), "link:../foo");
 }

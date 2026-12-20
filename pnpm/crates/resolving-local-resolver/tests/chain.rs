@@ -181,7 +181,11 @@ async fn a_workspace_project_reached_by_path_resolves_with_its_in_memory_manifes
         "@pnpm/resolving.local-resolver".to_string(),
         BTreeMap::from([(
             "0.0.0".to_string(),
-            WorkspacePackage { root_dir: tmp.path().to_path_buf(), manifest: in_memory.clone() },
+            WorkspacePackage {
+                root_dir: tmp.path().to_path_buf(),
+                manifest: in_memory.clone(),
+                duplicate_root_dirs: Vec::new(),
+            },
         )]),
     )]);
     let resolver =

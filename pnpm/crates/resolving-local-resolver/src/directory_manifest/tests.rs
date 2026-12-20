@@ -74,7 +74,11 @@ fn a_project_held_in_memory_replaces_its_manifest_file() {
         "lib".to_string(),
         BTreeMap::from([(
             "1.0.0".to_string(),
-            WorkspacePackage { root_dir: lib.join("../lib"), manifest: in_memory.clone() },
+            WorkspacePackage {
+                root_dir: lib.join("../lib"),
+                manifest: in_memory.clone(),
+                duplicate_root_dirs: Vec::new(),
+            },
         )]),
     )]);
     let projects = WorkspaceProjectManifests::new(Arc::new(packages));

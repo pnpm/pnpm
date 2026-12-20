@@ -153,6 +153,25 @@ pub enum ResolveFromWorkspaceError {
         #[error(not(source))]
         available: String,
     },
+
+    /// The picked name and version belong to more than one workspace
+    /// project (`AMBIGUOUS_WORKSPACE_PACKAGE`).
+    #[display(
+        "In {project_dir}: \"{dependency}\" matches {package} in more than one workspace project: {root_dirs}"
+    )]
+    #[diagnostic(
+        code(ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE),
+        help(
+            "Give each of these projects a unique name or version, or reference one by its directory, such as \"workspace:../dir\""
+        )
+    )]
+    AmbiguousWorkspacePackage {
+        dependency: String,
+        project_dir: String,
+        package: String,
+        #[error(not(source))]
+        root_dirs: String,
+    },
 }
 
 /// Try to resolve a `workspace:` wanted dependency against the project
@@ -229,14 +248,14 @@ pub(crate) fn try_resolve_from_workspace_packages(
     let local_package =
         matching_name.get(&picked).expect("picked version came from the matching set");
 
-    Ok(resolve_from_local_package(
+    resolve_from_local_package(
         local_package,
         wanted_dependency,
         opts.inject_workspace_packages || wanted_dependency.injected.unwrap_or(false),
         opts.project_dir,
         opts.lockfile_dir,
         opts.saved_specifier,
-    ))
+    )
 }
 
 /// Pick the local workspace version that satisfies `spec`, or `None`.
@@ -265,6 +284,9 @@ pub fn pick_matching_local_version_or_null(
 }
 
 /// Build a `link:` / `file:` [`ResolveResult`] for a workspace package.
+///
+/// Fails with [`ResolveFromWorkspaceError::AmbiguousWorkspacePackage`] when
+/// another workspace project has the same name and version.
 pub(crate) fn resolve_from_local_package(
     local_package: &WorkspacePackage,
     wanted_dependency: &WantedDependency,
@@ -272,7 +294,10 @@ pub(crate) fn resolve_from_local_package(
     project_dir: &Path,
     lockfile_dir: &Path,
     saved_specifier: SavedSpecifierOptions,
-) -> ResolveResult {
+) -> Result<ResolveResult, ResolveFromWorkspaceError> {
+    if !local_package.duplicate_root_dirs.is_empty() {
+        return Err(ambiguous_workspace_package(local_package, wanted_dependency, project_dir));
+    }
     let local_dir = resolve_workspace_package_dir(&local_package.root_dir, &local_package.manifest);
 
     let (id, directory) = if hard_link_local_packages {
@@ -285,7 +310,7 @@ pub(crate) fn resolve_from_local_package(
         (id, relative_to_project)
     };
 
-    ResolveResult {
+    Ok(ResolveResult {
         id,
         resolution: LockfileResolution::Directory(DirectoryResolution { directory }),
         resolved_via: "workspace".to_string(),
@@ -301,6 +326,33 @@ pub(crate) fn resolve_from_local_package(
             manifest: Some(std::sync::Arc::new(local_package.manifest.clone())),
             non_deprecated_alternative: None,
         },
+    })
+}
+
+fn ambiguous_workspace_package(
+    local_package: &WorkspacePackage,
+    wanted_dependency: &WantedDependency,
+    project_dir: &Path,
+) -> ResolveFromWorkspaceError {
+    let manifest_field = |key| local_package.manifest.get(key).and_then(serde_json::Value::as_str);
+    let mut root_dirs: Vec<String> = std::iter::once(&local_package.root_dir)
+        .chain(&local_package.duplicate_root_dirs)
+        .map(|root_dir| root_dir.display().to_string())
+        .collect();
+    root_dirs.sort();
+    ResolveFromWorkspaceError::AmbiguousWorkspacePackage {
+        dependency: format!(
+            "{}@{}",
+            wanted_dependency.alias.as_deref().unwrap_or_default(),
+            wanted_dependency.bare_specifier.as_deref().unwrap_or_default(),
+        ),
+        project_dir: project_dir.display().to_string(),
+        package: format!(
+            "{}@{}",
+            manifest_field("name").unwrap_or_default(),
+            manifest_field("version").unwrap_or("0.0.0"),
+        ),
+        root_dirs: root_dirs.join(", "),
     }
 }
 
