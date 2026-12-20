@@ -371,6 +371,24 @@ fn rollback(current: Option<&str>, prior: Option<&str>, key: &str, scope: Option
 }
 
 #[test]
+fn a_rollback_restores_a_credential_under_its_original_registry_url() {
+    let prior = "\
+_auth:
+  https://registry.example:
+    '@acme': { authToken: prior-token }
+";
+
+    assert_eq!(
+        rollback(Some("cache-dir: /cache\n"), Some(prior), "_auth", Some("@acme")),
+        json!({
+            "https://registry.example": {
+                "@acme": { "authToken": "prior-token" },
+            },
+        }),
+    );
+}
+
+#[test]
 fn a_route_a_concurrent_login_added_survives_the_rollback() {
     let prior = "registries:\n  \"@acme\": https://registry.example/\n";
     // This login's write plus the route a concurrent login has since saved
@@ -412,6 +430,31 @@ fn a_reroute_rolls_back_to_the_snapshot_registry_keeping_a_concurrent_scopes_rou
         json!({
             "https://registry.other/": { "scopes": ["@other", "@acme"] },
             "https://registry.example/": { "scopes": ["@acme"] },
+        }),
+    );
+}
+
+#[test]
+fn a_reroute_restores_a_snapshot_declaration_removed_by_the_login() {
+    let prior = "\
+registries:
+  https://old.example/:
+    serverType: pnpr
+    scopes: ['@acme']
+";
+    let current = "\
+registries:
+  https://registry.example/:
+    scopes: ['@acme']
+";
+
+    assert_eq!(
+        rollback(Some(current), Some(prior), "registries", Some("@acme")),
+        json!({
+            "https://old.example/": {
+                "serverType": "pnpr",
+                "scopes": ["@acme"],
+            },
         }),
     );
 }

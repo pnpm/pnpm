@@ -134,20 +134,34 @@ fn auth_restored(
             .unwrap_or(Value::Null);
     };
     let mut auth = object_at(now, AUTH_KEY).unwrap_or_default();
-    let prior_token = object_at(was, AUTH_KEY)
+    let prior_credential = object_at(was, AUTH_KEY)
         .and_then(|prior_auth| credential_at(&prior_auth, &credential_key, scope));
-    match prior_token {
-        Some(token) => restore_credential(&mut auth, &credential_key, scope, token),
+    match prior_credential {
+        Some((registry_url, token)) => {
+            restore_credential(&mut auth, &credential_key, &registry_url, scope, token)
+        }
         None => drop_credential(&mut auth, &credential_key, scope),
     }
     if auth.is_empty() { Value::Null } else { Value::Object(auth) }
 }
 
 /// The credential `auth` holds for `scope` under a registry's credential key.
-fn credential_at(auth: &Map<String, Value>, credential_key: &str, scope: &str) -> Option<Value> {
-    auth.get(credential_key)
-        .and_then(|entry| entry.get(scope))
-        .cloned()
+fn credential_at(
+    auth: &Map<String, Value>,
+    credential_key: &str,
+    scope: &str,
+) -> Option<(String, Value)> {
+    auth.iter()
+        .find_map(|(registry_url, entry)| {
+            if json_auth_credential_key(registry_url).is_ok_and(|key| key == credential_key) {
+                entry
+                    .get(scope)
+                    .cloned()
+                    .map(|token| (registry_url.clone(), token))
+            } else {
+                None
+            }
+        })
 }
 
 /// Puts `token` back as the credential `scope` holds under `credential_key`,
@@ -156,6 +170,7 @@ fn credential_at(auth: &Map<String, Value>, credential_key: &str, scope: &str) -
 fn restore_credential(
     auth: &mut Map<String, Value>,
     credential_key: &str,
+    registry_url: &str,
     scope: &str,
     token: Value,
 ) {
@@ -163,7 +178,7 @@ fn restore_credential(
         return;
     }
     let entry = auth
-        .entry(credential_key.to_owned())
+        .entry(registry_url.to_owned())
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(scopes) = entry.as_object_mut() {
         scopes.insert(scope.to_owned(), token);
@@ -248,6 +263,21 @@ fn registries_restored_declared(
                             .any(|existing| existing.as_str() == Some(scope))
                     })
         });
+    if !rerouted_elsewhere {
+        for (url, declaration) in was {
+            let had_scope = declaration
+                .get("scopes")
+                .and_then(Value::as_array)
+                .is_some_and(|scopes| {
+                    scopes
+                        .iter()
+                        .any(|existing| existing.as_str() == Some(scope))
+                });
+            if had_scope && !registries.contains_key(url) {
+                registries.insert(url.clone(), declaration.clone());
+            }
+        }
+    }
     for (url, entry) in &mut *registries {
         let had_scope = was
             .get(url)
