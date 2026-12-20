@@ -9,6 +9,9 @@ use std::path::Path;
 /// Write a sigstore bundle to `dest`. Accepts either raw JSON string or
 /// base64-encoded JSON, verifies it parses as a valid JSON object, and ensures
 /// declared length matches when present.
+///
+/// The declared length may count the bundle's UTF-8 bytes or its UTF-16 code
+/// units: npm sets it to the JavaScript string length of the bundle.
 pub fn write_sigstore_bundle(
     filename: &str,
     data: &str,
@@ -21,7 +24,7 @@ pub fn write_sigstore_bundle(
     };
     let json_bytes = sigstore_bundle_bytes(data).map_err(invalid)?;
     if let Some(expected_len) = declared_length
-        && json_bytes.len() as u64 != expected_len
+        && !matches_declared_length(&json_bytes, expected_len)
     {
         return Err(invalid(format!(
             "length mismatch: declared {expected_len}, got {}",
@@ -33,6 +36,12 @@ pub fn write_sigstore_bundle(
         return Err(RegistryError::Io(err));
     }
     Ok(json_bytes.len() as u64)
+}
+
+fn matches_declared_length(json_bytes: &[u8], declared_length: u64) -> bool {
+    json_bytes.len() as u64 == declared_length
+        || std::str::from_utf8(json_bytes)
+            .is_ok_and(|text| text.encode_utf16().count() as u64 == declared_length)
 }
 
 /// The bytes a sigstore bundle attachment's `data` stores: the JSON object
