@@ -305,6 +305,7 @@ fn query_published_names(
         Ecosystem::Maven => "maven_versions",
         Ecosystem::Pypi => "pypi_files",
         Ecosystem::Oci => "oci_manifests",
+        Ecosystem::Files => return Ok(Vec::new()),
     };
     connection
         .query(

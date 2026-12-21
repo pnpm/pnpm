@@ -589,3 +589,26 @@ registries:
     let err = load_with_graph(yaml, Path::new("/x"), listen(), None).unwrap_err();
     assert!(err.to_string().contains("duplicates normalized key"), "{err}");
 }
+
+#[test]
+fn files_registries_are_upstream_only_and_alone_read_checksums() {
+    let hosted = "registries:\n  runtimes: { type: hosted, ecosystem: files }";
+    let err = load_with_graph(hosted, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only an upstream serves"), "{err}");
+    let npm = "registries:\n  npmjs: { type: upstream, url: 'https://registry.npmjs.org/', public: true, checksums: SHASUMS256.txt }";
+    let err = load_with_graph(npm, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only a `files` registry reads"), "{err}");
+    for manifest in ["v1/SUMS", "'SUMS#backup'", "'SUMS?x'", "SUMS%2F", ".SUMS"] {
+        let yaml = format!(
+            "registries:\n  runtimes: {{ type: upstream, ecosystem: files, url: 'https://nodejs.org/dist/', public: true, checksums: {manifest} }}",
+        );
+        let err = load_with_graph(&yaml, Path::new("/x"), listen(), None).unwrap_err();
+        assert!(err.to_string().contains("must be a file name"), "{manifest}: {err}");
+    }
+    let valid = "registries:\n  runtimes: { type: upstream, ecosystem: files, url: 'https://nodejs.org/dist/', public: true, checksums: SHASUMS256.txt }";
+    let config = load_with_graph(valid, Path::new("/x"), listen(), None).unwrap();
+    assert_eq!(
+        config.routing.upstreams["runtimes"].caching.checksums.as_deref(),
+        Some("SHASUMS256.txt"),
+    );
+}

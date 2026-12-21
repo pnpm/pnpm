@@ -280,7 +280,7 @@ pub(in super::super) async fn stage_publish(
     } = doc;
 
     let verified = write_verified(
-        (&storage, principal.as_deref(), &state.inner.proxy.tar_decodes),
+        (&storage, principal.as_deref(), &state.inner.proxy.tar.decodes),
         &name,
         (prepared, tarballs),
         merged,

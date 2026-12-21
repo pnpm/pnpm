@@ -86,6 +86,7 @@ pub use upstream::{
     UpstreamCaching,
     UpstreamConfig,
     UpstreamRequestPolicy,
+    is_plain_file_name,
     parse_interval,
 };
 pub use web_ui::UiConfig;

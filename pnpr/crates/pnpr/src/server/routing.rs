@@ -20,6 +20,7 @@ pub(super) use super::{
     check_publish_tombstone,
     delete_package,
     delete_tarball,
+    files,
     get_dist_tags,
     get_org_teams,
     get_team_members,
@@ -375,6 +376,7 @@ fn registry_routes(router: Router<AppState>) -> Router<AppState> {
     router
         .nest(&Ecosystem::Npm.base_path(), account_routes().merge(npm))
         .merge(cargo::routes())
+        .merge(files::routes())
         .merge(maven::routes())
         .merge(pypi::routes())
         .merge(oci::routes())

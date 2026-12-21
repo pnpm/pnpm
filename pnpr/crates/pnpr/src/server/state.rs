@@ -74,15 +74,21 @@ pub(super) struct BuildServices {
 
 pub(super) struct ProxyState {
     pub(super) packument_singleflight: PackumentSingleflight,
-    pub(super) tar_variants: super::TarVariantQueue,
-    /// Permits for tar responses and publishes that decode a `.tgz`. See
-    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
-    pub(super) tar_decodes: Arc<tokio::sync::Semaphore>,
-    pub(super) background_tar_scans: Arc<super::BackgroundTarScans>,
+    pub(super) tar: TarWork,
     pub(super) integrity_backfill: super::upstream_integrity::BackgroundIntegrity,
     pub(super) dists: TarballDistCaches,
     pub(super) packument_refetches: super::PackumentRefetches,
     pub(super) packument_writes: super::PackumentWriteOrder,
+    pub(super) manifest_fetches: super::files::ManifestFetches,
+}
+
+/// The work of serving and scanning tar variants of `.tgz` tarballs.
+pub(super) struct TarWork {
+    pub(super) variants: super::TarVariantQueue,
+    /// Permits for tar responses and publishes that decode a `.tgz`. See
+    /// [`super::MAX_CONCURRENT_TAR_DECODES`].
+    pub(super) decodes: Arc<tokio::sync::Semaphore>,
+    pub(super) background_scans: Arc<super::BackgroundTarScans>,
 }
 
 /// The dists upstream tarball requests were bound to, so a repeated request
@@ -191,13 +197,16 @@ impl ProxyState {
     fn new() -> Self {
         Self {
             packument_singleflight: Singleflight::new(),
-            tar_variants: super::TarVariantQueue::new(),
-            tar_decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
-            background_tar_scans: super::BackgroundTarScans::new(),
+            tar: TarWork {
+                variants: super::TarVariantQueue::new(),
+                decodes: Arc::new(tokio::sync::Semaphore::new(super::MAX_CONCURRENT_TAR_DECODES)),
+                background_scans: super::BackgroundTarScans::new(),
+            },
             integrity_backfill: super::upstream_integrity::BackgroundIntegrity::default(),
             dists: TarballDistCaches::default(),
             packument_refetches: super::PackumentRefetches::default(),
             packument_writes: super::PackumentWriteOrder::default(),
+            manifest_fetches: super::files::ManifestFetches::default(),
         }
     }
 }

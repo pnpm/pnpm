@@ -25,6 +25,7 @@
     },
     "ecosystems",
     "container-images",
+    "file-mirrors",
     "discovery",
     "web-ui",
     "install-acceleration",

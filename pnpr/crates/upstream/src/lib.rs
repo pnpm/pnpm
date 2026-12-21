@@ -207,7 +207,7 @@ impl Upstream {
             http: UpstreamHttp::new(config),
             base: config.url.clone(),
             name,
-            caching: config.caching,
+            caching: config.caching.clone(),
             breaker: Arc::new(CircuitBreaker::new(
                 config.requests.max_fails,
                 config.requests.fail_timeout,
@@ -459,12 +459,14 @@ impl Upstream {
         accept: Option<&str>,
         limit: usize,
     ) -> Result<FetchOutcome<FetchedDocument>> {
-        let url = format!(
-            "{}/{}",
-            self.base.trim_end_matches('/'),
-            relative_path.trim_start_matches('/'),
-        );
+        let url = self.document_url(relative_path);
         self.fetch_artifact_document(&url, accept, limit).await
+    }
+
+    /// The absolute URL of `relative_path` under this upstream's base URL.
+    #[must_use]
+    pub fn document_url(&self, relative_path: &str) -> String {
+        format!("{}/{}", self.base.trim_end_matches('/'), relative_path.trim_start_matches('/'))
     }
 
     /// Fetch an optional npm version manifest. Some registries implement only packuments.
