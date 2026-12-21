@@ -1020,8 +1020,6 @@ fn recursive_run_runs_pre_and_post_when_enabled() {
     drop(root);
 }
 
-/// With `ignoreScripts`, `pnpm -r run build` still runs `build` in each
-/// project but skips `prebuild` and `postbuild`.
 #[test]
 fn recursive_run_skips_pre_and_post_with_ignore_scripts() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

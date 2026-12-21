@@ -1,6 +1,9 @@
 #[cfg(unix)]
 use crate::_utils::write_executable;
-use crate::_utils::write_fake_bin;
+use crate::_utils::{
+    write_fake_bin,
+    write_marker_script,
+};
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::{
@@ -415,22 +418,16 @@ fn run_runs_pre_and_post_when_enabled() {
     drop(root);
 }
 
-/// With `ignoreScripts`, `pnpm run <name>` still runs `<name>` but skips
-/// `pre<name>` and `post<name>`, as npm does.
-#[cfg(unix)]
 #[test]
 fn run_skips_pre_and_post_with_ignore_scripts() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
-    let pre = workspace.join("pre.txt");
-    let main = workspace.join("main.txt");
-    let post = workspace.join("post.txt");
     let manifest = json!({
         "name": "test",
         "version": "0.0.0",
         "scripts": {
-            "prebuild": format!(r#"touch "{}""#, pre.display()),
-            "build": format!(r#"touch "{}""#, main.display()),
-            "postbuild": format!(r#"touch "{}""#, post.display()),
+            "prebuild": write_marker_script("pre.txt"),
+            "build": write_marker_script("main.txt"),
+            "postbuild": write_marker_script("post.txt"),
         },
     })
     .to_string();
@@ -444,9 +441,9 @@ fn run_skips_pre_and_post_with_ignore_scripts() {
         .assert()
         .success();
 
-    assert!(!pre.exists(), "prebuild must not run");
-    assert!(main.exists(), "build should have run");
-    assert!(!post.exists(), "postbuild must not run");
+    assert!(!workspace.join("pre.txt").exists(), "prebuild must not run");
+    assert!(workspace.join("main.txt").exists(), "build should have run");
+    assert!(!workspace.join("post.txt").exists(), "postbuild must not run");
 
     drop(root);
 }
