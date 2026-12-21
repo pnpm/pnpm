@@ -353,6 +353,22 @@ fn link_entries(
     approved: &[SkillSource],
     other_links: &BTreeSet<String>,
 ) -> Result<BTreeMap<String, PathBuf>, AgentSkillsError> {
+    for dir in dirs {
+        let resolved = std::fs::canonicalize(dir)
+            .map_err(|source| AgentSkillsError::Io { path: dir.clone(), source })?;
+        if approved
+            .iter()
+            .any(|source| resolved.starts_with(source.package_dir.join("skills")))
+        {
+            return Err(AgentSkillsError::Io {
+                path: dir.clone(),
+                source: io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Choose a skills.dirs destination outside the package's skills directory",
+                ),
+            });
+        }
+    }
     let by_name = skills_by_name(approved);
     let mut entries: BTreeMap<String, (PathBuf, &str)> = BTreeMap::new();
     for providers in by_name.values() {

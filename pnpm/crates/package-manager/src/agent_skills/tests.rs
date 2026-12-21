@@ -122,10 +122,14 @@ fn skills_gitignore_false_removes_the_block_and_writes_no_other_gitignore() {
     let cursor_ignore = root.path().join(".cursor/skills/.gitignore");
     fs::create_dir_all(root.path().join(".claude/skills")).unwrap();
     fs::create_dir_all(root.path().join(".cursor/skills")).unwrap();
-    let own_rules = "*\n!.gitignore";
+    let own_rules = "pnpm-*\n!.gitignore";
     fs::write(&cursor_ignore, own_rules).unwrap();
     let listed = sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
     assert_eq!(fs::read_to_string(&claude_ignore).unwrap(), "# pnpm\n/guide\n# pnpm end\n");
+    assert_eq!(
+        fs::read_to_string(&cursor_ignore).unwrap(),
+        "pnpm-*\n!.gitignore\n# pnpm\n/guide\n# pnpm end\n",
+    );
     fs::write(&cursor_ignore, own_rules).unwrap();
     let unlisted =
         |approved| Config { skills_gitignore: Some(false), ..config(&[("foo", approved)], None) };
@@ -487,6 +491,14 @@ fn skill_names_differing_in_case_take_the_prefixed_names() {
             .unwrap();
 
     assert_eq!(state.linked, [".claude/skills/pnpm-bar-guide", ".claude/skills/pnpm-foo-Guide"]);
+}
+
+#[test]
+fn a_skill_directory_cannot_be_its_own_link_destination() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let enabled = config(&[("foo", true)], Some(&["node_modules/foo/skills"]));
+    let error = sync(root.path(), &lockfile, &enabled, &[], None).unwrap_err();
+    assert!(error.to_string().contains("outside the package"), "{error}");
 }
 
 #[test]

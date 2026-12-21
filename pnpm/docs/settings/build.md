@@ -575,7 +575,7 @@ Added in: v12.11.0
 * Default: **the agent skill directories detected under the workspace root for projects or the home directory for global packages, plus the directory of the agent running pnpm**
 * Type: **String[]**
 
-The directories that pnpm links approved [agent skills](../agent-skills.md) into. Set a default list in `pnpm-workspace.yaml` for everyone working on the project. Paths are relative to the workspace root. pnpm creates missing directories.
+The directories that pnpm links approved [agent skills](../agent-skills.md) into. Set a default list in `pnpm-workspace.yaml` for everyone working on the project. Paths are relative to the workspace root. pnpm creates missing directories. Choose destinations outside the directories that approved packages ship their skills in.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:

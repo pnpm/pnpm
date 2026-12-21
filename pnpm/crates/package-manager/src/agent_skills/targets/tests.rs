@@ -147,7 +147,8 @@ fn creates_and_returns_safe_target_inside_workspace() {
     assert!(expected.is_dir());
 }
 
-#[cfg(unix)]
+// APFS rejects non-UTF-8 names when creating the fixture.
+#[cfg(target_os = "linux")]
 #[test]
 fn rejects_an_alias_to_an_unrecordable_directory() {
     use std::{
@@ -167,6 +168,7 @@ fn rejects_an_alias_to_an_unrecordable_directory() {
         ..pnpm_config::Config::default()
     };
 
+    assert!(super::targets_changed(&config, workspace.path(), None, &[]));
     let (path, error) = super::target_dirs(&config, workspace.path(), None).unwrap_err();
     assert_eq!(path, alias);
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);

@@ -65,22 +65,10 @@ pub(super) fn target_dirs(
         if !create_dir_in_root(target_root, &dir).map_err(|error| (dir.clone(), error))? {
             continue;
         }
-        let canonical = dunce::canonicalize(&dir).map_err(|error| (dir.clone(), error))?;
-        if !canonical.starts_with(&canonical_root) {
-            continue;
-        }
-        // Record the resolved directory so retargeting an alias cannot redirect cleanup.
-        let relative = recorded_path(&canonical_root, &canonical)
-            .ok_or_else(|| {
-                (
-                    dir,
-                    io::Error::new(
-                        io::ErrorKind::InvalidData,
-                        "The resolved skill directory must be valid UTF-8",
-                    ),
-                )
-            })?;
-        if seen.insert(canonical) {
+        if let Some(relative) =
+            resolved_target(&canonical_root, &dir).map_err(|error| (dir, error))?
+            && seen.insert(relative.clone())
+        {
             targets.push(target_root.join(relative));
         }
     }
@@ -108,12 +96,28 @@ pub(super) fn targets_changed(
     };
     let mut current = BTreeSet::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
-        let Ok(canonical) = dunce::canonicalize(&dir) else { return true };
-        if let Some(relative) = recorded_path(&canonical_root, &canonical) {
-            current.insert(PathBuf::from(relative));
+        match resolved_target(&canonical_root, &dir) {
+            Ok(Some(relative)) => {
+                current.insert(relative);
+            }
+            Ok(None) => {}
+            Err(_) => return true,
         }
     }
     previous != current
+}
+
+// Record the resolved directory so retargeting an alias cannot redirect cleanup.
+fn resolved_target(root: &Path, dir: &Path) -> io::Result<Option<PathBuf>> {
+    let canonical = dunce::canonicalize(dir)?;
+    let Ok(relative) = canonical.strip_prefix(root) else { return Ok(None) };
+    if relative.to_str().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The resolved skill directory must be valid UTF-8",
+        ));
+    }
+    Ok(Some(relative.to_path_buf()))
 }
 
 fn create_dir_in_root(target_root: &Path, dir: &Path) -> io::Result<bool> {
