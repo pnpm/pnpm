@@ -179,7 +179,8 @@ pub(super) async fn authenticate(
     };
     super::managed_state::refresh_managed_state(&state, patience).await;
     let authenticated = authenticate_caller(state.clone(), header, request, next);
-    super::registry_graph::with_pinned_routing(&state, &path, authenticated).await
+    let challenged = async { super::cargo::challenge_on_401(&state, &path, authenticated.await) };
+    super::registry_graph::with_pinned_routing(&state, &path, challenged).await
 }
 
 /// Resolve the caller of `request` and run the rest of the stack for it.

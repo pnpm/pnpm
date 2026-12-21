@@ -16,12 +16,14 @@
 //! registry omits `/cargo`. Crate keys fold ASCII case and map `_` to `-`;
 //! archives and index entries keep the published name.
 
+pub(super) use login_challenge::challenge_on_401;
 pub(super) use publication::{
     CratePublication,
     authorize_crate_publish,
     verify_crate_archive,
 };
 
+mod login_challenge;
 mod owners;
 mod publication;
 use owners::{
