@@ -265,7 +265,7 @@ fn persist_login<Sys: LoginHost>(
     let Some(cargo) = &opts.cargo else {
         return Ok(());
     };
-    if let Err(error) = record_cargo_login::<Sys>(Some(cargo.home), cargo.registry, token) {
+    if let Err(error) = record_cargo_login::<Sys>(cargo.home, cargo.registry, token) {
         let scope = normalize_scope(opts.scope);
         let token_key = auth_ini_token_key(registry, scope.as_deref());
         let rollback =

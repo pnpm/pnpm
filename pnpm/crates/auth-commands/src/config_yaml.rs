@@ -138,7 +138,7 @@ fn auth_restored(
         .and_then(|prior_auth| credential_at(&prior_auth, &credential_key, scope));
     match prior_credential {
         Some((registry_url, token)) => {
-            restore_credential(&mut auth, &credential_key, &registry_url, scope, token);
+            restore_credential(&mut auth, &credential_key, registry_url, scope, token);
         }
         None => drop_credential(&mut auth, &credential_key, scope),
     }
@@ -170,7 +170,7 @@ fn credential_at(
 fn restore_credential(
     auth: &mut Map<String, Value>,
     credential_key: &str,
-    registry_url: &str,
+    registry_url: String,
     scope: &str,
     token: Value,
 ) {
@@ -178,7 +178,7 @@ fn restore_credential(
         return;
     }
     let entry = auth
-        .entry(registry_url.to_owned())
+        .entry(registry_url)
         .or_insert_with(|| Value::Object(Map::new()));
     if let Some(scopes) = entry.as_object_mut() {
         scopes.insert(scope.to_owned(), token);
@@ -250,45 +250,12 @@ fn registries_restored_declared(
     registry: &str,
     scope: &str,
 ) {
-    let rerouted_elsewhere = registries
-        .iter()
-        .any(|(url, entry)| {
-            url != registry
-                && entry
-                    .get("scopes")
-                    .and_then(Value::as_array)
-                    .is_some_and(|scopes| {
-                        scopes
-                            .iter()
-                            .any(|existing| existing.as_str() == Some(scope))
-                    })
-        });
+    let rerouted_elsewhere = scope_is_declared_elsewhere(registries, registry, scope);
     if !rerouted_elsewhere {
-        for (url, declaration) in was {
-            let had_scope = declaration
-                .get("scopes")
-                .and_then(Value::as_array)
-                .is_some_and(|scopes| {
-                    scopes
-                        .iter()
-                        .any(|existing| existing.as_str() == Some(scope))
-                });
-            if had_scope && !registries.contains_key(url) {
-                let mut declaration = declaration.clone();
-                if let Some(scopes) = declaration.get_mut("scopes").and_then(Value::as_array_mut) {
-                    scopes.retain(|existing| existing.as_str() == Some(scope));
-                }
-                registries.insert(url.clone(), declaration);
-            }
-        }
+        restore_snapshot_declarations(registries, was, scope);
     }
-    for (url, entry) in &mut *registries {
-        let had_scope = was
-            .get(url)
-            .and_then(|declaration| declaration.get("scopes"))
-            .and_then(Value::as_array)
-            .map(|scopes| scopes.iter())
-            .is_some_and(|mut entries| entries.any(|existing| existing.as_str() == Some(scope)));
+    for (url, entry) in registries.iter_mut() {
+        let had_scope = declaration_has_scope(was.get(url), scope);
         rollback_declaration(entry, had_scope, scope, url == registry, rerouted_elsewhere);
     }
     registries.retain(|_, entry| {
@@ -296,6 +263,47 @@ fn registries_restored_declared(
             .as_object()
             .is_none_or(|declaration| !declaration.is_empty())
     });
+}
+
+fn scope_is_declared_elsewhere(
+    registries: &Map<String, Value>,
+    registry: &str,
+    scope: &str,
+) -> bool {
+    registries
+        .iter()
+        .any(|(url, declaration)| {
+            url != registry && declaration_has_scope(Some(declaration), scope)
+        })
+}
+
+fn restore_snapshot_declarations(
+    registries: &mut Map<String, Value>,
+    was: &Map<String, Value>,
+    scope: &str,
+) {
+    for (url, declaration) in was {
+        if registries.contains_key(url) || !declaration_has_scope(Some(declaration), scope) {
+            continue;
+        }
+        let mut declaration = declaration.clone();
+        let Some(scopes) = declaration.get_mut("scopes").and_then(Value::as_array_mut) else {
+            continue;
+        };
+        scopes.retain(|existing| existing.as_str() == Some(scope));
+        registries.insert(url.clone(), declaration);
+    }
+}
+
+fn declaration_has_scope(declaration: Option<&Value>, scope: &str) -> bool {
+    declaration
+        .and_then(|declaration| declaration.get("scopes"))
+        .and_then(Value::as_array)
+        .is_some_and(|scopes| {
+            scopes
+                .iter()
+                .any(|existing| existing.as_str() == Some(scope))
+        })
 }
 
 /// Rolls one registry declaration's `scopes` list back. A membership the

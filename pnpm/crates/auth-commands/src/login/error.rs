@@ -108,10 +108,6 @@ pub enum LoginError {
         reason: String,
     },
 
-    #[display("Could not determine Cargo's home directory to locate credentials.toml")]
-    #[diagnostic(code(ERR_PNPM_NO_CARGO_HOME))]
-    NoCargoHome,
-
     #[display("Invalid Cargo registry name {name:?}: use letters, digits, `-` and `_` only")]
     #[diagnostic(code(ERR_PNPM_INVALID_CARGO_REGISTRY_NAME))]
     InvalidCargoRegistryName {

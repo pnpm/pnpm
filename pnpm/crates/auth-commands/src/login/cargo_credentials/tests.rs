@@ -226,13 +226,13 @@ fn a_file_without_a_trailing_newline_still_ends_with_one() {
 #[test]
 fn record_cargo_login_creates_and_then_replaces_the_token_on_a_real_fs() {
     let dir = tempfile::TempDir::new().unwrap();
-    record_cargo_login::<Host>(Some(dir.path()), "acme", "first").unwrap();
+    record_cargo_login::<Host>(dir.path(), "acme", "first").unwrap();
     let path = dir.path().join("credentials.toml");
     assert_toml_eq(
         &std::fs::read_to_string(&path).unwrap(),
         "[registries.acme]\ntoken = \"first\"\n",
     );
-    record_cargo_login::<Host>(Some(dir.path()), "acme", "second").unwrap();
+    record_cargo_login::<Host>(dir.path(), "acme", "second").unwrap();
     assert_toml_eq(
         &std::fs::read_to_string(&path).unwrap(),
         "[registries.acme]\ntoken = \"second\"\n",
@@ -244,7 +244,7 @@ fn an_unreadable_legacy_credentials_file_is_an_error_not_a_fallback() {
     let dir = tempfile::TempDir::new().unwrap();
     // A directory cannot be read as a file, and is not NotFound.
     std::fs::create_dir(dir.path().join("credentials")).unwrap();
-    let error = record_cargo_login::<Host>(Some(dir.path()), "crates-io", "new").unwrap_err();
+    let error = record_cargo_login::<Host>(dir.path(), "crates-io", "new").unwrap_err();
     assert!(
         matches!(error, crate::login::LoginError::ReadCargoCredentials { .. }),
         "unexpected error: {error:?}",
@@ -261,7 +261,7 @@ fn an_unparsable_credentials_file_is_an_error_not_a_broken_write() {
     let dir = tempfile::TempDir::new().unwrap();
     let path = dir.path().join("credentials.toml");
     std::fs::write(&path, "[registry]\ntoken = \"old\"\n[registry]\n").unwrap();
-    let error = record_cargo_login::<Host>(Some(dir.path()), "crates-io", "new").unwrap_err();
+    let error = record_cargo_login::<Host>(dir.path(), "crates-io", "new").unwrap_err();
     assert!(
         matches!(error, crate::login::LoginError::InvalidCargoCredentials { .. }),
         "unexpected error: {error:?}",
@@ -276,7 +276,7 @@ fn an_unparsable_credentials_file_is_an_error_not_a_broken_write() {
 fn a_legacy_credentials_file_wins_over_credentials_toml() {
     let dir = tempfile::TempDir::new().unwrap();
     std::fs::write(dir.path().join("credentials"), "[registry]\ntoken = \"legacy\"\n").unwrap();
-    record_cargo_login::<Host>(Some(dir.path()), "crates-io", "new").unwrap();
+    record_cargo_login::<Host>(dir.path(), "crates-io", "new").unwrap();
     assert_toml_eq(
         &std::fs::read_to_string(dir.path().join("credentials")).unwrap(),
         "[registry]\ntoken = \"new\"\n",
@@ -330,7 +330,7 @@ fn a_parse_error_does_not_quote_the_source_text() {
 #[test]
 fn record_cargo_login_takes_and_releases_the_credentials_lock() {
     let dir = tempfile::TempDir::new().unwrap();
-    record_cargo_login::<Host>(Some(dir.path()), "acme", "tok").unwrap();
+    record_cargo_login::<Host>(dir.path(), "acme", "tok").unwrap();
     // The lock lives beside the credential file it guards.
     let lock_path = dir.path().join("credentials.toml.lock");
     assert!(lock_path.exists());
@@ -347,7 +347,7 @@ fn record_cargo_login_takes_and_releases_the_credentials_lock() {
 fn record_cargo_login_creates_a_missing_cargo_home() {
     let dir = tempfile::TempDir::new().unwrap();
     let home = dir.path().join("cargo-home");
-    record_cargo_login::<Host>(Some(&home), "acme", "tok").unwrap();
+    record_cargo_login::<Host>(&home, "acme", "tok").unwrap();
     assert_toml_eq(
         &std::fs::read_to_string(home.join("credentials.toml")).unwrap(),
         "[registries.acme]\ntoken = \"tok\"\n",
@@ -372,7 +372,7 @@ fn record_cargo_login_waits_for_a_concurrent_holder_of_the_lock() {
     let dir_path = dir.path().to_path_buf();
     let login = std::thread::spawn(move || {
         started.send(()).unwrap();
-        record_cargo_login::<Host>(Some(dir_path.as_path()), "acme", "new")
+        record_cargo_login::<Host>(dir_path.as_path(), "acme", "new")
     });
     is_started.recv().expect("the login thread starts");
     // A login that ignored the lock would have replaced the whole file

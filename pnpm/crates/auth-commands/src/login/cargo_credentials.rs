@@ -163,13 +163,10 @@ fn table_entry<'a>(
 /// process's copy, so an overlapping login to another registry of the same
 /// `cargo_home` would lose its token to this write.
 pub(super) fn record_cargo_login<Sys: FsReadToString + FsWrite + FsLockCredentials>(
-    cargo_home: Option<&Path>,
+    cargo_home: &Path,
     registry_name: &str,
     token: &str,
 ) -> Result<(), LoginError> {
-    let Some(cargo_home) = cargo_home else {
-        return Err(LoginError::NoCargoHome);
-    };
     let path = effective_credentials_file::<Sys>(cargo_home)?;
     let _lock = Sys::lock_credentials(&path)
         .map_err(|error| LoginError::LockCargoCredentials { path: path.clone(), error })?;
