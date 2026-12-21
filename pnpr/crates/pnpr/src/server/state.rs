@@ -79,7 +79,7 @@ pub(super) struct ProxyState {
     pub(super) dists: TarballDistCaches,
     pub(super) packument_refetches: super::PackumentRefetches,
     pub(super) packument_writes: super::PackumentWriteOrder,
-    pub(super) manifest_refreshes: super::files::ManifestRefreshes,
+    pub(super) manifest_fetches: super::files::ManifestFetches,
 }
 
 /// The work of serving and scanning tar variants of `.tgz` tarballs.
@@ -206,7 +206,7 @@ impl ProxyState {
             dists: TarballDistCaches::default(),
             packument_refetches: super::PackumentRefetches::default(),
             packument_writes: super::PackumentWriteOrder::default(),
-            manifest_refreshes: super::files::ManifestRefreshes::default(),
+            manifest_fetches: super::files::ManifestFetches::default(),
         }
     }
 }

@@ -10,6 +10,7 @@ use super::{
     AppState,
     AuthedCaller,
     RegistrySource,
+    Singleflight,
     ecosystem::{
         UpstreamDocument,
         addressed_registry,
@@ -51,13 +52,7 @@ use pnpr_upstream::{
     FetchedDocument,
     Upstream,
 };
-use std::{
-    collections::HashSet,
-    sync::{
-        Mutex,
-        PoisonError,
-    },
-};
+use std::sync::Arc;
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Files;
 
@@ -166,10 +161,13 @@ impl<'request> ListedFile<'request> {
     }
 }
 
-/// The manifests a background refresh is fetching, so each is fetched once
-/// at a time.
+/// The checksum manifest fetches in flight. Every fetch of a manifest,
+/// for a request or in the background, joins the one in flight, so an older
+/// response never replaces a newer one in the cache.
 #[derive(Default)]
-pub(super) struct ManifestRefreshes(Mutex<HashSet<String>>);
+pub(super) struct ManifestFetches(
+    Singleflight<String, Result<Option<Vec<u8>>, Arc<RegistryError>>>,
+);
 
 struct Mirror<'request> {
     state: &'request AppState,
@@ -198,7 +196,7 @@ impl Mirror<'_> {
             fresh
         } else {
             if let Some(cached) = self.cached_by_stale_manifest(listed, &name).await? {
-                self.refresh_in_background(&listed.manifest_path);
+                self.refresh_in_background(listed.manifest_path.clone());
                 return Ok(Some(cached));
             }
             self.fetch_manifest(&listed.manifest_path).await?
@@ -240,30 +238,15 @@ impl Mirror<'_> {
             .await)
     }
 
-    fn refresh_in_background(&self, manifest_path: &str) {
-        let flight = format!("{}\0{}", self.namespace, self.upstream.document_url(manifest_path));
-        let refreshes = &self.state.inner.proxy.manifest_refreshes.0;
-        if !refreshes
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(flight.clone())
-        {
-            return;
-        }
+    fn refresh_in_background(&self, manifest_path: String) {
         let (state, upstream) = (self.state.clone(), self.upstream.clone());
         let (namespace, key) = (self.namespace.to_owned(), self.key.clone());
-        let manifest_path = manifest_path.to_owned();
         tokio::spawn(async move {
             let mirror =
                 Mirror { state: &state, upstream: &upstream, namespace: &namespace, key: &key };
             if let Err(err) = mirror.fetch_manifest(&manifest_path).await {
                 tracing::warn!(?err, manifest_path, "checksum manifest refresh failed");
             }
-            let refreshes = &state.inner.proxy.manifest_refreshes.0;
-            refreshes
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .remove(&flight);
         });
     }
 
@@ -286,10 +269,16 @@ impl Mirror<'_> {
         }
     }
 
-    /// A checksum manifest through the proxy cache. A body that is not a
-    /// checksum manifest is an upstream failure, so the cached copy stays.
+    /// A checksum manifest through the proxy cache, joining a fetch of it
+    /// already in flight. A body that is not a checksum manifest is an
+    /// upstream failure, so the cached copy stays.
     async fn fetch_manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
-        self.fetch_with(path, checked_manifest).await
+        let flight = format!("{}\0{}", self.namespace, self.upstream.document_url(path));
+        let fetch = || async { self.fetch_with(path, checked_manifest).await.map_err(Arc::new) };
+        self.state.inner.proxy.manifest_fetches.0
+            .work(flight, fetch)
+            .await
+            .map_err(RegistryError::Shared)
     }
 
     async fn document(&self, path: &str) -> Result<Vec<u8>, RegistryError> {
