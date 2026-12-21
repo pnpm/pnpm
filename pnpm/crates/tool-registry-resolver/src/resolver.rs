@@ -67,6 +67,7 @@ use variant_refresh::VariantRefresh;
 
 mod entry_sources;
 mod github_release;
+mod github_source;
 mod hashing;
 mod pick;
 mod releases;
@@ -96,7 +97,7 @@ struct PlatformTargets {
 #[derive(Clone)]
 pub struct ToolRegistryResolver {
     http_client: Arc<ThrottledClient>,
-    github: GithubApi,
+    github: github_source::GithubSource,
     entry_sources: EntrySources,
     download_cache: Option<DownloadCache>,
     cache: Arc<ToolRegistryCache>,
@@ -153,7 +154,10 @@ impl ToolRegistryResolver {
             refresh: VariantRefresh::default(),
             platforms: PlatformTargets::default(),
             http_client,
-            github: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
+            github: github_source::GithubSource {
+                api: GithubApi::new::<SystemEnv>(GITHUB_API_URL, auth),
+                mirror: None,
+            },
             entry_sources: EntrySources {
                 registry_url: REGISTRY_URL.to_string(),
                 release_tools: Arc::default(),
@@ -218,7 +222,7 @@ impl ToolRegistryResolver {
     /// is sent to them.
     #[must_use]
     pub fn with_sources(mut self, github_api_url: &str, registry_url: &str) -> Self {
-        self.github = GithubApi::new::<SystemEnv>(github_api_url, GitHubAuth::Anonymous);
+        self.github.api = GithubApi::new::<SystemEnv>(github_api_url, GitHubAuth::Anonymous);
         self.entry_sources.registry_url = registry_url.trim_end_matches('/').to_string();
         self
     }
@@ -363,7 +367,7 @@ impl ToolRegistryResolver {
         let url = self.entry_sources.registry_file(revision, spec.name);
         let name = spec.name;
         self.cache.entries.get_or_try_init(url.clone(), || async move {
-            let yaml = self.github
+            let yaml = self.github.api
                 .get(&self.http_client, &url)
                 .await
                 .map_err(ReleaseError::from)
@@ -417,7 +421,7 @@ impl ToolRegistryResolver {
                     let version = version.to_string();
                     boxed(ToolResolverError::NotInstallable { name: name.clone(), version, reason })
                 })?;
-        hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
+        hashing::hash_downloads(self.downloader(), self.download_cache.as_deref(), &mut downloads)
             .await
             .map_err(boxed)?;
         let variants = variants(&downloads, self.platforms.resolve.as_deref());

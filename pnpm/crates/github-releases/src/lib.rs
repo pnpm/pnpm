@@ -3,6 +3,10 @@
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;
 
+pub use mirror::{
+    GithubMirror,
+    mirrored_download_url,
+};
 pub use pnpm_env_replace::{
     EnvVar,
     SystemEnv,
@@ -20,9 +24,13 @@ use derive_more::{
     Error,
 };
 use jiff::Timestamp;
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
 use serde::Deserialize;
 
+mod mirror;
 mod release_download;
 
 /// The API's own address. A credential is sent nowhere else.
@@ -144,6 +152,8 @@ pub struct ReleaseAsset {
 pub struct GithubApi {
     pub url: String,
     token: Option<String>,
+    /// The credentials for a [`GithubMirror`]'s API, looked up by URL.
+    mirror_auth: Option<AuthHeaders>,
 }
 
 impl GithubApi {
@@ -161,7 +171,26 @@ impl GithubApi {
                 .find(|token| !token.is_empty()),
             GitHubAuth::FromEnv | GitHubAuth::Anonymous => None,
         };
-        Self { url: url.to_string(), token }
+        Self { url: url.to_string(), token, mirror_auth: None }
+    }
+
+    /// A mirror's API at `url`, sent the credential `auth` has for each
+    /// request's URL. No GitHub token is sent to it.
+    #[must_use]
+    fn with_mirror_auth(url: &str, auth: AuthHeaders) -> Self {
+        Self { url: url.trim_end_matches('/').to_string(), token: None, mirror_auth: Some(auth) }
+    }
+
+    /// The credential for a request to `url`: a mirror's, which the
+    /// configuration scopes by URL, or the GitHub token, for the API only.
+    fn authorization(&self, url: &str) -> Option<String> {
+        if let Some(auth) = &self.mirror_auth {
+            return auth.for_url(url);
+        }
+        self.token
+            .as_ref()
+            .filter(|_| self.is_own_url(url))
+            .map(|token| format!("Bearer {token}"))
     }
 
     /// Parse a JSON array of releases from `body`.
@@ -272,9 +301,9 @@ impl GithubApi {
         let mut request = client.get(url);
         if self.is_own_url(url) {
             request = request.header("accept", "application/vnd.github+json");
-            if let Some(token) = &self.token {
-                request = request.header("authorization", format!("Bearer {token}"));
-            }
+        }
+        if let Some(authorization) = self.authorization(url) {
+            request = request.header("authorization", authorization);
         }
         let response = request.send().await.map_err(network)?;
         if !response.status().is_success() {

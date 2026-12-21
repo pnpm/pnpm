@@ -208,7 +208,13 @@ pub(crate) fn create_configured_tool_registry_resolver(
 ) -> pnpm_tool_registry_resolver::ToolRegistryResolver {
     let (resolve, required) = config.tool_platforms();
     let auth = pnpm_tool_registry_resolver::GitHubAuth::from_strict_ssl(config.tls.strict_ssl);
+    let mirror = config
+        .tool_mirror(Tool::GitHub)
+        .map(|base| {
+            pnpm_tool_registry_resolver::GithubMirror::new(base, (*config.auth_headers).clone())
+        });
     pnpm_tool_registry_resolver::ToolRegistryResolver::new(http_client, auth)
+        .with_github_mirror(mirror)
         .with_platforms(resolve, required)
         .with_release_tools(config.gh_release_tools.clone().unwrap_or_default())
         .with_missing_release_time(

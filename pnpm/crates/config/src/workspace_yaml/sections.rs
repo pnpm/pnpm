@@ -117,7 +117,8 @@ pub fn decided_allow_builds(allow_builds: HashMap<String, AllowBuild>) -> HashMa
 }
 
 /// A program pnpm downloads through a base URL, which is what a mirror
-/// can replace.
+/// can replace, or [`Self::GitHub`], the source of `gh-release:` and
+/// `aqua:` tools.
 ///
 /// Deno and Yarn are absent on purpose: both read the GitHub API for
 /// their release metadata and take asset URLs out of the response, so a
@@ -131,6 +132,9 @@ pub enum Tool {
     Bun,
     Python,
     Rust,
+    /// A mirror of GitHub's releases: see `pnpm_github_releases::GithubMirror`.
+    #[serde(rename = "github")]
+    GitHub,
 }
 
 /// What pnpm is told about one tool it downloads, keyed by the tool
@@ -172,7 +176,7 @@ impl Tool {
     pub fn has_channels(self) -> bool {
         match self {
             Self::Node => true,
-            Self::Bun | Self::Python | Self::Rust => false,
+            Self::Bun | Self::Python | Self::Rust | Self::GitHub => false,
         }
     }
 }

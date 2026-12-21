@@ -7,7 +7,6 @@ use std::{
 
 use pnpm_github_releases::Release;
 use pnpm_lockfile::PlatformAssetResolution;
-use pnpm_network::ThrottledClient;
 use pnpm_resolving_resolver_base::ResolveError;
 use pnpm_tarball::{
     ArchiveFile,
@@ -81,7 +80,7 @@ impl ToolRegistryResolver {
             .release_downloads(&matched, (tool, entry), (release, version))
             .await
             .map_err(boxed)?;
-        hashing::hash_downloads(&self.http_client, self.download_cache.as_deref(), &mut downloads)
+        hashing::hash_downloads(self.downloader(), self.download_cache.as_deref(), &mut downloads)
             .await
             .map_err(boxed)?;
         let variants = variants(&downloads, self.platforms.resolve.as_deref());
@@ -212,7 +211,7 @@ impl ToolRegistryResolver {
                 .acquire()
                 .await
                 .expect("the archive download semaphore is never closed");
-            list_archive(&self.http_client, &url, &archive, cache).await
+            list_archive(self.downloader(), &url, &archive, cache).await
         })
         .await?;
         Ok((url, listing))
@@ -227,13 +226,12 @@ struct Archive {
 }
 
 async fn list_archive(
-    http_client: &ThrottledClient,
+    downloader: hashing::Downloader<'_>,
     url: &str,
     archive: &Archive,
     download_cache: Option<&DownloadCacheFn>,
 ) -> Result<Listing, ToolResolverError> {
-    let (integrity, bytes) =
-        hashing::download_with_hash(http_client, url, MAX_ARCHIVE_BYTES).await?;
+    let (integrity, bytes) = hashing::download_with_hash(downloader, url, MAX_ARCHIVE_BYTES).await?;
     let reported = archive.digest
         .as_deref()
         .and_then(|digest| digest.strip_prefix("sha256:"));

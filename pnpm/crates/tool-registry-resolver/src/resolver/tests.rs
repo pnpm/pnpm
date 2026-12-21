@@ -1180,9 +1180,14 @@ async fn hash_with_limit_drops_buffer_when_download_exceeds_limit() {
     };
     let client = ThrottledClient::new_for_installs();
     let url = format!("{}/download/large-tool", server.url());
-    let integrity = crate::resolver::hashing::hash_with_limit(&client, Some(&cache_fn), &url, 4)
-        .await
-        .unwrap();
+    let integrity = crate::resolver::hashing::hash_with_limit(
+        crate::resolver::hashing::Downloader { client: &client, mirror: None },
+        Some(&cache_fn),
+        &url,
+        4,
+    )
+    .await
+    .unwrap();
 
     let expected = ssri::IntegrityOpts::new()
         .algorithm(ssri::Algorithm::Sha256)
@@ -1203,9 +1208,13 @@ async fn an_archive_larger_than_the_limit_is_an_error() {
         .await;
     let client = ThrottledClient::new_for_installs();
     let url = format!("{}/download/large-archive", server.url());
-    let error = crate::resolver::hashing::download_with_hash(&client, &url, 4)
-        .await
-        .unwrap_err();
+    let error = crate::resolver::hashing::download_with_hash(
+        crate::resolver::hashing::Downloader { client: &client, mirror: None },
+        &url,
+        4,
+    )
+    .await
+    .unwrap_err();
     assert!(
         matches!(error, crate::error::ToolResolverError::ArchiveTooLarge { max_bytes: 4, .. }),
         "{error}",

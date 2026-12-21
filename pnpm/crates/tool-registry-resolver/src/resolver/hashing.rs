@@ -5,6 +5,7 @@ use std::{
     sync::Arc,
 };
 
+use pnpm_github_releases::GithubMirror;
 use pnpm_network::ThrottledClient;
 use ssri::{
     Algorithm,
@@ -22,6 +23,35 @@ use crate::{
 /// normal store fetch if needed.
 const MAX_CACHED_DOWNLOAD_BYTES: usize = 64 * 1024 * 1024;
 
+/// The client downloads go through, and the mirror a release download is
+/// read from instead of github.com.
+#[derive(Clone, Copy)]
+pub(super) struct Downloader<'a> {
+    pub(super) client: &'a ThrottledClient,
+    pub(super) mirror: Option<&'a GithubMirror>,
+}
+
+impl Downloader<'_> {
+    /// Where `url` is read from, which is also the key a retained download is
+    /// cached under, since the installer reads the same address.
+    fn source_url<'url>(&self, url: &'url str) -> std::borrow::Cow<'url, str> {
+        match self.mirror {
+            Some(mirror) => mirror.download_url(url),
+            None => std::borrow::Cow::Borrowed(url),
+        }
+    }
+
+    /// A successful response for `url`, sent the mirror's credential.
+    async fn get(&self, url: &str) -> Result<reqwest::Response, reqwest::Error> {
+        let client = self.client.acquire_for_url(url).await?;
+        let mut request = client.get(url);
+        if let Some(authorization) = self.mirror.and_then(|mirror| mirror.authorization(url)) {
+            request = request.header("authorization", authorization);
+        }
+        request.send().await.and_then(reqwest::Response::error_for_status)
+    }
+}
+
 #[derive(Clone, Copy)]
 struct DistinctDownload {
     optional: bool,
@@ -30,7 +60,7 @@ struct DistinctDownload {
 
 /// Hash each distinct download that has no published digest.
 pub(super) async fn hash_downloads(
-    http_client: &ThrottledClient,
+    downloader: Downloader<'_>,
     download_cache: Option<&super::DownloadCacheFn>,
     downloads: &mut [Download],
 ) -> Result<(), ToolResolverError> {
@@ -47,7 +77,7 @@ pub(super) async fn hash_downloads(
         urls.into_iter()
             .map(|(url, DistinctDownload { optional, is_host })| {
                 hash_distinct_download(
-                    http_client,
+                    downloader,
                     download_cache.filter(|_| is_host),
                     url,
                     optional,
@@ -66,13 +96,13 @@ pub(super) async fn hash_downloads(
 }
 
 async fn hash_distinct_download(
-    http_client: &ThrottledClient,
+    downloader: Downloader<'_>,
     download_cache: Option<&super::DownloadCacheFn>,
     url: String,
     optional: bool,
 ) -> Result<(String, Option<Integrity>), ToolResolverError> {
     let digest =
-        match hash_with_limit(http_client, download_cache, &url, MAX_CACHED_DOWNLOAD_BYTES).await {
+        match hash_with_limit(downloader, download_cache, &url, MAX_CACHED_DOWNLOAD_BYTES).await {
             Err(ToolResolverError::Download { error, .. })
                 if optional && error.status() == Some(reqwest::StatusCode::NOT_FOUND) =>
             {
@@ -86,7 +116,7 @@ async fn hash_distinct_download(
 /// The hash of the file at `url`, read as it arrives, retaining up to
 /// `max_cached_bytes` for `download_cache`.
 pub(super) async fn hash_with_limit(
-    http_client: &ThrottledClient,
+    downloader: Downloader<'_>,
     download_cache: Option<&super::DownloadCacheFn>,
     url: &str,
     max_cached_bytes: usize,
@@ -95,9 +125,10 @@ pub(super) async fn hash_with_limit(
         Some(_) => Retention::IfAtMost(max_cached_bytes),
         None => Retention::Nothing,
     };
-    let (integrity, bytes) = read_hashed(http_client, url, retention).await?;
+    let url = downloader.source_url(url);
+    let (integrity, bytes) = read_hashed(downloader, &url, retention).await?;
     if let (Some(cache), Some(bytes)) = (download_cache, bytes) {
-        cache(url, &integrity, bytes);
+        cache(&url, &integrity, bytes);
     }
     Ok(integrity)
 }
@@ -105,11 +136,12 @@ pub(super) async fn hash_with_limit(
 /// The file at `url` and its hash. Reading stops with an error once the file
 /// is larger than `max_bytes`.
 pub(super) async fn download_with_hash(
-    http_client: &ThrottledClient,
+    downloader: Downloader<'_>,
     url: &str,
     max_bytes: usize,
 ) -> Result<(Integrity, Vec<u8>), ToolResolverError> {
-    let (integrity, bytes) = read_hashed(http_client, url, Retention::All(max_bytes)).await?;
+    let url = downloader.source_url(url);
+    let (integrity, bytes) = read_hashed(downloader, &url, Retention::All(max_bytes)).await?;
     Ok((integrity, bytes.unwrap_or_default()))
 }
 
@@ -126,19 +158,13 @@ enum Retention {
 
 /// The hash of the file at `url`, with the bytes `retention` keeps.
 async fn read_hashed(
-    http_client: &ThrottledClient,
+    downloader: Downloader<'_>,
     url: &str,
     retention: Retention,
 ) -> Result<(Integrity, Option<Vec<u8>>), ToolResolverError> {
     let failed =
         |error| ToolResolverError::Download { url: url.to_string(), error: Arc::new(error) };
-    let client = http_client.acquire_for_url(url).await.map_err(failed)?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .and_then(reqwest::Response::error_for_status)
-        .map_err(failed)?;
+    let mut response = downloader.get(url).await.map_err(failed)?;
     let mut hasher = IntegrityOpts::new().algorithm(Algorithm::Sha256);
     let mut bytes = (!matches!(retention, Retention::Nothing)).then(Vec::new);
     while let Some(chunk) = response.chunk().await.map_err(failed)? {
