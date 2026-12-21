@@ -138,7 +138,7 @@ fn auth_restored(
         .and_then(|prior_auth| credential_at(&prior_auth, &credential_key, scope));
     match prior_credential {
         Some((registry_url, token)) => {
-            restore_credential(&mut auth, &credential_key, &registry_url, scope, token)
+            restore_credential(&mut auth, &credential_key, &registry_url, scope, token);
         }
         None => drop_credential(&mut auth, &credential_key, scope),
     }
