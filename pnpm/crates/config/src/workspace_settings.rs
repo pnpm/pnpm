@@ -134,7 +134,7 @@ impl Config {
         }
         self.workspace_key_issues = settings.key_issues.clone();
         self.workspace_includes = settings.includes.take().map(Arc::new);
-        self.resolve_workspace_skill_dirs(&mut settings);
+        self.resolve_workspace_skills(&mut settings);
         self.record_workspace_permission_selectors(&settings);
         note_declared_registries(declared_registries, &settings);
         collect_explicit_settings(&mut self.explicit_settings, &settings);
@@ -149,13 +149,14 @@ impl Config {
         Ok(())
     }
 
-    fn resolve_workspace_skill_dirs(&self, settings: &mut WorkspaceSettings) {
+    fn resolve_workspace_skills(&self, settings: &mut WorkspaceSettings) {
         if settings.skills.is_some() && self.is_owned_by_config_dependency("skills") {
             settings.restrict_config_dependency_skills();
         }
+        let Some(skills) = &mut settings.skills else { return };
+        skills.gitignore = skills.gitignore.or(self.skills_gitignore);
         // A personal directory choice wins unless the project opts out.
-        if let Some(skills) = &mut settings.skills
-            && let Some(global_dirs) = &self.skills_dirs
+        if let Some(global_dirs) = &self.skills_dirs
             && !skills.dirs.as_ref().is_some_and(Vec::is_empty)
         {
             skills.dirs = Some(global_dirs.clone());

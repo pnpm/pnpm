@@ -41,8 +41,18 @@ fn an_empty_project_list_turns_agent_skills_off() {
 }
 
 #[test]
+fn a_project_list_inherits_the_global_gitignore_setting_in_config_get() {
+    let config = load_with_auth_file("skills:\n  gitignore: false\n", Some(GLOBAL_DIRS));
+    assert_eq!(
+        config.explicit_settings.get("skills"),
+        Some(&serde_json::json!({ "dirs": [".claude/skills"], "gitignore": false })),
+    );
+}
+
+#[test]
 fn a_project_turns_the_gitignore_listing_off() {
-    let config = load_with_auth_file("", Some("skills:\n  gitignore: false\n"));
+    let config =
+        load_with_auth_file("skills:\n  gitignore: true\n", Some("skills:\n  gitignore: false\n"));
     assert_eq!(config.skills_gitignore, Some(false));
     assert!(!config.lists_skill_links_in_gitignore());
     assert!(config.workspace_key_issues.refused.is_empty());
