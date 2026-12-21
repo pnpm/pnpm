@@ -126,3 +126,17 @@ async fn a_raw_file_reads_the_contents_api() {
     let path = "/files/aquaproj/aqua-registry/raw/v4.300.0/pkgs/cli/cli/registry.yaml";
     assert_serves(&app, path, "packages: []").await;
 }
+
+#[tokio::test]
+async fn a_release_that_is_not_json_is_an_upstream_failure() {
+    let mut origin = Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), GITHUB);
+    let _release = origin
+        .mock("GET", RELEASE)
+        .with_body("<html>")
+        .create_async()
+        .await;
+    let response = get(&app, &format!("/files{DOWNLOAD}")).await;
+    assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+}
