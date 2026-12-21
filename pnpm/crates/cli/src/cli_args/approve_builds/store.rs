@@ -252,7 +252,7 @@ fn legacy_permission_decisions(
     let Some(settings) = movable else { return BTreeMap::new() };
     let mut decisions = settings.permissions
         .clone()
-        .map(pnpm_workspace::map_settings::Rules::into_rules)
+        .map(pnpm_workspace::map_settings::PermissionRules::into_rules)
         .map(BTreeMap::from_iter)
         .unwrap_or_default();
     for (pkg, allowed) in settings.decided_build_approvals().unwrap_or_default() {

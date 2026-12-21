@@ -1211,7 +1211,7 @@ mod trust_policy_exclude_prune {
     }
 }
 
-fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<String> {
+fn run_prune_unused_permissions(original: Option<&str>, resolved: &[&str]) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");
     let path = dir.path().join("pnpm-workspace.yaml");
     if let Some(text) = original {
@@ -1224,7 +1224,7 @@ fn run_prune_allow_builds(original: Option<&str>, resolved: &[&str]) -> Option<S
     crate::update_workspace_manifest(
         dir.path(),
         &crate::UpdateWorkspaceManifestOptions {
-            prune_allow_builds: true,
+            prune_unused_permissions: true,
             resolved_package_versions: Some(&resolved_map),
             ..Default::default()
         },

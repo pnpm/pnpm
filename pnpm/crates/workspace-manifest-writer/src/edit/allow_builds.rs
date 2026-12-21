@@ -10,6 +10,7 @@ use super::{
     locate,
     locate_mapping,
     remove_top_level_block,
+    top_level_span,
 };
 
 /// Upsert one `name → bool` entry into `batch`'s `allowBuilds:` block.
@@ -60,56 +61,90 @@ pub(super) fn render_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-/// Drop undecided placeholder entries whose package is provably absent from
-/// `resolved`. Explicit decisions, keys with no provable package name, and
-/// entries for still-resolved packages always stay.
+/// Drop every entry whose package is provably absent from `resolved`,
+/// decided entries and undecided placeholders alike. Keys with no
+/// provable package name and entries for still-resolved packages always
+/// stay. Returns the decided entries around the prune, or `None` when
+/// nothing changed.
 pub(crate) fn prune_allow_builds(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-) -> bool {
+) -> Option<crate::PrunedAllowBuilds> {
     const BLOCK: &str = "allowBuilds";
-    let Some(allow_builds) = manifest.allow_builds.as_ref() else {
-        return false;
-    };
+    let allow_builds = manifest.allow_builds.as_ref()?;
     let prunable = prunable_allow_build_keys(allow_builds, resolved);
     if prunable.is_empty() {
-        return false;
+        return None;
     }
+    let before = decided_allow_builds(allow_builds);
 
     // The decoded map came from this same text, so an empty key list means
     // the narrow re-parse failed; without it surviving entries can't be
     // told apart from prunable ones, so the block must stay untouched.
     let all_keys = allow_builds_keys_in_text(manifest.document.text());
     if all_keys.is_empty() {
-        return false;
+        return None;
     }
 
     if all_keys
         .iter()
         .all(|key| prunable.contains(key))
     {
+        // The keys above came from a decode, but the block span is located
+        // by raw key text: an escaped key such as "allow\u0042uilds" parses
+        // fine yet has no span, and reporting a prune the document does
+        // not show would desync the recorded workspace state from the
+        // file.
+        top_level_span(manifest.document.text(), BLOCK)?;
         manifest.document.set_text(remove_top_level_block(manifest.document.text(), BLOCK));
         manifest.allow_builds = None;
         manifest.document.keys.retain(|key| key != BLOCK);
-        return true;
+        return Some(crate::PrunedAllowBuilds { before, after: None });
     }
 
-    let Some(new_text) =
-        text_without_allow_builds(manifest.document.text(), BLOCK, &prunable, &all_keys)
-    else {
-        return false;
-    };
+    let new_text =
+        text_without_allow_builds(manifest.document.text(), BLOCK, &prunable, &all_keys)?;
     if let Some(builds) = manifest.allow_builds.as_mut() {
         for key in &prunable {
             builds.shift_remove(key);
         }
     }
     manifest.document.set_text(new_text);
-    true
+    let after = decided_allow_builds(manifest.allow_builds.as_ref().expect("the block survives"));
+    Some(crate::PrunedAllowBuilds { before, after: (!after.is_empty()).then_some(after) })
 }
 
-/// The undecided entries whose package the workspace no longer resolves. A
-/// decided entry is the user's answer and always stays.
+/// The block's decided entries as a no-change prune report: a
+/// permissions-only prune still moves the recorded `allowBuilds`, and the
+/// patch needs the surviving block decisions to keep entries a pruned
+/// permission merely shadowed.
+pub(crate) fn current_allow_builds(manifest: &Manifest) -> crate::PrunedAllowBuilds {
+    let decided = manifest.allow_builds
+        .as_ref()
+        .map(decided_allow_builds)
+        .unwrap_or_default();
+    crate::PrunedAllowBuilds {
+        after: (!decided.is_empty()).then_some(decided.clone()),
+        before: decided,
+    }
+}
+
+/// The decided entries of an `allowBuilds` map, name → decision.
+fn decided_allow_builds(
+    allow_builds: &IndexMap<String, AllowBuildValue>,
+) -> std::collections::BTreeMap<String, bool> {
+    allow_builds
+        .iter()
+        .filter_map(|(key, value)| match value {
+            AllowBuildValue::Bool(allowed) => Some((key.clone(), *allowed)),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The entries whose package the workspace no longer resolves. A value
+/// that is neither a decision nor the undecided placeholder (a version
+/// spec) is not pnpm's to drop.
 fn prunable_allow_build_keys(
     allow_builds: &IndexMap<String, AllowBuildValue>,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
@@ -117,10 +152,12 @@ fn prunable_allow_build_keys(
     allow_builds
         .iter()
         .filter_map(|(key, value)| {
-            let AllowBuildValue::String(val) = value else {
-                return None;
+            let prunable_value = match value {
+                AllowBuildValue::Bool(_) => true,
+                AllowBuildValue::String(val) => val == crate::UNDECIDED_ALLOW_BUILD,
+                AllowBuildValue::Other(_) => false,
             };
-            if val != crate::UNDECIDED_ALLOW_BUILD {
+            if !prunable_value {
                 return None;
             }
             let name = allow_build_key_package_name(key)?;
@@ -155,19 +192,24 @@ fn text_without_allow_builds(
     let mut out = text.to_string();
     for (entry, key) in entries.iter().zip(all_keys).rev() {
         if prunable.contains(key) {
-            out.replace_range(entry.line_start..entry.block_end, "");
+            out.replace_range(entry.removal.clone(), "");
         }
     }
     Some(out)
 }
 
-/// The package name an `allowBuilds` key identifies (the key itself for a
-/// bare name, the name half of a `name@version` dep-path key) or `None`
-/// for keys carrying no single package name (hashless git-repo keys,
-/// malformed shapes). The key shapes mirror
-/// `allow_build_key_from_ignored_build` in the deps-restorer crate, which
-/// this crate cannot depend on.
-fn allow_build_key_package_name(key: &str) -> Option<&str> {
+/// The name an `allowBuilds` key is looked up by in the resolved package
+/// versions: the key itself for a bare name or a `crate:<name>` key (the
+/// crate is recorded under the whole key), the name half of a
+/// `name@version` dep-path key, or `None` for keys carrying no provable
+/// package name (hashless git-repo keys, malformed shapes). The key
+/// shapes mirror `allow_build_key_from_ignored_build` in the
+/// deps-restorer crate, which this crate cannot depend on.
+#[must_use]
+pub fn allow_build_key_package_name(key: &str) -> Option<&str> {
+    if let Some(name) = key.strip_prefix("crate:") {
+        return pnpm_tool_protocol::is_crate_name(name).then_some(key);
+    }
     if !key.contains('#') && (key.starts_with("git+") || key.contains("@git+")) {
         return None;
     }

@@ -181,7 +181,8 @@ impl SettingsComparison<'_> {
         let live = self.live;
 
         let allow_builds_drift =
-            !allow_builds_match(recorded.allow_builds.as_ref(), live.allow_builds.as_ref());
+            !allow_builds_match(recorded.allow_builds.as_ref(), live.allow_builds.as_ref())
+                && !self.pruned_allow_builds_match();
         return_drift_if!(self, "allowBuilds", allow_builds_drift);
         return_drift_if!(
             self,

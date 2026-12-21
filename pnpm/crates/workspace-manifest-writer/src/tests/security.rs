@@ -1,7 +1,7 @@
 use super::{
     run_allow_builds,
     run_patched_deps,
-    run_prune_allow_builds,
+    run_prune_unused_permissions,
 };
 
 #[cfg(unix)]
@@ -265,6 +265,6 @@ fn allow_builds_replaces_a_value_with_an_escaped_quote() {
 #[test]
 fn prune_allow_builds_prunes_an_escaped_quoted_key() {
     let original = "allowBuilds:\n  \"\\u0066oo\": set this to true or false\n  bar: true\n";
-    let out = run_prune_allow_builds(Some(original), &[]);
+    let out = run_prune_unused_permissions(Some(original), &["bar"]);
     assert_eq!(out.as_deref(), Some("allowBuilds:\n  bar: true\n"));
 }

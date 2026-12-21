@@ -461,6 +461,20 @@ pub fn minimum_release_age_exclude_prune_from_workspace_yaml() {
 }
 
 #[test]
+pub fn permissions_unused_prune_from_workspace_yaml() {
+    let tmp = tempdir().unwrap();
+    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("loads");
+    assert!(!config.prunes_unused_permissions());
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "permissions:\n  unused: prune\n  rules:\n    esbuild:\n      build: true\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
+    let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
+    assert!(config.prunes_unused_permissions());
+}
+
+#[test]
 pub fn trust_policy_exclude_prune_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("loads");
@@ -727,6 +741,21 @@ pub fn anchoring_to_a_created_workspace_matches_loading_inside_it() {
     assert_eq!(anchored.extra_bin_paths, loaded.extra_bin_paths);
     assert_eq!(anchored.modules_dir, loaded.modules_dir);
     assert_eq!(anchored.install_state_dir, loaded.install_state_dir);
+}
+
+#[test]
+pub fn allow_builds_from_pnpm_config_env_replaces_the_yaml_block() {
+    fake_env!(load_with_fake_env);
+    let tmp = tempdir().unwrap();
+    fs::write(tmp.path().join("pnpm-workspace.yaml"), "allowBuilds:\n  foo: true\n")
+        .expect("write pnpm-workspace.yaml");
+    set_fake_env(&[("PNPM_CONFIG_ALLOW_BUILDS", r#"{"foo": true, "bar": false}"#)]);
+    let config = load_with_fake_env(tmp.path());
+    assert_eq!(
+        config.allow_builds,
+        std::collections::HashMap::from([("foo".to_string(), true), ("bar".to_string(), false)]),
+    );
+    assert!(config.allow_builds_override);
 }
 
 #[test]

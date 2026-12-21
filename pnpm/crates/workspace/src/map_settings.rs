@@ -41,12 +41,24 @@ pub enum CatalogCleanup {
     Prune,
 }
 
+/// How pnpm treats `permissions` entries that match no dependency:
+/// warn about them, ignore them, or prune them from the manifest once
+/// the freshly written lockfile proves them unused.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnusedPermissionsPolicy {
+    Ignore,
+    Prune,
+    #[default]
+    Warn,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct RuleSettings<Map> {
+pub struct RuleSettings<Map, Unused = WarningPolicy> {
     pub rules: Map,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub unused: Option<WarningPolicy>,
+    pub unused: Option<Unused>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -70,6 +82,7 @@ pub enum MapSetting<Section, Map> {
 }
 
 pub type Rules<Map> = MapSetting<RuleSettings<Map>, Map>;
+pub type PermissionRules<Map> = MapSetting<RuleSettings<Map, UnusedPermissionsPolicy>, Map>;
 pub type DefaultCatalog<Map> = MapSetting<CatalogSettings<Map>, Map>;
 
 impl<Section, Map> MapSetting<Section, Map> {
@@ -81,7 +94,7 @@ impl<Section, Map> MapSetting<Section, Map> {
     }
 }
 
-impl<Map> Rules<Map> {
+impl<Map, Unused> MapSetting<RuleSettings<Map, Unused>, Map> {
     pub fn into_rules(self) -> Map {
         match self {
             Self::Section(section) => section.rules,

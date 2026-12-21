@@ -19,6 +19,8 @@ pub(crate) use write::{
 
 mod projects;
 
+mod pruned_permissions;
+
 mod write;
 
 use super::{
@@ -66,6 +68,8 @@ impl InstalledWorkspaceState {
         let Some(digest) = pruned.lockfiles.get(&root) else { return };
         if pruned.edits.minimum_release_age.is_none()
             && pruned.edits.trust_policy.is_none()
+            && pruned.edits.allow_builds.is_none()
+            && pruned.edits.permissions.is_none()
         {
             return;
         }
@@ -120,6 +124,17 @@ fn record_pruned_exclusions(
             setting.clone_from(&change.after);
         }
     }
+    pruned_permissions::patch_allow_builds(
+        &mut state.settings.allow_builds,
+        pruned.allow_builds.as_ref(),
+        pruned.permissions.as_ref(),
+        config,
+    );
+    pruned_permissions::patch_allow_skills(
+        &mut state.settings.allow_skills,
+        pruned.permissions.as_ref(),
+        config,
+    );
 }
 
 /// Persist `.pnpm-workspace-state-v1.json`, warning instead of failing

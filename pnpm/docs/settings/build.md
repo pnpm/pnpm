@@ -571,6 +571,12 @@ permissions:
 
 `warn` (the default) reports selectors in `permissions` or `allowBuilds` that match no dependency during a full workspace resolution. Both `warn` and `ignore` keep the permissions for future installs. The warning covers the workspace and locally included files. It skips rules supplied by config dependencies or added by an `updateConfig` hook.
 
+Added in: v12.31.0
+
+`prune` removes the entries instead. `pnpm install`, `pnpm add`, `pnpm update`, `pnpm remove`, and `pnpm dedupe` drop the `permissions` and `allowBuilds` entries whose package is no longer in the freshly written lockfile at all. The placeholder entries pnpm adds for builds awaiting a decision are dropped too. An entry whose package still resolves, at any version, stays, and so does a key whose package name cannot be confirmed, such as a hashless git repository key. Pruning also checks resolved configuration dependencies and their transitive dependencies.
+
+With [per-project lockfiles](../workspaces.md#sharedworkspacelockfile), a full workspace install checks every project's lockfile before pruning. A filtered install skips cleanup in that layout. Comments on the entries that are kept survive the rewrite.
+
 
 ### skills.dirs
 

@@ -11,9 +11,11 @@
 //! instead, and one neither can edit is reported through [`Inline`] so the
 //! caller can refuse the write.
 
+pub use allow_builds::allow_build_key_package_name;
 pub(crate) use allow_builds::{
     add_allow_build_in_batch,
     add_undecided_allow_build_in_batch,
+    current_allow_builds,
     prune_allow_builds,
 };
 pub(crate) use batch::{
@@ -38,6 +40,7 @@ pub(crate) use patched_dependencies::{
     upsert_patched_dependency,
 };
 pub(crate) use permissions::{
+    prune_permissions,
     remove_allow_build_in_batch,
     set_global_packages_permission_in_batch,
     set_permission_in_batch,

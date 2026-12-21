@@ -1103,6 +1103,57 @@ fn prunes_the_minimum_release_age_excludes() {
     drop((root, anchor));
 }
 
+/// With `permissions.unused: prune`, a manifest-persisting command
+/// (`pnpm add` here) prunes the `allowBuilds` and `permissions` entries
+/// whose package the freshly resolved lockfile no longer records; the
+/// entries of a resolved package stay. The pruned decisions are patched
+/// into the recorded workspace state, so a verified run does not report
+/// a settings drift.
+#[test]
+fn prunes_stale_permission_entries() {
+    let (root, workspace, anchor) = setup();
+    write_manifest(&workspace, "{}");
+    append_workspace_yaml(
+        &workspace,
+        &format!(
+            "verifyDepsBeforeRun: error\n\
+             allowBuilds:\n  \
+             '{FOO}': true\n  \
+             obsolete: false\n\
+             permissions:\n  \
+             unused: prune\n  \
+             rules:\n    \
+             stale-tool:\n      \
+             build: true\n      \
+             skills: [guide]\n",
+        ),
+    );
+
+    run_ok(&workspace, &["add", &format!("{FOO}@2.0.0")]);
+
+    let workspace_yaml = read(&workspace, "pnpm-workspace.yaml");
+    assert!(
+        workspace_yaml.contains(&format!("'{FOO}': true")),
+        "the decision of a resolved package must stay:\n{workspace_yaml}",
+    );
+    assert!(
+        !workspace_yaml.contains("obsolete"),
+        "the decision for an absent package must be pruned:\n{workspace_yaml}",
+    );
+    assert!(
+        !workspace_yaml.contains("stale-tool"),
+        "the permissions entry of an absent package must be pruned:\n{workspace_yaml}",
+    );
+    assert!(
+        workspace_yaml.contains("unused: prune"),
+        "the section keeps its unused policy:\n{workspace_yaml}",
+    );
+
+    run_ok(&workspace, &["exec", "node", "--version"]);
+
+    drop((root, anchor));
+}
+
 /// Regression test for [pnpm/pnpm#14759](https://github.com/pnpm/pnpm/issues/14759):
 /// `install` runs the same prune pass as `add`.
 #[test]
@@ -1373,7 +1424,7 @@ fn install_prunes_trust_policy_excludes_across_per_project_lockfiles() {
 }
 
 #[test]
-fn install_prunes_undecided_allow_builds_across_per_project_lockfiles() {
+fn install_prunes_unused_permission_entries_across_per_project_lockfiles() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
@@ -1381,6 +1432,9 @@ fn install_prunes_undecided_allow_builds_across_per_project_lockfiles() {
         &format!(
             "packages:\n  - 'packages/*'\n\
              sharedWorkspaceLockfile: false\n\
+             permissions:\n  \
+             unused: prune\n  \
+             rules: {{}}\n\
              allowBuilds:\n  \
              '{FOO}': set this to true or false\n  \
              '@pnpm.e2e/bar': set this to true or false\n  \

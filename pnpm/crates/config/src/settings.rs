@@ -938,9 +938,12 @@ pub struct Config {
     #[default = true]
     pub warn_unused_overrides: bool,
 
-    /// Warn about workspace permission selectors absent from a fully resolved graph.
-    #[default = true]
-    pub warn_unused_permissions: bool,
+    /// What pnpm does with `permissions` and `allowBuilds` entries that
+    /// match no dependency: warn about them, ignore them, or prune them
+    /// from `pnpm-workspace.yaml` once the freshly written lockfile
+    /// proves them unused. The `permissions.unused` policy; default
+    /// `warn`.
+    pub unused_permissions_policy: pnpm_workspace::map_settings::UnusedPermissionsPolicy,
 
     /// Package selectors declared in workspace-owned permission settings.
     pub workspace_permission_selectors: BTreeSet<String>,
@@ -1280,6 +1283,21 @@ pub struct Config {
     ///
     /// Default empty.
     pub allow_builds: HashMap<String, bool>,
+
+    /// The `permissions.<pkg>.build` decisions of `permissions` in
+    /// `pnpm-workspace.yaml`, which the loader merges into
+    /// [`Self::allow_builds`] where they outrank the `allowBuilds` block.
+    /// Kept separately so an `allowBuilds` prune can preserve them in the
+    /// recorded workspace state: pruning the block's entry does not
+    /// remove the decision `permissions` keeps supplying.
+    pub allow_builds_from_permissions: HashMap<String, bool>,
+
+    /// Set when the environment (`PNPM_CONFIG_ALLOW_BUILDS`), the command
+    /// line, or a NAPI overlay supplied the whole [`Self::allow_builds`]
+    /// map, replacing the `pnpm-workspace.yaml` block. A prune of the
+    /// block then changes nothing the next command reads, so the recorded
+    /// workspace state stays untouched.
+    pub allow_builds_override: bool,
 
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether

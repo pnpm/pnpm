@@ -406,7 +406,7 @@ pub struct WorkspaceSettings {
     /// [`allow_builds`](Self::allow_builds) entry.
     #[serde(default, deserialize_with = "super::deserialize_permissions")]
     pub permissions:
-        Option<pnpm_workspace::map_settings::Rules<IndexMap<String, PackagePermissions>>>,
+        Option<pnpm_workspace::map_settings::PermissionRules<IndexMap<String, PackagePermissions>>>,
 
     /// `skills` from `pnpm-workspace.yaml`. See [`SkillsSettings`].
     pub skills: Option<SkillsSettings>,

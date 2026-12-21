@@ -352,6 +352,7 @@ impl Config {
         let mut env_settings = TrustedSettings::from_pnpm_config_env::<Sys>();
         explicit.note(&env_settings.settings);
         self.boot_overrides.overlay(&env_settings.settings);
+        let allow_builds_override = env_settings.settings.allow_builds.is_some();
         env_settings.substitute_env_trusted_lossy::<Sys>();
         // `PNPM_CONFIG_REGISTRY` comes from the environment, not the
         // repository, so it overrides the bootstrap default registry too.
@@ -366,6 +367,7 @@ impl Config {
         env_settings.keep_omitted_side_effects_cache_gates();
         env_settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
+        self.allow_builds_override |= allow_builds_override;
         self.apply_remote_side_effects_cache_env::<Sys>();
         self.apply_remote_cache_env::<Sys>();
         if let Some(configured_state_dir) = configured_state_dir
@@ -397,6 +399,7 @@ impl Config {
         let mut settings = TrustedSettings::from_string_values(&self.cli.setting_values);
         explicit.note(&settings.settings);
         self.boot_overrides.overlay(&settings.settings);
+        let allow_builds_override = settings.settings.allow_builds.is_some();
         collect_explicit_trusted_settings(&mut self.explicit_settings, &settings);
         if let Some(configured_state_dir) = settings.machine.state_dir.take() {
             self.state_dir = resolve_configured_state_dir(default_state_dir, &configured_state_dir);
@@ -407,5 +410,6 @@ impl Config {
         let saved_workspace_dir = self.workspace_dir.clone();
         settings.apply_to(self, start_dir);
         self.workspace_dir = saved_workspace_dir;
+        self.allow_builds_override |= allow_builds_override;
     }
 }

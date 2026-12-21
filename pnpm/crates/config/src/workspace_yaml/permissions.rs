@@ -88,6 +88,18 @@ where
 }
 
 impl Config {
+    /// Whether the resolving commands prune the `permissions` and
+    /// `allowBuilds` entries the freshly written lockfile proves unused.
+    /// The `permissions.unused: prune` policy.
+    #[must_use]
+    pub fn prunes_unused_permissions(&self) -> bool {
+        match self.unused_permissions_policy {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune => true,
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+            | pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore => false,
+        }
+    }
+
     /// Turn agent skills off, for an install into a directory no project
     /// agent reads, such as a global package group, the dlx cache, or a
     /// deploy target.
@@ -156,14 +168,27 @@ impl WorkspaceSettings {
         }
         if let Some(allow_builds) = self.allow_builds.take() {
             config.allow_builds = decided_allow_builds(allow_builds);
+            // The layer's `allowBuilds` replaces the map wholesale, so a
+            // previous layer's `permissions` decisions go with it.
+            config.allow_builds_from_permissions = HashMap::new();
         }
         if let Some(setting) = self.permissions.take() {
-            config.warn_unused_permissions = setting.section().and_then(|section| section.unused)
-                != Some(pnpm_workspace::map_settings::WarningPolicy::Ignore);
+            // A layer with `permissions` and no `unused` resets the policy
+            // to `warn`, as the boolean form did.
+            config.unused_permissions_policy = setting
+                .section()
+                .and_then(|section| section.unused)
+                .unwrap_or_default();
             let permissions = setting.into_rules();
-            config.allow_builds.extend(decided_permissions(&permissions, |entry| {
+            let build_decisions = decided_permissions(&permissions, |entry| {
                 entry.build.as_ref().and_then(AllowBuild::decided)
-            }));
+            });
+            config.allow_builds.extend(
+                build_decisions
+                    .iter()
+                    .map(|(pkg, allowed)| (pkg.clone(), *allowed)),
+            );
+            config.allow_builds_from_permissions.extend(build_decisions);
             config.allow_skills =
                 decided_permissions(&permissions, |entry| entry.skills.clone());
         }
