@@ -142,11 +142,29 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        if native_shim_is_installed(bin_dir, &name) {
-            publish_executable(source, &executable_path(bin_dir, &name))?;
+        if !native_shim_is_installed(bin_dir, &name) {
+            continue;
         }
+        // The Windows linker also records direct `.exe` bins as executable
+        // targets; their command shims distinguish them from native shims.
+        if cfg!(windows) && is_direct_windows_executable(bin_dir, &name)? {
+            continue;
+        }
+        publish_executable(source, &executable_path(bin_dir, &name))?;
     }
     Ok(())
+}
+
+fn is_direct_windows_executable(bin_dir: &Path, name: &str) -> io::Result<bool> {
+    if !matches!(native_shim_target(bin_dir, name)?, Some(ShimTarget::Executable(_))) {
+        return Ok(false);
+    }
+    for extension in ["cmd", "ps1"] {
+        if bin_dir.join(format!("{name}.{extension}")).try_exists()? {
+            return Ok(true);
+        }
+    }
+    Ok(false)
 }
 
 pub(crate) fn migrate_legacy_shims(bin_dir: &Path) -> io::Result<()> {

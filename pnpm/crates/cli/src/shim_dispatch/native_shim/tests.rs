@@ -1,4 +1,6 @@
 use super::failed_native_shim_publish;
+#[cfg(windows)]
+use super::refresh_native_shims;
 use std::{
     fs,
     io,
@@ -35,4 +37,33 @@ fn failed_shim_removal_is_reported_when_target_restore_fails() {
 
     assert!(executable.is_dir());
     assert!(error.to_string().contains("could not remove the previous shim executable"));
+}
+
+#[cfg(windows)]
+#[test]
+fn refresh_leaves_recorded_direct_bin_executables_unchanged() {
+    use pnpm_cmd_shim::{
+        ShimTarget,
+        native_shim_executable_path,
+        write_native_shim_target,
+    };
+
+    let root = tempfile::tempdir().unwrap();
+    let source = root.path().join("pnpm.exe");
+    fs::write(&source, "new pnpm executable").unwrap();
+    let bin_dir = root.path().join("bin");
+    fs::create_dir(&bin_dir).unwrap();
+    let executable = native_shim_executable_path(&bin_dir, "tool");
+    fs::write(&executable, "direct package executable").unwrap();
+    fs::write(bin_dir.join("tool.cmd"), "direct package command shim").unwrap();
+    write_native_shim_target(
+        &bin_dir,
+        "tool",
+        &ShimTarget::Executable(root.path().join("package/tool.exe")),
+    )
+    .unwrap();
+
+    refresh_native_shims(&source, &bin_dir).unwrap();
+
+    assert_eq!(fs::read(executable).unwrap(), b"direct package executable");
 }
