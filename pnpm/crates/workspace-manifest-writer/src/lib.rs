@@ -423,20 +423,31 @@ fn prune_version_policies(
         changed = true;
     }
     if opts.prune_unused_permissions {
-        if let Some(change) = edit::prune_allow_builds(manifest, resolved) {
-            pruned.allow_builds = Some(change);
-            changed = true;
-        }
-        if let Some(change) = edit::prune_permissions(manifest, resolved) {
-            pruned.permissions = Some(change);
-            changed = true;
-            // The recorded install state merges both blocks' decisions, so
-            // a permissions prune must report the `allowBuilds` block even
-            // when it survives untouched: the patch keeps the block's own
-            // decision for a package its pruned permission shadowed.
-            if pruned.allow_builds.is_none() {
-                pruned.allow_builds = Some(edit::current_allow_builds(manifest));
-            }
+        changed |= prune_unused_permissions(manifest, resolved, pruned);
+    }
+    changed
+}
+
+/// The `permissions.unused: prune` pass over both permission blocks.
+fn prune_unused_permissions(
+    manifest: &mut Manifest,
+    resolved: &ResolvedPackageVersions,
+    pruned: &mut PrunedExclusions,
+) -> bool {
+    let mut changed = false;
+    if let Some(change) = edit::prune_allow_builds(manifest, resolved) {
+        pruned.allow_builds = Some(change);
+        changed = true;
+    }
+    if let Some(change) = edit::prune_permissions(manifest, resolved) {
+        pruned.permissions = Some(change);
+        changed = true;
+        // The recorded install state merges both blocks' decisions, so a
+        // permissions prune must report the `allowBuilds` block even when
+        // it survives untouched: the patch keeps the block's own decision
+        // for a package its pruned permission shadowed.
+        if pruned.allow_builds.is_none() {
+            pruned.allow_builds = Some(edit::current_allow_builds(manifest));
         }
     }
     changed

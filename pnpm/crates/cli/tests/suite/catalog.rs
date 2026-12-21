@@ -1424,7 +1424,7 @@ fn install_prunes_trust_policy_excludes_across_per_project_lockfiles() {
 }
 
 #[test]
-fn install_prunes_undecided_allow_builds_across_per_project_lockfiles() {
+fn install_prunes_unused_permission_entries_across_per_project_lockfiles() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
@@ -1432,6 +1432,9 @@ fn install_prunes_undecided_allow_builds_across_per_project_lockfiles() {
         &format!(
             "packages:\n  - 'packages/*'\n\
              sharedWorkspaceLockfile: false\n\
+             permissions:\n  \
+             unused: prune\n  \
+             rules: {{}}\n\
              allowBuilds:\n  \
              '{FOO}': set this to true or false\n  \
              '@pnpm.e2e/bar': set this to true or false\n  \

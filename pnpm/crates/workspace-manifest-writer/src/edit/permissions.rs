@@ -123,13 +123,7 @@ pub(crate) fn prune_permissions(
 ) -> Option<crate::PrunedPermissions> {
     const BLOCK: &str = "permissions";
     let rules = manifest.permissions_rules.as_ref()?;
-    let prunable: HashSet<String> = rules
-        .keys()
-        .filter_map(|key| {
-            let name = super::allow_build_key_package_name(key)?;
-            (!resolved.contains_key(name)).then(|| key.clone())
-        })
-        .collect();
+    let prunable = prunable_permission_keys(rules, resolved);
     if prunable.is_empty() {
         return None;
     }
@@ -174,6 +168,21 @@ pub(crate) fn prune_permissions(
     }
     manifest.document.set_text(new_text);
     Some(pruned)
+}
+
+/// The `permissions` keys whose package is provably absent from
+/// `resolved`.
+fn prunable_permission_keys(
+    rules: &IndexMap<String, PackagePermissions>,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> HashSet<String> {
+    rules
+        .keys()
+        .filter_map(|key| {
+            let name = super::allow_build_key_package_name(key)?;
+            (!resolved.contains_key(name)).then(|| key.clone())
+        })
+        .collect()
 }
 
 /// The document with the prunable `permissions` entries removed, or `None`

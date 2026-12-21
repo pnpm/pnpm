@@ -249,7 +249,7 @@ pub(crate) fn post_install_prune(
     let package_names = if config.prunes_unused_permissions() {
         load_cleanup_projects(&workspace_dir, config.managed_directories())?
             .iter()
-            .filter_map(|project| workspace_package_name(project))
+            .filter_map(workspace_package_name)
             .collect()
     } else {
         Vec::new()

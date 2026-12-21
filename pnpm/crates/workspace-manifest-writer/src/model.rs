@@ -294,32 +294,37 @@ impl Manifest {
             .map_err(Box::new)?
             .unwrap_or_default();
         let sections = MapSections::from_data(&data);
-        let (overrides, non_scalar_overrides) =
-            split_overrides(data.overrides.map(Rules::into_rules));
-        let (patched_dependencies, non_scalar_patched_dependencies) =
-            split_patched_dependencies(data.patched_dependencies);
-        Ok(Manifest {
-            config_dependencies: data.config_dependencies.map(clean_config_dependencies),
-            allow_builds: data.allow_builds.map(clean_allow_builds),
-            permissions_rules: data.permissions.map(PermissionRules::into_rules),
-            patched_dependencies: PatchedDependenciesState {
-                scalars: patched_dependencies,
-                non_scalars: non_scalar_patched_dependencies,
-            },
-            overrides,
-            non_scalar_overrides,
-            document: ManifestDocument::from_source(text, sections, has_bom)?,
-            catalogs: crate::model::CatalogEntries {
-                default: data.catalog.map(DefaultCatalog::into_entries),
-                named: data.catalogs,
-            },
-            exceptions: crate::model::SecurityExceptions {
-                legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
-                audit: data.audit.and_then(|audit| audit.ignore),
-                release_age: data.minimum_release_age_exclude,
-                trust_policy: data.trust_policy_exclude,
-            },
-        })
+        let document = ManifestDocument::from_source(text, sections, has_bom)?;
+        Ok(into_manifest(data, document))
+    }
+}
+
+/// Assemble the [`Manifest`] the decoded document describes.
+fn into_manifest(data: CatalogData, document: ManifestDocument) -> Manifest {
+    let (overrides, non_scalar_overrides) = split_overrides(data.overrides.map(Rules::into_rules));
+    let (patched_dependencies, non_scalar_patched_dependencies) =
+        split_patched_dependencies(data.patched_dependencies);
+    Manifest {
+        config_dependencies: data.config_dependencies.map(clean_config_dependencies),
+        allow_builds: data.allow_builds.map(clean_allow_builds),
+        permissions_rules: data.permissions.map(PermissionRules::into_rules),
+        patched_dependencies: PatchedDependenciesState {
+            scalars: patched_dependencies,
+            non_scalars: non_scalar_patched_dependencies,
+        },
+        overrides,
+        non_scalar_overrides,
+        document,
+        catalogs: crate::model::CatalogEntries {
+            default: data.catalog.map(DefaultCatalog::into_entries),
+            named: data.catalogs,
+        },
+        exceptions: crate::model::SecurityExceptions {
+            legacy_audit_ghsas: data.audit_config.and_then(|config| config.ignore_ghsas),
+            audit: data.audit.and_then(|audit| audit.ignore),
+            release_age: data.minimum_release_age_exclude,
+            trust_policy: data.trust_policy_exclude,
+        },
     }
 }
 
