@@ -253,3 +253,81 @@ patchedDependencies:
     revoke_settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert!(!config.patch_fixes.contains_key("lodash@4.17.20"));
 }
+
+#[test]
+fn parses_boolean_word_keys_in_patched_dependencies_rules_and_flat() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        for prefix in ["", "  unused: ignore\n"] {
+            let section_yaml = format!(
+                "patchedDependencies:\n{prefix}  rules:\n    {word}: patches/{word}.patch\n",
+            );
+            let settings: WorkspaceSettings = serde_saphyr::from_str(&section_yaml)
+                .unwrap_or_else(|err| panic!("section {word}: {err}"));
+            let section = settings.patched_dependencies.expect("patchedDependencies present");
+            assert_eq!(
+                section
+                    .section()
+                    .expect("section form")
+                    .rules
+                    .get(word)
+                    .map(crate::workspace_yaml::PatchedDependencySpec::path),
+                Some(format!("patches/{word}.patch").as_str()),
+            );
+
+            let detailed_yaml = format!(
+                "patchedDependencies:\n{prefix}  rules:\n    {word}:\n      path: patches/{word}.patch\n      fixes: [GHSA-xxxx-xxxx-xxxx]\n",
+            );
+            let detailed_settings: WorkspaceSettings = serde_saphyr::from_str(&detailed_yaml)
+                .unwrap_or_else(|err| panic!("detailed {word}: {err}"));
+            assert_eq!(
+                detailed_settings.patched_dependencies
+                    .expect("patchedDependencies present")
+                    .section()
+                    .expect("section form")
+                    .rules
+                    .get(word)
+                    .map(crate::workspace_yaml::PatchedDependencySpec::path),
+                Some(format!("patches/{word}.patch").as_str()),
+            );
+        }
+
+        let flat_yaml = format!("patchedDependencies:\n  {word}: patches/{word}.patch\n");
+        let flat_settings: WorkspaceSettings =
+            serde_saphyr::from_str(&flat_yaml).unwrap_or_else(|err| panic!("flat {word}: {err}"));
+        let crate::workspace_yaml::PatchedDependenciesSetting::Flat(flat) =
+            flat_settings.patched_dependencies.expect("patchedDependencies present")
+        else {
+            panic!("expected flat patchedDependencies for {word}");
+        };
+        assert_eq!(
+            flat.get(word).map(crate::workspace_yaml::PatchedDependencySpec::path),
+            Some(format!("patches/{word}.patch").as_str()),
+        );
+    }
+}
+
+#[test]
+fn parses_detailed_package_named_rules_in_patched_dependencies() {
+    let yaml = concat!(
+        "patchedDependencies:\n",
+        "  rules:\n",
+        "    path: patches/rules.patch\n",
+        "    fixes:\n",
+        "      - GHSA-1111-2222-3333\n",
+        "  unused: patches/unused.patch\n",
+    );
+    let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
+    let crate::workspace_yaml::PatchedDependenciesSetting::Flat(flat) =
+        settings.patched_dependencies.expect("patchedDependencies present")
+    else {
+        panic!("expected flat patchedDependencies");
+    };
+    assert_eq!(
+        flat.get("rules").map(crate::workspace_yaml::PatchedDependencySpec::path),
+        Some("patches/rules.patch"),
+    );
+    assert_eq!(
+        flat.get("unused").map(crate::workspace_yaml::PatchedDependencySpec::path),
+        Some("patches/unused.patch"),
+    );
+}

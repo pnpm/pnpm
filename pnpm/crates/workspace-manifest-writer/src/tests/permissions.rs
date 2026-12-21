@@ -317,3 +317,39 @@ fn records_build_and_skill_permissions_inside_rules() {
         "{updated}",
     );
 }
+
+#[test]
+fn updates_boolean_word_permissions_under_rules() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        let original =
+            format!("permissions:\n  unused: ignore\n  rules:\n    {word}:\n      build: false\n");
+        let updated = run(Some(&original), &[(word, build(true))]).unwrap();
+        assert_eq!(
+            updated,
+            format!("permissions:\n  unused: ignore\n  rules:\n    {word}:\n      build: true\n"),
+        );
+
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join("config.yaml");
+        let global_original = format!(
+            "globalPackagesConfig:\n  permissions:\n    rules:\n      {word}:\n        build: false\n",
+        );
+        fs::write(&path, &global_original).unwrap();
+        let mut entries = std::collections::BTreeMap::new();
+        entries.insert(
+            word.to_string(),
+            pnpm_config::PackagePermissions {
+                build: Some(pnpm_config::AllowBuild::Decided(true)),
+                ..Default::default()
+            },
+        );
+        crate::set_global_packages_permissions(&path, &entries).unwrap();
+        let global_updated = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            global_updated,
+            format!(
+                "globalPackagesConfig:\n  permissions:\n    rules:\n      {word}:\n        build: true\n",
+            ),
+        );
+    }
+}
