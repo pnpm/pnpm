@@ -575,22 +575,17 @@ Added in: v12.11.0
 * Default: **the agent skill directories detected under the workspace root for projects or the home directory for global packages, plus the directory of the agent running pnpm**
 * Type: **String[]**
 
-The directories that pnpm links approved [agent skills](../agent-skills.md) into. Which agents you use depends on your machine, so set the directories in the global `config.yaml`, with `PNPM_CONFIG_SKILLS_DIRS`, or with `--config.skills.dirs`. Paths are relative to the workspace root. When set, the list replaces the detected directories, and pnpm creates the ones that are missing. The first time skills are approved, `pnpm approve` lists the detected directories, asks which ones to link into, and saves the answer in the global `config.yaml`. If you select no directories, pnpm keeps using the detected directories.
-
-```yaml title="config.yaml"
-skills:
-  dirs:
-    - .claude/skills
-```
-
-An empty list turns agent skills off. pnpm stops offering them for approval and removes the ones it linked.
-
-A project's `pnpm-workspace.yaml` may set only the empty list, which turns agent skills off for the project. pnpm ignores a non-empty list there, with a warning. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` still override the project's value.
+The directories that pnpm links approved [agent skills](../agent-skills.md) into. Set a default list in `pnpm-workspace.yaml` for everyone working on the project. Paths are relative to the workspace root. pnpm creates missing directories.
 
 ```yaml title="pnpm-workspace.yaml"
 skills:
-  dirs: []
+  dirs:
+    - .agents/skills
 ```
+
+To use different directories on your machine, set `skills.dirs` in the global `config.yaml`. Your list replaces the project list. An empty list (`[]`) in either file turns agent skills off. pnpm stops offering them for approval and removes the ones it linked. `PNPM_CONFIG_SKILLS_DIRS` and `--config.skills.dirs` override both files.
+
+If no list is set, pnpm detects directories. The first time you approve skills, `pnpm approve` asks which detected directories to use and saves your choice in the global `config.yaml`. If you select none, pnpm keeps using the detected directories.
 
 Global packages link into directories under the home directory. There, `globalPackagesConfig.skills.dirs` outranks the top-level `skills.dirs`. Its paths must stay inside the home directory.
 

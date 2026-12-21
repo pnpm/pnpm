@@ -25,6 +25,7 @@ fn synchronizes_manifest_shapes() {
             "name: fixture\ncustom: {\n  one: 1, # first\n  two: 2\n}\n",
             json!({"name":"fixture","custom":{"one":1,"two":2,"three":3}}),
         ),
+        ("skills:\n  dirs:\n  - .agents/skills\n", json!({"skills":{"dirs":[]}})),
         ("name: fixture\ncustom: [one, two]\n", json!({"name":"fixture","custom":["one"]})),
         (
             "name: fixture\ncustom:\n  - one # first\n  - two\n",

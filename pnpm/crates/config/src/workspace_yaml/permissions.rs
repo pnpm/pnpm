@@ -144,27 +144,6 @@ impl WorkspaceSettings {
             })
     }
 
-    /// Drop a non-empty `skills.dirs` from a project's settings, keeping the
-    /// empty list that turns agent skills off. Which agents run is a fact
-    /// about the machine, so only the global `config.yaml`, the environment,
-    /// and the command line name the directories. Returns whether a list was
-    /// dropped.
-    pub(crate) fn drop_skills_dirs_list(&mut self) -> bool {
-        let Some(skills) = self.skills.as_mut() else { return false };
-        let has_list = skills.dirs
-            .as_ref()
-            .is_some_and(|dirs| !dirs.is_empty());
-        if has_list {
-            skills.dirs = None;
-            // An empty section left behind would still count as a setting
-            // the project made.
-            if *skills == SkillsSettings::default() {
-                self.skills = None;
-            }
-        }
-        has_list
-    }
-
     /// Apply `allowBuilds`, `permissions` and `skills` onto `config`.
     pub(super) fn apply_permissions(&mut self, config: &mut Config) {
         let duplicated = self.duplicated_build_decisions();
