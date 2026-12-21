@@ -167,8 +167,16 @@ impl WorkspaceSettings {
 
     fn finish_config_dependency_entry(&mut self) {
         self.flatten_package_maps();
-        // A config dependency is the project's choice, like the
-        // `pnpm-workspace.yaml` that the loader drops a list from.
-        self.drop_skills_dirs_list();
+        self.restrict_config_dependency_skills();
+    }
+
+    /// A config dependency can opt out but cannot choose where to link skills.
+    pub(crate) fn restrict_config_dependency_skills(&mut self) {
+        if let Some(skills) = &mut self.skills {
+            skills.dirs = skills.dirs.take().filter(Vec::is_empty);
+            if *skills == super::SkillsSettings::default() {
+                self.skills = None;
+            }
+        }
     }
 }

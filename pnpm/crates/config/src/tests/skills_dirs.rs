@@ -17,10 +17,10 @@ fn the_global_config_names_the_skill_directories() {
 }
 
 #[test]
-fn a_project_list_is_refused() {
+fn a_project_list_supplies_the_default_directories() {
     let config = load_with_auth_file("", Some("skills:\n  dirs:\n    - .cursor/skills\n"));
-    assert_eq!(config.skills_dirs, None);
-    assert_eq!(config.workspace_key_issues.refused, ["skills.dirs"]);
+    assert_eq!(config.skills_dirs, Some(dirs(&[".cursor/skills"])));
+    assert!(config.workspace_key_issues.refused.is_empty());
 }
 
 #[test]
@@ -41,22 +41,32 @@ fn an_empty_project_list_turns_agent_skills_off() {
 }
 
 #[test]
+fn a_project_list_inherits_the_global_gitignore_setting_in_config_get() {
+    let config = load_with_auth_file("skills:\n  gitignore: false\n", Some(GLOBAL_DIRS));
+    assert_eq!(
+        config.explicit_settings.get("skills"),
+        Some(&serde_json::json!({ "dirs": [".claude/skills"], "gitignore": false })),
+    );
+}
+
+#[test]
 fn a_project_turns_the_gitignore_listing_off() {
-    let config = load_with_auth_file("", Some("skills:\n  gitignore: false\n"));
+    let config =
+        load_with_auth_file("skills:\n  gitignore: true\n", Some("skills:\n  gitignore: false\n"));
     assert_eq!(config.skills_gitignore, Some(false));
     assert!(!config.lists_skill_links_in_gitignore());
     assert!(config.workspace_key_issues.refused.is_empty());
 }
 
 #[test]
-fn a_refused_project_list_keeps_the_gitignore_setting() {
+fn a_global_opt_out_preserves_the_project_gitignore_setting() {
     let config = load_with_auth_file(
-        "",
+        "skills:\n  dirs: []\n",
         Some("skills:\n  dirs:\n    - .cursor/skills\n  gitignore: false\n"),
     );
-    assert_eq!(config.skills_dirs, None);
+    assert_eq!(config.skills_dirs, Some(Vec::new()));
     assert_eq!(config.skills_gitignore, Some(false));
-    assert_eq!(config.workspace_key_issues.refused, ["skills.dirs"]);
+    assert!(config.workspace_key_issues.refused.is_empty());
 }
 
 #[test]

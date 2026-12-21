@@ -152,20 +152,12 @@ fn sync_installed_skills(
     sync: impl FnOnce(&SyncAgentSkills<'_>, &Modules) -> Result<AgentSkillsState, AgentSkillsError>,
 ) -> Result<AgentSkillsState, ResyncAgentSkillsError> {
     let target_root = config.agent_skills_target_root.as_deref().unwrap_or(workspace_root);
-    let recorded = modules.linked_skills.as_deref().unwrap_or_default();
-    let canonical_links: Vec<String>;
-    let linked = if config.agent_skills_target_root.is_some() {
-        canonical_links = canonical_entries(target_root, recorded);
-        canonical_links.as_slice()
-    } else {
-        recorded
-    };
     let input = SyncAgentSkills {
         config,
         workspace_root,
         lockfile,
         included: modules.included,
-        linked,
+        linked: modules.linked_skills.as_deref().unwrap_or_default(),
         agent_dir: agent_skills_dir_from_env(),
         target_root,
         hoisted_locations: modules.hoisted_locations.as_ref(),
@@ -198,7 +190,7 @@ fn sync_alongside_other_links(
 
 /// `entries` identified by their directories, as [`canonical_recorded_entry`]
 /// does, dropping the ones outside `target_root`.
-fn canonical_entries<'entry, Canonical: FromIterator<String>>(
+pub(super) fn canonical_entries<'entry, Canonical: FromIterator<String>>(
     target_root: &Path,
     entries: impl IntoIterator<Item = &'entry String>,
 ) -> Canonical {

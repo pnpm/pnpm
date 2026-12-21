@@ -77,6 +77,25 @@ fn config_set_updates_the_first_workspace_setting_after_a_utf8_bom() {
 }
 
 #[test]
+fn config_set_can_choose_project_skill_directories_then_opt_out() {
+    let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
+    for dirs in [r#"[".agents/skills"]"#, "[]"] {
+        pnpm_in(&workspace)
+            .with_args(["config", "set", "--location=project", "--json", "skills.dirs", dirs])
+            .assert()
+            .success();
+        let output = pnpm_in(&workspace)
+            .with_args(["config", "get", "skills.dirs", "--json"])
+            .assert()
+            .success();
+        let actual: serde_json::Value =
+            serde_json::from_slice(&output.get_output().stdout).expect("skill directories");
+        assert_eq!(actual.to_string(), dirs);
+    }
+    drop(root);
+}
+
+#[test]
 fn config_set_adds_a_nested_workspace_setting_after_a_utf8_bom() {
     let CommandTempCwd { root, workspace, .. } = CommandTempCwd::init();
     let path = workspace.join("pnpm-workspace.yaml");

@@ -61,10 +61,18 @@ pub(super) fn replace(
     route: &Route<'_>,
     value: &Value,
 ) -> Result<(), Box<Error>> {
-    let rendered = inline(value)?;
+    let mut rendered = inline(value)?;
     let feature = document.query_exact(route).map_err(Error::from)?;
     if let Some(feature) = feature {
         let (start, end) = feature.location.byte_span;
+        // A block sequence can align with its key, but its inline replacement cannot.
+        let (line, column) = feature.location.point_span.0;
+        if let Some(context) = &feature.context
+            && context.point_span.0.0 < line
+            && context.point_span.0.1 == column
+        {
+            rendered.insert_str(0, "  ");
+        }
         let trailing_newline = document.extract(&feature).ends_with('\n');
         edits.push((start..end, format!("{rendered}{}", if trailing_newline { "\n" } else { "" })));
         Ok(())

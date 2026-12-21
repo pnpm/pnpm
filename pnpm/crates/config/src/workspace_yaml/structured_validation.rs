@@ -49,11 +49,8 @@ pub fn validate_structured_setting(
             require_object(value)?;
             parse_yaml_setting::<MachineSettings>(camel_key, value).map(|_| ())
         }
-        "skills" => validate_skills(value, target),
-        "nodePackageMap" => {
-            reject_unknown_fields(value, &["mode", "type"])?;
-            parse_workspace_yaml_setting(camel_key, value, target).map(|_| ())
-        }
+        "skills" => validate_fields(camel_key, value, target, &["dirs", "gitignore"]),
+        "nodePackageMap" => validate_fields(camel_key, value, target, &["mode", "type"]),
         "sideEffectsCache" => {
             if value.is_object() {
                 reject_unknown_fields(value, &["read", "write", "remote", "exclude", "key"])?;
@@ -141,22 +138,14 @@ fn require_object(value: &Value) -> Result<&Map<String, Value>, String> {
     value.as_object().ok_or_else(|| "expected a JSON object, passed with --json".to_string())
 }
 
-/// A project may set only the empty `skills.dirs`, which turns agent skills
-/// off: the loader ignores a list there.
-fn validate_skills(value: &Value, target: YamlConfigTarget) -> Result<(), String> {
-    reject_unknown_fields(value, &["dirs", "gitignore"])?;
-    parse_workspace_yaml_setting("skills", value, target)?;
-    let lists_dirs = value
-        .get("dirs")
-        .and_then(Value::as_array)
-        .is_some_and(|dirs| !dirs.is_empty());
-    if target == YamlConfigTarget::Project && lists_dirs {
-        return Err(
-            "a project may set only an empty list, which turns agent skills off. Set the directories in the global config.yaml"
-                .to_string(),
-        );
-    }
-    Ok(())
+fn validate_fields(
+    key: &str,
+    value: &Value,
+    target: YamlConfigTarget,
+    fields: &[&str],
+) -> Result<(), String> {
+    reject_unknown_fields(value, fields)?;
+    parse_workspace_yaml_setting(key, value, target).map(|_| ())
 }
 
 fn reject_unknown_fields(value: &Value, allowed_fields: &[&str]) -> Result<(), String> {

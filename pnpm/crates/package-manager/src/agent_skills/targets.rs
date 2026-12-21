@@ -1,4 +1,7 @@
-use super::recorded_path;
+use super::{
+    SkillSource,
+    recorded_path,
+};
 use pnpm_config::Config;
 use std::{
     collections::{
@@ -56,24 +59,52 @@ pub(super) fn target_dirs(
     config: &Config,
     target_root: &Path,
     agent_dir: Option<&str>,
+    approved: &[SkillSource],
 ) -> Result<Vec<PathBuf>, (PathBuf, io::Error)> {
     let canonical_root =
         dunce::canonicalize(target_root).map_err(|error| (target_root.to_path_buf(), error))?;
     let mut seen = HashSet::new();
     let mut targets = Vec::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
+        reject_source_destination(&dir, approved).map_err(|error| (dir.clone(), error))?;
         if !create_dir_in_root(target_root, &dir).map_err(|error| (dir.clone(), error))? {
             continue;
         }
-        let canonical = dunce::canonicalize(&dir).map_err(|error| (dir.clone(), error))?;
-        if !pnpm_fs::is_subdir(&canonical_root, &canonical) {
-            continue;
-        }
-        if seen.insert(canonical) {
-            targets.push(dir);
+        if let Some(relative) =
+            resolved_target(&canonical_root, &dir).map_err(|error| (dir, error))?
+            && seen.insert(relative.clone())
+        {
+            targets.push(target_root.join(relative));
         }
     }
     Ok(targets)
+}
+
+fn reject_source_destination(dir: &Path, approved: &[SkillSource]) -> io::Result<()> {
+    let destination = pnpm_fs::realpath_missing(dir)?;
+    for source in approved {
+        // Discovery only accepts skills that resolve inside their package.
+        if !destination.starts_with(dunce::simplified(&source.package_dir)) {
+            continue;
+        }
+        let skills = source.package_dir.join("skills");
+        if destination.starts_with(dunce::canonicalize(&skills)?) {
+            return Err(source_destination_error());
+        }
+        for skill in &source.skills {
+            if destination.starts_with(dunce::canonicalize(skills.join(&skill.dir))?) {
+                return Err(source_destination_error());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn source_destination_error() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "Choose a skills.dirs destination outside the package's skills directory",
+    )
 }
 
 /// Whether the next sync would link into other directories than the ones
@@ -86,30 +117,39 @@ pub(super) fn targets_changed(
     agent_dir: Option<&str>,
     linked: &[String],
 ) -> bool {
-    let previous: BTreeSet<String> = linked
+    let previous: BTreeSet<_> = linked
         .iter()
         .map(Path::new)
         .filter_map(Path::parent)
-        .map(Path::to_string_lossy)
-        .map(|text| text.replace('\\', "/"))
+        .map(Path::to_path_buf)
         .collect();
     let Ok(canonical_root) = dunce::canonicalize(target_root) else {
         return true;
     };
-    let mut seen = HashSet::new();
     let mut current = BTreeSet::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
-        let Ok(canonical) = dunce::canonicalize(&dir) else { return true };
-        if !pnpm_fs::is_subdir(&canonical_root, &canonical) {
-            continue;
-        }
-        if seen.insert(canonical)
-            && let Some(path) = recorded_path(target_root, &dir)
-        {
-            current.insert(path);
+        match resolved_target(&canonical_root, &dir) {
+            Ok(Some(relative)) => {
+                current.insert(relative);
+            }
+            Ok(None) => {}
+            Err(_) => return true,
         }
     }
     previous != current
+}
+
+// Record the resolved directory so retargeting an alias cannot redirect cleanup.
+fn resolved_target(root: &Path, dir: &Path) -> io::Result<Option<PathBuf>> {
+    let canonical = dunce::canonicalize(dir)?;
+    let Ok(relative) = canonical.strip_prefix(root) else { return Ok(None) };
+    if relative.to_str().is_none() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "The resolved skill directory must be valid UTF-8",
+        ));
+    }
+    Ok(Some(relative.to_path_buf()))
 }
 
 fn create_dir_in_root(target_root: &Path, dir: &Path) -> io::Result<bool> {
@@ -190,6 +230,7 @@ fn candidate_dirs(config: &Config, target_root: &Path, agent_dir: Option<&str>) 
     };
     raw_dirs
         .into_iter()
+        .filter(|dir| recorded_path(target_root, dir).is_some())
         .filter(|dir| is_contained_in_workspace(target_root, dir))
         .collect()
 }

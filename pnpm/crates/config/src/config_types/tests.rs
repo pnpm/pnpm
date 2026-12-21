@@ -365,7 +365,7 @@ fn global_config_clearing_agrees_with_config_file_key_routing() {
 }
 
 #[test]
-fn a_project_may_write_only_an_empty_skills_dirs() {
+fn a_project_may_write_skill_directories_or_opt_out() {
     use crate::{
         YamlConfigTarget,
         validate_structured_setting,
@@ -373,9 +373,8 @@ fn a_project_may_write_only_an_empty_skills_dirs() {
     use serde_json::json;
 
     let list = json!({ "dirs": [".claude/skills"] });
-    let error = validate_structured_setting("skills", &list, YamlConfigTarget::Project)
-        .expect_err("a project list is refused");
-    assert!(error.contains("global config.yaml"), "{error}");
+    validate_structured_setting("skills", &list, YamlConfigTarget::Project)
+        .expect("a project list");
     validate_structured_setting("skills", &list, YamlConfigTarget::Global).expect("a global list");
     validate_structured_setting("skills", &json!({ "dirs": [] }), YamlConfigTarget::Project)
         .expect("a project opt-out");

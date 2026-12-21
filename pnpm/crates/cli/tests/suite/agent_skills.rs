@@ -415,35 +415,20 @@ fn approve_links_into_the_globally_configured_directories() {
 }
 
 #[test]
-fn a_project_skills_dirs_list_is_ignored_with_a_warning() {
+fn install_creates_the_project_skill_directory_on_a_fresh_clone() {
     let (harness, workspace) = project(
         PACKAGE,
         "skills:\n  dirs:\n    - .cursor/skills\npermissions:\n  '@pnpm.e2e/with-agent-skills':\n    skills: true\n",
     );
 
-    let assert = pnpm(&workspace)
+    fs::remove_dir_all(workspace.join(".claude")).expect("remove the detected agent directory");
+
+    pnpm(&workspace)
         .with_arg("install")
         .assert()
         .success();
 
-    let output = assert.get_output();
-    let output = format!(
-        "{}{}",
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    );
-    assert!(
-        output.contains(r#""skills.dirs" (Set it in the global config.yaml instead."#),
-        "{output}",
-    );
-    assert!(
-        workspace
-            .join(LINK)
-            .join("SKILL.md")
-            .is_file(),
-        "the detected directory is used",
-    );
-    assert!(!workspace.join(".cursor/skills").exists());
+    assert!(workspace.join(".cursor/skills/guide/SKILL.md").is_file());
     drop(harness);
 }
 

@@ -1289,8 +1289,7 @@ pub struct Config {
 
     /// `skills.dirs`: the agent skill directories, relative to the
     /// workspace root, that replace the detected ones. `Some(empty)` turns
-    /// agent skills off, and is the only value a project's
-    /// `pnpm-workspace.yaml` may set.
+    /// agent skills off.
     pub skills_dirs: Option<Vec<String>>,
 
     /// `skills.gitignore`. Read through

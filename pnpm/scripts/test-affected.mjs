@@ -47,7 +47,7 @@ const EXTERNAL_TEST_INPUTS = [
 // either the crate's own tests alone or the whole end-to-end suite.
 const E2E_AREAS = {
   'pnpm-lockfile': ['add', 'ci_frozen_lockfile', 'current_lockfile', 'dedupe', 'import', 'install', 'lockfile_dir', 'lockfile_format_v13', 'lockfile_only', 'lockfile_resolution_settings', 'remove', 'update'],
-  'pnpm-config': ['config_dependencies', 'config_get_set', 'config_home', 'config_includes', 'env', 'env_file', 'package_configs'],
+  'pnpm-config': ['agent_skills', 'config_dependencies', 'config_get_set', 'config_home', 'config_includes', 'env', 'env_file', 'package_configs'],
   'pnpm-fs': ['cas_linker', 'clean', 'deploy', 'global_virtual_store', 'hoisted_node_linker', 'install', 'link'],
   'pnpm-cargo-resolver': ['cargo_git_install', 'cargo_install'],
   'pnpm-git-fetcher': ['git_hosted_install'],
