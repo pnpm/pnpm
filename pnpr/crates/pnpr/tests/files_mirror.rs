@@ -23,7 +23,7 @@ use tower::ServiceExt;
 
 fn mirror(root: &TempDir, origin: &str, checksums: &str) -> Router {
     let path = root.path().join("config.yaml");
-    std::fs::write(&path, format!("storage: ./storage\nregistries:\n  runtimes: {{type: upstream, ecosystem: files, url: {origin}/dist/, public: true{checksums}}}\ndefaultRegistry: {{files: runtimes}}\n")).unwrap();
+    std::fs::write(&path, format!("storage: ./storage\nsecret: test-secret-key-32-chars-long-12\nregistries:\n  runtimes: {{type: upstream, ecosystem: files, url: {origin}/dist/, public: true{checksums}}}\ndefaultRegistry: {{files: runtimes}}\n")).unwrap();
     let mut config = pnpr_fixtures::load_seeded_config(
         &path,
         "127.0.0.1:4873".parse().unwrap(),
@@ -306,4 +306,16 @@ async fn a_row_with_extra_tokens_is_an_upstream_failure() {
         .create_async()
         .await;
     assert_eq!(get(&app, "/files/v1/b.tar.gz").await.status(), StatusCode::BAD_GATEWAY);
+}
+
+#[tokio::test]
+async fn a_manifest_cached_as_a_document_is_checked_once_checksums_are_enabled() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let _broken = serve_manifest(&mut origin, "<html>maintenance</html>".to_string()).await;
+    let plain = mirror(&tmp, &origin.url(), "");
+    assert_serves(&plain, "/files/v1/SHASUMS256.txt", "<html>maintenance</html>").await;
+    let checked = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt");
+    let manifest = get(&checked, "/files/v1/SHASUMS256.txt").await;
+    assert_eq!(manifest.status(), StatusCode::BAD_GATEWAY);
 }

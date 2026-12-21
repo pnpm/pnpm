@@ -187,7 +187,7 @@ impl Mirror<'_> {
         listed: &ListedFile<'_>,
     ) -> Result<Option<Response>, RegistryError> {
         let storage = &self.state.inner.storage;
-        let name = document_key(&listed.manifest_path);
+        let name = manifest_key(&listed.manifest_path);
         let ttl =
             self.upstream.packument_ttl().unwrap_or(self.state.inner.config.http.packument_ttl);
         let fresh = storage.read_upstream_document(self.namespace, &name, ttl).await?;
@@ -277,10 +277,13 @@ impl Mirror<'_> {
     /// its refusal never reaches a caller that may.
     async fn fetch_manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
         if self.upstream.ensure_may_fetch().is_err() {
-            return self.fetch_with(path, checked_manifest).await;
+            return self.fetch_with(&manifest_key(path), path, checked_manifest).await;
         }
         let flight = format!("{}\0{}", self.namespace, self.upstream.document_url(path));
-        let fetch = || async { self.fetch_with(path, checked_manifest).await.map_err(Arc::new) };
+        let fetch = || async {
+            self.fetch_with(&manifest_key(path), path, checked_manifest).await
+                .map_err(Arc::new)
+        };
         self.state.inner.proxy.manifest_fetches.0
             .work(flight, fetch)
             .await
@@ -288,21 +291,18 @@ impl Mirror<'_> {
     }
 
     async fn document(&self, path: &str) -> Result<Vec<u8>, RegistryError> {
-        self.fetch_with(path, |doc| Ok(doc.bytes)).await?.ok_or(RegistryError::NotFound)
+        self.fetch_with(&document_key(path), path, |doc| Ok(doc.bytes)).await?
+            .ok_or(RegistryError::NotFound)
     }
 
     async fn fetch_with(
         &self,
+        name: &CanonicalPackageName,
         path: &str,
         encode: impl FnOnce(FetchedDocument) -> Result<Vec<u8>, RegistryError>,
     ) -> Result<Option<Vec<u8>>, RegistryError> {
-        let name = document_key(path);
-        let request = UpstreamDocument {
-            name: &name,
-            relative_path: path,
-            accept: None,
-            limit: DOCUMENT_LIMIT,
-        };
+        let request =
+            UpstreamDocument { name, relative_path: path, accept: None, limit: DOCUMENT_LIMIT };
         load_upstream_document(self.state, self.upstream, self.namespace, request, encode).await
     }
 }
@@ -339,6 +339,13 @@ fn manifest_rows(manifest: &[u8]) -> Result<Vec<ShasumsFileItem>, &'static str> 
 /// share an entry.
 fn document_key(path: &str) -> CanonicalPackageName {
     CanonicalPackageName::from_stored(&sha256_hex(path.as_bytes()), ECOSYSTEM)
+}
+
+/// The cache key of a checksum manifest, apart from [`document_key`], so a
+/// copy cached unchecked as a document is never read as a checked manifest.
+fn manifest_key(path: &str) -> CanonicalPackageName {
+    let digest = sha256_hex(format!("checksums\0{path}").as_bytes());
+    CanonicalPackageName::from_stored(&digest, ECOSYSTEM)
 }
 
 fn content_type(path: &str) -> &'static str {
