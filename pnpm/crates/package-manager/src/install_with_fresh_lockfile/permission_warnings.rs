@@ -17,8 +17,7 @@ use pnpm_resolving_deps_resolver::ResolvedTree;
 use std::collections::HashMap;
 
 pub(super) fn warn_unused_permissions<Sink: Reporter>(config: &Config, tree: &ResolvedTree) {
-    if config.unused_permissions_policy
-        != pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+    if !warns_unused_permissions(config)
         || config.workspace_permission_selectors.is_empty()
     {
         return;
@@ -51,6 +50,14 @@ pub(super) fn warn_unused_permissions<Sink: Reporter>(config: &Config, tree: &Re
         "These package permissions matched no dependency: {}. The permissions are kept for future installs.",
         labels.join(", "),
     ));
+}
+
+fn warns_unused_permissions(config: &Config) -> bool {
+    match config.unused_permissions_policy {
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn => true,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore
+        | pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune => false,
+    }
 }
 
 /// Check each selector independently so overlapping rules can both match.

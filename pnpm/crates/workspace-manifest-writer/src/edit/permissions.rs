@@ -143,8 +143,19 @@ pub(crate) fn prune_permissions(
         // file.
         top_level_span(manifest.document.text(), BLOCK)?;
         // A section keeps its `unused` policy for future installs, so only
-        // its rules empty out.
+        // its rules empty out. The rewrite refuses a section whose text
+        // the scanner cannot edit: an inline shape (a multi-line flow
+        // `permissions: {`) would gain a second top-level block instead,
+        // and an escaped `rules` key would be duplicated beside its
+        // undecoded twin.
         if path.len() > 1 {
+            let text = manifest.document.text();
+            if super::scanning::unsupported_nested_map(text, path)
+                || (matches!(locate_mapping(text, path), Inline::Block)
+                    && locate(text, path).is_none())
+            {
+                return None;
+            }
             let empty = serde_json::json!({});
             super::nested::set_nested_entry(manifest, &[BLOCK], "rules", ("{}", &empty));
             manifest.permissions_rules = Some(IndexMap::new());
@@ -182,17 +193,26 @@ fn text_without_permissions(
         Inline::Unsupported => return None,
         Inline::Block => locate(text, path).map(|mapping| mapping.entries)?,
     };
-    // The decoded map keeps every key, so a count mismatch means the two
-    // views disagree (e.g. duplicate keys) and the block must stay
-    // untouched.
+    // Pair the spans with the decoded keys by name: the decoded map
+    // orders a package named `rules` or `unused` after the others while
+    // the spans stay in document order. A count mismatch (duplicate
+    // keys) or a key the decoded map does not hold (an escaped one, raw
+    // in the text) leaves the block untouched.
     if entries.len() != rules.len() {
         return None;
     }
-    let mut out = text.to_string();
-    for (entry, key) in entries.iter().zip(rules.keys()).rev() {
-        if prunable.contains(key) {
-            out.replace_range(entry.removal.clone(), "");
+    let mut removals = Vec::new();
+    for entry in entries {
+        if !rules.contains_key(&entry.key) {
+            return None;
         }
+        if prunable.contains(&entry.key) {
+            removals.push(entry.removal);
+        }
+    }
+    let mut out = text.to_string();
+    for span in removals.into_iter().rev() {
+        out.replace_range(span, "");
     }
     Some(out)
 }

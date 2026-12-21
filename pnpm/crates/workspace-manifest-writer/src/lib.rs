@@ -430,6 +430,13 @@ fn prune_version_policies(
         if let Some(change) = edit::prune_permissions(manifest, resolved) {
             pruned.permissions = Some(change);
             changed = true;
+            // The recorded install state merges both blocks' decisions, so
+            // a permissions prune must report the `allowBuilds` block even
+            // when it survives untouched: the patch keeps the block's own
+            // decision for a package its pruned permission shadowed.
+            if pruned.allow_builds.is_none() {
+                pruned.allow_builds = Some(edit::current_allow_builds(manifest));
+            }
         }
     }
     changed

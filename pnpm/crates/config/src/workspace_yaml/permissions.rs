@@ -93,8 +93,11 @@ impl Config {
     /// The `permissions.unused: prune` policy.
     #[must_use]
     pub fn prunes_unused_permissions(&self) -> bool {
-        self.unused_permissions_policy
-            == pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune
+        match self.unused_permissions_policy {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune => true,
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+            | pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore => false,
+        }
     }
 
     /// Turn agent skills off, for an install into a directory no project

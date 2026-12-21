@@ -282,7 +282,11 @@ impl WorkspaceSettings {
             })
             .collect();
         permissions.sort_unstable_keys();
-        let structured = config.unused_permissions_policy != UnusedPermissionsPolicy::Warn
+        let warns = match config.unused_permissions_policy {
+            UnusedPermissionsPolicy::Warn => true,
+            UnusedPermissionsPolicy::Ignore | UnusedPermissionsPolicy::Prune => false,
+        };
+        let structured = !warns
             || config.explicit_settings
                 .get("permissions")
                 .and_then(|value| value.get("unused"))

@@ -246,7 +246,27 @@ pub(crate) fn post_install_prune(
         Some(dir) => dir.to_path_buf(),
         None => derive_workspace_dir(config, current_manifest)?,
     };
-    prune_from_project_lockfiles(config, &workspace_dir, [workspace_dir.as_path()])
+    let package_names = if config.prunes_unused_permissions() {
+        load_cleanup_projects(&workspace_dir, config.managed_directories())?
+            .iter()
+            .filter_map(|project| workspace_package_name(project))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    prune_from_project_lockfiles(config, &workspace_dir, [workspace_dir.as_path()], &package_names)
+}
+
+/// The name a workspace project's manifest declares, when it declares
+/// one: `workspace:` and `link:` dependencies appear in importer entries,
+/// not in lockfile snapshots, so their permission entries would look
+/// unused to the prune.
+fn workspace_package_name(project: &Project) -> Option<String> {
+    project.manifest
+        .value()
+        .get("name")
+        .and_then(serde_json::Value::as_str)
+        .map(ToString::to_string)
 }
 
 /// The post-install exclude prune for a workspace with a lockfile per project
@@ -267,14 +287,18 @@ pub fn prune_against_project_lockfiles(
     if !config.lockfile || config.shares_one_lockfile() {
         return Ok(PrunedInstallExclusions::default());
     }
-    let mut project_dirs: Vec<PathBuf> =
-        load_cleanup_projects(workspace_dir, config.managed_directories())?
-            .into_iter()
-            .map(|project| project.root_dir)
-            .collect();
-    if project_dirs.is_empty() {
+    let projects = load_cleanup_projects(workspace_dir, config.managed_directories())?;
+    if projects.is_empty() {
         return Ok(PrunedInstallExclusions::default());
     }
+    let package_names: Vec<String> = projects
+        .iter()
+        .filter_map(workspace_package_name)
+        .collect();
+    let mut project_dirs: Vec<PathBuf> = projects
+        .into_iter()
+        .map(|project| project.root_dir)
+        .collect();
     let normalized_root = pnpm_fs::lexical_normalize(workspace_dir);
     if pnpm_package_manifest::project_manifest_path(workspace_dir).is_file()
         && !project_dirs
@@ -283,15 +307,24 @@ pub fn prune_against_project_lockfiles(
     {
         project_dirs.push(workspace_dir.to_path_buf());
     }
-    prune_from_project_lockfiles(config, workspace_dir, project_dirs.iter().map(PathBuf::as_path))
+    prune_from_project_lockfiles(
+        config,
+        workspace_dir,
+        project_dirs.iter().map(PathBuf::as_path),
+        &package_names,
+    )
 }
 
 fn prune_from_project_lockfiles<'a>(
     config: &Config,
     workspace_dir: &Path,
     project_dirs: impl IntoIterator<Item = &'a Path>,
+    workspace_package_names: &[String],
 ) -> Result<PrunedInstallExclusions, WriteWorkspaceCatalogsError> {
     let mut resolved = ResolvedPackageVersions::new();
+    for name in workspace_package_names {
+        resolved.entry(name.clone()).or_default();
+    }
     let mut pruned = PrunedInstallExclusions::default();
     let record_digests = PrunedInstallExclusions::enabled(config);
     for project_dir in project_dirs {

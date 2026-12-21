@@ -533,6 +533,7 @@ fn a_pruned_allow_builds_entry_is_not_a_drift() {
                 supported_architectures: None,
             },
             &[],
+            crate::install_state::settings::ComparedRegistryRoutes::Resolved,
         )
     };
 
@@ -589,6 +590,7 @@ fn a_pruned_allow_skills_entry_is_not_a_drift() {
                 supported_architectures: None,
             },
             &[],
+            crate::install_state::settings::ComparedRegistryRoutes::Resolved,
         )
     };
 

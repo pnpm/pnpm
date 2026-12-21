@@ -30,6 +30,13 @@ mod overrides;
 /// twice over the same source: once for the ordered top-level key list, once
 /// for the catalog values.
 #[derive(Default)]
+#[cfg_attr(
+    dylint_lib = "perfectionist",
+    expect(
+        perfectionist::too_many_struct_fields,
+        reason = "The fields mirror the pnpm-workspace.yaml blocks the writer edits."
+    )
+)]
 pub(crate) struct Manifest {
     /// `configDependencies:` clean-specifier entries. Object-form
     /// entries (the legacy `{ tarball?, integrity }` shape) are dropped

@@ -1,4 +1,5 @@
 use super::{
+    WriteWorkspaceCatalogsError,
     post_install_prune,
     prune_against_project_lockfiles,
     record_resolved_package_versions,
@@ -316,7 +317,7 @@ fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
 }
 
 #[test]
-fn skips_malformed_env_documents_when_pruning_unused_permissions() {
+fn skips_malformed_env_documents_without_pruning() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -333,15 +334,36 @@ fn skips_malformed_env_documents_when_pruning_unused_permissions() {
         workspace_dir.join("package.json"),
         serde_json::json!({ "name": "project" }),
     );
-    let mut config = Config::new();
-    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
-    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+    post_install_prune(&Config::new(), Some(workspace_dir), &manifest).expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
         .expect("read workspace settings");
-    assert!(yaml.contains("foo:"), "a resolved build placeholder survives");
-    assert!(!yaml.contains("stale:"), "an unused build placeholder is pruned");
+    assert!(yaml.contains("foo:") && yaml.contains("stale:"), "nothing is pruned:\n{yaml}");
+}
+
+#[test]
+fn a_malformed_env_document_fails_permissions_pruning() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(workspace_dir.join("pnpm-workspace.yaml"), "allowBuilds:\n  foo: true\n")
+        .expect("write workspace settings");
+    std::fs::write(
+        workspace_dir.join("pnpm-lock.yaml"),
+        "---\ninvalid: [\n---\nlockfileVersion: '9.0'\nsnapshots:\n  foo@1.0.0: {}\n",
+    )
+    .expect("write lockfile");
+    let manifest = PackageManifest::from_value(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "project" }),
+    );
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
+
+    let error = post_install_prune(&config, Some(workspace_dir), &manifest)
+        .map(|_| ())
+        .expect_err("a malformed env document cannot vouch for config dependencies");
+    assert!(matches!(error, WriteWorkspaceCatalogsError::LoadLockfile(_)), "{error:?}",);
 }
 
 #[test]
@@ -350,7 +372,7 @@ fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning()
     let workspace_dir = tmp.path();
     std::fs::write(
         workspace_dir.join("pnpm-workspace.yaml"),
-        "minimumReleaseAgeExclude:\n  - foo\nallowBuilds:\n  foo: set this to true or false\n  stale: set this to true or false\n",
+        "minimumReleaseAgeExclude:\n  - foo\n  - stale\nallowBuilds:\n  foo: set this to true or false\n  stale: set this to true or false\n",
     )
     .expect("write workspace settings");
     std::fs::write(
@@ -375,6 +397,40 @@ fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning()
         yaml.contains("stale: set this to true or false"),
         "an undecided placeholder is not pruned without `permissions.unused: prune`:\n{yaml}",
     );
+}
+
+#[test]
+fn permissions_of_workspace_linked_packages_survive_the_prune() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(
+        workspace_dir.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  linked-pkg: true\n  stale: false\n",
+    )
+    .expect("write workspace settings");
+    std::fs::write(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "linked-pkg" }).to_string(),
+    )
+    .expect("write project manifest");
+    std::fs::write(workspace_dir.join("pnpm-lock.yaml"), "lockfileVersion: '9.0'\nsnapshots: {}\n")
+        .expect("write lockfile");
+    let manifest = PackageManifest::from_value(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "linked-pkg" }),
+    );
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
+
+    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+
+    let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
+        .expect("read workspace settings");
+    assert!(
+        yaml.contains("linked-pkg: true"),
+        "a workspace-linked package is resolved without a snapshot:\n{yaml}",
+    );
+    assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
 }
 
 #[test]

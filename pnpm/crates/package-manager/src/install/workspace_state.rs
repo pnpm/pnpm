@@ -150,9 +150,9 @@ fn patch_allow_builds(
     permissions: Option<&pnpm_workspace_manifest_writer::PrunedPermissions>,
     config: &Config,
 ) {
-    if change.is_none() && permissions.is_none() {
-        return;
-    }
+    // The writer reports the block even when a permissions-only prune
+    // left it untouched, so a `None` change means nothing was pruned.
+    let Some(change) = change else { return };
     if config.allow_builds_override {
         return;
     }
@@ -167,34 +167,11 @@ fn patch_allow_builds(
         .flatten()
         .filter_map(|(name, value)| Some((name.clone(), value.as_bool()?)))
         .collect();
-    let (before, after) = match change {
-        Some(change) => (
-            effective_allow_builds(&change.before, &config.allow_builds_from_permissions),
-            effective_allow_builds(
-                &change.after.clone().unwrap_or_default(),
-                &surviving_permissions,
-            ),
-        ),
-        // The block was not touched; the prune only removed `permissions`
-        // entries from the effective map.
-        None => {
-            let before: std::collections::BTreeMap<String, bool> = config
-                .allow_builds
-                .iter()
-                .map(|(k, v)| (k.clone(), *v))
-                .collect();
-            let mut after = before.clone();
-            if let Some(pruned) = permissions {
-                for name in pruned.build.keys() {
-                    after.remove(name);
-                }
-            }
-            (before, after)
-        }
-    };
-    if recorded != before {
+    if recorded != effective_allow_builds(&change.before, &config.allow_builds_from_permissions) {
         return;
     }
+    let after =
+        effective_allow_builds(&change.after.clone().unwrap_or_default(), &surviving_permissions);
     *setting = (!after.is_empty()).then_some(
         after
             .into_iter()

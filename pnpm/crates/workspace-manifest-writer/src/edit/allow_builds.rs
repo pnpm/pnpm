@@ -76,16 +76,7 @@ pub(crate) fn prune_allow_builds(
     if prunable.is_empty() {
         return None;
     }
-    let decided = |builds: &IndexMap<String, AllowBuildValue>| {
-        builds
-            .iter()
-            .filter_map(|(key, value)| match value {
-                AllowBuildValue::Bool(allowed) => Some((key.clone(), *allowed)),
-                _ => None,
-            })
-            .collect::<std::collections::BTreeMap<_, _>>()
-    };
-    let before = decided(allow_builds);
+    let before = decided_allow_builds(allow_builds);
 
     // The decoded map came from this same text, so an empty key list means
     // the narrow re-parse failed; without it surviving entries can't be
@@ -119,8 +110,36 @@ pub(crate) fn prune_allow_builds(
         }
     }
     manifest.document.set_text(new_text);
-    let after = decided(manifest.allow_builds.as_ref().expect("the block survives"));
+    let after = decided_allow_builds(manifest.allow_builds.as_ref().expect("the block survives"));
     Some(crate::PrunedAllowBuilds { before, after: (!after.is_empty()).then_some(after) })
+}
+
+/// The block's decided entries as a no-change prune report: a
+/// permissions-only prune still moves the recorded `allowBuilds`, and the
+/// patch needs the surviving block decisions to keep entries a pruned
+/// permission merely shadowed.
+pub(crate) fn current_allow_builds(manifest: &Manifest) -> crate::PrunedAllowBuilds {
+    let decided = manifest.allow_builds
+        .as_ref()
+        .map(decided_allow_builds)
+        .unwrap_or_default();
+    crate::PrunedAllowBuilds {
+        after: (!decided.is_empty()).then_some(decided.clone()),
+        before: decided,
+    }
+}
+
+/// The decided entries of an `allowBuilds` map, name → decision.
+fn decided_allow_builds(
+    allow_builds: &IndexMap<String, AllowBuildValue>,
+) -> std::collections::BTreeMap<String, bool> {
+    allow_builds
+        .iter()
+        .filter_map(|(key, value)| match value {
+            AllowBuildValue::Bool(allowed) => Some((key.clone(), *allowed)),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The entries whose package the workspace no longer resolves. A value

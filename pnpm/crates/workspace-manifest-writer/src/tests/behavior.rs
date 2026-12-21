@@ -869,6 +869,20 @@ fn prune_permissions_leaves_an_escaped_block_key_untouched() {
 }
 
 #[test]
+fn prune_permissions_matches_entries_by_key_not_position() {
+    let original = "permissions:\n  rules:\n    build: true\n  kept:\n    build: false\n";
+    let out = run_prune_unused_permissions(Some(original), &["kept"]);
+    assert_eq!(out.as_deref(), Some("permissions:\n  kept:\n    build: false\n"));
+}
+
+#[test]
+fn prune_permissions_leaves_a_multi_line_flow_block_untouched() {
+    let original = "permissions: {\n  unused: prune,\n  rules: {foo: {build: true}},\n}\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
 fn prune_permissions_keeps_keys_with_no_provable_package_name() {
     let original = "permissions:\n  foo@git+https://github.com/org/foo.git:\n    build: true\n";
     let out = run_prune_unused_permissions(Some(original), &[]);

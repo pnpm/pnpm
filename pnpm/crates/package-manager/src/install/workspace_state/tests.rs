@@ -105,16 +105,37 @@ fn the_patch_is_refused_when_the_files_decisions_changed_since_the_record() {
 #[test]
 fn pruned_permissions_decisions_are_dropped_from_the_recorded_decisions() {
     let mut config = Config::new();
-    config.allow_builds =
-        HashMap::from([("foo".to_string(), true), ("obsolete".to_string(), false)]);
     config.allow_builds_from_permissions = HashMap::from([("obsolete".to_string(), false)]);
     let pruned = PrunedPermissions {
         build: BTreeMap::from([("obsolete".to_string(), false)]),
         skills: BTreeMap::new(),
     };
     let mut setting = Some(decisions(&[("foo", true), ("obsolete", false)]));
-    patch_allow_builds(&mut setting, None, Some(&pruned), &config);
+    patch_allow_builds(
+        &mut setting,
+        Some(&prune(&[("foo", true)], Some(&[("foo", true)]))),
+        Some(&pruned),
+        &config,
+    );
     assert_eq!(setting, Some(decisions(&[("foo", true)])));
+}
+
+#[test]
+fn a_pruned_permission_shadowing_a_block_entry_leaves_the_block_decision() {
+    let mut config = Config::new();
+    config.allow_builds_from_permissions = HashMap::from([("foo".to_string(), true)]);
+    let pruned = PrunedPermissions {
+        build: BTreeMap::from([("foo".to_string(), true)]),
+        skills: BTreeMap::new(),
+    };
+    let mut setting = Some(decisions(&[("foo", true)]));
+    patch_allow_builds(
+        &mut setting,
+        Some(&prune(&[("foo", false)], Some(&[("foo", false)]))),
+        Some(&pruned),
+        &config,
+    );
+    assert_eq!(setting, Some(decisions(&[("foo", false)])));
 }
 
 #[test]
