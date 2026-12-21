@@ -24,7 +24,10 @@ use pnpm_lockfile::{
     prune_env_lockfile,
     retain_config_dependencies,
 };
-use pnpm_package_manifest::PackageManifest;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_workspace::{
     FindWorkspaceDirError,
     FindWorkspaceProjectsError,
@@ -337,10 +340,7 @@ fn prune_from_project_lockfiles<'a>(
         let Some(lockfile) = loaded.map_err(WriteWorkspaceCatalogsError::LoadLockfile)? else {
             return Ok(PrunedInstallExclusions::default());
         };
-        record_resolved_package_versions(
-            lockfile.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
-            &mut resolved,
-        );
+        record_lockfile_packages(config, &lockfile, &mut resolved);
     }
     pruned.edits = prune_unresolved_entries(config, workspace_dir, resolved)?;
     Ok(pruned)
@@ -407,11 +407,47 @@ pub(crate) fn installed_prune_versions(
     }
     let mut versions = ResolvedPackageVersions::new();
     record_config_dependency_versions(config, workspace, &mut versions).ok()?;
-    record_resolved_package_versions(
-        installed.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
-        &mut versions,
-    );
+    record_lockfile_packages(config, &installed, &mut versions);
     Some(versions)
+}
+
+/// Records the packages `lockfile` resolves. Under
+/// `permissions.unused: prune` this includes the packages its importers
+/// link (`link:` versions), which have no snapshot yet stay installed.
+fn record_lockfile_packages(
+    config: &Config,
+    lockfile: &Lockfile,
+    resolved: &mut ResolvedPackageVersions,
+) {
+    record_resolved_package_versions(
+        lockfile.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
+        resolved,
+    );
+    if !config.prunes_unused_permissions() {
+        return;
+    }
+    let linked = lockfile.importers
+        .values()
+        .flat_map(|importer| {
+            importer.dependencies_by_groups([
+                DependencyGroup::Prod,
+                DependencyGroup::Dev,
+                DependencyGroup::Optional,
+            ])
+        });
+    for (alias, spec) in linked {
+        if spec.version.as_link_target().is_none() {
+            continue;
+        }
+        let name = spec.specifier
+            .strip_prefix("workspace:")
+            .and_then(|target| {
+                pnpm_deps_path::version_separator_index(target).map(|at| &target[..at])
+            })
+            .map(ToString::to_string)
+            .unwrap_or_else(|| alias.to_string());
+        resolved.entry(name).or_default();
+    }
 }
 
 /// Adds each snapshot key to `resolved` with its resolved version.

@@ -363,7 +363,7 @@ fn a_malformed_env_document_fails_permissions_pruning() {
     let error = post_install_prune(&config, Some(workspace_dir), &manifest)
         .map(|_| ())
         .expect_err("a malformed env document cannot vouch for config dependencies");
-    assert!(matches!(error, WriteWorkspaceCatalogsError::LoadLockfile(_)), "{error:?}",);
+    assert!(matches!(error, WriteWorkspaceCatalogsError::LoadLockfile(_)), "{error:?}");
 }
 
 #[test]
@@ -470,4 +470,46 @@ fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
             "an unresolved decision is pruned only under `permissions.unused: prune`, enabled: {enabled}",
         );
     }
+}
+
+#[test]
+fn permissions_of_linked_dependencies_survive_the_prune() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(
+        workspace_dir.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  external: true\n  aliased-target: true\n  stale: false\n",
+    )
+    .expect("write workspace settings");
+    std::fs::write(
+        workspace_dir.join("pnpm-lock.yaml"),
+        "lockfileVersion: '9.0'\n\
+         importers:\n  \
+         .:\n    \
+         dependencies:\n      \
+         external:\n        \
+         specifier: link:../external\n        \
+         version: link:../external\n      \
+         alias:\n        \
+         specifier: workspace:aliased-target@*\n        \
+         version: link:packages/aliased-target\n",
+    )
+    .expect("write lockfile");
+    let manifest = PackageManifest::from_value(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "project" }),
+    );
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
+
+    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+
+    let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
+        .expect("read workspace settings");
+    assert!(yaml.contains("external: true"), "a `link:` dependency stays:\n{yaml}");
+    assert!(
+        yaml.contains("aliased-target: true"),
+        "an aliased `workspace:` dependency stays under its package name:\n{yaml}",
+    );
+    assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
 }

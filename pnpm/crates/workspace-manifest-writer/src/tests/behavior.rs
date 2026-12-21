@@ -869,6 +869,14 @@ fn prune_permissions_leaves_an_escaped_block_key_untouched() {
 }
 
 #[test]
+fn prune_permissions_leaves_an_escaped_rules_key_untouched() {
+    let original =
+        "permissions:\n  unused: prune\n  \"ru\\u006ces\":\n    gone:\n      build: true\n";
+    let out = run_prune_unused_permissions(Some(original), &[]);
+    assert_eq!(out.as_deref(), Some(original));
+}
+
+#[test]
 fn prune_permissions_matches_entries_by_key_not_position() {
     let original = "permissions:\n  rules:\n    build: true\n  kept:\n    build: false\n";
     let out = run_prune_unused_permissions(Some(original), &["kept"]);

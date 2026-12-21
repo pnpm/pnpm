@@ -161,7 +161,7 @@ fn pruned_skills_decisions_are_dropped_from_the_recorded_decisions() {
             .collect(),
     );
     patch_allow_skills(&mut setting, Some(&pruned), &config);
-    assert_eq!(setting, Some(BTreeMap::from([("foo".to_string(), serde_json::Value::Bool(true))])),);
+    assert_eq!(setting, Some(BTreeMap::from([("foo".to_string(), serde_json::Value::Bool(true))])));
 }
 
 #[test]
