@@ -14,7 +14,7 @@ use pretty_assertions::assert_eq;
 /// reported as unrecognized before it can be reported as deprecated.
 #[test]
 fn every_deprecated_setting_is_a_known_setting() {
-    for (key, _) in DEPRECATED_SETTINGS {
+    for (key, ..) in DEPRECATED_SETTINGS {
         assert!(is_known_setting_key(key), "{key} is deprecated but not a known setting");
     }
 }

@@ -18,6 +18,7 @@ use derive_more::{
 use miette::Diagnostic;
 use pnpm_config::{
     Config,
+    NodeLinker,
     ProjectConfig,
     UnrecognizedSettings,
     WorkspaceKeyIssues,
@@ -195,6 +196,7 @@ pub(crate) struct UnrecognizedTaskSettingsError {
 /// warnings are out.
 pub(crate) fn report_workspace_key_issues(
     issues: &WorkspaceKeyIssues,
+    linker: NodeLinker,
     strict: bool,
 ) -> miette::Result<()> {
     if !issues.refused.is_empty() {
@@ -218,7 +220,7 @@ pub(crate) fn report_workspace_key_issues(
         ));
     }
     warn_unrecognized_permissions(&issues.unrecognized_permissions);
-    warn_spelling_and_deprecation_issues(issues);
+    warn_spelling_and_deprecation_issues(issues, linker);
     if !strict {
         return Ok(());
     }
@@ -238,12 +240,12 @@ pub(crate) fn key_issues_fail_when_strict(issues: &WorkspaceKeyIssues) -> bool {
 
 /// Warn about kebab-case spellings of known settings and about deprecated
 /// settings. Neither fails the command under `strict`.
-fn warn_spelling_and_deprecation_issues(issues: &WorkspaceKeyIssues) {
+fn warn_spelling_and_deprecation_issues(issues: &WorkspaceKeyIssues, linker: NodeLinker) {
     if !issues.non_camel_case.is_empty() {
         emit_config_warning(&non_camel_case_workspace_keys_warning(&issues.non_camel_case));
     }
     if !issues.deprecated.is_empty() {
-        emit_config_warning(&deprecated_workspace_keys_warning(&issues.deprecated));
+        emit_config_warning(&deprecated_workspace_keys_warning(&issues.deprecated, linker));
     }
 }
 
@@ -306,10 +308,18 @@ fn non_camel_case_workspace_keys_warning(keys: &[String]) -> String {
     )
 }
 
-fn deprecated_workspace_keys_warning(keys: &[String]) -> String {
+fn deprecated_workspace_keys_warning(keys: &[String], linker: NodeLinker) -> String {
     let keys = keys
         .iter()
-        .filter_map(|key| Some(format!(r#""{key}" ({})"#, deprecated_setting_advice(key)?)))
+        .filter_map(|key| {
+            let (supported, advice) = deprecated_setting_advice(key)?;
+            let action = if linker == supported {
+                advice
+            } else {
+                "remove it if you only use the current linker"
+            };
+            Some(format!(r#""{key}" ({action})"#))
+        })
         .collect::<Vec<_>>()
         .join(", ");
     format!("The following settings in pnpm-workspace.yaml are deprecated: {keys}.")

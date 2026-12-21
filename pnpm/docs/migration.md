@@ -35,7 +35,15 @@ pnpm fails with `ERR_PNPM_UNSCOPED_AUTH` when a `.npmrc`, `auth.ini`, or the com
 
 ### The flat hoisting settings are deprecated
 
-pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. Move them into the [`nodeLinker`](./settings/node-modules.md#nodelinker) object, which pnpm 12.23.0 and newer read:
+pnpm warns about `hoist`, `hoistPattern`, `publicHoistPattern`, `shamefullyHoist`, and `hoistingLimits` in `pnpm-workspace.yaml`. They still apply. pnpm 12.23.0 and newer accept the [`nodeLinker`](./settings/node-modules.md#nodelinker) object.
+
+Keep your current linker. Remove settings that none of your linkers use.
+
+- With `hoisted`, move only `hoistingLimits` into the `nodeLinker` object.
+- With `isolated`, move `hoistPattern` to `hoist.private` and `publicHoistPattern` to `hoist.public`. For `shamefullyHoist: false`, set `public: []`.
+- With `pnp` or `loaded`, remove all five settings.
+
+For example, a project with `shamefullyHoist: true` and `hoist: false` can keep its layout with this configuration.
 
 ```yaml title="pnpm-workspace.yaml"
 nodeLinker:

@@ -49,7 +49,25 @@ fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
     assert_success(&output);
     assert_contains(
         &stderr(&output),
-        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated: "shamefullyHoist" (use "hoist.public" in the "nodeLinker" object)."#,
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated: "shamefullyHoist" (set "hoist.public" in the "nodeLinker" object to ['*'] for true or [] for false)."#,
+    );
+}
+
+#[test]
+fn hoisted_linker_warns_to_remove_shamefully_hoist() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_plain_manifest(&workspace);
+    write_workspace_yaml(
+        &workspace,
+        "nodeLinker: hoisted\nshamefullyHoist: true\npackages:\n  - .\n",
+    );
+
+    let output = run(pacquet, root.path(), &["install", "--lockfile-only"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#""shamefullyHoist" (remove it if you only use the current linker)"#,
     );
 }
 

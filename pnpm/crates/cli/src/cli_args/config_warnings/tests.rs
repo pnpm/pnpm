@@ -113,6 +113,7 @@ mod workspace_key_issues {
         report_workspace_key_issues,
     };
     use pnpm_config::{
+        NodeLinker,
         UnrecognizedSettings,
         WorkspaceKeyIssues,
     };
@@ -143,9 +144,11 @@ mod workspace_key_issues {
             unrecognized: vec!["minimumReleaseAg".to_string()],
             ..WorkspaceKeyIssues::default()
         };
-        report_workspace_key_issues(&issues, false).expect("a warning, not an error");
-        let error =
-            report_workspace_key_issues(&issues, true).expect_err("strict must fail").to_string();
+        report_workspace_key_issues(&issues, NodeLinker::Isolated, false)
+            .expect("a warning, not an error");
+        let error = report_workspace_key_issues(&issues, NodeLinker::Isolated, true)
+            .expect_err("strict must fail")
+            .to_string();
         assert_eq!(
             error,
             "The following settings in pnpm-workspace.yaml are not recognized by this version of \
@@ -162,9 +165,11 @@ mod workspace_key_issues {
             },
             ..WorkspaceKeyIssues::default()
         };
-        report_workspace_key_issues(&issues, false).expect("a warning, not an error");
-        let error =
-            report_workspace_key_issues(&issues, true).expect_err("strict must fail").to_string();
+        report_workspace_key_issues(&issues, NodeLinker::Isolated, false)
+            .expect("a warning, not an error");
+        let error = report_workspace_key_issues(&issues, NodeLinker::Isolated, true)
+            .expect_err("strict must fail")
+            .to_string();
         assert_eq!(
             error,
             "The following task settings in pnpm-workspace.yaml are not recognized by this \
@@ -183,8 +188,9 @@ mod workspace_key_issues {
             },
             ..WorkspaceKeyIssues::default()
         };
-        let error =
-            report_workspace_key_issues(&issues, true).expect_err("strict must fail").to_string();
+        let error = report_workspace_key_issues(&issues, NodeLinker::Isolated, true)
+            .expect_err("strict must fail")
+            .to_string();
         assert_eq!(
             error,
             "The following task settings in pnpm-workspace.yaml are not recognized by this \
@@ -206,18 +212,37 @@ mod workspace_key_issues {
             },
             ..WorkspaceKeyIssues::default()
         };
-        let error =
-            report_workspace_key_issues(&issues, true).expect_err("strict must fail").to_string();
+        let error = report_workspace_key_issues(&issues, NodeLinker::Isolated, true)
+            .expect_err("strict must fail")
+            .to_string();
         assert!(error.contains("minimumReleaseAg"), "unexpected error: {error}");
     }
 
     #[test]
-    fn deprecated_keys_name_what_to_do_instead() {
-        assert_eq!(
-            deprecated_workspace_keys_warning(&["shamefullyHoist".to_string()]),
-            "The following settings in pnpm-workspace.yaml are deprecated: \
-             \"shamefullyHoist\" (use \"hoist.public\" in the \"nodeLinker\" object).",
-        );
+    fn deprecated_keys_only_suggest_options_the_linker_accepts() {
+        for linker in
+            [NodeLinker::Isolated, NodeLinker::Hoisted, NodeLinker::Pnp, NodeLinker::Loaded]
+        {
+            for (key, supported) in [
+                ("hoist", NodeLinker::Isolated),
+                ("hoistPattern", NodeLinker::Isolated),
+                ("publicHoistPattern", NodeLinker::Isolated),
+                ("shamefullyHoist", NodeLinker::Isolated),
+                ("hoistingLimits", NodeLinker::Hoisted),
+            ] {
+                let warning = deprecated_workspace_keys_warning(&[key.to_string()], linker);
+                assert_eq!(
+                    warning.contains("remove it"),
+                    linker != supported,
+                    "{linker:?}: {warning}"
+                );
+                assert_eq!(
+                    warning.contains("nodeLinker"),
+                    linker == supported,
+                    "{linker:?}: {warning}"
+                );
+            }
+        }
     }
 
     /// A deprecated setting still applies, so even the running pnpm being
@@ -228,12 +253,13 @@ mod workspace_key_issues {
             deprecated: vec!["shamefullyHoist".to_string()],
             ..WorkspaceKeyIssues::default()
         };
-        report_workspace_key_issues(&issues, true).expect("a warning, not an error");
+        report_workspace_key_issues(&issues, NodeLinker::Isolated, true)
+            .expect("a warning, not an error");
     }
 
     #[test]
     fn a_clean_file_reports_nothing_even_when_strict() {
-        report_workspace_key_issues(&WorkspaceKeyIssues::default(), true)
+        report_workspace_key_issues(&WorkspaceKeyIssues::default(), NodeLinker::Isolated, true)
             .expect("nothing to report");
     }
 }

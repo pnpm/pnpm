@@ -122,7 +122,11 @@ impl ConfigWarnings {
             return Ok(());
         }
         emit_npmrc_warnings(&config.npmrc_warnings);
-        report_workspace_key_issues(&config.workspace_key_issues, self.strict(config, dir))
+        report_workspace_key_issues(
+            &config.workspace_key_issues,
+            config.node_linker,
+            self.strict(config, dir),
+        )
     }
 
     /// Whether [`Self::report`] fails the command, which reports nothing.
