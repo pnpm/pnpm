@@ -31,8 +31,6 @@ use crate::{
 
 const AUTHORIZATION: &str = "Bearer mirror-token";
 
-/// The mirror answers the API reads and the download. github.com is never
-/// asked, and the lockfile still names it.
 #[tokio::test]
 async fn a_mirror_serves_the_release_while_the_lockfile_names_github() {
     let mut server = Server::new_async().await;
