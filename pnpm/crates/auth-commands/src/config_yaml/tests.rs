@@ -440,12 +440,14 @@ fn a_reroute_restores_a_snapshot_declaration_removed_by_the_login() {
 registries:
   https://old.example/:
     serverType: pnpr
-    scopes: ['@acme']
+    scopes: ['@acme', '@other']
 ";
     let current = "\
 registries:
   https://registry.example/:
     scopes: ['@acme']
+  https://other.example/:
+    scopes: ['@other']
 ";
 
     assert_eq!(
@@ -454,6 +456,9 @@ registries:
             "https://old.example/": {
                 "serverType": "pnpr",
                 "scopes": ["@acme"],
+            },
+            "https://other.example/": {
+                "scopes": ["@other"],
             },
         }),
     );

@@ -274,7 +274,11 @@ fn registries_restored_declared(
                         .any(|existing| existing.as_str() == Some(scope))
                 });
             if had_scope && !registries.contains_key(url) {
-                registries.insert(url.clone(), declaration.clone());
+                let mut declaration = declaration.clone();
+                if let Some(scopes) = declaration.get_mut("scopes").and_then(Value::as_array_mut) {
+                    scopes.retain(|existing| existing.as_str() == Some(scope));
+                }
+                registries.insert(url.clone(), declaration);
             }
         }
     }
