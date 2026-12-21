@@ -392,5 +392,5 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
     Some(file_name.to_str()?.to_string())
 }
 
-#[cfg(target_os = "wasi")]
+#[cfg(any(target_os = "wasi", test))]
 mod wasm_shim;

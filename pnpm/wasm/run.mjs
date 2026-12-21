@@ -30,6 +30,7 @@ export async function runWasm (file, options = {}) {
       PNPM_WASM_PID: String(process.pid),
       PNPM_WASM_TMPDIR: tmpdir(),
       PNPM_WASM_EXECUTABLE: options.executable ? path.resolve(options.executable) : fileURLToPath(new URL('./pnpm.mjs', import.meta.url)),
+      PNPM_WASM_NODE: process.execPath,
       PNPM_WASM_RUNTIME: fileURLToPath(import.meta.url),
       PNPM_WASM_ARTIFACT: path.resolve(file),
     },
