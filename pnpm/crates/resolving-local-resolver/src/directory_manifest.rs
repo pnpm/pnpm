@@ -148,10 +148,10 @@ fn publishing_project_manifest(
 #[derive(Debug)]
 pub struct WorkspaceProjectManifests {
     packages: Arc<WorkspacePackages>,
-    /// Each project's name and version in `packages`, by its lexically
-    /// normalized directory. Built by the first lookup, since most installs
-    /// resolve no local directory.
-    keys_by_dir: OnceLock<HashMap<PathBuf, (String, String)>>,
+    /// Each project's place in `packages`, by its lexically normalized
+    /// directory. Built by the first lookup, since most installs resolve no
+    /// local directory.
+    keys_by_dir: OnceLock<HashMap<PathBuf, ProjectKey>>,
 }
 
 impl WorkspaceProjectManifests {
@@ -168,23 +168,33 @@ impl WorkspaceProjectManifests {
 
     #[must_use]
     pub fn manifest_at(&self, normalized_dir: &Path) -> Option<&Value> {
-        let (name, version) = self.keys_by_dir.get_or_init(|| self.index()).get(normalized_dir)?;
-        Some(&self.packages.get(name)?.get(version)?.manifest)
+        let key = self.keys_by_dir.get_or_init(|| self.index()).get(normalized_dir)?;
+        let package = self.packages.get(&key.name)?.get(&key.version)?;
+        Some(&package.projects().nth(key.position)?.manifest)
     }
 
-    fn index(&self) -> HashMap<PathBuf, (String, String)> {
-        self.packages
-            .iter()
-            .flat_map(|(name, versions)| {
-                versions
-                    .iter()
-                    .map(move |(version, package)| {
-                        let dir = pnpm_fs::lexical_normalize(&package.root_dir);
-                        (dir, (name.clone(), version.clone()))
-                    })
-            })
-            .collect()
+    fn index(&self) -> HashMap<PathBuf, ProjectKey> {
+        let mut keys_by_dir = HashMap::new();
+        for (name, versions) in self.packages.iter() {
+            for (version, package) in versions {
+                for (position, project) in package.projects().enumerate() {
+                    let key = ProjectKey { name: name.clone(), version: version.clone(), position };
+                    keys_by_dir.insert(pnpm_fs::lexical_normalize(&project.root_dir), key);
+                }
+            }
+        }
+        keys_by_dir
     }
+}
+
+/// Where a project sits in [`WorkspacePackages`]: the entry for its name and
+/// version, and its position in that entry's
+/// [`projects`](pnpm_resolving_resolver_base::WorkspacePackage::projects).
+#[derive(Debug)]
+struct ProjectKey {
+    name: String,
+    version: String,
+    position: usize,
 }
 
 #[cfg(test)]

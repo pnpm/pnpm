@@ -164,7 +164,7 @@ impl<Cache: PackageMetaCache + 'static> NpmResolver<Cache> {
         workspace_packages_active: Option<&Arc<WorkspacePackages>>,
     ) -> Result<Option<ResolveResult>, ResolveError> {
         if let Some(result) =
-            workspace_shadow_pick(workspace_packages_active, spec, picked, wanted_dependency, opts)
+            workspace_shadow_pick(workspace_packages_active, spec, picked, wanted_dependency, opts)?
         {
             return Ok(Some(result));
         }

@@ -142,6 +142,18 @@ pub struct WantedDependency {
 pub struct WorkspacePackage {
     pub root_dir: PathBuf,
     pub manifest: DependencyManifest,
+    /// The other workspace projects with the same name and version, each
+    /// with no `duplicates` of its own. A spec that picks an entry with any
+    /// of them cannot tell the projects apart, so the pick fails.
+    pub duplicates: Vec<WorkspacePackage>,
+}
+
+impl WorkspacePackage {
+    /// This project followed by its [`duplicates`](Self::duplicates): every
+    /// workspace project with this name and version.
+    pub fn projects(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.duplicates)
+    }
 }
 
 /// Workspace packages indexed by version string.

@@ -373,6 +373,7 @@ fn workspace_project_dirs(ctx: &TreeCtx) -> &HashSet<PathBuf> {
             .iter()
             .flat_map(|packages| packages.values())
             .flat_map(|versions| versions.values())
+            .flat_map(pnpm_resolving_resolver_base::WorkspacePackage::projects)
             .flat_map(|package| {
                 let linked = pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
                     &package.root_dir,

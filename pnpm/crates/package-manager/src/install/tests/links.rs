@@ -54,6 +54,7 @@ fn exclude_linked_dependencies_drops_matching_workspace_ranges() {
         pnpm_resolving_resolver_base::WorkspacePackage {
             root_dir: std::path::PathBuf::from("linked"),
             manifest: serde_json::json!({ "name": "linked", "version": "1.1.0" }),
+            duplicates: Vec::new(),
         },
     )]);
     let workspace_packages = pnpm_resolving_resolver_base::WorkspacePackages::from([
@@ -105,6 +106,7 @@ fn exclude_linked_dependencies_keeps_registry_selected_workspace_ranges() {
             pnpm_resolving_resolver_base::WorkspacePackage {
                 root_dir: std::path::PathBuf::from("linked"),
                 manifest: serde_json::json!({ "name": "linked", "version": "1.0.0" }),
+                duplicates: Vec::new(),
             },
         )]),
     )]);

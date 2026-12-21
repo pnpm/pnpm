@@ -267,6 +267,9 @@ pub(crate) fn lockfile_root_for(
 /// entries (`{ rootDir, manifest }`) consumed by the resolver.
 /// Projects whose manifest lacks a name are skipped. A missing or null
 /// version is indexed as `0.0.0`; malformed non-string versions are skipped.
+/// The first project with a given name and version holds the entry; later
+/// ones are listed in its
+/// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates).
 #[must_use]
 pub fn build_workspace_packages_map(
     projects: Option<&[pnpm_workspace::Project]>,
@@ -341,15 +344,23 @@ fn insert_workspace_package(
             version.to_string()
         }
     };
-    map.entry(name)
+    let package = pnpm_resolving_resolver_base::WorkspacePackage {
+        root_dir: root_dir.to_path_buf(),
+        manifest: dependency_manifest.value().clone(),
+        duplicates: Vec::new(),
+    };
+    match map
+        .entry(name)
         .or_default()
-        .insert(
-            version,
-            pnpm_resolving_resolver_base::WorkspacePackage {
-                root_dir: root_dir.to_path_buf(),
-                manifest: dependency_manifest.value().clone(),
-            },
-        );
+        .entry(version)
+    {
+        std::collections::btree_map::Entry::Vacant(entry) => {
+            entry.insert(package);
+        }
+        std::collections::btree_map::Entry::Occupied(mut entry) => {
+            entry.get_mut().duplicates.push(package);
+        }
+    }
 }
 
 /// Build the `projects` map for [`WorkspaceState`] from the

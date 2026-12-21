@@ -51,6 +51,9 @@ pub(super) fn workspace_fallback(
         {
             Err(Box::new(ws_err))
         }
+        Err(ws_err @ ResolveFromWorkspaceError::AmbiguousWorkspacePackage { .. }) => {
+            Err(Box::new(ws_err))
+        }
         Err(_) => Err(registry_error),
     }
 }
@@ -63,19 +66,22 @@ pub(super) fn workspace_shadow_pick(
     picked: &PickedFromRegistry,
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
-) -> Option<ResolveResult> {
-    if spec.revision.is_some() {
-        return None;
-    }
-    let mut result =
-        try_workspace_shadow(workspace_packages?, spec, &picked.version, wanted_dependency, opts)?;
+) -> Result<Option<ResolveResult>, ResolveError> {
+    let Some(workspace_packages) = workspace_packages.filter(|_| spec.revision.is_none()) else {
+        return Ok(None);
+    };
+    let Some(mut result) =
+        try_workspace_shadow(workspace_packages, spec, &picked.version, wanted_dependency, opts)?
+    else {
+        return Ok(None);
+    };
     result.package.latest = latest_allowed_by_policy(
         &picked.meta,
         opts.policy.published_by,
         opts.policy.published_by_exclude.as_ref(),
     )
     .map(str::to_string);
-    Some(result)
+    Ok(Some(result))
 }
 
 /// The local package `preferWorkspacePackages` picks over the registry, when
@@ -90,30 +96,32 @@ pub(super) fn prefer_workspace_pick(
     spec: &RegistryPackageSpec,
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
-) -> Option<ResolveResult> {
+) -> Result<Option<ResolveResult>, ResolveError> {
     let eligible = opts.project.prefer_workspace_packages
         && spec.revision.is_none()
         && opts.policy.trust_policy != Some(TrustPolicy::NoDowngrade)
         && !opts.refresh.update_checksums
         && !opts.project.inject_workspace_packages
         && !wanted_dependency.injected.unwrap_or(false);
-    if !eligible {
-        return None;
-    }
-    let matching_name = workspace_packages?.get(spec.name.as_str())?;
-    if matching_name.len() != 1 {
-        return None;
-    }
-    let local_version = pick_matching_local_version_or_null(matching_name, spec)?;
-    let local_package = matching_name.get(&local_version)?;
-    Some(resolve_from_local_package(
+    let local_package = workspace_packages
+        .filter(|_| eligible)
+        .and_then(|workspace_packages| workspace_packages.get(spec.name.as_str()))
+        .filter(|matching_name| matching_name.len() == 1)
+        .and_then(|matching_name| {
+            let local_version = pick_matching_local_version_or_null(matching_name, spec)?;
+            matching_name.get(&local_version)
+        });
+    let Some(local_package) = local_package else { return Ok(None) };
+    resolve_from_local_package(
         local_package,
         wanted_dependency,
         false,
         opts.project.project_dir.as_path(),
         opts.project.lockfile_dir.as_path(),
         saved_specifier_options(opts),
-    ))
+    )
+    .map(Some)
+    .map_err(|err| Box::new(err) as ResolveError)
 }
 
 /// The spec a wanted dependency names, or `None` when the npm resolver does
@@ -188,40 +196,38 @@ pub(super) fn try_workspace_shadow(
     picked: &PackageVersion,
     wanted_dependency: &WantedDependency,
     opts: &ResolveOptions,
-) -> Option<ResolveResult> {
-    let matching_name = workspace_packages.get(picked.name.as_str())?;
+) -> Result<Option<ResolveResult>, ResolveError> {
+    let Some(matching_name) = workspace_packages.get(picked.name.as_str()) else {
+        return Ok(None);
+    };
     let hard_link =
         opts.project.inject_workspace_packages || wanted_dependency.injected.unwrap_or(false);
     let project_dir = opts.project.project_dir.as_path();
     let lockfile_dir = opts.project.lockfile_dir.as_path();
 
     let picked_version_string = picked.version.to_string();
-    if let Some(matched) = matching_name.get(&picked_version_string) {
-        return Some(resolve_from_local_package(
-            matched,
-            wanted_dependency,
-            hard_link,
-            project_dir,
-            lockfile_dir,
-            saved_specifier_options(opts),
-        ));
-    }
-
-    let local_version = pick_matching_local_version_or_null(matching_name, spec)?;
-    let prefer = opts.project.prefer_workspace_packages
-        || Version::parse(&local_version).is_ok_and(|local_parsed| local_parsed >= picked.version);
-    if !prefer {
-        return None;
-    }
-    let local_package = matching_name.get(&local_version)?;
-    Some(resolve_from_local_package(
+    let local_package = matching_name
+        .get(&picked_version_string)
+        .or_else(|| {
+            let local_version = pick_matching_local_version_or_null(matching_name, spec)?;
+            let prefer = opts.project.prefer_workspace_packages
+                || Version::parse(&local_version)
+                    .is_ok_and(|local_parsed| local_parsed >= picked.version);
+            prefer
+                .then(|| matching_name.get(&local_version))
+                .flatten()
+        });
+    let Some(local_package) = local_package else { return Ok(None) };
+    resolve_from_local_package(
         local_package,
         wanted_dependency,
         hard_link,
         project_dir,
         lockfile_dir,
         saved_specifier_options(opts),
-    ))
+    )
+    .map(Some)
+    .map_err(|err| Box::new(err) as ResolveError)
 }
 
 /// Build the [`ResolveFromWorkspaceOptions`] bag the workspace

@@ -64,7 +64,7 @@ pub(crate) async fn fast_path_pick(
     {
         return Ok(Some(result));
     }
-    Ok(prefer_workspace_pick(workspace_packages_active, spec, wanted_dependency, opts))
+    prefer_workspace_pick(workspace_packages_active, spec, wanted_dependency, opts)
 }
 
 /// Offline, the picker had no metadata to choose from.
