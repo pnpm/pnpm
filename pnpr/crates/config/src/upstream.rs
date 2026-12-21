@@ -66,11 +66,22 @@ pub struct UpstreamCaching {
     pub tarballs: bool,
     /// Serve cached npm tarballs regardless of the age of their package metadata.
     pub immutable_tarballs: bool,
-    /// The checksum manifest of a `files` upstream, such as `SHASUMS256.txt`.
-    /// Each top-level directory of the upstream holds one, listing the files
-    /// under that directory. A listed file is verified and cached as an
-    /// artifact. `None` serves every file as a size-limited document.
-    pub checksums: Option<String>,
+    /// Where a `files` upstream's checksums come from. A file with a checksum
+    /// is verified and cached as an artifact. `None` serves every file as a
+    /// size-limited document.
+    pub checksums: Option<FileChecksums>,
+}
+
+/// The source of a `files` upstream's checksums.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FileChecksums {
+    /// A manifest such as `SHASUMS256.txt` in each top-level directory of
+    /// the upstream, listing the files under that directory.
+    Manifest(String),
+    /// The digest GitHub's API reports for each release asset. The upstream
+    /// is the API (`https://api.github.com`), served in GitHub's own layout:
+    /// see the `files` ecosystem's GitHub surface.
+    GitHub,
 }
 
 #[derive(Debug, Clone)]

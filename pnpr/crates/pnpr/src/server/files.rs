@@ -5,6 +5,8 @@
 //! the upstream's checksum manifest lists is an artifact: verified against
 //! the manifest and cached for good. Every other file is a document: cached
 //! for the metadata freshness window and bounded in size.
+//!
+//! A GitHub upstream serves GitHub's own layout instead: see [`github`].
 
 use super::{
     AppState,
@@ -29,6 +31,7 @@ use axum::{
     Router,
     extract::{
         Path,
+        RawQuery,
         State,
     },
     http::header,
@@ -42,7 +45,10 @@ use pnpm_crypto_shasums_file::{
     ShasumsFileItem,
     parse_shasums_file,
 };
-use pnpr_config::is_plain_file_name;
+use pnpr_config::{
+    FileChecksums,
+    is_plain_file_name,
+};
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
@@ -52,6 +58,8 @@ use pnpr_upstream::{
     Upstream,
 };
 use std::sync::Arc;
+
+mod github;
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Files;
 
@@ -69,6 +77,7 @@ async fn get_file(
     State(state): State<AppState>,
     AuthedCaller(identity): AuthedCaller,
     Path(raw_path): Path<String>,
+    RawQuery(query): RawQuery,
 ) -> Response {
     let (registry, path) = split_registry_prefix(&raw_path);
     if !is_mirrored_path(path) {
@@ -77,7 +86,8 @@ async fn get_file(
     let Some(target) = addressed_registry(&state, registry, ECOSYSTEM) else {
         return not_found();
     };
-    let response = file_response(&state, &identity, &target, path).await
+    let request = FileRequest { path, query: query.as_deref() };
+    let response = file_response(&state, &identity, &target, request).await
         .unwrap_or_else(IntoResponse::into_response);
     caller_scoped(&state, ECOSYSTEM, registry, Some(PACKAGE), response)
 }
@@ -87,17 +97,29 @@ fn is_mirrored_path(path: &str) -> bool {
     path.split('/').all(is_plain_file_name)
 }
 
+/// The requested path below the registry, and the query string, which only
+/// the GitHub API's paged lists read.
+struct FileRequest<'request> {
+    path: &'request str,
+    query: Option<&'request str>,
+}
+
 async fn file_response(
     state: &AppState,
     identity: &Identity,
     target: &str,
-    path: &str,
+    FileRequest { path, query }: FileRequest<'_>,
 ) -> Result<Response, RegistryError> {
     let key = CanonicalPackageName::from_stored(PACKAGE, ECOSYSTEM);
     let source = resolve_ecosystem_source(state, target, ECOSYSTEM, PACKAGE);
-    let manifest = checksum_manifest(state, &source);
+    let checksums = file_checksums(state, &source);
     let (upstream, namespace) = upstream_for(state, identity, &source, &key)?;
     let mirror = Mirror { state, upstream: &upstream, namespace: &namespace, key: &key };
+    let manifest = match checksums {
+        Some(FileChecksums::GitHub) => return github::response(&mirror, path, query).await,
+        Some(FileChecksums::Manifest(manifest)) => Some(manifest),
+        None => None,
+    };
     let is_manifest = manifest.as_deref().is_some_and(|manifest| is_manifest_path(path, manifest));
     if let Some(manifest) = manifest
         && let Some(listed) = ListedFile::of(path, &manifest)
@@ -121,7 +143,7 @@ fn is_manifest_path(path: &str, manifest: &str) -> bool {
         .is_some_and(|(_, entry)| entry == manifest)
 }
 
-fn checksum_manifest(state: &AppState, source: &RegistrySource) -> Option<String> {
+fn file_checksums(state: &AppState, source: &RegistrySource) -> Option<FileChecksums> {
     let RegistrySource::Upstream(name) = source else { return None };
     state
         .routing()

@@ -1,7 +1,7 @@
 use super::{
     GITHUB_DOWNLOAD_URL,
+    ReleaseDownload,
     ReleaseDownloadFallback,
-    ReleaseFile,
 };
 use crate::{
     GitHubAuth,
@@ -16,7 +16,8 @@ use pnpm_network::ThrottledClient;
 use pretty_assertions::assert_eq;
 
 fn parse(url: &str) -> Option<(String, String, String)> {
-    ReleaseFile::parse(GITHUB_DOWNLOAD_URL, url).map(|file| (file.repository, file.tag, file.name))
+    ReleaseDownload::parse(GITHUB_DOWNLOAD_URL, url)
+        .map(|file| (file.repository, file.tag, file.name))
 }
 
 #[test]
@@ -166,7 +167,7 @@ async fn a_refused_request_is_an_error() {
 
 #[test]
 fn a_tag_is_escaped_once_and_keeps_its_slashes() {
-    let file = |tag: &str| ReleaseFile {
+    let file = |tag: &str| ReleaseDownload {
         repository: "acme/tool".to_string(),
         tag: tag.to_string(),
         name: "tool.zip".to_string(),

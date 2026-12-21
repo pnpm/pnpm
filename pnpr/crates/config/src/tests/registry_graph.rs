@@ -608,7 +608,28 @@ fn files_registries_are_upstream_only_and_alone_read_checksums() {
     let valid = "registries:\n  runtimes: { type: upstream, ecosystem: files, url: 'https://nodejs.org/dist/', public: true, checksums: SHASUMS256.txt }";
     let config = load_with_graph(valid, Path::new("/x"), listen(), None).unwrap();
     assert_eq!(
-        config.routing.upstreams["runtimes"].caching.checksums.as_deref(),
-        Some("SHASUMS256.txt"),
+        config.routing.upstreams["runtimes"].caching.checksums,
+        Some(crate::FileChecksums::Manifest("SHASUMS256.txt".to_string())),
     );
+}
+
+#[test]
+fn github_is_a_files_checksum_source_apart_from_a_manifest() {
+    let upstream = |fields: &str| {
+        format!(
+            "registries:\n  releases: {{ type: upstream, url: 'https://api.github.com', public: true{fields} }}",
+        )
+    };
+    let valid = upstream(", ecosystem: files, api: github");
+    let config = load_with_graph(&valid, Path::new("/x"), listen(), None).unwrap();
+    assert_eq!(
+        config.routing.upstreams["releases"].caching.checksums,
+        Some(crate::FileChecksums::GitHub),
+    );
+    let npm = upstream(", api: github");
+    let err = load_with_graph(&npm, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("only a `files` registry reads"), "{err}");
+    let both = upstream(", ecosystem: files, api: github, checksums: SHASUMS256.txt");
+    let err = load_with_graph(&both, Path::new("/x"), listen(), None).unwrap_err();
+    assert!(err.to_string().contains("exclude each other"), "{err}");
 }

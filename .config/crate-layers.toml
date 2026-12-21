@@ -243,6 +243,7 @@ crates = [
   "pnpm-ffi-mimalloc",
   "pnpm-ffi-process",
   "pnpm-fs",
+  "pnpm-github-releases",
   "pnpm-lockfile",
   "pnpm-lockfile-verification",
   "pnpm-network",
@@ -417,7 +418,7 @@ pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 44
+pnpr = 45
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 10

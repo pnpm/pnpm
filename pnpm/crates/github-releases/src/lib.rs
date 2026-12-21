@@ -9,6 +9,7 @@ pub use pnpm_env_replace::{
 };
 pub use release_download::{
     GITHUB_DOWNLOAD_URL,
+    ReleaseDownload,
     ReleaseDownloadFallback,
 };
 
