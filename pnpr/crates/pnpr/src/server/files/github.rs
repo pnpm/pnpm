@@ -18,6 +18,7 @@ use super::{
     DOCUMENT_LIMIT,
     Mirror,
     document_key,
+    is_mirrored_path,
 };
 use crate::server::{
     ecosystem::{
@@ -36,15 +37,31 @@ use axum::{
         Response,
     },
 };
+use percent_encoding::{
+    AsciiSet,
+    NON_ALPHANUMERIC,
+    utf8_percent_encode,
+};
 use pnpm_github_releases::{
     Release,
     ReleaseDownload,
 };
+use pnpr_config::is_plain_file_name;
 use pnpr_error::RegistryError;
 use pnpr_storage::streaming;
-use pnpr_upstream::FetchOutcome;
+use pnpr_upstream::{
+    FetchOutcome,
+    FetchedDocument,
+};
 
 const API_PREFIX: &str = "-/api/";
+
+/// What a path segment or query value escapes in a request to the API.
+const ESCAPED: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
 const API_MEDIA_TYPE: &str = "application/vnd.github+json";
 const RAW_MEDIA_TYPE: &str = "application/vnd.github.raw";
 
@@ -57,15 +74,22 @@ pub(super) async fn response(
     query: Option<&str>,
 ) -> Result<Response, RegistryError> {
     if let Some(api_path) = path.strip_prefix(API_PREFIX) {
-        let request = api_request(api_path, query).ok_or(RegistryError::NotFound)?;
-        let bytes = api_document(mirror, &request, API_MEDIA_TYPE).await?;
+        let request = is_mirrored_path(api_path)
+            .then(|| api_request(api_path, query))
+            .flatten()
+            .ok_or(RegistryError::NotFound)?;
+        let bytes = api_document(mirror, &request, Expect::Json).await?;
         return Ok(([(header::CONTENT_TYPE, "application/json")], bytes).into_response());
     }
     if let Some(download) = ReleaseDownload::from_path(path) {
+        // The asset's name is a file name of the artifact cache.
+        if !is_mirrored_path(path) {
+            return Err(RegistryError::NotFound);
+        }
         return release_asset(mirror, &download).await;
     }
     let request = raw_request(path).ok_or(RegistryError::NotFound)?;
-    let bytes = api_document(mirror, &request, RAW_MEDIA_TYPE).await?;
+    let bytes = api_document(mirror, &request, Expect::Raw).await?;
     Ok(([(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response())
 }
 
@@ -114,12 +138,59 @@ fn paged_query(query: &str) -> Option<String> {
 }
 
 /// The contents request for `<owner>/<repo>/raw/<ref>/<path>`. The ref is
-/// one segment.
+/// one segment. The file path may name any file of the repository, such as
+/// `.github/workflows/build.yml`, and is escaped into the request.
 fn raw_request(path: &str) -> Option<String> {
-    let mut segments = path.splitn(5, '/');
+    let mut segments = path.split('/');
     let (owner, repository) = (segments.next()?, segments.next()?);
-    let (raw, reference, file) = (segments.next()?, segments.next()?, segments.next()?);
-    (raw == "raw").then(|| format!("repos/{owner}/{repository}/contents/{file}?ref={reference}"))
+    let (raw, reference) = (segments.next()?, segments.next()?);
+    let file: Vec<&str> = segments.collect();
+    if raw != "raw"
+        || ![owner, repository, reference].into_iter().all(is_plain_file_name)
+        || file.is_empty()
+        || !file.iter().all(|segment| is_repository_segment(segment))
+    {
+        return None;
+    }
+    let file = file
+        .iter()
+        .map(|segment| utf8_percent_encode(segment, ESCAPED).to_string())
+        .collect::<Vec<_>>()
+        .join("/");
+    let reference = utf8_percent_encode(reference, ESCAPED);
+    Some(format!("repos/{owner}/{repository}/contents/{file}?ref={reference}"))
+}
+
+/// A segment of a file path in a repository: anything but `.`, `..`, or a
+/// control character.
+fn is_repository_segment(segment: &str) -> bool {
+    !matches!(segment, "" | "." | "..") && !segment.chars().any(char::is_control)
+}
+
+/// What an API response holds. A JSON response that does not parse is an
+/// upstream failure, so the cached copy stays in use.
+#[derive(Clone, Copy)]
+enum Expect {
+    Json,
+    Raw,
+}
+
+impl Expect {
+    fn accept(self) -> &'static str {
+        match self {
+            Self::Json => API_MEDIA_TYPE,
+            Self::Raw => RAW_MEDIA_TYPE,
+        }
+    }
+
+    fn check(self, doc: FetchedDocument) -> Result<Vec<u8>, RegistryError> {
+        if matches!(self, Self::Json)
+            && let Err(err) = serde_json::from_slice::<serde::de::IgnoredAny>(&doc.bytes)
+        {
+            return Err(RegistryError::UpstreamResponse { url: doc.url, reason: err.to_string() });
+        }
+        Ok(doc.bytes)
+    }
 }
 
 /// An API response through the proxy cache, keyed by the request and the
@@ -127,8 +198,9 @@ fn raw_request(path: &str) -> Option<String> {
 async fn api_document(
     mirror: &Mirror<'_>,
     request: &str,
-    accept: &str,
+    expect: Expect,
 ) -> Result<Vec<u8>, RegistryError> {
+    let accept = expect.accept();
     let name = document_key(&format!("github\0{accept}\0{request}"));
     let document = UpstreamDocument {
         name: &name,
@@ -137,7 +209,7 @@ async fn api_document(
         limit: DOCUMENT_LIMIT,
     };
     load_upstream_document(mirror.state, mirror.upstream, mirror.namespace, document, |doc| {
-        Ok(doc.bytes)
+        expect.check(doc)
     })
     .await?
     .ok_or(RegistryError::NotFound)
@@ -149,7 +221,7 @@ async fn release_asset(
 ) -> Result<Response, RegistryError> {
     let release_path =
         format!("repos/{}/releases/tags/{}", download.repository, download.tag_path());
-    let bytes = api_document(mirror, &release_path, API_MEDIA_TYPE).await?;
+    let bytes = api_document(mirror, &release_path, Expect::Json).await?;
     let release: Release = serde_json::from_slice(&bytes)
         .map_err(|err| RegistryError::UpstreamResponse {
             url: mirror.upstream.document_url(&release_path),

@@ -46,6 +46,21 @@ fn raw_files_read_the_contents_api_at_one_ref() {
         raw_request("aquaproj/aqua-registry/raw/v4.300.0/pkgs/cli/cli/registry.yaml").as_deref(),
         Some("repos/aquaproj/aqua-registry/contents/pkgs/cli/cli/registry.yaml?ref=v4.300.0"),
     );
-    assert_eq!(raw_request("aquaproj/aqua-registry/blob/v4/x.yaml"), None);
-    assert_eq!(raw_request("aquaproj/aqua-registry/raw/v4"), None);
+    assert_eq!(
+        raw_request("acme/tool/raw/v1.0.0+build/.github/workflows/build.yml").as_deref(),
+        Some("repos/acme/tool/contents/.github/workflows/build.yml?ref=v1.0.0%2Bbuild"),
+    );
+    assert_eq!(
+        raw_request("acme/tool/raw/main/docs/café notes.md").as_deref(),
+        Some("repos/acme/tool/contents/docs/caf%C3%A9%20notes.md?ref=main"),
+    );
+    for path in [
+        "aquaproj/aqua-registry/blob/v4/x.yaml",
+        "aquaproj/aqua-registry/raw/v4",
+        "acme/tool/raw/main/../secret",
+        "acme/tool/raw/main/a//b",
+        "acme/tool/raw/../x.yaml",
+    ] {
+        assert_eq!(raw_request(path), None, "{path}");
+    }
 }

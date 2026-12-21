@@ -80,9 +80,6 @@ async fn get_file(
     RawQuery(query): RawQuery,
 ) -> Response {
     let (registry, path) = split_registry_prefix(&raw_path);
-    if !is_mirrored_path(path) {
-        return not_found();
-    }
     let Some(target) = addressed_registry(&state, registry, ECOSYSTEM) else {
         return not_found();
     };
@@ -117,6 +114,7 @@ async fn file_response(
     let mirror = Mirror { state, upstream: &upstream, namespace: &namespace, key: &key };
     let manifest = match checksums {
         Some(FileChecksums::GitHub) => return github::response(&mirror, path, query).await,
+        _ if !is_mirrored_path(path) => return Err(RegistryError::NotFound),
         Some(FileChecksums::Manifest(manifest)) => Some(manifest),
         None => None,
     };

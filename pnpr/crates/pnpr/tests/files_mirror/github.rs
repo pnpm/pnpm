@@ -140,3 +140,39 @@ async fn a_release_that_is_not_json_is_an_upstream_failure() {
     let response = get(&app, &format!("/files{DOWNLOAD}")).await;
     assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
 }
+
+#[tokio::test]
+async fn a_malformed_api_refresh_keeps_the_cached_response() {
+    let mut origin = Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", api: github, packumentTtl: 0s");
+    let route = "/files/-/api/repos/acme/tool/releases/tags/v1.0.0";
+    let good = origin
+        .mock("GET", RELEASE)
+        .with_body("{}")
+        .create_async()
+        .await;
+    assert_serves(&app, route, "{}").await;
+    good.remove_async().await;
+    let _broken = origin
+        .mock("GET", RELEASE)
+        .with_body("<html>")
+        .create_async()
+        .await;
+    assert_serves(&app, route, "{}").await;
+}
+
+#[tokio::test]
+async fn a_raw_file_may_be_a_dotfile() {
+    let mut origin = Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), GITHUB);
+    let _contents = origin
+        .mock("GET", "/dist/repos/acme/tool/contents/.github/workflows/build.yml")
+        .match_query(Matcher::Exact("ref=v1.0.0%2Bbuild".to_string()))
+        .with_body("on: push")
+        .create_async()
+        .await;
+    let path = "/files/acme/tool/raw/v1.0.0+build/.github/workflows/build.yml";
+    assert_serves(&app, path, "on: push").await;
+}
