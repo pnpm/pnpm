@@ -1,6 +1,8 @@
 use super::{
+    PruneManifestLinkDeps,
     WorkspaceLinks,
     link_manifest_link_deps,
+    prune_manifest_link_deps,
     workspace_link_target,
 };
 use pnpm_catalogs_types::{
@@ -535,4 +537,46 @@ fn a_range_matching_projects_with_the_same_name_and_version_has_no_link_target()
     );
     first.duplicates.push(project("/repo/b"));
     assert_eq!(workspace_link_target(&packages_with(first), "dup", "^1.0.0"), None);
+}
+
+#[test]
+fn excluding_a_group_removes_a_link_to_a_project_with_the_same_name_and_version() {
+    let lockfile_dir = tempdir().expect("tempdir");
+    let workspace = lockfile_dir.path();
+    let project = |dir: &str| WorkspacePackage {
+        root_dir: workspace.join(dir),
+        manifest: serde_json::json!({ "name": "dup", "version": "1.0.0" }),
+        duplicates: Vec::new(),
+    };
+    let mut first = project("dup-a");
+    first.duplicates.push(project("dup-b"));
+    let packages: WorkspacePackages =
+        [("dup".to_string(), [("1.0.0".to_string(), first)].into())].into();
+    fs::create_dir_all(workspace.join("dup-a")).expect("create dup-a");
+    let link = workspace.join("node_modules/dup");
+    fs::create_dir_all(workspace.join("node_modules")).expect("create node_modules");
+    pnpm_fs::symlink_dir(&workspace.join("dup-a"), &link).expect("link dup");
+    let manifest =
+        manifest_at(workspace, serde_json::json!({ "devDependencies": { "dup": "^1.0.0" } }));
+    let project_manifests = [(workspace.to_path_buf(), &manifest)];
+    let importers = [(".".to_string(), pnpm_lockfile::ProjectSnapshot::default())].into();
+    let modules_dirs = modules_dirs(workspace, "node_modules");
+    let catalogs = Catalogs::default();
+
+    prune_manifest_link_deps(&PruneManifestLinkDeps {
+        modules_dirs: &modules_dirs,
+        project_manifests: &project_manifests,
+        importers: Some(&importers),
+        workspace_links: Some(WorkspaceLinks {
+            packages: Some(&packages),
+            workspace_dir: workspace,
+            catalogs: &catalogs,
+        }),
+        previously_included: all_dependencies(),
+        new_included: IncludedDependencies { dev_dependencies: false, ..all_dependencies() },
+        prunable_importer_ids: None,
+    })
+    .expect("prune");
+
+    assert!(!is_symlink_or_junction(&link).unwrap_or(false), "the dev link was kept");
 }

@@ -138,6 +138,7 @@ pub(super) fn is_droppable_resolve_error(err: &ResolveDependencyTreeError) -> bo
             | ResolveDependencyTreeError::GitResolve(_)
             | ResolveDependencyTreeError::UnsupportedProtocol(_)
             | ResolveDependencyTreeError::Pick(_)
+            | ResolveDependencyTreeError::Workspace(_)
             | ResolveDependencyTreeError::SpecNotSupported { .. },
     )
 }

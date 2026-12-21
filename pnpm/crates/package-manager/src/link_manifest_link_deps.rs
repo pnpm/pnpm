@@ -34,7 +34,10 @@ use pnpm_reporter::{
     RootLog,
     RootMessage,
 };
-use pnpm_resolving_resolver_base::WorkspacePackages;
+use pnpm_resolving_resolver_base::{
+    WorkspacePackage,
+    WorkspacePackages,
+};
 use std::{
     borrow::Cow,
     collections::{
@@ -137,8 +140,7 @@ fn prune_project_manifest_link_deps(
         }
         if let Some(snapshot) = importer_snapshot
             && (snapshot_has_alias(snapshot, alias)
-                || manifest_link_target(project_dir, options.workspace_links, alias, spec)
-                    .is_none())
+                || manifest_link(project_dir, options.workspace_links, alias, spec).is_none())
         {
             continue;
         }
@@ -276,6 +278,27 @@ fn manifest_link_target(
     alias: &str,
     spec: &str,
 ) -> Option<PathBuf> {
+    match manifest_link(project_dir, workspace_links, alias, spec)? {
+        ManifestLink::Local(dir) => Some(dir),
+        ManifestLink::Workspace(package) => unique_workspace_package_dir(package),
+    }
+}
+
+/// What a manifest dependency left out of the lockfile links to.
+enum ManifestLink<'a> {
+    /// A `link:` spec's directory.
+    Local(PathBuf),
+    /// The workspace project the spec picks, which may have
+    /// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates).
+    Workspace(&'a WorkspacePackage),
+}
+
+fn manifest_link<'a>(
+    project_dir: &Path,
+    workspace_links: Option<WorkspaceLinks<'a>>,
+    alias: &str,
+    spec: &str,
+) -> Option<ManifestLink<'a>> {
     let resolved = match workspace_links {
         Some(links) => links.resolve_specifier(
             alias,
@@ -288,9 +311,11 @@ fn manifest_link_target(
         None => Cow::Borrowed(spec),
     };
     if resolved.starts_with("link:") {
-        return Some(pnpm_resolving_local_resolver::local_spec_path(&resolved, project_dir));
+        let dir = pnpm_resolving_local_resolver::local_spec_path(&resolved, project_dir);
+        return Some(ManifestLink::Local(dir));
     }
-    workspace_link_target(workspace_links?.packages?, alias, &resolved)
+    workspace_link_package(workspace_links?.packages?, alias, &resolved)
+        .map(ManifestLink::Workspace)
 }
 
 /// What a manifest dependency is matched against to find the workspace
@@ -312,6 +337,26 @@ pub(crate) fn workspace_link_target(
     alias: &str,
     spec: &str,
 ) -> Option<PathBuf> {
+    unique_workspace_package_dir(workspace_link_package(packages, alias, spec)?)
+}
+
+fn unique_workspace_package_dir(package: &WorkspacePackage) -> Option<PathBuf> {
+    package.duplicates
+        .is_empty()
+        .then(|| {
+            pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
+                &package.root_dir,
+                &package.manifest,
+            )
+        })
+}
+
+/// The workspace project a registry-style `spec` picks, duplicates or not.
+fn workspace_link_package<'a>(
+    packages: &'a WorkspacePackages,
+    alias: &str,
+    spec: &str,
+) -> Option<&'a WorkspacePackage> {
     let parsed = pnpm_resolving_npm_resolver::parse_bare_specifier(
         spec,
         Some(alias),
@@ -324,15 +369,7 @@ pub(crate) fn workspace_link_target(
     let versions = packages.get(&parsed.name)?;
     let version =
         pnpm_resolving_npm_resolver::pick_matching_local_version_or_null(versions, &parsed)?;
-    versions
-        .get(&version)
-        .filter(|package| package.duplicates.is_empty())
-        .map(|package| {
-            pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
-                &package.root_dir,
-                &package.manifest,
-            )
-        })
+    versions.get(&version)
 }
 
 impl WorkspaceLinks<'_> {
