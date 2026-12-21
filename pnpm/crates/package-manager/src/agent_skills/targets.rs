@@ -98,8 +98,8 @@ pub(super) fn targets_changed(
     let mut current = BTreeSet::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
         let Ok(canonical) = dunce::canonicalize(&dir) else { return true };
-        if let Ok(relative) = canonical.strip_prefix(&canonical_root) {
-            current.insert(relative.to_path_buf());
+        if let Some(relative) = recorded_path(&canonical_root, &canonical) {
+            current.insert(PathBuf::from(relative));
         }
     }
     previous != current
@@ -183,6 +183,7 @@ fn candidate_dirs(config: &Config, target_root: &Path, agent_dir: Option<&str>) 
     };
     raw_dirs
         .into_iter()
+        .filter(|dir| recorded_path(target_root, dir).is_some())
         .filter(|dir| is_contained_in_workspace(target_root, dir))
         .collect()
 }

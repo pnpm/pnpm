@@ -282,6 +282,9 @@ fn sync_with_other_links(
     input: &SyncAgentSkills<'_>,
     other_links: &BTreeSet<String>,
 ) -> Result<AgentSkillsState, AgentSkillsError> {
+    // Existing records may name a directory alias for the same link.
+    let linked: Vec<String> = installed::canonical_entries(input.target_root, input.linked);
+    let input = &SyncAgentSkills { linked: &linked, ..*input };
     if input.config.agent_skills_turned_off() {
         prune(input.target_root, input.linked, other_links)?;
         gitignore::GitignoreBlock::of(input.config)

@@ -148,6 +148,16 @@ fn creates_and_returns_safe_target_inside_workspace() {
 }
 
 #[test]
+fn targets_changed_ignores_unrecordable_paths() {
+    let workspace = tempfile::tempdir().unwrap();
+    let config = pnpm_config::Config {
+        skills_dirs: Some(vec!["agent/../skills".to_string()]),
+        ..pnpm_config::Config::default()
+    };
+    assert!(!super::targets_changed(&config, workspace.path(), None, &[]));
+}
+
+#[test]
 fn targets_changed_ignores_escaping_target() {
     let workspace = tempfile::tempdir().expect("create workspace tempdir");
     let external = tempfile::tempdir().expect("create external tempdir");

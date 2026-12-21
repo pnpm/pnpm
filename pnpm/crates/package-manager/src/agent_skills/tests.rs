@@ -784,28 +784,26 @@ fn the_highest_version_decides() {
     assert_eq!(state, AgentSkillsState::default());
 }
 
-#[cfg(unix)]
 #[test]
 fn records_the_resolved_skill_directory_for_cleanup() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
-    let alias = root.path().join("chosen");
-    fs::create_dir(root.path().join("original")).unwrap();
-    std::os::unix::fs::symlink("original", &alias).unwrap();
-    let enabled = config(&[("foo", true)], Some(&["chosen"]));
-    let state = sync(root.path(), &lockfile, &enabled, &[], None).unwrap();
-    assert_eq!(state.linked, ["original/guide"]);
+    let alias = root.path().join("selected");
+    let original = root.path().join("original/skills");
+    fs::create_dir_all(&original).unwrap();
+    pnpm_fs::symlink_dir(&original, &alias).unwrap();
+    let enabled = config(&[("foo", true)], Some(&["selected"]));
+    let previous = ["selected/guide".to_string()];
+    let state = sync(root.path(), &lockfile, &enabled, &previous, None).unwrap();
+    assert_eq!(state.linked, ["original/skills/guide"]);
+    let ignore = fs::read_to_string(original.join(".gitignore")).unwrap();
+    assert!(ignore.contains("/guide"), "{ignore}");
     assert!(!super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
 
-    fs::remove_file(&alias).unwrap();
+    pnpm_fs::remove_symlink_dir(&alias).unwrap();
     fs::create_dir(&alias).unwrap();
     assert!(super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
     sync(root.path(), &lockfile, &config(&[], Some(&[])), &state.linked, None).unwrap();
-    assert!(
-        !root
-            .path()
-            .join("original/guide")
-            .exists(),
-    );
+    assert!(!original.join("guide").exists());
 }
 
 #[cfg(unix)]
