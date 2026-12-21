@@ -14,7 +14,10 @@ use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
 };
-use pnpm_resolving_resolver_base::WorkspacePackages;
+use pnpm_resolving_resolver_base::{
+    WorkspacePackage,
+    WorkspacePackages,
+};
 use serde_json::Value;
 use std::path::Path;
 
@@ -161,7 +164,11 @@ fn workspace_declared_specifier(
     workspace_packages: Option<&WorkspacePackages>,
 ) -> Option<String> {
     let mut agreed: Option<&str> = None;
-    for package in workspace_packages?.values().flat_map(|packages| packages.values()) {
+    let projects = workspace_packages?
+        .values()
+        .flat_map(|packages| packages.values())
+        .flat_map(WorkspacePackage::projects);
+    for package in projects {
         let Some(specifier) = project_specifier(&package.manifest, package_name) else {
             continue;
         };

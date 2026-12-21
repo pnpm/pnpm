@@ -170,26 +170,16 @@ impl WorkspaceProjectManifests {
     pub fn manifest_at(&self, normalized_dir: &Path) -> Option<&Value> {
         let key = self.keys_by_dir.get_or_init(|| self.index()).get(normalized_dir)?;
         let package = self.packages.get(&key.name)?.get(&key.version)?;
-        match key.duplicate {
-            Some(index) => Some(&package.duplicates.get(index)?.manifest),
-            None => Some(&package.manifest),
-        }
+        Some(&package.projects().nth(key.position)?.manifest)
     }
 
     fn index(&self) -> HashMap<PathBuf, ProjectKey> {
         let mut keys_by_dir = HashMap::new();
         for (name, versions) in self.packages.iter() {
             for (version, package) in versions {
-                let duplicates = package.duplicates
-                    .iter()
-                    .enumerate()
-                    .map(|(index, duplicate)| (&duplicate.root_dir, Some(index)));
-                for (root_dir, duplicate) in
-                    std::iter::once((&package.root_dir, None)).chain(duplicates)
-                {
-                    let key =
-                        ProjectKey { name: name.clone(), version: version.clone(), duplicate };
-                    keys_by_dir.insert(pnpm_fs::lexical_normalize(root_dir), key);
+                for (position, project) in package.projects().enumerate() {
+                    let key = ProjectKey { name: name.clone(), version: version.clone(), position };
+                    keys_by_dir.insert(pnpm_fs::lexical_normalize(&project.root_dir), key);
                 }
             }
         }
@@ -198,14 +188,13 @@ impl WorkspaceProjectManifests {
 }
 
 /// Where a project sits in [`WorkspacePackages`]: the entry for its name and
-/// version, and its index in that entry's
-/// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates),
-/// if any.
+/// version, and its position in that entry's
+/// [`projects`](pnpm_resolving_resolver_base::WorkspacePackage::projects).
 #[derive(Debug)]
 struct ProjectKey {
     name: String,
     version: String,
-    duplicate: Option<usize>,
+    position: usize,
 }
 
 #[cfg(test)]

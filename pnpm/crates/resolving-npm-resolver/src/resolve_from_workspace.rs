@@ -333,9 +333,9 @@ fn ambiguous_workspace_package(
     wanted_dependency: &WantedDependency,
     project_dir: &Path,
 ) -> ResolveFromWorkspaceError {
-    let mut root_dirs: Vec<String> = std::iter::once(&local_package.root_dir)
-        .chain(local_package.duplicates.iter().map(|duplicate| &duplicate.root_dir))
-        .map(|root_dir| root_dir.display())
+    let mut root_dirs: Vec<String> = local_package
+        .projects()
+        .map(|project| project.root_dir.display())
         .map(|root_dir| root_dir.to_string())
         .collect();
     root_dirs.sort();

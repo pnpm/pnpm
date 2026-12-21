@@ -148,6 +148,14 @@ pub struct WorkspacePackage {
     pub duplicates: Vec<WorkspacePackage>,
 }
 
+impl WorkspacePackage {
+    /// This project followed by its [`duplicates`](Self::duplicates): every
+    /// workspace project with this name and version.
+    pub fn projects(&self) -> impl Iterator<Item = &Self> {
+        std::iter::once(self).chain(&self.duplicates)
+    }
+}
+
 /// Workspace packages indexed by version string.
 pub type WorkspacePackagesByVersion = BTreeMap<String, WorkspacePackage>;
 
