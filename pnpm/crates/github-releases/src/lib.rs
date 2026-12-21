@@ -188,7 +188,7 @@ impl GithubApi {
     /// configuration scopes by URL, or the GitHub token, for the API only.
     fn authorization(&self, url: &str) -> Option<String> {
         if let Some(auth) = &self.mirror_auth {
-            return auth.for_url(url);
+            return auth.for_secure_url(url);
         }
         self.token
             .as_ref()

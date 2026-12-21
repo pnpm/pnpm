@@ -49,10 +49,11 @@ impl GithubMirror {
         mirrored_download_url(Some(&self.base), url)
     }
 
-    /// The `Authorization` header the configuration has for `url`.
+    /// The `Authorization` header the configuration has for `url`, when
+    /// `url` uses TLS or reaches the local machine.
     #[must_use]
     pub fn authorization(&self, url: &str) -> Option<String> {
-        self.auth.for_url(url)
+        self.auth.for_secure_url(url)
     }
 }
 
