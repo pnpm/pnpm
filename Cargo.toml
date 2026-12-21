@@ -378,7 +378,7 @@ deno_task_shell = { path = "vendor/deno_task_shell" }
 # Also renames its bundled SQLite's symbols to `libsql_sqlite3*`, so it links
 # next to rusqlite's bundled SQLite, and backports SQLite's fix for
 # CVE-2026-119375. Neither is upstream.
-libsql = { git = "https://github.com/pnpm/libsql", rev = "78cc68f083c79f793f3d0d4dcc804c4b66980f64" }
+libsql = { git = "https://github.com/pnpm/libsql", rev = "f1163c94b50cb45670496caf9154436bfefa4625" }
 node-semver = { git = "https://github.com/pnpm/node-semver-rs", rev = "35c62d50b64e4a945d578c0b1687f0f5dc8dd209" }
 # Adds the `nightly` feature. Drop once an upstream release carries it.
 # See <https://github.com/pnpm/pnpm/pull/16951>.

@@ -3508,7 +3508,7 @@ dependencies = [
 [[package]]
 name = "libsql"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "anyhow",
  "async-stream",
@@ -3546,7 +3546,7 @@ dependencies = [
 [[package]]
 name = "libsql-ffi"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "bindgen",
  "cc",
@@ -3557,7 +3557,7 @@ dependencies = [
 [[package]]
 name = "libsql-hrana"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "base64 0.21.7",
  "bytes",
@@ -3568,7 +3568,7 @@ dependencies = [
 [[package]]
 name = "libsql-rusqlite"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "bitflags 2.13.2",
  "fallible-iterator 0.2.0",
@@ -3581,7 +3581,7 @@ dependencies = [
 [[package]]
 name = "libsql-sqlite3-parser"
 version = "0.13.0"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "bitflags 2.13.2",
  "cc",
@@ -3598,7 +3598,7 @@ dependencies = [
 [[package]]
 name = "libsql-sys"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "bytes",
  "libsql-ffi",
@@ -3611,7 +3611,7 @@ dependencies = [
 [[package]]
 name = "libsql_replication"
 version = "0.9.30"
-source = "git+https://github.com/pnpm/libsql?rev=78cc68f083c79f793f3d0d4dcc804c4b66980f64#78cc68f083c79f793f3d0d4dcc804c4b66980f64"
+source = "git+https://github.com/pnpm/libsql?rev=f1163c94b50cb45670496caf9154436bfefa4625#f1163c94b50cb45670496caf9154436bfefa4625"
 dependencies = [
  "aes 0.8.4",
  "async-stream",
