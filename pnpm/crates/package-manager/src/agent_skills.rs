@@ -514,7 +514,8 @@ pub(super) fn recorded_path(root: &Path, path: &Path) -> Option<String> {
     {
         return None;
     }
-    Some(rel.to_string_lossy().replace('\\', "/"))
+    let path = rel.to_str()?;
+    Some(if cfg!(windows) { path.replace('\\', "/") } else { path.to_owned() })
 }
 
 #[cfg(test)]

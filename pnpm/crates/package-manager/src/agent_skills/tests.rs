@@ -786,6 +786,44 @@ fn the_highest_version_decides() {
 
 #[cfg(unix)]
 #[test]
+fn records_the_resolved_skill_directory_for_cleanup() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let alias = root.path().join("chosen");
+    fs::create_dir(root.path().join("original")).unwrap();
+    std::os::unix::fs::symlink("original", &alias).unwrap();
+    let enabled = config(&[("foo", true)], Some(&["chosen"]));
+    let state = sync(root.path(), &lockfile, &enabled, &[], None).unwrap();
+    assert_eq!(state.linked, ["original/guide"]);
+    assert!(!super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
+
+    fs::remove_file(&alias).unwrap();
+    fs::create_dir(&alias).unwrap();
+    assert!(super::targets::targets_changed(&enabled, root.path(), None, &state.linked));
+    sync(root.path(), &lockfile, &config(&[], Some(&[])), &state.linked, None).unwrap();
+    assert!(
+        !root
+            .path()
+            .join("original/guide")
+            .exists(),
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn records_literal_backslashes_in_unix_skill_directories() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let enabled = config(&[("foo", true)], Some(&[r"chosen\skills"]));
+    let state = sync(root.path(), &lockfile, &enabled, &[], None).unwrap();
+    assert_eq!(state.linked, [r"chosen\skills/guide"]);
+    assert!(
+        root.path()
+            .join(r"chosen\skills/guide/SKILL.md")
+            .is_file(),
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn links_once_into_dirs_that_are_one_directory() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     fs::create_dir_all(root.path().join(".agents/skills")).unwrap();

@@ -179,7 +179,7 @@ fn accepts_target_symlinked_inside_workspace() {
     )
     .expect("resolve targets");
 
-    assert_eq!(targets, vec![workspace.path().join(".agents/skills")]);
+    assert_eq!(targets, vec![internal.join("skills")]);
     assert!(internal.join("skills").is_dir());
 }
 

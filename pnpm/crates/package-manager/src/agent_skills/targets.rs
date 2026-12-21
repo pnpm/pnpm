@@ -66,11 +66,11 @@ pub(super) fn target_dirs(
             continue;
         }
         let canonical = dunce::canonicalize(&dir).map_err(|error| (dir.clone(), error))?;
-        if !pnpm_fs::is_subdir(&canonical_root, &canonical) {
-            continue;
-        }
-        if seen.insert(canonical) {
-            targets.push(dir);
+        // Record the resolved directory so retargeting an alias cannot redirect cleanup.
+        if let Some(relative) = recorded_path(&canonical_root, &canonical)
+            && seen.insert(canonical)
+        {
+            targets.push(target_root.join(relative));
         }
     }
     Ok(targets)
@@ -86,27 +86,20 @@ pub(super) fn targets_changed(
     agent_dir: Option<&str>,
     linked: &[String],
 ) -> bool {
-    let previous: BTreeSet<String> = linked
+    let previous: BTreeSet<_> = linked
         .iter()
         .map(Path::new)
         .filter_map(Path::parent)
-        .map(Path::to_string_lossy)
-        .map(|text| text.replace('\\', "/"))
+        .map(Path::to_path_buf)
         .collect();
     let Ok(canonical_root) = dunce::canonicalize(target_root) else {
         return true;
     };
-    let mut seen = HashSet::new();
     let mut current = BTreeSet::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
         let Ok(canonical) = dunce::canonicalize(&dir) else { return true };
-        if !pnpm_fs::is_subdir(&canonical_root, &canonical) {
-            continue;
-        }
-        if seen.insert(canonical)
-            && let Some(path) = recorded_path(target_root, &dir)
-        {
-            current.insert(path);
+        if let Ok(relative) = canonical.strip_prefix(&canonical_root) {
+            current.insert(relative.to_path_buf());
         }
     }
     previous != current
