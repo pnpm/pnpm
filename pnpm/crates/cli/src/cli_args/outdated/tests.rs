@@ -595,7 +595,14 @@ fn long_recursive_table_still_wraps_the_dependents_column() {
         render_recursive_table(&workspace_rows(&[entry]), true, jiff::Timestamp::UNIX_EPOCH);
     println!("{table}");
     assert!(table.contains("Age (minutes)"));
+    assert!(table.contains("Dependents"), "{table}");
     assert!(!table.contains(long_name), "the dependents cell must wrap the name");
+    let dependents_column: String = table
+        .lines()
+        .filter_map(|line| line.rsplit('│').nth(2))
+        .map(str::trim)
+        .collect();
+    assert!(dependents_column.contains(long_name), "{dependents_column}");
 }
 
 fn last_column_cells(table: &str) -> Vec<&str> {
