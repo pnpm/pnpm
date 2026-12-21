@@ -18,6 +18,7 @@ fn only_release_downloads_from_github_are_read_from_the_mirror() {
         "https://github.com/acme/tool/releases/download/v1.0.0/..",
         "https://github.com/acme/tool/releases/download/v1.0.0/%2e%2e",
         "https://github.com/acme/tool/releases/download/v1.0.0/a%2Fb",
+        "https://github.com/acme/tool/releases/download/v1.0.0/a%5Cb",
         "https://github.com/acme/tool/releases/download/v1.0.0/.",
         "https://github.com/acme/tool/archive/v1.0.0.tar.gz",
         "https://github.com.evil.example/acme/tool/releases/download/v1.0.0/tool.tar.gz",
