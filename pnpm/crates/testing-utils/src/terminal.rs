@@ -181,7 +181,7 @@ impl Terminal {
     ///
     /// # Panics
     ///
-    /// When `text` has not appeared within [`OUTPUT_DEADLINE`].
+    /// When `text` has not appeared before the output deadline.
     pub fn wait_for_output(&self, text: &str) {
         let deadline = Instant::now() + OUTPUT_DEADLINE;
         loop {
