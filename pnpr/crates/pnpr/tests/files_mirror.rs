@@ -143,3 +143,32 @@ async fn paths_that_leave_the_upstream_base_are_not_found() {
         assert_eq!(get(&app, path).await.status(), StatusCode::NOT_FOUND, "{path}");
     }
 }
+
+#[tokio::test]
+async fn a_cached_artifact_does_not_wait_for_an_expired_manifest() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt, packumentTtl: 0s");
+    let archive = "tool-linux-x64.tar.gz";
+    let route = format!("/files/v1/{archive}");
+    let first = origin
+        .mock("GET", "/dist/v1/SHASUMS256.txt")
+        .with_body(format!("{}  {archive}\n", sha256_hex(b"build 1")))
+        .create_async()
+        .await;
+    let download = origin
+        .mock("GET", format!("/dist/v1/{archive}").as_str())
+        .with_body("build 1")
+        .expect(1)
+        .create_async()
+        .await;
+    assert_serves(&app, &route, "build 1").await;
+    first.remove_async().await;
+    let _replaced = origin
+        .mock("GET", "/dist/v1/SHASUMS256.txt")
+        .with_body(format!("{}  {archive}\n", sha256_hex(b"build 2")))
+        .create_async()
+        .await;
+    assert_serves(&app, &route, "build 1").await;
+    download.assert_async().await;
+}

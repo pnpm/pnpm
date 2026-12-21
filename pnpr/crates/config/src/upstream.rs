@@ -531,3 +531,15 @@ fn resolve_packument_limit(
             reason: format!("upstream {name:?} maxPackumentSize must be a positive byte size"),
         })
 }
+
+/// Whether `segment` is a plain file name: it adds no path, query, fragment, or
+/// escape to a URL it is appended to. The paths of a `files` upstream and its
+/// `checksums` manifest are built from such names.
+#[must_use]
+pub fn is_plain_file_name(segment: &str) -> bool {
+    !segment.is_empty()
+        && !segment.starts_with('.')
+        && segment
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._-+@=~".contains(&byte))
+}

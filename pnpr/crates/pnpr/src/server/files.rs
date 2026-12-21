@@ -40,6 +40,7 @@ use pnpm_crypto_shasums_file::{
     PickFileChecksumError,
     pick_file_checksum_from_shasums_file,
 };
+use pnpr_config::is_plain_file_name;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
@@ -75,18 +76,9 @@ async fn get_file(
     caller_scoped(&state, ECOSYSTEM, registry, Some(PACKAGE), response)
 }
 
-/// Whether `path` names a file below the upstream's base URL. Each segment
-/// is a plain file name, so no `..`, percent-escape, or query can make the
-/// upstream URL leave the base.
+/// Whether `path` names a file below the upstream's base URL.
 fn is_mirrored_path(path: &str) -> bool {
-    path.split('/')
-        .all(|segment| {
-            !segment.is_empty()
-                && !segment.starts_with('.')
-                && segment
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b"._-+@=~".contains(&byte))
-        })
+    path.split('/').all(is_plain_file_name)
 }
 
 async fn file_response(
@@ -145,7 +137,7 @@ impl Mirror<'_> {
             return Ok(None);
         }
         let manifest_path = format!("{directory}/{manifest}");
-        let Some(bytes) = self.fetch(&manifest_path).await? else { return Ok(None) };
+        let Some(bytes) = self.manifest(&manifest_path).await? else { return Ok(None) };
         let invalid_manifest = |reason: String| RegistryError::UpstreamResponse {
             url: self.upstream.document_url(&manifest_path),
             reason,
@@ -161,14 +153,38 @@ impl Mirror<'_> {
         }
     }
 
+    /// A checksum manifest. Past its freshness window, the cached copy is
+    /// served while a background fetch replaces it, so a cached artifact
+    /// never waits on the origin.
+    async fn manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+        let name = document_key(path);
+        let storage = &self.state.inner.storage;
+        let ttl =
+            self.upstream.packument_ttl().unwrap_or(self.state.inner.config.http.packument_ttl);
+        if let Some(fresh) = storage.read_upstream_document(self.namespace, &name, ttl).await? {
+            return Ok(Some(fresh));
+        }
+        let Some(stale) = storage.read_upstream_document_any(self.namespace, &name).await? else {
+            return self.fetch(path).await;
+        };
+        let (state, upstream) = (self.state.clone(), self.upstream.clone());
+        let (namespace, path) = (self.namespace.to_owned(), path.to_owned());
+        tokio::spawn(async move {
+            let mirror = Mirror { state: &state, upstream: &upstream, namespace: &namespace };
+            if let Err(err) = mirror.fetch(&path).await {
+                tracing::warn!(?err, path, "checksum manifest refresh failed");
+            }
+        });
+        Ok(Some(stale))
+    }
+
     async fn document(&self, path: &str) -> Result<Vec<u8>, RegistryError> {
         self.fetch(path).await?.ok_or(RegistryError::NotFound)
     }
 
-    /// A document through the proxy cache. The cache key is a digest of the
-    /// path, so two paths never share an entry.
+    /// A document through the proxy cache.
     async fn fetch(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
-        let name = CanonicalPackageName::from_stored(&sha256_hex(path.as_bytes()), ECOSYSTEM);
+        let name = document_key(path);
         let request = UpstreamDocument {
             name: &name,
             relative_path: path,
@@ -180,6 +196,12 @@ impl Mirror<'_> {
         })
         .await
     }
+}
+
+/// The cache key of a document: a digest of its path, so two paths never
+/// share an entry.
+fn document_key(path: &str) -> CanonicalPackageName {
+    CanonicalPackageName::from_stored(&sha256_hex(path.as_bytes()), ECOSYSTEM)
 }
 
 fn content_type(path: &str) -> &'static str {

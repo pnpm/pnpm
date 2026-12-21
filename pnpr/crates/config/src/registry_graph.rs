@@ -324,7 +324,7 @@ fn upstream_checksums(name: &str, file: &UpstreamFile) -> Result<Option<String>,
     if file.ecosystem != Some(Ecosystem::Files) {
         return Err(invalid("which only a `files` registry reads"));
     }
-    if manifest.is_empty() || manifest.contains(['/', '\\']) || manifest.starts_with('.') {
+    if !crate::is_plain_file_name(manifest) {
         return Err(invalid("which must be a file name"));
     }
     Ok(Some(manifest.clone()))
