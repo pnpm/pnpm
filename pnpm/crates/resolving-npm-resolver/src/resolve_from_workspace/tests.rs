@@ -429,14 +429,8 @@ fn workspace_pick_shared_by_two_projects_is_ambiguous() {
     let err = try_resolve_from_workspace(&wanted("foo", "workspace:*"), &opts)
         .expect_err("two projects answer to foo@2.0.0");
     match err {
-        ResolveFromWorkspaceError::AmbiguousWorkspacePackage {
-            dependency,
-            package,
-            root_dirs,
-            ..
-        } => {
+        ResolveFromWorkspaceError::AmbiguousWorkspacePackage { dependency, root_dirs, .. } => {
             assert_eq!(dependency, "foo@workspace:*");
-            assert_eq!(package, "foo@2.0.0");
             assert_eq!(
                 root_dirs,
                 format!(

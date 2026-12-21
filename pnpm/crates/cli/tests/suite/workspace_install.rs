@@ -565,7 +565,7 @@ fn workspace_spec_matching_two_projects_with_the_same_name_and_version_fails() {
         .expect("run install");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success(), "install picked one of the duplicates\nstderr:\n{stderr}");
-    for expected in ["matches dup@1.0.0 in more than one workspace project", "pkg-a", "pkg-b"] {
+    for expected in ["ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE", "pkg-a", "pkg-b"] {
         assert!(stderr.contains(expected), "stderr lacks {expected:?}\nstderr:\n{stderr}");
     }
     assert!(!workspace.join("pkg-c/node_modules/dup").exists(), "dup was linked");

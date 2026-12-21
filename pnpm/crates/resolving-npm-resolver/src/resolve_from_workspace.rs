@@ -157,7 +157,7 @@ pub enum ResolveFromWorkspaceError {
     /// The picked name and version belong to more than one workspace
     /// project (`AMBIGUOUS_WORKSPACE_PACKAGE`).
     #[display(
-        "In {project_dir}: \"{dependency}\" matches {package} in more than one workspace project: {root_dirs}"
+        "In {project_dir}: \"{dependency}\" matches more than one workspace project with the same name and version: {root_dirs}"
     )]
     #[diagnostic(
         code(ERR_PNPM_AMBIGUOUS_WORKSPACE_PACKAGE),
@@ -168,7 +168,6 @@ pub enum ResolveFromWorkspaceError {
     AmbiguousWorkspacePackage {
         dependency: String,
         project_dir: String,
-        package: String,
         #[error(not(source))]
         root_dirs: String,
     },
@@ -334,7 +333,6 @@ fn ambiguous_workspace_package(
     wanted_dependency: &WantedDependency,
     project_dir: &Path,
 ) -> ResolveFromWorkspaceError {
-    let manifest_field = |key| local_package.manifest.get(key).and_then(serde_json::Value::as_str);
     let mut root_dirs: Vec<String> = std::iter::once(&local_package.root_dir)
         .chain(local_package.duplicates.iter().map(|duplicate| &duplicate.root_dir))
         .map(|root_dir| root_dir.display())
@@ -348,11 +346,6 @@ fn ambiguous_workspace_package(
             wanted_dependency.bare_specifier.as_deref().unwrap_or_default(),
         ),
         project_dir: project_dir.display().to_string(),
-        package: format!(
-            "{}@{}",
-            manifest_field("name").unwrap_or_default(),
-            manifest_field("version").unwrap_or("0.0.0"),
-        ),
         root_dirs: root_dirs.join(", "),
     }
 }

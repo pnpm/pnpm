@@ -304,6 +304,9 @@ pub struct WorkspaceLinks<'a> {
     pub catalogs: &'a Catalogs,
 }
 
+/// The directory `spec` links to, or `None` when no single workspace project
+/// answers to it, including when the picked name and version have
+/// [`duplicates`](pnpm_resolving_resolver_base::WorkspacePackage::duplicates).
 pub(crate) fn workspace_link_target(
     packages: &WorkspacePackages,
     alias: &str,
@@ -323,6 +326,7 @@ pub(crate) fn workspace_link_target(
         pnpm_resolving_npm_resolver::pick_matching_local_version_or_null(versions, &parsed)?;
     versions
         .get(&version)
+        .filter(|package| package.duplicates.is_empty())
         .map(|package| {
             pnpm_resolving_npm_resolver::resolve_workspace_package_dir(
                 &package.root_dir,
