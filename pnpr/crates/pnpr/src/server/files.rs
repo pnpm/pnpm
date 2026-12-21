@@ -13,6 +13,7 @@ use super::{
     ecosystem::{
         UpstreamDocument,
         addressed_registry,
+        cached_upstream_artifact,
         caller_scoped,
         load_upstream_document,
         serve_upstream_artifact,
@@ -37,7 +38,7 @@ use axum::{
     routing::get,
 };
 use pnpm_crypto_shasums_file::{
-    PickFileChecksumError,
+    parse_shasums_file,
     pick_file_checksum_from_shasums_file,
 };
 use pnpr_config::is_plain_file_name;
@@ -45,7 +46,17 @@ use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
-use pnpr_upstream::Upstream;
+use pnpr_upstream::{
+    FetchedDocument,
+    Upstream,
+};
+use std::{
+    collections::HashSet,
+    sync::{
+        Mutex,
+        PoisonError,
+    },
+};
 
 const ECOSYSTEM: Ecosystem = Ecosystem::Files;
 
@@ -91,16 +102,12 @@ async fn file_response(
     let source = resolve_ecosystem_source(state, target, ECOSYSTEM, PACKAGE);
     let manifest = checksum_manifest(state, &source);
     let (upstream, namespace) = upstream_for(state, identity, &source, &key)?;
-    let mirror = Mirror { state, upstream: &upstream, namespace: &namespace };
+    let mirror = Mirror { state, upstream: &upstream, namespace: &namespace, key: &key };
     if let Some(manifest) = manifest
-        && let Some(integrity) = mirror.listed_integrity(&manifest, path).await?
+        && let Some(listed) = ListedFile::of(path, &manifest)
+        && let Some(response) = mirror.listed_file(&listed).await?
     {
-        let filename = path.rsplit('/').next().unwrap_or(path);
-        let url = upstream.document_url(path);
-        return Ok(serve_upstream_artifact(
-            state, &upstream, &namespace, &key, filename, &url, &integrity,
-        )
-        .await);
+        return Ok(response);
     }
     let bytes = mirror.document(path).await?;
     Ok(([(header::CONTENT_TYPE, content_type(path))], bytes).into_response())
@@ -117,73 +124,148 @@ fn checksum_manifest(state: &AppState, source: &RegistrySource) -> Option<String
         .clone()
 }
 
+/// A requested file below a top-level directory, and the manifest that
+/// directory would list it in.
+struct ListedFile<'request> {
+    path: &'request str,
+    /// The path relative to the directory, as the manifest names it.
+    entry: &'request str,
+    manifest_path: String,
+}
+
+impl<'request> ListedFile<'request> {
+    /// `None` for a file at the top level, and for the manifest itself.
+    fn of(path: &'request str, manifest: &str) -> Option<Self> {
+        let (directory, entry) = path.split_once('/')?;
+        (entry != manifest).then(|| Self {
+            path,
+            entry,
+            manifest_path: format!("{directory}/{manifest}"),
+        })
+    }
+
+    fn filename(&self) -> &'request str {
+        self.path
+            .rsplit('/')
+            .next()
+            .unwrap_or(self.path)
+    }
+}
+
+/// The manifests a background refresh is fetching, so each is fetched once
+/// at a time.
+#[derive(Default)]
+pub(super) struct ManifestRefreshes(Mutex<HashSet<String>>);
+
 struct Mirror<'request> {
     state: &'request AppState,
     upstream: &'request Upstream,
     namespace: &'request str,
+    key: &'request CanonicalPackageName,
 }
 
 impl Mirror<'_> {
-    /// The integrity the manifest of `path`'s top-level directory lists for
-    /// it. `None` when the path has no such directory, the directory has no
-    /// manifest, or the manifest does not list the file.
-    async fn listed_integrity(
+    /// The listed file as an artifact. `None` when the directory has no
+    /// manifest or the manifest does not list the file.
+    ///
+    /// A manifest past its freshness window is trusted only for a file the
+    /// artifact cache holds, while a background fetch replaces it. Any other
+    /// request waits for the current manifest.
+    async fn listed_file(
         &self,
-        manifest: &str,
-        path: &str,
-    ) -> Result<Option<ssri::Integrity>, RegistryError> {
-        let Some((directory, file)) = path.split_once('/') else { return Ok(None) };
-        if file == manifest {
-            return Ok(None);
-        }
-        let manifest_path = format!("{directory}/{manifest}");
-        let Some(bytes) = self.manifest(&manifest_path).await? else { return Ok(None) };
-        let invalid_manifest = |reason: String| RegistryError::UpstreamResponse {
-            url: self.upstream.document_url(&manifest_path),
-            reason,
-        };
-        let text =
-            std::str::from_utf8(&bytes).map_err(|err| err.to_string()).map_err(invalid_manifest)?;
-        match pick_file_checksum_from_shasums_file(text, file) {
-            Ok(integrity) => Ok(Some(integrity.parse().expect("a validated SHA-256 SRI"))),
-            Err(PickFileChecksumError::NotFound { .. }) => Ok(None),
-            Err(err @ PickFileChecksumError::Malformed { .. }) => {
-                Err(invalid_manifest(err.to_string()))
-            }
-        }
-    }
-
-    /// A checksum manifest. Past its freshness window, the cached copy is
-    /// served while a background fetch replaces it, so a cached artifact
-    /// never waits on the origin.
-    async fn manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
-        let name = document_key(path);
+        listed: &ListedFile<'_>,
+    ) -> Result<Option<Response>, RegistryError> {
         let storage = &self.state.inner.storage;
+        let name = document_key(&listed.manifest_path);
         let ttl =
             self.upstream.packument_ttl().unwrap_or(self.state.inner.config.http.packument_ttl);
-        if let Some(fresh) = storage.read_upstream_document(self.namespace, &name, ttl).await? {
-            return Ok(Some(fresh));
-        }
-        let Some(stale) = storage.read_upstream_document_any(self.namespace, &name).await? else {
-            return self.fetch(path).await;
-        };
-        let (state, upstream) = (self.state.clone(), self.upstream.clone());
-        let (namespace, path) = (self.namespace.to_owned(), path.to_owned());
-        tokio::spawn(async move {
-            let mirror = Mirror { state: &state, upstream: &upstream, namespace: &namespace };
-            if let Err(err) = mirror.fetch(&path).await {
-                tracing::warn!(?err, path, "checksum manifest refresh failed");
+        let fresh = storage.read_upstream_document(self.namespace, &name, ttl).await?;
+        let manifest = if fresh.is_some() {
+            fresh
+        } else {
+            if let Some(cached) = self.cached_by_stale_manifest(listed, &name).await? {
+                self.refresh_in_background(&listed.manifest_path);
+                return Ok(Some(cached));
             }
+            self.fetch_manifest(&listed.manifest_path).await?
+        };
+        let Some(integrity) =
+            manifest.as_deref().and_then(|bytes| listed_integrity(bytes, listed.entry))
+        else {
+            return Ok(None);
+        };
+        let url = self.upstream.document_url(listed.path);
+        Ok(Some(
+            serve_upstream_artifact(
+                self.state,
+                self.upstream,
+                self.namespace,
+                self.key,
+                listed.filename(),
+                &url,
+                &integrity,
+            )
+            .await,
+        ))
+    }
+
+    async fn cached_by_stale_manifest(
+        &self,
+        listed: &ListedFile<'_>,
+        name: &CanonicalPackageName,
+    ) -> Result<Option<Response>, RegistryError> {
+        let storage = &self.state.inner.storage;
+        let Some(stale) = storage.read_upstream_document_any(self.namespace, name).await? else {
+            return Ok(None);
+        };
+        let Some(integrity) = listed_integrity(&stale, listed.entry) else { return Ok(None) };
+        let file = (self.key, listed.filename());
+        Ok(cached_upstream_artifact(self.state, self.upstream, self.namespace, file, &integrity)
+            .await)
+    }
+
+    fn refresh_in_background(&self, manifest_path: &str) {
+        let flight = format!("{}\0{}", self.namespace, self.upstream.document_url(manifest_path));
+        let refreshes = &self.state.inner.proxy.manifest_refreshes.0;
+        if !refreshes
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(flight.clone())
+        {
+            return;
+        }
+        let (state, upstream) = (self.state.clone(), self.upstream.clone());
+        let (namespace, key) = (self.namespace.to_owned(), self.key.clone());
+        let manifest_path = manifest_path.to_owned();
+        tokio::spawn(async move {
+            let mirror =
+                Mirror { state: &state, upstream: &upstream, namespace: &namespace, key: &key };
+            if let Err(err) = mirror.fetch_manifest(&manifest_path).await {
+                tracing::warn!(?err, manifest_path, "checksum manifest refresh failed");
+            }
+            let refreshes = &state.inner.proxy.manifest_refreshes.0;
+            refreshes
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .remove(&flight);
         });
-        Ok(Some(stale))
+    }
+
+    /// A checksum manifest through the proxy cache. A body that is not a
+    /// checksum manifest is an upstream failure, so the cached copy stays.
+    async fn fetch_manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+        self.fetch_with(path, checked_manifest).await
     }
 
     async fn document(&self, path: &str) -> Result<Vec<u8>, RegistryError> {
-        self.fetch(path).await?.ok_or(RegistryError::NotFound)
+        self.fetch_with(path, |doc| Ok(doc.bytes)).await?.ok_or(RegistryError::NotFound)
     }
 
-    /// A document through the proxy cache.
-    async fn fetch(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+    async fn fetch_with(
+        &self,
+        path: &str,
+        encode: impl FnOnce(FetchedDocument) -> Result<Vec<u8>, RegistryError>,
+    ) -> Result<Option<Vec<u8>>, RegistryError> {
         let name = document_key(path);
         let request = UpstreamDocument {
             name: &name,
@@ -191,11 +273,35 @@ impl Mirror<'_> {
             accept: None,
             limit: DOCUMENT_LIMIT,
         };
-        load_upstream_document(self.state, self.upstream, self.namespace, request, |doc| {
-            Ok(doc.bytes)
-        })
-        .await
+        load_upstream_document(self.state, self.upstream, self.namespace, request, encode).await
     }
+}
+
+/// The integrity `manifest` lists for `entry`. A stored manifest passed
+/// [`checked_manifest`], so a row that does not parse lists nothing.
+fn listed_integrity(manifest: &[u8], entry: &str) -> Option<ssri::Integrity> {
+    let text = std::str::from_utf8(manifest).ok()?;
+    pick_file_checksum_from_shasums_file(text, entry)
+        .ok()?
+        .parse()
+        .ok()
+}
+
+/// The body of a fetched checksum manifest, when every row of it parses.
+fn checked_manifest(doc: FetchedDocument) -> Result<Vec<u8>, RegistryError> {
+    let invalid = |reason: &str| RegistryError::UpstreamResponse {
+        url: doc.url.clone(),
+        reason: reason.to_owned(),
+    };
+    let text = std::str::from_utf8(&doc.bytes).map_err(|_| invalid("not UTF-8"))?;
+    let rows = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .count();
+    if parse_shasums_file(text).len() != rows {
+        return Err(invalid("a row is not `<sha256>  <file>`"));
+    }
+    Ok(doc.bytes)
 }
 
 /// The cache key of a document: a digest of its path, so two paths never

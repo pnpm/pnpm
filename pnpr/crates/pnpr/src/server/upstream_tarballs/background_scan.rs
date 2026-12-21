@@ -26,7 +26,7 @@ use std::{
 };
 
 /// Concurrent and queued background `.tgz` scans after an upstream tarball is
-/// promoted to cache. Separate from `state.inner.proxy.tar_decodes` so
+/// promoted to cache. Separate from `state.inner.proxy.tar.decodes` so
 /// background metadata derivation never delays foreground decoded-tar responses.
 pub(in crate::server) struct BackgroundTarScans {
     permits: tokio::sync::Semaphore,
@@ -148,7 +148,7 @@ impl PromotedTarballScan {
         let tgz_key = tgz_integrity.to_string();
         Self {
             storage: state.inner.storage.clone(),
-            background_scans: Arc::clone(&state.inner.proxy.background_tar_scans),
+            background_scans: Arc::clone(&state.inner.proxy.tar.background_scans),
             name: tarball.name.clone(),
             tgz_integrity,
             tgz_key,
@@ -249,7 +249,7 @@ pub(in crate::server) fn schedule_cached_tarball_scan(
     if state.inner.storage.has_cached_scanned_tar_integrity(tarball.name, &tgz_key) {
         return;
     }
-    let Some(in_flight_guard) = state.inner.proxy.background_tar_scans.try_claim(
+    let Some(in_flight_guard) = state.inner.proxy.tar.background_scans.try_claim(
         tarball.name,
         tgz_key.clone(),
         (tarball.namespace, tarball.filename),
@@ -275,11 +275,11 @@ pub(super) fn schedule_deferred_cached_tarball_scan(
     name: &CanonicalPackageName,
     filename: &str,
 ) {
-    if !state.inner.proxy.background_tar_scans.take_deferred_file(namespace, name, filename) {
+    if !state.inner.proxy.tar.background_scans.take_deferred_file(namespace, name, filename) {
         return;
     }
     let storage = state.inner.storage.clone();
-    let background_scans = Arc::clone(&state.inner.proxy.background_tar_scans);
+    let background_scans = Arc::clone(&state.inner.proxy.tar.background_scans);
     let namespace = namespace.to_string();
     let name = name.clone();
     let filename = filename.to_string();

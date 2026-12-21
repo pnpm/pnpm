@@ -172,3 +172,87 @@ async fn a_cached_artifact_does_not_wait_for_an_expired_manifest() {
     assert_serves(&app, &route, "build 1").await;
     download.assert_async().await;
 }
+
+async fn serve_manifest(origin: &mut mockito::Server, body: String) -> mockito::Mock {
+    origin
+        .mock("GET", "/dist/v1/SHASUMS256.txt")
+        .with_body(body)
+        .create_async()
+        .await
+}
+
+#[tokio::test]
+async fn an_uncached_file_waits_for_the_current_manifest() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt, packumentTtl: 0s");
+    let old = serve_manifest(&mut origin, format!("{}  a.tar.gz\n", sha256_hex(b"a"))).await;
+    let _a = origin
+        .mock("GET", "/dist/v1/a.tar.gz")
+        .with_body("a")
+        .create_async()
+        .await;
+    assert_serves(&app, "/files/v1/a.tar.gz", "a").await;
+    old.remove_async().await;
+    let listing_b = format!("{}  a.tar.gz\n{}  b.tar.gz\n", sha256_hex(b"a"), sha256_hex(b"b"));
+    let _new = serve_manifest(&mut origin, listing_b).await;
+    let _b = origin
+        .mock("GET", "/dist/v1/b.tar.gz")
+        .with_body("tampered")
+        .create_async()
+        .await;
+    let response = get(&app, "/files/v1/b.tar.gz").await;
+    assert!(
+        to_bytes(response.into_body(), 1024).await.is_err(),
+        "b.tar.gz must be checked against the current manifest",
+    );
+}
+
+#[tokio::test]
+async fn an_uncached_upstream_downloads_against_the_current_manifest() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app =
+        mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt, packumentTtl: 0s, cache: false");
+    let route = "/files/v1/tool.tar.gz";
+    for build in ["build 1", "build 2"] {
+        let manifest =
+            serve_manifest(&mut origin, format!("{}  tool.tar.gz\n", sha256_hex(build.as_bytes())))
+                .await;
+        let archive = origin
+            .mock("GET", "/dist/v1/tool.tar.gz")
+            .with_body(build)
+            .create_async()
+            .await;
+        assert_serves(&app, route, build).await;
+        manifest.remove_async().await;
+        archive.remove_async().await;
+    }
+}
+
+#[tokio::test]
+async fn a_malformed_manifest_refresh_keeps_the_cached_manifest() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt, packumentTtl: 0s");
+    let listing = format!("{}  a.tar.gz\n{}  b.tar.gz\n", sha256_hex(b"a"), sha256_hex(b"b"));
+    let good = serve_manifest(&mut origin, listing).await;
+    let _a = origin
+        .mock("GET", "/dist/v1/a.tar.gz")
+        .with_body("a")
+        .create_async()
+        .await;
+    assert_serves(&app, "/files/v1/a.tar.gz", "a").await;
+    good.remove_async().await;
+    let _broken = serve_manifest(&mut origin, "<html>maintenance</html>".to_string()).await;
+    let _b = origin
+        .mock("GET", "/dist/v1/b.tar.gz")
+        .with_body("tampered")
+        .create_async()
+        .await;
+    let response = get(&app, "/files/v1/b.tar.gz").await;
+    assert!(
+        to_bytes(response.into_body(), 1024).await.is_err(),
+        "b.tar.gz must stay checked against the cached manifest",
+    );
+}

@@ -365,14 +365,13 @@ pub(super) async fn serve_upstream_artifact(
     url: &str,
     integrity: &Integrity,
 ) -> Response {
-    let namespace =
-        UpstreamCacheSubtree::Artifact(integrity.to_string().as_bytes()).within(namespace);
-    let namespace = namespace.as_str();
-    if upstream.caches()
-        && let Some(response) = cached_upstream_tarball(state, namespace, name, filename).await
+    if let Some(response) =
+        cached_upstream_artifact(state, upstream, namespace, (name, filename), integrity).await
     {
         return response;
     }
+    let namespace = artifact_namespace(namespace, integrity);
+    let namespace = namespace.as_str();
     let response = match upstream.fetch_artifact_response(url).await {
         Ok(FetchOutcome::Ok(response)) => response,
         Ok(FetchOutcome::NotFound) => return not_found(),
@@ -397,6 +396,26 @@ pub(super) async fn serve_upstream_artifact(
         Ok(body) => tarball_response(body, None),
         Err(err) => tarball_stream_error(err, name, filename).into_response(),
     }
+}
+
+/// The cached copy of an upstream artifact, when `upstream` caches and one is
+/// stored.
+pub(super) async fn cached_upstream_artifact(
+    state: &AppState,
+    upstream: &Upstream,
+    namespace: &str,
+    (name, filename): (&CanonicalPackageName, &str),
+    integrity: &Integrity,
+) -> Option<Response> {
+    if !upstream.caches() {
+        return None;
+    }
+    let namespace = artifact_namespace(namespace, integrity);
+    cached_upstream_tarball(state, &namespace, name, filename).await
+}
+
+fn artifact_namespace(namespace: &str, integrity: &Integrity) -> String {
+    UpstreamCacheSubtree::Artifact(integrity.to_string().as_bytes()).within(namespace)
 }
 
 /// The SRI form of a lowercase hex SHA-256, or `None` when it is not one.
