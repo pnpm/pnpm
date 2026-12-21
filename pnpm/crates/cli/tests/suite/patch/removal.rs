@@ -12,7 +12,10 @@ use super::{
     setup_patch_remove_project,
 };
 #[cfg(unix)]
-use crate::_utils::terminal::Terminal;
+use crate::_utils::{
+    terminal::Terminal,
+    wait_for_child,
+};
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 
@@ -438,7 +441,7 @@ fn patch_remove_prompt_reads_cursor_keys_in_application_mode() {
         terminal.spawn_foreground(pacquet(&workspace, ["patch-remove", "--reporter=silent"]));
     terminal.wait_for_output("Select the patch to be removed");
     terminal.type_keys(b"\x1bOB \r");
-    let status = process.wait().expect("wait for patch-remove");
+    let status = wait_for_child(&mut process);
     let output = terminal.captured_output();
     assert!(status.success(), "patch-remove should succeed: {output}");
 
