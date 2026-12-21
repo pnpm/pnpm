@@ -27,6 +27,7 @@ use pnpm_lockfile::{
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,
+    PackageManifestError,
 };
 use pnpm_workspace::{
     FindWorkspaceDirError,
@@ -67,6 +68,9 @@ pub enum WriteWorkspaceCatalogsError {
 
     #[diagnostic(transparent)]
     LoadLockfile(#[error(source)] LoadLockfileError),
+
+    #[diagnostic(transparent)]
+    ReadLinkedManifest(#[error(source)] PackageManifestError),
 
     #[diagnostic(transparent)]
     Write(#[error(source)] UpdateWorkspaceManifestError),
@@ -340,7 +344,8 @@ fn prune_from_project_lockfiles<'a>(
         let Some(lockfile) = loaded.map_err(WriteWorkspaceCatalogsError::LoadLockfile)? else {
             return Ok(PrunedInstallExclusions::default());
         };
-        record_lockfile_packages(config, &lockfile, &mut resolved);
+        record_lockfile_packages(config, root, &lockfile, &mut resolved)
+            .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
     }
     pruned.edits = prune_unresolved_entries(config, workspace_dir, resolved)?;
     Ok(pruned)
@@ -407,47 +412,50 @@ pub(crate) fn installed_prune_versions(
     }
     let mut versions = ResolvedPackageVersions::new();
     record_config_dependency_versions(config, workspace, &mut versions).ok()?;
-    record_lockfile_packages(config, &installed, &mut versions);
+    record_lockfile_packages(config, lockfile_root, &installed, &mut versions).ok()?;
     Some(versions)
 }
 
-/// Records the packages `lockfile` resolves. Under
+/// Records the packages the lockfile in `lockfile_dir` resolves. Under
 /// `permissions.unused: prune` this includes the packages its importers
-/// link (`link:` versions), which have no snapshot yet stay installed.
+/// link (`link:` versions), which have no snapshot yet stay installed: by
+/// alias, and by the name the linked directory's manifest declares.
 fn record_lockfile_packages(
     config: &Config,
+    lockfile_dir: &Path,
     lockfile: &Lockfile,
     resolved: &mut ResolvedPackageVersions,
-) {
+) -> Result<(), PackageManifestError> {
     record_resolved_package_versions(
         lockfile.snapshots.iter().flat_map(|snapshots| snapshots.keys()),
         resolved,
     );
     if !config.prunes_unused_permissions() {
-        return;
+        return Ok(());
     }
-    let linked = lockfile.importers
-        .values()
-        .flat_map(|importer| {
-            importer.dependencies_by_groups([
-                DependencyGroup::Prod,
-                DependencyGroup::Dev,
-                DependencyGroup::Optional,
-            ])
-        });
-    for (alias, spec) in linked {
-        if spec.version.as_link_target().is_none() {
-            continue;
+    for (importer_id, importer) in &lockfile.importers {
+        let linked = importer.dependencies_by_groups([
+            DependencyGroup::Prod,
+            DependencyGroup::Dev,
+            DependencyGroup::Optional,
+        ]);
+        for (alias, spec) in linked {
+            let Some(target) = spec.version.as_link_target() else { continue };
+            resolved.entry(alias.to_string()).or_default();
+            let target_dir = lockfile_dir.join(importer_id).join(target);
+            let name = pnpm_package_manifest::safe_read_project_manifest_from_dir(&target_dir)?
+                .and_then(|manifest| {
+                    manifest
+                        .get("name")?
+                        .as_str()
+                        .map(ToString::to_string)
+                });
+            if let Some(name) = name {
+                resolved.entry(name).or_default();
+            }
         }
-        let name = spec.specifier
-            .strip_prefix("workspace:")
-            .and_then(|target| {
-                pnpm_deps_path::version_separator_index(target).map(|at| &target[..at])
-            })
-            .map(ToString::to_string)
-            .unwrap_or_else(|| alias.to_string());
-        resolved.entry(name).or_default();
     }
+    Ok(())
 }
 
 /// Adds each snapshot key to `resolved` with its resolved version.

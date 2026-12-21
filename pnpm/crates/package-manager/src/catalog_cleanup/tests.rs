@@ -475,41 +475,49 @@ fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
 #[test]
 fn permissions_of_linked_dependencies_survive_the_prune() {
     let tmp = tempdir().expect("temp dir");
-    let workspace_dir = tmp.path();
+    let root = tmp.path().join("workspace");
+    let linked_dir = tmp.path().join("linked-dir");
+    std::fs::create_dir_all(&root).expect("create workspace dir");
+    std::fs::create_dir_all(&linked_dir).expect("create linked dir");
     std::fs::write(
-        workspace_dir.join("pnpm-workspace.yaml"),
-        "allowBuilds:\n  external: true\n  aliased-target: true\n  stale: false\n",
+        linked_dir.join("package.json"),
+        serde_json::json!({ "name": "linked-target" }).to_string(),
+    )
+    .expect("write linked manifest");
+    std::fs::write(
+        root.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  missing-dir: true\npermissions:\n  linked-target:\n    skills: true\n  stale:\n    skills: true\n",
     )
     .expect("write workspace settings");
     std::fs::write(
-        workspace_dir.join("pnpm-lock.yaml"),
+        root.join("pnpm-lock.yaml"),
         "lockfileVersion: '9.0'\n\
          importers:\n  \
          .:\n    \
          dependencies:\n      \
-         external:\n        \
-         specifier: link:../external\n        \
-         version: link:../external\n      \
+         missing-dir:\n        \
+         specifier: link:../missing-dir\n        \
+         version: link:../missing-dir\n      \
          alias:\n        \
-         specifier: workspace:aliased-target@*\n        \
-         version: link:packages/aliased-target\n",
+         specifier: link:../linked-dir\n        \
+         version: link:../linked-dir\n",
     )
     .expect("write lockfile");
     let manifest = PackageManifest::from_value(
-        workspace_dir.join("package.json"),
+        root.join("package.json"),
         serde_json::json!({ "name": "project" }),
     );
     let mut config = Config::new();
     config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
-    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+    post_install_prune(&config, Some(&root), &manifest).expect("cleanup runs");
 
-    let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
-        .expect("read workspace settings");
-    assert!(yaml.contains("external: true"), "a `link:` dependency stays:\n{yaml}");
+    let yaml =
+        std::fs::read_to_string(root.join("pnpm-workspace.yaml")).expect("read workspace settings");
+    assert!(yaml.contains("missing-dir: true"), "a `link:` dependency stays by alias:\n{yaml}");
     assert!(
-        yaml.contains("aliased-target: true"),
-        "an aliased `workspace:` dependency stays under its package name:\n{yaml}",
+        yaml.contains("linked-target:"),
+        "an aliased `link:` dependency stays under its manifest name:\n{yaml}",
     );
     assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
 }
