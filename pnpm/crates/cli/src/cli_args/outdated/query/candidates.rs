@@ -373,11 +373,7 @@ fn outdated_target(
 ) -> Option<OutdatedPackage> {
     let candidate = &resolved.candidate;
     let published = target_manifest.get("version")?.as_str()?;
-    let target = if RegistryToolRequest::parse(&resolved.bare_specifier).is_some() {
-        ComparableVersion::tool(published)?
-    } else {
-        ComparableVersion::from(published.parse::<Version>().ok()?)
-    };
+    let target = parse_target_version(&resolved.bare_specifier, published)?;
     let deprecated = target_manifest
         .get("deprecated")
         .and_then(serde_json::Value::as_str)
@@ -412,6 +408,17 @@ fn outdated_target(
         },
         target: target.version,
     })
+}
+
+fn parse_target_version(bare_specifier: &str, published: &str) -> Option<ComparableVersion> {
+    if RegistryToolRequest::parse(bare_specifier).is_some() {
+        ComparableVersion::tool(published)
+    } else {
+        published
+            .parse::<Version>()
+            .ok()
+            .map(ComparableVersion::from)
+    }
 }
 
 fn target_links(
