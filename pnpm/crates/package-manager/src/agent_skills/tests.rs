@@ -502,6 +502,19 @@ fn a_skill_directory_cannot_be_its_own_link_destination() {
 }
 
 #[test]
+fn rejects_a_destination_under_a_symlinked_source_before_creating_it() {
+    let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
+    let package = root.path().join("node_modules/foo");
+    let source = package.join("shipped");
+    fs::rename(package.join("skills"), &source).unwrap();
+    pnpm_fs::symlink_dir(&source, &package.join("skills")).unwrap();
+    let enabled = config(&[("foo", true)], Some(&["node_modules/foo/shipped/new"]));
+    let error = sync(root.path(), &lockfile, &enabled, &[], None).unwrap_err();
+    assert!(error.to_string().contains("outside the package"), "{error}");
+    assert!(!source.join("new").exists());
+}
+
+#[test]
 fn an_occupied_fallback_keeps_the_existing_links() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"]), ("bar", "1.0.0", &["guide"])]);
     let skills = root.path().join(".claude/skills");

@@ -112,6 +112,7 @@ fn rejects_target_escaping_workspace_through_symlink() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 
@@ -127,7 +128,8 @@ fn rejects_configured_skills_dir_escaping_workspace() {
         ..pnpm_config::Config::default()
     };
 
-    let targets = super::target_dirs(&config, workspace.path(), None).expect("resolve targets");
+    let targets =
+        super::target_dirs(&config, workspace.path(), None, &[]).expect("resolve targets");
     assert_eq!(targets, Vec::<std::path::PathBuf>::new());
 }
 
@@ -140,6 +142,7 @@ fn creates_and_returns_safe_target_inside_workspace() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 
@@ -169,7 +172,7 @@ fn rejects_an_alias_to_an_unrecordable_directory() {
     };
 
     assert!(super::targets_changed(&config, workspace.path(), None, &[]));
-    let (path, error) = super::target_dirs(&config, workspace.path(), None).unwrap_err();
+    let (path, error) = super::target_dirs(&config, workspace.path(), None, &[]).unwrap_err();
     assert_eq!(path, alias);
     assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
 
@@ -223,6 +226,7 @@ fn accepts_target_symlinked_inside_workspace() {
         &pnpm_config::Config::default(),
         workspace.path(),
         Some(".agents/skills"),
+        &[],
     )
     .expect("resolve targets");
 

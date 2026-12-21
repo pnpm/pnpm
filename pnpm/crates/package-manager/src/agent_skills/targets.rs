@@ -1,4 +1,7 @@
-use super::recorded_path;
+use super::{
+    SkillSource,
+    recorded_path,
+};
 use pnpm_config::Config;
 use std::{
     collections::{
@@ -56,12 +59,14 @@ pub(super) fn target_dirs(
     config: &Config,
     target_root: &Path,
     agent_dir: Option<&str>,
+    approved: &[SkillSource],
 ) -> Result<Vec<PathBuf>, (PathBuf, io::Error)> {
     let canonical_root =
         dunce::canonicalize(target_root).map_err(|error| (target_root.to_path_buf(), error))?;
     let mut seen = HashSet::new();
     let mut targets = Vec::new();
     for dir in candidate_dirs(config, target_root, agent_dir) {
+        reject_source_destination(&dir, approved).map_err(|error| (dir.clone(), error))?;
         if !create_dir_in_root(target_root, &dir).map_err(|error| (dir.clone(), error))? {
             continue;
         }
@@ -73,6 +78,33 @@ pub(super) fn target_dirs(
         }
     }
     Ok(targets)
+}
+
+fn reject_source_destination(dir: &Path, approved: &[SkillSource]) -> io::Result<()> {
+    let destination = pnpm_fs::realpath_missing(dir)?;
+    for source in approved {
+        // Discovery only accepts skills that resolve inside their package.
+        if !destination.starts_with(dunce::simplified(&source.package_dir)) {
+            continue;
+        }
+        let skills = source.package_dir.join("skills");
+        if destination.starts_with(dunce::canonicalize(&skills)?) {
+            return Err(source_destination_error());
+        }
+        for skill in &source.skills {
+            if destination.starts_with(dunce::canonicalize(skills.join(&skill.dir))?) {
+                return Err(source_destination_error());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn source_destination_error() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::InvalidInput,
+        "Choose a skills.dirs destination outside the package's skills directory",
+    )
 }
 
 /// Whether the next sync would link into other directories than the ones
