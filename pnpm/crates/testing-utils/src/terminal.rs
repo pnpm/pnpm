@@ -34,7 +34,10 @@ use std::{
         mpsc,
     },
     thread,
-    time::Duration,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 
 /// How long the output may keep arriving after the command exits. A
@@ -164,8 +167,36 @@ impl Terminal {
     /// Type `Ctrl+C`, which the terminal turns into a `SIGINT` for its
     /// whole foreground process group.
     pub fn press_ctrl_c(&self) {
+        self.type_keys(b"\x03");
+    }
+
+    /// Send `keys` as the bytes a keyboard would.
+    pub fn type_keys(&self, keys: &[u8]) {
         let mut master = File::from(self.master.try_clone().expect("clone the terminal"));
-        master.write_all(b"\x03").expect("type into the terminal");
+        master.write_all(keys).expect("type into the terminal");
+    }
+
+    /// Wait until the terminal has shown `text`, so keys typed next reach
+    /// the prompt that asked for them.
+    ///
+    /// # Panics
+    ///
+    /// When `text` has not appeared before the output deadline.
+    pub fn wait_for_output(&self, text: &str) {
+        let deadline = Instant::now() + OUTPUT_DEADLINE;
+        loop {
+            let output = self.output.lock().expect("terminal output lock");
+            if String::from_utf8_lossy(&output).contains(text) {
+                return;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the terminal never showed {text:?}: {}",
+                String::from_utf8_lossy(&output),
+            );
+            drop(output);
+            thread::sleep(Duration::from_millis(20));
+        }
     }
 
     /// Hang up, as closing the terminal window does: the kernel sends

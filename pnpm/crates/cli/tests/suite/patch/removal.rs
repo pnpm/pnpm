@@ -11,6 +11,11 @@ use super::{
     setup_filtered_patch_workspace,
     setup_patch_remove_project,
 };
+#[cfg(unix)]
+use crate::_utils::{
+    terminal::Terminal,
+    wait_for_child,
+};
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
 
@@ -413,6 +418,37 @@ fn unused_patch_fails_in_workspace_with_per_project_lockfiles_when_no_project_us
         stderr.contains("is-negative@1.0.0"),
         "stderr should mention the unused patch key: {stderr}",
     );
+
+    drop((root, mock_instance));
+}
+
+/// A terminal left in application cursor key mode (DECCKM), as zsh can
+/// leave it, sends the cursor keys as `ESC O <letter>`.
+#[cfg(unix)]
+#[test]
+fn patch_remove_prompt_reads_cursor_keys_in_application_mode() {
+    let (root, workspace, npmrc_info) = setup_configured_patch_with_allow_unused(
+        &[
+            ("is-positive@1.0.0", "is-positive@1.0.0.patch"),
+            ("is-negative@1.0.0", "is-negative@1.0.0.patch"),
+        ],
+        true,
+    );
+    let AddMockedRegistry { mock_instance, .. } = npmrc_info;
+
+    let mut terminal = Terminal::open();
+    let mut process =
+        terminal.spawn_foreground(pacquet(&workspace, ["patch-remove", "--reporter=silent"]));
+    terminal.wait_for_output("Select the patch to be removed");
+    terminal.type_keys(b"\x1bOB \r");
+    let status = wait_for_child(&mut process);
+    let output = terminal.captured_output();
+    assert!(status.success(), "patch-remove should succeed: {output}");
+
+    let workspace_yaml =
+        fs::read_to_string(workspace.join("pnpm-workspace.yaml")).expect("workspace yaml");
+    assert!(workspace_yaml.contains("is-positive@1.0.0"), "workspace yaml: {workspace_yaml}");
+    assert!(!workspace_yaml.contains("is-negative@1.0.0"), "workspace yaml: {workspace_yaml}");
 
     drop((root, mock_instance));
 }
