@@ -272,8 +272,13 @@ impl Mirror<'_> {
 
     /// A checksum manifest through the proxy cache, joining a fetch of it
     /// already in flight. A body that is not a checksum manifest is an
-    /// upstream failure, so the cached copy stays.
+    /// upstream failure, so the cached copy stays. A caller that may not
+    /// have the origin fetched reads the cache alone, outside the flight, so
+    /// its refusal never reaches a caller that may.
     async fn fetch_manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
+        if self.upstream.ensure_may_fetch().is_err() {
+            return self.fetch_with(path, checked_manifest).await;
+        }
         let flight = format!("{}\0{}", self.namespace, self.upstream.document_url(path));
         let fetch = || async { self.fetch_with(path, checked_manifest).await.map_err(Arc::new) };
         self.state.inner.proxy.manifest_fetches.0
