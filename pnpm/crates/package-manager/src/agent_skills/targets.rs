@@ -66,10 +66,21 @@ pub(super) fn target_dirs(
             continue;
         }
         let canonical = dunce::canonicalize(&dir).map_err(|error| (dir.clone(), error))?;
+        if !canonical.starts_with(&canonical_root) {
+            continue;
+        }
         // Record the resolved directory so retargeting an alias cannot redirect cleanup.
-        if let Some(relative) = recorded_path(&canonical_root, &canonical)
-            && seen.insert(canonical)
-        {
+        let relative = recorded_path(&canonical_root, &canonical)
+            .ok_or_else(|| {
+                (
+                    dir,
+                    io::Error::new(
+                        io::ErrorKind::InvalidData,
+                        "The resolved skill directory must be valid UTF-8",
+                    ),
+                )
+            })?;
+        if seen.insert(canonical) {
             targets.push(target_root.join(relative));
         }
     }

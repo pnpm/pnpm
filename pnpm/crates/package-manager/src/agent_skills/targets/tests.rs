@@ -147,6 +147,41 @@ fn creates_and_returns_safe_target_inside_workspace() {
     assert!(expected.is_dir());
 }
 
+#[cfg(unix)]
+#[test]
+fn rejects_an_alias_to_an_unrecordable_directory() {
+    use std::{
+        ffi::OsStr,
+        os::unix::ffi::OsStrExt,
+    };
+
+    let workspace = tempfile::tempdir().unwrap();
+    let dir = workspace
+        .path()
+        .join(OsStr::from_bytes(b"skills\xff"));
+    fs::create_dir(&dir).unwrap();
+    let alias = workspace.path().join("chosen");
+    pnpm_fs::symlink_dir(&dir, &alias).unwrap();
+    let config = pnpm_config::Config {
+        skills_dirs: Some(vec!["chosen".to_string()]),
+        ..pnpm_config::Config::default()
+    };
+
+    let (path, error) = super::target_dirs(&config, workspace.path(), None).unwrap_err();
+    assert_eq!(path, alias);
+    assert_eq!(error.kind(), std::io::ErrorKind::InvalidData);
+
+    let link = alias.join("guide");
+    std::os::unix::fs::symlink("../node_modules/foo/skills/guide", &link).unwrap();
+    crate::agent_skills::prune_agent_skill_links(
+        workspace.path(),
+        &["chosen/guide".to_string()],
+        &std::collections::BTreeSet::new(),
+    )
+    .unwrap();
+    assert!(fs::symlink_metadata(link).is_err());
+}
+
 #[test]
 fn targets_changed_ignores_unrecordable_paths() {
     let workspace = tempfile::tempdir().unwrap();

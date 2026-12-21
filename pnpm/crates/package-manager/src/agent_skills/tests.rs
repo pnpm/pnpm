@@ -509,7 +509,7 @@ fn an_occupied_fallback_keeps_the_existing_links() {
 
 #[cfg(unix)]
 #[test]
-fn replaces_a_dangling_link() {
+fn preserves_an_unrecorded_dangling_link() {
     let (root, lockfile) = workspace(&[("foo", "1.0.0", &["guide"])]);
     let skills = root.path().join(".claude/skills");
     fs::create_dir_all(&skills).unwrap();
@@ -517,7 +517,8 @@ fn replaces_a_dangling_link() {
 
     sync(root.path(), &lockfile, &config(&[("foo", true)], None), &[], None).unwrap();
 
-    assert!(skills.join("guide/SKILL.md").is_file());
+    assert_eq!(fs::read_link(skills.join("guide")).unwrap(), root.path().join("removed"));
+    assert!(skills.join("pnpm-foo-guide/SKILL.md").is_file());
 }
 
 #[test]

@@ -132,6 +132,15 @@ pub(super) fn canonical_recorded_entry(root: &Path, entry: &str) -> Option<Strin
     let path = Path::new(entry);
     let root = dunce::canonicalize(root).ok()?;
     let parent = dunce::canonicalize(root.join(path.parent()?)).ok()?;
+    // Older inventories can name a non-UTF-8 directory through a UTF-8 alias.
+    if parent
+        .strip_prefix(&root)
+        .ok()?
+        .to_str()
+        .is_none()
+    {
+        return Some(entry.to_owned());
+    }
     super::recorded_path(&root, &parent.join(path.file_name()?))
 }
 
@@ -277,8 +286,7 @@ pub(super) fn materialize(
 }
 
 /// Whether `path` holds something pnpm must not replace. pnpm replaces only
-/// a link: one it recorded, one that already resolves to `target`, one that
-/// resolves to nothing, as a link into a removed `node_modules` does, or one
+/// a link: one it recorded, one that already resolves to `target`, or one
 /// that resolves to the same skill of another copy of the package in
 /// `virtual_store_dir`, such as a peer variant that has left the lockfile.
 pub(super) fn is_occupied(
@@ -293,7 +301,6 @@ pub(super) fn is_occupied(
     let replaceable = pnpm_fs::is_symlink_or_junction(path).unwrap_or(false)
         && (recorded
             || links_to(path, target)
-            || fs::metadata(path).is_err()
             || links_to_same_skill_in(path, target, virtual_store_dir));
     !replaceable
 }
