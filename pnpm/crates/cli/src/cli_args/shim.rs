@@ -101,14 +101,14 @@ pub enum ShimError {
     #[display("Please specify the subcommand")]
     #[diagnostic(
         code(ERR_PNPM_SHIM_NO_SUBCOMMAND),
-        help("Usage: pnpm shim add|rm|ls|refresh [package...]")
+        help("Usage: pnpm shim add|rm|ls [package...]\n       pnpm shim refresh")
     )]
     NoSubcommand,
 
     #[display("Unknown subcommand: {subcommand}")]
     #[diagnostic(
         code(ERR_PNPM_SHIM_UNKNOWN_SUBCOMMAND),
-        help("Usage: pnpm shim add|rm|ls|refresh [package...]")
+        help("Usage: pnpm shim add|rm|ls [package...]\n       pnpm shim refresh")
     )]
     UnknownSubcommand {
         #[error(not(source))]

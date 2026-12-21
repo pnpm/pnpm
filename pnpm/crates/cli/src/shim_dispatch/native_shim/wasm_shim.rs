@@ -4,10 +4,18 @@ use std::io;
 use std::path::Path;
 
 fn launcher_script(node: &str, runtime: &str, artifact: &str) -> io::Result<String> {
+    if node.contains('\n') || node.contains('\r') {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "WASI host Node executable path contains a line break",
+        ));
+    }
+    let node = pnpm_cmd_shim::sh_single_quote(node);
     let runtime = serde_json::to_string(runtime).map_err(io::Error::other)?;
     let artifact = serde_json::to_string(artifact).map_err(io::Error::other)?;
     Ok(format!(
-        r"#!{node}
+        r"#!/bin/sh
+':' //; exec {node} "$0" "$@"
 (async () => {{
   const {{ pathToFileURL }} = await import('node:url');
   const {{ runWasm }} = await import(pathToFileURL({runtime}).href);
@@ -33,15 +41,29 @@ mod tests {
     use super::launcher_script;
 
     #[test]
-    fn launcher_uses_the_host_node_executable() {
+    fn launcher_quotes_the_host_node_executable_without_path_lookup() {
         let script = launcher_script(
-            "/opt/node/bin/node",
+            "/opt/Node Versions/it's/bin/node",
             "/opt/pnpm/wasm/run.mjs",
             "/opt/pnpm/wasm/pnpm.wasm",
         )
         .expect("generate launcher");
 
-        assert!(script.starts_with("#!/opt/node/bin/node\n"));
-        assert!(!script.starts_with("#!/usr/bin/env node\n"));
+        assert!(script.starts_with(
+            "#!/bin/sh\n':' //; exec '/opt/Node Versions/it'\\''s/bin/node' \"$0\" \"$@\"\n"
+        ));
+        assert!(!script.contains("/usr/bin/env node"));
+    }
+
+    #[test]
+    fn launcher_rejects_a_node_path_with_a_line_break() {
+        let error = launcher_script(
+            "/opt/Node\nVersions/node",
+            "/opt/pnpm/wasm/run.mjs",
+            "/opt/pnpm/wasm/pnpm.wasm",
+        )
+        .expect_err("a line break cannot be represented in the launcher");
+
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
     }
 }
