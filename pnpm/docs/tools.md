@@ -141,7 +141,7 @@ Resolving a tool asks GitHub's API for the tool's releases, or for its tags when
 
 When a download from `https://github.com/<owner>/<repository>/releases/download/` still answers with a server error, `408`, or `429` after the [retries](./settings/network.md#fetchretries), pnpm downloads the file through GitHub's API and checks it against the checksum in `pnpm-lock.yaml`. This takes two API requests for each file.
 
-To read releases and downloads through a pnpr cache, set [`tools.github.mirror`](./settings/cli.md#tools). pnpm then resolves and downloads `gh-release:` and `aqua:` tools without contacting GitHub. `pnpm-lock.yaml` keeps the github.com URLs.
+To read releases and downloads through a pnpr cache, set [`tools.github.mirror`](./settings/cli.md#tools). pnpm then reads GitHub's API, the aqua registry, and downloads from `https://github.com/<owner>/<repository>/releases/download/` through the mirror. An `aqua:` tool whose registry entry names another download URL is still downloaded from that URL. `pnpm-lock.yaml` keeps the github.com URLs.
 
 pnpm installs a tool that is released as a program on its own, as a gzip-compressed program (`.gz`), or as a `.tar.gz`, `.tar.xz`, `.tar.zst`, or `.zip` archive. A tool the registry builds from source, or one released in another format, fails with an error that names the reason. A `.tar.zst` archive may use a zstd window of up to 128 MiB, the most that `zstd --long=27` uses. The [WebAssembly distribution](./webcontainers.md) does not install `.tar.zst` archives.
 

@@ -244,7 +244,7 @@ async fn list_archive(
             error: Arc::new(error),
         })?;
     if let Some(cache) = download_cache {
-        cache(url, &integrity, bytes);
+        cache(&downloader.source_url(url), &integrity, bytes);
     }
     Ok((integrity, files))
 }

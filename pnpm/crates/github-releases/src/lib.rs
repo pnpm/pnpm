@@ -75,6 +75,9 @@ pub enum GithubApiError {
         status: u16,
         authenticated: bool,
         rate_limit_reset: Option<Timestamp>,
+        /// The request went to a [`GithubMirror`], which no GitHub token
+        /// reaches.
+        from_mirror: bool,
     },
 
     #[display("Could not parse the releases from {url}: {error}")]
@@ -336,7 +339,17 @@ impl GithubApi {
             status,
             authenticated: self.token.is_some(),
             rate_limit_reset,
+            from_mirror: self.mirror_auth.is_some(),
         }
+    }
+}
+
+/// What to suggest when a [`GithubMirror`] turns the request down.
+#[must_use]
+pub fn mirror_status_help(status: u16) -> String {
+    match status {
+        401 | 403 => "The GitHub release mirror in tools.github.mirror refused the request. Check the credential configured for its URL.".to_string(),
+        _ => "The GitHub release mirror in tools.github.mirror could not answer the request.".to_string(),
     }
 }
 

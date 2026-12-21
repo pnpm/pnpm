@@ -34,7 +34,7 @@ pub(super) struct Downloader<'a> {
 impl Downloader<'_> {
     /// Where `url` is read from, which is also the key a retained download is
     /// cached under, since the installer reads the same address.
-    fn source_url<'url>(&self, url: &'url str) -> std::borrow::Cow<'url, str> {
+    pub(super) fn source_url<'url>(&self, url: &'url str) -> std::borrow::Cow<'url, str> {
         match self.mirror {
             Some(mirror) => mirror.download_url(url),
             None => std::borrow::Cow::Borrowed(url),
