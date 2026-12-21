@@ -416,7 +416,7 @@ impl InferredFileRoutes {
             normalize_registry_url(self.baseline_default(config, declared)).into_owned();
         for (url, mut scopes) in self.effective_scopes_by_url(&baseline_normalized, declared) {
             let message = format_inferred_route_warning(&url, &mut scopes);
-            tracing::warn!(target: "pacquet::npmrc", "{message}");
+            tracing::warn!(target: "pnpm::npmrc", "{message}");
             config.npmrc_warnings.push(message);
         }
     }
@@ -469,13 +469,15 @@ fn format_inferred_route_warning(url: &str, scopes: &mut [String]) -> String {
     scopes.sort();
     let scopes_list = scopes
         .iter()
-        .map(|scope| format!(r#""{scope}""#))
+        .map(|scope| {
+            serde_json::to_string(scope).expect("serializing a string scalar to JSON never fails")
+        })
         .collect::<Vec<_>>()
         .join(", ");
     let entry = format!(r#"registries: {{ "{url}": {{ scopes: [{scopes_list}] }} }}"#);
     format!(
         "Inferring registry routes from _auth in the global config.yaml is deprecated \
-         and will be removed in a future major release. Add a registries entry to keep \
+         and will be removed in pnpm 13. Add a registries entry to keep \
          routing to {url}: {entry}",
     )
 }

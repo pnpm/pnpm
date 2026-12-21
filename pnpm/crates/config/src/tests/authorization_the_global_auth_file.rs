@@ -267,7 +267,7 @@ fn global_auth_file_inferred_routes_emit_deprecation_warning() {
         config.npmrc_warnings,
         vec![concat!(
             "Inferring registry routes from _auth in the global config.yaml is deprecated ",
-            "and will be removed in a future major release. Add a registries entry to keep ",
+            "and will be removed in pnpm 13. Add a registries entry to keep ",
             r#"routing to https://private.example/: registries: { "https://private.example/": { scopes: ["@", "@org"] } }"#,
         )],
     );
@@ -286,7 +286,7 @@ fn global_auth_file_warns_only_for_undeclared_inferred_scope() {
         config.npmrc_warnings,
         vec![concat!(
             "Inferring registry routes from _auth in the global config.yaml is deprecated ",
-            "and will be removed in a future major release. Add a registries entry to keep ",
+            "and will be removed in pnpm 13. Add a registries entry to keep ",
             r#"routing to https://private.example/: registries: { "https://private.example/": { scopes: ["@org"] } }"#,
         )],
     );
@@ -378,7 +378,7 @@ _auth:
         config.npmrc_warnings,
         vec![concat!(
             "Inferring registry routes from _auth in the global config.yaml is deprecated ",
-            "and will be removed in a future major release. Add a registries entry to keep ",
+            "and will be removed in pnpm 13. Add a registries entry to keep ",
             r#"routing to https://registry.npmjs.org/: registries: { "https://registry.npmjs.org/": { scopes: ["@jsr"] } }"#,
         )],
     );
@@ -422,4 +422,23 @@ _auth:
 
     assert_eq!(config.registry, "https://registry.npmjs.org/");
     assert_eq!(config.npmrc_warnings, Vec::<String>::new());
+}
+
+#[test]
+fn global_auth_file_escapes_special_characters_in_inferred_scope_warning() {
+    let auth = r#"
+_auth:
+  https://private.example/:
+    "@org\"line\nbreak": { authToken: stored-token }
+"#;
+    let config = load_with_auth_file(auth, None);
+
+    assert_eq!(
+        config.npmrc_warnings,
+        vec![concat!(
+            "Inferring registry routes from _auth in the global config.yaml is deprecated ",
+            "and will be removed in pnpm 13. Add a registries entry to keep ",
+            r#"routing to https://private.example/: registries: { "https://private.example/": { scopes: ["@org\"line\nbreak"] } }"#,
+        )],
+    );
 }
