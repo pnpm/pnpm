@@ -2,7 +2,10 @@
 
 use std::borrow::Cow;
 
-use pnpm_network::AuthHeaders;
+use pnpm_network::{
+    AuthHeaders,
+    strip_insecure_url_credentials,
+};
 
 use crate::{
     GITHUB_DOWNLOAD_URL,
@@ -18,6 +21,7 @@ use crate::{
 /// - `<base>/-/api/...`: the release reads of [`GithubApi`].
 ///
 /// Requests to it carry the credential the configuration has for its URL.
+/// Userinfo in `base` is kept only for TLS and loopback, as for a registry.
 #[derive(Debug, Clone)]
 pub struct GithubMirror {
     base: String,
@@ -26,7 +30,8 @@ pub struct GithubMirror {
 
 impl GithubMirror {
     #[must_use]
-    pub fn new(base: &str, auth: AuthHeaders) -> Self {
+    pub fn new(mut base: String, auth: AuthHeaders) -> Self {
+        strip_insecure_url_credentials(&mut base);
         Self { base: base.trim_end_matches('/').to_string(), auth }
     }
 
@@ -59,17 +64,17 @@ impl GithubMirror {
 
 /// `url` read from the mirror at `base` when it is a release download from
 /// github.com. Any other URL, and any URL without a mirror, is returned as
-/// it is. `base` has no trailing slash.
+/// it is. Userinfo in `base` is kept only for TLS and loopback.
 #[must_use]
 pub fn mirrored_download_url<'url>(base: Option<&str>, url: &'url str) -> Cow<'url, str> {
-    match (base, url.strip_prefix(GITHUB_DOWNLOAD_URL)) {
-        (Some(base), Some(path))
-            if ReleaseDownload::from_path(path.trim_start_matches('/')).is_some() =>
-        {
-            Cow::Owned(format!("{base}{path}"))
-        }
-        _ => Cow::Borrowed(url),
-    }
+    let path = url
+        .strip_prefix(GITHUB_DOWNLOAD_URL)
+        .and_then(|path| path.strip_prefix('/'))
+        .filter(|path| ReleaseDownload::from_path(path).is_some());
+    let (Some(base), Some(path)) = (base, path) else { return Cow::Borrowed(url) };
+    let mut mirrored = format!("{}/{path}", base.trim_end_matches('/'));
+    strip_insecure_url_credentials(&mut mirrored);
+    Cow::Owned(mirrored)
 }
 
 #[cfg(test)]

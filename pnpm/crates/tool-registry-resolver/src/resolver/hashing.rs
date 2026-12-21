@@ -6,7 +6,10 @@ use std::{
 };
 
 use pnpm_github_releases::GithubMirror;
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    ThrottledClient,
+    ThrottledClientGuard,
+};
 use ssri::{
     Algorithm,
     Integrity,
@@ -31,7 +34,7 @@ pub(super) struct Downloader<'a> {
     pub(super) mirror: Option<&'a GithubMirror>,
 }
 
-impl Downloader<'_> {
+impl<'a> Downloader<'a> {
     /// Where `url` is read from, which is also the key a retained download is
     /// cached under, since the installer reads the same address.
     pub(super) fn source_url<'url>(&self, url: &'url str) -> std::borrow::Cow<'url, str> {
@@ -41,14 +44,19 @@ impl Downloader<'_> {
         }
     }
 
-    /// A successful response for `url`, sent the mirror's credential.
-    async fn get(&self, url: &str) -> Result<reqwest::Response, reqwest::Error> {
+    /// A successful response for `url`, sent the mirror's credential, with
+    /// the guard to hold until its body is read.
+    async fn get(
+        &self,
+        url: &str,
+    ) -> Result<(ThrottledClientGuard<'a>, reqwest::Response), reqwest::Error> {
         let client = self.client.acquire_for_url(url).await?;
         let mut request = client.get(url);
         if let Some(authorization) = self.mirror.and_then(|mirror| mirror.authorization(url)) {
             request = request.header("authorization", authorization);
         }
-        request.send().await.and_then(reqwest::Response::error_for_status)
+        let response = request.send().await?.error_for_status()?;
+        Ok((client, response))
     }
 }
 
@@ -164,7 +172,7 @@ async fn read_hashed(
 ) -> Result<(Integrity, Option<Vec<u8>>), ToolResolverError> {
     let failed =
         |error| ToolResolverError::Download { url: url.to_string(), error: Arc::new(error) };
-    let mut response = downloader.get(url).await.map_err(failed)?;
+    let (_client, mut response) = downloader.get(url).await.map_err(failed)?;
     let mut hasher = IntegrityOpts::new().algorithm(Algorithm::Sha256);
     let mut bytes = (!matches!(retention, Retention::Nothing)).then(Vec::new);
     while let Some(chunk) = response.chunk().await.map_err(failed)? {

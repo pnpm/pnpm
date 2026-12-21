@@ -168,7 +168,7 @@ fn push_runtime_resolvers(
                     .tool_mirror(Tool::GitHub)
                     .map(|base| {
                         pnpm_tool_registry_resolver::GithubMirror::new(
-                            base,
+                            base.to_owned(),
                             (*config.auth_headers).clone(),
                         )
                     }),

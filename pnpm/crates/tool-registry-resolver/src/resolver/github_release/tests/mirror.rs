@@ -70,7 +70,7 @@ async fn a_mirror_serves_the_release_while_the_lockfile_names_github() {
         Arc::new(ThrottledClient::new_for_installs()),
         crate::GitHubAuth::Anonymous,
     )
-    .with_github_mirror(Some(GithubMirror::new(&base, auth)))
+    .with_github_mirror(Some(GithubMirror::new(base.clone(), auth)))
     .with_download_cache({
         let cached = Arc::clone(&cached);
         move |url, _, _| {
