@@ -846,7 +846,7 @@ fn outdated_long_shows_deprecation_and_homepage_details() {
     drop((root, anchor));
 }
 
-/// `--long` shows how many minutes before `referenceTime` the latest version
+/// `--long` shows how long before `referenceTime` the latest version
 /// was published. The mocked registry publishes `bravo-dep@1.1.0` at
 /// 2022-05-01T20:17:46.770Z.
 #[test]
@@ -861,8 +861,8 @@ fn outdated_long_shows_the_age_of_the_latest_version() {
         pacquet(&workspace, ["outdated", "--long"]).output().expect("run pacquet outdated");
     let stdout = String::from_utf8_lossy(&output.stdout);
     eprintln!("{stdout}");
-    assert!(stdout.contains("Age (minutes)"), "--long should add the age column: {stdout}");
-    assert!(stdout.contains("2880"), "1.1.0 should be two days old: {stdout}");
+    assert!(stdout.contains("Age"), "--long should add the age column: {stdout}");
+    assert!(stdout.contains(" 2d "), "1.1.0 should be two days old: {stdout}");
 
     let output = pacquet(&workspace, ["outdated", "--long", "--json"])
         .output()
@@ -873,7 +873,7 @@ fn outdated_long_shows_the_age_of_the_latest_version() {
 
     let output = pacquet(&workspace, ["outdated"]).output().expect("run pacquet outdated");
     let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(!stdout.contains("Age (minutes)"), "the age column is --long only: {stdout}");
+    assert!(!stdout.contains("Age"), "the age column is --long only: {stdout}");
 
     drop((root, anchor));
 }

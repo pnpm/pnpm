@@ -345,25 +345,31 @@ fn colorize_version(text: &str, change: VersionChange) -> String {
     format!("{head}{painted}")
 }
 
-const AGE_HEADER: &str = "Age (minutes)";
+const AGE_HEADER: &str = "Age";
 
-/// Whole minutes from `published` to `now`, the unit of `minimumReleaseAge`.
-/// A `published` after `now` counts as 0.
-pub(super) fn age_minutes(published: Timestamp, now: Timestamp) -> i64 {
-    (now.duration_since(published).as_secs() / 60).max(0)
+/// The time from `published` to `now` in its largest whole unit: `45m`, `3h`,
+/// `12d`, `5mo`, or `2y`. A month is 30 days and a year 365 days. A
+/// `published` after `now` counts as `0m`.
+pub(super) fn format_age(published: Timestamp, now: Timestamp) -> String {
+    const UNITS: [(i64, &str); 4] =
+        [(365 * 24 * 60, "y"), (30 * 24 * 60, "mo"), (24 * 60, "d"), (60, "h")];
+    let minutes = (now.duration_since(published).as_secs() / 60).max(0);
+    UNITS
+        .iter()
+        .find(|(unit_minutes, _)| minutes >= *unit_minutes)
+        .map(|(unit_minutes, suffix)| format!("{}{suffix}", minutes / unit_minutes))
+        .unwrap_or_else(|| format!("{minutes}m"))
 }
 
 fn render_age(pkg: &OutdatedPackage, now: Timestamp) -> String {
-    pkg.metadata.published_at
-        .map(|published| age_minutes(published, now).to_string())
-        .unwrap_or_default()
+    pkg.metadata.published_at.map(|published| format_age(published, now)).unwrap_or_default()
 }
 
 /// `current => latest`, followed by the age of `latest` as of `age_at`.
 fn render_version_line(pkg: &OutdatedPackage, age_at: Option<Timestamp>) -> String {
     let age = age_at
         .zip(pkg.metadata.published_at)
-        .map(|(now, published)| format!(" ({} minutes old)", age_minutes(published, now)))
+        .map(|(now, published)| format!(" ({} old)", format_age(published, now)))
         .unwrap_or_default();
     format!("{} {} {}{age}", pkg.current_str(), grey("=>"), render_latest(pkg))
 }

@@ -15,7 +15,7 @@ use crate::cli_args::{
         query::current_versions_from_importer,
         render::{
             DEPENDENTS_COLUMN_WIDTH,
-            age_minutes,
+            format_age,
             recursive_json_entries,
             render_dependents,
             render_latest,
@@ -285,11 +285,19 @@ fn json_report_long_includes_latest_manifest() {
 }
 
 #[test]
-fn age_minutes_counts_whole_minutes_and_never_goes_negative() {
+fn format_age_uses_the_largest_whole_unit() {
     let published = ts("2022-05-01T00:00:00Z");
-    assert_eq!(age_minutes(published, ts("2022-05-03T00:00:00Z")), 2880);
-    assert_eq!(age_minutes(published, ts("2022-05-01T00:01:59Z")), 1);
-    assert_eq!(age_minutes(published, ts("2022-04-30T23:00:00Z")), 0);
+    let at = |now: &str| format_age(published, ts(now));
+    assert_eq!(at("2022-04-30T23:00:00Z"), "0m");
+    assert_eq!(at("2022-05-01T00:01:59Z"), "1m");
+    assert_eq!(at("2022-05-01T00:59:59Z"), "59m");
+    assert_eq!(at("2022-05-01T01:00:00Z"), "1h");
+    assert_eq!(at("2022-05-01T23:59:00Z"), "23h");
+    assert_eq!(at("2022-05-03T00:00:00Z"), "2d");
+    assert_eq!(at("2022-05-31T00:00:00Z"), "1mo");
+    assert_eq!(at("2023-04-01T00:00:00Z"), "11mo");
+    assert_eq!(at("2023-04-30T00:00:00Z"), "12mo");
+    assert_eq!(at("2024-05-01T00:00:00Z"), "2y");
 }
 
 #[test]
@@ -301,11 +309,11 @@ fn long_table_shows_the_age_of_the_latest_version() {
 
     let long = render_table(&[dated, undated], true, now);
     eprintln!("{long}");
-    assert!(long.contains("Age (minutes)"), "--long adds the age column");
-    assert!(long.contains("2880"), "the dated package shows its age");
+    assert!(long.contains("Age"), "--long adds the age column");
+    assert!(long.contains(" 2d "), "the dated package shows its age: {long}");
 
     let short = render_table(&[pkg("dated", "1.0.0", "2.0.0", DependencyGroup::Prod)], false, now);
-    assert!(!short.contains("Age (minutes)"), "the age column is --long only: {short}");
+    assert!(!short.contains("Age"), "the age column is --long only: {short}");
 }
 
 #[test]
@@ -578,9 +586,9 @@ fn long_list_shows_the_age_of_the_latest_version() {
     dated.metadata.published_at = Some(ts("2022-05-01T00:00:00Z"));
     let now = ts("2022-05-03T00:00:00Z");
     let long = render_list(std::slice::from_ref(&dated), true, now);
-    assert!(long.contains("2.0.0 (2880 minutes old)"), "{long}");
+    assert!(long.contains("2.0.0 (2d old)"), "{long}");
     let short = render_list(&[dated], false, now);
-    assert!(!short.contains("minutes old"), "{short}");
+    assert!(!short.contains(" old)"), "{short}");
 }
 
 #[test]
@@ -594,7 +602,7 @@ fn long_recursive_table_still_wraps_the_dependents_column() {
     let table =
         render_recursive_table(&workspace_rows(&[entry]), true, jiff::Timestamp::UNIX_EPOCH);
     println!("{table}");
-    assert!(table.contains("Age (minutes)"));
+    assert!(table.contains("Age"));
     assert!(table.contains("Dependents"), "{table}");
     assert!(!table.contains(long_name), "the dependents cell must wrap the name");
     let dependents_column: String = table

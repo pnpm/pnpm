@@ -66,7 +66,7 @@ List outdated global packages.
 
 ### --long
 
-Print details. For packages from npm registries, this adds an `Age (minutes)` column with the time since the latest version was published. The age counts back from the same time as [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage), so you can compare the two directly. With `--json`, each entry's `latestManifest` gets a `publishedAt` timestamp.
+Print details. For packages from npm registries, this adds an `Age` column with the time since the latest version was published, in its largest whole unit: `45m`, `3h`, `12d`, `5mo`, or `2y`. A month counts as 30 days and a year as 365 days. The age counts back from the same time as [`minimumReleaseAge`](../settings/dependency-resolution.md#minimumreleaseage). With `--json`, each entry's `latestManifest` gets a `publishedAt` timestamp.
 
 ### --format &lt;format\>
 
