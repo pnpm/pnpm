@@ -235,6 +235,7 @@ crates = [
   "pnpm-config",
   "pnpm-config-dir",
   "pnpm-crypto-hash",
+  "pnpm-crypto-shasums-file",
   "pnpm-deps-path",
   "pnpm-diagnostics",
   "pnpm-env-replace",
@@ -416,7 +417,7 @@ pnpm-workspace-range-resolver = 1
 pnpm-workspace-spec = 1
 pnpm-workspace-state = 2
 pnpm-workspace-task-scheduler = 3
-pnpr = 43
+pnpr = 44
 pnpr-auth = 6
 pnpr-cargo = 2
 pnpr-config = 10

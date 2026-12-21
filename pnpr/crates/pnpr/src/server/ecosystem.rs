@@ -79,6 +79,17 @@ pub(super) fn mount_bases(ecosystem: Ecosystem) -> [String; 2] {
     [prefix.clone(), format!("{prefix}/~{{registry}}")]
 }
 
+/// The `~<name>` a catch-all path starts with, and the path after it.
+pub(super) fn split_registry_prefix(raw_path: &str) -> (Option<&str>, &str) {
+    let Some(after_tilde) = raw_path.strip_prefix('~') else {
+        return (None, raw_path);
+    };
+    match after_tilde.split_once('/') {
+        Some((registry, rest)) if !registry.is_empty() => (Some(registry), rest),
+        _ => (Some(after_tilde), ""),
+    }
+}
+
 /// The URL clients reach the addressed registry at for `ecosystem`, for the
 /// URLs a surface writes into the metadata it serves (a Cargo `config.json`,
 /// a Simple API page).
@@ -422,7 +433,10 @@ pub(super) fn upstream_fetch_guard(
                     && url.origin().ascii_serialization() == "https://static.crates.io")
                 || (base.origin().ascii_serialization() == "https://pypi.org"
                     && base.path().trim_end_matches('/') == "/simple"
-                    && url.origin().ascii_serialization() == "https://files.pythonhosted.org"))
+                    && url.origin().ascii_serialization() == "https://files.pythonhosted.org")
+                || (base.origin().ascii_serialization() == "https://github.com"
+                    && url.origin().ascii_serialization()
+                        == "https://release-assets.githubusercontent.com"))
     })
 }
 

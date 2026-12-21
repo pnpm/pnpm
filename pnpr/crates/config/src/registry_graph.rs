@@ -216,6 +216,13 @@ pub(super) fn build_hosted_entry(
     let namespace = registry.namespace.unwrap_or_default();
     validate_namespace(name, &namespace)?;
     let ecosystem = registry.ecosystem.unwrap_or_default();
+    if !ecosystem.hostable() {
+        return Err(RegistryError::InvalidConfig {
+            reason: format!(
+                "registry {name:?} serves `{ecosystem}`, which only an upstream serves",
+            ),
+        });
+    }
     if let Some((other, _)) = hosted
         .iter()
         .find(|(other_name, existing): &(&String, &HostedConfig)| {
@@ -285,6 +292,7 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
             ),
         });
     }
+    let checksums = upstream_checksums(name, &file)?;
     let upstream_config_file = UpstreamConfigFile {
         url: file.url,
         auth: file.auth,
@@ -301,7 +309,25 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
         minimum_release_age: file.minimum_release_age,
         minimum_release_age_exclude: file.minimum_release_age_exclude,
     };
-    resolve_upstream_config::<Sys>(name, upstream_config_file)
+    let mut resolved = resolve_upstream_config::<Sys>(name, upstream_config_file)?;
+    resolved.caching.checksums = checksums;
+    Ok(resolved)
+}
+
+/// The `checksums` manifest name of a `files` upstream: one file name, which
+/// no other ecosystem reads.
+fn upstream_checksums(name: &str, file: &UpstreamFile) -> Result<Option<String>, RegistryError> {
+    let Some(manifest) = &file.checksums else { return Ok(None) };
+    let invalid = |reason: &str| RegistryError::InvalidConfig {
+        reason: format!("upstream registry {name:?} declares `checksums`, {reason}"),
+    };
+    if file.ecosystem != Some(Ecosystem::Files) {
+        return Err(invalid("which only a `files` registry reads"));
+    }
+    if manifest.is_empty() || manifest.contains(['/', '\\']) || manifest.starts_with('.') {
+        return Err(invalid("which must be a file name"));
+    }
+    Ok(Some(manifest.clone()))
 }
 
 /// Public origins must reject credentials and access gates rather than silently

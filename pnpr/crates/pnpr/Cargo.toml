@@ -76,6 +76,7 @@ pnpm-checkable-integrity = { workspace = true }
 pnpm-config = { workspace = true }
 pnpm-config-dir = { workspace = true }
 pnpm-crypto-hash = { workspace = true }
+pnpm-crypto-shasums-file = { workspace = true }
 pnpm-diagnostics = { workspace = true }
 pnpm-env-replace = { workspace = true }
 pnpm-fs = { workspace = true }

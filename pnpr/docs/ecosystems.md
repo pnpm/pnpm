@@ -22,6 +22,7 @@ configured:
 | Maven | `/maven/` |
 | Python | `/pypi/` |
 | Container images | `/oci/` |
+| [File mirrors](file-mirrors.md) | `/files/` |
 
 `/<ecosystem>/~<name>/` addresses a named registry and `/<ecosystem>/` the
 ecosystem's default. Adding an ecosystem to a server therefore changes no URL

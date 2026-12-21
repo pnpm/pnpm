@@ -186,6 +186,9 @@ pub(super) struct UpstreamFile {
     /// `tgz`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(super) tarballs: Option<TarballFormat>,
+    /// See [`crate::UpstreamCaching::checksums`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(super) checksums: Option<String>,
 }
 
 /// Disk shape of a `router:` registry: an ordered list of concrete registry names.

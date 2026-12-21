@@ -35,6 +35,7 @@ mod cache_eviction;
 mod cargo_registry;
 mod cargo_resolve;
 mod cross_ecosystem_publish;
+mod files_mirror;
 mod grant_administration;
 mod htpasswd_import;
 mod listening;

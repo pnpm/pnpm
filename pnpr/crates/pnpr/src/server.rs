@@ -249,6 +249,7 @@ mod cargo;
 mod client_ip;
 mod compiler_cache;
 mod documents;
+mod files;
 mod health;
 use health::shutdown_signal;
 mod keyed_semaphores;

@@ -44,6 +44,9 @@ pub enum Ecosystem {
     Pypi,
     Oci,
     Maven,
+    /// Files mirrored from a download server, such as runtime archives.
+    /// Upstream-only: nothing is published to it.
+    Files,
 }
 
 impl Ecosystem {
@@ -55,12 +58,24 @@ impl Ecosystem {
             Ecosystem::Pypi => "pypi",
             Ecosystem::Oci => "oci",
             Ecosystem::Maven => "maven",
+            Ecosystem::Files => "files",
         }
     }
 
     /// Every ecosystem pnpr can serve.
     pub fn all() -> impl Iterator<Item = Self> {
         Self::iter()
+    }
+
+    /// Whether a hosted registry can serve this ecosystem.
+    #[must_use]
+    pub const fn hostable(self) -> bool {
+        !matches!(self, Self::Files)
+    }
+
+    /// Every ecosystem a hosted registry can serve.
+    pub fn hostable_all() -> impl Iterator<Item = Self> {
+        Self::all().filter(|ecosystem| ecosystem.hostable())
     }
 
     /// The path this ecosystem's endpoints sit under, whatever else the
@@ -162,7 +177,7 @@ impl CanonicalPackageName {
 
     pub fn parse(raw: &str, ecosystem: Ecosystem) -> Result<Self, RegistryError> {
         let canonical = match ecosystem {
-            Ecosystem::Npm => raw.to_string(),
+            Ecosystem::Npm | Ecosystem::Files => raw.to_string(),
             Ecosystem::Cargo => canonicalize_crate_name(raw)
                 .map_err(|error| {
                     invalid_ecosystem_name(raw.to_owned(), ecosystem, error.to_string())
@@ -176,7 +191,7 @@ impl CanonicalPackageName {
         };
         Self::parse_canonical(&canonical, ecosystem)
             .map_err(|error| match ecosystem {
-                Ecosystem::Npm => error,
+                Ecosystem::Npm | Ecosystem::Files => error,
                 Ecosystem::Cargo | Ecosystem::Pypi | Ecosystem::Oci | Ecosystem::Maven => {
                     invalid_ecosystem_name(
                         raw.to_owned(),

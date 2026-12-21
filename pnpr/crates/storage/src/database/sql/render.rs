@@ -64,8 +64,8 @@ enum ListedRows {
 }
 
 impl ListedRows {
-    fn take(ecosystem: Ecosystem, results: &mut impl Iterator<Item = Vec<Row>>) -> Self {
-        match ecosystem {
+    fn take(ecosystem: Ecosystem, results: &mut impl Iterator<Item = Vec<Row>>) -> Option<Self> {
+        Some(match ecosystem {
             Ecosystem::Npm => {
                 Self::Npm(results.next().unwrap_or_default(), results.next().unwrap_or_default())
             }
@@ -79,7 +79,8 @@ impl ListedRows {
             Ecosystem::Oci => {
                 Self::Oci(results.next().unwrap_or_default(), results.next().unwrap_or_default())
             }
-        }
+            Ecosystem::Files => return None,
+        })
     }
 
     fn into_cargo(self) -> Option<Vec<Row>> {
@@ -125,8 +126,9 @@ pub(super) fn read_view_with<'read>(
     let Some(package) = package_row_from(key, results.next().unwrap_or_default())? else {
         return Ok((None, extra_rows));
     };
-    let listed =
-        (cached != Some(package.generation)).then(|| ListedRows::take(key.ecosystem, &mut results));
+    let listed = (cached != Some(package.generation))
+        .then(|| ListedRows::take(key.ecosystem, &mut results))
+        .flatten();
     let generation = key.generation(package.generation);
     let bytes = cached_or_rendered(snapshot, cache, view_key, &package, listed)?;
     Ok((Some(PackageView { bytes, generation }), extra_rows))
@@ -146,6 +148,7 @@ fn view_reads<'read>(
         Ecosystem::Maven => extra.extend(maven_rows::view_queries(key, unless)),
         Ecosystem::Pypi => extra.extend(pypi_rows::view_queries(key, unless)),
         Ecosystem::Oci => extra.extend(oci_rows::view_queries(key, unless)),
+        Ecosystem::Files => {}
     }
     extra
 }
@@ -209,6 +212,7 @@ fn render_uncached(
             listed.and_then(ListedRows::into_pair),
             NO_GENERATION,
         ),
+        Ecosystem::Files => Err(key.not_hostable()),
     }
 }
 

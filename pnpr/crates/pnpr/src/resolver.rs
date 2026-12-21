@@ -458,8 +458,9 @@ impl Resolver {
 pub(crate) const fn resolves(ecosystem: Ecosystem) -> bool {
     match ecosystem {
         Ecosystem::Npm | Ecosystem::Cargo | Ecosystem::Pypi => true,
-        // Images and Maven artifacts have no pnpm lockfile resolution graph.
-        Ecosystem::Maven | Ecosystem::Oci => false,
+        // Images, Maven artifacts, and mirrored files have no pnpm lockfile
+        // resolution graph.
+        Ecosystem::Maven | Ecosystem::Oci | Ecosystem::Files => false,
     }
 }
 

@@ -173,6 +173,12 @@ pub(super) struct PackageKey {
 }
 
 impl PackageKey {
+    fn not_hostable(&self) -> RegistryError {
+        RegistryError::Internal {
+            reason: format!("{} has no hosted package documents", self.ecosystem),
+        }
+    }
+
     fn params(&self) -> (&str, &str, &str) {
         (&self.namespace, self.ecosystem.as_str(), &self.name)
     }

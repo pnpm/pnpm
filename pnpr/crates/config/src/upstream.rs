@@ -52,7 +52,7 @@ pub struct UpstreamConfig {
     pub release_age: Option<Arc<super::ReleaseAgePolicy>>,
 }
 /// What pnpr keeps of an upstream's responses, and for how long.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct UpstreamCaching {
     /// Per-upstream packument freshness window (`packumentTtl`).
     /// `None` when the YAML omits it, the proxy then falls back to the
@@ -66,6 +66,11 @@ pub struct UpstreamCaching {
     pub tarballs: bool,
     /// Serve cached npm tarballs regardless of the age of their package metadata.
     pub immutable_tarballs: bool,
+    /// The checksum manifest of a `files` upstream, such as `SHASUMS256.txt`.
+    /// Each top-level directory of the upstream holds one, listing the files
+    /// under that directory. A listed file is verified and cached as an
+    /// artifact. `None` serves every file as a size-limited document.
+    pub checksums: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -108,6 +113,7 @@ impl UpstreamConfig {
                 packument_ttl: None,
                 tarballs: true,
                 immutable_tarballs: false,
+                checksums: None,
             },
             requests: UpstreamRequestPolicy {
                 timeout: Self::DEFAULT_TIMEOUT,
@@ -342,6 +348,7 @@ pub(super) fn resolve_upstream_config<Sys: EnvVar>(
             packument_ttl,
             tarballs: file.cache.unwrap_or(true),
             immutable_tarballs: file.immutable_tarballs,
+            checksums: None,
         },
         requests: UpstreamRequestPolicy {
             timeout,
