@@ -212,25 +212,6 @@ impl PrunedInstallExclusions {
             || (config.prunes_unused_permissions()
                 && (!config.allow_builds.is_empty() || !config.allow_skills.is_empty()))
     }
-
-    /// The wanted lockfile the install in `root` wrote: the branch
-    /// lockfile when one is configured and not merged. Its digest is
-    /// recorded when `record_digest` is set.
-    fn load_installed_lockfile(
-        &mut self,
-        config: &Config,
-        root: &Path,
-        record_digest: bool,
-    ) -> Result<Option<Lockfile>, LoadLockfileError> {
-        let path = root.join(config.wanted_lockfile_name());
-        Ok(Lockfile::load_wanted_with_digest(&path)?
-            .map(|(lockfile, digest)| {
-                if record_digest {
-                    self.lockfiles.insert(root.to_owned(), digest);
-                }
-                lockfile
-            }))
-    }
 }
 
 /// Post-install pass under `minimumReleaseAgeExcludePrune` /
@@ -352,10 +333,18 @@ fn prune_from_project_lockfiles<'a>(
     let record_digests = PrunedInstallExclusions::enabled(config);
     for project_dir in project_dirs {
         let root = config.lockfile_dir_for(project_dir);
-        let loaded = pruned.load_installed_lockfile(config, root, record_digests);
-        let Some(lockfile) = loaded.map_err(WriteWorkspaceCatalogsError::LoadLockfile)? else {
+        // The lockfile the install wrote: the branch lockfile when one is
+        // configured and not merged.
+        let installed =
+            Lockfile::load_wanted_with_digest(&root.join(config.wanted_lockfile_name()));
+        let Some((lockfile, digest)) =
+            installed.map_err(WriteWorkspaceCatalogsError::LoadLockfile)?
+        else {
             return Ok(PrunedInstallExclusions::default());
         };
+        if record_digests {
+            pruned.lockfiles.insert(root.to_owned(), digest);
+        }
         record_lockfile_packages(config, root, &lockfile, &mut resolved)
             .map_err(WriteWorkspaceCatalogsError::ReadLinkedManifest)?;
     }

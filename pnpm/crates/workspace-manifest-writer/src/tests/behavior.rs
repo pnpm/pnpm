@@ -1020,3 +1020,15 @@ fn multiline_flow_sections_survive_removing_the_last_entry() {
     let project = super::project(serde_json::json!({}));
     assert_eq!(super::run_cleanup(Some(catalog), None, &[&project]).as_deref(), Some(catalog));
 }
+
+#[test]
+fn prune_permissions_keeps_an_anchor_a_surviving_entry_aliases() {
+    for original in [
+        "permissions:\n  gone: &decision\n    build: true\n  kept: *decision\n",
+        "permissions: {gone: &decision {build: true}, kept: *decision}\n",
+        "permissions:\n  unused: prune\n  rules:\n    gone: &decision\n      build: true\n    kept: *decision\n",
+    ] {
+        let out = run_prune_unused_permissions(Some(original), &["kept"]);
+        assert_eq!(out.as_deref(), Some(original));
+    }
+}

@@ -435,11 +435,15 @@ fn prune_unused_permissions(
     pruned: &mut PrunedExclusions,
 ) -> bool {
     let mut changed = false;
-    if let Some(change) = edit::prune_allow_builds(manifest, resolved) {
+    if let Some(change) =
+        prune_keeping_yaml_valid(manifest, |manifest| edit::prune_allow_builds(manifest, resolved))
+    {
         pruned.allow_builds = Some(change);
         changed = true;
     }
-    if let Some(change) = edit::prune_permissions(manifest, resolved) {
+    if let Some(change) =
+        prune_keeping_yaml_valid(manifest, |manifest| edit::prune_permissions(manifest, resolved))
+    {
         pruned.permissions = Some(change);
         changed = true;
         // The recorded install state merges both blocks' decisions, so a
@@ -451,6 +455,28 @@ fn prune_unused_permissions(
         }
     }
     changed
+}
+
+/// Runs a permission prune `edit` on `manifest`, undoing it when the
+/// edited text no longer parses. Removing an entry can remove a collection
+/// anchor that a surviving entry's alias still uses.
+fn prune_keeping_yaml_valid<Change>(
+    manifest: &mut Manifest,
+    edit: impl FnOnce(&mut Manifest) -> Option<Change>,
+) -> Option<Change> {
+    let text = manifest.document.text().to_string();
+    let keys = manifest.document.keys.clone();
+    let allow_builds = manifest.allow_builds.clone();
+    let permissions_rules = manifest.permissions_rules.clone();
+    let change = edit(manifest)?;
+    if serde_saphyr::from_str::<serde::de::IgnoredAny>(manifest.document.text()).is_ok() {
+        return Some(change);
+    }
+    manifest.document.set_text(text);
+    manifest.document.keys = keys;
+    manifest.allow_builds = allow_builds;
+    manifest.permissions_rules = permissions_rules;
+    None
 }
 
 fn add_minimum_release_age_excludes(
