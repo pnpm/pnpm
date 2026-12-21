@@ -234,12 +234,12 @@ mod workspace_key_issues {
                 assert_eq!(
                     warning.contains("remove it"),
                     linker != supported,
-                    "{linker:?}: {warning}"
+                    "{linker:?}: {warning}",
                 );
                 assert_eq!(
                     warning.contains("nodeLinker"),
                     linker == supported,
-                    "{linker:?}: {warning}"
+                    "{linker:?}: {warning}",
                 );
             }
         }
