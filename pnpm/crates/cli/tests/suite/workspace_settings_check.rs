@@ -36,6 +36,41 @@ fn an_unrecognized_workspace_setting_warns_without_a_pin() {
     );
 }
 
+/// A deprecated setting still applies, so it warns even when the running
+/// pnpm is the version the project pins, which makes an unrecognized key fail.
+#[test]
+fn a_deprecated_setting_warns_when_the_running_pnpm_is_the_pinned_version() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = init_with_running_pin();
+    write_workspace_yaml(&workspace, "shamefullyHoist: true\npackages:\n  - .\n");
+
+    let output =
+        run(pacquet, root.path(), &["install", "--lockfile-only", "--config.pm-on-fail=error"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#"[WARN] The following settings in pnpm-workspace.yaml are deprecated: "shamefullyHoist" (set "hoist.public" in the "nodeLinker" object to ['*'] for true or [] for false)."#,
+    );
+}
+
+#[test]
+fn hoisted_linker_warns_to_remove_shamefully_hoist() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_plain_manifest(&workspace);
+    write_workspace_yaml(
+        &workspace,
+        "nodeLinker: hoisted\nshamefullyHoist: true\npackages:\n  - .\n",
+    );
+
+    let output = run(pacquet, root.path(), &["install", "--lockfile-only"]);
+
+    assert_success(&output);
+    assert_contains(
+        &stderr(&output),
+        r#""shamefullyHoist" (remove it if you only use the current linker)"#,
+    );
+}
+
 #[test]
 fn a_removed_pnpm_v12_setting_warns_without_a_pin() {
     let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();

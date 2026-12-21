@@ -1,6 +1,7 @@
 mod docs_reference;
 
 use super::{
+    DEPRECATED_SETTINGS,
     PNPM_10_BUILD_SETTINGS,
     REMOVED_SETTINGS,
     SETTINGS_OF_OTHER_PNPM_VERSIONS,
@@ -8,6 +9,15 @@ use super::{
     is_known_setting_key,
 };
 use pretty_assertions::assert_eq;
+
+/// A deprecated setting is one this pnpm still reads: an unknown key is
+/// reported as unrecognized before it can be reported as deprecated.
+#[test]
+fn every_deprecated_setting_is_a_known_setting() {
+    for (key, ..) in DEPRECATED_SETTINGS {
+        assert!(is_known_setting_key(key), "{key} is deprecated but not a known setting");
+    }
+}
 
 #[test]
 fn no_removed_setting_is_a_known_setting() {

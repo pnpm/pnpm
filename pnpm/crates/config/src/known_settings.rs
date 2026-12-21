@@ -6,6 +6,7 @@
 
 use crate::{
     MachineSettings,
+    NodeLinker,
     WorkspaceSettings,
     naming_cases::to_camel_case,
 };
@@ -31,6 +32,37 @@ const PNPM_10_BUILD_SETTINGS: &[&str] = &[
     "neverBuiltDependencies",
     "onlyBuiltDependencies",
     "onlyBuiltDependenciesFile",
+];
+
+/// Settings pnpm still reads but will stop reading, each with what to do
+/// instead. When the reading code goes, the entry moves to
+/// [`REMOVED_SETTINGS`].
+const DEPRECATED_SETTINGS: &[(&str, NodeLinker, &str)] = &[
+    (
+        "hoist",
+        NodeLinker::Isolated,
+        r#"set "hoist.private" to [] in the "nodeLinker" object for false, omit the default true"#,
+    ),
+    (
+        "hoistPattern",
+        NodeLinker::Isolated,
+        r#"use "hoist.private" in the "nodeLinker" object, replacing null with []"#,
+    ),
+    (
+        "hoistingLimits",
+        NodeLinker::Hoisted,
+        r#"move it into the "nodeLinker" object with "type: hoisted""#,
+    ),
+    (
+        "publicHoistPattern",
+        NodeLinker::Isolated,
+        r#"use "hoist.public" in the "nodeLinker" object, replacing null with []"#,
+    ),
+    (
+        "shamefullyHoist",
+        NodeLinker::Isolated,
+        r#"set "hoist.public" in the "nodeLinker" object to ['*'] for true or [] for false"#,
+    ),
 ];
 
 /// pnpm 12 settings this pnpm does not read, each with what to do instead.
@@ -107,6 +139,15 @@ fn known_setting_keys_sorted() -> &'static Vec<String> {
 #[must_use]
 pub fn is_known_setting_key(key: &str) -> bool {
     known_setting_keys().contains(to_camel_case(key).as_str())
+}
+
+/// The linker that accepts the replacement for a deprecated camelCase key and how to migrate it.
+#[must_use]
+pub fn deprecated_setting_advice(key: &str) -> Option<(NodeLinker, &'static str)> {
+    DEPRECATED_SETTINGS
+        .iter()
+        .find(|(setting, ..)| *setting == key)
+        .map(|(_, linker, advice)| (*linker, *advice))
 }
 
 /// Render an unrecognized key for a warning or error, appending the closest
