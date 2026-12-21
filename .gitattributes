@@ -3,6 +3,9 @@
 *.tgz binary
 *.zst binary
 
+# A raw terminal capture: its carriage returns are data.
+vendor/console/tests/data/sample_zellij_session.log -text
+
 # Test fixtures embed package.json/lockfiles that name real packages purely as
 # test data, never as dependencies we install. Mark the fixture trees as
 # generated so GitHub's dependency graph (and therefore Dependabot alerts and
