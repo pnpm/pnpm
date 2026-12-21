@@ -85,13 +85,7 @@ pub(crate) fn install_native_shim_from(
         // its recorded target comes back: a surviving shim paired with the
         // new target would dispatch to a target the caller never installed.
         let restored = restore_native_shim_target(&target_file, previous_target.as_deref());
-        return Err(match restored {
-            Ok(()) => error,
-            Err(restore_error) => io::Error::new(
-                error.kind(),
-                format!("{error}; could not restore the previous shim target: {restore_error}"),
-            ),
-        });
+        return Err(failed_native_shim_publish(error, restored, &executable));
     }
     // A legacy shim, or a direct shim being turned context-aware, may hold
     // the slot in the text flavors. On Unix the executable replaces the
@@ -382,6 +376,31 @@ fn restore_native_shim_target(target_file: &Path, previous: Option<&[u8]>) -> io
     }
 }
 
+fn failed_native_shim_publish(
+    publish_error: io::Error,
+    restore_result: io::Result<()>,
+    executable: &Path,
+) -> io::Error {
+    let kind = publish_error.kind();
+    match restore_result {
+        Ok(()) => publish_error,
+        Err(restore_error) => match remove_if_exists(executable) {
+            Ok(()) => io::Error::new(
+                kind,
+                format!(
+                    "{publish_error}; could not restore the previous shim target: {restore_error}; removed the previous shim executable",
+                ),
+            ),
+            Err(remove_error) => io::Error::new(
+                kind,
+                format!(
+                    "{publish_error}; could not restore the previous shim target: {restore_error}; could not remove the previous shim executable: {remove_error}",
+                ),
+            ),
+        },
+    }
+}
+
 #[cfg(windows)]
 fn shim_name(file_name: &OsStr) -> Option<String> {
     let file_name = file_name.to_str()?;
@@ -396,3 +415,6 @@ fn shim_name(file_name: &OsStr) -> Option<String> {
 
 #[cfg(any(target_os = "wasi", test))]
 mod wasm_shim;
+
+#[cfg(test)]
+mod tests;
