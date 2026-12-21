@@ -1386,7 +1386,8 @@ pub struct Config {
 
     /// `enablePrePostScripts` from `pnpm-workspace.yaml`. When `true`,
     /// `pnpm run <name>` also runs the `pre<name>` and `post<name>`
-    /// scripts if they exist. Defaults to `true`.
+    /// scripts if they exist. Read through
+    /// [`runs_pre_post_scripts`](Self::runs_pre_post_scripts). Defaults to `true`.
     #[default = true]
     pub enable_pre_post_scripts: bool,
 
@@ -2042,6 +2043,15 @@ impl Config {
     /// required package warns instead of failing the install.
     pub fn effective_engine_strict(&self) -> bool {
         self.engine_strict && !self.force
+    }
+
+    /// Whether `pnpm run <name>` also runs `pre<name>` and `post<name>`:
+    /// [`enable_pre_post_scripts`](Self::enable_pre_post_scripts) unless
+    /// [`ignore_scripts`](Self::ignore_scripts) is set. As in npm,
+    /// `ignoreScripts` still runs the named script but not its hooks.
+    #[must_use]
+    pub fn runs_pre_post_scripts(&self) -> bool {
+        self.enable_pre_post_scripts && !self.ignore_scripts
     }
 
     /// [`tag`](Self::tag), or `latest` when it is unset or empty.

@@ -403,7 +403,7 @@ fn run_script_stages(
     let watch = start_injected_edit_watch(ctx, name);
     let mut main_status = None;
     for (stage, script) in
-        get_run_script_stages(ctx.manifest, name, main_body, ctx.config.enable_pre_post_scripts)
+        get_run_script_stages(ctx.manifest, name, main_body, ctx.config.runs_pre_post_scripts())
     {
         let is_main = stage == name;
         let Some(exit) = run_stage(ctx, &stage, &script, if is_main { args } else { &[] })? else {
