@@ -1,5 +1,6 @@
 use super::{
     WriteWorkspaceCatalogsError,
+    installed_prune_versions,
     post_install_prune,
     prune_against_project_lockfiles,
     record_resolved_package_versions,
@@ -520,4 +521,65 @@ fn permissions_of_linked_dependencies_survive_the_prune() {
         "an aliased `link:` dependency stays under its manifest name:\n{yaml}",
     );
     assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
+}
+
+#[test]
+fn permissions_prune_reads_the_branch_lockfile_the_install_wrote() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(
+        workspace_dir.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  foo: true\n  stale: false\n",
+    )
+    .expect("write workspace settings");
+    std::fs::write(workspace_dir.join("pnpm-lock.yaml"), "lockfileVersion: '9.0'\nsnapshots: {}\n")
+        .expect("write default lockfile");
+    std::fs::write(
+        workspace_dir.join("pnpm-lock.feature.yaml"),
+        "lockfileVersion: '9.0'\nsnapshots:\n  foo@1.0.0: {}\n",
+    )
+    .expect("write branch lockfile");
+    let manifest = PackageManifest::from_value(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "project" }),
+    );
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
+    config.git_branch_lockfile_name = Some("pnpm-lock.feature.yaml".to_string());
+
+    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+
+    let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
+        .expect("read workspace settings");
+    assert!(yaml.contains("foo: true"), "a package of the branch lockfile stays:\n{yaml}");
+    assert!(!yaml.contains("stale"), "an unresolved entry is pruned:\n{yaml}");
+}
+
+#[test]
+fn drift_evidence_keeps_the_workspace_projects_the_prune_keeps() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(workspace_dir.join("pnpm-workspace.yaml"), "packages:\n  - packages/*\n")
+        .expect("write workspace settings");
+    std::fs::create_dir_all(workspace_dir.join("packages/unlinked")).expect("create project dir");
+    std::fs::write(
+        workspace_dir.join("packages/unlinked/package.json"),
+        serde_json::json!({ "name": "unlinked" }).to_string(),
+    )
+    .expect("write project manifest");
+    let content = "lockfileVersion: '9.0'\nsnapshots: {}\n";
+    std::fs::write(workspace_dir.join("pnpm-lock.yaml"), content).expect("write lockfile");
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
+    config.workspace_dir = Some(workspace_dir.to_path_buf());
+
+    let versions = installed_prune_versions(
+        &config,
+        workspace_dir,
+        &pnpm_crypto_hash::create_short_hash(content),
+        |_| true,
+    )
+    .expect("the installed lockfile is readable");
+
+    assert!(versions.contains_key("unlinked"), "{versions:?}");
 }

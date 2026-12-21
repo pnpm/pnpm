@@ -213,13 +213,21 @@ impl PrunedInstallExclusions {
                 && (!config.allow_builds.is_empty() || !config.allow_skills.is_empty()))
     }
 
-    fn load_and_record_lockfile(
+    /// The wanted lockfile the install in `root` wrote: the branch
+    /// lockfile when one is configured and not merged. Its digest is
+    /// recorded when `record_digest` is set.
+    fn load_installed_lockfile(
         &mut self,
+        config: &Config,
         root: &Path,
+        record_digest: bool,
     ) -> Result<Option<Lockfile>, LoadLockfileError> {
-        Ok(Lockfile::load_wanted_from_dir_with_digest(root)?
+        let path = root.join(config.wanted_lockfile_name());
+        Ok(Lockfile::load_wanted_with_digest(&path)?
             .map(|(lockfile, digest)| {
-                self.lockfiles.insert(root.to_owned(), digest);
+                if record_digest {
+                    self.lockfiles.insert(root.to_owned(), digest);
+                }
                 lockfile
             }))
     }
@@ -253,15 +261,23 @@ pub(crate) fn post_install_prune(
         Some(dir) => dir.to_path_buf(),
         None => derive_workspace_dir(config, current_manifest)?,
     };
-    let package_names = if config.prunes_unused_permissions() {
-        load_cleanup_projects(&workspace_dir, config.managed_directories())?
-            .iter()
-            .filter_map(workspace_package_name)
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let package_names = permission_kept_project_names(config, &workspace_dir)?;
     prune_from_project_lockfiles(config, &workspace_dir, [workspace_dir.as_path()], &package_names)
+}
+
+/// The workspace project names whose permission entries a
+/// `permissions.unused: prune` pass keeps; empty when the pass is off.
+fn permission_kept_project_names(
+    config: &Config,
+    workspace_dir: &Path,
+) -> Result<Vec<String>, WriteWorkspaceCatalogsError> {
+    if !config.prunes_unused_permissions() {
+        return Ok(Vec::new());
+    }
+    Ok(load_cleanup_projects(workspace_dir, config.managed_directories())?
+        .iter()
+        .filter_map(workspace_package_name)
+        .collect())
 }
 
 /// The name a workspace project's manifest declares, when it declares
@@ -336,11 +352,7 @@ fn prune_from_project_lockfiles<'a>(
     let record_digests = PrunedInstallExclusions::enabled(config);
     for project_dir in project_dirs {
         let root = config.lockfile_dir_for(project_dir);
-        let loaded = if record_digests {
-            pruned.load_and_record_lockfile(root)
-        } else {
-            Lockfile::load_wanted_from_dir(root)
-        };
+        let loaded = pruned.load_installed_lockfile(config, root, record_digests);
         let Some(lockfile) = loaded.map_err(WriteWorkspaceCatalogsError::LoadLockfile)? else {
             return Ok(PrunedInstallExclusions::default());
         };
@@ -410,7 +422,11 @@ pub(crate) fn installed_prune_versions(
     if !covers_projects(&installed) {
         return None;
     }
-    let mut versions = ResolvedPackageVersions::new();
+    let mut versions: ResolvedPackageVersions = permission_kept_project_names(config, workspace)
+        .ok()?
+        .into_iter()
+        .map(|name| (name, std::collections::BTreeSet::new()))
+        .collect();
     record_config_dependency_versions(config, workspace, &mut versions).ok()?;
     record_lockfile_packages(config, lockfile_root, &installed, &mut versions).ok()?;
     Some(versions)
