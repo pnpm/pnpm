@@ -273,3 +273,37 @@ async fn a_manifest_requested_directly_is_checked_before_it_is_cached() {
     let file = get(&app, "/files/v1/b.tar.gz").await;
     assert_eq!(file.status(), StatusCode::BAD_GATEWAY);
 }
+
+#[tokio::test]
+async fn every_row_shape_the_manifest_check_accepts_is_verified() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt");
+    let _single_space =
+        serve_manifest(&mut origin, format!("{} b.tar.gz\n", sha256_hex(b"b"))).await;
+    let _b = origin
+        .mock("GET", "/dist/v1/b.tar.gz")
+        .with_body("tampered")
+        .create_async()
+        .await;
+    let response = get(&app, "/files/v1/b.tar.gz").await;
+    assert!(
+        to_bytes(response.into_body(), 1024).await.is_err(),
+        "a single-space row must still verify b.tar.gz",
+    );
+}
+
+#[tokio::test]
+async fn a_row_with_extra_tokens_is_an_upstream_failure() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt");
+    let row = format!("{}  b.tar.gz extra\n", sha256_hex(b"b"));
+    let _extra = serve_manifest(&mut origin, row).await;
+    let _b = origin
+        .mock("GET", "/dist/v1/b.tar.gz")
+        .with_body("tampered")
+        .create_async()
+        .await;
+    assert_eq!(get(&app, "/files/v1/b.tar.gz").await.status(), StatusCode::BAD_GATEWAY);
+}

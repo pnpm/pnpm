@@ -39,9 +39,8 @@ use axum::{
     routing::get,
 };
 use pnpm_crypto_shasums_file::{
-    PickFileChecksumError,
+    ShasumsFileItem,
     parse_shasums_file,
-    pick_file_checksum_from_shasums_file,
 };
 use pnpr_config::is_plain_file_name;
 use pnpr_error::RegistryError;
@@ -257,16 +256,18 @@ impl Mirror<'_> {
         listed: &ListedFile<'_>,
         manifest: &[u8],
     ) -> Result<Option<ssri::Integrity>, RegistryError> {
-        let invalid = |reason: String| RegistryError::UpstreamResponse {
-            url: self.upstream.document_url(&listed.manifest_path),
-            reason,
+        let rows = manifest_rows(manifest)
+            .map_err(|reason| RegistryError::UpstreamResponse {
+                url: self.upstream.document_url(&listed.manifest_path),
+                reason: reason.to_owned(),
+            })?;
+        let Some(row) = rows
+            .into_iter()
+            .find(|row| row.file_name == listed.entry)
+        else {
+            return Ok(None);
         };
-        let text = std::str::from_utf8(manifest).map_err(|err| err.to_string()).map_err(invalid)?;
-        match pick_file_checksum_from_shasums_file(text, listed.entry) {
-            Ok(integrity) => Ok(Some(integrity.parse().expect("a validated SHA-256 SRI"))),
-            Err(PickFileChecksumError::NotFound { .. }) => Ok(None),
-            Err(err @ PickFileChecksumError::Malformed { .. }) => Err(invalid(err.to_string())),
-        }
+        Ok(Some(row.integrity.parse().expect("a validated SHA-256 SRI")))
     }
 
     /// A checksum manifest through the proxy cache, joining a fetch of it
@@ -301,21 +302,32 @@ impl Mirror<'_> {
     }
 }
 
-/// The body of a fetched checksum manifest, when every row of it parses.
+/// The body of a fetched checksum manifest, when [`manifest_rows`] reads it.
 fn checked_manifest(doc: FetchedDocument) -> Result<Vec<u8>, RegistryError> {
-    let invalid = |reason: &str| RegistryError::UpstreamResponse {
-        url: doc.url.clone(),
-        reason: reason.to_owned(),
-    };
-    let text = std::str::from_utf8(&doc.bytes).map_err(|_| invalid("not UTF-8"))?;
-    let rows = text
-        .lines()
-        .filter(|line| !line.trim().is_empty())
-        .count();
-    if parse_shasums_file(text).len() != rows {
-        return Err(invalid("a row is not `<sha256>  <file>`"));
+    if let Err(reason) = manifest_rows(&doc.bytes) {
+        return Err(RegistryError::UpstreamResponse { url: doc.url, reason: reason.to_owned() });
     }
     Ok(doc.bytes)
+}
+
+/// The rows of a checksum manifest. Every non-blank line must be exactly a
+/// SHA-256 and a file name, so a file the manifest names is never read as
+/// unlisted.
+fn manifest_rows(manifest: &[u8]) -> Result<Vec<ShasumsFileItem>, &'static str> {
+    let text = std::str::from_utf8(manifest).map_err(|_| "not UTF-8")?;
+    let malformed = "a row is not `<sha256>  <file>`";
+    let mut lines = 0;
+    for line in text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+    {
+        if line.split_whitespace().count() != 2 {
+            return Err(malformed);
+        }
+        lines += 1;
+    }
+    let rows = parse_shasums_file(text);
+    if rows.len() == lines { Ok(rows) } else { Err(malformed) }
 }
 
 /// The cache key of a document: a digest of its path, so two paths never
