@@ -148,7 +148,9 @@ pub(crate) fn native_shim_paths(bin_dir: &Path, name: &str) -> [PathBuf; 2] {
 pub(crate) fn refresh_native_shims(source: &Path, bin_dir: &Path) -> io::Result<()> {
     migrate_legacy_shims_from(source, bin_dir)?;
     for name in native_shims(bin_dir)? {
-        publish_executable(source, &executable_path(bin_dir, &name))?;
+        if native_shim_is_installed(bin_dir, &name) {
+            publish_executable(source, &executable_path(bin_dir, &name))?;
+        }
     }
     Ok(())
 }

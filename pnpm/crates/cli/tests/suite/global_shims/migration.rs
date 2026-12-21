@@ -389,6 +389,27 @@ fn shim_refresh_without_existing_shims_does_not_add_any() {
 }
 
 #[test]
+fn shim_refresh_does_not_publish_a_sidecar_without_an_executable() {
+    let root = tempfile::tempdir().unwrap();
+    let bin_dir = root.path().join("pnpm-home/bin");
+    fs::create_dir_all(&bin_dir).unwrap();
+    fs::write(bin_dir.join(".pnpm-shim-v1-orphan-target"), b"pkg:orphan").unwrap();
+
+    let refreshed = pnpm_command(&root, root.path())
+        .with_args(["shim", "refresh"])
+        .output()
+        .unwrap();
+    stdout_of(&refreshed);
+
+    assert!(
+        !bin_dir
+            .join(format!("orphan{}", std::env::consts::EXE_SUFFIX))
+            .exists(),
+    );
+    assert!(bin_dir.join(".pnpm-shim-v1-orphan-target").exists());
+}
+
+#[test]
 fn shim_refresh_rejects_package_arguments() {
     let root = tempfile::tempdir().unwrap();
     let refused = pnpm_command(&root, root.path())
