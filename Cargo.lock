@@ -7739,6 +7739,7 @@ dependencies = [
  "pnpm-ffi-mimalloc",
  "pnpm-ffi-process",
  "pnpm-fs",
+ "pnpm-github-releases",
  "pnpm-lockfile",
  "pnpm-lockfile-verification",
  "pnpm-network",

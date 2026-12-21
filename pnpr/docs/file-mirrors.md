@@ -41,6 +41,35 @@ every file is handled this way.
 
 The upstream supplies the checksums pnpr trusts. Use an HTTPS origin you trust.
 
+## GitHub releases
+
+With `api: github`, the upstream is GitHub's API, and pnpr serves release
+files in GitHub's own layout:
+
+```yaml title="registries.yaml"
+registries:
+  releases:
+    type: upstream
+    ecosystem: files
+    url: https://api.github.com
+    api: github
+    headers:
+      Authorization: Bearer ${GITHUB_TOKEN}
+```
+
+- `/files/~releases/<owner>/<repo>/releases/download/<tag>/<name>` serves a
+  release asset. pnpr checks it against the SHA-256 digest that GitHub
+  reports for it and keeps it in the artifact cache. An asset GitHub reports
+  no digest for is streamed through without being cached.
+- `/files/~releases/<owner>/<repo>/raw/<ref>/<path>` serves a file of the
+  repository at a tag or commit.
+- `/files/~releases/-/api/repos/<owner>/<repo>/...` serves the release and
+  tag lists of a repository, and one release or tag by name. pnpr caches them
+  as metadata.
+
+A token in `headers` raises GitHub's rate limit for every pnpr client. pnpr
+sends it only to the API.
+
 ## Use with pnpm
 
 Point the pnpm [tool mirrors](https://pnpm.io/settings/cli#tools) at the

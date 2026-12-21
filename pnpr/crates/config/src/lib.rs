@@ -82,6 +82,7 @@ pub use storage_config::{
 };
 pub use trusted_proxy_header::TrustedProxyHeader;
 pub use upstream::{
+    FileChecksums,
     RedactedHeaders,
     UpstreamCaching,
     UpstreamConfig,

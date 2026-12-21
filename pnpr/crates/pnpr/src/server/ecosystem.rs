@@ -453,10 +453,28 @@ pub(super) fn upstream_fetch_guard(
                 || (base.origin().ascii_serialization() == "https://pypi.org"
                     && base.path().trim_end_matches('/') == "/simple"
                     && url.origin().ascii_serialization() == "https://files.pythonhosted.org")
-                || (base.origin().ascii_serialization() == "https://github.com"
-                    && url.origin().ascii_serialization()
-                        == "https://release-assets.githubusercontent.com"))
+                || github_download_allowed(base, url))
     })
+}
+
+/// Whether a GitHub upstream may fetch `url`: a release download on
+/// github.com for the API, and GitHub's release storage, where both redirect.
+fn github_download_allowed(base: &url::Url, url: &url::Url) -> bool {
+    let target = url.origin().ascii_serialization();
+    match base
+        .origin()
+        .ascii_serialization()
+        .as_str()
+    {
+        "https://api.github.com" => {
+            matches!(
+                target.as_str(),
+                "https://github.com" | "https://release-assets.githubusercontent.com",
+            )
+        }
+        "https://github.com" => target == "https://release-assets.githubusercontent.com",
+        _ => false,
+    }
 }
 
 /// Whether an artifact URL published by an upstream may be fetched: HTTP(S)

@@ -314,20 +314,32 @@ pub(super) fn resolve_upstream_registry<Sys: EnvVar>(
     Ok(resolved)
 }
 
-/// The `checksums` manifest name of a `files` upstream: one file name, which
-/// no other ecosystem reads.
-fn upstream_checksums(name: &str, file: &UpstreamFile) -> Result<Option<String>, RegistryError> {
-    let Some(manifest) = &file.checksums else { return Ok(None) };
+/// The checksum source of a `files` upstream: a `checksums` manifest name or
+/// `api: github`, which no other ecosystem reads.
+fn upstream_checksums(
+    name: &str,
+    file: &UpstreamFile,
+) -> Result<Option<crate::FileChecksums>, RegistryError> {
+    let field = match (&file.checksums, file.api) {
+        (None, None) => return Ok(None),
+        (Some(_), Some(_)) => "`checksums` and `api`, which exclude each other",
+        (Some(_), None) => "`checksums`",
+        (None, Some(_)) => "`api`",
+    };
     let invalid = |reason: &str| RegistryError::InvalidConfig {
-        reason: format!("upstream registry {name:?} declares `checksums`, {reason}"),
+        reason: format!("upstream registry {name:?} declares {field}, {reason}"),
     };
     if file.ecosystem != Some(Ecosystem::Files) {
         return Err(invalid("which only a `files` registry reads"));
     }
-    if !crate::is_plain_file_name(manifest) {
-        return Err(invalid("which must be a file name"));
+    match &file.checksums {
+        _ if file.api.is_some() && file.checksums.is_some() => Err(invalid("so declare one")),
+        Some(manifest) if !crate::is_plain_file_name(manifest) => {
+            Err(invalid("which must be a file name"))
+        }
+        Some(manifest) => Ok(Some(crate::FileChecksums::Manifest(manifest.clone()))),
+        None => Ok(Some(crate::FileChecksums::GitHub)),
     }
-    Ok(Some(manifest.clone()))
 }
 
 /// Public origins must reject credentials and access gates rather than silently

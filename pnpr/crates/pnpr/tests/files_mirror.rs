@@ -21,6 +21,8 @@ use pnpr::{
 use tempfile::TempDir;
 use tower::ServiceExt;
 
+mod github;
+
 fn mirror(root: &TempDir, origin: &str, checksums: &str) -> Router {
     let path = root.path().join("config.yaml");
     std::fs::write(&path, format!("storage: ./storage\nsecret: test-secret-key-32-chars-long-12\nregistries:\n  runtimes: {{type: upstream, ecosystem: files, url: {origin}/dist/, public: true{checksums}}}\ndefaultRegistry: {{files: runtimes}}\n")).unwrap();
