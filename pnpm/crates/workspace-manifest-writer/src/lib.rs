@@ -38,7 +38,9 @@ pub use nested_setting::{
 pub use pnpm_config::version_policy::ResolvedPackageVersions;
 pub use version_policies::{
     commit_patched_dependency,
+    removable_patched_dependencies,
     remove_overrides,
+    remove_patched_dependencies,
     set_audit_ignore_ghsas,
     set_config_dependencies,
     set_minimum_release_age_excludes,

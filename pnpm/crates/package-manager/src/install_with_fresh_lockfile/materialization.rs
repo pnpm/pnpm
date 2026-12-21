@@ -220,6 +220,7 @@ impl<Reporter: self::Reporter + 'static> FreshMaterialization<'_, Reporter> {
                     log: self.resolved.hooks.after_all_resolved_log,
                 },
             built_lockfile,
+            unused_patch_prune: self.resolved.patches.prune,
             peer_issue_importer_ids: self.resolved.graph.peer_issue_importer_ids,
 
             requester: self.install.projects.requester,

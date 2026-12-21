@@ -308,7 +308,8 @@ fn rewrite_importer_group(group: &mut ResolvedDependencyMap, rekeys: &Rekeys) {
 /// `allowUnusedPatches` (or a per-patch `unused` policy) turns that error
 /// into a warning/ignored policy the resolution emits, which no rewrite
 /// reproduces either; as elsewhere in this module, a warning is not worth
-/// a full resolution.
+/// a full resolution. A `prune` policy declines the rewrite like the error
+/// does, because only a resolution removes the patch.
 pub(crate) fn every_configured_patch_is_applied_with_policies(
     lockfile: &Lockfile,
     hashes: Option<&BTreeMap<String, String>>,
@@ -327,11 +328,14 @@ pub(crate) fn every_configured_patch_is_applied_with_policies(
     !all_patch_keys(groups.values())
         .any(|key| {
             !applied.contains(key)
-                && per_key_policies
-                    .get(key)
-                    .copied()
-                    .unwrap_or(default_policy)
-                    == pnpm_patching::UnusedPatchPolicy::Error
+                && matches!(
+                    per_key_policies
+                        .get(key)
+                        .copied()
+                        .unwrap_or(default_policy),
+                    pnpm_patching::UnusedPatchPolicy::Error
+                        | pnpm_patching::UnusedPatchPolicy::Prune,
+                )
         })
 }
 
@@ -361,7 +365,7 @@ pub(crate) fn unused_patches(
         per_key_policies,
     )
     .ok()
-    .flatten()
+    .and_then(|unused| unused.warning)
 }
 
 #[cfg(test)]

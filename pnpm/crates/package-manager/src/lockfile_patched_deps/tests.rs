@@ -68,8 +68,10 @@ fn filter_unused_config_dep_patches_omits_unused_and_keeps_applied_and_local() {
             "node_modules/.pnpm-config/@pnpm/security-patches/patches/strict.patch".to_string(),
         ),
     ]));
-    config.unused_patch_policies =
-        HashMap::from([("strict-unused@1.0.0".to_string(), UnusedPatchPolicy::Error)]);
+    config.unused_patch_policies = HashMap::from([
+        ("strict-unused@1.0.0".to_string(), UnusedPatchPolicy::Error),
+        ("used-sec".to_string(), UnusedPatchPolicy::Prune),
+    ]);
 
     let mut lockfile = parse_lockfile(concat!(
         "lockfileVersion: '9.0'\n",

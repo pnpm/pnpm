@@ -943,4 +943,6 @@ mod commit;
 
 mod commit_lockfile;
 
+mod prune_unused;
+
 mod removal;

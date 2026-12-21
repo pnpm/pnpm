@@ -12,7 +12,7 @@ use super::{
 
 pub(super) async fn enforce_resolution_policies<Reporter: self::Reporter + 'static>(
     install: FreshInputs<'_>,
-    prep: &ResolutionPrep<Reporter>,
+    prep: &mut ResolutionPrep<Reporter>,
     workspace_result: &pnpm_resolving_deps_resolver::ResolveWorkspaceResult,
 ) -> Result<(), InstallWithFreshLockfileError> {
     let (can_prompt_now, policy_excludes_now) = interactive_policy(
@@ -32,21 +32,23 @@ pub(super) async fn enforce_resolution_policies<Reporter: self::Reporter + 'stat
     )
     .await
     .map_err(InstallWithFreshLockfileError::MinimumReleaseAge)?;
-    check_patch_usage::<Reporter>(
+    let unused_patches = check_patch_usage::<Reporter>(
         install,
         prep.patches.record.as_deref(),
         &workspace_result.merged_tree,
-    )
+    )?;
+    prep.patches.prune_unused(install.drivers.config, unused_patches)
 }
 
+/// Report the unused patches and return the ones to prune.
 fn check_patch_usage<Report: Reporter>(
     install: FreshInputs<'_>,
     patches: Option<&pnpm_patching::PatchGroupRecord>,
     tree: &pnpm_resolving_deps_resolver::ResolvedTree,
-) -> Result<(), InstallWithFreshLockfileError> {
-    let Some(patches) = patches else { return Ok(()) };
+) -> Result<Vec<String>, InstallWithFreshLockfileError> {
+    let Some(patches) = patches else { return Ok(Vec::new()) };
     if !covers_all_workspace_projects(install) {
-        return Ok(());
+        return Ok(Vec::new());
     }
     let deployed_names = install.manifests.deploy_hook.then(|| {
         tree.packages
@@ -64,20 +66,26 @@ fn check_patch_usage<Report: Reporter>(
                 .is_none_or(|names| names.contains(name.as_str()))
                 .then_some(group)
         });
-    if let Some(warning) = pnpm_patching::verify_patches_with_policies(
+    let unused = pnpm_patching::verify_patches_with_policies(
         groups,
         &tree.applied_patches,
         install.drivers.config.effective_unused_patch_policy(),
         &install.drivers.config.unused_patch_policies,
     )
-    .map_err(InstallWithFreshLockfileError::UnusedPatch)?
-    {
+    .map_err(InstallWithFreshLockfileError::UnusedPatch)?;
+    if let Some(warning) = unused.warning {
         Report::emit(&pnpm_reporter::LogEvent::Global(pnpm_reporter::GlobalLog {
             level: pnpm_reporter::LogLevel::Warn,
             message: warning.to_string(),
         }));
     }
-    Ok(())
+    // Only a run that saves the workspace's lockfile may prune. A deployment
+    // resolves part of the workspace. A resolution that ignores the lockfile
+    // can move off the versions it pins, which a patch may still target.
+    let saves_the_workspace_lockfile = install.drivers.config.lockfile
+        && install.execution.save_lockfile
+        && !install.manifests.deploy_hook;
+    Ok(if saves_the_workspace_lockfile { unused.prune } else { Vec::new() })
 }
 
 fn covers_all_workspace_projects(install: FreshInputs<'_>) -> bool {
@@ -98,11 +106,11 @@ fn covers_all_workspace_projects(install: FreshInputs<'_>) -> bool {
 pub(super) async fn collect_resolution<'m, Reporter: self::Reporter + 'static>(
     install: FreshInputs<'m>,
     peer_issues_sink: Option<&crate::PeerIssuesSink>,
-    prep: ResolutionPrep<Reporter>,
+    mut prep: ResolutionPrep<Reporter>,
     pass: ResolvePass<'m>,
 ) -> Result<Resolved<'m, Reporter>, InstallWithFreshLockfileError> {
     let workspace_result = pass.result;
-    enforce_resolution_policies::<Reporter>(install, &prep, &workspace_result).await?;
+    enforce_resolution_policies::<Reporter>(install, &mut prep, &workspace_result).await?;
     if pass.full_resolution
         && install.execution.save_lockfile
         && covers_all_workspace_projects(install)
