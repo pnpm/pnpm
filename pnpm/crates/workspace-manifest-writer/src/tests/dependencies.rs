@@ -172,3 +172,37 @@ fn set_patched_dependencies_reports_read_errors() {
 
     assert!(matches!(err, crate::UpdateWorkspaceManifestError::Read { .. }));
 }
+
+#[test]
+fn updates_boolean_word_patched_dependency_under_rules() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        let dir = TempDir::new().unwrap();
+        let path = dir.path().join(WORKSPACE_MANIFEST_FILENAME);
+        let original = format!(
+            "patchedDependencies:\n  unused: warn\n  rules:\n    {word}: patches/{word}.patch\n",
+        );
+        fs::write(&path, &original).unwrap();
+
+        let edited = crate::edit_manifest_field(
+            Some(&original),
+            "nodeLinker",
+            &serde_json::json!("hoisted"),
+        )
+        .unwrap_or_else(|err| panic!("{word}: {err}"));
+        let crate::ManifestEdit::Write(edited) = edited else {
+            panic!("{word}: expected write");
+        };
+        assert!(edited.contains(&format!("{word}: patches/{word}.patch")), "{edited}");
+
+        let deps = patched_deps(&[(word, &format!("patches/{word}-v2.patch"))]);
+        crate::set_patched_dependencies(dir.path(), &deps)
+            .unwrap_or_else(|err| panic!("{word}: {err}"));
+        let updated = fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            updated,
+            format!(
+                "patchedDependencies:\n  unused: warn\n  rules:\n    {word}: patches/{word}-v2.patch\n",
+            ),
+        );
+    }
+}

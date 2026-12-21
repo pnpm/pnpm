@@ -1,3 +1,8 @@
+use super::map_settings::{
+    RuleEntry,
+    RuleMapEntries,
+    UnusedEntry,
+};
 use indexmap::IndexMap;
 use pnpm_patching_config::UnusedPatchPolicy;
 use pnpm_workspace::map_settings::MapSetting;
@@ -5,14 +10,45 @@ use serde::{
     Deserialize,
     Deserializer,
     Serialize,
-    de::Error,
+    de::{
+        Error,
+        MapAccess,
+        Visitor,
+        value::MapAccessDeserializer,
+    },
 };
+use std::fmt;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(untagged)]
 pub enum PatchedDependencySpec {
     Path(String),
     Detailed(DetailedPatchedDependency),
+}
+
+impl<'de> Deserialize<'de> for PatchedDependencySpec {
+    fn deserialize<Deser: Deserializer<'de>>(deserializer: Deser) -> Result<Self, Deser::Error> {
+        deserializer.deserialize_any(PatchedDependencySpecVisitor)
+    }
+}
+
+struct PatchedDependencySpecVisitor;
+
+impl<'de> Visitor<'de> for PatchedDependencySpecVisitor {
+    type Value = PatchedDependencySpec;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a patch file path or a detailed patchedDependency object")
+    }
+
+    fn visit_str<Err: Error>(self, path: &str) -> Result<Self::Value, Err> {
+        Ok(PatchedDependencySpec::Path(path.to_owned()))
+    }
+
+    fn visit_map<Access: MapAccess<'de>>(self, map: Access) -> Result<Self::Value, Access::Error> {
+        DetailedPatchedDependency::deserialize(MapAccessDeserializer::new(map))
+            .map(PatchedDependencySpec::Detailed)
+    }
 }
 
 impl PatchedDependencySpec {
@@ -78,27 +114,7 @@ impl PatchedDependencySection {
 pub type PatchedDependenciesMap = IndexMap<String, PatchedDependencySpec>;
 pub type PatchedDependenciesSetting = MapSetting<PatchedDependencySection, PatchedDependenciesMap>;
 
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum RuleEntry {
-    Nested(PatchedDependenciesMap),
-    Package(PatchedDependencySpec),
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum UnusedEntry {
-    Policy(UnusedPatchPolicy),
-    Package(PatchedDependencySpec),
-}
-
-#[derive(Deserialize)]
-struct Entries {
-    rules: Option<RuleEntry>,
-    unused: Option<UnusedEntry>,
-    #[serde(flatten)]
-    packages: PatchedDependenciesMap,
-}
+type Entries = RuleMapEntries<UnusedPatchPolicy, PatchedDependencySpec>;
 
 /// Read either a flat `patchedDependencies` map or a structured section
 /// (`rules` + `unused`). Handles packages literally named `rules` or `unused`
@@ -106,27 +122,25 @@ struct Entries {
 pub fn deserialize_patched_dependencies<'de, Deser: Deserializer<'de>>(
     source: Deser,
 ) -> Result<Option<PatchedDependenciesSetting>, Deser::Error> {
-    Option::<Entries>::deserialize(source)?.map(Entries::into_setting).transpose()
+    Option::<Entries>::deserialize(source)?.map(into_setting).transpose()
 }
 
-impl Entries {
-    fn into_setting<Err: Error>(self) -> Result<PatchedDependenciesSetting, Err> {
-        let mut packages = self.packages;
-        match self.rules {
-            Some(RuleEntry::Nested(rules)) => into_section(rules, &packages, self.unused.as_ref()),
-            Some(RuleEntry::Package(package)) => {
-                packages.insert("rules".to_string(), package);
-                into_flat(packages, self.unused)
-            }
-            None => into_flat(packages, self.unused),
+fn into_setting<Err: Error>(entries: Entries) -> Result<PatchedDependenciesSetting, Err> {
+    let mut packages = entries.packages;
+    match entries.rules {
+        Some(RuleEntry::Nested(rules)) => into_section(rules, &packages, entries.unused.as_ref()),
+        Some(RuleEntry::Package(package)) => {
+            packages.insert("rules".to_string(), package);
+            into_flat(packages, entries.unused)
         }
+        None => into_flat(packages, entries.unused),
     }
 }
 
 fn into_section<Err: Error>(
     rules: PatchedDependenciesMap,
     packages: &PatchedDependenciesMap,
-    unused: Option<&UnusedEntry>,
+    unused: Option<&UnusedEntry<UnusedPatchPolicy, PatchedDependencySpec>>,
 ) -> Result<PatchedDependenciesSetting, Err> {
     if !packages.is_empty() {
         return Err(Err::custom(
@@ -145,7 +159,7 @@ fn into_section<Err: Error>(
 
 fn into_flat<Err: Error>(
     mut packages: PatchedDependenciesMap,
-    unused: Option<UnusedEntry>,
+    unused: Option<UnusedEntry<UnusedPatchPolicy, PatchedDependencySpec>>,
 ) -> Result<PatchedDependenciesSetting, Err> {
     match unused {
         Some(UnusedEntry::Package(entry)) => {

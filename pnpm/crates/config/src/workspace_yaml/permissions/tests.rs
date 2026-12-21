@@ -182,3 +182,28 @@ fn replacing_permissions_without_a_policy_restores_warnings() {
         assert!(config.warn_unused_permissions);
     }
 }
+
+#[test]
+fn parses_boolean_word_keys_in_permissions_rules_and_flat() {
+    for word in ["on", "off", "yes", "no", "y", "n", "true", "false"] {
+        for unused in ["", "  unused: ignore\n", "  unused: null\n"] {
+            let section_yaml = format!(
+                "permissions:\n{unused}  rules:\n    {word}:\n      build: true\n      skills: [guide]\n",
+            );
+            let settings = parse(&section_yaml);
+            let permissions = settings.permissions.as_ref().expect("permissions present");
+            assert!(permissions.section().is_some(), "expected section for {word}");
+            assert_eq!(permissions.rules()[word].build, Some(AllowBuild::Decided(true)));
+            assert_eq!(
+                permissions.rules()[word].skills,
+                Some(SkillsPermission::Chosen(vec!["guide".to_string()])),
+            );
+        }
+
+        let flat_yaml = format!("permissions:\n  {word}:\n    build: false\n");
+        let flat_settings = parse(&flat_yaml);
+        let flat_permissions = flat_settings.permissions.as_ref().expect("permissions present");
+        assert!(flat_permissions.section().is_none(), "expected flat for {word}");
+        assert_eq!(flat_permissions.rules()[word].build, Some(AllowBuild::Decided(false)));
+    }
+}
