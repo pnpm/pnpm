@@ -1,9 +1,7 @@
-use super::AUTO_TRUST_ENV;
 #[cfg(windows)]
 use super::windows_shim_command;
 use super::{
-    Path,
-    fs,
+    AUTO_TRUST_ENV,
     pnpm_command,
     stdout_of,
 };

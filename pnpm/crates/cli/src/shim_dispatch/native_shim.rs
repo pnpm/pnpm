@@ -160,7 +160,10 @@ fn is_direct_windows_executable(bin_dir: &Path, name: &str) -> io::Result<bool> 
         return Ok(false);
     }
     for extension in ["cmd", "ps1"] {
-        if bin_dir.join(format!("{name}.{extension}")).try_exists()? {
+        if bin_dir
+            .join(format!("{name}.{extension}"))
+            .try_exists()?
+        {
             return Ok(true);
         }
     }
