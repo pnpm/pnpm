@@ -38,6 +38,7 @@ use axum::{
     routing::get,
 };
 use pnpm_crypto_shasums_file::{
+    PickFileChecksumError,
     parse_shasums_file,
     pick_file_checksum_from_shasums_file,
 };
@@ -103,14 +104,27 @@ async fn file_response(
     let manifest = checksum_manifest(state, &source);
     let (upstream, namespace) = upstream_for(state, identity, &source, &key)?;
     let mirror = Mirror { state, upstream: &upstream, namespace: &namespace, key: &key };
+    let is_manifest = manifest.as_deref().is_some_and(|manifest| is_manifest_path(path, manifest));
     if let Some(manifest) = manifest
         && let Some(listed) = ListedFile::of(path, &manifest)
         && let Some(response) = mirror.listed_file(&listed).await?
     {
         return Ok(response);
     }
-    let bytes = mirror.document(path).await?;
+    let bytes = if is_manifest {
+        mirror.fetch_manifest(path).await?.ok_or(RegistryError::NotFound)?
+    } else {
+        mirror.document(path).await?
+    };
     Ok(([(header::CONTENT_TYPE, content_type(path))], bytes).into_response())
+}
+
+/// Whether `path` is the checksum manifest of a top-level directory. A
+/// direct request for one is cached under the key the manifest reads use, so
+/// it is checked the same way.
+fn is_manifest_path(path: &str, manifest: &str) -> bool {
+    path.split_once('/')
+        .is_some_and(|(_, entry)| entry == manifest)
 }
 
 fn checksum_manifest(state: &AppState, source: &RegistrySource) -> Option<String> {
@@ -189,8 +203,10 @@ impl Mirror<'_> {
             }
             self.fetch_manifest(&listed.manifest_path).await?
         };
-        let Some(integrity) =
-            manifest.as_deref().and_then(|bytes| listed_integrity(bytes, listed.entry))
+        let Some(integrity) = manifest
+            .map(|bytes| self.listed_integrity(listed, &bytes))
+            .transpose()?
+            .flatten()
         else {
             return Ok(None);
         };
@@ -218,7 +234,7 @@ impl Mirror<'_> {
         let Some(stale) = storage.read_upstream_document_any(self.namespace, name).await? else {
             return Ok(None);
         };
-        let Some(integrity) = listed_integrity(&stale, listed.entry) else { return Ok(None) };
+        let Some(integrity) = self.listed_integrity(listed, &stale)? else { return Ok(None) };
         let file = (self.key, listed.filename());
         Ok(cached_upstream_artifact(self.state, self.upstream, self.namespace, file, &integrity)
             .await)
@@ -251,6 +267,25 @@ impl Mirror<'_> {
         });
     }
 
+    /// The integrity `manifest` lists for the file. A row for it that does
+    /// not parse is an upstream failure, not an unlisted file.
+    fn listed_integrity(
+        &self,
+        listed: &ListedFile<'_>,
+        manifest: &[u8],
+    ) -> Result<Option<ssri::Integrity>, RegistryError> {
+        let invalid = |reason: String| RegistryError::UpstreamResponse {
+            url: self.upstream.document_url(&listed.manifest_path),
+            reason,
+        };
+        let text = std::str::from_utf8(manifest).map_err(|err| err.to_string()).map_err(invalid)?;
+        match pick_file_checksum_from_shasums_file(text, listed.entry) {
+            Ok(integrity) => Ok(Some(integrity.parse().expect("a validated SHA-256 SRI"))),
+            Err(PickFileChecksumError::NotFound { .. }) => Ok(None),
+            Err(err @ PickFileChecksumError::Malformed { .. }) => Err(invalid(err.to_string())),
+        }
+    }
+
     /// A checksum manifest through the proxy cache. A body that is not a
     /// checksum manifest is an upstream failure, so the cached copy stays.
     async fn fetch_manifest(&self, path: &str) -> Result<Option<Vec<u8>>, RegistryError> {
@@ -275,16 +310,6 @@ impl Mirror<'_> {
         };
         load_upstream_document(self.state, self.upstream, self.namespace, request, encode).await
     }
-}
-
-/// The integrity `manifest` lists for `entry`. A stored manifest passed
-/// [`checked_manifest`], so a row that does not parse lists nothing.
-fn listed_integrity(manifest: &[u8], entry: &str) -> Option<ssri::Integrity> {
-    let text = std::str::from_utf8(manifest).ok()?;
-    pick_file_checksum_from_shasums_file(text, entry)
-        .ok()?
-        .parse()
-        .ok()
 }
 
 /// The body of a fetched checksum manifest, when every row of it parses.

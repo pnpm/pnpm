@@ -256,3 +256,20 @@ async fn a_malformed_manifest_refresh_keeps_the_cached_manifest() {
         "b.tar.gz must stay checked against the cached manifest",
     );
 }
+
+#[tokio::test]
+async fn a_manifest_requested_directly_is_checked_before_it_is_cached() {
+    let mut origin = mockito::Server::new_async().await;
+    let tmp = TempDir::new().unwrap();
+    let app = mirror(&tmp, &origin.url(), ", checksums: SHASUMS256.txt");
+    let _broken = serve_manifest(&mut origin, "not-a-sha256  b.tar.gz\n".to_string()).await;
+    let _b = origin
+        .mock("GET", "/dist/v1/b.tar.gz")
+        .with_body("tampered")
+        .create_async()
+        .await;
+    let manifest = get(&app, "/files/v1/SHASUMS256.txt").await;
+    assert_eq!(manifest.status(), StatusCode::BAD_GATEWAY);
+    let file = get(&app, "/files/v1/b.tar.gz").await;
+    assert_eq!(file.status(), StatusCode::BAD_GATEWAY);
+}
