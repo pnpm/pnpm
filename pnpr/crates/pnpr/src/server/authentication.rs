@@ -179,16 +179,7 @@ pub(super) async fn authenticate(
     };
     super::managed_state::refresh_managed_state(&state, patience).await;
     let authenticated = authenticate_caller(state.clone(), header, request, next);
-    // Decorate 401s with the Cargo login challenge inside the pinned scope,
-    // so the lookup reads the same routing snapshot the handlers saw, and so
-    // rejections returned by the authentication layer below are challenged
-    // too.
-    let challenge_state = state.clone();
-    let challenge_path = path.clone();
-    let challenged = async move {
-        let response = authenticated.await;
-        super::cargo::challenge_on_401(&challenge_state, &challenge_path, response)
-    };
+    let challenged = async { super::cargo::challenge_on_401(&state, &path, authenticated.await) };
     super::registry_graph::with_pinned_routing(&state, &path, challenged).await
 }
 
