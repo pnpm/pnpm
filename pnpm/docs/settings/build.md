@@ -13,8 +13,8 @@ Skip lifecycle scripts for commands such as `pnpm install`, `pnpm pack`,
 `pnpm publish`, and `pnpm version`. During installation, this applies to both
 the project and its dependencies.
 
-`pnpm run` still runs the requested script. Its pre- and post-scripts follow
-[`enablePrePostScripts`](./other.md#enableprepostscripts).
+`pnpm run` and shortcuts such as `pnpm test` still run the requested script,
+but not its pre- and post-scripts, as npm does.
 
 :::note
 
