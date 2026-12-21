@@ -1020,6 +1020,44 @@ fn recursive_run_runs_pre_and_post_when_enabled() {
     drop(root);
 }
 
+/// With `ignoreScripts`, `pnpm -r run build` still runs `build` in each
+/// project but skips `prebuild` and `postbuild`.
+#[test]
+fn recursive_run_skips_pre_and_post_with_ignore_scripts() {
+    let CommandTempCwd { pacquet, root, workspace, .. } = CommandTempCwd::init();
+    write_workspace(
+        &workspace,
+        &[(
+            "project-1",
+            json!({
+                "name": "project-1",
+                "version": "1.0.0",
+                "scripts": {
+                    "prebuild": write_marker_script("pre.txt"),
+                    "build": write_marker_script("ran.txt"),
+                    "postbuild": write_marker_script("post.txt"),
+                },
+            }),
+        )],
+    );
+
+    pacquet
+        .with_env("PNPM_CONFIG_ENABLE_PRE_POST_SCRIPTS", "true")
+        .with_env("PNPM_CONFIG_IGNORE_SCRIPTS", "true")
+        .with_arg("-r")
+        .with_arg("run")
+        .with_arg("build")
+        .assert()
+        .success();
+
+    let pkg = workspace.join("project-1");
+    assert!(!pkg.join("pre.txt").exists(), "prebuild must not run");
+    assert!(pkg.join("ran.txt").exists(), "build should have run");
+    assert!(!pkg.join("post.txt").exists(), "postbuild must not run");
+
+    drop(root);
+}
+
 /// A `/pattern/` selector can match several scripts in one project, but
 /// the summary carries a single status per project and the exit code is
 /// derived from it. Under `--no-bail` a later script's success must not

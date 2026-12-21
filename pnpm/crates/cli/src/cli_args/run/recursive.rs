@@ -504,7 +504,7 @@ impl RecursiveRun<'_, '_> {
         else {
             return Vec::new();
         };
-        get_run_script_commands(manifest, script, main, self.config.enable_pre_post_scripts)
+        get_run_script_commands(manifest, script, main, self.config.runs_pre_post_scripts())
     }
 
     /// Schedule every task and collect what each left behind.
