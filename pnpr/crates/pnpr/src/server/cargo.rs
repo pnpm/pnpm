@@ -195,8 +195,11 @@ pub(super) fn routes() -> Router<AppState> {
 /// [`super::authentication::authenticate`]), so the registry lookup sees the
 /// same graph the handlers did; the authentication layer also calls it, so
 /// 401s it rejects carry the challenge too.
+/// A 401 that already carries a challenge, such as the session-renewal `otp`,
+/// keeps it.
 pub(super) fn challenge_on_401(state: &AppState, path: &str, mut response: Response) -> Response {
     if response.status() == StatusCode::UNAUTHORIZED
+        && !response.headers().contains_key(header::WWW_AUTHENTICATE)
         && let Some(challenge) = login_challenge(state, path)
         && let Ok(value) = HeaderValue::from_str(&challenge)
     {
@@ -209,12 +212,23 @@ pub(super) fn challenge_on_401(state: &AppState, path: &str, mut response: Respo
 /// addressed registry requires authentication. `None` for a publicly readable
 /// registry or a path outside the Cargo surface.
 fn login_challenge(state: &AppState, path: &str) -> Option<String> {
-    let rest = path.strip_prefix(&ECOSYSTEM.base_path())?;
-    let registry = rest
-        .strip_prefix("/~")
-        .and_then(|tail| tail.split('/').next())
-        .filter(|name| !name.is_empty())
-        .map(|name| percent_encoding::percent_decode_str(name).decode_utf8_lossy().into_owned());
+    let rest = path
+        .strip_prefix(&ECOSYSTEM.base_path())
+        .filter(|rest| rest.is_empty() || rest.starts_with('/'))?;
+    let registry = match rest.strip_prefix("/~") {
+        Some(tail) => {
+            let name = tail
+                .split('/')
+                .next()
+                .unwrap_or_default();
+            let name = percent_encoding::percent_decode_str(name).decode_utf8().ok()?;
+            if !pnpr_package_name::is_safe_path_segment(&name) {
+                return None;
+            }
+            Some(name.into_owned())
+        }
+        None => None,
+    };
     let target = addressed_registry(state, registry.as_deref(), ECOSYSTEM)?;
     if !registry_requires_auth(state, &target, ECOSYSTEM) {
         return None;

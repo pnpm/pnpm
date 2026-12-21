@@ -4,6 +4,8 @@
 use super::{
     AuthState,
     Body,
+    Ecosystem,
+    HostedSource,
     Request,
     ServiceExt,
     StatusCode,
@@ -12,6 +14,7 @@ use super::{
     crate_archive,
     header,
     metadata,
+    mixed_router_config,
     publish_body,
     publish_request,
     router_with_auth,
@@ -165,5 +168,40 @@ async fn a_percent_encoded_registry_name_is_decoded_for_the_challenge() {
     assert_eq!(
         response.headers()[header::WWW_AUTHENTICATE],
         r#"Cargo login_url="http://pnpr.test/cargo/~crates/me""#,
+    );
+}
+
+#[tokio::test]
+async fn a_registry_name_that_decodes_to_several_segments_gets_no_challenge() {
+    let tmp = TempDir::new().unwrap();
+    let config = mixed_router_config(
+        tmp.path().to_path_buf(),
+        Ecosystem::Cargo,
+        HostedSource {
+            name: "cargo/crates",
+            namespace: "crates",
+            access: "$authenticated",
+            packages: &["demo"],
+        },
+        ("cratesio", "http://upstream.invalid/"),
+    );
+    let app = router_with_auth(config, AuthState::in_memory());
+
+    let response = app
+        .clone()
+        .oneshot(
+            Request::put("/cargo/~cargo%2Fcrates/api/v1/crates/new")
+                .header(header::AUTHORIZATION, "pnpr_workload_not-a-jwt")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    assert!(
+        response
+            .headers()
+            .get(header::WWW_AUTHENTICATE)
+            .is_none(),
     );
 }
