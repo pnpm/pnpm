@@ -68,6 +68,11 @@ running this command. Targets and [`globalShims`](../settings/other.md#globalshi
 settings stay unchanged. Legacy shims are migrated, and unrelated commands in
 the global bin directory are left alone.
 
+A recorded shim keeps its command name until it is removed. If another
+installer has replaced the executable but left the shim recorded,
+`pnpm shim refresh` republishes the shim. Remove it with `pnpm shim rm <pkg>`
+before reusing its name.
+
 Run this after upgrading pnpm through Homebrew or another external installer.
 Existing shims can otherwise keep running the older pnpm even after its
 installation directory is removed. `pnpm self-update` refreshes the shims
