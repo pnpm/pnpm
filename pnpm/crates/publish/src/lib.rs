@@ -53,6 +53,7 @@ pub use oidc::{
 pub use otp_env::resolve_otp_from_env;
 pub use pnpm_git_utils::{
     get_current_branch,
+    get_head_commit,
     is_git_repo,
     is_remote_history_clean,
     is_working_tree_clean,

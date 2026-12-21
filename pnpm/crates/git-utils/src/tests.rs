@@ -7,6 +7,7 @@ use super::{
     RunCommand,
     get_branches_containing_head,
     get_current_branch,
+    get_head_commit,
     is_full_commit_hash,
     is_head_detached,
 };
@@ -19,10 +20,11 @@ use std::{
 };
 use tempfile::TempDir;
 
-// The real provider is only reached by the FIFO tests, which need a
-// filesystem object Windows has no equivalent of.
-#[cfg(unix)]
 use super::Host;
+use pnpm_testing_utils::git_repo::{
+    GitRepoFixture,
+    init_isolated_repo,
+};
 
 /// A provider whose subprocess spawn is a hard error, so a test that
 /// reaches it fails instead of consulting the host's real repository.
@@ -300,4 +302,43 @@ fn a_full_commit_hash_rejects_abbreviated_padded_or_option_shaped_values() {
     ] {
         assert!(!is_full_commit_hash(value), "{value:?} must not pass");
     }
+}
+
+#[test]
+fn get_head_commit_returns_the_head_of_the_repository() {
+    let root = TempDir::new().unwrap();
+    for (name, repo) in [
+        ("sha1", GitRepoFixture::init_sha1(root.path(), "sha1")),
+        ("sha256", GitRepoFixture::init_sha256(root.path(), "sha256")),
+    ] {
+        repo.write_file("file.txt", "content");
+        let head = repo.commit("init");
+        let work_tree = root.path().join(format!("{name}-src"));
+        assert_eq!(get_head_commit::<Host>(&work_tree), Some(head), "{name}");
+    }
+}
+
+#[test]
+fn get_head_commit_returns_none_without_a_commit() {
+    let root = TempDir::new().unwrap();
+    init_isolated_repo(root.path());
+    assert_eq!(get_head_commit::<Host>(root.path()), None);
+}
+
+#[test]
+fn get_head_commit_returns_none_when_git_is_unavailable_or_prints_no_hash() {
+    struct GitSaysNotHash;
+    impl RunCommand for GitSaysNotHash {
+        fn run(_: &str, _: &[&str], _: Option<&Path>) -> io::Result<CommandOutput> {
+            Ok(CommandOutput {
+                success: true,
+                stdout: "not-a-sha\n".to_owned(),
+                stderr: String::new(),
+            })
+        }
+    }
+
+    let dir = Path::new(".");
+    assert_eq!(get_head_commit::<GitUnspawnable>(dir), None);
+    assert_eq!(get_head_commit::<GitSaysNotHash>(dir), None);
 }

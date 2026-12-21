@@ -5879,6 +5879,7 @@ dependencies = [
  "command-extra",
  "libc",
  "pnpm-process",
+ "pnpm-testing-utils",
  "tempfile",
 ]
 
