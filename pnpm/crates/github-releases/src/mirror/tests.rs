@@ -66,6 +66,11 @@ fn userinfo_in_the_mirror_url_is_dropped_off_plain_http() {
         super::mirrored_download_url(Some("http://user:pass@mirror.example.com"), download),
         "http://mirror.example.com/acme/tool/releases/download/v1.0.0/tool.tar.gz",
     );
+    let spaced = "https://github.com/acme/tool/releases/download/v1.0.0/tool café.tar.gz";
+    assert_eq!(
+        mirror.download_url(spaced),
+        super::mirrored_download_url(Some("http://user:pass@mirror.example.com"), spaced),
+    );
     let mirror = GithubMirror::new(
         "https://user:pass@mirror.example.com".to_string(),
         AuthHeaders::default(),

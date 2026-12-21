@@ -30,9 +30,8 @@ pub struct GithubMirror {
 
 impl GithubMirror {
     #[must_use]
-    pub fn new(mut base: String, auth: AuthHeaders) -> Self {
-        strip_insecure_url_credentials(&mut base);
-        Self { base: base.trim_end_matches('/').to_string(), auth }
+    pub fn new(base: String, auth: AuthHeaders) -> Self {
+        Self { base: mirror_base(base), auth }
     }
 
     /// The mirror's API.
@@ -72,9 +71,16 @@ pub fn mirrored_download_url<'url>(base: Option<&str>, url: &'url str) -> Cow<'u
         .and_then(|path| path.strip_prefix('/'))
         .filter(|path| ReleaseDownload::from_path(path).is_some());
     let (Some(base), Some(path)) = (base, path) else { return Cow::Borrowed(url) };
-    let mut mirrored = format!("{}/{path}", base.trim_end_matches('/'));
-    strip_insecure_url_credentials(&mut mirrored);
-    Cow::Owned(mirrored)
+    Cow::Owned(format!("{}/{path}", mirror_base(base.to_owned())))
+}
+
+/// `base` without a trailing slash, and without userinfo unless it uses TLS
+/// or reaches the local machine. Every mirror URL starts with it, so the
+/// resolver and the installer read a download from the same address.
+fn mirror_base(mut base: String) -> String {
+    strip_insecure_url_credentials(&mut base);
+    base.truncate(base.trim_end_matches('/').len());
+    base
 }
 
 #[cfg(test)]
