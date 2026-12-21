@@ -70,8 +70,9 @@ the global bin directory are left alone.
 
 A recorded shim keeps its command name until it is removed. If another
 installer has replaced the executable but left the shim recorded,
-`pnpm shim refresh` republishes the shim. Remove it with `pnpm shim rm <pkg>`
-before reusing its name.
+`pnpm shim refresh` republishes the shim. Remove a shim created by
+`pnpm shim add` with `pnpm shim rm <pkg>`. For a globally installed package,
+use `pnpm remove -g <pkg>` before reusing its name.
 
 Run this after upgrading pnpm through Homebrew or another external installer.
 Existing shims can otherwise keep running the older pnpm even after its
