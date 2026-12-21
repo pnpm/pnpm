@@ -17,7 +17,10 @@ use pnpm_resolving_deps_resolver::ResolvedTree;
 use std::collections::HashMap;
 
 pub(super) fn warn_unused_permissions<Sink: Reporter>(config: &Config, tree: &ResolvedTree) {
-    if !config.warn_unused_permissions || config.workspace_permission_selectors.is_empty() {
+    if config.unused_permissions_policy
+        != pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+        || config.workspace_permission_selectors.is_empty()
+    {
         return;
     }
     let mut unmatched = HashMap::<String, Vec<PermissionRule>>::new();

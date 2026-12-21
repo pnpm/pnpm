@@ -1186,7 +1186,10 @@ fn nested_package_maps_override_flat_policy_settings() {
     ).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(!config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Ignore,
+    );
     assert!(config.warn_unused_overrides);
     assert!(!config.catalog_prune);
     assert!(config.allow_skills.contains_key("example"));
@@ -1227,7 +1230,10 @@ fn flat_permission_warning_option_is_unknown() {
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();
     let mut config = Config::default();
     settings.apply_to(&mut config, Path::new("."));
-    assert!(config.warn_unused_permissions);
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn,
+    );
     assert!(!crate::known_settings::is_known_setting_key("warnUnusedPermissions"));
 }
 

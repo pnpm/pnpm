@@ -316,7 +316,7 @@ fn preserves_config_dependency_excludes_in_all_lockfile_layouts() {
 }
 
 #[test]
-fn skips_malformed_env_documents_without_exclusion_pruning() {
+fn skips_malformed_env_documents_when_pruning_unused_permissions() {
     let tmp = tempdir().expect("temp dir");
     let workspace_dir = tmp.path();
     std::fs::write(
@@ -333,8 +333,10 @@ fn skips_malformed_env_documents_without_exclusion_pruning() {
         workspace_dir.join("package.json"),
         serde_json::json!({ "name": "project" }),
     );
+    let mut config = Config::new();
+    config.unused_permissions_policy = pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune;
 
-    post_install_prune(&Config::new(), Some(workspace_dir), &manifest).expect("cleanup runs");
+    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
 
     let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
         .expect("read workspace settings");
@@ -343,7 +345,40 @@ fn skips_malformed_env_documents_without_exclusion_pruning() {
 }
 
 #[test]
-fn prunes_decided_allow_builds_only_when_allow_builds_prune_is_enabled() {
+fn build_placeholders_survive_the_exclusion_prunes_without_permissions_pruning() {
+    let tmp = tempdir().expect("temp dir");
+    let workspace_dir = tmp.path();
+    std::fs::write(
+        workspace_dir.join("pnpm-workspace.yaml"),
+        "minimumReleaseAgeExclude:\n  - foo\nallowBuilds:\n  foo: set this to true or false\n  stale: set this to true or false\n",
+    )
+    .expect("write workspace settings");
+    std::fs::write(
+        workspace_dir.join("pnpm-lock.yaml"),
+        "lockfileVersion: '9.0'\nsnapshots:\n  foo@1.0.0: {}\n",
+    )
+    .expect("write lockfile");
+    let manifest = PackageManifest::from_value(
+        workspace_dir.join("package.json"),
+        serde_json::json!({ "name": "project" }),
+    );
+    let mut config = Config::new();
+    config.minimum_release_age_exclude_prune = true;
+    config.minimum_release_age_exclude = Some(vec!["foo".to_string(), "stale".to_string()]);
+
+    post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
+
+    let yaml = std::fs::read_to_string(workspace_dir.join("pnpm-workspace.yaml"))
+        .expect("read workspace settings");
+    assert!(!yaml.contains("- stale"), "the exclusion prune still runs:\n{yaml}");
+    assert!(
+        yaml.contains("stale: set this to true or false"),
+        "an undecided placeholder is not pruned without `permissions.unused: prune`:\n{yaml}",
+    );
+}
+
+#[test]
+fn prunes_decided_allow_builds_only_under_permissions_unused_prune() {
     for enabled in [false, true] {
         let tmp = tempdir().expect("temp dir");
         let workspace_dir = tmp.path();
@@ -362,7 +397,11 @@ fn prunes_decided_allow_builds_only_when_allow_builds_prune_is_enabled() {
             serde_json::json!({ "name": "project" }),
         );
         let mut config = Config::new();
-        config.allow_builds_prune = enabled;
+        config.unused_permissions_policy = if enabled {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune
+        } else {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+        };
 
         post_install_prune(&config, Some(workspace_dir), &manifest).expect("cleanup runs");
 
@@ -372,7 +411,7 @@ fn prunes_decided_allow_builds_only_when_allow_builds_prune_is_enabled() {
         assert_eq!(
             yaml.contains("stale:"),
             !enabled,
-            "an unresolved decision is pruned only under allowBuildsPrune, enabled: {enabled}",
+            "an unresolved decision is pruned only under `permissions.unused: prune`, enabled: {enabled}",
         );
     }
 }

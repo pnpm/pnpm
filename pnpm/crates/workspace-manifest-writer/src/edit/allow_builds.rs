@@ -61,19 +61,18 @@ pub(super) fn render_bool(value: bool) -> &'static str {
     if value { "true" } else { "false" }
 }
 
-/// Drop entries whose package is provably absent from `resolved`: the
-/// undecided placeholders, and under [`AllowBuildsPrune::All`] the decided
-/// entries too. Keys with no provable package name and entries for
-/// still-resolved packages always stay. Returns the decided entries
-/// around the prune, or `None` when nothing changed.
+/// Drop every entry whose package is provably absent from `resolved`,
+/// decided entries and undecided placeholders alike. Keys with no
+/// provable package name and entries for still-resolved packages always
+/// stay. Returns the decided entries around the prune, or `None` when
+/// nothing changed.
 pub(crate) fn prune_allow_builds(
     manifest: &mut Manifest,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-    mode: crate::AllowBuildsPrune,
 ) -> Option<crate::PrunedAllowBuilds> {
     const BLOCK: &str = "allowBuilds";
     let allow_builds = manifest.allow_builds.as_ref()?;
-    let prunable = prunable_allow_build_keys(allow_builds, resolved, mode);
+    let prunable = prunable_allow_build_keys(allow_builds, resolved);
     if prunable.is_empty() {
         return None;
     }
@@ -124,24 +123,19 @@ pub(crate) fn prune_allow_builds(
     Some(crate::PrunedAllowBuilds { before, after: (!after.is_empty()).then_some(after) })
 }
 
-/// The entries whose package the workspace no longer resolves: the
-/// undecided placeholders, and under [`AllowBuildsPrune::All`] the decided
-/// ones too. Under `Undecided` a decided entry is the user's answer and
-/// always stays.
+/// The entries whose package the workspace no longer resolves. A value
+/// that is neither a decision nor the undecided placeholder (a version
+/// spec) is not pnpm's to drop.
 fn prunable_allow_build_keys(
     allow_builds: &IndexMap<String, AllowBuildValue>,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
-    mode: crate::AllowBuildsPrune,
 ) -> HashSet<String> {
     allow_builds
         .iter()
         .filter_map(|(key, value)| {
             let prunable_value = match value {
+                AllowBuildValue::Bool(_) => true,
                 AllowBuildValue::String(val) => val == crate::UNDECIDED_ALLOW_BUILD,
-                AllowBuildValue::Bool(_) => match mode {
-                    crate::AllowBuildsPrune::All => true,
-                    crate::AllowBuildsPrune::Off | crate::AllowBuildsPrune::Undecided => false,
-                },
                 AllowBuildValue::Other(_) => false,
             };
             if !prunable_value {
@@ -179,7 +173,7 @@ fn text_without_allow_builds(
     let mut out = text.to_string();
     for (entry, key) in entries.iter().zip(all_keys).rev() {
         if prunable.contains(key) {
-            out.replace_range(entry.line_start..entry.block_end, "");
+            out.replace_range(entry.removal.clone(), "");
         }
     }
     Some(out)

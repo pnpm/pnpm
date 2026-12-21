@@ -371,7 +371,6 @@ impl WorkspaceSettings {
         string_field!(settings, reader, global_pnpmfile, "GLOBAL_PNPMFILE");
         enum_field!(settings, reader, pnpmfile, "PNPMFILE", crate::PnpmfileSetting);
         json_field!(settings, reader, allow_builds, "ALLOW_BUILDS");
-        json_field!(settings, reader, allow_builds_prune, "ALLOW_BUILDS_PRUNE");
         let mut skills = crate::SkillsSettings::default();
         json_field!(skills, reader, dirs, "SKILLS_DIRS");
         json_field!(skills, reader, gitignore, "SKILLS_GITIGNORE");

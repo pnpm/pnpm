@@ -1,6 +1,9 @@
 use super::{
     SettingsComparison,
-    equivalence::pruned_allow_builds_match,
+    equivalence::{
+        pruned_allow_builds_match,
+        pruned_allow_skills_match,
+    },
 };
 use pnpm_config::version_policy::{
     drop_unresolved_package_version_specs,
@@ -9,10 +12,10 @@ use pnpm_config::version_policy::{
 
 impl SettingsComparison<'_> {
     /// Whether the recorded `allowBuilds` differ from the live ones only
-    /// by entries an `allowBuildsPrune` pass provably dropped, the
-    /// `allowBuilds` counterpart of [`Self::excludes_match`].
+    /// by entries a `permissions.unused: prune` pass provably dropped,
+    /// the `allowBuilds` counterpart of [`Self::excludes_match`].
     pub(super) fn pruned_allow_builds_match(&self) -> bool {
-        if !self.config.allow_builds_prune || !self.config.lockfile {
+        if !self.config.prunes_unused_permissions() || !self.config.lockfile {
             return false;
         }
         self.prune_versions
@@ -21,6 +24,24 @@ impl SettingsComparison<'_> {
                 pruned_allow_builds_match(
                     self.recorded.allow_builds.as_ref(),
                     self.live.allow_builds.as_ref(),
+                    versions,
+                )
+            })
+    }
+
+    /// [`Self::pruned_allow_builds_match`] for the recorded `allowSkills`:
+    /// the same pass drops the `permissions.<pkg>.skills` decisions of
+    /// the packages it proves unused.
+    pub(super) fn pruned_allow_skills_match(&self) -> bool {
+        if !self.config.prunes_unused_permissions() || !self.config.lockfile {
+            return false;
+        }
+        self.prune_versions
+            .as_ref()
+            .is_some_and(|versions| {
+                pruned_allow_skills_match(
+                    self.recorded.allow_skills.as_ref(),
+                    self.live.allow_skills.as_ref(),
                     versions,
                 )
             })

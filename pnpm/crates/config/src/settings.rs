@@ -938,9 +938,12 @@ pub struct Config {
     #[default = true]
     pub warn_unused_overrides: bool,
 
-    /// Warn about workspace permission selectors absent from a fully resolved graph.
-    #[default = true]
-    pub warn_unused_permissions: bool,
+    /// What pnpm does with `permissions` and `allowBuilds` entries that
+    /// match no dependency: warn about them, ignore them, or prune them
+    /// from `pnpm-workspace.yaml` once the freshly written lockfile
+    /// proves them unused. The `permissions.unused` policy; default
+    /// `warn`.
+    pub unused_permissions_policy: pnpm_workspace::map_settings::UnusedPermissionsPolicy,
 
     /// Package selectors declared in workspace-owned permission settings.
     pub workspace_permission_selectors: BTreeSet<String>,
@@ -1295,14 +1298,6 @@ pub struct Config {
     /// block then changes nothing the next command reads, so the recorded
     /// workspace state stays untouched.
     pub allow_builds_override: bool,
-
-    /// When `true`, the resolving commands (`install`, `dedupe`, `add`,
-    /// `remove`, `update`) prune decided [`Self::allow_builds`] entries
-    /// in `pnpm-workspace.yaml` whose package the freshly resolved
-    /// lockfile no longer records, once the install has written that
-    /// lockfile. Undecided placeholder entries are pruned regardless.
-    /// The `allowBuildsPrune` setting; default `false`, matching pnpm.
-    pub allow_builds_prune: bool,
 
     /// The `skills` decisions of `permissions` in `pnpm-workspace.yaml`:
     /// package names (or `name@version`, or a pkgId) mapped to whether

@@ -233,7 +233,7 @@ where
 
     /// Whether this run owes the [`post_install_prune`] pass over the
     /// `minimumReleaseAgeExclude` / `trustPolicyExclude` lists and the
-    /// `allowBuilds` block. `add`, `update` and `remove` run it
+    /// permission entries. `add`, `update` and `remove` run it
     /// themselves once their manifest edits are persisted; the
     /// whole-workspace commands (`install`, `dedupe`) have only this run
     /// to do it. It reads the lockfile back from disk, so the gates of
@@ -247,7 +247,7 @@ where
             && !self.execution.dry_run
             && (self.context.config.minimum_release_age_exclude_prune
                 || self.context.config.trust_policy_exclude_prune
-                || self.context.config.allow_builds_prune)
+                || self.context.config.prunes_unused_permissions())
     }
 
     /// Separate what every phase reads from what one of them consumes.

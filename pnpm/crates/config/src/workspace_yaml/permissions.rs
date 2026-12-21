@@ -88,6 +88,15 @@ where
 }
 
 impl Config {
+    /// Whether the resolving commands prune the `permissions` and
+    /// `allowBuilds` entries the freshly written lockfile proves unused.
+    /// The `permissions.unused: prune` policy.
+    #[must_use]
+    pub fn prunes_unused_permissions(&self) -> bool {
+        self.unused_permissions_policy
+            == pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune
+    }
+
     /// Turn agent skills off, for an install into a directory no project
     /// agent reads, such as a global package group, the dlx cache, or a
     /// deploy target.
@@ -161,8 +170,12 @@ impl WorkspaceSettings {
             config.allow_builds_from_permissions = HashMap::new();
         }
         if let Some(setting) = self.permissions.take() {
-            config.warn_unused_permissions = setting.section().and_then(|section| section.unused)
-                != Some(pnpm_workspace::map_settings::WarningPolicy::Ignore);
+            // A layer with `permissions` and no `unused` resets the policy
+            // to `warn`, as the boolean form did.
+            config.unused_permissions_policy = setting
+                .section()
+                .and_then(|section| section.unused)
+                .unwrap_or_default();
             let permissions = setting.into_rules();
             let build_decisions = decided_permissions(&permissions, |entry| {
                 entry.build.as_ref().and_then(AllowBuild::decided)

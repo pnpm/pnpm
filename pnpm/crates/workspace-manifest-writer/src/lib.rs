@@ -190,23 +190,12 @@ fn unsupported_inline_key(text: &str, paths: &[&[&str]]) -> Option<String> {
     edit::first_unsupported_inline_key(text, paths)
 }
 
-/// Which `allowBuilds` entries the prune pass may drop: none, only the
-/// undecided placeholders pnpm writes, or every entry the lockfile proves
-/// unused, an explicit decision included.
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-pub enum AllowBuildsPrune {
-    /// Every entry whose package nothing resolves, decided ones included.
-    /// The `allowBuildsPrune` setting.
-    All,
-    /// No `allowBuilds` pruning.
-    #[default]
-    Off,
-    /// Only the undecided placeholder entries.
-    Undecided,
-}
-
 /// Inputs of [`update_workspace_manifest`].
 #[derive(Default, Clone, Copy)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "independent prune switches of a manifest update"
+)]
 pub struct UpdateWorkspaceManifestOptions<'a> {
     /// Catalog entries to merge into the `catalog:` / `catalogs:` blocks.
     pub updated_catalogs: Option<&'a Catalogs>,
@@ -222,7 +211,10 @@ pub struct UpdateWorkspaceManifestOptions<'a> {
     pub resolved_package_versions: Option<&'a ResolvedPackageVersions>,
     pub prune_minimum_release_age_excludes: bool,
     pub prune_trust_policy_excludes: bool,
-    pub prune_allow_builds: AllowBuildsPrune,
+    /// The `permissions.unused: prune` pass: drop the `permissions` and
+    /// `allowBuilds` entries whose package the lockfile no longer
+    /// records, decided entries and undecided placeholders alike.
+    pub prune_unused_permissions: bool,
     /// Entries to merge into the project-local `minimumReleaseAgeExclude`
     /// list after its cleanup pass.
     pub added_minimum_release_age_excludes: &'a [String],
@@ -244,11 +236,43 @@ pub struct PrunedAllowBuilds {
     pub after: Option<std::collections::BTreeMap<String, bool>>,
 }
 
+/// The decided capabilities of the `permissions` entries a prune removed,
+/// so the recorded install state can drop them: the `build` decisions
+/// feed the recorded `allowBuilds`, the `skills` ones the recorded
+/// `allowSkills`.
+pub struct PrunedPermissions {
+    pub build: std::collections::BTreeMap<String, bool>,
+    pub skills: std::collections::BTreeMap<String, pnpm_config::SkillsPermission>,
+}
+
+impl PrunedPermissions {
+    pub(crate) fn of(
+        rules: &IndexMap<String, pnpm_config::PackagePermissions>,
+        prunable: &std::collections::HashSet<String>,
+    ) -> Self {
+        let mut build = std::collections::BTreeMap::new();
+        let mut skills = std::collections::BTreeMap::new();
+        for (key, entry) in rules {
+            if !prunable.contains(key) {
+                continue;
+            }
+            if let Some(allowed) = entry.build.as_ref().and_then(pnpm_config::AllowBuild::decided) {
+                build.insert(key.clone(), allowed);
+            }
+            if let Some(decision) = &entry.skills {
+                skills.insert(key.clone(), decision.clone());
+            }
+        }
+        Self { build, skills }
+    }
+}
+
 /// The policy changes committed to the workspace manifest and its includes.
 #[derive(Default)]
 pub struct PrunedExclusions {
     pub allow_builds: Option<PrunedAllowBuilds>,
     pub minimum_release_age: Option<PrunedList>,
+    pub permissions: Option<PrunedPermissions>,
     pub trust_policy: Option<PrunedList>,
 }
 
@@ -398,15 +422,15 @@ fn prune_version_policies(
         pruned.trust_policy = Some(change);
         changed = true;
     }
-    let prune_allow_builds = match opts.prune_allow_builds {
-        AllowBuildsPrune::All | AllowBuildsPrune::Undecided => true,
-        AllowBuildsPrune::Off => false,
-    };
-    if prune_allow_builds
-        && let Some(change) = edit::prune_allow_builds(manifest, resolved, opts.prune_allow_builds)
-    {
-        pruned.allow_builds = Some(change);
-        changed = true;
+    if opts.prune_unused_permissions {
+        if let Some(change) = edit::prune_allow_builds(manifest, resolved) {
+            pruned.allow_builds = Some(change);
+            changed = true;
+        }
+        if let Some(change) = edit::prune_permissions(manifest, resolved) {
+            pruned.permissions = Some(change);
+            changed = true;
+        }
     }
     changed
 }

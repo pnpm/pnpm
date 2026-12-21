@@ -169,13 +169,18 @@ fn keeps_capability_decisions_for_packages_named_rules_and_unused() {
 }
 
 #[test]
-fn rejects_mixed_or_unknown_permissions_policy() {
-    for yaml in [
-        "permissions: {rules: {}, unused: prune}",
-        "permissions: {rules: {example: {build: true}}, misplaced: {build: true}}",
-    ] {
-        assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
-    }
+fn rejects_packages_beside_a_rules_section() {
+    let yaml = "permissions: {rules: {example: {build: true}}, misplaced: {build: true}}";
+    assert!(serde_saphyr::from_str::<WorkspaceSettings>(yaml).is_err(), "{yaml}");
+}
+
+#[test]
+fn applies_the_prune_permissions_policy() {
+    let config = applied("permissions: {rules: {}, unused: prune}");
+    assert_eq!(
+        config.unused_permissions_policy,
+        pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune,
+    );
 }
 
 #[test]
@@ -186,12 +191,13 @@ fn empty_rules_beside_a_package_keeps_its_permission() {
 
 #[test]
 fn replacing_permissions_without_a_policy_restores_warnings() {
+    use pnpm_workspace::map_settings::UnusedPermissionsPolicy;
     for replacement in ["permissions: {rules: {}}", "permissions: {example: {skills: true}}"] {
         let mut config = applied("permissions: {rules: {}, unused: ignore}");
         parse("{}").apply_to(&mut config, Path::new("/workspace"));
-        assert!(!config.warn_unused_permissions);
+        assert_eq!(config.unused_permissions_policy, UnusedPermissionsPolicy::Ignore);
         parse(replacement).apply_to(&mut config, Path::new("/workspace"));
-        assert!(config.warn_unused_permissions);
+        assert_eq!(config.unused_permissions_policy, UnusedPermissionsPolicy::Warn);
     }
 }
 

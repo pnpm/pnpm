@@ -461,14 +461,17 @@ pub fn minimum_release_age_exclude_prune_from_workspace_yaml() {
 }
 
 #[test]
-pub fn allow_builds_prune_from_workspace_yaml() {
+pub fn permissions_unused_prune_from_workspace_yaml() {
     let tmp = tempdir().unwrap();
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("loads");
-    assert!(!config.allow_builds_prune);
-    fs::write(tmp.path().join("pnpm-workspace.yaml"), "allowBuildsPrune: true\n")
-        .expect("write to pnpm-workspace.yaml");
+    assert!(!config.prunes_unused_permissions());
+    fs::write(
+        tmp.path().join("pnpm-workspace.yaml"),
+        "permissions:\n  unused: prune\n  rules:\n    esbuild:\n      build: true\n",
+    )
+    .expect("write to pnpm-workspace.yaml");
     let config = Config::new().current::<HostNoHome>(tmp.path()).expect("yaml is valid");
-    assert!(config.allow_builds_prune);
+    assert!(config.prunes_unused_permissions());
 }
 
 #[test]
@@ -763,11 +766,9 @@ pub fn exclude_prune_settings_from_pnpm_config_env() {
     set_fake_env(&[
         ("PNPM_CONFIG_MINIMUM_RELEASE_AGE_EXCLUDE_PRUNE", "true"),
         ("pnpm_config_trust_policy_exclude_prune", "true"),
-        ("PNPM_CONFIG_ALLOW_BUILDS_PRUNE", "true"),
     ]);
     let config = load_with_fake_env(tmp.path());
 
     assert!(config.minimum_release_age_exclude_prune);
     assert!(config.trust_policy_exclude_prune);
-    assert!(config.allow_builds_prune);
 }

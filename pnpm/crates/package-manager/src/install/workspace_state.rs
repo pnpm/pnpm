@@ -70,6 +70,7 @@ impl InstalledWorkspaceState {
         if pruned.edits.minimum_release_age.is_none()
             && pruned.edits.trust_policy.is_none()
             && pruned.edits.allow_builds.is_none()
+            && pruned.edits.permissions.is_none()
         {
             return;
         }
@@ -124,45 +125,114 @@ fn record_pruned_exclusions(
             setting.clone_from(&change.after);
         }
     }
-    patch_allow_builds(&mut state.settings.allow_builds, pruned.allow_builds.as_ref(), config);
+    patch_allow_builds(
+        &mut state.settings.allow_builds,
+        pruned.allow_builds.as_ref(),
+        pruned.permissions.as_ref(),
+        config,
+    );
+    patch_allow_skills(&mut state.settings.allow_skills, pruned.permissions.as_ref(), config);
 }
 
-/// Record the decided entries an `allowBuilds` prune removed. The recorded
-/// map holds the effective decisions the run was configured with: the
-/// file's `allowBuilds` block with the `permissions` decisions laid over
-/// it, so an entry `permissions` keeps supplying after the prune stays,
-/// and an environment or command-line `allowBuilds`, which replaces the
-/// block wholesale, leaves the recorded map untouched. The recorded map
-/// holds decisions only, so the placeholder entries the same write may
-/// have pruned are no change here. Unlike the exclude lists, `allowBuilds`
-/// is not a boot setting, so there is no boot override to preserve.
+/// Record the decided entries a `permissions.unused: prune` pass removed.
+/// The recorded map holds the effective decisions the run was configured
+/// with: the file's `allowBuilds` block with the `permissions` decisions
+/// laid over it, so an entry `permissions` keeps supplying after the
+/// prune stays, and an environment or command-line `allowBuilds`, which
+/// replaces the block wholesale, leaves the recorded map untouched. The
+/// recorded map holds decisions only, so the placeholder entries the same
+/// write may have pruned are no change here. Unlike the exclude lists,
+/// `allowBuilds` is not a boot setting, so there is no boot override to
+/// preserve.
 fn patch_allow_builds(
     setting: &mut Option<std::collections::BTreeMap<String, serde_json::Value>>,
     change: Option<&pnpm_workspace_manifest_writer::PrunedAllowBuilds>,
+    permissions: Option<&pnpm_workspace_manifest_writer::PrunedPermissions>,
     config: &Config,
 ) {
-    let Some(change) = change else { return };
+    if change.is_none() && permissions.is_none() {
+        return;
+    }
     if config.allow_builds_override {
         return;
     }
+    let surviving_permissions: std::collections::HashMap<String, bool> = config
+        .allow_builds_from_permissions
+        .iter()
+        .filter(|(name, _)| !permissions.is_some_and(|pruned| pruned.build.contains_key(*name)))
+        .map(|(name, allowed)| (name.clone(), *allowed))
+        .collect();
     let recorded: std::collections::BTreeMap<String, bool> = setting
         .iter()
         .flatten()
         .filter_map(|(name, value)| Some((name.clone(), value.as_bool()?)))
         .collect();
-    if recorded != effective_allow_builds(&change.before, &config.allow_builds_from_permissions) {
+    let (before, after) = match change {
+        Some(change) => (
+            effective_allow_builds(&change.before, &config.allow_builds_from_permissions),
+            effective_allow_builds(
+                &change.after.clone().unwrap_or_default(),
+                &surviving_permissions,
+            ),
+        ),
+        // The block was not touched; the prune only removed `permissions`
+        // entries from the effective map.
+        None => {
+            let before: std::collections::BTreeMap<String, bool> = config
+                .allow_builds
+                .iter()
+                .map(|(k, v)| (k.clone(), *v))
+                .collect();
+            let mut after = before.clone();
+            if let Some(pruned) = permissions {
+                for name in pruned.build.keys() {
+                    after.remove(name);
+                }
+            }
+            (before, after)
+        }
+    };
+    if recorded != before {
         return;
     }
-    let after = effective_allow_builds(
-        &change.after.clone().unwrap_or_default(),
-        &config.allow_builds_from_permissions,
-    );
     *setting = (!after.is_empty()).then_some(
         after
             .into_iter()
             .map(|(name, allowed)| (name, serde_json::Value::Bool(allowed)))
             .collect(),
     );
+}
+
+/// Record the `skills` decisions a `permissions.unused: prune` pass
+/// removed, the `allowSkills` counterpart of [`patch_allow_builds`]. The
+/// update is refused when the recorded map is not the one the run was
+/// configured with.
+fn patch_allow_skills(
+    setting: &mut Option<std::collections::BTreeMap<String, serde_json::Value>>,
+    permissions: Option<&pnpm_workspace_manifest_writer::PrunedPermissions>,
+    config: &Config,
+) {
+    let Some(permissions) = permissions else { return };
+    if permissions.skills.is_empty() {
+        return;
+    }
+    let before: std::collections::BTreeMap<String, serde_json::Value> = config
+        .allow_skills
+        .iter()
+        .filter_map(|(name, decision)| {
+            serde_json::to_value(decision)
+                .ok()
+                .map(|value| (name.clone(), value))
+        })
+        .collect();
+    if setting.as_ref() != Some(&before) {
+        return;
+    }
+    let mut after = before;
+    for name in permissions.skills.keys() {
+        after.remove(name);
+    }
+    *setting = (!after.is_empty()).then_some(after);
 }
 
 /// The decisions a run records for a file holding `allow_builds`: the

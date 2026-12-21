@@ -39,6 +39,7 @@ pub(crate) use patched_dependencies::{
     upsert_patched_dependency,
 };
 pub(crate) use permissions::{
+    prune_permissions,
     remove_allow_build_in_batch,
     set_global_packages_permission_in_batch,
     set_permission_in_batch,

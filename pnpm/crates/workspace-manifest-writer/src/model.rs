@@ -13,6 +13,7 @@ use pnpm_catalogs_types::DEFAULT_CATALOG_NAME;
 use pnpm_workspace::map_settings::{
     DefaultCatalog,
     MapSetting,
+    PermissionRules,
     Rules,
 };
 use serde::Deserialize;
@@ -39,6 +40,9 @@ pub(crate) struct Manifest {
     /// of an already-present value (and kept in sync as entries are
     /// upserted during a single `pnpm approve-builds` write).
     pub(crate) allow_builds: Option<IndexMap<String, AllowBuildValue>>,
+    /// `permissions` package rules, the shorthand or the section's
+    /// `rules:` map. Consulted by the `permissions.unused: prune` pass.
+    pub(crate) permissions_rules: Option<IndexMap<String, pnpm_config::PackagePermissions>>,
     pub(crate) patched_dependencies: PatchedDependenciesState,
     /// `overrides:` clean string entries, keyed by package selector.
     /// Consulted to detect a no-op write of an already-present clean
@@ -191,7 +195,7 @@ struct CatalogData {
     #[serde(default, deserialize_with = "pnpm_workspace::map_settings::specifiers::catalog")]
     catalog: Option<DefaultCatalog<IndexMap<String, String>>>,
     #[serde(default, deserialize_with = "pnpm_config::deserialize_permissions")]
-    permissions: Option<Rules<IndexMap<String, pnpm_config::PackagePermissions>>>,
+    permissions: Option<PermissionRules<IndexMap<String, pnpm_config::PackagePermissions>>>,
     #[serde(default, rename = "globalPackagesConfig")]
     global_packages_config: Option<GlobalPackageSettings>,
     #[serde(default)]
@@ -221,7 +225,7 @@ struct CatalogData {
 #[derive(Deserialize)]
 struct GlobalPackageSettings {
     #[serde(default, deserialize_with = "pnpm_config::deserialize_permissions")]
-    permissions: Option<Rules<IndexMap<String, pnpm_config::PackagePermissions>>>,
+    permissions: Option<PermissionRules<IndexMap<String, pnpm_config::PackagePermissions>>>,
 }
 
 /// The `auditConfig` slice consulted for no-op detection.
@@ -290,6 +294,7 @@ impl Manifest {
         Ok(Manifest {
             config_dependencies: data.config_dependencies.map(clean_config_dependencies),
             allow_builds: data.allow_builds.map(clean_allow_builds),
+            permissions_rules: data.permissions.map(PermissionRules::into_rules),
             patched_dependencies: PatchedDependenciesState {
                 scalars: patched_dependencies,
                 non_scalars: non_scalar_patched_dependencies,

@@ -1103,22 +1103,29 @@ fn prunes_the_minimum_release_age_excludes() {
     drop((root, anchor));
 }
 
-/// With `allowBuildsPrune: true`, a manifest-persisting command (`pnpm
-/// add` here) prunes the decided `allowBuilds` entries whose package the
-/// freshly resolved lockfile no longer records; the entry of a resolved
-/// package stays. The pruned decisions are patched into the recorded
-/// workspace state, so a verified run does not report a settings drift.
+/// With `permissions.unused: prune`, a manifest-persisting command
+/// (`pnpm add` here) prunes the `allowBuilds` and `permissions` entries
+/// whose package the freshly resolved lockfile no longer records; the
+/// entries of a resolved package stay. The pruned decisions are patched
+/// into the recorded workspace state, so a verified run does not report
+/// a settings drift.
 #[test]
-fn prunes_stale_allow_builds_entries() {
+fn prunes_stale_permission_entries() {
     let (root, workspace, anchor) = setup();
     write_manifest(&workspace, "{}");
     append_workspace_yaml(
         &workspace,
         &format!(
-            "allowBuildsPrune: true\nverifyDepsBeforeRun: error\n\
+            "verifyDepsBeforeRun: error\n\
              allowBuilds:\n  \
              '{FOO}': true\n  \
-             obsolete: false\n",
+             obsolete: false\n\
+             permissions:\n  \
+             unused: prune\n  \
+             rules:\n    \
+             stale-tool:\n      \
+             build: true\n      \
+             skills: [guide]\n",
         ),
     );
 
@@ -1132,6 +1139,14 @@ fn prunes_stale_allow_builds_entries() {
     assert!(
         !workspace_yaml.contains("obsolete"),
         "the decision for an absent package must be pruned:\n{workspace_yaml}",
+    );
+    assert!(
+        !workspace_yaml.contains("stale-tool"),
+        "the permissions entry of an absent package must be pruned:\n{workspace_yaml}",
+    );
+    assert!(
+        workspace_yaml.contains("unused: prune"),
+        "the section keeps its unused policy:\n{workspace_yaml}",
     );
 
     run_ok(&workspace, &["exec", "node", "--version"]);

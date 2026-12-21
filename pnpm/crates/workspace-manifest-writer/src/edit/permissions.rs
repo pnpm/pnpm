@@ -1,11 +1,22 @@
 use super::{
+    HashSet,
+    IndexMap,
+    Inline,
     Manifest,
     ManifestBatch,
+    flow,
+    locate,
+    locate_mapping,
+    remove_top_level_block,
     render,
     render_bool,
+    top_level_span,
 };
 use crate::build_settings::PermissionValue;
-use pnpm_config::SkillsPermission;
+use pnpm_config::{
+    PackagePermissions,
+    SkillsPermission,
+};
 
 /// Upsert `permissions.<pkg>.<capability>: <value>` in `batch`.
 pub(crate) fn set_permission_in_batch(
@@ -100,4 +111,88 @@ fn render_flow_item(item: &str) -> String {
 /// no-op decision.
 fn permission_json(value: &PermissionValue) -> serde_json::Value {
     serde_json::to_value(value).expect("a permission value serializes to JSON")
+}
+
+/// Drop the `permissions` entries whose package is provably absent from
+/// `resolved`. Keys with no provable package name and entries for
+/// still-resolved packages always stay. Returns the pruned entries'
+/// decided capabilities, or `None` when nothing changed.
+pub(crate) fn prune_permissions(
+    manifest: &mut Manifest,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> Option<crate::PrunedPermissions> {
+    const BLOCK: &str = "permissions";
+    let rules = manifest.permissions_rules.as_ref()?;
+    let prunable: HashSet<String> = rules
+        .keys()
+        .filter_map(|key| {
+            let name = super::allow_build_key_package_name(key)?;
+            (!resolved.contains_key(name)).then(|| key.clone())
+        })
+        .collect();
+    if prunable.is_empty() {
+        return None;
+    }
+    let pruned = crate::PrunedPermissions::of(rules, &prunable);
+
+    let path = manifest.document.sections.permissions();
+    if rules.len() == prunable.len() {
+        // The block span is located by raw key text: an escaped key parses
+        // fine yet has no span, and reporting a prune the document does
+        // not show would desync the recorded workspace state from the
+        // file.
+        top_level_span(manifest.document.text(), BLOCK)?;
+        // A section keeps its `unused` policy for future installs, so only
+        // its rules empty out.
+        if path.len() > 1 {
+            let empty = serde_json::json!({});
+            super::nested::set_nested_entry(manifest, &[BLOCK], "rules", ("{}", &empty));
+            manifest.permissions_rules = Some(IndexMap::new());
+            return Some(pruned);
+        }
+        manifest.document.set_text(remove_top_level_block(manifest.document.text(), BLOCK));
+        manifest.permissions_rules = None;
+        manifest.document.keys.retain(|key| key != BLOCK);
+        return Some(pruned);
+    }
+
+    let new_text = text_without_permissions(manifest.document.text(), path, &prunable, rules)?;
+    let rules = manifest.permissions_rules.as_mut().expect("some entries survive");
+    for key in &prunable {
+        rules.shift_remove(key);
+    }
+    manifest.document.set_text(new_text);
+    Some(pruned)
+}
+
+/// The document with the prunable `permissions` entries removed, or `None`
+/// when the text and the decoded map disagree and the block has to stay
+/// untouched.
+fn text_without_permissions(
+    text: &str,
+    path: &[&str],
+    prunable: &HashSet<String>,
+    rules: &IndexMap<String, PackagePermissions>,
+) -> Option<String> {
+    let entries = match locate_mapping(text, path) {
+        Inline::Flow(collection) => {
+            let prunable: Vec<String> = prunable.iter().cloned().collect();
+            return Some(flow::remove_keys(text, &collection, &prunable));
+        }
+        Inline::Unsupported => return None,
+        Inline::Block => locate(text, path).map(|mapping| mapping.entries)?,
+    };
+    // The decoded map keeps every key, so a count mismatch means the two
+    // views disagree (e.g. duplicate keys) and the block must stay
+    // untouched.
+    if entries.len() != rules.len() {
+        return None;
+    }
+    let mut out = text.to_string();
+    for (entry, key) in entries.iter().zip(rules.keys()).rev() {
+        if prunable.contains(key) {
+            out.replace_range(entry.removal.clone(), "");
+        }
+    }
+    Some(out)
 }

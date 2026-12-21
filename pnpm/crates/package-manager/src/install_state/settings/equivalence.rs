@@ -32,10 +32,10 @@ pub(super) fn allow_builds_match(
     }
 }
 
-/// [`allow_builds_match`] after an `allowBuildsPrune` pass: the recorded
-/// entries the pass provably dropped are missing from the live map, so
-/// accept the difference when every missing entry is one the pass drops
-/// and the surviving entries are unchanged.
+/// [`allow_builds_match`] after a `permissions.unused: prune` pass: the
+/// recorded entries the pass provably dropped are missing from the live
+/// map, so accept the difference when every missing entry is one the pass
+/// drops and the surviving entries are unchanged.
 pub(super) fn pruned_allow_builds_match(
     state_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
     current_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
@@ -48,21 +48,48 @@ pub(super) fn pruned_allow_builds_match(
         .all(|(key, value)| recorded.get(key) == Some(value))
         && recorded
             .iter()
-            .all(|(key, value)| live.contains_key(key) || pruned_allow_build(key, value, resolved))
+            .all(|(key, value)| {
+                live.contains_key(key) || pruned_permission_entry(key, value, resolved)
+            })
 }
 
-/// Whether an entry missing from the live map is one an
-/// `allowBuildsPrune` pass dropped: a decision whose package `resolved`
-/// no longer records. Undecided placeholders never reach the recorded
-/// map, so only a boolean entry is explainable.
-fn pruned_allow_build(
+/// [`pruned_allow_builds_match`] for the recorded `allowSkills`, whose
+/// decisions have no placeholder form: any entry missing from the live
+/// map whose package nothing resolves is explainable.
+pub(super) fn pruned_allow_skills_match(
+    state_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
+    current_value: Option<&std::collections::BTreeMap<String, serde_json::Value>>,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    let empty = std::collections::BTreeMap::new();
+    let recorded = state_value.unwrap_or(&empty);
+    let live = current_value.unwrap_or(&empty);
+    live.iter()
+        .all(|(key, value)| recorded.get(key) == Some(value))
+        && recorded
+            .iter()
+            .all(|(key, _)| live.contains_key(key) || pruned_permission_key(key, resolved))
+}
+
+/// Whether an entry missing from the live map is one a
+/// `permissions.unused: prune` pass dropped: a decision whose package
+/// `resolved` no longer records. Undecided `allowBuilds` placeholders
+/// never reach the recorded map, so only a boolean entry is explainable
+/// there.
+fn pruned_permission_entry(
     key: &str,
     value: &serde_json::Value,
     resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
 ) -> bool {
-    value.is_boolean()
-        && pnpm_workspace_manifest_writer::allow_build_key_package_name(key)
-            .is_some_and(|name| !resolved.contains_key(name))
+    value.is_boolean() && pruned_permission_key(key, resolved)
+}
+
+fn pruned_permission_key(
+    key: &str,
+    resolved: &pnpm_config::version_policy::ResolvedPackageVersions,
+) -> bool {
+    pnpm_workspace_manifest_writer::allow_build_key_package_name(key)
+        .is_some_and(|name| !resolved.contains_key(name))
 }
 
 /// `packageExtensions` are compared as opaque `serde_json::Value`

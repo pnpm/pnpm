@@ -499,7 +499,11 @@ fn a_pruned_allow_builds_entry_is_not_a_drift() {
             .iter()
             .map(|(name, allowed)| (name.to_string(), *allowed))
             .collect();
-        config.allow_builds_prune = prune;
+        config.unused_permissions_policy = if prune {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune
+        } else {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+        };
         config
     };
     let recorded = WorkspaceState {
@@ -539,6 +543,62 @@ fn a_pruned_allow_builds_entry_is_not_a_drift() {
     assert_eq!(
         drift(&config(&[("foo", false)], true), &["foo"]),
         Some("allowBuilds"),
+        "a changed decision is not a pruned one",
+    );
+}
+
+#[test]
+fn a_pruned_allow_skills_entry_is_not_a_drift() {
+    let config = |allow_skills: &[(&str, bool)], prune: bool| {
+        let mut config = Config::new();
+        config.allow_skills = allow_skills
+            .iter()
+            .map(|(name, allowed)| (name.to_string(), pnpm_config::SkillsPermission::All(*allowed)))
+            .collect();
+        config.unused_permissions_policy = if prune {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Prune
+        } else {
+            pnpm_workspace::map_settings::UnusedPermissionsPolicy::Warn
+        };
+        config
+    };
+    let recorded = WorkspaceState {
+        settings: current_settings(
+            &config(&[("foo", true), ("obsolete", false)], true),
+            pnpm_config::NodeLinker::Isolated,
+            isolated_included(),
+            None,
+        ),
+        ..Default::default()
+    };
+    let drift = |config: &Config, resolved_names: &'static [&'static str]| {
+        first_setting_drift(
+            &recorded,
+            config,
+            &|| {
+                Some(
+                    resolved_names
+                        .iter()
+                        .map(|name| (name.to_string(), std::collections::BTreeSet::new()))
+                        .collect(),
+                )
+            },
+            crate::RepeatInstallLayout {
+                node_linker: pnpm_config::NodeLinker::Isolated,
+                included: isolated_included(),
+                supported_architectures: None,
+            },
+            &[],
+        )
+    };
+
+    let live = config(&[("foo", true)], true);
+    assert_eq!(drift(&live, &["foo"]), None);
+    assert_eq!(drift(&live, &["foo", "obsolete"]), Some("allowSkills"));
+    assert_eq!(drift(&config(&[("foo", true)], false), &["foo"]), Some("allowSkills"));
+    assert_eq!(
+        drift(&config(&[("foo", false)], true), &["foo"]),
+        Some("allowSkills"),
         "a changed decision is not a pruned one",
     );
 }

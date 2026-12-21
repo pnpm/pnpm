@@ -138,7 +138,6 @@ define_workspace_only_groups! {
         pnpmfile,
         config_dependencies,
         allow_builds,
-        allow_builds_prune,
         permissions,
         supported_architectures,
         ignored_optional_dependencies,

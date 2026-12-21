@@ -27,8 +27,10 @@ pub(super) fn agent_skills_settings(config: &Config) -> WorkspaceStateSettings {
 impl SettingsComparison<'_> {
     pub(super) fn agent_skills_drift(&self) -> Option<&'static str> {
         let (recorded, live) = (self.recorded, self.live);
+        let allow_skills_drift =
+            recorded.allow_skills != live.allow_skills && !self.pruned_allow_skills_match();
         [
-            ("allowSkills", recorded.allow_skills != live.allow_skills),
+            ("allowSkills", allow_skills_drift),
             ("skills.dirs", recorded.skills_dirs != live.skills_dirs),
             ("skills.gitignore", recorded.skills_gitignore != live.skills_gitignore),
         ]
