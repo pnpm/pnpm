@@ -127,7 +127,7 @@ fn reset_proxy_setting(config: &mut Config, defaults: &Config, key: &str) {
 
 fn reset_audit_settings(config: &mut Config, defaults: &Config) {
     config.audit_level = defaults.audit_level;
-    config.audit_config.clone_from(&defaults.audit_config);
+    config.audit.clone_from(&defaults.audit);
     config.audit_ignore_prune = defaults.audit_ignore_prune;
 }
 

@@ -162,15 +162,15 @@ impl Config {
     }
 
     /// The `audit` settings the CLI acts on, re-joined from
-    /// [`Self::audit_level`] and [`Self::audit_config`], the view
+    /// [`Self::audit_level`] and [`Self::audit`], the view
     /// `pnpm config get audit` prints. An empty ignore list reads as unset.
     /// `None` when nothing is set.
     #[must_use]
     pub fn resolved_audit_settings(&self) -> Option<AuditSettings> {
         let audit = AuditSettings {
             level: self.audit_level,
-            ignore: (!self.audit_config.ignore_ghsas.is_empty()).then(|| {
-                self.audit_config.ignore_ghsas.clone()
+            ignore: (!self.audit.ignore_ghsas.is_empty()).then(|| {
+                self.audit.ignore_ghsas.clone()
             }),
             ignore_prune: self.audit_ignore_prune,
         };

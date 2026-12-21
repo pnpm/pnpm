@@ -25,6 +25,53 @@ pub(crate) fn set_permission_in_batch(
     )
 }
 
+/// Add `permissions.<pkg>.<capability>: <rendered_placeholder>` in `batch` when absent.
+pub(crate) fn scaffold_permission_in_batch(
+    batch: &mut ManifestBatch,
+    manifest: &Manifest,
+    pkg: &str,
+    capability: &str,
+    placeholder_json: &serde_json::Value,
+    rendered_placeholder: &str,
+) -> bool {
+    let mut path = manifest.document.sections.permissions().to_vec();
+    path.push(pkg);
+    batch.set_nested_entry_if_absent(&path, capability, rendered_placeholder, placeholder_json)
+}
+
+/// Filter `names` to those not already present in `allowBuilds` or `permissions.<name>.build`.
+pub(crate) fn unrecorded_scaffold_names<'a>(
+    manifest: &Manifest,
+    names: Vec<&'a str>,
+) -> Vec<&'a str> {
+    if names.is_empty() {
+        return names;
+    }
+    let doc: Option<serde_json::Value> = serde_saphyr::from_str(manifest.document.text()).ok();
+    let perms_path = manifest.document.sections.permissions();
+    names
+        .into_iter()
+        .filter(|&name| {
+            if manifest.allow_builds
+                .as_ref()
+                .is_some_and(|builds| builds.contains_key(name))
+            {
+                return false;
+            }
+            let has_build = doc
+                .as_ref()
+                .is_some_and(|root| {
+                    perms_path
+                        .iter()
+                        .chain([&name, &"build"])
+                        .try_fold(root, |value, seg| value.get(seg))
+                        .is_some()
+                });
+            !has_build
+        })
+        .collect()
+}
+
 /// Upsert `globalPackagesConfig.permissions.<pkg>.<capability>: <value>` in `batch`.
 pub(crate) fn set_global_packages_permission_in_batch(
     batch: &mut ManifestBatch,

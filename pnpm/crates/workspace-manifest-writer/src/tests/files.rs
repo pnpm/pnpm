@@ -2,8 +2,8 @@ use super::{
     TempDir,
     WORKSPACE_MANIFEST_FILENAME,
     run_allow_builds,
-    run_allow_builds_clearing_legacy,
     run_ignore_ghsas,
+    run_permissions_clearing_legacy,
     run_prune_allow_builds,
     run_remove_overrides,
     run_scaffold_allow_builds,
@@ -21,7 +21,7 @@ fn allow_builds_no_op_when_unchanged_keeps_file() {
 /// the second one must not rewrite the file (and bump its mtime).
 #[test]
 fn scaffold_allow_builds_no_op_when_already_scaffolded_keeps_file() {
-    let original = "allowBuilds:\n  es5-ext: set this to true or false\n";
+    let original = "permissions:\n  es5-ext:\n    build: set this to true or false\n";
     let out = run_scaffold_allow_builds(Some(original), &["es5-ext"]);
     assert_eq!(out.as_deref(), Some(original));
 }
@@ -109,9 +109,9 @@ fn remove_overrides_deletes_the_file_when_nothing_remains() {
 }
 
 #[test]
-fn allow_builds_clearing_legacy_deletes_the_file_when_nothing_remains() {
+fn set_permissions_clearing_legacy_deletes_the_file_when_nothing_remains() {
     let original = "onlyBuiltDependencies:\n  - esbuild\n";
-    assert_eq!(run_allow_builds_clearing_legacy(Some(original), &[]), None);
+    assert_eq!(run_permissions_clearing_legacy(Some(original), &[]), None);
 }
 
 #[test]

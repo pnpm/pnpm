@@ -199,12 +199,17 @@ fn scaffold_allow_builds_batch_matches_single_entry_writes() {
     assert_scaffold_equiv(None, &names);
     assert_scaffold_equiv(Some("packages:\n  - '*'\n"), &names);
     assert_scaffold_equiv(
-        Some("allowBuilds:\n  # note\n  esbuild: false\n  mid: set this to true or false\n"),
+        Some(
+            "permissions:\n  esbuild:\n    build: false\n  mid:\n    build: set this to true or false\n",
+        ),
         &names,
     );
-    assert_scaffold_equiv(Some("allowBuilds:\n  zeta: true\n  alpha: false\n"), &names);
+    assert_scaffold_equiv(
+        Some("permissions:\n  zeta:\n    build: true\n  alpha:\n    build: false\n"),
+        &names,
+    );
     assert_scaffold_equiv(Some("allowBuilds: { esbuild: true }\n"), &names);
-    assert_scaffold_equiv(Some("allowBuilds: {}\n"), &names);
+    assert_scaffold_equiv(Some("permissions: {}\n"), &names);
 }
 
 #[test]

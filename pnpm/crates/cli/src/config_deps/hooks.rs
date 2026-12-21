@@ -347,7 +347,7 @@ fn warn_ignored_hooks<Reporter: self::Reporter>(
 fn ignored_hook_warning(hook: IgnoredHook, pnpmfiles: &str) -> String {
     match hook {
         IgnoredHook::FilterLog => {
-            "The pnpmfile filterLog hook is deprecated and is not supported by pnpm v12. Remove it from the pnpmfile."
+            "The pnpmfile filterLog hook is deprecated and is not supported by pnpm. Remove it from the pnpmfile."
                 .to_string()
         }
         IgnoredHook::ImportPackage => format!(

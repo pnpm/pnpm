@@ -1222,7 +1222,7 @@ fn get_update_and_audit_return_resolved_settings() {
     config.update_config.ignore_dependencies = Some(vec!["webpack".to_string()]);
     config.update_config.changeset = Some(true);
     config.audit_level = Some(pnpm_config::AuditLevel::High);
-    config.audit_config.ignore_ghsas = vec!["GHSA-xxxx-yyyy-zzzz".to_string()];
+    config.audit.ignore_ghsas = vec!["GHSA-xxxx-yyyy-zzzz".to_string()];
 
     assert_eq!(
         serde_json::from_str::<Value>(

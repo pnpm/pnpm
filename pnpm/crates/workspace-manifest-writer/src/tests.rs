@@ -201,7 +201,7 @@ fn run_remove_overrides(original: Option<&str>, selectors: &[&str]) -> Option<St
     fs::read_to_string(&path).ok()
 }
 
-fn run_allow_builds_clearing_legacy(
+fn run_permissions_clearing_legacy(
     original: Option<&str>,
     entries: &[(&str, bool)],
 ) -> Option<String> {
@@ -210,8 +210,13 @@ fn run_allow_builds_clearing_legacy(
     if let Some(text) = original {
         fs::write(&path, text).expect("seed manifest");
     }
-    crate::set_allow_builds_clearing_legacy(dir.path(), entries.iter().copied())
-        .expect("update succeeds");
+    crate::set_permissions(
+        dir.path(),
+        entries
+            .iter()
+            .map(|&(name, allowed)| (name, crate::PermissionValue::Build(allowed))),
+    )
+    .expect("update succeeds");
     fs::read_to_string(&path).ok()
 }
 

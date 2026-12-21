@@ -34,7 +34,7 @@ fn task_execution_settings_have_a_stable_canonical_encoding() {
             extra_bin_paths: &extra_bin_paths,
             extra_env: &extra_env,
             modules_dir: Path::new("vendor"),
-            node_experimental_package_map: true,
+            node_package_map: true,
             node_options: Some("--conditions=development"),
             user_agent: "pnpm/test",
         }),
@@ -71,7 +71,7 @@ fn a_changed_execution_setting_produces_a_different_invocation_identity() {
             extra_bin_paths: &[],
             extra_env: &extra_env,
             modules_dir: Path::new("node_modules"),
-            node_experimental_package_map: false,
+            node_package_map: false,
             node_options: None,
             user_agent: "",
         })

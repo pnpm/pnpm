@@ -810,7 +810,7 @@ pub fn global_config_yaml_keys_it_cannot_set_are_reported() {
     assert_eq!(
         warnings,
         [format!(
-            r#"The following settings cannot be set in the global config file ("{}") and were ignored: "nodeLinker", "packages". Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
+            r#"The following settings cannot be set in the global config file ("{}") and were ignored: "nodeLinker", "packages". Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/config-dependencies"#,
             config_file.display(),
         )],
     );
@@ -923,7 +923,7 @@ pub fn global_config_yaml_null_key_is_silent_and_the_warnings_are_ordered() {
         warnings,
         [
             format!(
-                r#"The following settings cannot be set in the global config file ("{}") and were ignored: "nodeLinker". Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/11.x/config-dependencies"#,
+                r#"The following settings cannot be set in the global config file ("{}") and were ignored: "nodeLinker". Move them to a project-level pnpm-workspace.yaml. To share these settings across projects, use config dependencies: https://pnpm.io/config-dependencies"#,
                 config_file.display(),
             ),
             format!(

@@ -87,7 +87,7 @@ audit:
     let mut config = Config::new();
     settings.apply_to(&mut config, Path::new("/irrelevant"));
     assert_eq!(config.audit_level, Some(AuditLevel::High));
-    assert_eq!(config.audit_config.ignore_ghsas, vec!["GHSA-1".to_string(), "GHSA-2".to_string()]);
+    assert_eq!(config.audit.ignore_ghsas, vec!["GHSA-1".to_string(), "GHSA-2".to_string()]);
 }
 
 /// The global config file, `PNPM_CONFIG_*`, and `updateConfig` hooks reach
