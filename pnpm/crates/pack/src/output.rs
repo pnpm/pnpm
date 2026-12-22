@@ -333,9 +333,17 @@ fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
 }
 
 /// Windows resolves the final path through a handle opened without read
-/// access, which reports the name the directory stores.
+/// access, which reports the name the directory stores. That resolution
+/// follows a symlink, so a symlink is compared by its target instead.
 #[cfg(not(unix))]
 fn is_same_entry(left: &Path, right: &Path) -> std::io::Result<bool> {
+    let left_is_symlink = std::fs::symlink_metadata(left)?.is_symlink();
+    if left_is_symlink != std::fs::symlink_metadata(right)?.is_symlink() {
+        return Ok(false);
+    }
+    if left_is_symlink {
+        return Ok(std::fs::read_link(left)? == std::fs::read_link(right)?);
+    }
     Ok(std::fs::canonicalize(left)? == std::fs::canonicalize(right)?)
 }
 

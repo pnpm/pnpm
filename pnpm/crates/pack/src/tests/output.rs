@@ -8,10 +8,7 @@ use super::{
     touch,
 };
 use crate::{
-    output::{
-        OutputName,
-        find_output_alternate,
-    },
+    output::OutputName,
     pack_output_path,
 };
 use pnpm_reporter::SilentReporter;
@@ -130,11 +127,12 @@ fn output_siblings<'name>(
 #[cfg(unix)]
 #[test]
 fn output_alternate_is_found_without_reading_the_archive() {
+    use crate::output::find_output_alternate;
     use std::os::unix::fs::PermissionsExt;
     let dir = tempdir().unwrap();
     let dest = dir.path().join("archive.tgz");
-    let sibling = dir.path().join("Archive.tgz");
-    let alias = dir.path().join("ARCHIVE.tgz");
+    let sibling = dir.path().join("sibling.tgz");
+    let alias = dir.path().join("alias.tgz");
     std::fs::write(&dest, "existing archive").unwrap();
     std::fs::write(&sibling, "sibling archive").unwrap();
     std::fs::hard_link(&dest, &alias).unwrap();
