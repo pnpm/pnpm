@@ -140,7 +140,7 @@ async fn dated_versions_keep_the_age_check_when_an_old_version_is_undated() {
         assert_eq!(
             picked.as_deref(),
             Some("1.1.0"),
-            "ignore_missing_time_field={ignore_missing_time_field}"
+            "ignore_missing_time_field={ignore_missing_time_field}",
         );
         assert_eq!(warnings_about(&name), Vec::<String>::new());
     }

@@ -29,8 +29,8 @@ use node_semver::{
 };
 
 /// Same fields as [`super::PickPackageOptions`] minus the dispatcher-only
-/// ones (registry, `dry_run`); plus the `ignore_missing_time_field`
-/// pull-up from the context.
+/// ones (registry, `dry_run`); plus the missing-time handling pulled up
+/// from the context.
 #[derive(Clone, Copy)]
 pub(super) struct PickerOpts<'a> {
     pub(super) preferred_version_selectors: Option<&'a VersionSelectors>,
@@ -40,7 +40,14 @@ pub(super) struct PickerOpts<'a> {
     pub(super) pick_lowest_version: bool,
     pub(super) include_latest_tag: bool,
     pub(super) current_version: Option<&'a Version>,
-    pub(super) ignore_missing_time_field: bool,
+    pub(super) missing_time: MissingTimeHandling,
+}
+
+/// What the picker does about versions the registry does not date.
+#[derive(Clone, Copy)]
+pub(super) struct MissingTimeHandling {
+    /// `minimumReleaseAgeIgnoreMissingTime`.
+    pub(super) ignore: bool,
     pub(super) undated_versions: UndatedVersions,
     /// Where the warning about a skipped `minimumReleaseAge` check goes.
     pub(super) warn: fn(&str),
@@ -109,7 +116,7 @@ pub(super) fn filter_blocked_versions(
 ///
 /// - A `time` map that dates some versions keeps filtering those by date.
 ///   See [`pick_admitting_undated_versions`].
-/// - Without a `time` map, `ignore_missing_time_field` turns the error into
+/// - Without a `time` map, [`MissingTimeHandling::ignore`] turns the error into
 ///   a one-shot warning, and the picker retries without `publishedBy`.
 pub(super) fn pick_matching_version_final(
     picker_opts: &PickerOpts<'_>,
@@ -122,12 +129,12 @@ pub(super) fn pick_matching_version_final(
             pick_admitting_undated_versions(picker_opts, spec, meta, pkg_name)
         }
         Err(PickPackageFromMetaError::MissingTime { pkg_name })
-            if picker_opts.ignore_missing_time_field =>
+            if picker_opts.missing_time.ignore =>
         {
             warn_missing_time_once(
                 &pkg_name,
                 SkippedTimeCheck::MinimumReleaseAge,
-                picker_opts.warn,
+                picker_opts.missing_time.warn,
             );
             let fallback = PickerOpts {
                 published_by: None,
@@ -145,7 +152,7 @@ pub(super) fn pick_matching_version_final(
 ///
 /// Dated versions are judged by their dates. Undated versions are candidates
 /// too, and the missing time matters only when one of them is picked. That
-/// pick then warns under `ignore_missing_time_field` and fails with
+/// pick then warns under [`MissingTimeHandling::ignore`] and fails with
 /// [`PickPackageFromMetaError::MissingTime`] otherwise.
 fn pick_admitting_undated_versions(
     picker_opts: &PickerOpts<'_>,
@@ -153,7 +160,13 @@ fn pick_admitting_undated_versions(
     meta: &Package,
     pkg_name: String,
 ) -> Result<Option<Arc<PackageVersion>>, PickPackageFromMetaError> {
-    let admitting = PickerOpts { undated_versions: UndatedVersions::Admit, ..*picker_opts };
+    let admitting = PickerOpts {
+        missing_time: MissingTimeHandling {
+            undated_versions: UndatedVersions::Admit,
+            ..picker_opts.missing_time
+        },
+        ..*picker_opts
+    };
     let picked = pick_matching_version_fast(&admitting, spec, meta)?;
     let picked_undated = picked
         .as_ref()
@@ -165,10 +178,14 @@ fn pick_admitting_undated_versions(
                 })
         });
     if picked_undated {
-        if !picker_opts.ignore_missing_time_field {
+        if !picker_opts.missing_time.ignore {
             return Err(PickPackageFromMetaError::MissingTime { pkg_name });
         }
-        warn_missing_time_once(&pkg_name, SkippedTimeCheck::MinimumReleaseAge, picker_opts.warn);
+        warn_missing_time_once(
+            &pkg_name,
+            SkippedTimeCheck::MinimumReleaseAge,
+            picker_opts.missing_time.warn,
+        );
     }
     Ok(picked)
 }
@@ -361,7 +378,7 @@ pub(super) fn meta_opts<'a>(picker_opts: &'a PickerOpts<'_>) -> PickPackageFromM
         preferred_version_selectors: picker_opts.preferred_version_selectors,
         published_by: picker_opts.published_by,
         published_by_exclude: picker_opts.published_by_exclude,
-        undated_versions: picker_opts.undated_versions,
+        undated_versions: picker_opts.missing_time.undated_versions,
     }
 }
 

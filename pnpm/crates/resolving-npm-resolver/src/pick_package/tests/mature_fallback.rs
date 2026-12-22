@@ -8,6 +8,7 @@ use super::{
 };
 use crate::{
     pick_package::version_pick::{
+        MissingTimeHandling,
         PickerOpts,
         pick_matching_version_fast,
     },
@@ -43,9 +44,11 @@ fn fallback_preserves_the_first_pick_and_preferred_versions() {
             pick_lowest_version: false,
             include_latest_tag: false,
             current_version: None,
-            ignore_missing_time_field: false,
-            undated_versions: UndatedVersions::NeedFullMetadata,
-            warn: |_| {},
+            missing_time: MissingTimeHandling {
+                ignore: false,
+                undated_versions: UndatedVersions::NeedFullMetadata,
+                warn: |_| {},
+            },
         };
         let picked = pick_matching_version_fast(&opts, &range_spec("acme", "^1.0.0"), &meta)
             .expect("pick succeeds")
