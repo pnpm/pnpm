@@ -229,11 +229,7 @@ fn resolve_selection(
 /// absolute-looking (`/lodash@1.0.0`), and Rust's `Path::join` replaces
 /// the base on an absolute component, so only a relative entry is
 /// probed, an absolute one is a dependency by construction.
-pub(crate) fn pending_entry_is_project(
-    lockfile_dir: &Path,
-    active_importer_id: &str,
-    entry: &str,
-) -> bool {
+fn pending_entry_is_project(lockfile_dir: &Path, active_importer_id: &str, entry: &str) -> bool {
     !Path::new(entry).is_absolute()
         && (entry == active_importer_id
             || project_manifest_path(&lockfile_dir.join(entry)).is_file())

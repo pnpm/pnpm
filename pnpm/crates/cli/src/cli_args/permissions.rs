@@ -33,7 +33,6 @@ use crate::{
         },
         rebuild::{
             RebuildSelection,
-            pending_entry_is_project,
             run_rebuild,
         },
     },
@@ -53,6 +52,7 @@ use pnpm_config::{
     PermissionCapability,
 };
 use pnpm_deps_restorer::AllowBuildPolicy;
+use pnpm_lockfile::Lockfile;
 use pnpm_package_manager::{
     allow_build_key_from_ignored_build,
     resync_installed_agent_skills,
@@ -98,7 +98,7 @@ pub(crate) fn check_pending_permissions(
 ) -> miette::Result<()> {
     let mut pending = pending_permissions(config)?;
     pending.exclude_requests(config, retain_builds_awaiting_approval)?;
-    pending.include_deferred_builds(config, manifest_dir)?;
+    pending.include_deferred_builds(config)?;
     pending.include_installed_skills(config, manifest_dir)?;
     if pending.by_package.is_empty() {
         pnpm_diagnostics::println!("No packages are awaiting approval");
@@ -234,19 +234,24 @@ impl PendingPermissions {
 
     /// Add the dependency builds an `--ignore-scripts` install deferred
     /// without consulting the build policy, while no decision covers them.
-    fn include_deferred_builds(
-        &mut self,
-        config: &Config,
-        manifest_dir: &Path,
-    ) -> miette::Result<()> {
+    /// The installed lockfile's importers tell a project entry apart from a
+    /// dependency, as they do when the install merges `pendingBuilds`.
+    fn include_deferred_builds(&mut self, config: &Config) -> miette::Result<()> {
         let Some(modules) = self.scan.modules_manifest.as_ref() else { return Ok(()) };
+        if modules.pending_builds.is_empty() {
+            return Ok(());
+        }
+        let current = Lockfile::load_current_from_install_state_dir(&config.install_state_dir)
+            .into_diagnostic()
+            .wrap_err("Loading the installed lockfile")?;
         let policy = AllowBuildPolicy::from_config(config).into_diagnostic()?;
-        let lockfile_dir = config.modules_dir_anchor().unwrap_or(&config.modules_dir);
-        let active_importer_id =
-            pnpm_workspace::importer_id_from_root_dir(lockfile_dir, manifest_dir);
         let undecided = modules.pending_builds
             .iter()
-            .filter(|entry| !pending_entry_is_project(lockfile_dir, &active_importer_id, entry))
+            .filter(|entry| {
+                !current
+                    .as_ref()
+                    .is_some_and(|current| current.importers.contains_key(entry.as_str()))
+            })
             .filter(|dep_path| {
                 policy
                     .check(pnpm_deps_path::remove_suffix(dep_path))
@@ -349,17 +354,15 @@ impl ApproveArgs {
 
     fn pending(&self, config: &Config, manifest_dir: &Path) -> miette::Result<PendingPermissions> {
         let mut pending = pending_permissions(config)?;
+        if self.packages.is_empty() {
+            pending.exclude_settled_requests(config)?;
+        }
+        pending.include_deferred_builds(config)?;
         let selection = self.selection();
         // A named run decides what the user names, so rediscovered skills
         // must not narrow the capabilities a bare-name decision covers.
-        if self.packages.is_empty() {
-            pending.exclude_settled_requests(config)?;
-            if selection.contains(PermissionCapability::Build) {
-                pending.include_deferred_builds(config, manifest_dir)?;
-            }
-            if selection.contains(PermissionCapability::Skills) {
-                pending.include_installed_skills(config, manifest_dir)?;
-            }
+        if self.packages.is_empty() && selection.contains(PermissionCapability::Skills) {
+            pending.include_installed_skills(config, manifest_dir)?;
         }
         selection.retain_in(&mut pending.by_package);
         Ok(pending)

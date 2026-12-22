@@ -1193,3 +1193,50 @@ fn permissions_check_finds_a_build_deferred_by_ignore_scripts() {
 
     drop(harness);
 }
+
+#[test]
+fn a_named_approval_runs_a_build_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+
+    pacquet(&workspace)
+        .with_args(["approve", "@pnpm.e2e/install-script-example"])
+        .assert()
+        .success();
+    assert!(workspace.join(INSTALL_MARKER).exists(), "approval must run the deferred build");
+
+    drop(harness);
+}
+
+#[test]
+fn permissions_check_ignores_a_project_script_deferred_by_ignore_scripts() {
+    let (harness, workspace) = workspace_with_unapproved_build();
+    let package_json = serde_json::json!({
+        "dependencies": { "@pnpm.e2e/install-script-example": "1.0.0" },
+        "scripts": { "postinstall": "node -e \"\"" },
+    });
+    fs::write(workspace.join("package.json"), package_json.to_string())
+        .expect("write package.json");
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "allowBuilds:\n  '@pnpm.e2e/install-script-example': true\n",
+    )
+    .expect("approve the dependency build");
+    pacquet(&workspace)
+        .with_args(["install", "--ignore-scripts"])
+        .assert()
+        .success();
+    let modules = fs::read_to_string(workspace.join("node_modules/.modules.yaml"))
+        .expect("read .modules.yaml");
+    assert!(modules.contains("\".\""), "the project script must be deferred: {modules}");
+
+    pacquet(&workspace)
+        .with_args(["permissions", "check"])
+        .assert()
+        .success();
+
+    drop(harness);
+}
