@@ -293,6 +293,61 @@ test('a regular file entry whose GNU long name ends in / has no content, as in n
   expect(readParsedFile(tarBuffer, files.get('index.js'))).toBe('module.exports = 1')
 })
 
+test('a header whose size field would truncate to a zero block stride is rejected', () => {
+  // An octal size of 37777777000 (4 GiB - 512) truncated to -512 under 32-bit
+  // bitwise rounding, making the block stride zero so the same record parsed
+  // forever. Without the fix this call never returns.
+  const tarBuffer = Buffer.concat([
+    createTarHeader('package/evil', 0o37777777000),
+    Buffer.alloc(1024, 0),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Unexpected end of TAR archive')
+})
+
+test('a PAX record with a negative length is rejected', () => {
+  // A negative length passed the `if (!len)` guard and set the next cursor to
+  // lineStart + len, moving it backward.
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('-12 path=bad\n')
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/bad', 13, 'x'),
+    paxPayload,
+    createTarballWithEntry('index.js', 'module.exports = 1'),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid length in PAX record: -12')
+})
+
+test('two coordinated PAX records that cycle the cursor are rejected', () => {
+  // The forward record moves the cursor from 0 to 16; the negative one moves it
+  // back from 16 to 0. Both stay within the 32-byte payload, so the cursor
+  // bounced between the two offsets forever. A lone negative record does not
+  // loop (it walks into the header's zero padding and fails on the next parse),
+  // so this coordinated pair is the mechanism the advisory describes. Without
+  // the fix this call never returns.
+  const paxPayload = Buffer.alloc(512, 0)
+  paxPayload.write('16 a=bbbbbbbbbb\n', 0)
+  paxPayload.write('-16 c=ddddddddd\n', 16)
+  const tarBuffer = Buffer.concat([
+    createTarHeader('PaxHeader/cycle', 32, 'x'),
+    paxPayload,
+    createTarballWithEntry('index.js', 'module.exports = 1'),
+  ])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('Invalid length in PAX record: -16')
+})
+
+test('a PAX header that declares a payload past the archive is rejected', () => {
+  // The declared payload length is attacker-controlled. A length far larger
+  // than the archive made the scan walk that many bytes past the buffer
+  // looking for a space, so a tiny archive could cost gigabytes of CPU.
+  const paxHeader = createTarHeader('PaxHeader/big', 0o10000000000, 'x') // ~1 GiB
+  const tarBuffer = Buffer.concat([paxHeader, Buffer.alloc(512, 0), Buffer.alloc(1024, 0)])
+
+  expect(() => parseTarball(tarBuffer)).toThrow('declares a payload past the archive')
+})
+
 function readParsedFile (tarBuffer: Buffer, file: { offset: number, size: number } | undefined): string | undefined {
   return file && tarBuffer.toString('utf8', file.offset, file.offset + file.size)
 }
