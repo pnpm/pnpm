@@ -1,12 +1,8 @@
-use super::{
-    GitFetcher,
-    exec_git_with,
-};
+use super::exec_git_with;
 use crate::{
     error::GitFetcherError,
     prepare_package::AllowBuildRef,
 };
-use pnpm_store_dir::StoreDir;
 use std::{
     fs,
     path::{
@@ -14,6 +10,11 @@ use std::{
         PathBuf,
     },
 };
+
+#[cfg(unix)]
+use super::GitFetcher;
+#[cfg(unix)]
+use pnpm_store_dir::StoreDir;
 
 /// Run `git` (resolved through `PATH`) with `args` and capture stdout,
 /// a convenience wrapper around [`exec_git_with`] for fixture setup that
