@@ -47,7 +47,7 @@ export function dropUntrustedEnvExpansions (
         continue
       }
     }
-    if (typeof rawValue === 'string' && hasEnvPlaceholder(rawValue)) {
+    if (typeof rawValue === 'string' && expandsEnvVar(rawValue)) {
       if (isRequestDestinationValueKey(expandedKey)) {
         deleteOwnSetting(source, expandedKey)
         warnIgnoredRequestDestinationEnv(filePath, expandedKey, warnings)
@@ -86,6 +86,58 @@ function isAuthValueKey (key: string): boolean {
 
 export function hasEnvPlaceholder (value: string): boolean {
   return /\$\{[^}]+\}/.test(value)
+}
+
+const EMPTY_ENV: Record<string, string | undefined> = {}
+
+/**
+ * Whether loading `rawValue` would substitute a value from the process
+ * environment. `@pnpm/npm-conf` decodes a double-quoted value with `JSON.parse`
+ * and then expands it with `envReplace`, pnpm's own expansion function.
+ *
+ * Rather than pattern-match the raw string for `${`, which has twice let a
+ * placeholder through — first unquoted, then JSON-escaped as `\u0024` — this
+ * applies the same decode and then asks `envReplace` itself whether a variable
+ * is substituted, by expanding under the real environment and under an empty
+ * one and comparing. The two agree unless a real variable changed the value, so
+ * this honours exactly the placeholder syntax `envReplace` honours and does not
+ * drop an escaped `\${...}` or a bare `${name-default}`, which both resolve to
+ * the same literal with or without the environment.
+ */
+function expandsEnvVar (rawValue: string): boolean {
+  const decoded = decodeDoubleQuoted(rawValue)
+  let withEnv: string
+  try {
+    withEnv = envReplace(decoded, process.env)
+  } catch {
+    // npm-conf cannot expand it either, so it never reached `source`.
+    return false
+  }
+  try {
+    return withEnv !== envReplace(decoded, EMPTY_ENV)
+  } catch {
+    // Resolvable only with the real environment: a variable was substituted.
+    return true
+  }
+}
+
+/**
+ * Decode a value the way `@pnpm/npm-conf`'s `parseField` does before it expands
+ * placeholders: a double-quoted value is run through `JSON.parse`. The INI
+ * parse this module uses stops one decode short, so this reaches the same
+ * string npm-conf expands — without it `"\u0024{VAR}"` would read as having no
+ * placeholder. A value that is not double-quoted, or not valid JSON, is
+ * returned unchanged.
+ */
+function decodeDoubleQuoted (value: string): string {
+  const trimmed = value.trim()
+  if (!/^".*"$/.test(trimmed)) return value
+  try {
+    const decoded: unknown = JSON.parse(trimmed)
+    return typeof decoded === 'string' ? decoded : value
+  } catch {
+    return value
+  }
 }
 
 const DOCS_URL = 'https://pnpm.io/npmrc'
