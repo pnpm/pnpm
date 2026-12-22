@@ -2,7 +2,7 @@
 //! bootstrap flag.
 
 use super::{
-    apply_cli_layers,
+    super::apply_cli_layers,
     pre_command_input,
     unparsed_switch_input,
     version_switch_input,

@@ -1,9 +1,11 @@
 use super::{
+    super::{
+        LoadWorkspaceYamlError,
+        NAMED_UNRECOGNIZED_SETTINGS,
+        WORKSPACE_MANIFEST_FILENAME,
+        WorkspaceSettings,
+    },
     CASE,
-    LoadWorkspaceYamlError,
-    NAMED_UNRECOGNIZED_SETTINGS,
-    WORKSPACE_MANIFEST_FILENAME,
-    WorkspaceSettings,
 };
 use crate::{
     AuditLevel,

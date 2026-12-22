@@ -1,6 +1,8 @@
 use super::{
-    Host,
-    PackError,
+    super::{
+        Host,
+        PackError,
+    },
     api,
     fixture,
     tarball_entry_names,

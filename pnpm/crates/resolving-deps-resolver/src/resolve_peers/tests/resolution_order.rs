@@ -1,14 +1,16 @@
 use super::{
-    ImporterPeerInput,
+    super::{
+        ImporterPeerInput,
+        ResolvePeersOptions,
+        WorkspacePeerSettings,
+        resolve_peers,
+        resolve_peers_workspace,
+        test_support::package,
+    },
     PeerCycleShape,
-    ResolvePeersOptions,
-    WorkspacePeerSettings,
     order_test_shape,
-    package,
     peer_cycle_fixture,
     peer_cycle_graph_keys,
-    resolve_peers,
-    resolve_peers_workspace,
 };
 use crate::{
     node_id::NodeId,

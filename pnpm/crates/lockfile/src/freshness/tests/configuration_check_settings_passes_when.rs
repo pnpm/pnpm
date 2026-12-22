@@ -1,8 +1,10 @@
 use super::{
-    LockfileSettingsCheck,
-    PnpmfileChecksumCheck,
-    StalenessReason,
-    check_lockfile_settings,
+    super::{
+        LockfileSettingsCheck,
+        PnpmfileChecksumCheck,
+        StalenessReason,
+        check_lockfile_settings,
+    },
     settings_check,
 };
 use crate::Lockfile;

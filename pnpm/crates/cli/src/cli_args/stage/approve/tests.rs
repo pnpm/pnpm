@@ -1,6 +1,6 @@
 use super::{
+    super::StageError,
     StageApprovalItem,
-    StageError,
     ordering::{
         sort_items_for_approval,
         unavailable_dependencies,

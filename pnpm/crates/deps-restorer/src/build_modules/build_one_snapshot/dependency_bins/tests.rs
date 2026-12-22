@@ -1,5 +1,5 @@
 use super::{
-    BuildModulesError,
+    super::BuildModulesError,
     refresh_directory,
 };
 use crate::build_options::HoistedBinPlans;

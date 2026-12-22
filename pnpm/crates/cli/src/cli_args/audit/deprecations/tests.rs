@@ -1,7 +1,7 @@
 use super::{
+    super::origins::Origin,
     DeprecatedPackage,
     InstalledPackage,
-    Origin,
     deprecation,
     render_deprecations,
 };

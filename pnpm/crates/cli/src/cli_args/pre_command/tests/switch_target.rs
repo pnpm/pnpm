@@ -1,5 +1,5 @@
 use super::{
-    SwitchSource,
+    super::SwitchSource,
     pin_roots,
     switch_target,
     write_dev_engine_manifest,

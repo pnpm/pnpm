@@ -1,8 +1,12 @@
 use super::{
-    ResolveRequest,
+    super::{
+        protocol::ResolveRequest,
+        request_validation::{
+            reject_off_allowlist_fetches,
+            reject_unsafe_publish_directories,
+        },
+    },
     registry_config,
-    reject_off_allowlist_fetches,
-    reject_unsafe_publish_directories,
     reject_unusable_resolve,
 };
 use crate::resolver::{

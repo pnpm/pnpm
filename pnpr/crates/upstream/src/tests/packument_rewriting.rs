@@ -1,11 +1,13 @@
 use super::{
-    abbreviate_packument,
-    extract_upstream_revision_integrity,
-    extract_version_manifest,
+    super::{
+        abbreviate_packument,
+        extract_upstream_revision_integrity,
+        extract_version_manifest,
+        rewrite_tarball_urls,
+        rewrite_upstream_tarball_urls,
+        tarball_basename,
+    },
     now,
-    rewrite_tarball_urls,
-    rewrite_upstream_tarball_urls,
-    tarball_basename,
 };
 use pnpm_lockfile::TarballRevision;
 use pnpr_package_name::CanonicalPackageName;

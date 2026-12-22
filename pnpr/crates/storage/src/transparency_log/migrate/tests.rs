@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     LOG_NAMESPACE,
     LogId,
 };

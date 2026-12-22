@@ -2,11 +2,11 @@ pub(crate) mod admission;
 
 use super::{
     super::{
+        AppState,
         osv_filtering::filter_osv_vulnerable_versions,
         release_age::ReleaseAgeFilter,
         tar_registry::describe_tars,
     },
-    AppState,
     DistView,
     Representation,
 };

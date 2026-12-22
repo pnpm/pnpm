@@ -8,7 +8,7 @@ use pnpm_reporter::{
 use pnpm_resolving_resolver_base::parse_strict_semver_range;
 
 use super::{
-    LatestRewriteCtx,
+    super::latest::LatestRewriteCtx,
     MatchedRewrite,
 };
 

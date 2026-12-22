@@ -1,6 +1,8 @@
 use super::{
-    PNPR_BENCHMARK_HTPASSWD,
-    PNPR_BENCHMARK_USERNAME,
+    super::{
+        PNPR_BENCHMARK_HTPASSWD,
+        PNPR_BENCHMARK_USERNAME,
+    },
     mock_config,
     seed_auth,
 };

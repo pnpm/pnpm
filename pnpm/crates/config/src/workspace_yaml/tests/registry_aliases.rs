@@ -1,10 +1,10 @@
 //! The `aliases` a pnpr request carries next to a registry's `prefix`.
 
-use super::{
+use super::super::{
     LoadWorkspaceYamlError,
-    RegistryDeclaration,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
+    registries::RegistryDeclaration,
 };
 use crate::{
     Ecosystem,

@@ -1,10 +1,12 @@
 use super::{
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     ACCEPT_ABBREVIATED,
-    FetchFullMetadataCachedOptions,
     PACKAGE_BODY,
     assert_cache_loss_after_304_recovers,
     fast_retry_opts,
-    fetch_full_metadata_cached,
     no_retry_opts,
     remove_raced_mirror,
     write_stale_mirror,

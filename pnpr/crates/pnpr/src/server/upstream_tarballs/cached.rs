@@ -1,8 +1,10 @@
 use super::{
-    AppState,
+    super::{
+        AppState,
+        package_responses::tarball_response,
+    },
     UpstreamTarball,
     cached_upstream_tarball,
-    tarball_response,
 };
 use crate::server::{
     upstream_integrity::cached::hash_cached_file,

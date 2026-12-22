@@ -1,5 +1,5 @@
 use super::{
-    RunArgs,
+    super::RunArgs,
     script_concurrency,
 };
 use pnpm_config::Config;

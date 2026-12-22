@@ -1,5 +1,5 @@
 use super::{
-    CliArgs,
+    super::cli_command::CliArgs,
     Invocation,
     configuration::{
         RunAnchors,

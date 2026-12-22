@@ -1,5 +1,5 @@
 use super::{
-    InstallExecution,
+    super::InstallExecution,
     fetches_into_store,
 };
 

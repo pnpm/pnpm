@@ -1,11 +1,13 @@
 use super::{
     super::{
-        super::test_support::manifest_result,
+        super::{
+            lock_recoverable,
+            test_support::manifest_result,
+        },
         ChildrenOwner,
         RecordedChildrenContext,
         WorkspaceTreeCtx,
         claim_children_owner,
-        lock_recoverable,
         record_children,
         register_shadowable_dep_names,
     },

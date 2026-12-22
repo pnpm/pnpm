@@ -1,8 +1,10 @@
 use super::{
-    BasicAuth,
+    super::{
+        BasicAuth,
+        NpmrcAuth,
+        RegistryCreds,
+    },
     NoEnv,
-    NpmrcAuth,
-    RegistryCreds,
     TEST_CA_PEM,
     default_auth_token,
     scoped_auth_token,

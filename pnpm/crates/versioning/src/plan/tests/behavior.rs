@@ -1,8 +1,10 @@
 use super::{
-    AssembleReleasePlanOptions,
-    ReleaseCause,
+    super::{
+        AssembleReleasePlanOptions,
+        ReleaseCause,
+        assemble_release_plan,
+    },
     assemble,
-    assemble_release_plan,
     epic,
     ledger,
     make_intent,

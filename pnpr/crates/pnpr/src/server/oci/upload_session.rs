@@ -1,12 +1,16 @@
 use super::{
-    Action,
+    super::{
+        authentication::Action,
+        package_reads::{
+            RegistrySource,
+            hosted_read_namespace,
+        },
+    },
     ECOSYSTEM,
     OciTarget,
     Refusal,
-    RegistrySource,
     Request,
     error,
-    hosted_read_namespace,
     query_param,
     response::{
         accepted,

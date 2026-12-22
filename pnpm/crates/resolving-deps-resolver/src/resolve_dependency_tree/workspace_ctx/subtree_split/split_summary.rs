@@ -1,7 +1,7 @@
 use super::{
     super::{
+        super::lock_recoverable,
         TreeCtx,
-        lock_recoverable,
     },
     alias_mask::{
         AliasMask,

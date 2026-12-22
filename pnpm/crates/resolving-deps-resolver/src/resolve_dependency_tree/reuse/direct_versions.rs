@@ -1,9 +1,13 @@
 use super::{
-    DependencySpec,
-    DirectDepVersion,
-    DirectDepVersions,
+    super::{
+        DependencySpec,
+        lock_recoverable,
+        workspace_ctx::{
+            DirectDepVersion,
+            DirectDepVersions,
+        },
+    },
     TreeCtx,
-    lock_recoverable,
 };
 use pnpm_lockfile::{
     PkgName,
@@ -283,7 +287,7 @@ pub(crate) async fn preseed_changed_direct_versions<Chain>(
     wanted: &[DependencySpec],
     importer_id: &str,
     parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
-) -> Result<(), super::ResolveDependencyTreeError>
+) -> Result<(), super::super::ResolveDependencyTreeError>
 where
     Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
@@ -333,7 +337,7 @@ async fn preseed_one_changed_direct<Chain>(
     spec: DependencySpec,
     importer_id: &str,
     parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
-) -> Result<Option<(String, String)>, super::ResolveDependencyTreeError>
+) -> Result<Option<(String, String)>, super::super::ResolveDependencyTreeError>
 where
     Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
 {
@@ -365,7 +369,7 @@ pub(crate) async fn resolve_direct_dependency_detached<Chain>(
     parent_pkg_aliases: &Arc<crate::parent_pkg_aliases::ParentPkgAliases>,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-    super::ResolveDependencyTreeError,
+    super::super::ResolveDependencyTreeError,
 >
 where
     Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
@@ -405,11 +409,11 @@ impl DirectResolution {
         ctx: &TreeCtx,
         resolver: &Chain,
         wanted: &mut pnpm_resolving_resolver_base::WantedDependency,
-        edge: &super::ChildEdge<'_>,
+        edge: &super::super::walk::ChildEdge<'_>,
         prior_key: Option<&PkgNameVerPeer>,
     ) -> Result<
         Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-        super::ResolveDependencyTreeError,
+        super::super::ResolveDependencyTreeError,
     >
     where
         Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
@@ -438,7 +442,7 @@ async fn resolve_direct_dependency<Chain>(
     purpose: DirectResolution,
 ) -> Result<
     Option<Arc<pnpm_resolving_resolver_base::ResolveResult>>,
-    super::ResolveDependencyTreeError,
+    super::super::ResolveDependencyTreeError,
 >
 where
     Chain: pnpm_resolving_resolver_base::Resolver + ?Sized,
@@ -455,7 +459,7 @@ where
         return Ok(Some(Arc::new(reused.result)));
     }
     let ancestors = Arc::new(Vec::new());
-    let edge = super::ChildEdge {
+    let edge = super::super::walk::ChildEdge {
         ancestor_ids: &ancestors,
         depth: 0,
         parent_optional: false,
@@ -463,7 +467,7 @@ where
         pick_overlay: ctx.options.base.version.preferred_versions_overlay.clone(),
         parent_dir: None,
         parent_pkg_aliases,
-        parent_origin: super::ParentOrigin::RootOrLocal,
+        parent_origin: super::super::walk::ParentOrigin::RootOrLocal,
     };
     purpose.try_resolve_edge(ctx, resolver, &mut wanted_dep, &edge, prior_key.as_ref()).await
 }

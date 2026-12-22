@@ -5,14 +5,16 @@ pub use gzip_members::{
 };
 
 use super::{
+    super::{
+        IgnoreEntryFilter,
+        TarballError,
+    },
     ExtractedEntries,
     GZIP_MAGIC,
-    IgnoreEntryFilter,
     LinkEntries,
     PendingFile,
     TarBudget,
     TarLimits,
-    TarballError,
     clean_archive_entry_path,
     limits::{
         TAR_BLOCK,

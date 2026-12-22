@@ -1,8 +1,10 @@
 use super::{
+    super::{
+        LinkedDependency,
+        LinkedLockfileLoader,
+        ProjectManifests,
+    },
     LinkRoots,
-    LinkedDependency,
-    LinkedLockfileLoader,
-    ProjectManifests,
     manifest_str_field,
     package_manifest_version,
 };

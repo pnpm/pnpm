@@ -1,4 +1,4 @@
-use super::WorkspaceSettings;
+use super::super::WorkspaceSettings;
 use crate::Config;
 use pretty_assertions::assert_eq;
 use std::path::Path;

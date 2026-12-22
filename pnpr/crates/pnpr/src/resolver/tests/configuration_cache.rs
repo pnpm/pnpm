@@ -1,11 +1,15 @@
 use super::{
-    ResolveRequest,
-    ResolveRequestProject,
+    super::{
+        cache::resolution_cache_key,
+        protocol::{
+            ResolveRequest,
+            ResolveRequestProject,
+        },
+        request_validation::reject_off_allowlist_fetches,
+    },
     deps,
     lockfile,
     registry_config,
-    reject_off_allowlist_fetches,
-    resolution_cache_key,
 };
 use pnpm_config::{
     Config as PacquetConfig,

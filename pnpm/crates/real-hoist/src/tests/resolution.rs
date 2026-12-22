@@ -25,7 +25,7 @@
 //! resolve to different locators has no single right answer, so it is not
 //! checked.
 
-use super::{
+use super::super::{
     HoisterResult,
     HoisterTree,
 };

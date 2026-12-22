@@ -1,5 +1,5 @@
 use super::{
-    AppState,
+    super::AppState,
     candidates::packument_tarball_filename,
 };
 use pnpr_error::RegistryError;

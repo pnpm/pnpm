@@ -1,7 +1,7 @@
 use super::{
+    super::SharedArtifactStore,
     FailArtifactWrites,
     FailOnly,
-    SharedArtifactStore,
     publication,
     publication_tagged,
 };

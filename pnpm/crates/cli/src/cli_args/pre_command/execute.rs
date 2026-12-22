@@ -1,15 +1,19 @@
 use super::{
+    super::{
+        self_update::install_pnpm::assert_release_is_installable,
+        with::{
+            PackageManagerCheck,
+            spawn_pnpm,
+        },
+    },
     EnvLockfileSync,
-    PackageManagerCheck,
     PreCommandPlan,
     SwitchPlan,
     SwitchSource,
     SwitchTarget,
-    assert_release_is_installable,
     emit_warning_on_stderr,
     error_causes,
     global_warn,
-    spawn_pnpm,
 };
 use crate::{
     cli_args::{

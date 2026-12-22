@@ -1,7 +1,10 @@
 use super::{
+    super::{
+        cache::cached_resolution,
+        protocol::ResolveRequest,
+        request_validation::reject_inline_url_auth,
+    },
     AllowAllVersions,
-    ResolveRequest,
-    cached_resolution,
     config,
     config_for_registry,
     lockfile,
@@ -10,7 +13,6 @@ use super::{
     private_alias_footprint,
     public_registry_config,
     registry_config,
-    reject_inline_url_auth,
     set_local_hosted_rules,
     tarball_router,
     tarball_router_with_registries,

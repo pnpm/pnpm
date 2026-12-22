@@ -1,8 +1,11 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     FailureShape,
     RecordingResolver,
     WarmupProbeResolver,
-    WorkspaceImporter,
     caret_entry,
     deps,
     fake_manifest,
@@ -21,7 +24,6 @@ use super::{
     optional_failure_fixture,
     optional_failure_fixture_with_specifier,
     resolve_single_importer,
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_package_manifest::DependencyGroup;

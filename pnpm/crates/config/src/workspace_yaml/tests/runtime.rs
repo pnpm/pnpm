@@ -1,4 +1,4 @@
-use super::WorkspaceSettings;
+use super::super::WorkspaceSettings;
 use crate::{
     Config,
     GlobalShims,

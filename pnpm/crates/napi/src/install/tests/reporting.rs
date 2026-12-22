@@ -1,12 +1,14 @@
 use super::{
-    EngineMode,
-    NodeApiProject,
+    super::{
+        EngineMode,
+        NodeApiProject,
+        run_install_inner,
+        take_deps_requiring_build,
+    },
     WELL_FORMED_PATCH,
     install_options,
     install_options_for,
-    run_install_inner,
     script_deps_install_options,
-    take_deps_requiring_build,
 };
 use pnpm_package_manager::DepsRequiringBuildSink;
 use pnpm_testing_utils_registry::registry::TestRegistry;

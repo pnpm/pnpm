@@ -1,4 +1,4 @@
-use super::PeerHoistDiscovery;
+use super::super::PeerHoistDiscovery;
 use crate::{
     resolve_dependency_tree::WorkspaceTreeCtx,
     resolve_peers::{

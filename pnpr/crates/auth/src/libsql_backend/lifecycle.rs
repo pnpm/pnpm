@@ -1,5 +1,5 @@
 use super::{
-    AccountStatus,
+    super::AccountStatus,
     LibsqlAuth,
     schema::retry_database_conflicts,
 };

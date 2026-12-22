@@ -1,9 +1,11 @@
 use super::{
-    EngineMode,
-    InstallOptions,
+    super::{
+        EngineMode,
+        InstallOptions,
+        run_install_inner,
+    },
     install_options_for,
     rebuild_options,
-    run_install_inner,
 };
 use async_trait::async_trait;
 use indexmap::IndexMap;

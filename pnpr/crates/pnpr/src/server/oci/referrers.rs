@@ -1,8 +1,8 @@
 use super::{
+    super::documents::read_hosted_document,
     Request,
     error,
     query_param,
-    read_hosted_document,
     referrer_page::{
         ReferrerDescriptor,
         ReferrerFilter,

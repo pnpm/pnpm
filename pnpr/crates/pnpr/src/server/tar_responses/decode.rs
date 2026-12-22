@@ -1,5 +1,5 @@
 use super::{
-    TarCopy,
+    super::tar_variants::TarCopy,
     verify::{
         CheckedReader,
         StaleTgz,

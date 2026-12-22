@@ -1,18 +1,22 @@
 use super::{
+    super::{
+        replace_global_bin_slots,
+        slots::{
+            SavedBinSlot,
+            restore_bin_slots,
+        },
+    },
     ActivationFixture,
     FirstRestoreFailure,
     HASH_FAILURE_CALLS,
     HashSwapFailure,
     PARTIAL_WRITE_CALLS,
     PartialWriteFailure,
-    SavedBinSlot,
     activate_global_install,
     backup_dirs,
     canonical,
     hash_failure_guard,
-    replace_global_bin_slots,
     resolved_hash_target,
-    restore_bin_slots,
     slot_state,
     test_link_bins,
 };

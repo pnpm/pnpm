@@ -6,11 +6,11 @@ use super::{
             mint_token,
             sha256_hex,
         },
+        with_auth_timeout,
     },
     AuthSqlBackend,
     SqlAuth,
     unix_millis,
-    with_auth_timeout,
 };
 use pnpr_error::Result;
 

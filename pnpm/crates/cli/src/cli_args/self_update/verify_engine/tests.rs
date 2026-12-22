@@ -1,8 +1,8 @@
 use super::{
+    super::SelfUpdateError,
     EngineComponent,
     EngineToVerify,
     PlatformBinaries,
-    SelfUpdateError,
     collect_engine_components,
     plain_version,
     signatures::{

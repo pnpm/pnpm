@@ -1,14 +1,16 @@
 use super::{
+    super::{
+        dedupe,
+        dedupe::DedupeArgs,
+        install::resolve_bool_override,
+    },
     DedicatedProjectRuns,
     DedicatedProjects,
-    DedupeArgs,
     InstallFamilyPlan,
     PruneArgs,
     RuntimePolicy,
     anchor_active_project,
-    dedupe,
     prepare_root_config,
-    resolve_bool_override,
     selection::{
         RootExclusion,
         select_install_family_plan,

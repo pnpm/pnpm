@@ -1,11 +1,15 @@
 //! The `WWW-Authenticate: Cargo login_url=...` challenge on a 401.
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        ecosystem::{
+            addressed_registry,
+            registry_endpoint,
+            registry_requires_auth,
+        },
+    },
     ECOSYSTEM,
-    addressed_registry,
-    registry_endpoint,
-    registry_requires_auth,
 };
 use axum::{
     http::{

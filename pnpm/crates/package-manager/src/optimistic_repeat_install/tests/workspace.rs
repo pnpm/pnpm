@@ -1,9 +1,11 @@
 #[cfg(unix)]
 use super::FOO_LOCKFILE;
 use super::{
-    super::check_optimistic_repeat_install,
+    super::{
+        check_optimistic_repeat_install,
+        deps_status::RunDepsStatus,
+    },
     FOO_MANIFEST,
-    RunDepsStatus,
     assert_content_check_converges_after_collision,
     backdate_validated_files,
     check,

@@ -1,6 +1,6 @@
 use super::{
+    super::host,
     Manifest,
-    host,
 };
 use miette::{
     IntoDiagnostic,

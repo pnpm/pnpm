@@ -9,10 +9,12 @@ use pnpr_osv::OsvIndex;
 use serde_json::value::RawValue;
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        upstream_packuments::load_upstream_packument,
+    },
     Exemptions,
     cutoff,
-    load_upstream_packument,
     maturity,
     upstream_policy,
 };

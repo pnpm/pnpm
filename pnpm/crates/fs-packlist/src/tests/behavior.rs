@@ -1,5 +1,5 @@
 use super::{
-    packlist,
+    super::packlist,
     touch,
 };
 use serde_json::json;

@@ -1,11 +1,11 @@
 use super::{
+    super::state_and_router,
     StartupGraph,
     adopt_startup_graph,
     current_routing_of,
     load_startup_auth,
     load_stored_graph,
     spawn_periodic_archive_temp_sweep,
-    state_and_router,
     sweep_abandoned_archive_temps,
     sweep_current_archive_temps,
 };
@@ -208,7 +208,7 @@ async fn shutdown_fails_readiness_at_start_and_honors_configured_drain_timeout()
     let mut config = s3_config(&tmp);
     config.http.shutdown_timeout = Duration::from_millis(80);
     let auth = load_startup_auth(&config, StartupGraph::Supplied).await.unwrap();
-    let (state, app) = super::state_and_router(config, auth, None).unwrap();
+    let (state, app) = super::super::state_and_router(config, auth, None).unwrap();
     let probe_app = app.clone();
 
     let (inflight_started_tx, mut inflight_started_rx) = tokio::sync::watch::channel(false);

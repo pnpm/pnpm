@@ -11,10 +11,12 @@
 use command_extra::CommandExtra;
 
 use super::{
-    AddDirToEnvPathOpts,
-    AddingPosition,
-    ConfigFileChangeType,
-    PathExtenderError,
+    super::{
+        AddDirToEnvPathOpts,
+        AddingPosition,
+        ConfigFileChangeType,
+        PathExtenderError,
+    },
     PathGuard,
     add_dir_to_posix_env_path,
     find_section,

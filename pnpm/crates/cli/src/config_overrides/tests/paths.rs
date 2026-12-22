@@ -1,7 +1,9 @@
 use super::{
-    ConfigOverrides,
-    apply_state_dir_override,
-    apply_store_dir_override,
+    super::{
+        ConfigOverrides,
+        apply_state_dir_override,
+        apply_store_dir_override,
+    },
     argv,
 };
 use pnpm_config::{

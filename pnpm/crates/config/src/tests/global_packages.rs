@@ -1,12 +1,14 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+        TrustPolicy,
+    },
     NPM_DEFAULT_REGISTRY,
-    TrustPolicy,
     write_file,
 };
 use crate::{

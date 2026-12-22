@@ -1,9 +1,13 @@
 use super::{
+    super::{
+        FetchTarballForResolution,
+        error::{
+            HttpStatusError,
+            TarballError,
+        },
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    FetchTarballForResolution,
-    HttpStatusError,
-    TarballError,
     checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,

@@ -1,12 +1,14 @@
 use super::{
+    super::{
+        InstallError,
+        errors::map_frozen_lockfile_error,
+    },
     FrozenScope,
-    InstallError,
     MaterializationInputs,
     MaterializationOutput,
     MaterializationWorkspace,
     Materialized,
     initial_materialization_ids,
-    map_frozen_lockfile_error,
     scope::{
         anchored_project_manifests,
         announce_headless_install,

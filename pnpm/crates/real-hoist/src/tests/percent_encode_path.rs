@@ -1,9 +1,11 @@
 use super::{
-    HoistOpts,
-    HoisterResult,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     dep_key,
     empty_lockfile,
-    hoist,
     percent_encode_path,
     pkg_name,
     resolved_dep,

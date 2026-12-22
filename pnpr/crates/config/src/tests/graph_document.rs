@@ -1,7 +1,9 @@
 use super::{
-    Config,
+    super::{
+        Config,
+        FeatureOverrides,
+    },
     FakeEnv,
-    FeatureOverrides,
     auth_header,
     listen,
     user,

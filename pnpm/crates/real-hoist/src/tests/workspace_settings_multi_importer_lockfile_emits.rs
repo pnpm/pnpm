@@ -1,6 +1,8 @@
 use super::{
-    HoistOpts,
-    hoist,
+    super::{
+        HoistOpts,
+        hoist,
+    },
     lockfile_version,
 };
 use pnpm_lockfile::{

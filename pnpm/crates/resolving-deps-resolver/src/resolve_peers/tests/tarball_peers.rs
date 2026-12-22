@@ -1,9 +1,11 @@
-use super::{
+use super::super::{
     ResolvePeersOptions,
-    package,
     resolve_peers,
-    resolve_result,
-    tree_node,
+    test_support::{
+        package,
+        resolve_result,
+        tree_node,
+    },
 };
 use crate::{
     node_id::NodeId,

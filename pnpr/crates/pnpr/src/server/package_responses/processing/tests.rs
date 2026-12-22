@@ -1,13 +1,15 @@
 use super::{
-    AppState,
+    super::{
+        AppState,
+        DistView,
+        Representation,
+    },
     CACHE_BUDGET,
-    DistView,
     OwnedView,
     PackumentProcessing,
     PackumentSource,
     RenderInput,
     RenderedPackument,
-    Representation,
     cache_key,
     input_key,
     next_precision_change,

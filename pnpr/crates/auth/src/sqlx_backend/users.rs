@@ -1,17 +1,19 @@
 use super::{
-    AccountCredential,
-    AccountStatus,
+    super::{
+        AccountCredential,
+        AccountStatus,
+        DEFAULT_BCRYPT_COST,
+        PasswordChange,
+        UpsertOutcome,
+        UserCreation,
+        UserRemoval,
+        dummy_verify,
+        with_auth_timeout,
+    },
     AuthSqlBackend,
-    DEFAULT_BCRYPT_COST,
     InsertUser,
-    PasswordChange,
     SqlAuth,
-    UpsertOutcome,
-    UserCreation,
-    UserRemoval,
-    dummy_verify,
     hash_bcrypt,
-    with_auth_timeout,
 };
 use crate::validation::validate_username;
 use pnpr_config::MaxUsers;

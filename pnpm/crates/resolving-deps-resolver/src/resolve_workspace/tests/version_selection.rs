@@ -1,11 +1,13 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     RecordingResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
     importer_opts,
     lockfile_fixtures::recorded_time,
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_package_manifest::DependencyGroup;

@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     SideEffectsCacheSetting,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,

@@ -2,22 +2,28 @@ use futures_util::future;
 use pipe_trait::Pipe;
 
 use super::{
-    ChildEdge,
-    ChildrenOwnerClaim,
-    ChildrenRecording,
-    NodeSeed,
-    ParentOrigin,
-    RecordedChildrenContext,
-    ResolveDependencyTreeError,
+    super::{
+        ResolveDependencyTreeError,
+        UpdateReuseScope,
+        walk::{
+            ChildEdge,
+            NodeSeed,
+            ParentOrigin,
+            level_aliases,
+            node_id_for,
+            resolve_node_seed,
+            walk_from_seeds,
+        },
+        workspace_ctx::{
+            ChildrenOwnerClaim,
+            ChildrenRecording,
+            RecordedChildrenContext,
+            is_current_children_owner,
+            record_children,
+        },
+    },
     ReuseSource,
     TreeCtx,
-    UpdateReuseScope,
-    is_current_children_owner,
-    level_aliases,
-    node_id_for,
-    record_children,
-    resolve_node_seed,
-    walk_from_seeds,
 };
 use crate::{
     node_id::NodeId,

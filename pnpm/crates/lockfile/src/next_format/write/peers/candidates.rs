@@ -1,7 +1,7 @@
 use super::{
+    super::children,
     ProviderConstraint,
     ProviderFinder,
-    children,
 };
 use crate::{
     PackageKey,

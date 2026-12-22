@@ -2,7 +2,7 @@
 //! [`RunMode::fetches_into_store`].
 
 use super::{
-    InstallError,
+    super::InstallError,
     InstallView,
     mode::RunMode,
     owned::InstallOwned,

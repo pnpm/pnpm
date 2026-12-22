@@ -1,7 +1,9 @@
 use super::{
-    AssembleReleasePlanOptions,
+    super::{
+        AssembleReleasePlanOptions,
+        assemble_release_plan,
+    },
     assemble,
-    assemble_release_plan,
     make_intent,
     make_project,
     release,

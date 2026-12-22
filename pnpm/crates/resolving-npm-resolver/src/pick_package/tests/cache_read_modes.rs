@@ -1,17 +1,19 @@
 use super::{
+    super::{
+        InMemoryPackageMetaCache,
+        PackumentSource,
+        PickPackageContext,
+        PickPackageError,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     ABBREVIATED_BODY,
-    InMemoryPackageMetaCache,
     PACKAGE_BODY,
-    PackumentSource,
-    PickPackageContext,
-    PickPackageError,
     STALE_PACKAGE_BODY,
     default_opts,
     metadata_cache_key,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
     version_spec,
 };
 use crate::{

@@ -1,10 +1,10 @@
 use super::{
+    super::lock_recoverable,
     FirstWalkMissing,
     OwnerMissingRecord,
     RunVersionsCache,
     WorkspaceTreeCtx,
     children_ownership::ChildrenOwnerEntry,
-    lock_recoverable,
     reachable_nodes::{
         collect_newly_visited,
         fold_version,

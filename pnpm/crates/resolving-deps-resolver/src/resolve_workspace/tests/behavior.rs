@@ -1,8 +1,11 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     OverlapRecordingResolver,
     RecordingResolver,
     WarmupProbeResolver,
-    WorkspaceImporter,
     caret_entry,
     deps,
     fake_manifest,
@@ -10,7 +13,6 @@ use super::{
     importer_opts,
     lockfile_fixtures::graph_versions_of,
     resolve_single_importer,
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_package_manifest::DependencyGroup;

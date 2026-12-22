@@ -1,19 +1,27 @@
 use super::{
-    Action,
+    super::{
+        authentication::{
+            Action,
+            authorize,
+        },
+        documents::read_hosted_document,
+        ecosystem::{
+            addressed_registry,
+            hosted_sources,
+        },
+        package_reads::{
+            RegistrySource,
+            resolve_ecosystem_source,
+        },
+        private_no_cache,
+    },
     Catalog,
     ECOSYSTEM,
     Refusal,
-    RegistrySource,
     Request,
     TagList,
-    addressed_registry,
-    authorize,
     error,
-    hosted_sources,
-    private_no_cache,
     query_param,
-    read_hosted_document,
-    resolve_ecosystem_source,
     response::{
         insert_header,
         json,

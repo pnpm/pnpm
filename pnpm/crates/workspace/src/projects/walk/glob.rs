@@ -1,7 +1,9 @@
 use super::{
-    FindWorkspaceProjectsError,
-    MergePatterns,
-    WorkspacePattern,
+    super::{
+        FindWorkspaceProjectsError,
+        MergePatterns,
+        WorkspacePattern,
+    },
     ancestors::AncestorStack,
     collect_candidate_manifests_in,
     collect_literal_manifests_in,

@@ -1,14 +1,16 @@
 use super::{
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     ABBREVIATED_BODY,
-    InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PARTIAL_TIME_PACKAGE_BODY,
-    PickPackageContext,
     default_opts,
     parse_cutoff,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
 };
 use crate::mirror::{
     ABBREVIATED_META_DIR,

@@ -204,7 +204,7 @@ fn add_bindings(
 pub(super) fn merge_peer_dependencies(
     ranges: Option<&HashMap<String, String>>,
     meta: Option<&HashMap<String, PeerDependencyMeta>>,
-    shared: &super::NextSnapshotEntry,
+    shared: &super::super::NextSnapshotEntry,
 ) -> Option<BTreeMap<String, PeerEntry>> {
     let mut entries: BTreeMap<String, PeerEntry> = ranges
         .into_iter()

@@ -1,14 +1,16 @@
 use super::{
-    BackendConfig,
-    Config,
-    ConfigSource,
-    FeatureOverrides,
+    super::{
+        BackendConfig,
+        Config,
+        ConfigSource,
+        FeatureOverrides,
+        normalize_key_prefix,
+        resolve_relative,
+    },
     MINIMAL_YAML,
     bundled_registries,
     listen,
     load_with_graph,
-    normalize_key_prefix,
-    resolve_relative,
     s3_settings_for,
     write_yaml,
 };

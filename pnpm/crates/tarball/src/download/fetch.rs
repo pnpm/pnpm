@@ -1,9 +1,16 @@
 use super::{
+    super::{
+        IgnoreEntryFilter,
+        NetworkError,
+        TarballError,
+        local_file_tarball_path,
+        open_local_tarball,
+        post_download_semaphore,
+        read_local_tarball_buffer,
+        streaming_extract_semaphore,
+    },
     BodyProgress,
     BufferedArchive,
-    IgnoreEntryFilter,
-    NetworkError,
-    TarballError,
     body::{
         BodyVerification,
         BufferBody,
@@ -15,11 +22,6 @@ use super::{
     extract_local_tarball_buffer_with_sha1,
     extract_tarball_buffer,
     extract_tarball_buffer_with_permit,
-    local_file_tarball_path,
-    open_local_tarball,
-    post_download_semaphore,
-    read_local_tarball_buffer,
-    streaming_extract_semaphore,
 };
 use crate::{
     TarLimits,

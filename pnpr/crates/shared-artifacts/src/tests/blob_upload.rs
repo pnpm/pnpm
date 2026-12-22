@@ -1,5 +1,5 @@
 use super::{
-    SharedArtifactStore,
+    super::SharedArtifactStore,
     lookup,
     publication_with_blob,
 };

@@ -1,7 +1,7 @@
 use pnpr_error::RegistryError;
 
 use super::{
-    AppState,
+    super::AppState,
     payload::CredentialLimits,
 };
 

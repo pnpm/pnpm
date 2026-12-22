@@ -1,8 +1,12 @@
 use super::{
+    super::{
+        StageError,
+        registry::{
+            StageContext,
+            fetch_stage_tarball,
+        },
+    },
     StageApprovalItem,
-    StageContext,
-    StageError,
-    fetch_stage_tarball,
     read_tarball_manifest,
 };
 use crate::cli_args::recursive::sequence_graph;

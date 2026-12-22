@@ -1,4 +1,4 @@
-use super::AppState;
+use super::super::AppState;
 use pnpr_error::RegistryError;
 use pnpr_policy::Identity;
 

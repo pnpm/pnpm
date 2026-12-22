@@ -11,10 +11,12 @@ use serde_json::Value;
 use crate::server::upstream_packuments::Currency;
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        upstream_packuments::lock_upstream_package,
+    },
     DistTagHistory,
     Sighting,
-    lock_upstream_package,
     upstream_policy,
 };
 use pnpr_error::RegistryError;

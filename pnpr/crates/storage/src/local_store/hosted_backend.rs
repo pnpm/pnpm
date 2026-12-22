@@ -2,19 +2,21 @@ use crate::RecordReader;
 use futures_util::TryStreamExt as _;
 
 use super::{
-    ARCHIVES_DIR,
-    DocumentWrite,
-    Ecosystem,
-    GetRange,
-    HostedBackend,
-    HostedDocumentForUpdate,
-    HostedDocumentVersion,
-    RangedBlob,
+    super::{
+        DocumentWrite,
+        Ecosystem,
+        GetRange,
+        HostedBackend,
+        HostedDocumentForUpdate,
+        HostedDocumentVersion,
+        RangedBlob,
+        StoredArchive,
+        layout::ARCHIVES_DIR,
+        streaming,
+        unique_tmp_path,
+    },
     Store,
-    StoredArchive,
     read_dir_if_present,
-    streaming,
-    unique_tmp_path,
 };
 use async_trait::async_trait;
 use axum::body::Body;

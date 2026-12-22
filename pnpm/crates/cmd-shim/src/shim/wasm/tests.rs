@@ -3,7 +3,7 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
-    ScriptRuntime,
+    super::ScriptRuntime,
     generate_wasm_shim,
 };
 use command_extra::CommandExtra;

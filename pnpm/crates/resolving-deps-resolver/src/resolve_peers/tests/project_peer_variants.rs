@@ -1,18 +1,18 @@
 mod cache_equivalence;
 
-use super::{
-    super::{
-        WorkspaceResolvePeersResult,
-        test_support::resolve_with_cache_oracle,
-    },
+use super::super::{
     ImporterPeerInput,
     ResolvePeersOptions,
     WorkspacePeerSettings,
-    add_lazy_direct_dep,
-    child_edge,
-    package,
-    package_with_peer_dependencies,
-    tree_node,
+    WorkspaceResolvePeersResult,
+    test_support::{
+        add_lazy_direct_dep,
+        child_edge,
+        package,
+        package_with_peer_dependencies,
+        resolve_with_cache_oracle,
+        tree_node,
+    },
 };
 use crate::{
     PeerDependentsDedupe,

@@ -1,9 +1,13 @@
 use super::{
-    ArtifactUsage,
+    super::{
+        ArtifactUsage,
+        SharedArtifactStore,
+        artifact_identity::{
+            artifact_operation_id,
+            owner_key,
+        },
+    },
     FailArtifactWrites,
-    SharedArtifactStore,
-    artifact_operation_id,
-    owner_key,
     publication_tagged,
     publication_with_blob,
 };

@@ -2,7 +2,7 @@ use std::fmt::Write as _;
 
 use pnpm_lockfile::PeerBindings;
 
-use super::{
+use super::super::{
     VerifyLockfileResolutionsOptions,
     parse,
     verify_lockfile_resolutions,

@@ -1,7 +1,7 @@
 use super::super::{
+    super::lock_recoverable,
     RecordedChildren,
     TreeCtx,
-    lock_recoverable,
 };
 use crate::resolved_tree::ChildEdge;
 use rustc_hash::{

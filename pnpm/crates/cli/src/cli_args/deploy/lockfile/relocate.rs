@@ -1,8 +1,10 @@
 use super::{
+    super::resolution::{
+        ResolveBases,
+        convert_package_key,
+    },
     ConvertCtx,
     ReferenceLocation,
-    ResolveBases,
-    convert_package_key,
 };
 use crate::cli_args::deploy::resolution::{
     convert_importer_dep_version,

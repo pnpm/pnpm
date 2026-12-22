@@ -82,8 +82,8 @@ fn matches_verified_lockfile_accepts_same_lazy_instance_and_rejects_modified_dis
 #[test]
 fn take_valid_override_rejects_weaker_prepared_policy() {
     use super::{
+        super::Verification,
         SilentReporter,
-        Verification,
     };
     use pnpm_lockfile_verification::{
         ExoticSubdepsPolicy,

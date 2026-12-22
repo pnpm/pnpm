@@ -1,5 +1,5 @@
 use super::{
-    Config,
+    super::Config,
     HostNoHome,
 };
 use pretty_assertions::assert_eq;

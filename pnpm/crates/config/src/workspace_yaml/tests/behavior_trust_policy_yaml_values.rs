@@ -1,9 +1,11 @@
-use super::{
+use super::super::{
     LoadWorkspaceYamlError,
-    RegistryDeclaration,
-    RegistryEntry,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
+    registries::{
+        RegistryDeclaration,
+        RegistryEntry,
+    },
 };
 use crate::{
     AuditLevel,

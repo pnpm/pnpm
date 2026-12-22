@@ -1,11 +1,13 @@
 use super::{
-    ExecutionStatus,
+    super::recursive::{
+        ExecutionStatus,
+        Status,
+    },
     PipelineInvocation,
     PipelineOutcome,
     PipelineResults,
     PipelineRun,
     SelectionMode,
-    Status,
     cache,
     cache::TaskCache,
     execution::{

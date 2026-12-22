@@ -1,4 +1,4 @@
-use super::resolve;
+use super::super::resolve;
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_preferred_versions::add_weight_to_version_selector;

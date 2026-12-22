@@ -1,16 +1,20 @@
 use super::{
-    AuditAdvisory,
-    AuditError,
+    super::{
+        AuditAdvisory,
+        AuditError,
+        advisories::{
+            severity_name,
+            severity_number,
+        },
+        blue,
+        color_severity,
+        green,
+        package_semver,
+        red,
+        satisfies_including_prerelease,
+    },
     PublishInfoLookup,
-    blue,
-    color_severity,
-    green,
-    package_semver,
-    red,
     resolve_minimum_release_age_excludes,
-    satisfies_including_prerelease,
-    severity_name,
-    severity_number,
     write_age_excludes,
 };
 use crate::{

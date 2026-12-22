@@ -1,10 +1,12 @@
 use super::{
-    CliCommand,
+    super::{
+        cli_command::CliCommand,
+        dispatch_install,
+        dispatch_query,
+        dispatch_script,
+    },
     CommandFuture,
     RunCtx,
-    dispatch_install,
-    dispatch_query,
-    dispatch_script,
 };
 use pnpm_network_web_auth::OtpNonInteractiveError;
 use pnpm_reporter::{

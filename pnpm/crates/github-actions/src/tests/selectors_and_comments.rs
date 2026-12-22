@@ -1,17 +1,19 @@
 use super::{
+    super::{
+        RepoVersion,
+        find_outdated_with_runner,
+        is_selector,
+        normalize_selector,
+        selector_matcher,
+        update_with_runner,
+    },
     FakeGitRunner,
-    RepoVersion,
     SHA_V4_1_0,
     SHA_V4_2_0,
     SHA_V5_0_0,
     action,
-    find_outdated_with_runner,
-    is_selector,
-    normalize_selector,
     refs,
     repo_versions,
-    selector_matcher,
-    update_with_runner,
 };
 use crate::{
     edits::render_target_value,

@@ -1,12 +1,14 @@
-use super::{
+use super::super::{
     ImporterPeerInput,
     ResolvePeersOptions,
     WorkspacePeerSettings,
-    linked_package,
-    package,
     resolve_peers,
     resolve_peers_workspace,
-    tree_node,
+    test_support::{
+        linked_package,
+        package,
+        tree_node,
+    },
 };
 use crate::{
     node_id::NodeId,

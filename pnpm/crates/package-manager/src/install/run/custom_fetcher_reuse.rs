@@ -1,5 +1,5 @@
 use super::{
-    InstallError,
+    super::InstallError,
     RunExecution,
 };
 

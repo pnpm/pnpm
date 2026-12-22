@@ -1,10 +1,12 @@
 use super::{
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     CapturingVerifier,
     SINGLE_PKG_LOCKFILE,
     TWO_PKG_LOCKFILE,
-    VerifyLockfileResolutionsOptions,
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::VerifyError;
 use pnpm_reporter::SilentReporter;

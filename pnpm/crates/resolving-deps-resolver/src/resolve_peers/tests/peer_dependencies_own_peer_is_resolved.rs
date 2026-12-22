@@ -1,12 +1,16 @@
 use super::{
-    ResolvePeersOptions,
+    super::{
+        ResolvePeersOptions,
+        resolve_peers,
+        test_support::{
+            package,
+            package_with_peer_dependencies,
+            tree_node,
+        },
+    },
     assert_cyclic_alias_peer_graph_is_closed,
     cyclic_alias_peer_tree,
     named_registry_peer_tree,
-    package,
-    package_with_peer_dependencies,
-    resolve_peers,
-    tree_node,
 };
 use crate::{
     node_id::NodeId,

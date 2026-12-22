@@ -1,8 +1,8 @@
 use super::{
+    super::Walker,
     CancelState,
     DirectDepBudget,
     ScopedDiscoveryPaths,
-    Walker,
     refresh::collect_reachable_dependents,
 };
 use crate::{

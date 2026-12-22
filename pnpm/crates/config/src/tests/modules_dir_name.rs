@@ -1,4 +1,4 @@
-use super::Config;
+use super::super::Config;
 use pretty_assertions::assert_eq;
 use std::path::{
     Path,

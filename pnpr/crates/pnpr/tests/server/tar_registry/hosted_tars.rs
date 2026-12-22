@@ -1,12 +1,14 @@
 use super::{
-    body_bytes,
-    body_json,
-    config_for,
+    super::{
+        body_bytes,
+        body_json,
+        config_for,
+        gzip,
+        hosted_publish_request,
+        hosted_with_access,
+        sha512_integrity,
+    },
     get,
-    gzip,
-    hosted_publish_request,
-    hosted_with_access,
-    sha512_integrity,
     widget_tar,
 };
 use crate::tokens::issue_token;

@@ -1,5 +1,5 @@
 use super::{
-    super::lock_recoverable,
+    super::super::lock_recoverable,
     alias_mask::{
         AliasMask,
         ShadowableAliasIndex,

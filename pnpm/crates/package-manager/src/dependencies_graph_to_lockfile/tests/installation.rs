@@ -1,5 +1,8 @@
 use super::{
-    super::DependenciesGraphToLockfileError,
+    super::{
+        DependenciesGraphToLockfileError,
+        dependencies_graph_to_lockfile as try_dependencies_graph_to_lockfile,
+    },
     dependencies_graph_to_lockfile,
     error_from_single_node_graph,
     make_file_node,
@@ -8,7 +11,6 @@ use super::{
     make_node_with_optional,
     named_registries_with,
     single_importer_opts,
-    try_dependencies_graph_to_lockfile,
     write_manifest,
 };
 use crate::dependencies_graph_to_lockfile::packages::{

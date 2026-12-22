@@ -1,4 +1,4 @@
-use super::PeerHoistDiscovery;
+use super::super::PeerHoistDiscovery;
 use crate::{
     ImporterPeerInput,
     PeerWalkAbort,

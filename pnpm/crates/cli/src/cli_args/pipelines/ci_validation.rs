@@ -1,6 +1,6 @@
 use super::{
+    super::install::InstallArgs,
     DedicatedProjects,
-    InstallArgs,
     InstallFamilyPlan,
     InstallFamilySelection,
     dedicated_runs::{

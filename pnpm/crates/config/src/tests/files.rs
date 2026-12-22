@@ -1,5 +1,5 @@
 use super::{
-    Config,
+    super::Config,
     HostNoHome,
     load_with_project_and_user,
     write_file,

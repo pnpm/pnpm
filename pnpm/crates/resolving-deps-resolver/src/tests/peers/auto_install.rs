@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     StubResolver,
     fake_manifest,
     fake_result,

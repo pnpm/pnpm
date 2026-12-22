@@ -1,7 +1,7 @@
 use super::{
+    super::create_npm_resolution_verifier,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     now_at,
@@ -19,7 +19,10 @@ use pnpm_resolving_resolver_base::{
 };
 use pretty_assertions::assert_eq;
 
-fn declare_pnpr_registry(opts: &mut super::CreateNpmResolutionVerifierOptions, registry: &str) {
+fn declare_pnpr_registry(
+    opts: &mut super::super::CreateNpmResolutionVerifierOptions,
+    registry: &str,
+) {
     opts.registry_options_by_url = Some(std::collections::BTreeMap::from([(
         registry.to_string(),
         pnpm_lockfile::RegistryOptions {

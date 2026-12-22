@@ -3,11 +3,13 @@
 use std::io::BufRead;
 
 use super::{
+    super::{
+        IgnoreEntryFilter,
+        TarLimits,
+        TarballError,
+    },
     Extraction,
     HashingReader,
-    IgnoreEntryFilter,
-    TarLimits,
-    TarballError,
     drain_after_archive,
     extract_tarball_entries_streaming,
 };

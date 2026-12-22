@@ -2,20 +2,30 @@
 //! records, `<base>/<name>/<version>+r<revision>`.
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        ecosystem::{
+            addressed_registry,
+            caller_scoped_record,
+            registry_endpoint,
+        },
+        not_found,
+        osv_filtering::{
+            is_osv_vulnerable_packument_version,
+            resolve_version_or_tag,
+        },
+        tar_registry::{
+            dist_view,
+            tar_integrities_of,
+        },
+        upstream_packuments::{
+            read_source_packument,
+            reload_source_packument_lacking_version,
+        },
+    },
     RegistrySource,
-    addressed_registry,
-    caller_scoped_record,
-    dist_view,
     hosted_read_namespace,
-    is_osv_vulnerable_packument_version,
-    not_found,
-    read_source_packument,
-    registry_endpoint,
-    reload_source_packument_lacking_version,
     resolve_registry_source,
-    resolve_version_or_tag,
-    tar_integrities_of,
 };
 use axum::response::{
     IntoResponse,

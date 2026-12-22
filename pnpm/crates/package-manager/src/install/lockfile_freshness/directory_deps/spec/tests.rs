@@ -1,5 +1,5 @@
 use super::{
-    ProjectManifestsByDir,
+    super::ProjectManifestsByDir,
     SpecDirs,
 };
 use std::path::{

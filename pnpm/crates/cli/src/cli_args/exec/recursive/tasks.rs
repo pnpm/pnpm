@@ -1,6 +1,8 @@
 use super::{
-    ExecArgs,
-    ExecError,
+    super::{
+        ExecArgs,
+        ExecError,
+    },
     ProjectExecution,
     RecursiveExecError,
     spawn_exec_task,

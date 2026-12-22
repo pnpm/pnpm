@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     body_json,
     config_for,
     enable_osv,

@@ -1,8 +1,8 @@
 use super::{
+    super::lock_recoverable,
     SyncCursor,
     SyncLog,
     WorkspaceTreeCtx,
-    lock_recoverable,
     reachable_nodes::merge_synced_child_spec,
 };
 use crate::{

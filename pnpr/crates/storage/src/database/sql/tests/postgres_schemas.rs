@@ -17,8 +17,10 @@ use std::time::Duration;
 
 mod on_postgres {
     use super::{
-        Backend,
-        Db,
+        super::{
+            Adapter as Backend,
+            Db,
+        },
         on_schema,
         write_while_holding,
     };

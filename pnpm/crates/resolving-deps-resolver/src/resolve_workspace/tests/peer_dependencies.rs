@@ -1,8 +1,11 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     ManifestAvailability,
     RecordingResolver,
     WarmupProbeResolver,
-    WorkspaceImporter,
     announced_finalized_packages,
     caret_entry,
     deps,
@@ -13,7 +16,6 @@ use super::{
     lockfile_fixtures::graph_versions_of,
     resolve_single_importer,
     resolve_with_transient_shared_walk,
-    resolve_workspace,
     table_entry,
     workspace_opts,
 };

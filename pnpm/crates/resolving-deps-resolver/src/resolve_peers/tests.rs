@@ -186,7 +186,7 @@ fn assert_cyclic_alias_peer_graph_is_closed(result: &ResolvePeersResult) {
 /// preferences` suite: a second resolution pass receives the first
 /// pass's `paths_by_node_id` and re-pins compatible locked providers.
 mod locked_peer_provider_preferences {
-    use super::{
+    use super::super::{
         ResolvePeersOptions,
         resolve_peers,
     };

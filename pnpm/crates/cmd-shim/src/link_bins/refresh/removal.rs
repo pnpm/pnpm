@@ -1,4 +1,4 @@
-use super::LinkBinsError;
+use super::super::LinkBinsError;
 use crate::{
     capabilities::FsReadDir,
     link_bins::{

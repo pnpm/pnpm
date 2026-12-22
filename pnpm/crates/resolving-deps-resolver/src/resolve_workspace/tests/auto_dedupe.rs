@@ -1,6 +1,9 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     RecordingResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
     importer_opts,
@@ -8,7 +11,6 @@ use super::{
         graph_versions_of,
         reuse_graph_lockfile,
     },
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_package_manifest::DependencyGroup;

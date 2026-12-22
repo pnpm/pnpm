@@ -1,9 +1,11 @@
 use super::{
-    IgnoreEntryFilter,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
+    super::{
+        IgnoreEntryFilter,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        TarballError,
+    },
     TarEnd,
     TarLimits,
-    TarballError,
     collect_pending_tar_entries,
     stream_extract_gzipped_tarball_with_tar,
     write_pending_tar,

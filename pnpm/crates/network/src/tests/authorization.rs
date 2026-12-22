@@ -1,16 +1,20 @@
 use super::{
-    AuthHeaders,
-    NetworkSettings,
-    PerRegistryTls,
-    ProxyConfig,
+    super::{
+        AuthHeaders,
+        NetworkSettings,
+        PerRegistryTls,
+        ProxyConfig,
+        ThrottledClient,
+        TlsConfig,
+        certificates::{
+            TrustRoots,
+            apply_tls,
+        },
+        nerf_dart,
+    },
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,
     TEST_CLIENT_PKCS1_KEY,
-    ThrottledClient,
-    TlsConfig,
-    TrustRoots,
-    apply_tls,
-    nerf_dart,
 };
 use crate::client_builder::{
     EffectiveTrustRoots,

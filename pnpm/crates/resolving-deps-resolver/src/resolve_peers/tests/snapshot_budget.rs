@@ -8,7 +8,7 @@ use rustc_hash::{
     FxHashSet as HashSet,
 };
 
-use super::{
+use super::super::{
     ImporterPeerInput,
     ResolvePeersOptions,
     WorkspacePeerSettings,

@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     NetworkError,
     TarballError,
     allocate_tarball_buffer,

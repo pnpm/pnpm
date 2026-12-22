@@ -1,4 +1,4 @@
-use super::SharedReportedProgressKeys;
+use super::super::SharedReportedProgressKeys;
 use pnpm_network::MAX_THROUGHPUT_PRIORITY;
 use pnpm_reporter::{
     LogEvent,

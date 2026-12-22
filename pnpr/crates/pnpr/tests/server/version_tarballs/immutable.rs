@@ -1,5 +1,5 @@
 use super::{
-    body_bytes,
+    super::body_bytes,
     get,
     packument,
     tar_registry_config,

@@ -1,7 +1,9 @@
 use super::{
-    HoistOpts,
+    super::{
+        HoistOpts,
+        hoist,
+    },
     empty_lockfile,
-    hoist,
 };
 use pretty_assertions::assert_eq;
 

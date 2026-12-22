@@ -1,5 +1,5 @@
 use super::{
-    InstallArgs,
+    super::install::InstallArgs,
     InstallFamilyPlan,
     RuntimePolicy,
     dedicated_runs::{

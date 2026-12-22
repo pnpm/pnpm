@@ -1,7 +1,9 @@
 use super::{
-    Ecosystem,
+    super::{
+        Ecosystem,
+        Storage,
+    },
     PURGED_UPSTREAM_DIR,
-    Storage,
 };
 use pnpr_config::{
     DatabaseBackend,

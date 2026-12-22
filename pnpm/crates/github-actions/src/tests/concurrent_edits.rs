@@ -1,6 +1,6 @@
 use super::{
+    super::update_with_runner,
     FakeGitRunner,
-    update_with_runner,
 };
 use pnpm_reporter::SilentReporter;
 use pnpm_resolving_git_resolver::{

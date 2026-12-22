@@ -1,14 +1,16 @@
 use super::{
-    InMemoryPackageMetaCache,
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        PickPackageError,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     PACKAGE_BODY,
-    PickPackageContext,
-    PickPackageError,
     ScopeHook,
     default_opts,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
     version_spec,
 };
 use pnpm_network::{

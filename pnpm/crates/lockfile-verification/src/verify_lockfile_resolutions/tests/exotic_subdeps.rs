@@ -9,12 +9,14 @@ use pnpm_resolving_resolver_base::ResolutionVerifier;
 use tempfile::TempDir;
 
 use super::{
+    super::{
+        ReplacedCandidate,
+        ReplacedEntries,
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     FailFor,
-    ReplacedCandidate,
-    ReplacedEntries,
-    VerifyLockfileResolutionsOptions,
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,

@@ -2,13 +2,15 @@
 //! embedder, or shared by the command across its per-project installs.
 
 use super::{
-    super::super::{
-        InstallError,
-        InstallRunOptions,
-        load_workspace_projects,
+    super::{
+        super::{
+            InstallError,
+            InstallRunOptions,
+            load_workspace_projects,
+        },
+        InstallView,
     },
     InstallOwned,
-    InstallView,
     WorkspaceDirs,
 };
 use std::path::Path;

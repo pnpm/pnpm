@@ -1,13 +1,15 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     FailingAliasResolver,
     FailureShape,
     RecordingResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
     importer_opts,
     optional_failure_fixture,
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_package_manifest::{

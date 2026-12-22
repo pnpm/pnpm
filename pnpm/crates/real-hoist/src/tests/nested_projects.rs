@@ -3,10 +3,12 @@
 //! root's, so what the enclosing project holds shadows the root.
 
 use super::{
-    HoistOpts,
-    HoisterResult,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
-    hoist,
 };
 use pnpm_lockfile::Lockfile;
 use pretty_assertions::assert_eq;

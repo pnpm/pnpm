@@ -1,11 +1,13 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     HostNoHome,
-    LinkProbe,
     config_from_workspace_yaml,
     safe_host_var,
 };

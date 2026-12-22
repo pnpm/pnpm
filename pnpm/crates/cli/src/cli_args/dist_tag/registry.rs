@@ -1,10 +1,10 @@
 use super::{
+    super::sanitize,
     AuthType,
     DIST_TAG_ERROR_BODY_LIMIT,
     DIST_TAGS_BODY_LIMIT,
     DistTagContext,
     DistTagError,
-    sanitize,
 };
 use crate::cli_args::{
     package_spec::PackageSpec,

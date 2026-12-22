@@ -1,6 +1,8 @@
 use super::{
-    LinkBinsOptions,
-    PackageBinSource,
+    super::{
+        LinkBinsOptions,
+        PackageBinSource,
+    },
     PreparedPackageBins,
     link_bins_of_packages_precomputed,
 };

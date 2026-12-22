@@ -1,5 +1,5 @@
 use super::{
-    LockfileResolution,
+    super::LockfileResolution,
     REVISION_SHA512,
 };
 use crate::{

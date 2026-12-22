@@ -4,12 +4,14 @@ use std::{
 };
 
 use super::{
-    AppState,
+    super::{
+        AppState,
+        timed,
+    },
     PurgeRemoval,
     WriteVerdict,
     invalidate_upstream_package,
     lock_upstream_package,
-    timed,
 };
 use crate::server::upstream_integrity::{
     RefreshOutcome,

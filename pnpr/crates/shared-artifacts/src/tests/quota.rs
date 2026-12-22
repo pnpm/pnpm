@@ -1,11 +1,13 @@
 use super::{
-    ArtifactUsage,
-    CompilerCacheKey,
+    super::{
+        ArtifactUsage,
+        CompilerCacheKey,
+        SharedArtifactStore,
+        artifact_identity::artifact_operation_id,
+        is_write_conflict,
+    },
     FailArtifactWrites,
-    SharedArtifactStore,
-    artifact_operation_id,
     for_platform,
-    is_write_conflict,
     lookup,
     publication,
     publication_for_platform,

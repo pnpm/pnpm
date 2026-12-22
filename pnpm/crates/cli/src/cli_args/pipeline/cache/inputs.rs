@@ -2,15 +2,17 @@ mod globs;
 mod lockfile;
 
 use super::{
+    super::paths::{
+        check_ancestors,
+        check_input_directories,
+        validate_relative_path,
+    },
     InputsUnavailable,
     OutputGlobs,
     ProjectFiles,
     ProjectInputHashes,
     TaskCache,
     TaskKeyInputs,
-    check_ancestors,
-    check_input_directories,
-    validate_relative_path,
 };
 use crate::process::Command;
 use globs::{

@@ -1,5 +1,5 @@
 use super::{
-    GitFetcher,
+    super::GitFetcher,
     deny_all_builds,
     exec_git,
     make_monorepo_bare_repo,

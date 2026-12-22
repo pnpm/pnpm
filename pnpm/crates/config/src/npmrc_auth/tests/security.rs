@@ -1,6 +1,6 @@
 use super::{
+    super::NpmrcAuth,
     NoEnv,
-    NpmrcAuth,
 };
 use crate::{
     Config,

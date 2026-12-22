@@ -1,16 +1,18 @@
 use super::{
-    GitResolution,
-    LockfileFormError,
-    LockfileResolution,
+    super::{
+        GitResolution,
+        LockfileFormError,
+        LockfileResolution,
+        RegistryResolution,
+        TarballResolution,
+        TarballRevision,
+        is_on_revision_tarball_route,
+        is_revision_registry_tarball_url,
+        revision_registry_tarball_url,
+    },
     REVISION_SHA512,
-    RegistryResolution,
-    TarballResolution,
-    TarballRevision,
     integrity,
-    is_on_revision_tarball_route,
-    is_revision_registry_tarball_url,
     render_resolution,
-    revision_registry_tarball_url,
     undeclared_form,
 };
 use pretty_assertions::assert_eq;

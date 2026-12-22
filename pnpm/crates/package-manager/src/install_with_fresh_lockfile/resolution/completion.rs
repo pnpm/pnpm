@@ -1,11 +1,13 @@
 use super::{
-    FreshInputs,
+    super::{
+        FreshInputs,
+        report_peer_issues,
+        setup::ResolutionPrep,
+    },
     InstallWithFreshLockfileError,
-    ResolutionPrep,
     ResolvePass,
     Resolved,
     interactive_policy,
-    report_peer_issues,
 };
 use pnpm_reporter::Reporter;
 use std::collections::HashSet;

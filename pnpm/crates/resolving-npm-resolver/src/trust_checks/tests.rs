@@ -439,10 +439,12 @@ mod ignore_missing_time_field {
     use pnpm_registry::Package;
 
     use super::{
+        super::{
+            TrustCheckOptions,
+            TrustViolation,
+            fail_if_trust_downgraded,
+        },
         Evidence,
-        TrustCheckOptions,
-        TrustViolation,
-        fail_if_trust_downgraded,
         make_package,
         mutate_time,
         version_json,

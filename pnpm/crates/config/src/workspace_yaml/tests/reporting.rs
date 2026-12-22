@@ -1,4 +1,4 @@
-use super::WorkspaceSettings;
+use super::super::WorkspaceSettings;
 use pretty_assertions::assert_eq;
 
 /// An empty `scope` is a value like any other (it would clear a scope the

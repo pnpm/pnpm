@@ -1,10 +1,16 @@
 use super::{
-    CliNetworkArgs,
+    super::{
+        cli_command::CliNetworkArgs,
+        package_manager::{
+            PackageManagerToSync,
+            PinRoots,
+            read_root_manifest,
+            wanted_package_manager,
+        },
+    },
     EntryPoint,
     Invocation,
-    PackageManagerToSync,
     PinInput,
-    PinRoots,
     PreCommandPlan,
     SwitchProcessState,
     SwitchSource,
@@ -20,8 +26,6 @@ use super::{
     },
     pin::switch_target_from_pin,
     pre_command_plan_with_state,
-    read_root_manifest,
-    wanted_package_manager,
 };
 use crate::{
     cli_args::{

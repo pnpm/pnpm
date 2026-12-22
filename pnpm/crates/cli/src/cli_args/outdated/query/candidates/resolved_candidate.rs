@@ -1,7 +1,9 @@
 use super::{
+    super::{
+        OutdatedQuery,
+        TargetVersion,
+    },
     OutdatedCandidate,
-    OutdatedQuery,
-    TargetVersion,
     dereference_catalog,
 };
 use pnpm_catalogs_types::Catalogs;

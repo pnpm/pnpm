@@ -1,9 +1,11 @@
 use super::{
+    super::{
+        RemoteSideEffectsCacheSettings,
+        UpdateConfig,
+        WorkspaceSettings,
+    },
     ProjectConfig,
-    RemoteSideEffectsCacheSettings,
     UNREPORTED_SETTINGS,
-    UpdateConfig,
-    WorkspaceSettings,
 };
 use crate::{
     AuditLevel,

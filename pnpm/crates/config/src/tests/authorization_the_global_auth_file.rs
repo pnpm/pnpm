@@ -1,10 +1,12 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
     STORED_LOGIN,
     load_with_auth_file,
     load_with_auth_file_and_npmrc,

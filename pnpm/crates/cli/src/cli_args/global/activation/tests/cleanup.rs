@@ -1,7 +1,20 @@
 use super::{
+    super::{
+        super::{
+            remove::{
+                cleanup_replaced_global_installs,
+                snapshot_global_package,
+            },
+            shims::{
+                plan_replaced_global_bins,
+                restore_virtual_shims,
+            },
+        },
+        ActivationBinSets,
+        activate_global_install_with_extra_bin_names,
+    },
     ACTIVATION_CALLS,
     ARTIFACT_PROBE_CALLS,
-    ActivationBinSets,
     ActivationFixture,
     ArtifactProbeFailure,
     BACKUP_CLEANUP_HASH_CALLS,
@@ -12,19 +25,14 @@ use super::{
     RenameRollbackFailure,
     TrackingActivation,
     activate_global_install,
-    activate_global_install_with_extra_bin_names,
     arm_backup_cleanup_blocker,
     backup_cleanup_guard,
     backup_dirs,
     canonical,
-    cleanup_replaced_global_installs,
     diagnostic_source_messages,
     global_package_with_bins,
     hash_failure_guard,
-    plan_replaced_global_bins,
     resolved_hash_target,
-    restore_virtual_shims,
-    snapshot_global_package,
     test_link_bins,
 };
 use crate::cli_args::{

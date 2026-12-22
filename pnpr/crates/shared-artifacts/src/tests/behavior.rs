@@ -1,9 +1,11 @@
 use super::{
-    ArtifactUsage,
+    super::{
+        ArtifactUsage,
+        SharedArtifactStore,
+        artifact_identity::is_variant_file,
+    },
     FailArtifactWrites,
     FailOnly,
-    SharedArtifactStore,
-    is_variant_file,
     lookup,
     publication,
     publication_for_platform,

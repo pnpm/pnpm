@@ -843,15 +843,21 @@ mod embedded_layout {
 
 #[cfg(feature = "backend-mysql")]
 mod mysql_recovery {
-    use super::{
-        ALPHA_TABLE,
-        Connection,
+    use super::super::{
+        super::{
+            SqlDatabase,
+            adapter::{
+                Connection,
+                ReadSource,
+            },
+            schema,
+            schema::{
+                ALPHA_TABLE,
+                MARKER,
+                SCHEMA_VERSION,
+            },
+        },
         Db,
-        MARKER,
-        ReadSource,
-        SCHEMA_VERSION,
-        SqlDatabase,
-        schema,
     };
     use pnpr_error::{
         RegistryError,

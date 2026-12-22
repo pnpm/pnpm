@@ -1,8 +1,10 @@
 use super::{
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+        fetch_full_metadata_projected,
+    },
     PACKAGE_BODY,
-    fetch_full_metadata_cached,
-    fetch_full_metadata_projected,
     no_retry_opts,
     write_stale_mirror,
 };

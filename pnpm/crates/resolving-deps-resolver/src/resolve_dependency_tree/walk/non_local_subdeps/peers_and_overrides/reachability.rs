@@ -16,8 +16,10 @@ use crate::{
 };
 
 use super::{
-    TreeCtx,
-    lock_recoverable,
+    super::{
+        TreeCtx,
+        lock_recoverable,
+    },
     lockfile_closure::{
         LockfileWalk,
         importer_reachable_lockfile_packages,

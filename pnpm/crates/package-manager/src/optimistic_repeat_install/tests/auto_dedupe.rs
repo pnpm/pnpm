@@ -1,5 +1,5 @@
 use super::{
-    RunDepsStatus,
+    super::deps_status::RunDepsStatus,
     content_check_decision,
     setup_content_check_project,
     workspace_deps_status,

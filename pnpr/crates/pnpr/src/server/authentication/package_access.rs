@@ -16,8 +16,8 @@ use pnpr_policy::{
 };
 
 use super::{
+    super::AppState,
     Action,
-    AppState,
     RegistrySource,
 };
 

@@ -1,12 +1,16 @@
 use super::{
-    Include,
-    MAX_PATHS_PER_FINDING,
+    super::{
+        MAX_PATHS_PER_FINDING,
+        paths::build_audit_path_index,
+        request::{
+            Include,
+            lockfile_to_audit_request,
+        },
+    },
     all_dependencies,
-    build_audit_path_index,
     empty_lockfile,
     fixture_env_lockfile,
     fixture_lockfile,
-    lockfile_to_audit_request,
     parse_lockfile,
     path_info,
     prod_without_optional,

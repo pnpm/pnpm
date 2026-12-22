@@ -1,13 +1,15 @@
 use super::{
-    GitFetcher,
+    super::{
+        GitFetcher,
+        is_safe_repo_arg,
+        should_use_shallow,
+        ssh_repo_host,
+    },
     allow_all_builds,
     deny_all_builds,
     exec_git,
-    is_safe_repo_arg,
     make_bare_repo,
     make_bare_repo_with_prepare_script,
-    should_use_shallow,
-    ssh_repo_host,
 };
 #[cfg(unix)]
 use super::{

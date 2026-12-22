@@ -1,14 +1,12 @@
-use super::{
-    super::{
-        AuditAdvisory,
-        paths,
-        request,
-    },
+use super::super::{
+    AuditAdvisory,
     AuditGraph,
     AuditReport,
     AuditVulnerabilityCounts,
     Include,
     normalize_ghsa_id,
+    paths,
+    request,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::{

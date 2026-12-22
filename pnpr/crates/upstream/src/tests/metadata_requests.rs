@@ -1,7 +1,9 @@
 use super::{
-    CacheValidators,
-    FetchOutcome,
-    PackumentFetch,
+    super::{
+        CacheValidators,
+        FetchOutcome,
+        PackumentFetch,
+    },
     UPSTREAM_ERROR_BODY_LIMIT,
     auth_and_custom_headers,
     breaking_upstream,
@@ -441,7 +443,7 @@ async fn packument_body_limit_accepts_exact_size_and_rejects_overflow() {
         let mock = mock.create_async().await;
         let mut config = pnpr_config::UpstreamConfig::with_defaults(server.url(), HeaderMap::new());
         config.requests.max_packument_size = 16;
-        let client = super::Upstream::new("example".to_owned(), &config);
+        let client = super::super::Upstream::new("example".to_owned(), &config);
         let name =
             CanonicalPackageName::parse("example", pnpr_package_name::Ecosystem::Npm).unwrap();
         let result = client.fetch_packument(&name, &CacheValidators::default()).await;

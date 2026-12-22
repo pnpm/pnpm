@@ -1,13 +1,15 @@
 use super::{
-    GitFetcher,
-    GitManifestQuery,
+    super::{
+        GitFetcher,
+        GitManifestQuery,
+        read_git_manifest,
+    },
     deny_all_builds,
     make_bare_repo,
     make_bare_repo_with_prepare_script,
     make_bare_repo_with_sub_package,
     make_bare_repo_without_manifest,
     make_sha256_bare_repo,
-    read_git_manifest,
 };
 use crate::{
     error::GitFetcherError,

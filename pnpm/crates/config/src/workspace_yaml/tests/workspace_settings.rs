@@ -1,7 +1,7 @@
-use super::{
-    RegistryEntry,
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
+    registries::RegistryEntry,
 };
 use crate::{
     CatalogMode,

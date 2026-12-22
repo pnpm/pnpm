@@ -1,9 +1,13 @@
 use super::{
-    ConfigLocation,
-    config_delete,
-    config_get,
-    config_list,
-    config_set,
+    super::{
+        ConfigLocation,
+        config_delete,
+        config_set,
+        values::{
+            config_get,
+            config_list,
+        },
+    },
     config_with_dir,
     flags,
     load_isolated_project_config,

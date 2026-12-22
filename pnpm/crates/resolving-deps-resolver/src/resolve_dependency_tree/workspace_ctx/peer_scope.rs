@@ -1,6 +1,6 @@
 use super::{
+    super::lock_recoverable,
     WorkspaceTreeCtx,
-    lock_recoverable,
 };
 use crate::resolved_tree::{
     ChildEdge,

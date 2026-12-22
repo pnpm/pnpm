@@ -7,8 +7,10 @@ use pnpm_registry::Package;
 use tempfile::TempDir;
 
 use super::{
-    super::fetch_release_age_upgrade,
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_release_age_upgrade,
+    },
     PACKAGE_BODY,
     no_retry_opts,
 };

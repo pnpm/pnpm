@@ -1,4 +1,4 @@
-use super::ResolveRequest;
+use super::super::protocol::ResolveRequest;
 use pnpm_config::{
     Config,
     NodeLinker,

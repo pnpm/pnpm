@@ -11,9 +11,12 @@ mod tarjan;
 mod tests;
 
 use super::{
-    super::walk::{
-        closes_cycle,
-        node_id_for,
+    super::{
+        lock_recoverable,
+        walk::{
+            closes_cycle,
+            node_id_for,
+        },
     },
     ChildrenOwner,
     RecordedChildrenContext,
@@ -23,7 +26,6 @@ use super::{
         make_non_owner_nodes_lazy,
         record_first_importer,
     },
-    lock_recoverable,
 };
 use crate::{
     node_id::NodeId,

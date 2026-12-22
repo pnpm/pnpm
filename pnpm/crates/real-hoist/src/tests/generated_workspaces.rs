@@ -3,7 +3,7 @@
 //! runs that hoister and does the same on each of them.
 
 use super::{
-    HoistOpts,
+    super::HoistOpts,
     determinism::lockfile_yaml,
     resolution::edges_to_another_package,
 };

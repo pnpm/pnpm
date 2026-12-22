@@ -1,13 +1,17 @@
 use super::{
-    ResolveDependencyTreeError,
-    SharedWorkspaceWantedKey,
-    TreeCtx,
-    WantedKey,
-    WorkspaceFinalWantedKey,
+    super::{
+        ResolveDependencyTreeError,
+        lock_recoverable,
+        reuse::locked_manifest_stands_in,
+        tree_ctx::TreeCtx,
+        workspace_ctx::{
+            SharedWorkspaceWantedKey,
+            WantedKey,
+            WorkspaceFinalWantedKey,
+        },
+    },
     cached_workspace_final,
     completed_resolved_wanted,
-    lock_recoverable,
-    locked_manifest_stands_in,
     manifest_hooks::{
         apply_manifest_hooks,
         original_manifest_opts,

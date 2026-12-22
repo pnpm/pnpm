@@ -1,11 +1,13 @@
 use super::{
-    Config,
-    EnvVar,
-    EnvVarOs,
-    GetCurrentDir,
-    GetHomeDir,
-    LinkProbe,
-    TrustPolicy,
+    super::{
+        Config,
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+        TrustPolicy,
+    },
     write_file,
 };
 use crate::{

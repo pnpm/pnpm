@@ -1,4 +1,4 @@
-use super::percent_decode_str;
+use super::super::percent_decode_str;
 
 #[test]
 fn percent_decode_handles_common_escapes() {

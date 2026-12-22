@@ -1,4 +1,4 @@
-use super::rewrite_upstream_tarball_urls;
+use super::super::rewrite_upstream_tarball_urls;
 use pnpr_package_name::CanonicalPackageName;
 use serde_json::json;
 

@@ -1,7 +1,9 @@
 use super::{
+    super::{
+        TokenBackend,
+        TokenRecord,
+    },
     LibsqlAuth,
-    TokenBackend,
-    TokenRecord,
 };
 use crate::{
     NewToken,

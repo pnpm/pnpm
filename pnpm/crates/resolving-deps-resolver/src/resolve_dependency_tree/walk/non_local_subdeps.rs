@@ -10,10 +10,12 @@ pub(crate) use peers_and_overrides::{
 };
 
 use super::{
+    super::{
+        ResolveDependencyTreeError,
+        lock_recoverable,
+        tree_ctx::TreeCtx,
+    },
     ChildEdge,
-    ResolveDependencyTreeError,
-    TreeCtx,
-    lock_recoverable,
     package_root_link::wanted_package_root_link,
 };
 use peers_and_overrides::{

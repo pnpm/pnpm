@@ -1,8 +1,10 @@
 use super::{
-    GitManifestQuery,
+    super::{
+        GitManifestQuery,
+        prepare_git_cmd,
+        read_git_manifest,
+    },
     make_bare_repo,
-    prepare_git_cmd,
-    read_git_manifest,
 };
 use crate::error::{
     GitFetcherError,

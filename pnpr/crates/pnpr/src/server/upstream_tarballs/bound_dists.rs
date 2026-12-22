@@ -1,4 +1,4 @@
-use super::TarballDist;
+use super::super::package_responses::TarballDist;
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     BoundedCache,

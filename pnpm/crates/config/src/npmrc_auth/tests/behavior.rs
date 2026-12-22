@@ -1,7 +1,9 @@
 use super::{
+    super::{
+        NpmrcAuth,
+        RawCreds,
+    },
     NoEnv,
-    NpmrcAuth,
-    RawCreds,
     TEST_CA_PEM,
     base64_decode,
     default_auth_token,

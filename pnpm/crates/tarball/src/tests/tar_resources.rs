@@ -1,5 +1,5 @@
 use super::{
-    TarballError,
+    super::error::TarballError,
     checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,

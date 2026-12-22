@@ -1,7 +1,9 @@
 use super::{
-    DeclaredRegistries,
+    super::{
+        DeclaredRegistries,
+        NpmrcAuth,
+    },
     NoEnv,
-    NpmrcAuth,
 };
 use crate::Config;
 use pretty_assertions::assert_eq;

@@ -1,7 +1,9 @@
 use super::{
-    CreateVirtualStore,
-    CreateVirtualStoreError,
-    CreateVirtualStoreOutput,
+    super::{
+        CreateVirtualStore,
+        CreateVirtualStoreError,
+        CreateVirtualStoreOutput,
+    },
     immutable_download,
     materialized_snapshots,
     prepare_loaded_packages,

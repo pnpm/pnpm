@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use super::{
-    create_npm_resolution_verifier,
+    super::create_npm_resolution_verifier,
     ctx,
     default_opts,
     now_at,

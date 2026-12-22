@@ -1,14 +1,16 @@
 use super::{
+    super::{
+        create_npm_resolution_verifier,
+        observed_dist_stats_sink,
+    },
     FAKE_INTEGRITY,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
     REVISION_ZERO_DIGEST,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,
     now_at,
-    observed_dist_stats_sink,
     revision_integrity,
     tarball_resolution,
 };

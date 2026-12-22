@@ -1,5 +1,5 @@
 use super::{
-    Kind,
+    super::Kind,
     has_safety_comment,
     kind,
     opens_unsafe,
@@ -12,7 +12,7 @@ use text_block_macros::text_block_fnl;
 /// A directory of its own per call: `cargo test` runs every test of a
 /// binary in one process, so a scratch path shared between them is one
 /// test writing the source another is reading.
-fn occurrences_in(source: &str) -> Vec<super::Occurrence> {
+fn occurrences_in(source: &str) -> Vec<super::super::Occurrence> {
     let directory = tempfile::tempdir().expect("create the scratch directory");
     let file = directory.path().join("source.rs");
     std::fs::write(&file, source).expect("write the scratch source");

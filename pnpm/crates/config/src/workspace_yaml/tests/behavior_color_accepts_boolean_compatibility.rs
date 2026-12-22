@@ -1,9 +1,9 @@
-use super::{
+use super::super::{
     AllowBuild,
-    RegistryEntry,
     SideEffectsCacheSetting,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
+    registries::RegistryEntry,
 };
 use crate::{
     ColorMode,

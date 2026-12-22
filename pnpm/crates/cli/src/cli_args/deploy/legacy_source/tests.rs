@@ -2,10 +2,10 @@ use super::{
     super::{
         SelectedProject,
         index_projects,
+        lockfile::ConvertCtx,
+        resolution::create_file_url_key,
     },
-    ConvertCtx,
     LegacyDeploySource,
-    create_file_url_key,
     relative_file_key,
 };
 use pnpm_lockfile::{

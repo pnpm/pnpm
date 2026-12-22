@@ -1,8 +1,18 @@
 use super::{
-    MAX_RESOLUTION_CACHE_CANDIDATES_PER_KEY,
-    ResolveRequest,
+    super::{
+        cache::{
+            MAX_RESOLUTION_CACHE_CANDIDATES_PER_KEY,
+            cached_resolution,
+            resolution_cache_key,
+        },
+        protocol::ResolveRequest,
+        request_validation::{
+            reject_inline_url_auth,
+            reject_invalid_patch_hashes,
+            reject_off_allowlist_fetches,
+        },
+    },
     alias_credential,
-    cached_resolution,
     config,
     config_for_registry,
     deps,
@@ -10,10 +20,6 @@ use super::{
     private_alias_footprint,
     public_registry_config,
     registry_config,
-    reject_inline_url_auth,
-    reject_invalid_patch_hashes,
-    reject_off_allowlist_fetches,
-    resolution_cache_key,
     store_resolution,
     tarball_router,
     upstream_with_access,

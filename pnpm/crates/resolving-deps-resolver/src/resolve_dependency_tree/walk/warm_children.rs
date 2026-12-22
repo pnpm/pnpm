@@ -1,9 +1,26 @@
 use super::{
-    DependencySpec,
+    super::{
+        DependencySpec,
+        manifest::extract_children,
+        reuse::{
+            node_depends_on_changed_direct_dep,
+            reuses_node,
+        },
+        tree_ctx::{
+            TreeCtx,
+            declaring_manifest_dir,
+            opts_for_child_spec,
+            project_relative_cache_scope,
+        },
+        update_scope::is_update_target,
+        workspace_ctx::{
+            WantedKey,
+            children_warmup_claimed,
+            claim_children_warmup,
+        },
+    },
     NodeKind,
     NodeSeed,
-    TreeCtx,
-    WantedKey,
     child_seeds::{
         ChildSeedScope,
         child_wanted,
@@ -11,16 +28,7 @@ use super::{
         resolves_children_through_catalogs,
         walk_child_specs,
     },
-    children_warmup_claimed,
-    claim_children_warmup,
-    declaring_manifest_dir,
-    extract_children,
-    is_update_target,
-    node_depends_on_changed_direct_dep,
-    opts_for_child_spec,
     package_root_link::wanted_package_root_link,
-    project_relative_cache_scope,
-    reuses_node,
     workspace_resolution::resolve_wanted_cached,
 };
 use crate::{

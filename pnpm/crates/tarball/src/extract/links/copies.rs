@@ -1,10 +1,12 @@
 //! Following the links of an archive to the files they reach.
 
 use super::{
-    ArchiveLimit,
-    IgnoreEntryFilter,
+    super::{
+        ArchiveLimit,
+        IgnoreEntryFilter,
+        TarballError,
+    },
     LinkTarget,
-    TarballError,
 };
 use pnpm_store_dir::CafsFileInfo;
 use std::{

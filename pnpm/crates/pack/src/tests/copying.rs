@@ -1,5 +1,5 @@
 use super::{
-    Host,
+    super::Host,
     api,
     fixture,
     tarball_entry_names,

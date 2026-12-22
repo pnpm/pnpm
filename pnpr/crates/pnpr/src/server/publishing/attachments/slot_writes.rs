@@ -2,14 +2,16 @@
 //! decodes to while a decode permit is held.
 
 use super::{
-    super::tgz_integrity_key,
+    super::{
+        super::tar_registry::tgz_integrity_key,
+        cleanup_tmp_slots,
+    },
     AttachmentKind,
     PreparedAttachment,
     PublishedTar,
     TarDerivation,
     TarballStorage,
     WrittenAttachments,
-    cleanup_tmp_slots,
 };
 use crate::server::staged_archives::claim_staged_archive;
 use pnpr_error::RegistryError;

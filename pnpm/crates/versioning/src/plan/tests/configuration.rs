@@ -1,7 +1,9 @@
 use super::{
-    AssembleReleasePlanOptions,
-    assemble_release_plan,
-    check_versioning_invariants,
+    super::{
+        AssembleReleasePlanOptions,
+        assemble_release_plan,
+        check_versioning_invariants,
+    },
     epic,
     make_project,
 };

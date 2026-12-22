@@ -1,6 +1,8 @@
 use super::{
-    DirectDepVersion,
-    DirectDepVersions,
+    super::{
+        DirectDepVersion,
+        DirectDepVersions,
+    },
     cross_importer_changed_version,
     extend_parsed_versions,
     higher_direct_dep_version,

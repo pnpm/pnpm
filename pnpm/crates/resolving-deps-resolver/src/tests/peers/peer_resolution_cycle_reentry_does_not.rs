@@ -1,7 +1,9 @@
 use super::{
-    StubResolver,
-    fake_manifest,
-    fake_result,
+    super::{
+        StubResolver,
+        fake_manifest,
+        fake_result,
+    },
     resolve_emotion_fixture,
 };
 use crate::{

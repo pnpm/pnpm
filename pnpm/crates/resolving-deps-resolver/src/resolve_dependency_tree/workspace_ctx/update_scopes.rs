@@ -2,9 +2,11 @@
 //! [`TargetDistances`] of that scope.
 
 use super::{
-    UpdateReuseScope,
+    super::{
+        UpdateReuseScope,
+        lock_recoverable,
+    },
     WorkspaceTreeCtx,
-    lock_recoverable,
 };
 use crate::resolve_dependency_tree::reuse::TargetDistances;
 use std::sync::Arc;

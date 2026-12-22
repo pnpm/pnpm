@@ -1,5 +1,5 @@
 use super::{
-    AppState,
+    super::AppState,
     complete_missing_tarball_integrities,
 };
 use pnpr_package_name::CanonicalPackageName;

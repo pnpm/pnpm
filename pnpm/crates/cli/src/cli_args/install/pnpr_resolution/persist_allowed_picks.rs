@@ -5,7 +5,7 @@ use pnpm_reporter::Reporter;
 pub(super) fn persist_allowed_picks<ReporterImpl: Reporter>(
     state: &State,
     lockfile_dir: &std::path::Path,
-    link: &super::PnprLink<'_>,
+    link: &super::super::PnprLink<'_>,
     allowed_picks: &[String],
 ) -> miette::Result<()> {
     if !link.save_workspace_manifest || allowed_picks.is_empty() {

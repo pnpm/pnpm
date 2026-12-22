@@ -1,11 +1,13 @@
 use super::{
+    super::{
+        LockfileFormOptions,
+        LockfileResolution,
+        RegistryResolution,
+        RegistryServerType,
+        TarballResolution,
+    },
     ARTIFACTORY_REGISTRY,
-    LockfileFormOptions,
-    LockfileResolution,
-    RegistryResolution,
-    RegistryServerType,
     SHA512,
-    TarballResolution,
     artifactory_form,
     integrity,
     undeclared_form,

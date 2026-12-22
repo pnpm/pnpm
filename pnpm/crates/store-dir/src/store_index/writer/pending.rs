@@ -1,9 +1,11 @@
 use super::{
-    CafsFileInfo,
-    PackageFilesIndex,
-    SideEffectsDiff,
-    StoreIndex,
-    StoreIndexError,
+    super::{
+        CafsFileInfo,
+        PackageFilesIndex,
+        SideEffectsDiff,
+        StoreIndex,
+        StoreIndexError,
+    },
     WriteMsg,
 };
 use std::collections::HashMap;

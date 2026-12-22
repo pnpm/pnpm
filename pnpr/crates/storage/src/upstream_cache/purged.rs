@@ -1,7 +1,9 @@
 use super::{
-    Ecosystem,
+    super::{
+        Ecosystem,
+        write_atomic,
+    },
     Store,
-    write_atomic,
 };
 use crate::BoundedCache;
 use pnpr_error::Result;

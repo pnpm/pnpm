@@ -1,15 +1,17 @@
 use super::{
+    super::{
+        TokenBackend,
+        UpsertOutcome,
+        UserBackend,
+        UserCreation,
+        UserRemoval,
+        with_auth_timeout,
+    },
     LibsqlAuth,
-    TokenBackend,
-    UpsertOutcome,
-    UserBackend,
-    UserCreation,
-    UserRemoval,
     schema::{
         ensure_user_counter,
         retry_database_conflicts,
     },
-    with_auth_timeout,
 };
 use crate::token_store::sha256_hex;
 use libsql::{

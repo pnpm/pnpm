@@ -1,7 +1,7 @@
 use super::{
+    super::publishing::ValidatedPublish,
     STAGED_RECORD_FORMAT_VERSION,
     StagedRecord,
-    ValidatedPublish,
 };
 use crate::server::publishing::AttachmentKind;
 use pnpr_policy::Identity;

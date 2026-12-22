@@ -1,8 +1,10 @@
 use super::{
+    super::{
+        ProviderConstraint,
+        ProviderFinder,
+    },
     MAX_CACHED_BINDINGS,
     ProviderCandidates,
-    ProviderConstraint,
-    ProviderFinder,
 };
 use crate::{
     Lockfile,

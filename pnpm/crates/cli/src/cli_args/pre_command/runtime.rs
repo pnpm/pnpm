@@ -1,9 +1,9 @@
 use super::{
+    super::package_manager::version_satisfies,
     PreCommandError,
     global_warn,
     sanitize_inline,
     system_runtime_version,
-    version_satisfies,
 };
 use pnpm_config::Config;
 use pnpm_package_manifest::{

@@ -216,7 +216,7 @@ fn empty_pnpm_config_env_var_falls_back_to_npm_config() {
 
 /// <https://github.com/pnpm/pnpm/issues/3561>
 mod workspace_membership {
-    use super::find_workspace_dir;
+    use super::super::find_workspace_dir;
     use crate::WORKSPACE_MANIFEST_FILENAME;
     use pretty_assertions::assert_eq;
     use std::fs;

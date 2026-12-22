@@ -1,6 +1,8 @@
 use super::{
-    FetchOutcome,
-    Upstream,
+    super::{
+        FetchOutcome,
+        Upstream,
+    },
     assert_redirect_chain_shares_one_head_deadline,
     auth_and_custom_headers,
     upstream,

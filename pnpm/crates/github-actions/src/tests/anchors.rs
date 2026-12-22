@@ -1,8 +1,8 @@
 use super::{
+    super::update_with_runner,
     FakeGitRunner,
     SHA_V4_1_0,
     SHA_V4_2_0,
-    update_with_runner,
 };
 use crate::edits::{
     WorkflowEdit,

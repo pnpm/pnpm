@@ -1,6 +1,8 @@
 use super::{
-    LockfileSettingsCheck,
-    check_lockfile_settings,
+    super::{
+        LockfileSettingsCheck,
+        check_lockfile_settings,
+    },
     settings_check,
 };
 use crate::Lockfile;

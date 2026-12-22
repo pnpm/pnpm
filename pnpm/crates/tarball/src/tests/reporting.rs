@@ -1,10 +1,12 @@
 use super::{
-    ArchiveStoreProjection,
+    super::{
+        ArchiveStoreProjection,
+        MemCache,
+        SharedReportedProgressKeys,
+        download::IngestTarballToStore,
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    IngestTarballToStore,
-    MemCache,
-    SharedReportedProgressKeys,
     UNREACHABLE_URL,
     checkable,
     fast_fail_client,

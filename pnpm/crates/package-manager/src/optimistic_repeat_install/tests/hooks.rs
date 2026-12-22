@@ -1,5 +1,5 @@
 use super::{
-    RunDepsStatus,
+    super::deps_status::RunDepsStatus,
     backdate_validated_files,
     check,
     isolated_included,

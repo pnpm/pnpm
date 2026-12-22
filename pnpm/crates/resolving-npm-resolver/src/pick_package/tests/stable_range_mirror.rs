@@ -1,12 +1,14 @@
 use super::{
-    InMemoryPackageMetaCache,
+    super::{
+        InMemoryPackageMetaCache,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     PACKAGE_BODY,
     default_opts,
     parse_cutoff,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
     version_selection::{
         public_ctx,
         set_mirror_mtime,

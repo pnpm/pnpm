@@ -1,8 +1,10 @@
 use super::{
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     ACCEPT_ABBREVIATED,
-    FetchFullMetadataCachedOptions,
     PACKAGE_BODY,
-    fetch_full_metadata_cached,
     no_retry_opts,
 };
 use crate::mirror::{

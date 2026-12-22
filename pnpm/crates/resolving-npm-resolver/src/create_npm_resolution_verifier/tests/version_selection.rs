@@ -1,6 +1,6 @@
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,

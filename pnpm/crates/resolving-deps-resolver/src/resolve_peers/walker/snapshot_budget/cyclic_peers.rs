@@ -1,4 +1,4 @@
-use super::Walker;
+use super::super::Walker;
 use crate::{
     PeerWalkAbort,
     node_id::NodeId,

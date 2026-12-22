@@ -1,5 +1,5 @@
 use super::{
-    cached_resolution,
+    super::cache::cached_resolution,
     lockfile,
     store_resolution,
 };

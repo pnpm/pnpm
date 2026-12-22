@@ -2,8 +2,10 @@
 //! under [`assert_resolves_as_declared`](super::resolution::assert_resolves_as_declared).
 
 use super::{
-    HoistOpts,
-    HoisterTree,
+    super::{
+        HoistOpts,
+        HoisterTree,
+    },
     nm_hoist,
     tree_node,
     tree_root,

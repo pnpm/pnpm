@@ -1,17 +1,19 @@
 use super::{
-    EngineMode,
-    InstallOptions,
-    NetworkConfigInput,
-    ProxyConfigInput,
+    super::{
+        EngineMode,
+        InstallOptions,
+        NetworkConfigInput,
+        ProxyConfigInput,
+        is_lockfile_only,
+        run_install_inner,
+        take_deps_requiring_build,
+        validation::reject_unsupported_install_options,
+    },
     build_overlay,
     install_options,
     install_options_for,
-    is_lockfile_only,
     network_config,
-    reject_unsupported_install_options,
-    run_install_inner,
     script_deps_install_options,
-    take_deps_requiring_build,
 };
 use crate::{
     config::NoProxyOverlay,

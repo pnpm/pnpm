@@ -1,11 +1,13 @@
 use super::{
-    HoistError,
-    HoistOpts,
-    HoisterResult,
+    super::{
+        HoistError,
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     lockfile_version,
     percent_encode_path,
     pkg_metadata_with_peer,

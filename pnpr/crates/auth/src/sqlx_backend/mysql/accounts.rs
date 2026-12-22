@@ -1,10 +1,12 @@
 use super::{
-    AccountStatus,
-    AuthSqlBackend,
+    super::{
+        super::AccountStatus,
+        AuthSqlBackend,
+        StoredUser,
+        decode_sql_account_state,
+    },
     MysqlDatabase,
-    StoredUser,
     claim_user_slot,
-    decode_sql_account_state,
     is_unique_violation,
     username_from_row,
 };

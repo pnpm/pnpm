@@ -4,10 +4,12 @@
 //! that shows which mechanism kept the peer correct.
 
 use super::{
-    HoistOpts,
-    HoisterResult,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
-    hoist,
 };
 use crate::{
     build_tree,

@@ -1,5 +1,5 @@
 use super::{
-    ResolveRequest,
+    super::protocol::ResolveRequest,
     deps,
 };
 use crate::resolver::{

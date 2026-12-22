@@ -1,7 +1,21 @@
 use super::{
+    super::{
+        completion::{
+            CompletionArgs,
+            CompletionServerArgs,
+        },
+        config::{
+            ConfigArgs,
+            ConfigGetAliasArgs,
+            ConfigSetAliasArgs,
+        },
+        permissions::{
+            ApproveArgs,
+            PermissionsArgs,
+        },
+    },
     AccessArgs,
     AddArgs,
-    ApproveArgs,
     ApproveBuildsArgs,
     AuditArgs,
     BinArgs,
@@ -13,11 +27,6 @@ use super::{
     ChangeArgs,
     CiArgs,
     CleanArgs,
-    CompletionArgs,
-    CompletionServerArgs,
-    ConfigArgs,
-    ConfigGetAliasArgs,
-    ConfigSetAliasArgs,
     CreateArgs,
     DedupeArgs,
     DeployArgs,
@@ -51,7 +60,6 @@ use super::{
     PatchCommitArgs,
     PatchRemoveArgs,
     PeersArgs,
-    PermissionsArgs,
     PingArgs,
     PipelineArgs,
     PkgArgs,

@@ -1,10 +1,14 @@
 use super::{
-    Action,
+    super::{
+        authentication::{
+            Action,
+            Ownership,
+            authorize_with_ownership,
+        },
+        package_reads::RegistrySource,
+    },
     HostedRepo,
-    Ownership,
-    RegistrySource,
     Request,
-    authorize_with_ownership,
     error,
     response::{
         no_content,

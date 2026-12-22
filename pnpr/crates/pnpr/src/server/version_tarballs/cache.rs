@@ -1,9 +1,11 @@
-use super::{
-    DistBlock,
-    PackumentDists,
-    PublishTime,
-    PublishTimes,
-    tgz_integrity_key,
+use super::super::{
+    package_responses::{
+        DistBlock,
+        PackumentDists,
+        PublishTimes,
+    },
+    release_age::PublishTime,
+    tar_registry::tgz_integrity_key,
 };
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DocumentStamp;

@@ -6,7 +6,7 @@ use std::{
 use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_reporter::SilentReporter;
 
-use super::{
+use super::super::{
     VerifyLockfileResolutionsOptions,
     verify_lockfile_resolutions,
 };

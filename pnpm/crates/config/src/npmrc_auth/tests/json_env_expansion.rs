@@ -1,5 +1,5 @@
 use super::{
-    NpmrcAuth,
+    super::NpmrcAuth,
     default_auth_token,
     scoped_auth_token,
 };

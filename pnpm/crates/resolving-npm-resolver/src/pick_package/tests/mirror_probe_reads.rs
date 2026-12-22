@@ -4,16 +4,18 @@ use mockito::Matcher;
 use pnpm_resolving_resolver_base::NetworkPolicy;
 
 use super::{
-    InMemoryPackageMetaCache,
+    super::{
+        InMemoryPackageMetaCache,
+        PickPackageContext,
+        PickPackageOptions,
+        persist_meta_to_mirror,
+        pick_package,
+        shared_packument_fetch_locker,
+    },
     PACKAGE_BODY,
-    PickPackageContext,
-    PickPackageOptions,
     STALE_PACKAGE_BODY,
     default_opts,
-    persist_meta_to_mirror,
-    pick_package,
     range_spec,
-    shared_packument_fetch_locker,
     version_spec,
 };
 use crate::{

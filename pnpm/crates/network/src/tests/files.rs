@@ -1,10 +1,12 @@
 use super::{
-    NetworkSettings,
-    PerRegistryTls,
-    ProxyConfig,
+    super::{
+        NetworkSettings,
+        PerRegistryTls,
+        ProxyConfig,
+        ThrottledClient,
+        TlsConfig,
+    },
     TEST_CLIENT_PKCS1_KEY,
-    ThrottledClient,
-    TlsConfig,
 };
 
 #[test]

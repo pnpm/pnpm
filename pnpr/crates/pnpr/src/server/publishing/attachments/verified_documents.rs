@@ -2,14 +2,16 @@
 //! record.
 
 use super::{
+    super::{
+        cleanup_tmp_slots,
+        manifest::serialize_staged_document,
+        provenance,
+        release_records,
+    },
     PreparedAttachment,
     TarballStorage,
     Verification,
     WrittenAttachments,
-    cleanup_tmp_slots,
-    provenance,
-    release_records,
-    serialize_staged_document,
     verify_published_manifests,
     write_attachment_slots,
 };

@@ -1,8 +1,10 @@
 use super::{
-    ConfigFlags,
-    ConfigLocation,
-    config_delete,
-    config_set,
+    super::{
+        ConfigFlags,
+        ConfigLocation,
+        config_delete,
+        config_set,
+    },
     config_with_dir,
     flags,
     read_yaml,

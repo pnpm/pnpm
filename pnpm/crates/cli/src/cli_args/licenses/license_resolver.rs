@@ -1,4 +1,4 @@
-use super::StoredPackage;
+use super::super::stored_package::StoredPackage;
 use pnpm_package_manifest::person_name;
 use regex::Regex;
 use std::{

@@ -1,16 +1,20 @@
 use super::{
-    AccountCredential,
-    CredentialKind,
-    DEFAULT_BCRYPT_COST,
+    super::{
+        AccountCredential,
+        CredentialKind,
+        DEFAULT_BCRYPT_COST,
+        PasswordChange,
+        UserCreation,
+        UserRemoval,
+        unix_millis,
+        validation::{
+            token_timestamp_to_sql,
+            validate_username,
+        },
+    },
     LibsqlAuth,
-    PasswordChange,
-    UserCreation,
-    UserRemoval,
     hash_bcrypt,
     schema::retry_database_conflicts,
-    token_timestamp_to_sql,
-    unix_millis,
-    validate_username,
 };
 use libsql::params;
 use pnpr_error::{

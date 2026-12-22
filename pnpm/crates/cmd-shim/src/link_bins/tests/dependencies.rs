@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     LinkBinsOptions,
     PackageBinSource,
     link_bins_of_packages,

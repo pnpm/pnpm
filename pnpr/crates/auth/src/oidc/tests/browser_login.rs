@@ -1,10 +1,12 @@
 use super::{
-    LoginReturn,
-    OidcState,
+    super::{
+        LoginReturn,
+        OidcState,
+        rejected,
+    },
     config,
     groups,
     mock_provider,
-    rejected,
 };
 use jiff::Timestamp;
 use pnpr_config::oidc::OidcLogin;

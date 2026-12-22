@@ -1,9 +1,11 @@
 use super::{
+    super::{
+        EnvVar,
+        RemoteCacheSettings,
+        RemoteSideEffectsCacheSettings,
+        side_effects_cache_remote_env,
+    },
     Config,
-    EnvVar,
-    RemoteCacheSettings,
-    RemoteSideEffectsCacheSettings,
-    side_effects_cache_remote_env,
 };
 use crate::workspace_yaml::SideEffectsCacheSettings;
 use std::collections::BTreeMap;

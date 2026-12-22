@@ -1,17 +1,22 @@
 pub(super) use slot_writes::write_attachment_slots;
 
 use super::{
-    Action,
-    AppState,
-    Ownership,
-    RegistrySource,
-    WriteTarget,
-    authorize_against_packument,
-    authorize_package,
-    authorize_package_write,
-    authorize_with_ownership,
+    super::{
+        AppState,
+        WriteTarget,
+        authentication::{
+            Action,
+            Ownership,
+            authorize_against_packument,
+            authorize_package,
+            authorize_package_write,
+            authorize_with_ownership,
+        },
+        hosted_storage,
+        package_reads::RegistrySource,
+        resolve_write_target,
+    },
     cleanup_tmp_slots,
-    hosted_storage,
     manifest::{
         check_publishable_versions,
         parse_hosted_packument,
@@ -22,7 +27,6 @@ use super::{
     },
     provenance,
     release_records,
-    resolve_write_target,
     tombstones::{
         check_publish_tombstone,
         check_staged_tombstone,

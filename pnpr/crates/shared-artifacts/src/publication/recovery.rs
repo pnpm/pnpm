@@ -1,14 +1,16 @@
-use super::{
+use super::super::{
     BACKFILLED_SCOPE,
     PreparedPublication,
     ScopeMarker,
     SharedArtifactStore,
     UNIVERSAL_SCOPE,
+    artifact_identity::{
+        scope_marker_path,
+        scope_name,
+        scopes_prefix,
+    },
     check_stored_blob_size,
     protocol_error,
-    scope_marker_path,
-    scope_name,
-    scopes_prefix,
 };
 use futures_util::StreamExt as _;
 use object_store::ObjectStoreExt;

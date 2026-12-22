@@ -1,7 +1,7 @@
-use super::{
-    super::validate_importer_id,
+use super::super::{
     SymlinkDirectDependencies,
     SymlinkDirectDependenciesError,
+    validate_importer_id,
 };
 use crate::SkippedSnapshots;
 use pnpm_cmd_shim::LinkBinsOptions;

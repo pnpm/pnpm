@@ -1,7 +1,9 @@
 use super::{
-    VerifyLockfileResolutionsOptions,
+    super::{
+        VerifyLockfileResolutionsOptions,
+        verify_lockfile_resolutions,
+    },
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::VerifyError;
 use pnpm_reporter::SilentReporter;

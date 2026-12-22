@@ -119,7 +119,7 @@ fn run_check_reports_an_older_global_virtual_store_layout_without_naming_a_setti
 
     assert_eq!(
         super::workspace_deps_status(&dir, config, &projects),
-        super::RunDepsStatus::Outdated {
+        super::super::deps_status::RunDepsStatus::Outdated {
             issue: "The global virtual store layout has changed".to_string(),
             install_args: Vec::new(),
             dependency_filters: Vec::new(),

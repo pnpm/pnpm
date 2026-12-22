@@ -26,7 +26,7 @@ fn rollback_relinks_the_toolchain_publishing_replaced() {
     for dir in [&project, &before, &after] {
         fs::create_dir_all(dir).unwrap();
     }
-    super::link(&project, &before).unwrap();
+    super::super::link(&project, &before).unwrap();
     let mut pin = pinned(&project, &after);
 
     pin.publish().unwrap();
@@ -60,7 +60,7 @@ fn rollback_restores_a_link_whose_target_is_gone() {
     for dir in [&project, &gone, &toolchain] {
         fs::create_dir_all(dir).unwrap();
     }
-    super::link(&project, &gone).unwrap();
+    super::super::link(&project, &gone).unwrap();
     fs::remove_dir(&gone).unwrap();
     let mut pin = pinned(&project, &toolchain);
 

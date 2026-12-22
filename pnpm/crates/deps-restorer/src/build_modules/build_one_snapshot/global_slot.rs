@@ -11,8 +11,8 @@
 //! the same targets.
 
 use super::{
+    super::BuildModulesError,
     BuildCandidate,
-    BuildModulesError,
     BuildOneSnapshot,
     dependency_bins,
     lifecycle_scripts,

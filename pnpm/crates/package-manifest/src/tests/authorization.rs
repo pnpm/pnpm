@@ -1,4 +1,4 @@
-use super::InitAuthor;
+use super::super::InitAuthor;
 use pretty_assertions::assert_eq;
 
 #[test]

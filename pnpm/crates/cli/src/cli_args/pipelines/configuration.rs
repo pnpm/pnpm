@@ -1,5 +1,5 @@
 use super::{
-    InstallArgs,
+    super::install::InstallArgs,
     read_manifest_json,
 };
 use crate::cli_args::{

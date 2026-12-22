@@ -1,11 +1,13 @@
 use super::{
-    AssembleReleasePlanOptions,
-    VersioningInvariantCode,
-    WorkspaceProject,
+    super::{
+        AssembleReleasePlanOptions,
+        VersioningInvariantCode,
+        WorkspaceProject,
+        assemble_release_plan,
+        check_versioning_invariants,
+    },
     assemble,
-    assemble_release_plan,
     assemble_with_unpublished,
-    check_versioning_invariants,
     epic,
     ledger,
     make_intent,

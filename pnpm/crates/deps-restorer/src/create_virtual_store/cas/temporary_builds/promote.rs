@@ -1,6 +1,8 @@
 use super::{
-    CreateVirtualStore,
-    CreateVirtualStoreError,
+    super::{
+        CreateVirtualStore,
+        CreateVirtualStoreError,
+    },
     Snapshots,
 };
 use crate::VirtualStoreLayout;

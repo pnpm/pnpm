@@ -1,7 +1,9 @@
 use super::{
-    PacklistOptions,
-    packlist,
-    packlist_with_options,
+    super::{
+        PacklistOptions,
+        packlist,
+        packlist_with_options,
+    },
     touch,
 };
 use serde_json::json;

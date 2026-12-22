@@ -1,6 +1,9 @@
 use super::{
+    super::dispatch::{
+        CommandFuture,
+        RunCtx,
+    },
     AccessArgs,
-    CommandFuture,
     DeprecateArgs,
     DistTagArgs,
     LoginArgs,
@@ -8,7 +11,6 @@ use super::{
     OwnerArgs,
     PingArgs,
     ProfileArgs,
-    RunCtx,
     SearchArgs,
     StarArgs,
     StarsArgs,

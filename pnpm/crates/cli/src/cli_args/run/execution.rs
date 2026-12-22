@@ -1,5 +1,5 @@
 use super::{
-    ExecDirs,
+    super::exec::ExecDirs,
     RunArgs,
     RunError,
     ScriptSelector,

@@ -1,8 +1,10 @@
 use super::{
-    NetworkConfigInput,
-    NodeApiProject,
-    PeerIssuesOptions,
-    ProxyConfigInput,
+    super::{
+        NetworkConfigInput,
+        NodeApiProject,
+        PeerIssuesOptions,
+        ProxyConfigInput,
+    },
     build_overlay,
     network_config,
     peer_issues_install_options,

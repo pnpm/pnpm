@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     VerifyLockfileResolutionsOptions,
     parse,
     verify_lockfile_resolutions,

@@ -1,5 +1,5 @@
 use super::{
-    Config,
+    super::Config,
     listen,
     load_with_graph,
     user,

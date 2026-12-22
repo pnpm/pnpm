@@ -2,13 +2,15 @@
 //! own lockfiles, each once the workspace projects it depends on are done.
 
 use super::{
+    super::{
+        install::InstallArgs,
+        recursive::discover_workspace_projects,
+    },
     DedicatedProjectRuns,
     DedicatedProjects,
     DedicatedSync,
-    InstallArgs,
     ci_validation::PreparedDedicatedProject,
     dedicated_project_name,
-    discover_workspace_projects,
     pipelined_runs::early_starts,
     project_dependencies,
     project_names,

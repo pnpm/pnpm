@@ -1,10 +1,14 @@
 use super::{
-    CliArgs,
-    CliCommand,
+    super::{
+        CliArgs,
+        cli_command::CliCommand,
+        reporter::{
+            LogLevelSetting,
+            ReporterType,
+        },
+    },
     GLOBAL_SUBCOMMAND_ARGV,
-    LogLevelSetting,
     RecursionLimit,
-    ReporterType,
     WorkspaceRootError,
     default_reporter_summary_scope,
     workspace_fixture,

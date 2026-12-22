@@ -1,11 +1,13 @@
 use super::{
+    super::{
+        WorkspaceImporter,
+        resolve_workspace,
+    },
     RecordingResolver,
     SlowAliasResolver,
-    WorkspaceImporter,
     fake_manifest,
     fake_result,
     importer_opts,
-    resolve_workspace,
     workspace_opts,
 };
 use pnpm_lockfile::LockfileResolution;

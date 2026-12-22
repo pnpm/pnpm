@@ -1,6 +1,8 @@
 use super::{
-    Config,
-    EnvVar,
+    super::{
+        Config,
+        EnvVar,
+    },
     HostNoHome,
     load_with_project_and_user,
     write_file,

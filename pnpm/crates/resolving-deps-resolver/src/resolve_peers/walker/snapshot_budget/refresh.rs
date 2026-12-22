@@ -1,9 +1,11 @@
 use super::{
+    super::{
+        RootWalk,
+        Walker,
+    },
     CancelState,
     DirectDepBudget,
-    RootWalk,
     ScopedDiscoveryPaths,
-    Walker,
     evict::PendingBudgetDep,
 };
 use crate::{

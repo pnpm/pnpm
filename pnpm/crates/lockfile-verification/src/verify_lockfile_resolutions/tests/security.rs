@@ -1,13 +1,15 @@
 use super::{
+    super::{
+        RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
+        VerifyLockfileResolutionsOptions,
+        collect_resolution_policy_violations,
+        lockfile_verification_is_cached,
+        lockfile_verification_is_cached_by_content,
+        verify_lockfile_resolutions,
+    },
     CapturingVerifier,
     FetchFails,
-    RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
-    VerifyLockfileResolutionsOptions,
-    collect_resolution_policy_violations,
-    lockfile_verification_is_cached,
-    lockfile_verification_is_cached_by_content,
     parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     LocalResolutionPolicy,

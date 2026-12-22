@@ -1,7 +1,7 @@
 use super::{
+    super::reporter::ReporterType,
     CliArgs,
     CliCommand,
-    ReporterType,
 };
 use clap::{
     CommandFactory,

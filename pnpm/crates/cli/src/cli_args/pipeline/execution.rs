@@ -1,15 +1,21 @@
 use super::{
-    ExecutionStatus,
+    super::{
+        recursive::{
+            ExecutionStatus,
+            Status,
+        },
+        run::{
+            RunContext,
+            run_stages,
+        },
+    },
     PipelineInvocation,
-    RunContext,
-    Status,
     cache::CacheDisposition,
     cache_tiers::CacheTiers,
     capture,
     cargo_cache,
     report::RunReport,
     reporting::TaskCachePlan,
-    run_stages,
 };
 use crate::cli_args::{
     reporter::script_output_colors,

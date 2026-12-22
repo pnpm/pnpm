@@ -1,5 +1,5 @@
 use super::{
-    BuildModulesError,
+    super::BuildModulesError,
     BuildOneSnapshot,
 };
 use crate::build_options::HoistedBinPlans;

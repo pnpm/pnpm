@@ -1,10 +1,12 @@
 use super::{
-    HoistOpts,
-    HoisterResult,
+    super::{
+        HoistOpts,
+        HoisterResult,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     lockfile_version,
     pkg_name,
     resolved_dep,

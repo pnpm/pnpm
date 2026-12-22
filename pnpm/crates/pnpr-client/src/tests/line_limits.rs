@@ -11,14 +11,14 @@ use tokio::{
 
 use super::{
     super::{
+        PnprClient,
+        PnprClientError,
         VerifyLockfileOptions,
         resolve::{
             NdjsonLimits,
             read_ndjson_frames,
         },
     },
-    PnprClient,
-    PnprClientError,
     matching_applied_policies,
     matching_transform_lockfile,
     resolve_projects_options,

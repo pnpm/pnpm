@@ -1,10 +1,14 @@
 use super::{
-    AccountStatus,
+    super::{
+        AccountStatus,
+        unix_millis,
+        validation::{
+            token_timestamp_to_sql,
+            validate_username,
+        },
+    },
     LibsqlAuth,
     schema::retry_database_conflicts,
-    token_timestamp_to_sql,
-    unix_millis,
-    validate_username,
 };
 use crate::validation::name_revision_bounds;
 use libsql::params;

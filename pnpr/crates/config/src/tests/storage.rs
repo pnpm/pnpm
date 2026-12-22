@@ -1,9 +1,11 @@
 use super::{
-    BackendConfig,
-    Config,
-    FeatureOverrides,
-    HostedStoreConfig,
-    S3Settings,
+    super::{
+        BackendConfig,
+        Config,
+        FeatureOverrides,
+        HostedStoreConfig,
+        S3Settings,
+    },
     listen,
     load_with_graph,
     s3_settings_for,

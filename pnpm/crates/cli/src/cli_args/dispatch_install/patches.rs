@@ -1,14 +1,20 @@
 use super::{
-    CommandFuture,
+    super::{
+        dispatch::{
+            CommandFuture,
+            RunCtx,
+        },
+        install::InstallArgs,
+        pipelines::{
+            installed_project_config,
+            keeps_project_lockfiles,
+            run_dedicated_lockfile_workspace_install,
+        },
+    },
     EditArgs,
-    InstallArgs,
     PatchArgs,
     PatchCommitArgs,
     PatchRemoveArgs,
-    RunCtx,
-    installed_project_config,
-    keeps_project_lockfiles,
-    run_dedicated_lockfile_workspace_install,
 };
 use crate::{
     cli_args::reporter::CliReporter,

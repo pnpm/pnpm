@@ -1,13 +1,15 @@
 use super::{
-    Config,
-    DEFAULT_CONFIG_YAML,
-    LogFormat,
-    LogLevel,
+    super::{
+        Config,
+        DEFAULT_CONFIG_YAML,
+        LogFormat,
+        LogLevel,
+        config_file_in,
+        parse_interval,
+    },
     bundled_registries,
-    config_file_in,
     listen,
     load_with_graph,
-    parse_interval,
     write_yaml,
 };
 use pnpr_error::RegistryError;

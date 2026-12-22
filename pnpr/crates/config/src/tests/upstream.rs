@@ -1,10 +1,14 @@
 use super::{
-    FeatureOverrides,
-    Interval,
-    TokenEnv,
-    UpstreamAuthFile,
-    UpstreamAuthType,
-    UpstreamConfig,
+    super::{
+        FeatureOverrides,
+        UpstreamConfig,
+        upstream::{
+            Interval,
+            TokenEnv,
+            UpstreamAuthFile,
+            UpstreamAuthType,
+        },
+    },
     auth_header,
     listen,
     load_with_graph,

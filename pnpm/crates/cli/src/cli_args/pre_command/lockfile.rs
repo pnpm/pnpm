@@ -1,14 +1,18 @@
 use super::{
+    super::{
+        package_manager::{
+            PackageManagerToSync,
+            PinRoots,
+            package_manager_to_sync_for_version,
+            version_satisfies,
+        },
+        self_update::install_pnpm::pnpm_package_to_install,
+    },
     EnvLockfileSync,
     Invocation,
-    PackageManagerToSync,
-    PinRoots,
     PreCommandPlan,
     SwitchProcessState,
     SwitchSource,
-    package_manager_to_sync_for_version,
-    pnpm_package_to_install,
-    version_satisfies,
 };
 use miette::Context;
 use pnpm_config::{

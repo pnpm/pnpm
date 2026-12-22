@@ -1,5 +1,5 @@
 use super::{
-    ThrottledClient,
+    super::ThrottledClient,
     origin_of,
 };
 use std::time::Duration;

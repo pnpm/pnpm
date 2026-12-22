@@ -1,4 +1,4 @@
-use super::StalenessReason;
+use super::super::StalenessReason;
 use crate::{
     DeclaredRegistryPrefixes,
     Lockfile,

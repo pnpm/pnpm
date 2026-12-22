@@ -1,6 +1,8 @@
 use super::{
-    ResolvePeersOptions,
-    WorkspacePeerSettings,
+    super::{
+        ResolvePeersOptions,
+        WorkspacePeerSettings,
+    },
     build_projects,
     resolve_with_cache_oracle,
 };
@@ -73,7 +75,7 @@ fn context_fixture(
     optional: bool,
     default_dependency: bool,
     nested_provider: bool,
-) -> (crate::resolved_tree::ResolvedTree, Vec<super::ImporterPeerInput>) {
+) -> (crate::resolved_tree::ResolvedTree, Vec<super::super::ImporterPeerInput>) {
     let projects = project_dependencies(providers, nested_provider);
     let inner_peers = [("peer", "*", optional)];
     let default_child = [("peer", "peer@2.0.0")];

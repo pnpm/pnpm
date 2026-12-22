@@ -1,12 +1,14 @@
-use super::TEST_CA_PEM;
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
-use super::{
-    NetworkSettings,
-    PerRegistryTls,
-    ProxyConfig,
-    ThrottledClient,
-    TlsConfig,
-};
+use super::super::NetworkSettings;
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+use super::super::PerRegistryTls;
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+use super::super::ProxyConfig;
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+use super::super::ThrottledClient;
+#[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
+use super::super::TlsConfig;
+use super::TEST_CA_PEM;
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 use pnpm_testing_utils::env_guard::EnvGuard;
 
@@ -70,7 +72,7 @@ fn for_installs_falls_back_to_bundled_roots_without_a_system_trust_store() {
 #[cfg(all(unix, not(target_vendor = "apple"), not(target_os = "android")))]
 #[test]
 fn node_extra_ca_certs_do_not_hide_an_empty_system_trust_store() {
-    use super::NoProxyMatcher;
+    use super::super::proxy::NoProxyMatcher;
     use crate::{
         client_builder::{
             ClientBuildInputs,

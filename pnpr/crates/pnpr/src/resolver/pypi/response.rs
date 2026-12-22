@@ -1,5 +1,6 @@
 use super::{
     super::{
+        Resolver,
         json_error,
         json_error_with_code,
         protocol::PypiResolveRequest,
@@ -17,7 +18,6 @@ use super::{
     IndexReader,
     MAX_REQUIREMENTS,
     MAX_TAGS,
-    Resolver,
     index_url,
     resolve,
 };

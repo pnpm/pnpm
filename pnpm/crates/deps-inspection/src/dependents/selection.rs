@@ -1,17 +1,21 @@
 use super::{
+    super::{
+        TreeNodeId,
+        graph::DependencyGraph,
+        pkg_info::{
+            EdgeContext,
+            ManifestSource,
+            PkgInfoEnv,
+            get_pkg_info,
+        },
+        search::SearchMatch,
+    },
     BuildDependentsOptions,
     DepField,
-    DependencyGraph,
     DependentNode,
     DependentsTree,
-    EdgeContext,
-    ManifestSource,
-    PkgInfoEnv,
     ReverseEdge,
-    SearchMatch,
-    TreeNodeId,
     WalkCtx,
-    get_pkg_info,
 };
 use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{

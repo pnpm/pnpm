@@ -1,7 +1,9 @@
 use super::{
-    LockfileSettingsCheck,
-    StalenessReason,
-    check_lockfile_settings,
+    super::{
+        LockfileSettingsCheck,
+        StalenessReason,
+        check_lockfile_settings,
+    },
     settings_check,
 };
 use crate::Lockfile;

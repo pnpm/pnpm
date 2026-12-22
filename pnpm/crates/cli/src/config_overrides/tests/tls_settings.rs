@@ -1,5 +1,5 @@
 use super::{
-    ConfigOverrides,
+    super::ConfigOverrides,
     argv,
 };
 use crate::no_env_host::NoEnv;

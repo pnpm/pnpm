@@ -1,12 +1,14 @@
 use super::{
-    BodyChunkSender,
-    IgnoreEntryFilter,
-    NetworkError,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
-    TarballError,
-    allocate_tarball_buffer,
-    body_chunk_channel,
+    super::{
+        IgnoreEntryFilter,
+        NetworkError,
+        STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
+        TarballError,
+        allocate_tarball_buffer,
+        body_chunk_channel,
+        extract::BodyChunkSender,
+    },
     fetch::fetch_error,
     spawn_extraction,
 };

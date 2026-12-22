@@ -1,8 +1,10 @@
 use super::{
-    ResolveDependencyTreeError,
-    TreeCtx,
+    super::{
+        ResolveDependencyTreeError,
+        tree_ctx::TreeCtx,
+        update_scope::update_unpins_edge,
+    },
     child_seeds::overlay_lookup_names,
-    update_unpins_edge,
 };
 use crate::resolved_tree::ResolvedPackage;
 use pnpm_checkable_integrity::CheckableIntegrity;
@@ -268,7 +270,7 @@ impl super::edge_resolution::ResolvedEdge {
         self.prior_key
             .as_ref()
             .filter(|key| {
-                !super::update_unpins_edge(
+                !super::super::update_scope::update_unpins_edge(
                     ctx.update_scope(),
                     wanted,
                     key.suffix.version_semver(),

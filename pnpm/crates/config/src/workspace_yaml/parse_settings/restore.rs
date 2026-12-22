@@ -2,7 +2,7 @@ mod access;
 mod visitor;
 
 use self::visitor::RestoringVisitor;
-use super::DocumentPlaceholders;
+use super::super::environment_values::DocumentPlaceholders;
 use serde::{
     Deserialize,
     Deserializer,

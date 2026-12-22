@@ -1,12 +1,18 @@
 use super::{
-    ArchiveStoreProjection,
+    super::{
+        ArchiveStoreProjection,
+        FetchTarballForResolution,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::STREAM_EXTRACT_COMPRESSED_THRESHOLD,
+        local_tarball::read_local_tarball_metadata,
+        prefetch::{
+            PrefetchIntegrityCheck,
+            prefetch_cas_paths,
+        },
+    },
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    FetchTarballForResolution,
-    IngestTarballToStore,
-    PrefetchIntegrityCheck,
-    STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    TarballError,
     UNREACHABLE_URL,
     checkable,
     fast_fail_client,
@@ -14,8 +20,6 @@ use super::{
     fetch_and_extract_with_retry,
     incompressible_tarball,
     integrity,
-    prefetch_cas_paths,
-    read_local_tarball_metadata,
     tempdir_with_leaked_path,
     test_retry_opts,
 };

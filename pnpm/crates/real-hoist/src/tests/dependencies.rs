@@ -1,9 +1,11 @@
 use super::{
-    HoistOpts,
+    super::{
+        HoistOpts,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     lockfile_version,
     nm_hoist,
     percent_encode_path,

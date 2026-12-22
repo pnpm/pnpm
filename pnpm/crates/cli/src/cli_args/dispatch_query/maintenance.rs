@@ -4,7 +4,21 @@ use super::{
             LockfileRemoval,
             run as clean_builtin,
         },
+        config::{
+            ConfigArgs,
+            ConfigGetAliasArgs,
+            ConfigSetAliasArgs,
+            ConfigSubcommand,
+        },
+        dispatch::{
+            CommandFuture,
+            RunCtx,
+        },
         dispatch_script,
+        doctor::{
+            DoctorArgs,
+            DoctorOutcome,
+        },
         script_override,
     },
     BinArgs,
@@ -13,20 +27,12 @@ use super::{
     CatFileArgs,
     CatIndexArgs,
     CleanArgs,
-    CommandFuture,
-    ConfigArgs,
-    ConfigGetAliasArgs,
-    ConfigSetAliasArgs,
-    ConfigSubcommand,
     DocsArgs,
-    DoctorArgs,
-    DoctorOutcome,
     FindHashArgs,
     IgnoredBuildsArgs,
     PrefixArgs,
     RepoArgs,
     RootArgs,
-    RunCtx,
     SelfUpdateArgs,
     SetupArgs,
     ShimArgs,
@@ -244,7 +250,7 @@ pub(in super::super) fn store<'a>(
         // `status` computes the slots an install computes, which depend on
         // the settings an `updateConfig` hook returns.
         if matches!(command, StoreCommand::Status) {
-            super::apply_update_config(config, dir).await?;
+            super::super::dispatch::apply_update_config(config, dir).await?;
         }
         command.run::<CliReporter>(config, dir).await
     }))

@@ -1,14 +1,17 @@
 use super::{
-    ArchiveStoreProjection,
+    super::{
+        ArchiveStoreProjection,
+        MemCache,
+        RetryOpts,
+        download::IngestTarballToStore,
+        error::TarballError,
+        extract::STREAM_ENTRY_BUFFER_MAX,
+        prefetch::PrefetchedCasPaths,
+        zip_archive::write_zip_entry_to_cas,
+    },
     EndlessReader,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    IngestTarballToStore,
-    MemCache,
-    PrefetchedCasPaths,
-    RetryOpts,
-    STREAM_ENTRY_BUFFER_MAX,
-    TarballError,
     UNREACHABLE_URL,
     checkable,
     fast_retry_opts,
@@ -16,7 +19,6 @@ use super::{
     integrity,
     tempdir_with_leaked_path,
     test_retry_opts,
-    write_zip_entry_to_cas,
 };
 use pnpm_network::{
     AuthHeaders,

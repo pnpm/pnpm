@@ -1,10 +1,10 @@
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
     REVISION_ZERO_DIGEST,
     abbreviated_packument_json,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,

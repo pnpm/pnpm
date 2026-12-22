@@ -1,9 +1,11 @@
 use super::{
-    EngineMode,
-    NodeApiProject,
+    super::{
+        EngineMode,
+        NodeApiProject,
+        run_install_inner,
+        validation::reject_non_object_manifests,
+    },
     install_options,
-    reject_non_object_manifests,
-    run_install_inner,
 };
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use std::collections::HashMap;
@@ -330,7 +332,7 @@ fn repeat_install_with_unchanged_in_memory_manifest_needs_no_registry() {
 fn injected_dependency_manifest_options(
     temp_dir: &std::path::Path,
     registry_url: &str,
-) -> super::InstallOptions {
+) -> super::super::InstallOptions {
     let root_dir = temp_dir.join("workspace");
     let app_dir = root_dir.join("app");
     let lib_dir = root_dir.join("lib");

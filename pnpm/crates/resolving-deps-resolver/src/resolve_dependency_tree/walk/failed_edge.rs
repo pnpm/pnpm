@@ -1,10 +1,12 @@
 use super::{
+    super::{
+        ResolveDependencyTreeError,
+        SkippedOptionalDependency,
+        reuse::wanted_lockfile_contains_satisfying_entry,
+        tree_ctx::TreeCtx,
+    },
     ChildEdge,
-    ResolveDependencyTreeError,
-    SkippedOptionalDependency,
-    TreeCtx,
     level_walk::pkgs_info_from_ids,
-    wanted_lockfile_contains_satisfying_entry,
 };
 use pnpm_resolving_resolver_base::{
     ResolveOptions,

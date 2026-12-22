@@ -1,18 +1,26 @@
 use super::{
-    super::install_test,
-    CommandFuture,
-    InstallArgs,
-    PipelineArgs,
-    PipelineInvocation,
-    ReporterType,
-    RunCtx,
+    super::{
+        dispatch::{
+            CommandFuture,
+            RunCtx,
+        },
+        install::InstallArgs,
+        install_test,
+        pipeline::{
+            PipelineArgs,
+            PipelineInvocation,
+            WatchInvocation,
+            run_pipeline,
+            run_watch,
+        },
+        reporter::{
+            ReporterType,
+            reporter_emit,
+        },
+    },
     UpdateCheckPolicy,
-    WatchInvocation,
     install_with_config,
     install_with_update_check,
-    reporter_emit,
-    run_pipeline,
-    run_watch,
 };
 use crate::cli_args::reporter::selected_reporter;
 use pnpm_config::Config;

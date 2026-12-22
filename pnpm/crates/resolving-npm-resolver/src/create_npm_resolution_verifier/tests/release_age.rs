@@ -1,7 +1,7 @@
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
     abbreviated_packument_json,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     min_age_packument_json,

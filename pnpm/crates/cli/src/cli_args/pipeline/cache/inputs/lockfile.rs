@@ -1,4 +1,4 @@
-use super::TaskCache;
+use super::super::TaskCache;
 use pnpm_crypto_hash::{
     create_hex_hash,
     create_hex_hash_from_file,

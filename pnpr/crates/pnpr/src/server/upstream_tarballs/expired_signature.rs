@@ -1,9 +1,11 @@
 use super::{
-    AppState,
-    TarballDist,
+    super::{
+        AppState,
+        package_responses::TarballDist,
+        timed,
+    },
     UpstreamTarball,
     parse_tarball_dist,
-    timed,
 };
 use pnpr_error::RegistryError;
 use pnpr_upstream::{

@@ -1,7 +1,9 @@
 use super::{
+    super::{
+        OutdatedQuery,
+        TargetVersion,
+    },
     OutdatedCandidate,
-    OutdatedQuery,
-    TargetVersion,
     current_versions_from_importer,
     outdated_target,
     resolved_candidate::ResolvedCandidate,

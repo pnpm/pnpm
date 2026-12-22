@@ -1,6 +1,6 @@
 use super::{
+    super::sanitize_response_body,
     SignaturesError,
-    sanitize_response_body,
 };
 use pnpm_config::Config;
 use pnpm_network::{

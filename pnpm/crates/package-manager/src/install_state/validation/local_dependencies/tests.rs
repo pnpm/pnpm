@@ -1,5 +1,5 @@
 use super::{
-    FileDigests,
+    super::FileDigests,
     changed,
     record,
 };

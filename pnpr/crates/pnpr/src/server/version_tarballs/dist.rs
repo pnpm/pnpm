@@ -1,9 +1,18 @@
 use super::{
+    super::{
+        package_reads::{
+            RegistrySource,
+            hosted_read_namespace,
+        },
+        request_access::{
+            authorized_upstream,
+            upstream_cache_namespace,
+        },
+        timed,
+    },
     Action,
     CachedPackument,
-    RegistrySource,
     VersionRequest,
-    authorized_upstream,
     cache::{
         DistOrigin,
         VersionTgz,
@@ -11,9 +20,6 @@ use super::{
         version_manifest_tgz,
         version_tgz,
     },
-    hosted_read_namespace,
-    timed,
-    upstream_cache_namespace,
 };
 use crate::server::{
     authentication::authorize,

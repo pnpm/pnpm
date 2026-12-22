@@ -1,6 +1,6 @@
 use super::{
+    super::TarballStorage,
     AttachmentPaths,
-    TarballStorage,
 };
 use pnpr_error::RegistryError;
 use tempfile::TempDir;

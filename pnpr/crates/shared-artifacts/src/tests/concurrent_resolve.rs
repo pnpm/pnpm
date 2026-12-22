@@ -1,8 +1,10 @@
 use super::{
-    RESOLVE_CONCURRENCY,
-    SharedArtifactStore,
+    super::{
+        SharedArtifactStore,
+        artifact_identity::is_variant_file,
+        resolve::RESOLVE_CONCURRENCY,
+    },
     for_platform,
-    is_variant_file,
     publication_request,
 };
 use async_trait::async_trait;

@@ -1,6 +1,6 @@
-use super::{
+use super::super::{
     AppState,
-    UpstreamCacheSubtree,
+    ecosystem::UpstreamCacheSubtree,
     not_found,
 };
 use axum::{

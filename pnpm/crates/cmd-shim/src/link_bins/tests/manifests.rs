@@ -1,4 +1,4 @@
-use super::{
+use super::super::{
     LinkBinsError,
     LinkBinsOptions,
     link_bins,

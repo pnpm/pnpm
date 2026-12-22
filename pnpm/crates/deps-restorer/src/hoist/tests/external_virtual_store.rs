@@ -1,7 +1,9 @@
 use super::{
-    HoistInputs,
-    build_hoist_graph,
-    get_hoisted_dependencies,
+    super::{
+        HoistInputs,
+        build_hoist_graph,
+        get_hoisted_dependencies,
+    },
     kinds_for,
     make_lockfile_data,
     pats,

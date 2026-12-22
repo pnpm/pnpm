@@ -1,8 +1,10 @@
 //! The checks footer lines about the lifecycle scripts a command ran.
 
 use super::{
-    super::Output,
-    ReporterState,
+    super::{
+        Output,
+        ReporterState,
+    },
     count_words,
     list_names,
     sanitize,

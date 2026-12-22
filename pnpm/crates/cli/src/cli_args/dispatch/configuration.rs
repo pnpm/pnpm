@@ -1,11 +1,20 @@
 use super::{
-    CliArgs,
-    CliCommand,
-    ConfigWarnings,
-    DefaultReporterSetup,
-    ReporterType,
-    configure_default_reporter,
-    configure_max_log_level,
+    super::{
+        cli_command::{
+            CliArgs,
+            CliCommand,
+        },
+        config_warnings::{
+            ConfigWarnings,
+            warn_shared_workspace_lockfile_outside_workspace,
+        },
+        reporter::{
+            DefaultReporterSetup,
+            ReporterType,
+            configure_default_reporter,
+            configure_max_log_level,
+        },
+    },
     dependency_filters::{
         SelectorBase,
         filter_prod_project_parts,
@@ -13,7 +22,6 @@ use super::{
     },
     routing::now_millis,
     seed_config,
-    warn_shared_workspace_lockfile_outside_workspace,
 };
 use crate::{
     cli_args::{
@@ -381,7 +389,8 @@ fn apply_workspace_execution_config(
     if execution.bail || execution.no_bail {
         cfg.cli_settings.insert("bail".to_string());
     }
-    cfg.bail = super::resolve_bool_override(execution.bail, execution.no_bail, cfg.bail);
+    cfg.bail =
+        super::super::install::resolve_bool_override(execution.bail, execution.no_bail, cfg.bail);
 }
 
 fn apply_lifecycle_output_config(
@@ -414,12 +423,15 @@ fn apply_workspace_ordering_and_selection_config(
     if workspace.ordering.sort || workspace.ordering.no_sort {
         cfg.cli_settings.insert("sort".to_string());
     }
-    cfg.sort =
-        super::resolve_bool_override(workspace.ordering.sort, workspace.ordering.no_sort, cfg.sort);
+    cfg.sort = super::super::install::resolve_bool_override(
+        workspace.ordering.sort,
+        workspace.ordering.no_sort,
+        cfg.sort,
+    );
     if workspace.ordering.reverse || workspace.ordering.no_reverse {
         cfg.cli_settings.insert("reverse".to_string());
     }
-    cfg.reverse = super::resolve_bool_override(
+    cfg.reverse = super::super::install::resolve_bool_override(
         workspace.ordering.reverse,
         workspace.ordering.no_reverse,
         cfg.reverse,
@@ -434,7 +446,7 @@ fn apply_selection_settings(
     if settings.include_workspace_root || settings.no_include_workspace_root {
         cfg.cli_settings.insert("includeWorkspaceRoot".to_string());
     }
-    cfg.include_workspace_root = super::resolve_bool_override(
+    cfg.include_workspace_root = super::super::install::resolve_bool_override(
         settings.include_workspace_root,
         settings.no_include_workspace_root,
         cfg.include_workspace_root,
@@ -442,7 +454,7 @@ fn apply_selection_settings(
     if settings.fail_if_no_match || settings.no_fail_if_no_match {
         cfg.cli_settings.insert("failIfNoMatch".to_string());
     }
-    cfg.fail_if_no_match = super::resolve_bool_override(
+    cfg.fail_if_no_match = super::super::install::resolve_bool_override(
         settings.fail_if_no_match,
         settings.no_fail_if_no_match,
         cfg.fail_if_no_match,

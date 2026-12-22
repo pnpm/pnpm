@@ -1,4 +1,4 @@
-use super::OutdatedDisplayVersions;
+use super::super::OutdatedDisplayVersions;
 use node_semver::Version;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::DependencyGroup;

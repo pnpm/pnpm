@@ -1,6 +1,6 @@
 use super::{
+    super::Tool,
     Config,
-    Tool,
 };
 use std::collections::HashMap;
 

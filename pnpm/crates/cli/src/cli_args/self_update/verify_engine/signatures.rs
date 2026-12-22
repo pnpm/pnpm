@@ -1,6 +1,6 @@
 use super::{
+    super::SelfUpdateError,
     EngineComponent,
-    SelfUpdateError,
     classify_signature_failures,
 };
 use base64::Engine as _;

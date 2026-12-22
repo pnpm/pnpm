@@ -1,6 +1,6 @@
 use super::{
+    super::NpmrcAuth,
     NoEnv,
-    NpmrcAuth,
     TEST_CA_PEM,
     default_auth_token,
 };

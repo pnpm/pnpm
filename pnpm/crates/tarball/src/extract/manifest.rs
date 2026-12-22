@@ -1,4 +1,4 @@
-use super::TarballError;
+use super::super::TarballError;
 use pnpm_package_manifest::{
     BuildTriggers,
     PackageBin,

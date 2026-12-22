@@ -1,14 +1,18 @@
 use super::{
+    super::{
+        IgnoreEntryFilter,
+        MAX_UNTRUSTED_PREALLOC_BYTES,
+        TarLimits,
+        TarballError,
+        extract::{
+            ExtractedResource,
+            StreamedResource,
+        },
+        extract_archive_bytes,
+        extract_resource_stream,
+        post_download_semaphore,
+    },
     ContentCoding,
-    ExtractedResource,
-    IgnoreEntryFilter,
-    MAX_UNTRUSTED_PREALLOC_BYTES,
-    StreamedResource,
-    TarLimits,
-    TarballError,
-    extract_archive_bytes,
-    extract_resource_stream,
-    post_download_semaphore,
     spawn_extraction,
     verify_tarball_integrity,
 };

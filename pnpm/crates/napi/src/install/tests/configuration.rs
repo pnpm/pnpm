@@ -1,5 +1,5 @@
 use super::{
-    NetworkConfigInput,
+    super::NetworkConfigInput,
     build_overlay,
     install_options,
     network_config,
@@ -167,7 +167,7 @@ fn invalid_layout_and_network_values_are_rejected() {
     assert_invalid_option(&options, "networkConfig.localAddress");
 }
 
-fn assert_invalid_option(options: &super::InstallOptions, option: &str) {
+fn assert_invalid_option(options: &super::super::InstallOptions, option: &str) {
     let Err(error) = build_overlay(options, false) else {
         panic!("an invalid `{option}` must be rejected");
     };

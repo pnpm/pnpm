@@ -1,7 +1,7 @@
 //! The auth database on a local primary that serves libsql's newer sync
 //! protocol, as Turso Cloud does, read directly or through an embedded replica.
 
-use super::{
+use super::super::{
     LibsqlAuth,
     TokenBackend,
     UpsertOutcome,

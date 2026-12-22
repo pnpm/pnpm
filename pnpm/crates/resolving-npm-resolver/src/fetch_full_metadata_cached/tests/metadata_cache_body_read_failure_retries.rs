@@ -1,9 +1,11 @@
 use super::{
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     PACKAGE_BODY,
     corrupt_gzip_body_mock,
     fast_retry_opts,
-    fetch_full_metadata_cached,
 };
 use crate::mirror::{
     FULL_META_DIR,

@@ -1,7 +1,7 @@
 use super::{
+    super::create_npm_resolution_verifier,
     FAKE_INTEGRITY,
     ScopeHook,
-    create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,

@@ -1,7 +1,7 @@
 use super::{
+    super::PublishTime,
     CAPACITY,
     DistOrigin,
-    PublishTime,
     VersionTgz,
     VersionTgzCache,
 };

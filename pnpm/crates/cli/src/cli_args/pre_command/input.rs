@@ -1,9 +1,13 @@
 pub(super) mod bootstrap_argv;
 
 use super::{
-    CliCommand,
-    CliNetworkArgs,
-    ReporterFlags,
+    super::{
+        cli_command::{
+            CliCommand,
+            CliNetworkArgs,
+        },
+        reporter::ReporterFlags,
+    },
     pre_command_emit,
 };
 use crate::{

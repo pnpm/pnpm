@@ -1,8 +1,8 @@
 use super::{
     super::{
+        super::lock_recoverable,
         ChildrenOwner,
         TreeCtx,
-        lock_recoverable,
     },
     alias_mask::AliasMask,
     path_chain::{

@@ -124,7 +124,7 @@ impl super::mode::RunMode {
     pub(super) fn materialization_execution<'r>(
         &mut self,
         (owned, execution): (&'r super::owned::InstallOwned, super::InstallExecution),
-        options: &super::InstallRunOptions<'_, '_>,
+        options: &super::super::InstallRunOptions<'_, '_>,
         take_frozen_path: bool,
         early_host_detection: Option<pnpm_deps_restorer::materialization_plan::HostDetection>,
         prefix: &'r str,

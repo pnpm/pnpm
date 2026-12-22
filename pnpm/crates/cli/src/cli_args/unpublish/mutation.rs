@@ -1,10 +1,12 @@
 use super::{
+    super::deprecate::{
+        DEPRECATION_ERROR_BODY_LIMIT,
+        DeprecateContext,
+        DeprecateError,
+        registry_operation_failed,
+        write_error_for_status,
+    },
     AuthType,
-    DEPRECATION_ERROR_BODY_LIMIT,
-    DeprecateContext,
-    DeprecateError,
-    registry_operation_failed,
-    write_error_for_status,
 };
 use crate::cli_args::registry_client::{
     OtpHost,

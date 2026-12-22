@@ -4,13 +4,15 @@ use pnpm_resolving_resolver_base::ResolutionVerifier;
 use tempfile::TempDir;
 
 use super::{
-    FailFor,
-    ReplacedCandidate,
-    ReplacedEntries,
+    super::{
+        FailFor,
+        ReplacedCandidate,
+        ReplacedEntries,
+        VerifyLockfileResolutionsOptions,
+        parse,
+        verify_lockfile_resolutions,
+    },
     URL_SUBDEP_LOCKFILE,
-    VerifyLockfileResolutionsOptions,
-    parse,
-    verify_lockfile_resolutions,
 };
 use crate::{
     ExoticSubdepsPolicy,

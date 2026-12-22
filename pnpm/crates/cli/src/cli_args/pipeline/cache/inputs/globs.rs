@@ -1,13 +1,15 @@
 use super::{
-    super::output_globs::strip_cur_dir_prefixes,
+    super::{
+        OutputGlobs,
+        TaskCache,
+        check_ancestors,
+        check_input_directories,
+        output_globs::strip_cur_dir_prefixes,
+        validate_relative_path,
+    },
     HashedFile,
-    OutputGlobs,
-    TaskCache,
-    check_ancestors,
-    check_input_directories,
     is_excluded_input,
     output_residue,
-    validate_relative_path,
 };
 use miette::IntoDiagnostic;
 use std::{

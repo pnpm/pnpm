@@ -1,7 +1,9 @@
 use super::{
-    StalenessReason,
+    super::{
+        StalenessReason,
+        satisfies_package_manifest,
+    },
     manifest_from_json,
-    satisfies_package_manifest,
 };
 use crate::Lockfile;
 use text_block_macros::text_block;

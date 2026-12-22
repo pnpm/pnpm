@@ -1,16 +1,20 @@
 use super::{
-    ImporterPeerInput,
-    ResolvePeersOptions,
-    WorkspacePeerSettings,
+    super::{
+        ImporterPeerInput,
+        ResolvePeersOptions,
+        WorkspacePeerSettings,
+        resolve_peers,
+        resolve_peers_workspace,
+        test_support::{
+            linked_package,
+            package,
+            resolve_result,
+            tree_node,
+            walker_for_tests,
+        },
+    },
     graph_node,
-    linked_package,
-    package,
     peer_id_pair,
-    resolve_peers,
-    resolve_peers_workspace,
-    resolve_result,
-    tree_node,
-    walker_for_tests,
 };
 use crate::{
     node_id::NodeId,

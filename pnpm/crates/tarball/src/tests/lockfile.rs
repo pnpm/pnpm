@@ -1,5 +1,5 @@
 use super::{
-    FetchTarballForResolution,
+    super::FetchTarballForResolution,
     fast_retry_opts,
     gzipped_archive,
     tempdir_with_leaked_path,

@@ -1,10 +1,12 @@
 use super::{
-    HoistOpts,
-    RcByPtr,
+    super::{
+        HoistOpts,
+        RcByPtr,
+        hoist,
+    },
     child_of,
     dep_key,
     empty_lockfile,
-    hoist,
     nm_hoist,
     pkg_metadata_with_peer,
     pkg_name,

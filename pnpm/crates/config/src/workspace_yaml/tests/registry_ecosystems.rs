@@ -1,7 +1,7 @@
 //! The `ecosystem` a `registries` entry names, and the rules that span the
 //! whole map because of it.
 
-use super::{
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
 };

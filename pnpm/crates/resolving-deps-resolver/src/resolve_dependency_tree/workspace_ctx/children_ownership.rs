@@ -1,7 +1,9 @@
 use super::{
+    super::{
+        UpdateReuseScope,
+        lock_recoverable,
+    },
     TreeCtx,
-    UpdateReuseScope,
-    lock_recoverable,
 };
 use crate::{
     node_id::NodeId,

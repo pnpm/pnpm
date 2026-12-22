@@ -1,6 +1,8 @@
 use super::{
-    ResolveDependencyTreeError,
-    TreeCtx,
+    super::{
+        ResolveDependencyTreeError,
+        tree_ctx::TreeCtx,
+    },
     non_local_subdeps::validate_and_record_non_local_manifest,
     package_root_link::link_file_deps_inside_package,
 };

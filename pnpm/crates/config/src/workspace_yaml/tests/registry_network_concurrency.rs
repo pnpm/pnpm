@@ -1,6 +1,6 @@
 //! The `networkConcurrency` a `registries` entry sets.
 
-use super::{
+use super::super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
 };

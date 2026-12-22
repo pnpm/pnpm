@@ -1,11 +1,13 @@
 use super::{
-    AssembleReleasePlanOptions,
-    DependencyUpdate,
+    super::{
+        AssembleReleasePlanOptions,
+        DependencyUpdate,
+        assemble_release_plan,
+        materialize_workspace_range,
+    },
     assemble,
-    assemble_release_plan,
     make_intent,
     make_project,
-    materialize_workspace_range,
     release,
     release_names,
 };

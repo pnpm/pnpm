@@ -1,5 +1,5 @@
 use super::{
-    WORKSPACE_INSTALL_CONCURRENCY,
+    super::WORKSPACE_INSTALL_CONCURRENCY,
     canonical_cargo_path,
     run_cargo_metadata,
 };

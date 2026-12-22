@@ -1,9 +1,11 @@
 use pretty_assertions::assert_eq;
 
 use super::{
-    FetchFullMetadataCachedOptions,
+    super::{
+        FetchFullMetadataCachedOptions,
+        fetch_full_metadata_cached,
+    },
     PACKAGE_BODY,
-    fetch_full_metadata_cached,
     no_retry_opts,
 };
 use crate::mirror::{

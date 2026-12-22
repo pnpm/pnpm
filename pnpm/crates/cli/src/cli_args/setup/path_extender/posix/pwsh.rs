@@ -2,11 +2,13 @@
 //! `setup` writes to it.
 
 use super::{
-    AddDirToEnvPathOpts,
-    AddingPosition,
-    ConfigReport,
-    PathExtenderError,
-    PathExtenderReport,
+    super::{
+        AddDirToEnvPathOpts,
+        AddingPosition,
+        ConfigReport,
+        PathExtenderError,
+        PathExtenderReport,
+    },
     update_shell_config,
 };
 use pnpm_cmd_shim::pwsh_quote;

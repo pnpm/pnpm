@@ -1,5 +1,5 @@
 use super::{
-    ConfigOverrides,
+    super::ConfigOverrides,
     argv,
     config_with_cli_registries,
 };

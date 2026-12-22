@@ -1,5 +1,5 @@
 use super::{
-    Config,
+    super::Config,
     HostNoHome,
 };
 use crate::esm_node_path_loader::esm_node_path_loader_import_flag;

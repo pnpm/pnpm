@@ -1,13 +1,17 @@
 use super::{
+    super::{
+        VerifyLockfileResolutionsOptions,
+        candidates::{
+            collect_matching_candidates,
+            run_fan_out_matched,
+        },
+        verify_lockfile_resolutions,
+    },
     AlwaysFail,
     FailFor,
     SINGLE_PKG_LOCKFILE,
     TWO_PKG_LOCKFILE,
-    VerifyLockfileResolutionsOptions,
-    collect_matching_candidates,
     parse,
-    run_fan_out_matched,
-    verify_lockfile_resolutions,
 };
 use crate::VerifyError;
 use pnpm_lockfile::LockfileResolution;

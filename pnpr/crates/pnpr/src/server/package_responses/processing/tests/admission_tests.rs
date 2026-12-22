@@ -1,12 +1,14 @@
 use super::{
-    AppState,
-    CanonicalPackageName,
-    PackumentProcessing,
+    super::{
+        AppState,
+        PackumentProcessing,
+    },
     Workers,
     document,
 };
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;
+use pnpr_package_name::CanonicalPackageName;
 use std::sync::{
     Arc,
     atomic::{

@@ -1,20 +1,24 @@
 use super::{
+    super::{
+        ForInstallsError,
+        NetworkSettings,
+        NoProxySetting,
+        PerRegistryTls,
+        ProxyConfig,
+        ProxyError,
+        ThrottledClient,
+        TlsConfig,
+        proxy::{
+            NoProxyMatcher,
+            parse_proxy_url,
+        },
+    },
     CappedDnsResolver,
-    ForInstallsError,
-    NetworkSettings,
-    NoProxyMatcher,
-    NoProxySetting,
-    PerRegistryTls,
-    ProxyConfig,
-    ProxyError,
     RecordingResolver,
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,
     TEST_CLIENT_PKCS1_KEY,
-    ThrottledClient,
-    TlsConfig,
     list,
-    parse_proxy_url,
 };
 use crate::proxy::strip_userinfo;
 use reqwest::{

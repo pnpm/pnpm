@@ -1,6 +1,6 @@
 use super::{
+    super::LinkBinsOptions,
     DirectoryBinPlan,
-    LinkBinsOptions,
 };
 use crate::{
     Host,
