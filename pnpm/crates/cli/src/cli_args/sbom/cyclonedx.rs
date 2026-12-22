@@ -182,9 +182,12 @@ fn cyclonedx_license_evidence(component: &SbomComponent) -> Option<serde_json::V
     }
     let evidence: Vec<serde_json::Value> = component.license_texts
         .iter()
-        .map(|text| {
+        .map(|entry| {
             serde_json::json!({
-                "license": { "text": { "contentType": "text/plain", "content": text } }
+                "license": {
+                    "name": entry.name,
+                    "text": { "contentType": "text/plain", "content": entry.content }
+                }
             })
         })
         .collect();

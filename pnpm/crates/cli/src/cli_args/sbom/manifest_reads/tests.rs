@@ -1,4 +1,6 @@
 use super::{
+    LicenseText,
+    MAX_LICENSE_FILE_SIZE,
     is_license_file_name,
     read_license_texts,
 };
@@ -14,7 +16,19 @@ fn license_texts_are_read_from_license_named_files_in_name_order() {
     std::fs::write(dir.join("README.md"), "readme").expect("write README.md");
     std::fs::create_dir(dir.join("licenses")).expect("create licenses dir");
 
-    assert_eq!(read_license_texts(dir), ["copying text", "mit text", "french text"]);
+    let mut budget = MAX_LICENSE_FILE_SIZE;
+    assert_eq!(
+        read_license_texts(dir, &mut budget),
+        [
+            LicenseText { name: "COPYING".into(), content: "copying text".into() },
+            LicenseText { name: "LICENSE".into(), content: "mit text".into() },
+            LicenseText { name: "licence.txt".into(), content: "french text".into() },
+        ]
+    );
+    assert_eq!(
+        budget,
+        MAX_LICENSE_FILE_SIZE - "copying text".len() - "mit text".len() - "french text".len()
+    );
 }
 
 #[test]
@@ -22,13 +36,51 @@ fn license_texts_skip_files_that_are_not_text() {
     let tmp = tempfile::TempDir::new().expect("create temp dir");
     std::fs::write(tmp.path().join("LICENSE"), [0xFF, 0xFE]).expect("write non-UTF-8 LICENSE");
 
-    assert!(read_license_texts(tmp.path()).is_empty());
+    let mut budget = MAX_LICENSE_FILE_SIZE;
+    assert!(read_license_texts(tmp.path(), &mut budget).is_empty());
+}
+
+#[test]
+fn license_texts_skip_oversized_files_and_respect_budget() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let dir = tmp.path();
+    std::fs::write(dir.join("LICENSE-huge"), vec![b'a'; MAX_LICENSE_FILE_SIZE + 1])
+        .expect("write oversized LICENSE");
+    std::fs::write(dir.join("LICENSE-small"), "ok").expect("write LICENSE-small");
+
+    let mut budget = MAX_LICENSE_FILE_SIZE * 2;
+    assert_eq!(
+        read_license_texts(dir, &mut budget),
+        [LicenseText { name: "LICENSE-small".into(), content: "ok".into() }]
+    );
+
+    let mut tiny_budget = 1;
+    assert!(read_license_texts(dir, &mut tiny_budget).is_empty());
+}
+
+#[cfg(unix)]
+#[test]
+fn license_texts_skip_symlinks_and_fifos() {
+    let tmp = tempfile::TempDir::new().expect("create temp dir");
+    let outside = tempfile::TempDir::new().expect("create outside dir");
+    let secret = outside.path().join("secret.txt");
+    std::fs::write(&secret, "secret text").expect("write secret");
+    std::os::unix::fs::symlink(&secret, tmp.path().join("LICENSE")).expect("create symlink");
+    let status = std::process::Command::new("mkfifo")
+        .arg(tmp.path().join("COPYING"))
+        .status()
+        .expect("run mkfifo");
+    assert!(status.success(), "mkfifo failed");
+
+    let mut budget = MAX_LICENSE_FILE_SIZE;
+    assert!(read_license_texts(tmp.path(), &mut budget).is_empty());
 }
 
 #[test]
 fn license_texts_of_a_missing_directory_are_empty() {
     let tmp = tempfile::TempDir::new().expect("create temp dir");
-    assert!(read_license_texts(&tmp.path().join("missing")).is_empty());
+    let mut budget = MAX_LICENSE_FILE_SIZE;
+    assert!(read_license_texts(&tmp.path().join("missing"), &mut budget).is_empty());
 }
 
 #[test]

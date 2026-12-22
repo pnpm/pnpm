@@ -125,6 +125,21 @@ enum MetadataSource {
     InstalledPackages,
 }
 
+/// Whether `--gather-license-texts` collects license file contents for
+/// `CycloneDX` evidence.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum LicenseTextMode {
+    #[default]
+    Skip,
+    Gather,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct LicenseText {
+    name: String,
+    content: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum SbomFormat {
     #[clap(name = "cyclonedx")]
@@ -239,7 +254,7 @@ struct SbomComponent {
     integrity: Option<String>,
     tarball_url: Option<String>,
     license: Option<String>,
-    license_texts: Vec<String>,
+    license_texts: Vec<LicenseText>,
     description: Option<String>,
     author: Option<String>,
     homepage: Option<String>,
@@ -327,7 +342,7 @@ impl SbomArgs {
             self.dependencies.exclude_peers,
             filter_ids.as_deref(),
             &installed,
-            self.document.gather_license_texts,
+            self.license_text_mode(),
         )?;
         self.write_single_sbom(&result, &self.serialize(&result, &authors, false))
     }
@@ -385,6 +400,14 @@ impl SbomArgs {
             MetadataSource::Lockfile
         } else {
             MetadataSource::InstalledPackages
+        }
+    }
+
+    fn license_text_mode(&self) -> LicenseTextMode {
+        if self.document.gather_license_texts {
+            LicenseTextMode::Gather
+        } else {
+            LicenseTextMode::Skip
         }
     }
 
@@ -489,7 +512,7 @@ impl SbomArgs {
                 self.dependencies.exclude_peers,
                 Some(&filter),
                 installed,
-                self.document.gather_license_texts,
+                self.license_text_mode(),
             )?;
             // A project with no manifest of its own describes nothing.
             if result.root_name == "unknown" {

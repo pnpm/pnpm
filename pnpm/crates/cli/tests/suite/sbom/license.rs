@@ -274,9 +274,6 @@ fn sbom_reads_the_legacy_licenses_list_of_a_linked_workspace_project() {
     assert_eq!(package["licenseConcluded"], "MIT");
 }
 
-/// `--gather-license-texts` attaches the license files of each installed
-/// package as `CycloneDX` license evidence, leaving the declared license
-/// unchanged.
 #[test]
 fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
     let tmp = copy_fixture("simple-sbom");
@@ -302,6 +299,7 @@ fn sbom_cyclonedx_gathers_license_texts_of_installed_packages() {
         component["evidence"]["licenses"],
         serde_json::json!([{
             "license": {
+                "name": "LICENSE",
                 "text": { "contentType": "text/plain", "content": "MIT License\n\nCopyright (c) 2024" }
             }
         }]),
@@ -322,8 +320,6 @@ fn sbom_cyclonedx_omits_license_evidence_without_the_flag() {
     );
 }
 
-/// `--lockfile-only` never reads the installed packages, so no license
-/// text can be attached.
 #[test]
 fn sbom_cyclonedx_gather_license_texts_with_lockfile_only_has_no_evidence() {
     let tmp = copy_fixture("simple-sbom");
@@ -335,6 +331,30 @@ fn sbom_cyclonedx_gather_license_texts_with_lockfile_only_has_no_evidence() {
     assert!(
         cyclonedx_component(&bom, "is-positive").get("evidence").is_none(),
         "--lockfile-only does not read package files",
+    );
+}
+
+#[test]
+fn sbom_cyclonedx_gathers_license_texts_of_linked_workspace_dependencies() {
+    let tmp = copy_fixture("workspace-sbom-populated");
+    fs::write(tmp.path().join("shared-lib/LICENSE"), "Workspace License Text")
+        .expect("write workspace LICENSE");
+
+    let app = tmp.path().join("app-a");
+    let bom = parse_sbom_output(
+        &pacquet(&app, ["sbom", "--sbom-format", "cyclonedx", "--gather-license-texts"])
+            .output()
+            .expect("run pacquet"),
+    );
+
+    assert_eq!(
+        cyclonedx_component(&bom, "shared-lib")["evidence"]["licenses"],
+        serde_json::json!([{
+            "license": {
+                "name": "LICENSE",
+                "text": { "contentType": "text/plain", "content": "Workspace License Text" }
+            }
+        }]),
     );
 }
 

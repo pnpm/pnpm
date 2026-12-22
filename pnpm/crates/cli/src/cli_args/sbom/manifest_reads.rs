@@ -1,5 +1,7 @@
 use super::{
     HashSet,
+    LicenseText,
+    LicenseTextMode,
     Path,
     PathBuf,
     PkgNameVerPeer,
@@ -13,6 +15,12 @@ use super::{
     extract_repository,
     safe_read_package_json_from_dir,
 };
+use crate::cli_args::license_file::{
+    MAX_LICENSE_FILE_SIZE,
+    read_license_file_bounded,
+};
+
+const MAX_TOTAL_LICENSE_TEXTS_BYTES: usize = 64 * 1024 * 1024;
 
 /// The installed manifests the walk reads component metadata from.
 ///
@@ -26,20 +34,38 @@ pub(super) struct ManifestReads {
     described: HashSet<String>,
     /// Package directories already read, whether a manifest was found or not.
     read_dirs: HashSet<PathBuf>,
-    /// `--gather-license-texts`: components also carry the license texts
-    /// found in their installed package directory.
-    gather_license_texts: bool,
+    /// `--gather-license-texts`: whether components also carry the license
+    /// texts found in their installed package directory.
+    license_texts: LicenseTextMode,
+    /// Remaining byte budget for gathered license texts across the report.
+    remaining_license_bytes: usize,
 }
 
 impl ManifestReads {
-    pub(super) fn new(gather_license_texts: bool) -> Self {
-        Self { gather_license_texts, ..Default::default() }
+    pub(super) fn new(license_texts: LicenseTextMode) -> Self {
+        Self {
+            license_texts,
+            remaining_license_bytes: match license_texts {
+                LicenseTextMode::Skip => 0,
+                LicenseTextMode::Gather => MAX_TOTAL_LICENSE_TEXTS_BYTES,
+            },
+            ..Default::default()
+        }
     }
 
     /// Records that `purl`'s component already carries a manifest's
     /// metadata, such as a linked workspace project's own.
     pub(super) fn mark_described(&mut self, purl: String) {
         self.described.insert(purl);
+    }
+
+    /// Reads license texts from `dir` when `--gather-license-texts` is
+    /// enabled and the report budget has room left.
+    pub(super) fn read_license_texts(&mut self, dir: &Path) -> Vec<LicenseText> {
+        if self.license_texts != LicenseTextMode::Gather || self.remaining_license_bytes == 0 {
+            return Vec::new();
+        }
+        read_license_texts(dir, &mut self.remaining_license_bytes)
     }
 
     /// Fills `component`'s metadata from the copy of `key` installed in
@@ -64,8 +90,8 @@ impl ManifestReads {
         if self.read_dirs.contains(&pkg_dir) {
             return;
         }
-        if self.gather_license_texts {
-            component.license_texts = read_license_texts(&pkg_dir);
+        if component.license_texts.is_empty() {
+            component.license_texts = self.read_license_texts(&pkg_dir);
         }
         let manifest = safe_read_package_json_from_dir(&pkg_dir);
         self.read_dirs.insert(pkg_dir);
@@ -83,21 +109,40 @@ impl ManifestReads {
 }
 
 /// The license texts shipped in an installed package directory, ordered by
-/// file name. Best-effort: entries that cannot be read as text are skipped.
-fn read_license_texts(pkg_dir: &Path) -> Vec<String> {
+/// file name. Best-effort: symlinks, non-regular files, oversized files,
+/// and entries that cannot be read as UTF-8 are skipped.
+fn read_license_texts(pkg_dir: &Path, remaining_bytes: &mut usize) -> Vec<LicenseText> {
     let Ok(entries) = std::fs::read_dir(pkg_dir) else {
         return Vec::new();
     };
     let mut file_names: Vec<_> = entries
         .flatten()
+        .filter(|entry| {
+            is_license_file_name(&entry.file_name())
+                && entry.file_type().is_ok_and(|kind| kind.is_file())
+        })
         .map(|entry| entry.file_name())
-        .filter(|name| is_license_file_name(name))
         .collect();
     file_names.sort_unstable();
-    file_names
-        .into_iter()
-        .filter_map(|name| std::fs::read_to_string(pkg_dir.join(name)).ok())
-        .collect()
+    let mut texts = Vec::new();
+    for file_name in file_names {
+        if *remaining_bytes == 0 {
+            break;
+        }
+        let Some(name) = file_name.to_str() else {
+            continue;
+        };
+        let max_bytes = (*remaining_bytes).min(MAX_LICENSE_FILE_SIZE);
+        let Some(bytes) = read_license_file_bounded(&pkg_dir.join(&file_name), max_bytes) else {
+            continue;
+        };
+        let Ok(content) = String::from_utf8(bytes) else {
+            continue;
+        };
+        *remaining_bytes = remaining_bytes.saturating_sub(content.len());
+        texts.push(LicenseText { name: name.to_owned(), content });
+    }
+    texts
 }
 
 fn is_license_file_name(name: &std::ffi::OsStr) -> bool {
