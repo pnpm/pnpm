@@ -2,7 +2,6 @@ use super::{
     app,
     app_allowing_deletes,
     basic,
-    body_bytes,
     digest_of,
     get,
     image_manifest,
@@ -13,7 +12,10 @@ use super::{
     strip_referrer_metadata,
     token,
 };
-use crate::pausing_store;
+use crate::{
+    ecosystem::body_bytes,
+    pausing_store,
+};
 use axum::{
     body::Body,
     http::{

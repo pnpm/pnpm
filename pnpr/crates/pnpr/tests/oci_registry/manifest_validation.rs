@@ -1,7 +1,6 @@
 use super::{
     app,
     basic,
-    body_bytes,
     digest_of,
     get,
     image_manifest,
@@ -9,6 +8,7 @@ use super::{
     push_image,
     token,
 };
+use crate::ecosystem::body_bytes;
 use axum::{
     body::Body,
     http::{

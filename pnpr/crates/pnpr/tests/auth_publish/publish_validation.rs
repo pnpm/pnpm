@@ -2,14 +2,16 @@ use super::{
     add_user_and_get_token,
     body_bytes,
     body_json,
+    put_json,
+    router,
+    static_config,
+};
+use crate::npm::{
     npm_tgz,
     npm_tgz_with,
     publish_doc,
-    put_json,
-    router,
     sha1_hex,
     sri_sha512,
-    static_config,
 };
 use axum::{
     body::Body,

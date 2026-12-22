@@ -1,6 +1,5 @@
 use super::{
     append_unused_filtered_patch,
-    append_workspace_yaml_key,
     pacquet,
     setup_configured_patch,
     setup_configured_patch_with_allow_unused,
@@ -8,6 +7,7 @@ use super::{
     setup_filtered_patch_workspace,
     setup_patch_remove_project,
 };
+use crate::_utils::append_workspace_yaml_key;
 #[cfg(unix)]
 use crate::_utils::{
     terminal::Terminal,

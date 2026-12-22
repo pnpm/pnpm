@@ -1,9 +1,6 @@
 pub(super) use candidates::current_versions_from_importer;
 
-use super::{
-    github_actions,
-    workspace::project_dir,
-};
+use super::workspace::project_dir;
 use crate::cli_args::{
     catalogs::configured_catalogs,
     ecosystem_deps::{
@@ -32,6 +29,7 @@ use pnpm_config::{
     TrustPolicy,
 };
 use pnpm_config_parse_overrides::parse_overrides_iter;
+use pnpm_github_actions as github_actions;
 use pnpm_lockfile::Lockfile;
 use pnpm_matcher::{
     Matcher,

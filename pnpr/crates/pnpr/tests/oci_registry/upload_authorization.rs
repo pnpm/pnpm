@@ -1,12 +1,14 @@
 use super::{
-    body_bytes,
     digest_of,
     get,
     oci_config,
     push_blob,
     push_image,
 };
-use crate::pausing_store;
+use crate::{
+    ecosystem::body_bytes,
+    pausing_store,
+};
 use axum::{
     Router,
     body::Body,

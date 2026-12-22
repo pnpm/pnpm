@@ -1,6 +1,5 @@
 use super::{
     JSON,
-    body_bytes,
     get,
     pypi_config,
     upload_form,
@@ -9,6 +8,7 @@ use super::{
 };
 use crate::{
     ecosystem as common,
+    ecosystem::body_bytes,
     tokens::issue_token,
 };
 use axum::{

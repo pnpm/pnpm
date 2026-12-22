@@ -5,17 +5,19 @@ use super::{
     PARENT,
     PEER_A,
     PEER_C,
-    append_workspace_yaml_key,
     dep_spec,
     disable_dedupe_peer_dependents,
     list_virtual_store,
-    lockfile_package_keys,
     pacquet,
-    set_ignore_dependencies,
     setup,
     setup_with_own_registry,
     virtual_store_has,
     write_manifest,
+};
+use crate::_utils::{
+    append_workspace_yaml_key,
+    lockfile_package_keys,
+    set_ignore_dependencies,
 };
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_package_manifest::{

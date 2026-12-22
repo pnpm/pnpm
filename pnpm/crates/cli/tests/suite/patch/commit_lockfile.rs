@@ -2,11 +2,11 @@
 //! patched.
 
 use super::{
-    append_workspace_yaml_key,
     pacquet,
     setup_installed,
     write_patch_edit,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,

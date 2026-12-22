@@ -1,13 +1,13 @@
 use super::{
     app,
     basic,
-    body_bytes,
     get,
     oci_config,
     push_blob,
     push_image,
     token,
 };
+use crate::ecosystem::body_bytes;
 use axum::{
     body::Body,
     http::{

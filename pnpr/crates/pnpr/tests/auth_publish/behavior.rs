@@ -2,13 +2,17 @@ use super::{
     add_user_and_get_token,
     body_bytes,
     body_json,
-    npm_tgz,
-    publish_doc,
     router,
-    sri_sha512,
     static_config,
 };
-use crate::storage as common;
+use crate::{
+    npm::{
+        npm_tgz,
+        publish_doc,
+        sri_sha512,
+    },
+    storage as common,
+};
 use axum::{
     body::Body,
     http::{

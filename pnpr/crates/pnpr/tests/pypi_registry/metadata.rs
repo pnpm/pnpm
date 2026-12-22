@@ -1,8 +1,10 @@
 use super::{
     JSON,
-    body_bytes,
     get,
     pypi_config,
+};
+use crate::ecosystem::{
+    body_bytes,
     sha256_hex,
 };
 use axum::http::StatusCode;

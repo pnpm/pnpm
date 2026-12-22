@@ -1,9 +1,9 @@
 use super::{
     IS_POSITIVE_PATCH,
-    append_workspace_yaml_key,
     pacquet,
     read_wanted_lockfile,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,

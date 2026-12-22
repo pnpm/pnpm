@@ -6,7 +6,6 @@ use super::{
     IS_POSITIVE_POSTINSTALL_PATCH,
     MANIFEST_DELETION_PATCH,
     MARKER_PATCH,
-    append_workspace_yaml_key,
     assert_patch_apply_failure,
     assert_patch_install_scenario,
     is_positive_store_row,
@@ -19,6 +18,7 @@ use super::{
     setup_configured_patch_with_yaml,
     snapshot_keys,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
 use pnpm_testing_utils_registry::{
     bin::{

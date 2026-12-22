@@ -1,7 +1,4 @@
-use super::{
-    UpdateArgs,
-    github_actions,
-};
+use super::UpdateArgs;
 use crate::{
     cli_args::{
         ecosystem_deps::excludes_only,
@@ -23,6 +20,7 @@ use crate::{
 };
 use miette::Context;
 use pnpm_config::Config;
+use pnpm_github_actions as github_actions;
 use pnpm_matcher::Matcher;
 use pnpm_package_manager::{
     Update,

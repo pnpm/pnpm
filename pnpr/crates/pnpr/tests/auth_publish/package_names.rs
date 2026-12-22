@@ -1,10 +1,10 @@
 use super::{
     add_user_and_get_token,
     body_bytes,
-    publish_doc,
     router,
     static_config,
 };
+use crate::npm::publish_doc;
 use axum::{
     body::Body,
     http::{

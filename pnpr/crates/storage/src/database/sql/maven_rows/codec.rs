@@ -2,11 +2,13 @@ use super::{
     super::{
         PackageKey,
         adapter::{
+            Connection,
             Query,
             Row,
         },
         cargo_rows::{
             bad_request,
+            insert_owners,
             take_optional_string,
             take_owners,
         },
@@ -20,11 +22,7 @@ use super::{
     MAVEN_STATE_VERSION,
     MavenEnvelope,
     MavenRows,
-    adapter::Connection,
-    cargo_rows::{
-        check_format_version,
-        insert_owners,
-    },
+    cargo_rows::check_format_version,
     is_snapshot,
 };
 use pnpr_error::Result;

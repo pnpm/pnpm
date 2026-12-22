@@ -1,16 +1,20 @@
 use super::{
     DEP,
     add_workspace_package,
-    importer_specifier,
-    importer_version,
-    lockfile_package_keys,
     pacquet,
-    read_lockfile,
     set_overrides,
     setup,
     write_manifest,
 };
-use crate::_utils;
+use crate::{
+    _utils,
+    _utils::{
+        importer_specifier,
+        importer_version,
+        lockfile_package_keys,
+        read_lockfile,
+    },
+};
 use assert_cmd::assert::OutputAssertExt;
 use pretty_assertions::assert_eq;
 use std::{

@@ -3,7 +3,7 @@
 //! `requires-python` is to an interpreter what `engines.runtime` is to a
 //! Node.js runtime, so `runtimeOnFail` decides this the same way.
 
-use super::Interpreter;
+use super::super::host::Interpreter;
 use miette::{
     Result,
     bail,

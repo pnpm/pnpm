@@ -1,8 +1,8 @@
 use super::{
     pacquet,
-    read_lockfile,
     setup,
 };
+use crate::_utils::read_lockfile;
 use assert_cmd::assert::OutputAssertExt;
 use pretty_assertions::assert_eq;
 use std::fs;

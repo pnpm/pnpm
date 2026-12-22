@@ -6,11 +6,13 @@ use super::{
     add_user_and_get_token,
     body_bytes,
     body_json,
-    publish_doc,
     router,
     static_config,
 };
-use crate::npm::tgz_of;
+use crate::npm::{
+    publish_doc,
+    tgz_of,
+};
 use axum::{
     body::Body,
     http::{

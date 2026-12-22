@@ -3,15 +3,17 @@ use super::{
     app,
     app_allowing_deletes,
     basic,
-    body_bytes,
     check_protocol_surface,
     digest_of,
     get,
     image_manifest,
     oci_config,
     push_image,
-    sha256_hex,
     token,
+};
+use crate::ecosystem::{
+    body_bytes,
+    sha256_hex,
 };
 use axum::{
     body::Body,
