@@ -435,7 +435,7 @@ fn alias_scripts_follow_a_symlink_when_the_default_path_lacks_readlink() {
 /// reach.
 #[cfg(windows)]
 mod windows_alias_scripts {
-    use super::create_alias_scripts;
+    use super::super::create_alias_scripts;
     use command_extra::CommandExtra;
     use std::path::Path;
 
