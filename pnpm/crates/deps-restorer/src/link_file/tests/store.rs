@@ -1,7 +1,6 @@
 #[cfg(unix)]
 use super::{
     super::{
-        Host,
         LINK_STATE_CLONE,
         LINK_STATE_COPY,
         LINK_STATE_HARDLINK,
@@ -12,6 +11,8 @@ use super::{
     STORE_ENTRY,
     write_source,
 };
+#[cfg(unix)]
+use pnpm_fs::Host;
 #[cfg(unix)]
 use pnpm_fs::{
     FileMode,

@@ -11,12 +11,8 @@ pub(crate) use cached_rows::{
 };
 
 use super::{
-    Arc,
     ArchiveStoreProjection,
-    HashMap,
-    IntoParallelIterator,
     PackageContentCheck,
-    ParallelIterator,
     TarballError,
 };
 use pnpm_package_manifest::{
@@ -37,6 +33,14 @@ use pnpm_store_dir::{
     SharedVerifiedFilesCache,
     StoreDir,
     files_maps,
+};
+use rayon::prelude::{
+    IntoParallelIterator,
+    ParallelIterator,
+};
+use std::{
+    collections::HashMap,
+    sync::Arc,
 };
 
 /// Pre-fetched cas-paths map shared across all per-snapshot futures.

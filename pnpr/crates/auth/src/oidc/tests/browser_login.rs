@@ -1,15 +1,15 @@
 use super::{
-    HashMap,
     LoginReturn,
-    OidcLogin,
     OidcState,
-    Url,
     config,
     groups,
     mock_provider,
     rejected,
 };
 use jiff::Timestamp;
+use pnpr_config::oidc::OidcLogin;
+use std::collections::HashMap;
+use url::Url;
 
 #[tokio::test]
 async fn browser_login_binds_verified_subjects_through_scim() {

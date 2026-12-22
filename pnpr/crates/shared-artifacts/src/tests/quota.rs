@@ -1,29 +1,37 @@
 use super::{
-    Arc,
-    ArtifactQuota,
     ArtifactUsage,
-    AtomicBool,
-    AtomicUsize,
     CompilerCacheKey,
     FailArtifactWrites,
-    HostedStoreConfig,
-    InMemory,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    Ordering,
     SharedArtifactStore,
-    TempDir,
     artifact_operation_id,
     for_platform,
     is_write_conflict,
     lookup,
-    normalize_key_prefix,
     publication,
     publication_for_platform,
     publication_tagged,
     publication_with_blob,
 };
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpr_config::{
+    ArtifactQuota,
+    HostedStoreConfig,
+    normalize_key_prefix,
+};
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicBool,
+        AtomicUsize,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn compiler_cache_survives_side_effects_reclamation_and_shares_quota() {

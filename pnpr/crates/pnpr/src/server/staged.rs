@@ -65,7 +65,6 @@ use super::{
     AppState,
     AuthedCaller,
     Credential,
-    Identity,
     JsonObject,
     RegistrySource,
     TargetRegistry,
@@ -87,6 +86,7 @@ use super::{
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_storage::publish::extract_attachments;
 use std::time::Duration;
 

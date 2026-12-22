@@ -4,19 +4,12 @@ use mockito::Matcher;
 use pnpm_resolving_resolver_base::NetworkPolicy;
 
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PickPackageContext,
     PickPackageOptions,
-    RetryOpts,
     STALE_PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
     persist_meta_to_mirror,
     pick_package,
     range_spec,
@@ -25,12 +18,21 @@ use super::{
 };
 use crate::{
     mirror::{
+        ABBREVIATED_META_DIR,
         MetaHeaders,
+        get_pkg_mirror_path,
         save_meta_indexed_with_headers,
         test_stats,
     },
     pick_package::PackageMetaCache,
 };
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 fn make_ctx<'a>(
     meta_cache: &'a InMemoryPackageMetaCache,

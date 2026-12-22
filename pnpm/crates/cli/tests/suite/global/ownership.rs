@@ -1,13 +1,5 @@
-use super::{
-    Command,
-    CommandCargoExt,
-    CommandExtra,
-    CommandTempCwd,
-    fs,
-};
 #[cfg(unix)]
 use super::{
-    Path,
     assert_fixture_paths,
     dependency_manifest_path,
     global_command,
@@ -15,6 +7,15 @@ use super::{
     seed_global_group,
     snapshot_tree,
     symlink_entries,
+};
+use assert_cmd::cargo::CommandCargoExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+#[cfg(unix)]
+use std::path::Path;
+use std::{
+    fs,
+    process::Command,
 };
 
 #[cfg(unix)]

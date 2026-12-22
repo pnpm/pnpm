@@ -11,7 +11,6 @@ use super::{
     AppState,
     AuthedCaller,
     HostedGate,
-    Identity,
     RegistrySource,
     authorize_package,
     hosted_gate,
@@ -37,6 +36,7 @@ use axum::{
 };
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_registry::{
     Ecosystem,
     Resolved,

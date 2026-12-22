@@ -1,21 +1,29 @@
 use super::{
-    Arc,
-    HashMap,
-    HashSet,
-    Lockfile,
-    Mutex,
-    PacquetConfig,
-    PathBuf,
-    RegistryDeclaration,
-    ResolutionMode,
     ResolveRequest,
     ResolveRequestProject,
-    RouteContext,
     deps,
     lockfile,
     registry_config,
     reject_off_allowlist_fetches,
     resolution_cache_key,
+};
+use pnpm_config::{
+    Config as PacquetConfig,
+    RegistryDeclaration,
+    ResolutionMode,
+};
+use pnpm_lockfile::Lockfile;
+use pnpr_route::RouteContext;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::PathBuf,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 #[test]

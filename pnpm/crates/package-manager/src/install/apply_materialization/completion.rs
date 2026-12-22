@@ -1,20 +1,6 @@
 use super::super::{
-    BTreeSet,
-    Config,
-    GlobalLog,
-    HashSet,
-    Host,
     InstallError,
-    Lockfile,
-    LogEvent,
-    LogLevel,
-    NodeLinker,
-    PackageManifest,
-    Path,
-    PathBuf,
     ProjectScriptsInputs,
-    Reporter,
-    SummaryLog,
     drain_settled_projects,
     project_lifecycle_graph,
     project_script_stages,
@@ -25,8 +11,32 @@ use crate::peer_dependency_issues::{
     PeerReportWorkspace,
     report_peer_dependency_issues,
 };
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::Host;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
+    GlobalLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+    SummaryLog,
+};
 use pnpm_store_dir::VerifiedFileIntegrity;
-use std::time::Duration;
+use std::{
+    collections::{
+        BTreeSet,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::Duration,
+};
 
 pub(super) struct ResolveOnlyCompletionInputs<'a> {
     pub(crate) mode: crate::install::state_options::CompletionMode,

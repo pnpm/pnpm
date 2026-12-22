@@ -1,35 +1,47 @@
 use super::{
-    Arc,
-    FsCreateDirAll,
-    FsEnsureExecutableBits,
-    FsReadDir,
-    FsReadFile,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWalkFiles,
-    FsWrite,
-    Host,
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    PathBuf,
-    Value,
-    create_dir_all,
-    empty,
-    is_shim_pointing_at,
-    json,
     link_bins,
     link_bins_of_packages,
-    read_file,
-    read_to_string,
     remove_bin,
-    tempdir,
-    write_file,
+};
+use crate::{
+    capabilities::{
+        FsCreateDirAll,
+        FsEnsureExecutableBits,
+        FsReadDir,
+        FsReadFile,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWalkFiles,
+        FsWrite,
+        Host,
+    },
+    shim::is_shim_pointing_at,
+};
+use serde_json::{
+    Value,
+    json,
 };
 #[cfg(unix)]
 use std::fs::metadata;
+use std::{
+    fs::{
+        create_dir_all,
+        read as read_file,
+        read_to_string,
+        write as write_file,
+    },
+    iter::empty,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn removing_bin_entries_preserves_their_targets() {

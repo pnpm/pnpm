@@ -1,19 +1,25 @@
-use super::{
-    AsyncSeekExt,
-    AsyncWriteExt,
-    CanonicalPackageName,
-    ErrorKind,
-    Path,
-    PathBuf,
-    SeekFrom,
-    fs,
-};
+use pnpr_package_name::CanonicalPackageName;
 use std::{
     collections::HashSet,
+    io::{
+        ErrorKind,
+        SeekFrom,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
     sync::{
         LazyLock,
         Mutex,
         PoisonError,
+    },
+};
+use tokio::{
+    fs,
+    io::{
+        AsyncSeekExt,
+        AsyncWriteExt,
     },
 };
 

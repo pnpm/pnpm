@@ -1,9 +1,9 @@
-use super::super::{
-    HashSet,
+use pnpm_lockfile::{
     Lockfile,
-    Modules,
     VersionPart,
 };
+use pnpm_modules_yaml::Modules;
+use std::collections::HashSet;
 
 /// The `pendingBuilds` list for this install: the builds still owed,
 /// carried-over entries first, then the ones this install deferred.

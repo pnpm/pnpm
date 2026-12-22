@@ -22,14 +22,9 @@
 //! block every install, so it is reported and left for the next install.
 
 use super::{
-    Command,
-    DirCreation,
-    HashSet,
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    PathBuf,
     is_node_bin_name,
     linking_paths::{
         LinkingPaths,
@@ -44,10 +39,19 @@ use super::{
 };
 use crate::{
     ShimTarget,
+    bin_resolver::Command,
+    capabilities::DirCreation,
     hard_link_executable,
     native_shim_name,
     native_shim_target_file_name,
     write_native_shim_target,
+};
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const LINK_RECORD_PREFIX: &str = ".pnpm-exe-link-v1-";

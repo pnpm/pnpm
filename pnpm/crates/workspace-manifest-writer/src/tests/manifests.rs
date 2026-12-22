@@ -1,8 +1,4 @@
 use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    WORKSPACE_MANIFEST_FILENAME,
-    fs,
     run_allow_builds_clearing_legacy,
     run_patched_deps,
     run_patched_deps_path,
@@ -10,6 +6,12 @@ use super::{
     run_update_field,
     run_with,
 };
+use crate::{
+    UpdateWorkspaceManifestOptions,
+    WORKSPACE_MANIFEST_FILENAME,
+};
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn allow_builds_rejects_a_manifest_with_duplicate_keys() {

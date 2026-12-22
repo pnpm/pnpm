@@ -1,9 +1,7 @@
-use super::{
-    Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
-};
+use super::WorkspaceSettings;
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `unsafePerm: false` from yaml propagates to `Config.unsafe_perm`
 /// on POSIX. The starting `Config::new()` value depends on the runtime

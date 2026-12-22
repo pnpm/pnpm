@@ -16,22 +16,24 @@ use rules::claimed;
 
 use super::{
     DefaultRegistryFile,
-    Ecosystem,
-    EnvVar,
     HostedConfig,
     HostedFile,
-    IndexMap,
-    PackagePattern,
-    Registries,
-    Registry,
-    RegistryConfigError,
-    RegistryError,
     RegistryFile,
     TarballFormat,
     UpstreamConfig,
     UpstreamConfigFile,
     UpstreamFile,
     resolve_upstream_config,
+};
+use indexmap::IndexMap;
+use pnpm_env_replace::EnvVar;
+use pnpr_error::RegistryError;
+use pnpr_registry::{
+    Ecosystem,
+    PackagePattern,
+    Registries,
+    Registry,
+    RegistryConfigError,
 };
 
 /// Turn a static [`RegistryConfigError`] into the server-wide config error so a

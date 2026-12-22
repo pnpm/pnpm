@@ -1,13 +1,9 @@
 use super::{
     AssembleContext,
-    BTreeMap,
-    BTreeSet,
     BumpState,
     FixedGroupOutcome,
     PlanIndices,
-    ReleaseBumpType,
     ReleaseCause,
-    Version,
     VersionErrors,
     bump_at_least,
     compute_fixed_group_version,
@@ -15,6 +11,12 @@ use super::{
     epic_rebase_floor,
     max_bump_type_of,
     rebased_member_version,
+};
+use crate::settings::ReleaseBumpType;
+use node_semver::Version;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
 };
 
 struct RoundState<'a> {

@@ -1,10 +1,12 @@
 use super::{
-    Condvar,
-    Config,
-    Mutex,
     RunArgs,
-    TaskGraph,
     script_concurrency,
+};
+use pnpm_config::Config;
+use pnpm_workspace_task_scheduler::TaskGraph;
+use std::sync::{
+    Condvar,
+    Mutex,
 };
 
 /// The run-wide ceiling on scripts in flight.

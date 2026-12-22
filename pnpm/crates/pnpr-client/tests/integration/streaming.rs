@@ -1,7 +1,4 @@
 use super::{
-    PnprClient,
-    PnprClientError,
-    TestRegistry,
     deps,
     options,
     register_token,
@@ -9,6 +6,11 @@ use super::{
     start_pnpr,
     start_pnpr_with_upstreams,
 };
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+};
+use pnpm_testing_utils_registry::registry::TestRegistry;
 
 /// End-to-end: the test registry gates `@pnpm.e2e/needs-auth` behind
 /// `$authenticated`. The client never forwards its own credentials, so

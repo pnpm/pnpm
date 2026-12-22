@@ -6,8 +6,6 @@ use pnpm_catalogs_types::{
 
 use super::{
     BatchReplaceMode,
-    IndexMap,
-    Manifest,
     ManifestBatch,
     mapping::{
         Target,
@@ -17,8 +15,12 @@ use super::{
     mapping_keys,
     remove_mapping_entries,
     remove_top_level_block,
+};
+use crate::{
+    model::Manifest,
     render,
 };
+use indexmap::IndexMap;
 
 pub(crate) fn edit_catalog_option(
     manifest: &mut Manifest,

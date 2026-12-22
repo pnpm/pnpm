@@ -1,8 +1,6 @@
-use super::{
-    CRATES_IO_SPARSE_INDEX,
-    Config,
-};
+use super::Config;
 use crate::cargo_deps::lockfile::resolve_via_pnpr_with_preferences;
+use pnpm_cargo_resolver::CRATES_IO_SPARSE_INDEX;
 use std::collections::BTreeMap;
 
 async fn resolve_via_pnpr(config: &Config, metadata: &str) -> miette::Result<Option<String>> {

@@ -5,7 +5,6 @@ use super::{
     RegistryDeclaration,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
 };
 use crate::{
     Ecosystem,
@@ -13,6 +12,7 @@ use crate::{
     registries,
 };
 use indexmap::IndexMap;
+use std::fs;
 
 fn declaration(prefix: Option<&str>, aliases: &[&str]) -> RegistryDeclaration {
     RegistryDeclaration {

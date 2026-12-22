@@ -1,7 +1,6 @@
 use super::{
     AccessArgs,
     CommandFuture,
-    Config,
     DeprecateArgs,
     DistTagArgs,
     LoginArgs,
@@ -22,6 +21,7 @@ use super::{
     WhoamiArgs,
 };
 use crate::cli_args::reporter::CliReporter;
+use pnpm_config::Config;
 
 // `whoami` is a read-only registry query: it resolves the target registry's
 // auth header from config and GETs `-/whoami`, with no lockfile or install

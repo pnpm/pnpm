@@ -2,15 +2,7 @@
 //! concurrently when the run's concurrency allows it, as they do in
 //! pnpm 11, <https://github.com/pnpm/pnpm/issues/14933>.
 
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Duration,
-    Stdio,
-    fs,
-    json,
-    write_workspace,
-};
+use super::write_workspace;
 use crate::_utils::{
     exit_when_marked_script,
     hold_until_cancelled_script,
@@ -22,6 +14,14 @@ use crate::_utils::{
     read_pid,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::json;
+use std::{
+    fs,
+    process::Stdio,
+    time::Duration,
+};
 
 /// A pair of scripts that record whether they ever ran simultaneously:
 /// each drops an `active-<self>` marker in its package directory, waits

@@ -1,8 +1,4 @@
-use super::{
-    LOADER_FILENAME,
-    StoreManifest,
-    write_file,
-};
+use super::write_file;
 use pnpm_cmd_shim::{
     FsWalkFiles,
     Host,
@@ -11,7 +7,9 @@ use pnpm_cmd_shim::{
     link_bins_of_packages,
     read_package_manifest,
 };
+use pnpm_config::CAS_LOADER_FILENAME as LOADER_FILENAME;
 use pnpm_package_manifest::PROJECT_MANIFEST_BASENAMES;
+use pnpm_store_dir::StoreLoaderManifest as StoreManifest;
 use sha2::{
     Digest,
     Sha256,

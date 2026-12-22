@@ -1,7 +1,5 @@
-use super::{
-    Path,
-    lexical_normalize,
-};
+use pnpm_fs::lexical_normalize;
+use std::path::Path;
 
 pub(super) fn is_ancestor_path(parent: &Path, child: &Path) -> bool {
     is_child_path(child, parent)

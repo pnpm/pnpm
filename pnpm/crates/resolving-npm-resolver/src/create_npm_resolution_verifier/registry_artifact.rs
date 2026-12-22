@@ -1,34 +1,40 @@
 use super::{
-    Arc,
     DistStats,
-    LockfileResolution,
     NpmResolutionVerifier,
-    OnceCell,
-    PkgName,
     PublishedTarballUrlMapper,
-    RegistryArtifactHistory,
-    ResolutionVerification,
-    TARBALL_REVISION_MISMATCH_VIOLATION_CODE,
-    TarballRevision,
-    VerifyCtx,
     current_history_violation,
     current_revision_number,
-    has_complete_sha512_digest,
-    is_revision_registry_tarball_url,
     lockfile_revision,
     mapped_tarball_url_violation,
     metadata_fetch::MetadataCacheMode,
     missing_artifact_violation,
-    redact_url_credentials,
     select_revision,
-    to_registry_url,
 };
-use crate::pick_package::{
-    AccessCheck,
-    RecordDiskAccess,
-    ReleaseRecordError,
-    ReleaseRecordRequest,
+use crate::{
+    lookup_context::RegistryArtifactHistory,
+    pick_package::{
+        AccessCheck,
+        RecordDiskAccess,
+        ReleaseRecordError,
+        ReleaseRecordRequest,
+    },
+    registry_url::to_registry_url,
+    violation_codes::TARBALL_REVISION_MISMATCH_VIOLATION_CODE,
 };
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    TarballRevision,
+    has_complete_sha512_digest,
+    is_revision_registry_tarball_url,
+};
+use pnpm_network::redact_url_credentials;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    VerifyCtx,
+};
+use std::sync::Arc;
+use tokio::sync::OnceCell;
 
 impl NpmResolutionVerifier {
     /// Confirm the lockfile-pinned tarball URL is the artifact the

@@ -1,29 +1,37 @@
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
-    EXISTING_VERSION_SELECTOR_WEIGHT,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PickPackageContext,
-    RegistryPackageSpec,
-    RetryOpts,
     STALE_PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectorWithWeight,
-    VersionSelectors,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
     persist_meta_to_mirror,
     pick_package,
     range_spec,
     shared_packument_fetch_locker,
     version_spec,
 };
-use crate::pick_package::metadata_cache::PackageMetaCache;
+use crate::{
+    mirror::{
+        ABBREVIATED_META_DIR,
+        get_pkg_mirror_path,
+    },
+    pick_package::metadata_cache::PackageMetaCache,
+    pick_package_from_meta::RegistryPackageSpec,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pnpm_resolving_resolver_base::{
+    EXISTING_VERSION_SELECTOR_WEIGHT,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectorWithWeight,
+    VersionSelectors,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn cold_pick_fetches_and_picks_max_in_range() {

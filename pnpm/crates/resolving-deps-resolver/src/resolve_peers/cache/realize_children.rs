@@ -1,23 +1,35 @@
 use super::{
-    Arc,
-    BTreeMap,
-    ChildEdge,
     DeferredChildContext,
     DeferredChildResolution,
-    DependenciesTreeNode,
     EdgeRealization,
-    HashSet,
     LazyProviders,
-    NodeId,
-    NodeOutput,
-    ParentRefs,
-    PeerWalkMode,
     PeersCacheItem,
-    SharedChain,
-    TreeChildren,
     UndoRealize,
-    Walker,
     should_retain_materialized_node,
+};
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        context::{
+            ParentRefs,
+            SharedChain,
+        },
+        walker::{
+            NodeOutput,
+            PeerWalkMode,
+            Walker,
+        },
+    },
+    resolved_tree::{
+        ChildEdge,
+        DependenciesTreeNode,
+        TreeChildren,
+    },
+};
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 impl Walker<'_> {

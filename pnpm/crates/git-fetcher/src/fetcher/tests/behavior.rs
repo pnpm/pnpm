@@ -1,32 +1,37 @@
 use super::{
-    AllowBuildRef,
     GitFetcher,
-    GitFetcherError,
-    Path,
-    SilentReporter,
-    StoreDir,
     allow_all_builds,
     deny_all_builds,
     exec_git,
-    fs,
     is_safe_repo_arg,
     make_bare_repo,
     make_bare_repo_with_prepare_script,
     should_use_shallow,
     ssh_repo_host,
-    tempdir,
 };
 #[cfg(unix)]
 use super::{
-    EnvGuard,
     failing_fetcher,
     parse_shim_log,
     position_of,
     write_failing_git_shim,
     write_git_shim,
 };
+use crate::{
+    error::GitFetcherError,
+    prepare_package::AllowBuildRef,
+};
 #[cfg(unix)]
 use miette::Diagnostic;
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+#[cfg(unix)]
+use pnpm_testing_utils::env_guard::EnvGuard;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::tempdir;
 
 #[test]
 fn should_use_shallow_returns_false_for_empty_host_list() {

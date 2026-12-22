@@ -5,9 +5,6 @@ use super::{
     HttpConfig,
     Interval,
     MetricsConfig,
-    Path,
-    RegistryError,
-    SocketAddr,
     build_cors_config,
     build_oci_config,
     build_package_documents_config,
@@ -17,6 +14,11 @@ use super::{
     parse_trusted_proxies,
 };
 use crate::byte_size::parse_positive_byte_size;
+use pnpr_error::RegistryError;
+use std::{
+    net::SocketAddr,
+    path::Path,
+};
 
 pub(super) fn build_http_config(
     file: &mut ConfigFile,

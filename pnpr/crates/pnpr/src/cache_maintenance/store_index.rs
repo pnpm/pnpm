@@ -1,8 +1,6 @@
 use super::{
     CacheGcEffect,
     CachedFile,
-    HashSet,
-    Path,
     inventory::{
         CachedFileRemoval,
         check_unmodified_cached_files_sync,
@@ -18,11 +16,13 @@ use pnpm_store_dir::{
     decode_package_files_index,
 };
 use std::{
+    collections::HashSet,
     ffi::OsStr,
     io::{
         self,
         ErrorKind,
     },
+    path::Path,
     sync::Arc,
 };
 

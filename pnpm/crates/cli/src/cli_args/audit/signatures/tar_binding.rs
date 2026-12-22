@@ -2,13 +2,12 @@
 //! signature covers.
 
 use super::{
-    Config,
-    HashMap,
     Packument,
     SignaturePackage,
-    ThrottledClient,
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpm_config::Config;
+use pnpm_network::ThrottledClient;
 use pnpm_reporter::SilentReporter;
 use pnpm_store_dir::{
     StoreIndex,
@@ -22,6 +21,7 @@ use pnpm_tarball::{
     TarballPackage,
 };
 use ssri::Integrity;
+use std::collections::HashMap;
 
 /// The integrity a registry signature covers, for every package whose
 /// lockfile entry pins its tar, keyed by [`tie_key`].

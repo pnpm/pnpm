@@ -1,20 +1,24 @@
 use super::{
-    Config,
     ConfigLocation,
-    TempDir,
-    Value,
     config_delete,
     config_get,
     config_list,
     config_set,
     config_with_dir,
     flags,
-    json,
     load_isolated_project_config,
     read_yaml,
 };
-use pnpm_config::TrustedSettings;
+use pnpm_config::{
+    Config,
+    TrustedSettings,
+};
+use serde_json::{
+    Value,
+    json,
+};
 use std::path::Path;
+use tempfile::TempDir;
 
 fn load_global_only_config(config_dir: &Path) -> Config {
     let mut config = config_with_dir(config_dir);

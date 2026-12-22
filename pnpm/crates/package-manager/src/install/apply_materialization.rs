@@ -27,26 +27,32 @@ use selection::{
 };
 
 use super::{
-    BTreeMap,
     CarriedSettings,
-    HoistedDependencies,
     InstallError,
-    Lockfile,
-    LogLevel,
     Materialized,
-    Reporter,
     StateWrite,
-    SummaryLog,
     recorded_workspace_state,
     update_workspace_state_or_warn,
 };
-use crate::install_state::{
-    ResolvedImporters,
-    filesystem_now_ms_in_modules,
-    validation::Vouched,
+use crate::{
+    HoistedDependencies,
+    install_state::{
+        ResolvedImporters,
+        filesystem_now_ms_in_modules,
+        validation::Vouched,
+    },
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::{
+    LogLevel,
+    Reporter,
+    SummaryLog,
 };
 use std::{
-    collections::HashSet,
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
     path::PathBuf,
 };
 

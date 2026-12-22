@@ -4,16 +4,12 @@
 //! shows only the dependencies the command requested.
 
 use super::{
-    BTreeMap,
     DepKind,
     DiffBuckets,
-    HashMap,
-    HashSet,
     PackageDiff,
     ReporterState,
     SUMMARY_ORDER,
     diff_key,
-    format_prefix_no_trim,
     manifest_dep_versions,
     normalized_prefix,
     remove_optional_from_prod,
@@ -22,12 +18,18 @@ use super::{
         bucket_changes,
     },
 };
+use crate::format::format_prefix_no_trim;
 use node_semver::{
     Range,
     Version,
 };
 use pnpm_reporter::SummaryLog;
 use pnpm_text_sanitize::sanitize_inline;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
+};
 
 /// What a `pnpm:summary` tells about the workspace it closes. Prefixes
 /// are normalized against the reporter's cwd.

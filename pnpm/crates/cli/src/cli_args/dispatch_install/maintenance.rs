@@ -7,7 +7,6 @@ use super::{
     ApproveBuildsArgs,
     CapabilitySelection,
     CommandFuture,
-    Context,
     DedupeArgs,
     DedupePipeline,
     DeployArgs,
@@ -42,6 +41,7 @@ use crate::cli_args::{
         selected_reporter,
     },
 };
+use miette::Context;
 
 pub(in super::super) fn deploy<'a>(
     ctx: &RunCtx<'a>,

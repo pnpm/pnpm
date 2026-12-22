@@ -1,13 +1,17 @@
-use super::{
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
+use pnpm_pnpr_client::{
     ArtifactBlobRequest,
-    BASE64,
     OwnerScope,
     PnprClient,
     PnprClientError,
+};
+use sha2::{
+    Digest as _,
     Sha512,
 };
-use base64::Engine as _;
-use sha2::Digest as _;
 
 #[tokio::test]
 async fn artifact_blob_download_rejects_bytes_that_do_not_match_the_integrity() {

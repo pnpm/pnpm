@@ -4,11 +4,9 @@ use pnpr_upstream::{
 };
 use serde_json::Map;
 
-use super::{
-    CanonicalPackageName,
-    RegistryError,
-    Value,
-};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use serde_json::Value;
 
 #[derive(Default)]
 pub(super) struct PendingRestores {

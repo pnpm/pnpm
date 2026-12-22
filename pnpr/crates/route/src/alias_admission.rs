@@ -1,11 +1,13 @@
 //! Which upstream alias, if any, lends its credential to a fetch.
 
 use super::{
-    ConcreteKind,
-    Identity,
-    Resolved,
     ResolvedAlias,
     RouteContext,
+};
+use pnpr_policy::Identity;
+use pnpr_registry::{
+    ConcreteKind,
+    Resolved,
 };
 
 impl RouteContext {

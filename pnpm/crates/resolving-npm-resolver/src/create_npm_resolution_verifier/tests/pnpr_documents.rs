@@ -1,19 +1,23 @@
 use super::{
-    LockfileResolution,
-    PkgName,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
-    RegistryResolution,
-    ResolutionVerification,
-    TarballRevision,
-    assert_eq,
     create_npm_resolution_verifier,
     ctx,
     default_opts,
     now_at,
     revision_integrity,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    RegistryResolution,
+    TarballRevision,
+};
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+};
+use pretty_assertions::assert_eq;
 
 fn declare_pnpr_registry(opts: &mut super::CreateNpmResolutionVerifierOptions, registry: &str) {
     opts.registry_options_by_url = Some(std::collections::BTreeMap::from([(

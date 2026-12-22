@@ -4,10 +4,8 @@ use super::{
     FOO,
     add_workspace_package,
     append_workspace_yaml_key,
-    assert_eq,
     assert_update_fails,
     dep_spec,
-    fs,
     list_virtual_store,
     lockfile_package_keys,
     pacquet,
@@ -22,8 +20,10 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
 use std::{
     fmt::Write as _,
+    fs,
     path::Path,
 };
 

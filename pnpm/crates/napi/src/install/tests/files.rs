@@ -1,9 +1,9 @@
 use super::{
-    STORE_VERSION,
     build_overlay,
     install_options,
-    resolve_config,
 };
+use crate::config::resolve_config;
+use pnpm_store_dir::STORE_VERSION;
 
 /// `pnpmHomeDir` resolves the default store under that home, and an
 /// explicit `storeDir` still wins.

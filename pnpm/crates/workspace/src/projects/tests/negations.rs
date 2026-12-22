@@ -1,9 +1,9 @@
 use super::{
-    TempDir,
     find_project_names,
-    fs,
     make_project,
 };
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn subtree_exclusions_preserve_directory_only_exclusions_and_explicit_hidden_includes() {

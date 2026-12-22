@@ -1,19 +1,21 @@
 use super::{
-    Config,
-    EnvVar,
-    GetHomeDir,
     LoadWorkspaceYamlError,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
 };
-use crate::api::{
-    EnvVarOs,
-    GetCurrentDir,
-    LinkProbe,
+use crate::{
+    Config,
+    api::{
+        EnvVar,
+        EnvVarOs,
+        GetCurrentDir,
+        GetHomeDir,
+        LinkProbe,
+    },
 };
 use std::{
     ffi::OsString,
+    fs,
     io,
     path::{
         Path,

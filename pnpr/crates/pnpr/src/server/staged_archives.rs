@@ -10,19 +10,24 @@
 use super::{
     AppState,
     AuthedCaller,
-    Body,
-    Identity,
     MAX_PUBLISH_BODY_BYTES,
-    Response,
-    State,
-    StatusCode,
-    header,
     private_no_cache,
 };
 use axum::{
-    extract::Path,
-    http::HeaderMap,
-    response::IntoResponse,
+    body::Body,
+    extract::{
+        Path,
+        State,
+    },
+    http::{
+        HeaderMap,
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use futures_util::StreamExt as _;
 use pnpm_shared_artifact_protocol::{
@@ -30,6 +35,7 @@ use pnpm_shared_artifact_protocol::{
     verify_blob_digest,
 };
 use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use pnpr_storage::{
     BlobId,
     StagedArchiveKey,

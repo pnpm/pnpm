@@ -1,10 +1,7 @@
 use super::{
     BTreeMap,
-    EnvLockfile,
     Include,
     MAX_PATHS_PER_FINDING,
-    SnapshotEntry,
-    SpecifierAndResolution,
     all_dependencies,
     build_audit_path_index,
     empty_lockfile,
@@ -17,7 +14,12 @@ use super::{
     snapshot,
     vulnerable_names,
 };
-use pnpm_lockfile::PeerEdgeOptions;
+use pnpm_lockfile::{
+    EnvLockfile,
+    PeerEdgeOptions,
+    SnapshotEntry,
+    SpecifierAndResolution,
+};
 use std::fmt::Write as _;
 
 #[test]

@@ -1,17 +1,19 @@
 use super::{
     AssembleReleasePlanOptions,
     DependencyUpdate,
-    Ledger,
-    ReleaseBumpType,
     assemble,
     assemble_release_plan,
-    assert_eq,
     make_intent,
     make_project,
     materialize_workspace_range,
     release,
     release_names,
 };
+use crate::{
+    ledger::Ledger,
+    settings::ReleaseBumpType,
+};
+use pretty_assertions::assert_eq;
 
 #[test]
 fn dependent_propagation_follows_the_materialized_workspace_range() {

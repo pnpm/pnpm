@@ -1,20 +1,26 @@
 use super::{
-    BTreeMap,
-    BTreeSet,
-    DependencyGroup,
-    PackageManifest,
+    SpecDiff,
+    StalenessReason,
+};
+use crate::{
     ProjectSnapshot,
     ResolvedDependencyMap,
     ResolvedDependencySpec,
-    SpecDiff,
-    StalenessReason,
-    git_specifiers_are_equivalent,
 };
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_resolving_parse_wanted_dependency::git_specifiers_are_equivalent;
 use pnpm_semver_include_prerelease::{
     is_any_version_range,
     parse_strict_semver_range,
 };
 use pnpm_tool_protocol::tool_specifiers_equal;
+use std::collections::{
+    BTreeMap,
+    BTreeSet,
+};
 
 /// Verify the on-disk `package.json` is still satisfied by the
 /// lockfile's importer entry for the same project. Returns `Ok(())`

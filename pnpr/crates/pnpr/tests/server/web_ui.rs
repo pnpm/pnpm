@@ -1,19 +1,25 @@
-use super::{
-    Body,
+use super::body_bytes;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use flate2::read::GzDecoder;
+use pnpr::{
     Config,
-    GzDecoder,
-    Ipv4Addr,
-    Request,
-    ServiceExt,
-    SocketAddr,
-    SocketAddrV4,
-    StatusCode,
-    TempDir,
-    body_bytes,
-    header,
     router,
 };
 use pnpr_fixtures::MockConfigPresets;
+use std::net::{
+    Ipv4Addr,
+    SocketAddr,
+    SocketAddrV4,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 const INDEX: &str = "<!doctype html><head><title>pnpr</title></head>";
 

@@ -1,15 +1,17 @@
 use super::{
     DocumentPlaceholders,
-    EnvVar,
     LoadWorkspaceYamlError,
-    Path,
     Placeholder,
     document_placeholders,
-    env_replace_lossy,
 };
+use crate::api::EnvVar;
+use pnpm_env_replace::env_replace_lossy;
 use restore::deserialize_restoring;
 use serde::de::DeserializeOwned;
-use std::ops::Range;
+use std::{
+    ops::Range,
+    path::Path,
+};
 
 mod restore;
 

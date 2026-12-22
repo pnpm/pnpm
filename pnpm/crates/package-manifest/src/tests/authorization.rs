@@ -1,7 +1,5 @@
-use super::{
-    InitAuthor,
-    assert_eq,
-};
+use super::InitAuthor;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn an_author_renders_every_part_it_was_given() {

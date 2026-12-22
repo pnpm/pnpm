@@ -1,9 +1,7 @@
 use crate::{
-    Config,
     DownloadDeadline,
     InstalledToolchain,
     RustToolchainError,
-    ThrottledClient,
     ToolchainRequest,
     finish_install,
     install,
@@ -14,6 +12,8 @@ use crate::{
     toolchains_dir,
     with_download_deadline,
 };
+use pnpm_config::Config;
+use pnpm_network::ThrottledClient;
 use pnpm_reporter::Reporter;
 use std::time::Duration;
 

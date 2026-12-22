@@ -1,16 +1,16 @@
-use super::{
+use crate::{
     Envelope,
     LogEvent,
     LogLevel,
     PeerDependencyIssuesLog,
-    Pipe,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalReason,
     UnusedOverrideLog,
-    Value,
-    assert_eq,
 };
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::Value;
 
 #[test]
 fn install_check_matches_the_package_installability_warning() {

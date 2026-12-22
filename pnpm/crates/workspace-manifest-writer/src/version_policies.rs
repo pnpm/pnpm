@@ -1,6 +1,4 @@
 use super::{
-    IndexMap,
-    Path,
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
@@ -8,7 +6,11 @@ use super::{
     unsupported_inline_key,
     write_or_remove_manifest,
 };
-use std::path::PathBuf;
+use indexmap::IndexMap;
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 /// Write `name → specifier` entries into `dir`'s `pnpm-workspace.yaml`
 /// `configDependencies:` block (creating the file/block if absent),

@@ -1,11 +1,13 @@
-use super::{
-    BTreeMap,
+use super::WorkspaceSettings;
+use crate::{
     Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
+    TrustedSettings,
 };
-use crate::TrustedSettings;
+use pretty_assertions::assert_eq;
+use std::{
+    collections::BTreeMap,
+    path::Path,
+};
 
 #[test]
 fn tag_defaults_to_latest_and_applies_from_yaml() {

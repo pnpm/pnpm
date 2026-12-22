@@ -1,14 +1,14 @@
 use super::{
-    Config,
-    Path,
     SideEffectsCacheSetting,
     WorkspaceSettings,
-    assert_eq,
 };
 use crate::{
+    Config,
     TrustedSettings,
     api::EnvVar,
 };
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 fn apply_yaml(config: &mut Config, yaml: &str) {
     let settings: WorkspaceSettings = serde_saphyr::from_str(yaml).unwrap();

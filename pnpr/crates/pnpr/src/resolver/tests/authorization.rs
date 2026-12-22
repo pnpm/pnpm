@@ -1,11 +1,5 @@
 use super::{
-    Duration,
-    HashMap,
-    Identity,
-    Mutex,
     ResolveRequest,
-    RouteContext,
-    StatusCode,
     cached_resolution,
     config_for_registry,
     lockfile,
@@ -21,6 +15,14 @@ use super::{
     upstream_with_access,
     upstream_with_token,
     user,
+};
+use axum::http::StatusCode;
+use pnpr_policy::Identity;
+use pnpr_route::RouteContext;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::Duration,
 };
 
 #[test]

@@ -1,17 +1,17 @@
 use super::{
-    Lockfile,
     PnprLink,
     PnprSession,
-    Reporter,
-    State,
-    build_resolution_verifiers,
 };
+use crate::State;
+use pnpm_lockfile::Lockfile;
 use pnpm_lockfile_verification::{
     ExoticSubdepsPolicy,
     VerifiedOfflineLockfile,
     VerifyLockfileResolutionsOptions,
     verify_lockfile_resolutions,
 };
+use pnpm_package_manager::build_resolution_verifiers;
+use pnpm_reporter::Reporter;
 
 type VerifierList = Vec<std::sync::Arc<dyn pnpm_resolving_resolver_base::ResolutionVerifier>>;
 

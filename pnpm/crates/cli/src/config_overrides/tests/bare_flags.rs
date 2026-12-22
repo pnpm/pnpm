@@ -1,16 +1,20 @@
 use super::{
-    Config,
     ConfigOverrides,
+    argv,
+    config_with_cli_registries,
+};
+use pnpm_config::{
+    Config,
     NodePackageMapMode,
-    OsString,
     PackageImportMethod,
-    Path,
     PmOnFail,
     RuntimeOnFail,
     TrustPolicy,
-    argv,
-    assert_eq,
-    config_with_cli_registries,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    path::Path,
 };
 
 #[test]

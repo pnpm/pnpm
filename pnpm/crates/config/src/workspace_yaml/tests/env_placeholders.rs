@@ -3,26 +3,28 @@
     reason = "the documents under test hold `${VAR:-default}` placeholders"
 )]
 use super::{
+    LoadWorkspaceYamlError,
+    WORKSPACE_MANIFEST_FILENAME,
+    WorkspaceSettings,
+};
+use crate::{
     AuditLevel,
     ColorMode,
     Config,
-    EnvVar,
-    LoadWorkspaceYamlError,
     NodeLinker,
-    Path,
-    WORKSPACE_MANIFEST_FILENAME,
-    WorkspaceSettings,
-    assert_eq,
-};
-use crate::{
     SettingsRead,
+    api::EnvVar,
     workspace_yaml::{
         TrustedSettings,
         parse_settings,
         parse_settings_file,
     },
 };
-use std::fmt::Write as _;
+use pretty_assertions::assert_eq;
+use std::{
+    fmt::Write as _,
+    path::Path,
+};
 
 struct Env;
 

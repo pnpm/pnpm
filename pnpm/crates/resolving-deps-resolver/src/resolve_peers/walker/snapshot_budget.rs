@@ -4,15 +4,7 @@ mod live_paths;
 mod refresh;
 
 use super::{
-    Arc,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
     NodeOutput,
-    ParentRef,
-    ParentRefs,
     PeerWalkMode,
     RootWalk,
     Walker,
@@ -20,14 +12,28 @@ use super::{
 use crate::{
     PeerWalkAbort,
     ResolutionCancel,
+    node_id::NodeId,
+    resolve_peers::context::{
+        ParentRef,
+        ParentRefs,
+    },
+    resolved_tree::DirectDep,
 };
 use evict::PendingBudgetDep;
 use live_paths::LivePaths;
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use std::{
     path::PathBuf,
-    sync::atomic::{
-        AtomicU8,
-        Ordering,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicU8,
+            Ordering,
+        },
     },
 };
 

@@ -1,19 +1,12 @@
 use super::{
-    Arc,
     Config,
     ConfigFile,
     ConfigSource,
     DEFAULT_CONFIG_YAML,
-    EnvVar,
     FeatureOverrides,
     GraphSource,
     HostedStoreConfig,
-    Path,
-    PathBuf,
-    RegistryError,
     RoutingConfig,
-    SocketAddr,
-    SystemEnv,
     build_features,
     build_identity_config,
     build_log_config,
@@ -28,6 +21,19 @@ use crate::{
     RegistryGraphDocument,
     RoutingOptions,
     graph_document::is_env_name,
+};
+use pnpm_env_replace::{
+    EnvVar,
+    SystemEnv,
+};
+use pnpr_error::RegistryError;
+use std::{
+    net::SocketAddr,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 impl Config {

@@ -32,10 +32,8 @@ use axum::{
 use pnpr_config::UiConfig;
 use pnpr_error::RegistryError;
 
-use super::{
-    AppState,
-    streaming,
-};
+use super::AppState;
+use pnpr_storage::streaming;
 
 const UI_PATH: &str = "/-/ui";
 const INDEX_FILE: &str = "index.html";

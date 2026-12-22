@@ -1,14 +1,16 @@
-use super::{
-    HashSet,
+use pnpm_config::{
     LinkWorkspacePackages,
     NodeLinkerSetting,
-    OsStr,
     PackageImportMethod,
     PmOnFail,
     RuntimeOnFail,
     SaveWorkspaceProtocol,
     TrustPolicy,
-    to_kebab_case,
+    naming_cases::to_kebab_case,
+};
+use std::{
+    collections::HashSet,
+    ffi::OsStr,
 };
 
 /// Whether the token at `index` belongs to the forwarded child command line.

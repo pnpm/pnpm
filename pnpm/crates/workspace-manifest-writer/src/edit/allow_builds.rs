@@ -1,17 +1,21 @@
 use super::{
-    AllowBuildValue,
     BatchReplaceMode,
-    HashSet,
-    IndexMap,
     Inline,
-    Manifest,
     ManifestBatch,
-    flow,
     locate,
     locate_mapping,
     remove_top_level_block,
     top_level_span,
 };
+use crate::{
+    flow,
+    model::{
+        AllowBuildValue,
+        Manifest,
+    },
+};
+use indexmap::IndexMap;
+use std::collections::HashSet;
 
 /// Upsert one `name → bool` entry into `batch`'s `allowBuilds:` block.
 pub(crate) fn add_allow_build_in_batch(

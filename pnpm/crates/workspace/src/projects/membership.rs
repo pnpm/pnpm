@@ -3,8 +3,6 @@
 use super::{
     FindWorkspaceProjectsError,
     FindWorkspaceProjectsOpts,
-    PROJECT_MANIFEST_BASENAMES,
-    Path,
     WorkspacePattern,
     dot_pruning_ignore_template,
     managed::{
@@ -19,6 +17,8 @@ use super::{
         split_parent_prefix,
     },
 };
+use crate::project_manifest::PROJECT_MANIFEST_BASENAMES;
+use std::path::Path;
 use wax::{
     Glob,
     Program as _,

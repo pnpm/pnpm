@@ -8,16 +8,18 @@ use tempfile::TempDir;
 
 use super::{
     super::fetch_release_age_upgrade,
-    ABBREVIATED_META_DIR,
     FetchFullMetadataCachedOptions,
     PACKAGE_BODY,
+    no_retry_opts,
+};
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
     get_pkg_mirror_path,
     load_meta,
     load_meta_headers,
-    no_retry_opts,
+    save_fail::fail_next_mirror_save,
     save_meta_indexed,
 };
-use crate::mirror::save_fail::fail_next_mirror_save;
 
 const ACCEPT_FULL: &str = "application/json; q=1.0, */*";
 const ABBREVIATED_ETAG: &str = r#""abbreviated-etag""#;

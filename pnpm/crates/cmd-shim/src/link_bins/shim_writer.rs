@@ -4,26 +4,11 @@ use crate::shim::generate_sh_shim;
 use crate::shim::generate_wasm_shim as generate_sh_shim;
 
 use super::{
-    DirCreation,
-    FsEnsureExecutableBits,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWrite,
     LinkBinsError,
     LinkBinsOptions,
-    Path,
-    PathBuf,
-    ScriptRuntime,
     ShimTargetCache,
     chmod_tolerating_removal,
-    io,
     is_node_bin_name,
-    is_sh_shim_basedir_anchor_current,
-    is_sh_shim_exec_current,
-    is_sh_shim_hardened,
-    is_sh_shim_msys_cmd_switch_doubled,
-    is_shim_pointing_at,
     link_node_bin,
     link_symlinked_executable,
     linking_paths::LinkingPaths,
@@ -31,12 +16,35 @@ use super::{
     target_requires_shim,
     windows_shim_policy::WindowsShimPolicy,
 };
-use crate::shim::{
-    CmdShimBatch,
-    end_replaced_cmd_shim_batch,
-    generate_cmd_shim_for_target,
-    generate_pwsh_shim_for_target,
-    shim_relative_target,
+use crate::{
+    capabilities::{
+        DirCreation,
+        FsEnsureExecutableBits,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWrite,
+    },
+    shim::{
+        CmdShimBatch,
+        ScriptRuntime,
+        end_replaced_cmd_shim_batch,
+        generate_cmd_shim_for_target,
+        generate_pwsh_shim_for_target,
+        is_sh_shim_basedir_anchor_current,
+        is_sh_shim_exec_current,
+        is_sh_shim_hardened,
+        is_sh_shim_msys_cmd_switch_doubled,
+        is_shim_pointing_at,
+        shim_relative_target,
+    },
+};
+use std::{
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Write the canonical bin shim for `target_path` at `shim_path`,

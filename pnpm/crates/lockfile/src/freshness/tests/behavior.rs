@@ -1,10 +1,10 @@
 use super::{
-    Lockfile,
     StalenessReason,
     manifest_from_json,
     satisfies_package_manifest,
-    text_block,
 };
+use crate::Lockfile;
+use text_block_macros::text_block;
 
 #[test]
 fn matching_across_all_three_dep_fields_satisfies() {

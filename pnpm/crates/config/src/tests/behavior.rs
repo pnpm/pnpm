@@ -2,7 +2,6 @@ use super::{
     Config,
     EnvVar,
     EnvVarOs,
-    GLOBAL_LAYOUT_VERSION,
     GetCurrentDir,
     GetHomeDir,
     Host,
@@ -12,22 +11,29 @@ use super::{
     NodeLinker,
     NodePackageMapMode,
     NodePackageMapType,
-    OsString,
     PackageImportMethod,
-    Path,
-    PathBuf,
-    assert_eq,
     config_from_workspace_yaml,
-    default_state_dir,
-    default_store_dir,
-    fs,
-    io,
     load_with_project_and_user,
     repo_on_branch,
     safe_host_var,
-    tempdir,
     write_file,
 };
+use crate::defaults::{
+    GLOBAL_LAYOUT_VERSION,
+    default_state_dir,
+    default_store_dir,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn have_default_values() {

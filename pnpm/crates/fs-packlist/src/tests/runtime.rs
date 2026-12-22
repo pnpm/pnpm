@@ -1,10 +1,10 @@
 use super::{
-    json,
     packlist,
-    tempdir,
     touch,
     write,
 };
+use serde_json::json;
+use tempfile::tempdir;
 
 #[test]
 fn excludes_git_and_node_modules_subtrees() {

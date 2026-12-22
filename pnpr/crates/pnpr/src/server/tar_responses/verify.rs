@@ -1,11 +1,11 @@
 use super::{
     CachedTgz,
     CanonicalPackageName,
-    Storage,
 };
 use axum::body::Body;
 use futures_util::StreamExt;
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_storage::Storage;
 use ssri::IntegrityChecker;
 use std::io::{
     self,

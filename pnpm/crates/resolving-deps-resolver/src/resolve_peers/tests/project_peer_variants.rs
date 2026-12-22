@@ -5,20 +5,24 @@ use super::{
         WorkspaceResolvePeersResult,
         test_support::resolve_with_cache_oracle,
     },
-    Arc,
-    BTreeMap,
-    DepPath,
-    HashMap,
     ImporterPeerInput,
-    NodeId,
     ResolvePeersOptions,
-    ResolvedTree,
     WorkspacePeerSettings,
     add_lazy_direct_dep,
     child_edge,
     package,
     package_with_peer_dependencies,
     tree_node,
+};
+use crate::{
+    node_id::NodeId,
+    resolved_tree::ResolvedTree,
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 use crate::PeerDependentsDedupe;

@@ -4,27 +4,33 @@
 use super::{
     super::{
         ManifestStat,
-        OptimisticRepeatInstallCheck,
-        Path,
-        PathBuf,
-        WorkspaceState,
         current_lockfile::CurrentLockfile,
-        validation::{
-            FileDigest,
-            FileDigests,
-            project_bins_digest,
-            project_bins_match,
-            workspace_bins_digest,
-        },
     },
     Scope,
+};
+use crate::install_state::{
+    OptimisticRepeatInstallCheck,
+    validation::{
+        FileDigest,
+        FileDigests,
+        project_bins_digest,
+        project_bins_match,
+        workspace_bins_digest,
+    },
 };
 use pnpm_workspace::importer_id_from_root_dir;
 use pnpm_workspace_state::{
     FileSignature,
     Validation,
+    WorkspaceState,
 };
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// Whether a project is still proven installed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

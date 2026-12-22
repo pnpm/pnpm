@@ -1,20 +1,13 @@
 use super::{
-    Config,
     EntryPoint,
-    EnvLockfile,
     Invocation,
-    LogEvent,
     PACKAGE_MANAGER_SWITCH_ENV_VARS,
-    PackageManager,
     PackageManagerToSync,
-    PathBuf,
     PinRoots,
-    PmOnFail,
     PreCommandError,
     SwitchProcessState,
     SwitchSource,
     SwitchTarget,
-    Value,
     WantedPackageManager,
     env_lockfile_sync_from_loaded,
     global_warn,
@@ -25,6 +18,15 @@ use super::{
     switch_env_root,
     version_satisfies,
 };
+use crate::engine_pm::channel::PackageManager;
+use pnpm_config::{
+    Config,
+    PmOnFail,
+};
+use pnpm_lockfile::EnvLockfile;
+use pnpm_reporter::LogEvent;
+use serde_json::Value;
+use std::path::PathBuf;
 
 /// What [`decide`] chooses for an invocation.
 #[derive(Debug)]

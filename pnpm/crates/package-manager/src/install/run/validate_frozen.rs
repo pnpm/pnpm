@@ -11,16 +11,10 @@ mod tests;
 
 use super::{
     super::{
-        Arc,
-        DependencyGroup,
         Install,
         InstallError,
         InstallManifestOptions,
         InstallRunOptions,
-        Lockfile,
-        LogEvent,
-        PackageManifest,
-        PathBuf,
     },
     HookedManifests,
     InstallScope,
@@ -49,7 +43,17 @@ use crate::{
     WorkspaceInstallSelection,
 };
 use checks::verify_settled_frozen_path;
-use std::marker::PhantomData;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_reporter::LogEvent;
+use std::{
+    marker::PhantomData,
+    path::PathBuf,
+    sync::Arc,
+};
 
 /// Whether `pnpm ci`'s cleanup step removes or preserves the virtual store's
 /// current lockfile (`<install_state_dir>/lock.yaml`).

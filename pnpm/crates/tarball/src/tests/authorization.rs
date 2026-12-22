@@ -1,19 +1,21 @@
 use super::{
-    AuthHeaders,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
     FetchTarballForResolution,
     HttpStatusError,
-    SilentReporter,
     TarballError,
-    ThrottledClient,
-    assert_eq,
     checkable,
     fast_retry_opts,
     fetch_and_extract_with_retry,
     integrity,
     tempdir_with_leaked_path,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pretty_assertions::assert_eq;
 
 /// `FetchTarballForResolution` must forward its `package_id` (the package's
 /// `name@version`) for auth/scope selection, so a private scoped registry tarball

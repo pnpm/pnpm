@@ -1,5 +1,4 @@
 use super::{
-    Inputs,
     Registry,
     environment::PythonPrepare,
     manifest,
@@ -13,6 +12,7 @@ use pnpm_diagnostics::miette::{
     IntoDiagnostic,
     Result,
 };
+use pnpm_python_resolver::Inputs;
 
 pub(crate) struct Index {
     pub(crate) url: url::Url,

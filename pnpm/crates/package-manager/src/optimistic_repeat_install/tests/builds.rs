@@ -1,10 +1,5 @@
 use super::{
-    super::{
-        Decision,
-        deps_status::RunDepsStatus,
-        first_setting_drift,
-    },
-    MTIME_STEP_MS,
+    super::deps_status::RunDepsStatus,
     backdate_validated_files,
     check,
     isolated_included,
@@ -14,11 +9,18 @@ use super::{
     write_empty_lockfile,
     write_state,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    first_setting_drift,
+    settings::current_settings,
+};
 use pnpm_config::Config;
 use pnpm_lockfile::Lockfile;
 use pnpm_package_manifest::PackageManifest;
-use pnpm_testing_utils_registry::fs::set_mtime_ms;
+use pnpm_testing_utils_registry::fs::{
+    MTIME_STEP_MS,
+    set_mtime_ms,
+};
 use pnpm_workspace_state::{
     ProjectEntry,
     WorkspaceState,

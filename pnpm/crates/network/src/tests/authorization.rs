@@ -1,9 +1,5 @@
 use super::{
-    Arc,
     AuthHeaders,
-    Duration,
-    EffectiveTrustRoots,
-    EnvGuard,
     NetworkSettings,
     PerRegistryTls,
     ProxyConfig,
@@ -13,10 +9,18 @@ use super::{
     ThrottledClient,
     TlsConfig,
     TrustRoots,
-    Url,
     apply_tls,
     nerf_dart,
+};
+use crate::client_builder::{
+    EffectiveTrustRoots,
     select_trust_roots,
+};
+use pnpm_testing_utils::env_guard::EnvGuard;
+use reqwest::Url;
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 /// End-to-end check that `for_installs` actually routes HTTP traffic

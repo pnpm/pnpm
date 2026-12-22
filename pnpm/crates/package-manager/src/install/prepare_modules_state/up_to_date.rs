@@ -1,18 +1,5 @@
 use super::super::{
-    Arc,
-    Config,
-    ExoticSubdepsPolicy,
     InstallError,
-    Lockfile,
-    LogEvent,
-    LogLevel,
-    Path,
-    PnpmLog,
-    Reporter,
-    ResolutionVerifier,
-    Stage,
-    StageLog,
-    SystemTime,
     frozen_tree_intact,
     has_newly_allowed_ignored_builds,
     hoisted_linker_workspace_links_intact,
@@ -34,7 +21,24 @@ use crate::install_state::{
         workspace_bins_digest,
     },
 };
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_lockfile_verification::ExoticSubdepsPolicy;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+    Stage,
+    StageLog,
+};
+use pnpm_resolving_resolver_base::ResolutionVerifier;
 use pnpm_workspace::importer_id_from_root_dir;
+use std::{
+    path::Path,
+    sync::Arc,
+    time::SystemTime,
+};
 
 /// Whether any package in the lockfile resolves to a local directory.
 ///

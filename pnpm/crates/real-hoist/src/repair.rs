@@ -14,12 +14,14 @@
 
 use crate::{
     HoisterResult,
-    PkgNameVerPeer,
-    Rc,
     tree::peers::BoundPeersByKey,
 };
+use pnpm_lockfile::PkgNameVerPeer;
 use rustc_hash::FxHashMap;
-use std::cell::OnceCell;
+use std::{
+    cell::OnceCell,
+    rc::Rc,
+};
 
 /// Every `(snapshot, peer)` whose bound provider the layout does not
 /// reach: walking up from a directory that serves the snapshot finds no

@@ -1,10 +1,12 @@
 use super::{
     Arc,
     RouteClass,
-    ServerMetrics,
     TarballRouter,
 };
-use crate::server::TarballRoute;
+use crate::server::{
+    ServerMetrics,
+    TarballRoute,
+};
 
 impl TarballRouter {
     pub(in super::super::super) fn with_metrics(mut self, metrics: Arc<ServerMetrics>) -> Self {

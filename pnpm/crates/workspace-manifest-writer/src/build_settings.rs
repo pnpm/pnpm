@@ -7,7 +7,6 @@ use pnpm_config::{
 use super::{
     Manifest,
     ManifestTarget,
-    Path,
     UpdateWorkspaceManifestError,
     edit,
     has_control_char,
@@ -18,6 +17,7 @@ use super::{
     write_or_remove_manifest,
     write_or_remove_manifest_with,
 };
+use std::path::Path;
 
 /// The value of one `permissions` entry: the capability the decision is
 /// about is the variant, so no caller can pair a `skills` decision with a

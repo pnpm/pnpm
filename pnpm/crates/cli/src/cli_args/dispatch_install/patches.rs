@@ -1,13 +1,10 @@
 use super::{
     CommandFuture,
-    Config,
-    Context,
     EditArgs,
     InstallArgs,
     PatchArgs,
     PatchCommitArgs,
     PatchRemoveArgs,
-    Path,
     RunCtx,
     installed_project_config,
     keeps_project_lockfiles,
@@ -18,6 +15,9 @@ use crate::{
     cli_args::reporter::CliReporter,
 };
 use indexmap::IndexMap;
+use miette::Context;
+use pnpm_config::Config;
+use std::path::Path;
 
 #[expect(
     clippy::unnecessary_wraps,

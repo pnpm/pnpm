@@ -7,19 +7,19 @@
 
 use super::{
     MachineSettings,
-    Path,
-    SystemEnv,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
     has_env_placeholder,
     parse_settings,
     validation::is_valid_concurrency_group_name,
 };
+use pnpm_env_replace::SystemEnv;
 use serde::de::DeserializeOwned;
 use serde_json::{
     Map,
     Value,
 };
+use std::path::Path;
 
 /// Which YAML configuration file `pnpm config set` is targeting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

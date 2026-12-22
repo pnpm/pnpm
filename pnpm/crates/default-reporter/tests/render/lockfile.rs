@@ -1,15 +1,26 @@
 use super::{
     CWD,
+    deprecation,
+    flush_checks,
+    render,
+    resolution_done,
+    state,
+    state_with_options,
+    summary,
+};
+use pnpm_default_reporter::state::{
+    Output,
+    ReporterOptions,
+};
+use pnpm_reporter::{
     ContextLog,
     LockfileVerificationLog,
     LockfileVerificationMessage,
     LogEvent,
     LogLevel,
-    Output,
     PackageImportMethod,
     PackageImportMethodLog,
     PnpmLog,
-    ReporterOptions,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalParent,
@@ -18,13 +29,6 @@ use super::{
     StageLog,
     StatsLog,
     StatsMessage,
-    deprecation,
-    flush_checks,
-    render,
-    resolution_done,
-    state,
-    state_with_options,
-    summary,
 };
 
 #[test]

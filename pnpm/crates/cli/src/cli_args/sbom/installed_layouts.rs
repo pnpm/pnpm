@@ -1,7 +1,5 @@
-use super::{
-    HashMap,
-    VirtualStoreLayout,
-};
+use pnpm_deps_restorer::VirtualStoreLayout;
+use std::collections::HashMap;
 
 /// Where the installed packages an SBOM reads metadata from live.
 pub(super) enum InstalledLayouts {

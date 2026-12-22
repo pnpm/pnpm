@@ -3,25 +3,14 @@ pub(super) use slot_writes::write_attachment_slots;
 use super::{
     Action,
     AppState,
-    CanonicalPackageName,
-    Ecosystem,
-    HashSet,
-    HostedDocumentVersion,
-    Identity,
-    Integrity,
     Ownership,
-    PendingAttachment,
-    RegistryError,
     RegistrySource,
-    Storage,
-    Value,
     WriteTarget,
     authorize_against_packument,
     authorize_package,
     authorize_package_write,
     authorize_with_ownership,
     cleanup_tmp_slots,
-    extract_attachments,
     hosted_storage,
     manifest::{
         check_publishable_versions,
@@ -40,20 +29,33 @@ use super::{
     },
     verification::verify_published_manifests,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
 use pnpr_storage::{
     BlobId,
+    HostedDocumentVersion,
+    Storage,
     database::{
         ArtifactBlob,
         BlobLookup,
         BlobRow,
     },
     publish::{
+        PendingAttachment,
+        extract_attachments,
         now_iso,
         sigstore_bundle_bytes,
     },
 };
+use serde_json::Value;
+use ssri::Integrity;
 use std::{
-    collections::BTreeMap,
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
     sync::Arc,
 };
 use tokio::sync::Semaphore;

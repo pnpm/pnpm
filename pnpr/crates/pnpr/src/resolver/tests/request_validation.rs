@@ -1,7 +1,5 @@
 use super::{
     ResolveRequest,
-    RouteContext,
-    StatusCode,
     registry_config,
     reject_off_allowlist_fetches,
     reject_unsafe_publish_directories,
@@ -15,6 +13,8 @@ use crate::resolver::{
     },
     request_validation::reject_local_dependency_specs,
 };
+use axum::http::StatusCode;
+use pnpr_route::RouteContext;
 
 async fn error_code(response: axum::response::Response) -> String {
     let body = axum::body::to_bytes(response.into_body(), usize::MAX).await.unwrap();

@@ -1,22 +1,28 @@
 use super::super::{
-    Config,
-    Host,
     InstallError,
-    InstallWithFreshLockfileError,
-    Lockfile,
-    Modules,
-    PROJECT_LIFECYCLE_STAGES,
-    PackageManifest,
-    Path,
-    PathBuf,
-    SystemTime,
     build_modules_manifest,
     current_contains_ignored_build,
     keep_recorded_layout,
     merge_filtered_modules_metadata,
     merge_pending_builds,
     project_requires_lifecycle_scripts,
+};
+use crate::InstallWithFreshLockfileError;
+use pnpm_config::Config;
+use pnpm_executor::PROJECT_LIFECYCLE_STAGES;
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::{
+    Host,
+    Modules,
     write_modules_manifest,
+};
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::SystemTime,
 };
 
 pub(super) struct CommitModulesStateInputs<'a> {

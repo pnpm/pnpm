@@ -3,26 +3,32 @@
 use super::{
     AuditError,
     AuditGraph,
-    EnvLockfile,
-    HashMap,
-    HashSet,
     Include,
-    Lockfile,
-    PackageKey,
-    PackageMetadata,
-    State,
     signatures,
     walk_reachable,
 };
-use crate::cli_args::recursive::{
-    print_no_projects_matched,
-    selected_workspace_importer_ids,
-    selectors_narrow_the_run,
+use crate::{
+    State,
+    cli_args::recursive::{
+        print_no_projects_matched,
+        selected_workspace_importer_ids,
+        selectors_narrow_the_run,
+    },
 };
 use miette::WrapErr;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+    PackageKey,
+    PackageMetadata,
+};
 use std::{
     borrow::Cow,
-    collections::BTreeSet,
+    collections::{
+        BTreeSet,
+        HashMap,
+        HashSet,
+    },
 };
 
 /// The lockfile narrowed to the importers of the projects that `--filter`,

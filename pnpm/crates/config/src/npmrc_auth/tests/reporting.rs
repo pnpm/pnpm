@@ -1,11 +1,11 @@
 use super::{
-    Config,
     DeclaredRegistries,
     NoEnv,
     NpmrcAuth,
-    Path,
-    assert_eq,
 };
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn apply_registry_and_warn_drains_warnings() {

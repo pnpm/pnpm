@@ -1,15 +1,15 @@
 use super::{
-    GlobalPackageInfo,
     GlobalUpdateMode,
-    HashMap,
-    RangeSpecStyle,
-    Version,
-    local_file_path,
     parse_npm_spec_body,
 };
+use node_semver::Version;
+use pnpm_global::GlobalPackageInfo;
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_resolving_local_resolver::local_file_path;
 use pnpm_resolving_npm_resolver::calc_version_range;
 use pnpm_semver_include_prerelease::is_valid_semver_range;
+use std::collections::HashMap;
 
 /// Whether `mode` rewrites `(alias, spec)` to a selector outside the range
 /// the group records.

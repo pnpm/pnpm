@@ -1,11 +1,15 @@
-use super::{
-    AmazonS3Builder,
-    AmazonS3ConfigKey,
-    Arc,
-    Deserialize,
+use object_store::{
     ObjectStore,
+    aws::{
+        AmazonS3Builder,
+        AmazonS3ConfigKey,
+    },
+};
+use pnpr_error::redact_url_credentials;
+use serde::Deserialize;
+use std::{
     fmt,
-    redact_url_credentials,
+    sync::Arc,
 };
 
 /// The YAML `storage.s3` block. Selects the object store for hosted packages and

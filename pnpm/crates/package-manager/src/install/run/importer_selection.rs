@@ -1,14 +1,16 @@
 //! The importers a run installs, as a selection narrows them.
 
 use super::{
-    super::{
-        HashSet,
-        PackageManifest,
+    InstallScope,
+    RunExecution,
+};
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    collections::HashSet,
+    path::{
         Path,
         PathBuf,
     },
-    InstallScope,
-    RunExecution,
 };
 
 /// The importers a selection narrows the run to.

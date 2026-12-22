@@ -1,22 +1,28 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
-    PkgResolutionId,
     ResolvePeersOptions,
-    ResolvedTree,
     package,
     resolve_peers,
     resolve_result,
     tree_node,
 };
-use crate::resolved_tree::{
-    ResolvedPackage,
-    ResolvedPackageInput,
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedPackage,
+        ResolvedPackageInput,
+        ResolvedTree,
+    },
+};
+use pnpm_deps_path::DepPath;
+use pnpm_resolving_resolver_base::PkgResolutionId;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 fn tarball_provider(id: &str, tarball: &str, version: &str) -> ResolvedPackage {

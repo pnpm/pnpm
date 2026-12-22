@@ -1,35 +1,43 @@
 use super::{
-    ABBREVIATED_META_DIR,
-    Arc,
-    AuthHeaders,
     FAKE_INTEGRITY,
-    LockfileResolution,
-    MetadataCacheScope,
-    Package,
-    PkgName,
-    ResolutionVerification,
     ScopeHook,
-    TarballResolution,
-    TempDir,
-    TrustPolicy,
-    UpstreamRouteHook,
-    assert_eq,
     create_npm_resolution_verifier,
     ctx,
     default_opts,
     fake_integrity,
-    get_pkg_mirror_path,
-    load_meta,
     now_at,
-    persist_meta_to_mirror,
     registry_resolution,
     stable_trust_packument,
 };
 use crate::{
     InMemoryPackageMetaCache,
     PackageMetaCache,
+    mirror::{
+        ABBREVIATED_META_DIR,
+        get_pkg_mirror_path,
+        load_meta,
+    },
+    persist_meta_to_mirror,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    TarballResolution,
+};
+use pnpm_network::{
+    AuthHeaders,
+    MetadataCacheScope,
+    UpstreamRouteHook,
+};
+use pnpm_registry::Package;
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+    TrustPolicy,
+};
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn private_scope_verifier_ignores_public_mirror_and_writes_private_mirror() {

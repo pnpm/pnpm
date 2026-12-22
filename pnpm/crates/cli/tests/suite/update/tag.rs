@@ -5,7 +5,6 @@ use super::{
     DEP,
     FOO,
     PEER_A,
-    assert_eq,
     dep_spec,
     lockfile_package_keys,
     pacquet,
@@ -13,6 +12,7 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pretty_assertions::assert_eq;
 
 /// `--tag` ignores the manifest range, resolves the named tag, and rewrites
 /// `package.json` to the tag's version, keeping the declared operator. The

@@ -1,11 +1,11 @@
-use super::{
+use super::SharedReportedProgressKeys;
+use pnpm_network::MAX_THROUGHPUT_PRIORITY;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    MAX_THROUGHPUT_PRIORITY,
     ProgressLog,
     ProgressMessage,
     Reporter,
-    SharedReportedProgressKeys,
 };
 
 /// Emit `pnpm:progress found_in_store` for a (`package_id`, requester)

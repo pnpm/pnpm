@@ -33,8 +33,8 @@ use super::{
     sh_quote,
     update_shell_config,
     v11_quote,
-    wrap_section,
 };
+use pnpm_text_section::wrap_section;
 use pretty_assertions::assert_eq;
 use std::{
     fs,

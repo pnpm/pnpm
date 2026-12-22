@@ -1,20 +1,22 @@
 //! The materialization's inputs, built from the parts of the run.
 
 use super::{
-    super::{
-        Arc,
-        AtomicU8,
-        IncludedDependencies,
-        PackageManifest,
-        PathBuf,
-        RebuildOptions,
-        prior_hoisted_locations,
-    },
+    super::prior_hoisted_locations,
     Dispatched,
     InstallScope,
     Loaded,
     Lockfiles,
     Verification,
+};
+use crate::RebuildOptions;
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    path::PathBuf,
+    sync::{
+        Arc,
+        atomic::AtomicU8,
+    },
 };
 
 impl super::InstallWorkspace<'_> {

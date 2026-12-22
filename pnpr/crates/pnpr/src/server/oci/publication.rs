@@ -1,17 +1,11 @@
 use super::{
-    Digest,
-    ErrorCode,
-    ImageDocument,
     MAX_MANIFEST_REFERENCES,
-    Manifest,
-    ManifestEntry,
     Refusal,
     now_millis,
 };
 use crate::server::{
     Action,
     AppState,
-    Identity,
     RegistrySource,
     authorize_package,
     documents::{
@@ -27,8 +21,16 @@ use crate::server::{
 };
 use axum::body::Bytes;
 use pnpr_error::RegistryError;
-use pnpr_oci::TagEntry;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+    ImageDocument,
+    Manifest,
+    ManifestEntry,
+    TagEntry,
+};
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::{
     BlobId,

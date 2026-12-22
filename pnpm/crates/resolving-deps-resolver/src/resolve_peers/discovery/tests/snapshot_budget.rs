@@ -1,13 +1,17 @@
-use super::{
-    Arc,
-    DepPath,
-    PeerHoistDiscovery,
-    ResolvePeersOptions,
-    WorkspaceTreeCtx,
-    add_lazy_direct_dep,
-    child_edge,
-    package,
+use super::PeerHoistDiscovery;
+use crate::{
+    resolve_dependency_tree::WorkspaceTreeCtx,
+    resolve_peers::{
+        ResolvePeersOptions,
+        test_support::{
+            add_lazy_direct_dep,
+            child_edge,
+            package,
+        },
+    },
 };
+use pnpm_deps_path::DepPath;
+use std::sync::Arc;
 
 #[test]
 fn discovery_snapshot_budget_evicts_stale_paths_and_isolates_view_rebuild_reset() {

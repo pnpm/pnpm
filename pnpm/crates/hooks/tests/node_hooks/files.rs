@@ -1,9 +1,9 @@
-use super::{
-    TempDir,
+use super::read_package_err;
+use pnpm_hooks::{
+    PnpmfileHooks as _,
     finder,
-    read_package_err,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use tempfile::TempDir;
 
 #[test]
 fn test_find_pnpmfile_uses_mjs() {

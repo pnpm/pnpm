@@ -1,16 +1,9 @@
 use super::{
-    DependencyGroup,
-    DirectoryResolution,
-    HashMap,
-    LockfileResolution,
     ManifestAvailability,
-    Mutex,
-    PkgResolutionId,
     RecordingResolver,
     WarmupProbeResolver,
     WorkspaceImporter,
     announced_finalized_packages,
-    assert_eq,
     caret_entry,
     deps,
     fake_manifest,
@@ -25,7 +18,18 @@ use super::{
     workspace_opts,
 };
 use crate::PeerDependentsDedupe;
-use std::collections::BTreeMap;
+use pnpm_lockfile::{
+    DirectoryResolution,
+    LockfileResolution,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::PkgResolutionId;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
+};
 
 #[tokio::test]
 async fn workspace_root_direct_deps_resolve_child_importer_peers() {

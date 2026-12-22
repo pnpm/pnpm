@@ -1,11 +1,11 @@
 use super::{
     LogId,
-    NoteSigner,
     ReconcileOutcome,
-    Result,
     Storage,
     StoredCheckpoint,
 };
+use pnpm_transparency_log::NoteSigner;
+use pnpr_error::Result;
 
 pub(crate) struct ConcurrentReconcile {
     pub(crate) restarted: bool,

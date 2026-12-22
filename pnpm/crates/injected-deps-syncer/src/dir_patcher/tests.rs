@@ -3,7 +3,6 @@
     reason = "test setup starts processes the executor does not run"
 )]
 use super::{
-    CopyFiles,
     DirPatcher,
     InodeMap,
     PublishSource,
@@ -14,6 +13,7 @@ use super::{
 };
 #[cfg(not(windows))]
 use command_extra::CommandExtra;
+use pnpm_directory_fetcher::CopyFiles;
 use pnpm_fs::LinkFailure;
 use pretty_assertions::assert_eq;
 #[cfg(unix)]

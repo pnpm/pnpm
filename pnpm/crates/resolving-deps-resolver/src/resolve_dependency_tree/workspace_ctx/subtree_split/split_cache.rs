@@ -1,17 +1,15 @@
 use super::{
-    super::{
-        Arc,
-        HashMap,
-        lock_recoverable,
-    },
+    super::lock_recoverable,
     alias_mask::{
         AliasMask,
         ShadowableAliasIndex,
     },
 };
 use crate::resolved_tree::ChildEdge;
+use rustc_hash::FxHashMap as HashMap;
 use serde_json::Value;
 use std::sync::{
+    Arc,
     Mutex,
     atomic::{
         AtomicU64,

@@ -2,12 +2,7 @@
 //! decodes to while a decode permit is held.
 
 use super::{
-    super::{
-        stream_decode_verify_and_write,
-        tgz_integrity_key,
-        verify_and_write,
-        write_sigstore_bundle,
-    },
+    super::tgz_integrity_key,
     AttachmentKind,
     CanonicalPackageName,
     PendingAttachment,
@@ -22,7 +17,14 @@ use super::{
     cleanup_tmp_slots,
 };
 use crate::server::staged_archives::claim_staged_archive;
-use pnpr_storage::RecordReader;
+use pnpr_storage::{
+    RecordReader,
+    publish::{
+        stream_decode_verify_and_write,
+        verify_and_write,
+        write_sigstore_bundle,
+    },
+};
 use std::sync::Arc;
 use tokio::sync::{
     OwnedSemaphorePermit,

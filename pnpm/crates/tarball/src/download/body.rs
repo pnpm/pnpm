@@ -5,19 +5,12 @@ use super::{
     IgnoreEntryFilter,
     Instant,
     NetworkError,
-    Reporter,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
-    SemaphorePermit,
-    StoreDir,
-    Stream,
-    StreamExt,
     TarballError,
-    ThrottledClient,
     allocate_tarball_buffer,
     body_chunk_channel,
     fetch_error,
-    redact_url_for_display,
     spawn_extraction,
 };
 use crate::{
@@ -32,6 +25,17 @@ use crate::{
         stream_extract_channel,
     },
 };
+use futures_util::{
+    Stream,
+    StreamExt,
+};
+use pnpm_network::{
+    ThrottledClient,
+    redact_url_for_display,
+};
+use pnpm_reporter::Reporter;
+use pnpm_store_dir::StoreDir;
+use tokio::sync::SemaphorePermit;
 
 /// How a body extracted while it downloads is decoded, checked, and stored.
 pub(super) struct BodyVerification {

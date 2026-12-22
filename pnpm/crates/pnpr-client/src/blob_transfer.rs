@@ -2,8 +2,6 @@
 
 use super::{
     ArtifactPayload,
-    BTreeMap,
-    HashSet,
     PnprClientError,
     SignedArtifactEnvelope,
 };
@@ -14,6 +12,10 @@ use sha2::{
     Sha512,
 };
 use std::{
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
     path::{
         Path,
         PathBuf,

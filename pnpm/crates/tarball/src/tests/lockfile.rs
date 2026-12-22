@@ -1,16 +1,20 @@
 use super::{
-    Arc,
-    AuthHeaders,
     FetchTarballForResolution,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
-    ThrottledClient,
     fast_retry_opts,
     gzipped_archive,
-    store_index_key,
     tempdir_with_leaked_path,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    StoreIndex,
+    StoreIndexWriter,
+    store_index_key,
+};
+use std::sync::Arc;
 
 /// The row would be keyed by the subpackage (read from
 /// `<subdir>/package.json`) while carrying an index built from the

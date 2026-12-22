@@ -1,22 +1,28 @@
 use super::{
-    AuditLevel,
-    BTreeMap,
-    Config,
-    IndexMap,
-    LogLevel,
-    NodeLinker,
-    Path,
-    PathBuf,
-    PmOnFail,
     ProjectConfig,
     RemoteSideEffectsCacheSettings,
-    ReporterType,
-    RuntimeOnFail,
-    SupportedArchitectures,
     UNREPORTED_SETTINGS,
     UpdateConfig,
     WorkspaceSettings,
-    assert_eq,
+};
+use crate::{
+    AuditLevel,
+    Config,
+    LogLevel,
+    NodeLinker,
+    PmOnFail,
+    ReporterType,
+    RuntimeOnFail,
+};
+use indexmap::IndexMap;
+use pnpm_package_is_installable::SupportedArchitectures;
+use pretty_assertions::assert_eq;
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Every setting must report its resolved value, so that a hook reading the

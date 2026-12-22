@@ -1,9 +1,9 @@
 use super::{
     CheckboxPrompt,
     CheckboxTheme,
-    Key,
     KeyOutcome,
 };
+use console::Key;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Mode {

@@ -5,11 +5,11 @@ use super::{
     LoginSession,
     MAX_ENTRIES,
     OidcState,
-    Result,
     random_secret,
     rejected,
     unavailable,
 };
+use pnpr_error::Result;
 
 /// How long a handoff code can be redeemed. The UI redeems it on the page the
 /// sign-in redirects to.

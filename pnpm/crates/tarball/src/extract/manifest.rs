@@ -14,12 +14,16 @@ use pnpm_package_manifest::{
 };
 
 use super::{
-    BuildTriggers,
     HashMap,
+    TarballError,
+};
+use pnpm_package_manifest::{
+    BuildTriggers,
+    parse_manifest_bytes,
+};
+use pnpm_store_dir::{
     PackageFilesIndex,
     StoreDir,
-    TarballError,
-    parse_manifest_bytes,
 };
 
 /// Reads a TAR entry that must fit in memory, rejecting oversized payloads

@@ -1,9 +1,9 @@
 use super::{
     ManifestDeps,
     WorkspaceFixture,
-    fs,
-    is_symlink_or_junction,
 };
+use pnpm_testing_utils_registry::fs::is_symlink_or_junction;
+use std::fs;
 
 #[test]
 fn auto_installed_peer_does_not_displace_workspace_hoist() {

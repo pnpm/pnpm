@@ -1,13 +1,13 @@
-use super::{
-    TempDir,
+use crate::{
+    PermissionValue,
     WORKSPACE_MANIFEST_FILENAME,
-    fs,
 };
-use crate::PermissionValue;
 use pnpm_config::{
     SkillsPermission,
     SkillsPermission::All,
 };
+use std::fs;
+use tempfile::TempDir;
 
 fn run(original: Option<&str>, entries: &[(&str, PermissionValue)]) -> Option<String> {
     let dir = TempDir::new().expect("temp dir");

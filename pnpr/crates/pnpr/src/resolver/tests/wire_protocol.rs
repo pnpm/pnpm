@@ -1,12 +1,6 @@
 use super::{
     AllowAllVersions,
-    Arc,
-    Duration,
-    HashMap,
-    Identity,
-    Mutex,
     ResolveRequest,
-    RouteContext,
     cached_resolution,
     config,
     config_for_registry,
@@ -22,6 +16,16 @@ use super::{
     tarball_router_with_registries,
     upstream_with_access,
     user,
+};
+use pnpr_policy::Identity;
+use pnpr_route::RouteContext;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
+    time::Duration,
 };
 
 #[test]

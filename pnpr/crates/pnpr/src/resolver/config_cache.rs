@@ -1,13 +1,17 @@
-use super::{
-    HashMap,
-    IndexMap,
-    LazyLock,
-    Mutex,
-    PacquetConfig,
-    Path,
-    PathBuf,
-    ResolveRequest,
-    StoreDir,
+use super::ResolveRequest;
+use indexmap::IndexMap;
+use pnpm_config::Config as PacquetConfig;
+use pnpm_store_dir::StoreDir;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::{
+        LazyLock,
+        Mutex,
+    },
 };
 
 use std::{

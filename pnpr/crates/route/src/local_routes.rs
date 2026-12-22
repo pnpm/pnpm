@@ -1,11 +1,13 @@
 use super::{
-    ConcreteKind,
-    Ecosystem,
-    Identity,
-    Resolved,
     RouteContext,
     addressed_registry_segment,
-    nerf_dart,
+};
+use pnpm_network::nerf_dart;
+use pnpr_policy::Identity;
+use pnpr_registry::{
+    ConcreteKind,
+    Ecosystem,
+    Resolved,
 };
 
 impl RouteContext {

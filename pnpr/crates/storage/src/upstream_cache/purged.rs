@@ -6,7 +6,6 @@ use super::{
     PathBuf,
     Result,
     Store,
-    fs,
     write_atomic,
 };
 use crate::BoundedCache;
@@ -24,6 +23,7 @@ use std::{
         },
     },
 };
+use tokio::fs;
 
 /// Subdirectory at the disposable cache root holding durable markers for
 /// upstream packages whose authoritative `404` directory removal failed.

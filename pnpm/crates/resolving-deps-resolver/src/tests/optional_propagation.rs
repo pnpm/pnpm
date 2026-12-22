@@ -1,14 +1,18 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    PackageManifest,
-    ResolveDependencyTreeOptions,
-    ResolveOptions,
     StubResolver,
     fake_result,
+};
+use crate::resolve_dependency_tree::{
+    ResolveDependencyTreeOptions,
     resolve_dependency_tree,
 };
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_resolving_resolver_base::ResolveOptions;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// `package.json` builder that takes both `dependencies` and
 /// `optionalDependencies` blocks, the bundled [`fake_manifest`]

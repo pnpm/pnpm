@@ -1,16 +1,20 @@
 use super::{
-    HashSet,
-    PathBuf,
-    PkgNameVerPeer,
     SbomComponent,
-    VirtualStoreLayout,
-    extract_author,
     extract_bugs_url,
     extract_description,
+    extract_repository,
+};
+use pnpm_deps_restorer::VirtualStoreLayout;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_package_manifest::{
+    extract_author,
     extract_homepage,
     extract_license,
-    extract_repository,
     safe_read_package_json_from_dir,
+};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
 };
 
 /// The installed manifests the walk reads component metadata from.

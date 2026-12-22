@@ -1,22 +1,24 @@
 use super::{
-    HashSet,
-    IndexMap,
     Inline,
-    Manifest,
     ManifestBatch,
-    flow,
     locate,
     locate_mapping,
     remove_top_level_block,
-    render,
     render_bool,
     top_level_span,
 };
-use crate::build_settings::PermissionValue;
+use crate::{
+    build_settings::PermissionValue,
+    flow,
+    model::Manifest,
+    render,
+};
+use indexmap::IndexMap;
 use pnpm_config::{
     PackagePermissions,
     SkillsPermission,
 };
+use std::collections::HashSet;
 
 /// Upsert `permissions.<pkg>.<capability>: <value>` in `batch`.
 pub(crate) fn set_permission_in_batch(

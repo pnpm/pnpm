@@ -5,13 +5,13 @@ use super::{
     super::super::{
         InstallError,
         InstallRunOptions,
-        Path,
         load_workspace_projects,
     },
     InstallOwned,
     InstallView,
     WorkspaceDirs,
 };
+use std::path::Path;
 
 /// The workspace projects the run reads, and the workspace the command
 /// discovered for all its per-project installs when they come from it.

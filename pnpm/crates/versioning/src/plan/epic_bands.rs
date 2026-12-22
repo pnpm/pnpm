@@ -1,12 +1,12 @@
 use super::{
-    BTreeMap,
     LaneOverflow,
     Participant,
     ResolvedEpic,
-    Version,
-    VersioningError,
     next_prerelease_number,
 };
+use crate::error::VersioningError;
+use node_semver::Version;
+use std::collections::BTreeMap;
 
 /// The band floor (`new_major × 100`) an epic re-bases its members to, or
 /// `None` when no re-base is due. A re-base fires only when the lead releases

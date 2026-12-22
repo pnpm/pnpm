@@ -1,11 +1,8 @@
 use super::{
-    Arc,
-    Client,
     ClientPair,
     ClientSet,
     DEFAULT_FETCH_MIN_SPEED_KI_BPS,
     DEFAULT_FETCH_WARN_TIMEOUT_MS,
-    Duration,
     ForInstallsError,
     HostSocketLimit,
     NetworkSettings,
@@ -18,7 +15,6 @@ use super::{
     ProxyRouting,
     RedirectGuard,
     RegistryLimits,
-    Resolve,
     ThrottledClient,
     TlsConfig,
     configured_proxy,
@@ -28,6 +24,14 @@ use super::{
     merge_tls,
     native_dns_resolver,
     tls,
+};
+use reqwest::{
+    Client,
+    dns::Resolve,
+};
+use std::{
+    sync::Arc,
+    time::Duration,
 };
 
 impl ThrottledClient {

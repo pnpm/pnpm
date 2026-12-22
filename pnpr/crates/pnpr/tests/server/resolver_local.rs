@@ -1,24 +1,30 @@
 use super::{
-    AccessList,
-    Body,
-    Registries,
-    Registry,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
     config_for,
     drain_resolve_response,
     hosted_publish_request,
     hosted_with_access,
-    json,
     package_tar_and_tgz,
-    router_with_auth,
     sha512_integrity,
     spawn_counting_server,
 };
 use crate::tokens::issue_token;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use pnpr::{
+    AccessList,
+    Registries,
+    Registry,
+    router_with_auth,
+};
+use serde_json::json;
 use std::sync::atomic::Ordering;
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 async fn resolve(app: &axum::Router, (registry, spec): (&str, &str), token: &str) -> String {
     let request = Request::post("/-/pnpr/v0/resolve")

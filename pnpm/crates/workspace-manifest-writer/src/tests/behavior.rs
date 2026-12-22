@@ -1,9 +1,5 @@
 use super::{
-    TempDir,
-    UpdateWorkspaceManifestOptions,
-    WORKSPACE_MANIFEST_FILENAME,
     catalogs,
-    fs,
     overrides,
     run,
     run_age_excludes,
@@ -16,6 +12,12 @@ use super::{
     run_update_field,
     run_with,
 };
+use crate::{
+    UpdateWorkspaceManifestOptions,
+    WORKSPACE_MANIFEST_FILENAME,
+};
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn preserves_quotes_and_appends_new_entry() {

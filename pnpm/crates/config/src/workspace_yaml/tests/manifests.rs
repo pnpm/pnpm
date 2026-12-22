@@ -1,12 +1,12 @@
 use super::{
-    Config,
     LoadWorkspaceYamlError,
-    Pipe,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
-    fs,
 };
+use crate::Config;
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use std::fs;
 
 /// Pnpm's `readManifestRaw` only treats `ENOENT` as "no manifest" and
 /// propagates every other failure. A directory entry named

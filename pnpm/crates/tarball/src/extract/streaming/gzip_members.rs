@@ -3,11 +3,9 @@
 use std::io::BufRead;
 
 use super::{
-    BodyHasher,
     Extraction,
     HashingReader,
     IgnoreEntryFilter,
-    Integrity,
     Read,
     StoreDir,
     TarLimits,
@@ -15,6 +13,8 @@ use super::{
     drain_after_archive,
     extract_tarball_entries_streaming,
 };
+use crate::BodyHasher;
+use ssri::Integrity;
 
 /// Extract a `.tgz` for a resource pin, which installs its first gzip
 /// member. The member is the archive's tar only when nothing follows it.

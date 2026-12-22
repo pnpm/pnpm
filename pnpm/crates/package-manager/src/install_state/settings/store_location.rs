@@ -1,9 +1,9 @@
-use super::{
+use super::SettingsComparison;
+use pnpm_config::{
     Config,
-    SettingsComparison,
-    WorkspaceStateSettings,
+    default_virtual_store_dir_max_length,
 };
-use pnpm_config::default_virtual_store_dir_max_length;
+use pnpm_workspace_state::WorkspaceStateSettings;
 use std::path::Path;
 
 /// The configured `storeDir`, `virtualStoreDir` and `globalVirtualStoreDir`

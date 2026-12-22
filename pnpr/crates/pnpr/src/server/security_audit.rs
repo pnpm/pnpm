@@ -49,7 +49,6 @@ use super::{
     AppState,
     AuthedCaller,
     HostedGate,
-    RegistryError,
     RegistrySource,
     TargetRegistry,
     addressed_registry,
@@ -63,6 +62,7 @@ use super::{
     not_found,
     resolve_registry_source,
 };
+use pnpr_error::RegistryError;
 
 const MAX_AUDIT_BODY_BYTES: usize = 16 * 1024 * 1024;
 const CACHE_CONTROL_NO_STORE: &str = "private, no-cache, no-store, must-revalidate";

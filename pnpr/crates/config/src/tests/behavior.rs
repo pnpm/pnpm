@@ -1,17 +1,9 @@
 use super::{
-    AmazonS3ConfigKey,
     BackendConfig,
-    ClientConfigKey,
     Config,
     ConfigSource,
-    Duration,
-    Ecosystem,
-    EnvGuard,
     FeatureOverrides,
     MINIMAL_YAML,
-    Path,
-    PathBuf,
-    RegistryError,
     bundled_registries,
     listen,
     load_with_graph,
@@ -19,6 +11,20 @@ use super::{
     resolve_relative,
     s3_settings_for,
     write_yaml,
+};
+use object_store::{
+    ClientConfigKey,
+    aws::AmazonS3ConfigKey,
+};
+use pnpm_testing_utils::env_guard::EnvGuard;
+use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::Duration,
 };
 
 #[test]

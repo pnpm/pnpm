@@ -24,21 +24,25 @@ use slot_to_build::slot_to_build;
 use super::{
     AllowBuildPolicy,
     BuildModulesError,
-    LogEvent,
-    LogLevel,
-    PackageKey,
-    Path,
-    PathBuf,
     PkgRoots,
     RebuildOptions,
+    discard_skipped_optional_dependency,
+    parse_name_version_from_key,
+};
+use pnpm_deps_path::get_pkg_id_with_patch_hash;
+use pnpm_lockfile::PackageKey;
+use pnpm_patching::apply_patch_to_dir;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
     Reporter,
     SkippedOptionalDependencyLog,
     SkippedOptionalPackage,
     SkippedOptionalReason,
-    apply_patch_to_dir,
-    discard_skipped_optional_dependency,
-    get_pkg_id_with_patch_hash,
-    parse_name_version_from_key,
+};
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// Everything one snapshot's build reads: the lockfile shape it belongs to,

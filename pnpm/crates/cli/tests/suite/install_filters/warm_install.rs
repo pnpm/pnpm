@@ -6,8 +6,6 @@ use super::{
     NO_DEPS,
     PARENT,
     WorkspaceFixture,
-    assert_eq,
-    fs,
     has_link,
     has_snapshot,
     importer_version,
@@ -16,6 +14,8 @@ use super::{
     set_dependency,
     set_version,
 };
+use pretty_assertions::assert_eq;
+use std::fs;
 
 #[test]
 fn full_recursive_install_keeps_the_unfiltered_up_to_date_path() {

@@ -1,12 +1,6 @@
 use super::super::{
-    Arc,
-    HashSet,
     InstallError,
-    PackageManifest,
-    Path,
-    PathBuf,
     ProjectScriptsInputs,
-    Reporter,
     SharedDevPreinstall,
     projects_running_own_scripts,
     run_root_hook,
@@ -18,6 +12,16 @@ use crate::{
 };
 use pnpm_config::Config;
 use pnpm_executor::DEV_PREINSTALL_STAGE;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The project manifests as `packageExtensions` and the pnpmfile's
 /// `readPackage` rewrote them. An empty layer means the layer below it

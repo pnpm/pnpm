@@ -1,9 +1,9 @@
 use super::{
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
-    fs,
 };
+use pretty_assertions::assert_eq;
+use std::fs;
 
 /// A one-time password lasts one invocation, so no file may carry it. The key
 /// names a real setting, so it is reported as refused rather than

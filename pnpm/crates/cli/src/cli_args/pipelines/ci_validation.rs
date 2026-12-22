@@ -1,13 +1,8 @@
 use super::{
-    Arc,
-    Config,
     DedicatedProjects,
     InstallArgs,
     InstallFamilyPlan,
     InstallFamilySelection,
-    PathBuf,
-    Reporter,
-    ThrottledClient,
     dedicated_runs::{
         discover_dedicated_workspace_projects,
         init_dedicated_project_state,
@@ -22,10 +17,17 @@ use futures_util::stream::{
     StreamExt as _,
     TryStreamExt as _,
 };
+use pnpm_config::Config;
+use pnpm_network::ThrottledClient;
 use pnpm_package_manager::PreparedFrozenInstall;
+use pnpm_reporter::Reporter;
 use std::{
     collections::HashMap,
-    sync::Mutex,
+    path::PathBuf,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 pub(super) struct PreparedDedicatedProject {

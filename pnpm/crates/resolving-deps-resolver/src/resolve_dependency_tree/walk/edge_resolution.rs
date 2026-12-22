@@ -1,30 +1,16 @@
 use crate::resolved_tree::PeerSet;
 
 use super::{
-    Arc,
     ChildEdge,
-    Cow,
-    NodeId,
     NodeKind,
     NodeSeed,
     PackageRegistration,
     PendingNode,
-    PkgNameVerPeer,
     ResolveDependencyTreeError,
-    ResolveOptions,
-    ResolvedPackage,
-    ResolvedPackageInput,
-    Resolver,
     SeededPackage,
     TreeCtx,
-    UpdateBehavior,
-    Value,
-    WantedDependency,
     WantedKey,
-    async_recursion,
     build_pkg_id_with_patch_hash,
-    current_pkg_from_lockfile,
-    dependencies_named_as_peers,
     ensure_same_registry_revision,
     failed_edge::SkippedOptionalReport,
     is_exotic_resolved_via,
@@ -38,7 +24,6 @@ use super::{
     overlay_version_view,
     package_root_link_result,
     parent_ids_contain_sequence,
-    peer_shadowed_dependencies,
     pin_locked_version,
     pin_patched_revision,
     project_relative_cache_scope,
@@ -49,6 +34,31 @@ use super::{
     resolves_children_through_catalogs,
     seed_reused_node,
     try_reuse_node,
+};
+use crate::{
+    lockfile_reuse::current_pkg_from_lockfile,
+    node_id::NodeId,
+    peer_provider::{
+        dependencies_named_as_peers,
+        peer_shadowed_dependencies,
+    },
+    resolved_tree::{
+        ResolvedPackage,
+        ResolvedPackageInput,
+    },
+};
+use async_recursion::async_recursion;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    UpdateBehavior,
+    WantedDependency,
+};
+use serde_json::Value;
+use std::{
+    borrow::Cow,
+    sync::Arc,
 };
 
 #[async_recursion]

@@ -1,26 +1,14 @@
 use super::{
     Arc,
-    AuthHeaders,
     BodyProgress,
     BodyVerification,
     BufferBody,
     Buffered,
     BufferedArchive,
-    FetchingProgressLog,
-    FetchingProgressMessage,
     IgnoreEntryFilter,
-    Integrity,
-    LogEvent,
-    LogLevel,
     NetworkError,
-    PackageFilesIndex,
     Path,
-    Reporter,
-    SemaphorePermit,
-    StoreDir,
-    Stream,
     TarballError,
-    ThrottledClient,
     buffer_body,
     extract_body_while_downloading,
     extract_local_tarball_buffer_with_sha1,
@@ -39,8 +27,26 @@ use crate::{
     content_coding::ContentCoding,
     download::buffered::ExtractedFiles,
 };
+use futures_util::Stream;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
 use pnpm_package_manifest::PackageBin;
+use pnpm_reporter::{
+    FetchingProgressLog,
+    FetchingProgressMessage,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
+use pnpm_store_dir::{
+    PackageFilesIndex,
+    StoreDir,
+};
+use ssri::Integrity;
 use std::collections::BTreeMap;
+use tokio::sync::SemaphorePermit;
 
 /// Run one full tarball-fetch attempt: network, body, integrity hash,
 /// decompress, extract into the CAFS. Returns the cas-paths map and the

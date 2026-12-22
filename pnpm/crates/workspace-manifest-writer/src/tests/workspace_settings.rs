@@ -1,12 +1,14 @@
 use super::{
-    TempDir,
+    catalogs,
+    run,
+};
+use crate::{
     UpdateWorkspaceManifestOptions,
     WORKSPACE_MANIFEST_FILENAME,
-    catalogs,
-    fs,
-    run,
     update_workspace_manifest,
 };
+use std::fs;
+use tempfile::TempDir;
 
 #[test]
 fn empty_catalogs_does_not_create_a_file() {

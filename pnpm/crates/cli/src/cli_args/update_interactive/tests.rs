@@ -7,7 +7,6 @@ use super::{
     InteractiveUpdateProject,
     PromptRow,
     PromptStyle,
-    TargetVersion,
     UpdateDetails,
     UpdatePrompt,
     dependencies_prompt_message,
@@ -21,6 +20,7 @@ use crate::{
     cli_args::{
         outdated::{
             OutdatedPackage,
+            TargetVersion,
             TrustChange,
         },
         update::UpdateArgs,

@@ -4,25 +4,29 @@ use super::{
     CredentialKind,
     DEFAULT_BCRYPT_COST,
     LibsqlAuth,
-    MaxUsers,
-    RegistryError,
-    Result,
     StoredLibsqlUser,
-    TransactionBehavior,
     UpsertOutcome,
     claim_user_counter_slot,
     deprovisioned_login_error,
     dummy_verify,
     hash_bcrypt,
     is_sha_hash,
-    is_unique_violation,
-    params,
     reconcile_user_counter_overcount,
     token_timestamp_to_sql,
     unix_millis,
     validate_username,
     verify_returning_user,
 };
+use libsql::{
+    TransactionBehavior,
+    params,
+};
+use pnpr_config::MaxUsers;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use pnpr_libsql::is_unique_violation;
 
 impl LibsqlAuth {
     pub(super) async fn add_or_login_attempt(

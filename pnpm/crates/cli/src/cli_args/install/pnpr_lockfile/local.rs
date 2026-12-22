@@ -1,12 +1,10 @@
 use super::{
     Context,
     DependencyGroup,
-    ExoticSubdepsPolicy,
     IncludedDependencies,
     InstallFamilySelection,
     InstallFrozenLockfileError,
     Lockfile,
-    LockfileStat,
     LockfileVerificationOverride,
     MaybeLazyLockfile,
     NodeLinker,
@@ -19,20 +17,24 @@ use super::{
     SkippedSnapshots,
     State,
     TarballPrefetcher,
-    VerifiedOfflineLockfile,
     VerifyLockfileOptions,
-    VerifyLockfileResolutionsOptions,
     check_frozen_pnpmfile,
+    materialization_closure,
+    state_resolution_verifiers,
+    verify_pnpr_input_lockfile,
+    workspace_install_selection,
+};
+use pnpm_lockfile_verification::{
+    ExoticSubdepsPolicy,
+    LockfileStat,
+    VerifiedOfflineLockfile,
+    VerifyLockfileResolutionsOptions,
     lockfile_verification_is_cached_by_content,
     lockfile_verification_is_cached_with_stat,
-    materialization_closure,
     record_lockfile_verified_by_content,
     record_lockfile_verified_with_stat,
     stat_from_metadata,
-    state_resolution_verifiers,
     verify_lockfile_resolutions,
-    verify_pnpr_input_lockfile,
-    workspace_install_selection,
 };
 
 type SingleLockfileSource<'s> = (&'s std::path::Path, LockfileStat);

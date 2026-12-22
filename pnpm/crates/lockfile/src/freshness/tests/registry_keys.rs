@@ -1,10 +1,7 @@
-use super::{
-    Lockfile,
-    StalenessReason,
-    text_block,
-};
+use super::StalenessReason;
 use crate::{
     DeclaredRegistryPrefixes,
+    Lockfile,
     RegistryContext,
     check_lockfile_registry_keys,
     check_lockfile_registry_routes,
@@ -14,6 +11,7 @@ use std::collections::{
     BTreeMap,
     HashMap,
 };
+use text_block_macros::text_block;
 
 const INTEGRITY: &str = "sha512-gf6ZldcfCDyNXPRiW3lQjEP1Z9rrUM/4Cn7BZbv3SdTA82zxWRP8OmLwvGR974uuENhGCFgFdN11z3n1Ofpprg==";
 

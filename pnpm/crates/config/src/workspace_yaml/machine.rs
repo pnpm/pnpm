@@ -1,14 +1,8 @@
 //! The settings only the machine's own configuration sets.
 
 use super::{
-    BTreeMap,
-    Config,
-    Deserialize,
-    EnvVar,
-    GetHomeDir,
     LoadWorkspaceYamlError,
     MacosBackupSettings,
-    Path,
     SideEffectsCacheSetting,
     Tool,
     ToolSettings,
@@ -26,11 +20,21 @@ use super::{
     substitute_optional_string,
 };
 use crate::{
+    Config,
     GlobalShimsSetting,
     SettingsRead,
+    api::{
+        EnvVar,
+        GetHomeDir,
+    },
 };
+use serde::Deserialize;
 use std::{
-    collections::HashSet,
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
+    path::Path,
     sync::{
         Arc,
         OnceLock,

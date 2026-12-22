@@ -11,12 +11,14 @@ use super::{
         config_blocks_fast_path,
         deps_status::RUN_IGNORED_SETTINGS,
     },
-    current_settings,
     isolated_included,
 };
 use crate::install_state::{
     first_setting_drift,
-    settings::ComparedRegistryRoutes,
+    settings::{
+        ComparedRegistryRoutes,
+        current_settings,
+    },
 };
 use indexmap::IndexMap;
 use pnpm_config::{

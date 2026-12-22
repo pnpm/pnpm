@@ -1,11 +1,11 @@
 use super::{
     ByteSize,
-    Deserialize,
     Interval,
-    RegistryError,
     parse_byte_size,
     parse_interval,
 };
+use pnpr_error::RegistryError;
+use serde::Deserialize;
 use std::time::Duration;
 
 /// How pnpr serves its own package document,

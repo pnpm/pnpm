@@ -1,14 +1,18 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
     build_writes_marker,
-    fs,
-    json,
     write_workspace,
 };
 use assert_cmd::assert::OutputAssertExt as _;
-use pnpm_testing_utils_registry::diagnostics::assert_diagnostic_contains;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    diagnostics::assert_diagnostic_contains,
+};
+use serde_json::json;
+use std::{
+    fs,
+    path::Path,
+};
 
 /// A script listed in `requiredScripts` must exist in every selected
 /// project. The run fails before any script starts and names each project

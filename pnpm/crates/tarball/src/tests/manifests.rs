@@ -1,25 +1,13 @@
 use super::{
-    Arc,
     ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
-    ErrorKind,
     FetchTarballForResolution,
-    HashMap,
     IngestTarballToStore,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     MemCache,
-    PackageFilesIndex,
     STREAM_ENTRY_BUFFER_MAX,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
     TarballError,
-    ThrottledClient,
     apply_append_manifest,
     apply_placeholder_manifest,
-    assert_eq,
     checkable,
     extract_tarball_entries,
     fast_fail_client,
@@ -32,10 +20,28 @@ use super::{
     stream_extract_gzipped_tarball,
     tar_with_entries,
     tar_with_raw_entry_name,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    StoreIndexWriter,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    io::ErrorKind,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn extract_tarball_records_requires_build_from_manifest() {

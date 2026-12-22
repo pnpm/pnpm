@@ -2,22 +2,28 @@
 //! cookie, and the checks that let a callback spend it exactly once.
 
 use super::{
-    BASE64_URL_SAFE_NO_PAD,
-    Deserialize,
     LoginReturn,
     MAX_ENTRIES,
     OidcState,
-    Result,
-    Serialize,
-    Signature,
     rejected,
     unavailable,
 };
-use base64::Engine as _;
+use base64::{
+    Engine as _,
+    engine::general_purpose::URL_SAFE_NO_PAD as BASE64_URL_SAFE_NO_PAD,
+};
 use jiff::Timestamp;
-use p256::ecdsa::signature::{
-    Signer as _,
-    Verifier as _,
+use p256::ecdsa::{
+    Signature,
+    signature::{
+        Signer as _,
+        Verifier as _,
+    },
+};
+use pnpr_error::Result;
+use serde::{
+    Deserialize,
+    Serialize,
 };
 
 #[derive(Serialize, Deserialize)]

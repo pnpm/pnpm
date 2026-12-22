@@ -1,17 +1,21 @@
 use super::{
-    Arc,
-    BTreeSet,
     DepsRequiringBuildSink,
     EngineMode,
-    HashMap,
     NodeApiProject,
-    TestRegistry,
     WELL_FORMED_PATCH,
     install_options,
     install_options_for,
     run_install_inner,
     script_deps_install_options,
     take_deps_requiring_build,
+};
+use pnpm_testing_utils_registry::registry::TestRegistry;
+use std::{
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    sync::Arc,
 };
 
 /// The result preserves the sink's order so a consumer diffing it against

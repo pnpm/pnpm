@@ -2,25 +2,31 @@ use super::{
     Config,
     EnvVar,
     EnvVarOs,
-    GLOBAL_LAYOUT_VERSION,
     GetCurrentDir,
     GetHomeDir,
     HostNoHome,
     LinkProbe,
     LoadWorkspaceYamlError,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
     capture_warnings,
-    default_store_dir,
     display_store_dir,
-    fs,
-    io,
     safe_host_var,
-    tempdir,
     write_file,
 };
+use crate::defaults::{
+    GLOBAL_LAYOUT_VERSION,
+    default_store_dir,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn state_dir_uses_only_trusted_config_sources() {

@@ -1,28 +1,34 @@
 #[cfg(unix)]
 use super::process_group_probe;
 use super::{
-    Command,
-    CommandExtra,
-    CommandTempCwd,
-    Value,
     WORKSPACE_ROOT_START_DIRS,
     build_appends_run_order,
     build_writes_marker,
-    fs,
-    json,
     workspace_root_run_selection,
-    write_marker_script,
     write_node_bin,
     write_workspace,
     write_workspace_with_root_and_packages,
 };
 #[cfg(unix)]
 use crate::_utils::terminal::Terminal;
+use crate::_utils::write_marker_script;
 use assert_cmd::{
     assert::OutputAssertExt,
     cargo::CommandCargoExt,
 };
-use pnpm_testing_utils_registry::command_env::CommandTestExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs,
+    process::Command,
+};
 
 /// A single filtered script cannot run alongside a sibling, so at a
 /// terminal it stays in pacquet's own process group: a child moved into

@@ -1,19 +1,23 @@
 use super::{
     Arc,
     ArchiveStoreProjection,
+    PackageContentCheck,
+    TarballError,
+};
+use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpm_package_manifest::PackageBin;
+use pnpm_reporter::{
     GlobalLog,
     LogEvent,
     LogLevel,
-    PackageContentCheck,
+};
+use pnpm_store_dir::{
     PackageFilesIndex,
     PkgContentMismatch,
     SharedReadonlyStoreIndex,
     SharedVerifiedFilesCache,
     StoreDir,
-    TarballError,
 };
-use pnpm_checkable_integrity::CheckableIntegrity;
-use pnpm_package_manifest::PackageBin;
 use std::collections::BTreeMap;
 
 /// Files reconstructed from a store-index row, plus the bundled

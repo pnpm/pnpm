@@ -1,28 +1,15 @@
 use super::{
-    Arc,
     ArchiveStoreProjection,
-    AuthHeaders,
-    CafsFileInfo,
-    Duration,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    HashMap,
     HttpStatusError,
     IngestTarballToStore,
-    Integrity,
     MemCache,
     NetworkError,
-    PackageFilesIndex,
     RetryOpts,
-    SharedVerifiedFilesCache,
-    SilentReporter,
-    StoreIndex,
-    StoreIndexWriter,
     TarballError,
-    ThrottledClient,
     UNREACHABLE_URL,
     VerifyChecksumError,
-    assert_eq,
     checkable,
     fast_fail_client,
     fast_fail_client_with_connect_timeout,
@@ -33,12 +20,31 @@ use super::{
     is_transient_error,
     seed_row_holding_another_package,
     store_index_cache_key,
-    store_index_key,
     store_paths,
-    tempdir,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    StoreIndexWriter,
+    store_index_key,
+};
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::{
+    collections::HashMap,
+    sync::Arc,
+    time::Duration,
+};
+use tempfile::tempdir;
 
 /// Pin `walk_reqwest_chain`'s contract: a `NetworkError` formed
 /// from a real reqwest connect failure must surface the leaf

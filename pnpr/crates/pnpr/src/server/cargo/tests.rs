@@ -1,9 +1,9 @@
-use super::{
-    RegistryError,
+use super::error_response;
+use axum::http::{
     StatusCode,
-    error_response,
     header,
 };
+use pnpr_error::RegistryError;
 
 #[tokio::test]
 async fn open_circuit_response_preserves_retry_after_and_cargo_json() {

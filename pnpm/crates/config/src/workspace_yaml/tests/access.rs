@@ -1,9 +1,7 @@
-use super::{
-    Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
-};
+use super::WorkspaceSettings;
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn access_applies_from_yaml_and_reports_back() {

@@ -15,11 +15,7 @@
 use super::{
     AppState,
     AuthedCaller,
-    Ecosystem,
-    Identity,
     RegistrySource,
-    Response,
-    StatusCode,
     TargetRegistry,
     addressed_registry,
     caller_scoped,
@@ -36,9 +32,13 @@ use axum::{
     },
     http::{
         HeaderValue,
+        StatusCode,
         header,
     },
-    response::IntoResponse,
+    response::{
+        IntoResponse,
+        Response,
+    },
 };
 use base64::{
     Engine as _,
@@ -56,6 +56,8 @@ use pnpm_release_record::{
 };
 use pnpm_transparency_log::TilePath;
 use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
 use pnpr_storage::transparency_log::{
     InclusionProof,
     LogId,

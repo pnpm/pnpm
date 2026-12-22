@@ -2,26 +2,17 @@
 mod tests;
 
 use super::{
-    Arc,
-    BTreeMap,
     ChildrenOwnerClaim,
     ChildrenRecording,
     DependencySpec,
-    DirectDep,
     FrontierNode,
-    HashMap,
-    HashSet,
-    NodeId,
     NodeKind,
     NodeSeed,
-    ParentPkgAliases,
     PendingNode,
-    PreferredVersionsOverlay,
     RecordedChildrenContext,
     ResolveDependencyTreeError,
     SeededNode,
     SkippedOptionalDependencyParent,
-    TreeChildren,
     TreeCtx,
     catalogs_for_peers,
     claim_children_owner,
@@ -35,6 +26,23 @@ use super::{
     recorded_children_match,
     recorded_prior_key,
     register_peer_dep_names,
+};
+use crate::{
+    node_id::NodeId,
+    parent_pkg_aliases::ParentPkgAliases,
+    resolved_tree::{
+        DirectDep,
+        TreeChildren,
+    },
+};
+use pnpm_resolving_resolver_base::PreferredVersionsOverlay;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Settle children ownership across every occurrence one level seeded.

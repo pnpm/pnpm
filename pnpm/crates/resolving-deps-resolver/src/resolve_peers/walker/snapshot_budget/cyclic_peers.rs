@@ -3,10 +3,12 @@ use super::{
     HashMap,
     HashSet,
     NodeId,
-    PeerWalkAbort,
     Walker,
 };
-use crate::strongly_connected_components::try_components_of;
+use crate::{
+    PeerWalkAbort,
+    strongly_connected_components::try_components_of,
+};
 use std::collections::VecDeque;
 
 impl Walker<'_> {

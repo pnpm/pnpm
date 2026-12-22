@@ -9,7 +9,6 @@ use super::{
     normalize_node_path_env_var,
 };
 use super::{
-    Path,
     ScriptRuntime,
     relative_target,
     relocatable::{
@@ -20,7 +19,10 @@ use super::{
     },
     sh_single_quote,
 };
-use std::fmt::Write as _;
+use std::{
+    fmt::Write as _,
+    path::Path,
+};
 
 /// Generate the Unix shell-shim contents for `target_path`, written to
 /// `shim_path`. `node_path` entries (empty for a plain shim) become the

@@ -12,24 +12,26 @@ pub(super) use workspace_rows::{
 };
 
 use super::{
-    DependencyGroup,
     OutdatedInWorkspace,
     OutdatedPackage,
     SortBy,
-    Stream,
     TrustChange,
-    Write,
-    sanitize_inline,
     workspace::DependentProject,
 };
+use crate::cli_args::sanitize::sanitize_inline;
 use jiff::Timestamp;
-use owo_colors::OwoColorize;
+use owo_colors::{
+    OwoColorize,
+    Stream,
+};
+use pnpm_package_manifest::DependencyGroup;
 use pnpm_resolving_npm_resolver::TrustEvidence;
 use pnpm_semver_include_prerelease::{
     VersionChange,
     classify_version_change,
     split_at_changed_field,
 };
+use std::io::Write;
 use tabled::{
     builder::Builder,
     settings::{

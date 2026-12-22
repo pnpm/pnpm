@@ -1,12 +1,14 @@
 //! The key order of the next lockfile format's `packages` entries.
 
 use super::{
-    Map,
-    Value,
     map_values,
     sort_by_priority,
     sort_deep_keys,
     sort_direct_keys,
+};
+use serde_json::{
+    Map,
+    Value,
 };
 
 /// The key order of a `packages` entry in the next lockfile format, which

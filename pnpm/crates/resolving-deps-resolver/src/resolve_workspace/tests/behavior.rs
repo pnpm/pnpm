@@ -1,13 +1,8 @@
 use super::{
-    BTreeMap,
-    DependencyGroup,
-    HashMap,
-    Mutex,
     OverlapRecordingResolver,
     RecordingResolver,
     WarmupProbeResolver,
     WorkspaceImporter,
-    assert_eq,
     caret_entry,
     deps,
     fake_manifest,
@@ -17,6 +12,13 @@ use super::{
     resolve_single_importer,
     resolve_workspace,
     workspace_opts,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::Mutex,
 };
 
 #[tokio::test]

@@ -1,18 +1,5 @@
 use super::{
-    super::{
-        Arc,
-        HashSet,
-        InstallError,
-        Lockfile,
-        LogEvent,
-        LogLevel,
-        Path,
-        PathBuf,
-        PnpmLog,
-        Reporter,
-        emit_initial_package_manifest,
-        report_merged_lockfile_conflicts,
-    },
+    super::InstallError,
     HookedManifests,
     InstallOwned,
     InstallView,
@@ -25,7 +12,26 @@ use super::{
         workspace_projects,
     },
 };
+use crate::{
+    emit_initial_package_manifest,
+    report_merged_lockfile_conflicts,
+};
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The lockfiles as loaded, and what the wanted one's load let start: the
 /// host probe, the pnpmfile, and the project manifests as its hooks

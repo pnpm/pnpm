@@ -1,12 +1,12 @@
-use super::{
-    DependencyGroup,
-    PackageManifest,
-    assert_eq,
-    json,
-    read_to_string,
-    tempdir,
+use super::PackageManifest;
+use crate::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    fs,
+    fs::read_to_string,
 };
-use std::fs;
+use tempfile::tempdir;
 
 #[test]
 fn yaml_save_preserves_comments_and_existing_key_order() {

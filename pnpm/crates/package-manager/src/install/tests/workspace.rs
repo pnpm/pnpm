@@ -1,9 +1,6 @@
 use super::{
     super::{
         Install,
-        PROJECT_LIFECYCLE_STAGES,
-        PROJECT_POST_UNINSTALL_STAGES,
-        PROJECT_PRE_UNINSTALL_STAGES,
         ProjectMutation,
         configured_or_discovered_workspace_dir,
         load_workspace_projects,
@@ -16,6 +13,11 @@ use super::{
 };
 use crate::PolicyExcludes;
 use pnpm_config::Config;
+use pnpm_executor::{
+    PROJECT_LIFECYCLE_STAGES,
+    PROJECT_POST_UNINSTALL_STAGES,
+    PROJECT_PRE_UNINSTALL_STAGES,
+};
 use pnpm_lockfile::{
     Lockfile,
     MaybeLazyLockfile,

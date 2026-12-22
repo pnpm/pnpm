@@ -1,15 +1,17 @@
 use super::{
     FILE_TXT_PATCH_HEADER,
     IS_POSITIVE_PATCH,
-    PatchApplyError,
     applied_hunk,
-    apply_patch_to_dir,
-    assert_eq,
-    fs,
-    tempdir,
-    text_block_fnl,
     write_patch,
 };
+use crate::apply::{
+    PatchApplyError,
+    apply_patch_to_dir,
+};
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::tempdir;
+use text_block_macros::text_block_fnl;
 
 #[cfg(unix)]
 use super::{

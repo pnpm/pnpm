@@ -6,11 +6,11 @@ use super::{
     HashSet,
     NodeId,
     ParentRefs,
-    PeerWalkAbort,
     ScopedDiscoveryPaths,
     Walker,
     refresh::collect_reachable_dependents,
 };
+use crate::PeerWalkAbort;
 
 #[derive(Debug)]
 pub(in super::super::super) struct PendingBudgetDep {

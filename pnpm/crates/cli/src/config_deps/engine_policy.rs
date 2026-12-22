@@ -2,17 +2,19 @@
 //! a package manager for itself.
 
 use super::{
-    Config,
     EnvInstallerContext,
-    PNPM_VERSION,
-    ResolveOptions,
-    Result,
     resolve_engine_with,
 };
 use miette::{
     IntoDiagnostic,
+    Result,
     WrapErr,
 };
+use pnpm_config::{
+    Config,
+    PNPM_VERSION,
+};
+use pnpm_resolving_resolver_base::ResolveOptions;
 
 /// The pnpm version to record for a range pin that `running_version`
 /// satisfies.

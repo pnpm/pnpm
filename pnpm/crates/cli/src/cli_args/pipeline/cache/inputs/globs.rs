@@ -6,7 +6,6 @@ use super::{
     OutputGlobs,
     Path,
     PathBuf,
-    Program,
     TaskCache,
     check_ancestors,
     check_input_directories,
@@ -18,6 +17,7 @@ use super::{
 use std::path::Component;
 use wax::{
     Glob,
+    Program,
     walk::{
         Entry,
         EntryResidue,

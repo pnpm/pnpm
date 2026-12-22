@@ -1,21 +1,31 @@
 use super::{
-    Command,
-    Config,
-    Context,
-    Host,
-    IntoDiagnostic,
     MIN_BUILDER_VERSION,
     PackAppError,
     ParsedTarget,
-    Path,
-    PathBuf,
-    ThrottledClient,
-    fs,
-    get_node_mirror,
     output_file_name,
-    parse_node_specifier,
     path_is_within,
+};
+use crate::process::Command;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_config::{
+    Config,
+    Host,
+};
+use pnpm_engine_runtime_node_resolver::{
+    get_node_mirror,
+    parse_node_specifier,
     resolve_node_version,
+};
+use pnpm_network::ThrottledClient;
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Everything one target's SEA build reads besides the target itself.

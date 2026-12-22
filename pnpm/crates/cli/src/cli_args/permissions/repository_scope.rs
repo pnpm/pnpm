@@ -1,15 +1,19 @@
 use super::{
     Capabilities,
     capability_list,
-    disambiguated_labels,
     package_choices,
-    prompt_for_choices,
 };
-use crate::checkbox_prompt::{
-    CheckboxAnswer,
-    CheckboxChoice,
-    CheckboxItem,
-    CheckboxPrompt,
+use crate::{
+    checkbox_prompt::{
+        CheckboxAnswer,
+        CheckboxChoice,
+        CheckboxItem,
+        CheckboxPrompt,
+    },
+    cli_args::approve_builds::{
+        disambiguated_labels,
+        prompt_for_choices,
+    },
 };
 use miette::IntoDiagnostic;
 use pnpm_package_name::git_repo_allow_build_key_from_dep_path;

@@ -1,9 +1,7 @@
-use super::{
-    Config,
-    Path,
-    WorkspaceSettings,
-    assert_eq,
-};
+use super::WorkspaceSettings;
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `patchedDependencies` in `pnpm-workspace.yaml` is a string→string
 /// map where keys carry an optional `@version` suffix and values are

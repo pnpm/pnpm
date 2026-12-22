@@ -1,11 +1,13 @@
 use super::{
-    ReporterOptions,
     ignored_scripts,
     render,
     state,
     state_with_options,
 };
-use pnpm_default_reporter::state::Output;
+use pnpm_default_reporter::state::{
+    Output,
+    ReporterOptions,
+};
 use pnpm_reporter::{
     ExecutionTimeLog,
     LogEvent,

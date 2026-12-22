@@ -1,10 +1,10 @@
 use super::{
-    fs,
-    json,
     packlist,
-    tempdir,
     touch,
 };
+use serde_json::json;
+use std::fs;
+use tempfile::tempdir;
 
 #[test]
 fn includes_everything_when_files_field_absent() {

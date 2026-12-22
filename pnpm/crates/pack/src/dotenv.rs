@@ -3,17 +3,19 @@
 //! whenever no ignore file excludes them, so they leak local secrets on
 //! publish. Naming a file in `files` is how a package ships one on purpose.
 
-use super::{
+use pnpm_fs_packlist::build_files_matcher;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use pnpm_text_sanitize::sanitize_inline;
+use serde_json::Value;
+use std::path::{
     Path,
     PathBuf,
-    Reporter,
-    Value,
 };
-use pnpm_fs_packlist::build_files_matcher;
-use pnpm_reporter::PnpmLog;
-use pnpm_text_sanitize::sanitize_inline;
 
 /// Dotenv files that document variables rather than hold their values.
 const DOTENV_TEMPLATES: &[&str] = &[".env.example", ".env.sample", ".env.template"];

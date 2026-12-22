@@ -1,11 +1,11 @@
 use super::{
-    fs,
-    json,
     packlist,
-    tempdir,
     touch,
     write,
 };
+use serde_json::json;
+use std::fs;
+use tempfile::tempdir;
 
 #[test]
 fn bundle_dependencies_subtree_is_included() {

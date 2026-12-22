@@ -2,9 +2,6 @@ use super::{
     Config,
     FakeEnv,
     FeatureOverrides,
-    Identity,
-    Path,
-    RegistryError,
     auth_header,
     listen,
     user,
@@ -15,7 +12,10 @@ use crate::{
     RoutingConfig,
     RoutingOptions,
 };
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
+use std::path::Path;
 
 const RICH_DOCUMENT: &str = "
 registries:

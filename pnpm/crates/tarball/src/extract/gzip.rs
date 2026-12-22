@@ -1,10 +1,6 @@
 use super::{
-    BTreeMap,
     IgnoreEntryFilter,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    PackageBin,
-    PackageFilesIndex,
-    StoreDir,
     TarEnd,
     TarLimits,
     TarballError,
@@ -12,7 +8,13 @@ use super::{
     stream_extract_gzipped_tarball_with_tar,
     write_pending_tar,
 };
+use pnpm_package_manifest::PackageBin;
+use pnpm_store_dir::{
+    PackageFilesIndex,
+    StoreDir,
+};
 use ssri::Integrity;
+use std::collections::BTreeMap;
 use tracing::instrument;
 use zune_inflate::{
     DeflateDecoder,

@@ -1,27 +1,32 @@
 use super::{
-    Arc,
-    Host,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    Value,
-    create_dir_all,
-    json,
     link_bins_of_packages,
-    read_file,
-    read_to_string,
-    tempdir,
-    write_file,
 };
-#[cfg(unix)]
-use super::{
-    is_sh_shim_hardened,
-    is_shim_pointing_at,
-};
+use crate::capabilities::Host;
 #[cfg(unix)]
 use crate::shim::generate_sh_shim;
 #[cfg(unix)]
+use crate::shim::is_sh_shim_hardened;
+#[cfg(unix)]
+use crate::shim::is_shim_pointing_at;
+use serde_json::{
+    Value,
+    json,
+};
+#[cfg(unix)]
 use std::fs::metadata;
+use std::{
+    fs::{
+        create_dir_all,
+        read as read_file,
+        read_to_string,
+        write as write_file,
+    },
+    path::Path,
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[cfg(unix)]
 #[test]

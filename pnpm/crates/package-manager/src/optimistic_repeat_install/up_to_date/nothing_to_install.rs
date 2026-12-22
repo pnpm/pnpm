@@ -1,14 +1,16 @@
-use super::{
-    Config,
-    PROJECT_LIFECYCLE_STAGES,
-    PackageManifest,
-    Path,
+use super::discovery::GateInputs;
+use crate::install::{
     build_project_manifests_list,
-    discovery::GateInputs,
     load_workspace_projects,
     project_requires_lifecycle_scripts,
 };
-use pnpm_executor::DEV_PREINSTALL_STAGE;
+use pnpm_config::Config;
+use pnpm_executor::{
+    DEV_PREINSTALL_STAGE,
+    PROJECT_LIFECYCLE_STAGES,
+};
+use pnpm_package_manifest::PackageManifest;
+use std::path::Path;
 
 /// Whether an install of these never-installed projects would have
 /// nothing to do: no project declares a dependency, a peer that

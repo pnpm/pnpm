@@ -10,17 +10,17 @@ pub(super) use pnpr_route::split_package_identifier;
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    RegistryError,
     RegistrySource,
-    Value,
 };
 use pnpm_package_manifest::{
     MAX_PRECALCULATED_BINS_BYTES,
     serialize_precalculated_bins,
 };
 use pnpr_config::RoutingConfig;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::DerivedTar;
+use serde_json::Value;
 use ssri::{
     Algorithm,
     Integrity,

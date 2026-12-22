@@ -1,17 +1,21 @@
 use super::{
-    AddMockedRegistry,
-    CommandTempCwd,
     IS_POSITIVE_PATCH,
     append_workspace_yaml_key,
-    fs,
     pacquet,
     read_wanted_lockfile,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
 use pretty_assertions::assert_eq;
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 use tempfile::TempDir;
 

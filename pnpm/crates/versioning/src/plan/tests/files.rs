@@ -1,18 +1,22 @@
 use super::{
     AssembleReleasePlanOptions,
-    IndexMap,
-    Ledger,
-    LedgerEntry,
-    VersioningSettings,
     assemble,
     assemble_release_plan,
-    assert_eq,
     make_intent,
     make_project,
     release,
     release_names,
     twins,
 };
+use crate::{
+    ledger::{
+        Ledger,
+        LedgerEntry,
+    },
+    settings::VersioningSettings,
+};
+use indexmap::IndexMap;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn ignored_packages_neither_release_nor_propagate() {

@@ -5,12 +5,12 @@ use super::{
     HashMap,
     HashSet,
     NodeId,
-    PeerWalkAbort,
     PendingBudgetDep,
     RootWalk,
     ScopedDiscoveryPaths,
     Walker,
 };
+use crate::PeerWalkAbort;
 use std::collections::VecDeque;
 
 const MAX_DIRECT_DEP_REFRESHES: u8 = 4;

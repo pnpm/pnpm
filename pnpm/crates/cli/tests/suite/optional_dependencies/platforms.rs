@@ -1,10 +1,7 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
     ManifestDeps,
     WorkspaceFixture,
     append_workspace_yaml_key,
-    fs,
     pnpm_in,
     read_current_lockfile,
     read_skipped,
@@ -13,6 +10,9 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::fs;
 
 #[test]
 fn supported_architectures_resolve_prunes_an_optional_subtree_from_the_lockfile() {

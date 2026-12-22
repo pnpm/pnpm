@@ -1,23 +1,21 @@
-use super::{
-    Arc,
-    CurrentPkg,
-    LockfileResolution,
-    PkgResolutionId,
-    ResolveOptions,
-    UpdateBehavior,
-    WantedDependency,
-    assert_eq,
-    build_resolver,
-    json,
-};
+use super::build_resolver;
 use crate::PickPackageError;
+use pnpm_lockfile::LockfileResolution;
 use pnpm_resolving_resolver_base::{
+    CurrentPkg,
     NetworkPolicy,
+    PkgResolutionId,
     ResolutionRefreshOptions,
     ResolveError,
+    ResolveOptions,
     ResolveResult,
     Resolver,
+    UpdateBehavior,
+    WantedDependency,
 };
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::sync::Arc;
 
 const INTEGRITY: &str = "sha512-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==";
 

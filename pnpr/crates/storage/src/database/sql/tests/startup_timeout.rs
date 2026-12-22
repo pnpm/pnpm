@@ -139,10 +139,8 @@ mod on_postgres {
     #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
     #[ignore = "requires PNPR_TEST_POSTGRES_URL"]
     async fn a_pending_lock_query_does_not_add_a_cleanup_timeout() {
-        use super::{
-            Adapter,
-            Duration,
-        };
+        use super::Adapter;
+        use std::time::Duration;
         let mut db = super::Db::network("PNPR_TEST_POSTGRES_URL").await;
         let Adapter::Network(settings) = &mut db.adapter else { unreachable!() };
         settings.startup_timeout = Duration::from_millis(500);

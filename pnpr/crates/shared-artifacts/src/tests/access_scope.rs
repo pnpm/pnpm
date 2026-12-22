@@ -1,16 +1,18 @@
 use super::{
-    Arc,
     FailArtifactWrites,
     FailOnly,
-    HostedStoreConfig,
-    InMemory,
-    ObjectStore,
-    RegistryError,
     SharedArtifactStore,
-    TempDir,
     publication,
     publication_tagged,
 };
+use object_store::{
+    ObjectStore,
+    memory::InMemory,
+};
+use pnpr_config::HostedStoreConfig;
+use pnpr_error::RegistryError;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 /// Matching a tag set is order-independent, so two orderings are the same
 /// constraint and must not be two slots; otherwise a publisher reopens the

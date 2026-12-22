@@ -1,24 +1,28 @@
 use std::path::Path;
 
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PickPackageContext,
     PickPackageError,
-    RetryOpts,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
-    load_meta,
     persist_meta_to_mirror,
     pick_package,
     range_spec,
     shared_packument_fetch_locker,
 };
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
+    get_pkg_mirror_path,
+    load_meta,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 /// Damages the fragment of `acme@1.1.0` in the mirror `persist_meta_to_mirror`
 /// wrote, leaving the file length and the index spans intact so only the

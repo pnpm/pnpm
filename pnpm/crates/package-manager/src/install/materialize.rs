@@ -18,35 +18,49 @@ use scope::{
 };
 
 use super::{
-    Arc,
-    AtomicU8,
-    BTreeMap,
-    Catalogs,
-    DependencyGroup,
-    HashSet,
-    HoistedDependencies,
-    IncludedDependencies,
     InstallError,
-    InstallFrozenLockfile,
-    InstallWithFreshLockfile,
-    Lockfile,
-    LockfileEntries,
-    MemCache,
-    PackageManifest,
-    Path,
-    PathBuf,
-    RebuildOptions,
-    Reporter,
-    ResolutionVerifier,
-    ThrottledClient,
     build_workspace_packages_map,
     map_fresh_lockfile_error,
     map_frozen_lockfile_error,
     run::InstallView,
 };
-use crate::install_with_fresh_lockfile::{
-    FreshInputs,
-    OwnedInputs,
+use crate::{
+    HoistedDependencies,
+    InstallFrozenLockfile,
+    InstallWithFreshLockfile,
+    RebuildOptions,
+    install_with_fresh_lockfile::{
+        FreshInputs,
+        OwnedInputs,
+    },
+};
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileEntries,
+};
+use pnpm_modules_yaml::IncludedDependencies;
+use pnpm_network::ThrottledClient;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_tarball::MemCache;
+use std::{
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::{
+        Arc,
+        atomic::AtomicU8,
+    },
 };
 
 pub(super) struct MaterializationInputs<'a, 'install> {

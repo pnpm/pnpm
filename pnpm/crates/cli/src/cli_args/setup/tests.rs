@@ -13,7 +13,6 @@ use super::{
     ConfigReport,
     LEGACY_HOME_DIR_SHIM_NAMES,
     ManualSetupShell,
-    PNPM_VERSION,
     PathExtenderError,
     PathExtenderReport,
     create_alias_scripts,
@@ -24,6 +23,7 @@ use super::{
     standalone_manifest,
     write_windows_alias_wrapper,
 };
+use pnpm_config::PNPM_VERSION;
 use pretty_assertions::assert_eq;
 use std::path::{
     Path,

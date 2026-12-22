@@ -1,12 +1,14 @@
-use super::{
-    CommandCargoExt,
-    CommandExtra,
-    CommandTempCwd,
-    CommandTestExt,
-    Path,
-    fs,
+use assert_cmd::cargo::CommandCargoExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
 };
-use std::process::Command;
+use std::{
+    fs,
+    path::Path,
+    process::Command,
+};
 
 fn write_pre_resolution_logger(workspace: &Path) {
     fs::write(

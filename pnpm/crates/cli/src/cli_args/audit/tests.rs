@@ -1,14 +1,6 @@
 use super::{
-    BTreeMap,
-    Config,
-    ConfigAuditLevel,
-    GuardExhaustionPolicy,
-    HashMap,
     LockedPackageRegistry,
     MAX_PATHS_PER_FINDING,
-    PackageVersionGuard,
-    PackageVersionGuardDecision,
-    Range,
     filter_ignored_advisories,
     fix::{
         PackumentPublishInfo,
@@ -67,6 +59,11 @@ use crate::cli_args::audit::fix::update::{
     report_fixed_remaining,
 };
 use jiff::Timestamp;
+use node_semver::Range;
+use pnpm_config::{
+    AuditLevel as ConfigAuditLevel,
+    Config,
+};
 use pnpm_lockfile::{
     EnvLockfile,
     Lockfile,
@@ -77,7 +74,16 @@ use pnpm_lockfile::{
 };
 use pnpm_network::redact_url_credentials;
 use pnpm_registry::RangeSpecStyle;
-use std::collections::HashSet;
+use pnpm_resolving_resolver_base::{
+    GuardExhaustionPolicy,
+    PackageVersionGuard,
+    PackageVersionGuardDecision,
+};
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
+};
 
 fn parse_lockfile(yaml: &str) -> Lockfile {
     serde_saphyr::from_str(yaml).expect("parse lockfile fixture")

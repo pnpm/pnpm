@@ -7,7 +7,6 @@ use super::{
     IgnoreEntryFilter,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     MemCache,
-    Reporter,
     RetryOpts,
     SharedReportedProgressKeys,
     TarLimits,
@@ -68,7 +67,10 @@ use pnpm_network::{
     ThrottledClient,
     UNPRIORITIZED,
 };
-use pnpm_reporter::SilentReporter;
+use pnpm_reporter::{
+    Reporter,
+    SilentReporter,
+};
 use pnpm_store_dir::{
     CafsFileInfo,
     PackageFilesIndex,

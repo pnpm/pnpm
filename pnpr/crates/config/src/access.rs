@@ -1,11 +1,13 @@
-use super::{
+use pnpr_error::RegistryError;
+use pnpr_policy::{
     AccessList,
     AccessToken,
-    BTreeSet,
+};
+use serde::{
     Deserialize,
-    RegistryError,
     Serialize,
 };
+use std::collections::BTreeSet;
 
 /// A YAML permission value: a sequence of tokens, or a scalar naming exactly
 /// one token. Every entry is taken verbatim; there is no whitespace

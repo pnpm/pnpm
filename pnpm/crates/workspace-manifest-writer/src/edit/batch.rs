@@ -22,7 +22,6 @@ use self::{
 };
 use super::{
     Line,
-    Manifest,
     TopLevelSpan,
     entry_scan::top_level_keys,
     insert_top_level_block,
@@ -39,6 +38,7 @@ use super::{
 };
 use crate::{
     flow,
+    model::Manifest,
     render,
 };
 

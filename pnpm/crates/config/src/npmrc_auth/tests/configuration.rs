@@ -1,14 +1,14 @@
 use super::{
-    Config,
     EnvVar,
     NoEnv,
-    NoProxySetting,
     NpmrcAuth,
-    Path,
     TEST_CA_PEM,
-    assert_eq,
     default_auth_token,
 };
+use crate::Config;
+use pnpm_network::NoProxySetting;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// pnpm keeps only auth/registry keys when reading an `.npmrc`
 /// (`isNpmrcReadableKey`), and `scope` is not among them, so a `scope=` line

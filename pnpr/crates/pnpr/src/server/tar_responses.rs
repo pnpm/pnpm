@@ -25,14 +25,17 @@ pub(super) use decode::{
 
 use super::{
     AppState,
-    CanonicalPackageName,
-    HeaderMap,
-    Response,
     TarCopy,
-    header,
     open_variant,
 };
-use axum::body::Body;
+use axum::{
+    body::Body,
+    http::{
+        HeaderMap,
+        header,
+    },
+    response::Response,
+};
 use decode::{
     DerivedFrom,
     gunzip_body,
@@ -43,6 +46,7 @@ use negotiation::{
     preferred_coding,
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     Storage,
     streaming,

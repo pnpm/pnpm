@@ -1,15 +1,19 @@
-use super::{
-    Diagnostic,
-    Display,
-    Error,
-    MetadataCacheScope,
-    Mutex,
-    Package,
-    Path,
-    PickPackageError,
-    Timestamp,
+use super::PickPackageError;
+use crate::mirror::{
     get_pkg_mirror_path,
     save_meta_indexed,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use jiff::Timestamp;
+use miette::Diagnostic;
+use pnpm_network::MetadataCacheScope;
+use pnpm_registry::Package;
+use std::{
+    path::Path,
+    sync::Mutex,
 };
 
 /// The in-memory cache + fetch-lock key for a `(registry, package)` pick,

@@ -1,17 +1,19 @@
 use pnpm_config_parse_overrides::split_parent_selector;
 
 use super::{
-    BTreeMap,
     BadPeerIssue,
-    HashMap,
-    HashSet,
     IssuesByProjects,
     MissingPeerIssue,
-    PeerDependencyRules,
     PeerIssues,
     intersect_multiple_ranges,
-    parse_wanted_dependency,
     satisfies,
+};
+use pnpm_config::PeerDependencyRules;
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+    HashSet,
 };
 
 pub(super) fn merge_missing_peers(

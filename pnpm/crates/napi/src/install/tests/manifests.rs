@@ -1,12 +1,12 @@
 use super::{
     EngineMode,
-    HashMap,
     NodeApiProject,
-    TestRegistry,
     install_options,
     reject_non_object_manifests,
     run_install_inner,
 };
+use pnpm_testing_utils_registry::registry::TestRegistry;
+use std::collections::HashMap;
 
 #[test]
 fn non_object_project_manifests_are_rejected() {

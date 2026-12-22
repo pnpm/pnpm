@@ -1,39 +1,49 @@
 use super::{
     Candidate,
-    Channel,
+    PACKAGE_MANAGER_ENVS_DIR_NAME,
+    local_bin_identity,
+    trusted_runtime_config,
+};
+use crate::{
+    cli_args::package_manager::wanted_package_manager,
+    engine_pm::channel::{
+        Channel,
+        PackageManager,
+    },
+};
+use derive_more::Display;
+use node_semver::Range;
+use pnpm_config::{
     Config,
-    Display,
+    ConfigEnvVar,
+    EmptyEnvValue,
     GlobalShims,
     GlobalShimsSetting,
     Host,
     LoadWorkspaceYamlError,
     MachineSettings,
-    PACKAGE_MANAGER_ENVS_DIR_NAME,
-    PackageManager,
-    Path,
-    PathBuf,
     SettingsRead,
     ShimPolicy,
     TrustedSettings,
-    Value,
-    create_hex_hash,
-    create_hex_hash_bytes,
     default_config_dir,
     default_pnpm_home_dir,
     default_state_dir,
-    local_bin_identity,
-    parse_node_specifier,
-    resolve_configured_state_dir,
-    trusted_runtime_config,
-    wanted_package_manager,
-};
-use node_semver::Range;
-use pnpm_config::{
-    ConfigEnvVar,
-    EmptyEnvValue,
     read_pnpm_config_env,
+    resolve_configured_state_dir,
 };
-use std::collections::HashSet;
+use pnpm_crypto_hash::{
+    create_hex_hash,
+    create_hex_hash_bytes,
+};
+use pnpm_engine_runtime_node_resolver::parse_node_specifier;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The `globalShims` setting at dispatch time, so config edits take
 /// effect immediately instead of waiting for the next global install to

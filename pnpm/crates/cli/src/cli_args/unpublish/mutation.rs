@@ -3,25 +3,33 @@ use super::{
     DEPRECATION_ERROR_BODY_LIMIT,
     DeprecateContext,
     DeprecateError,
-    Diagnostic,
-    Display,
-    Error,
-    Method,
-    OtpChallenge,
-    OtpError,
-    OtpSession,
-    Reporter,
-    StatusCode,
-    WithOtpError,
-    otp_challenge_from_unauthorized_body,
-    read_limited_body,
     registry_operation_failed,
-    send_with_retry,
     write_error_for_status,
 };
 use crate::cli_args::registry_client::{
     OtpHost,
     apply_auth_and_otp,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_network::{
+    read_limited_body,
+    send_with_retry,
+};
+use pnpm_network_web_auth::{
+    OtpChallenge,
+    OtpError,
+    OtpSession,
+    WithOtpError,
+    otp_challenge_from_unauthorized_body,
+};
+use pnpm_reporter::Reporter;
+use reqwest::{
+    Method,
+    StatusCode,
 };
 
 /// Everything a registry mutation of one package needs. The OTP session is

@@ -3,12 +3,7 @@
 
 use super::{
     AuditGraph,
-    HashMap,
-    HashSet,
     Include,
-    Lockfile,
-    PackageKey,
-    PackageMetadata,
     importers::load_audited_lockfiles,
     origins::{
         Audited,
@@ -28,14 +23,25 @@ use pnpm_deps_restorer::{
     incompatible_required_packages,
     materialization_plan::with_locked_runtime_node,
 };
-use pnpm_lockfile::ProjectSnapshot;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+    PackageMetadata,
+    ProjectSnapshot,
+};
 use pnpm_package_is_installable::{
     InstallabilityError,
     UnsupportedEngineError,
     UnsupportedPlatformError,
 };
 use serde::Serialize;
-use std::path::Path;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
+};
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

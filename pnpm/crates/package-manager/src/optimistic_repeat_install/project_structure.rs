@@ -1,20 +1,24 @@
 //! Whether the workspace still has the projects the last install recorded.
 
-use super::{
+use super::manifest_string_field;
+use crate::install_state::local_file_deps::is_workspace_path_spec;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::{
     Config,
     LinkWorkspacePackages,
-    PackageManifest,
-    PathBuf,
-    local_file_deps::is_workspace_path_spec,
-    manifest_string_field,
+    PackageExtension,
 };
-use pnpm_catalogs_types::Catalogs;
-use pnpm_config::PackageExtension;
 use pnpm_local_spec::is_local_filesystem_specifier;
-use pnpm_package_manifest::DependencyGroup;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_workspace_spec::WorkspaceSpec;
 use pnpm_workspace_state::WorkspaceState;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
 /// Project count + per-project (key, name, version) match between the
 /// cached state and today's walk. The key is the project's root dir;

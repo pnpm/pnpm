@@ -1,15 +1,7 @@
 use super::{
-    Arc,
-    CurrentPkg,
-    Path,
-    PkgNameVerPeer,
-    PreferredVersionsOverlay,
     ResolveDependencyTreeError,
-    ResolveOptions,
-    Resolver,
     SharedWorkspaceWantedKey,
     TreeCtx,
-    WantedDependency,
     WantedKey,
     WorkspaceFinalWantedKey,
     cached_workspace_final,
@@ -24,6 +16,18 @@ use super::{
     wanted_key_admission,
 };
 use crate::resolve_dependency_tree::override_reframe::attribute_to_override;
+use pnpm_lockfile::PkgNameVerPeer;
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PreferredVersionsOverlay,
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use std::{
+    path::Path,
+    sync::Arc,
+};
 
 /// Convert a workspace directory resolution into the representation shared by
 /// every importer. A `link:` target is stored relative to the lockfile root;

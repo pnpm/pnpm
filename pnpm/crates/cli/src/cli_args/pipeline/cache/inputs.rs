@@ -2,32 +2,17 @@ mod globs;
 mod lockfile;
 
 use super::{
-    Arc,
-    Command,
-    FileIterator,
     InputsUnavailable,
-    IntoDiagnostic,
-    Lockfile,
     OutputGlobs,
-    Path,
-    PathBuf,
     ProjectFiles,
     ProjectInputHashes,
     TaskCache,
     TaskKeyInputs,
-    TaskNode,
-    TaskSettings,
-    WantedLockfileSelection,
     check_ancestors,
     check_input_directories,
-    create_hex_hash,
-    create_hex_hash_bytes,
-    create_hex_hash_from_file,
-    env,
-    fs,
-    io,
     validate_relative_path,
 };
+use crate::process::Command;
 use globs::{
     ConfiguredInputs,
     InputSelection,
@@ -35,9 +20,34 @@ use globs::{
     parse_inputs,
     walk_additive_inputs,
 };
+use miette::IntoDiagnostic;
+use pnpm_config::TaskSettings;
+use pnpm_crypto_hash::{
+    create_hex_hash,
+    create_hex_hash_bytes,
+    create_hex_hash_from_file,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    WantedLockfileSelection,
+};
+use pnpm_workspace_task_scheduler::TaskNode;
+use std::{
+    env,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 use wax::{
     Program,
-    walk::EntryResidue,
+    walk::{
+        EntryResidue,
+        FileIterator,
+    },
 };
 
 #[derive(Debug, Clone)]

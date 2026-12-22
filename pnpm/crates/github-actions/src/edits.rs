@@ -2,11 +2,11 @@ use super::{
     ActionReference,
     PlannedUpdate,
     RepoVersion,
-    Version,
     WorkflowValue,
     replaces_comment_version,
     update_target,
 };
+use node_semver::Version;
 use std::{
     cmp::Reverse,
     collections::BTreeMap,

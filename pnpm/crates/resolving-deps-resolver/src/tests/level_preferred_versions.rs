@@ -1,6 +1,4 @@
 use super::{
-    HashMap,
-    Mutex,
     fake_manifest,
     fake_result,
 };
@@ -20,6 +18,8 @@ use pnpm_resolving_resolver_base::{
     WantedDependency,
 };
 use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// Stub that records, per `(alias, range)`, the overlay's preferred
 /// versions for the probe package `pinned` at resolve time, the

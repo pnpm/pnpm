@@ -1,15 +1,21 @@
-use super::{
-    Arc,
-    BTreeMap,
-    BTreeSet,
-    FinalPeerContext,
-    HashMap,
-    HashSet,
-    NodeId,
-    Walker,
+use super::FinalPeerContext;
+use crate::{
+    node_id::NodeId,
+    resolve_peers::walker::Walker,
+    strongly_connected_components::components_of,
 };
-use crate::strongly_connected_components::components_of;
 use pnpm_strongly_connected_components::StronglyConnectedComponents;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+    },
+    sync::Arc,
+};
 
 impl Walker<'_> {
     pub(super) fn is_cyclic_peer(

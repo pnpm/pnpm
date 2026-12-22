@@ -1,7 +1,4 @@
 use super::{
-    AddMockedRegistry,
-    CommandTempCwd,
-    fs,
     fs_remove_dir_all,
     is_real_dir,
     pnpm_at,
@@ -10,7 +7,14 @@ use super::{
 };
 use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
-use std::path::Path;
+use pnpm_testing_utils_registry::bin::{
+    AddMockedRegistry,
+    CommandTempCwd,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 fn write_workspace_with_conflicting_ms(workspace: &Path) {
     write_workspace_yaml(

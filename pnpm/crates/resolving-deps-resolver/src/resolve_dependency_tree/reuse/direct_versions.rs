@@ -1,17 +1,21 @@
 use super::{
-    Arc,
-    BTreeMap,
     DependencySpec,
     DirectDepVersion,
     DirectDepVersions,
+    TreeCtx,
+    lock_recoverable,
+};
+use pnpm_lockfile::{
     PkgName,
     PkgNameVerPeer,
     ProjectSnapshot,
     ResolvedDependencyMap,
     SnapshotDepRef,
     SnapshotEntry,
-    TreeCtx,
-    lock_recoverable,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Record the importer direct deps whose manifest specifier differs from

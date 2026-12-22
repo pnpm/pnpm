@@ -1,19 +1,23 @@
 use super::{
-    Config,
     EnvVar,
-    LoadWorkspaceYamlError,
     NoEnv,
-    NoProxySetting,
     NpmrcAuth,
-    Path,
     RawCreds,
     TEST_CA_PEM,
-    assert_eq,
     base64_decode,
-    base64_encode,
     base64_encode_bytes,
     default_auth_token,
 };
+use crate::{
+    Config,
+    workspace_yaml::LoadWorkspaceYamlError,
+};
+use pnpm_network::{
+    NoProxySetting,
+    base64_encode,
+};
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn picks_up_registry_and_normalises_trailing_slash() {

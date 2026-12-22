@@ -1,9 +1,9 @@
 use super::{
     ConservativeUpsert,
     HashMap,
-    SkillsPermission,
     SkillsPolicy,
 };
+use pnpm_config::SkillsPermission;
 use pretty_assertions::assert_eq;
 
 fn chosen(skills: &[&str]) -> SkillsPermission {

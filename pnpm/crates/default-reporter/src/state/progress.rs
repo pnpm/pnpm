@@ -2,23 +2,27 @@ use super::{
     BigTarball,
     BlockPlacement,
     BlockSlot,
-    ContextLog,
     DownloadState,
-    FetchingProgressMessage,
     Frame,
     InstallProgress,
-    PackageImportMethod,
-    ProgressMessage,
     ProgressOptions,
     RenderingContext,
     ReporterState,
-    ScopeLog,
-    Stage,
-    StatsMessage,
+};
+use crate::format::{
     normalize,
     pretty_bytes,
     relative,
     zoom_out,
+};
+use pnpm_reporter::{
+    ContextLog,
+    FetchingProgressMessage,
+    PackageImportMethod,
+    ProgressMessage,
+    ScopeLog,
+    Stage,
+    StatsMessage,
 };
 
 use std::fmt::Write as _;

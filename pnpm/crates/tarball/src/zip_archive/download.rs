@@ -1,9 +1,9 @@
 use super::{
     NetworkError,
-    Reporter,
     TarballError,
     allocate_tarball_buffer,
 };
+use pnpm_reporter::Reporter;
 
 pub(super) async fn download_zip_body<Reporter: self::Reporter>(
     response_head: reqwest::Response,

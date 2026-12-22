@@ -18,11 +18,11 @@ use super::{
     header,
     hosted_publish_request,
     hosted_with_access,
-    issue_token,
     router_with_auth,
     sha512_integrity,
     widget_tar,
 };
+use crate::tokens::issue_token;
 
 /// A hosted `acme` registry that declares `tarballs: tar`, behind the
 /// path-less `zstd` router, which serves tars too.

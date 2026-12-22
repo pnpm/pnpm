@@ -1,13 +1,6 @@
 use super::{
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
     ImporterPeerInput,
-    NodeId,
     ResolvePeersOptions,
-    ResolvedTree,
     WorkspacePeerSettings,
     linked_package,
     package,
@@ -15,6 +8,19 @@ use super::{
     resolve_peers_workspace,
     tree_node,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+    },
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::collections::BTreeMap;
 
 /// Same as [`pruned_hoisted_provider_falls_back_to_root_resolution`] but
 /// through the multi-importer entry point.

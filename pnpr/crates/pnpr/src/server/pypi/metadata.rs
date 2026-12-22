@@ -1,8 +1,5 @@
 use super::{
     AppState,
-    CanonicalPackageName,
-    ProjectFile,
-    RegistryError,
     UpstreamCacheSubtree,
     not_found,
 };
@@ -15,8 +12,11 @@ use axum::{
 };
 use pnpm_checkable_integrity::OwnedCheckableIntegrity;
 use pnpm_python_resolver::metadata_url;
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
 use pnpr_pypi::{
     CoreMetadata,
+    ProjectFile,
     archive::MAX_METADATA_BYTES,
 };
 use pnpr_upstream::{

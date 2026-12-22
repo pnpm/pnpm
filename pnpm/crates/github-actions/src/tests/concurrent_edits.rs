@@ -1,9 +1,11 @@
 use super::{
     FakeGitRunner,
+    update_with_runner,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_resolving_git_resolver::{
     GitCommandRunner,
     GitRunError,
-    SilentReporter,
-    update_with_runner,
 };
 use std::{
     fs,

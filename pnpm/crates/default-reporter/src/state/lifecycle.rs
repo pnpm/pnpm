@@ -3,24 +3,28 @@ use super::{
     BlockSlot,
     COLOR_WHEEL,
     LifecycleEntry,
-    LifecycleMessage,
     LifecycleState,
-    LifecycleStdio,
     RenderingContext,
     ReporterState,
     checks::{
         RunningScript,
         ScriptKind,
     },
+    lifecycle_ids,
+};
+use crate::format::{
     contains_path,
     cut_line,
     format_prefix,
     format_prefix_no_trim,
     highlight_last_folder,
-    lifecycle_ids,
     pretty_ms,
     printable_script_line,
     visible_width,
+};
+use pnpm_reporter::{
+    LifecycleMessage,
+    LifecycleStdio,
 };
 use std::fmt::Write as _;
 

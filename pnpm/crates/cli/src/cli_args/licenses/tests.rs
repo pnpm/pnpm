@@ -1,7 +1,5 @@
 use super::{
     BelongsTo,
-    Config,
-    Include,
     LicenseInfo,
     LicensedDependency,
     LicensesArgs,
@@ -15,10 +13,12 @@ use super::{
     render_package_name,
     select_newer_version,
 };
+use pnpm_config::Config;
 use pnpm_lockfile::{
     Lockfile,
     PeerEdgeOptions,
 };
+use pnpm_modules_yaml::IncludedDependencies as Include;
 use pnpm_package_is_installable::InstallabilityOptions;
 use serde_json::json;
 use tempfile::TempDir;

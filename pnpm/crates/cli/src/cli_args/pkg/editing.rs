@@ -1,9 +1,11 @@
-use super::{
-    Map,
-    PkgError,
+use super::PkgError;
+use pnpm_config::property_path::{
     Segment,
-    Value,
     parse_property_path,
+};
+use serde_json::{
+    Map,
+    Value,
 };
 
 use pnpm_config::property_path::unsafe_key;

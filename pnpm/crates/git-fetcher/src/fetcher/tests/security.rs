@@ -1,17 +1,19 @@
 use super::{
-    GitFetcherError,
     GitManifestQuery,
-    PreparePackageError,
-    fs,
     make_bare_repo,
     prepare_git_cmd,
     read_git_manifest,
-    tempdir,
+};
+use crate::error::{
+    GitFetcherError,
+    PreparePackageError,
 };
 use std::{
     collections::HashSet,
+    fs,
     path::Path,
 };
+use tempfile::tempdir;
 
 /// A `path` that climbs out of the checkout must not reach
 /// `safe_read_package_json_from_dir`, which would read an arbitrary

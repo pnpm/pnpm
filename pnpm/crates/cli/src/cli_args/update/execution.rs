@@ -1,19 +1,9 @@
 use super::{
-    Config,
-    Context,
-    DependencyGroup,
-    InstallFamilySelection,
-    Matcher,
-    Path,
-    Reporter,
-    State,
-    Update,
     UpdateArgs,
-    build_workspace_packages_map,
     github_actions,
-    recursive,
 };
 use crate::{
+    State,
     cli_args::{
         ecosystem_deps::excludes_only,
         install::{
@@ -24,9 +14,21 @@ use crate::{
             pnpr_target,
             resolves_locally_after,
         },
+        pipelines::InstallFamilySelection,
+        recursive,
     },
     state::command_lockfile,
 };
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_matcher::Matcher;
+use pnpm_package_manager::{
+    Update,
+    build_workspace_packages_map,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::path::Path;
 
 /// The workspace's packages when the update runs inside one.
 fn discovered_workspace_packages(

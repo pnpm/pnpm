@@ -1,8 +1,6 @@
 use super::{
     AuthHeaders,
     ClientVariant,
-    Duration,
-    Instant,
     MAX_REDIRECT_HOPS,
     RedirectGuard,
     RetryOpts,
@@ -14,6 +12,10 @@ use super::{
     is_url_secure_for_credentials,
     read_limited_body,
     retry,
+};
+use std::time::{
+    Duration,
+    Instant,
 };
 
 /// Transport settings for a registry GET whose headers are rebuilt on each hop.

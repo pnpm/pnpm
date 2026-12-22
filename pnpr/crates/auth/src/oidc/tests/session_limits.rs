@@ -1,11 +1,11 @@
 use super::{
-    Duration,
     LoginReturn,
     OidcState,
     SessionUser,
-    Timestamp,
 };
 use crate::oidc::SessionRecord;
+use jiff::Timestamp;
+use std::time::Duration;
 
 const HOUR: i64 = 3600;
 const DAY: Duration = Duration::from_hours(24);

@@ -1,12 +1,14 @@
 use super::{
     DryRunIncompatibleWithPnpr,
     InstallArgs,
-    InstallFamilySelection,
     pnpr_config_validation,
     uses_pnpr_server,
     workspace_install_selection,
 };
-use crate::State;
+use crate::{
+    State,
+    cli_args::pipelines::InstallFamilySelection,
+};
 use miette::Context;
 use pnpm_package_manager::{
     FrozenVirtualStoreClean,

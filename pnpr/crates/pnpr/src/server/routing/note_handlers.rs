@@ -17,9 +17,6 @@ use super::{
 use crate::server::{
     AppState,
     AuthedCaller,
-    Path,
-    Response,
-    State,
     TargetRegistry,
     not_found,
     notes::{
@@ -31,10 +28,15 @@ use crate::server::{
 };
 use axum::{
     body::Bytes,
+    extract::{
+        Path,
+        State,
+    },
     http::{
         Method,
         StatusCode,
     },
+    response::Response,
 };
 use serde::Deserialize;
 

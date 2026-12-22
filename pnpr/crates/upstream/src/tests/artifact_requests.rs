@@ -1,18 +1,22 @@
 use super::{
-    AsyncReadExt,
-    AsyncWriteExt,
-    CanonicalPackageName,
-    Duration,
     FetchOutcome,
-    HeaderMap,
-    TcpListener,
     Upstream,
-    UpstreamConfig,
     assert_redirect_chain_shares_one_head_deadline,
     auth_and_custom_headers,
     upstream,
 };
 use futures_util::StreamExt;
+use pnpr_config::UpstreamConfig;
+use pnpr_package_name::CanonicalPackageName;
+use reqwest::header::HeaderMap;
+use std::time::Duration;
+use tokio::{
+    io::{
+        AsyncReadExt,
+        AsyncWriteExt,
+    },
+    net::TcpListener,
+};
 
 #[tokio::test]
 async fn fetch_artifact_response_sends_headers_only_to_the_upstream_origin() {

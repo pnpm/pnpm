@@ -1,13 +1,15 @@
 //! The `networkConcurrency` a `registries` entry sets.
 
 use super::{
-    Config,
-    Path,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
 };
-use std::num::NonZeroUsize;
+use crate::Config;
+use std::{
+    fs,
+    num::NonZeroUsize,
+    path::Path,
+};
 
 fn load(yaml: &str) -> Result<Config, String> {
     let dir = tempfile::tempdir().unwrap();

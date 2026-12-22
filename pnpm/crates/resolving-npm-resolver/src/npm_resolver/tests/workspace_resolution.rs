@@ -1,19 +1,23 @@
 use super::{
-    LockfileResolution,
-    ResolveFromWorkspaceError,
-    ResolveOptions,
-    RetryOpts,
-    UpdateBehavior,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     build_workspace_packages,
     build_workspace_packages_at,
-    is_not_found_error,
     single_version_body,
     workspace_resolve_options,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use crate::{
+    npm_resolver::is_not_found_error,
+    resolve_from_workspace::ResolveFromWorkspaceError,
+};
+use pnpm_lockfile::LockfileResolution;
+use pnpm_network::RetryOpts;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    UpdateBehavior,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
 
 #[tokio::test]
 async fn workspace_path_form_falls_through_to_local_resolver() {

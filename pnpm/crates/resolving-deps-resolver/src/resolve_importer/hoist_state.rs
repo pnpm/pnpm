@@ -1,20 +1,30 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DependencyOverrider,
-    DirectDep,
     DirectSeeds,
-    HashMap,
-    HashSet,
     HoistSettings,
     ImporterHoistState,
     LockedPeers,
-    MissingPeer,
-    PreferredVersions,
-    TreeCtx,
-    WorkspaceRootDep,
 };
-use pnpm_resolving_resolver_base::DIRECT_DEP_SELECTOR_WEIGHT;
+use crate::{
+    DirectDep,
+    dependencies_graph::MissingPeer,
+    peer_provider::{
+        DependencyOverrider,
+        WorkspaceRootDep,
+    },
+    resolve_dependency_tree::TreeCtx,
+};
+use pnpm_resolving_resolver_base::{
+    DIRECT_DEP_SELECTOR_WEIGHT,
+    PreferredVersions,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+};
 
 pub(super) struct ImporterHoistPolicy {
     pub(super) peers: crate::ImporterPeerOptions,

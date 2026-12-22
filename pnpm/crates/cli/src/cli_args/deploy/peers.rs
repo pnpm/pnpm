@@ -1,26 +1,30 @@
 use super::{
-    Config,
     ConvertCtx,
-    DependencyGroup,
     DeployError,
-    HashMap,
-    HashSet,
+    ProjectInfo,
+    ResolveBases,
+    convert_importer_version_to_snapshot_ref,
+    convert_package_key,
+};
+use pnpm_config::Config;
+use pnpm_lockfile::{
     ImporterDepVersion,
     Lockfile,
     PackageKey,
     PeerSatisfactionEdges,
     PkgName,
     PkgNameVerPeer,
-    ProjectInfo,
     ProjectSnapshot,
-    ResolveBases,
     SnapshotDepRef,
     SnapshotEntry,
-    Value,
-    VecDeque,
     VersionPart,
-    convert_importer_version_to_snapshot_ref,
-    convert_package_key,
+};
+use pnpm_package_manifest::DependencyGroup;
+use serde_json::Value;
+use std::collections::{
+    HashMap,
+    HashSet,
+    VecDeque,
 };
 
 use indexmap::IndexSet;

@@ -9,14 +9,11 @@ use pnpm_config::{
 };
 use tempfile::TempDir;
 
-use super::{
-    UpdateWorkspaceManifestOptions,
-    WORKSPACE_MANIFEST_FILENAME,
-    catalogs,
-    update_workspace_manifest,
-};
+use super::catalogs;
 use crate::{
     PermissionValue,
+    UpdateWorkspaceManifestOptions,
+    WORKSPACE_MANIFEST_FILENAME,
     scaffold_allow_builds,
     set_allow_builds,
     set_config_dependencies,
@@ -24,6 +21,7 @@ use crate::{
     set_overrides,
     set_patched_dependencies,
     set_permissions,
+    update_workspace_manifest,
 };
 
 fn read_manifest(dir: &TempDir) -> Option<String> {

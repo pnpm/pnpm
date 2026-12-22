@@ -1,13 +1,13 @@
 use super::{
     GitFetcher,
-    SilentReporter,
-    StoreDir,
     deny_all_builds,
     exec_git,
-    fs,
     make_monorepo_bare_repo,
-    tempdir,
 };
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::StoreDir;
+use std::fs;
+use tempfile::tempdir;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn fetcher_packs_subfolder_when_path_set() {

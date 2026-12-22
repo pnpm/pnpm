@@ -1,20 +1,32 @@
 use super::{
     super::{
-        Config,
-        DependencyGroup,
-        HashMap,
-        HashSet,
         InstallError,
-        NodeLinker,
-        PackageManifest,
-        Path,
-        PathBuf,
-        Reporter,
-        RunPostinstallHooks,
         project_requires_implicit_gyp_build,
-        run_project_lifecycle_stages,
     },
     project_lifecycle_extra_env,
+};
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_executor::{
+    RunPostinstallHooks,
+    run_project_lifecycle_stages,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_reporter::Reporter;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 use pnpm_executor::LifecycleScriptError;

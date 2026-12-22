@@ -1,23 +1,31 @@
 use super::{
     CRATES_SOURCE_DIRECTORY,
-    GIT_SOURCE_DIRECTORY,
-    GIT_SOURCE_NAME,
-    GitSource,
-    IntoDiagnostic,
     ManagedDirectory,
-    Path,
-    Result,
     SOURCES_CONFIG,
     SOURCES_CONFIG_DIRECTORY,
     ensure_workspace_directory,
     force_workspace_symlink,
-    io,
-    is_crates_io,
     read_workspace_file,
     write_workspace_file,
 };
-use miette::WrapErr;
-use std::path::PathBuf;
+use crate::cargo_deps::git::{
+    GIT_SOURCE_DIRECTORY,
+    GIT_SOURCE_NAME,
+    GitSource,
+};
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use pnpm_cargo_resolver::is_crates_io;
+use std::{
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 const MANAGED_START: &str = "# >>> pnpm-managed cargo sources >>>";
 const MANAGED_END: &str = "# <<< pnpm-managed cargo sources <<<";

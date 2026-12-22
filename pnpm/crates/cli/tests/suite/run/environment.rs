@@ -1,14 +1,12 @@
 #[cfg(unix)]
 use super::write_executable;
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    fs,
-    json,
-};
 use assert_cmd::assert::OutputAssertExt;
 #[cfg(unix)]
 use assert_cmd::cargo::CommandCargoExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use serde_json::json;
+use std::fs;
 
 /// The same local-prefix resolution as
 /// [pnpm/pnpm#14622](https://github.com/pnpm/pnpm/issues/14622), which

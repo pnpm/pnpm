@@ -1,14 +1,9 @@
 //! Resolution of the `link:<root>/...` edges that
 //! [`pnpm_lockfile::package_root_link_rewrites`] produces.
 
-use super::{
-    Arc,
-    LockfileResolution,
-    Value,
-    WantedDependency,
-};
 use pnpm_lockfile::{
     DirectoryResolution,
+    LockfileResolution,
     package_root_link_rewrites,
     package_root_link_target,
 };
@@ -16,7 +11,10 @@ use pnpm_resolving_resolver_base::{
     PkgResolutionId,
     ResolveResult,
     ResolvedPackageInfo,
+    WantedDependency,
 };
+use serde_json::Value;
+use std::sync::Arc;
 
 /// [`pnpm_lockfile::package_root_link_rewrites`] applied to a resolved
 /// manifest. The `Arc` is cloned only when a specifier changes.

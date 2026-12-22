@@ -1,15 +1,6 @@
 use super::{
-    BASE64,
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     add_user_and_get_token,
     body_json,
-    common,
-    json,
     npm_tgz,
     publish_doc,
     put_json,
@@ -17,7 +8,24 @@ use super::{
     static_config,
     static_config_with_packages,
 };
-use base64::Engine;
+use crate::storage as common;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use base64::{
+    Engine,
+    engine::general_purpose::STANDARD as BASE64,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn adduser_creates_user_and_returns_token() {

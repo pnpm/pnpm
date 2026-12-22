@@ -1,16 +1,7 @@
 use super::{
-    super::{
-        LogEvent,
-        LogLevel,
-        PackageManifest,
-        PathBuf,
-        PnpmLog,
-        Reporter,
-        UpdateSeedPolicy,
-        auto_dedupe_baseline::{
-            AutoDedupeBaseline,
-            BaselineInputs,
-        },
+    super::auto_dedupe_baseline::{
+        AutoDedupeBaseline,
+        BaselineInputs,
     },
     InstallScope,
     RunExecution,
@@ -18,8 +9,17 @@ use super::{
 };
 use crate::{
     ProjectMutation,
+    UpdateSeedPolicy,
     install_state::current_settings_with_catalogs,
 };
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use std::path::PathBuf;
 
 impl RunExecution<'_> {
     pub(super) fn wanted_lockfile_path(&self) -> PathBuf {

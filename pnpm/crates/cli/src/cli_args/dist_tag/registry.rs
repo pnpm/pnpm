@@ -1,19 +1,10 @@
 use super::{
     AuthType,
-    BTreeMap,
     DIST_TAG_ERROR_BODY_LIMIT,
     DIST_TAGS_BODY_LIMIT,
     DistTagContext,
     DistTagError,
-    RequestBuilder,
-    Response,
-    StatusCode,
-    encode_uri_component,
-    read_limited_body,
-    redact_url_credentials,
-    retry_async,
     sanitize,
-    send_with_retry,
 };
 use crate::cli_args::{
     package_spec::PackageSpec,
@@ -31,7 +22,14 @@ use derive_more::{
     Error,
 };
 use miette::Diagnostic;
-use pnpm_network::escaped_package_name;
+use pnpm_network::{
+    encode_uri_component,
+    escaped_package_name,
+    read_limited_body,
+    redact_url_credentials,
+    retry_async,
+    send_with_retry,
+};
 use pnpm_network_web_auth::{
     OtpChallenge,
     OtpError,
@@ -45,7 +43,13 @@ use pnpm_publish::{
     fetch_token_and_provenance_by_oidc,
 };
 use pnpm_reporter::Reporter;
-use reqwest::Method;
+use reqwest::{
+    Method,
+    RequestBuilder,
+    Response,
+    StatusCode,
+};
+use std::collections::BTreeMap;
 
 pub(super) struct SetDistTagRequest<'a> {
     pub(super) package_name: &'a str,

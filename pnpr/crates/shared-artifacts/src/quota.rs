@@ -1,21 +1,12 @@
 use super::{
     ARTIFACT_LOCK_POLL_INTERVAL,
     ArtifactUsage,
-    ObjectStore,
-    ObjectStoreExt,
     PUBLICATION_FINISH_RETRIES,
-    PathBuf,
-    PutMode,
-    PutOptions,
-    PutPayload,
     QUOTA_WRITE_RETRIES,
     QuotaChange,
     QuotaCoordination,
     RECLAMATION_WAIT_RETRIES,
-    RegistryError,
-    Result,
     SharedArtifactStore,
-    UpdateVersion,
     acquire_artifact_lock,
     bad_request,
     expire_stranded_publications,
@@ -24,10 +15,23 @@ use super::{
     quota_counter_underflow,
     quota_write_retry_delay,
     register_publication,
-    sleep,
     storage_quota_error,
 };
 use futures_util::StreamExt as _;
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    PutMode,
+    PutOptions,
+    PutPayload,
+    UpdateVersion,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use std::path::PathBuf;
+use tokio::time::sleep;
 
 impl SharedArtifactStore {
     /// Settles which publications are still in flight, and writes that down.

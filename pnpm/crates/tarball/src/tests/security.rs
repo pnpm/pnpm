@@ -1,11 +1,6 @@
 use super::{
     ArchiveStoreProjection,
-    AuthHeaders,
-    SharedVerifiedFilesCache,
-    SilentReporter,
     TarballError,
-    ThrottledClient,
-    assert_eq,
     build_zip,
     checkable,
     extract_tarball_entries,
@@ -22,20 +17,32 @@ use crate::{
     IntegrityKind,
     archive_integrity::ArchiveVerification,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::SharedVerifiedFilesCache;
+use pretty_assertions::assert_eq;
 
 #[cfg(not(target_os = "windows"))]
 use super::{
-    CafsFileInfo,
-    HashMap,
     IngestTarballToStore,
-    PackageFilesIndex,
-    StoreIndex,
     UNREACHABLE_URL,
     fast_fail_client,
     integrity,
-    store_index_key,
     test_retry_opts,
 };
+#[cfg(not(target_os = "windows"))]
+use pnpm_store_dir::CafsFileInfo;
+#[cfg(not(target_os = "windows"))]
+use pnpm_store_dir::PackageFilesIndex;
+#[cfg(not(target_os = "windows"))]
+use pnpm_store_dir::StoreIndex;
+#[cfg(not(target_os = "windows"))]
+use pnpm_store_dir::store_index_key;
+#[cfg(not(target_os = "windows"))]
+use std::collections::HashMap;
 
 /// A symlink at the CAFS path (even one pointing at a valid regular
 /// file) must not be trusted. A tampered / corrupted store could

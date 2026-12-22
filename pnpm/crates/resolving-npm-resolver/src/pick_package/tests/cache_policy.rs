@@ -3,24 +3,28 @@
 //! `preferOffline` settings reach the picker only through that policy.
 
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
-    RetryOpts,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
     persist_meta_to_mirror,
     pick_package,
     range_spec,
     shared_packument_fetch_locker,
 };
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
+    get_pkg_mirror_path,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 /// A warm mirror alone does not force a fetch: an online pick may return a
 /// range's stable mirror pick unverified. `include_latest_tag` is one of the

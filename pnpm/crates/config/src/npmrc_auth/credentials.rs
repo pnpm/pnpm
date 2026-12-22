@@ -1,20 +1,26 @@
 use super::{
-    Arc,
-    AuthHeaders,
-    BTreeMap,
-    Config,
     DEFAULT_REGISTRY,
-    DEFAULT_REGISTRY_SCOPE,
-    HashMap,
-    LoadWorkspaceYamlError,
     NpmrcAuth,
-    base64_encode_bytes,
     parse_token_helper_field,
     split_scope_from_uri,
 };
+use crate::{
+    Config,
+    workspace_yaml::LoadWorkspaceYamlError,
+};
 use pnpm_network::{
+    AuthHeaders,
+    DEFAULT_REGISTRY_SCOPE,
+    base64_encode_bytes,
     canonicalize_npm_registry_url,
     normalize_registry_url,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    sync::Arc,
 };
 
 /// Raw (unparsed) credential fields for a given registry URI.

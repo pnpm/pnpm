@@ -1,24 +1,34 @@
 use super::{
-    Arc,
-    AuthHeaders,
-    BTreeMap,
-    Config,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    RegistryConfig,
-    Result,
-    RetryOpts,
-    StreamExt,
-    ThrottledClient,
-    TryStreamExt,
-    fs,
-    is_crates_io,
     registry_auth,
-    stream,
     validate_package_field,
 };
-use miette::WrapErr;
+use cargo_util_schemas::index::RegistryConfig;
+use futures_util::{
+    StreamExt,
+    TryStreamExt,
+    stream,
+};
+use miette::{
+    IntoDiagnostic,
+    Result,
+    WrapErr,
+};
+use pnpm_cargo_resolver::is_crates_io;
+use pnpm_config::Config;
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 const CRATES_IO_DOWNLOAD_BASE: &str = "https://static.crates.io/crates";
 

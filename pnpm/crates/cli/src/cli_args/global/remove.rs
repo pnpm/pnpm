@@ -4,35 +4,49 @@ mod groups;
 
 use super::{
     ArtifactCleanupError,
-    CmdShimHost,
-    Config,
-    Context,
-    Diagnostic,
-    Display,
-    Error,
     FsRename,
     GlobalError,
-    GlobalPackageInfo,
-    HashSet,
-    IntoDiagnostic,
-    Path,
-    Reporter,
-    acquire_global_bin_lock,
     bin_names_of_other_groups,
     check_bin_dir,
-    find_global_package,
-    fs,
-    get_hash_link,
-    get_installed_bin_names,
     global_dirs,
-    io,
-    is_global_install_subdir,
-    remove_cmd_shim,
-    remove_native_shim,
-    remove_symlink_dir,
     replace_global_bin_slots,
     should_replace_existing_package,
+};
+use crate::{
+    cli_args::global_bin_lock::acquire_global_bin_lock,
+    shim_dispatch::remove_native_shim,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::{
+    Context,
+    Diagnostic,
+    IntoDiagnostic,
+};
+use pnpm_cmd_shim::{
+    Host as CmdShimHost,
+    remove_bin as remove_cmd_shim,
+};
+use pnpm_config::Config;
+use pnpm_fs::{
+    remove_symlink_dir,
     symlink_dir,
+};
+use pnpm_global::{
+    GlobalPackageInfo,
+    find_global_package,
+    get_hash_link,
+    get_installed_bin_names,
+    is_global_install_subdir,
+};
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    fs,
+    io,
+    path::Path,
 };
 
 /// `pnpm remove -g`. Removes the bins, hash symlinks, and install dirs of

@@ -13,23 +13,29 @@
 
 use super::{
     ConvertCtx,
-    HashMap,
-    IntoDiagnostic,
+    ProjectInfo,
+    ProjectPathKey,
+    create_file_url_key,
+    relative_path,
+};
+use miette::IntoDiagnostic;
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
     PackageKey,
     PackageMetadata,
-    Path,
-    PathBuf,
-    ProjectInfo,
-    ProjectPathKey,
-    create_file_url_key,
-    lexical_normalize,
-    relative_path,
 };
 use pnpm_package_manager::{
     AllowBuildPolicy,
     is_own_publish_dir,
+};
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// A workspace project a legacy deploy may inject.

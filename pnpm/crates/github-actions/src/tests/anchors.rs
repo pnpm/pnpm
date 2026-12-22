@@ -2,13 +2,13 @@ use super::{
     FakeGitRunner,
     SHA_V4_1_0,
     SHA_V4_2_0,
-    SilentReporter,
     update_with_runner,
 };
 use crate::edits::{
     WorkflowEdit,
     apply_replacements,
 };
+use pnpm_reporter::SilentReporter;
 use pnpm_resolving_git_resolver::{
     GitCommandRunner,
     GitRunError,

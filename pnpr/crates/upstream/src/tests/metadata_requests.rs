@@ -1,16 +1,16 @@
 use super::{
     CacheValidators,
-    CanonicalPackageName,
     FetchOutcome,
-    HeaderMap,
     PackumentFetch,
-    RegistryError,
     UPSTREAM_ERROR_BODY_LIMIT,
     auth_and_custom_headers,
     breaking_upstream,
-    json,
     upstream,
 };
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use reqwest::header::HeaderMap;
+use serde_json::json;
 
 #[tokio::test]
 async fn fetch_packument_forwards_configured_headers() {

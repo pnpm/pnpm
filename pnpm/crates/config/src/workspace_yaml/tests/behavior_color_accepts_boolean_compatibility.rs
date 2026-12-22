@@ -1,14 +1,18 @@
 use super::{
     AllowBuild,
-    ColorMode,
-    Config,
-    Path,
     RegistryEntry,
     SideEffectsCacheSetting,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    assert_eq,
+};
+use crate::{
+    ColorMode,
+    Config,
+};
+use pretty_assertions::assert_eq;
+use std::{
     fs,
+    path::Path,
 };
 
 #[test]

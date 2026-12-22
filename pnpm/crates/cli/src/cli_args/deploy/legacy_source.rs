@@ -1,24 +1,11 @@
 use super::{
-    Arc,
-    Config,
     ConvertCtx,
-    DirectSpecs,
-    HashMap,
-    Lockfile,
-    Path,
-    PathBuf,
-    PreferredVersions,
-    Reporter,
     ResolveBases,
     SelectedProject,
-    State,
     convert_package_key,
     convert_resolved_dependency_spec,
     convert_snapshot,
     create_file_url_key,
-    get_preferred_versions_from_lockfile_and_manifests,
-    importer_id_from_root_dir,
-    lexical_normalize,
     lockfile::{
         convert_deploy_packages,
         importer_package_dirs,
@@ -27,9 +14,17 @@ use super::{
     same_path,
     warn,
 };
+use crate::State;
+use pnpm_config::Config;
+use pnpm_fs::lexical_normalize;
 use pnpm_lockfile::{
     ImporterDepVersion,
+    Lockfile,
     SnapshotDepRef,
+};
+use pnpm_lockfile_preferred_versions::{
+    DirectSpecs,
+    get_preferred_versions_from_lockfile_and_manifests,
 };
 use pnpm_lockfile_verification::{
     VerifyLockfileResolutionsOptions,
@@ -38,6 +33,17 @@ use pnpm_lockfile_verification::{
 use pnpm_package_manager::{
     build_resolution_verifiers,
     config_exotic_subdeps_policy,
+};
+use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::PreferredVersions;
+use pnpm_workspace::importer_id_from_root_dir;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 /// The source workspace lockfile whose pins a legacy deploy prefers.

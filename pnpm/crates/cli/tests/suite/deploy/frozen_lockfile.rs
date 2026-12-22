@@ -1,16 +1,16 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    append_workspace_yaml_key,
     deployed_package_version,
     flatten_miette_report,
-    fs,
     pnpm_cmd,
     write_project,
     write_root_project_depending_on_lib,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use std::{
+    fs,
     path::Path,
     process::{
         Command,

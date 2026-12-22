@@ -16,17 +16,8 @@ use purge::{
 };
 
 use super::{
-    Config,
-    Host,
     InstallError,
-    Lockfile,
-    Modules,
-    NodeLinker,
-    PackageManifest,
-    PathBuf,
-    Reporter,
     StateInvalidation,
-    WorkspaceState,
     modules_layout_consistent_with,
     tree_may_move,
 };
@@ -34,7 +25,22 @@ use crate::{
     install::state_options::RecordedWorkspace,
     install_state::recorded_elsewhere,
 };
-use pnpm_workspace_state::load_workspace_state_in_modules;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_modules_yaml::{
+    Host,
+    Modules,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use pnpm_workspace_state::{
+    WorkspaceState,
+    load_workspace_state_in_modules,
+};
+use std::path::PathBuf;
 
 pub(super) struct PrepareModulesStateInputs<'a, 'install> {
     pub(crate) tree: crate::install::state_options::ModulesTreeContext<'a>,

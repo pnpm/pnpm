@@ -1,9 +1,7 @@
 //! SCIM 2.0 (RFC 7643, RFC 7644) message shapes for the `User` resource.
 
-use super::{
-    super::RegistryError,
-    directory::ScimUser,
-};
+use super::directory::ScimUser;
+use pnpr_error::RegistryError;
 use serde_json::{
     Map,
     Value,

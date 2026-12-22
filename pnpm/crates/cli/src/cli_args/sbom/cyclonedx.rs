@@ -1,6 +1,5 @@
 use super::{
     DepType,
-    HashMap,
     SbomComponent,
     SbomComponentType,
     SbomResult,
@@ -9,6 +8,7 @@ use super::{
     classify_license,
     generate_uuid_v4,
 };
+use std::collections::HashMap;
 
 pub(super) struct CycloneDxOpts<'a> {
     pub(super) result: &'a SbomResult,

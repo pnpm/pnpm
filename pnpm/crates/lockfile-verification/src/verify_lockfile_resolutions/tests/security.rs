@@ -4,15 +4,9 @@ use crate::{
 };
 
 use super::{
-    Arc,
     CapturingVerifier,
     FetchFails,
-    Mutex,
     RESOLUTION_SHAPE_MISMATCH_VIOLATION_CODE,
-    ResolutionVerifier,
-    SilentReporter,
-    TempDir,
-    VerifyError,
     VerifyLockfileResolutionsOptions,
     collect_resolution_policy_violations,
     lockfile_verification_is_cached,
@@ -20,6 +14,14 @@ use super::{
     parse,
     verify_lockfile_resolutions,
 };
+use crate::VerifyError;
+use pnpm_reporter::SilentReporter;
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use std::sync::{
+    Arc,
+    Mutex,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn rejects_a_traversal_snapshot_package_name() {

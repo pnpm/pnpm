@@ -2,11 +2,9 @@
 //! record.
 
 use super::{
-    Arc,
     CanonicalPackageName,
     PreparedAttachment,
     RegistryError,
-    Semaphore,
     Storage,
     TarballStorage,
     Value,
@@ -19,6 +17,8 @@ use super::{
     verify_published_manifests,
     write_attachment_slots,
 };
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// Write every attachment of `prepared` and verify the archives against
 /// the merged document and the version's provenance statement.

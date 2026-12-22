@@ -23,7 +23,6 @@ mod responses;
 use super::{
     Action,
     AppState,
-    Identity,
     RegistrySource,
     WriteTarget,
     authorize_package,
@@ -43,6 +42,7 @@ use pnpr_package_name::{
     CanonicalPackageName,
     Ecosystem,
 };
+use pnpr_policy::Identity;
 use pnpr_storage::database::{
     NoteChange,
     SqlDatabase,

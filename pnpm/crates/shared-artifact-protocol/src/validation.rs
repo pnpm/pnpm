@@ -8,10 +8,7 @@ use super::{
     ArtifactProtocolError,
     ArtifactSizeLimits,
     ArtifactSubject,
-    BASE64,
-    BTreeMap,
     BuilderProfile,
-    HashSet,
     MAX_ENCODED_FILE_SIZE,
     MAX_INLINE_UPLOAD_SIZE,
     MAX_MANIFEST_FILES,
@@ -19,12 +16,21 @@ use super::{
     PackageIdentity,
     PublishArtifactRequest,
     SYMLINK_MODE,
-    Sha512,
     ValidatedArtifactPublication,
     validate_compatibility,
 };
-use base64::Engine as _;
-use sha2::Digest as _;
+use base64::{
+    Engine as _,
+    engine::general_purpose::STANDARD as BASE64,
+};
+use sha2::{
+    Digest as _,
+    Sha512,
+};
+use std::collections::{
+    BTreeMap,
+    HashSet,
+};
 
 /// Decode one uploaded blob and check it against what the signed manifest
 /// declares for it.

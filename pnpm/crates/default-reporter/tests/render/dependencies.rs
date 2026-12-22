@@ -1,12 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    LogEvent,
-    LogLevel,
-    Output,
-    SkippedOptionalDependencyLog,
-    SkippedOptionalPackage,
-    SkippedOptionalReason,
     added_root,
     added_root_with_latest_at,
     flush_checks,
@@ -16,6 +9,15 @@ use super::{
     state,
     summary,
     update_check,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
+    DependencyType,
+    LogEvent,
+    LogLevel,
+    SkippedOptionalDependencyLog,
+    SkippedOptionalPackage,
+    SkippedOptionalReason,
 };
 
 #[test]

@@ -1,17 +1,10 @@
 use super::{
     super::{
         super::{
-            Arc,
             CheckLockfileSettingsDriftOptions,
-            ExoticSubdepsPolicy,
             InstallError,
-            Lockfile,
-            Path,
-            PnpmfileChecksumCheck,
-            VerifyLockfileResolutionsOptions,
             check_lockfile_settings_drift,
             parse_config_overrides,
-            verify_lockfile_resolutions,
         },
         InstallScope,
         RunExecution,
@@ -24,6 +17,19 @@ use super::{
         settled::Settled,
     },
     SilentReporter,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PnpmfileChecksumCheck,
+};
+use pnpm_lockfile_verification::{
+    ExoticSubdepsPolicy,
+    VerifyLockfileResolutionsOptions,
+    verify_lockfile_resolutions,
+};
+use std::{
+    path::Path,
+    sync::Arc,
 };
 
 impl RunExecution<'_> {

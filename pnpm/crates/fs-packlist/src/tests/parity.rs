@@ -1,8 +1,5 @@
 use super::{
-    fs,
-    json,
     packlist,
-    tempdir,
     touch,
     write,
 };
@@ -23,12 +20,16 @@ use serde::{
     Deserialize,
     Serialize,
 };
-use serde_json::Value;
+use serde_json::{
+    Value,
+    json,
+};
 use std::{
     collections::{
         BTreeMap,
         BTreeSet,
     },
+    fs,
     io::{
         BufRead,
         BufReader,
@@ -47,6 +48,7 @@ use std::{
     },
     sync::Mutex,
 };
+use tempfile::tempdir;
 
 /// Deliberate, documented behavioral differences between `pnpm-fs-packlist`
 /// and upstream `npm-packlist`.

@@ -1,10 +1,10 @@
 use super::{
-    Config,
     NoEnv,
     NpmrcAuth,
-    Path,
-    assert_eq,
 };
+use crate::Config;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 #[test]
 fn npm_alias_normalizes_routes_and_credentials() {

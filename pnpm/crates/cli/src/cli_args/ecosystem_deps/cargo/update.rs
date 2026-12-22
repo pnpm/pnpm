@@ -6,13 +6,13 @@ use super::{
         same_declared_dep,
     },
     CargoUpdateOptions,
-    Reporter as CargoReporter,
     SelectedCargoDep,
     execute_cargo_update,
     select_cargo_deps_to_update,
 };
 use crate::ecosystem_install::InstallContext;
 use miette::Result;
+use pnpm_reporter::Reporter as CargoReporter;
 use std::{
     collections::BTreeMap,
     path::{

@@ -3,16 +3,18 @@
 
 use super::{
     Inline,
-    Manifest,
-    flow,
     insert_top_level_block,
     locate,
     locate_mapping,
     mapping_keys,
-    render,
     replace_value_text_at,
     splice,
     write_rendered_entry_at,
+};
+use crate::{
+    flow,
+    model::Manifest,
+    render,
 };
 
 /// The deepest mapping of a key path that the document has.

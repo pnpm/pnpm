@@ -1,11 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    LogEvent,
-    LogLevel,
-    Output,
-    ReporterOptions,
-    SummaryLog,
     added_root_at,
     added_root_with_latest_at,
     aliased_root_at,
@@ -18,6 +12,16 @@ use super::{
     state,
     state_with_options,
     summary,
+};
+use pnpm_default_reporter::state::{
+    Output,
+    ReporterOptions,
+};
+use pnpm_reporter::{
+    DependencyType,
+    LogEvent,
+    LogLevel,
+    SummaryLog,
 };
 use serde_json::json;
 

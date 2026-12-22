@@ -1,16 +1,20 @@
 use super::{
+    SideEffectsCacheSetting,
+    WORKSPACE_MANIFEST_FILENAME,
+    WorkspaceSettings,
+};
+use crate::{
     ColorMode,
     Config,
     NodeLinker,
-    Path,
-    SideEffectsCacheSetting,
-    StoreDir,
-    WORKSPACE_MANIFEST_FILENAME,
-    WorkspaceSettings,
-    assert_eq,
-    fs,
 };
+use pnpm_store_dir::StoreDir;
 use pnpm_testing_utils::env_guard::EnvGuard;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
 
 #[test]
 fn parses_ignore_compatibility_db_from_yaml_and_applies() {

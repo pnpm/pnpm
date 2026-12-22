@@ -1,11 +1,8 @@
 use super::{
     Config,
     DEFAULT_CONFIG_YAML,
-    Ecosystem,
     LogFormat,
     LogLevel,
-    Path,
-    RegistryError,
     bundled_registries,
     config_file_in,
     listen,
@@ -13,6 +10,9 @@ use super::{
     parse_interval,
     write_yaml,
 };
+use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
+use std::path::Path;
 
 #[test]
 fn from_yaml_str_parses_the_resolver_toggle() {

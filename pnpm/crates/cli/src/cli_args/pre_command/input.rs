@@ -1,15 +1,8 @@
 pub(super) mod bootstrap_argv;
 
 use super::{
-    ArgTable,
     CliCommand,
     CliNetworkArgs,
-    ColorMode,
-    Config,
-    LogEvent,
-    OsStr,
-    OsString,
-    PathBuf,
     ReporterFlags,
     pre_command_emit,
 };
@@ -24,6 +17,7 @@ use crate::{
         },
         config_warnings::ConfigWarnings,
     },
+    flag_relocation::ArgTable,
     parse_boundary::{
         COMMANDS_TAKING_A_FOREIGN_COMMAND_LINE,
         SCRIPT_SHORTCUTS,
@@ -42,6 +36,18 @@ use bootstrap_argv::{
     typed_flag,
 };
 use clap::CommandFactory;
+use pnpm_config::{
+    ColorMode,
+    Config,
+};
+use pnpm_reporter::LogEvent;
+use std::{
+    ffi::{
+        OsStr,
+        OsString,
+    },
+    path::PathBuf,
+};
 
 /// Which CLI entry point built an [`Invocation`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use pnpm_config::Tool;
 
-use super::{
-    Config,
-    SettingsComparison,
+use super::SettingsComparison;
+use pnpm_config::Config;
+use pnpm_workspace_state::{
     WorkspaceState,
     WorkspaceStateSettings,
 };

@@ -1,15 +1,17 @@
 use super::{
     CWD,
+    flush_checks,
+    render,
+    state,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
     EngineVersions,
     InstallCheckLog,
     LogEvent,
     LogLevel,
-    Output,
     UnsupportedPackage,
     WantedPlatform,
-    flush_checks,
-    render,
-    state,
 };
 
 fn install_check(message: &str, unsupported: Option<UnsupportedPackage>) -> LogEvent {

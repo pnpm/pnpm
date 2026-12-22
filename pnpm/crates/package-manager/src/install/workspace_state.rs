@@ -24,26 +24,34 @@ mod pruned_permissions;
 mod write;
 
 use super::{
-    BTreeMap,
-    Catalogs,
-    Clock,
-    Config,
     InstallError,
-    NodeLinker,
-    PackageManifest,
-    Path,
-    PathBuf,
-    ProjectEntry,
-    WorkspaceState,
     manifest_string_field,
 };
 use crate::{
     install_state::last_validated_timestamp,
     workspace_root::configured_or_discovered_workspace_dir,
 };
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
 use pnpm_deps_restorer::ImporterModulesDirs;
+use pnpm_modules_yaml::Clock;
+use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::Reporter;
-use pnpm_workspace_state::update_workspace_state_in_modules;
+use pnpm_workspace_state::{
+    ProjectEntry,
+    WorkspaceState,
+    update_workspace_state_in_modules,
+};
+use std::{
+    collections::BTreeMap,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 /// The installed tree whose policy a workspace-wide prune can establish.
 pub struct InstalledWorkspaceState {

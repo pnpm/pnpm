@@ -1,18 +1,8 @@
 use super::{
-    BTreeMap,
     DEPRECATION_ERROR_BODY_LIMIT,
     DeprecateContext,
     DeprecateError,
-    Deserialize,
-    LimitedBody,
-    Response,
-    Serialize,
-    StatusCode,
-    read_limited_body,
-    redact_url_credentials,
-    retry_async,
     sanitize,
-    send_with_retry,
 };
 use crate::cli_args::{
     package_spec::PackageSpec,
@@ -24,6 +14,22 @@ use crate::cli_args::{
         resolve_target_registry_for_package,
     },
 };
+use pnpm_network::{
+    LimitedBody,
+    read_limited_body,
+    redact_url_credentials,
+    retry_async,
+    send_with_retry,
+};
+use reqwest::{
+    Response,
+    StatusCode,
+};
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(super) struct PackageMeta {

@@ -1,11 +1,11 @@
-use super::{
-    fs,
-    pacquet,
-};
+use super::pacquet;
 use assert_cmd::assert::OutputAssertExt;
-use std::path::{
-    Path,
-    PathBuf,
+use std::{
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 const CHECKSUM: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

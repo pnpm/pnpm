@@ -4,18 +4,20 @@ use super::{
     AuthSqlBackend,
     DEFAULT_BCRYPT_COST,
     InsertUser,
-    MaxUsers,
     PasswordChange,
-    RegistryError,
-    Result,
     SqlAuth,
     UpsertOutcome,
     UserCreation,
     UserRemoval,
     dummy_verify,
     hash_bcrypt,
-    validate_username,
     with_auth_timeout,
+};
+use crate::validation::validate_username;
+use pnpr_config::MaxUsers;
+use pnpr_error::{
+    RegistryError,
+    Result,
 };
 use std::collections::HashMap;
 

@@ -1,13 +1,13 @@
 use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Lockfile,
-    append_workspace_yaml_key,
     deployed_package_version,
-    fs,
     pnpm_cmd,
 };
+use crate::_utils::append_workspace_yaml_key;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_lockfile::Lockfile;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use std::fs;
 
 #[test]
 fn offline_deploy_reuses_source_lockfile_without_metadata() {

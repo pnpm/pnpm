@@ -1,8 +1,6 @@
 use super::{
     FsReadDir,
-    HashSet,
     LinkBinsError,
-    Path,
 };
 use crate::link_bins::{
     native_executable::{
@@ -13,7 +11,13 @@ use crate::link_bins::{
     },
     shim_writer::remove_if_exists,
 };
-use std::path::PathBuf;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) fn remove_unclaimed(
     name: &str,

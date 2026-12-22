@@ -5,8 +5,6 @@ use super::{
         ReleaseAgeFilter,
         describe_tars,
         filter_osv_vulnerable_versions,
-        rewrite_tarball_urls,
-        rewrite_upstream_tarball_urls,
     },
     AppState,
     CanonicalPackageName,
@@ -20,6 +18,10 @@ use jiff::Timestamp;
 use pnpr_storage::{
     BoundedCache,
     database::Generation,
+};
+use pnpr_upstream::{
+    rewrite_tarball_urls,
+    rewrite_upstream_tarball_urls,
 };
 use std::sync::{
     Arc,

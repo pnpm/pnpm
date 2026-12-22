@@ -1,22 +1,32 @@
 use super::super::{
-    Arc,
-    BTreeMap,
-    ExoticSubdepsPolicy,
-    HashSet,
     InstallError,
-    Lockfile,
+    map_frozen_lockfile_error,
+    verify_lockfile_eagerly,
+};
+use crate::RebuildOptions;
+use pnpm_lockfile::Lockfile;
+use pnpm_lockfile_verification::{
+    ExoticSubdepsPolicy,
+    record_lockfile_verified_by_content,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    PackageManifest,
-    Path,
-    PathBuf,
     PnpmLog,
-    RebuildOptions,
     Reporter,
-    ResolutionVerifier,
-    map_frozen_lockfile_error,
-    record_lockfile_verified_by_content,
-    verify_lockfile_eagerly,
+};
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use std::{
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 /// See [`pnpm_deps_restorer::PriorMaterialization::present_builds`]. A

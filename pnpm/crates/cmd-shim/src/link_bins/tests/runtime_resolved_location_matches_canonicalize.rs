@@ -1,32 +1,44 @@
 use super::{
-    Arc,
-    DirCreation,
-    FsCreateDirAll,
-    FsEnsureExecutableBits,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWalkFiles,
-    FsWrite,
-    Host,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    PathBuf,
     ShimTargetCache,
-    Value,
-    create_dir_all,
-    io,
-    is_shim_pointing_at,
-    json,
     link_bins_of_packages,
     link_bins_of_packages_cached,
-    read_file,
-    read_to_string,
-    tempdir,
-    write_file,
 };
-use crate::OwnNodePaths;
+use crate::{
+    OwnNodePaths,
+    capabilities::{
+        DirCreation,
+        FsCreateDirAll,
+        FsEnsureExecutableBits,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWalkFiles,
+        FsWrite,
+        Host,
+    },
+    shim::is_shim_pointing_at,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    fs::{
+        create_dir_all,
+        read as read_file,
+        read_to_string,
+        write as write_file,
+    },
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 /// A caller-supplied resolved location and the canonicalize fallback
 /// must derive the same shim `NODE_PATH` for a package reached through

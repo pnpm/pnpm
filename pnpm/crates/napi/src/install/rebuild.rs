@@ -1,16 +1,22 @@
 use super::{
-    EngineCallGuard,
     EngineMode,
     InstallOptions,
-    LogSink,
-    NativeRenderer,
-    OutputSink,
     build_renderer,
     engine_call_lock,
-    mark_engine_call_succeeded,
-    napi,
     run_install_inner,
 };
+use crate::{
+    native_reporter::{
+        NativeRenderer,
+        OutputSink,
+    },
+    reporter_bridge::{
+        EngineCallGuard,
+        LogSink,
+        mark_engine_call_succeeded,
+    },
+};
+use napi_derive::napi;
 use pnpm_package_manager::RebuildOptions;
 
 #[napi]

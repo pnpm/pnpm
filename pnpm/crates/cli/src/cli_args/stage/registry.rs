@@ -1,31 +1,37 @@
 use super::{
-    Diagnostic,
-    Display,
-    Error,
-    OtpChallenge,
-    OtpError,
-    OtpErrorBody,
-    OtpSession,
     PER_PAGE,
-    Reporter,
-    RetryOpts,
     STAGE_BODY_LIMIT,
     STAGE_ERROR_BODY_LIMIT,
     STAGE_LIST_MAX_PAGES,
     STAGE_TARBALL_BODY_LIMIT,
     StageError,
     StageListResponse,
-    ThrottledClient,
-    Value,
-    WebAuthFetchOptions,
-    WebAuthHost,
-    WithOtpError,
     body_display_string,
+};
+use crate::cli_args::registry_client::apply_auth_and_otp;
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
     read_limited_body,
     redact_url_credentials,
     send_with_retry,
 };
-use crate::cli_args::registry_client::apply_auth_and_otp;
+use pnpm_network_web_auth::{
+    Host as WebAuthHost,
+    OtpChallenge,
+    OtpError,
+    OtpErrorBody,
+    OtpSession,
+    WebAuthFetchOptions,
+    WithOtpError,
+};
+use pnpm_reporter::Reporter;
+use serde_json::Value;
 
 /// A failed `-/stage` registry response
 /// (`ERR_PNPM_STAGE_REGISTRY_ERROR`), with the same message shape as the

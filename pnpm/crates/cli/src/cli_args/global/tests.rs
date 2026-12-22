@@ -2,8 +2,6 @@ use super::{
     FsGlobalRemoval,
     GlobalPackageBinSnapshot,
     GlobalUpdateMode,
-    RangeSpecStyle,
-    Version,
     activation::FsRename,
     apply_runtime_range_bumps,
     check_virtual_shim_conflicts,
@@ -45,6 +43,7 @@ use crate::{
     },
 };
 use miette::IntoDiagnostic;
+use node_semver::Version;
 use pnpm_cmd_shim::{
     Host as CmdShimHost,
     PackageBinSource,
@@ -56,6 +55,7 @@ use pnpm_fs::{
     remove_symlink_dir,
 };
 use pnpm_global::GlobalPackageInfo;
+use pnpm_registry::RangeSpecStyle;
 use serde_json::json;
 use std::{
     collections::{

@@ -1,14 +1,18 @@
 use super::{
-    AuthHeaders,
-    FULL_FILTERED_META_DIR,
     FetchFullMetadataCachedOptions,
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
     fetch_full_metadata_cached,
-    get_pkg_mirror_path,
     no_retry_opts,
 };
+use crate::mirror::{
+    FULL_FILTERED_META_DIR,
+    get_pkg_mirror_path,
+};
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 /// A filtered full document is stored with the NDJSON writer. A cache
 /// directory that cannot be created must not fail the fetch.

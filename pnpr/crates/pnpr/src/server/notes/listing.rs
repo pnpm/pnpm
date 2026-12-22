@@ -11,7 +11,6 @@ use super::{
 };
 use crate::server::{
     AppState,
-    Identity,
     PublishTarget,
     publications::{
         PublicationNoteLink,
@@ -28,6 +27,7 @@ use axum::{
     },
 };
 use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::database::Note;
 use serde_json::{

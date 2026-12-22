@@ -1,13 +1,8 @@
 use super::{
-    DependencyGroup,
     FailingAliasResolver,
     FailureShape,
-    HashMap,
-    Mutex,
-    PackageManifest,
     RecordingResolver,
     WorkspaceImporter,
-    assert_eq,
     fake_manifest,
     fake_result,
     importer_opts,
@@ -15,7 +10,16 @@ use super::{
     resolve_workspace,
     workspace_opts,
 };
-use std::str::FromStr;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    str::FromStr,
+    sync::Mutex,
+};
 
 /// A package shared across importers keeps the children missing-peer
 /// report from the importer that resolved it first, so a later importer

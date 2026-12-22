@@ -1,17 +1,9 @@
 use super::{
-    Arc,
-    AuthHeaders,
     InMemoryPackageMetaCache,
-    MetadataCacheScope,
     PACKAGE_BODY,
     PickPackageContext,
     PickPackageError,
-    RetryOpts,
     ScopeHook,
-    TempDir,
-    ThrottledClient,
-    UpstreamRouteHook,
-    assert_eq,
     default_opts,
     persist_meta_to_mirror,
     pick_package,
@@ -19,6 +11,16 @@ use super::{
     shared_packument_fetch_locker,
     version_spec,
 };
+use pnpm_network::{
+    AuthHeaders,
+    MetadataCacheScope,
+    RetryOpts,
+    ThrottledClient,
+    UpstreamRouteHook,
+};
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn concurrent_picks_for_same_key_share_one_network_fetch() {

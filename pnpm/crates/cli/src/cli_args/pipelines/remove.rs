@@ -1,21 +1,25 @@
 use super::{
-    Config,
-    Context,
     DedicatedProjectRuns,
-    EcosystemPackageSpecifier,
     InstallFamily,
     InstallFamilyPlan,
-    Path,
-    PathBuf,
     RemoveArgs,
-    Reporter,
     RootExclusion,
     RuntimePolicy,
-    State,
     anchor_active_project,
     mutation::node_mutation_metadata_paths,
     prepare_root_config,
     select_install_family,
+};
+use crate::{
+    State,
+    package_specifier::EcosystemPackageSpecifier,
+};
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_reporter::Reporter;
+use std::path::{
+    Path,
+    PathBuf,
 };
 pub(crate) struct RemovePipeline {
     pub(crate) args: RemoveArgs,

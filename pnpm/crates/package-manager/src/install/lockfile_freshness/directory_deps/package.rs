@@ -3,7 +3,6 @@
 //! own dependencies shadow.
 
 use super::{
-    FreshnessCheckError,
     ImporterSatisfactionCheck,
     InjectedDirectory,
     LocalDepContext,
@@ -16,6 +15,7 @@ use super::{
     },
     unhooked_manifest,
 };
+use crate::install::lockfile_freshness::FreshnessCheckError;
 use pnpm_package_manifest::PackageManifest;
 
 /// The manifest the resolver read for `dep`: the hooked one the check holds,

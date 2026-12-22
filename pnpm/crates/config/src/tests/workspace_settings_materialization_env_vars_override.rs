@@ -10,17 +10,21 @@ use super::{
     NodeLinker,
     NodePackageMapMode,
     NodePackageMapType,
-    OsString,
-    Path,
-    PathBuf,
     TrustPolicy,
-    assert_eq,
-    fs,
-    io,
     safe_host_var,
-    tempdir,
     write_file,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn materialization_env_vars_override_workspace_yaml() {

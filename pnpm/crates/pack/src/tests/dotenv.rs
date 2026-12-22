@@ -2,7 +2,6 @@ use super::{
     Host,
     api,
     fixture,
-    json,
     touch,
 };
 use crate::dotenv::{
@@ -14,7 +13,10 @@ use pnpm_reporter::{
     LogLevel,
     Reporter,
 };
-use serde_json::Value;
+use serde_json::{
+    Value,
+    json,
+};
 use std::sync::Mutex;
 
 fn warnings(events: &Mutex<Vec<LogEvent>>) -> Vec<String> {

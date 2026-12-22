@@ -1,9 +1,11 @@
 use super::{
-    Command,
     ExcludedBins,
-    FsWalkFiles,
     PackageBinSource,
     pick_winner,
+};
+use crate::{
+    bin_resolver::Command,
+    capabilities::FsWalkFiles,
 };
 use std::collections::{
     HashMap,

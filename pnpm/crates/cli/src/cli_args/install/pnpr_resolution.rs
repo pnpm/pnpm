@@ -1,25 +1,11 @@
 mod persist_allowed_picks;
 
 use super::{
-    Catalogs,
-    Display,
-    Error,
-    InstallFamilySelection,
     LocalLockfileInstall,
-    Lockfile,
-    MaybeLazyLockfile,
     PnprBenchmarkRegistryOverride,
-    PnprClient,
-    PnprClientError,
     PnprLink,
     PnprRequestInputs,
     PnprTarget,
-    Reporter,
-    ResolveProject,
-    ResolveProjectsOptions,
-    State,
-    TarballPrefetcher,
-    WantedLockfileSatisfactionCheck,
     check_pnpr_applied_settings,
     full_workspace_importer_ids,
     install_from_local_lockfile,
@@ -33,15 +19,39 @@ use super::{
     },
     pnpr_lockfile_dir,
     pnpr_request_inputs,
-    report_merged_lockfile_conflicts,
     resolve_projects_for_pnpr,
     resolve_projects_options,
     selection_importer_ids,
     verify_frozen_pnpr_preflight,
-    wanted_lockfile_satisfies_workspace,
+};
+use crate::{
+    State,
+    cli_args::pipelines::InstallFamilySelection,
+};
+use derive_more::{
+    Display,
+    Error,
 };
 use miette::WrapErr;
 use persist_allowed_picks::persist_allowed_picks;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    Lockfile,
+    MaybeLazyLockfile,
+};
+use pnpm_package_manager::{
+    TarballPrefetcher,
+    WantedLockfileSatisfactionCheck,
+    report_merged_lockfile_conflicts,
+    wanted_lockfile_satisfies_workspace,
+};
+use pnpm_pnpr_client::{
+    PnprClient,
+    PnprClientError,
+    ResolveProject,
+    ResolveProjectsOptions,
+};
+use pnpm_reporter::Reporter;
 
 /// Resolve the active project or selected workspace projects through a
 /// `pnpr` server, then link them.

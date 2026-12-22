@@ -4,7 +4,6 @@
 use super::{
     HoistOpts,
     HoisterTree,
-    Rc,
     nm_hoist,
     tree_node,
     tree_root,
@@ -18,6 +17,7 @@ use std::{
         AssertUnwindSafe,
         catch_unwind,
     },
+    rc::Rc,
 };
 
 const NAMES: [&str; 6] = ["a", "b", "c", "d", "e", "f"];

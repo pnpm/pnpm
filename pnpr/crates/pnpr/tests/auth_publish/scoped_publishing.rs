@@ -1,15 +1,7 @@
 use super::{
-    BASE64,
-    Body,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     add_user_and_get_token,
     body_bytes,
     body_json,
-    json,
     npm_tgz,
     publish_doc,
     router,
@@ -18,7 +10,23 @@ use super::{
     static_config,
     static_config_with_packages,
 };
-use base64::Engine;
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+    },
+};
+use base64::{
+    Engine,
+    engine::general_purpose::STANDARD as BASE64,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 /// `libnpmpublish` (the library `pnpm publish` / `npm publish` use under
 /// the hood) names the `_attachments` key by the full package name,

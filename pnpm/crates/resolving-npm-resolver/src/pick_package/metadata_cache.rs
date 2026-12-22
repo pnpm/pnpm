@@ -9,14 +9,14 @@ use std::sync::{
     },
 };
 
-use super::{
-    Arc,
+use dashmap::{
     DashMap,
     DashSet,
-    Package,
-    Semaphore,
-    Timestamp,
 };
+use jiff::Timestamp;
+use pnpm_registry::Package;
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// A cached packument together with its source.
 /// The two travel as one value so a reader can never pair a packument

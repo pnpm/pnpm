@@ -1,14 +1,14 @@
 use super::{
     Host,
-    NodeLinker,
-    SilentReporter,
     api,
     fixture,
     install_module,
-    json,
     tarball_entry_content,
 };
+use pnpm_config::NodeLinker;
 use pnpm_fs::symlink_dir;
+use pnpm_reporter::SilentReporter;
+use serde_json::json;
 use std::{
     fs,
     path::{

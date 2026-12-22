@@ -1,11 +1,11 @@
 use super::{
-    BTreeMap,
-    PnprClient,
-    TestRegistry,
     deps,
     options,
     start_pnpr,
 };
+use pnpm_pnpr_client::PnprClient;
+use pnpm_testing_utils_registry::registry::TestRegistry;
+use std::collections::BTreeMap;
 
 /// Optional dependencies must reach the server in the request, not be
 /// silently dropped, so the resolved lockfile includes their edges.

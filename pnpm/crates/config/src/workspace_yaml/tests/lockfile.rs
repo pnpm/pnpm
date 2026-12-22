@@ -1,11 +1,11 @@
-use super::{
+use super::WorkspaceSettings;
+use crate::{
     Config,
-    Path,
     ResolutionMode,
-    WorkspaceSettings,
-    assert_eq,
 };
 use pnpm_store_dir::StoreIndexFormat;
+use pretty_assertions::assert_eq;
+use std::path::Path;
 
 /// `resolutionMode` accepts the three upstream string values; an
 /// absent key leaves the [`ResolutionMode::Highest`] default in place.

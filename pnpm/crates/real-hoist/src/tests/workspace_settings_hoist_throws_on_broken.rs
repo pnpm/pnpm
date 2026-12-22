@@ -1,16 +1,7 @@
 use super::{
-    BTreeSet,
-    HashMap,
     HoistError,
     HoistOpts,
     HoisterResult,
-    Lockfile,
-    ProjectSnapshot,
-    Rc,
-    ResolvedDependencyMap,
-    SnapshotDepRef,
-    SnapshotEntry,
-    assert_eq,
     child_of,
     dep_key,
     empty_lockfile,
@@ -21,6 +12,21 @@ use super::{
     pkg_name,
     resolved_dep,
     ver_peer,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+    ResolvedDependencyMap,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::{
+        BTreeSet,
+        HashMap,
+    },
+    rc::Rc,
 };
 
 #[test]

@@ -2,27 +2,35 @@ use std::ops::Range;
 
 use super::{
     BatchReplaceMode,
-    Component,
-    Document,
-    IndexMap,
     Inline,
-    Manifest,
     ManifestBatch,
-    Op,
-    Patch,
-    Route,
     YAML_WHITESPACE,
     batch::apply_splices,
     comment_start,
-    flow,
     locate,
     locate_mapping,
-    render,
     splice,
     strip_yaml_indent,
     structural_colon_index,
 };
-use crate::model::CatalogEntries;
+use crate::{
+    flow,
+    model::{
+        CatalogEntries,
+        Manifest,
+    },
+    render,
+};
+use indexmap::IndexMap;
+use yamlpatch::{
+    Op,
+    Patch,
+};
+use yamlpath::{
+    Component,
+    Document,
+    Route,
+};
 
 /// Upsert `name → specifier` entries into `configDependencies:` in one pass.
 pub(crate) fn add_config_dependencies<'a>(

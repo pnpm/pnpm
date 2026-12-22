@@ -2,12 +2,14 @@ use super::{
     COPY_QUOTA_BYTES,
     CopyReservation,
     MAX_VARIANT_TAR_BYTES,
-    Ordering,
     TarVariantQueue,
 };
 use std::{
     path::PathBuf,
-    sync::Arc,
+    sync::{
+        Arc,
+        atomic::Ordering,
+    },
 };
 
 fn reservation(queue: &TarVariantQueue, variant: &str) -> CopyReservation {

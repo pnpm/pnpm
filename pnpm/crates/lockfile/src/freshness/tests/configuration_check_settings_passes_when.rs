@@ -1,14 +1,14 @@
 use super::{
-    Catalogs,
-    Lockfile,
     LockfileSettingsCheck,
     PnpmfileChecksumCheck,
     StalenessReason,
-    assert_eq,
     check_lockfile_settings,
     settings_check,
-    text_block,
 };
+use crate::Lockfile;
+use pnpm_catalogs_types::Catalogs;
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block;
 
 // `ignoredOptionalDependencies`, umbrella <https://github.com/pnpm/pacquet/issues/434> slice 7
 

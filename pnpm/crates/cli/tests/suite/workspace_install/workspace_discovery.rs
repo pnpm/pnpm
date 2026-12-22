@@ -1,12 +1,12 @@
-use super::{
-    CommandExtra,
-    CommandTempCwd,
-    Path,
-    assert_eq,
-    fs,
-    pnpm_at,
-};
+use super::pnpm_at;
 use assert_cmd::assert::OutputAssertExt;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::CommandTempCwd;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
 
 fn workspace(workspace: &Path) {
     fs::write(

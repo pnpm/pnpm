@@ -1,10 +1,12 @@
 use super::{
     PackageManifest,
     PackageManifestError,
-    Path,
+};
+use serde_json::{
     Value,
     json,
 };
+use std::path::Path;
 
 /// What `pnpm init` records in the manifest it scaffolds, beyond the fields
 /// every scaffold carries.

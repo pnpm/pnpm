@@ -1,26 +1,34 @@
 use super::{
-    Arc,
-    CurrentProviderSource,
-    DepPath,
-    HashMap,
     MissingPeerInfo,
-    NodeId,
     NodePeers,
     NodePeersContext,
-    ParentRef,
-    ParentRefs,
-    PeerId,
-    ResolvedPackage,
-    SharedChain,
-    TreeChildren,
     Walker,
 };
-use crate::peer_provider::{
-    LockedProvider,
-    PeerScope,
-    ProviderPick,
-    provider_for,
+use crate::{
+    node_id::NodeId,
+    peer_provider::{
+        LockedProvider,
+        PeerScope,
+        ProviderPick,
+        provider_for,
+    },
+    resolve_peers::context::{
+        CurrentProviderSource,
+        ParentRef,
+        ParentRefs,
+        SharedChain,
+    },
+    resolved_tree::{
+        ResolvedPackage,
+        TreeChildren,
+    },
 };
+use pnpm_deps_path::{
+    DepPath,
+    PeerId,
+};
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Arc;
 
 impl Walker<'_> {
     /// Resolve this node's own peer requirements against the augmented

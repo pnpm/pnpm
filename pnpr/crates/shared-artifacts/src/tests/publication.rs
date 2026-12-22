@@ -1,25 +1,9 @@
 use super::{
-    Arc,
     ArtifactUsage,
-    ArtifactVariant,
     FailArtifactWrites,
     FailOnly,
-    HostedStoreConfig,
-    InMemory,
-    Instant,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    OwnerScope,
-    PutPayload,
-    RegistryError,
-    ResolveArtifactsResponse,
     ResolveBudget,
-    ResolvedArtifact,
     SharedArtifactStore,
-    SignedArtifactEnvelope,
-    TempDir,
     artifact_operation_id,
     owner_key,
     publication,
@@ -27,6 +11,28 @@ use super::{
     publication_with_blob,
 };
 use futures_util::StreamExt as _;
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    PutPayload,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::{
+    ArtifactVariant,
+    MAX_RESOLVE_RESPONSE_SIZE,
+    OwnerScope,
+    ResolveArtifactsResponse,
+    ResolvedArtifact,
+    SignedArtifactEnvelope,
+};
+use pnpr_config::HostedStoreConfig;
+use pnpr_error::RegistryError;
+use std::{
+    sync::Arc,
+    time::Instant,
+};
+use tempfile::TempDir;
 
 #[test]
 fn resolve_budget_bounds_combined_scanned_and_serialized_bytes() {

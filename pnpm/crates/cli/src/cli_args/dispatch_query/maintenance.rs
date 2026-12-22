@@ -14,7 +14,6 @@ use super::{
     CatIndexArgs,
     CleanArgs,
     CommandFuture,
-    Config,
     ConfigArgs,
     ConfigGetAliasArgs,
     ConfigSetAliasArgs,
@@ -43,6 +42,7 @@ use crate::cli_args::{
     },
     reporter::CliReporter,
 };
+use pnpm_config::Config;
 
 /// `pnpm ignored-builds` lists the builds that do not run: the denied ones
 /// and the ones awaiting approval.

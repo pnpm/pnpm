@@ -7,13 +7,17 @@ use node_semver::Version;
 use pretty_assertions::assert_eq;
 
 use super::{
-    AuthHeaders,
     DerivedPackuments,
     Package,
-    PackageVersion,
+};
+use crate::{
+    package_distribution::PackageDistribution,
+    package_version::PackageVersion,
+};
+use pnpm_network::{
+    AuthHeaders,
     ThrottledClient,
 };
-use crate::package_distribution::PackageDistribution;
 
 #[test]
 pub fn package_version_should_include_peers() {

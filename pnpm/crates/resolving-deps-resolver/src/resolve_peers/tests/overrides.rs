@@ -1,17 +1,23 @@
 use super::{
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
     ResolvePeersOptions,
-    ResolvedTree,
     package,
     resolve_peers,
     tree_node,
     walker_for_tests,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+    },
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::collections::BTreeMap;
 
 #[test]
 fn importer_parent_refs_skip_direct_deps_irrelevant_by_alias_and_real_name() {

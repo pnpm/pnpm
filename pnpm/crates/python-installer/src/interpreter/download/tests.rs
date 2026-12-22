@@ -1,7 +1,6 @@
 use super::{
     Bounds,
     Releases,
-    ShasumsFileItem,
     Source,
     builds_in,
     exact_version,
@@ -15,6 +14,7 @@ use pnpm_config::{
     Tool,
     ToolSettings,
 };
+use pnpm_crypto_shasums_file::ShasumsFileItem;
 use pnpm_network::ThrottledClient;
 
 /// A python-build-standalone `SHA256SUMS`, as the release writes it and

@@ -1,11 +1,7 @@
 use super::{
-    HashMap,
     Inline,
     Line,
-    Range,
-    VecDeque,
     blank_run_start,
-    flow,
     insertion_offset,
     is_sequence_item_line,
     is_top_level_block_boundary,
@@ -15,10 +11,20 @@ use super::{
     locate,
     locate_mapping,
     locate_sequence,
-    render,
     splice,
     structural_indent,
     top_level_key_line,
+};
+use crate::{
+    flow,
+    render,
+};
+use std::{
+    collections::{
+        HashMap,
+        VecDeque,
+    },
+    ops::Range,
 };
 
 /// Line-level reconciliation of the block sequence `key` toward `items`,

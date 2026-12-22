@@ -2,21 +2,13 @@ use super::{
     super::{
         InstallError,
         InstallRunOptions,
-        LogEvent,
-        LogLevel,
-        PackageManifest,
-        Path,
-        PathBuf,
         ProjectManifestsByDir,
-        Reporter,
-        ScopeLog,
         build_project_manifests_list,
         build_root_importer_project_manifests_list,
         build_selected_project_manifests_list,
         build_workspace_packages_map,
         configured_or_discovered_workspace_dir,
         dependency_manifests_by_dir,
-        get_catalogs_from_workspace_manifest,
         lockfile_root_dir,
     },
     InstallOwned,
@@ -27,7 +19,19 @@ use super::{
     importer_selection::ImporterSelection,
     repeat_install_verdict,
 };
+use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
 use pnpm_config::Config;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
+    LogEvent,
+    LogLevel,
+    Reporter,
+    ScopeLog,
+};
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 mod loaded_workspace;
 

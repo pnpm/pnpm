@@ -6,15 +6,15 @@ use super::{
     RegistryResolution,
     TarballResolution,
     TarballRevision,
-    assert_eq,
     integrity,
     is_on_revision_tarball_route,
     is_revision_registry_tarball_url,
     render_resolution,
     revision_registry_tarball_url,
-    text_block,
     undeclared_form,
 };
+use pretty_assertions::assert_eq;
+use text_block_macros::text_block;
 
 /// An `integrity: ''` entry (what an edited lockfile carries when the hash
 /// is emptied instead of deleted) parses into an SRI with zero hashes. It

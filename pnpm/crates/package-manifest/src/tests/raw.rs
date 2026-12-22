@@ -1,11 +1,11 @@
 use super::{
     PackageManifestError,
     RawPackageManifest,
-    assert_eq,
-    json,
-    read_to_string,
-    tempdir,
 };
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::fs::read_to_string;
+use tempfile::tempdir;
 
 #[test]
 fn raw_manifest_leaves_runtime_engines_unfolded_on_read_and_save() {

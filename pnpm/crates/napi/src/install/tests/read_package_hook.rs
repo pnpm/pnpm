@@ -1,5 +1,4 @@
 use super::{
-    Arc,
     EngineMode,
     InstallOptions,
     install_options_for,
@@ -19,7 +18,10 @@ use pnpm_hooks::{
 use serde_json::Value;
 use std::{
     path::Path,
-    sync::Mutex,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 const FOO: &str = "@pnpm.e2e/foo";

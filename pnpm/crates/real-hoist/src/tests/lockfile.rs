@@ -1,9 +1,9 @@
 use super::{
     HoistOpts,
-    assert_eq,
     empty_lockfile,
     hoist,
 };
+use pretty_assertions::assert_eq;
 
 #[test]
 fn empty_lockfile_yields_empty_root() {

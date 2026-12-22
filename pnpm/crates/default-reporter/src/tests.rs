@@ -12,8 +12,6 @@ use pnpm_reporter::{
 };
 
 use super::{
-    LogEvent,
-    Output,
     Sink,
     progress,
     set_progress,
@@ -21,10 +19,12 @@ use super::{
 use crate::{
     colors::Colors,
     state::{
+        Output,
         ReporterOptions,
         ReporterState,
     },
 };
+use pnpm_reporter::LogEvent;
 
 fn append_only_state() -> ReporterState {
     ReporterState::new_with_options(

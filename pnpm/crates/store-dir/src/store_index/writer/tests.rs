@@ -10,17 +10,19 @@ use super::{
         channel,
     },
 };
-use crate::store_index::{
-    CafsFileInfo,
-    PackageFilesIndex,
-    RemoteSideEffectsOrigin,
-    SideEffectsDiff,
+use crate::{
     StoreDir,
-    StoreIndex,
-    StoreIndexError,
-    StoreIndexFormat,
-    store_index_key,
-    tests::sample_index,
+    store_index::{
+        CafsFileInfo,
+        PackageFilesIndex,
+        RemoteSideEffectsOrigin,
+        SideEffectsDiff,
+        StoreIndex,
+        StoreIndexError,
+        StoreIndexFormat,
+        store_index_key,
+        tests::sample_index,
+    },
 };
 use pnpm_shared_artifact_protocol::{
     BuilderProfile,

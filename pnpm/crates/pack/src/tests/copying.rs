@@ -1,13 +1,13 @@
 use super::{
     Host,
-    SilentReporter,
     api,
     fixture,
-    json,
     tarball_entry_names,
-    tempdir,
     touch,
 };
+use pnpm_reporter::SilentReporter;
+use serde_json::json;
+use tempfile::tempdir;
 
 #[test]
 fn workspace_copying_is_injected() {

@@ -1,15 +1,6 @@
 //! Whether the manifests on disk still agree with the lockfile.
 
 use super::{
-    Config,
-    DependencyGroup,
-    ImporterDepVersion,
-    Lockfile,
-    OptimisticRepeatInstallCheck,
-    PackageManifest,
-    Path,
-    ProjectSnapshot,
-    WorkspaceState,
     current_lockfile::{
         CurrentLockfile,
         OUTDATED_DEPS,
@@ -22,10 +13,25 @@ use super::{
         ProjectStatus,
         Stale,
     },
+};
+use crate::install_state::{
+    OptimisticRepeatInstallCheck,
     validation::manifest_digest,
 };
+use pnpm_config::Config;
+use pnpm_lockfile::{
+    ImporterDepVersion,
+    Lockfile,
+    ProjectSnapshot,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_workspace_state::WorkspaceState;
 use rayon::prelude::*;
 use settings_drift::check_settings_match_lockfile;
+use std::path::Path;
 use transforms::ManifestTransforms;
 
 mod settings_drift;

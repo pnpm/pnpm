@@ -2,10 +2,8 @@
 
 use crate::{
     ConfigFile,
-    Deserialize,
     HostedStoreConfig,
     LibsqlSettings,
-    RegistryError,
     backend_config::build_libsql_settings,
     byte_size::{
         ByteSize,
@@ -20,6 +18,8 @@ use crate::{
         parse_interval,
     },
 };
+use pnpr_error::RegistryError;
+use serde::Deserialize;
 use std::{
     path::{
         Path,

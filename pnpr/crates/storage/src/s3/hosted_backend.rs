@@ -1,22 +1,28 @@
 use crate::RecordReader;
 
-use super::{
-    Arc,
-    Body,
-    CanonicalPackageName,
+use super::S3Store;
+use crate::{
     DocumentWrite,
-    Ecosystem,
     HostedBackend,
     HostedDocumentForUpdate,
     HostedDocumentVersion,
-    ObjectPath,
-    Path,
-    PathBuf,
-    Result,
-    S3Store,
-    async_trait,
-    fs,
 };
+use async_trait::async_trait;
+use axum::body::Body;
+use object_store::path::Path as ObjectPath;
+use pnpr_error::Result;
+use pnpr_package_name::{
+    CanonicalPackageName,
+    Ecosystem,
+};
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tokio::fs;
 
 /// The S3-compatible object-store backend. Document writes are
 /// compare-and-set on the object's version, so concurrent publishers on

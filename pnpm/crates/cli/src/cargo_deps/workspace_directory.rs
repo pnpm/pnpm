@@ -3,19 +3,23 @@ pub(super) use windows::ensure_workspace_directory_windows;
 
 #[cfg(any(unix, windows))]
 use super::fs;
-use super::{
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    Result,
-    io,
-};
 #[cfg(any(unix, windows))]
 use miette::WrapErr;
+use miette::{
+    IntoDiagnostic,
+    Result,
+};
 #[cfg(unix)]
 use std::sync::atomic::{
     AtomicU64,
     Ordering,
+};
+use std::{
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[cfg(unix)]

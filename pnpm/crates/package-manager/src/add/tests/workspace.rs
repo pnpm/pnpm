@@ -1,14 +1,16 @@
 use super::{
-    super::selected_project_indices,
     dependency_specifier,
     empty_project,
     saved_dependency_specifier,
     test_add,
 };
-use crate::add::{
-    finish::persist_selected_manifests,
-    manifest::prepare_selected_manifests,
-    workspace_specifier::workspace_save_specifier,
+use crate::{
+    add::{
+        finish::persist_selected_manifests,
+        manifest::prepare_selected_manifests,
+        workspace_specifier::workspace_save_specifier,
+    },
+    selected_project_indices,
 };
 use pnpm_config::{
     Config,

@@ -2,13 +2,17 @@
 //! whole map because of it.
 
 use super::{
-    Config,
-    Path,
     WORKSPACE_MANIFEST_FILENAME,
     WorkspaceSettings,
-    fs,
 };
-use crate::Ecosystem;
+use crate::{
+    Config,
+    Ecosystem,
+};
+use std::{
+    fs,
+    path::Path,
+};
 
 fn load(yaml: &str) -> Result<Config, String> {
     let dir = tempfile::tempdir().unwrap();

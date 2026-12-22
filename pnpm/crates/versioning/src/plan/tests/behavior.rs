@@ -1,13 +1,8 @@
 use super::{
     AssembleReleasePlanOptions,
-    HashSet,
-    IndexMap,
-    Ledger,
     ReleaseCause,
-    VersioningSettings,
     assemble,
     assemble_release_plan,
-    assert_eq,
     epic,
     ledger,
     make_intent,
@@ -16,6 +11,13 @@ use super::{
     release,
     release_names,
 };
+use crate::{
+    ledger::Ledger,
+    settings::VersioningSettings,
+};
+use indexmap::IndexMap;
+use pretty_assertions::assert_eq;
+use std::collections::HashSet;
 
 #[test]
 fn intents_already_recorded_in_the_ledger_are_not_consumed_again() {

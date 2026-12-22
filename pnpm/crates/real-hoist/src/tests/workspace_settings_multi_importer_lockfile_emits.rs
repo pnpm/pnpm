@@ -1,12 +1,14 @@
 use super::{
-    HashMap,
     HoistOpts,
-    Lockfile,
-    ProjectSnapshot,
-    assert_eq,
     hoist,
     lockfile_version,
 };
+use pnpm_lockfile::{
+    Lockfile,
+    ProjectSnapshot,
+};
+use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 #[test]
 fn multi_importer_lockfile_emits_workspace_children() {

@@ -2,14 +2,14 @@ use super::{
     MetadataFreshness,
     OidcState,
     Provider,
-    Result,
-    Value,
     VerifiedWorkload,
     match_workload_binding,
     rejected,
     token_payload,
     verify_workload,
 };
+use pnpr_error::Result;
+use serde_json::Value;
 
 impl OidcState {
     /// Verifies workload credentials against configured issuers only. The returned restrictions

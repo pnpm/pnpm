@@ -1,7 +1,5 @@
 use super::{
     super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
         check_optimistic_repeat_install,
         deps_status::install_args_from_state,
     },
@@ -20,6 +18,8 @@ use super::{
     write_state,
 };
 use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
     settings::current_settings,
     timestamps::{
         FileMtime,

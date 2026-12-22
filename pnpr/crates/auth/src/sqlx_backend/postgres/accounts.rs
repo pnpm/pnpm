@@ -1,11 +1,7 @@
 use super::{
     AccountStatus,
     AuthSqlBackend,
-    MaxUsers,
     PostgresDatabase,
-    RegistryError,
-    Result,
-    Row,
     StoredUser,
     claim_user_slot,
     decode_sql_account_state,
@@ -20,6 +16,12 @@ use crate::{
         status_revision_to_sql,
     },
 };
+use pnpr_config::MaxUsers;
+use pnpr_error::{
+    RegistryError,
+    Result,
+};
+use sqlx::Row;
 
 impl PostgresDatabase {
     pub(super) async fn stored_user_impl(&self, username: &str) -> Result<Option<StoredUser>> {

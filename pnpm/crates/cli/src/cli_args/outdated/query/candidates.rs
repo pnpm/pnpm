@@ -7,7 +7,6 @@ use super::{
     Catalogs,
     Cow,
     Declaration,
-    DeclaredEngineDep,
     DependencyGroup,
     HashMap,
     ImporterOutdated,
@@ -24,8 +23,11 @@ use super::{
     TrustChange,
     Version,
     dereference_catalog_protocol,
-    min_version_of_spec,
     resolve_from_catalog,
+};
+use crate::cli_args::engine_deps::{
+    DeclaredEngineDep,
+    min_version_of_spec,
 };
 use pnpm_lockfile_preferred_versions::get_version_selector_type;
 use pnpm_resolving_npm_resolver::{

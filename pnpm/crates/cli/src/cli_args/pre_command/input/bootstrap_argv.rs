@@ -1,16 +1,18 @@
 use super::{
     ArgTable,
     CliNetworkArgs,
-    CliPathArgs,
     OsStr,
     OsString,
     PathBuf,
-    PresentationArgs,
     ReporterFlags,
 };
 use crate::{
     boolean_negations::with_boolean_negations,
     cli_args::{
+        cli_command::{
+            CliPathArgs,
+            PresentationArgs,
+        },
         grammar,
         install::InstallLockfileArgs,
         install_options::OfflineArgs,

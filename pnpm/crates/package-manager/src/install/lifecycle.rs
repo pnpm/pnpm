@@ -17,15 +17,21 @@ use project_script_runner::{
 };
 
 use super::{
-    Config,
-    HashMap,
     InstallError,
-    NodeLinker,
-    Path,
-    PathBuf,
-    Reporter,
-    RunPostinstallHooks,
     project_requires_lifecycle_scripts,
+};
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_executor::RunPostinstallHooks;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashMap,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 use pnpm_executor::LifecycleScriptError;

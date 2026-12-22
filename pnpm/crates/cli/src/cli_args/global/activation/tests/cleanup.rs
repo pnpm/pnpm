@@ -3,20 +3,11 @@ use super::{
     ARTIFACT_PROBE_CALLS,
     ActivationBinSets,
     ActivationFixture,
-    Arc,
     ArtifactProbeFailure,
     BACKUP_CLEANUP_HASH_CALLS,
     BackupCleanupFailure,
-    GlobalInstallCleanup,
-    GlobalPackageInfo,
-    GlobalRemovalTransaction,
-    GlobalShims,
     HASH_FAILURE_CALLS,
-    HashSet,
     HashSwapFailure,
-    Host,
-    Ordering,
-    PackageBinSource,
     RENAME_FAILURE_HASH_CALLS,
     RenameRollbackFailure,
     TrackingActivation,
@@ -28,20 +19,41 @@ use super::{
     canonical,
     cleanup_replaced_global_installs,
     diagnostic_source_messages,
-    force_symlink_dir,
-    fs,
     global_package_with_bins,
     hash_failure_guard,
-    io,
-    json,
     plan_replaced_global_bins,
-    record_virtual_shim_state,
-    remove_global_install_entries,
     resolved_hash_target,
     restore_virtual_shims,
     snapshot_global_package,
     test_link_bins,
-    virtual_shim_owner,
+};
+use crate::cli_args::{
+    global::remove::{
+        GlobalInstallCleanup,
+        GlobalRemovalTransaction,
+        remove_global_install_entries,
+    },
+    shim::{
+        record_virtual_shim_state,
+        virtual_shim_owner,
+    },
+};
+use pnpm_cmd_shim::{
+    Host,
+    PackageBinSource,
+};
+use pnpm_config::GlobalShims;
+use pnpm_fs::force_symlink_dir;
+use pnpm_global::GlobalPackageInfo;
+use serde_json::json;
+use std::{
+    collections::HashSet,
+    fs,
+    io,
+    sync::{
+        Arc,
+        atomic::Ordering,
+    },
 };
 
 #[test]

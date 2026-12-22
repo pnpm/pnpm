@@ -33,15 +33,17 @@ mod validation;
 mod settings_classification;
 
 use super::{
-    Decision,
-    OptimisticRepeatInstallCheck,
     check_optimistic_repeat_install,
     deps_status::{
         RunDepsStatus,
         check_deps_status_before_run,
     },
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
+    settings::current_settings,
+};
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;
 use pnpm_lockfile::{

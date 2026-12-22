@@ -1,10 +1,10 @@
-use super::{
-    CommandTempCwd,
-    seed_package,
-};
+use super::seed_package;
 use assert_cmd::cargo::CommandCargoExt;
 use command_extra::CommandExtra;
-use pnpm_testing_utils_registry::command_env::CommandTestExt;
+use pnpm_testing_utils_registry::{
+    bin::CommandTempCwd,
+    command_env::CommandTestExt,
+};
 use std::{
     fs,
     process::Command,

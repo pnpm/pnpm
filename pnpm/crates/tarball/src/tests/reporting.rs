@@ -1,24 +1,28 @@
 use super::{
     ArchiveStoreProjection,
-    AuthHeaders,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
     IngestTarballToStore,
     MemCache,
     SharedReportedProgressKeys,
-    SharedVerifiedFilesCache,
-    StoreIndex,
-    ThrottledClient,
     UNREACHABLE_URL,
-    assert_eq,
     checkable,
     fast_fail_client,
     integrity,
     seed_row_holding_another_package,
-    store_index_key,
     tempdir_with_leaked_path,
     test_retry_opts,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_store_dir::{
+    SharedVerifiedFilesCache,
+    StoreIndex,
+    store_index_key,
+};
+use pretty_assertions::assert_eq;
 
 #[cfg(not(target_os = "windows"))]
 use super::SilentReporter;

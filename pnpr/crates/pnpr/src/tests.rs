@@ -1,6 +1,5 @@
 use super::{
     Args,
-    RegistryError,
     StorageArgs,
     apply_server_overrides,
     apply_storage_overrides,
@@ -12,6 +11,7 @@ use clap::{
     Parser as _,
 };
 use pnpm_testing_utils::env_guard::EnvGuard;
+use pnpr::RegistryError;
 use std::{
     ffi::OsStr,
     net::SocketAddr,

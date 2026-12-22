@@ -26,11 +26,13 @@ use reqwest::header::{
 use tempfile::TempDir;
 
 use super::{
-    Map,
-    Value,
     VerdictCache,
     VerdictLookup,
     VerdictRecord,
+};
+use serde_json::{
+    Map,
+    Value,
 };
 
 const SECRET: &[u8] = b"0123456789abcdef0123456789abcdef";

@@ -1,19 +1,9 @@
 use super::{
-    AuthHeaders,
-    Cursor,
     FASTIFY_ERROR_INTEGRITY,
     FASTIFY_ERROR_TARBALL,
-    Integrity,
-    MAX_THROUGHPUT_PRIORITY,
-    PackageFilesIndex,
-    Read,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    SilentReporter,
     TarballError,
-    ThrottledClient,
-    UNPRIORITIZED,
-    assert_eq,
     build_zip,
     checkable,
     download_priority,
@@ -33,6 +23,20 @@ use super::{
 use crate::{
     ArchiveLimit,
     TarLimits,
+};
+use pnpm_network::{
+    AuthHeaders,
+    MAX_THROUGHPUT_PRIORITY,
+    ThrottledClient,
+    UNPRIORITIZED,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::PackageFilesIndex;
+use pretty_assertions::assert_eq;
+use ssri::Integrity;
+use std::io::{
+    Cursor,
+    Read,
 };
 
 /// `pnpm:fetching-progress` and `pnpm:progress` fire from inside the

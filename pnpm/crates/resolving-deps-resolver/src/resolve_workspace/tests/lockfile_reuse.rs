@@ -1,13 +1,8 @@
 use super::{
-    Arc,
-    DependencyGroup,
     FailureShape,
-    HashMap,
-    Mutex,
     RecordingResolver,
     WarmupProbeResolver,
     WorkspaceImporter,
-    assert_eq,
     caret_entry,
     deps,
     fake_manifest,
@@ -26,6 +21,13 @@ use super::{
     reuse_graph_lockfile,
     reuse_steal_lockfile,
     workspace_opts,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 /// Against a registry whose abbreviated metadata omits publish times,

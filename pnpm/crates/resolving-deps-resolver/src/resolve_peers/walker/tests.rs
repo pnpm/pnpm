@@ -68,18 +68,22 @@ fn occurrences_of_one_package_report_the_union_of_their_missing_peers() {
 #[test]
 fn discovery_reuses_nested_providers_with_retained_bindings() {
     use super::{
-        HashMap,
-        NodeId,
-        ParentRef,
-        ParentRefs,
         PeerWalkMode,
         WalkResult,
     };
     use crate::{
         ResolvedTree,
-        resolve_peers::test_support::walker_for_tests,
+        node_id::NodeId,
+        resolve_peers::{
+            context::{
+                ParentRef,
+                ParentRefs,
+            },
+            test_support::walker_for_tests,
+        },
     };
     use pnpm_deps_path::DepPath;
+    use rustc_hash::FxHashMap as HashMap;
 
     let mut tree = ResolvedTree::default();
     let mut walker = walker_for_tests(&mut tree);

@@ -1,8 +1,10 @@
-use super::{
+use pnpm_network::{
     NoProxySetting,
+    RegistryTls,
+};
+use std::path::{
     Path,
     PathBuf,
-    RegistryTls,
 };
 
 /// Turn the `\n` escapes of an inline PEM into real newlines, so a

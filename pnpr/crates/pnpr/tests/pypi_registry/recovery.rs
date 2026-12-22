@@ -1,24 +1,34 @@
 use super::{
-    AuthState,
-    Body,
     JSON,
-    Request,
-    ServiceExt,
-    StatusCode,
-    TempDir,
-    Value,
     body_bytes,
-    common,
     get,
-    header,
-    issue_token,
-    json,
     pypi_config,
-    router_with_auth,
     upload_form,
     upload_request,
     wheel_upload,
 };
+use crate::{
+    ecosystem as common,
+    tokens::issue_token,
+};
+use axum::{
+    body::Body,
+    http::{
+        Request,
+        StatusCode,
+        header,
+    },
+};
+use pnpr::{
+    AuthState,
+    router_with_auth,
+};
+use serde_json::{
+    Value,
+    json,
+};
+use tempfile::TempDir;
+use tower::ServiceExt;
 
 #[tokio::test]
 async fn invalid_archives_and_relabelled_wheels_are_rejected() {

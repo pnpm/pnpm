@@ -5,8 +5,8 @@ use super::{
     PackageManifest,
     TargetVersion,
     dereference_catalog,
-    get_version_selector_type,
 };
+use pnpm_lockfile_preferred_versions::get_version_selector_type;
 use pnpm_resolving_npm_resolver::parse_jsr_specifier_to_registry_package_spec;
 use pnpm_tool_protocol::CrateToolRequest;
 

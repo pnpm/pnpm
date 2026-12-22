@@ -1,6 +1,4 @@
 use super::{
-    TrustedSettings,
-    WorkspaceSettings,
     parse_json_or_string,
     parse_tri_array,
 };
@@ -13,7 +11,9 @@ use crate::{
     SaveWorkspaceProtocol,
     TrustPolicy,
     VirtualStoreType,
+    WorkspaceSettings,
     api::EnvVar,
+    workspace_yaml::TrustedSettings,
 };
 use pnpm_store_dir::StoreIndexFormat;
 use pretty_assertions::assert_eq;

@@ -3,23 +3,31 @@
 use super::{
     AuditIndexRequest,
     AuditPathIndex,
-    BTreeMap,
-    ConfigAuditLevel,
-    Deserialize,
-    Diagnostic,
-    Display,
-    EnvLockfile,
-    Error,
-    HashSet,
     Include,
-    Lockfile,
     PathInfo,
-    Serialize,
     build_audit_path_index,
     infer_patched_versions,
     lockfile_to_audit_request,
     parse_audit_level,
     satisfies_safe,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_config::AuditLevel as ConfigAuditLevel;
+use pnpm_lockfile::{
+    EnvLockfile,
+    Lockfile,
+};
+use serde::{
+    Deserialize,
+    Serialize,
+};
+use std::collections::{
+    BTreeMap,
+    HashSet,
 };
 
 #[derive(Debug, Display, Error, Diagnostic)]

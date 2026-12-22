@@ -21,19 +21,8 @@ use object_store::{
 use tokio::sync::Semaphore;
 
 use super::{
-    ArtifactCandidate,
-    ArtifactVariant,
-    MAX_CANDIDATES,
-    MAX_RESOLVE_RESPONSE_SIZE,
-    MAX_VARIANTS_PER_CANDIDATE,
     OwnerAccess,
-    RegistryError,
-    ResolveArtifactsRequest,
-    ResolveArtifactsResponse,
-    ResolvedArtifact,
-    Result,
     SharedArtifactStore,
-    SignedArtifactEnvelope,
     artifact_matches_candidate,
     bad_request,
     entry_digest,
@@ -41,6 +30,21 @@ use super::{
     object_name,
     owner_key,
     protocol_error,
+};
+use pnpm_shared_artifact_protocol::{
+    ArtifactCandidate,
+    ArtifactVariant,
+    MAX_CANDIDATES,
+    MAX_RESOLVE_RESPONSE_SIZE,
+    MAX_VARIANTS_PER_CANDIDATE,
+    ResolveArtifactsRequest,
+    ResolveArtifactsResponse,
+    ResolvedArtifact,
+    SignedArtifactEnvelope,
+};
+use pnpr_error::{
+    RegistryError,
+    Result,
 };
 
 /// Candidates one lookup resolves at once, and variant reads it has in

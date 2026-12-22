@@ -2,7 +2,6 @@
 //! protocol, as Turso Cloud does, read directly or through an embedded replica.
 
 use super::{
-    Builder,
     LibsqlAuth,
     MaxUsers,
     TokenBackend,
@@ -10,6 +9,7 @@ use super::{
     UserBackend,
     UserRemoval,
 };
+use libsql::Builder;
 use pnpr_config::LibsqlSettings;
 use pnpr_libsql::testing::serve_primary;
 use std::{

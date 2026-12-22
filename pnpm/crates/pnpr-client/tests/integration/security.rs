@@ -1,13 +1,17 @@
 use super::{
-    BTreeMap,
-    Ipv4Addr,
-    PnprClient,
-    ResolveProject,
-    ResolveProjectsOptions,
-    TcpListener,
     capture_one_request_with_response,
     options,
 };
+use pnpm_pnpr_client::{
+    PnprClient,
+    ResolveProject,
+    ResolveProjectsOptions,
+};
+use std::{
+    collections::BTreeMap,
+    net::Ipv4Addr,
+};
+use tokio::net::TcpListener;
 
 /// The resolved lockfile is merged into the caller's `pnpm-lock.yaml`, so
 /// a server that answers with an importer nobody asked about would be

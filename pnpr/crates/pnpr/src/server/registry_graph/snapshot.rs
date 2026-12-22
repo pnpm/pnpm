@@ -1,7 +1,5 @@
 use super::super::{
     AppInner,
-    Ecosystem,
-    Upstream,
     compute_upstream_cache_namespace,
     ecosystem::{
         is_fetchable_artifact_url,
@@ -18,7 +16,9 @@ use pnpr_config::{
     RoutingConfig,
     UpstreamConfig,
 };
+use pnpr_registry::Ecosystem;
 use pnpr_route::RouteContext;
+use pnpr_upstream::Upstream;
 use reqwest::header::HeaderMap;
 use std::{
     ops::Deref,

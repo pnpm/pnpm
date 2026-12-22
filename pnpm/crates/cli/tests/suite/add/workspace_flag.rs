@@ -1,7 +1,4 @@
 use super::{
-    Path,
-    PathBuf,
-    TempDir,
     saved_spec,
     workspace_with_lib,
     write_json,
@@ -10,7 +7,14 @@ use assert_cmd::prelude::*;
 use command_extra::CommandExtra;
 use pnpm_testing_utils_registry::bin::CommandTempCwd;
 use pretty_assertions::assert_eq;
-use std::process::Command;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    process::Command,
+};
+use tempfile::TempDir;
 
 const LIB: &str = "@pnpm.e2e/ws-flag-lib";
 

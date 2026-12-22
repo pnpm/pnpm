@@ -1,14 +1,6 @@
 use super::{
-    AccessList,
-    Duration,
-    Footprint,
-    HashMap,
-    Identity,
     MAX_RESOLUTION_CACHE_CANDIDATES_PER_KEY,
-    Mutex,
-    PrivateAccessDescriptor,
     ResolveRequest,
-    RouteContext,
     alias_credential,
     cached_resolution,
     config,
@@ -26,6 +18,20 @@ use super::{
     tarball_router,
     upstream_with_access,
     user,
+};
+use pnpr_policy::{
+    AccessList,
+    Identity,
+};
+use pnpr_route::{
+    Footprint,
+    PrivateAccessDescriptor,
+    RouteContext,
+};
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::Duration,
 };
 
 /// The `registries` map is keyed by URL and carries declarations only. The

@@ -5,17 +5,8 @@
 use std::sync::Arc;
 
 use super::{
-    CoreIdTokenVerifier,
-    CoreJsonWebKeySet,
-    CoreProviderMetadata,
-    Deserialize,
-    Duration,
-    Instant,
-    IssuerUrl,
-    JsonWebKeySetUrl,
     OidcState,
     Provider,
-    Result,
     rejected,
     secure_url,
     token_verifier,
@@ -23,12 +14,25 @@ use super::{
 };
 use openidconnect::{
     AsyncHttpClient as _,
+    IssuerUrl,
+    JsonWebKeySetUrl,
+    core::{
+        CoreIdTokenVerifier,
+        CoreJsonWebKeySet,
+        CoreProviderMetadata,
+    },
     http::{
         Method,
         Request,
         StatusCode,
         header::ACCEPT,
     },
+};
+use pnpr_error::Result;
+use serde::Deserialize;
+use std::time::{
+    Duration,
+    Instant,
 };
 
 const METADATA_TTL: Duration = Duration::from_mins(5);

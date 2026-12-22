@@ -4,11 +4,11 @@
 use super::{
     ScimClient,
     StatusCode,
-    json,
     resources::USER_SCHEMA,
     scim_json,
 };
 use axum::response::Response;
+use serde_json::json;
 
 /// `GET /ServiceProviderConfig`.
 pub(super) async fn service_provider_config(_client: ScimClient) -> Response {

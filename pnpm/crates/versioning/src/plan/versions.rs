@@ -3,17 +3,23 @@ use pnpm_semver_include_prerelease::parse_strict_semver_range;
 use pnpm_semver_increment::ParsedVersion;
 
 use super::{
-    BTreeMap,
     BumpState,
-    Identifier,
     Participant,
     PlannedRelease,
-    ReleaseBumpType,
-    Version,
-    VersioningError,
-    VersioningSettings,
     parse_workspace_spec_alias,
 };
+use crate::{
+    error::VersioningError,
+    settings::{
+        ReleaseBumpType,
+        VersioningSettings,
+    },
+};
+use node_semver::{
+    Identifier,
+    Version,
+};
+use std::collections::BTreeMap;
 
 pub(super) fn bump_release_order(bump_type: IntentBumpType) -> u8 {
     match bump_type.release() {

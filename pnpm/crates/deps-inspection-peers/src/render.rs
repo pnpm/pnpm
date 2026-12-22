@@ -1,14 +1,18 @@
 use super::{
-    BTreeMap,
     IssuesByProjects,
     ParentPkg,
     PeerIssues,
-    Serialize,
-    Stream,
-    sanitize,
 };
-use owo_colors::OwoColorize as _;
-use pnpm_text_sanitize::sanitize_inline;
+use owo_colors::{
+    OwoColorize as _,
+    Stream,
+};
+use pnpm_text_sanitize::{
+    sanitize,
+    sanitize_inline,
+};
+use serde::Serialize;
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct MissingPeerIssue {

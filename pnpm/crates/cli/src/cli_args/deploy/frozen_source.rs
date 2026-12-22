@@ -1,18 +1,10 @@
 use super::{
-    Arc,
-    Config,
-    Context,
     DeployArgs,
     DeployedImporters,
-    HashSet,
-    Path,
-    PathBuf,
     SelectedProject,
-    State,
-    importer_id_from_root_dir,
-    lexical_normalize,
 };
 use crate::{
+    State,
     cli_args::pipelines::{
         InstallFamilySelection,
         init_dedicated_project_state,
@@ -20,6 +12,18 @@ use crate::{
         select_workspace_projects,
     },
     state::DedicatedCaches,
+};
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_fs::lexical_normalize;
+use pnpm_workspace::importer_id_from_root_dir;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 impl DeployArgs {

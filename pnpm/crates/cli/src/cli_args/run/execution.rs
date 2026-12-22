@@ -1,37 +1,14 @@
 use super::{
-    Config,
     ExecDirs,
-    HashMap,
-    IndexMap,
-    IntoDiagnostic,
-    Mutex,
-    PackageManifest,
-    Path,
-    ProcessTracker,
     RunArgs,
     RunError,
-    RunScript,
-    ScheduleGraphOptions,
-    ScriptExit,
-    ScriptOutput,
     ScriptSelector,
-    TaskCompletion,
-    Value,
-    env,
     exec_fallback,
-    exit_like,
     injected_sync::{
         start_injected_edit_watch,
         sync_injected_deps_after,
     },
-    interrupt_count,
     lifecycle_failure::report_lifecycle_failure,
-    make_node_package_map_option,
-    make_node_require_option,
-    package_map_path_for_execution,
-    pnp_path_for_execution,
-    run_script,
-    schedule_graph,
     throw_or_filter_hidden_scripts,
 };
 use crate::cli_args::concurrency_group::{
@@ -39,7 +16,38 @@ use crate::cli_args::concurrency_group::{
     acquire_concurrency_group_slot,
     with_held_group,
 };
+use indexmap::IndexMap;
+use miette::IntoDiagnostic;
+use pnpm_config::Config;
+use pnpm_executor::{
+    ProcessTracker,
+    RunScript,
+    ScriptExit,
+    ScriptOutput,
+    exit_like,
+    interrupt_count,
+    run_script,
+};
+use pnpm_package_manager::{
+    make_node_package_map_option,
+    make_node_require_option,
+    package_map_path_for_execution,
+    pnp_path_for_execution,
+};
+use pnpm_package_manifest::PackageManifest;
 use pnpm_reporter::LogEvent;
+use pnpm_workspace_task_scheduler::{
+    ScheduleGraphOptions,
+    TaskCompletion,
+    schedule_graph,
+};
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    env,
+    path::Path,
+    sync::Mutex,
+};
 
 /// Shared inputs for running a script, threaded through
 /// [`run_stages`] and [`run_stage`] so neither grows an unwieldy

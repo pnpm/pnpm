@@ -2,48 +2,64 @@ pub(super) mod key;
 
 pub(super) use key::create_cache_key;
 
-use super::{
-    BTreeMap,
-    CatalogAnchor,
-    CatalogResolutionResult,
-    CatalogWantedDependency,
-    Config,
-    Context,
-    DependencyGroup,
-    DlxError,
-    Duration,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
-    RangeSpecStyle,
-    Reporter,
+use super::DlxError;
+use crate::{
     State,
-    SupportedArchitecturesArgs,
-    SystemTime,
-    UNIX_EPOCH,
-    Value,
-    add_package,
-    configured_catalogs,
-    force_symlink_dir,
-    fs,
-    json,
-    parse_catalog_protocol,
-    parse_manifest,
-    parse_overrides_iter,
-    parse_wanted_dependency,
-    resolve_from_catalog,
-};
-use crate::cli_args::add::{
-    AllowBuildSelector,
-    parse_allow_build_selectors,
+    cli_args::{
+        add::{
+            AllowBuildSelector,
+            add_package,
+            parse_allow_build_selectors,
+        },
+        catalogs::configured_catalogs,
+        supported_architectures::SupportedArchitecturesArgs,
+    },
 };
 use key::{
     CacheKeyInputs,
     CachePolicyInputs,
 };
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
+use pnpm_catalogs_resolver::{
+    CatalogAnchor,
+    CatalogResolutionResult,
+    WantedDependency as CatalogWantedDependency,
+    resolve_from_catalog,
+};
+use pnpm_config::Config;
+use pnpm_config_parse_overrides::parse_overrides_iter;
+use pnpm_fs::force_symlink_dir;
 use pnpm_graph_hasher::{
     detect_node_major,
     engine_name,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    parse_manifest,
+};
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
+use pnpm_resolving_parse_wanted_dependency::parse_wanted_dependency;
+use serde_json::{
+    Value,
+    json,
+};
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::{
+        Duration,
+        SystemTime,
+        UNIX_EPOCH,
+    },
 };
 
 /// Install the packages into a fresh prepare directory and point the

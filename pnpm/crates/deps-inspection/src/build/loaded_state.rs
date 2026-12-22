@@ -1,19 +1,31 @@
 use super::{
-    BTreeMap,
-    Context,
-    HashMap,
-    HashSet,
-    Host,
-    IntoDiagnostic,
-    Lockfile,
-    Modules,
-    Path,
-    PathBuf,
     PkgInfoEnv,
-    RegistryOptions,
     detect_dep_types,
-    lexical_normalize,
+};
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    Lockfile,
+    RegistryOptions,
+};
+use pnpm_modules_yaml::{
+    Host,
+    Modules,
     read_modules_manifest,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// The lockfiles and modules-manifest state one tree build runs

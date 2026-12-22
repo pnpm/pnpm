@@ -2,12 +2,6 @@ use super::{
     CacheGcEffect,
     CacheReport,
     CachedFile,
-    Duration,
-    HashSet,
-    Path,
-    PathBuf,
-    Result,
-    SystemTime,
     inventory::{
         CacheInventory,
         CachedFileRemoval,
@@ -27,8 +21,20 @@ use super::{
     },
     store_index::process_cas_entries,
 };
+use crate::Result;
 use pnpm_fs::OpenDir;
-use std::sync::Arc;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+    time::{
+        Duration,
+        SystemTime,
+    },
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum SkippedCasPolicy {

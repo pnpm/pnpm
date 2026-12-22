@@ -1,16 +1,20 @@
 use super::{
     AppState,
-    Arc,
-    AtomicBool,
     CanonicalPackageName,
-    Config,
-    MockConfigPresets,
-    Ordering,
     PackumentProcessing,
-    TempDir,
     Workers,
     document,
 };
+use pnpr_config::Config;
+use pnpr_fixtures::MockConfigPresets;
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicBool,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn admission_precedes_polling_the_source_loader() {

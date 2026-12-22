@@ -3,13 +3,13 @@
 use crate::server::{
     Action,
     AppState,
-    Identity,
     RegistrySource,
     authorize,
     authorize_package,
     resolve_ecosystem_source,
 };
 use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 use std::collections::BTreeMap;
 
 /// The scope request a token issue carries.

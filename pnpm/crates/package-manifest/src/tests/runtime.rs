@@ -1,12 +1,12 @@
 use super::{
-    DependencyGroup,
     PackageManifest,
-    assert_eq,
     convert_engines_runtime_to_dependencies,
-    json,
-    read_to_string,
-    tempdir,
 };
+use crate::DependencyGroup;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::fs::read_to_string;
+use tempfile::tempdir;
 
 #[test]
 fn convert_engines_runtime_only_reifies_onfail_download() {

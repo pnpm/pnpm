@@ -1,20 +1,7 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DependencyGroup,
-    DirectoryResolution,
-    HashMap,
-    LinkWorkspacePackages,
-    LockfileResolution,
-    Mutex,
-    PkgResolutionId,
     ProjectRelativeWorkspaceResolver,
-    RecordedReadPackageCalls,
-    RecordingHooks,
     RecordingResolver,
-    ResolveResult,
     WorkspaceImporter,
-    assert_eq,
     fake_manifest,
     fake_result,
     graph_versions_of,
@@ -22,6 +9,29 @@ use super::{
     resolve_workspace,
     reuse_graph_lockfile,
     workspace_opts,
+};
+use crate::tests::{
+    RecordedReadPackageCalls,
+    RecordingHooks,
+};
+use pnpm_lockfile::{
+    DirectoryResolution,
+    LockfileResolution,
+};
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::{
+    LinkWorkspacePackages,
+    PkgResolutionId,
+    ResolveResult,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
 };
 
 #[tokio::test]

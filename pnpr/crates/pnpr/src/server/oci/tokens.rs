@@ -1,6 +1,5 @@
 use super::{
     Endpoint,
-    ErrorCode,
     Request,
     error,
     json,
@@ -9,7 +8,6 @@ use super::{
 use crate::server::{
     AppState,
     AuthedCaller,
-    Identity,
     TargetRegistry,
     authentication::token_credentials,
     ecosystem::{
@@ -47,6 +45,8 @@ use p256::ecdsa::{
     },
 };
 use pnpr_error::RegistryError;
+use pnpr_oci::ErrorCode;
+use pnpr_policy::Identity;
 use pnpr_registry::Ecosystem;
 use serde::{
     Deserialize,

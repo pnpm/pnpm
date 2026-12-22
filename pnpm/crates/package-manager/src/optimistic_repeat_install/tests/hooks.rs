@@ -1,8 +1,4 @@
 use super::{
-    super::{
-        Decision,
-        current_pnpmfiles,
-    },
     RunDepsStatus,
     backdate_validated_files,
     check,
@@ -11,7 +7,11 @@ use super::{
     single_project_deps_status,
     write_state_with_pnpmfiles,
 };
-use crate::install_state::settings::current_settings;
+use crate::install_state::{
+    Decision,
+    current_pnpmfiles,
+    settings::current_settings,
+};
 use pnpm_workspace_state::ProjectEntry;
 use std::{
     collections::BTreeMap,

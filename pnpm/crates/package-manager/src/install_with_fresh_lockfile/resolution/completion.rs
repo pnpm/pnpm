@@ -1,14 +1,14 @@
 use super::{
     FreshInputs,
-    HashSet,
     InstallWithFreshLockfileError,
-    Reporter,
     ResolutionPrep,
     ResolvePass,
     Resolved,
     interactive_policy,
     report_peer_issues,
 };
+use pnpm_reporter::Reporter;
+use std::collections::HashSet;
 
 pub(super) async fn enforce_resolution_policies<Reporter: self::Reporter + 'static>(
     install: FreshInputs<'_>,

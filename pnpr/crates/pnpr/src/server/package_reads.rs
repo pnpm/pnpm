@@ -3,24 +3,13 @@ pub(super) use version_documents::serve_version_manifest;
 use super::{
     Action,
     AppState,
-    CanonicalPackageName,
-    ConcreteKind,
     DistView,
-    Ecosystem,
-    HeaderMap,
-    Identity,
-    RegistryError,
-    Resolved,
-    Response,
-    Value,
     addressed_registry,
     authorize,
     caller_scoped,
     caller_scoped_record,
     dist_view,
     ensure_osv_allowed,
-    extract_upstream_version_manifest,
-    extract_version_manifest,
     is_osv_vulnerable_packument_version,
     is_tar_registry,
     not_found,
@@ -41,7 +30,26 @@ use super::{
     tar_integrities_of,
     tarball_response,
 };
-use axum::response::IntoResponse;
+use axum::{
+    http::HeaderMap,
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::{
+    ConcreteKind,
+    Ecosystem,
+    Resolved,
+};
+use pnpr_upstream::{
+    extract_upstream_version_manifest,
+    extract_version_manifest,
+};
+use serde_json::Value;
 
 mod version_documents;
 

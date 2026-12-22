@@ -1,14 +1,5 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
-    NodeId,
     ResolvePeersOptions,
-    ResolvedTree,
-    TreeChildren,
     assert_cyclic_alias_peer_graph_is_closed,
     cyclic_alias_peer_tree,
     named_registry_peer_tree,
@@ -16,6 +7,23 @@ use super::{
     package_with_peer_dependencies,
     resolve_peers,
     tree_node,
+};
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+        TreeChildren,
+    },
+};
+use pnpm_deps_path::DepPath;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 #[test]

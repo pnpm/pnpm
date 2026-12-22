@@ -7,11 +7,11 @@ use std::{
 use super::{
     MAX_ENTRIES,
     OidcState,
-    Result,
     random_secret,
     rejected,
     unavailable,
 };
+use pnpr_error::Result;
 
 #[cfg(test)]
 mod tests;

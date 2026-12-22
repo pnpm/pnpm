@@ -1,17 +1,21 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
-    ResolveDependencyTreeError,
-    ResolveImporterError,
-    ResolveImporterOptions,
     StubResolver,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_result,
-    resolve_importer,
 };
+use crate::{
+    ResolveDependencyTreeError,
+    resolve_importer,
+    resolve_importer::{
+        ResolveImporterError,
+        ResolveImporterOptions,
+    },
+};
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 /// `catalog:` on a direct dependency is rewritten to the catalog's
 /// recorded specifier before the resolver chain sees the wanted dep.

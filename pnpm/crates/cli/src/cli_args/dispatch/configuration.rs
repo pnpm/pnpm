@@ -1,26 +1,17 @@
 use super::{
     CliArgs,
     CliCommand,
-    Config,
     ConfigWarnings,
-    Context,
     DefaultReporterSetup,
-    Host,
-    IntoDiagnostic,
-    Path,
-    PathBuf,
     ReporterType,
-    SummaryScope,
     configure_default_reporter,
     configure_max_log_level,
-    default_pnpm_home_dir,
     dependency_filters::{
         SelectorBase,
         filter_prod_project_parts,
         filter_project_parts,
     },
     now_millis,
-    prepare_config,
     seed_config,
     warn_shared_workspace_lockfile_outside_workspace,
 };
@@ -29,11 +20,28 @@ use crate::{
         dependency_selector::InvalidDependencySelector,
         reporter::CliReporter,
     },
+    config_deps::prepare_config,
     config_overrides::ConfigOverrides,
 };
-use pnpm_config::CommandTarget;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_config::{
+    CommandTarget,
+    Config,
+    Host,
+    default_pnpm_home_dir,
+};
+use pnpm_default_reporter::SummaryScope;
 use pnpm_hooks::PnpmfileHooks;
-use std::sync::Arc;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The directories a run is anchored at.
 pub(super) struct RunAnchors {

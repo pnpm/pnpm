@@ -9,24 +9,32 @@ use pnpm_lockfile::{
 };
 
 use super::{
-    Arc,
     DEFAULT_CONCURRENCY,
-    FuturesUnordered,
+    ReplacedCandidate,
+    ReplacedEntries,
+    resolution_key::ResolutionDeduper,
+};
+use crate::errors::{
+    RenderedViolation,
+    VerifyError,
+};
+use futures_util::{
+    StreamExt,
+    stream::FuturesUnordered,
+};
+use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,
     PkgName,
-    RenderedViolation,
-    ReplacedCandidate,
-    ReplacedEntries,
+};
+use pnpm_resolving_resolver_base::{
     ResolutionPolicyViolation,
     ResolutionVerification,
     ResolutionVerifier,
-    Semaphore,
-    StreamExt,
     VerifyCtx,
-    VerifyError,
-    resolution_key::ResolutionDeduper,
 };
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 
 /// One `(name, version, resolution)` tuple deduplicated from
 /// `lockfile.packages`.

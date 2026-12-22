@@ -1,6 +1,4 @@
 use super::{
-    HashMap,
-    HashSet,
     SbomComponent,
     SbomComponentType,
     SbomResult,
@@ -11,6 +9,10 @@ use super::{
         LicenseKind,
         license_kind,
     },
+};
+use std::collections::{
+    HashMap,
+    HashSet,
 };
 
 pub(super) fn sanitize_spdx_id(value: &str) -> String {

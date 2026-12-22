@@ -1,37 +1,6 @@
 use super::{
-    Algorithm,
-    Arc,
-    Integrity,
-    InvalidTarballIntegrityError,
-    LockfileResolution,
-    MissingTarballUrlError,
-    Package,
-    PackageDistribution,
-    PackageVersion,
-    PackageVersionPolicy,
     PickedFromRegistry,
-    PkgName,
-    PkgNameVer,
-    PkgResolutionId,
-    RangeSpecStyle,
-    RegistryPackageSpec,
-    RegistryResponseError,
-    RegistryRevisionSelector,
-    RegistryServerType,
-    ResolveError,
-    ResolveOptions,
-    ResolveResult,
-    TarballResolution,
-    TarballRevision,
-    TarballUrlOptions,
-    Timestamp,
-    TrustCheckOptions,
-    TrustPolicy,
-    Version,
-    WantedDependency,
     detect_min_release_age_violation,
-    npm_tarball_url,
-    redact_and_sanitize,
     release_policy::{
         installable_under_policy,
         latest_allowed_by_policy,
@@ -39,11 +8,54 @@ use super::{
     select_package_revision,
     tarball_revision,
 };
-use crate::pick_package_from_meta::{
-    RegistryPackageSpecType,
-    semver_range::semver_satisfies_loose,
+use crate::{
+    errors::{
+        InvalidTarballIntegrityError,
+        MissingTarballUrlError,
+    },
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        RegistryPackageSpecType,
+        RegistryRevisionSelector,
+        semver_range::semver_satisfies_loose,
+    },
+    trust_checks::TrustCheckOptions,
 };
-use pnpm_resolving_resolver_base::NonDeprecatedAlternative;
+use jiff::Timestamp;
+use node_semver::Version;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    PkgNameVer,
+    RegistryServerType,
+    TarballResolution,
+    TarballRevision,
+    TarballUrlOptions,
+    npm_tarball_url,
+};
+use pnpm_network::redact_and_sanitize;
+use pnpm_registry::{
+    Package,
+    PackageDistribution,
+    PackageVersion,
+    RangeSpecStyle,
+};
+use pnpm_resolving_resolver_base::{
+    NonDeprecatedAlternative,
+    PkgResolutionId,
+    RegistryResponseError,
+    ResolveError,
+    ResolveOptions,
+    ResolveResult,
+    TrustPolicy,
+    WantedDependency,
+};
+use pnpm_version_policy::PackageVersionPolicy;
+use ssri::{
+    Algorithm,
+    Integrity,
+};
+use std::sync::Arc;
 
 /// Inputs used to construct a registry resolution.
 pub(crate) struct BuildResolveResult<'a> {

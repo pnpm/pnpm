@@ -1,13 +1,13 @@
 use super::{
     PacklistOptions,
-    fs,
-    json,
     packlist,
     packlist_with_options,
-    tempdir,
     touch,
     write,
 };
+use serde_json::json;
+use std::fs;
+use tempfile::tempdir;
 
 #[test]
 fn bundle_dependencies_pull_in_hoisted_transitive_deps() {

@@ -1,14 +1,16 @@
 use super::{
-    Arc,
-    HashMap,
-    NodeId,
-    ResolvedTree,
     SyncCursor,
     SyncLog,
     WorkspaceTreeCtx,
     lock_recoverable,
     merge_synced_child_spec,
 };
+use crate::{
+    node_id::NodeId,
+    resolved_tree::ResolvedTree,
+};
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Arc;
 
 impl WorkspaceTreeCtx {
     /// Record a write to one of the maps [`Self::sync_discovery_tree`]

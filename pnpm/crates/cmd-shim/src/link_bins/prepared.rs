@@ -1,18 +1,22 @@
 use super::{
-    Command,
-    FsCreateDirAll,
-    FsEnsureExecutableBits,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWalkFiles,
-    FsWrite,
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
     ShimTargetCache,
     choose_bins_with,
     link_chosen_bins,
+};
+use crate::{
+    bin_resolver::Command,
+    capabilities::{
+        FsCreateDirAll,
+        FsEnsureExecutableBits,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWalkFiles,
+        FsWrite,
+    },
 };
 use std::{
     collections::{

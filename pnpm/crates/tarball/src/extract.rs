@@ -68,16 +68,9 @@ pub use streaming::{
 use std::collections::BTreeMap;
 
 use super::{
-    Cow,
-    Cursor,
-    HashMap,
     IgnoreEntryFilter,
-    IntoParallelRefIterator,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    ParallelIterator,
-    Read,
     TarballError,
-    UNIX_EPOCH,
     cas_write_pool,
 };
 use pnpm_fs::file_mode;
@@ -95,7 +88,20 @@ use pnpm_store_dir::{
     StoreDir,
     WriteCasFileFromReaderError,
 };
+use rayon::prelude::{
+    IntoParallelRefIterator,
+    ParallelIterator,
+};
 use ssri::Integrity;
+use std::{
+    borrow::Cow,
+    collections::HashMap,
+    io::{
+        Cursor,
+        Read,
+    },
+    time::UNIX_EPOCH,
+};
 use tar::Archive;
 
 /// Build the buffer the tarball body streams into, pre-sized from the

@@ -1,7 +1,5 @@
-use super::{
-    Version,
-    prerelease_channel,
-};
+use super::prerelease_channel;
+use node_semver::Version;
 
 #[test]
 fn identifies_prerelease_channels() {

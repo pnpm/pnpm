@@ -4,9 +4,7 @@
 
 use super::{
     CachedPackument,
-    Package,
     PackageMetaCache,
-    PackageVersion,
     PackumentSource,
     PickPackageContext,
     PickPackageError,
@@ -14,13 +12,21 @@ use super::{
     PickPackageResult,
     PickState,
     PickerOpts,
-    RegistryPackageSpec,
     pick_from_meta,
     pick_from_meta_offline,
-    pick_stable_cached_range_version,
     route::CacheHitCheck,
 };
-use crate::mirror::MirrorProbe;
+use crate::{
+    mirror::MirrorProbe,
+    pick_package_from_meta::{
+        RegistryPackageSpec,
+        pick_stable_cached_range_version,
+    },
+};
+use pnpm_registry::{
+    Package,
+    PackageVersion,
+};
 use std::sync::Arc;
 
 /// Shared cache-hit path. Invoked once on the optimistic pre-permit

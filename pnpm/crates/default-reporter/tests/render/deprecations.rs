@@ -1,13 +1,5 @@
 use super::{
     CWD,
-    DependencyType,
-    ExecutionTimeLog,
-    LogEvent,
-    LogLevel,
-    NonDeprecatedAlternative,
-    Output,
-    PackageManifestLog,
-    PackageManifestMessage,
     added_root,
     deprecation,
     deprecation_with_alternative,
@@ -17,6 +9,16 @@ use super::{
     resolution_done,
     state,
     summary,
+};
+use pnpm_default_reporter::state::Output;
+use pnpm_reporter::{
+    DependencyType,
+    ExecutionTimeLog,
+    LogEvent,
+    LogLevel,
+    NonDeprecatedAlternative,
+    PackageManifestLog,
+    PackageManifestMessage,
 };
 
 #[expect(

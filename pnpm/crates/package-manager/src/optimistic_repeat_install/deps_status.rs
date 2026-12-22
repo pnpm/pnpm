@@ -1,14 +1,7 @@
 //! The pre-run dependency-status check behind `verifyDepsBeforeRun`.
 
 use super::{
-    Config,
-    InstallInputs,
     LockfileConflictCheckFailure,
-    NodeLinker,
-    OptimisticRepeatInstallCheck,
-    Path,
-    Scope,
-    WorkspaceState,
     freshness::{
         Gate,
         GatePolicy,
@@ -21,10 +14,21 @@ use super::{
     relocation::relocated_state,
     wanted_lockfile_file_has_content,
 };
-use crate::install_state::settings::{
-    ComparedRegistryRoutes,
-    GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY,
+use crate::install_state::{
+    InstallInputs,
+    OptimisticRepeatInstallCheck,
+    Scope,
+    settings::{
+        ComparedRegistryRoutes,
+        GLOBAL_VIRTUAL_STORE_LAYOUT_VERSION_KEY,
+    },
 };
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_workspace_state::WorkspaceState;
+use std::path::Path;
 
 /// The workspace-state settings the run check does not compare. Scripts always
 /// run with the default dependency groups, and with the runtime the last

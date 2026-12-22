@@ -1,38 +1,42 @@
 use super::{
     ABBREVIATED_BODY,
-    ABBREVIATED_META_DIR,
-    Arc,
-    AuthHeaders,
     InMemoryPackageMetaCache,
-    MetadataCacheScope,
     PACKAGE_BODY,
     PickPackageContext,
     PickPackageError,
     PickPackageOptions,
-    RetryOpts,
     RouteRecorder,
     ScopeHook,
-    TempDir,
-    ThrottledClient,
-    UpstreamRouteHook,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
     metadata_cache_key,
     persist_meta_to_mirror,
     pick_package,
     range_spec,
     shared_packument_fetch_locker,
-    to_registry_url,
     version_spec,
 };
 use crate::{
     FetchMetadataError,
+    mirror::{
+        ABBREVIATED_META_DIR,
+        get_pkg_mirror_path,
+    },
     pick_package::{
         PickPackageResult,
         metadata_cache::PackageMetaCache,
     },
+    registry_url::to_registry_url,
 };
+use pnpm_network::{
+    AuthHeaders,
+    MetadataCacheScope,
+    RetryOpts,
+    ThrottledClient,
+    UpstreamRouteHook,
+};
+use pretty_assertions::assert_eq;
+use std::sync::Arc;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn cache_key_separates_abbreviated_from_full() {

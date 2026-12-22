@@ -1,13 +1,15 @@
 use super::{
-    HashMap,
-    HashSet,
-    ResolveOptions,
-    assert_eq,
     importer_locked_peer_versions,
     peer_context_lockfile,
     peer_declaring_metadata,
     plain_dependency,
     snapshot_with_dependencies,
+};
+use pnpm_resolving_resolver_base::ResolveOptions;
+use pretty_assertions::assert_eq;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 use std::str::FromStr;
 

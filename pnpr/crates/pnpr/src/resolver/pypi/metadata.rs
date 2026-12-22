@@ -1,11 +1,11 @@
-use super::{
-    BTreeMap,
+use pnpm_python_resolver::{
     Offered,
     Target,
     WheelMetadata,
     candidates_from_page,
+    matches_published_digest,
 };
-use pnpm_python_resolver::matches_published_digest;
+use std::collections::BTreeMap;
 
 /// What a project page offers, refusing a page that is not one. The
 /// releases it leaves out travel with the candidates: they are what a

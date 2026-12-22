@@ -7,7 +7,6 @@ use pnpm_lockfile::PkgNameVerPeer;
 use pnpm_reporter::SilentReporter;
 
 use super::{
-    VerifyError,
     VerifyLockfileResolutionsOptions,
     verify_lockfile_resolutions,
 };
@@ -15,6 +14,7 @@ use crate::{
     LocalDepField,
     LocalResolutionPolicy,
     PristineDeclaredSpecs,
+    VerifyError,
 };
 
 fn parse(yaml: &str) -> pnpm_lockfile::Lockfile {

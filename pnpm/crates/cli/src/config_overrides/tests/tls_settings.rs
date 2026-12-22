@@ -1,10 +1,10 @@
 use super::{
-    Config,
     ConfigOverrides,
     argv,
-    assert_eq,
 };
 use crate::no_env_host::NoEnv;
+use pnpm_config::Config;
+use pretty_assertions::assert_eq;
 
 #[test]
 fn dotted_tls_settings_override_the_workspace_yaml() {

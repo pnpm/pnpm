@@ -23,7 +23,6 @@ use super::{
 };
 use crate::server::{
     AppState,
-    Integrity,
     TarballDist,
     UpstreamTarball,
     authorize,
@@ -47,6 +46,7 @@ use crate::server::{
     },
 };
 use pnpr_storage::DocumentStamp;
+use ssri::Integrity;
 use std::{
     sync::Arc,
     time::Duration,

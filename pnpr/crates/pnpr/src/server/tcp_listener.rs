@@ -1,8 +1,8 @@
-use super::{
-    Connected,
-    IncomingStream,
-    SocketAddr,
+use axum::{
+    extract::connect_info::Connected,
+    serve::IncomingStream,
 };
+use std::net::SocketAddr;
 
 /// Wraps [`tokio::net::TcpListener`] to disable Nagle's algorithm on
 /// every accepted socket.

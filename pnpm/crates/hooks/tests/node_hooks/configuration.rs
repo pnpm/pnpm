@@ -1,9 +1,9 @@
-use super::{
-    TempDir,
+use super::noop_context;
+use pnpm_hooks::{
+    PnpmfileHooks as _,
     finder,
-    noop_context,
 };
-use pnpm_hooks::PnpmfileHooks as _;
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn update_config_applies_cjs_mjs_and_package_scoped_js_hook_results() {

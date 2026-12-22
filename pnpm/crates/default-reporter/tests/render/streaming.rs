@@ -1,12 +1,5 @@
 use super::{
     CWD,
-    ExecutionTimeLog,
-    LogEvent,
-    LogLevel,
-    MaxLogLevel,
-    Output,
-    ReporterOptions,
-    Stage,
     fetching_in_progress,
     fetching_started,
     interleaved_lifecycle_events,
@@ -19,9 +12,20 @@ use super::{
     state,
     state_with_options,
 };
+use pnpm_default_reporter::{
+    MaxLogLevel,
+    state::{
+        Output,
+        ReporterOptions,
+    },
+};
 use pnpm_reporter::{
+    ExecutionTimeLog,
     LifecycleLog,
     LifecycleMessage,
+    LogEvent,
+    LogLevel,
+    Stage,
 };
 
 #[test]

@@ -1,23 +1,31 @@
 use super::{
-    Config,
-    DependencyGroup,
-    HashSet,
-    OutdatedQuery,
-    Path,
     PromptRow,
     PromptStyle,
-    Reporter,
-    TargetVersion,
     UpdatePrompt,
-    collect_outdated_for_importer,
-    has_pnpm_cli_dependency,
-    ignored_dependencies_matcher,
-    miette,
     report_cancelled,
-    sanitize_inline,
     selected_packages,
 };
-use miette::WrapErr;
+use crate::cli_args::{
+    global::has_pnpm_cli_dependency,
+    outdated::{
+        OutdatedQuery,
+        TargetVersion,
+        collect_outdated_for_importer,
+        ignored_dependencies_matcher,
+    },
+    sanitize::sanitize_inline,
+};
+use miette::{
+    WrapErr,
+    miette,
+};
+use pnpm_config::Config;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    path::Path,
+};
 
 pub(crate) async fn select_global_package_groups<Reporter: self::Reporter>(
     base_config: &'static Config,

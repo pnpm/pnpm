@@ -1,12 +1,12 @@
 use super::{
     NodePathEnvVar,
-    Path,
     ScriptRuntime,
     normalize_node_path_env_var,
     pwsh_quote,
     quoting::pwsh_escape_double_quoted,
     shim_relative_target,
 };
+use std::path::Path;
 
 /// Generate the cross-shell PowerShell `.ps1` shim contents for
 /// `target_path`, minus the `prependToPath`/`nodeExecPath`/`progArgs`

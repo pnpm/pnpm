@@ -1,23 +1,27 @@
 use super::{
-    Arc,
     ArtifactUsage,
-    Duration,
     FailArtifactWrites,
-    HostedStoreConfig,
-    InMemory,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    OwnerScope,
-    PutPayload,
-    RegistryError,
     SharedArtifactStore,
-    TempDir,
     artifact_operation_id,
     owner_key,
     publication_tagged,
     publication_with_blob,
 };
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    PutPayload,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::OwnerScope;
+use pnpr_config::HostedStoreConfig;
+use pnpr_error::RegistryError;
+use std::{
+    sync::Arc,
+    time::Duration,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn failed_reclamation_releases_its_gate_for_later_retries() {

@@ -1,11 +1,6 @@
 use super::{
-    AUTHORIZATION,
-    Ecosystem,
     FeatureOverrides,
-    IndexMap,
     Interval,
-    Path,
-    RegistryError,
     TokenEnv,
     UpstreamAuthFile,
     UpstreamAuthType,
@@ -17,6 +12,11 @@ use super::{
     resolve_upstream,
     upstream_config_file,
 };
+use indexmap::IndexMap;
+use pnpr_error::RegistryError;
+use pnpr_registry::Ecosystem;
+use reqwest::header::AUTHORIZATION;
+use std::path::Path;
 
 #[test]
 fn upstream_bearer_token_becomes_bearer_authorization() {

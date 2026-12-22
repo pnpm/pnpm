@@ -3,8 +3,6 @@
 //! resolves, else a local resolution.
 
 use super::{
-    Inputs,
-    Lockfile,
     Registry,
     environment::{
         LockfileInputs,
@@ -19,6 +17,10 @@ use super::{
     workspace,
 };
 use miette::Result;
+use pnpm_python_resolver::{
+    Inputs,
+    Lockfile,
+};
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,

@@ -2,16 +2,16 @@ use super::{
     Config,
     EnvVar,
     HostNoHome,
-    assert_eq,
-    fs,
     load_with_project_and_user,
-    tempdir,
     write_file,
 };
+use pretty_assertions::assert_eq;
 use std::{
     collections::HashMap,
+    fs,
     path::Path,
 };
+use tempfile::tempdir;
 
 /// A `\n`-escaped inline PEM (the only way to fit a certificate on one
 /// INI line) expands to real newlines whichever spelling declared it,

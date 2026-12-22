@@ -1,6 +1,5 @@
 use super::{
     AllowBuild,
-    Config,
     MachineSettings,
     MacosBackupSettings,
     NodePackageMapSettings,
@@ -16,6 +15,7 @@ use super::{
     path,
     side_effects_cache_setting,
 };
+use crate::Config;
 use indexmap::IndexMap;
 use pnpm_workspace::map_settings::{
     PermissionRules,

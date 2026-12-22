@@ -2,12 +2,9 @@
 //! release, which pnpm installs into the store.
 
 use super::{
-    Config,
     DlxError,
     DlxProgram,
     DlxSpawn,
-    Path,
-    Reporter,
     exit_unless_success,
     run_bin,
 };
@@ -15,7 +12,9 @@ use crate::{
     State,
     shim_dispatch::rust_toolchain::RUST_SHIM_BINS,
 };
+use pnpm_config::Config;
 use pnpm_package_manifest::package_manager_spec::split_spec;
+use pnpm_reporter::Reporter;
 use pnpm_rust_toolchain::{
     Channel,
     RustToolchainError,
@@ -24,6 +23,7 @@ use pnpm_rust_toolchain::{
     installed_toolchain,
     parse_toolchain_name,
 };
+use std::path::Path;
 
 /// The release `--package` names when it is `rust@<channel>` and the
 /// command is one of the toolchain's tools. A bare `rust` is `stable`, the

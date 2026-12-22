@@ -1,16 +1,22 @@
 use super::{
-    Arc,
-    HashMap,
-    NodeId,
     NodeWalkContext,
-    ParentPkgInfo,
-    ParentRefs,
     PeerWalkMode,
-    SharedChain,
-    TreeChildren,
     Walker,
 };
-use crate::resolved_tree::DependenciesTreeNode;
+use crate::{
+    node_id::NodeId,
+    resolve_peers::context::{
+        ParentPkgInfo,
+        ParentRefs,
+        SharedChain,
+    },
+    resolved_tree::{
+        DependenciesTreeNode,
+        TreeChildren,
+    },
+};
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Arc;
 
 impl Walker<'_> {
     /// The children-graph SCC table behind the canonical cycle gate; see

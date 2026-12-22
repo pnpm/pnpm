@@ -75,20 +75,24 @@ mod verification;
 use uninstall_hooks::run_pre_uninstall_hooks;
 
 use super::{
-    Arc,
-    DependencyGroup,
     Install,
     InstallError,
     InstallRunOptions,
-    Lockfile,
-    Path,
-    PathBuf,
-    Reporter,
-    UpdateSeedPolicy,
     configured_or_discovered_workspace_dir,
     lockfile_root_dir,
 };
+use crate::UpdateSeedPolicy;
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 use crate::{
     PolicyExcludes,

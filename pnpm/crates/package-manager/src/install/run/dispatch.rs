@@ -1,21 +1,12 @@
 use super::{
     super::{
-        ContextLog,
         FreshnessCheckError,
         FreshnessScope,
         InstallError,
         InstallRunOptions,
-        Lockfile,
-        LogEvent,
-        LogLevel,
-        PackageManifest,
         PrepareModulesStateInputs,
         PrepareRunMode,
         PreparedModulesState,
-        Reporter,
-        Stage,
-        StageLog,
-        SummaryLog,
         check_lockfile_freshness,
         lockfile_freshness::{
             LockfileFreshnessInputs,
@@ -38,6 +29,17 @@ use super::{
     up_to_date_scripts::finish_prepared,
 };
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::{
+    ContextLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+    Stage,
+    StageLog,
+    SummaryLog,
+};
 
 /// Which path the install takes, and the modules state it starts from.
 pub(super) struct Dispatched<'install> {

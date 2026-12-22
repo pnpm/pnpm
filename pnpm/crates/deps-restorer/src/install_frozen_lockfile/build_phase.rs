@@ -1,30 +1,38 @@
 //! Running package build scripts once the tree is materialized.
 
-use super::{
+use crate::{
     BuildModules,
     BuildModulesError,
-    Config,
-    Diagnostic,
+    SkippedSnapshots,
+    symlink_direct_dependencies::importer_root_dir,
+};
+use derive_more::{
     Display,
     Error,
-    ExtendedPatchInfo,
-    HashMap,
-    IgnoredScriptsLog,
-    LinkBinsError,
+};
+use miette::Diagnostic;
+use pnpm_cmd_shim::LinkBinsError;
+use pnpm_config::Config;
+use pnpm_lockfile::{
     Lockfile,
-    LogEvent,
-    LogLevel,
     PackageKey,
     PackageMetadata,
-    PatchKeyConflictError,
-    Reporter,
-    ResolvePatchedDependenciesError,
-    SkippedSnapshots,
+    PlatformSelector,
     SnapshotEntry,
-    get_patch_info,
-    importer_root_dir,
 };
-use pnpm_lockfile::PlatformSelector;
+use pnpm_patching::{
+    ExtendedPatchInfo,
+    PatchKeyConflictError,
+    ResolvePatchedDependenciesError,
+    get_patch_info,
+};
+use pnpm_reporter::{
+    IgnoredScriptsLog,
+    LogEvent,
+    LogLevel,
+    Reporter,
+};
+use std::collections::HashMap;
 
 mod loaded;
 mod post_build_bins;

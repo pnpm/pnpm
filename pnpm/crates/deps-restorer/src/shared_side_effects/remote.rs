@@ -1,7 +1,6 @@
 use super::{
     BaseCasPaths,
     artifact_platform,
-    artifact_store_options,
     decoded_trusted_keys,
     dependency_package,
     insert_side_effects_map,
@@ -14,6 +13,7 @@ use crate::{
     RemoteSideEffectsQuarantineBySnapshot,
     SideEffectsCacheKey,
     SideEffectsMapsBySnapshot,
+    artifact_store_options,
 };
 use pnpm_config::Config;
 use pnpm_lockfile::ProjectSnapshot;

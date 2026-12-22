@@ -1,14 +1,9 @@
 use super::{
-    Arc,
-    BTreeSet,
     DepsRequiringBuildSink,
     EngineMode,
     InstallOptions,
     NetworkConfigInput,
-    NoProxyOverlay,
-    NoProxySetting,
     ProxyConfigInput,
-    begin_stats,
     build_overlay,
     install_options,
     install_options_for,
@@ -18,7 +13,18 @@ use super::{
     run_install_inner,
     script_deps_install_options,
     take_deps_requiring_build,
-    take_stats,
+};
+use crate::{
+    config::NoProxyOverlay,
+    reporter_bridge::{
+        begin_stats,
+        take_stats,
+    },
+};
+use pnpm_network::NoProxySetting;
+use std::{
+    collections::BTreeSet,
+    sync::Arc,
 };
 
 #[test]

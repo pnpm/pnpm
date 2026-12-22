@@ -8,8 +8,6 @@ use super::{
     GetHomeDir,
     LinkProbe,
     LoadWorkspaceYamlError,
-    NpmrcAuth,
-    Path,
     TrustedSettings,
     WorkspaceSettings,
     build_package_manager_bootstrap,
@@ -20,6 +18,8 @@ use super::{
     note_declared_registries,
     resolve_configured_state_dir,
 };
+use crate::npmrc_auth::NpmrcAuth;
+use std::path::Path;
 
 /// A failed [`Config::current_keeping_warnings`].
 #[derive(Debug)]

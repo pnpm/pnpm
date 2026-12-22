@@ -1,13 +1,17 @@
 use super::{
     ArtifactCleanupError,
-    CmdShimHost,
-    Diagnostic,
+    FsGlobalRemoval,
+};
+use derive_more::{
     Display,
     Error,
-    FsGlobalRemoval,
-    Path,
+};
+use miette::Diagnostic;
+use pnpm_cmd_shim::Host as CmdShimHost;
+use std::{
     fs,
     io,
+    path::Path,
 };
 
 /// Discard the half-built install directory when a step of the global

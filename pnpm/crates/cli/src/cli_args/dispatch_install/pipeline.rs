@@ -1,7 +1,6 @@
 use super::{
     super::install_test,
     CommandFuture,
-    Config,
     InstallArgs,
     PipelineArgs,
     PipelineInvocation,
@@ -16,6 +15,7 @@ use super::{
     run_watch,
 };
 use crate::cli_args::reporter::selected_reporter;
+use pnpm_config::Config;
 
 pub(in super::super) fn install_test<'a>(
     ctx: &RunCtx<'a>,

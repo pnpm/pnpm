@@ -1,18 +1,22 @@
 use super::{
-    Config,
     ConfigOverrides,
+    apply_state_dir_override,
+    apply_store_dir_override,
+    argv,
+};
+use pnpm_config::{
+    Config,
     EnvVar,
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
     NodeLinker,
+};
+use pnpm_store_dir::STORE_VERSION;
+use pretty_assertions::assert_eq;
+use std::path::{
     Path,
     PathBuf,
-    STORE_VERSION,
-    apply_state_dir_override,
-    apply_store_dir_override,
-    argv,
-    assert_eq,
 };
 
 #[test]

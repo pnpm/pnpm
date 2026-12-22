@@ -1,9 +1,5 @@
 use super::{
     super::{
-        Arc,
-        HashMap,
-        HashSet,
-        ParentPkgAliases,
         TreeCtx,
         lock_recoverable,
     },
@@ -27,10 +23,16 @@ use super::{
     tarjan::compute_subtree_summaries,
 };
 use crate::{
+    parent_pkg_aliases::ParentPkgAliases,
     peer_provider::dependencies_named_as_peers,
     resolved_tree::ChildEdge,
 };
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 use serde_json::Value;
+use std::sync::Arc;
 
 #[derive(Clone, Copy)]
 struct SubtreeBuildMeta {

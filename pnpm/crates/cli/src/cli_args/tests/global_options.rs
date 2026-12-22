@@ -1,19 +1,19 @@
 use super::{
     CliArgs,
     CliCommand,
-    ColorMode,
     GLOBAL_SUBCOMMAND_ARGV,
     LogLevelSetting,
-    Parser,
-    Path,
     RecursionLimit,
     ReporterType,
-    SummaryScope,
-    TempDir,
     WorkspaceRootError,
     default_reporter_summary_scope,
     workspace_fixture,
 };
+use clap::Parser;
+use pnpm_config::ColorMode;
+use pnpm_default_reporter::SummaryScope;
+use std::path::Path;
+use tempfile::TempDir;
 
 #[test]
 fn dir_is_global_and_parses_on_either_side_of_the_subcommand() {

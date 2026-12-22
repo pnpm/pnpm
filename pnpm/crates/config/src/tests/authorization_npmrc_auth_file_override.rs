@@ -7,20 +7,24 @@ use super::{
     HostNoHome,
     LinkProbe,
     LoadWorkspaceYamlError,
-    OsString,
-    Path,
-    PathBuf,
     STORED_LOGIN,
-    assert_eq,
     capture_warnings,
-    fs,
-    io,
     load_with_auth_file,
     load_with_project_and_user,
-    tempdir,
     write_file,
     write_registry_auth_file,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 pub fn npmrc_auth_file_override_supplies_auth() {

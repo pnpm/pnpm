@@ -1,23 +1,27 @@
 use super::{
-    Config,
     ConvertCtx,
-    HashMap,
-    IntoDiagnostic,
-    Lockfile,
-    Path,
-    PathBuf,
     approve_workspace_project_builds,
     install::configured_virtual_store_dir,
     relative_path,
 };
+use miette::IntoDiagnostic;
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
 use serde_json::{
     Map,
     Number,
     Value,
 };
-use std::collections::{
-    BTreeMap,
-    BTreeSet,
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[expect(

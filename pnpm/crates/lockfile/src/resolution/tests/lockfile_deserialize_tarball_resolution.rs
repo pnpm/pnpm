@@ -1,5 +1,4 @@
 use super::{
-    BTreeMap,
     BinaryArchive,
     BinaryResolution,
     BinarySpec,
@@ -16,13 +15,14 @@ use super::{
     TarballResolution,
     TarballRevision,
     VariationsResolution,
-    assert_eq,
     custom_cdn_resolution,
     integrity,
     render_resolution,
-    text_block,
     undeclared_form,
 };
+use pretty_assertions::assert_eq;
+use std::collections::BTreeMap;
+use text_block_macros::text_block;
 
 #[test]
 fn deserialize_tarball_resolution() {

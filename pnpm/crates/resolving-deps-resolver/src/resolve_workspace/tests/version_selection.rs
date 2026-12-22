@@ -1,10 +1,6 @@
 use super::{
-    DependencyGroup,
-    HashMap,
-    Mutex,
     RecordingResolver,
     WorkspaceImporter,
-    assert_eq,
     fake_manifest,
     fake_result,
     importer_opts,
@@ -12,6 +8,10 @@ use super::{
     resolve_workspace,
     workspace_opts,
 };
+use pnpm_package_manifest::DependencyGroup;
+use pretty_assertions::assert_eq;
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Mutex;
 
 #[tokio::test]
 async fn time_based_cutoff_is_newest_direct_publish_plus_one_hour() {

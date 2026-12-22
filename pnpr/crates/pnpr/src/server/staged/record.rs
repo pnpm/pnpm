@@ -3,10 +3,10 @@ use super::{
     STAGED_RECORD_FORMAT_VERSION,
     StagedRecord,
     ValidatedPublish,
-    Value,
 };
 use crate::server::publishing::AttachmentKind;
 use pnpr_storage::publish::now_iso;
+use serde_json::Value;
 
 pub(super) fn staged_record(
     validated: &ValidatedPublish,

@@ -1,24 +1,8 @@
 use super::{
-    Arc,
-    ArtifactCandidate,
-    ArtifactQuota,
-    ArtifactSubject,
     ArtifactUsage,
-    AtomicUsize,
     FailArtifactWrites,
     FailOnly,
-    HostedStoreConfig,
-    InMemory,
-    MAX_VARIANTS_PER_CANDIDATE,
-    ObjectPath,
-    ObjectStore,
-    ObjectStoreExt,
-    Ordering,
-    OwnerScope,
-    RegistryError,
-    ResolveArtifactsRequest,
     SharedArtifactStore,
-    TempDir,
     is_variant_file,
     lookup,
     publication,
@@ -28,6 +12,32 @@ use super::{
     workspace_task_publication,
 };
 use futures_util::StreamExt as _;
+use object_store::{
+    ObjectStore,
+    ObjectStoreExt,
+    memory::InMemory,
+    path::Path as ObjectPath,
+};
+use pnpm_shared_artifact_protocol::{
+    ArtifactCandidate,
+    ArtifactSubject,
+    MAX_VARIANTS_PER_CANDIDATE,
+    OwnerScope,
+    ResolveArtifactsRequest,
+};
+use pnpr_config::{
+    ArtifactQuota,
+    HostedStoreConfig,
+};
+use pnpr_error::RegistryError;
+use std::sync::{
+    Arc,
+    atomic::{
+        AtomicUsize,
+        Ordering,
+    },
+};
+use tempfile::TempDir;
 
 #[test]
 fn variant_files_have_canonical_envelope_digest_names() {

@@ -849,11 +849,13 @@ mod mysql_recovery {
         Db,
         MARKER,
         ReadSource,
-        RegistryError,
-        Result,
         SCHEMA_VERSION,
         SqlDatabase,
         schema,
+    };
+    use pnpr_error::{
+        RegistryError,
+        Result,
     };
     use std::sync::Arc;
 

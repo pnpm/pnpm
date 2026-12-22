@@ -1,11 +1,11 @@
 use super::{
     NetworkConfigInput,
-    STORE_VERSION,
     build_overlay,
     install_options,
     network_config,
-    resolve_config,
 };
+use crate::config::resolve_config;
+use pnpm_store_dir::STORE_VERSION;
 
 #[test]
 fn top_level_fetch_warning_options_override_network_config() {

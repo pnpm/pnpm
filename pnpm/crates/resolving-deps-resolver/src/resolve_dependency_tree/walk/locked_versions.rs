@@ -3,19 +3,23 @@ use pnpm_lockfile::RegistryContext;
 use pnpm_resolving_resolver_base::is_valid_semver_range;
 
 use super::{
-    Arc,
-    CurrentPkg,
-    LockfileResolution,
-    PkgNameVerPeer,
-    PreferredVersionsOverlay,
     ResolveDependencyTreeError,
-    ResolvedPackage,
-    TarballRevision,
     TreeCtx,
-    WantedDependency,
     overlay_lookup_names,
     update_unpins_edge,
 };
+use crate::resolved_tree::ResolvedPackage;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgNameVerPeer,
+    TarballRevision,
+};
+use pnpm_resolving_resolver_base::{
+    CurrentPkg,
+    PreferredVersionsOverlay,
+    WantedDependency,
+};
+use std::sync::Arc;
 
 /// The overlay's view for one edge, as it joins the resolve cache key: the
 /// same range can legitimately pick different versions under levels that

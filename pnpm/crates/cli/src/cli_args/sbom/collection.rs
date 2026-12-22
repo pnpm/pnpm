@@ -1,33 +1,41 @@
 use super::{
     DepType,
-    HashMap,
-    HashSet,
     ImporterComponents,
-    IncludeFilter,
-    InstallabilityOptions,
     InstalledLayouts,
-    Lockfile,
-    PackageKey,
-    Path,
-    PeerSatisfactionEdges,
     SanitizedRegistries,
     SbomComponentType,
     SbomResult,
-    SnapshotEntry,
-    State,
     TransitiveEdges,
     WalkContext,
     WalkStores,
     build_purl,
     confined_importer_dir,
-    extract_author,
     extract_bugs_url,
     extract_description,
-    extract_license,
     extract_repository,
     required_sbom_lockfile,
-    safe_read_project_manifest_from_dir,
     walk_importer_components,
+};
+use crate::State;
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+    PeerSatisfactionEdges,
+    SnapshotEntry,
+};
+use pnpm_modules_yaml::IncludedDependencies as IncludeFilter;
+use pnpm_package_is_installable::InstallabilityOptions;
+use pnpm_package_manifest::{
+    extract_author,
+    extract_license,
+    safe_read_project_manifest_from_dir,
+};
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::Path,
 };
 
 /// Every package's dependency type. A peer-satisfaction edge does not pass

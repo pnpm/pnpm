@@ -7,14 +7,16 @@ use super::{
     install_then_link,
     link_engine_bins,
     linked_bins,
-    package_dir,
     package_manager_engine_config,
     resolve_slot,
 };
 use crate::{
-    cli_args::reporter::{
-        CliReporter,
-        EventFilter,
+    cli_args::{
+        reporter::{
+            CliReporter,
+            EventFilter,
+        },
+        self_update::install_pnpm::package_dir,
     },
     engine_pm::channel::EnginePackages,
 };

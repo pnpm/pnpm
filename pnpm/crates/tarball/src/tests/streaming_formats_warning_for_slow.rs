@@ -1,22 +1,11 @@
 use super::{
-    AuthHeaders,
-    Duration,
-    ErrorKind,
     FASTIFY_ERROR_TARBALL,
-    HashMap,
     MAX_UNTRUSTED_PREALLOC_BYTES,
-    PackageFilesIndex,
-    Path,
-    PathBuf,
     STREAM_ENTRY_BUFFER_MAX,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
-    SilentReporter,
-    StoreDir,
     TarballError,
-    ThrottledClient,
     allocate_local_tarball_buffer,
     allocate_tarball_buffer,
-    assert_eq,
     bounded_gzip_size_hint,
     checkable,
     decompress_gzip,
@@ -38,9 +27,28 @@ use super::{
     should_stream_extract,
     slow_download_warning,
     stream_extract_gzipped_tarball,
-    tempdir,
     tempdir_with_leaked_path,
 };
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_store_dir::{
+    PackageFilesIndex,
+    StoreDir,
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    io::ErrorKind,
+    path::{
+        Path,
+        PathBuf,
+    },
+    time::Duration,
+};
+use tempfile::tempdir;
 
 #[test]
 fn formats_warning_for_slow_tarball_download() {

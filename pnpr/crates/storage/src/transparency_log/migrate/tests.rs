@@ -1,5 +1,4 @@
 use super::{
-    Ecosystem,
     LOG_NAMESPACE,
     LogId,
     Storage,
@@ -9,6 +8,7 @@ use pnpr_config::{
     DatabaseBackend,
     HostedStoreConfig,
 };
+use pnpr_package_name::Ecosystem;
 use tempfile::TempDir;
 
 const LOG_SIGNING_KEY: &str =

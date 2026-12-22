@@ -1,39 +1,49 @@
 use super::{
-    Arc,
-    Config,
-    DependencyGroup,
-    HashMap,
-    IntoDiagnostic,
-    Lockfile,
     OutdatedArgs,
     OutdatedFilters,
     OutdatedOutcome,
     OutdatedPackage,
     OutdatedQuery,
     OutdatedRun,
-    PackageManifest,
-    PathBuf,
-    Reporter,
-    State,
     collect_importer_outdated_in_run,
     collect_outdated_for_importer_in_run,
-    discover_workspace_projects,
     sort_workspace_outdated,
 };
-use crate::cli_args::{
-    ecosystem_deps::{
-        collect_ecosystem_outdated,
-        declared_ecosystem_dep_names,
-        ecosystem_project_name,
-        requires_ecosystem_lockfile,
-        select_recursive_and_standalone_projects,
+use crate::{
+    State,
+    cli_args::{
+        ecosystem_deps::{
+            collect_ecosystem_outdated,
+            declared_ecosystem_dep_names,
+            ecosystem_project_name,
+            requires_ecosystem_lockfile,
+            select_recursive_and_standalone_projects,
+        },
+        recursive::{
+            discover_workspace_projects,
+            load_project_current_lockfile,
+        },
     },
-    recursive::load_project_current_lockfile,
 };
-use miette::WrapErr;
+use miette::{
+    IntoDiagnostic,
+    WrapErr,
+};
+use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pnpm_reporter::Reporter;
 use std::{
     borrow::Cow,
-    collections::HashSet,
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::PathBuf,
+    sync::Arc,
 };
 
 pub(super) struct OutdatedInWorkspace {

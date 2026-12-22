@@ -1,14 +1,14 @@
 use super::{
-    Colors,
     Output,
     ReporterOptions,
     ReporterState,
     cached_verdict,
-    standalone_install_command,
     update_check::PnpmInstallSource,
     update_command,
 };
+use crate::colors::Colors;
 use jiff::Timestamp;
+use pnpm_config::standalone_install_command;
 use pnpm_reporter::{
     IgnoredScriptsLog,
     LogEvent,

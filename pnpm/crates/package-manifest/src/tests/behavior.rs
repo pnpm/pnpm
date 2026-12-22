@@ -1,24 +1,28 @@
 use super::{
     BINDING_GYP,
-    DependencyGroup,
     InitOptions,
-    NamedTempFile,
     PackageManifest,
-    Write,
-    assert_eq,
     files_build_triggers,
-    json,
     manifest_opts_out_of_gyp_build,
     manifest_requires_build,
     pkg_requires_build,
-    read_to_string,
-    tempdir,
 };
 use crate::{
     BuildTriggers,
+    DependencyGroup,
     requires_build_from_cas_paths,
 };
-use std::collections::HashMap;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    collections::HashMap,
+    fs::read_to_string,
+    io::Write,
+};
+use tempfile::{
+    NamedTempFile,
+    tempdir,
+};
 
 #[cfg(unix)]
 use super::{

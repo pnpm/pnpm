@@ -1,8 +1,6 @@
-use super::{
-    CanonicalPackageName,
-    json,
-    rewrite_upstream_tarball_urls,
-};
+use super::rewrite_upstream_tarball_urls;
+use pnpr_package_name::CanonicalPackageName;
+use serde_json::json;
 
 #[test]
 fn drops_invalid_upstream_revision_history_entries() {

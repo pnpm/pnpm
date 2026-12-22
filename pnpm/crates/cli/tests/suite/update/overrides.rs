@@ -1,9 +1,6 @@
 use super::{
-    _utils,
     DEP,
     add_workspace_package,
-    assert_eq,
-    fs,
     importer_specifier,
     importer_version,
     lockfile_package_keys,
@@ -13,8 +10,13 @@ use super::{
     setup,
     write_manifest,
 };
+use crate::_utils;
 use assert_cmd::assert::OutputAssertExt;
-use std::collections::HashMap;
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashMap,
+    fs,
+};
 
 /// `pnpm update --latest <name>` moves the override that pins the named
 /// dependency, keeping the override's own range style: an exact pin lands on

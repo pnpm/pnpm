@@ -1,18 +1,28 @@
 use super::{
     ArtifactCleanupError,
-    BTreeMap,
-    Context,
     FsRename,
     GlobalActivationError,
-    HashSet,
+};
+use miette::{
+    Context,
     IntoDiagnostic,
-    Path,
-    PathBuf,
+};
+use pnpm_cmd_shim::remove_bin;
+use pnpm_fs::{
+    read_symlink_dir,
+    remove_symlink_dir,
+};
+use std::{
+    collections::{
+        BTreeMap,
+        HashSet,
+    },
     fs,
     io,
-    read_symlink_dir,
-    remove_bin,
-    remove_symlink_dir,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[derive(Debug)]

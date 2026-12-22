@@ -4,7 +4,6 @@
 //! it never reaches them.
 
 use super::{
-    FreshnessCheckError,
     ImporterSatisfactionCheck,
     LocalDepContext,
     is_deploy_file_url,
@@ -17,6 +16,7 @@ use super::{
     },
     spec_dirs,
 };
+use crate::install::lockfile_freshness::FreshnessCheckError;
 use pnpm_lockfile::{
     Lockfile,
     LockfileResolution,

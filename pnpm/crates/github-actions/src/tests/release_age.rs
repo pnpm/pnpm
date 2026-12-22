@@ -2,7 +2,6 @@ use super::{
     FakeGitRunner,
     SHA_V4_1_0,
     SHA_V4_2_0,
-    SilentReporter,
 };
 use crate::{
     ReleaseAge,
@@ -17,6 +16,7 @@ use crate::{
 use jiff::Timestamp;
 use node_semver::Version;
 use pnpm_config::version_policy::create_package_version_policy;
+use pnpm_reporter::SilentReporter;
 use std::{
     fs,
     future::Future,

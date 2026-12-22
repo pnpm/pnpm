@@ -15,8 +15,6 @@ use std::sync::{
 };
 
 use super::{
-    ObservedDistStats,
-    PacquetConfig,
     ResolveRequest,
     Resolver,
     StreamedResolveInputs,
@@ -60,6 +58,8 @@ use super::{
         violations_frame,
     },
 };
+use pnpm_config::Config as PacquetConfig;
+use pnpm_resolving_npm_resolver::ObservedDistStats;
 
 pub(super) async fn extract_admitted_body(
     request: axum::extract::Request,

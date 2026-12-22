@@ -1,15 +1,19 @@
 use super::{
-    Arc,
-    HashMap,
-    HashSet,
-    ImporterPeerInput,
     OptionalDirect,
-    ResolveDependencyTreeError,
-    ResolvedTree,
     SkipReport,
     drop_broken_optional_dependencies,
     reachable,
 };
+use crate::{
+    ResolveDependencyTreeError,
+    resolve_peers::ImporterPeerInput,
+    resolved_tree::ResolvedTree,
+};
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::Arc;
 
 pub(in super::super) fn prune_excluded_platforms(
     tree: &mut ResolvedTree,

@@ -14,10 +14,6 @@ use super::{
     Host,
     LinkProbe,
     LoadWorkspaceYamlError,
-    NpmrcAuth,
-    Path,
-    PathBuf,
-    Pipe,
     TrustedSettings,
     WorkspaceSettings,
     api::FsReadFile,
@@ -27,6 +23,12 @@ use super::{
         read_pnpm_config_env,
     },
     read_npmrc_file,
+};
+use crate::npmrc_auth::NpmrcAuth;
+use pipe_trait::Pipe;
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 /// The merged `.npmrc` view, and the same merge restricted to sources

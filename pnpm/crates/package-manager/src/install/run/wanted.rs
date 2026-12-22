@@ -1,20 +1,13 @@
 use super::{
     super::{
-        Arc,
         FastUpdateLockfileOptions,
         FreshnessScope,
         InstallError,
-        Lockfile,
-        PackageManifest,
-        Path,
-        PathBuf,
-        Reporter,
         check_lockfile_freshness,
         lockfile_freshness::{
             DependencyManifestSources,
             LockfileFreshnessInputs,
         },
-        prune_merged_branch_lockfile,
         try_fast_update_lockfile,
     },
     InstallView,
@@ -26,7 +19,18 @@ use super::{
         InstallWorkspace,
     },
 };
+use crate::prune_merged_branch_lockfile::prune_merged_branch_lockfile;
 use pnpm_config::Config;
+use pnpm_lockfile::Lockfile;
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The wanted lockfile as the run resolves against it: the loaded one, or
 /// what synthesis, the branch fold, the fast update and the `preResolution`

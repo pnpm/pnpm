@@ -1,26 +1,13 @@
 use super::{
-    Arc,
     AuditAdvisory,
     AuditArgs,
     AuditError,
     AuditFixObserver,
     AuditOutcome,
     AuditReport,
-    BTreeMap,
-    Config,
     FixContext,
     FixMethod,
-    GuardExhaustionPolicy,
-    PackageVersionGuard,
-    PackageVersionGuardDecision,
-    PackageVersionGuardFuture,
-    RangeSpecStyle,
     ReleaseAgeExclusions,
-    Reporter,
-    ResolutionObserver,
-    ResolvedPackageHint,
-    State,
-    Version,
     VulnerabilityGuard,
     filter_advisories_for_fix,
     fix::fix_override,
@@ -29,12 +16,35 @@ use super::{
     interactive_select,
     print_command_output,
     prune_ignored_ghsas,
-    sanitize_inline,
     satisfies_including_prerelease,
 };
-use crate::cli_args::update_changeset::{
-    UpdateChangesetContext,
-    changeset_enabled_by_setting,
+use crate::{
+    State,
+    cli_args::{
+        sanitize::sanitize_inline,
+        update_changeset::{
+            UpdateChangesetContext,
+            changeset_enabled_by_setting,
+        },
+    },
+};
+use node_semver::Version;
+use pnpm_config::Config;
+use pnpm_package_manager::{
+    ResolutionObserver,
+    ResolvedPackageHint,
+};
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::{
+    GuardExhaustionPolicy,
+    PackageVersionGuard,
+    PackageVersionGuardDecision,
+    PackageVersionGuardFuture,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// Drop ignored GHSAs that no longer appear in the report, mirroring

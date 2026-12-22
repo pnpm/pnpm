@@ -1,6 +1,4 @@
 use super::{
-    DirCreation,
-    FsReadHead,
     LinkBinsError,
     LinkBinsOptions,
     OwnNodePaths,
@@ -9,7 +7,13 @@ use super::{
     remove_bin,
     shim_writer::with_extension_appended,
 };
-use crate::bin_resolver::Command;
+use crate::{
+    bin_resolver::Command,
+    capabilities::{
+        DirCreation,
+        FsReadHead,
+    },
+};
 use pnpm_fs::{
     is_subdir,
     realpath_missing,

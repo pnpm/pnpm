@@ -1,25 +1,37 @@
 use super::{
-    Arc,
-    Config,
-    Context,
     DeployArgs,
     DeployWorkspaceSettings,
-    LazyLockfile,
-    Lockfile,
     NamedProjectRoot,
-    NodeLinker,
-    NodeLinkerArg,
-    Path,
-    PathBuf,
-    PreferredVersions,
-    Reporter,
-    State,
-    WantedLockfileSelection,
     approve_legacy_workspace_project_builds,
     deployed_workspace_project_dirs,
     deployed_workspace_projects,
     legacy_source::LegacyDeploySource,
-    resolve_bool_override,
+};
+use crate::{
+    State,
+    cli_args::install::{
+        NodeLinkerArg,
+        resolve_bool_override,
+    },
+};
+use miette::Context;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::{
+    LazyLockfile,
+    Lockfile,
+    WantedLockfileSelection,
+};
+use pnpm_reporter::Reporter;
+use pnpm_resolving_resolver_base::PreferredVersions;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 pub(super) enum DeployInstallMode {

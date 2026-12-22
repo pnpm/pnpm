@@ -1,29 +1,41 @@
 use super::{
-    Catalogs,
-    Context,
-    DependencyGroup,
-    Diagnostic,
-    Display,
-    Error,
-    InstallFamilySelection,
-    IntoDiagnostic,
-    Lockfile,
-    LockfileResolution,
-    PathBuf,
     PnprLink,
     PnprSession,
-    PublishConfig,
-    ResolveProject,
-    ResolveProjectsOptions,
-    State,
-    discover_workspace_projects,
-    get_catalogs_from_workspace_manifest,
     pnpr_lockfile::pnpr_exotic_subdeps_policy,
     pnpr_lockfile_dir,
     prefetch_allowed,
 };
+use crate::{
+    State,
+    cli_args::{
+        pipelines::InstallFamilySelection,
+        recursive::discover_workspace_projects,
+    },
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::{
+    Context,
+    Diagnostic,
+    IntoDiagnostic,
+};
+use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileResolution,
+};
 use pnpm_lockfile_verification::ExoticSubdepsPolicy;
 use pnpm_network::normalize_registry_url;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_pnpr_client::{
+    PublishConfig,
+    ResolveProject,
+    ResolveProjectsOptions,
+};
+use std::path::PathBuf;
 
 const BENCHMARK_PNPR_SERVER_REGISTRY_ENV: &str = "PACQUET_BENCHMARK_PNPR_SERVER_REGISTRY";
 

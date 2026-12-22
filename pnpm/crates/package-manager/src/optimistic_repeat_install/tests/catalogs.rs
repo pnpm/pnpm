@@ -1,9 +1,5 @@
 use super::{
-    super::{
-        Decision,
-        OptimisticRepeatInstallCheck,
-        check_optimistic_repeat_install,
-    },
+    super::check_optimistic_repeat_install,
     backdate_validated_files,
     check_with_catalogs,
     check_workspace,
@@ -13,7 +9,11 @@ use super::{
     write_empty_lockfile,
     write_state,
 };
-use crate::install_state::settings::current_settings_with_catalogs;
+use crate::install_state::{
+    Decision,
+    OptimisticRepeatInstallCheck,
+    settings::current_settings_with_catalogs,
+};
 use indexmap::IndexMap;
 use pnpm_catalogs_types::Catalogs;
 use pnpm_config::Config;

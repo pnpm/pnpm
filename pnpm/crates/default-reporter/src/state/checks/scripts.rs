@@ -1,10 +1,7 @@
 //! The checks footer lines about the lifecycle scripts a command ran.
 
 use super::{
-    super::{
-        Output,
-        SideEffectsCacheHitLog,
-    },
+    super::Output,
     BTreeMap,
     BTreeSet,
     ReporterState,
@@ -12,6 +9,7 @@ use super::{
     list_names,
     sanitize,
 };
+use pnpm_reporter::SideEffectsCacheHitLog;
 
 /// The lifecycle scripts a command summarizes, see
 /// [`LifecycleOptions::summarize_scripts`](crate::state::LifecycleOptions::summarize_scripts).

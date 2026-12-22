@@ -6,19 +6,21 @@ use super::{
     GetHomeDir,
     HostNoHome,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
-    fs,
-    io,
-    tempdir,
     write_file,
 };
+use pretty_assertions::assert_eq;
 use std::{
     collections::BTreeMap,
+    ffi::OsString,
+    fs,
+    io,
     net::IpAddr,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
+use tempfile::tempdir;
 
 const LOCAL_ADDRESS: &str = "127.0.0.2";
 

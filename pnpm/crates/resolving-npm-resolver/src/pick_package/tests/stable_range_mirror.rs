@@ -1,20 +1,7 @@
 use super::{
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
-    EXISTING_VERSION_SELECTOR_WEIGHT,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
-    Timestamp,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectorWithWeight,
-    VersionSelectors,
-    assert_eq,
-    create_package_version_policy,
     default_opts,
-    get_pkg_mirror_path,
     parse_cutoff,
     persist_meta_to_mirror,
     pick_package,
@@ -25,7 +12,28 @@ use super::{
         set_mirror_mtime,
     },
 };
-use pnpm_version_policy::PackageVersionPolicy;
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
+    get_pkg_mirror_path,
+};
+use jiff::Timestamp;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_resolving_resolver_base::{
+    EXISTING_VERSION_SELECTOR_WEIGHT,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectorWithWeight,
+    VersionSelectors,
+};
+use pnpm_version_policy::{
+    PackageVersionPolicy,
+    create_package_version_policy,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 /// Between the fixture's 1.0.0 and 1.1.0 publish times.
 const CUTOFF: &str = "2024-06-01T00:00:00Z";

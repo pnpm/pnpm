@@ -8,9 +8,9 @@ use super::{
     PathExtenderError,
     PathExtenderReport,
     update_shell_config,
-    wrap_section,
 };
 use pnpm_cmd_shim::pwsh_quote;
+use pnpm_text_section::wrap_section;
 use std::{
     ffi::OsString,
     path::{

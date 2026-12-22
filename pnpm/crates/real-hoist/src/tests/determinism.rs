@@ -7,12 +7,12 @@
 use super::{
     HoistOpts,
     HoisterResult,
-    Lockfile,
 };
 use crate::{
     hoist_until_peers_resolve,
     tree,
 };
+use pnpm_lockfile::Lockfile;
 use std::{
     collections::BTreeMap,
     fmt::Write as _,

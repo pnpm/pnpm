@@ -1,14 +1,18 @@
-use super::{
-    BTreeMap,
-    Command,
-    FsWalkFiles,
-    PackageBin,
-    PathBuf,
-    Value,
-    commands_from_precalculated_bins,
-    get_bins_from_package_manifest,
+use crate::{
+    bin_resolver::{
+        Command,
+        PackageBin,
+        commands_from_precalculated_bins,
+        get_bins_from_package_manifest,
+    },
+    capabilities::FsWalkFiles,
 };
-use std::sync::Arc;
+use serde_json::Value;
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::Arc,
+};
 
 /// One package known to be installed at `location`, with its parsed
 /// `package.json`. The per-package input to [`super::link_bins_of_packages`].

@@ -2,24 +2,13 @@ use tokio::time::Instant;
 
 use super::{
     ActiveConfig,
-    Arc,
-    AuthHeaders,
     CachedResolution,
-    Duration,
-    Footprint,
-    HashMap,
     KEEPALIVE_INTERVAL,
-    Lockfile,
-    Mutex,
-    OsvIndex,
-    PackageVersionGuard,
     ResolveRequest,
     Resolver,
-    Response,
     StoreCandidate,
     StreamObserver,
     TarballRouter,
-    ThrottledClient,
     error_frame_with_code,
     limits::{
         CancelOnDrop,
@@ -42,6 +31,23 @@ use super::{
         AbortOnDrop,
         LockfileOrigin,
     },
+};
+use axum::response::Response;
+use pnpm_lockfile::Lockfile;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use pnpm_resolving_resolver_base::PackageVersionGuard;
+use pnpr_osv::OsvIndex;
+use pnpr_route::Footprint;
+use std::{
+    collections::HashMap,
+    sync::{
+        Arc,
+        Mutex,
+    },
+    time::Duration,
 };
 
 pub(super) struct TerminalSender {

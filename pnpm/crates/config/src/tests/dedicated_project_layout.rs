@@ -1,11 +1,13 @@
 use super::{
     Config,
     HostNoHome,
-    PathBuf,
-    assert_eq,
-    fs,
-    tempdir,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::PathBuf,
+};
+use tempfile::tempdir;
 
 fn workspace() -> PathBuf {
     std::env::temp_dir().join("workspace")

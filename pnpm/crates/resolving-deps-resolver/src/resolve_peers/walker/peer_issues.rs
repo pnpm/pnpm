@@ -1,25 +1,35 @@
 use super::{
-    Arc,
-    ComparablePeerRange,
-    DepPath,
-    HashMap,
-    MissingPeer,
     MissingPeerInfo,
-    NodeId,
     NodePeersContext,
-    ParentChain,
-    ParentPkgInfo,
-    PeerDep,
-    PeerDependencyIssue,
-    PeerId,
     PeerWalkMode,
-    ResolvedPackage,
-    SharedChain,
     Walker,
-    link_node_id_as_dep_path,
-    link_path_to_peer_version,
-    peer_id_pair,
 };
+use crate::{
+    dependencies_graph::{
+        MissingPeer,
+        ParentChain,
+        PeerDependencyIssue,
+    },
+    node_id::NodeId,
+    resolve_peers::context::{
+        ComparablePeerRange,
+        ParentPkgInfo,
+        SharedChain,
+        link_node_id_as_dep_path,
+        peer_id_pair,
+    },
+    resolved_tree::{
+        PeerDep,
+        ResolvedPackage,
+    },
+};
+use pnpm_deps_path::{
+    DepPath,
+    PeerId,
+    link_path_to_peer_version,
+};
+use rustc_hash::FxHashMap as HashMap;
+use std::sync::Arc;
 
 use crate::peer_provider::{
     PeerScope,

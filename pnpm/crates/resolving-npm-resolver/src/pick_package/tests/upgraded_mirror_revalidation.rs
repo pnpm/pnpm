@@ -1,24 +1,28 @@
 use super::{
     ABBREVIATED_BODY,
-    ABBREVIATED_META_DIR,
-    AuthHeaders,
     InMemoryPackageMetaCache,
     PACKAGE_BODY,
     PARTIAL_TIME_PACKAGE_BODY,
     PickPackageContext,
-    RetryOpts,
-    TempDir,
-    ThrottledClient,
-    assert_eq,
     default_opts,
-    get_pkg_mirror_path,
-    load_meta,
     parse_cutoff,
     pick_package,
     range_spec,
     shared_packument_fetch_locker,
 };
-use crate::mirror::load_meta_headers;
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
+    get_pkg_mirror_path,
+    load_meta,
+    load_meta_headers,
+};
+use pnpm_network::{
+    AuthHeaders,
+    RetryOpts,
+    ThrottledClient,
+};
+use pretty_assertions::assert_eq;
+use tempfile::TempDir;
 
 /// The upgraded full document lands in the abbreviated mirror, so its entity
 /// tag only validates the full representation. A later install must

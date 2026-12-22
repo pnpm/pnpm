@@ -1,13 +1,13 @@
 use super::{
     DirPolicy,
-    OpenDir,
     Path,
     PathBuf,
     Result,
-    STORE_VERSION,
     SystemTime,
     root_dir_policy,
 };
+use pnpm_fs::OpenDir;
+use pnpm_store_dir::STORE_VERSION;
 use std::{
     cmp::Reverse,
     ffi::{

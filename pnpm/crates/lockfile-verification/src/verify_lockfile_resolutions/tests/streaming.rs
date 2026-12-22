@@ -1,10 +1,10 @@
 use super::{
-    SilentReporter,
-    VerifyError,
     VerifyLockfileResolutionsOptions,
     parse,
     verify_lockfile_resolutions,
 };
+use crate::VerifyError;
+use pnpm_reporter::SilentReporter;
 
 #[tokio::test]
 async fn rejects_git_host_tarball_when_git_hosted_flag_is_cleared() {

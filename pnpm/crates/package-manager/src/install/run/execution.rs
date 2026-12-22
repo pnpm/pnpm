@@ -1,12 +1,8 @@
 use super::{
     super::{
         ApplyMaterializationInputs,
-        AtomicU8,
         InstallError,
         MaterializationInputs,
-        PackageManifest,
-        PathBuf,
-        Reporter,
         StateInvalidation,
         apply_materialization_result,
         materialize,
@@ -30,6 +26,12 @@ use super::{
     settled::Settled,
     time_machine_capture::capture_time_machine_exclusions,
     workspace_projects,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_reporter::Reporter;
+use std::{
+    path::PathBuf,
+    sync::atomic::AtomicU8,
 };
 use tracing::Instrument as _;
 

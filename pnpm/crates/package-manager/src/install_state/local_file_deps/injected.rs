@@ -3,9 +3,7 @@
 //! override, or a package extension names a `workspace:` path.
 
 use super::{
-    Lockfile,
     OptimisticRepeatInstallCheck,
-    PathBuf,
     dependency_fields,
     specs::{
         is_effective_workspace_path,
@@ -13,8 +11,12 @@ use super::{
     },
 };
 use pnpm_config_parse_overrides::VersionOverride;
+use pnpm_lockfile::Lockfile;
 use pnpm_workspace::importer_id_from_root_dir;
-use std::collections::HashSet;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
 /// Whether an override or a package extension adds a `workspace:` path to a
 /// project's dependencies, which the manifest scan cannot see. An override's

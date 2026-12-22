@@ -1,8 +1,8 @@
-use super::{
-    Diagnostic,
+use derive_more::{
     Display,
     Error,
 };
+use miette::Diagnostic;
 
 /// `frozenStore` was enabled together with a configured `pnprServer`.
 /// The pnpr path writes resolved files into the store, which `frozenStore`

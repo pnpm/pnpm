@@ -6,29 +6,10 @@ use self::cached_verdict::{
     record_verdict,
 };
 use super::{
-    Arc,
-    AuthHeaders,
-    Bytes,
-    Footprint,
-    Identity,
-    InMemoryPackageMetaCache,
-    Lockfile,
-    Mutex,
-    ObservedDistStats,
-    OsvIndex,
-    PackageMetaCache,
-    PacquetConfig,
-    ResolutionVerifier,
     ResolveRequest,
     Resolver,
-    Response,
-    StatusCode,
     StreamedResolveInputs,
     TarballRouter,
-    VerificationArtifacts,
-    build_resolution_verifiers_with_artifacts,
-    collect_resolution_policy_violations,
-    collect_resolution_shape_violations,
     extract_admitted_body,
     json_error,
     limits::{
@@ -39,7 +20,6 @@ use super::{
         request_timeout_response,
     },
     ndjson_single_frame,
-    observed_dist_stats_sink,
     osv_violations_for_lockfile_until,
     parse_request,
     reject_inline_url_auth,
@@ -50,7 +30,35 @@ use super::{
     verdict_cache,
     verify_done_frame,
     violations_frame,
+};
+use axum::{
+    body::Bytes,
+    http::StatusCode,
+    response::Response,
+};
+use pnpm_config::Config as PacquetConfig;
+use pnpm_lockfile::Lockfile;
+use pnpm_lockfile_verification::{
+    collect_resolution_policy_violations,
+    collect_resolution_shape_violations,
     with_offline_check_cache_identities,
+};
+use pnpm_network::AuthHeaders;
+use pnpm_package_manager::build_resolution_verifiers_with_artifacts;
+use pnpm_resolving_npm_resolver::{
+    InMemoryPackageMetaCache,
+    ObservedDistStats,
+    PackageMetaCache,
+    VerificationArtifacts,
+    observed_dist_stats_sink,
+};
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpr_osv::OsvIndex;
+use pnpr_policy::Identity;
+use pnpr_route::Footprint;
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 /// Admit `POST /-/pnpr/v0/verify-lockfile` before buffering or parsing the

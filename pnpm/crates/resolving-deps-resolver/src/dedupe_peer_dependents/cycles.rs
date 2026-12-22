@@ -1,13 +1,15 @@
-use super::{
-    CollapseGuard,
-    DepPath,
-    DependenciesGraph,
-    HashMap,
-    HashSet,
-    is_compatible_and_has_more_deps,
-    sort_variants,
+use super::sort_variants;
+use crate::{
+    dep_path_compatibility::is_compatible_and_has_more_deps,
+    dependencies_graph::DependenciesGraph,
+    peer_dependents_dedupe::CollapseGuard,
 };
+use pnpm_deps_path::DepPath;
 use pnpm_strongly_connected_components::StronglyConnectedComponents;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
 
 struct Component<'a> {
     groups: Vec<&'a Vec<DepPath>>,

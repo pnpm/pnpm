@@ -6,16 +6,20 @@ use super::{
     GetHomeDir,
     HostNoHome,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    assert_eq,
-    fs,
-    io,
     safe_host_var,
-    tempdir,
     write_file,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 /// End-to-end: the env-inferred default registry wins over a
 /// repo-controlled `pnpm-workspace.yaml` default. The credential and

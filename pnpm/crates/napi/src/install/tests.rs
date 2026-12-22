@@ -1,5 +1,4 @@
 use super::{
-    DepsRequiringBuildSink,
     EngineMode,
     InstallOptions,
     NetworkConfigInput,
@@ -27,6 +26,7 @@ use crate::{
     },
 };
 use pnpm_network::NoProxySetting;
+use pnpm_package_manager::DepsRequiringBuildSink;
 use pnpm_store_dir::STORE_VERSION;
 use pnpm_testing_utils_registry::registry::TestRegistry;
 use std::{

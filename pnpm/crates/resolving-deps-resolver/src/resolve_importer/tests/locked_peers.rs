@@ -1,20 +1,6 @@
 use super::{
-    Arc,
-    DepPath,
-    DependencyGroup,
-    EXISTING_VERSION_SELECTOR_WEIGHT,
-    HashMap,
-    HashSet,
-    Mutex,
-    PreferredVersions,
-    SnapshotEntry,
     StubResolver,
-    VersionSelectorEntry,
-    VersionSelectorType,
-    VersionSelectorWithWeight,
-    VersionSelectors,
     alias_dependency,
-    assert_eq,
     default_opts,
     fake_manifest,
     fake_result,
@@ -24,9 +10,31 @@ use super::{
     peer_context_lockfile,
     peer_declaring_metadata,
     plain_dependency,
-    resolve_importer,
     snapshot_with_dependencies,
     snapshot_with_dependency,
+};
+use crate::{
+    DepPath,
+    resolve_importer,
+};
+use pnpm_lockfile::SnapshotEntry;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_resolving_resolver_base::{
+    EXISTING_VERSION_SELECTOR_WEIGHT,
+    PreferredVersions,
+    VersionSelectorEntry,
+    VersionSelectorType,
+    VersionSelectorWithWeight,
+    VersionSelectors,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::sync::{
+    Arc,
+    Mutex,
 };
 
 #[test]

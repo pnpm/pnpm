@@ -27,12 +27,12 @@ use super::{
     ReplacedCandidate,
     ReplacedEntries,
     TWO_PKG_LOCKFILE,
-    VerifyError,
     VerifyLockfileResolutionsOptions,
     collect_resolution_policy_violations,
     parse,
     verify_lockfile_resolutions,
 };
+use crate::VerifyError;
 
 struct PredicateVerifier {
     predicate: fn(&LockfileResolution, VerifyCtx<'_>) -> bool,

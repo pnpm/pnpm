@@ -1,18 +1,13 @@
 use super::{
     BRAVO_DEP,
     DEP,
-    DependencyGroup,
     FOO,
     PARENT,
     PEER_A,
     PEER_C,
-    PackageManifest,
-    TempDir,
     append_workspace_yaml_key,
-    assert_eq,
     dep_spec,
     disable_dedupe_peer_dependents,
-    fs,
     list_virtual_store,
     lockfile_package_keys,
     pacquet,
@@ -23,6 +18,13 @@ use super::{
     write_manifest,
 };
 use assert_cmd::assert::OutputAssertExt;
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
+use pretty_assertions::assert_eq;
+use std::fs;
+use tempfile::TempDir;
 
 /// The unmatched dependency also has a newer version in range, so its
 /// untouched declaration is the selector's doing rather than a no-op.

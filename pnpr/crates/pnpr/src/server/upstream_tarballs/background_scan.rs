@@ -1,13 +1,13 @@
 use super::UpstreamTarball;
 use crate::server::{
     AppState,
-    CanonicalPackageName,
-    Integrity,
     expected_tarball_dist,
     tar_decode_limit,
     tar_integrity_within,
 };
 use pnpm_checkable_integrity::CheckableIntegrity;
+use pnpr_package_name::CanonicalPackageName;
+use ssri::Integrity;
 use std::{
     collections::HashSet,
     io::{

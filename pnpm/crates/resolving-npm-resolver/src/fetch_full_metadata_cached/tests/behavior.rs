@@ -1,16 +1,20 @@
 use super::{
-    ABBREVIATED_META_DIR,
     ACCEPT_ABBREVIATED,
-    AuthHeaders,
     FetchFullMetadataCachedOptions,
     PACKAGE_BODY,
-    TempDir,
-    ThrottledClient,
     fetch_full_metadata_cached,
-    get_pkg_mirror_path,
-    load_meta,
     no_retry_opts,
 };
+use crate::mirror::{
+    ABBREVIATED_META_DIR,
+    get_pkg_mirror_path,
+    load_meta,
+};
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
+use tempfile::TempDir;
 
 #[tokio::test]
 async fn a_full_doc_served_for_an_abbreviated_request_is_normalized_before_caching() {

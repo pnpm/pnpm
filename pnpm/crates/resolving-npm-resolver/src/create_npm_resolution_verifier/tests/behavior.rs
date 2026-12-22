@@ -1,20 +1,10 @@
 use super::{
     FAKE_INTEGRITY,
-    HashMap,
-    LockfileResolution,
-    PkgName,
     REVISION_ONE_DIGEST,
     REVISION_TWO_DIGEST,
     REVISION_ZERO_DIGEST,
-    RegistryResolution,
-    ResolutionVerification,
-    TarballResolution,
-    TarballRevision,
-    TrustPolicy,
     abbreviated_packument_json,
-    assert_eq,
     create_npm_resolution_verifier,
-    create_package_version_policy,
     ctx,
     default_opts,
     fake_integrity,
@@ -24,7 +14,21 @@ use super::{
     revision_integrity,
     tarball_resolution,
 };
-use pnpm_resolving_resolver_base::ResolutionVerifier;
+use pnpm_lockfile::{
+    LockfileResolution,
+    PkgName,
+    RegistryResolution,
+    TarballResolution,
+    TarballRevision,
+};
+use pnpm_resolving_resolver_base::{
+    ResolutionVerification,
+    ResolutionVerifier,
+    TrustPolicy,
+};
+use pnpm_version_policy::create_package_version_policy;
+use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 #[test]
 fn does_not_verify_a_revision_without_an_active_policy() {

@@ -1,10 +1,10 @@
 use super::{
-    CdnInvalidation,
-    CloudflareCdnConfig,
     purge,
     purge_tags,
     sha256_hex,
 };
+use pnpr_config::CloudflareCdnConfig;
+use pnpr_storage::database::CdnInvalidation;
 
 #[tokio::test]
 async fn purge_requires_a_successful_api_result() {

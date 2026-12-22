@@ -1,18 +1,22 @@
 use super::{
-    LockfileResolution,
-    MalformedRevisionHistoryError,
-    ResolveOptions,
-    TarballRevision,
-    WantedDependency,
-    assert_eq,
     build_resolver,
     dist_package_body,
-    json,
     revision_history_package_body,
     revision_package_body,
     shasum_only_package_body,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use crate::errors::MalformedRevisionHistoryError;
+use pnpm_lockfile::{
+    LockfileResolution,
+    TarballRevision,
+};
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use serde_json::json;
 
 #[tokio::test]
 async fn explicit_revision_selects_its_artifact_and_manifest() {

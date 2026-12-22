@@ -10,17 +10,17 @@ use pretty_assertions::assert_eq;
 use super::{
     BasicAuth,
     DeclaredRegistries,
-    EnvVar,
     NpmrcAuth,
     RawCreds,
     RegistryCreds,
-    base64_encode_bytes,
     credentials::base64_decode,
 };
 use crate::{
     Config,
+    api::EnvVar,
     workspace_yaml::LoadWorkspaceYamlError,
 };
+use pnpm_network::base64_encode_bytes;
 
 /// Generate a per-test unit struct implementing [`EnvVar`] from a
 /// `&[(&str, &str)]` literal, saves each cascade test from spelling

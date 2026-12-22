@@ -1,11 +1,11 @@
 use super::{
-    Arc,
     ResolveDependencyTreeError,
-    ResolveOptions,
     TreeCtx,
     link_file_deps_inside_package,
     validate_and_record_non_local_manifest,
 };
+use pnpm_resolving_resolver_base::ResolveOptions;
+use std::sync::Arc;
 
 pub(super) async fn original_manifest_opts<'a>(
     ctx: &TreeCtx,

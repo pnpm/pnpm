@@ -4,14 +4,16 @@ use super::{
     AuditAdvisory,
     AuditReport,
     AuditVulnerabilityCounts,
-    ConfigAuditLevel,
-    IntoDiagnostic,
     MAX_PATHS_COUNT,
-    OwoColorize,
-    Stream,
     severity_name,
     severity_number,
 };
+use miette::IntoDiagnostic;
+use owo_colors::{
+    OwoColorize,
+    Stream,
+};
+use pnpm_config::AuditLevel as ConfigAuditLevel;
 
 pub(crate) fn render_json_report(
     report: &AuditReport,

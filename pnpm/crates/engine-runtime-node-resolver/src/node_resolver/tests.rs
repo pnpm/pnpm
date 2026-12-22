@@ -1,5 +1,4 @@
 use super::{
-    FetchShasumsFileError,
     MirrorClient,
     NodeResolver,
     NodeResolverError,
@@ -9,10 +8,11 @@ use super::{
     },
     exact_release_version,
     normalize_node_runtime_version_specifier,
-    parse_node_specifier,
     read_musl_assets,
     read_node_assets_from_mirror,
 };
+use crate::parse_node_specifier::parse_node_specifier;
+use pnpm_crypto_shasums_file::FetchShasumsFileError;
 use pnpm_lockfile::{
     LockfileResolution,
     PlatformAssetResolution,

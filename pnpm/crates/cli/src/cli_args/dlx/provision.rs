@@ -1,23 +1,33 @@
 use super::{
-    Config,
     DlxProgram,
     DlxSpawn,
-    PackageManager,
-    Path,
-    PathBuf,
-    Reporter,
     exit_unless_success,
-    is_runtime_alias,
-    is_version_request,
-    materialize_runtime,
     provision,
     run_bin,
     rust::rust_release,
-    split_spec,
 };
-use crate::engine_pm::provision::ProvisionedEngine;
+use crate::{
+    engine_pm::{
+        channel::PackageManager,
+        provision::ProvisionedEngine,
+    },
+    shim_dispatch::materialize_runtime,
+};
+use pnpm_config::Config;
+use pnpm_package_manifest::{
+    is_runtime_alias,
+    package_manager_spec::{
+        is_version_request,
+        split_spec,
+    },
+};
+use pnpm_reporter::Reporter;
 use pnpm_rust_toolchain::Channel;
 use pnpm_tool_protocol::strip_tool_protocol;
+use std::path::{
+    Path,
+    PathBuf,
+};
 
 /// A tool pnpm provisions itself rather than installing from the
 /// registry.

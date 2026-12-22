@@ -1,12 +1,14 @@
 use super::{
     Config,
     HostNoHome,
-    fs,
-    tempdir,
 };
 use crate::esm_node_path_loader::esm_node_path_loader_import_flag;
 use pretty_assertions::assert_eq;
-use std::collections::BTreeMap;
+use std::{
+    collections::BTreeMap,
+    fs,
+};
+use tempfile::tempdir;
 
 fn config_with_cli_settings(settings: &[(&str, &str)]) -> Config {
     Config {

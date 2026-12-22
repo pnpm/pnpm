@@ -1,12 +1,12 @@
 use super::{
     Config,
-    Identity,
-    Path,
-    RegistryError,
     listen,
     load_with_graph,
     user,
 };
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
+use std::path::Path;
 
 /// A hosted `namespace` becomes a storage path segment, so a traversal-y value,
 /// including a Windows drive-relative prefix, which `PathBuf::join` treats as

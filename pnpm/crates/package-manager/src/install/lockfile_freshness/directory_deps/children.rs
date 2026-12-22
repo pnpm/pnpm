@@ -2,7 +2,6 @@
 //! one still satisfies the spec the resolver walks for it.
 
 use super::{
-    FreshnessCheckError,
     ImporterSatisfactionCheck,
     LocalDepContext,
     is_declared_local_directory,
@@ -13,6 +12,7 @@ use super::{
     },
     spec::spec_satisfies_snapshot_dep,
 };
+use crate::install::lockfile_freshness::FreshnessCheckError;
 use pnpm_catalogs_protocol_parser::parse_catalog_protocol;
 use pnpm_package_manifest::PackageManifest;
 use pnpm_resolving_deps_resolver::{

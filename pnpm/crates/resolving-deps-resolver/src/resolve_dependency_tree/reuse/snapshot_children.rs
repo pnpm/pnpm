@@ -2,36 +2,46 @@ use futures_util::future;
 use pipe_trait::Pipe;
 
 use super::{
-    AncestorPkgIds,
-    Arc,
-    BTreeMap,
     ChildEdge,
     ChildrenOwnerClaim,
     ChildrenRecording,
-    Cow,
-    DirectDep,
-    NodeId,
     NodeSeed,
     ParentOrigin,
-    ParentPkgAliases,
-    PkgName,
-    PkgNameVerPeer,
     RecordedChildrenContext,
     ResolveDependencyTreeError,
-    Resolver,
     ReuseSource,
-    SnapshotDepRef,
-    SnapshotEntry,
-    TreeChildren,
     TreeCtx,
     UpdateReuseScope,
-    WantedDependency,
     is_current_children_owner,
     level_aliases,
     node_id_for,
     record_children,
     resolve_node_seed,
     walk_from_seeds,
+};
+use crate::{
+    node_id::NodeId,
+    parent_pkg_aliases::ParentPkgAliases,
+    resolved_tree::{
+        AncestorPkgIds,
+        DirectDep,
+        TreeChildren,
+    },
+};
+use pnpm_lockfile::{
+    PkgName,
+    PkgNameVerPeer,
+    SnapshotDepRef,
+    SnapshotEntry,
+};
+use pnpm_resolving_resolver_base::{
+    Resolver,
+    WantedDependency,
+};
+use std::{
+    borrow::Cow,
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 /// A reused node whose package has been registered on the workspace tree

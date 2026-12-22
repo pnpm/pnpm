@@ -1,13 +1,13 @@
 use super::{
-    Arc,
-    EngineCallGuard,
     EngineMode,
     InstallOptions,
     PeerIssuesOptions,
     engine_call_lock,
-    napi,
     run_install_inner,
 };
+use crate::reporter_bridge::EngineCallGuard;
+use napi_derive::napi;
+use std::sync::Arc;
 
 #[napi(js_name = "getPeerDependencyIssues")]
 pub async fn get_peer_dependency_issues(

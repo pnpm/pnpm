@@ -2,14 +2,14 @@ use std::process::Command;
 
 use assert_cmd::assert::OutputAssertExt;
 
-use super::{
+use super::pnpm_cmd;
+use crate::_utils::append_workspace_yaml_key;
+use command_extra::CommandExtra;
+use pnpm_testing_utils_registry::bin::{
     AddMockedRegistry,
-    CommandExtra,
     CommandTempCwd,
-    append_workspace_yaml_key,
-    fs,
-    pnpm_cmd,
 };
+use std::fs;
 
 /// A `file:` dependency may live outside the lockfile directory. Install
 /// links it, so deploy copies it too.

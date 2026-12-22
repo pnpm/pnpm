@@ -35,31 +35,43 @@ use workspace_links::{
     prune_importer_hoisted_bins,
 };
 
-use super::{
-    AtomicU8,
-    BTreeMap,
-    BTreeSet,
-    Config,
-    DependencyGroup,
-    Diagnostic,
-    Display,
-    Error,
-    HashMap,
+use crate::{
     HoistedDepGraphError,
     LinkHoistedModulesError,
     LinkHoistedModulesOpts,
-    Lockfile,
     LockfileToHoistedDepGraphOptions,
-    NodeLinker,
-    PackageKey,
-    Path,
-    PathBuf,
-    Reporter,
     SkippedSnapshots,
     SymlinkDirectDependenciesError,
     SymlinkPackageError,
-    create_matcher,
     lockfile_to_hoisted_dep_graph,
+};
+use derive_more::{
+    Display,
+    Error,
+};
+use miette::Diagnostic;
+use pnpm_config::{
+    Config,
+    NodeLinker,
+};
+use pnpm_lockfile::{
+    Lockfile,
+    PackageKey,
+};
+use pnpm_matcher::create_matcher;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::{
+        BTreeMap,
+        BTreeSet,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::atomic::AtomicU8,
 };
 
 /// Internal handoff between the hoisted-linker walker/linker pass

@@ -9,9 +9,6 @@ use super::{
 };
 use crate::{
     cli_args::global::{
-        CmdShimHost,
-        GlobalPackageInfo,
-        Reporter,
         restore_virtual_shims,
         unprotected_bin_names,
         virtual_shims_to_restore,
@@ -19,6 +16,9 @@ use crate::{
     },
     shim_dispatch::global_shims_setting,
 };
+use pnpm_cmd_shim::Host as CmdShimHost;
+use pnpm_global::GlobalPackageInfo;
+use pnpm_reporter::Reporter;
 use std::path::Path;
 
 /// Remove selected groups while the caller holds the global bin lock, so

@@ -1,12 +1,14 @@
 use super::{
-    HashMap,
-    HashSet,
     alias_dependency,
-    assert_eq,
     importer_locked_peer_versions,
     peer_context_lockfile,
     peer_declaring_metadata,
     snapshot_with_dependencies,
+};
+use pretty_assertions::assert_eq;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
 };
 
 /// Nothing ranks two ordinary aliases onto one provider, and guessing

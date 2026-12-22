@@ -4,7 +4,6 @@
 use super::{
     AddOne,
     ArchiveToAdd,
-    Reporter,
     lockfile_entries::LockfileEntries,
 };
 use derive_more::{
@@ -20,6 +19,7 @@ use pnpm_local_spec::{
     is_filespec,
     is_tarball_filename,
 };
+use pnpm_reporter::Reporter;
 use pnpm_resolving_local_resolver::local_spec_path;
 use pnpm_store_dir::store_index_key;
 use pnpm_tarball::local_file_tarball_path;

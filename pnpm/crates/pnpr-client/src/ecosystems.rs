@@ -1,12 +1,9 @@
 use super::{
     CargoResolveOptions,
-    Deserialize,
     NdjsonLimits,
     PnprClient,
     PnprClientError,
     PypiResolveOptions,
-    RenderedViolation,
-    VerifyError,
     VerifyLockfileOptions,
     lockfile_format::{
         CARGO_LOCK,
@@ -16,6 +13,11 @@ use super::{
     read_ndjson_frames,
     response_body_bounded,
 };
+use pnpm_lockfile_verification::{
+    RenderedViolation,
+    VerifyError,
+};
+use serde::Deserialize;
 
 fn parse_pypi_frame(line: &[u8]) -> Result<PypiFrame, PnprClientError> {
     serde_json::from_slice(line).map_err(|err| err.to_string()).map_err(PnprClientError::Protocol)

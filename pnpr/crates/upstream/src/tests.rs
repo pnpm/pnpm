@@ -13,7 +13,6 @@ use super::{
     CircuitBreaker,
     FetchOutcome,
     PackumentFetch,
-    TarballRevision,
     Upstream,
     abbreviate_packument,
     extract_upstream_revision_integrity,
@@ -24,6 +23,7 @@ use super::{
     tarball_basename,
 };
 use jiff::Timestamp;
+use pnpm_lockfile::TarballRevision;
 use pnpr_config::UpstreamConfig;
 use pnpr_error::RegistryError;
 use pnpr_package_name::CanonicalPackageName;

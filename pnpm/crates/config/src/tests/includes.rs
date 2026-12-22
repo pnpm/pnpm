@@ -3,11 +3,13 @@ use super::{
     HostNoHome,
     LoadWorkspaceYamlError,
     TrustPolicy,
-    assert_eq,
-    fs,
-    tempdir,
 };
-use std::path::Path;
+use pretty_assertions::assert_eq;
+use std::{
+    fs,
+    path::Path,
+};
+use tempfile::tempdir;
 
 fn write(dir: &Path, files: &[(&str, &str)]) {
     for (name, text) in files {

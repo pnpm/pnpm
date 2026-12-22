@@ -1,13 +1,17 @@
 use super::{
-    AsyncReadExt,
-    AsyncWriteExt,
     CacheValidators,
-    CanonicalPackageName,
     CircuitBreaker,
-    Duration,
-    RegistryError,
-    TcpListener,
     breaking_upstream,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use std::time::Duration;
+use tokio::{
+    io::{
+        AsyncReadExt,
+        AsyncWriteExt,
+    },
+    net::TcpListener,
 };
 
 #[tokio::test]

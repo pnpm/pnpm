@@ -5,7 +5,6 @@ pub(super) use super::{
     AppInner,
     AppState,
     AuthedCaller,
-    CanonicalPackageName,
     MAX_LOGIN_BODY_BYTES,
     MAX_PUBLISH_BODY_BYTES,
     MAX_TEAM_BODY_BYTES,
@@ -64,6 +63,7 @@ pub(super) use super::{
     },
     update_packument,
 };
+pub(super) use pnpr_package_name::CanonicalPackageName;
 pub(crate) use request_timeout::RequestDeadline;
 
 mod account_handlers;

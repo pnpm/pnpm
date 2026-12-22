@@ -5,17 +5,21 @@ use super::{
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
     STORED_LOGIN,
-    assert_eq,
-    fs,
-    io,
     load_with_auth_file,
     load_with_auth_file_and_npmrc,
-    tempdir,
 };
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 #[test]
 fn npm_alias_normalizes_workspace_routes_and_json_credentials() {

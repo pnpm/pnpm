@@ -31,10 +31,10 @@ use super::{
     ChildEdge,
     ResolveDependencyTreeError,
     TreeCtx,
-    WantedDependency,
     lock_recoverable,
     wanted_package_root_link,
 };
+use pnpm_resolving_resolver_base::WantedDependency;
 
 mod peers_and_overrides;
 

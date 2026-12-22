@@ -5,27 +5,18 @@ pub use gzip_members::{
 };
 
 use super::{
-    Archive,
-    BTreeMap,
-    BuildTriggers,
-    CafsFileInfo,
     ExtractedEntries,
     GZIP_MAGIC,
     HashMap,
     IgnoreEntryFilter,
     LinkEntries,
-    PackageBin,
-    PackageFilesIndex,
     PendingFile,
     Read,
-    ScriptRuntime,
-    StoreDir,
     TAR_BLOCK,
     TarBudget,
     TarLimits,
     TarballError,
     clean_archive_entry_path,
-    file_mode,
     is_tar_block,
     write_pending_files,
 };
@@ -39,7 +30,20 @@ use crate::{
     },
     content_coding::ContentCoding,
 };
+use pnpm_fs::file_mode;
+use pnpm_package_manifest::{
+    BuildTriggers,
+    PackageBin,
+    ScriptRuntime,
+};
+use pnpm_store_dir::{
+    CafsFileInfo,
+    PackageFilesIndex,
+    StoreDir,
+};
 use ssri::Integrity;
+use std::collections::BTreeMap;
+use tar::Archive;
 
 /// Body chunks in flight between the download loop and the extractor.
 ///

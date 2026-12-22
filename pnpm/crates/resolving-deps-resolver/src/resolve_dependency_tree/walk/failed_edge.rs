@@ -1,12 +1,14 @@
 use super::{
     ChildEdge,
     ResolveDependencyTreeError,
-    ResolveOptions,
     SkippedOptionalDependency,
     TreeCtx,
-    WantedDependency,
     pkgs_info_from_ids,
     wanted_lockfile_contains_satisfying_entry,
+};
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    WantedDependency,
 };
 
 /// Whether dropping a failed optional edge reaches the

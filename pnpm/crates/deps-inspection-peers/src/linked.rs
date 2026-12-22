@@ -2,33 +2,41 @@ pub(super) use packages::LinkedPackages;
 
 use super::{
     BadPeerIssue,
-    CatalogAnchor,
-    CatalogResolutionError,
-    CatalogResolutionResult,
-    Catalogs,
     LinkedDependency,
     LinkedLockfileLoader,
-    Lockfile,
-    LockfileResolution,
     MissingPeerIssue,
-    PackageManifest,
-    PackageMetadata,
     ParentPkg,
-    Path,
-    PathBuf,
     PeerIssues,
-    PkgName,
     ProjectManifests,
-    ProjectSnapshot,
-    ResolvedDependencySpec,
-    WantedDependency,
     extract_peer_version,
-    get_peer_version_range,
-    resolve_from_catalog,
     satisfies,
 };
 use packages::linked_manifest;
-use std::sync::OnceLock;
+use pnpm_catalogs_resolver::{
+    CatalogAnchor,
+    CatalogResolutionError,
+    CatalogResolutionResult,
+    WantedDependency,
+    resolve_from_catalog,
+};
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    Lockfile,
+    LockfileResolution,
+    PackageMetadata,
+    PkgName,
+    ProjectSnapshot,
+    ResolvedDependencySpec,
+};
+use pnpm_package_manifest::PackageManifest;
+use pnpm_resolving_resolver_base::get_peer_version_range;
+use std::{
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::OnceLock,
+};
 
 mod packages;
 

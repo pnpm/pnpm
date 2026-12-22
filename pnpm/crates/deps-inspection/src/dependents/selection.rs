@@ -10,17 +10,19 @@ use super::{
     DependentNode,
     DependentsTree,
     EdgeContext,
-    HashMap,
-    Lockfile,
     ManifestSource,
     PkgInfoEnv,
-    PkgNameVerPeer,
     ReverseEdge,
     SearchMatch,
     TreeNodeId,
     WalkCtx,
     get_pkg_info,
 };
+use pnpm_lockfile::{
+    Lockfile,
+    PkgNameVerPeer,
+};
+use std::collections::HashMap;
 
 /// Match the search against the package's canonical name first, then against
 /// the aliases its incoming edges give it (`npm:` protocol aliases).

@@ -6,8 +6,6 @@
 use super::{
     HoistOpts,
     HoisterResult,
-    Lockfile,
-    Rc,
     child_of,
     hoist,
 };
@@ -18,9 +16,11 @@ use crate::{
     repair,
     tree,
 };
+use pnpm_lockfile::Lockfile;
 use std::{
     collections::VecDeque,
     path::Path,
+    rc::Rc,
 };
 
 fn hoist_lockfile(yaml: &str) -> HoisterResult {

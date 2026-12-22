@@ -2,45 +2,24 @@ use super::{
     super::reporter::EventFilter,
     ActivationBinSets,
     ArtifactCleanupError,
-    CmdShimHost,
-    Config,
-    Context,
     GlobalInstallTarget,
-    GlobalPackageInfo,
     GroupActivation,
     GroupInstall,
-    HashSet,
-    IntoDiagnostic,
-    Lockfile,
-    PackageBinSource,
-    Path,
-    PathBuf,
-    RangeSpecStyle,
     ReplacedGlobalBinPlan,
-    Reporter,
-    SupportedArchitectures,
-    acquire_global_bin_lock,
     activate_global_install_with_extra_bin_names,
     bin_names_of_other_groups,
-    check_global_bin_conflicts,
     check_virtual_shim_conflicts,
     cleanup_replaced_global_installs,
     collect_existing_global_installs,
-    create_global_cache_key,
-    create_install_dir,
     discard_install_dir_on_error,
     emit_global_summary,
-    fs,
     get_actual_bin_names,
-    get_hash_link,
     global_approval_store,
     global_group_config,
     hash_linked_packages,
     link_global_bins,
     missing_file_source_warning,
     plan_replaced_global_bins,
-    read_direct_dependencies,
-    read_installed_packages,
     registries_with_default,
     replacement_aliases,
     restore_virtual_shims,
@@ -52,6 +31,37 @@ use super::{
     },
     snapshot_global_package,
     warn_global,
+};
+use crate::cli_args::global_bin_lock::acquire_global_bin_lock;
+use miette::{
+    Context,
+    IntoDiagnostic,
+};
+use pnpm_cmd_shim::{
+    Host as CmdShimHost,
+    PackageBinSource,
+};
+use pnpm_config::Config;
+use pnpm_global::{
+    GlobalPackageInfo,
+    check_global_bin_conflicts,
+    create_global_cache_key,
+    create_install_dir,
+    get_hash_link,
+    read_direct_dependencies,
+    read_installed_packages,
+};
+use pnpm_lockfile::Lockfile;
+use pnpm_package_is_installable::SupportedArchitectures;
+use pnpm_registry::RangeSpecStyle;
+use pnpm_reporter::Reporter;
+use std::{
+    collections::HashSet,
+    fs,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 mod update;
 

@@ -1,13 +1,17 @@
 use super::{
     FsFileLen,
-    HashSet,
     PackError,
-    Path,
-    PathBuf,
-    Value,
     collation::en_collator,
-    get_bins_from_package_manifest,
     is_manifest_entry,
+};
+use pnpm_cmd_shim::get_bins_from_package_manifest;
+use serde_json::Value;
+use std::{
+    collections::HashSet,
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Map each packed path to `package/<path>` → absolute source, in

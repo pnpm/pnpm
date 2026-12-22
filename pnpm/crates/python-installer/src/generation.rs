@@ -2,9 +2,7 @@
 //! lockfile pins and the projects in this repository built from source.
 
 use super::{
-    Lockfile,
     Registry,
-    Reporter,
     build,
     environment::{
         EnvironmentStore,
@@ -20,10 +18,12 @@ use miette::{
     Result,
     bail,
 };
+use pnpm_python_resolver::Lockfile;
 use pnpm_reporter::{
     GlobalLog,
     LogEvent,
     LogLevel,
+    Reporter,
 };
 use std::{
     collections::{

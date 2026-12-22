@@ -4,39 +4,51 @@ pub use self::{
 };
 
 use self::apply::apply_hook_delta;
-use super::{
-    Arc,
-    BTreeMap,
-    Config,
-    HashMap,
-    HookContext,
-    HookLog,
-    HookLogFn,
-    Host,
+use super::install_config_deps;
+use crate::config_overrides::apply_store_dir_override;
+use miette::{
     IntoDiagnostic,
-    LogEvent,
-    LogLevel,
-    Path,
-    PathBuf,
-    PnpmLog,
-    PnpmfileHooks,
-    Reporter,
     Result,
+    WrapErr,
+};
+use pnpm_catalogs_config::get_catalogs_from_workspace_manifest;
+use pnpm_config::{
+    Config,
+    Host,
     TrustedSettings,
-    Value,
     WorkspaceSettings,
-    apply_store_dir_override,
     default_state_dir,
-    finder,
-    get_catalogs_from_workspace_manifest,
-    install_config_deps,
-    is_known_setting_key,
+    known_settings::is_known_setting_key,
     resolve_configured_state_dir,
 };
-use miette::WrapErr;
-use pnpm_hooks::IgnoredHook;
+use pnpm_hooks::{
+    HookContext,
+    HookLogFn,
+    IgnoredHook,
+    PnpmfileHooks,
+    finder,
+};
 use pnpm_network::redact_and_sanitize;
-use pnpm_reporter::GlobalLog;
+use pnpm_reporter::{
+    GlobalLog,
+    HookLog,
+    LogEvent,
+    LogLevel,
+    PnpmLog,
+    Reporter,
+};
+use serde_json::Value;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// The pnpmfile paths that contribute hooks for `root_dir`, in
 /// application order (see [`finder::find_pnpmfiles`]). Every hook applies

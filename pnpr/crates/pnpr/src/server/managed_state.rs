@@ -1,7 +1,5 @@
 use super::{
     AppState,
-    Config,
-    RegistryError,
     grant_directory::{
         GrantState,
         reload_grants,
@@ -20,7 +18,11 @@ use super::{
         reload_teams,
     },
 };
-use pnpr_config::GraphSource;
+use pnpr_config::{
+    Config,
+    GraphSource,
+};
+use pnpr_error::RegistryError;
 use std::{
     future::Future,
     sync::{

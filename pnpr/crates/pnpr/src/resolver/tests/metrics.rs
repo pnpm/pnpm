@@ -18,7 +18,6 @@ use tokio::{
 };
 
 use super::{
-    StatusCode,
     config_for_registry,
     lockfile,
     registry_config,
@@ -33,6 +32,7 @@ use crate::{
     },
     server::ServerMetrics,
 };
+use axum::http::StatusCode;
 
 /// Serve `public-dep@1.0.0` to every request, closing each connection.
 async fn serve_public_packument() -> (String, tokio::task::JoinHandle<()>) {

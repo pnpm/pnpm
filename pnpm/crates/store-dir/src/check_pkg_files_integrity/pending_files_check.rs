@@ -1,14 +1,18 @@
 use super::{
-    CafsFileInfo,
     FilesMap,
-    HashMap,
-    SideEffectsOverlay,
-    StoreDir,
     VerifiedFilesCache,
     verify_file,
 };
+use crate::{
+    CafsFileInfo,
+    SideEffectsOverlay,
+    StoreDir,
+};
 use rayon::prelude::*;
-use std::path::Path;
+use std::{
+    collections::HashMap,
+    path::Path,
+};
 
 /// The on-disk check of one store-index row's files, split off its
 /// map building by [`defer_pkg_files_integrity`](super::defer_pkg_files_integrity).

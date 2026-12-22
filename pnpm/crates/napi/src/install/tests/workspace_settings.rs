@@ -1,7 +1,9 @@
 use super::{
-    ConfigOverlay,
     build_overlay,
     install_options,
+};
+use crate::config::{
+    ConfigOverlay,
     resolve_config,
 };
 

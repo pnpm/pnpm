@@ -1,8 +1,4 @@
 use super::{
-    Cursor,
-    SimpleFileOptions,
-    Write,
-    ZipWriter,
     assert_failure_contains,
     cargo_project,
     environments::{
@@ -10,8 +6,6 @@ use super::{
         project_directories,
     },
     flatten_report,
-    fs,
-    json,
     pnpm_in,
     project,
     python,
@@ -20,6 +14,18 @@ use super::{
 };
 use assert_cmd::assert::OutputAssertExt;
 use command_extra::CommandExtra;
+use serde_json::json;
+use std::{
+    fs,
+    io::{
+        Cursor,
+        Write,
+    },
+};
+use zip::{
+    ZipWriter,
+    write::SimpleFileOptions,
+};
 
 #[test]
 fn failed_python_preparation_does_not_publish_cargo_metadata() {

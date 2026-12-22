@@ -1,28 +1,30 @@
 use super::{
-    Config,
-    Deserialize,
     EngineComponent,
-    RetryOpts,
     SelfUpdateError,
-    Signature,
-    ThrottledClient,
-    VerifyingKey,
     classify_signature_failures,
-    encode_package_name,
-    redact_and_sanitize,
-    send_with_retry,
 };
 use base64::Engine as _;
 use p256::{
-    ecdsa::signature::Verifier,
+    ecdsa::{
+        Signature,
+        VerifyingKey,
+        signature::Verifier,
+    },
     pkcs8::DecodePublicKey,
 };
+use pnpm_config::Config;
 use pnpm_network::{
+    RetryOpts,
+    ThrottledClient,
+    encode_package_name,
     normalize_registry_url,
     read_limited_self_delimiting_body,
+    redact_and_sanitize,
     redact_url_for_display,
     retry_async,
+    send_with_retry,
 };
+use serde::Deserialize;
 
 /// npm's public registry signing keys, generated from
 /// `.config/npm-signing-keys.json` by the meta-updater. `expires` is `None`

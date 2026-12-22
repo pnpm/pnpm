@@ -26,14 +26,16 @@ use super::{
     links_of_other_groups,
     lockfiles_are_equal,
     missing_file_source_warning,
-    prompt_approve_install_permissions,
     read_direct_dependencies,
     read_installed_packages,
     run_group_install,
     snapshot_global_package,
     warn_global,
 };
-use crate::cli_args::reporter::EventFilter;
+use crate::cli_args::{
+    permissions::prompt_approve_install_permissions,
+    reporter::EventFilter,
+};
 
 impl GlobalInstallTarget<'_> {
     /// Reinstall each of `groups` for `update -g`, skipping with a warning the

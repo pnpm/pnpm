@@ -11,11 +11,11 @@ use super::{
     gzip,
     header,
     hosted_publish_request,
-    issue_token,
     router_with_auth,
     tar_of,
     widget_tar,
 };
+use crate::tokens::issue_token;
 
 async fn put_json(
     app: &axum::Router,

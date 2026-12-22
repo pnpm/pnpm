@@ -1,14 +1,20 @@
 use super::{
-    Arc,
-    Catalogs,
-    HashMap,
-    HashSet,
-    NodeLinker,
-    Path,
-    PathBuf,
-    PnpmfileHooks,
     WorkspacePackageManifest,
     canonicalize_output_key,
+};
+use pnpm_catalogs_types::Catalogs;
+use pnpm_config::NodeLinker;
+use pnpm_hooks::PnpmfileHooks;
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
 };
 
 /// Inputs for [`crate::api`]. The CLI maps the resolved [`pnpm_config::Config`]

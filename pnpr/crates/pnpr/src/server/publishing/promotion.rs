@@ -6,11 +6,9 @@
 //! on that incarnation; otherwise the next incarnation is stored, and the
 //! commit creates it (see [`pnpr_storage::database::BlobRow`]).
 
-use super::{
-    RegistryError,
-    StagedPublish,
-};
+use super::StagedPublish;
 use crate::server::AppState;
+use pnpr_error::RegistryError;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::{
     BlobId,

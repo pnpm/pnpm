@@ -1,11 +1,13 @@
-use super::{
-    CacheMatch,
-    HashSet,
-    NodeId,
-    ParentRef,
-    Walker,
+use super::CacheMatch;
+use crate::{
+    node_id::NodeId,
+    resolve_peers::{
+        context::ParentRef,
+        walker::Walker,
+    },
 };
 use pnpm_deps_path::index_of_dep_path_suffix;
+use rustc_hash::FxHashSet as HashSet;
 use std::collections::VecDeque;
 
 impl Walker<'_> {

@@ -2,22 +2,26 @@
 //! discovered metadata and the client-secret method it advertises.
 
 use super::{
-    AuthType,
-    ClientId,
-    ClientSecret,
-    CoreClient,
-    CoreClientAuthMethod,
-    CoreProviderMetadata,
-    EndpointMaybeSet,
-    EndpointNotSet,
-    EndpointSet,
     OidcState,
     Provider,
-    RedirectUrl,
-    Result,
     invalid_config,
     rejected,
 };
+use openidconnect::{
+    AuthType,
+    ClientId,
+    ClientSecret,
+    EndpointMaybeSet,
+    EndpointNotSet,
+    EndpointSet,
+    RedirectUrl,
+    core::{
+        CoreClient,
+        CoreClientAuthMethod,
+        CoreProviderMetadata,
+    },
+};
+use pnpr_error::Result;
 
 pub(super) type LoginClient = CoreClient<
     EndpointSet,

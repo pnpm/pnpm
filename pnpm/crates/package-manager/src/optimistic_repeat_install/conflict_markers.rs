@@ -1,14 +1,20 @@
 //! Refusing an optimistic install when a lockfile still carries merge-conflict markers.
 
-use super::{
-    ErrorKind,
+use crate::install_state::{
     OptimisticRepeatInstallCheck,
-    Path,
-    PathBuf,
-    Read,
     file_mtime_from_metadata,
-    fs,
     lockfile_modified_since,
+};
+use std::{
+    fs,
+    io::{
+        ErrorKind,
+        Read,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 #[derive(Clone, Copy)]

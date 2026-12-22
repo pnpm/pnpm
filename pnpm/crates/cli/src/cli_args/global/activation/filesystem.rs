@@ -1,13 +1,13 @@
-use super::{
-    PackageBinSource,
-    Path,
-    fs,
-    io,
-    relative_path,
-};
 use miette::{
     Context,
     IntoDiagnostic,
+};
+use pnpm_cmd_shim::PackageBinSource;
+use pnpm_fs::relative_path;
+use std::{
+    fs,
+    io,
+    path::Path,
 };
 
 /// Point `link` at `target`, replacing any existing link in a single step

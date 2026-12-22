@@ -7,10 +7,10 @@ use super::{
     expand_remove_patterns,
     persist_selected_manifests,
     prepare_selected_manifests,
-    selected_project_indices,
     validate_removable,
     validate_selected_remove,
 };
+use crate::selected_project_indices;
 use pnpm_package_manifest::{
     DependencyGroup,
     PackageManifest,

@@ -1,11 +1,11 @@
 //! The importer manifests as the lockfile records their specifiers: with the
 //! configured overrides applied.
 
-use crate::install::{
-    PackageManifest,
-    Path,
+use pnpm_package_manifest::PackageManifest;
+use std::{
+    borrow::Cow,
+    path::Path,
 };
-use std::borrow::Cow;
 
 /// `manifests` with `overrider` applied. A manifest no override rewrites is
 /// borrowed as loaded, since it already reads as the lockfile records it.

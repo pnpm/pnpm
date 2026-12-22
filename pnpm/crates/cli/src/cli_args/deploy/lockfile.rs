@@ -7,33 +7,12 @@ use snapshots::{
 };
 
 use super::{
-    Config,
-    Context,
-    DependencyGroup,
     DeployError,
     DeployWorkspaceSettings,
-    DirectoryResolution,
-    HashMap,
-    HashSet,
-    Lockfile,
-    LockfileResolution,
-    Map,
-    PackageKey,
-    PackageManifest,
-    PackageMetadata,
-    Path,
-    PathBuf,
-    PkgName,
-    Project,
     ProjectInfo,
     ProjectPathKey,
-    ProjectSnapshot,
     ResolveBases,
-    ResolvedDependencyMap,
-    ResolvedDependencySpec,
     SelectedProject,
-    State,
-    Value,
     bind_singleton_peers,
     convert_package_key,
     convert_package_metadata,
@@ -42,13 +21,46 @@ use super::{
     deploy_peer_edges,
     deploy_workspace_settings,
     is_ancestor_path,
-    lexical_normalize,
     omit_peers_of_excluded_dependencies,
     prune_deploy_lockfile_graph,
     relative_path,
     same_path,
 };
+use crate::State;
+use miette::Context;
+use pnpm_config::Config;
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    DirectoryResolution,
+    Lockfile,
+    LockfileResolution,
+    PackageKey,
+    PackageMetadata,
+    PkgName,
+    ProjectSnapshot,
+    ResolvedDependencyMap,
+    ResolvedDependencySpec,
+};
+use pnpm_package_manifest::{
+    DependencyGroup,
+    PackageManifest,
+};
 use pnpm_tool_protocol::is_tool_specifier;
+use pnpm_workspace::Project;
+use serde_json::{
+    Map,
+    Value,
+};
+use std::{
+    collections::{
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
+};
 
 pub(super) struct DeployFiles {
     pub(super) manifest: Value,

@@ -1,21 +1,31 @@
 use super::{
-    Config,
-    Context,
-    Host,
     InstallArgs,
+    read_manifest_json,
+};
+use crate::cli_args::{
+    config_warnings::{
+        warn_unapplied_package_configs,
+        warn_unmatched_registry_options,
+    },
+    legacy_pnpm_field::warn_ignored_pnpm_manifest_fields,
+    override_version_references::warn_deprecated_override_version_references,
+    reporter::{
+        ReporterType,
+        reporter_emit,
+    },
+    yarn_workspaces_field::{
+        create_workspace_yaml_from_yarn_workspaces,
+        warn_about_workspaces_field,
+    },
+};
+use miette::Context;
+use pnpm_config::{
+    Config,
+    Host,
+};
+use std::path::{
     Path,
     PathBuf,
-    ReporterType,
-    read_manifest_json,
-    reporter_emit,
-    warn_deprecated_override_version_references,
-    warn_ignored_pnpm_manifest_fields,
-    warn_unapplied_package_configs,
-    warn_unmatched_registry_options,
-};
-use crate::cli_args::yarn_workspaces_field::{
-    create_workspace_yaml_from_yarn_workspaces,
-    warn_about_workspaces_field,
 };
 
 /// Shared workspace-root and package-manager policy derivation.

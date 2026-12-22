@@ -1,44 +1,52 @@
 use super::{
-    Arc,
-    Catalogs,
     ChildEdge,
-    Cow,
     DependencySpec,
     FrontierNode,
-    HashSet,
     NodeSeed,
     ParentOrigin,
-    Path,
     PendingNode,
-    Pipe,
-    PkgNameVerPeer,
-    PreferredVersionsOverlay,
     ResolveDependencyTreeError,
-    Resolver,
     ReuseSource,
     SeededNode,
-    SnapshotEntry,
     TreeCtx,
-    WantedDependency,
-    async_recursion,
     catalog_anchor,
     declaring_manifest_dir,
     extract_children,
     finish_reused_seeds,
-    future,
     higher_direct_dep_version,
     keeps_locked_version,
     level_aliases,
     level_versions,
     lock_recoverable,
-    prior_child_key,
     read_recoverable,
     real_package_name_of,
     resolve_node_seed,
     warm_children_resolutions,
     write_recoverable,
 };
-use std::path::PathBuf;
+use crate::lockfile_reuse::prior_child_key;
+use async_recursion::async_recursion;
+use futures_util::future;
+use pipe_trait::Pipe;
+use pnpm_catalogs_types::Catalogs;
+use pnpm_lockfile::{
+    PkgNameVerPeer,
+    SnapshotEntry,
+};
+use pnpm_resolving_resolver_base::{
+    PreferredVersionsOverlay,
+    Resolver,
+    WantedDependency,
+};
+use rustc_hash::FxHashSet as HashSet;
+use std::{
+    borrow::Cow,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
 
 /// Seed every child edge of one occurrence (its manifest's
 /// dependencies less the names its own `peerDependencies` shadow, with

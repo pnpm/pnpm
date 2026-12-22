@@ -1,16 +1,6 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DepPath,
-    DirectDep,
-    HashMap,
-    HashSet,
     ImporterPeerInput,
-    NodeId,
-    PeerId,
-    PkgResolutionId,
     ResolvePeersOptions,
-    ResolvedTree,
     WorkspacePeerSettings,
     graph_node,
     linked_package,
@@ -21,6 +11,26 @@ use super::{
     resolve_result,
     tree_node,
     walker_for_tests,
+};
+use crate::{
+    node_id::NodeId,
+    resolved_tree::{
+        DirectDep,
+        ResolvedTree,
+    },
+};
+use pnpm_deps_path::{
+    DepPath,
+    PeerId,
+};
+use pnpm_resolving_resolver_base::PkgResolutionId;
+use rustc_hash::{
+    FxHashMap as HashMap,
+    FxHashSet as HashSet,
+};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
 };
 
 #[test]

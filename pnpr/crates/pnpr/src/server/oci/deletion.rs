@@ -1,9 +1,6 @@
 use super::{
     Action,
-    Digest,
-    ErrorCode,
     HostedRepo,
-    ImageDocument,
     Ownership,
     RegistrySource,
     Request,
@@ -18,6 +15,11 @@ use axum::{
     response::Response,
 };
 use pnpr_error::RegistryError;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+    ImageDocument,
+};
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_storage::{
     DOCUMENT_WRITE_RETRIES,

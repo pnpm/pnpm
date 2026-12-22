@@ -27,14 +27,10 @@ pub(crate) use progress::{
 };
 
 use super::{
-    Arc,
     ArchiveLinks,
-    Duration,
     IgnoreEntryFilter,
-    Instant,
     MAX_UNTRUSTED_PREALLOC_BYTES,
     NetworkError,
-    Path,
     STREAM_EXTRACT_COMPRESSED_THRESHOLD,
     STREAM_EXTRACT_DURING_DOWNLOAD_THRESHOLD,
     SharedReportedProgressKeys,
@@ -90,6 +86,14 @@ use ssri::{
     Algorithm,
     Integrity,
     IntegrityOpts,
+};
+use std::{
+    path::Path,
+    sync::Arc,
+    time::{
+        Duration,
+        Instant,
+    },
 };
 use tokio::sync::SemaphorePermit;
 

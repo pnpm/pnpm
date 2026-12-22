@@ -1,17 +1,17 @@
 //! The `--filter` selectors that name dependencies, split off the project
 //! selection when the config is built.
 
-use super::{
-    Config,
-    Path,
-};
 use crate::cli_args::dependency_selector::{
     InvalidDependencySelector,
     protect_dependency_delimiter,
     split_dependency_selector,
 };
-use pnpm_config::DependencyFilter;
+use pnpm_config::{
+    Config,
+    DependencyFilter,
+};
 use pnpm_workspace_projects_filter::rebase_project_selector;
+use std::path::Path;
 
 /// A `<project>><dependency>` selector given to a command other than
 /// `install`.

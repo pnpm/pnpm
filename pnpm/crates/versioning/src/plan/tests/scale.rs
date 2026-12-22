@@ -2,16 +2,11 @@ use super::{
     AssembleReleasePlanOptions,
     DependencyField,
     DependencyUpdate,
-    HashSet,
-    Ledger,
     ManifestDependency,
-    ReleaseBumpType,
     ReleaseCause,
-    VersioningSettings,
     WorkspaceProject,
     assemble,
     assemble_release_plan,
-    assert_eq,
     epic,
     ledger,
     make_intent,
@@ -19,7 +14,18 @@ use super::{
     release,
     release_names,
 };
-use std::path::PathBuf;
+use crate::{
+    ledger::Ledger,
+    settings::{
+        ReleaseBumpType,
+        VersioningSettings,
+    },
+};
+use pretty_assertions::assert_eq;
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+};
 
 fn chain_project(index: usize, version: &str, spec: &str) -> WorkspaceProject {
     let deps = if index == 0 {

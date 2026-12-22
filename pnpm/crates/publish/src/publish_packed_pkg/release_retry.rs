@@ -12,7 +12,6 @@ use super::{
     PublishPackedPkgOptions,
     PublishedPkg,
     clean_version,
-    escaped_package_name,
     finish_publish,
     publish_authorization,
     request::PublishResponse,
@@ -31,6 +30,7 @@ use pnpm_diagnostics::miette::{
 };
 use pnpm_network::{
     ThrottledClient,
+    escaped_package_name,
     read_limited_body,
 };
 use pnpm_reporter::Reporter;

@@ -1,10 +1,4 @@
 use super::{
-    Arc,
-    BTreeMap,
-    DependencyGroup,
-    HashMap,
-    LockfileResolution,
-    Mutex,
     RecordingResolver,
     SlowAliasResolver,
     WorkspaceImporter,
@@ -14,7 +8,17 @@ use super::{
     resolve_workspace,
     workspace_opts,
 };
-use std::str::FromStr;
+use pnpm_lockfile::LockfileResolution;
+use pnpm_package_manifest::DependencyGroup;
+use rustc_hash::FxHashMap as HashMap;
+use std::{
+    collections::BTreeMap,
+    str::FromStr,
+    sync::{
+        Arc,
+        Mutex,
+    },
+};
 
 pub(super) fn importer_scoped_update_lockfile(
     importer_ids: &[&str],

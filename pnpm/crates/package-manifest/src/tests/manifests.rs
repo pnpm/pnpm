@@ -1,24 +1,28 @@
 use super::{
     BundleDependencies,
-    DependencyGroup,
     InitAuthor,
     InitOptions,
-    NamedTempFile,
     PackageManifest,
     PackageManifestError,
-    Pipe,
-    Write,
-    assert_eq,
-    assert_snapshot,
     extract_license,
-    json,
     parse_manifest_bytes,
-    read_to_string,
     safe_read_package_json_from_dir,
-    tempdir,
 };
+use crate::DependencyGroup;
 #[cfg(not(windows))]
 use command_extra::CommandExtra;
+use insta::assert_snapshot;
+use pipe_trait::Pipe;
+use pretty_assertions::assert_eq;
+use serde_json::json;
+use std::{
+    fs::read_to_string,
+    io::Write,
+};
+use tempfile::{
+    NamedTempFile,
+    tempdir,
+};
 
 #[cfg(unix)]
 #[test]

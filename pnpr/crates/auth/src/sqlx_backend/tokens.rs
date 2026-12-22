@@ -6,11 +6,11 @@ use super::{
         token_store::mint_token,
     },
     AuthSqlBackend,
-    Result,
     SqlAuth,
     unix_millis,
     with_auth_timeout,
 };
+use pnpr_error::Result;
 
 impl<Db> SqlAuth<Db> {
     pub(super) async fn issue_token(

@@ -2,14 +2,16 @@ use super::{
     ArtifactQuota,
     Config,
     FeatureOverrides,
-    Identity,
     LogFormat,
     LogLevel,
-    Path,
-    PathBuf,
-    RegistryError,
     listen,
     parse_log_yaml,
+};
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
+use std::path::{
+    Path,
+    PathBuf,
 };
 
 #[test]

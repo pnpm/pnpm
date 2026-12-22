@@ -1,18 +1,24 @@
 use super::super::{
-    Host,
     InstallError,
+    unapproved_recorded_ignored_builds,
+};
+use crate::{
+    OptimisticRepeatInstallCheck,
+    UpdateSeedPolicy,
+    install_state::{
+        Decision as OptimisticRepeatInstallDecision,
+        RepeatInstallCheck,
+    },
+};
+use pnpm_config::Config;
+use pnpm_modules_yaml::Host;
+use pnpm_reporter::{
     LogEvent,
     LogLevel,
-    OptimisticRepeatInstallCheck,
-    OptimisticRepeatInstallDecision,
     PnpmLog,
     Reporter,
     SummaryLog,
-    UpdateSeedPolicy,
-    unapproved_recorded_ignored_builds,
 };
-use crate::install_state::RepeatInstallCheck;
-use pnpm_config::Config;
 use pnpm_store_dir::StoreOperationLock;
 use std::path::Path;
 

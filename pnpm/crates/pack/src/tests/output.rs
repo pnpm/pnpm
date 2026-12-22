@@ -3,7 +3,6 @@ use super::{
     PackError,
     api,
     fixture,
-    json,
     tarball_entry_names,
     touch,
 };
@@ -12,6 +11,7 @@ use crate::{
     pack_output_path,
 };
 use pnpm_reporter::SilentReporter;
+use serde_json::json;
 use tempfile::tempdir;
 
 #[test]

@@ -1,7 +1,7 @@
-use super::{
+use super::PackageVersion;
+use crate::PackageTag;
+use pnpm_network::{
     AuthHeaders,
-    PackageTag,
-    PackageVersion,
     ThrottledClient,
 };
 

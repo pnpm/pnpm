@@ -1,20 +1,22 @@
 use super::{
-    Host,
     LinkBinsOptions,
-    create_dir_all,
-    json,
     link_bins,
-    read_to_string,
-    tempdir,
-    write_file,
 };
+use crate::capabilities::Host;
+use serde_json::json;
 use std::{
     fs,
+    fs::{
+        create_dir_all,
+        read_to_string,
+        write as write_file,
+    },
     time::{
         Duration,
         SystemTime,
     },
 };
+use tempfile::tempdir;
 
 #[test]
 fn forced_refresh_preserves_unchanged_shims() {

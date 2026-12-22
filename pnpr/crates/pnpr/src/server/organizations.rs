@@ -1,29 +1,16 @@
 use super::{
     Action,
     AppState,
-    Body,
-    CanonicalPackageName,
     DiscoverySource,
-    Ecosystem,
-    FetchOutcome,
-    HostedConfig,
     HostedGate,
-    Identity,
-    Map,
     Ownership,
-    RegistryError,
     RegistrySource,
-    Response,
-    StatusCode,
-    Value,
     allows_with_ownership,
     authorize,
     default_registry_target,
     discovery_sources,
-    header,
     hosted_gate,
     hosted_storage,
-    json,
     needs_package_owners,
     not_found,
     resolve_registry_source,
@@ -32,8 +19,31 @@ use super::{
         Teams,
     },
 };
-use axum::response::IntoResponse;
-use pnpr_config::RoutingConfig;
+use axum::{
+    body::Body,
+    http::{
+        StatusCode,
+        header,
+    },
+    response::{
+        IntoResponse,
+        Response,
+    },
+};
+use pnpr_config::{
+    HostedConfig,
+    RoutingConfig,
+};
+use pnpr_error::RegistryError;
+use pnpr_package_name::CanonicalPackageName;
+use pnpr_policy::Identity;
+use pnpr_registry::Ecosystem;
+use pnpr_upstream::FetchOutcome;
+use serde_json::{
+    Map,
+    Value,
+    json,
+};
 
 /// `GET /-/org/{scope}/package`: the npm-compatible package-permission map.
 /// Values are useful to npm's account UI; registry UIs such as npmX consume

@@ -5,15 +5,10 @@ use super::{
     ConfigAuditLevel,
     ExistingOverrideFixes,
     HashMap,
-    HashSet,
-    InstalledPackages,
     PackumentPublishInfo,
     PublishInfoLookup,
     Range,
-    RangeSpecStyle,
-    advisory_choices,
     age_cutoff,
-    classify_for_update,
     create_overrides,
     deprecate,
     filter_advisories_for_fix,
@@ -26,9 +21,16 @@ use super::{
     patched_range_for_style,
     prune_subsumed_advisories,
     publish_times,
-    report_fixed_remaining,
     report_of,
 };
+use crate::cli_args::audit::fix::update::{
+    InstalledPackages,
+    advisory_choices,
+    classify_for_update,
+    report_fixed_remaining,
+};
+use pnpm_registry::RangeSpecStyle;
+use std::collections::HashSet;
 
 #[test]
 fn patched_range_for_style_uses_minimum_with_range_spec_style() {

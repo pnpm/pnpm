@@ -1,8 +1,6 @@
-use super::{
-    AppState,
-    Identity,
-    RegistryError,
-};
+use super::AppState;
+use pnpr_error::RegistryError;
+use pnpr_policy::Identity;
 
 pub(in super::super) async fn active_account_name(
     state: &AppState,

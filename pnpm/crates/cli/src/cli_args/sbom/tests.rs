@@ -1,13 +1,10 @@
 use super::{
-    LockfileResolution,
-    RegistryContext,
     SanitizedRegistries,
     base64_to_hex,
     build_purl,
     build_purl_with_encoded_registry,
     classify_license,
     confined_importer_dir,
-    extract_author,
     extract_repository,
     integrity_string,
     normalize_link_path,
@@ -26,11 +23,14 @@ use crate::cli_args::sbom::{
     spdx::sanitize_spdx_id,
 };
 use pnpm_lockfile::{
+    LockfileResolution,
     PackageMetadata,
+    RegistryContext,
     RegistryResolution,
     StringOrList,
 };
 use pnpm_package_is_installable::InstallabilityOptions;
+use pnpm_package_manifest::extract_author;
 
 fn registry_package(
     os: Option<Vec<String>>,

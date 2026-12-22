@@ -1,17 +1,19 @@
 use super::{
     super::validate_importer_id,
-    Config,
-    DependencyGroup,
-    HashMap,
-    LinkBinsOptions,
-    PathBuf,
-    ProjectSnapshot,
-    SilentReporter,
-    SkippedSnapshots,
     SymlinkDirectDependencies,
     SymlinkDirectDependenciesError,
-    tempdir,
 };
+use crate::SkippedSnapshots;
+use pnpm_cmd_shim::LinkBinsOptions;
+use pnpm_config::Config;
+use pnpm_lockfile::ProjectSnapshot;
+use pnpm_package_manifest::DependencyGroup;
+use pnpm_reporter::SilentReporter;
+use std::{
+    collections::HashMap,
+    path::PathBuf,
+};
+use tempfile::tempdir;
 
 #[test]
 fn validate_importer_id_accepts_root_and_relative_keys() {

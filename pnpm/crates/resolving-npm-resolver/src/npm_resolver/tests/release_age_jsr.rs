@@ -1,12 +1,14 @@
 use super::{
-    HashMap,
     JSR_PACKAGE_BODY,
-    ResolveOptions,
-    WantedDependency,
-    assert_eq,
     build_resolver_with_registries,
 };
-use pnpm_resolving_resolver_base::Resolver;
+use pnpm_resolving_resolver_base::{
+    ResolveOptions,
+    Resolver,
+    WantedDependency,
+};
+use pretty_assertions::assert_eq;
+use std::collections::HashMap;
 
 #[tokio::test]
 async fn jsr_specifier_suppresses_latest_when_published_by_holds_back_raw_latest() {

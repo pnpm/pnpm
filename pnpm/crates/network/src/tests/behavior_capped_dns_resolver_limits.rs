@@ -1,33 +1,43 @@
 use super::{
-    Arc,
-    AtomicUsize,
     CappedDnsResolver,
-    Duration,
     ForInstallsError,
     NetworkSettings,
     NoProxyMatcher,
     NoProxySetting,
-    NonZeroUsize,
-    Ordering,
     PerRegistryTls,
     ProxyConfig,
     ProxyError,
     RecordingResolver,
-    Semaphore,
     TEST_CA_PEM,
     TEST_CLIENT_PKCS1_CERT,
     TEST_CLIENT_PKCS1_KEY,
     ThrottledClient,
     TlsConfig,
-    Url,
     list,
     parse_proxy_url,
-    strip_userinfo,
 };
-use reqwest::dns::Resolve as _;
-use tokio::io::{
-    AsyncReadExt as _,
-    AsyncWriteExt as _,
+use crate::proxy::strip_userinfo;
+use reqwest::{
+    Url,
+    dns::Resolve as _,
+};
+use std::{
+    num::NonZeroUsize,
+    sync::{
+        Arc,
+        atomic::{
+            AtomicUsize,
+            Ordering,
+        },
+    },
+    time::Duration,
+};
+use tokio::{
+    io::{
+        AsyncReadExt as _,
+        AsyncWriteExt as _,
+    },
+    sync::Semaphore,
 };
 
 #[tokio::test]

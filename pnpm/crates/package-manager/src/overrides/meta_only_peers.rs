@@ -1,9 +1,9 @@
 use super::{
-    DependencyGroup,
     ResolvedOverride,
     VersionsOverrider,
     remove_peer_dependency,
 };
+use pnpm_package_manifest::DependencyGroup;
 use serde_json::Value;
 
 impl VersionsOverrider {

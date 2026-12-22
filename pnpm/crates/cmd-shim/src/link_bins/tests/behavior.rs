@@ -1,37 +1,47 @@
 use super::{
-    Arc,
-    FsCreateDirAll,
-    FsEnsureExecutableBits,
-    FsReadDir,
-    FsReadFile,
-    FsReadHead,
-    FsReadToString,
-    FsSetExecutable,
-    FsWalkFiles,
-    FsWrite,
-    Host,
     LinkBinsError,
     LinkBinsOptions,
     PackageBinSource,
-    Path,
-    PathBuf,
-    Value,
-    create_dir_all,
-    empty,
-    json,
     link_bins,
     link_bins_of_packages,
-    read_file,
-    read_to_string,
-    tempdir,
-    write_file,
 };
 use crate::{
     ShimTargetCache,
+    capabilities::{
+        FsCreateDirAll,
+        FsEnsureExecutableBits,
+        FsReadDir,
+        FsReadFile,
+        FsReadHead,
+        FsReadToString,
+        FsSetExecutable,
+        FsWalkFiles,
+        FsWrite,
+        Host,
+    },
     link_bins_of_packages_cached,
+};
+use serde_json::{
+    Value,
+    json,
 };
 #[cfg(windows)]
 use std::fs::remove_file;
+use std::{
+    fs::{
+        create_dir_all,
+        read as read_file,
+        read_to_string,
+        write as write_file,
+    },
+    iter::empty,
+    path::{
+        Path,
+        PathBuf,
+    },
+    sync::Arc,
+};
+use tempfile::tempdir;
 
 #[test]
 fn link_bins_handles_missing_modules_dir() {

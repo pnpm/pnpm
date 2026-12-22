@@ -5,21 +5,25 @@ use super::{
     GetCurrentDir,
     GetHomeDir,
     LinkProbe,
-    OsString,
-    Path,
-    PathBuf,
-    StoreDir,
     TrustPolicy,
-    assert_eq,
-    fs,
-    io,
-    tempdir,
     write_file,
 };
 use crate::{
     CliLayer,
     CommandTarget,
 };
+use pnpm_store_dir::StoreDir;
+use pretty_assertions::assert_eq;
+use std::{
+    ffi::OsString,
+    fs,
+    io,
+    path::{
+        Path,
+        PathBuf,
+    },
+};
+use tempfile::tempdir;
 
 fn dlx_load() -> Config {
     Config {

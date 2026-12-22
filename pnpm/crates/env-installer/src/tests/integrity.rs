@@ -1,20 +1,24 @@
 use super::{
-    BTreeMap,
-    ConfigDepError,
-    ConfigDependency,
-    EnvLockfile,
     FixtureResolver,
-    LockfileResolution,
-    SilentReporter,
-    TempDir,
     build_resolver,
     harness,
     integrity_of,
     options,
+};
+use crate::{
+    ConfigDepError,
     pnpm_engine_packages,
     resolve_and_install_config_deps,
     resolve_package_manager_integrities,
 };
+use pnpm_lockfile::{
+    EnvLockfile,
+    LockfileResolution,
+};
+use pnpm_reporter::SilentReporter;
+use pnpm_workspace_state::ConfigDependency;
+use std::collections::BTreeMap;
+use tempfile::TempDir;
 
 /// A registry that advertises tarballs on another host (a load-balanced
 /// proxy or Artifactory-style mirror) must still yield integrity-only

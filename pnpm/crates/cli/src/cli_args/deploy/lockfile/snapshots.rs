@@ -3,19 +3,23 @@ use super::{
     importer_package_dirs,
 };
 use crate::cli_args::deploy::{
-    HashMap,
     LinkedWorkspaceProject,
-    Lockfile,
-    Path,
-    PkgNameVerPeer,
-    ProjectSnapshot,
     ResolveBases,
     SelectedProject,
-    SnapshotEntry,
     convert_snapshot,
     create_file_url_key,
-    lexical_normalize,
     project_snapshot_to_snapshot_entry,
+};
+use pnpm_fs::lexical_normalize;
+use pnpm_lockfile::{
+    Lockfile,
+    PkgNameVerPeer,
+    ProjectSnapshot,
+    SnapshotEntry,
+};
+use std::{
+    collections::HashMap,
+    path::Path,
 };
 
 pub(super) struct DeploySnapshots {

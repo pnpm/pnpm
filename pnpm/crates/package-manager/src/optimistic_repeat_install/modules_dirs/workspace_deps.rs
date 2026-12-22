@@ -1,12 +1,14 @@
-use crate::optimistic_repeat_install::{
+use crate::{
+    install_state::OptimisticRepeatInstallCheck,
+    optimistic_repeat_install::manifest_string_field,
+};
+use pnpm_catalogs_resolver::{
     CatalogAnchor,
     CatalogResolutionResult,
-    Catalogs,
-    OptimisticRepeatInstallCheck,
     WantedDependency,
-    manifest_string_field,
     resolve_from_catalog,
 };
+use pnpm_catalogs_types::Catalogs;
 use pnpm_fs::lexical_normalize;
 use pnpm_local_spec::is_filespec;
 use pnpm_package_manifest::{

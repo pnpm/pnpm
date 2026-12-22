@@ -2,21 +2,29 @@ use std::sync::LazyLock;
 
 use pnpm_fs::is_subdir;
 
-use super::super::{
-    BTreeMap,
-    Config,
-    HashMap,
-    HashSet,
+use crate::{
+    SkippedSnapshots,
+    build_direct_deps_by_importer,
+    get_hoisted_dependencies,
+};
+use pnpm_config::Config;
+use pnpm_lockfile::{
     PackageKey,
     PackageMetadata,
-    Path,
-    PathBuf,
     Prefix,
-    SkippedSnapshots,
     SnapshotEntry,
-    build_direct_deps_by_importer,
-    create_matcher,
-    get_hoisted_dependencies,
+};
+use pnpm_matcher::create_matcher;
+use std::{
+    collections::{
+        BTreeMap,
+        HashMap,
+        HashSet,
+    },
+    path::{
+        Path,
+        PathBuf,
+    },
 };
 
 /// Pre-computed hoist plan threaded across the install pipeline so

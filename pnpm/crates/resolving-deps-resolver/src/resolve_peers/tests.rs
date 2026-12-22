@@ -187,18 +187,22 @@ fn assert_cyclic_alias_peer_graph_is_closed(result: &ResolvePeersResult) {
 /// pass's `paths_by_node_id` and re-pins compatible locked providers.
 mod locked_peer_provider_preferences {
     use super::{
-        DepPath,
-        DirectDep,
-        NodeId,
         ResolvePeersOptions,
-        ResolvedTree,
         resolve_peers,
     };
-    use crate::resolve_peers::test_support::{
-        package,
-        package_with_peer_dependencies,
-        tree_node,
+    use crate::{
+        node_id::NodeId,
+        resolve_peers::test_support::{
+            package,
+            package_with_peer_dependencies,
+            tree_node,
+        },
+        resolved_tree::{
+            DirectDep,
+            ResolvedTree,
+        },
     };
+    use pnpm_deps_path::DepPath;
     use rustc_hash::{
         FxHashMap as HashMap,
         FxHashSet as HashSet,

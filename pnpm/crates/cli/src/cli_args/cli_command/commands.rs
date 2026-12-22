@@ -77,8 +77,6 @@ use super::{
     StarArgs,
     StarsArgs,
     StoreCommand,
-    Subcommand,
-    SummaryScope,
     TasksArgs,
     TeamArgs,
     TokenArgs,
@@ -93,6 +91,8 @@ use super::{
     WhyArgs,
     WithArgs,
 };
+use clap::Subcommand;
+use pnpm_default_reporter::SummaryScope;
 
 #[derive(Debug, strum::IntoStaticStr, Subcommand)]
 #[strum(serialize_all = "kebab-case")]

@@ -1,8 +1,5 @@
 use super::{
     DOCKER_CONTENT_DIGEST,
-    Digest,
-    ErrorCode,
-    Manifest,
     Request,
     ResponseBody,
     api_version,
@@ -36,6 +33,11 @@ use axum::{
 };
 use futures_util::StreamExt as _;
 use pnpr_error::RegistryError;
+use pnpr_oci::{
+    Digest,
+    ErrorCode,
+    Manifest,
+};
 use pnpr_package_name::CanonicalPackageName;
 use pnpr_registry::Ecosystem;
 use pnpr_storage::streaming;

@@ -1,6 +1,5 @@
 use super::{
     AppState,
-    Bytes,
     CACHE_BUDGET,
     CanonicalPackageName,
     DistView,
@@ -20,6 +19,7 @@ use super::{
     render_miss,
     workers::Workers,
 };
+use axum::body::Bytes;
 use jiff::Timestamp;
 use pnpr_config::Config;
 use pnpr_fixtures::MockConfigPresets;

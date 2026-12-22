@@ -8,13 +8,11 @@ mod installation;
 
 mod fallback;
 
-use super::{
+use super::FsHardLink;
+use pnpm_fs::{
     FsCopyContents,
-    FsHardLink,
     FsReflink,
     Host,
-};
-use pnpm_fs::{
     LinkFailure,
     StoreFile,
 };

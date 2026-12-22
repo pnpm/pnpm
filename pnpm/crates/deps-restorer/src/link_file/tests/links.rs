@@ -7,7 +7,6 @@ use super::super::{
 };
 use super::{
     super::{
-        Host,
         LINK_STATE_HARDLINK,
         LinkFileError,
         auto_link,
@@ -16,7 +15,10 @@ use super::{
     write_source,
 };
 use pnpm_config::PackageImportMethod;
-use pnpm_fs::StoreFile;
+use pnpm_fs::{
+    Host,
+    StoreFile,
+};
 use pnpm_reporter::SilentReporter;
 use pretty_assertions::assert_eq;
 use std::{
