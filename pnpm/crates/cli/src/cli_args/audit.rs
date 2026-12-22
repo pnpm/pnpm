@@ -67,8 +67,6 @@ pub(crate) use version_ranges::{
     satisfies_safe,
 };
 
-#[cfg(target_family = "wasm")]
-use crate::dialoguer_wasm::MultiSelect;
 use crate::{
     cli_args::install::resolve_bool_override,
     state::State,

@@ -27,6 +27,9 @@ use super::{
     normalize_ghsa_id,
     satisfies_including_prerelease,
 };
+#[cfg(target_family = "wasm")]
+use crate::dialoguer_wasm::MultiSelect;
+#[cfg(not(target_family = "wasm"))]
 use dialoguer::MultiSelect;
 use jiff::Timestamp;
 use miette::IntoDiagnostic;

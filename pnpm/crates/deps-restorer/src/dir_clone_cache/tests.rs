@@ -87,7 +87,7 @@ fn content_slot_tracks_file_names_and_cas_paths() {
 
 #[cfg(target_os = "macos")]
 mod macos {
-    use super::{
+    use super::super::{
         DirCloneCache,
         content_slot_dir,
     };
