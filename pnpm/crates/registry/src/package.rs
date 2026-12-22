@@ -4,6 +4,7 @@ use std::{
         Arc,
         Mutex,
         MutexGuard,
+        OnceLock,
         PoisonError,
     },
 };
@@ -160,10 +161,12 @@ impl Package {
     /// each dated version by its date and each undated one as missing time.
     #[must_use]
     pub fn dates_every_version(&self) -> bool {
-        self.time.is_some()
-            && self.versions
-                .keys()
-                .all(|version| !self.is_undated(version))
+        *self.derived.0.dates_every_version.get_or_init(|| {
+            self.time.is_some()
+                && self.versions
+                    .keys()
+                    .all(|version| !self.is_undated(version))
+        })
     }
 
     /// Version under `dist-tags.<tag>`, or `None` when the tag is
@@ -206,8 +209,17 @@ impl PartialEq for Package {
 /// capped rather than grown: a long-lived host (the napi bindings, a
 /// daemon) runs many installs against one shared meta cache, and an
 /// uncapped memo would retain a derived copy from every one of them.
+///
+/// It also holds facts computed once from the document, such as
+/// [`Package::dates_every_version`].
 #[derive(Debug, Default, Clone)]
-pub struct DerivedPackuments(Arc<Mutex<DerivedMemo>>);
+pub struct DerivedPackuments(Arc<DerivedState>);
+
+#[derive(Debug, Default)]
+struct DerivedState {
+    memo: Mutex<DerivedMemo>,
+    dates_every_version: OnceLock<bool>,
+}
 
 /// Derived packuments in insertion order, so the eviction that keeps
 /// [`DerivedPackuments`] bounded drops the oldest policy.
@@ -249,7 +261,7 @@ impl DerivedPackuments {
     /// A poisoned memo is still readable: every entry is a fully-built
     /// packument, and a panic mid-`push` can't leave a half-written one.
     fn lock(&self) -> MutexGuard<'_, DerivedMemo> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.0.memo.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 

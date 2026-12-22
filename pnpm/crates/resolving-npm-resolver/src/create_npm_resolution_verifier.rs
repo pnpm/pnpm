@@ -54,6 +54,7 @@ mod metadata_projection;
 use metadata_projection::{
     load_local_meta_time,
     project_abbreviated_meta,
+    project_publish_times,
     project_trust_meta,
 };
 

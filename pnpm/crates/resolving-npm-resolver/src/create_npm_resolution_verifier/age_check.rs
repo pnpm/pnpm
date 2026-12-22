@@ -16,19 +16,20 @@ use super::{
 };
 
 impl NpmResolutionVerifier {
-    /// Tolerate a version the registry does not date only when configured. An
-    /// absent version in a map that dates every listed version is an
-    /// unpublished pin and must still fail closed.
+    /// Tolerate a version the registry does not date only when configured.
+    /// A pin the packument does not list is not published and must still
+    /// fail closed.
     pub(super) async fn missing_publish_time_verdict(
         &self,
         registry: &str,
         name: &PkgName,
+        version: &str,
     ) -> Option<ResolutionVerification> {
         if self.metadata.ignore_missing_time_field
                 // Already awaited by the lookup above, so this is a cache hit.
                 && matches!(
                     self.fetch_full_meta_time(registry, name).await,
-                    Ok(time) if time.as_ref().is_none_or(|time| !time.dates_every_version),
+                    Ok(time) if time.as_ref().is_none_or(|time| time.undated_versions.contains(version)),
                 )
         {
             warn_missing_time_once(
@@ -77,7 +78,7 @@ impl NpmResolutionVerifier {
             Err(message) => return Some(ResolutionVerification::FetchFailed { message }),
         };
         let Some(published) = published else {
-            return self.missing_publish_time_verdict(registry, name).await;
+            return self.missing_publish_time_verdict(registry, name, version).await;
         };
         let Some(parsed) = parse_packument_timestamp(&published) else {
             return Some(ResolutionVerification::Err {

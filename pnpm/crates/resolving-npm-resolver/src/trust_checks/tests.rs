@@ -517,6 +517,40 @@ mod ignore_missing_time_field {
         assert!(reason.contains("missing time for version 2.0.0"), "got reason: {reason}");
     }
 
+    /// An undated version with stronger evidence may have come first, so
+    /// the check cannot rule out a downgrade.
+    fn undated_provenance_package() -> Package {
+        let mut meta = make_package(
+            "timeless",
+            &[
+                ("1.0.0", "2025-01-01T00:00:00.000Z", Evidence::Provenance),
+                ("2.0.0", "2025-02-01T00:00:00.000Z", Evidence::None),
+            ],
+        );
+        mutate_time(&mut meta, |time| {
+            time.remove("1.0.0");
+        });
+        meta
+    }
+
+    #[test]
+    fn an_undated_stronger_version_fails_when_the_flag_is_off() {
+        let err = fail_if_trust_downgraded(
+            &undated_provenance_package(),
+            "2.0.0",
+            &TrustCheckOptions::default(),
+        )
+        .expect_err("an undated stronger version leaves the downgrade undecided");
+        assert!(matches!(err, TrustViolation::TrustCheckFailed { .. }), "got {err:?}");
+    }
+
+    #[test]
+    fn an_undated_stronger_version_skips_the_check_when_the_flag_is_on() {
+        let opts = TrustCheckOptions { ignore_missing_time_field: true, ..Default::default() };
+        fail_if_trust_downgraded(&undated_provenance_package(), "2.0.0", &opts)
+            .expect("the opt-in skips a check the history cannot decide");
+    }
+
     #[test]
     fn still_reports_a_downgrade_when_the_time_map_is_complete() {
         let meta = make_package(

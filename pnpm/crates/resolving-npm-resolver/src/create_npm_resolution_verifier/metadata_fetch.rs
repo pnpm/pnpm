@@ -15,6 +15,7 @@ use super::{
     load_local_meta_time,
     package_key,
     project_abbreviated_meta,
+    project_publish_times,
     project_trust_meta,
     redact_url_credentials,
     render_fetch_metadata_error,
@@ -255,16 +256,14 @@ impl NpmResolutionVerifier {
         cell.get_or_init(|| async {
             let pkg = self.metadata.fetch_full_meta(registry, name).await?;
             let time_map = pkg.time
-                .as_ref()
+                .as_deref()
                 .map(|raw| {
-                    let time = raw
-                        .iter()
-                        .filter_map(|(version, value)| {
-                            let timestamp = value.as_str()?;
-                            Some((version.clone(), timestamp.to_string()))
-                        })
-                        .collect::<PublishedAtTimeMap>();
-                    Arc::new(FullMetaTime { time, dates_every_version: pkg.dates_every_version() })
+                    let undated_versions = pkg.versions
+                        .keys()
+                        .filter(|version| pkg.is_undated(version))
+                        .cloned()
+                        .collect();
+                    Arc::new(FullMetaTime { time: project_publish_times(raw), undated_versions })
                 });
             Ok(time_map)
         })

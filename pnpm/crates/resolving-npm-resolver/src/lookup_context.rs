@@ -36,9 +36,9 @@ pub(crate) type PublishedAtTimeMap = HashMap<String, String>;
 #[derive(Debug)]
 pub(crate) struct FullMetaTime {
     pub time: PublishedAtTimeMap,
-    /// See [`pnpm_registry::Package::dates_every_version`]. A version absent
-    /// from a map that dates every listed version is not published.
-    pub dates_every_version: bool,
+    /// The listed versions the registry does not date. A version that is
+    /// neither dated nor listed is not published.
+    pub undated_versions: std::collections::HashSet<String>,
 }
 
 /// The fields the verifier needs from the packument: the

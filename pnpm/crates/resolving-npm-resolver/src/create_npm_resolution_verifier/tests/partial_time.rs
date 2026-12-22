@@ -1,0 +1,96 @@
+//! Lockfile verification against a registry whose `time` map leaves some
+//! versions undated.
+
+use super::{
+    FAKE_INTEGRITY,
+    PkgName,
+    ResolutionVerification,
+    assert_eq,
+    create_npm_resolution_verifier,
+    ctx,
+    default_opts,
+    now_at,
+    registry_resolution,
+};
+use pnpm_resolving_resolver_base::ResolutionVerifier;
+
+/// `1.0.0` carries an empty timestamp and `1.1.0` a real one.
+fn partially_dated_packument() -> String {
+    let manifest = |version: &str| {
+        serde_json::json!({
+            "name": "acme",
+            "version": version,
+            "dist": {
+                "integrity": FAKE_INTEGRITY,
+                "tarball": format!("https://registry/acme-{version}.tgz"),
+            },
+        })
+    };
+    serde_json::json!({
+        "name": "acme",
+        "dist-tags": { "latest": "1.1.0" },
+        "time": { "1.0.0": "", "1.1.0": "2025-01-01T00:00:00.000Z" },
+        "versions": { "1.0.0": manifest("1.0.0"), "1.1.0": manifest("1.1.0") },
+    })
+    .to_string()
+}
+
+async fn verify_pin(version: &str) -> ResolutionVerification {
+    let mut server = mockito::Server::new_async().await;
+    let registry = format!("{}/", server.url());
+    let _attestation_mock = server
+        .mock("GET", format!("/-/npm/v1/attestations/acme@{version}").as_str())
+        .with_status(404)
+        .create_async()
+        .await;
+    let _registry_mock = server
+        .mock("GET", "/acme")
+        .with_status(200)
+        .with_body(partially_dated_packument())
+        .create_async()
+        .await;
+    let mut opts = default_opts(&registry);
+    opts.release_age.minimum_minutes = Some(60 * 24);
+    opts.metadata.ignore_missing_time_field = true;
+    opts.now = Some(now_at("2025-12-01T00:00:00Z"));
+    let verifier = create_npm_resolution_verifier(opts);
+    verifier.verify(
+        &registry_resolution(),
+        ctx(&"acme".parse::<PkgName>().expect("parse"), version),
+    )
+    .await
+}
+
+/// An empty timestamp is missing time, not an invalid date, so the opt-in
+/// tolerates it as the picker does.
+#[tokio::test]
+async fn empty_timestamp_is_missing_time_under_the_opt_in() {
+    assert_eq!(verify_pin("1.0.0").await, ResolutionVerification::Ok);
+}
+
+/// A partial map does not make an unlisted pin a registry that cannot date
+/// its releases.
+#[tokio::test]
+async fn unlisted_pin_fails_on_a_partial_map_under_the_opt_in() {
+    let result = verify_pin("1.2.0").await;
+
+    let ResolutionVerification::Err { code, .. } = result else {
+        panic!("expected Err, got {result:?}");
+    };
+    assert_eq!(code, "MINIMUM_RELEASE_AGE_VIOLATION");
+}
+
+/// A record written before partial maps were dated skipped the age check
+/// for the whole package, so it is verified again.
+#[test]
+fn can_trust_past_check_rejects_a_record_without_partial_publish_times() {
+    let mut opts = default_opts("https://registry.example/");
+    opts.release_age.minimum_minutes = Some(60 * 24);
+    let verifier = create_npm_resolution_verifier(opts);
+    let mut cached = verifier.policy().clone();
+    assert!(verifier.can_trust_past_check(&cached));
+
+    cached.remove("partialPublishTimes");
+
+    assert!(!verifier.can_trust_past_check(&cached));
+}

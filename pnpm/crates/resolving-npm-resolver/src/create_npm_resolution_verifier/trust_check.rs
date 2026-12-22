@@ -22,6 +22,7 @@ impl NpmResolutionVerifier {
             "revisionHistoryBinding",
             "integrityRequired",
             "variationResolutionsVerified",
+            "partialPublishTimes",
         ]
         .into_iter()
         .all(|flag| {
