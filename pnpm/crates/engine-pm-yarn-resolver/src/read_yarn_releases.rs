@@ -80,6 +80,7 @@ impl From<GithubApiError> for ReadYarnReleasesError {
                 status,
                 authenticated,
                 rate_limit_reset,
+                from_mirror: _,
             } => Self::StatusNotOk {
                 url,
                 status,

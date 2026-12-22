@@ -173,23 +173,21 @@ impl ReleaseDownload {
             .decode_utf8()
             .ok()?
             .into_owned();
+        let file_name = percent_decode_str(file_name)
+            .decode_utf8()
+            .ok()?
+            .into_owned();
         if !is_account_or_repository_name(owner)
             || !is_account_or_repository_name(name)
             || tag
                 .split('/')
                 .any(|part| matches!(part, "" | "." | ".."))
-            || file_name.is_empty()
+            || matches!(file_name.as_str(), "" | "." | "..")
+            || file_name.contains(['/', '\\'])
         {
             return None;
         }
-        Some(Self {
-            repository: repository.to_string(),
-            tag,
-            name: percent_decode_str(file_name)
-                .decode_utf8()
-                .ok()?
-                .into_owned(),
-        })
+        Some(Self { repository: repository.to_string(), tag, name: file_name })
     }
 }
 

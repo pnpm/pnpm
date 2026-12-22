@@ -3,6 +3,10 @@
 #[cfg(target_family = "wasm")]
 extern crate pnpm_http as reqwest;
 
+pub use mirror::{
+    GithubMirror,
+    mirrored_download_url,
+};
 pub use pnpm_env_replace::{
     EnvVar,
     SystemEnv,
@@ -20,9 +24,13 @@ use derive_more::{
     Error,
 };
 use jiff::Timestamp;
-use pnpm_network::ThrottledClient;
+use pnpm_network::{
+    AuthHeaders,
+    ThrottledClient,
+};
 use serde::Deserialize;
 
+mod mirror;
 mod release_download;
 
 /// The API's own address. A credential is sent nowhere else.
@@ -67,6 +75,9 @@ pub enum GithubApiError {
         status: u16,
         authenticated: bool,
         rate_limit_reset: Option<Timestamp>,
+        /// The request went to a [`GithubMirror`], which no GitHub token
+        /// reaches.
+        from_mirror: bool,
     },
 
     #[display("Could not parse the releases from {url}: {error}")]
@@ -144,6 +155,8 @@ pub struct ReleaseAsset {
 pub struct GithubApi {
     pub url: String,
     token: Option<String>,
+    /// The credentials for a [`GithubMirror`]'s API, looked up by URL.
+    mirror_auth: Option<AuthHeaders>,
 }
 
 impl GithubApi {
@@ -161,7 +174,26 @@ impl GithubApi {
                 .find(|token| !token.is_empty()),
             GitHubAuth::FromEnv | GitHubAuth::Anonymous => None,
         };
-        Self { url: url.to_string(), token }
+        Self { url: url.to_string(), token, mirror_auth: None }
+    }
+
+    /// A mirror's API at `url`, sent the credential `auth` has for each
+    /// request's URL. No GitHub token is sent to it.
+    #[must_use]
+    fn with_mirror_auth(url: &str, auth: AuthHeaders) -> Self {
+        Self { url: url.trim_end_matches('/').to_string(), token: None, mirror_auth: Some(auth) }
+    }
+
+    /// The credential for a request to `url`: a mirror's, which the
+    /// configuration scopes by URL, or the GitHub token, for the API only.
+    fn authorization(&self, url: &str) -> Option<String> {
+        if let Some(auth) = &self.mirror_auth {
+            return auth.for_secure_url(url);
+        }
+        self.token
+            .as_ref()
+            .filter(|_| self.is_own_url(url))
+            .map(|token| format!("Bearer {token}"))
     }
 
     /// Parse a JSON array of releases from `body`.
@@ -272,9 +304,9 @@ impl GithubApi {
         let mut request = client.get(url);
         if self.is_own_url(url) {
             request = request.header("accept", "application/vnd.github+json");
-            if let Some(token) = &self.token {
-                request = request.header("authorization", format!("Bearer {token}"));
-            }
+        }
+        if let Some(authorization) = self.authorization(url) {
+            request = request.header("authorization", authorization);
         }
         let response = request.send().await.map_err(network)?;
         if !response.status().is_success() {
@@ -307,7 +339,17 @@ impl GithubApi {
             status,
             authenticated: self.token.is_some(),
             rate_limit_reset,
+            from_mirror: self.mirror_auth.is_some(),
         }
+    }
+}
+
+/// What to suggest when a [`GithubMirror`] turns the request down.
+#[must_use]
+pub fn mirror_status_help(status: u16) -> String {
+    match status {
+        401 | 403 => "The GitHub release mirror in tools.github.mirror refused the request. Check the credential configured for its URL.".to_string(),
+        _ => "The GitHub release mirror in tools.github.mirror could not answer the request.".to_string(),
     }
 }
 

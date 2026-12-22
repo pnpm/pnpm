@@ -236,10 +236,10 @@ impl ToolRegistryResolver {
             || async move {
                 let response = match source {
                     VersionSource::GithubRelease => {
-                        self.github.releases(&self.http_client, repository, page).await
+                        self.github.api.releases(&self.http_client, repository, page).await
                     }
                     VersionSource::GithubTag => {
-                        self.github.tags(&self.http_client, repository, page).await
+                        self.github.api.tags(&self.http_client, repository, page).await
                     }
                 };
                 response.map_err(ReleaseError::from).map_err(ToolResolverError::Release)
@@ -259,10 +259,10 @@ impl ToolRegistryResolver {
             || async move {
                 let response = match source {
                     VersionSource::GithubRelease => {
-                        self.github.release_by_tag(&self.http_client, repository, tag).await
+                        self.github.api.release_by_tag(&self.http_client, repository, tag).await
                     }
                     VersionSource::GithubTag => {
-                        self.github.tag_by_name(&self.http_client, repository, tag).await
+                        self.github.api.tag_by_name(&self.http_client, repository, tag).await
                     }
                 };
                 response.map_err(ReleaseError::from).map_err(ToolResolverError::Release)
